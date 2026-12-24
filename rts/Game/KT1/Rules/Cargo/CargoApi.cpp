@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Units/Unit.h"
@@ -36,6 +37,7 @@ struct Def {
 	int32_t size = CC::NO_SIZE;
 	bool command = false;
 	bool carriesCommand = false;
+	float mass = 0;                        // LoadMass
 };
 
 CC::RoomModel model;
@@ -82,6 +84,7 @@ void Init() {
 	ReadRows(root.SubTable("need"), model.need);
 	ReadRows(root.SubTable("use"), model.use);
 	const LuaTable size = root.SubTable("size_of_class");
+	const auto masses = MatchFacts::Design() ? std::nullopt : MatchFacts::Table("gamedata/ord_load_mass");
 	const int n = unitDefHandler->NumUnitDefs();
 	defs.assign(n + 1, Def{});
 	for (int id = 1; id <= n; ++id) {
@@ -93,6 +96,12 @@ void Init() {
 			const auto it = cp.find(key);
 			return it != cp.end() && (it->second == "1" || it->second == "true");
 		};
+		// by def name, else by the roster code it stands for (a test unit of that kind)
+		const auto code = cp.find("eco_code");
+		std::string kind = code != cp.end() ? code->second : std::string();
+		for (char& c : kind) c = c == '-' ? '_' : (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+		const Data::Node* named = MatchFacts::At(masses ? &*masses : nullptr, ud->name.c_str());
+		d.mass = MatchFacts::Number(named != nullptr ? named : MatchFacts::At(masses ? &*masses : nullptr, kind.c_str()), ud->mass);
 		d.command = flag("command_unit");
 		d.carriesCommand = flag("spc_carries_command");
 		d.hasSlots = cp.count("spc_slots_small") || cp.count("spc_slots_medium") || cp.count("spc_slots_large");
@@ -106,23 +115,32 @@ void Init() {
 	}
 }
 
-void SelectLoad(int32_t transport, std::span<const int32_t> cands, std::vector<int32_t>& taken, std::vector<int32_t>& left) {
+float LoadMass(int32_t def) { return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[def].mass : 0.0f; }
+
+void SelectLoad(int32_t transport, std::span<const int32_t> cands, std::vector<int32_t>& taken, std::vector<int32_t>& left, std::span<const int32_t> reserved) {
 	taken.clear();
 	left.clear();
 	const CUnit* t = unitHandler.GetUnit(transport);
 	if (!Known(t)) return;
+	const auto sizeOf = [t](const CUnit* u) {
+		const bool allowed = Known(u) && (!defs[u->unitDef->id].command || defs[t->unitDef->id].carriesCommand);
+		return allowed ? defs[u->unitDef->id].size : CC::NO_SIZE;
+	};
+	CC::Transport view = ViewOf(t);
+	for (const int32_t r : reserved)
+		if (const CUnit* u = unitHandler.GetUnit(r); u != nullptr && u->GetTransporter() == nullptr) CC::TakePlace(view, sizeOf(u), model);
 	std::vector<int32_t> given;
-	std::vector<float> dist2;
+	std::vector<float> mass, dist2;
 	for (const int32_t c : cands) {
 		const CUnit* u = unitHandler.GetUnit(c);
-		const bool allowed = Known(u) && (!defs[u->unitDef->id].command || defs[t->unitDef->id].carriesCommand);
-		given.push_back(allowed ? defs[u->unitDef->id].size : CC::NO_SIZE);
+		given.push_back(sizeOf(u));
+		mass.push_back(u != nullptr ? LoadMass(u->unitDef->id) : 0.0f);
 		dist2.push_back(u != nullptr ? u->pos.SqDistance2D(t->pos) : 0.0f);
 	}
-	const std::vector<int32_t> order = CC::LoadOrder(given, dist2);
+	const std::vector<int32_t> order = CC::LoadOrder(mass, dist2);
 	std::vector<int32_t> sizes, ti, li;
 	for (const int32_t i : order) sizes.push_back(given[i]);
-	CC::SelectLoad(ViewOf(t), sizes, model, ti, li);
+	CC::SelectLoad(view, sizes, model, ti, li);
 	for (const int32_t i : ti) taken.push_back(cands[order[i]]);
 	for (const int32_t i : li) left.push_back(cands[order[i]]);
 }

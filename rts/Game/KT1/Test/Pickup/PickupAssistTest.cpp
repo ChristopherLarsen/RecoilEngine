@@ -216,6 +216,40 @@ KT1_CASE("PICKUP-RISE-TOGETHER", "MO10: a transport at the pickup point takes ev
 	KT1_CHECK(p.x == 100 && p.way == Pickup::STAY);      // a lone rider waits where it stands
 }
 
+KT1_CASE("PICKUP-PLACES", "MO10: each walker waits at the pickup point plus twice its attach point's offset, turned to the pickup facing, and is lifted from there (PARITY: faf-re CAiTransportImpl.cpp:701-716, 833-849; CUnitCallTransport.cpp:221-263)") {
+	const Pickup::Kind t1{3.2f, 200, 64};
+	// facing +z: the engine's right is -x; facing +x: +z
+	KT1_CHECK(Pickup::WaitPlace(100, 50, 0, 1, 8, 6, t1) == std::pair(84.0f, 62.0f));
+	KT1_CHECK(Pickup::WaitPlace(100, 50, 1, 0, 8, 6, t1) == std::pair(112.0f, 66.0f));
+	KT1_CHECK(Pickup::WaitPlace(100, 50, 0, 1, 0, 0, t1) == std::pair(100.0f, 50.0f));    // no attach point left
+	KT1_CHECK(Pickup::WaitPlace(100, 50, 0, 1, 62, 0, t1) == std::pair(100.0f, 50.0f));   // too far out to be lifted from
+	Pickup::Job job;
+	job.px = 100;
+	job.pz = 50;
+	Pickup::Member m;
+	m.way = Pickup::WALK;
+	m.moving = true;
+	m.mx = 84;
+	m.mz = 62;
+	KT1_CHECK(Pickup::LiftPlace(100, 50, job, m) == std::pair(92.0f, 56.0f));
+	const float d = Pickup::BoardDistance(84, 62, 100, 50, job, m);
+	KT1_CHECK(d == 10 && t1.Boards(d, true) && !t1.Boards(d, false));
+	m.HandedOver();
+	KT1_CHECK(Pickup::BoardDistance(84, 62, 100, 50, job, m) == 10);    // the same once handed over
+	m.way = Pickup::STAY;
+	KT1_CHECK(Pickup::BoardDistance(103, 54, 100, 50, job, m) == 5);    // one that stays: to the transport
+}
+
+KT1_CASE("PICKUP-HEAVY-FIRST", "MO10: one order's riders go heaviest first, then nearest; those of earlier orders keep their places before them (PARITY: faf-re CUnitLoadUnits.cpp:74-125, 399)") {
+	std::vector<Pickup::Member> seq(5);
+	for (int i = 0; i < 5; ++i) seq[i].unit = i;
+	const float mass[] = {12, 1, 42, 115.5f, 42}, dist2[] = {0, 0, 90, 500, 10};
+	Pickup::HeavyFirst(seq, {4, 3, 2, 1}, [&](int32_t u) { return Pickup::Weight{mass[u], dist2[u]}; });
+	std::vector<int32_t> order;
+	for (const Pickup::Member& m : seq) order.push_back(m.unit);
+	KT1_CHECK(order == std::vector<int32_t>({0, 3, 4, 2, 1}));
+}
+
 KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {
 	Orders::State s;
 	const auto aboard = [](int u, int) { return u != 5; };

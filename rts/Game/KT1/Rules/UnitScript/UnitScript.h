@@ -7,6 +7,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,8 @@ public:
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
 	int QueryTransport(const CUnit* unit) override;   // a free attach point of the rider's size class; 0 without points
+	std::vector<float3> AttachPlaces(std::span<const int> sizes);   // UnitScriptApi.h
+	std::vector<int> FreeAttachPieces(std::span<const int> sizes);
 	void BeginTransport(const CUnit*) override { BayDoors(true); }
 	void TransportPickup(const CUnit*) override { BayDoors(false); }
 	void StartUnload() override { BayDoors(true); }

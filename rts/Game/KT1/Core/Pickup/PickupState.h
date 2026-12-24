@@ -114,6 +114,28 @@ struct Plan {
 };
 Plan PointFor(float tx, float tz, const std::vector<std::pair<float, float>>& cargo, float walk);
 
+// MO10 (PARITY:faf-re CAiTransportImpl.cpp:701-716, 833-849; CUnitCallTransport.cpp:221-263): each walker waits at the pickup point
+// plus twice its attach point's offset (right, front) from the transport, turned to the pickup facing (fx, fz); from there it is
+// lifted, `board` counted from its own attach point. A point further out than it could board from (a model or data set of another
+// size) gives the pickup point itself.
+std::pair<float, float> WaitPlace(float px, float pz, float fx, float fz, float right, float front, const Kind& kind);
+// where a rider is lifted, the transport at (tx, tz): a walker's attach point, half way out to its place; any other's: the transport
+std::pair<float, float> LiftPlace(float tx, float tz, const Job& job, const Member& m);
+// the rider's distance to it
+float BoardDistance(float cx, float cz, float tx, float tz, const Job& job, const Member& m);
+
+// The riders of one order set themselves to the slots in the order of their mass figure, equal ones the nearest first
+// (CUnitLoadUnits.cpp:74-125, 399, 404-435); those of earlier orders keep theirs, before them.
+struct Weight { float mass = 0, dist2 = 0; };
+template<class F> void HeavyFirst(std::vector<Member>& seq, const std::vector<int32_t>& joined, F weightOf) {
+	const auto isNew = [&joined](const Member& m) { return std::find(joined.begin(), joined.end(), m.unit) != joined.end(); };
+	const auto from = std::stable_partition(seq.begin(), seq.end(), [&](const Member& m) { return !isNew(m); });
+	std::stable_sort(from, seq.end(), [&](const Member& a, const Member& b) {
+		const Weight x = weightOf(a.unit), y = weightOf(b.unit);
+		return x.mass != y.mass ? x.mass > y.mass : x.dist2 < y.dist2;
+	});
+}
+
 } // namespace KT1::Core::Pickup
 
 #endif

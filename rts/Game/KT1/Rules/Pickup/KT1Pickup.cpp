@@ -25,10 +25,12 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaPathFinder.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -74,6 +76,11 @@ float Dist(const CUnit* a, const CUnit* b) {
 	if (a == nullptr || b == nullptr) return std::numeric_limits<float>::infinity();
 	const float dx = a->pos.x - b->pos.x, dz = a->pos.z - b->pos.z;
 	return math::sqrt(dx * dx + dz * dz);
+}
+// MO10: how far the rider is from where it is lifted
+float BoardDist(const CUnit* t, const CUnit* c, const PK::Job& job, const PK::Member& m) {
+	if (t == nullptr || c == nullptr) return std::numeric_limits<float>::infinity();
+	return PK::BoardDistance(c->pos.x, c->pos.z, t->pos.x, t->pos.z, job, m);
 }
 bool OurMoveFront(const CUnit& c, const PK::Member& m) {
 	const CCommandQueue& q = Doors::Queue(c);
@@ -220,10 +227,62 @@ void Pickup::Strand(int32_t t, int32_t c) {   // D2
 	m->moving = false;
 }
 
-void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers sent to it
+std::vector<int32_t>& Pickup::Joined(int32_t t) {
+	if (joinedAt != gs->frameNum) { joinedAt = gs->frameNum; joined.clear(); }
+	return joined[t];
+}
+
+// MO10 (PARITY:faf-re CUnitLoadUnits.cpp:404-435; CUnitCallTransport.cpp:217-218): when the riders of one order do not all fit, the
+// lightest stay where they are. Those of earlier orders keep their places. Their order's riders come one by one here
+bool Pickup::TakePlace(const CUnit& t, const CUnit& rider, bool later) {
+	Carry* r = Carry::Find();
+	if (r == nullptr) return true;
+	std::vector<int32_t> pending, same;
+	const auto job = state.jobs.find(t.id);
+	if (job != state.jobs.end()) pending = job->second.PendingBefore(rider.id);
+	for (const int32_t u : Joined(t.id))
+		if (!later && u != rider.id && std::erase(pending, u) > 0) same.push_back(u);
+	if (same.empty() || !Cargo::Ready() || !r->state.Of(t.unitDef->id).hasSlots) {
+		pending.insert(pending.end(), same.begin(), same.end());
+		return r->Reserve(t.id, pending, rider.id);
+	}
+	if (r->CommandBarred(t, rider)) return false;
+	same.push_back(rider.id);
+	std::vector<int32_t> taken, left;
+	Cargo::SelectLoad(t.id, same, taken, left, pending);
+	const int32_t transport = t.id, id = rider.id;   // an order below may change what the references stand for
+	for (const int32_t u : left) {
+		r->NoteRefused(transport, 1, true);   // DESIGN: one refused unit
+		if (u != id) Drop(transport, u, "full", true);
+	}
+	return std::find(left.begin(), left.end(), id) == left.end();
+}
+
+std::vector<std::pair<float, float>> Pickup::Places(const CUnit& t, const PK::Kind& kind, const PK::Job& job) const {
+	const Carry* carry = Carry::Find();
+	std::vector<int> sizes;
+	for (const PK::Member& m : job.seq) {
+		const CUnit* c = Doors::Unit(m.unit);
+		sizes.push_back(carry != nullptr && c != nullptr ? carry->SizeClass(c->unitDef->id) : 0);
+	}
+	const std::vector<float3> at = UnitScripts::AttachPlaces(t, sizes);
+	// it faces the way it flies; one that stays keeps its facing
+	float fx = job.px - t.pos.x, fz = job.pz - t.pos.z;
+	if (fx * fx + fz * fz <= kind.reach * kind.reach) { fx = t.frontdir.x; fz = t.frontdir.z; }
+	const float n = math::sqrt(fx * fx + fz * fz);
+	std::vector<std::pair<float, float>> out;
+	for (const float3& a : at) out.push_back(n > 0 ? PK::WaitPlace(job.px, job.pz, fx / n, fz / n, a.x, a.z, kind) : std::pair{job.px, job.pz});
+	return out;
+}
+
+void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, each walker sent to its place there
 	const CUnit* transport = Doors::Unit(t);
 	const PK::Kind* kind = KindOf(transport);
 	if (kind == nullptr || state.jobs.count(t) == 0) return;
+	PK::HeavyFirst(state.jobs[t].seq, Joined(t), [transport](int32_t id) {
+		const CUnit* c = Doors::Unit(id);
+		return c != nullptr ? PK::Weight{Cargo::LoadMass(c->unitDef->id), c->pos.SqDistance2D(transport->pos)} : PK::Weight{};
+	});
 	std::vector<std::pair<float, float>> at;
 	for (const PK::Member& m : state.jobs[t].seq) {
 		if (m.waits) continue;   // DS-000091: still busy elsewhere; it joins the plan when its orders are done
@@ -234,6 +293,11 @@ void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers se
 	const PK::Plan p = PK::PointFor(transport->pos.x, transport->pos.z, at, Flying(*transport) ? 0.0f : kind->walk);
 	state.jobs[t].px = p.x;
 	state.jobs[t].pz = p.z;
+	std::map<int32_t, std::pair<float, float>> places;
+	if (p.way == PK::WALK) {
+		const auto at = Places(*transport, *kind, state.jobs[t]);
+		for (size_t i = 0; i < at.size(); ++i) places[state.jobs[t].seq[i].unit] = at[i];
+	}
 	for (size_t i = 0; state.jobs.count(t) > 0 && i < state.jobs[t].seq.size(); ++i) {
 		PK::Member& m = state.jobs[t].seq[i];
 		if (m.waits) continue;
@@ -243,13 +307,17 @@ void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers se
 		if (c == nullptr) continue;
 		if (p.way == PK::STAY) {
 			if (!CanReachOver(*transport, c->pos.x, c->pos.z)) Drop(t, m.unit, "unreachable", false);   // D2
-		} else if (Unreachable(*c, p.x, p.z)) {
+			continue;
+		}
+		auto [x, z] = places[m.unit];
+		if ((x != p.x || z != p.z) && Unreachable(*c, x, z)) { x = p.x; z = p.z; }   // DESIGN: beside a wall or water, the pickup point
+		if (Unreachable(*c, x, z)) {
 			Strand(t, m.unit);
 		} else {
 			m.moving = true;
-			m.mx = p.x;
-			m.mz = p.z;
-			Give(*c, CMD_MOVE, {p.x, CGround::GetHeightReal(p.x, p.z), p.z}, INTERNAL_ORDER);
+			m.mx = x;
+			m.mz = z;
+			Give(*c, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z}, INTERNAL_ORDER);
 		}
 	}
 }
@@ -410,14 +478,11 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 			return c == nullptr || c->Reserve(other->id, c->Boarding(other->id, id), id);
 		}
 		// port 13-077: the units already ordered aboard hold their places; one past the room is refused, not sent
-		if (Carry* r = Carry::Find()) {
-			std::vector<int32_t> pending;
-			const auto job = state.jobs.find(other->id);
-			if (job != state.jobs.end()) pending = job->second.PendingBefore(id);
-			if (!r->Reserve(other->id, pending, id)) return false;
-		}
 		// Let ExecuteLoadOnto start a queued boarding when it reaches the front.
-		if (shift && !Doors::Queue(*u).empty()) return true;
+		const bool later = shift && !Doors::Queue(*u).empty();
+		if (!TakePlace(*other, *u, later)) return false;
+		if (later) return true;
+		Joined(other->id).push_back(id);
 		Take(other->id, id, state.jobs.count(other->id) > 0);
 		return false;
 	}
@@ -438,7 +503,7 @@ bool PickupApi::HandedOver(int32_t t, int32_t c) {
 	const auto it = r->state.jobs.find(t);
 	const PK::Member* m = it != r->state.jobs.end() ? it->second.Of(c) : nullptr;
 	const PK::Kind* kind = r->KindOf(Doors::Unit(t));
-	return m != nullptr && kind != nullptr && m->Boarding() && Dist(Doors::Unit(t), Doors::Unit(c)) <= std::max(kind->reach, kind->board);
+	return m != nullptr && kind != nullptr && m->Boarding() && BoardDist(Doors::Unit(t), Doors::Unit(c), it->second, *m) <= std::max(kind->reach, kind->board);
 }
 
 std::vector<int32_t> PickupApi::BoardWith(int32_t t, int32_t c) {
@@ -498,7 +563,7 @@ void Pickup::Walk(CUnit& t, int32_t id, bool there, float d, float reach, int32_
 	CUnit* c = Doors::Unit(id);
 	if (c == nullptr) return;
 	const bool walking = OurMoveFront(*c, m);
-	if (f % state.values.second == 0 && Unreachable(*c, job.px, job.pz)) {
+	if (f % state.values.second == 0 && Unreachable(*c, m.moving ? m.mx : job.px, m.moving ? m.mz : job.pz)) {
 		Strand(t.id, id);
 		ended = true;
 		return;
@@ -509,7 +574,8 @@ void Pickup::Walk(CUnit& t, int32_t id, bool there, float d, float reach, int32_
 		m.best = d;
 		m.bestAt = f;
 	}
-	if (f % state.values.creepEvery == 0) Doors::Goal(*c, t.pos.x, CGround::GetHeightReal(t.pos.x, t.pos.z), t.pos.z, reach * state.values.creepShare);
+	const auto [ax, az] = PK::LiftPlace(t.pos.x, t.pos.z, job, m);
+	if (f % state.values.creepEvery == 0) Doors::Goal(*c, ax, CGround::GetHeightReal(ax, az), az, reach * state.values.creepShare);
 	if (static_cast<float>(f - m.bestAt) < state.values.strandSteps) return;
 	Strand(t.id, id);                                           // D2: stands without getting closer
 	ended = true;
@@ -540,7 +606,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 			const auto job = state.jobs.find(id);
 			PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(seq[i]);
 			const bool eligible = c->GetTransporter() == nullptr && c->team == t->team && !c->beingBuilt && Fits(*t, *c);
-			if (m != nullptr && m->Retry(sameJob, eligible, Dist(t, c), std::max(handReach, kind->board))) {
+			if (m != nullptr && m->Retry(sameJob, eligible, BoardDist(t, c, job->second, *m), std::max(handReach, kind->board))) {
 				Give(*t, CMD_INSERT, {0.0f, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(seq[i])}, ALT_KEY);
 				retried = true;
 			} else Forget(id, seq[i], true);
@@ -566,7 +632,8 @@ void Pickup::Step(int32_t id, int32_t f) {
 			CUnit* c = Doors::Unit(m.unit);
 			// A queued handoff changes the retry phase, not how the rider approaches the ferry.
 			if (m.waits || m.Travel() != PK::WALK || c == nullptr || c->GetTransporter() != nullptr || OurMoveFront(*c, m)) continue;
-			Doors::Goal(*c, t->pos.x, CGround::GetHeightReal(t->pos.x, t->pos.z), t->pos.z, reach * state.values.creepShare);
+			const auto [ax, az] = PK::LiftPlace(t->pos.x, t->pos.z, state.jobs[id], m);
+			Doors::Goal(*c, ax, CGround::GetHeightReal(ax, az), az, reach * state.values.creepShare);
 		}
 		return;
 	}
@@ -580,10 +647,10 @@ void Pickup::Step(int32_t id, int32_t f) {
 	std::vector<int32_t> handedNow;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
-		if (d > handReach && !kind->Boards(d, ready)) continue;
 		const auto job = state.jobs.find(id);
 		PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(c);
 		if (m == nullptr || m->waits) continue;
+		if (d > handReach && !kind->Boards(BoardDist(t, Doors::Unit(c), job->second, *m), ready)) continue;
 		for (const auto& [tag, o] : Look(*t, true)) {
 			if (o.GetID() != CMD_PICKUP || o.GetNumParams() != 1 || static_cast<int32_t>(o.GetParam(0)) != c) continue;
 			m->HandedOver();
@@ -598,9 +665,9 @@ void Pickup::Step(int32_t id, int32_t f) {
 	// a ferry keeps the riders not yet handed over walking in, so the last one is not left creeping (case H)
 	if (handed > 0 && !Orders::HasFerry(Doors::Now(), id)) return;
 	for (const int32_t c : seq) {
-		const float d = Dist(t, Doors::Unit(c));
 		const PK::Member* m = state.jobs[id].Of(c);
 		if (m == nullptr || m->waits || m->way != PK::WALK || std::find(handedNow.begin(), handedNow.end(), c) != handedNow.end()) continue;
+		const float d = BoardDist(t, Doors::Unit(c), state.jobs[id], *m);
 		bool ended = false;
 		Walk(*t, c, there, d, reach, f, ended);
 		if (ended) return;

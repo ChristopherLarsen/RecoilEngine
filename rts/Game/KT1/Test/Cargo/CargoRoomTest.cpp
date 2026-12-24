@@ -51,11 +51,13 @@ KT1_CASE("CARGO-LARGE-FIRST", "a large unit takes all the room: a small one afte
 	KT1_CHECK(Taken(Sf11(), {S, L}) == std::vector<int32_t>({0}));   // a small first: the large no longer fits (3 < 4, 1.5 < 2, 0.75 < 1)
 }
 
-KT1_CASE("CARGO-LOAD-ORDER", "OR8a: one pick-up offers its room to the largest class first, then to the nearest") {
-	const std::vector<int32_t> sizes = {S, NO_SIZE, M, L, S, M};
+KT1_CASE("CARGO-LOAD-ORDER", "OR8a, MO10: one pick-up offers its room to the heaviest first, then to the nearest (PARITY: CUnitLoadUnits.cpp:74-125, 399)") {
+	const std::vector<float> mass = {115.5f, 0, 350, 4147.2f, 115.5f, 350};
 	const std::vector<float> dist2 = {40, 0, 90, 500, 10, 20};
-	KT1_CHECK(LoadOrder(sizes, dist2) == std::vector<int32_t>({3, 5, 2, 4, 0, 1}));
-	KT1_CHECK(LoadOrder(std::vector<int32_t>{S, S}, std::vector<float>{5, 5}) == std::vector<int32_t>({0, 1}));   // a tie keeps the order
+	KT1_CHECK(LoadOrder(mass, dist2) == std::vector<int32_t>({3, 5, 2, 4, 0, 1}));
+	KT1_CHECK(LoadOrder(std::vector<float>{7, 7}, std::vector<float>{5, 5}) == std::vector<int32_t>({0, 1}));   // a tie keeps the order
+	// by the mass, not the class: a tier 2 shield (42) comes after a tier 1 tank
+	KT1_CHECK(LoadOrder(std::vector<float>{42, 115.5f}, std::vector<float>{1, 2}) == std::vector<int32_t>({1, 0}));
 }
 
 KT1_CASE("CARGO-MEDIUMS", "two medium units fit by the small room; a third is left") {

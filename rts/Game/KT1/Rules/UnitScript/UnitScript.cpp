@@ -5,6 +5,7 @@
 #include "Sim/Units/Scripts/NullUnitScript.h"
 #include "streflop_cond.h"
 #include <algorithm>
+#include <array>
 #include <limits>
 
 #include "Game/KT1/Core/Common/Rate.h"
@@ -448,21 +449,37 @@ void CKT1UnitScript::AnimFinished(AnimType type, int piece, int axis) {
 // model: the root piece 0 (DESIGN fallback until every transport model has attach_point_NN pieces).
 int CKT1UnitScript::QueryTransport(const CUnit* rider) {
 	if (unit->unitDef->customParams.find("spc_carry_storage_slots") != unit->unitDef->customParams.end()) return -1;
-	const auto& points = definition->attachPoints;
-	if (points.empty()) return 0;   // DESIGN: the root piece
-	std::vector<int> used;
-	for (const auto& t : unit->transportedUnits) used.push_back(t.piece);
+	if (definition->attachPoints.empty()) return 0;   // DESIGN: the root piece
+	const KT1::Carry* carry = KT1::Carry::Find();
+	const int size = carry != nullptr && rider != nullptr ? carry->SizeClass(rider->unitDef->id) : 0;
+	return std::max(0, FreeAttachPieces(std::array{size}).front());   // DESIGN: all taken, the root piece
+}
+
+// the attach piece each of these riders takes, one after the other, beside those aboard; -1: none left
+std::vector<int> CKT1UnitScript::FreeAttachPieces(std::span<const int> sizes) {
 	namespace NP = KT1::Core::UnitScript;
+	std::vector<int> used, out;
+	for (const auto& t : unit->transportedUnits) used.push_back(t.piece);
 	NP::AttachSpots spots;
-	const std::vector<int>* lists[3] = {&points, &definition->attachMedium, &definition->attachLarge};
+	const std::vector<int>* lists[3] = {&definition->attachPoints, &definition->attachMedium, &definition->attachLarge};
 	for (int k = 0; k < 3; ++k)
 		for (const int p : *lists[k]) {
 			const float3 at = GetPiecePos(p);
 			spots[k].push_back({p, at.x, at.y, at.z});
 		}
-	const KT1::Carry* carry = KT1::Carry::Find();
-	const int size = carry != nullptr && rider != nullptr ? carry->SizeClass(rider->unitDef->id) : 0;
-	return std::max(0, NP::PickAttachPoint(spots, size, used));   // DESIGN: all taken, the root piece
+	for (const int size : sizes) {
+		out.push_back(NP::PickAttachPoint(spots, size, used));
+		if (out.back() >= 0) used.push_back(out.back());
+	}
+	return out;
+}
+
+std::vector<float3> CKT1UnitScript::AttachPlaces(std::span<const int> sizes) {
+	std::vector<float3> out(sizes.size(), ZeroVector);
+	if (definition->attachPoints.empty() || unit->unitDef->customParams.contains("spc_carry_storage_slots")) return out;
+	const std::vector<int> pieces = FreeAttachPieces(sizes);
+	for (size_t i = 0; i < out.size(); ++i) if (pieces[i] >= 0) out[i] = GetPiecePos(pieces[i]);
+	return out;
 }
 
 void CKT1UnitScript::BayDoors(bool open) {
