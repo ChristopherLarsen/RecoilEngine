@@ -153,3 +153,33 @@ KT1_RATE_CASE("INT-WAIT-ROUND-RATE", "RR-27: a kind seen off within 0.4 s of the
 		KT1_CHECK_EQ(w.until == UnitWait::IDLE, after);
 	}
 }
+
+KT1_CASE("INTEL-FREE-OMNI", "fa-lua DisableUnitIntel: an empty store leaves a maintenance-free omni on; every other reason switches it off") {
+	const uint8_t starved = Collect(false, true, false, false);
+	const uint8_t free = FreeOmni(false, false, false);
+	KT1_CHECK(!Works(true, starved));                        // a paid omni (the omni sensor building), radar, sonar
+	KT1_CHECK(Works(true, free));
+	KT1_CHECK(!Works(true, FreeOmni(true, false, false)));   // its toggle
+	KT1_CHECK(!Works(true, FreeOmni(false, false, true)));   // carrier storage
+	KT1_CHECK(!Available(true, free, false, false, true));   // under construction
+}
+
+KT1_CASE("INTEL-FREE-OMNI-WAIT", "DS-000229: when the energy returns a paid sonar waits and the free omni never stops") {
+	using KT1::Core::Intel::Kind;
+	UnitWait u;
+	KT1_CHECK(u.Step(Kind::Sensors, true, true, 0, 60));
+	KT1_CHECK(u.Step(Kind::FreeOmni, true, true, 0, 60));
+	KT1_CHECK(!u.Step(Kind::Sensors, true, false, 300, 60));   // the store empties
+	KT1_CHECK(u.Step(Kind::FreeOmni, true, true, 300, 60));
+	KT1_CHECK(!u.Step(Kind::Sensors, true, true, 600, 60));    // energy back: the sonar recharges
+	KT1_CHECK(u.Step(Kind::FreeOmni, true, true, 600, 60));
+	KT1_CHECK(u.Step(Kind::Sensors, true, true, 660, 60));
+	KT1_CHECK(u.Sound());
+	UnitWait toggled;
+	KT1_CHECK(toggled.Step(Kind::FreeOmni, true, true, 0, 60));
+	KT1_CHECK(!toggled.Step(Kind::FreeOmni, true, false, 300, 60));
+	KT1_CHECK(!toggled.Step(Kind::FreeOmni, true, true, 600, 60));   // switched back on, it recharges as any intel
+	KT1_CHECK(toggled.Step(Kind::FreeOmni, true, true, 660, 60));
+	KT1_CHECK(toggled.Sound());
+}
+

@@ -13,9 +13,10 @@ namespace KT1::Core::Intel {
 // PARITY:DS-000229 the original waits ReactivateTime seconds, or 1 when the blueprint names none (FAF defaultcomponents.lua)
 constexpr float REACTIVATE_DEFAULT_S = 1.0f;
 
-// The kinds of one unit that are switched apart. Radar and omni go with the sonar's switch; a walker's sonar goes off ashore too.
-enum class Kind : uint8_t { Sensors = 1, ShoreSonar = 2, Stealth = 4, Cloak = 8, Fields = 16, Jammer = 32 };   // DESIGN: saved bits
-constexpr uint8_t KINDS_ALL = 63;   // DESIGN: every bit of Kind
+// The kinds of one unit that are switched apart. Radar and omni go with the sonar's switch; a walker's sonar goes off ashore too,
+// and an omni that needs no upkeep has its own (the empty store does not reach it, so it does not wait when the energy returns).
+enum class Kind : uint8_t { Sensors = 1, ShoreSonar = 2, Stealth = 4, Cloak = 8, Fields = 16, Jammer = 32, FreeOmni = 64 };   // DESIGN: saved bits
+constexpr uint8_t KINDS_ALL = 127;   // DESIGN: every bit of Kind
 
 // PARITY:IN5, DS-000229 (lua.nx2 lua/defaultcomponents.lua:80-275): a unit has ONE wait. A kind whose last reason to be off clears
 // starts it, or joins the one that runs, and all that joined work again at its end. Any kind that goes off stops it for all: the
