@@ -28,6 +28,7 @@ namespace {
 
 namespace M = HudMatch;
 namespace F = Core::Front;
+using Front::Place;
 using Front::Value;
 constexpr char NAME[] = "FrontMenu";
 
@@ -134,19 +135,18 @@ private:
 		else if (name == "blur") host->BlurText();
 		return 0;
 	}
-	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
-	// arguments: a HUD dialog on top, a text field, Shift, the key, the modifiers, a repeat
+	bool Shift() const { return ArgBool(Place::SHIFT) || KeyInput::GetKeyModState(KMOD_SHIFT); }
 	bool Key() {
-		if (!ArgNil(0)) return false;
-		const int key = static_cast<int>(ArgNumber(3));   // DESIGN: the arguments' places
-		if (!ArgNil(1)) {                    // Esc leaves the text field and closes the dialog it is on; other keys go to the field
+		if (!ArgNil(Place::TOP)) return false;
+		const int key = static_cast<int>(ArgNumber(Place::KEY));
+		if (!ArgNil(Place::FIELD)) {                    // Esc leaves the text field and closes the dialog it is on; other keys go to the field
 			if (key != Front::Key::ESC) return false;
 			host->BlurText();
 			host->Ask("focus", {Value(false)});
 			host->DialogKey(key);
 			return true;
 		}
-		if (ArgBool(5) || host->DialogKey(key)) return true;   // DESIGN: the arguments' places
+		if (ArgBool(Place::REPEAT) || host->DialogKey(key)) return true;
 		auto* screen = Find(current);
 		if (screen != nullptr && screen->Key(key, Shift())) return true;
 		if (key == Front::Key::ESC) Back();
