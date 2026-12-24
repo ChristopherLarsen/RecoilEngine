@@ -298,6 +298,9 @@ constexpr Num REPLAN_S = 3;
 // only without a leader (SupComFormationLeader 0): behind one the places move with it and each member keeps its own
 inline bool ReplansOnTimer(bool followsLeader) { return !followsLeader; }
 bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps, int32_t visitSteps = 1);
+// a member of the ships' block: a def with a ship letter (frm_ship). Our ship defs carry no minWaterDepth, so that field alone sent every ship to
+// the land block (row MO4: six frigates stood in one line)
+constexpr bool StandsWithShips(float minWaterDepth, char ship) { return ship != '\0' || minWaterDepth >= 1.0f; }
 // 03-049: a def's anti-air flag when its customParams give none: it has weapons and every one may only target air
 // (each onlyTargetCategory mask non-zero and within the air mask)
 bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMask);

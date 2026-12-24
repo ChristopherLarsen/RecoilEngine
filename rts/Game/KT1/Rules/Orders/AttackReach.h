@@ -37,11 +37,16 @@ inline const CWeapon* AttackWeaponOf(const CUnit* owner, const CUnit* target, bo
 	return pick;
 }
 
+// elmos, 0 for most. customParams attack_guidance, map units: the original's weapon that fires nothing and takes what is on the ground, the water
+// or the bed (GuidanceSystem, UAA0104_unit.bp:428-429): an attack on such a target goes on though none of the guns can take it
+inline float GuidanceReach(const UnitDef& def) { return DefParams::Num(def, "attack_guidance").value_or(0.0f) * SQUARE_SIZE; }
+inline bool GuidesOnto(const CUnit* owner, const CUnit* target) { return target != nullptr && !target->IsInAir() && GuidanceReach(*owner->unitDef) > 0.0f; }
+
 // elmos. customParams attack_reach, map units: the reach of the dummy weapon that comes first in the original's order
 inline float AttackReachOf(const CUnit* owner, const CUnit* target, bool manualOrder) {
 	const CWeapon* w = AttackWeaponOf(owner, target, manualOrder);
 	if (w == nullptr)
-		return owner->maxRange;
+		return !manualOrder && GuidesOnto(owner, target) ? GuidanceReach(*owner->unitDef) : owner->maxRange;
 	const float dummy = DefParams::Num(*owner->unitDef, "attack_reach").value_or(0.0f) * SQUARE_SIZE;
 	return Core::Orders::StopReach(w->range, dummy, dummy > 0.0f && Toggles::ModeWasSet(owner->id));
 }

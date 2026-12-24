@@ -1499,7 +1499,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	// weapons' layer caps): an attack on a unit ends when none of the owner's weapons can target it where it is now (a dived sub)
 	// (layer only: LOS loss ends the order elsewhere, and TestTarget's other checks can fail for a frame, e.g. at a spawn)
 	if (orderTarget != nullptr && !owner->weapons.empty()) {
-		bool any = false;
+		bool any = KT1::Orders::GuidesOnto(owner, orderTarget);   // PARITY:UAA0104_unit.bp:428: a guidance system counts as a weapon
 		for (const CWeapon* w: owner->weapons) {
 			if (w->CanTargetLayer(orderTarget)) { any = true; break; }
 		}

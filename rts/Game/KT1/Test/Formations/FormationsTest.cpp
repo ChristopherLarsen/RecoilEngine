@@ -973,6 +973,12 @@ KT1_CASE("FRM-BLOCK-SHIPS", "MO4: 6 frigates stand 5 + 1; a battleship and a cru
 	KT1_CHECK(Find(s, 1)->behind > 0 && Find(s, 2)->behind > 0);
 }
 
+KT1_CASE("FRM-SHIP-DEFS", "MO4: a def with a ship letter stands with the ships though it has no water depth; a tank does not") {
+	constexpr float NONE_GIVEN = -10e6f;   // UnitDef.cpp's own
+	KT1_CHECK(StandsWithShips(NONE_GIVEN, 'f') && StandsWithShips(NONE_GIVEN, 's') && StandsWithShips(12, '\0'));
+	KT1_CHECK(!StandsWithShips(NONE_GIVEN, '\0') && !StandsWithShips(0, '\0'));
+}
+
 KT1_CASE("FRM-CORE-LANDBLOCK-EVEN", "03-046: an even-sized unit is barred from the centre of an odd row; the next unit takes it") {
 	// Front id 1 footprint 3 (2 cells), ids 2-5 footprint 1; W = 5, step 4. At the centre anchor id 1 (even size, not the
 	// last unit) is skipped and id 2 takes 0/0; id 3 takes col 1. At col 3 id 1 fits (cols 3-4): across (3 + 0.5 - 2) * 4

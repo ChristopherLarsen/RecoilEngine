@@ -367,11 +367,11 @@ void Formations::Start() {
 		i.member.intel = F::IntelByParams(Custom(*def, "frm_intel"), Custom(*def, "frm_backup"), def->canfly);
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
-		i.member.water = def->minWaterDepth >= 1.0f;
 		const std::string submarine = Custom(*def, "supcom_submarine");
 		i.member.sub = !submarine.empty() && submarine != "0";
 		const std::string ship = Custom(*def, "frm_ship");
 		i.member.ship = ship.empty() ? '\0' : ship[0];
+		i.member.water = F::StandsWithShips(def->minWaterDepth, i.member.ship);
 		// PARITY:categorizeUnits.lua:10-11, 52-75: a commander stands with the third tier, the shield generators have no order
 		if (!i.member.fly && !i.member.water && !i.member.sub && !i.member.shield)
 			i.member.tier = DefParams::Is(*def, "command_unit", "1") ? 3 : std::clamp(TierOf(*def).value_or(1), 1, 4);
