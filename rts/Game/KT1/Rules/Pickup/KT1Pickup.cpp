@@ -201,9 +201,9 @@ void Pickup::Forget(int32_t t, int32_t c, bool stop) {   // attached, left, drop
 	}
 	const auto of = state.jobOf.find(c);
 	if (of != state.jobOf.end() && of->second == t) state.jobOf.erase(of);
-	// MO10 (PARITY:faf-re unit/tasks/CUnitCallTransport.cpp:217-219): out of the load its own order ends, and the next one runs. Aboard, the
-	// engine ends it. Left there, the engine's own boarding would run it
-	if (!keeps || u == nullptr || u->GetTransporter() != nullptr) return;
+	// MO10 (PARITY:faf-re unit/tasks/CUnitCallTransport.cpp:217-219): aboard or out of the load its own order ends. Left there, the engine's own
+	// boarding would run it: for one out of the load at once, for one aboard after a set-down that leaves its queue alone (Unit.cpp FallsOnRelease)
+	if (!keeps || u == nullptr) return;
 	for (const auto& [tag, o] : Look(*u))
 		if (CUnit* now = Doors::Unit(c); now != nullptr && LoadsOnto(o, t)) Give(*now, CMD_REMOVE, {static_cast<float>(tag)});
 }
