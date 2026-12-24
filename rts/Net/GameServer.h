@@ -48,6 +48,7 @@ class CGameSetup;
 class ChatMessage;
 class GameParticipant;
 class GameSkirmishAI;
+namespace KT1::HostLeaves { struct Door; }
 
 class GameTeam : public TeamBase
 {
@@ -71,6 +72,7 @@ private:
 class CGameServer
 {
 	friend class CCregLoadSaveHandler; // For initializing server state after load
+	friend struct KT1::HostLeaves::Door; // KT1 hook: HostLeaves (a server that takes a running match over)
 public:
 	CGameServer(
 		const std::shared_ptr<const ClientSetup> newClientSetup,
@@ -97,6 +99,7 @@ public:
 
 	void SetGamePausable(const bool arg);
 	void SetReloading(const bool arg) { reloadingServer = arg; }
+	void KT1GiveUp() { quitServer = true; } // KT1 hook: HostLeaves: the host's game is dead (a crash dialog): its thread tells the others and ends
 
 	bool PreSimFrame() const { return (serverFrameNum == -1); }
 	bool HasStarted() const { return gameHasStarted; }
