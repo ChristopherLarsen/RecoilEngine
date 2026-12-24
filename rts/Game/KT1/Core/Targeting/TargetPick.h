@@ -175,6 +175,11 @@ inline bool ReadyTooLong(int f, int since, int shotAt, int period, int wait) {
 // minimum range) does not end the search: each look picks again
 inline bool HeldOutOfReach(double dist, double rangeMax, double rangeMin) { return dist > rangeMax || (rangeMin > 0.0 && dist <= rangeMin); }
 
+// PARITY:IN2 a gun's own target that no sensor holds any more. faf-re CAcquireTargetTask.cpp:494-520: the hold asks only for life and range
+// (UnitWeapon.cpp:3282 CanAttackTarget asks no intel), so a gun that does not look again keeps it. One that does (AlwaysRecheckTarget, by
+// lua/system/blueprints-weapons.lua:109-135) searches the contacts at its next look, 546-588, and there it is not. nextLook: frame
+inline bool KeepsLost(bool looksAgain, int f, int nextLook) { return !looksAgain || f < nextLook; }
+
 // The original rechecks an idle AutoInitiate weapon (bombers, interceptors, gunships) every 2 ticks
 constexpr int AUTO_INITIATE_IDLE_TICKS = 2;
 

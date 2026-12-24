@@ -119,6 +119,12 @@ KT1_CASE("TGT-HELD-REACH", "CO18: a held target past the range or inside the min
 	KT1_CHECK(HeldOutOfReach(40.0, 100.0, 40.0));
 }
 
+KT1_CASE("TGT-KEEPS-LOST", "IN2: with no contact left a gun that looks again keeps its target until that look, the others keep it") {
+	KT1_CHECK(KeepsLost(false, 500, 0));                   // a mobile anti-air gun
+	KT1_CHECK(KeepsLost(true, 99, 100));
+	KT1_CHECK(!KeepsLost(true, 100, 100));
+}
+
 KT1_CASE("TGT-LOSS-UNSEEN", "CO1: a gun's lost target is unseen until its next scheduled scan has found nobody") {
 	for (const bool killed : {false, true}) {
 		std::vector<ScanGun> guns{{4, 4, 0, 90, false}};   // looks at 90 + 48 k (T2-PD-Y, 1.6 s)

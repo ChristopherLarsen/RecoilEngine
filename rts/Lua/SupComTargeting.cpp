@@ -250,7 +250,7 @@ bool Exempt(const CUnit* u, const CUnit* t) {
 	return false;
 }
 
-bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& failed) {
+bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& failed, bool keepsLost = false) {
 	failed = false;
 	const CUnit* t = U(tid);
 	if (t == nullptr || t->isDead)
@@ -269,6 +269,7 @@ bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& faile
 	// No contact is like a gone target (not a failed check): no skip memory, so it is taken as soon as it is detected (CMB-027-G)
 	// KT1 hook: IN2, but a gun keeps a false contact that its army has come to know (a scan passes it over)
 	if ((t->losStatus[u->allyteam] & 7) == 0 && !KT1::IntelCoverageApi::HoldsFalse(u->allyteam, t, Mobile(u))
+	    && !(keepsLost && Body(t) == t)   // IN2: nor a gun's own hold before its next look
 	    && !u->commandAI->KT1FollowsLost(t))   // IN2: nor does the target of the unit's attack end with the contact
 		return false;
 	failed = true;
@@ -614,7 +615,7 @@ void Visit(int uid, int f) {
 			stHolds++;
 		const double range = wp->range;
 		if (g.target >= 0) {
-			const bool ok = Acceptable(u, w, g.target, (f + uid) % RECHECK_EVERY != 0 || !w.direct, failed);   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
+			const bool ok = Acceptable(u, w, g.target, (f + uid) % RECHECK_EVERY != 0 || !w.direct, failed, KT1::Core::Targeting::KeepsLost(w.retarget, f, g.nextBetter));   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
 			if (!ok || HDist(u, U(g.target)) > range * w.track) {   // R3, R5
 				if (failed) {   // skip memory
 					const int untilF = f + skipFrames;
