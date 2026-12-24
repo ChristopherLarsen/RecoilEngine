@@ -38,6 +38,7 @@ public:
 	void Frame(int32_t f);
 	void Assist();
 	void FactoryFerries();   // Q-PORT11D-A: transports guarding a factory ferry its output
+	bool Ferried(int32_t factory, const CUnit& cargo) const;
 	void FromFactory(int32_t unit, int32_t factory);   // port 11-101: the moves since the last frame; transports carry the land units of the same order
 
 	Core::Pickup::State state;

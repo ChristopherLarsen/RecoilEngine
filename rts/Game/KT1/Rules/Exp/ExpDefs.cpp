@@ -123,7 +123,7 @@ int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L,
 		LeaveBays(unit);
 		state.UnitGone(unit);
 		// PARITY:lua/SimUtils.lua:386: an owner change makes a new vehicle, so its factory's rally point is worked out anew
-		if (const CUnit* u = Doors::Unit(unit); u != nullptr && !u->beingBuilt) state.SetHome(unit, def, u->pos.x, u->pos.z, MU);
+		if (const CUnit* u = Doors::Unit(unit); u != nullptr && !u->beingBuilt) SetHome(unit, def);
 	}
 	if (callin == "UnitFinished") {
 		Finished(unit, def, team);

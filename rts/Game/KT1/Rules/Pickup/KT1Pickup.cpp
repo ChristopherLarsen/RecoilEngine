@@ -26,9 +26,11 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Lua/LuaPathFinder.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -336,7 +338,7 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	// of its team's factory is the order to ferry that factory's output; any other order of the player's ends it
 	if (!internal && !Keeps(cmd) && (!shift || cmd == CMD_STOP || cmd == CMD_REMOVE)) state.factoryFerry.erase(id);
 	if (cmd == CMD_GUARD && other != nullptr && other->id != id && other->team == team && KindOf(u) != nullptr
-	    && u->unitDef->canfly && other->unitDef->IsFactoryUnit() && !other->unitDef->canmove) {
+	    && u->unitDef->canfly && ((other->unitDef->IsFactoryUnit() && !other->unitDef->canmove) || ExpApi::MobileFactory(other->unitDef->id))) {
 		state.factoryFerry[id] = PK::FactoryFerry{other->id, false};
 		return true;
 	}
@@ -660,6 +662,34 @@ void Pickup::Assist() {
 void KT1::PickupApi::FromFactory(int32_t unit, int32_t factory) {
 	if (Pickup* r = Pickup::Find()) r->FromFactory(unit, factory);
 }
+namespace {
+// its guard of the factory still waits behind other orders: it does not ferry yet
+bool GuardQueued(const CUnit& t, int32_t factory) {
+	return CO::FindFerryGuard(Doors::Queue(t), [factory](const Command& command) {
+		return command.GetID() == CMD_GUARD && command.GetNumParams() == 1 && command.GetParam(0) == static_cast<float>(factory);
+	}, [](const Command& command) { return command.IsInternalOrder(); }) == CO::FerryGuard::Queued;
+}
+}
+bool KT1::PickupApi::Ferried(int32_t factory, int32_t unit) {
+	const Pickup* r = Pickup::Find();
+	const CUnit* c = Doors::Unit(unit);
+	return r != nullptr && c != nullptr && r->Ferried(factory, *c);
+}
+bool Pickup::Ferried(int32_t factory, const CUnit& c) const {
+	if (c.unitDef->canfly) return false;   // PARITY:faf-re CUnitFerryTask FilterTransportableUnits: land units
+	const Carry* carry = Carry::Find();
+	for (const auto& [id, ff] : state.factoryFerry) {
+		const CUnit* t = Doors::Living(id);
+		if (ff.factory != factory || t == nullptr || t->team != c.team || (!ff.onTrip && GuardQueued(*t, factory))) continue;
+		if (carry == nullptr) return true;
+		if (carry->CommandBarred(*t, c)) continue;
+		Core::Cargo::Transport empty = carry->View(*t);   // whether it could take the unit with nothing aboard: it comes back for it
+		empty.aboard.clear();
+		empty.carriesCommand = false;
+		if (Core::Cargo::TakePlace(empty, carry->state.Of(c.unitDef->id).size, carry->state.room)) return true;
+	}
+	return false;
+}
 void Pickup::FromFactory(int32_t unit, int32_t factory) {
 	bool ferried = false;
 	for (const auto& [t, ff] : state.factoryFerry) ferried = ferried || ff.factory == factory;
@@ -697,9 +727,8 @@ void Pickup::FactoryFerries() {
 			return u == nullptr || u->team != t->team || u->GetTransporter() != nullptr;
 		}), riders.end());
 		const CCommandQueue& q = Doors::Queue(*t);
-		if (!ff.onTrip && CO::FindFerryGuard(q, [&](const Command& command) {
-			return command.GetID() == CMD_GUARD && command.GetNumParams() == 1 && command.GetParam(0) == static_cast<float>(ff.factory);
-		}, [](const Command& command) { return command.IsInternalOrder(); }) == CO::FerryGuard::Queued) continue;
+		if (!ff.onTrip && GuardQueued(*t, ff.factory)) continue;
+		const bool mobile = ExpApi::MobileFactory(fac->unitDef->id);
 		const CCommandQueue& fq = fac->commandAI->commandQue;   // the build queue (Doors::Queue gives a factory's rally orders)
 		PK::FerryFacts facts;
 		facts.onTrip = ff.onTrip;
@@ -714,6 +743,8 @@ void Pickup::FactoryFerries() {
 			if (const CUnit* cu = Doors::Unit(c); cu != nullptr && Fits(*t, *cu)) { ++facts.waiting; if (next < 0) next = c; }
 		}
 		facts.factoryBuilding = !fq.empty() && fq.front().GetID() < 0;   // engine: a build order's id is minus the def id
+		if (mobile)   // SP5a: its products stand in its queue beside its own orders
+			facts.factoryBuilding = Doors::Building(*fac) != Doors::NO_UNIT || std::any_of(fq.begin(), fq.end(), [](const Command& c) { return c.GetID() < 0; });
 		switch (PK::NextFerryStep(facts)) {
 			case PK::FerryStep::Load:
 				riders.erase(std::remove(riders.begin(), riders.end(), next), riders.end());
@@ -727,6 +758,12 @@ void Pickup::FactoryFerries() {
 					if (tu.unit != nullptr && RiderGoal(*tu.unit, x, z)) goals.emplace_back(x, z);
 				}
 				float gx = 0, gz = 0;
+				if (mobile) {   // SP5a: its riders were not given the rally's leading moves: the transport flies those, the rest is theirs
+					if (RallyApi::FerryGoal(ff.factory, gx, gz)) goals = {{gx, gz}};
+					std::vector<int32_t> aboard;
+					for (const CUnit::TransportedUnit& tu : t->transportedUnits) if (tu.unit != nullptr && Doors::Queue(*tu.unit).empty()) aboard.push_back(tu.unit->id);
+					for (const int32_t c : aboard) RallyApi::Give(c, ff.factory, true, true);
+				}
 				if (!PK::MeanGoal(goals, gx, gz)) { gx = fac->pos.x; gz = fac->pos.z; }   // no goal: set down by the factory
 				Give(*t, CMD_UNLOAD_UNITS, {gx, CGround::GetHeightReal(gx, gz), gz, PK::ASSIST_UNLOAD_RADIUS});
 				Give(*t, CMD_GUARD, {static_cast<float>(ff.factory)}, SHIFT_KEY);

@@ -112,8 +112,8 @@ KT1_CASE("MOBILE-FACTORY-HOME", "finished units gather 5 map units south of wher
 	EX::State s;
 	s.defs.resize(3);
 	s.defs[1].builder = true;
-	s.SetHome(5, 1, 800.0f, 1600.0f, 8.0f);
-	s.SetHome(6, 2, 800.0f, 1600.0f, 8.0f);   // no mobile factory
+	s.SetHome(5, 1, {800.0f, 1600.0f}, 8.0f);
+	s.SetHome(6, 2, {800.0f, 1600.0f}, 8.0f);   // no mobile factory
 	KT1_CHECK(!s.Home(6) && !s.Home(7));
 	KT1_CHECK(s.Home(5) && s.Home(5)->x == 800.0f && s.Home(5)->z == 1640.0f);
 	s.BuildStarted(21, 5, false);
@@ -121,8 +121,32 @@ KT1_CASE("MOBILE-FACTORY-HOME", "finished units gather 5 map units south of wher
 	KT1_CHECK(s.Home(5) && s.Home(5)->z == 1640.0f);   // its products change nothing
 	s.UnitGone(5);
 	KT1_CHECK(!s.Home(5));                             // a recycled id has none
-	s.SetHome(5, 1, 80.0f, 160.0f, 8.0f);
+	s.SetHome(5, 1, {80.0f, 160.0f}, 8.0f);
 	KT1_CHECK(s.Home(5) && s.Home(5)->x == 80.0f && s.Home(5)->z == 200.0f);
+}
+
+KT1_CASE("MOBILE-FACTORY-POINT", "the rally counts from where the attached factory hangs (defaultcomponents.lua:887-902), turned with its maker; once the player's orders are gone, anew from there along the maker's facing (CAiBuilderImpl.cpp:419-445)") {
+	// facing south (+z), 4 map units behind the middle: 4 to the north; facing east: 4 to the west
+	const EX::Spot south = EX::FactorySpot(800.0f, 1600.0f, 0.0f, 1.0f, -4.0f, 8.0f), east = EX::FactorySpot(800.0f, 1600.0f, 1.0f, 0.0f, -4.0f, 8.0f);
+	KT1_CHECK(south.x == 800.0f && south.z == 1568.0f);
+	KT1_CHECK(east.x == 768.0f && east.z == 1600.0f);
+	for (const char* code : {"T4-LAND-MEGA-A", "T4-NAV-MEGA-A", "T4-NAV-MEGA-Y", "T3-NAV-CARR-X", "T3-NAV-CARR-Y", "T3-NAV-CARR-Z"}) KT1_CHECK(EX::FactoryAhead(code) < 0.0f);
+	KT1_CHECK(EX::FactoryAhead("T1-LAND-TANK-A") == 0.0f);
+	EX::State s;
+	s.defs.resize(3);
+	s.defs[1].builder = true;
+	s.SetHome(5, 1, east, 8.0f);
+	KT1_CHECK(s.Home(5) && s.Home(5)->x == 768.0f && s.Home(5)->z == 1640.0f);     // along the map's z whatever way it faces
+	s.RallyEmptied(5, 1, east, 1.0f, 0.0f, 8.0f);
+	KT1_CHECK(s.Home(5) && s.Home(5)->x == 808.0f && s.Home(5)->z == 1600.0f);     // along its own facing
+	s.RallyEmptied(6, 2, east, 1.0f, 0.0f, 8.0f);
+	KT1_CHECK(!s.Home(6));                                                         // no mobile factory
+}
+
+KT1_CASE("MOBILE-FACTORY-LEFT-OUT", "an aircraft that stays outside its carrier goes to the rally point as a rolled-off unit does; only a stored one has no orders (defaultcomponents.lua:959-977)") {
+	KT1_CHECK(EX::SentToRally(true, false));
+	KT1_CHECK(EX::SentToRally(false, false));
+	KT1_CHECK(!EX::SentToRally(false, true));
 }
 
 KT1_CASE("MOBILE-FACTORY-CANCEL", "stop clears deferred orders and a lost or given factory cannot pull old builds to its successor") {

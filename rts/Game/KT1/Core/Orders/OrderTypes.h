@@ -30,6 +30,7 @@ constexpr int32_t CUSTOM_PICKUP = 39406;       // DESIGN: the transport pickup o
 constexpr int32_t CUSTOM_TARGET_PRIORITY = 39409;   // DESIGN: port 06-061 the player's target priorities; param 0 default, 1 snipe
 constexpr int32_t CUSTOM_AUTO_SURFACE = 39411;    // DESIGN (was 39410, the formation order's id): UI-T14 sub auto-surface toggle (the Dive toggle pattern); param 1 on, 0 off
 constexpr int32_t CUSTOM_TOGGLE = 39412;          // DESIGN: port 11-021 toggle caps; params [bitIndex, optional working on]
+constexpr int32_t CUSTOM_FACTORY_RALLY = 39413;   // DESIGN: a mobile factory's rally point (SP5a); a point, or a unit to guard; Shift adds one
 constexpr int32_t CUSTOM_STAY_IN_WATER = 39407;   // DESIGN: stay-in-water toggle (03-120, the Dive toggle ORD-008 pattern)
 
 enum class CommandKind : uint8_t {

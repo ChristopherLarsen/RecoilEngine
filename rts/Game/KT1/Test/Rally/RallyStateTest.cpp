@@ -37,6 +37,18 @@ template<class S> bool Same(S& s) {
 }
 }
 
+KT1_CASE("RALLY-FERRY-MOVES", "a unit its factory's ferry loads is not given the moves at the head of the rally, only what follows them (CFactoryBuildTask.cpp:337-365, 460-498)") {
+	using KT1::Core::Rally::KeptOrder;
+	using KT1::Core::Rally::LeadingMoves;
+	constexpr int32_t MOVE = 10, PATROL = 15, GUARD = 25;
+	const KeptOrder move{MOVE, -1, true, 1, 0, 2}, patrol{PATROL, -1, true, 3, 0, 4}, guard{GUARD, 7, false};
+	KT1_CHECK_EQ(LeadingMoves({}, MOVE), size_t(0));
+	KT1_CHECK_EQ(LeadingMoves({move, move}, MOVE), size_t(2));
+	KT1_CHECK_EQ(LeadingMoves({move, patrol, move}, MOVE), size_t(1));
+	KT1_CHECK_EQ(LeadingMoves({patrol, move}, MOVE), size_t(0));
+	KT1_CHECK_EQ(LeadingMoves({guard}, MOVE), size_t(0));
+}
+
 KT1_CASE("FACG-ASSIST-CYCLE", "a factory cannot assist itself or create a guard loop, and old loops terminate") {
 	KT1::Core::Rally::State s;
 	s.assist[2].of = 3;

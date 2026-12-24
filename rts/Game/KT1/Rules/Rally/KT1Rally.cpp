@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -65,6 +66,7 @@ bool Rally::Load(Core::Registry::Reader& r, uint32_t version) {
 }
 
 bool Rally::Factory(const CUnit& u) { return u.unitDef->IsFactoryUnit(); }
+bool Rally::Mobile(const CUnit& u) { return ExpApi::MobileFactory(u.unitDef->id); }
 
 RA::Kind Rally::KindOf(int32_t cmd) {
 	switch (cmd) {
@@ -99,6 +101,7 @@ void Rally::Publish(int32_t id) {
 	const auto it = state.rally.find(id);
 	const size_t n = it != state.rally.end() ? it->second.size() : 0;
 	Doors::Param(*u, "rally_n", static_cast<float>(n), Doors::ALLIED);
+	if (n == 0 && Mobile(*u)) ExpApi::RallyEmptied(id);
 	for (size_t i = 0; i < n; ++i) {
 		const Kept& o = it->second[i];
 		const std::string at = "rally_" + std::to_string(i + 1);
@@ -176,6 +179,15 @@ bool Rally::Allow(int32_t id, int32_t cmd, const std::vector<float>& p, bool shi
 	Set(id, cmd, p, shift);
 	state.scriptRally[id] = fromLua && before;              // FAC-002 v9 R8e: a rally wholly set by script
 	return false;                                           // kept here; the engine would refuse it (a factory cannot move)
+}
+
+// PARITY: lua/ui/game/orders.lua:713-717, 1416-1431: the original selects the attached factory with a button and orders it as any factory: a
+// click on the ground, or on a unit to guard. Ours is one unit with it, so the order is one of its own; the vehicle's queue stays as it is
+bool Rally::AllowMobile(const CUnit& u, const std::vector<float>& p, bool shift) {
+	const CUnit* target = p.size() == 1 ? Doors::Living(static_cast<int32_t>(p[0])) : nullptr;
+	if (p.size() >= POINT) Set(u.id, CMD_MOVE, p, shift);
+	else if (target != nullptr && target != &u && !Factory(*target) && teamHandler.AlliedTeams(u.team, target->team)) Set(u.id, CMD_GUARD, p, shift);
+	return false;
 }
 
 void Rally::Destroyed(int32_t u) {
