@@ -14,11 +14,11 @@
 
 namespace KT1::Core::Registry {
 
-// DESIGN: 7 = what an order became when its target went, and where the target of an attack was last (IN2); 6 = the 1237 fields: the hover lean shares the recoil spring's tilt, which keeps where its tick began; 5 = the 1236 fields: the pressed line's goal, a wreck's sea bed, sight at an effect's start, an upgrade's work, guns that share a clock, whether a gun's target is an order's (kt1OrderTarget); 4 = a factory's next ask for its pad, an aircraft's kept goal and its turn are saved (RR-13, RR-12, N49); 3 = each unit's idle and sleep run and its formation priority are saved (L21615); 2 = zero-Lua saves (no
+// DESIGN: 8 = the 1238 fields: the push of a unit in the way and the frame of arrival at a path point (CSupComGroundMoveType), the pushes of CGroundMoveType; 7 = what an order became when its target went, and where the target of an attack was last (IN2); 6 = the 1237 fields: the hover lean shares the recoil spring's tilt, which keeps where its tick began; 5 = the 1236 fields: the pressed line's goal, a wreck's sea bed, sight at an effect's start, an upgrade's work, guns that share a clock, whether a gun's target is an order's (kt1OrderTarget); 4 = a factory's next ask for its pad, an aircraft's kept goal and its turn are saved (RR-13, RR-12, N49); 3 = each unit's idle and sleep run and its formation priority are saved (L21615); 2 = zero-Lua saves (no
 // LuaRules synced state); 1 = every save before the stamp existed (no stamp).
 // Bump when the whole-save layout changes in a way old saves cannot load. CREG's own checksum covers members only: bytes that a
 // CR_SERIALIZER adds (CUnit::SerializeSupComState) pass it, so with LoadBadSaves on, this number is what refuses an older save.
-inline constexpr int SAVE_FORMAT_VERSION = 7;
+inline constexpr int SAVE_FORMAT_VERSION = 8;
 inline constexpr char SAVE_FORMAT_TAG[] = " kt1-save-v";
 
 // The RNG serializer and the ground movement post-load callbacks run

@@ -11,7 +11,7 @@ using KT1::Core::StampRate;
 
 KT1_CASE("SAVEFMT-STAMP", "the stamp written now reads back as the current version and loads") {
 	const std::string v = "2025.04.11-kt1 HEAD" + SaveFormatStamp();
-	KT1_CHECK_EQ(SAVE_FORMAT_VERSION, 7);
+	KT1_CHECK_EQ(SAVE_FORMAT_VERSION, 8);
 	KT1_CHECK_EQ(SaveFormatOf(v), SAVE_FORMAT_VERSION);
 	KT1_CHECK(SaveFormatRefusal(v).empty());
 }
@@ -26,9 +26,9 @@ KT1_CASE("SAVEFMT-LAYOUT", "01-036/043: recorded layouts override the local sett
 			KT1_CHECK(LoadFullState(SaveLayoutOf(sealed), configured) == (layout == SaveLayout::Unmarked ? configured : layout == SaveLayout::Full));
 		}
 	}
-	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v7 kt1-state=unknown").empty());
-	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v7 kt1-state=").empty());
-	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v7 kt1-state").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v8 kt1-state=unknown").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v8 kt1-state=").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v8 kt1-state").empty());
 }
 
 KT1_CASE("SAVEFMT-RATE", "SIM-10HZ: a stamp names its sim rate, and a save of another rate is refused with both rates in the message") {
