@@ -924,12 +924,11 @@ void CSound::UpdateListenerReal()
 	const float3 myPosInMeters = myPos * ELMOS_TO_METERS;
 	alListener3f(AL_POSITION, myPosInMeters.x, myPosInMeters.y, myPosInMeters.z);
 
-	// reduce the rolloff when the camera is high above the ground (so we still hear something in tab mode or far zoom)
+	// the reverb's room rolloff shrinks with the camera's height (the sources' own loudness is CSoundSource::Gain)
 	// for altitudes up to and including 600 elmos, the rolloff is always clamped to 1
 	const float camHeight = std::max(1.0f, myPos.y - CGround::GetHeightAboveWater(myPos.x, myPos.z));
 	const float rolloffMod = std::min(600.0f / camHeight, 1.0f);
 
-	CSoundSource::SetHeightRolloffModifer(rolloffMod);
 	efx.SetHeightRolloffModifer(rolloffMod);
 
 	// Result were bad with listener related doppler effects.

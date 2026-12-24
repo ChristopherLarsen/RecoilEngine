@@ -58,6 +58,7 @@ private:
 
 	float maxDist = 0.0f;
 	float rolloff = 1.0f;
+	bool blast = false;   // KT1 hook: SoundManager: curve = "blast", the explosions' loudness by distance
 
 	int priority = 0;
 
