@@ -2,12 +2,13 @@
 #pragma once
 // ORD-004 v6: what a patrolling (or attack-moving) builder may pick up with the stores as they are. Engine-free.
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/MatchStart/NoRush.h"
 
 namespace KT1::Core::Orders {
 
 constexpr float STORE_FULL = 0.999f;       // DESIGN: float slack on a full store
-constexpr float STANDING_SPEED = 0.05f;    // DESIGN: elmos per frame below which a unit stands still
+constexpr float STANDING_SPEED = 0.05f;    // DESIGN: elmos per step of 30 a second below which a unit stands still
 constexpr float STORE_NEAR_FULL = 0.75f;   // PARITY: CUnitPatrolTask prop gate, stored > 0.75 * max, mass and energy alike
 
 // 11-106: the start region only restricts work while no-rush is active.
@@ -41,6 +42,9 @@ inline bool WorthReclaiming(const PatrolWork& w, float mass, float energy) {
 	return (w.massRoom && mass > 0.0f) || (w.energyRoom && energy > 0.0f);
 }
 
-inline bool StandsStill(float vx, float vz) { return vx * vx + vz * vz < STANDING_SPEED * STANDING_SPEED; }
+inline bool StandsStill(float vx, float vz) {
+	const float standing = Rate::Speed30(STANDING_SPEED);
+	return vx * vx + vz * vz < standing * standing;
+}
 
 } // namespace KT1::Core::Orders

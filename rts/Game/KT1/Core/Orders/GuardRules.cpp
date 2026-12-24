@@ -61,6 +61,7 @@ GuardParams MakeGuardParams(const OrdersConfig& config) {
 	p.leadSteps = config.guard.follow_lead_s * sps;
 	p.behind = config.guard.follow_behind_mu * mu;
 	p.movingSpeed = config.guard.moving_speed_elmo_s / sps;
+	p.stillSpeed = Rate::Speed30(p.stillSpeed);
 	p.ringSettle = config.guard.ring_settle_mu * mu;
 	p.ringPush = config.guard.ring_push_mu * mu;
 	p.ringOnWay = config.guard.ring_on_way_mu * mu;

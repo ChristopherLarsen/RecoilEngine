@@ -17,11 +17,11 @@ struct BuildersConfig {
 	float pauseBaseS = 0.55f;      // DESIGN (10-028): a paused builder's return delay base, seconds
 	float pauseSpanS = 2.1f;       // DESIGN (10-028): plus this times a random draw in [0, 1)
 	float returnElevation = 1.12f; // DESIGN (10-028): elmos above the builder the bots return to
-	int pollTicks = 4;             // DESIGN (10-028): sim frames between two return checks
+	int pollTicks = 4;             // DESIGN (10-028): frames of 30 a second between two return checks
 	float thresholdStart = 0.22f;  // DESIGN (10-028): the return check's first distance-squared threshold
 	float thresholdStep = 0.11f;   // DESIGN (10-028): added per bot per check
-	int killStaggerMinTicks = 2;   // DESIGN (10-028): sim frames before the first bot dies with its builder
-	int killStaggerSpanTicks = 11; // DESIGN (10-028): plus a random draw in [0, this) per bot killed
+	int killStaggerMinTicks = 2;   // DESIGN (10-028): frames of 30 a second before the first bot dies with its builder
+	int killStaggerSpanTicks = 11; // DESIGN (10-028): plus a random draw in [0, this) such frames per bot killed
 
 	void Describe(Data::Schema& s) {
 		s.Field("spawn_y", spawnY, Data::AtLeast(0));

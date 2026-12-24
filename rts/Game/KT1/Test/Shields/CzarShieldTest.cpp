@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Shields/ShieldBook.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -72,6 +73,7 @@ ShieldBook Book() {
 } // namespace
 
 KT1_CASE("SHD-CZAR-EXCESS", "czar is a named personal shield: the excess passes and a drained shield collapses for its recharge time") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(KindOf("air_hull") == Kind::Czar);
 	KT1_CHECK(KindOf("czar") == Kind::Czar);
 	KT1_CHECK(KindOf("nope") == Kind::Other);
@@ -92,6 +94,7 @@ KT1_CASE("SHD-CZAR-EXCESS", "czar is a named personal shield: the excess passes 
 }
 
 KT1_CASE("SHD-CZAR-RECHARGE", "a collapsed czar stays down until its recharge step, then returns at full health and regenerates after its delay") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -124,6 +127,7 @@ KT1_CASE("SHD-CZAR-RECHARGE", "a collapsed czar stays down until its recharge st
 }
 
 KT1_CASE("SHD-CZAR-IMPACT", "the czar impact mesh is the top or bottom only past a y of 1, the side mesh within it") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(CzarImpactOf(1.0f) == CzarImpact::Side);
 	KT1_CHECK(CzarImpactOf(1.5f) == CzarImpact::Top);
 	KT1_CHECK(CzarImpactOf(-1.0f) == CzarImpact::Side);
@@ -132,6 +136,7 @@ KT1_CASE("SHD-CZAR-IMPACT", "the czar impact mesh is the top or bottom only past
 }
 
 KT1_CASE("SHD-WORN-HIT-POINT", "a hit on a worn shield is shown where the shot is; a beam's at the shield's edge towards the shooter; else at the middle") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	s.defs[CZAR].radius = 104;
 	ShieldBook b = Book();
@@ -154,6 +159,7 @@ KT1_CASE("SHD-WORN-HIT-POINT", "a hit on a worn shield is shown where the shot i
 }
 
 KT1_CASE("SHD-CZAR-HULL-POINT", "owner 2026-12-23: a beam on a dome round the hull is shown where it enters the dome, which turns with the unit; the dome is its hit volume while it is up") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	s.defs[CZAR].radius = 104;
 	s.defs[CZAR].hull = {{40, 20, 100}, {0, 16, 0}};   // DESIGN: half width, height, length; its middle 16 up

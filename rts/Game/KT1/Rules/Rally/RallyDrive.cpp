@@ -35,6 +35,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/SpringMath.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
@@ -60,8 +61,8 @@ constexpr float REST_SIDE = 5.78f;                        // PARITY G0-FACEXIT [
 constexpr float LOOK_AHEAD = 4;                           // DESIGN: elmos of the path ahead that must be clear (half a map unit: FAC-002-U leaves the clear track only near a standing unit)
 constexpr float REACH = 0.75f;                            // DESIGN: share of the two footprints' half sides that counts as touching
 constexpr int32_t FREE_RINGS = 6;                         // DESIGN: rings of spots searched round a taken rest point
-constexpr int32_t LOOK_STEP = 3;                          // DESIGN: frames between samples of the path ahead
-constexpr int32_t LOOK_MAX = 90;                          // DESIGN: frames looked ahead at most
+constexpr float LOOK_STEP_S = 0.1f;                       // DESIGN: seconds between samples of the path ahead
+constexpr float LOOK_MAX_S = 3.0f;                        // DESIGN: seconds looked ahead at most
 constexpr float NEAR = 48;                                // DESIGN: elmos searched round a sample (the widest units' footprints)
 constexpr float NEAR_REST = 128;                          // DESIGN: elmos searched round a resting spot: reaches the centre of the widest factory from its corner
 
@@ -197,7 +198,8 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 bool Rally::Clear(const CUnit& u, const RA::DrivePlan& p, int32_t n, bool* fixed) const {
 	const RA::DrivePose here = RA::PoseAt(p, n);
 	const float mine = HalfMin(u);
-	for (int32_t k = LOOK_STEP; k <= LOOK_MAX; k += LOOK_STEP) {
+	const int32_t lookStep = Core::Rate::Every(LOOK_STEP_S), lookMax = Core::Rate::Steps(LOOK_MAX_S);
+	for (int32_t k = lookStep; k <= lookMax; k += lookStep) {
 		const RA::DrivePose s = RA::PoseAt(p, n + k);
 		const float gone = std::sqrt((s.x - here.x) * (s.x - here.x) + (s.z - here.z) * (s.z - here.z));
 		for (const int32_t id : Doors::InCylinder(s.x, s.z, NEAR)) {

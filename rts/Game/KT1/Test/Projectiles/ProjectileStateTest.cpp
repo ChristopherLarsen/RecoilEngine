@@ -1219,19 +1219,26 @@ void Serpentine(Spec& m, float mu, float rate, bool spread) {
 	m.climb.angle = {45 * rad, 0};
 }
 struct Trip { float top = 0, topAt = 0; int32_t boost = 0, hit = 0; float miss = 1e9f; };
+ProjectileState MakeAt(int32_t rate) {
+	ProjectileState s = Make();
+	s.values.stepsPerSecond = s.values.sweepSteps = rate;
+	s.values.stepsPerTick = rate / 10;   // the original's ticks are 0.1 s
+	return s;
+}
 // flies one to a point `far` map units away on level ground
 Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL, int32_t created = 0) {
+	const int32_t rate = s.values.stepsPerSecond;
 	const float rad = 3.14159265f / 180, speed = s.specs[MISSILE].speed;
 	w.groundHeight = 0;
 	w.shots[10] = {{0, 0, 0}, {speed * std::cos(level * rad), speed * std::sin(level * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
 	s.Created(10, 1, MISSILE, created, w);
 	Trip t;
-	for (int32_t f = 1; f <= 1200 && t.hit == 0; ++f) {
+	for (int32_t f = 1; f <= 40 * rate && t.hit == 0; ++f) {
 		s.GameFrame(f, w);
 		w.Move(10);
 		const S& shot = w.shots[10];
 		if (t.boost == 0 && s.flights.at(10).leg == Leg::Boost) t.boost = f;
-		if (shot.pos.y / 8 > t.top) { t.top = shot.pos.y / 8; t.topAt = static_cast<float>(f) / 30; }
+		if (shot.pos.y / 8 > t.top) { t.top = shot.pos.y / 8; t.topAt = static_cast<float>(f) / rate; }
 		t.miss = std::min(t.miss, std::hypot(shot.pos.x - far * 8, shot.pos.y) / 8);
 		if (shot.pos.y <= 0) t.hit = f;
 		if (w.ttl > 0 && --w.ttl == 0) break;   // its life is over
@@ -1240,10 +1247,13 @@ Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL
 }
 } // namespace
 
-KT1_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch, boost, glide and end: the same height and time as the launcher's path worked out in ticks (MissilePath.cpp)") {
+KT1_RATE_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch, boost, glide and end: the same height and time as the launcher's path worked out in ticks (MissilePath.cpp), at either step rate") {
+	const int32_t rate = testCase.StepsPerSecond();
+	// it is seen at whole steps, so up to half a step from the point
+	const float travel = 30.0f / static_cast<float>(rate);   // map units a step at its top speed
 	for (const auto& [far, level] : {std::pair{90.0f, FROM_LEVEL}, {150.0f, FROM_LEVEL}, {200.0f, FROM_LEVEL}, {150.0f, 85.0f}, {150.0f, 75.0f}}) {   // the last two: a longer turn in the climb
-		ProjectileState s = Make();
-		Serpentine(s.specs[MISSILE], 8, 30, false);
+		ProjectileState s = MakeAt(rate);
+		Serpentine(s.specs[MISSILE], 8, rate, false);
 		Field w;
 		const Trip t = FlyScript(s, w, far, level);
 		namespace SL = KT1::Core::Silo;
@@ -1254,25 +1264,26 @@ KT1_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch
 		d.flight.accel = 2; d.flight.top = 30; d.flight.start = 15; d.flight.angle = level;
 		d.flight.launchTicks = 26; d.flight.launchTurn = 6; d.flight.heightFactor = 5; d.flight.minHeight = 10; d.flight.boostAngle = 45;
 		const SL::Trig trig{[](float a) { return std::sin(a); }, [](float a) { return std::cos(a); }, [](float a, float b) { return std::atan2(a, b); }};
-		KT1_CHECK(SL::Route(m, d, trig, 30, 8));
+		KT1_CHECK(SL::Route(m, d, trig, rate, 8));
 		const float top = *std::max_element(m.up.begin(), m.up.end()) / 8;
 		KT1_CHECK(top > 20);
 		// the first leg is one step shorter than the launcher's path has it: up to 20 map units a second by then
-		KT1_CHECK(Near(t.top, top, 20.0f / 30));
-		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), 4));
+		KT1_CHECK(Near(t.top, top, 20.0f / static_cast<float>(rate)));
+		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), static_cast<float>(rate) / 10 + 1));
 		// with that step it is the same path: both move by the mean of the old and the new velocity (PARITY:faf-re projectile/Projectile.cpp:900-903)
-		ProjectileState o = Make();
-		Serpentine(o.specs[MISSILE], 8, 30, false);
+		ProjectileState o = MakeAt(rate);
+		Serpentine(o.specs[MISSILE], 8, rate, false);
 		Field v;
 		KT1_CHECK(Near(FlyScript(o, v, far, level, 1).top, top, 0.02f));
-		KT1_CHECK(t.miss < 1);
+		KT1_CHECK(t.miss < 0.5f + travel / 2);
 	}
 }
 
-KT1_CASE("PRJ-CLIMB-DRAW", "PARITY: LaunchTicks 26 +- 10, LaunchTurnRate 6 +- 2: each missile turns over at its own moment, 1.5 to 3.5 s after launch, whole ticks; with no range nothing is drawn") {
-	const auto fly = [&testCase](bool spread, std::vector<float> draws, size_t used) {
-		ProjectileState s = Make();
-		Serpentine(s.specs[MISSILE], 8, 30, spread);
+KT1_RATE_CASE("PRJ-CLIMB-DRAW", "PARITY: LaunchTicks 26 +- 10, LaunchTurnRate 6 +- 2: each missile turns over at its own moment, 1.5 to 3.5 s after launch, whole ticks; with no range nothing is drawn") {
+	const int32_t rate = testCase.StepsPerSecond(), tick = rate / 10;
+	const auto fly = [&testCase, rate](bool spread, std::vector<float> draws, size_t used) {
+		ProjectileState s = MakeAt(rate);
+		Serpentine(s.specs[MISSILE], 8, rate, spread);
 		Field w;
 		w.draws = {0.5f, 0.5f};   // the ground point's own two
 		w.draws.insert(w.draws.end(), draws.begin(), draws.end());
@@ -1280,9 +1291,9 @@ KT1_CASE("PRJ-CLIMB-DRAW", "PARITY: LaunchTicks 26 +- 10, LaunchTurnRate 6 +- 2:
 		KT1_CHECK_EQ(w.drawn, 2 + used);
 		return t;
 	};
-	KT1_CHECK_EQ(fly(false, {}, 0).boost, 25 * 3);
+	KT1_CHECK_EQ(fly(false, {}, 0).boost, 25 * tick);
 	const Trip early = fly(true, {0.5f, 0}, 2), mean = fly(true, {0.5f, 0.5f}, 2), late = fly(true, {0.5f, 0.9999f}, 2);
-	KT1_CHECK(early.boost == 15 * 3 && mean.boost == 25 * 3 && late.boost == 35 * 3);
+	KT1_CHECK(early.boost == 15 * tick && mean.boost == 25 * tick && late.boost == 35 * tick);
 	KT1_CHECK(late.top > early.top + 2 && early.miss < 1 && late.miss < 1);
 }
 
@@ -1333,18 +1344,19 @@ KT1_CASE("PRJ-CLIMB-DRAWN-OFF", "PARITY: defaultantiprojectile.lua:73-78: a flar
 	KT1_CHECK(f.leg == Leg::None && f.turn == 0.07f && f.unit == 7);
 }
 
-KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4): from both its launchers (5 and 9 map units a second) every one comes down within its blast of 3 of the point") {
+KT1_RATE_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4): from both its launchers (5 and 9 map units a second) every one comes down within its blast of 3 of the point") {
+	const int32_t rate = testCase.StepsPerSecond();
 	uint32_t seed = 7;
 	for (const float launch : {5.0f, 9.0f}) {
 		int32_t down = 0;
 		for (int32_t n = 0; n < 100; ++n) {
-			ProjectileState s = Make();
-			Serpentine(s.specs[MISSILE], 8, 30, true);
-			s.specs[MISSILE].speed = launch * 8 / 30;
+			ProjectileState s = MakeAt(rate);
+			Serpentine(s.specs[MISSILE], 8, rate, true);
+			s.specs[MISSILE].speed = launch * 8 / rate;
 			s.specs[MISSILE].zig = 32;
-			s.specs[MISSILE].zigEvery = 30;
+			s.specs[MISSILE].zigEvery = rate;
 			Field w;
-			w.ttl = 25 * 30;   // flight_time_max
+			w.ttl = 25 * rate;   // flight_time_max
 			for (int32_t k = 0; k < 400; ++k) { seed = seed * 1664525u + 1013904223u; w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f); }
 			const Trip t = FlyScript(s, w, 150);
 			down += t.hit > 0;

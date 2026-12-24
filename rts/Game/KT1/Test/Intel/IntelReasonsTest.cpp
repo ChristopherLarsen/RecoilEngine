@@ -9,6 +9,7 @@
 using namespace KT1::Core::IntelReasons;
 
 KT1_CASE("INTEL-BUILD-GATE", "12-055/063 construction and stun independently gate active sensors") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(Available(false, WHY_STUN, false, false, true));
 	KT1_CHECK(!Available(false, WHY_NONE, false, false, false));
 	KT1_CHECK(!Available(true, WHY_NONE, false, false, true));
@@ -17,6 +18,7 @@ KT1_CASE("INTEL-BUILD-GATE", "12-055/063 construction and stun independently gat
 }
 
 KT1_CASE("INTEL-WHY", "12-055 a stunned unit loses its switched sensors, keeps its vision, and returns when every reason clears") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const uint8_t stun = Collect(false, false, true, false);
 	KT1_CHECK_EQ(int(stun), int(WHY_STUN));
 	KT1_CHECK(!Works(true, stun));                         // radar, sonar, omni
@@ -31,6 +33,7 @@ KT1_CASE("INTEL-WHY", "12-055 a stunned unit loses its switched sensors, keeps i
 }
 
 KT1_CASE("INTEL-STUN-PARITY", "intel-stun-check: as the original, stun never switches off radar, sonar, omni, jamming or false blips") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(!kStunGatesIntel);
 	KT1_CHECK(!StunOff(true));
 	KT1_CHECK(!StunOff(false));
@@ -42,6 +45,7 @@ KT1_CASE("INTEL-STUN-PARITY", "intel-stun-check: as the original, stun never swi
 
 // PARITY:fa-lua Unit.lua:4915 OnAttachedToTransport touches weapons and the bubble shield only; faf-re Entity::AdvanceCoords
 KT1_CASE("INTEL-CARRIED-CARGO", "a unit riding on a transport or a pad keeps its vision, radar, sonar, omni and fields; an unfinished one has vision only") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(!CarriedOff(true) && !CarriedOff(false));
 	for (const bool switched : {false, true}) {
 		KT1_CHECK(Available(switched, WHY_NONE, true, true, true));
@@ -52,6 +56,7 @@ KT1_CASE("INTEL-CARRIED-CARGO", "a unit riding on a transport or a pad keeps its
 }
 
 KT1_CASE("INTEL-STORED-CARGO", "DS-000013: an aircraft in carrier storage loses radar, sonar and omni, keeps vision, and gets them back on release") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const uint8_t stored = uint8_t(Collect(false, false, false, false) | Stored(true));
 	KT1_CHECK_EQ(int(stored), int(WHY_CARGO));
 	KT1_CHECK(!Works(true, stored));                       // radar, sonar, omni
@@ -66,6 +71,7 @@ using KT1::Core::Intel::Kind;
 using KT1::Core::Intel::UnitWait;
 
 KT1_CASE("INTEL-RECHARGE", "DS-000229: whatever switched intel off, it waits its whole time once the last reason clears") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	UnitWait u;
 	const auto r = [&u](bool built, bool on, int now, int wait) { return u.Step(Kind::Sensors, built, on, now, wait); };
 	const int wait = 60;   // PARITY:DS-000229 2 s ReactivateTime at 30 steps a second
@@ -83,6 +89,7 @@ KT1_CASE("INTEL-RECHARGE", "DS-000229: whatever switched intel off, it waits its
 }
 
 KT1_CASE("INTEL-RECHARGE-BUILT", "DS-000229: finishing construction turns intel on at once; an upgrade's intel, off until installed, waits") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	UnitWait r;
 	KT1_CHECK(!r.Step(Kind::Fields, false, true, 0, 60) && !r.Step(Kind::Fields, false, false, 10, 60));
 	KT1_CHECK(!r.Knows(Kind::Fields));
@@ -93,6 +100,7 @@ KT1_CASE("INTEL-RECHARGE-BUILT", "DS-000229: finishing construction turns intel 
 
 // PARITY:IN5 lua.nx2 lua/defaultcomponents.lua:87, 213-246, 249-272
 KT1_CASE("INTEL-ONE-WAIT", "IN5: a unit has one wait: a kind that goes off stops it for all, and they work again after a later wait") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	constexpr int WAIT = 30;
 	UnitWait u;
 	const auto ask = [&u](Kind k, bool on, int now) { return u.Step(k, true, on, now, WAIT); };
@@ -107,6 +115,7 @@ KT1_CASE("INTEL-ONE-WAIT", "IN5: a unit has one wait: a kind that goes off stops
 }
 
 KT1_CASE("INTEL-ONE-WAIT-JOIN", "IN5: a kind that comes back during a wait ends with it; one that is off at its end stays off") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	constexpr int WAIT = 30;
 	UnitWait u;
 	const auto ask = [&u](Kind k, bool on, int now) { return u.Step(k, true, on, now, WAIT); };
@@ -115,19 +124,32 @@ KT1_CASE("INTEL-ONE-WAIT-JOIN", "IN5: a kind that comes back during a wait ends 
 	KT1_CHECK(ask(Kind::Fields, true, 130) && ask(Kind::Cloak, true, 130) && !ask(Kind::Stealth, false, 130));
 	// two at one event, seen in either order and up to a round apart: the one that goes off does not stop the wait the other starts
 	KT1_CHECK(!ask(Kind::Stealth, true, 200) && !ask(Kind::Cloak, false, 200) && ask(Kind::Stealth, true, 230));
-	KT1_CHECK(!ask(Kind::Cloak, true, 240) && !ask(Kind::Stealth, false, 240 + UnitWait::ROUND) && ask(Kind::Cloak, true, 270));
+	KT1_CHECK(!ask(Kind::Cloak, true, 240) && !ask(Kind::Stealth, false, 240 + KT1::Core::Rate::Steps(UnitWait::ROUND_S)) && ask(Kind::Cloak, true, 270));
 	KT1_CHECK(!ask(Kind::Cloak, false, 280) && !ask(Kind::Stealth, true, 280) && ask(Kind::Stealth, true, 310));
-	KT1_CHECK(!ask(Kind::Cloak, true, 320) && !ask(Kind::Stealth, false, 321 + UnitWait::ROUND) && !ask(Kind::Cloak, true, 900));   // later: it stops
+	KT1_CHECK(!ask(Kind::Cloak, true, 320) && !ask(Kind::Stealth, false, 321 + KT1::Core::Rate::Steps(UnitWait::ROUND_S)) && !ask(Kind::Cloak, true, 900));   // later: it stops
 	KT1_CHECK(!ask(Kind::Cloak, false, 901) && !ask(Kind::Stealth, true, 910) && ask(Kind::Stealth, true, 940));
 	KT1_CHECK(!ask(Kind::Stealth, false, 1000) && !ask(Kind::Cloak, true, 1000) && ask(Kind::Cloak, true, 1030));
 	KT1_CHECK(!u.Step(Kind::Stealth, false, true, 1040, WAIT) && !u.Knows(Kind::Stealth));
 }
 
 KT1_CASE("INTEL-ONE-WAIT-SEEN", "IN5: a kind that worked is remembered, so switching it off and on waits; one first seen off stops no wait") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	constexpr int WAIT = 30;
 	UnitWait u;
 	KT1_CHECK(!u.Knows(Kind::Stealth) && u.Step(Kind::Stealth, true, true, 0, WAIT) && u.Knows(Kind::Stealth));   // an upgrade's stealth
 	KT1_CHECK(!u.Step(Kind::Stealth, true, false, 50, WAIT) && u.Knows(Kind::Stealth));
 	KT1_CHECK(!u.Step(Kind::Stealth, true, true, 60, WAIT));
 	KT1_CHECK(!u.Step(Kind::Cloak, true, false, 80, WAIT) && u.Step(Kind::Stealth, true, true, 90, WAIT));
+}
+
+KT1_RATE_CASE("INT-WAIT-ROUND-RATE", "RR-27: a kind seen off within 0.4 s of the wait's start does not stop it, a later one does") {
+	const int sps = testCase.StepsPerSecond(), wait = 10 * sps, late = 2 * sps / 5;
+	for (const bool after : {false, true}) {
+		UnitWait w;
+		w.Step(Kind::Stealth, true, true, 0, wait);     // works; the cloak is off
+		w.Step(Kind::Cloak, true, false, 0, wait);
+		KT1_CHECK(!w.Step(Kind::Cloak, true, true, sps, wait) && w.until == sps + wait);
+		w.Step(Kind::Stealth, true, false, sps + late + (after ? 1 : 0), wait);
+		KT1_CHECK_EQ(w.until == UnitWait::IDLE, after);
+	}
 }

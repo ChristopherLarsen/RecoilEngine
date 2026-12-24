@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "Game/KT1/Core/Common/Rate.h"
+
 namespace KT1::Core::Carry {
 
 struct LaunchPose {
@@ -12,18 +14,19 @@ struct LaunchPose {
 	float gx = 0, gz = 0;   // where it flies clear to with no order of its own
 };
 
-constexpr float LAUNCH_CLEAR_FRAMES = 60.0f;   // DESIGN: two seconds of flight straight ahead
+constexpr float LAUNCH_CLEAR_S = 2.0f;   // DESIGN: flight straight ahead
 
 // (fx, fz): the carrier's flat unit heading; forward: carrier centre to the launch point; speed: elmos a frame
-constexpr LaunchPose LaunchFrom(float cx, float cz, float fx, float fz, float forward, float speed)
+inline LaunchPose LaunchFrom(float cx, float cz, float fx, float fz, float forward, float speed)
 {
 	LaunchPose p;
 	p.x = cx + fx * forward;
 	p.z = cz + fz * forward;
 	p.vx = fx * speed;
 	p.vz = fz * speed;
-	p.gx = p.x + p.vx * LAUNCH_CLEAR_FRAMES;
-	p.gz = p.z + p.vz * LAUNCH_CLEAR_FRAMES;
+	const float clear = static_cast<float>(Rate::Steps(LAUNCH_CLEAR_S));
+	p.gx = p.x + p.vx * clear;
+	p.gz = p.z + p.vz * clear;
 	return p;
 }
 

@@ -54,11 +54,10 @@ struct CueZoomGate {
 	}
 };
 
-// The fields ending in _step or _steps are counted in sim steps because the Lua counted in frames: new native rules take
-// seconds through Rate, and these stay so only to be identical to the Lua whatever the step rate (plan owner
-// 2026-11-29). They are listed in docs/engine/LUA-FREE-PER-STEP.md, to be converted with the 10 Hz step.
+// The fields ending in _step or _steps are counted in steps of 30 a second, as the Lua counted in frames: MakeParams
+// converts them to the game's own steps (RR-27).
 struct CueConfig {
-	int32_t max_per_step = 16;                // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per sim step, whatever the step rate (snd_events MAX_PER_FRAME); the rest is dropped
+	int32_t max_per_step = 16;                // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per step of 30 a second (snd_events MAX_PER_FRAME); the rest is dropped
 	float max_per_s = 480.0f;                 // DESIGN: not read (the limit is a step's); kept so data files that give it load
 	float move_check_s = 0.33333334f;         // DESIGN: seconds in which every mobile unit's movement is looked at once (where the gadget gives its walk order, its own share)
 	float moving_speed_per_step = 0.3f;       // DESIGN: elmos per sim step above which a unit counts as moving (snd_events MOVING_SPEED, elmos a frame)

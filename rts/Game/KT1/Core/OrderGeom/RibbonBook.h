@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/OrderGeom/RibbonGroups.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrderGeom/RibbonPath.h"
 
 namespace KT1 {
@@ -139,7 +140,7 @@ public:
 	}
 	// GameFrame: every SYNC_BEAT steps the shared lines are rebuilt (their start moves with their group)
 	void Step(int step) {
-		if (step % syncBeat != 0) return;
+		if (step % Rate::Of30(syncBeat) != 0) return;
 		for (const int h : grouper.list) if (grouper.pool[h].n > 1) Queue(h);
 	}
 

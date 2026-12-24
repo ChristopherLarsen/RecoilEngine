@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/IdleStep.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
@@ -23,7 +25,9 @@
 namespace {
 	constexpr int IDLE_FRAMES = 1;    // PRF-002 v3 R2: the update that shows no change runs; idle (half rate) from the next tick
 	constexpr int HIT_FRAMES = 1;     // PRF-002 v1 R4: damage wakes the unit for the next tick
-	constexpr int SLEEP_FRAMES = 30;  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
+	constexpr int SLEEP_FRAMES = KT1::Core::Rate::Of30(30, GAME_SPEED);  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
+
+	bool OffStep(const CUnit* u) { return KT1::Core::Move::IdleOffStep(u->id, gs->frameNum, GAME_SPEED); }
 
 	int countFrame = -1;
 	int gTot = 0, gHalf = 0, aTot = 0, aHalf = 0;
@@ -88,7 +92,7 @@ bool SupComHalfRate::SkipGround(CUnit* u)
 	const bool idle = UnitIdle(u) && u->speed.w == 0.0f && mt->SupComQuiet();
 	const bool half = Half(u, idle);
 	Tally(true, half);
-	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0 && !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
+	const bool skip = half && OffStep(u) && !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
 	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
@@ -104,7 +108,7 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 		&& u->pos.y == amtGetGroundHeightFuncs[u->unitDef->canSubmerge](u->pos.x, u->pos.z);   // the height UpdateLanded settles to
 	const bool half = Half(u, rest);
 	Tally(false, half);
-	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0   // PRF-002 v1 R1: updated when tick + id is even
+	const bool skip = half && OffStep(u)   // PRF-002 v1 R1: updated when tick + id is even
 		&& !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
 	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
@@ -114,7 +118,7 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 {
 	static const SupComSimSwitch::Switch on{"SupComHalfRatePlan", true};
 	static const SupComSimSwitch::Switch sleepOn{"SupComMoveSleep", true};
-	const bool odd = ((u->id + gs->frameNum) & 1) != 0;
+	const bool odd = OffStep(u);   // never at 10 steps a second
 	bool skip = false;
 	if (on && Enabled() && (odd || sleepOn)) {
 		// the idle test of SkipGround, read only (the health it compares with is the last pre-collision step's)
@@ -177,7 +181,7 @@ void SupComHalfRate::MarkPreQuiet(CUnit* u)
 		&& u->speed.w == 0.0f && UnitIdleSameHealth(u);
 	if (!static_cast<CGroundMoveType*>(u->moveType)->SupComPreChangesNothing(idle))
 		return;
-	if (((u->id + gs->frameNum) & 1) == 0)
+	if (!OffStep(u))
 		u->supcomState->supcomMoveFrame = gs->frameNum;
 	bits[u->id].b |= 8;
 }
