@@ -544,6 +544,9 @@ private:
 		layer = 0;
 		alone = false;
 		Weapons(*d, *p, focus, width);
+		// PARITY:UI2b an engineering station's reach too: the same profiles over the placed structure (faf-re RangeRenderer.cpp:1550-1551)
+		if (const float reach = d->builder ? BuildReach(*d) : 0.0f; reach > 0.0f)
+			Ring(*p, reach, {looks["build"].colour, focus, I::RingWidth(BUILD_WIDTH, ZoomNow().iconAlpha)}, "build", d->title);
 		Sources(*d, *p, INTEL_BRIGHT * focus, width);
 	}
 	void Label() {                         // UI-GAP-017 R4

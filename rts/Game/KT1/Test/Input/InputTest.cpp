@@ -855,6 +855,9 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK_EQ(BuildRingRadius(builder, 24.0f, 40.0f), 0.0f);    // a factory
 	builder.params["spc_station_reach"] = "15";                   // an engineering station: its reach, from the centre
 	KT1_CHECK_EQ(BuildRingRadius(builder, 120.0f, 16.0f), 120.0f);
+	builder.params.clear();
+	builder.params["spc_assist_range"] = "25";                    // one that works through drones: the range of its help
+	KT1_CHECK_EQ(BuildRingRadius(builder, 64.0f, 16.0f), 200.0f);
 	std::vector<RangeRing> rings(3);
 	rings[0].r = rings[1].r = 100;
 	rings[1].x = 100;

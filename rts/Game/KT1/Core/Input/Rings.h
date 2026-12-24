@@ -41,9 +41,11 @@ inline bool BuildRing(const HudKit::Def& d) {
 // The radius of the build ring, elmos; 0: none. PARITY (blueprints-units.lua, the build range overlay): a mobile builder's
 // is its build distance plus its own footprint side plus one square, the least a target adds, so the ring is where work
 // can start. side: the builder's side as its real reach counts it, elmos (Core::Reach BodySide, UnitDef kt1ReachSide).
-// An engineering station's is the reach its def names, measured from its centre.
+// An engineering station's is the reach its def names, measured from its centre; one that works through drones names the range
+// of its help (PARITY:UI2b XEB0104_unit.bp:6 and XEB0204_unit.bp:6, StagingPlatformScanRadius, shown by rangeoverlayparams.lua:129).
 inline float BuildRingRadius(const HudKit::Def& d, float buildDistance, float side) {
-	if (d.builder && d.Structure()) return std::max(0.0f, d.Number("spc_station_reach").value_or(0.0f)) * HudKit::ELMOS_PER_MU;
+	if (d.builder && d.Structure())
+		return std::max(0.0f, d.Number("spc_station_reach").value_or(d.Number("spc_assist_range").value_or(0.0f))) * HudKit::ELMOS_PER_MU;
 	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + side + Reach::SQUARE : 0.0f;
 }
 
