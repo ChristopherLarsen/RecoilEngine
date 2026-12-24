@@ -66,6 +66,28 @@ inline bool KeepsOff(float dx, float dz, float sx, float sz) {
 	return next >= dist - GRID_LOSS;
 }
 
+// MO14: a commander that lands by teleport between four standing tanks shares map squares with all of them. No step leads away from
+// every one, so each was refused and it never left. PARITY: in the original a mobile unit never refuses another's step, they only push
+// (ai/CAiSteeringImpl.cpp:906-910, sim/Sim.cpp DoCollisionsFor). at(i): the mover's place seen from the i-th unit, elmos. Closed in: no
+// direction gains on all of them, that is, the places do not fit in one open half-plane.
+template <typename At>
+inline bool ClosedIn(int count, const At& at) {
+	if (count < 2)
+		return false;
+	for (int i = 0; i < count; ++i) {
+		const auto a = at(i);
+		bool all = true;   // all the others lie less than half a turn to one side of this one
+		for (int j = 0; j < count && all; ++j) {
+			const auto b = at(j);
+			const float cross = a.x * b.z - a.z * b.x;
+			all = cross > 0.0f || (cross == 0.0f && a.x * b.x + a.z * b.z > 0.0f);
+		}
+		if (all)
+			return false;
+	}
+	return true;
+}
+
 // Unit jitter (owner 2026-12-19: units vibrate in place in a clump). Two standing units that overlap (neither driving) settle as
 // in the original: a push straight apart, never sideways, and none under a penetration of 0.001 (PARITY: Sim DoCollisionsFor);
 // each takes its mass share of the penetration, and the summed step is capped at 0.2 of top speed a frame (PARITY: CUnitMotion
