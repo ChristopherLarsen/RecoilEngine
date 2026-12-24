@@ -410,13 +410,22 @@ void BuildAt(const FxEnv& env, int32_t unit, int32_t slot) {
 	if (env.step % std::max(1, s.period) != 0) return;
 	UnitNow now;
 	if (!env.world.unit(env.world.ctx, unit, now) || !(now.build < 1)) return;
-	const float h = now.height;
+	const float h = now.height, mapUnit = env.config.death.map_unit;
+	const float wide = now.box[0] / mapUnit, deep = now.box[2] / mapUnit;           // DESIGN: two axes, x and z
+	const bool ring = s.sizePerExtent > 0.0f;
+	const float size = ring ? s.sizePerExtent * (wide + deep) : s.sizeGrowth > 0.0f ? 1.0f + s.sizeGrowth * deep * now.build : 0.0f;
 	for (const EffectRef& effect : s.effects) {
 		if (s.pool && PoolScale(env.config.build.pool_shrink_progress, now.build) < 1) continue;
-		const float x = now.pos.x + (Random(env) - HALF) * h;
-		const float y = now.pos.y + Random(env) * h * now.build;
-		const float z = now.pos.z + (Random(env) - HALF) * h;
-		if (!Spawn(env, effect, {x, y, z}, UP, Priority::Death)) continue;
+		const float a = Random(env), b = Random(env), c = Random(env);
+		float x = now.pos.x + (a - HALF) * h, y = now.pos.y + b * h * now.build, z = now.pos.z + (c - HALF) * h;
+		if (ring) {
+			constexpr float TURN = 6.2831853f, LOW = 0.3f, UNEVEN = 0.1f;       // PARITY: aeon_being_built_ambient_02, _03: heights, the ring's unevenness
+			const float r = size * mapUnit * (1.0f + UNEVEN * (c - HALF));
+			x = now.pos.x + std::cos(a * TURN) * r;
+			y = now.pos.y + b * LOW * mapUnit;
+			z = now.pos.z + std::sin(a * TURN) * r;
+		}
+		if (!Spawn(env, effect, {x, y, z}, UP, Priority::Death, size)) continue;
 		BuildSet e;
 		e.unit = unit;
 		e.defId = now.defId;
