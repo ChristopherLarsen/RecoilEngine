@@ -333,7 +333,7 @@ int32_t BeatStepsFor(const BlastParams& p, const BlastDef* d) {
 
 int32_t DropSteps(const BlastParams& p, const BlastDef& d) {
 	const float g = p.fallGravity * static_cast<float>(p.stepsPerSecond * p.stepsPerSecond);   // elmos/s2
-	const float seconds = (g > 0 && d.drop > 0) ? std::sqrt(2.0f * d.drop / g) : 0.0f;
+	const float seconds = (g > 0 && d.drop > 0) ? std::sqrt(2.0f * d.drop / g) : 0.0f;   // DESIGN: a free fall, h = g t^2 / 2
 	const float ticks = std::max(1.0f, std::ceil(seconds / DROP_TICK_S));
 	return std::max<int32_t>(1, static_cast<int32_t>(std::floor(ticks * DROP_TICK_S * static_cast<float>(p.stepsPerSecond) + ROUND)));
 }
