@@ -118,6 +118,11 @@ std::string ClassOf(const UnitDef* def) {
 	return it == def->customParams.end() ? std::string() : std::string(it->second.c_str());
 }
 
+bool Silent(const WeaponDef* wd) {
+	const auto it = wd->customParams.find("snd_silent");
+	return it != wd->customParams.end() && Cue::SilentShot(it->second.c_str());
+}
+
 // a weapon def opt-in (customParams snd_fire_underwater, snd_barrel)
 bool CustomOn(const WeaponDef* wd, const char* key) {
 	if (wd == nullptr) return false;
@@ -603,7 +608,7 @@ void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
 	const CUnit* owner = unitHandler.GetUnit(ownerId);
 	if (owner == nullptr) return;
 	const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
-	if (wd == nullptr) return;
+	if (wd == nullptr || Silent(wd)) return;
 	Subject s = Of(owner);
 	s.weapon = weaponDef;
 	s.pos = pos;
@@ -637,7 +642,7 @@ void CueSim::ChargeWind(int unitId, int weapon, float progress) {
 
 void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit) {   // KT1 hot
 	const WeaponDef* wd = weaponDef < 0 ? nullptr : weaponDefHandler->GetWeaponDefByID(weaponDef);
-	if (wd == nullptr) return;
+	if (wd == nullptr || Silent(wd)) return;   // its splash and its hit on a unit too
 	const bool beam = config.beam_weapon_type == wd->type.c_str();
 	if (beam && !Cue::BeamAdmit(state, params, weaponDef)) return;
 	if (beam && owner != nullptr) {

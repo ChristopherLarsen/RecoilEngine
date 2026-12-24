@@ -1,4 +1,6 @@
 #include "FireBallProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 
@@ -13,6 +15,11 @@
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CFireBallProjectile, CWeaponProjectile, )
 
@@ -91,10 +98,10 @@ void CFireBallProjectile::Draw()
 		const auto* dgt = projectileDrawer->dguntex;
 		AddEffectsQuad<2>(
 			dgt->pageNum,
-			{ interPos - (speed * 0.5f * i) - camera->GetRight() * size - camera->GetUp() * size, dgt->xstart, dgt->ystart, col },
-			{ interPos - (speed * 0.5f * i) + camera->GetRight() * size - camera->GetUp() * size, dgt->xend ,  dgt->ystart, col },
-			{ interPos - (speed * 0.5f * i) + camera->GetRight() * size + camera->GetUp() * size, dgt->xend ,  dgt->yend  , col },
-			{ interPos - (speed * 0.5f * i) - camera->GetRight() * size + camera->GetUp() * size, dgt->xstart, dgt->yend  , col }
+			{ interPos - (speed * StockSteps::Life(0.5f, GAME_SPEED) * i) - camera->GetRight() * size - camera->GetUp() * size, dgt->xstart, dgt->ystart, col },
+			{ interPos - (speed * StockSteps::Life(0.5f, GAME_SPEED) * i) + camera->GetRight() * size - camera->GetUp() * size, dgt->xend ,  dgt->ystart, col },
+			{ interPos - (speed * StockSteps::Life(0.5f, GAME_SPEED) * i) + camera->GetRight() * size + camera->GetUp() * size, dgt->xend ,  dgt->yend  , col },
+			{ interPos - (speed * StockSteps::Life(0.5f, GAME_SPEED) * i) - camera->GetRight() * size + camera->GetUp() * size, dgt->xstart, dgt->yend  , col }
 		);
 	}
 }
@@ -108,7 +115,8 @@ void CFireBallProjectile::Update()
 
 		checkCol = !(weaponDef->noExplode && TraveledRange());
 
-		EmitSpark();
+		for (int i = 0; i < StockSteps::Repeats(GAME_SPEED); ++i)
+			EmitSpark(i);
 	} else {
 		deleteMe |= (numSparks == 0);
 	}
@@ -119,7 +127,7 @@ void CFireBallProjectile::Update()
 }
 
 
-void CFireBallProjectile::EmitSpark()
+void CFireBallProjectile::EmitSpark(int back)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	constexpr unsigned int maxSparks = sizeof(sparks) / sizeof(sparks[0]);
@@ -133,10 +141,10 @@ void CFireBallProjectile::EmitSpark()
 	const float y = guRNG.NextFloat() - 0.5f;
 	const float z = guRNG.NextFloat() - 0.5f;
 
-	spark.speed = float3(speed * 0.95f) + float3(x, y, z);
-	spark.pos = pos - speed * (guRNG.NextFloat() + 3.0f) + spark.speed * 3.0f;
+	spark.speed = float3(speed * 0.95f) + float3(x, y, z) * PerStep::Speed(1.0f, GAME_SPEED);
+	spark.pos = pos - speed * StockSteps::Life(guRNG.NextFloat() + 3.0f + back, GAME_SPEED) + spark.speed * StockSteps::Life(3.0f, GAME_SPEED);
 	spark.size = 5.0f;
-	spark.ttl = maxSparks;
+	spark.ttl = Rate::Of30(maxSparks, GAME_SPEED);
 }
 
 void CFireBallProjectile::TickSparks()
@@ -149,7 +157,7 @@ void CFireBallProjectile::TickSparks()
 		}
 
 		sparks[i].pos += (sparks[i].speed * checkCol);
-		sparks[i].speed *= 0.95f;
+		sparks[i].speed *= PerStep::Keep(0.95f, GAME_SPEED);
 
 		i++;
 	}

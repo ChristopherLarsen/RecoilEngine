@@ -14,10 +14,12 @@
 
 #include "FormationHold.h"
 #include "FormationLeader.h"
+#include "GuardRings.h"
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 9;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b)
+constexpr uint32_t SAVE_VERSION = 10;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2)
+constexpr uint32_t SAVE_VERSION_NO_FORMS = 9;  // still read: the guard formations are laid anew at the next update
 constexpr uint32_t SAVE_VERSION_NO_ROWS = 8;   // still read: nobody waits for a turn
 constexpr uint32_t SAVE_VERSION_NO_AIM = 7;    // still read: the leader's point is chosen again at the next step
 constexpr uint32_t SAVE_VERSION_NO_LEAD = 6;   // still read: a save without leaders; its moves go on, each unit on its own path
@@ -58,7 +60,7 @@ struct Batch {                         // the units that got the same order in o
 	}
 	BatchKey Key() const { return KeyOf(team, Params(), shift); }
 };
-struct Guards {                        // one target's guard orders of a frame
+struct Guards {                        // one target's guard orders of a frame; in saves before 10 only
 	int32_t frame = 0;
 	std::vector<int32_t> units;
 	template<class A> void Walk(A& a) { a(frame, units); }
@@ -68,7 +70,7 @@ struct State {
 	std::map<int32_t, Group> groups;
 	int32_t lastGroup = 0, served = 0;    // served: formation orders answered
 	std::vector<Batch> batches;
-	std::map<int32_t, Guards> guards;     // by guarded unit
+	std::map<int32_t, Guards> guards;     // always empty: its place in the save
 	std::map<int32_t, std::vector<HoldRecord>> next;   // DS-000128: by unit, the holds of its queued formation moves, in order
 	template<class A> void WalkNoNext(A& a) { a(held, groups, lastGroup, served, batches, guards); }
 	std::map<int32_t, LeadState> leads;   // FRM-006: by group
@@ -76,7 +78,9 @@ struct State {
 	template<class A> void WalkNoLead(A& a) { WalkNoNext(a); a(next); }
 	std::map<int32_t, LeadAim> aims;      // FRM-006: by group, while its leader steers
 	template<class A> void WalkNoAim(A& a) { WalkNoLead(a); a(leads, follow); }
-	template<class A> void Walk(A& a) { WalkNoAim(a); a(aims); }
+	std::map<int32_t, GuardForm> forms;   // IN2: by guarded unit
+	template<class A> void WalkNoForms(A& a) { WalkNoAim(a); a(aims); }
+	template<class A> void Walk(A& a) { WalkNoForms(a); a(forms); }
 
 	// FRM-006: the group's leader record when its units move in formation, else null
 	LeadState* FormOf(int32_t group) {

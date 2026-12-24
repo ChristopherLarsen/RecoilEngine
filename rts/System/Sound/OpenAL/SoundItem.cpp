@@ -53,6 +53,9 @@ SoundItem::SoundItem(size_t itemID, size_t bufferID, const spring::unordered_map
 	MapEntryValExtract(items, "maxconcurrent", maxConcurrent);
 	MapEntryValExtract(items, "maxdist", maxDist);
 	MapEntryValExtract(items, "rolloff", rolloff);
+	std::string curve;
+	MapEntryValExtract(items, "curve", curve);
+	blast = (curve == "blast");
 	MapEntryValExtract(items, "in3d", in3D);
 	MapEntryValExtract(items, "looptime", loopTime);
 }

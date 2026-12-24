@@ -54,7 +54,6 @@ public:
 	float GetStreamPlayTime();
 
 	static void SetPitch(const float& newPitch) { globalPitch = newPitch; }
-	static void SetHeightRolloffModifer(const float& mod) { heightRolloffModifier = mod; }
 
 private:
 	void swap(CSoundSource& other);
@@ -82,16 +81,18 @@ private:
 
 		float rndGain = 0.0f;
 		float rolloff = 0.0f;
+		bool blast = false;
 	};
 
 private:
 	// used to adjust the pitch to the GameSpeed (optional)
 	static float globalPitch;
 
-	// reduce the rolloff when the camera is height above the ground (so we still hear something in tab mode or far zoom)
-	static float heightRolloffModifier;
 
 private:
+	/// KT1 hook: SoundManager: the gain to play at, by the sound's distance from the listener (rr-050)
+	float Gain() const;
+
 	ALuint id = 0;
 
 	SoundItemData curPlayingItem;
@@ -108,7 +109,7 @@ private:
 	bool efxEnabled = false;
 	int efxUpdates = 0;
 
-	ALfloat curHeightRolloffModifier = 1.0f;
+	float3 curPos;   // map units (the listener's metres); 3D sounds only
 };
 
 #endif

@@ -142,6 +142,7 @@ KT1_CASE("UNITSCRIPT-CARRIED-GAIT", "22-005 pickup holds the gait and invalidate
 }
 
 KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShotDef d; d.charge = 0.5f;
 	ShotState s;
 	World w; w.charge = true;
@@ -157,6 +158,7 @@ KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo"
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-EVERY-SALVO", "every charged weapon charges again before each salvo; one without a charge never waits") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(ChargeEverySalvo(1.5f));
 	KT1_CHECK(ChargeEverySalvo(0.5f));
 	KT1_CHECK(!ChargeEverySalvo(0.0f));
@@ -222,6 +224,7 @@ bool Near(float a, float b) { return std::abs(a - b) < 1e-4f; }
 // The weapons' values, from the original's blueprints (units.nx2): t2_arty_z_w1 = XSB2303 MainGun, a shot in 20 s, muzzle charge 1 s;
 // t3_arty_y_w1 = UAB2302 MainGun, 20 s and 2.5 s; t3_arty_z_w1 = XSB2302 MainGun, 10.4 s and 0.5 s. No rack charge, no rack reload.
 KT1_CASE("UNITSCRIPT-CHARGE-TARGET-REPLACED", "parity: another target before, during, at the end of and after a charge: the shot keeps its time and goes to the new one") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	struct Row { float muzzle; int cycle; } rows[] = {{1, 600}, {2.5f, 600}, {0.5f, 312}};   // t2_arty_z_w1, t3_arty_y_w1, t3_arty_z_w1
 	for (const Row& r : rows) {
 		const int charge = Frames(r.muzzle, 30), end = charge + r.cycle, begin = end - charge;
@@ -242,6 +245,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-TARGET-REPLACED", "parity: another target before, du
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-LONG-LOST", "parity: no target left, muzzle charge over 0.5 s: no early and no unaimed shot, the period is spent") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	for (const float muzzle : {1.0f, 2.5f}) {   // t2_arty_z_w1, t3_arty_y_w1: the same rule, another charge
 		const int charge = Frames(muzzle, 30), end = charge + 600;   // the charge runs from 600 to end
 		const auto play = [&](int lost, int back, int target) {
@@ -265,6 +269,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-LONG-LOST", "parity: no target left, muzzle charge o
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-SHORT-LOST", "parity: no target left, muzzle charge up to 0.5 s: it runs on, for a target back in time or for nobody") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const auto play = [](int lost, int back) {   // t3_arty_z_w1: charges from 312 to 327
 		return ChargeGun(0, 0.5f, 312, true).Play(952, {{lost, GONE}, {back, 8}});
 	};
@@ -284,6 +289,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-SHORT-LOST", "parity: no target left, muzzle charge 
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-LOSS-UNSEEN", "parity: a lost target is a loss at the gun's next look only (CAcquireTargetTask.cpp:360-372): an enemy that look finds gets the shot in time") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	constexpr int UNSEEN = ChargeGun::UNSEEN;
 	const auto play = [](float rack, float muzzle, int cycle, int until, const std::vector<ChargeGun::Change>& changes) { return ChargeGun(rack, muzzle, cycle, true).Play(until, changes); };
 	// t2_pd_y_w1: a shot in 4 s, a charge of 1 s, from 120 to 150
@@ -306,6 +312,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-LOSS-UNSEEN", "parity: a lost target is a loss at th
 // PARITY:faf-re CAcquireTargetTask: a dead target counts as the weapon's until the next look for one, which takes the best enemy in
 // its place (SetTarget, no loss) or none; ours is CWeapon::SlowUpdate, HoldIfTargetInvalid and AutoTarget in one call
 KT1_CASE("UNITSCRIPT-CHARGE-TARGET-DYING", "parity: nothing is fired at a dying target; the next one gets the shot, or the loss counts from when the gun lets go") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const auto play = [](const std::vector<ChargeGun::Change>& changes) { return ChargeGun(0, 1, 600, true).Play(1241, changes); };   // t2_arty_z_w1
 	KT1_CHECK(play({{610, DYING}, {620, 8}}).Fired({{30, 7}, {630, 8}, {1230, 8}}));
 	KT1_CHECK(play({{620, DYING}, {640, 8}}).Fired({{30, 7}, {640, 8}, {1240, 8}}));
@@ -313,6 +320,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-TARGET-DYING", "parity: nothing is fired at a dying 
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-RACK-LOST", "parity: a rack charge without a target is idle again, no period is spent; with a muzzle charge behind it the fire call decides") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	// DESIGN: test values, a shot in 5 s after a rack charge of 1 s; it charges from 150 to 180
 	const auto play = [](int lost, int back) { return ChargeGun(1, 0, 150, true).Play(331, {{lost, GONE}, {back, 7}}); };
 	KT1_CHECK(play(160, 165).Fired({{30, 7}, {195, 7}}));
@@ -327,6 +335,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-RACK-LOST", "parity: a rack charge without a target 
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-BONUS", "parity: a rate bonus shortens the period and leaves the charge") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	// the cycle in steps of 0.1 s at each share of the period, as the original (units.nx2, game repository docs/parity/fire-clock-charged.tsv)
 	constexpr float SHARES[] = {1, 0.96f, 0.9f, 0.75f, 0.6f, 0.5f};
 	struct Row { float period, muzzle; int steps[6]; } rows[] = {
@@ -339,7 +348,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-BONUS", "parity: a rate bonus shortens the period an
 		const int want = r.steps[i] * 3, charge = Frames(r.muzzle, 30);
 		const float speed = 1.0f / SHARES[i];
 		ChargeGun gun(0, r.muzzle, want, true);
-		gun.reload = static_cast<int>(ReloadBase(ChargedReload(r.period, r.muzzle, SHARES[i], 30), speed) / speed);   // as CWeapon::UpdateFire
+		gun.reload = LiveReload(ReloadBase(ChargedReload(r.period, r.muzzle, SHARES[i], 30), speed, 30), speed, 30);   // as CWeapon::UpdateFire
 		KT1_CHECK(gun.reload == want - charge);
 		KT1_CHECK(gun.Play(charge + 2 * want + 1, {}).Fired({{charge, 7}, {charge + want, 7}, {charge + 2 * want, 7}}));
 	}
@@ -347,6 +356,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-BONUS", "parity: a rate bonus shortens the period an
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-UPGRADE", "pr-roster-16: the Hadean commander's gun, 0.4 s of charge in a period of 1 s, fires twice a second with its upgrade") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	// XSL0001_unit.bp:739, 759 MuzzleChargeDelay 0.4, RateOfFire 10/10; :429 NewRateOfFire 2; XSL0001_script.lua:532-534 ChangeRateOfFire alone
 	KT1_CHECK(ChargedReload(1, 0.4f, 1, 30) == 18 && ChargedReload(1, 0.4f, 0.5f, 30) == 3);
 	ChargeGun gun(0, 0.4f, 15, true);
@@ -355,6 +365,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-UPGRADE", "pr-roster-16: the Hadean commander's gun,
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-ENERGY-KEPT", "a charge that outlives a change of target has been granted its energy: it is not asked for again") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShotDef d;   // T3-ARTY-Y, the parity set
 	d.charge = d.muzzle = 2.5f;
 	d.clock = 20;
@@ -372,6 +383,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-ENERGY-KEPT", "a charge that outlives a change of ta
 }
 
 KT1_CASE("UNITSCRIPT-CHARGE-DESIGN", "the design set plays as before: another target charges again, a lost one costs nothing") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ChargeGun plain(0, 1, 600, false);
 	KT1_CHECK(!ShotDef().keepCharge && LoseTarget(plain.d, plain.s, 5, 570, 30) == UNSET);
 	KT1_CHECK(plain.Play(1231, {}).Fired({{30, 7}, {630, 7}, {1230, 7}}));
@@ -383,6 +395,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-DESIGN", "the design set plays as before: another ta
 }
 
 KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pulse pays once a period") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShotDef d; d.cost = 10;
 	ShotState s;
 	World w;
@@ -403,22 +416,22 @@ KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pul
 KT1_CASE("UNITSCRIPT-PERIOD", "06-023: scripted clocks round to the same simulation frame on load and after a buff") {
 	for (const int fps : {10, 30}) {
 		for (float seconds : {0.25f, 0.8333333f, 1.25f, 1.0f}) {
-			KT1_CHECK(PeriodFrames(seconds * fps, true) == Frames(seconds, fps));
+			KT1_CHECK(PeriodFrames(seconds * fps, true, fps) == Frames(seconds, fps));
 		}
 	}
-	KT1_CHECK(PeriodFrames(37.5f, true) == 38);
-	KT1_CHECK(PeriodFrames(37.5f, false) == 37);
-	KT1_CHECK(PeriodFrames(0.0f, true) == 1);
+	KT1_CHECK(PeriodFrames(37.5f, true, 30) == 38);
+	KT1_CHECK(PeriodFrames(37.5f, false, 30) == 37);
+	KT1_CHECK(PeriodFrames(0.0f, true, 30) == 1);
 }
 
 KT1_CASE("UNITSCRIPT-RELOAD-CLOCK", "22-007/06-018: the animation clock and HUD follow modified frame deadlines") {
 	float done = -1.0f;
-	KT1_CHECK(ReloadProgress(24, 31, 1.25f, done) && done == 0.0f);
-	KT1_CHECK(ReloadProgress(12, 31, 1.25f, done) && done == 0.5f);
-	KT1_CHECK(ReloadProgress(30, 30, 0.5f, done) && done == 0.5f);
-	KT1_CHECK(ReloadProgress(60, 30, 1.0f, done) && done == 0.0f);
-	KT1_CHECK(!ReloadProgress(0, 30, 1.0f, done));
-	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done));
+	KT1_CHECK(ReloadProgress(24, 31, 1.25f, done, 30) && done == 0.0f);
+	KT1_CHECK(ReloadProgress(12, 31, 1.25f, done, 30) && done == 0.5f);
+	KT1_CHECK(ReloadProgress(30, 30, 0.5f, done, 30) && done == 0.5f);
+	KT1_CHECK(ReloadProgress(60, 30, 1.0f, done, 30) && done == 0.0f);
+	KT1_CHECK(!ReloadProgress(0, 30, 1.0f, done, 30));
+	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done, 30));
 }
 
 KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: a pulse pays once, whatever it turns to; one that cannot pay waits a whole period") {
@@ -522,6 +535,7 @@ KT1_CASE("UNITSCRIPT-BEAM-HELD", "a beam that another weapon's salvo held up fir
 }
 
 KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a ground point") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShotDef d; d.unpack = true;
 	ShotState s;
 	KT1_CHECK(BlockAim(d, s, 3, 0));
@@ -536,6 +550,7 @@ KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a gro
 }
 
 KT1_CASE("UNITSCRIPT-GROUND-CHARGE", "DS-000149: a charged shot at a ground point waits for its charge and pays its energy") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShotDef d; d.aimCharge = d.charge = 1; d.cost = 50; d.again = true;
 	ShotState s;
 	World w;
@@ -1062,4 +1077,15 @@ KT1_CASE("UNITSCRIPT-DIVE-GUNS", "V19 T2-NAV-DEST-Z: the surface guns are off th
 	KT1_CHECK(!DiveHeld(true, false, false));   // fully up
 	KT1_CHECK(!DiveHeld(true, true, true));     // torpedo, anti-torpedo
 	KT1_CHECK(!DiveHeld(false, false, true));   // another submarine: as before
+}
+
+KT1_RATE_CASE("UNITSCRIPT-GAP-RATE", "RR-27: a charge left alone for half a second starts again; the still speed is one a second, not one a step") {
+	const int sps = testCase.StepsPerSecond();
+	ShotDef d;
+	d.aimCharge = 1;
+	ShotState s;
+	KT1_CHECK(!BlockAim(d, s, 3, 0));
+	KT1_CHECK(!ChargeExpired(s, sps / 2) && ChargeExpired(s, sps / 2 + 1));
+	KT1_CHECK(!MoveBlocks(true, 0.29f / static_cast<float>(sps)) && MoveBlocks(true, 0.31f / static_cast<float>(sps)));
+	KT1_CHECK(SalvoInTurn(4, 0.1f, 1, sps) && !SalvoInTurn(4, 0.0f, 1, sps));
 }

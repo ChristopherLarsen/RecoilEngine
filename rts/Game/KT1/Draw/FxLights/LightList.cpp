@@ -4,6 +4,9 @@
 
 #include "Game/KT1/Draw/FxLights/LightList.h"
 
+#include "Game/KT1/Core/Common/PerStep.h"
+#include "Game/KT1/Core/Common/Rate.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -99,10 +102,16 @@ bool JustFired(const LightsConfig& c, const Vec3& shot, const Vec3& velPerStep, 
 	return Dist2(shot, owner) <= reach * reach;
 }
 
+// the shots of one step that are looked at: shots_max counts a step of 30 a second, so a longer step looks at more
+static size_t ShotsLookedAt(const LightsConfig& c) {
+	const int32_t most = std::max(c.shots_max, 0);
+	return static_cast<size_t>(Core::Rate::IsSet() ? Core::PerStep::Budget(most, Core::Rate::StepsPerSecond()) : most);
+}
+
 int32_t PlanFlashes(const LightsConfig& c, const LightList& list, std::span<const ShotLight> shots, int32_t budget,
 	const Vec3& camera, std::vector<PlannedLight>& out) {
 	out.clear();
-	const size_t looked = std::min(shots.size(), static_cast<size_t>(std::max(c.shots_max, 0)));
+	const size_t looked = std::min(shots.size(), ShotsLookedAt(c));
 	int32_t dropped = static_cast<int32_t>(shots.size() - looked);
 	const float merge2 = c.merge * c.merge;
 	for (size_t i = 0; i < looked; i++) {
@@ -133,7 +142,7 @@ void InitLights(LightList& list, const LightsConfig& c, int32_t engineLimit) {
 	list.engineLights.reserve(static_cast<size_t>(std::max(std::min(c.engine_lights, engineLimit), 0)));
 	KT1::FxDraw::InitQuads(list.glows, c.glows_alive);
 	list.plan.clear();
-	list.plan.reserve(static_cast<size_t>(std::max(c.shots_max, 0)));
+	list.plan.reserve(ShotsLookedAt(c));
 	list.stats = {};
 }
 

@@ -86,9 +86,10 @@ public:
 		return Orders::Turn::Load(in, version);
 	}
 
-	// port 17-074: the HUD links attack orders (OrdersCoordinate.cpp)
+	// port 17-074: the HUD links attack orders (OrdersCoordinate.cpp); MO11: and edits ferry routes (KT1OrdersFerry.cpp)
 	bool PlayerMessage(const std::string& msg, int player) override {
-		return Orders::Internal::CoordinateMessage(msg, player, SwitchMode() == Mode::On);
+		const bool on = SwitchMode() == Mode::On;
+		return Orders::Internal::CoordinateMessage(msg, player, on) || Orders::Internal::FerryPointMessage(msg, player, on);
 	}
 
 	void PushLua(lua_State* L) override {

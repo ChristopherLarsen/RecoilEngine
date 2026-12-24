@@ -123,6 +123,7 @@ inline BlastDefSource BlastSource(const UnitDef& ud, const std::string* code) {
 	s.tier = (hasTier && tier == std::floor(tier)) ? static_cast<int32_t>(tier) : NONE;   // tonumber(...) == GIANT_TIER
 	s.mobile = ud.canmove;
 	s.canFly = ud.canfly;
+	s.transport = ud.canfly && ud.transportCapacity > 0;
 	s.aircraft = mode != nullptr && *mode == "aircraft";
 	s.shield = ud.shieldWeaponDef != nullptr;
 	s.fallGravity = Number(cp, "supcom_air_fall_gravity", 0);
@@ -130,6 +131,7 @@ inline BlastDefSource BlastSource(const UnitDef& ud, const std::string* code) {
 	s.deathBeat = Number(cp, "spc_death_beat", -1);
 	s.deathDelay = Number(cp, "death_delay", -1);
 	s.deathForward = Number(cp, "spc_death_forward", 0);
+	s.deathDrop = Number(cp, "spc_death_drop", 0);
 	s.deathBuiltFrom = Number(cp, "spc_death_built_from", 1);
 	return s;
 }

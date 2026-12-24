@@ -2,7 +2,10 @@
 
 
 #include "Game/Camera.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "Map/Ground.h"
 #include "MissileProjectile.h"
 #include "Rendering/GlobalRendering.h"
@@ -21,6 +24,11 @@
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CMissileProjectile, CWeaponProjectile, )
 
@@ -137,10 +145,11 @@ void CMissileProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CUnit* own = owner();
+	const float3 was = TakeStepStart(); // KT1 mean-move
 
 	if (--ttl > 0) {
 		if (!luaMoveCtrl) {
-			speed.w += (weaponDef->weaponacceleration * (speed.w < maxSpeed));
+			speed.w = KT1::Core::Projectiles::TorpedoSpeed(speed.w, false, weaponDef->weaponacceleration, maxSpeed); // KT1 mean-move: cut at its top speed before it moves
 
 			// FIXME: should go before the targeting update?
 			// const float3 orgTargPos = targetPos;
@@ -166,7 +175,6 @@ void CMissileProjectile::Update()
 					// is too close or height difference too large)
 					const float horDiff = (targetPos - pos).Length2D() + 0.01f;
 					const float verDiff = (targetPos.y - pos.y) + 0.01f;
-					const float dirDiff = math::fabs(targetDir.y - dir.y);
 					const float ratio = math::fabs(verDiff / horDiff);
 
 					// tilt missile up if
@@ -175,11 +183,12 @@ void CMissileProjectile::Update()
 					// This compensates for high wobble zero turnrate missiles aiming at high elevations
 					// Prevents these missiles from quickly turing directly downwards if wobble 
 					// causes them to undershoot their elevated target 
-					if (((targetDir.y - dir.y) > 0.0f) && ((targetPos.y - extraHeight - pos.y) > 0.0f)) {
-						dir.y += (dirDiff * ratio);
-					}
-					else {
-						dir.y -= (dirDiff * ratio);
+					// KT1 hook: SIM-10HZ, a share of the way each 1/30 s
+					for (int i = 0; i < StockSteps::Repeats(GAME_SPEED); ++i) {
+						if (i > 0)
+							dir.Normalize();
+
+						dir.y = StockSteps::EaseBehindApex(dir.y, targetDir.y, ratio, (targetPos.y - extraHeight - pos.y) > 0.0f);
 					}
 
 				} else {
@@ -235,12 +244,12 @@ void CMissileProjectile::Update()
 			// only when TTL <= 0 do we (missiles)
 			// get influenced by gravity and drag
 			if (!luaMoveCtrl)
-				SetVelocityAndSpeed((speed * 0.98f) + (UpVector * mygravity));
+				SetVelocityAndSpeed((speed * PerStep::Keep(0.98f, GAME_SPEED)) + (UpVector * mygravity));
 		}
 	}
 
 	if (!luaMoveCtrl)
-		SetPosition(pos + speed);
+		MoveByMean(was);
 
 	age++;
 	numParts++;
@@ -316,8 +325,9 @@ void CMissileProjectile::UpdateWobble() {
 		return;
 
 	if ((--wobbleTime) <= 0) {
-		wobbleDif = (gsRNG.NextVector() - wobbleDir) * (1.0f / 16);
-		wobbleTime = 16;
+		constexpr int PERIOD = Rate::Of30(16, GAME_SPEED);
+		wobbleDif = (gsRNG.NextVector() - wobbleDir) * (1.0f / PERIOD);
+		wobbleTime = PERIOD;
 	}
 
 	float wobbleFact = weaponDef->wobble;
@@ -337,7 +347,7 @@ void CMissileProjectile::UpdateDance() {
 	if ((--danceTime) <= 0) {
 		danceMove = gsRNG.NextVector() * weaponDef->dance - danceCenter;
 		danceCenter += danceMove;
-		danceTime = 8;
+		danceTime = Rate::Of30(8, GAME_SPEED);
 	}
 
 	SetPosition(pos + danceMove);
@@ -418,7 +428,7 @@ int CMissileProjectile::ShieldRepulse(const float3& shieldPos, float shieldForce
 		// steer away twice as fast as we can steer toward target
 		float3 dif2 = sdir - dir;
 
-		const float tracking = std::max(shieldForce * 0.05f, weaponDef->turnrate * 2);
+		const float tracking = std::max(PerStep::Speed(shieldForce * 0.05f, GAME_SPEED), weaponDef->turnrate * 2);
 
 		if (dif2.SqLength() < Square(tracking)) {
 			dir = sdir;

@@ -75,6 +75,7 @@ using Data::ParamNumber;
 
 constexpr const char* NAME = "Projectiles";
 constexpr int32_t NONE = PR::NONE;
+constexpr float TICK_S = 0.1f;         // PARITY: the original's tick (units_helpers.lua REF_TICK)
 constexpr float DEFAULT_SPEED = 20;   // DESIGN: the gadget's speed (map units a second) of a weapon that gives none
 
 float EngSin(float a) { return math::sin(a); }
@@ -93,7 +94,7 @@ public:
 		PR::Values& v = state.values;
 		v.elmosPerMu = cfg.GetFloat("elmos_per_mu", 0);
 		v.stepsPerSecond = Core::Rate::StepsPerSecond();
-		v.stepsPerTick = cfg.GetInt("steps_per_tick", 1);
+		v.stepsPerTick = Core::Rate::Every(TICK_S);   // not the data's steps_per_tick, a count of the rate it was baked at
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
 		shotVariance = cfg.GetFloat("shot_variance", 0);   // PARITY:engine: a shot whose data names no spread has none
 		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),
@@ -233,7 +234,6 @@ private:
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);
-			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.turnRandom = Rad(ParamNumber(cp, "turn_rate_random", 0)) / rate;                 // PARITY: torpedoes: each shot its own turn rate
@@ -249,6 +249,8 @@ private:
 				s.climb.ratio = drawn("flight_height_factor", "flight_height_factor_range", 1);
 				s.climb.least = drawn("flight_min_height", "flight_min_height_range", mu);
 				s.climb.angle = drawn("flight_boost_angle", "flight_boost_angle_range", Rad(1));
+				s.climb.endTop = ParamNumber(cp, "flight_terminal_speed", 0) * mu / rate;
+				s.climb.endRun = ParamNumber(cp, "flight_terminal_distance", 0) * mu;
 			}
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.fixedSpread = ParamNumber(cp, "fixed_spread_radius", 0);   // elmos, as CCannon reads it for the other arcs

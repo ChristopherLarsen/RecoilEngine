@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Game/KT1/Core/Projectiles/ProjectileMath.h"
 #include "Game/KT1/Core/Projectiles/ScriptClimb.h"
 
@@ -50,8 +51,7 @@ struct Spec {
 	bool destroyOnWater = true;
 	float zig = 0;                 // elmos
 	int32_t zigEvery = 1;          // steps
-	float termFrac = 0.26f;        // 07-018: share of the launch distance still to go where the terminal shrink starts
-	float termMult = 0.27f;        // 07-018: the terminal shrink's multiplier on zig
+	float termMult = 0.27f;        // a flight script's last part: its weave times this (TerminalZigZagMultiplier)
 	float turn = 0;                // radians a step
 	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
 	float fixedSpread = 0;         // fixed_spread_radius, elmos: a high shell's launch angles spread by the distance instead (FixedSpreadDegrees)
@@ -116,8 +116,9 @@ inline int32_t AccelSteps(float dist, float v0, float a, float top) {
 	float covered = 0, v = v0;
 	int32_t n = 0;
 	while (covered < dist && n < 100000) {
+		const float was = v;
 		v = a > 0 ? std::min(top > 0 ? top : v + a, v + a) : v;
-		covered += v;
+		covered += (was + v) / 2;   // MeanMove.h
 		++n;
 	}
 	return n;
@@ -134,7 +135,7 @@ struct Values {
 	int32_t stepsPerTick = 1;      // the Lua's 3 frames in a reference tick
 	int32_t sweepSteps = 1;        // H.Every(1)
 	float waterLevel = 0;          // elmos: minus the water clearance
-	float groundClearance = 0;     // elmos
+	float groundClearance = 0;     // elmos; how far above the surface the weave's offset leaves the steer point
 	float groundPointMargin = 0, groundPointSpreadUnit = 0, groundPointSpreadGround = 0;
 	float zeroTurn = 0;            // radians a step
 	float shellGravity = 0;        // elmos a step squared
@@ -168,7 +169,7 @@ struct Flight {
 	std::optional<int32_t> zigEvery;
 	std::optional<float> turn;     // set by another rule (a lure, a redirect): radians a step, in place of the def's
 	std::optional<float> accel;    // its own acceleration (accelRandom), in place of the def's
-	float launchDist = 0;          // 07-018: elmos to the aim point at launch
+	float launchDist = 0;          // not used any more; it keeps its place in the save
 	bool terminal = false;         // 07-018: latched terminal shrink (once on, stays on)
 	// the tests read these
 	std::optional<float> peak, minClear, maxDepth;
@@ -186,6 +187,7 @@ struct Flight {
 	Leg leg = Leg::None;
 	int32_t legPart = 0, legEnd = NONE;
 	float glideTurn = 0, glideLeft = 0;
+	std::optional<float> top;      // its own top speed (elmos a step) once its script has set one, in place of the def's
 };
 
 struct Pass {
@@ -216,7 +218,8 @@ public:
 	virtual ~World() = default;
 	virtual bool ShotPosition(int32_t pro, V3& p) = 0;        // false: gone
 	virtual bool ShotVelocity(int32_t pro, V3& v) = 0;
-	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;
+	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;   // a velocity it is given: a launch, a stop
+	virtual void StepShotVelocity(int32_t pro, const V3& v, float ceiling = NO_CEILING) = 0;   // a change in flight, once a step at most a cause (MeanMove.h)
 	virtual void SetShotGravity(int32_t pro, float g) = 0;
 	virtual int32_t ShotTtl(int32_t) { return -1; }          // DS-000039; < 0: unknown
 	virtual void SetShotTtl(int32_t, int32_t) {}

@@ -5,6 +5,7 @@
 
 #include "Game/Camera.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -85,12 +86,22 @@ void CHeatCloudProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	pos += speed;
-	heat = std::max(heat - heatFalloff, 0.0f);
+	heat -= heatFalloff;
+	if constexpr (KT1::Fx::STOCK) heat = std::max(heat, 0.0f);   // KT1: else it is drawn between two steps, and Draw cuts it
 
 	deleteMe |= (heat <= 0.0f);
 
 	size += sizeGrowth;
 	sizemod *= sizemodmod;
+}
+
+// KT1 hook
+void CHeatCloudProjectile::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	heatFalloff = KT1::Fx::Speed(heatFalloff);
+	sizeGrowth = KT1::Fx::Speed(sizeGrowth);
+	sizemodmod = KT1::Fx::Keep(sizemodmod);
 }
 
 void CHeatCloudProjectile::Init(const CUnit* owner, const float3& offset)
@@ -105,7 +116,7 @@ void CHeatCloudProjectile::Draw()
 	UpdateRotation();
 
 	unsigned char col[4];
-	const float dheat = std::max(0.0f, heat-globalRendering->timeOffset);
+	const float dheat = std::max(0.0f, heat - (KT1::Fx::STOCK ? globalRendering->timeOffset : heatFalloff * KT1::Fx::Ahead()));
 	const float alpha = (dheat / maxheat) * 255.0f;
 
 	col[0] = (unsigned char) alpha;
@@ -113,7 +124,7 @@ void CHeatCloudProjectile::Draw()
 	col[2] = (unsigned char) alpha;
 	col[3] = 1;//(dheat/maxheat)*255.0f;
 
-	const float drawsize = (size + sizeGrowth * globalRendering->timeOffset) * (1.0f - sizemod);
+	const float drawsize = (size + sizeGrowth * KT1::Fx::Ahead()) * (1.0f - sizemod);
 
 	const float3 ri = camera->GetRight();
 	const float3 up = camera->GetUp();

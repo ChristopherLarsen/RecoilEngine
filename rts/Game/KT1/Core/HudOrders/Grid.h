@@ -7,6 +7,7 @@
 
 #include "../HudKit/Format.h"
 #include "../Orders/DefFacts.h"
+#include "../Orders/OrderTypes.h"
 #include "../Toggles/ToggleCaps.h"
 
 #include <algorithm>
@@ -136,7 +137,9 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades, const
 		{39501, "Call transport", "callcarrier", "callcarrier"}, {TACTICAL, "Launch", "missilelaunch", "tactical"},
 		{STRATEGIC, "Launch", "strategiclaunch", "strategiclaunch"}, {SILO_BUILD, "Build missiles", "silobuild", "silobuild"},
 		{39520, "Sacrifice", "sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild", "rebuild"},
-		{DRONE_ASSIST, "Drone auto-assist", "drone_assist", "droneassist"}
+		{DRONE_ASSIST, "Drone auto-assist", "drone_assist", "droneassist"},
+		{Orders::CUSTOM_FACTORY_RALLY, "Rally point", "factory_rally", "waypoint"},   // SP5a; PLACEHOLDER icon
+		{Orders::CUSTOM_FACTORY_PATROL, "Rally patrol", "factory_patrol", "waypoint"}   // SP5a; PLACEHOLDER icon
 	};
 	int id = 39200;                       // DESIGN: the install orders' base
 	for (const auto& name: upgrades) {

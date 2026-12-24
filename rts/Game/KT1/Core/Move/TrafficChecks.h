@@ -61,6 +61,20 @@ inline constexpr bool PlansRound(int dx, int dz, float footprint, float speedPer
 	return static_cast<float>(dx * dx + dz * dz) <= look * look;
 }
 
+// A unit that is not moving stands in the way of the path search, at work or not: one that builds, shoots or waits with orders counts as an
+// idle one. Only one that is under way and held up for a moment (`driving`: its navigator is active) does not.
+// PARITY: faf-re ai/CAiPathFinder.cpp:935-939, CAiPathNavigator.cpp:1539-1554, sim/COGrid.cpp:1264-1352: the test reads no state of work.
+inline constexpr bool StandsInWay(bool idle, bool driving) { return idle || !driving; }
+
+// The max-res search steps two squares at a time and tests the footprint at each node. A footprint narrower than the step leaves the squares
+// between two nodes untested: what stands there is looked at apart, a structure refuses the step and a standing unit makes it dear. Without
+// the second, a tank that started an odd number of columns from a standing unit planned straight through it (PTH-009-B, seeds 1 and 2).
+// PARITY: faf-re CAiPathFinder.cpp:897-945: the original enters every cell on the way and tests each.
+inline constexpr bool StepLeavesGap(int dx, int dz, int xsize, int zsize)
+{
+	return (dx < 0 ? -dx : dx) > xsize || (dz < 0 ? -dz : dz) > zsize;
+}
+
 // PTH-002-G. The max-res search steps two squares at a time, so it only reaches every second row and column, counted from the start. A gap just
 // as wide as the unit can lie on the rows it never tests. OtherStart gives the three starts beside the unit's square that reach the rest: the
 // next row, the next column, both; each on the side the unit is nearer to. x, z: the unit's place in squares.

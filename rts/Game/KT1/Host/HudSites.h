@@ -6,8 +6,12 @@
 #define KT1_HOST_HUD_SITES_H
 
 #include "Game/KT1/Core/HudPlacement/Place.h"
+#include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 #include "Game/KT1/Core/Placement/DepositCells.h"
 #include "HudUnitReads.h"
+
+#include <map>
+#include <optional>
 
 namespace KT1::HudSites {
 
@@ -30,7 +34,13 @@ Site Snap(int def, float x, float z, int facing);               // BLD-001 v12 R
 bool CanBuild(int builder, int def);                            // live site command, enabled on this builder
 enum class CheckMode { Preview, Queued };
 void Reserve(std::vector<Site>& sites);
-P::Verdict Check(lua_State* L, const Site& site, CheckMode mode = CheckMode::Preview);               // BLD-004 v3 R6
+// What the selection can build and the sites it has queued, each read once, at the first site that needs it: one for all the sites of
+// one drag step. Keep it no longer than that.
+struct Selected {
+	std::map<int, bool> builds;              // by def
+	std::optional<P::SiteGrid> queued;
+};
+P::Verdict Check(lua_State* L, const Site& site, Selected& selected, CheckMode mode = CheckMode::Preview);   // BLD-004 v3 R6
 std::vector<P::Builder> Reach(lua_State* L, int def);           // selected builders able to place this kind
 std::vector<int> Builders(lua_State* L);                        // the selected units that build
 

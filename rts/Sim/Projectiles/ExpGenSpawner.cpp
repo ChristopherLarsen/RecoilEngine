@@ -6,7 +6,10 @@
 #include "ExplosionGenerator.h"
 
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/RepeatPlan.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Misc/TracyDefs.h"
 
@@ -65,6 +68,13 @@ void CExpGenSpawner::SetHitEnd(KT1::Core::Projectiles::HitEnd end)
 	cause = static_cast<unsigned char>(end.cause);
 }
 
+void CExpGenSpawner::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	delay = KT1::Fx::Rate::WaitSteps(delay, GAME_SPEED);
+	repeatFrames = KT1::Core::Rate::Of30(repeatFrames, GAME_SPEED);
+}
+
 void CExpGenSpawner::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -97,13 +107,13 @@ void CExpGenSpawner::PlayRepeats()
 	int copies = RepeatsDue(plan, repeatsMade, repeatAge);
 	if (copies > 0) {
 		std::lock_guard<spring::mutex> lock(CProjectile::mut);
-		copies = budget.Take(gs->frameNum, copies);
+		copies = budget.Take(gs->frameNum, copies, GAME_SPEED);
 	}
 	for (; copies > 0; --copies) {
 		const RepeatCopy c = RepeatCopyOf(plan, repeatsMade++);
 		Play(pos + float3(c.x, 0.0f, c.z), c.turned ? float3(c.dirX, c.dirY, c.dirZ) : dir);
 	}
-	deleteMe |= RepeatOver(plan, repeatsMade, ++repeatAge);
+	deleteMe |= RepeatOver(plan, repeatsMade, ++repeatAge, GAME_SPEED);
 }
 
 void CExpGenSpawner::Play(const float3& at, const float3& along)

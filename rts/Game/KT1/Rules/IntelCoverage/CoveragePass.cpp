@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Game/KT1/Core/Intel/IntelRecharge.h"
+#include "Game/KT1/Core/Targeting/FalseContact.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -83,9 +84,13 @@ void RefreshFake(CUnit& fake, const CUnit& jammer, const std::array<float, 2>& o
 		fake.SetHeadingFromDirection();  // KT1 lint: allow direct-write derived heading
 		fake.UpdateMidAndAimPos();      // KT1 lint: allow direct-write refresh after rotation
 	}
-	const float x = jammer.pos.x + offset[0], z = jammer.pos.z + offset[1];
-	if (fake.pos.x != x || fake.pos.z != z || fake.pos.y != jammer.pos.y)
-		Doors::PlaceAt(fake, x, jammer.pos.y, z);
+	// IN2: a gun aims at the jammer's own target point, moved by the offset
+	const float3 mid = jammer.relMidPos, aim = jammer.relAimPos;
+	if (mid != static_cast<float3>(fake.relMidPos) || aim != static_cast<float3>(fake.relAimPos))
+		fake.SetMidAndAimPos(mid, aim, true);  // KT1 lint: allow direct-write the jammer's own points
+	const auto [at, speed] = Core::Targeting::FalseMoves(static_cast<float3>(jammer.pos), static_cast<float3>(jammer.speed), offset);
+	if (static_cast<float3>(fake.pos) != at) Doors::PlaceAt(fake, at.x, at.y, at.z);
+	fake.SetVelocityAndSpeed(speed);  // KT1 lint: allow direct-write the jammer's movement
 }
 
 } // namespace
@@ -216,6 +221,7 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 		if (b == nullptr) continue;
 		FakePlaced(b->id, jammer);
 		Hide(b->id);
+		// neutral for the engine's own searches; the targeting step and CWeapon::TestTarget go by its jammer (IN2, BodyOf)
 		b->SetNeutral(true);                                  // KT1 lint: allow direct-write a fake is picked as a real contact is
 		b->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);   // KT1 lint: allow direct-write SetUnitBlocking(b, false, false, false, true)
 		b->UnBlock();                                         // KT1 lint: allow direct-write a fake blocks nothing
@@ -267,7 +273,8 @@ void IntelCoverage::Destroyed(int32_t unit) {
 
 // ------------------------------------------------------------------ orders
 
-// a target known from elsewhere gives no aim, but for a structure seen before; an attack on a fake becomes a ground attack on its spot
+// a target known from elsewhere gives no aim, but for a structure seen before. An attack on a false contact is one on the contact and
+// goes with it (IN2, PARITY:faf-re ai/IAiCommandDispatchImpl.cpp:388-392, 722-729), by hand too; without a contact, on its spot
 bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fromSynced) const {
 	if (!fromSynced && Fakes::Is(&u)) return false;
 	const int32_t cmd = c.GetID();
@@ -275,7 +282,9 @@ bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fr
 	const CUnit* t = Doors::Unit(static_cast<int32_t>(c.GetParam(0)));
 	if (t == nullptr) return true;
 	if (Fakes::Is(t)) {
-		if (cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE) Doors::Order(u, cmd, {t->pos.x, t->pos.y, t->pos.z}, c.GetOpts());
+		if (cmd != CMD_ATTACK && cmd != CMD_MANUALFIRE) return false;
+		if (!teamHandler.Ally(t->allyteam, u.allyteam) && (fromSynced || (t->losStatus[u.allyteam] & (LOS_INLOS | LOS_INRADAR)) != 0)) return true;
+		Doors::Order(u, cmd, {t->pos.x, t->pos.y, t->pos.z}, c.GetOpts());
 		return false;
 	}
 	if (fromSynced) return true;

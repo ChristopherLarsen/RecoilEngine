@@ -37,6 +37,7 @@ public:
 	bool Allow(int32_t u, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift);
 	void Created(int32_t u, int32_t def, int32_t builder);
 	void Finished(int32_t u, int32_t def, int32_t team);
+	void RallyEmptied(int32_t maker);
 	void Destroyed(int32_t u, int32_t def, int32_t team, bool removed, bool reclaimed);
 	void Frame(int32_t f);
 	void GameFrame(int frame) override;   // test only: port leaf 13-093 (mod option kt1_portleavestest)
@@ -52,6 +53,9 @@ private:
 	void InBays();                                // builds that stand in their carrier's bay
 	void Inside(int32_t id);                     // a unit in the making stops nobody
 	void LeaveBays(int32_t id);                  // `id`, or what it was building, is seen again
+	Core::Exp::Spot FactoryAt(const CUnit& maker) const;   // where its attached factory hangs
+	void SetHome(int32_t id, int32_t def);
+	void ToRally(CUnit& u, int32_t carrier, bool queued);   // a finished unit's way to its factory's rally
 	void RollOff(int32_t id, int32_t carrier);   // a finished non-flying build leaves beside its carrier
 	void Make(const Core::Exp::Due& d);
 	void Orders();

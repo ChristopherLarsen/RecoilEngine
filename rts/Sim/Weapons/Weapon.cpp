@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Weapon.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Config/ConfigHandler.h"
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
@@ -11,9 +13,11 @@
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Core/Projectiles/WaterGun.h" // MO7b
+#include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: SIM-10HZ, LiveReload
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/Commander/CommanderApi.h" // KT1 hook: CMD-005
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
 #include "Lua/LuaConfig.h"
@@ -55,6 +59,11 @@
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 #include "Game/KT1/Core/Targeting/TargetPick.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -604,14 +613,14 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 	return true;
 }
 
-// KT1 dev: which gate holds back a weapon that has a target and is reloaded, once in 60 frames. All ones: the script's BlockShot.
+// KT1 dev: which gate holds back a weapon that has a target and is reloaded, once in 2 seconds. All ones: the script's BlockShot.
 CONFIG(bool, KT1WhyNoFire).defaultValue(false).description("KT1 development: log why a reloaded weapon with a target does not fire");
 
 void CWeapon::UpdateFire()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	static const bool why = configHandler->GetBool("KT1WhyNoFire");
-	if (why && HaveTarget() && reloadStatus <= gs->frameNum && gs->frameNum % 60 == 0) {
+	if (why && HaveTarget() && reloadStatus <= gs->frameNum && gs->frameNum % Rate::Of30(60, GAME_SPEED) == 0) {
 		LOG("[KT1WhyNoFire] f=%d unit=%d %s weapon=%d %s angleGood=%d arc=%d canIfAimed=%d try=%d mode=%d salvo=%d/%d res=%d aimedAt=%d drift=%.5f",
 			gs->frameNum, owner->id, owner->unitDef->name.c_str(), weaponNum + 1, weaponDef->name.c_str(), int(angleGood), int(CheckAimingAngle()),
 			int(CanFire(true, false, false)), int(TryTarget(currentTargetPos, currentTarget, true)), int(!Kt1SwitchedOff() && Kt1ModeOn()), salvoLeft, nextSalvo - gs->frameNum,
@@ -648,7 +657,7 @@ void CWeapon::UpdateFire()
 		CTeam* ownerTeam = teamHandler.Team(owner->team);
 		if (!owner->UseResources(shotCost)) {
 			// not enough resource, update pull (needs factor cause called each ::Update() and not at reloadtime!)
-			const int minPeriod = std::max(1, int(reloadTime / owner->reloadSpeed));
+			const int minPeriod = std::max(1, KT1::Core::UnitScript::LiveReload(reloadTime, owner->reloadSpeed, GAME_SPEED));
 			const float averageFactor = 1.0f / minPeriod;
 			ownerTeam->resPull += shotCost * averageFactor;
 			return;
@@ -661,7 +670,7 @@ void CWeapon::UpdateFire()
 		eventHandler.StockpileChanged(owner, this, oldCount);
 	}
 
-	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	reloadStatus = gs->frameNum + KT1::Core::UnitScript::LiveReload(reloadTime, owner->reloadSpeed, GAME_SPEED);
 	if (kt1SharedClock) {   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)
 		KT1::Core::Projectiles::ShareClock(owner->weapons, reloadStatus);
 		if (kt1Mode == 1)
@@ -954,7 +963,7 @@ bool CWeapon::AllowWeaponAutoTarget() const
 	if (currentTarget.isUserTarget)
 		return false;
 
-	return (gs->frameNum > (lastTargetRetry + 65));
+	return (gs->frameNum > (lastTargetRetry + Rate::Of30(65, GAME_SPEED)));
 }
 
 bool CWeapon::AutoTarget()
@@ -1022,7 +1031,7 @@ void CWeapon::SlowUpdate()
 	RECOIL_DETAILED_TRACY_ZONE;
 	errorVectorAdd = (gsRNG.NextVector() - errorVector) * (1.0f / UNIT_SLOWUPDATE_RATE);
 	predictSpeedMod = 1.0f + (gsRNG.NextFloat() - 0.5f) * 2 * ExperienceErrorScale();
-	kt1AimPiece = KT1::Rules::AimBones::Pick(currentTarget.unit, *weaponDef); // KT1 hook: port 06-072 aim at a random target piece
+	kt1AimPiece = KT1::Rules::AimBones::Pick(KT1::IntelCoverageApi::BodyOf(currentTarget.unit), *weaponDef); // KT1 hook: port 06-072 aim at a random target piece
 
 	UpdateWeaponPieces();
 	UpdateWeaponVectors();
@@ -1131,9 +1140,10 @@ bool CWeapon::TargetUnderWater(const float3& tgtPos, const SWeaponTarget& target
 		case Target_Unit: {
 			// KT1 N1 (parity, faf-re layer caps): a submarine is under water only on the Sub layer; surfaced it is on Water,
 			// where surface weapons hit it, though its hull rides below the waterline
-			if (const auto* sub = dynamic_cast<const CSupComGroundMoveType*>(target.unit->moveType); sub != nullptr && sub->IsSubmarine())
+			const CUnit* body = KT1::IntelCoverageApi::BodyOf(target.unit);   // KT1 hook: IN2
+			if (const auto* sub = dynamic_cast<const CSupComGroundMoveType*>(body->moveType); sub != nullptr && sub->IsSubmarine())
 				return std::string_view(sub->GetLayerName()) == "sub";
-			return target.unit->IsUnderWater();
+			return body->IsUnderWater();
 		}
 		case Target_Pos:  return (tgtPos.y < 0.0f); // consistent with CSolidObject::IsUnderWater (LT)
 		case Target_Intercept: return (target.intercept->pos.y < 0.0f);
@@ -1147,7 +1157,7 @@ bool CWeapon::TargetInWater(const float3& tgtPos, const SWeaponTarget& target)
 	RECOIL_DETAILED_TRACY_ZONE;
 	switch (target.type) {
 		case Target_None: return false;
-		case Target_Unit: return target.unit->IsInWater();
+		case Target_Unit: return KT1::IntelCoverageApi::BodyOf(target.unit)->IsInWater();   // KT1 hook: IN2
 		case Target_Pos:  return (tgtPos.y <= 0.0f); // consistent with CSolidObject::IsInWater (LE)
 		case Target_Intercept: return (target.intercept->pos.y <= 0.0f);
 		default: return false;
@@ -1324,14 +1334,18 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		case Target_Unit: {
 			if (trg.unit == owner || trg.unit == nullptr)
 				return false;
-			if (trg.unit->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
+			const CUnit* body = KT1::IntelCoverageApi::BodyOf(trg.unit);   // KT1 hook: IN2, a false contact goes by its jammer
+			if (body->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
 				return false;
 			if (KT1::GiantsApi::Refuses(*this, trg.unit->id)) // KT1 hook: V19, the Colossus's eye and a claw's prey
 				return false;
-			if ((trg.unit->category & onlyTargetCategory) == 0)
+			if ((body->category & onlyTargetCategory) == 0)
+				return false;
+			// KT1 hook: shooter-layer cap, the guided-missile aircraft takes aircraft only while it is down
+			if (owner->unitDef->kt1AirOnlyWhenDown && !KT1::Core::SubDive::ShooterLayerTakesAir(true, owner->category, body->category, CCategoryHandler::Instance()->GetCategory("air")))
 				return false;
 			// KT1 hook: DS-000198, an anti-air weapon that reaches landed aircraft takes no other unit on the ground
-			if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(trg.unit->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
+			if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(body->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
 				return false;
 			if (trg.unit->isDead && !modInfo.fireAtKilled)
 				return false;
@@ -1339,10 +1353,11 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 				return false;
 			// KT1: a structure seen before stays a target the player chose, where it is remembered (the original's recon blip)
 			if ((trg.unit->losStatus[owner->allyteam] & (LOS_INLOS | LOS_INRADAR)) == 0
-			    && !(trg.isUserTarget && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0)
-			    && !(trg.isUserTarget && owner->commandAI->KT1FollowsLost(trg.unit)))   // IN2: nor does an ordered attack end with the contact
+			    && !(trg.isUserTarget && body == trg.unit && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0)
+			    && !owner->commandAI->KT1FollowsLost(trg.unit)   // IN2: nor does an ordered attack, or its own on the way, end with the contact
+			    && !KT1::IntelCoverageApi::HoldsFalse(owner->allyteam, trg.unit, owner->moveDef != nullptr || owner->unitDef->canfly))   // IN2: nor a gun's hold on a false one
 				return false;
-			if (!trg.isUserTarget && trg.unit->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
+			if (!trg.isUserTarget && body->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
 				return false;
 			// don't fire at allied targets
 			if (!trg.isUserTarget && teamHandler.Ally(owner->allyteam, trg.unit->allyteam))
@@ -1412,7 +1427,10 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 
 bool CWeapon::CanTargetLayer(const CUnit* unit) const
 {
-	return KT1::Core::SubDive::LayerAllows(unit->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
+	// KT1 hook: shooter-layer cap, as TestTarget: a unit that takes aircraft only while down, in flight has no weapon for one
+	if (owner->unitDef->kt1AirOnlyWhenDown && !KT1::Core::SubDive::ShooterLayerTakesAir(true, owner->category, KT1::IntelCoverageApi::BodyOf(unit)->category, CCategoryHandler::Instance()->GetCategory("air")))
+		return false;
+	return KT1::Core::SubDive::LayerAllows(KT1::IntelCoverageApi::BodyOf(unit)->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
 		TargetUnderWater(unit->pos, SWeaponTarget(unit)));
 }
 
@@ -1813,7 +1831,7 @@ float3 CWeapon::GetUnitLeadTargetPos(const CUnit* unit) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 tmpTargetPos = GetUnitPositionWithError(unit) + GetLeadVec(unit)
-		+ KT1::Rules::AimBones::Offset(unit == currentTarget.unit ? unit : nullptr, kt1AimPiece); // KT1 hook: port 06-072
+		+ KT1::Rules::AimBones::Offset(unit == currentTarget.unit ? KT1::IntelCoverageApi::BodyOf(unit) : nullptr, kt1AimPiece); // KT1 hook: port 06-072
 	const float3 tmpTargetDir = (tmpTargetPos - aimFromPos).SafeNormalize();
 
 	float3 aimPos = GetTargetBorderPos(unit, tmpTargetPos, tmpTargetDir);

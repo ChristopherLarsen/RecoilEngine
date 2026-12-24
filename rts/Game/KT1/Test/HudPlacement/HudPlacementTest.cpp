@@ -40,15 +40,40 @@ KT1_CASE("HUD-PLACE-SIZE", "footprint, placement rectangle, skirt and row step, 
 	KT1_CHECK(Skirt(d, 4, 6, 1).w == 48.0f && Pitch(d, 4, 6, 0, 0.0f).w == 48.0f);
 }
 
-KT1_CASE("HUD-PLACE-ROW", "a site every whole step; a row along the drag, a box, at most 60") {
+KT1_CASE("HUD-PLACE-ROW", "a site every whole step; a row along the drag; a box, at most 60") {
 	KT1_CHECK(SiteCount(0.0f, 48.0f) == 1 && SiteCount(40.0f, 48.0f) == 1 && SiteCount(48.0f, 48.0f) == 2 && SiteCount(-96.0f, 48.0f) == 3);
 	const Size p{48.0f, 48.0f};
 	const auto row = Layout({100, 100}, {4, 100}, false, p);
 	KT1_CHECK(row.size() == 3 && row[1].x == 52.0f && row[1].z == 100.0f && row[2].x == 4.0f);
 	const auto box = Layout({0, 0}, {48, 96}, true, p);
 	KT1_CHECK(box.size() == 6 && box[1].x == 48.0f && box[2].x == 0.0f && box[2].z == 48.0f);
-	KT1_CHECK(Layout({0, 0}, {4800, 4800}, true, p).size() == MAX_SITES);
-	KT1_CHECK(Layout({0, 0}, {4800, 0}, false, p).size() == MAX_SITES);
+	KT1_CHECK(Layout({0, 0}, {4800, 4800}, true, p).size() == MAX_BOX_SITES);
+}
+
+KT1_CASE("HUD-PLACE-LONG-ROW", "UI-GAP-003 v9 Q, R, BP1c, BP1d: a drag along the whole of the largest map lays every step of a row and every copy of a template, and each valid site gets its order") {
+	constexpr float MAP = 32768 - 8;   // the largest map, 4096 cells, from its first cell to its last
+	struct Site { int def, facing; float x, z; Verdict verdict = {}; };
+	const auto orders = [](const std::vector<Point>& places, float half) {
+		Reservations kept;
+		std::vector<Site> sites;
+		for (const auto& p: places) {
+			sites.push_back({7, 0, p.x, p.z});
+			const auto at = KT1::Core::Placement::Around(p.x, p.z, {half, half});
+			if (!kept.Keep(at, at)) sites.back().verdict.reason = "overlaps structure";
+		}
+		size_t given = 0, first = 0;
+		IssueSites(sites, {1}, false, [](int, int) { return true; }, [&](const std::vector<int>&, const Site&, bool shift) { ++given; first += shift ? 0 : 1; });
+		return first == 1 ? given : 0;
+	};
+	const auto wall = Layout({4, 4}, {4 + MAP, 4}, false, {8, 8});
+	KT1_CHECK_EQ(wall.size(), size_t(4096));
+	KT1_CHECK(wall[60].x == 484.0f && wall.back().x == 4 + MAP && wall.back().z == 4);
+	KT1_CHECK_EQ(orders(wall, 4), size_t(4096));
+	const auto slant = Layout({4, 4}, {4 + MAP, 4 + MAP}, false, {8, 8});
+	KT1_CHECK(slant.size() == 4096 && slant.back().x == slant.back().z);
+	const auto copies = TemplateCopies({0, 0}, {0, 8000}, {64, 80});
+	KT1_CHECK(copies.size() == 101 && copies.back().z == 8000.0f);
+	KT1_CHECK_EQ(orders(copies, 32), size_t(101));
 }
 
 KT1_CASE("HUD-PLACE-SLANT", "UI-GAP-003 v8 O, P, G, H: a slanting drag gives a slanting row, whole steps only, by the larger side whatever the direction") {
@@ -170,6 +195,30 @@ KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part o
 	KT1_CHECK(!add(24));
 }
 
+KT1_CASE("HUD-PLACE-RESERVE-GRID", "the grid of kept sites gives the answers of a comparison with every one of them: sizes from a wall to one over many cells, on both sides of 0") {
+	using namespace KT1::Core::Placement;
+	struct Pair { Rect block, place; };
+	constexpr float HALVES[] = {4, 8, 24, 40, 200};
+	uint32_t seed = 1;
+	const auto draw = [&](uint32_t n) { seed = seed * 1664525u + 1013904223u; return (seed >> 8) % n; };
+	Reservations grid;
+	SiteGrid others;
+	std::vector<Pair> all, any;
+	size_t refused = 0;
+	for (int i = 0; i < 6000; ++i) {
+		const float half = HALVES[draw(100) == 0 ? 4 : draw(4)], skirt = half + 8 * static_cast<float>(draw(3));
+		const float x = 8 * static_cast<float>(draw(800)) - 3200, z = 8 * static_cast<float>(draw(800)) - 3200;   // edges on the cells' own, too
+		// now and then a place smaller than the footprint
+		const Pair site{Around(x, z, {half, half}), draw(10) == 0 ? Around(x, z, {4, 4}) : Around(x, z, {skirt, half})};
+		const bool free = std::none_of(all.begin(), all.end(), [&](const Pair& o) { return SiteClash(site.block, site.place, o.block, o.place); });
+		KT1_CHECK_EQ(others.Clash(site.block, site.place), std::any_of(any.begin(), any.end(), [&](const Pair& o) { return SiteClash(site.block, site.place, o.block, o.place); }));
+		if (i % 20 == 0) { others.Add(site.block, site.place); any.push_back(site); }   // a queue's sites may overlap each other
+		if (free) all.push_back(site); else ++refused;
+		KT1_CHECK_EQ(grid.Keep(site.block, site.place), free);
+	}
+	KT1_CHECK(all.size() > 500 && refused > 500);
+}
+
 KT1_CASE("HUD-PLACE-RANGE", "stationary builders cannot reach a remote site while a mobile builder can approach") {
 	Verdict anchored, mixed;
 	const Builder station{0, 0, 20, false}, mobile{0, 0, 20, true};
@@ -217,6 +266,9 @@ KT1_CASE("HUD-PLACE-JUDGE", "one reason, the first that applies; notes are no re
 	f.needsPoint = true;
 	f.deposit = false;
 	KT1_CHECK(Judge(f).reason == "no deposit");
+	f.needsPoint = false;
+	f.onDeposit = true;
+	KT1_CHECK(Judge(f).reason == "on a deposit");
 	f.structure = true;
 	f.ground = "too steep";                    // the placement rule's answer comes before a structure in the way (BLD-004 R6)
 	KT1_CHECK(Judge(f).reason == "too steep");

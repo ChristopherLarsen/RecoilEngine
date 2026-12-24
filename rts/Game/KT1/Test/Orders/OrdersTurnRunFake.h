@@ -102,13 +102,22 @@ public:
 			out.push_back(id);
 	}
 	float GroundHeight(float, float) override { return 0; }
-	bool CanStand(int32_t, float, float, float) override { return true; }
+	std::vector<GuardSpot> blocked;   // no unit can stand there
+	bool CanStand(int32_t, float x, float, float z) override {
+		return std::none_of(blocked.begin(), blocked.end(), [&](const GuardSpot& b) { return b.x == x && b.z == z; });
+	}
 	bool ShieldHasRoom(UnitId) override { return shield; }
 	bool SiteOrUpgrade(UnitId u) override { return u == upgrading; }
 	UnitId upgrading = NO_UNIT;
 	bool BuildsStructure(UnitId, int32_t buildId) override { return buildId != notBuildable; }
 	int32_t notBuildable = 0;        // a build order's id no unit here can place
-	bool Ring(UnitId, RingView&) override { return false; }
+	std::map<UnitId, RingView> rings;
+	bool Ring(UnitId u, RingView& out) override {
+		const auto it = rings.find(u);
+		if (it == rings.end()) return false;
+		out = it->second;
+		return true;
+	}
 	void SetRingSettled(UnitId, bool) override {}
 	void StartAMove(UnitId u, uint32_t tag, float, float, float) override {
 		log.push_back("amove " + std::to_string(u) + " " + std::to_string(tag));

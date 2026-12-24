@@ -161,7 +161,7 @@ float DefNum(const UnitDef& def, const char* key) {   // 0: none
 }
 void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 	c.reactDef.assign(n, -1);                                                 // DESIGN: -1 = the global reactTicks
-	c.grow.assign(n, 0); c.defOff.assign(n, 0); c.shoreSonar.assign(n, 0);
+	c.grow.assign(n, 0); c.defOff.assign(n, 0); c.shoreSonar.assign(n, 0); c.freeOmni.assign(n, 0);
 	bool growSet = false;
 	for (size_t d = 0; d < n; ++d) {
 		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(d));
@@ -169,6 +169,7 @@ void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 		c.reactDef[d] = IC::Steps(state.DefOf(static_cast<int32_t>(d)).react, stepsPerSecond);   // PARITY:12-057
 		c.defOff[d] = DefNum(*def, "kt1_intel_default_off_human") > 0.0f;     // PARITY:12-067
 		c.shoreSonar[d] = DefNum(*def, "kt1_intel_sonar_off_ashore") > 0.0f;   // PARITY:IN3
+		c.freeOmni[d] = DefNum(*def, "kt1_intel_free_omni") > 0.0f;           // PARITY:fa-lua ActiveIntel.Omni, FreeIntel
 		const float mx = DefNum(*def, "kt1_intel_expand_max");                // PARITY:12-066 radii in MU
 		if (mx <= 0.0f) continue;
 		c.grow[d] = 1;
@@ -645,6 +646,45 @@ void IntelCoverage::OnState(int32_t army, int32_t unit, const FC::Row& row, IC::
 	state.Change(army, unit, now);
 }
 
+const FC::Row* IntelCoverage::JammerRow(int32_t jammer) const {
+	const auto it = state.jamSlot.find(jammer);
+	return it != state.jamSlot.end() && state.book.UnitAt(it->second) == jammer ? IntelFactsApi::RowOf(it->second) : nullptr;
+}
+
+// PARITY:IN6 (faf-re CAiReconDBImpl.cpp:793-800, 1360-1395): an army is shown fakes while it detects the jammer itself, by any sense
+bool IntelCoverage::JammerFound(int32_t army, const IC::Army& viewer, int32_t jammer, const FC::Row* at) const {
+	return !state.values.On(V::JamNeedCover) || viewer.Of(jammer) == IC::Seen::Contact || viewer.Of(jammer) == IC::Seen::Sight
+		|| (at != nullptr && Sees("radar", army, at->px, at->pz));
+}
+
+Core::Targeting::FalseContact IntelCoverage::FalseContactOf(int32_t army, int32_t fake) const {
+	Core::Targeting::FalseContact c;
+	const auto of = state.fakeOf.find(fake);
+	const auto it = state.armies.find(army);
+	if (of == state.fakeOf.end() || it == state.armies.end() || static_cast<size_t>(army) >= groups.size()) return c;
+	c.contact = it->second.Of(fake) == IC::Seen::Contact;
+	c.known = it->second.known.count(fake) != 0;
+	const CUnit* u = unitHandler.GetUnit(fake);
+	if (c.contact || !c.known || u == nullptr) return c;   // the rest matters for a known one alone
+	const FC::Row* at = JammerRow(of->second);
+	c.jammerFound = JammerFound(army, it->second, of->second, at);
+	const float x = u->pos.x, z = u->pos.z;
+	c.sensed = Sees("radar", army, x, z) || Sees("omni", army, x, z) || Sees("vision", army, x, z)
+		|| (at != nullptr && at->wet && Sees("sonar", army, x, z));
+	return c;
+}
+
+bool IntelCoverage::OrderHoldsOn(int32_t fake) const {
+	const auto of = state.fakeOf.find(fake);
+	const CUnit* jammer = of != state.fakeOf.end() ? unitHandler.GetUnit(of->second) : nullptr;
+	if (jammer == nullptr) return false;
+	std::vector<int32_t> foes;
+	for (const auto& [army, viewer] : state.armies)
+		if (static_cast<size_t>(army) < groups.size() && !InGroup(army, jammer->allyteam)) foes.push_back(army);
+	const FC::Row* at = JammerRow(of->second);
+	return Core::Targeting::OrderHoldsFalse(foes, [&](int32_t army) { return JammerFound(army, state.armies.at(army), of->second, at); });
+}
+
 // a fake contact: never seen, a radar contact until this army knows it is fake
 bool IntelCoverage::FakeShown(int32_t army, int32_t fake, const FC::Row& row) {
 	const int32_t owner = row.own;
@@ -656,19 +696,11 @@ bool IntelCoverage::FakeShown(int32_t army, int32_t fake, const FC::Row& row) {
 	if (viewer.known.count(fake) != 0 || jammer == nullptr || jammer->allyteam != owner) return false;
 	// REQ INT-008 v2 R1/R3: only a revealing sensor covering the fake itself reveals it
 	const bool revealed = globalSight[army] || x < 0 || z < 0 || x >= MapX() || z >= MapZ() || Sees("omni", army, x, z) || Sees("vision", army, x, z);
-	// PARITY:IN6 (faf-re CAiReconDBImpl.cpp:793-800, 1360-1395): an army is shown fakes while it detects the jammer itself, by any
-	// sense. :1264-1267, 1483-1493: a fake is then found where radar covers it, or sonar while its jammer is in the water.
-	bool covered = !state.values.On(V::JamNeedCover) || viewer.Of(j) == IC::Seen::Contact || viewer.Of(j) == IC::Seen::Sight;
-	bool heard = false;
-	if (!revealed) {
-		const auto it = state.jamSlot.find(j);
-		if (it != state.jamSlot.end() && state.book.UnitAt(it->second) == j) {
-			if (const FC::Row* at = IntelFactsApi::RowOf(it->second)) {
-				covered = covered || Sees("radar", army, at->px, at->pz);
-				heard = at->wet && Sees("sonar", army, x, z);
-			}
-		}
-	}
+	// PARITY:IN6 :1264-1267, 1483-1493: while its jammer is found, a fake is found where radar covers it, or sonar while its jammer is
+	// in the water
+	const FC::Row* at = revealed ? nullptr : JammerRow(j);
+	const bool covered = JammerFound(army, viewer, j, at);
+	const bool heard = at != nullptr && at->wet && Sees("sonar", army, x, z);
 	return viewer.ShowFake(fake, revealed, !revealed && (heard || Sees("radar", army, x, z)), covered);
 }
 

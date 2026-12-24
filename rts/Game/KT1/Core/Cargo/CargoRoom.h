@@ -46,9 +46,9 @@ bool TakePlace(Transport& t, int32_t size, const RoomModel& m);
 // Lua GG.SpcCargo.SelectLoad(t, cands): indices into `sizes` taken and left, each in the given order
 void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomModel& m, std::vector<int32_t>& taken,
 	std::vector<int32_t>& left);
-// OR8a: the order in which one pick-up offers its room: the largest size class first, inside a class the nearest to the
-// transport (`dist2`, ascending; ties keep the given order). Indices into `sizes`. PARITY:CUnitLoadUnits.cpp:80-125,399
-std::vector<int32_t> LoadOrder(std::span<const int32_t> sizes, std::span<const float> dist2);
+// OR8a, MO10: the order in which one pick-up offers its room: the heaviest first, equal ones by the distance to the transport
+// (`dist2`, ascending; ties keep the given order). Indices into `mass`. PARITY:CUnitLoadUnits.cpp:74-125,399
+std::vector<int32_t> LoadOrder(std::span<const float> mass, std::span<const float> dist2);
 // port 13-077 (PARITY: the original reserves a transport's slots for each unit ordered aboard): true if a unit of `size`
 // still fits once every unit in `pending` (ordered aboard, not yet loaded, in the given order) has its place
 bool Reserve(const Transport& t, std::span<const int32_t> pending, int32_t size, const RoomModel& m);

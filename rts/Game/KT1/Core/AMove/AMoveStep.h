@@ -64,6 +64,7 @@ public:
 	// units
 	virtual bool Valid(UnitId unit) = 0;
 	virtual bool Position(UnitId unit, float& x, float& z) = 0;    // false: dying (its place still given) or no such unit
+	virtual float Height(UnitId unit) = 0;                          // of the unit itself; 0: no such unit
 	virtual const Orders::DefFacts& Facts(UnitId unit) = 0;
 	virtual int32_t AllyOf(UnitId unit) = 0;
 	virtual bool HoldsFire(UnitId unit) = 0;

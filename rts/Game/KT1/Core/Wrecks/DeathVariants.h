@@ -22,7 +22,7 @@
 
 namespace KT1::Core::Wrecks::DeathVariants {
 
-constexpr int CLIPS = 3;    // Death, Death2, Death3
+constexpr int CLIPS = 5;    // Death, Death2 to Death5; PARITY: the most blocks a unit has (SRL0310, Display.AnimationDeath)
 
 struct Variant {
 	int clip = 1;           // 1 to CLIPS: the clip of our model that shows it

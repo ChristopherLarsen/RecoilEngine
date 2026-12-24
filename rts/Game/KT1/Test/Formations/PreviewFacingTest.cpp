@@ -9,12 +9,55 @@
 
 using namespace KT1::Core::Input;
 
-KT1_CASE("FORMATION-GHOST", "placement models follow accepted facing, clear water and fade at icon zoom") {
+KT1_CASE("FORMATION-GHOST", "placement models follow accepted facing, clear water and do not fade with the zoom") {
 	KT1_CHECK(GhostYaw(0, 1) == 0 && std::fabs(GhostYaw(1, 0) - 90.0f) < 0.01f);
 	KT1_CHECK(std::fabs(GhostYaw(-1, 0) + 90.0f) < 0.01f);
-	KT1_CHECK(GhostHeight(-50, false) == GhostHeight(0, false) && GhostHeight(-50, false) > 0);
-	KT1_CHECK(GhostHeight(120, true) > GhostHeight(120, false) && GhostHeight(120, false) > 120);
-	KT1_CHECK(GhostOpacity(1, 1) == 0 && GhostOpacity(0, 0) == 0 && GhostOpacity(0.5f, 1) > 0);
+	KT1_CHECK(GhostHeight(-50, 4, 0) == 4 && GhostHeight(120, 4, 0) == 124);   // PARITY:faf-re CWldSession.cpp:11364-11365
+	KT1_CHECK(GhostHeight(120, 4, 112) == 236 && GhostHeight(-50, 6, -12) == -6);
+	KT1_CHECK(GhostOpacity(0) == 0 && GhostOpacity(0.5f) == 0.1f);
+	KT1_CHECK(GhostOpacity(1) == 0.2f);                                   // PARITY: effects/mesh.fx:3229
+	KT1_CHECK(GHOST_COLOUR[0] == GHOST_COLOUR[1] && GHOST_COLOUR[2] == 0); // yellow for a red army too: no army colour
+}
+
+KT1_CASE("INPUT-OR10-LONE", "UI-149 R6: a held move of one unit shows its copy at the point, facing the mouse; a quick one shows none") {
+	std::vector<FormationUnit> one(1);
+	one[0].mobile = true;
+	one[0].member.id = 7;
+	const auto stands = [](int, float, float) { return true; };
+	Release d;
+	d.press = {100, 0, 100};
+	d.release = Point{110, 0, 100};
+	d.settled = true;
+	const auto held = Decide(d, one, stands, {});
+	KT1_CHECK(held.lone && !held.plan && held.lone->slots.size() == 1 && held.lone->slots[0].id == 7);
+	KT1_CHECK(held.lone && held.lone->slots[0].x == 100 && held.lone->fx == 1 && held.lone->fz == 0);
+	KT1_CHECK(held.orders.size() == 1 && held.orders[0].cmd == d.order && held.orders[0].params.size() == 3);   // still the plain order
+	KT1_CHECK(!Decide(d, one, [](int, float, float) { return false; }, {}).lone);
+	d.settled = false;
+	KT1_CHECK(!Decide(d, one, stands, {}).lone);
+}
+
+KT1_CASE("INPUT-OR10-SHIFT", "a held or quick move faces from the last queued places, without them from the units") {
+	std::vector<FormationUnit> two(2);
+	for (int i = 0; i < 2; ++i) {
+		two[i].mobile = true;
+		two[i].member.id = i + 1;
+		two[i].member.role = F::Role::Front;
+		two[i].member.x = 100;
+		two[i].member.z = 0;
+	}
+	const auto stands = [](int, float, float) { return true; };
+	Release d;
+	d.press = {100, 0, 100};
+	d.settled = true;
+	const auto rest = Decide(d, two, stands, {});
+	KT1_CHECK(rest.plan && rest.plan->fx == 0 && rest.plan->fz == 1);
+	for (auto& u: two) u.queued = std::array<float, 2>{0, 100};
+	const auto queued = Decide(d, two, stands, {});
+	KT1_CHECK(queued.plan && queued.plan->fx == 1 && queued.plan->fz == 0);
+	d.settled = false;
+	const auto quick = Decide(d, two, stands, {});                          // PARITY:faf-re CWldSession.cpp:9603-9606
+	KT1_CHECK(quick.plan && !quick.travel && quick.plan->fx == 1 && quick.plan->fz == 0);
 }
 
 namespace {

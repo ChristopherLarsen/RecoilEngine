@@ -6,6 +6,8 @@
 #include "Game/Game.h"
 #include "Game/ClientSetup.h"
 #include "Game/KT1/Core/DrawHost/Pan.h"
+#include "Game/KT1/Core/MatchGuard/StepQueue.h" // KT1 hook: the queue rule holds its times at any sim rate
+#include "Game/KT1/Core/Orders/OneCommand.h"
 #include "Game/KT1/Host/AsyncView.h"
 #include "Game/KT1/Host/MockPlayers.h"
 #include "Game/KT1/Host/Patrol.h"
@@ -210,17 +212,17 @@ void CGame::UpdateNumQueuedSimFrames()
 			lastNumQueuedSimFrames = numQueuedFrames;
 		} else {
 			// trust the past more than the future
-			lastNumQueuedSimFrames = mix(lastNumQueuedSimFrames * 1.0f, numQueuedFrames * 1.0f, 0.1f);
+			lastNumQueuedSimFrames = KT1::Core::StepQueue::Smooth(lastNumQueuedSimFrames, numQueuedFrames, GAME_SPEED);
 		}
 
 		// always stay a bit behind the actual server time
 		// at higher speeds we need to keep more distance!
 		// (because effect of network jitter is amplified)
-		consumeSpeedMult = GAME_SPEED * gs->speedFactor + lastNumQueuedSimFrames - (2 * gs->speedFactor);
+		consumeSpeedMult = KT1::Core::StepQueue::RunRate(gs->speedFactor, lastNumQueuedSimFrames, GAME_SPEED);
 	} else {
 		// Modified SPRING95 behaviour
 		// Aim at staying 2 sim frames behind.
-		consumeSpeedMult = GAME_SPEED * gs->speedFactor + (numQueuedFrames / 2) - 1;
+		consumeSpeedMult = GAME_SPEED * gs->speedFactor + (numQueuedFrames / 2) - (KT1::Core::StepQueue::Kept(GAME_SPEED) / 2);
 	}
 
 	// await one sim frame if queue is dry
@@ -665,7 +667,7 @@ void CGame::ClientReadNet()
 				publish();
 
 				// Diagnostic only. Do not use GetNumQueuedSimFrameMessages here, it removes pings.
-				if (KT1::StepCosts::trace && gameServer && speedControl == 2 && gs->frameNum % 30 == 0) {
+				if (KT1::StepCosts::trace && gameServer && speedControl == 2 && gs->frameNum % GAME_SPEED == 0) {
 					unsigned queued = 0;
 					for (unsigned i=0; i<256; ++i) {
 						const auto waiting = clientNet->Peek(i);
@@ -940,6 +942,7 @@ void CGame::ClientReadNet()
 						}
 					} else {
 						for (int16_t c = 0; c < commandCount; c++) {
+							const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
 							for (int16_t u = 0; u < unitCount; u++) {
 								selectedUnitsHandler.AINetOrder(unitIDs[u], aiInstID, playerID, commands[c]);
 							}

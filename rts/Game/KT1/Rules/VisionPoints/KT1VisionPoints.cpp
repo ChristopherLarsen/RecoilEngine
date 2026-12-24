@@ -28,6 +28,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/CommandHooks.h"
@@ -65,7 +66,6 @@ constexpr const char* NAME = "VisionPoints";
 using VP::MARKER;
 constexpr int32_t CMD_REMOTE_VIEW = 39570;   // DESIGN: our own order id
 constexpr int FALLBACK_ORDER = 4004;         // DESIGN: the rule's own place
-constexpr float CHARGE_S = 1.0f;             // PARITY:IN8a RemoteViewing.lua:78
 constexpr float CHECK_S = 0.5f;              // PARITY:IN8a RemoteViewing.lua:182-186
 
 class VisionPoints : public Rule {
@@ -212,7 +212,7 @@ private:
 	const Rv& RvOf(const CUnit& u) const { return rv[u.unitDef->id]; }
 
 	VP::Times TimesOf(const CUnit& u) const {
-		return {static_cast<int32_t>(CHARGE_S * GAME_SPEED), static_cast<int32_t>(CHECK_S * GAME_SPEED), static_cast<int32_t>(RvOf(u).cooldown * GAME_SPEED)};
+		return {static_cast<int32_t>(CHECK_S * GAME_SPEED), static_cast<int32_t>(RvOf(u).cooldown * GAME_SPEED)};
 	}
 
 	static bool SwitchedOn(const CUnit& u) {
@@ -253,13 +253,18 @@ private:
 		}
 	}
 
-	// one step of the charge, cheaper beside generators as the upkeep is
+	// one step of the charge, cheaper beside generators as the upkeep is when it starts
 	void Charge(const SimContext& ctx, const CUnit& u, VP::Viewer& v, int f) {
 		const float charge = RvOf(u).charge;
-		if (consumer == 0 || charge <= 0) { v.Paid(f, TimesOf(u)); return; }
-		float energy = 1, mass = 1, upkeep = 1;
-		Economy::Adjacency(ctx, u.id, energy, mass, upkeep);
-		Economy::Request(ctx, u.team, {0, charge * upkeep / static_cast<float>(TimesOf(u).charge)}, consumer, -1, static_cast<uint32_t>(u.id));
+		const float sps = static_cast<float>(Core::Rate::StepsPerSecond());
+		if (consumer != 0 && charge > 0 && !(v.cost > 0) && v.paid == 0 && v.rest == 0) {
+			float energy = 1, mass = 1, upkeep = 1;
+			Economy::Adjacency(ctx, u.id, energy, mass, upkeep);
+			v.Price(charge * upkeep);
+		}
+		if (!(v.cost > 0)) { v.Free(f, sps, TimesOf(u)); return; }
+		const float want = v.Ask(sps);
+		if (want > 0) Economy::Request(ctx, u.team, {0, want}, consumer, -1, static_cast<uint32_t>(u.id));
 	}
 
 	// the marker and the standing upkeep as the viewer's state has them
@@ -299,11 +304,8 @@ private:
 		const int32_t id = static_cast<int32_t>(tag);
 		const auto it = r->state.viewers.find(id);
 		const CUnit* u = Doors::Living(id);
-		// Only a step paid in full counts. Rejecting the grant returns the exact amount drawn by this settlement.
-		if (it != r->state.viewers.end() && u != nullptr && it->second.charging && share >= 1.0f) {
-			it->second.Paid(gs->frameNum, r->TimesOf(*u));
-			return;
-		}
+		// What is drawn counts toward the running tick; with no charge waiting, rejecting returns the exact amount drawn
+		if (it != r->state.viewers.end() && u != nullptr && it->second.Grant(gs->frameNum, share, static_cast<float>(Core::Rate::StepsPerSecond()), r->TimesOf(*u))) return;
 		Economy::Running()->Done(false);
 	}
 

@@ -20,6 +20,9 @@ constexpr size_t ARRIVAL_BYTES = 8;  // DESIGN: FerryArrival as written below
 constexpr size_t VIA_BYTES = 4;      // DESIGN: one route-point coordinate
 constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
 constexpr size_t RIDER_BYTES = 13;   // DESIGN: RiderOrders with no order, as written below
+constexpr size_t SPOT_BYTES = 20;    // DESIGN: a FerrySpot, as written below
+constexpr size_t MOVE_BYTES = 20;    // DESIGN: a FerryMove with no leg, as written below
+constexpr size_t LEG_BYTES = 8;      // DESIGN: a FerryLeg, as written below
 constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -229,6 +232,7 @@ void PutUnit(Writer& w, const State& s, DenseIndex::Slot i) {
 	w.U8(s.frontClass[i]); w.I32(s.nextCheck[i]); Put(w, s.own[i]); w.I32(s.stripped[i]);
 	w.I32(s.guardRepair[i]); w.I32(s.guardShield[i]);
 	w.Bool(s.guardWork[i].seen); w.U32(s.guardWork[i].tag); w.Bool(s.guardWork[i].ends);
+	w.Bool(s.guardWork[i].anchored); w.F32(s.guardWork[i].ax); w.F32(s.guardWork[i].az);
 	Put(w, s.given[i]); Put(w, s.stall[i]); Put(w, s.picks[i]); Put(w, s.pending[i]); Put(w, s.walk[i]);
 	Put(w, s.move[i]); w.I32(s.fresh[i]); Put(w, s.stop[i]); w.I32(s.failedAt[i]);
 	Put(w, s.waypointDue[i]); Put(w, s.waypointStep[i]); Put(w, s.goalCells[i]);
@@ -245,6 +249,7 @@ bool GetUnit(Reader& r, State& s, DenseIndex::Slot i) {
 	s.stripped[i] = r.I32();
 	s.guardRepair[i] = r.I32(); s.guardShield[i] = r.I32();
 	s.guardWork[i].seen = r.Bool(); s.guardWork[i].tag = r.U32(); s.guardWork[i].ends = r.Bool();
+	s.guardWork[i].anchored = r.Bool(); s.guardWork[i].ax = r.F32(); s.guardWork[i].az = r.F32();
 	if (!Get(r, s.given[i]) || !Get(r, s.stall[i]) || !Get(r, s.picks[i]) || !Get(r, s.pending[i]) || !Get(r, s.walk[i]) || !Get(r, s.move[i])) return false;
 	s.fresh[i] = r.I32(); Get(r, s.stop[i]); s.failedAt[i] = r.I32();
 	Get(r, s.waypointDue[i]); Get(r, s.waypointStep[i]);
@@ -416,6 +421,18 @@ void SaveState(const State& s, Writer& w) {
 		w.I32(m.area); w.U8(m.shape); w.Bool(m.offGrid); w.Bool(m.pocket);
 	}
 	w.I32(s.fillTurn);
+	PutCount(w, s.ferrySpots.size());
+	for (const FerrySpot& k : s.ferrySpots) { w.I32(k.unit); w.I32(k.marker); w.F32(k.x); w.F32(k.y); w.F32(k.z); }
+	std::vector<UnitId> single;
+	for (const UnitId t : s.ferryUnits.Ids())
+		if (const DenseIndex::Slot i = s.SlotOf(t); i != DenseIndex::NONE && s.ferry[i].single) single.push_back(t);
+	Put(w, single);
+	PutCount(w, s.ferryMoves.size());
+	for (const FerryMove& k : s.ferryMoves) {
+		w.I32(k.marker); w.F32(k.x); w.F32(k.y); w.F32(k.z);
+		PutCount(w, k.legs.size());
+		for (const FerryLeg& l : k.legs) { w.I32(l.transport); w.I32(l.leg); }
+	}
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -480,6 +497,31 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 		}
 	}
 	s.fillTurn = (version >= 14) ? r.I32() : NO_STEP;
+	if (version >= 15) {                                       // before: no beacon was ever dragged
+		if (!GetCount(r, n, maxUnits, SPOT_BYTES)) return false;
+		s.ferrySpots.assign(n, {});
+		for (FerrySpot& k : s.ferrySpots) {
+			k.unit = r.I32(); k.marker = r.I32(); k.x = r.F32(); k.y = r.F32(); k.z = r.F32();
+			if (!InUnits(k.unit, maxUnits) || !InUnits(k.marker, maxUnits)) return false;
+		}
+	}
+	if (version >= 16) {                                       // before: every route had an end of its own, and no beacon waited to move
+		std::vector<UnitId> single;
+		if (!Get(r, single)) return false;
+		for (const UnitId t : single) {
+			const DenseIndex::Slot i = InUnits(t, maxUnits) ? s.SlotOf(t) : DenseIndex::NONE;
+			if (i == DenseIndex::NONE || !s.ferry[i].active) return false;
+			s.ferry[i].single = true;
+		}
+		if (!GetCount(r, n, maxUnits, MOVE_BYTES)) return false;
+		s.ferryMoves.assign(n, {});
+		for (FerryMove& k : s.ferryMoves) {
+			k.marker = r.I32(); k.x = r.F32(); k.y = r.F32(); k.z = r.F32();
+			if (!InUnits(k.marker, maxUnits) || !GetCount(r, n, maxUnits, LEG_BYTES)) return false;
+			k.legs.assign(n, {});
+			for (FerryLeg& l : k.legs) { l.transport = r.I32(); l.leg = r.I32(); }
+		}
+	}
 	s.turnThisStep.clear();
 	s.issued.clear();
 	s.fallbacks.clear();

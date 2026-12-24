@@ -5,6 +5,7 @@
 #define KT1_RULES_UNITSCRIPT_API_H
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "System/float3.h"
@@ -30,6 +31,11 @@ bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no
 bool ProductBay(const CUnit& maker, float3& at, bool& open);
 // a factory's finished product: the frames it is held while the model's FinishBuildLand clip clears the way; 0: no such clip, or no land unit
 int LetOut(CUnit& factory, const CUnit& product);
+
+// MO10: the attach points riders of these size classes (0, 1, 2) take beside those aboard, one after the other, as offsets in the
+// transport's own space; zero: none left, or a model without points
+std::vector<float3> AttachPlaces(const CUnit& transport, std::span<const int> sizes);
+int AttachPoints(const CUnit& transport);   // how many it has
 
 } // namespace KT1::UnitScripts
 

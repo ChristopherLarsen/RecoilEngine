@@ -201,7 +201,7 @@ private:
 		if (item.unit) {
 			UnitStatus s;
 			if (!view->Status(item.id, s)) return false;
-			p = {s.pos.x, s.pos.z, view->Heading(item.id), s.team};
+			p = {s.drawPos.x, s.drawPos.z, view->Heading(item.id), s.team};
 			return true;
 		}
 		FeatureView f;

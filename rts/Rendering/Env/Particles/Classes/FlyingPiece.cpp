@@ -6,6 +6,7 @@
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -19,6 +20,8 @@ static const float EXPLOSION_SPEED = 2.f;
 
 //TODO: add to creg
 
+static float GravityAFrame() { return mapInfo->map.gravity / KT1::Fx::Gravity(1.0f); }   // KT1: the map has it a step
+
 /////////////////////////////////////////////////////////////////////
 /// NEW S3O,ASSIMP,... IMPLEMENTATION
 ///
@@ -27,7 +30,7 @@ FlyingPiece::FlyingPiece(
 	const S3DModelPiece* _piece,
 	const CMatrix44f& _pieceMatrix,
 	const float3 pos,
-	const float3 speed,
+	const float3 _speed,
 	const float2 _pieceParams, // (.x=radius, .y=chance)
 	const int2 _renderParams // (.x=texType, .y=team)
 )
@@ -38,6 +41,7 @@ FlyingPiece::FlyingPiece(
 {
 	assert(piece->GetIndicesVec().size() % 3 == 0); // only triangles
 
+	const float3 speed = _speed / KT1::Fx::FRAMES;   // KT1: a flying piece is worked out in frames of 30 at every rate
 	InitCommon(pos, speed, _pieceParams.x, _renderParams.y, _renderParams.x);
 
 	const S3DModelPiecePart& shatterPiecePart = piece->shatterParts[guRNG.NextInt(piece->shatterParts.size())];
@@ -84,7 +88,7 @@ bool FlyingPiece::Update()
 	const float3 dragFactors = GetDragFactors();
 
 	// used for camera frustum checks
-	pos        = pos0 + (speed * dragFactors.x) + UpVector * (mapInfo->map.gravity * dragFactors.y);
+	pos        = pos0 + (speed * dragFactors.x) + UpVector * (GravityAFrame() * dragFactors.y);
 	drawRadius = pieceRadius + EXPLOSION_SPEED * dragFactors.x + 10.f;
 
 	// check visibility (if all particles are underground -> kill)
@@ -147,7 +151,7 @@ float3 FlyingPiece::GetDragFactors() const
 	static const float airDrag = 0.995f;
 	static const float invAirDrag = 1.f / (1.f - airDrag);
 
-	const float interAge = age + globalRendering->timeOffset;
+	const float interAge = (age + KT1::Fx::Ahead()) * KT1::Fx::FRAMES;
 	const float airDragPowOne = std::pow(airDrag, interAge + 1.f);
 	const float airDragPowTwo = airDragPowOne * airDrag; // := std::pow(airDrag, interAge + 2.f);
 
@@ -170,7 +174,7 @@ float3 FlyingPiece::GetDragFactors() const
 CMatrix44f FlyingPiece::GetMatrixOf(const SplitterData& cp, const float3 dragFactors) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float3 interPos = cp.speed * dragFactors.x + UpVector * mapInfo->map.gravity * dragFactors.y;
+	const float3 interPos = cp.speed * dragFactors.x + UpVector * GravityAFrame() * dragFactors.y;
 	const float4& rot = cp.rotationAxisAndSpeed;
 
 	CMatrix44f m = bposeMatrix;

@@ -40,6 +40,11 @@ public:
 	void FactoryFerries();   // Q-PORT11D-A: transports guarding a factory ferry its output
 	void FromFactory(int32_t unit, int32_t factory);   // port 11-101: the moves since the last frame; transports carry the land units of the same order
 
+	bool Ferried(int32_t factory, const CUnit& cargo) const;
+	bool WaitForFerry(int32_t unit, int32_t factory, const std::vector<Core::Rally::KeptOrder>& rally);
+	bool HoldAdded(int32_t unit, const ::Command& c, const std::vector<float>& params);   // true: kept behind the unit's wait for the ferry
+	void FerryRidersStep();   // the riders whose wait or ride is over get the rest of their orders
+
 	Core::Pickup::State state;
 	std::map<int32_t, float> attachDist;   // ORD-013 C: cargo -> the distance at its hand-over step (elmos); read by tests, not saved
 
@@ -53,6 +58,9 @@ private:
 	void Drop(int32_t transport, int32_t cargo, const char* why, bool stop);
 	void Strand(int32_t transport, int32_t cargo);
 	void Replan(int32_t transport);
+	void Attach(const CUnit& t, const Core::Pickup::Kind& kind, Core::Pickup::Job& job) const;   // MO10: each member's attach point
+	bool TakePlace(const CUnit& t, const CUnit& rider, bool later);   // MO10: false: no room for it
+	std::vector<int32_t>& Joined(int32_t transport);   // MO10: the riders the command being given has sent aboard so far
 	void Step(int32_t transport, int32_t f);
 	bool Goal(CUnit& t, Core::Pickup::Job& job, float reach, int32_t f);
 	void Walk(CUnit& t, int32_t cargo, bool there, float d, float reach, int32_t f, bool& ended);
@@ -60,6 +68,7 @@ private:
 	struct AssistOrder { int32_t unit = 0, team = 0; float x = 0, y = 0, z = 0; bool shift = false, transport = false; };
 	// port 11-101: the moves seen since the last frame. DESIGN: not saved, it empties every frame (no save change)
 	std::vector<AssistOrder> assistOrders;
+	Core::Pickup::Batch batch;   // DESIGN: not saved, a save falls between commands
 	bool giving = false;                              // inside an order of its own; not kept between calls
 };
 

@@ -282,7 +282,8 @@ private:
 		const bool on = why == Core::IntelReasons::WHY_NONE;
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
 		using Core::Intel::Kind;
-		const bool switched = s.sens[RADAR].has || s.sens[SONAR].has || s.sens[OMNI].has;   // a unit without them does not stop its other kinds
+		const bool freeOmni = s.sens[OMNI].has && Flag(cfg.freeOmni, d);
+		const bool switched = s.sens[RADAR].has || s.sens[SONAR].has || (s.sens[OMNI].has && !freeOmni);   // a unit without them does not stop its other kinds
 		const bool ready = !switched || waits[u].Step(Kind::Sensors, built, on, gs->frameNum, rt);
 		// PARITY:IN3 (units.nx2 URL0402_script.lua:99-107, XRL0403_script.lua:160-170, URS0201_script.lua:58-66): the sonar of these
 		// walkers is off ashore and waits when they enter the water. One finished ashore is deaf from the start (MobileUnit.lua:117-126
@@ -292,15 +293,24 @@ private:
 			why |= Core::IntelReasons::WHY_HOLD;
 			s.calm = false;
 		}
+		// an omni that needs no upkeep: every reason but the empty store, and its own recharge step
+		uint8_t omniWhy = Core::IntelReasons::FreeOmni(Flag(cfg.onoff, d) && !active,
+			Core::IntelReasons::StunOff((fl & FL_STUNNED) != 0), (fl & FL_STORED) != 0);
+		if (freeOmni && !waits[u].Step(Kind::FreeOmni, built, omniWhy == Core::IntelReasons::WHY_NONE, gs->frameNum, rt)
+				&& built && omniWhy == Core::IntelReasons::WHY_NONE) {
+			omniWhy |= Core::IntelReasons::WHY_HOLD;
+			s.calm = false;
+		}
 		const bool air = Flag(cfg.air, d);
 		const C::Rules& R = cfg.rules;
 		for (int k = 0; k < NSENS; ++k) {
 			Sens& c = s.sens[k];
 			if (!c.has) continue;
-			bool live = Core::IntelReasons::Available(SENS_SWITCHED[k], why, built, carried, cfg.unfinished);
+			const bool unpaid = k == OMNI && freeOmni;
+			bool live = Core::IntelReasons::Available(SENS_SWITCHED[k], unpaid ? omniWhy : why, built, carried, cfg.unfinished);
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
-			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
+			else if (SENS_SWITCHED[k] && s.upOff && !unpaid) live = false;   // omni uses the unaveraged switch
 			if (k == SONAR && built && !hears) live = false;   // PARITY:IN3
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
 			if (k == WATER_VISION) live = live && C::WaterVisionLive(cfg.waterSeesSub, wet, air);   // PARITY: 02-038

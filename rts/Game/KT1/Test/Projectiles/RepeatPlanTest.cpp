@@ -21,7 +21,7 @@ KT1_CASE("REPEAT-TIME", "every copy is made once, in its time, however the frame
 	for (uint32_t seed = 0; seed < 20; ++seed) {
 		const RepeatPlan p = Flares(seed);
 		int32_t made = 0, last = 0;
-		for (int32_t age = 0; !RepeatOver(p, made, age); ++age) {
+		for (int32_t age = 0; !RepeatOver(p, made, age, 30); ++age) {
 			const int32_t due = RepeatsDue(p, made, age);
 			KT1_CHECK(due >= 0 && due <= 2);              // gaps of 1.5 to 4.5 frames
 			if (due > 0) last = age;
@@ -75,17 +75,31 @@ KT1_CASE("REPEAT-PLACE", "without a circle every copy stands at the middle and k
 
 KT1_CASE("REPEAT-LIMIT", "all spawners share one number of copies per frame; what does not fit waits, and does not wait for ever") {
 	RepeatBudget b;
-	KT1_CHECK_EQ(b.Take(100, 10), 10);
-	KT1_CHECK_EQ(b.Take(100, 10), REPEATS_PER_FRAME - 10);
-	KT1_CHECK_EQ(b.Take(100, 1), 0);
-	KT1_CHECK_EQ(b.Take(101, 1), 1);
-	KT1_CHECK_EQ(b.Take(101, -3), 0);
+	KT1_CHECK_EQ(b.Take(100, 10, 30), 10);
+	KT1_CHECK_EQ(b.Take(100, 10, 30), REPEATS_PER_FRAME - 10);
+	KT1_CHECK_EQ(b.Take(100, 1, 30), 0);
+	KT1_CHECK_EQ(b.Take(101, 1, 30), 1);
+	KT1_CHECK_EQ(b.Take(101, -3, 30), 0);
 
 	const RepeatPlan all = {5000, 0, 0.0f, 0.0f, 0.0f, 0};   // a wrong number in the data
 	int32_t made = 0, frames = 0;
-	for (; !RepeatOver(all, made, frames); ++frames)
-		made += b.Take(200 + frames, RepeatsDue(all, made, frames));
+	for (; !RepeatOver(all, made, frames, 30); ++frames)
+		made += b.Take(200 + frames, RepeatsDue(all, made, frames), 30);
 	KT1_CHECK_EQ(made, MAX_REPEATS);
 	KT1_CHECK_EQ(frames, 13);                                // 200 / 16, rounded up
-	KT1_CHECK(!RepeatOver(all, 0, REPEAT_GRACE_FRAMES) && RepeatOver(all, 0, REPEAT_GRACE_FRAMES + 1));
+	KT1_CHECK(!RepeatOver(all, 0, 24, 30) && RepeatOver(all, 0, 25, 30));
+}
+
+KT1_RATE_CASE("REPEAT-RATE", "the spawners' shared number of copies and the time a late one is given are the same a second at both rates") {
+	const int32_t sps = testCase.StepsPerSecond();
+	KT1_CHECK_EQ(RepeatsPerStep(sps) * sps, 480);
+	const RepeatPlan all = {MAX_REPEATS, 0, 0.0f, 0.0f, 0.0f, 0};   // 200 copies due at once
+	RepeatBudget b;
+	int32_t made = 0, steps = 0;
+	for (; !RepeatOver(all, made, steps, sps); ++steps)
+		made += b.Take(steps, RepeatsDue(all, made, steps), sps);
+	KT1_CHECK_EQ(made, MAX_REPEATS);
+	const float took = static_cast<float>(steps) / sps, grace = static_cast<float>(RepeatGrace(sps)) / sps;
+	KT1_CHECK(took > 0.4f && took <= 0.501f);            // 200 of 480 a second, in whole steps
+	KT1_CHECK(Near(grace, 0.8f));
 }

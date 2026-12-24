@@ -47,7 +47,7 @@ public:
 	CR_DECLARE_DERIVED(CStandardGroundFlash)
 
 	CStandardGroundFlash();
-	CStandardGroundFlash(const float3& pos, const GroundFlashInfo& info);
+	CStandardGroundFlash(const float3& pos, const GroundFlashInfo& info);   // KT1: in frames of 30; the next in steps
 	CStandardGroundFlash(
 		const float3& pos,
 		float _circleAlpha,

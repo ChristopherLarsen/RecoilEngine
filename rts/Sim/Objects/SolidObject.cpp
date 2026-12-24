@@ -5,6 +5,7 @@
 
 #include "SolidObject.h"
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "SolidObjectDef.h"
 #include "Map/ReadMap.h"
 #include "Map/Ground.h"
@@ -356,6 +357,9 @@ float3 CSolidObject::GetDragAccelerationVec(float atmosphericDensity, float wate
 	//
 	// params.xyzw map: {{atmosphere, water}Density, {drag, friction}Coefficient}
 	//
+	// SIM-10HZ: frictionCoeff is the share of the speed lost in a 30th of a second; callers pass it as it is set.
+	// The quadratic drag of a speed a step is the same a second at any rate
+	//
 
 	static constexpr auto STOPPING_SPEED = 0.5f;
 	// prevent eternal crawling, also exit early for static objects
@@ -373,7 +377,7 @@ float3 CSolidObject::GetDragAccelerationVec(float atmosphericDensity, float wate
 	const float3 dragScaleVec = float3(
 		(IsInAir() || IsOnGround()) * dragScales.x * (0.5f * atmosphericDensity * dragCoeff * assumedSectionArea), // air
 		IsInWater()                 * dragScales.y * (0.5f * waterDensity * dragCoeff * assumedSectionArea), // water
-		IsOnGround()                * dragScales.z * (frictionCoeff * mass)  // ground
+		IsOnGround()                * KT1::Core::Move::StockRate::Friction(dragScales.z, frictionCoeff, mass, GAME_SPEED)  // ground
 	);
 
 	float3 dragAccelVec;

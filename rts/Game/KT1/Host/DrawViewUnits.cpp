@@ -233,7 +233,7 @@ bool DrawView::FireClock(int id, float& done) const {
 		if (!w->weaponDef->customParams.contains("render_fire_clock")) continue;
 		if (!Toggles::SlotVisible(u->id, u->activated, w->kt1Off, w->kt1Mode)) continue;
 		const int left = w->reloadStatus - gs->frameNum;
-		if (Core::UnitScript::ReloadProgress(left, w->reloadTime, u->reloadSpeed, done)) return true;
+		if (Core::UnitScript::ReloadProgress(left, w->reloadTime, u->reloadSpeed, done, GAME_SPEED)) return true;
 	}
 	return false;
 }

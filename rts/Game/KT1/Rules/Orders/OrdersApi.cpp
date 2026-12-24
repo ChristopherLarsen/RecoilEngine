@@ -8,7 +8,10 @@
 #include "OrdersInternal.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Game/KT1/Core/Orders/GuardRules.h"
+#include "Game/KT1/Core/Orders/FerryEdit.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
 namespace KT1::Orders {
@@ -118,6 +121,7 @@ void FerryWaiting(const SimContext&, int transport, std::vector<int>& units) {
 bool UseFerry(const SimContext&, int unit, int marker) {
 	CO::State* s = Internal::State();
 	if (s == nullptr || marker < 0) return false;
+	CO::DropFerrySpot(*s, unit);   // MO11: it sets out for where the beacon is now
 	bool used = false;
 	for (const int32_t t : s->ferryUnits.Ids()) {
 		const Core::DenseIndex::Slot slot = s->SlotOf(t);
@@ -147,6 +151,35 @@ bool HasGuardRing(const SimContext&, int unit, int guarded) {
 	int g = -1;
 	float dx = 0.0f, dz = 0.0f;
 	return Internal::RingOf(unit, g, dx, dz) && g == guarded;
+}
+
+bool GuardsInGroup(const SimContext& context, int unit, int guarded) {
+	return HasGuardRing(context, unit, guarded) && Internal::RingShared(unit, guarded);
+}
+
+bool KeepsGuardSpot(const SimContext&, int unit) {
+	const auto& defs = Internal::Defs();
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (Internal::State() == nullptr || u == nullptr || static_cast<size_t>(u->unitDef->id) >= defs.size()) return false;
+	return CO::KeepsSpot(defs[u->unitDef->id]);
+}
+
+bool GuardWalksBack(const SimContext&, int unit, int guarded) {
+	const auto& defs = Internal::Defs();
+	const CUnit* u = unitHandler.GetUnit(unit);
+	const CUnit* g = unitHandler.GetUnit(guarded);
+	if (Internal::State() == nullptr || u == nullptr || g == nullptr) return false;
+	if (static_cast<size_t>(std::max(u->unitDef->id, g->unitDef->id)) >= defs.size()) return false;
+	const CO::DefFacts& guard = defs[u->unitDef->id];
+	const CO::DefFacts& charge = defs[g->unitDef->id];
+	CO::FollowFacts f;
+	f.gx = g->pos.x;
+	f.gz = g->pos.z;
+	f.ux = u->pos.x;
+	f.uz = u->pos.z;
+	f.guardedSide = 2 * std::max(charge.halfX, charge.halfZ);
+	f.guardScan = guard.guardScan;
+	return !CO::GuardInPlace(f, CO::MakeGuardParams(Internal::Config()));
 }
 
 bool FerryBeside(const SimContext&, int transport) {

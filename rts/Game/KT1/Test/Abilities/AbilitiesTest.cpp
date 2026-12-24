@@ -3,9 +3,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Abilities/PodPay.h"
+#include "Game/KT1/Core/Abilities/TeleportPay.h"
 #include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -299,8 +303,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 12");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 12");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 13");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 13");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
@@ -464,4 +468,79 @@ KT1_CASE("ABIL-KEPT-BUFFS", "a keepBuffs upgrade's buffs outlast its removal, a 
 	WalkIn in(r);
 	in(t);
 	KT1_CHECK(in.Ok() && r.AtEnd() && t.sets[0][1].keepBuffs && t.units[4].kept == u.kept && u.kept[1] == 2);
+}
+
+KT1_CASE("ABIL-HOLDS-STILL", "MO3a: a commander at an upgrade or its removal stands fast, any unit at a teleport does, a support commander at an upgrade does not") {
+	KT1_CHECK(HoldsStill(Task::Install, true) && HoldsStill(Task::Remove, true) && HoldsStill(Task::Teleport, true));
+	KT1_CHECK(!HoldsStill(Task::Install, false) && !HoldsStill(Task::Remove, false));
+	KT1_CHECK(HoldsStill(Task::Teleport, false));
+}
+
+namespace {
+// settles until a teleport of `seconds` is paid at a constant `share` of each ask: `fps` steps a second, ten settles. -1: never
+int TeleportSettles(float seconds, int fps, float share, float& paid, float& progress) {
+	TaskNow t;
+	t.time = seconds;
+	paid = 0;
+	for (int n = 1; n <= 40000; ++n) {
+		float asked[3] = {};
+		for (int k = 0; k < fps / 10; ++k) {
+			asked[k] = TeleportAsk(t, static_cast<float>(fps));
+			if (asked[k] > LEAST) t.pend += asked[k];
+		}
+		for (const float dp : asked) {
+			if (!(dp > LEAST)) continue;
+			const float counted = TeleportGrant(t, dp, share);
+			paid += dp * share;
+			t.progress = std::min(1.0f, t.progress + counted);
+		}
+		progress = t.progress;
+		if (t.progress >= 1 - DONE) return n;
+	}
+	return -1;
+}
+}
+
+KT1_CASE("ABIL-TELEPORT-PAY", "a teleport is paid in int(time x 10) ticks: one settle each at full supply, 13 at 75 % and 25 at 50 %, none without supply") {
+	// PARITY:lua sim/Unit.lua:4835 with faf-re CEconomyEvent.cpp:635, 648-653, 714-727, CEconomy.cpp:236-242, 458-459
+	for (const auto [seconds, ticks] : {std::pair{8.37f, 83}, std::pair{30.0f, 300}, std::pair{130.0f, 1300}}) {
+		for (const int fps : {30, 10}) {
+			float paid = 0, progress = 0;
+			for (const auto [share, per] : {std::pair{1.0f, 1}, std::pair{0.75f, 13}, std::pair{0.5f, 25}}) {
+				KT1_CHECK_EQ(TeleportSettles(seconds, fps, share, paid, progress), ticks * per);
+				KT1_CHECK(std::abs(paid - 1) < 1e-3f);
+				KT1_CHECK_EQ(progress, 1.0f);
+			}
+			KT1_CHECK_EQ(TeleportSettles(seconds, fps, 0, paid, progress), -1);
+			KT1_CHECK_EQ(paid, 0.0f);
+		}
+	}
+}
+
+KT1_CASE("ABIL-POD-PAY", "a pod is rebuilt in int(seconds x 10) ticks of the time set when it starts: 200 / 10 s 200, 200 / 42 s 47, 10 s 100; 13 settles a tick at 75 %") {
+	struct Row { float seconds; int32_t ticks; };
+	for (const Row row : {Row{200.0f / 10.0f, 200}, Row{200.0f / 42.0f, 47}, Row{10.0f, 100}}) {
+		for (const int32_t fps : {30, 10}) {
+			for (const auto& [share, settles] : {std::pair{1.0f, row.ticks}, std::pair{0.75f, row.ticks * 13}, std::pair{0.5f, row.ticks * 25}}) {
+				Job j;
+				PodStart(j, row.seconds);
+				PodStart(j, 1.0f);                        // a later rate changes nothing
+				float drawn = 0;
+				int32_t n = 0;
+				std::optional<int> job = 0;
+				while (!DeliverDrone(job, j.progress, [] { return true; }) && n < 100000) {   // a settle: a tenth of a second of asks
+					float asked[3] = {};
+					for (int k = 0; k < fps / 10; ++k) asked[k] = PodAsk(j, static_cast<float>(fps));
+					for (const float dp : asked)
+						if (dp > LEAST) { drawn += dp * share; PodGrant(j, dp, share); }
+					++n;
+				}
+				KT1_CHECK(j.time == row.seconds && n == settles && j.progress == 1.0f && drawn > 0.999f && drawn < 1.001f);
+			}
+			Job dry;
+			PodStart(dry, row.seconds);
+			for (int32_t n = 0; n < 1000; ++n) PodGrant(dry, PodAsk(dry, static_cast<float>(fps)), 0);
+			KT1_CHECK(dry.progress == 0);
+		}
+	}
 }

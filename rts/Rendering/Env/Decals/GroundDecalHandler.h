@@ -10,7 +10,9 @@
 #include <limits>
 #include <optional>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/GL/VBO.h"
 #include "Rendering/GL/VAO.h"
 #include "Rendering/DepthBufferCopy.h"
@@ -221,7 +223,7 @@ private:
 
 	uint32_t GetNextId();
 
-	static constexpr uint32_t TRACKS_UPDATE_RATE = 4u;
+	static constexpr uint32_t TRACKS_UPDATE_RATE = KT1::Core::Rate::Of30(4, GAME_SPEED);
 
 	// supcom: camera-distance fade (near, far, tracks on/off, unused); not saved, Lua sets it again after a load
 	float4 distanceFade = { 0.0f, 0.0f, 0.0f, 0.0f };

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Projectiles/FiringSpread.h"
+#include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/Rules/Cues/CueSim.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
@@ -27,6 +28,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -34,7 +36,7 @@ namespace Ara = KT1::Core::UnitAnim::AraCommander;
 
 namespace {
 
-constexpr int REARM_GAP = 30;   // KT1 lint: allow frame-literal DESIGN: CommanderScript.cpp's, frames whatever the sim rate
+constexpr float REARM_GAP_S = 1.0f;   // DESIGN: both scripts, seconds (30 frames in the Lua)
 constexpr float PITCH_TOLERANCE = 0.02f;   // PLACEHOLDER: aim.lua's floor of the pitch tolerance, radians
 
 // the charge rule (GG.Charge) and the store, for one weapon
@@ -117,7 +119,7 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	ProbeAim(weapon, pitch);
 	State& s = *state;
 	const int f = gs->GetLuaSimFrame();
-	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, REARM_GAP)) {   // REQ CMD-005 v4 R4
+	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, KT1::Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
@@ -209,7 +211,7 @@ void CKT1UnitScript::PollCharges(int f) {
 		US::ShotState& shot = s.shots[i];
 		CWeapon* gun = unit->weapons[i];
 		if (shot.readyAt == US::UNSET || gun->HaveTarget()) continue;
-		const int reload = static_cast<int>(gun->reloadTime / unit->reloadSpeed);   // as CWeapon::UpdateFire
+		const int reload = US::LiveReload(gun->reloadTime, unit->reloadSpeed, GAME_SPEED);   // as CWeapon::UpdateFire
 		const US::ShotDef& d = definition->weapons[i].shot;
 		const int next = US::LoseTarget(d, shot, f, reload, GAME_SPEED, !SupComTargeting::LossUnseen(gun, d.muzzle > 0));
 		if (next != US::UNSET) gun->reloadStatus = std::max(gun->reloadStatus, next);
@@ -234,7 +236,7 @@ bool CKT1UnitScript::CommandWorking() const {
 	const Command* c = KT1::UnitScripts::FirstCommand(unit);
 	const int id = c != nullptr ? c->GetID() : CMD_STOP;
 	const bool work = id < 0 || id == CMD_REPAIR || id == CMD_RECLAIM || id == CMD_CAPTURE || id == CMD_RESURRECT;
-	return KT1::Core::UnitAnim::AraCommander::Working(state->building, unit->speed.SqLength() > 0.0001f, work);
+	return KT1::Core::UnitAnim::AraCommander::Working(state->building, KT1::Core::StillHide::Moves(unit->speed.SqLength(), GAME_SPEED), work);
 }
 
 bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
@@ -248,6 +250,10 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	if (definition->surfaceGuns) {
 		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
 		if (boat != nullptr && US::DiveHeld(true, unit->weapons[weapon]->weaponDef->fireSubmersed, boat->BelowSurface())) return true;
+	}
+	if (definition->deckGunOpenS > 0 && !unit->weapons[weapon]->weaponDef->fireSubmersed) {   // N40
+		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+		if (boat != nullptr && boat->DeckGunShut(definition->deckGunOpenS * GAME_SPEED)) return true;
 	}
 	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
 	if (definition->animated) {

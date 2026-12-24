@@ -12,7 +12,9 @@
 #include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Economy/TickPay.h"
+#include "Game/KT1/Core/Abilities/TeleportPay.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Shields/ShieldState.h"
@@ -52,7 +54,7 @@ namespace KT1 {
 namespace AB = Core::Abilities;
 
 namespace {
-constexpr float STILL = 0.01f;       // DESIGN (unit_cmd_upgrades.lua): stationary
+constexpr float STILL = Core::PerStep::Speed(0.01f, GAME_SPEED);   // DESIGN (unit_cmd_upgrades.lua): stationary, elmos a step of 30 a second
 constexpr float HELPERS = 400;       // DESIGN (unit_cmd_upgrades.lua): elmos assisting builders are looked for in
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 constexpr const char* SLOT_PARAMS[] = {"cmd_slot_left", "cmd_slot_right", "cmd_slot_back"};
@@ -428,6 +430,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		Note("teleport_start", {me, u->pos.x, u->pos.z, t.x, t.z, t.time});
 	}
 	s.task = t;
+	u->kt1TaskHold = AB::HoldsStill(kind, !s.other);
 	// port 23-001: the task's start one-shot and lane (an install or removal is an enhancement)
 	if (kind == AB::Task::Teleport) {
 		Cues::Raise("teleport_start", id);
@@ -453,6 +456,7 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s, const char* reason) {
 		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
 	}
 	if (CUnit* u = Doors::Unit(id)) {
+		u->kt1TaskHold = false;
 		Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 		if (static_cast<AB::Task>(t.kind) == AB::Task::Install) Doors::Param(*u, "cmd_upgrade_progress", 0);
 	}
@@ -544,13 +548,8 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
 	}
 	s.task.reset();
+	u->kt1TaskHold = false;
 	Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
-}
-
-// PARITY:EC4a lua sim/Unit.lua:4835: a teleport is paid as an economy event, tick by tick. An upgrade is not: EnhanceTask.lua:72-78
-// goes on by the share it obtained
-static float TeleportTick(const AB::TaskNow& t) {
-	return Core::Economy::PayTick(1 / (t.time * static_cast<float>(Core::Economy::PAY_TICKS)), 1 - t.progress);
 }
 
 void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
@@ -559,10 +558,8 @@ void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
 	TaskNow& t = *it->second.task;
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
 	float counted = dp * factor;
-	if (teleport) {
-		const float tick = TeleportTick(t);
-		counted = Core::Economy::PayGrant(t.rest, tick, t.pend, dp, factor) ? tick : 0.0f;
-	} else t.pend = t.pend - dp;
+	if (teleport) counted = AB::TeleportGrant(t, dp, factor);
+	else t.pend = t.pend - dp;
 	if (Doors::Living(id) == nullptr) return;   // review 2026-11-25 #2: a settle after the death
 	const float step = dp * factor;
 	t.spentM = t.spentM + t.mass * step;
@@ -580,7 +577,7 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
 	float dp;
-	if (teleport) dp = Core::Economy::PayAsk(t.rest, TeleportTick(t), t.pend, 1 / (t.time * FPS));
+	if (teleport) dp = AB::TeleportAsk(t, FPS);
 	else if (fx != fixed.end()) dp = static_cast<AB::Task>(t.kind) == AB::Task::Remove ? 1.0f : 1 / (fx->second * FPS);   // a removal at once
 	else dp = AB::WorkStep(Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id), t.work, FPS);   // R4, R9; CMD-007 R7: the shared removal work is done in one step
 	if (!teleport) dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9

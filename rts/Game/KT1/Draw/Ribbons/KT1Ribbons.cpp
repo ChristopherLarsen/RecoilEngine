@@ -245,7 +245,7 @@ public:
 		extrasMax = h.GetInt("extras", 40); lifeMax = h.GetInt("life", 120); lifeK = h.GetFloat("lifeK", 0.5f);
 		poolMax = t.GetInt("pool_max", 8192); extraPoolMax = t.GetInt("extra_pool_max", 2048);
 		headMax = t.GetInt("head_max", 2048);
-		settingsEvery = std::max(1, t.GetInt("settings_every", 30));   // KT1 lint: allow frame-literal frames, the old .lua loader's key; the data loader takes settings_every_s
+		settingsEvery = Core::Rate::Every(t.GetInt("settings_every", 30) / 30.0);   // KT1 lint: allow frame-literal frames of 30 a second, the old .lua loader's key; the data loader takes settings_every_s
 		defaultPriority = t.GetInt("default_priority", 9);
 		const LuaTable dt = t.SubTable("default_tex");
 		texHot = dt.GetString("hot", "bitmaps/sp_fx/sp_ribbon_hot.tga");
@@ -818,7 +818,7 @@ private:
 	bool started = false;
 	std::vector<Cap> caps;
 	float nearD = 1500, midD = 3500, farD = 6000, shortLife = 0.5f, guardLife = 0.5f, lifeK = 0.5f;   // PLACEHOLDER: fallbacks of gamedata/kt1/ribbons.lua (its caps, bands and heavy numbers are PLACEHOLDER)
-	int extrasMax = 40, lifeMax = 120, poolMax = 8192, extraPoolMax = 2048, headMax = 2048, settingsEvery = 30, defaultPriority = 9;   // PLACEHOLDER: fallbacks of gamedata/kt1/ribbons.lua (its caps, bands and heavy numbers are PLACEHOLDER); KT1 lint: allow frame-literal frames, the old .lua loader's key; the data loader takes settings_every_s
+	int extrasMax = 40, lifeMax = 120, poolMax = 8192, extraPoolMax = 2048, headMax = 2048, settingsEvery = GAME_SPEED, defaultPriority = 9;   // PLACEHOLDER: fallbacks of gamedata/kt1/ribbons.lua (its caps, bands and heavy numbers are PLACEHOLDER); KT1 lint: allow frame-literal frames, the old .lua loader's key; the data loader takes settings_every_s
 	std::string texHot, texSmoke;
 	// settings in use
 	int setting = 1; float scale = 1; int extrasNow = 40, lifeMaxNow = 120; float lifeKNow = 0.5f; int capOverride = -1;   // PLACEHOLDER: fallbacks of gamedata/kt1/ribbons.lua (its caps, bands and heavy numbers are PLACEHOLDER)

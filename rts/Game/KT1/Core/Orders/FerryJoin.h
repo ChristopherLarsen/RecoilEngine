@@ -60,23 +60,25 @@ inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	r.ey = src.ey;
 	r.ez = src.ez;
 	r.via = src.via;
+	r.single = src.single;
 	r.riders = src.riders;
 	r.helper = true;
 	dst = std::move(r);
 }
 
 // 13-031: one beacon has one destination. Editing it preserves each transport's own trip and arrival order.
-// extend: a further ferry order: the old end becomes a route point (UI-GAP-024 v3 R5)
+// extend: a further ferry order: the old end becomes a route point (UI-GAP-024 v3 R5); on a route of the beacon alone there was none
 inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z, bool extend = false) {
 	for (const UnitId t : state.ferryUnits.Ids()) {
 		const auto slot = state.SlotOf(t);
 		if (slot == DenseIndex::NONE) continue;
 		FerryRoute& r = state.ferry[slot];
 		if (!r.active || r.marker != marker) continue;
-		if (extend) r.via.insert(r.via.end(), {r.ex, r.ey, r.ez});
+		if (extend && !r.single) r.via.insert(r.via.end(), {r.ex, r.ey, r.ez});
 		r.ex = x;
 		r.ey = y;
 		r.ez = z;
+		r.single = false;
 	}
 }
 
@@ -142,6 +144,8 @@ inline void ForgetFerryUnit(State& state, UnitId unit) {
 		std::erase_if(route.arrived, [unit](const FerryArrival& arrival) { return arrival.unit == unit; });
 	}
 	for (const UnitId t : ended) state.ferryUnits.Erase(t);
+	std::erase_if(state.ferrySpots, [unit](const FerrySpot& k) { return k.unit == unit || k.marker == unit; });
+	std::erase_if(state.ferryMoves, [unit](const FerryMove& k) { return k.marker == unit; });
 }
 
 // MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268, the rider's order ends when it is down and its next one runs; the

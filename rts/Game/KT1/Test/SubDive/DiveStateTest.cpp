@@ -16,6 +16,17 @@ namespace {
 	constexpr float CLEAR = 0.26f;   // PARITY: the 0.25 floor clearance of the original, as our default (DESIGN rounding)
 }
 
+KT1_CASE("DIVE-DECK-GUN", "N40: a deck gun is off when down and until its doors have opened after surfacing; going down from the surface it stays on") {
+	KT1_CHECK(DeckGunShut(true, false, 0, 0, 30));        // starts submerged, never moved
+	KT1_CHECK(DeckGunShut(false, true, 60, 120, 30));     // coming up
+	KT1_CHECK(DeckGunShut(false, true, 120, 120, 30) && DeckGunShut(false, true, 149, 120, 30));   // up, opening
+	KT1_CHECK(!DeckGunShut(false, true, 150, 120, 30));   // open
+	KT1_CHECK(!DeckGunShut(true, false, 60, 120, 30));    // going down from the surface
+	KT1_CHECK(DeckGunShut(true, false, 120, 120, 30));    // down
+	KT1_CHECK(DeckGunShut(true, true, 10, 60, 30));       // turned back down before it was up
+	KT1_CHECK(!DeckGunShut(false, false, 10, 60, 30));    // turned back up before it was down
+}
+
 KT1_CASE("SUBDIVE-TOGGLE-WHEN-BUILT", "MOV-011 v5: a hull with the completion order takes it when a builder finishes it, not when it is spawned") {
 	KT1_CHECK(TogglesWhenBuilt(true, 100, 900));
 	KT1_CHECK(!TogglesWhenBuilt(true, 100, 100));    // spawned complete

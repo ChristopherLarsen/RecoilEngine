@@ -380,11 +380,11 @@ bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam, const Targ
 }
 
 // Lua Acceptable(u, w, t, noLine)
-TargetTest Acceptable(const TargetingContext& c, int32_t u, int32_t weaponDef, int32_t t, bool noLine, TargetingWorld& world) {
+TargetTest Acceptable(const TargetingContext& c, int32_t u, int32_t weaponDef, int32_t t, bool noLine, TargetingWorld& world, bool held) {
 	if (!world.ValidUnit(t) || world.DeadUnit(t)) return {};
 	if (world.Allied(world.UnitTeam(u), world.UnitTeam(t))) return {};
 	if (world.Arriving(t) || world.TargetExempt(u, t)) return {};
-	if (!Contact(world, t, world.AllyTeam(u), &c.defs)) return {false, true};
+	if (!held && !Contact(world, t, world.AllyTeam(u), &c.defs)) return {false, true};
 	const WeaponTargets* w = WeaponOf(c.defs, weaponDef);
 	if (w == nullptr) return {};
 	if (LayerOf(w->reach, t, c, world) != Refusal::None) return {false, true};
@@ -396,9 +396,9 @@ namespace {
 
 // one weapon's rank and reach on the target, or found false (Lua: r and Acceptable(...))
 Engagement WeaponEngage(const TargetingContext& c, int32_t u, int32_t n, int32_t wd, int32_t td, int32_t t, bool noLine,
-	TargetingWorld& world) {
+	TargetingWorld& world, bool held = false) {
 	const int32_t r = c.defs.Rank(wd, td);
-	if (r == 0 || !Acceptable(c, u, wd, t, noLine, world).ok) return {};
+	if (r == 0 || !Acceptable(c, u, wd, t, noLine, world, held).ok) return {};
 	float range = 0;
 	if (!world.WeaponRange(u, n, range)) range = 0;
 	return {true, range - c.params.engageInset, r};
@@ -423,7 +423,7 @@ const UnitTargets* GunsOf(const TargetingContext& c, int32_t u, TargetingWorld& 
 } // namespace
 
 // OR7: whatever the fire state: a fight begun before hold fire goes on; who may begin one is the caller's test
-Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, int32_t only, TargetingWorld& world) {
+Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, int32_t only, TargetingWorld& world, bool held) {
 	int32_t unused;
 	const UnitTargets* ud = GunsOf(c, u, world, unused);
 	if (ud == nullptr) return {};
@@ -433,7 +433,7 @@ Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, 
 		const int32_t wd = ud->weapons[n - 1];
 		const WeaponTargets* w = WeaponOf(c.defs, wd);
 		if (wd == 0 || w == nullptr || !w->scanned || (only != 0 && n != only)) continue;
-		Better(best, WeaponEngage(c, u, n, wd, td, t, noLine, world));
+		Better(best, WeaponEngage(c, u, n, wd, td, t, noLine, world, held));
 	}
 	return best;
 }

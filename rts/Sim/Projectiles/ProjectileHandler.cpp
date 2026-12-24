@@ -22,6 +22,7 @@
 #include "Rendering/Env/Particles/Classes/NanoProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: earliest swept hit (07-042)
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -48,7 +49,7 @@
 // spread of an emission that did not come with a spread radius of its own
 static constexpr float NANO_SPRAY_JITTER = 0.15f;
 // elmos per frame a legacy nano projectile covers
-static constexpr float NANO_PROJECTILE_SPEED = 3.0f;
+static constexpr float NANO_PROJECTILE_SPEED = KT1::Fx::Speed(3.0f);   // KT1: elmos a step
 
 
 CONFIG(int, MaxParticles).defaultValue(10000).headlessValue(0).minimumValue(0);
@@ -707,16 +708,17 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		if ( p->deleteMe) continue;
 
 		const float3 ppos0 = p->pos;
-		const float3 ppos1 = p->pos + p->speed;
+		const float3 move = p->NextMove(); // KT1 mean-move: the way it goes this step
+		const float3 ppos1 = p->pos + move;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
 		// DS-000010: units and features take the original's stretched segment (1.05% each end; a 1.05 mu
 		// sphere on a short move); ground, water and shields keep the exact move
 		KT1::Core::Projectiles::V3 e0, e1;
-		KT1::Core::Projectiles::EntitySegment({ppos0.x, ppos0.y, ppos0.z}, {p->speed.x, p->speed.y, p->speed.z}, e0, e1);
+		KT1::Core::Projectiles::EntitySegment({ppos0.x, ppos0.y, ppos0.z}, {move.x, move.y, move.z}, e0, e1);
 		const float3 epos0{e0.x, e0.y, e0.z};
 		const float3 epos1{e1.x, e1.y, e1.z};
-		const float gather = p->speed.w * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
+		const float gather = std::max(p->speed.w, move.Length()) * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
 		quadField.GetUnitsAndFeaturesColVol(p->pos, gather + p->radius, tempUnits, tempFeatures, &tempRepulsers);
 
 		// record every hit on the segment, in the incumbent order the original stamps them
@@ -871,9 +873,12 @@ void CProjectileHandler::AddNanoParticle(
 		return;
 	}
 
-	dif += (guRNG.NextVector() * NANO_SPRAY_JITTER);
+	// KT1: called once a step, so a step at another rate than 30 makes as many as its frames did, each as far on its way
+	for (int i = 0; i < KT1::Fx::Rate::FramesAStep(GAME_SPEED); ++i) {
+		const float3 along = dif + (guRNG.NextVector() * NANO_SPRAY_JITTER);
 
-	projMemPool.alloc<CNanoProjectile>(startPos, dif, int(l), GetNanoParticleColor(unitDef, teamNum));
+		projMemPool.alloc<CNanoProjectile>(startPos + along * i, KT1::Fx::Speed(along), int(KT1::Fx::Steps(l)), GetNanoParticleColor(unitDef, teamNum));
+	}
 }
 
 bool CProjectileHandler::AllowNanoParticleSpawn(bool highPriority) const
@@ -933,14 +938,17 @@ void CProjectileHandler::AddNanoParticle(
 		return;
 	}
 
-	dif += (guRNG.NextVector() * jitterFraction);
-
 	const SColor color = GetNanoParticleColor(unitDef, teamNum);
 
-	if (!inverse) {
-		projMemPool.alloc<CNanoProjectile>(startPos, dif * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
-	} else {
-		projMemPool.alloc<CNanoProjectile>(startPos + dif * len, -dif * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
+	for (int i = 0; i < KT1::Fx::Rate::FramesAStep(GAME_SPEED); ++i) {   // KT1: as above
+		const float3 along = dif + (guRNG.NextVector() * jitterFraction);
+		const float gone = NANO_PROJECTILE_SPEED * i / KT1::Fx::FRAMES;
+
+		if (!inverse) {
+			projMemPool.alloc<CNanoProjectile>(startPos + along * gone, along * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
+		} else {
+			projMemPool.alloc<CNanoProjectile>(startPos + along * (len - gone), -along * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
+		}
 	}
 }
 

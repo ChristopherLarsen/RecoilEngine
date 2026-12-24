@@ -146,6 +146,7 @@ public:
 	bool IsDiving() const;
 	bool IsDived() const { return submarine && subOrdered && !IsDiving(); }   ///< fully down, also where a shallow floor ended the dive
 	bool BelowSurface() const;  ///< 03-085/121: includes both dive transitions
+	bool DeckGunShut(float openFrames) const;  ///< KT1 N40: submerged, or surfaced for less than openFrames
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
 
@@ -316,6 +317,7 @@ private:
 	bool LineOpen(const float3& a, const float3& b, float room) const;
 	/// whether the line to p runs into a standing unit near by, once the path was planned round one
 	bool LineHeld(const float3& opos, const float3& p) const;
+	bool StraightAtGoal(const float3& opos) const;
 	/// whether the footprint fits all along the straight line from a to b; ground false: the structures alone
 	bool LineFits(const float3& a, const float3& b, bool structures = false, bool ground = true) const;
 	bool DirectLineClear();
@@ -522,7 +524,7 @@ private:
 	bool yieldReturning = false; ///< driving back to its place
 	bool yieldInternal = false;  ///< a start from the yield code (not a new order)
 	bool headingFree = false;    ///< hover unit following its route without turning (MOV-005 R7, set from Lua)
-	KT1::Core::Recoil::Tilt recoilTilt;   ///< recoil hull wobble (03-068; saved, stepped in AdjustCornersToWaterLine, for surface ships in AdjustPosToWaterLine: 03-089)
+	KT1::Core::Recoil::Tilt recoilTilt;   ///< recoil hull wobble (03-068; saved, stepped only on the water, SnapToLayer, and once on entering it: 03-089)
 
 	// 03-023 priority: the role (frm_role, else armed front / unarmed support, as KT1Formations::Start) and the live
 	// formation facts fed by KT1Formations::Lags every lag period (the role is derived again after a load; the facts are saved)

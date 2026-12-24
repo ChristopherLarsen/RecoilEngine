@@ -5,6 +5,8 @@
 #ifndef KT1_HOST_DRAWSHAPE_H
 #define KT1_HOST_DRAWSHAPE_H
 
+#include <array>
+
 namespace KT1::DrawShape {
 
 // The def's static model at the current modelview matrix, which must hold the camera's view and the model's place (the
@@ -12,6 +14,17 @@ namespace KT1::DrawShape {
 // full state with the team's colour. opaque: the opaque or the alpha path. false: no such def or no model.
 bool UnitDef(int defId, int team, bool rawState, bool opaque);
 bool FeatureDef(int defId, int team, bool rawState, bool opaque);   // gl.FeatureShape
+
+// For rawState draws after it: one colour under the map's sun as on units (ambient + diffuse, no texture or shadow). Call it with
+// the camera's view alone on the modelview matrix, inside the caller's glPushAttrib with GL_ENABLE_BIT and GL_LIGHTING_BIT.
+void SunLit(const std::array<float, 3>& colour, float alpha);
+
+// What a placement copy of the unit stands above the ground or water, elmos: its height, and its flying height or, below 0, a
+// submarine's depth.
+struct Rise { float sizeY = 0.0f, elevation = 0.0f; };
+Rise RiseOf(int defId);
+// The view is too wide there for the unit's model to be drawn: its own mesh cut-off, as for the unit itself.
+bool PastCutoff(int unitId, float x, float y, float z);
 
 } // namespace KT1::DrawShape
 

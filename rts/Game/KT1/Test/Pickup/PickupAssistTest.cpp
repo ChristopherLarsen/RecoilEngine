@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/OneCommand.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
 #include "Game/KT1/Core/Pickup/FactoryFerry.h"
 #include "Game/KT1/Core/Pickup/LoadOnto.h"
@@ -216,6 +217,87 @@ KT1_CASE("PICKUP-RISE-TOGETHER", "MO10: a transport at the pickup point takes ev
 	KT1_CHECK(p.x == 100 && p.way == Pickup::STAY);      // a lone rider waits where it stands
 }
 
+KT1_CASE("PICKUP-PLACES", "MO10: a walker waits at the pickup point plus twice its attach point's offset, turned to the way from the transport to that point; under a ready transport it goes to the attach point itself (PARITY: faf-re CAiTransportImpl.cpp:700-716, 833-849; CUnitCallTransport.cpp:221-263)") {
+	using Place = std::pair<float, float>;
+	const Pickup::Kind t1{3.2f, 200, 64};
+	Pickup::Member m;
+	m.way = Pickup::WALK;
+	Pickup::SetAttach(m, 8, 6, t1);
+	// facing +z: the engine's right is -x; facing +x: +z
+	const Pickup::Facing z{0, 1}, x{1, 0};
+	KT1_CHECK(Pickup::WaitPlace(100, 50, z, m, false) == Place(84, 62));
+	KT1_CHECK(Pickup::WaitPlace(100, 50, x, m, false) == Place(112, 66));
+	KT1_CHECK(Pickup::WaitPlace(100, 50, x, m, true) == Place(100, 50));       // a single attach point: no offset
+	// the pickup facing is the way to the point, however near that is, and not the transport's own
+	const Pickup::Facing on = Pickup::PickupFacing(99, 50, 100, 50, z);
+	KT1_CHECK(on.x == 1 && on.z == 0);
+	KT1_CHECK(Pickup::WaitPlace(100, 50, on, m, false) == Place(112, 66));
+	const Pickup::Facing there = Pickup::PickupFacing(100, 50, 100, 50, z);
+	KT1_CHECK(there.x == 0 && there.z == 1);
+	// ready, it came in on x and faces z: the attach point is where the transport has it now
+	KT1_CHECK(Pickup::LiftPlace(100, 50, z, m) == Place(92, 56));
+	KT1_CHECK(Pickup::LiftPlace(100, 50, x, m) == Place(106, 58));
+	const float d = Pickup::BoardDistance(84, 62, 100, 50, z, m);
+	KT1_CHECK(d == 10 && t1.Boards(d, true) && !t1.Boards(d, false));
+	m.HandedOver();
+	KT1_CHECK(Pickup::BoardDistance(84, 62, 100, 50, z, m) == 10);             // the same once handed over
+	m.way = Pickup::STAY;
+	KT1_CHECK(Pickup::BoardDistance(103, 54, 100, 50, z, m) == 5);             // one that stays: to the transport
+	// T1-AIR-TRANS-Z, its outermost point: in reach as it is handed over, and still so with the transport half a turn on
+	const Pickup::Kind z1{3.2f, 200, 48};
+	m.way = Pickup::WALK;
+	Pickup::SetAttach(m, 8.5f, 21, z1);
+	const Place at = Pickup::WaitPlace(100, 50, z, m, false);
+	const auto off = [&](Pickup::Facing f) { return Pickup::BoardDistance(at.first, at.second, 100, 50, f, m); };
+	KT1_CHECK(z1.Boards(off(z), true) && !z1.Boards(off({0, -1}), true));
+	m.HandedOver();
+	KT1_CHECK(z1.Boards(off(z), true) && z1.Boards(off({0, -1}), true) && off(z) == off({0, -1}));
+	m.way = Pickup::WALK;
+	Pickup::SetAttach(m, 62, 0, t1);                                           // too far out to be lifted from: the middle
+	KT1_CHECK(Pickup::WaitPlace(100, 50, z, m, false) == Place(100, 50) && Pickup::LiftPlace(100, 50, z, m) == Place(100, 50));
+}
+
+KT1_CASE("PICKUP-HEAVY-FIRST", "MO10: one command's riders go heaviest first, then nearest; those of earlier commands keep their places before them (PARITY: faf-re CUnitLoadUnits.cpp:74-125, 377-399; CAiTransportImpl.cpp:1394-1404)") {
+	std::vector<Pickup::Member> seq(5);
+	for (int i = 0; i < 5; ++i) seq[i].unit = i;
+	const float mass[] = {12, 1, 42, 115.5f, 42}, dist2[] = {0, 0, 90, 500, 10};
+	Pickup::HeavyFirst(seq, {4, 3, 2, 1}, [&](int32_t u) { return Pickup::Weight{mass[u], dist2[u]}; });
+	std::vector<int32_t> order;
+	for (const Pickup::Member& m : seq) order.push_back(m.unit);
+	KT1_CHECK(order == std::vector<int32_t>({0, 3, 4, 2, 1}));
+}
+
+namespace { constexpr int32_t T = 9, OTHER = 10, FRAME = 300; }   // PICKUP-ONE-COMMAND: transports, step
+KT1_CASE("PICKUP-ONE-COMMAND", "MO10: the riders sorted together are those of one command, not of one game step (PARITY: faf-re IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:377-399)") {
+	Pickup::Batch b;
+	const auto join = [&](int32_t unit, int32_t t = T, int32_t frame = FRAME) {
+		std::vector<int32_t>& riders = b.Of(t, frame, Orders::OneCommand::Now());
+		riders.push_back(unit);
+		return riders;
+	};
+	using Riders = std::vector<int32_t>;
+	{
+		const Orders::OneCommand one;
+		KT1_CHECK(join(1) == Riders{1});
+		KT1_CHECK(join(5, OTHER) == Riders{5});
+		KT1_CHECK(join(2) == Riders({1, 2}));
+		{
+			const Orders::OneCommand inner;   // an order given in answer to this one
+			KT1_CHECK(Orders::OneCommand::Now() != 0);
+		}
+		KT1_CHECK(join(3) == Riders({1, 2, 3}));   // and this one goes on
+	}
+	{
+		const Orders::OneCommand two;              // the same step, another command
+		KT1_CHECK(join(4) == Riders{4});
+		KT1_CHECK(join(6, T, FRAME + 1) == Riders{6});
+	}
+	KT1_CHECK_EQ(Orders::OneCommand::Now(), 0u);
+	KT1_CHECK(join(7) == Riders{7});               // orders to one unit each: every one is a command
+	KT1_CHECK(join(8) == Riders{8});
+	KT1_CHECK(b.Of(T, FRAME, 0).empty());          // the plan made again later sorts nobody
+}
+
 KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {
 	Orders::State s;
 	const auto aboard = [](int u, int) { return u != 5; };
@@ -267,6 +349,81 @@ KT1_CASE("FACTORY-FERRY-TRANSFER", "13-029: a gift breaks only the affected ride
 	KT1_CHECK(job.PendingBefore(9) == std::vector<int32_t>({8, 2, 7}));
 }
 
+namespace {
+constexpr int32_t MOVE = 10, PATROL = 15, GUARD = 25;
+KT1::Core::Rally::KeptOrder At(int32_t cmd, float x, float z) { return {cmd, -1, true, x, 0, z}; }
+}
+
+KT1_CASE("FACTORY-FERRY-MOVES", "a unit that waits for the ferry skips the moves its rally begins with; the transport flies them, to the last one") {
+	auto r = Pickup::MakeFerryRider(11, {At(MOVE, 1, 2), At(MOVE, 3, 4), At(PATROL, 5, 6), At(MOVE, 7, 8)}, MOVE);
+	float x = 0, z = 0;
+	KT1_CHECK(r.factory == 11 && r.rest.size() == 2 && r.rest[0].cmd == PATROL && r.rest[1].x == 7.0f);   // a later move stays
+	KT1_CHECK(r.Goal(x, z) && x == 3.0f && z == 4.0f);
+	r = Pickup::MakeFerryRider(11, {At(PATROL, 5, 6), {GUARD, 40, false}}, MOVE);                          // no move first: nothing skipped
+	KT1_CHECK(r.rest.size() == 2 && r.Goal(x, z) && x == 5.0f && z == 6.0f);
+	r = Pickup::MakeFerryRider(11, {{GUARD, 40, false}}, MOVE);
+	KT1_CHECK(r.rest.size() == 1 && !r.Goal(x, z));
+	KT1_CHECK(!Pickup::MakeFerryRider(11, {}, MOVE).Goal(x, z));
+}
+
+KT1_CASE("FACTORY-FERRY-WAIT", "the unit waits for its call; a transport lost before it changes nothing, one lost after it, or the set-down, starts the rest") {
+	const auto rider = [] { return Pickup::MakeFerryRider(11, {At(MOVE, 1, 2), At(PATROL, 5, 6)}, MOVE); };
+	auto r = rider();
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, true}));     // not called: it waits, whether or not a transport is left
+	KT1_CHECK(r.rest.size() == 1);
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, false, true}));   // its factory is gone or another's, but it still walks off the pad
+	KT1_CHECK(Pickup::RiderReleased(r, {false, false, false}));          // and now stands
+	r = rider();
+	r.called = true;
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, true, true}));      // the transport is on its way
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, true, true}));
+	KT1_CHECK(Pickup::RiderReleased(r, {false, false, true}));      // and is lost: the rest, never the skipped move
+	KT1_CHECK(r.rest.size() == 1 && r.rest[0].cmd == PATROL);
+	r = rider();
+	r.called = true;
+	KT1_CHECK(!Pickup::RiderReleased(r, {true, false, true}) && r.aboard);   // taken aboard: its load has ended, its ride has not
+	KT1_CHECK(!Pickup::RiderReleased(r, {true, false, false}));              // the factory falls meanwhile
+	KT1_CHECK(Pickup::RiderReleased(r, {false, false, false}));              // down
+}
+
+KT1_CASE("FACTORY-FERRY-WAIT-ENDS", "its owner's order ends the wait; the orders of the exit, and the stop at the set-down, do not") {
+	Pickup::FerryRider r;
+	KT1_CHECK(Pickup::EndsWait(r, false, false, true));
+	KT1_CHECK(!Pickup::EndsWait(r, false, true, true));
+	KT1_CHECK(!Pickup::EndsWait(r, false, false, false));
+	KT1_CHECK(!Pickup::EndsWait(r, true, false, true));
+	r.aboard = true;
+	KT1_CHECK(!Pickup::EndsWait(r, false, false, true));
+	Pickup::State s;
+	s.factoryRiders[11] = {4, 5};
+	s.ferryRiders[4] = Pickup::MakeFerryRider(11, {{GUARD, 40, false}, At(PATROL, 5, 6)}, MOVE);
+	s.ferryRiders[5].factory = 11;
+	Pickup::ForgetFerryTarget(s.ferryRiders, 40);
+	KT1_CHECK(s.ferryRiders[4].rest.size() == 1 && s.ferryRiders[4].rest[0].cmd == PATROL);
+	s.LeaveFactoryFerry(4);
+	KT1_CHECK(s.ferryRiders.count(4) == 0 && s.ferryRiders.count(5) == 1 && s.factoryRiders[11] == std::vector<int32_t>{5});
+}
+
+KT1_CASE("FACTORY-FERRY-SHIFT", "an order added with Shift stands behind the wait and the rest; one that replaces them drops it") {
+	constexpr int32_t SHIFT = 32, FIGHT = 16;
+	Pickup::State s;
+	s.ferryRiders[4] = Pickup::MakeFerryRider(11, {At(MOVE, 1, 2), At(PATROL, 5, 6)}, MOVE);
+	KT1_CHECK(Pickup::AddBehindWait(s.ferryRiders, 4, false, {FIGHT, SHIFT, {7, 0, 8}}));
+	KT1_CHECK(Pickup::AddBehindWait(s.ferryRiders, 4, false, {GUARD, SHIFT, {40}}));
+	KT1_CHECK(!Pickup::AddBehindWait(s.ferryRiders, 4, true, {MOVE, SHIFT, {1, 0, 1}}));    // the exit's own
+	KT1_CHECK(!Pickup::AddBehindWait(s.ferryRiders, 5, false, {MOVE, SHIFT, {1, 0, 1}}));   // no rider
+	auto& r = s.ferryRiders[4];
+	float x = 0, z = 0;
+	KT1_CHECK(r.Goal(x, z) && x == 1.0f && z == 2.0f);                                      // the ride stays as it was
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, true}) && r.rest.size() == 1 && r.added.size() == 2);
+	KT1_CHECK(!Pickup::RiderReleased(r, {true, false, true}));
+	KT1_CHECK(Pickup::AddBehindWait(s.ferryRiders, 4, false, {MOVE, SHIFT, {9, 0, 9}}));    // aboard as well
+	KT1_CHECK(Pickup::RiderReleased(r, {false, false, true}));
+	KT1_CHECK(r.added.size() == 3 && r.added[0].cmd == FIGHT && r.added[2].params[0] == 9.0f);
+	Pickup::ForgetFerryTarget(s.ferryRiders, 40);
+	KT1_CHECK(r.added.size() == 2 && r.added[1].cmd == MOVE);
+}
+
 KT1_CASE("FACTORY-FERRY-STEP", "Q-PORT11D-A: a transport guarding a factory loads its output, waits while it builds, then goes") {
 	using Pickup::FerryStep;
 	Pickup::FerryFacts f;
@@ -310,4 +467,14 @@ KT1_CASE("PICKUP-DS178-ONE-PER-TRIP", "DS-000178: a rider ordered aboard again a
 	KT1_CHECK(!Pickup::LoadStands({seven, unload}, 7));             // set down first: the next load is another trip
 	KT1_CHECK(Pickup::LoadStands({seven, unload, seven}, 7));       // and that one stands once too
 	KT1_CHECK(!Pickup::LoadStands({move}, 0));                      // an order that loads nothing is no pickup of unit 0
+}
+
+KT1_CASE("PICKUP-ABOARD-STOP", "L21777: the Stop of a unit already aboard does not take it out of the load it has just joined") {
+	KT1_CHECK(!Pickup::LeavesLoad(true, false, false, false, true));    // AttachUnit's Stop to a working builder
+	KT1_CHECK(Pickup::LeavesLoad(false, false, false, false, true));    // the same Stop on the ground: it leaves
+	KT1_CHECK(Pickup::LeavesLoad(false, false, false, false, false));   // another order, replacing the queue
+	KT1_CHECK(!Pickup::LeavesLoad(false, false, false, true, false));   // a queued order: it still boards
+	KT1_CHECK(Pickup::LeavesLoad(false, false, false, true, true));     // Stop or Remove counts however given
+	KT1_CHECK(!Pickup::LeavesLoad(false, true, false, false, true));    // the pickup's own walk orders
+	KT1_CHECK(!Pickup::LeavesLoad(false, false, true, false, false));   // a state toggle
 }

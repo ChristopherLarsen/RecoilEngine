@@ -25,6 +25,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 using namespace KT1::UnitScripts;
 namespace UA = KT1::Core::UnitAnim;
@@ -164,7 +165,7 @@ void CKT1UnitScript::LayerFrame() {
 	}
 	if (set.Has(LC::SURFACE) && !unit->beingBuilt) {
 		LC::Layer& l = L.layers[LC::SURFACE];
-		constexpr float LEVEL = 0.05f;   // DESIGN: elmos a frame, a hull that neither sinks nor rises
+		const float LEVEL = KT1::Core::Rate::Speed30(0.05f);   // DESIGN: elmos a step of 30 a second, a hull that neither sinks nor rises
 		const bool under = unit->IsUnderWater();
 		const float before = l.time;
 		if (under && before > 0.0f) l.posed = false;   // what is left of the fold nobody sees down there

@@ -131,10 +131,11 @@ private:
 			const auto times = P::StartTimes(at->x, at->z, ud->speed, ud->buildSpeed, work);
 			for (size_t i = 0; i < times.size(); ++i) mine[i]->start = std::min(mine[i]->start.value_or(times[i]), times[i]);
 		}
+		H::Selected selected;
 		for (auto& [key, q]: now) {
 			q.started = H::Started(L, q.site) >= 0;
 			// qa-five: once its structure stands the site is done; checking it again finds its own structure in the way
-			if (!q.started && H::Standing(L, q.site) < 0) q.site.verdict = H::Check(L, q.site, H::CheckMode::Queued);
+			if (!q.started && H::Standing(L, q.site) < 0) q.site.verdict = H::Check(L, q.site, selected, H::CheckMode::Queued);
 		}
 		for (const auto& [key, q]: sites) {                                               // UI-GAP-006 R6: its builders gave it up
 			if (now.contains(key) || q.site.verdict.reason.empty() || q.cancelled) continue;

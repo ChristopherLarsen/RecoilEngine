@@ -150,8 +150,12 @@ bool State::LettingOut(int32_t maker, int32_t step) const {
 	return it != letsOut.end() && step < it->second;
 }
 
-void State::SetHome(int32_t maker, int32_t def, float x, float z, float elmosPerMU) {
-	if (Of(def).builder) homes[maker] = HomeOf(x, z, elmosPerMU);
+void State::SetHome(int32_t maker, int32_t def, Spot factory, float elmosPerMU) {
+	if (Of(def).builder) homes[maker] = HomeOf(factory, elmosPerMU);
+}
+
+void State::RallyEmptied(int32_t maker, int32_t def, Spot factory, float fx, float fz, float elmosPerMU) {
+	if (Of(def).builder) homes[maker] = HomeAgain(factory, fx, fz, elmosPerMU);
 }
 
 std::optional<Spot> State::Home(int32_t maker) const {

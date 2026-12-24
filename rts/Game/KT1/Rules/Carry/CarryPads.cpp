@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 
+#include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Orders/OrderEvents.h"
@@ -15,6 +16,7 @@
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the pad pieces are sim geometry
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -22,6 +24,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
@@ -36,7 +39,7 @@ constexpr float HEAD_REACH = 3;                 // DESIGN (a waiting head hands 
 constexpr float PAD_QUEUE_BAND = 150;           // DESIGN spc.pad_queue_band (spc_staging.lua), elmos
 constexpr float DOCK_WIDE_AFTER_S = 10;         // PLACEHOLDER (spc_staging.lua)
 constexpr float DOCK_WIDE_SECONDS = 1.5f;       // PLACEHOLDER (spc_staging.lua)
-constexpr float LAND_MIN_STEP = 1;              // DESIGN (elmos a frame: a slowed aircraft still reaches its slot)
+constexpr float LAND_MIN_SPEED = 30;            // KT1 lint: allow frame-literal a speed. DESIGN (elmos a second: a slowed aircraft still reaches its slot)
 constexpr float GOAL_SHARE = 0.5f;              // DESIGN (the move goal's radius, of the dock reach; spc_staging.lua)
 
 float Sq(float x) { return x * x; }
@@ -190,6 +193,18 @@ void Carry::Leave(int32_t a) {
 	state.DropOccupant(pad, a);
 }
 
+bool Carry::LetGo(int32_t a) {
+	const bool parked = state.padOf.count(a) != 0;
+	CUnit* u = Unit(a);
+	if (u == nullptr || (!parked && !state.landing.count(a))) return false;
+	Leave(a);
+	auto* air = dynamic_cast<AAirMoveType*>(u->moveType);
+	if (air == nullptr) return false;
+	if (air->aircraftState == AAirMoveType::AIRCRAFT_LANDED) air->SetState(AAirMoveType::AIRCRAFT_TAKEOFF);   // it came to the pad off the ground
+	if (parked) u->SetVelocityAndSpeed(ZeroVector);                          // the speed it flew in with is still on it
+	return true;
+}
+
 // docked: parked over the slot; held there until it leaves
 void Carry::Attach(int32_t pad, int32_t a) {
 	CUnit* p = Unit(pad);
@@ -250,12 +265,12 @@ void Carry::LandingFrame() {
 		if (u == nullptr || u->isDead || !IsPad(pad) || p == nullptr || p->team != u->team || u->GetTransporter() != nullptr
 			|| !ActiveDock(pad, a) || !u->UsingScriptMoveType()) { Leave(a); continue; }
 		const float3 to = SlotPos(*p, state.slotOf.at(a));
-		const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
+		const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_SPEED / static_cast<float>(Core::Rate::StepsPerSecond()));   // elmos a frame
 		const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, to.x, to.y, to.z, step);
 		static_cast<CScriptMoveType*>(u->moveType)->SetPosition(float3(at.x, at.y, at.z));
 		if (!at.there) continue;
 		const int32_t f = gs->GetLuaSimFrame();
-		const auto s = state.settle.try_emplace(a, f + CY::SETTLE_FRAMES).first;   // sat on the slot: attach after the settle
+		const auto s = state.settle.try_emplace(a, f + Core::Rate::Steps(CY::SETTLE_S)).first;   // sat on the slot: attach after the settle
 		if (f < s->second) continue;
 		state.settle.erase(s);
 		state.landing.erase(a);
@@ -273,7 +288,7 @@ void Carry::DeckFrame(int32_t c, int32_t a) {
 	if (u == nullptr || u->isDead || carrier == nullptr || carrier->isDead || carrier->team != u->team
 		|| u->GetTransporter() != nullptr || !u->UsingScriptMoveType()) { Leave(a); return; }
 	const float3 deck = carrier->midPos;
-	const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
+	const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_SPEED / static_cast<float>(Core::Rate::StepsPerSecond()));   // elmos a frame
 	const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, deck.x, deck.y, deck.z, step);
 	const int32_t f = gs->GetLuaSimFrame();
 	const auto due = state.settle.find(a);
@@ -440,6 +455,11 @@ void Carry::PadsDestroyed(int32_t u) {
 	state.lowDue.erase(u);
 	state.settle.erase(u);
 	PlatformChanged(u);
+}
+
+bool CarryPads::LetGo(int32_t unit) {
+	Carry* r = Carry::Find();
+	return r != nullptr && r->LetGo(unit);
 }
 
 } // namespace KT1

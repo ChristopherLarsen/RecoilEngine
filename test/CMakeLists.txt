@@ -558,7 +558,7 @@ endif()
 		"|bool CSupComGroundMoveType::FootprintFitsAt("
 		"|bool CSupComGroundMoveType::FootprintBox(|bool CSupComGroundMoveType::SquaresImpassable("
 		"|bool CSupComGroundMoveType::LineFits(|bool CSupComGroundMoveType::LineOpen("
-		"|float3 CSupComGroundMoveType::SmoothedWaypoint(")
+		"|bool CSupComGroundMoveType::StraightAtGoal(|float3 CSupComGroundMoveType::SmoothedWaypoint(")
 	cut_crowd_source(CrowdLine.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_line_starts}")
 	cut_crowd_source(CrowdLineFits.inc Sim/MoveTypes/SupComGroundMoveType.h line "	bool LineFits(")
 	cut_crowd_source(CrowdQuadField.inc Sim/Misc/QuadField.cpp function "${crowd_quad_starts}")

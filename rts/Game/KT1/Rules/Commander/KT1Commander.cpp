@@ -98,6 +98,7 @@ Commander* Commander::Find() {
 void Commander::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Commander");
 	BuildDefs();
+	consumer = Economy::AddConsumer(NAME, this, &Commander::Granted);
 }
 
 void Commander::Save(Core::Registry::Writer& w) const {
@@ -108,10 +109,12 @@ void Commander::Save(Core::Registry::Writer& w) const {
 	a(control);
 	CO::Shooters fired = shooters;
 	a(fired);
+	CO::Drains owed = drains;
+	a(owed);
 }
 bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 	Core::Registry::WalkIn a(r);
-	if (!CO::ReadSaved(a, version, state, controlFrame, shooters)) return false;   // before any unit is touched
+	if (!CO::ReadSaved(a, version, state, controlFrame, shooters, drains)) return false;   // before any unit is touched
 	// as DS-000143: the engine does not save these flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
 	const auto shipOut = [this](int32_t def) {
 		const auto it = ships.find(def);

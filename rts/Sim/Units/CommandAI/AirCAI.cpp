@@ -5,6 +5,8 @@
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: air guard retaliation, guard ends aboard a transport (KT1-NEXT-1317)
 #include "Lua/SupComTargeting.h" // supcom
 #include "Game/KT1/Core/Targeting/TargetPick.h" // KT1 hook: AutoInitiate pick
@@ -13,6 +15,7 @@
 #include "Game/SelectedUnitsHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
@@ -267,12 +270,16 @@ bool CAirCAI::AirAutoGenerateTarget(AAirMoveType* myPlane) {
 		const int pick = KT1::Core::Targeting::AutoAttackPick(true, gunTarget, -1);
 		tgt = (pick >= 0)? unitHandler.GetUnit(pick): nullptr;
 	} else if (ownerDef->IsFighterAirUnit()) {
-		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * 10.0f, searchRadius, owner->allyteam, owner->team);
+		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * KT1::Core::PerStep::Ahead(10.0f, GAME_SPEED), searchRadius, owner->allyteam, owner->team);
 	} else {
-		tgt = CGameHelper::GetClosestValidTarget(owner->pos + owner->speed * 20.0f, searchRadius, owner->allyteam, this);
+		tgt = CGameHelper::GetClosestValidTarget(owner->pos + owner->speed * KT1::Core::PerStep::Ahead(20.0f, GAME_SPEED), searchRadius, owner->allyteam, this);
 	}
 
 	if (!IsValidTarget(tgt, const_cast<CWeapon*>(wpn)))
+		return false;
+	// KT1 hook: shooter-layer cap: no attack order on an aircraft in flight, which would lift a unit that takes it only while
+	// down; its gun fires from where it stands
+	if (ownerDef->kt1AirOnlyWhenDown && (tgt->category & CCategoryHandler::Instance()->GetCategory("air")) != 0)
 		return false;
 	if (!eventHandler.AllowWeaponTarget(owner->id, tgt->id, wpn->weaponNum, wpn->weaponDef->id, nullptr))
 		return false;
@@ -297,7 +304,7 @@ void CAirCAI::ExecuteMove(Command& c)
 	const float sqRadius    = Square(mtRadius);
 
 	// we're either circling or will get to the target in 8 frames
-	if (((owner->pos - cmdPos).SqLength2D() < sqRadius || (owner->pos + owner->speed * 8.0f - cmdPos).SqLength2D() < Square(127.0f))
+	if (((owner->pos - cmdPos).SqLength2D() < sqRadius || (owner->pos + owner->speed * KT1::Core::PerStep::Ahead(8.0f, GAME_SPEED) - cmdPos).SqLength2D() < Square(127.0f))
 			&& !KT1::FormationMoves::WaitsForFormation(owner))   // KT1 hook (FRM-006 R10)
 		StopMoveAndFinishCommand();
 }
@@ -355,8 +362,8 @@ void CAirCAI::ExecuteFight(Command& c)
 		// KT1 hook: RR-9 a patrol looks round the aircraft itself, as far as its own scan radius (the original GuardScanRadius)
 		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), ownerDef->id) : 0.0f;
 
-		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit()) {
-			const float3 ofs = owner->speed * 10.0f;
+		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit() && !ownerDef->kt1AirOnlyWhenDown) {   // KT1 hook: no aircraft from flight
+			const float3 ofs = owner->speed * KT1::Core::PerStep::Ahead(10.0f, GAME_SPEED);
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
 			enemy = CGameHelper::GetClosestEnemyAircraft(nullptr, pos, 1000.0f * owner->moveState, owner->allyteam, owner->team);
@@ -385,7 +392,7 @@ void CAirCAI::ExecuteFight(Command& c)
 		}
 
 		{
-			const float3 ofs = owner->speed * 20.0f;
+			const float3 ofs = owner->speed * KT1::Core::PerStep::Ahead(20.0f, GAME_SPEED);
 			const float3 pos = kt1Scan > 0.0f ? owner->pos : ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
 			if ((enemy = CGameHelper::GetClosestValidTarget(pos, kt1Scan > 0.0f ? kt1Scan : 500.0f * owner->moveState, owner->allyteam, this, kt1Scan > 0.0f)) != nullptr) {   // KT1 hook: RR-21
@@ -420,6 +427,9 @@ void CAirCAI::ExecuteAttack(Command& c)
 
 	// KT1 hook: port 17-074, a coordinated attack holds its fire and its place until the linked attacks are reached
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
+		return;
+
+	if (KT1GhostOver())   // KT1 hook: IN2
 		return;
 
 	// KT1 hook: RR-21, a patrolling aircraft follows its target up to its own return radius from where it left its route
@@ -485,7 +495,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 
 			SetGoal(targetUnit->pos, owner->pos, cancelDistance);
 			SetOrderTarget(targetUnit);
-			if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id; // KT1 hook IN2: its next pass is a plain order
+			if (tempOrder || c.IsInternalOrder()) KT1Takes(c); // KT1 hook IN2: its next pass is a plain order
 			owner->AttackUnit(targetUnit, !c.IsInternalOrder(), false);
 			kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
@@ -558,15 +568,16 @@ void CAirCAI::ExecuteGuard(Command& c)
 		(owner->maxRange > 0.0f) &&
 		owner->unitDef->canAttack &&
 		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
-		KT1::Core::Orders::RecentAttack(guardee->lastAttackFrame, gs->frameNum, 40) &&   // KT1 hook: was reversed
-		IsValidTarget(guardee->lastAttacker, nullptr);
+		KT1::Core::Orders::RecentAttack(guardee->lastAttackFrame, gs->frameNum, KT1::Core::Rate::Of30(40, GAME_SPEED)) &&   // KT1 hook: was reversed
+		IsValidTarget(guardee->lastAttacker, nullptr) &&
+		!KT1::Orders::GuardWalksBack(KT1::Doors::Now(), owner->id, guardee->id);   // KT1 hook: IN2, back beside its charge first
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts() | INTERNAL_ORDER, guardee->lastAttacker->id));
 		SlowUpdate();
-	} else {
+	} else if (!KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)) {   // KT1 hook: IN2, the orders rule flies it to its slot
 		Command c2(CMD_MOVE, c.GetOpts() | INTERNAL_ORDER);
-		c2.SetTimeOut(gs->frameNum + 60);
+		c2.SetTimeOut(gs->frameNum + KT1::Core::Rate::Of30(60, GAME_SPEED));
 
 		if (guardee->pos.IsInBounds()) {
 			c2.PushPos(guardee->pos);

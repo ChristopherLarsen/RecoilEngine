@@ -124,10 +124,20 @@ public:
 		const bool hx = view.UnitRulesParam(m, "ferry_ex", ex), hz = view.UnitRulesParam(m, "ferry_ez", ez);
 		out.hasEnds = hx && hz; out.ex = ex; out.ez = ez;
 		out.hasT = view.UnitRulesParam(m, "ferry_transport", t); out.t = static_cast<int>(t);
+		float n = 0.0f;
+		if (view.UnitRulesParam(m, "ferry_n", n)) for (int i = 1; i <= static_cast<int>(n); ++i) {
+			const std::string at = "ferry_" + std::to_string(i);
+			float x = 0.0f, z = 0.0f;
+			if (view.UnitRulesParam(m, (at + "_x").c_str(), x) && view.UnitRulesParam(m, (at + "_z").c_str(), z)) out.via.push_back({x, 0, z});
+		}
 		out.hasEm = view.UnitRulesParam(m, "ferry_end", em); out.em = static_cast<int>(em);
 		UnitStatus s;
 		out.hasPos = view.Status(m, s);
 		out.sx = s.pos.x; out.sz = s.pos.z;
+		// MO11: the line begins at the beacon's order; a dragged beacon follows it between two legs
+		float bx = 0.0f, bz = 0.0f, single = 0.0f;
+		if (view.UnitRulesParam(m, "ferry_bx", bx) && view.UnitRulesParam(m, "ferry_bz", bz)) { out.sx = bx; out.sz = bz; }
+		out.single = view.UnitRulesParam(m, "ferry_single", single) && single > 0.0f;
 		return true;
 	}
 	void EstimatedPath(int unit, OG::RibbonPath& path) const override {
@@ -465,7 +475,7 @@ std::vector<OG::Group> Ribbons::LabelGroups(const DrawView& view, const FrameFac
 	return out;
 }
 void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1, -1}; }   // the proof line prints again after a switch
-void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; impl->previews.ClearFormation(); }
+void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; }
 Previews& Ribbons::Preview() { return impl->previews; }
 bool Ribbons::Ready(bool shadows) { return impl->InitGL(shadows); }
 int Ribbons::Epoch() const { return impl->epoch; }

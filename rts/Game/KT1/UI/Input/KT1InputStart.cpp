@@ -4,6 +4,7 @@
 // cancels the glide; a test run keeps the camera where its case puts it.
 
 #include <algorithm>
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -16,8 +17,8 @@ namespace M = HudMatch;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "InputStart";
-constexpr int HELD = 5;                   // DESIGN: the frame after the start-up camera switches
-constexpr int GIVE_UP = 90;               // DESIGN: frames
+constexpr int HELD = 5;                   // DESIGN: the frame of 30 a second after the start-up camera switches
+constexpr float GIVE_UP = 3.0f;           // DESIGN: seconds
 constexpr float GLIDE = 1.5f;             // DESIGN: seconds
 constexpr float OPENING_WIDTH = 40.0f;    // PARITY: measured visible width at the opening commander, in map units
 
@@ -35,8 +36,8 @@ protected:
 		const int f = M::Frame();
 		if (!done) {
 			const bool ok = Wide();
-			if (!ok && f > GIVE_UP) over = true;
-			if (ok && f >= HELD) done = true;
+			if (!ok && f > Core::Rate::Steps(GIVE_UP)) over = true;
+			if (ok && f >= Core::Rate::Of30(HELD)) done = true;
 		}
 		if (glide && !glided && f >= 1) {
 			glided = done = true;
@@ -52,7 +53,7 @@ protected:
 			over = M::ModOption("perf_test") == "1" && M::ModOption("cam_start_wide") != "1";
 		}
 		if (name == "start" || name == "frame") {
-			if (!over && !done && M::Frame() < HELD) Wide();
+			if (!over && !done && M::Frame() < Core::Rate::Of30(HELD)) Wide();
 			return 0;
 		}
 		cancelled = true;                  // the wheel

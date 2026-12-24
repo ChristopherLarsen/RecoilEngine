@@ -139,6 +139,18 @@ public:
 	float ShipDeathToWreck() const override { return config.ship_death_to_wreck_s; }
 	float FirstHitAmountOf(int32_t wd, float d) const override { return FirstHitAmount(defs, params, wd, d); }
 	bool SplitShotDown(int32_t projectile, const float (&pos)[3]) override { return ClusterKilled(state, defs, projectile, pos, gs->frameNum, world); }
+	// the hit's way without a hit (DamageApi.h KillInAir); the fall leaves it at no health, as a killing hit does
+	bool FallKilled(int32_t unit) override {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->isDead || u->unitDef == nullptr) return false;
+		if (u->IsCrashing()) return true;                                              // dead already: Unit::Kill does nothing twice
+		UnitDamage d;
+		d.unit = u->id; d.unitDef = u->unitDef->id; d.team = u->team; d.killed = true;
+		Damaged(d);
+		if (!u->IsCrashing()) return false;
+		u->health = std::min(u->health, 0.0f);   // KT1 lint: allow direct-write the caller is in SimContext::Write
+		return true;
+	}
 	void SplitShotStopped(int32_t projectile, const float (&pos)[3]) override { FragmentImpact(state, defs, params, projectile, pos, world); }
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -438,7 +450,8 @@ private:
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
 			PatternImpact(state, defs, params, wdID, burst, attacker, gs->frameNum,      // cmb_impact_patterns (-9)
 				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
-			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);   // takes a cluster_visual parent first
+			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world,   // takes a cluster_visual parent first
+				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
 			FragmentImpact(state, defs, params, static_cast<int32_t>(p.projectileID), burst, world);
 			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();
 			const bool airHit = hitUnit != nullptr && hitUnit->IsInAir();   // 07-061: an air hit spawns no cluster (latch taken)

@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The vote that drops a silent player (24-009, 24-020): more than half of the others must ask. No engine include.
+// The vote that drops a silent player (24-009, 24-020): more than half of the others who answer must ask. No engine include.
 
 #ifndef KT1_CORE_HUD_SESSION_EJECT_H
 #define KT1_CORE_HUD_SESSION_EJECT_H
@@ -32,6 +32,11 @@ inline float VoteDelay(Read read) {
 	if (delay == "90") return 90;
 	return DropGrace(option("drop_grace"));
 }
+// PARITY: the window of a player who is out, or only watches, ejects the silent one by itself once the delay is over (lua.nx2
+// lua/ui/dialogs/disconnect.lua:145-148). So when nobody who plays is left to vote, the server drops it then.
+inline bool WatchersDrop(float quietS, float graceS, int voters, int watchers) {
+	return voters == 0 && watchers > 0 && quietS >= graceS;
+}
 
 class EjectVotes {
 public:
@@ -61,15 +66,22 @@ public:
 	struct Tally { int yes = 0, of = 0; bool passed = false, counted = false; };
 	// voters: the players with a say about this target (it is not one of them)
 	Tally Vote(int voter, int target, const std::vector<int>& voters) {
+		if (std::find(voters.begin(), voters.end(), voter) == voters.end()) return {.of = static_cast<int>(voters.size())};
+		const bool counted = votes[target].insert(voter).second;
+		Tally t = Count(target, voters);
+		t.counted = counted;
+		return t;
+	}
+	// The votes already given, among those who have a say now: who could have voted against may have left since, or fallen silent.
+	// The server counts again as long as the target is silent.
+	Tally Count(int target, const std::vector<int>& voters) {
 		Tally t;
 		t.of = static_cast<int>(voters.size());
-		const auto may = [&voters](int id) { return std::find(voters.begin(), voters.end(), id) != voters.end(); };
-		if (!may(voter)) return t;
-		auto& asked = votes[target];
-		t.counted = asked.insert(voter).second;
-		t.yes = static_cast<int>(std::count_if(asked.begin(), asked.end(), may));
+		const auto it = votes.find(target);
+		if (it == votes.end()) return t;
+		t.yes = static_cast<int>(std::count_if(voters.begin(), voters.end(), [&](int id) { return it->second.count(id) != 0; }));
 		t.passed = t.yes * 2 > t.of;
-		if (t.passed) votes.erase(target);
+		if (t.passed) votes.erase(it);
 		return t;
 	}
 	void Forget(int target) { votes.erase(target); waiting.erase(target); }

@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "BuildStepsSystem.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -79,7 +80,7 @@ int Values(lua_State* L) {
 	v.wreckMult = Number(L, "wreck_mult");
 	v.workLatency = Number(L, "work_latency");
 	v.reclaimLatency = Number(L, "reclaim_latency");
-	v.captureGrace = Whole(L, "capture_grace", 0);
+	v.captureGrace = Core::Rate::Of30(Whole(L, "capture_grace", 0));   // DESIGN: in frames of 1/30 s, as the old data key
 	v.exitWait = Whole(L, "exit_wait", 0);
 	v.animSteps = Number(L, "anim_steps");
 	v.checkS = Number(L, "check_s");

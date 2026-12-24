@@ -37,9 +37,12 @@ struct BlastDef {
 	bool present = false;          // the def has a death effect
 	bool crash = false;            // a giant aircraft: the blast where it lands
 	bool air = false;              // an aircraft that is not a giant crash: it falls all the way
+	bool transport = false;        // an aircraft that carries others: its crash blast goes off on the ground too
+	float drop = 0;                // customParams.spc_death_drop: elmos a landed transport's crash falls before it blasts
 	bool fall = false;             // the move type has a fall of its own (supcom_air_fall_gravity above 0)
 	bool shield = false;           // the def has a shield weapon
 	bool hasAlso = false;          // a giant structure's second zone
+	bool bounces = true;           // PARITY: ShieldCollider_script.lua:103-119: a giant or a transport strikes a bubble and falls on
 	bool passesBubbles = false;    // PARITY: a DeathNukeWeapon (XAB1401, XSB2401): bubbles neither take nor stop its damage
 	BlastKind kind = BlastKind::Death;
 	BlastZone zone, also;
@@ -62,11 +65,13 @@ struct BlastDefSource {
 	bool canFly = false;
 	bool aircraft = false;         // customParams.eco_mode is "aircraft"
 	bool shield = false;
+	bool transport = false;        // an aircraft that carries others
 	float fallGravity = 0;         // customParams.supcom_air_fall_gravity
 	float mass = 0;
 	float deathBeat = -1;          // customParams.spc_death_beat (seconds)
 	float deathDelay = -1;         // customParams.death_delay (seconds)
 	float deathForward = 0;        // customParams.spc_death_forward (elmos)
+	float deathDrop = 0;           // customParams.spc_death_drop (map units): the height of the original's bone 0 when it stands landed
 	float deathBuiltFrom = 1;      // customParams.spc_death_built_from (0..1)
 };
 
@@ -101,6 +106,9 @@ int32_t BeatSteps(float beatS, float delayS, int32_t stepsPerSecond);
 // the def's own beat (13-022), else the config's
 int32_t BeatStepsFor(const BlastParams& params, const BlastDef* def);
 
+// a landed transport's crash: the steps its blast waits, the fall from the def's drop in whole ticks of the original, at least one
+int32_t DropSteps(const BlastParams& params, const BlastDef& def);
+
 enum class AirState : uint8_t { NotAircraft, Landed, Flying, Crashing };
 
 struct BlastVictim {
@@ -132,6 +140,7 @@ public:
 	virtual AirState Air(int32_t unit) = 0;                       // the move type's aircraftState
 	virtual bool Velocity(int32_t unit, float (&velocity)[3]) = 0;
 	virtual float GroundHeight(float x, float z) = 0;
+	virtual bool LeavePad(int32_t /*unit*/) { return false; }     // on an air pad or flying down to one: let go of, in the air; false: it was not
 	virtual bool StartCrash(int32_t unit) = 0;                    // SetUnitCrashing; true: it is crashing now
 	virtual void SetNeutral(int32_t unit) = 0;
 	virtual void StopOrder(int32_t unit) = 0;
@@ -147,9 +156,7 @@ public:
 	// every wreck and prop in the blast takes the damage once; byPosition: those whose position is within the radius, else those
 	// whose body the sphere touches. shelter: as for Shelter, NONE: no bubble spares any
 	virtual void DamageFeaturesInBlast(const float (&/*pos*/)[3], float /*radius*/, float /*damage*/, int32_t /*weaponDef*/, bool /*byPosition*/, int32_t /*shelter*/) {}
-	// a falling aircraft inside an enemy bubble strikes it: what the shield took of its crash damage (PORT08-2026-12-11)
-	virtual float CrashShield(int32_t unit, const float (&pos)[3], float damage) { return 0; }
-	// a falling aircraft crossing an enemy bubble surface between prev and pos strikes it and bounces (MOV-014):
+	// a falling aircraft crossing a bubble's surface between prev and pos, in or out, strikes it and bounces (MOV-014):
 	// what the shield took of its crash damage; 0: no crossing. The adapter bounces the wreck at the surface it finds
 	virtual float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) { return 0; }
 	// DS-000022: as CrashBounce with no bounce (a giant crosses a bubble surface between prev and pos): what the shield took
@@ -227,6 +234,7 @@ struct UnitDamage {
 	int32_t attacker = NONE;
 	int32_t attackerTeam = NONE;
 	bool paralyzer = false;
+	bool killed = false;           // a kill with no hit (a self-destruct): its health does not matter
 };
 
 struct UnitDeath {

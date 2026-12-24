@@ -12,6 +12,7 @@
 
 class ClientSetup;
 class CDemoRecorder;
+namespace KT1::HostLeaves { struct Client; }
 
 namespace netcode
 {
@@ -29,6 +30,7 @@ namespace netcode
 */
 class CNetProtocol
 {
+	friend struct KT1::HostLeaves::Client; // KT1 hook: HostLeaves (changes the line when the host changes)
 public:
 	CNetProtocol();
 	~CNetProtocol();
@@ -45,6 +47,8 @@ public:
 
 	/// Are we still connected (or did the connection time-out)?
 	bool CheckTimeout(int nsecs = 0, bool initial = false) const;
+	/// KT1 rr-051: the time after which this side, too, gives up a line on which nothing comes; 0: the configured ones
+	void SetTimeout(int nsecs);
 
 	void AttemptReconnect(const std::string& myVersion, const std::string& myPlatform);
 

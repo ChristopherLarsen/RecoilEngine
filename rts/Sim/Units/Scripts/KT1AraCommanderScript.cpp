@@ -46,8 +46,6 @@ namespace {
 constexpr std::string_view SCRIPT = "scripts/ara_cmd_x.lua";
 constexpr char PACKAGE_DEFAULT[] = "gamedata/kt1/ara_commander_default.txt";
 constexpr int X = 0, Y = 1, Z = 2;
-// DESIGN (ara_cmd_x.lua AimWeapon2): this legacy deadline counts frames even if the sim rate changes.
-constexpr int LEGACY_REARM_GAP_FRAMES = 30;
 
 bool HasCanonicalLegacyBody(const std::string& scriptName)
 {
@@ -346,7 +344,7 @@ void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 			return;
 		}
 	} else if (!Ara::AimShot(charge, ReadShot(), definition->cfg.minEnergy,
-			gs->GetLuaSimFrame(), LEGACY_REARM_GAP_FRAMES)) {
+			gs->GetLuaSimFrame(), Ara::RearmSteps())) {
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}

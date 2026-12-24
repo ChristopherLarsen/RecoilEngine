@@ -452,6 +452,7 @@ void UDPConnection::Update()
 			asio::error_code err;
 
 			const size_t bytesReceived = mySocket->receive_from(asio::buffer(recvBuffer), udpEndPoint, msgFlags, err);
+			if (letters != nullptr && letters(udpEndPoint, recvBuffer.data(), bytesReceived, err)) continue; // KT1 hook: HostLeaves
 
 			if (CheckErrorCode(err))
 				break;
@@ -770,7 +771,9 @@ bool UDPConnection::CheckTimeout(int seconds, bool initial) const {
 
 	int timeout;
 
-	if (seconds == 0) {
+	if (seconds == 0 && matchTimeout > 0) { // KT1: SetTimeout
+		timeout = matchTimeout;
+	} else if (seconds == 0) {
 		timeout = (dataRecv && !initial)
 				? globalConfig.networkTimeout
 				: globalConfig.initialNetworkTimeout;

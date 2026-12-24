@@ -12,6 +12,7 @@
 #include "TurnActions.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/FerryEdit.h"
 
 namespace KT1::Core::Orders {
 
@@ -73,6 +74,7 @@ void SetShield(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId guarded) {
 }
 
 float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.x, a.z - b.z); }
+float Gap3(const UnitView& a, const UnitView& b) { return DetMath::Dist3(a.x - b.x, a.y - b.y, a.z - b.z); }   // the leash's: CAcquireTargetTask.cpp:240-255
 
 bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reach);
 
@@ -117,7 +119,85 @@ UnitId EnemyNearGuard(Actor& a, UnitId self, const UnitView& me, const DefFacts&
 	return best.id;
 }
 
-// R5: follow the guarded unit, or keep to the group guard's ring place
+// where the guard stands beside its charge
+FollowFacts PlaceFacts(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def, const UnitView& g, const UnitView& me) {
+	FollowFacts f;
+	f.gx = g.x;
+	f.gy = g.y;
+	f.gz = g.z;
+	f.ux = me.x;
+	f.uz = me.z;
+	if (const auto* guardedDef = a.state.Def(g.defId)) {
+		f.guardedSide = 2 * std::max(guardedDef->halfX, guardedDef->halfZ);
+		f.chargeMoves = guardedDef->Has(DefFlag::CanMove);
+	}
+	f.guardScan = def.guardScan;
+	if (def.Has(DefFlag::Engineer)) f.holdWithin = 2 * def.buildReach;   // PARITY:faf-re CUnitGuardTask
+	RingView ring;
+	if (a.port.Ring(unit, ring) && ring.guarded == guarded) {
+		f.hasRing = true;
+		f.ringDx = ring.dx;
+		f.ringDz = ring.dz;
+		f.ringSettled = ring.settled;
+	}
+	return f;
+}
+
+float SideOf(const DefFacts& def) { return 2 * std::max(def.halfX, def.halfZ); }
+
+// PARITY:faf-re CUnitGuardTask.cpp:793-824, Unit.cpp:15538-15668: an engineer's spot: the guarded unit's own place where it can stand there
+// clear of that unit's body, else on the nearest ring round it that has one, the one nearest the engineer. False: none
+bool ReserveSpot(Actor& a, GuardWork& work, const UnitView& g, const UnitView& me, const DefFacts& def) {
+	constexpr int32_t RINGS = 8;   // DESIGN: past the largest building
+	const DefFacts* charge = a.state.Def(g.defId);
+	const float clearX = charge != nullptr && !g.airborne ? charge->halfX + def.halfX : 0;
+	const float clearZ = charge != nullptr && !g.airborne ? charge->halfZ + def.halfZ : 0;
+	for (int32_t ring = 0; ring <= RINGS; ++ring) {
+		SpotRing(g.x, g.z, me.x, me.z, SideOf(def), ring, a.scratch.spots);
+		for (const GuardSpot& s: a.scratch.spots) {
+			if (std::fabs(s.x - g.x) < clearX && std::fabs(s.z - g.z) < clearZ) continue;
+			if (!a.port.CanStand(me.defId, s.x, a.port.GroundHeight(s.x, s.z), s.z)) continue;
+			work.anchored = true;
+			work.ax = s.x;
+			work.az = s.z;
+			return true;
+		}
+	}
+	return false;
+}
+
+// PARITY:faf-re CUnitGuardTask.cpp:1019-1048: an engineer stays where it is within twice its build distance of its charge, or while the
+// charge drives, as long as its spot is; farther, it takes a new spot and walks to it. False: no spot to be had
+bool FollowSpot(Actor& a, UnitId unit, UnitId guarded, DenseIndex::Slot slot, const DefFacts& def, const UnitView& g, const UnitView& me) {
+	GuardWork& work = a.state.guardWork[slot];
+	OrderView front;
+	const bool hasFront = Front(a, unit, front);
+	const bool moving = g.vx * g.vx + g.vz * g.vz > a.params.guard.movingSpeed * a.params.guard.movingSpeed;
+	const float hold = 2 * def.buildReach;
+	const float spotOff = DetMath::Dist2(work.ax - g.x, work.az - g.z);
+	const auto onWay = [&] {
+		return hasFront && front.kind == CommandKind::Move && front.numParams >= POINT
+			&& SameCell(front.params[0], front.params[2], work.ax, work.az, a.params.guard.cell);
+	};
+	// DESIGN: a spot does not count while the engineer is itself that far from it and not on its way there
+	if (moving && work.anchored) {
+		if (spotOff <= hold && (onWay() || DetMath::Dist2(work.ax - me.x, work.az - me.z) <= hold)) return true;
+	} else if (Gap(g, me) <= hold || (work.anchored && spotOff <= hold && onWay())) {
+		return true;
+	}
+	work.anchored = false;
+	if (!ReserveSpot(a, work, g, me, def)) return false;
+	if (onWay()) return true;
+	if (hasFront && IsOwnEntry(a.state.own[slot], front)) {
+		RemoveOne(a, unit, front.tag);
+		a.state.own[slot] = OwnStep{};
+	}
+	const float point[3] = {work.ax, a.port.GroundHeight(work.ax, work.az), work.az};
+	InsertOwn(a, unit, CommandKind::Move, point, OwnKind::Follow, guarded);
+	return true;
+}
+
+// R5: follow the guarded unit: to its slot in that unit's guard formation, an engineer to a spot of its own
 void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	const DenseIndex::Slot slot = SlotOf(a, unit);
 	OrderView front;
@@ -125,25 +205,21 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	UnitView g, me;
 	if (!a.port.Unit(guarded, g) || !a.port.Unit(unit, me))
 		return;
-	FollowFacts f;
-	f.gx = g.x;
-	f.gy = g.y;
-	f.gz = g.z;
+	FollowFacts f = PlaceFacts(a, unit, guarded, def, g, me);
 	f.vx = g.vx;
 	f.vz = g.vz;
-	f.ux = me.x;
-	f.uz = me.z;
 	f.repairs = def.Has(DefFlag::Repairs);
-	if (const auto* guardedDef = a.state.Def(g.defId)) f.guardedSide = 2 * std::max(guardedDef->halfX, guardedDef->halfZ);
-	f.guardScan = def.guardScan;
-	if (def.Has(DefFlag::Engineer)) f.holdWithin = 2 * def.buildReach;   // PARITY:faf-re CUnitGuardTask
-	if (def.coverRadius > 0) {
+	if (!def.Air()) {
 		const auto* target = a.state.Def(g.defId);
 		const float escort = std::max({me.radius, def.halfX, def.halfZ});
 		const float other = target ? std::max({g.radius, target->halfX, target->halfZ}) : g.radius;
-		f.coverRadius = def.coverRadius;
-		f.coverDeltaY = me.y + def.coverHeight - g.y;
 		f.separation = escort + std::max(0.0f, other);
+		if (def.coverRadius > 0) {
+			f.coverRadius = def.coverRadius;
+			f.coverDeltaY = me.y + def.coverHeight - g.y;
+		} else if (target != nullptr && !target->Has(DefFlag::CanMove)) {
+			f.separation = escort + std::max(g.radius, DetMath::Dist2(target->halfX, target->halfZ));   // clear of a building's corners
+		}
 	}
 	if (hasFront && front.kind == CommandKind::Move && front.numParams >= POINT) {
 		f.frontIsMove = true;
@@ -157,15 +233,18 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	}
 	if (ferryMarker) {
 		f.spread = unit & 7;
+		if (const FerrySpot* spot = FerrySpotOf(a.state, unit, guarded)) {   // MO11: the beacon was dragged after this rider set out
+			f.gx = spot->x;
+			f.gy = spot->y;
+			f.gz = spot->z;
+		}
 		f.still = me.vx * me.vx + me.vz * me.vz < a.params.guard.stillSpeed * a.params.guard.stillSpeed;
+		f.hasRing = f.ringSettled = false;
 	}
-	RingView ring;
-	if (!ferryMarker && a.port.Ring(unit, ring) && ring.guarded == guarded) {
-		f.hasRing = true;
-		f.ringDx = ring.dx;
-		f.ringDz = ring.dz;
-		f.ringSettled = ring.settled;
-	}
+	if (!ferryMarker && KeepsSpot(def) && FollowSpot(a, unit, guarded, slot, def, g, me))
+		return;
+	if (f.hasRing && hasFront && !IsOwnEntry(a.state.own[slot], front))
+		f.frontIsMove = false;   // the engine's own guard step: not the way to its slot
 	const FollowPlan plan = ferryMarker ? PlanFerryGuard(f, a.params.guard) : PlanFollow(f, a.params.guard);
 	if (f.hasRing)
 		a.port.SetRingSettled(unit, plan.ringSettled);
@@ -789,7 +868,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		work = {true, orderTag, def->Has(DefFlag::Engineer) && a.port.SiteOrUpgrade(guarded)};
 	OwnKind ownKind = a.state.own[slot].kind;
 	// guard-leash: as in the original, a guard that chased too far from its charge drops the target and comes back
-	if (frontOwn && ownKind == OwnKind::Attack && BeyondLeash(Gap(g, me), def->guardReturn)) {
+	if (frontOwn && ownKind == OwnKind::Attack && BeyondLeash(Gap3(g, me), def->guardReturn)) {
 		RemoveOne(a, unit, front.tag);
 		a.state.own[slot] = OwnStep{};
 		frontOwn = false;
@@ -829,16 +908,30 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
 	// OR7, PARITY:faf-re CUnitGuardTask.cpp:1651: the patrol's list, so on hold fire no enemy is found
-	if (!me.holdsFire && GuardReacts(*def, a.state.Def(g.defId))) {   // R2
+	// PARITY:faf-re CUnitGuardTask.cpp:894-913: an engineer goes by its own spot, an aircraft by its charge, any other by its slot.
+	// DESIGN: nor past its leash, which would drop the enemy again at the next check (a battleship's 15 is far inside half its scan radius)
+	const auto inPlace = [&] {
+		FollowFacts place = PlaceFacts(a, unit, guarded, *def, g, me);
+		if (def->Air()) place.hasRing = false;
+		if (KeepsSpot(*def) && (work.anchored || ReserveSpot(a, work, g, me, *def))) {
+			place.hasRing = true;
+			place.ringDx = work.ax - g.x;
+			place.ringDz = work.az - g.z;
+		}
+		return GuardInPlace(place, a.params.guard);
+	};
+	if (!me.holdsFire && GuardReacts(*def, leadDef) && !BeyondLeash(Gap3(g, me), def->guardReturn) && inPlace()) {   // R2
 		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)
 				RemoveOne(a, unit, front.tag);
+			work.anchored = false;   // CUnitGuardTask.cpp:1657-1660
 			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
 			return;
 		}
 	}
 	if (activeSite && CheckAssist(a, unit, guarded)) {
+		work.anchored = false;
 		SetShield(a, unit, slot, NO_UNIT);
 		return;
 	}
@@ -861,6 +954,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 			if (start)
 				TakeRepair(a, unit, slot, site);
 			if (start || AdoptRepair(a, unit, slot, site)) {
+				work.anchored = false;
 				a.state.guardRepair[slot] = NO_UNIT;   // it builds; it does not mend its charge
 				SetShield(a, unit, slot, NO_UNIT);
 				return;
@@ -869,8 +963,10 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
 		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);
 	}
-	if (CheckAssist(a, unit, guarded))
+	if (CheckAssist(a, unit, guarded)) {
+		work.anchored = false;
 		return;
+	}
 	if (def->Has(DefFlag::Engineer) && !g.beingBuilt && a.state.guardShield[slot] == NO_UNIT
 	    && (HasFollower(a, unit, orderTag) || SiteDone(a, slot, guarded))) {
 		if (Front(a, unit, front) && IsOwnEntry(a.state.own[slot], front)) {   // its follow step

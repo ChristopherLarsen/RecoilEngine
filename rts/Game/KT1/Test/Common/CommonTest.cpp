@@ -395,3 +395,13 @@ KT1_CASE("COMMON-ALLOC-COUNT", "the allocation counter sees heap use") {
 	probe[0] = 1;
 	KT1_CHECK(AllocationCount() >= before + 1);
 }
+
+KT1_RATE_CASE("COMMON-RATE-OF30", "a count and a speed set at 30 steps a second: untouched at 30, the same time and way at 10") {
+	using KT1::Core::Rate;
+	const bool thirty = testCase.StepsPerSecond() == 30;   // KT1 lint: allow frame-literal the rate of the pass
+	KT1_CHECK_EQ(Rate::Of30(8), thirty ? 8 : 3);
+	KT1_CHECK_EQ(Rate::Of30(4), thirty ? 4 : 1);
+	KT1_CHECK(Rate::Of30(1) == 1 && Rate::Of30(0) == 0);
+	KT1_CHECK_EQ(Rate::Speed30(0.052f), thirty ? 0.052f : 0.052f * 3.0f);
+	for (int32_t n = 0; n < 1000; ++n) KT1_CHECK(Rate::Of30(n, 30) == n);   // KT1 lint: allow frame-literal
+}

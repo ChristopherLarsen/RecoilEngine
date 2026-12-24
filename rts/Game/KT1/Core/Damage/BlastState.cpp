@@ -19,6 +19,7 @@ constexpr int32_t NO_TYPE = -2;              // DESIGN: the Lua's nil damage typ
 namespace {
 
 constexpr float ROUND = 0.5f;               // DESIGN: seconds to steps rounds half up (death_blast Beat)
+constexpr float DROP_TICK_S = 0.1f;         // PARITY: the original's tick
 constexpr int AXES = 3;                     // DESIGN: x, y, z
 constexpr size_t TWO_FIELDS = 4, ONE_FIELDS = 2;   // DESIGN: spc_death's patterns: spc_death_blast2, spc_death_blast
 
@@ -153,8 +154,7 @@ void Contact(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int3
 }
 
 void QueueBlast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], BlastKind kind,
-	int32_t step, BlastWorld& world) {
-	const int32_t n = BeatStepsFor(cx.params, cx.blasts.Unit(def));
+	int32_t step, int32_t n, BlastWorld& world) {
 	if (n <= 0) { Blast(s, cx, u, def, team, pos, kind, step, world); return; }
 	QueuedBlast q;
 	q.atStep = step + n; q.unit = u; q.unitDef = def; q.team = team; q.kind = kind;
@@ -180,16 +180,20 @@ int32_t Landing(const BlastContext& cx, int32_t u, float (&out)[3], BlastWorld& 
 	return cx.params.landingBoundSteps;
 }
 
-bool Falls(const BlastContext& cx, int32_t u, BlastWorld& world) {   // the checks both fall starts share
+bool Falls(const BlastContext& cx, int32_t u, bool killed, BlastWorld& world) {   // the checks both fall starts share
 	float hp = 0, mx = 0;
-	if (!world.Health(u, hp, mx) || hp > 0) return false;
-	if (world.BeingBuilt(u) || world.Transported(u) || !InFlight(cx, u, world)) return false;
+	if (!world.Health(u, hp, mx) || (hp > 0 && !killed)) return false;
+	if (world.BeingBuilt(u) || world.Transported(u)) return false;
+	// PARITY: unit/core/Unit.cpp:16295-16301, unit/CUnitMotion.cpp:1634-1680: a kill lets go of an aircraft on a pad first, and it is in the air
+	// however low the pad is: it falls and blasts where it lands
+	if (world.LeavePad(u)) return true;
+	if (!InFlight(cx, u, world)) return false;
 	return world.Air(u) != AirState::Crashing;
 }
 
 void AirFall(BlastState& s, const BlastContext& cx, const UnitDamage& d, int32_t step, BlastWorld& world) {
 	const int32_t u = d.unit;
-	if (!Falls(cx, u, world)) return;
+	if (!Falls(cx, u, d.killed, world)) return;
 	world.CargoFall(u, d.team, d.attacker, d.attackerTeam);                          // ORD-014 R2: before the crash drops the cargo
 	if (!world.StartCrash(u)) return;                                                // MOV-014 R1; not taken: it dies here (R5)
 	const DenseIndex::Slot slot = Enter(s, u);
@@ -231,13 +235,17 @@ const char* BlastKindName(BlastKind kind) {
 BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const ArmourTable& armour) {
 	BlastDef d;
 	d.air = (src.canFly || src.aircraft);
+	d.transport = src.transport;
 	d.fall = src.fallGravity > 0;
 	d.shield = src.shield;
 	d.mass = src.mass;
 	d.beatS = src.deathBeat;
 	d.delayS = src.deathDelay;
 	d.forward = src.deathForward;
+	d.drop = src.deathDrop * c.elmos_per_mu;
 	d.builtFrom = src.deathBuiltFrom;
+	// PARITY: ShieldCollider_script.lua:103: EXPERIMENTAL + TRANSPORTATION - uea0203, the gunship that can carry (a giant's fall is GiantStep's)
+	d.bounces = !src.transport || src.code == "T2-AIR-GUN-A";
 	const float mu = c.elmos_per_mu;
 	if (src.command) { d.air = d.air && !d.crash; return d; }
 	const bool giant = src.tier == c.giant_tier;
@@ -323,6 +331,13 @@ int32_t BeatStepsFor(const BlastParams& p, const BlastDef* d) {
 	return BeatSteps(d->beatS >= 0 ? d->beatS : p.beatS, delay, p.stepsPerSecond);
 }
 
+int32_t DropSteps(const BlastParams& p, const BlastDef& d) {
+	const float g = p.fallGravity * static_cast<float>(p.stepsPerSecond * p.stepsPerSecond);   // elmos/s2
+	const float seconds = (g > 0 && d.drop > 0) ? std::sqrt(2.0f * d.drop / g) : 0.0f;   // DESIGN: a free fall, h = g t^2 / 2
+	const float ticks = std::max(1.0f, std::ceil(seconds / DROP_TICK_S));
+	return std::max<int32_t>(1, static_cast<int32_t>(std::floor(ticks * DROP_TICK_S * static_cast<float>(p.stepsPerSecond) + ROUND)));
+}
+
 void BlastState::Init(int32_t maxUnits) {
 	marked.Init(maxUnits);
 	crashingSince.Init(marked, NONE);
@@ -347,17 +362,18 @@ void BlastUnitCreated(BlastState& s, int32_t unit) {
 
 // DS-000022: a giant aircraft is exempt from the bubble bounce only, not from its damage (FAF ShieldCollider: "but not
 // damage"). As FAF's collider it strikes one bubble once per fall (ShieldImpacted), and its crash blast loses what the
-// shield took. Here: a bubble it is inside as the fall starts; else the first bubble its fall crosses. `to`, when given,
+// shield took. Here: the first bubble whose surface its fall crosses, in or out. `to`, when given,
 // is the worked-out landing (a dead giant's fall is not stepped): its whole path is tested now. A crashing giant with a
-// fall of its own is stepped in RunBlasts instead. DESIGN: the inside strike is kept from PORT08 (unverified in faf-re).
+// fall of its own is stepped in RunBlasts instead. PARITY: the original's collider is tested by the way it moves in a tick
+// (faf-re projectile/Projectile.cpp:1600-1671), so a fall that starts in a bubble and stays in it does not strike it.
 void GiantShieldStrike(BlastState& s, const BlastDef& e, int32_t u, BlastWorld& world, const float* to) {
 	const DenseIndex::Slot slot = Enter(s, u);
 	float p[3];
 	if (slot == DenseIndex::NONE || !world.Position(u, p)) return;
 	AirFallState& a = s.airFall[slot];
 	for (int i = 0; i < AXES; ++i) a.prevPos[i] = p[i];
-	a.shielded = world.CrashShield(u, p, e.zone.damage);
-	if (a.shielded == 0 && to != nullptr) {
+	a.shielded = 0;
+	if (to != nullptr) {
 		const float end[3] = {to[0], to[1], to[2]};
 		a.shielded = world.CrashCross(u, p, end, e.zone.damage);
 	}
@@ -391,7 +407,7 @@ void BlastUnitDamaged(BlastState& s, const BlastContext& cx, const UnitDamage& d
 	if (e == nullptr) return;
 	if (e->air && !d.paralyzer && CrashingSince(s, d.unit) == NONE) { AirFall(s, cx, d, step, world); return; }
 	if (!(e->present && e->crash) || d.paralyzer || CrashingSince(s, d.unit) != NONE || !e->fall) return;
-	if (!Falls(cx, d.unit, world)) return;
+	if (!Falls(cx, d.unit, d.killed, world)) return;
 	world.CargoFall(d.unit, d.team, d.attacker, d.attackerTeam);                     // ORD-014 R2
 	world.StartCrash(d.unit);                                                        // MOV-014 R1
 	const DenseIndex::Slot slot = Enter(s, d.unit);
@@ -430,11 +446,18 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 	if (world.BuildProgress(u) < e->builtFrom || (e->builtFrom >= 1 && world.BeingBuilt(u))) return;
 	float p[3];
 	if (!world.Position(u, p)) return;
+	// PARITY: lua/sim/units/AirUnit.lua:181-183, 240-242: on the ground (layer not Air) an aircraft dies like a tank, and Unit.lua:1627-1642
+	// deals only a weapon labelled DeathWeapon, which none of the original's aircraft has: its DeathImpact is for the crash (AirUnit.lua:104-119).
+	// A transport (TRANSPORTATION) takes the crash's way wherever it dies. Cargo that dies with its carrier is settled above (CargoNoBlast).
+	const bool landed = e->air && world.Air(u) == AirState::Landed && !world.Transported(u);
+	if (landed && !e->transport) return;
 	if (!e->crash) {
 		float dir[2];
 		if (e->forward != 0 && world.Facing(u, dir)) { p[0] += e->forward * dir[0]; p[2] += e->forward * dir[1]; }   // DEATH-FORWARD
 		if (e->kind == BlastKind::Death || (e->kind == BlastKind::Ground && e->beatS >= 0))   // 13-022: a giant waits its own beat
-			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);   // CMB-008 R5
+			// PARITY: AirUnit.lua:216-218, ShieldCollider_script.lua:42-55, 84-95: a landed transport does not fall (CUnitMotion.cpp:3915,
+			// 1866-1882); a projectile let go at its bone 0 does, and its contact is the crash. INFERENCE: the count of ticks, not measured
+			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, landed ? DropSteps(cx.params, *e) : BeatStepsFor(cx.params, e), world);   // CMB-008 R5
 		else Blast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);                                   // SPC-014 R2, R5
 	} else if (fell != NONE || d.aircraftCrashed) {
 		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Crash, step, world, TakeGiantShielded(s, u));      // R3: where it landed; DS-000022
@@ -484,7 +507,8 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 			AirFallState& a = s.airFall[slot];
 			if (!a.bounced && e != nullptr && e->present) {                       // MOV-014: crossing a bubble surface bounces it, once
 				const float remaining = std::max(0.0f, e->zone.damage - a.shielded);   // capped by the crash damage left
-				const float take = world.CrashBounce(u, a.prevPos, p, remaining, cx.params.crashBounceRetain);
+				const float take = e->bounces ? world.CrashBounce(u, a.prevPos, p, remaining, cx.params.crashBounceRetain)
+					: world.CrashCross(u, a.prevPos, p, remaining);
 				if (take > 0) {
 					a.bounced = true;
 					a.shielded += take;
@@ -492,8 +516,6 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 				}
 			}
 			for (int i = 0; i < AXES; ++i) a.prevPos[i] = p[i];
-			if (!a.bounced && a.shielded == 0 && e != nullptr && e->present)      // killed inside a bubble: once per fall, as before
-				a.shielded = world.CrashShield(u, p, e->zone.damage);
 			if (p[1] <= 0 && world.GroundHeight(p[0], p[2]) < 0) {
 				const float at[3] = {p[0], 0.0f, p[2]};
 				Contact(s, cx, u, world.UnitDef(u), s.airFall[slot].team, at, step, world);

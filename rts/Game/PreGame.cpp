@@ -8,6 +8,7 @@
 #include <SDL_keycode.h>
 
 #include "PreGame.h"
+#include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: rr-051
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 
 #include "ClientData.h"
@@ -31,6 +32,7 @@
 #include "aGui/Gui.h"
 
 #include "Rendering/Fonts/glFont.h"
+#include "Rendering/Textures/Bitmap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -38,6 +40,7 @@
 #include "System/Exceptions.h"
 #include "System/SafeUtil.h"
 #include "System/SpringExitCode.h"
+#include "System/Platform/WindowManagerHelper.h"
 #include "System/TimeProfiler.h"
 #include "System/TdfParser.h"
 #include "System/Input/KeyInput.h"
@@ -292,6 +295,11 @@ void CPreGame::AddModArchivesToVFS(const CGameSetup* setup)
 	vfsHandler->AddArchiveWithDeps(setup->modName, false);
 
 	modFileName = archiveScanner->ArchiveFromName(setup->modName);
+
+	// KT1 hook: AppIcon: the game's own window icon (taskbar, Dock) in place of the engine's, when the game has one
+	CBitmap icon;
+	if (icon.Load("LuaUI/frontend/theme/img/app_icon.png"))
+		WindowManagerHelper::SetIcon(&icon, true);
 }
 
 void CPreGame::StartServer(const std::string& setupscript)
@@ -704,6 +712,10 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 	// KT1: the menu is a game of its own (mod option frontend); a visit to it is no match, so the Replays screen must not list it
 	if (const auto& options = gameSetup->GetModOptionsCont(); options.find("frontend") != options.end() && options.find("frontend")->second == "1")
 		wantDemo = false;
+
+	// KT1 rr-051: a player whose line fails waits as long as the server waits for it, not 30 s before the start and 120 s in the match
+	if (clientNet != nullptr)
+		clientNet->SetTimeout(KT1::Core::MatchGuard::PeerTimeout(gameSetup->GetModOptionsCont()));
 
 	if (clientNet != nullptr && wantDemo) {
 		CDemoRecorder recorder = {gameSetup->mapName, gameSetup->modName, false};

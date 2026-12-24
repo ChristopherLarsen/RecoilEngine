@@ -276,6 +276,9 @@ public:
 	void SetVelocity(int32_t projectile, const float (&v)[3]) override {
 		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetVelocityAndSpeed(float3(v[0], v[1], v[2]));
 	}
+	void StepVelocity(int32_t projectile, const float (&v)[3], float ceiling) override {
+		if (CWeaponProjectile* s = WeaponShot(projectile)) s->StepVelocity(float3(v[0], v[1], v[2]), ceiling);
+	}
 	void SetLife(int32_t projectile, int32_t steps) override {
 		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetTimeToLive(steps);
 	}
@@ -431,7 +434,7 @@ public:
 private:
 	void SetRules(float threshold, float extraSteps) {
 		values.threshold = threshold;
-		values.extraSteps = static_cast<int32_t>(std::ceil(extraSteps));   // the gadget compares whole steps with it: the first at or after
+		values.extraSteps = Core::Rate::Of30(static_cast<int32_t>(std::ceil(extraSteps)));   // the data counts frames of 30 a second. The gadget compares whole steps with it: the first at or after
 	}
 
 	void ReadDefs() {

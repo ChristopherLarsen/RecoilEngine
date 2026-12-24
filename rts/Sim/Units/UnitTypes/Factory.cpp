@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ, counts set at 30 steps a second
 #include "Game/KT1/Core/Orders/FactoryWork.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include <algorithm>
@@ -152,7 +153,7 @@ void CFactory::Update()
 		// never called
 		// the radius can not be too large or assisting (mobile)
 		// builders around the factory will be disturbed by this
-		if ((gs->frameNum & (UNIT_SLOWUPDATE_RATE >> 1)) == 0 && boPerform) {
+		if ((gs->frameNum % KT1::Core::Rate::Of30(8, GAME_SPEED)) == 0 && boPerform) {
 			float3 boDir = (boRelHeading == 0) ? static_cast<float3>(frontdir) : GetVectorFromHeading((heading + boRelHeading) % SPRING_MAX_HEADING);
 			CGameHelper::BuggerOff(pos + boDir * boOffset, boRadius, boSherical, boForced, team, this);
 		}
@@ -182,7 +183,7 @@ void CFactory::Update()
 			FinishBuild(buildee);
 	}
 
-	const bool wantClose = (!KT1HeldAboard() && yardOpen && (gs->frameNum >= (lastBuildUpdateFrame + GAME_SPEED * (UNIT_SLOWUPDATE_RATE >> 1))));
+	const bool wantClose = (!KT1HeldAboard() && yardOpen && (gs->frameNum >= (lastBuildUpdateFrame + 7 * GAME_SPEED)));
 	const bool closeYard = (wantClose && curBuild == nullptr && groundBlockingObjectMap.CanCloseYard(this));
 
 	if (closeYard) {

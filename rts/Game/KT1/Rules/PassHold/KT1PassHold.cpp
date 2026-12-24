@@ -33,6 +33,7 @@
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
@@ -41,7 +42,7 @@ namespace PH = Core::PassHold;
 namespace {
 
 constexpr const char* NAME = "PassHold";
-constexpr float STANDING = 0.05f;      // DESIGN: elmos a step below which the heavy one stands
+constexpr float STANDING = 0.05f;      // DESIGN: elmos a step of 30 a second below which the heavy one stands
 constexpr float BESIDE_GAP = 6.0f;     // DESIGN: elmos beyond the two half sizes it is sent to
 constexpr float BESIDE_RADIUS = 4.0f;  // DESIGN: how near that spot it stops
 
@@ -145,7 +146,7 @@ private:
 			// one that is given an order is released at once
 			if (u != nullptr && Doors::Queue(*u).empty()) {
 				// a heavy one that came to a stop on it steps off first: held until apart, the two would stay stacked for good
-				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < STANDING &&
+				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < Core::Rate::Speed30(STANDING) &&
 					heavy->moveType->progressState != AMoveType::Active;
 				if (parked && StepBeside(*heavy, *u)) continue;
 				if (!parked && !Apart(u, heavy)) continue;

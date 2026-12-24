@@ -25,7 +25,7 @@ constexpr size_t UNIT_AMT_BUFFER_ALIGN = 16;
 // smtMemBuffer, caiMemBuffer and usMemBuffer use fixed sizes so that ScriptMoveType.h,
 // BuilderCAI.h and LuaUnitScript.h stay out of Unit.h; Unit.cpp static_asserts each fit.
 constexpr size_t UNIT_SMT_BUFFER_BYTES = 376; // sizeof(CScriptMoveType)
-constexpr size_t UNIT_CAI_BUFFER_BYTES = 792; // sizeof(CBuilderCAI)
+constexpr size_t UNIT_CAI_BUFFER_BYTES = 816; // at least sizeof(CBuilderCAI) with the Windows compiler: raise it when a member is added there, in CMobileCAI or in CCommandAI
 constexpr size_t UNIT_US_BUFFER_BYTES  = 352; // sizeof(CLuaUnitScript)
 constexpr size_t UNIT_OBJ_BUFFER_ALIGN = 8;
 class CScriptMoveType;
@@ -314,6 +314,8 @@ private:
 public:
 	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
 	bool kt1MotionLock = false;
+	// KT1 MO3a: a commander at an upgrade, or a unit that charges a teleport: no push moves it (KT1::Core::Abilities::HoldsStill)
+	bool kt1TaskHold = false;
 	// transport that the unit is currently in
 	CUnit* transporter = nullptr;
 	AMoveType* moveType = nullptr;

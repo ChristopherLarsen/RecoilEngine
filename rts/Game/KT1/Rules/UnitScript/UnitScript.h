@@ -7,6 +7,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,9 @@ public:
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
 	int QueryTransport(const CUnit* unit) override;   // a free attach point of the rider's size class; 0 without points
+	std::vector<float3> AttachPlaces(std::span<const int> sizes);   // UnitScriptApi.h
+	int AttachPoints() const { return static_cast<int>(definition->attachPoints.size()); }
+	std::vector<int> FreeAttachPieces(std::span<const int> sizes);
 	void BeginTransport(const CUnit*) override { BayDoors(true); }
 	void TransportPickup(const CUnit*) override { BayDoors(false); }
 	void StartUnload() override { BayDoors(true); }
@@ -135,6 +139,7 @@ private:
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
 		bool surfaceGuns = false;        // customParams supcom_surface_guns: its guns that cannot fire submerged are off while diving
+		float deckGunOpenS = 0;          // N40: customParams supcom_deck_gun_open_s: after surfacing its guns that cannot fire submerged wait this long; 0: no wait
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float shotMinEnergy = 0;         // DS-000074: a command unit's special shot (gamedata/kt1/ara_commander.lua)
 		int shotLaunchDelay = 0;         // frames from the first aim to the launch

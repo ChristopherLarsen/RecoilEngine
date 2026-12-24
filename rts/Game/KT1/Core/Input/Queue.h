@@ -272,6 +272,19 @@ inline std::vector<Holder> OrderHolders(const std::vector<std::pair<int, Queue>>
 		if (const auto i = WaypointIn(list, pos, command)) out.push_back({unit, *i});
 	return out;
 }
+// Which marker a press takes: the nearest within reach; at the same distance the first one found. A ferry route's point goes before
+// a queued order at the same place, such as its transport's own flight there (PARITY:faf-re CWldSession.cpp:4195-4265, a slight bonus)
+struct NodePick {
+	static constexpr float FERRY_BONUS = 1.0f;   // DESIGN: pixels
+	float reach = 0.0f;
+	std::optional<float> least;
+	bool Takes(float distance, bool ferry = false) {
+		const float d = ferry ? distance - FERRY_BONUS : distance;
+		if (distance > reach || (least && d >= *least)) return false;
+		least = d;
+		return true;
+	}
+};
 // A command of the same type elsewhere in the queue does not mean this
 // unit already shares the dragged marker.
 inline bool SharesWaypoint(const Queue& queue, int command, const Point& pos, std::optional<float> target) {

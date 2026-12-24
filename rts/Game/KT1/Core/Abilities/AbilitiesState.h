@@ -23,7 +23,7 @@ namespace KT1::Core::Abilities {
 // 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work;
 // 11: a teleport's place is chosen at its start; 12: an upgrade whose buffs outlast its removal, and each unit's such removals, and
 // a station's docked drones). A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
-constexpr uint32_t SAVE_VERSION = 12;
+constexpr uint32_t SAVE_VERSION = 13;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
@@ -137,7 +137,8 @@ constexpr Berth BerthOf(bool docked, bool busy, bool noOrder, bool atHome) {
 struct Job {
 	float progress = 0, pend = 0;
 	int32_t serial = 0;
-	template<class A> void Walk(A& a) { a(progress, pend, serial); }
+	float time = 0, rest = 0;   // the rebuild's seconds (0: not started) and what its running tick lacks (PodPay.h)
+	template<class A> void Walk(A& a) { a(progress, pend, serial); a.Since(13, time, rest); }
 };
 // A fully paid job stops spending. Keep it until creation succeeds, including
 // across a save at the unit cap. Callers retry blocked deliveries on the next scan.
@@ -349,6 +350,9 @@ constexpr bool ClearsQueue(int32_t cmd) {
 	for (const int32_t id : OURS) if (id == cmd) return true;
 	return false;
 }
+// PARITY:lua sim/units/ACUUnit.lua:34-41, sim/Unit.lua:4820-4824 (SetImmobile): a commander at an upgrade or its removal, and any unit
+// that charges a teleport, stands fast: no other unit shoves it. A support commander at an upgrade does not
+constexpr bool HoldsStill(Task kind, bool commander) { return kind == Task::Teleport || commander; }
 inline bool UpgradeHolds(const std::optional<TaskNow>& task, int32_t cmd, bool shift) {
 	return task && static_cast<Task>(task->kind) != Task::Teleport && !shift && ClearsQueue(cmd);
 }

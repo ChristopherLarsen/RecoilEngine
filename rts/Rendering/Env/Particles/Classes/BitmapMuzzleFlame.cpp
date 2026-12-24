@@ -7,6 +7,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Camera.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -24,6 +25,7 @@ CR_BIND_DERIVED(CBitmapMuzzleFlame, CProjectile, )
 CR_REG_METADATA(CBitmapMuzzleFlame,
 (
 	CR_MEMBER(invttl),
+	CR_IGNORED(firstFall),
 	CR_MEMBER_BEGINFLAG(CM_Config),
 		CR_IGNORED(sideTexture),
 		CR_IGNORED(frontTexture),
@@ -85,11 +87,16 @@ float CBitmapMuzzleFlame::GetSizeScale(float life) const
 	return 1.0f + sizeGrowth * (1.0f - Square(1.0f - life));
 }
 
+float CBitmapMuzzleFlame::GetFrames() const
+{
+	return KT1::Fx::Rate::FlameFrames(gs->frameNum - createFrame, globalRendering->timeOffset, GAME_SPEED);
+}
+
 float CBitmapMuzzleFlame::GetDrawRadius() const
 {
 	// Negative dimensions reverse texture orientation; they still occupy space.
 	// Compute this before culling, including growth while the effect is offscreen.
-	const float life = (gs->frameNum - createFrame + globalRendering->timeOffset) * invttl;
+	const float life = GetFrames() * invttl;
 	const float growth = GetSizeScale(life);
 	const float halfWidth = std::fabs(size * growth);
 	const float extent = std::fabs(length * growth) * dir.Length();
@@ -104,10 +111,14 @@ void CBitmapMuzzleFlame::Draw()
 	if (!UpdateAnimParams())
 		return;
 
+	if constexpr (!KT1::Fx::STOCK) {
+		if (!KT1::Fx::Rate::FlameLit(GetFrames(), ttl)) return;   // KT1: it ends inside a step
+	}
+
 	UpdateRotation();
 
-	const float3 drawPos = pos + speed * globalRendering->timeOffset;
-	const float life = (gs->frameNum - createFrame + globalRendering->timeOffset) * invttl;
+	const float3 drawPos = KT1::Fx::STOCK ? pos + speed * globalRendering->timeOffset : this->drawPos;   // KT1: between the last two steps
+	const float life = GetFrames() * invttl;
 	const float growth = GetSizeScale(life);
 
 	const float isize = size * growth;
@@ -181,11 +192,27 @@ void CBitmapMuzzleFlame::Draw()
 void CBitmapMuzzleFlame::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	deleteMe |= ((ttl--) == 0);
+	if constexpr (KT1::Fx::STOCK)
+		deleteMe |= ((ttl--) == 0);
+	else   // KT1: a flame of a few frames is less than a step or two, so ttl stays in frames
+		deleteMe |= KT1::Fx::Rate::FlameOver(gs->frameNum - createFrame, ttl, GAME_SPEED);
 
 	pos += speed;
 	speed += gravity;
 	speed *= airdrag;
+}
+
+// KT1 hook: sizeGrowth is over the whole life, and ttl stays in frames
+void CBitmapMuzzleFlame::FramesToSteps()
+{
+	using namespace KT1;
+	CProjectile::FramesToSteps();
+	const Fx::Rate::Drag drag = Fx::Rate::DragOf(airdrag, GAME_SPEED);
+	airdrag = drag.keep;
+	particleSpeed *= drag.way;
+	particleSpeedSpread *= drag.way;
+	firstFall = gravity * drag.gravityWay;
+	gravity *= drag.gravity;
 }
 
 void CBitmapMuzzleFlame::Init(const CUnit* owner, const float3& offset)
@@ -196,6 +223,7 @@ void CBitmapMuzzleFlame::Init(const CUnit* owner, const float3& offset)
 	length *= dirLen;
 
 	speed = (particleSpeed + guRNG.NextFloat() * particleSpeedSpread) * dir;
+	if constexpr (!KT1::Fx::STOCK) speed += firstFall;   // KT1
 
 	if likely(dirLen > float3::nrm_eps())
 		dir /= dirLen;

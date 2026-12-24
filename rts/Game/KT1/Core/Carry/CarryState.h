@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::Carry {
@@ -199,8 +200,8 @@ enum class PadSearch : uint8_t { DockOrder, LowFuel, Damage };
 
 // The original's patrol task looks for a refuel platform only when it runs: every 7 of its 10 Hz ticks, counted from the
 // task's start (PARITY:faf-re CUnitPatrolTask::Execute returns 7; FindPlatform needs NeedRefuelThresholdRatio > fuel)
-constexpr int32_t PATROL_CHECK_FRAMES = 21;   // 7 ticks of 100 ms at 30 frames a second
-inline bool PatrolCheckDue(int32_t frame, int32_t since) { return frame >= since && (frame - since) % PATROL_CHECK_FRAMES == 0; }
+constexpr float PATROL_CHECK_S = 0.7f;   // 7 ticks of 100 ms
+inline bool PatrolCheckDue(int32_t frame, int32_t since) { return frame >= since && (frame - since) % Rate::Every(PATROL_CHECK_S) == 0; }
 
 // One frame of the flight down to a pad slot: at most `step` elmos along the straight line; `there` once it reaches it
 // (PARITY:faf-re CUnitCallAirStagingPlatform: Starting moves to the attach bone at its height, Processing attaches after)
@@ -217,7 +218,7 @@ inline ApproachPos ApproachStep(float x, float y, float z, float tx, float ty, f
 // line about 1.5 times its cruise step, and refuels some 1 s after it sits on the slot
 constexpr float GLIDE_START = 0.8f;
 constexpr float GLIDE_SPEED = 1.5f;
-constexpr int32_t SETTLE_FRAMES = 30;
+constexpr float SETTLE_S = 1.0f;
 inline ApproachPos GlideStep(float x, float y, float z, float tx, float ty, float tz, float step) {
 	const float dx = tx - x, dz = tz - z, flat = std::sqrt(dx * dx + dz * dz), high = y - ty;
 	if (flat > GLIDE_START * std::max(high, 0.0f) && flat > step) {           // level flight toward the pad

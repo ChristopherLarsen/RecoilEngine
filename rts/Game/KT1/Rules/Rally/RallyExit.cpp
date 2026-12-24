@@ -6,6 +6,8 @@
 #include <string>
 
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -18,15 +20,16 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/StringHash.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
 namespace RA = Core::Rally;
 
 namespace {
-constexpr int32_t WATCH_F = 60;     // DESIGN (ord_rally.lua): frames after the unit leaves in which the engine's step is taken out
-constexpr int32_t RECHECK_F = 5;    // DESIGN (ord_rally.lua): frames between looks
-constexpr int32_t REBUILD_F = 2;    // DESIGN (ord_rally.lua): frames after the unit leaves
+constexpr float WATCH_S = 2.0f;     // DESIGN (ord_rally.lua): seconds after the unit leaves in which the engine's step is taken out
+constexpr int32_t RECHECK_F = 5;    // DESIGN (ord_rally.lua): steps of 30 a second between looks
+constexpr int32_t REBUILD_F = 2;    // DESIGN (ord_rally.lua): frames after the unit leaves: the order of events, no time
 constexpr size_t EXIT_LOOK = 8;     // DESIGN (ord_rally.lua GroundExit): orders looked at
 constexpr size_t QUEUE_LOOK = 32;   // DESIGN (ord_rally.lua Rebuild): orders looked at in front of the inherited ones
 constexpr int32_t WAYPOINT = 39401; // DESIGN: the orders rule's waypoint step
@@ -45,6 +48,9 @@ bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeDat
 }
 } // namespace
 
+SendingOff::SendingOff() { PickupApi::ExitOrders(true); }
+SendingOff::~SendingOff() { PickupApi::ExitOrders(false); }
+
 void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 	if (k.point) Doors::RallyOrder(u, k.cmd, {k.x, k.y, k.z}, options);   // R16: a queued patrol anchors as the player's
 	else if (Doors::Living(k.target) != nullptr) {
@@ -54,6 +60,16 @@ void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 		Doors::RallyOrder(u, k.cmd, {static_cast<float>(k.target)}, options);
 		PickupApi::FactoryOrders(false);
 	}
+}
+
+void Rally::GiveKept(CUnit& u, const std::vector<Kept>& orders) {
+	const int32_t id = u.id;
+	for (const Kept& k : orders) if (CUnit* now = Doors::Living(id)) Order(*now, k, SHIFT_KEY);
+}
+void RallyApi::GiveKept(int32_t unit, const std::vector<Core::Rally::KeptOrder>& orders) {
+	Rally* r = Rally::Find();
+	CUnit* u = Doors::Living(unit);
+	if (r != nullptr && u != nullptr) r->GiveKept(*u, orders);
 }
 
 // ECO-012 v4 R3 (b): a released land unit stays at rest before it first moves
@@ -69,6 +85,29 @@ static bool Ship(const CUnit& u) { return u.moveDef != nullptr && u.moveDef->spe
 
 static bool GuardGone(const RA::KeptOrder& o) {
 	return o.cmd == CMD_GUARD && Doors::Living(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
+}
+
+// SP5a: a mobile factory's finished unit takes the player's rally
+bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued) {
+	const auto it = state.rally.find(facId);
+	const CUnit* fac = Doors::Unit(facId);
+	if (it == state.rally.end() || it->second.empty() || fac == nullptr) return false;
+	std::vector<Kept> list = it->second;
+	std::erase_if(list, GuardGone);
+	if (!list.empty() && list.front().cmd == CMD_PATROL) {   // DS-000244: its loop starts at the factory
+		Doors::Order(u, CMD_PATROL, {fac->pos.x, fac->pos.y, fac->pos.z}, queued ? SHIFT_KEY : 0);
+		queued = true;
+	}
+	for (const Kept& o : list) {
+		Order(u, o, queued ? SHIFT_KEY : 0);
+		queued = true;
+	}
+	return true;
+}
+bool RallyApi::Give(int32_t unit, int32_t factory, bool queued) {
+	Rally* r = Rally::Find();
+	CUnit* u = Doors::Unit(unit);
+	return r != nullptr && u != nullptr && r->GiveRally(*u, factory, queued);
 }
 
 // the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)
@@ -141,7 +180,7 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	const auto rally = state.rally.find(assisted != Doors::NO_UNIT ? assisted : fac.id);
 	RA::RallyOrder first;
 	RA::BuildSpinFacts f;
-	if (rally != state.rally.end()) {
+	if (rally != state.rally.end() && !PickupApi::Ferried(fac.id, u.id)) {   // one that will wait for a ferry leaves as with no rally
 		const auto live = std::find_if_not(rally->second.begin(), rally->second.end(), GuardGone);
 		if (live != rally->second.end()) {
 			first = CoreOf(*live);
@@ -162,18 +201,25 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 }
 
 void Rally::FromFactory(int32_t id, int32_t facId) {
+	const SendingOff own;
 	CUnit* u = Doors::Unit(id);
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
 	// REQ FAC-002 v10 R5: a ship leaves by the exit nearest its rally (SeaFactoryUnit.lua:17-72), below, not by the land path
 	const bool land = !u->unitDef->canfly && !Ship(*u) && u->unitDef->minWaterDepth <= 0;
-	const int32_t assisted = state.AssistRoot(facId, Of(facId));
+	int32_t assisted = state.AssistRoot(facId, Of(facId));
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
 	std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
 	// Exclude dead targets before choosing the exit. A missing first guard
 	// leaves the next point in charge, or the default exit if none remain.
 	std::erase_if(list, GuardGone);
+	// a transport guards this factory and can carry the unit: it leaves the pad as one without a rally, and waits there
+	const bool waits = land && EngineOnly(*u, *fac) && PickupApi::WaitForFerry(id, facId, list);
+	if (waits) {
+		list.clear();
+		assisted = Doors::NO_UNIT;
+	}
 	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
 	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)
 	const bool script = !list.empty() && ScriptRally(home);
@@ -200,7 +246,7 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	}
 	p.fac = home;
 	p.at = gs->GetLuaSimFrame() + REBUILD_F;
-	p.till = gs->GetLuaSimFrame() + WATCH_F;
+	p.till = gs->GetLuaSimFrame() + Core::Rate::Steps(WATCH_S);
 	p.fx = fac->pos.x; p.fz = fac->pos.z;
 	// ECO-012 v10 R3d: first to the exit point nearest the rally. A naval factory's point takes the build point's lateral
 	// (u->pos is still the build point here) and grows its forward with the built unit's length (SeaFactoryUnit.lua)
@@ -263,7 +309,7 @@ void Rally::Look(int32_t id, int32_t f) {
 		p.sideTag.reset();
 		if (!q.empty()) p.sideTag = static_cast<int32_t>(q.front().GetTag());
 	}
-	p.at = f + RECHECK_F;                                           // the engine's step may come later (aircraft)
+	p.at = f + Core::Rate::Of30(RECHECK_F);                                           // the engine's step may come later (aircraft)
 	if (!ok || state.leaving.count(id) == 0) state.leaving.erase(id);
 	else state.leaving[id] = p;
 }

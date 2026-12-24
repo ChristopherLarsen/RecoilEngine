@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::Exp {
@@ -92,8 +93,30 @@ struct Spot {
 };
 // Where a mobile factory's finished units gather: fixed on the ground when the maker is finished or changes owner; it does not follow
 // the maker (defaultcomponents.lua:902: the attached factory is made facing 0, and its rally point is worked out once, then).
-// DESIGN: from the maker's middle; the original's from the point its factory hangs on, which our models do not mark
-constexpr Spot HomeOf(float x, float z, float elmosPerMU) { return {x, z + HOME_SOUTH * elmosPerMU}; }
+constexpr Spot HomeOf(Spot factory, float elmosPerMU) { return {factory.x, factory.z + HOME_SOUTH * elmosPerMU}; }
+// PARITY:faf-re CAiBuilderImpl.cpp:419-445: once the player's rally orders are gone it is worked out anew, from where the factory hangs
+// then and the way it faces then (fx, fz: the maker's facing)
+constexpr Spot HomeAgain(Spot factory, float fx, float fz, float elmosPerMU) {
+	return {factory.x + fx * HOME_SOUTH * elmosPerMU, factory.z + fz * HOME_SOUTH * elmosPerMU};
+}
+// Where the attached factory hangs: map units ahead of the maker's middle (below 0: behind it), by unit code. Our models do not mark it.
+// PARITY: the rest place of the bone FactoryAttachBone names (defaultcomponents.lua:887) in units/<id>/<id>_lod0.scm x UniformScale; it lies
+// on the middle line of all of them. T4-AIR-MEGA-Y (UAA0310_script.lua:28 Attachpoint02): PLACEHOLDER 0, its lod0 model was not at hand
+constexpr float FactoryAhead(std::string_view code) {
+	if (code == "T4-LAND-MEGA-A") return -4.759f;   // PARITY:UEL0401_lod0.scm, UEL0401_unit.bp:220
+	if (code == "T4-NAV-MEGA-A") return -9.473f;    // PARITY:UES0401_LOD0.scm, UES0401_unit.bp UniformScale
+	if (code == "T4-NAV-MEGA-Y") return -8.611f;    // PARITY:UAS0401_lod0.scm, UAS0401_unit.bp:178
+	if (code == "T3-NAV-CARR-X") return -8.415f;    // PARITY:URS0303_lod0.scm, URS0303_unit.bp UniformScale
+	if (code == "T3-NAV-CARR-Y") return -9.207f;    // PARITY:UAS0303_lod0.scm, UAS0303_unit.bp UniformScale
+	if (code == "T3-NAV-CARR-Z") return -10.214f;   // PARITY:XSS0303_lod0.scm, XSS0303_unit.bp UniformScale
+	return 0.0f;
+}
+constexpr Spot FactorySpot(float x, float z, float fx, float fz, float ahead, float elmosPerMU) {
+	return {x + fx * ahead * elmosPerMU, z + fz * ahead * elmosPerMU};
+}
+// PARITY:defaultcomponents.lua:959-977, faf-re CFactoryBuildTask.cpp:498-500: every finished unit gets the move to the rally point; only an
+// aircraft put into the hold has its orders cleared again
+constexpr bool SentToRally(bool external, bool stored) { return external || !stored; }
 
 enum class EggCue { None, Open, Sink };   // the sound a hatched egg's next step begins with
 
@@ -135,7 +158,8 @@ struct State {
 	bool LostWithJob(int32_t unit, int32_t maker, bool unfinished) const { return unfinished && MakesInside(unit, maker); }
 	void LetsOut(int32_t maker, int32_t step, float seconds, int32_t stepsPerSecond);   // a product done at this step
 	bool LettingOut(int32_t maker, int32_t step) const;           // no next product yet
-	void SetHome(int32_t maker, int32_t def, float x, float z, float elmosPerMU);   // the maker is finished here, or has just changed owner here
+	void SetHome(int32_t maker, int32_t def, Spot factory, float elmosPerMU);   // the maker is finished, or has just changed owner, with its factory here
+	void RallyEmptied(int32_t maker, int32_t def, Spot factory, float fx, float fz, float elmosPerMU);   // the player's rally orders are gone
 	std::optional<Spot> Home(int32_t maker) const;                // none: a maker from a save before version 7
 	void CancelOrders(int32_t builder);
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build

@@ -1,5 +1,6 @@
 /* SupCom: idle units update their movement every other frame (owner decision 2026-11-20, replacing profile cut G).
  * Game key: mod option supcom_half_rate; on unless it is "0" (then stock, every frame).
+ * Only where two steps are no longer than the original's tick of 0.1 s (IdleOffStep): at 10 steps a second nothing is left out.
  * PRF-002 v1: an idle unit updates only on ticks where tick + id is even (period 2); it is idle from the tick after an
  * update that shows no change, and anything that changes it (order, damage, a push, a path) wakes it for the next tick.
  *   ground: idle = no orders, not hit last tick, not carried, built, stunned or skidding, standing still with no path, no

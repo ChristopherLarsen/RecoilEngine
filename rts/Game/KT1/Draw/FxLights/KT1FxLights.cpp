@@ -274,7 +274,7 @@ private:
 		}
 		ExpireLights(list, born);        // the engine's slots free by then
 		const float3& cam = ctx.facts.Camera().pos;
-		const int32_t dropped = PlanFlashes(config, list, shots, config.glow_budget, {cam.x, cam.y, cam.z}, list.plan);
+		const int32_t dropped = PlanFlashes(config, list, shots, static_cast<int32_t>(Core::Rate::Budget30(static_cast<float>(config.glow_budget))), {cam.x, cam.y, cam.z}, list.plan);
 		list.stats.dropped += static_cast<uint32_t>(dropped);
 		list.stats.merged += count - static_cast<uint32_t>(list.plan.size()) - static_cast<uint32_t>(dropped);
 		AddFlashes(list, config, list.plan, born);

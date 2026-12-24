@@ -8,7 +8,9 @@
 #include <set>
 #include <string>
 
+#include "Game/KT1/Core/Abilities/PodPay.h"
 #include "Game/KT1/Core/Carry/CarryState.h"
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
@@ -18,6 +20,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -37,7 +40,8 @@ namespace AB = Core::Abilities;
 
 namespace {
 constexpr float ORBIT = 40;          // DESIGN (spc_abilities.lua DRONE_ORBIT): elmos from the job the drones keep
-constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, WALKING = 0.01f, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
+constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
+constexpr float WALKING = Core::PerStep::Speed(0.01f, GAME_SPEED);   // DESIGN (spc_abilities.lua): elmos a step of 30 a second above which a target walks
 constexpr float OUT_X = 20, OUT_Y = 30;   // DESIGN (spc_abilities.lua SpawnCmdDrone), elmos. KT1 lint: allow frame-literal a distance
 constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
 constexpr float TICK_S = 0.1f;       // PARITY:faf-re CUnitPodAssist.cpp:338-352: a pod looks for work each tick of the original
@@ -417,22 +421,23 @@ void Abilities::RebuildCmd() {
 		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c)
 			|| u == nullptr || u->KT1HeldAboard() || Doors::Paused(*u)) continue;
 		if (c.job && AB::DeliverDrone(c.job, c.job->progress, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnCmdDrone(id); })) continue;
-		float dp;
-		if (d.fixedTime) {
-			dp = 1 / (d.fixed * FPS);
-		} else {
-			const auto up = state.units.find(id);
-			const float base = !c.ownRate ? u->unitDef->buildSpeed : up != state.units.end() ? up->second.rate : 0.0f;
-			const float rate = c.rate ? *c.rate : Economy::Rate(Doors::Now(), id, base);
-			dp = rate / c.kind->work / FPS;
+		if (!c.job || !(c.job->time > 0)) {   // the time is set when the pod starts
+			float time = d.fixed;
+			if (!d.fixedTime) {
+				const auto up = state.units.find(id);
+				const float base = !c.ownRate ? u->unitDef->buildSpeed : up != state.units.end() ? up->second.rate : 0.0f;
+				const float rate = c.rate ? *c.rate : Economy::Rate(Doors::Now(), id, base);
+				if (!(rate > 0)) continue;
+				time = c.kind->work / rate;
+			}
+			if (!c.job) {
+				c.job.emplace();
+				c.job->serial = state.nextSerial++;
+			}
+			AB::PodStart(*c.job, time);
 		}
-		if (!c.job) {
-			c.job.emplace();
-			c.job->serial = state.nextSerial++;
-		}
-		dp = std::min(dp, 1 - c.job->progress - c.job->pend);   // SIM-RATE-001 R9
+		const float dp = AB::PodAsk(*c.job, FPS);
 		if (!(dp > AB::LEAST)) continue;
-		c.job->pend = c.job->pend + dp;
 		Request({static_cast<int32_t>(AB::AskKind::Carrier), id, c.serial, c.job->serial, dp}, u->team, c.kind->mass * dp, c.kind->energy * dp);
 	}
 }

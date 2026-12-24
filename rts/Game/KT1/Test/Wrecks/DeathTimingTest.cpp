@@ -140,8 +140,21 @@ KT1_CASE("DEATH-VARIANT-PARSE", "the unit data's list of death animations; a bro
 	KT1_CHECK_EQ(static_cast<int>(list.size()), 2);
 	KT1_CHECK(list[0].clip == 2 && list[0].weight == 10 && list[0].clipS == 1.1f && list[0].rateMin == 0.75f && list[0].rateMax == 1.25f);
 	KT1_CHECK(list[1].clip == 1 && list[1].weight == 90);
-	for (const char* broken : {"", " ", "4:1:1:1:1", "0:1:1:1:1", "1:0:1:1:1", "1:1:0:1:1", "1:1:1:0:1", "1:1:1:2:1", "1:1:1:1", "1:1:1:1:1:1", "1:1:1:1:1x", "1:1:1:1:1 2:a:1:1:1", "Death"})
+	for (const char* broken : {"", " ", "6:1:1:1:1", "0:1:1:1:1", "1:0:1:1:1", "1:1:0:1:1", "1:1:1:0:1", "1:1:1:2:1", "1:1:1:1", "1:1:1:1:1:1", "1:1:1:1:1x", "1:1:1:1:1 2:a:1:1:1", "Death"})
 		KT1_CHECK(DV::Parse(broken).empty());
+}
+
+KT1_CASE("DEATH-VARIANT-FIVE", "a unit with five death animations keeps its whole list, and each one is drawn") {
+	const DV::List list = DV::Parse("1:1:1:1:1 2:1:2:1:1 3:1:3:1:1 4:1:4:1:1 5:1:5:1:1");
+	KT1_CHECK_EQ(static_cast<int>(list.size()), 5);
+	const std::vector<int> shares = Shares(list);
+	for (int i = 0; i < 5; ++i) {
+		KT1_CHECK(shares[i] == (i == 0 ? 2 : 1));                  // the first has one chance more
+		DV::Draw d;
+		d.choice = static_cast<uint32_t>(((2ull * (i + 1) + 1) << 32) / 12);   // the middle of value i + 1 of 0 to 5
+		const DV::Played played = DV::Of(list, d, 1.0f);
+		KT1_CHECK(played.clip == i + 1 && played.seconds == static_cast<float>(i + 1));
+	}
 }
 
 KT1_CASE("DEATH-VARIANT-WEIGHTS", "the original's choice: each by its weight, the first with one chance more") {

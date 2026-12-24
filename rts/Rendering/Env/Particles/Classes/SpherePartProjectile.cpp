@@ -3,6 +3,7 @@
 #include "SpherePartProjectile.h"
 
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -43,7 +44,7 @@ CSpherePartProjectile::CSpherePartProjectile(
 	CProjectile(centerPos, ZeroVector, owner, false, false, false),
 	centerPos(centerPos),
 	color(color),
-	sphereSize(expansionSpeed),
+	sphereSize(expansionSpeed / KT1::Fx::FRAMES),
 	expansionSpeed(expansionSpeed),
 	xbase(xpart),
 	ybase(ypart),
@@ -84,7 +85,7 @@ void CSpherePartProjectile::Draw()
 	unsigned char col0[4];
 	unsigned char col1[4];
 
-	const float interSize = sphereSize + expansionSpeed * globalRendering->timeOffset;
+	const float interSize = sphereSize + expansionSpeed * KT1::Fx::Ahead();
 
 	const auto& pageNum = projectileDrawer->sphereparttex->pageNum;
 
@@ -92,7 +93,7 @@ void CSpherePartProjectile::Draw()
 		for (int x = 0; x < 4; ++x) {
 			float alpha =
 				baseAlpha *
-				(1.0f - std::min(1.0f, float(age + globalRendering->timeOffset) / (float) ttl)) *
+				(1.0f - std::min(1.0f, float(age + KT1::Fx::Ahead()) / (float) ttl)) *
 				(1.0f - std::fabs(y + ybase - 8.0f) / 8.0f * 1.0f);
 
 			col0[0] = (unsigned char) (color.x * 255.0f * alpha);
@@ -100,7 +101,7 @@ void CSpherePartProjectile::Draw()
 			col0[2] = (unsigned char) (color.z * 255.0f * alpha);
 			col0[3] = ((unsigned char) (40 * alpha)) + 1;
 
-			alpha = baseAlpha * (1.0f - std::min(1.0f, (float)(age + globalRendering->timeOffset) / (float)ttl)) * (1 - std::fabs(y + 1 + ybase - 8.0f) / 8.0f * 1.0f);
+			alpha = baseAlpha * (1.0f - std::min(1.0f, (float)(age + KT1::Fx::Ahead()) / (float)ttl)) * (1 - std::fabs(y + 1 + ybase - 8.0f) / 8.0f * 1.0f);
 
 			col1[0] = (unsigned char)(color.x * 255.0f * alpha);
 			col1[1] = (unsigned char)(color.y * 255.0f * alpha);
@@ -157,6 +158,14 @@ CR_REG_METADATA(CSpherePartSpawner,
 		CR_MEMBER(color),
 	CR_MEMBER_ENDFLAG(CM_Config)
 ))
+
+// KT1 hook
+void CSpherePartSpawner::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	ttl = KT1::Fx::LifeSteps(ttl);
+	expansionSpeed = KT1::Fx::Speed(expansionSpeed);
+}
 
 void CSpherePartSpawner::Init(const CUnit* owner, const float3& offset)
 {

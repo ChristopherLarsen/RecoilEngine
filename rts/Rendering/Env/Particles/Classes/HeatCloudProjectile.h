@@ -12,7 +12,7 @@ class CHeatCloudProjectile : public CProjectile
 	CR_DECLARE_DERIVED(CHeatCloudProjectile)
 public:
 	CHeatCloudProjectile();
-	/// projectile starts at size 0 and ends at size \<size\>
+	/// projectile starts at size 0 and ends at size \<size\>; temperature: its life in steps
 	CHeatCloudProjectile(
 		CUnit* owner,
 		const float3& pos,
@@ -27,6 +27,7 @@ public:
 	void Update() override;
 
 	void Init(const CUnit* owner, const float3& offset) override;
+	void FramesToSteps() override;   // KT1 hook
 
 	int GetProjectilesCount() const override;
 

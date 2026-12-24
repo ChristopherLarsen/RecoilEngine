@@ -167,6 +167,18 @@ KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths an
 	KT1_CHECK(g.Members(1, alive).empty());
 }
 
+KT1_CASE("HUD-SELECT-GROUPS-UPGRADE", "an upgraded structure passes its groups on only when it was selected") {
+	Groups g;
+	const auto alive = [](int) { return true; };
+	g.Assign(1, {5, 6}, false);
+	g.Assign(9, {5}, false);
+	g.Upgraded(7, g.Forget(5), false);       // not selected: out of both groups
+	KT1_CHECK(g.Of(7).empty() && g.Members(1, alive) == Units({6}) && g.Members(9, alive).empty());
+	g.Assign(9, {6}, false);
+	g.Upgraded(8, g.Forget(6), true);        // selected: into every group of the old one
+	KT1_CHECK(g.Of(8) == Units({1, 9}) && g.Members(1, alive) == Units({8}));
+}
+
 KT1_CASE("HUD-SELECT-GROUPS-FOCUS", "army control union: a group recalled while an ally's army is in view keeps the units of my own") {
 	Groups g;
 	const auto alive = [](int u) { return u != 9; };

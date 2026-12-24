@@ -15,7 +15,7 @@
 namespace KT1::Core::HudPlacement {
 
 constexpr float SQUARE = 8.0f;            // REQ OUT-0001: elmos a footprint square
-constexpr int MAX_SITES = 60;             // PLACEHOLDER (UI-GAP-003)
+constexpr size_t MAX_BOX_SITES = 60;      // DESIGN: a filled rectangle (UI-GAP-003 v9 R2, our own gesture); a row has no limit (R1)
 constexpr float SPACING_STEP = 16.0f;     // DESIGN: elmos a step of the build spacing
 constexpr float PATH_STEP = 8.0f;         // PARITY c BVI-04
 constexpr int EAST = 1, WEST = 3;         // DESIGN: the facings that swap the sides
@@ -65,14 +65,15 @@ inline Point TurnOffset(Point p, int turns) {
 }
 // the raw places of a gesture between two cells (each where a single site would snap): a row along the drag, or with rect the box.
 // REQ UI-GAP-003 v8 R1 (PARITY:faf-re moho/ui/UiRuntimeTypes.cpp:8517-8560, 8628-8653, 8736-8743): the row steps by the larger side of
-// the placement rectangle along the drag's longer axis and in proportion along the other; the caller snaps each place to its cell
+// the placement rectangle along the drag's longer axis and in proportion along the other; the caller snaps each place to its cell.
+// A row is as long as its drag, and both ends of that are on the map: the original counts no sites (BP1c)
 inline std::vector<Point> Layout(Point first, Point last, bool rect, Size pitch, bool allowRow = true) {
 	if (!allowRow) return {first};
 	const float dx = last.x - first.x, dz = last.z - first.z;
 	std::vector<Point> out;
 	if (!rect) {
 		const float step = std::max(pitch.w, pitch.h), along = std::max(std::fabs(dx), std::fabs(dz));
-		const int n = std::min(SiteCount(along, step), MAX_SITES);
+		const int n = SiteCount(along, step);
 		for (int i = 0; i < n; ++i) {
 			const float t = i == 0 ? 0.0f : static_cast<float>(i) * step / along;
 			out.push_back({first.x + dx * t, first.z + dz * t});
@@ -81,8 +82,8 @@ inline std::vector<Point> Layout(Point first, Point last, bool rect, Size pitch,
 	}
 	const float sx = dx < 0.0f ? -1.0f : 1.0f, sz = dz < 0.0f ? -1.0f : 1.0f;
 	const int nx = SiteCount(dx, pitch.w), nz = SiteCount(dz, pitch.h);
-	for (int j = 0; j < nz && out.size() < MAX_SITES; ++j)
-		for (int i = 0; i < nx && out.size() < MAX_SITES; ++i)
+	for (int j = 0; j < nz && out.size() < MAX_BOX_SITES; ++j)
+		for (int i = 0; i < nx && out.size() < MAX_BOX_SITES; ++i)
 			out.push_back({first.x + sx * static_cast<float>(i) * pitch.w, first.z + sz * static_cast<float>(j) * pitch.h});
 	return out;
 }
@@ -125,7 +126,7 @@ inline bool InReach(Point c, Size s, const std::vector<Builder>& builders) {
 // what a site's check found (BLD-004 v3 R6: one reason, in this order)
 struct Found {
 	bool listed = true, outside = false, blocked = false, structure = false, foe = false, unit = false, prop = false;
-	bool wet = false, water = false, needsPoint = false, deposit = true;
+	bool wet = false, water = false, needsPoint = false, deposit = true, onDeposit = false;
 	std::string ground = {};   // the placement rule's own refusal of the ground (Placement::GroundRefusal); empty: none
 };
 struct Verdict { std::string reason, note; };   // empty: none
@@ -152,6 +153,7 @@ inline Verdict Judge(const Found& f) {
 	if (f.structure) return {"overlaps structure", {}};
 	if (f.foe) return {"blocked by unit", {}};                         // UI-GAP-006 v3 R8, case A
 	if (f.needsPoint && !f.deposit) return {"no deposit", {}};         // BLD-001 v12 R7
+	if (!f.needsPoint && f.onDeposit) return {"on a deposit", {}};     // EC2: the order's own answer (Placement ReasonText)
 	return {{}, f.unit ? "unit in the way" : f.prop ? "cleared on start" : ""};
 }
 

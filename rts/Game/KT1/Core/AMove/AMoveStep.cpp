@@ -39,13 +39,19 @@ namespace {
 		float tx = 0, tz = 0;
 		const bool alive = target != Orders::NO_UNIT && w.port.Position(target, tx, tz);
 		const Engaged reach = alive ? w.port.Engage(unit, target, true, only) : Engaged{};
-		const bool nearRoute = reach.can && RouteDistSq(w.state.route[slot], tx, tz, resume.x, resume.z) <= g * g;
+		const Orders::DefFacts& facts = w.port.Facts(unit);
+		const float leash = LeashFor(facts, w.params);                // PARITY:MOVE-ATK-3 the unit's own, else the global
+		// PARITY:faf-re CUnitPatrolTask.cpp:497-519, CAcquireTargetTask.cpp:240-255: the route's strip is for the pick alone, and the leash
+		// ends the fight. DESIGN: with no leash set the strip still does
+		const bool nearRoute = reach.can && (leash > 0 || RouteDistSq(w.state.route[slot], tx, tz, resume.x, resume.z) <= g * g);
 		FightPlan plan = PlanFight(reach.can, nearRoute, DistSq(tx, tz, x, z), reach.reach);
 		// MOV-PAR M-8: the leash: too far from where it left the route, the target is dropped
-		const Orders::DefFacts& facts = w.port.Facts(unit);
 		plan = ChasePlan(plan, facts);                                 // PARITY:MOVE-ATK-3 a set 0 never chases
-		const float leash = LeashFor(facts, w.params);                // PARITY:MOVE-ATK-3 the unit's own, else the global
-		if (leash > 0 && resume.set && DistSq(x, z, resume.x, resume.z) > leash * leash) plan = FightPlan::Drop;
+		// PARITY:faf-re CAcquireTargetTask.cpp:240-255: in 3D
+		if (leash > 0 && resume.set) {
+			const float climb = w.port.Height(unit) - resume.y;
+			if (DistSq(x, z, resume.x, resume.z) + climb * climb > leash * leash) plan = FightPlan::Drop;
+		}
 		if (plan == FightPlan::Drop) {
 			if (!w.params.backToRoute) {   // MOV-PAR M-8: on to the leg end from here, not back first
 				w.state.resume[slot] = {};
@@ -123,7 +129,7 @@ namespace {
 			return;
 		}
 		if (choice.target != Orders::NO_UNIT && depth < 1) {
-			if (ModeOf(w, slot) != Mode::Back) w.state.resume[slot] = {true, x, z};   // where it left the route
+			if (ModeOf(w, slot) != Mode::Back) w.state.resume[slot] = {true, x, z, w.port.Height(unit)};   // where it left the route
 			w.state.flags[slot] &= static_cast<uint8_t>(~(HELD | PRIMARY));
 			if (choice.primary) w.state.flags[slot] |= PRIMARY;
 			Show(w, unit, Mode::Fight, choice.target);

@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Common/SyncMath.h"
 
 namespace KT1::Core::UnitAnim {
@@ -75,7 +76,7 @@ namespace Radar {
 	constexpr float SWEEP_DPS = 60;             // PARITY: pm/radar.lua SWEEP_DPS, 6 s a turn
 	constexpr float FWD_DPS = 90;               // PARITY: pm/radar.lua FWD_DPS
 	constexpr float PETAL_S = 0.7f;             // PARITY: pm/radar.lua PETAL_S, seconds a petal
-	constexpr int PETAL_FR = 30;                // PARITY: pm/radar.lua PETAL_FR, steps a second   // KT1 lint: allow frame-literal the Lua's own petal steps a second, PARITY
+	inline int PetalRate() { return Rate::StepsPerSecond(); }   // PARITY: pm/radar.lua PETAL_FR, steps a second: one a sim step
 	constexpr int MS_PER_S = 1000;              // DESIGN: milliseconds per second
 	constexpr int LOOK_MS = 100;                // PARITY: pm/radar.lua, the loop's Sleep
 	constexpr float PI = 3.14159265358979323846f;   // DESIGN: math constant (Lua math.pi, as a float)
@@ -87,8 +88,8 @@ namespace Radar {
 	};
 
 	inline int SleepFrames(int ms, int frameMs) { const int n = ms / frameMs; return n <= 0 ? 1 : n; }
-	inline int PetalSteps() { return (int)std::floor(PETAL_S * PETAL_FR + 0.5f); }   // pm/radar.lua: math.floor(PETAL_S * PETAL_FR + 0.5)
-	inline int PetalSleepMs() { return (int)(float(MS_PER_S) / PETAL_FR); }   // Sleep(1000 / PETAL_FR): the base Sleep floors it
+	inline int PetalSteps() { return (int)std::floor(PETAL_S * PetalRate() + 0.5f); }   // pm/radar.lua: math.floor(PETAL_S * PETAL_FR + 0.5)
+	inline int PetalSleepMs() { return (int)(float(MS_PER_S) / PetalRate()); }   // Sleep(1000 / PETAL_FR): the base Sleep floors it
 
 	// pm/radar.lua Set: the rotation by t about the petal's hinge axis, as the engine's Euler angles (R = Rz Rx Ry)
 	inline void Set(int petal, float t, std::vector<RadarCall>& out) {

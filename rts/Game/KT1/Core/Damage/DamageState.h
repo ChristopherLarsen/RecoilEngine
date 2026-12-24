@@ -179,6 +179,8 @@ public:
 	virtual void HitEffect(int32_t weaponDef, const float (&pos)[3], Projectiles::HitEnd end) = 0;   // the second stage's look (GG.Fx.Spawn)
 	// PARITY: TIFFragmentationSensorShell01_script.lua OnImpact: two emitters where the shell bursts (customParams.fx_split); no effect without it
 	virtual void SplitEffect(int32_t, const float (&)[3]) {}
+	// a piece the split made, for its own look; nothing of the rules reads it
+	virtual void SplitPiece(int32_t) {}
 	// split torpedoes
 	virtual bool ProjectilePosition(int32_t projectile, float (&pos)[3]) = 0;     // false: gone
 	virtual void ProjectileVelocity(int32_t projectile, float (&velocity)[3]) = 0;
@@ -258,7 +260,7 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 	int32_t attacker, int32_t step, Projectiles::HitEnd end = Projectiles::HitEnd());
 // Explosion, a cluster bomb's first impact: the visual children once (its parent entry is the guard); no SetAim/Delete
 void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
-	int32_t attacker, int32_t projectile, World& world);
+	int32_t attacker, int32_t projectile, World& world, Projectiles::HitEnd end = Projectiles::HitEnd());
 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef);
 // check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would

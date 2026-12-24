@@ -2,6 +2,7 @@
 
 
 #include "Game/Camera.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
 #include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "LaserProjectile.h"
 #include "Map/Ground.h"
@@ -13,6 +14,11 @@
 #include "Sim/Weapons/WeaponDef.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CLaserProjectile, CWeaponProjectile, )
 
@@ -105,8 +111,8 @@ void CLaserProjectile::UpdateIntensity() {
 
 		SetVelocityAndSpeed(ZeroVector);
 	} else {
-		// fade out over the next 5 frames at most
-		intensity -= std::max(intensityFalloff * 0.2f, 0.2f);
+		// fade out over the next 1/6 s at most
+		intensity -= PerStep::Speed(std::max(intensityFalloff * 0.2f, 0.2f), GAME_SPEED);
 		intensity = std::max(intensity, 0.0f);
 	}
 }
@@ -131,7 +137,7 @@ void CLaserProjectile::UpdatePos(const float4& oldSpeed) {
 	if (luaMoveCtrl)
 		return;
 
-	SetPosition(pos + speed);
+	MoveByMean(TakeStepStart()); // KT1 mean-move: a rule steers it, nothing here changes its speed in flight
 	// note: this can change pos *and* speed
 	UpdateGroundBounce();
 
