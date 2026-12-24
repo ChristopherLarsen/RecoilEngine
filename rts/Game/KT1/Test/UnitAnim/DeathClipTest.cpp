@@ -70,12 +70,13 @@ KT1_CASE("ANM-DEATHCLIP-PICK", "which deaths play a clip: built more than half, 
 KT1_CASE("ANM-DEATHCLIP-VARIANT", "the death drawn has its own clip; a model without it dies by its first, and ashore a ship keeps its land clip") {
 	Set set = Both();
 	set.clips[DEATH2] = set.clips[DEATH];
-	set.clips[DEATH3] = set.clips[DEATH];
+	for (const Role role : {DEATH3, DEATH4, DEATH5}) set.clips[role] = set.clips[DEATH];
 	KT1_CHECK(std::string(NAMES[DEATH2]) == "Death2" && std::string(NAMES[DEATH3]) == "Death3");
-	KT1_CHECK(DEATH == 3 && DEATH_LAND == 4 && UNPACK == 5);   // saved numbers: the new ones come after
+	KT1_CHECK(std::string(NAMES[DEATH4]) == "Death4" && std::string(NAMES[DEATH5]) == "Death5");
+	KT1_CHECK(DEATH == 3 && DEATH_LAND == 4 && UNPACK == 5 && DEATH2 == 6 && DEATH3 == 7 && DEATH4 == 8 && DEATH5 == 9);   // saved numbers: the new ones come after
 	DC::Facts f;
-	const Role wanted[] = {DEATH, DEATH2, DEATH3};
-	for (int clip = 1; clip <= 3; ++clip) {
+	const Role wanted[] = {DEATH, DEATH2, DEATH3, DEATH4, DEATH5};
+	for (int clip = 1; clip <= 5; ++clip) {
 		f.clip = clip;
 		KT1_CHECK(DC::Pick(set, f) == wanted[clip - 1] && DC::Is(wanted[clip - 1]));
 	}
@@ -88,6 +89,7 @@ KT1_CASE("ANM-DEATHCLIP-VARIANT", "the death drawn has its own clip; a model wit
 	f.built = 0.4f;
 	KT1_CHECK(DC::Pick(set, f) == NONE);
 	KT1_CHECK(DC::Pick(Both(), DC::Facts{.clip = 3}) == DEATH);
+	KT1_CHECK(DC::Pick(Both(), DC::Facts{.clip = 5}) == DEATH);
 	KT1_CHECK(DC::Pick(Set{}, DC::Facts{.clip = 3}) == NONE);
 }
 
