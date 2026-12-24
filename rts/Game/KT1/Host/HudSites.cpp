@@ -265,6 +265,8 @@ P::Verdict Check(lua_State* L, const Site& s, CheckMode mode) {
 	}
 	f.needsPoint = NeedsPoint(s.def) || NeedsHydrocarbon(s.def);
 	f.deposit = !f.needsPoint || C::Find(NeedsHydrocarbon(s.def) ? Deposits().hydrocarbon : Deposits().mass, site, Cell()) >= 0;
+	f.onDeposit = !f.needsPoint && (C::SkirtOver(Deposits().mass, place, Cell(), C::MASS_SQUARES)
+		|| C::SkirtOver(Deposits().hydrocarbon, place, Cell(), C::HYDRO_SQUARES));
 	auto verdict = P::Judge(f);
 	// leaf 17-203: a site already queued by a selected builder is not free (the ghost shows invalid over it)
 	if (mode == CheckMode::Preview && verdict.reason.empty() && QueuedClash(L, site, place)) verdict.reason = "already queued";

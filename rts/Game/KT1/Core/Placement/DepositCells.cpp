@@ -88,6 +88,14 @@ int Find(std::span<const Deposit> deposits, const Rect& rect, float cell) {
 	return -1;
 }
 
+bool SkirtOver(std::span<const Deposit> deposits, const Rect& skirt, float cell, int squares) {
+	const float grown = static_cast<float>(squares) * SQUARE;   // half the deposit and half of it again
+	return std::any_of(deposits.begin(), deposits.end(), [&](const Deposit& d) {
+		const Rect r = DepositRect(d, cell);
+		return Overlap(skirt, Around((r.x1 + r.x2) * HALF, (r.z1 + r.z2) * HALF, {grown, grown}));
+	});
+}
+
 int OnCell(std::span<const Deposit> deposits, float x, float z, float cell, float slack) {
 	const float t = std::max(EDGE, slack);
 	int best = -1;

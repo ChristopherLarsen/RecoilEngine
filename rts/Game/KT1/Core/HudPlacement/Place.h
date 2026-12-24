@@ -126,7 +126,7 @@ inline bool InReach(Point c, Size s, const std::vector<Builder>& builders) {
 // what a site's check found (BLD-004 v3 R6: one reason, in this order)
 struct Found {
 	bool listed = true, outside = false, blocked = false, structure = false, foe = false, unit = false, prop = false;
-	bool wet = false, water = false, needsPoint = false, deposit = true;
+	bool wet = false, water = false, needsPoint = false, deposit = true, onDeposit = false;
 	std::string ground = {};   // the placement rule's own refusal of the ground (Placement::GroundRefusal); empty: none
 };
 struct Verdict { std::string reason, note; };   // empty: none
@@ -153,6 +153,7 @@ inline Verdict Judge(const Found& f) {
 	if (f.structure) return {"overlaps structure", {}};
 	if (f.foe) return {"blocked by unit", {}};                         // UI-GAP-006 v3 R8, case A
 	if (f.needsPoint && !f.deposit) return {"no deposit", {}};         // BLD-001 v12 R7
+	if (!f.needsPoint && f.onDeposit) return {"on a deposit", {}};     // EC2: the order's own answer (Placement ReasonText)
 	return {{}, f.unit ? "unit in the way" : f.prop ? "cleared on start" : ""};
 }
 
