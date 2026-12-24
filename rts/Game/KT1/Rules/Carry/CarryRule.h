@@ -95,6 +95,7 @@ public:
 	bool Needs(int32_t a) const;
 	void AnswerDock(int32_t a) const;
 	void Leave(int32_t a);
+	bool LetGo(int32_t a);                          // killed on a pad or on its way down: it leaves, in the air
 	void Attach(int32_t pad, int32_t a);
 	void Land(int32_t pad, int32_t a);              // KT1 airpad: fly down to the slot, then Attach
 	void LandingFrame();

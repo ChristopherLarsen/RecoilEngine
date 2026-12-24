@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 
+#include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Orders/OrderEvents.h"
@@ -15,6 +16,7 @@
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the pad pieces are sim geometry
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -189,6 +191,18 @@ void Carry::Leave(int32_t a) {
 	if (CUnit* u = Unit(a)) u->DisableScriptMoveType();                       // it flies again
 	state.CancelRepair(a);
 	state.DropOccupant(pad, a);
+}
+
+bool Carry::LetGo(int32_t a) {
+	const bool parked = state.padOf.count(a) != 0;
+	CUnit* u = Unit(a);
+	if (u == nullptr || (!parked && !state.landing.count(a))) return false;
+	Leave(a);
+	auto* air = dynamic_cast<AAirMoveType*>(u->moveType);
+	if (air == nullptr) return false;
+	if (air->aircraftState == AAirMoveType::AIRCRAFT_LANDED) air->SetState(AAirMoveType::AIRCRAFT_TAKEOFF);   // it came to the pad off the ground
+	if (parked) u->SetVelocityAndSpeed(ZeroVector);                          // the speed it flew in with is still on it
+	return true;
 }
 
 // docked: parked over the slot; held there until it leaves
@@ -441,6 +455,11 @@ void Carry::PadsDestroyed(int32_t u) {
 	state.lowDue.erase(u);
 	state.settle.erase(u);
 	PlatformChanged(u);
+}
+
+bool CarryPads::LetGo(int32_t unit) {
+	Carry* r = Carry::Find();
+	return r != nullptr && r->LetGo(unit);
 }
 
 } // namespace KT1
