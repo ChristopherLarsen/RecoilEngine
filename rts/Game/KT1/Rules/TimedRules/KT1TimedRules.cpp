@@ -620,7 +620,7 @@ private:
 			if (cost <= 0) continue;
 			float drain = Number(wd.customParams, "drain_energy", -1);
 			if (drain <= 0) drain = cost / std::max(wd.reload, 1.0f / static_cast<float>(GAME_SPEED));   // PLACEHOLDER cmb_charge (no drain_energy)
-			defs.charges[wd.id] = {cost, drain, Number(wd.customParams, "charge_first_shot_free", 0) > 0, wd.projectileType == WEAPON_BEAMLASER_PROJECTILE};
+			defs.charges[wd.id] = {cost, drain, Number(wd.customParams, "charge_first_shot_free", 0) > 0, wd.type == "BeamLaser"};   // every beam: a big one (largeBeamLaser, the satellite's) has a projectile type of its own
 			chargeDefs += 1;
 		}
 		ClassId("anything");                   // "anything" and "any" pass every unit (cmb_stun Passes)
