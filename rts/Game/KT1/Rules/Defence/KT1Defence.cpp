@@ -203,7 +203,7 @@ public:
 		const bool atTarget = (*weapons)[static_cast<size_t>(weaponDef)].kind == DF::MissileKind::Rocket;
 		for (int32_t k = 0; k < shots; ++k) {
 			const float3 from = us->DefenceFlash(num, k, atTarget ? &m->pos : nullptr);
-			if (wd->projectileType != WEAPON_BEAMLASER_PROJECTILE) continue;
+			if (wd->type != "BeamLaser") continue;   // a big beam (largeBeamLaser) has a projectile type of its own
 			constexpr float FULL = 255;   // BeamLaser.cpp: a colour's brightness, over the weapon's intensity
 			ProjectileParams params;
 			params.weaponDef = wd;
