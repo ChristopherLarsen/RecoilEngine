@@ -395,7 +395,7 @@ void ProjectileState::UnitGone(int32_t unit) {
 // a high shell's step: the gravity made up, and what the tests read
 void ProjectileState::HighStep(int32_t pro, Flight& f, int32_t step, World& world) {
 	V3 v, p;
-	if (f.extraG != 0 && world.ShotVelocity(pro, v)) world.SetShotVelocity(pro, V3{v.x, v.y - f.extraG, v.z});
+	if (f.extraG != 0 && world.ShotVelocity(pro, v)) world.StepShotVelocity(pro, V3{v.x, v.y - f.extraG, v.z});
 	if (!world.ShotPosition(pro, p)) return;
 	f.peak = std::max(f.peak.value_or(0), (p.y - f.y0) / values.elmosPerMu);
 	if (!f.backFrame && step > f.created + 2 && p.y < f.y0) {   // DESIGN: the Lua's 2 steps; back at launch height
@@ -520,8 +520,11 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	// a shot with its own acceleration loses speed in a turn and makes it up again; one without keeps it, as nothing would restore it
 	if (!torp && !slows && w.accel > 0) speed = std::min(top, had * TurnKeep(trig, nose, dir, values.stepsPerTick) + gain);
 	V3 out{dir.x * speed, dir.y * speed, dir.z * speed};
-	if (submerged) out.y = std::min(out.y, -UNDER_HOLD_MU * values.elmosPerMu - at.y);
-	world.SetShotVelocity(pro, out);
+	const float hold = -UNDER_HOLD_MU * values.elmosPerMu;
+	if (submerged) out.y = std::min(out.y, hold - at.y);
+	// a stop and the turn level at the water's surface are given; all else changes in flight
+	if ((slows && !(speed > 0)) || (torp && step == f.wetFrame)) world.SetShotVelocity(pro, out);
+	else world.StepShotVelocity(pro, out, submerged ? hold : NO_CEILING);
 	const float clear = at.y - world.Ground(at.x, at.z);
 	f.minClear = f.minClear ? std::min(*f.minClear, clear) : clear;
 	f.maxDepth = f.maxDepth ? std::max(*f.maxDepth, at.y) : at.y;
@@ -567,7 +570,7 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 			const float speed = Length(v);
 			if (speed > TINY && speed < w.top) {
 				const float k = std::min(w.top, speed + w.accel) / speed;
-				world.SetShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
+				world.StepShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
 			}
 		}
 		if (f.endAt >= 0 && step >= f.endAt) {

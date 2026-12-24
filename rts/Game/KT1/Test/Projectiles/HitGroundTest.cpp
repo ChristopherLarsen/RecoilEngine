@@ -10,7 +10,7 @@
 #include <limits>
 #include <utility>
 
-#include "Game/KT1/Core/Projectiles/Ballistic.h"
+#include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -27,13 +27,11 @@ constexpr Box FLOATING = { 6.6f, 2.4f, 3.4f, 2.4f };  // the same box about the 
 constexpr Box NONE = { -1000.0f, 0.0f, 0.0f, 0.0f };   // no box in reach: the shell meets the terrain
 
 // the smooth solution for the low arc to (dx, dy) as CCannon::CalcWantedDir solves it; out: horizontal, vertical
-void Solve(float dx, float dy, bool stepped, float& vh, float& vy) {
+void Solve(float dx, float dy, float& vh, float& vy) {
 	const float vsq = SPEED * SPEED, dsq = dx * dx + dy * dy;
 	const float root1 = vsq * vsq + 2.0f * vsq * GRAV * dy - GRAV * GRAV * dx * dx;
 	const float vxz = std::sqrt(2.0f * dx * dx * dsq * (vsq + GRAV * dy + std::sqrt(root1))) / (2.0f * dsq);
-	float y = vxz * dy / dx - dx * GRAV / (2.0f * vxz);
-	if (stepped)
-		y = SteppedLaunchVy(y, GRAV);
+	const float y = vxz * dy / dx - dx * GRAV / (2.0f * vxz);
 	const float n = std::sqrt(vxz * vxz + y * y);  // the launch direction is normalised, then scaled by the speed
 	vh = vxz / n * SPEED;
 	vy = y / n * SPEED;
@@ -60,13 +58,14 @@ enum class Hit { Box, Ground };
 
 // a shell fired along -x from (range, MUZZLE) at the generator's ground point (0, 0), stepped frame by frame; the
 // earliest hit on each step wins, a tie goes to the terrain (stamped first); landX is where it stopped
-Hit Fire(float range, bool stepped, const Box& box, float& landX) {
+Hit Fire(float range, const Box& box, float& landX) {
 	float vh, vy;
-	Solve(range, -MUZZLE, stepped, vh, vy);
+	Solve(range, -MUZZLE, vh, vy);
 	float x = range, y = MUZZLE;
 	for (int f = 0; f < 200; ++f) {
+		const V3 was{0, vy, 0};
 		vy += GRAV;
-		const float nx = x - vh, ny = y + vy;
+		const float nx = x - vh, ny = y + MeanMove(was, V3{0, vy, 0}).y;   // CProjectile::MoveByMean
 		const float tg = (ny <= 0.0f) ? y / (y - ny) : std::numeric_limits<float>::infinity();
 		const float tb = BoxEnter(x, y, nx, ny, box);
 		if (tb < tg) { landX = x + (nx - x) * tb; return Hit::Box; }
@@ -80,22 +79,17 @@ Hit Fire(float range, bool stepped, const Box& box, float& landX) {
 
 KT1_CASE("HIT-GROUND-AIM", "HIT-GROUND: a shell aimed at a ground point lands on it, not short of it") {
 	for (const float range : { 20.0f, 85.0f, 130.0f, 168.0f }) {  // 168 is our tank's range
-		float smooth, stepped;
-		Fire(range, false, NONE, smooth);
-		Fire(range, true, NONE, stepped);
-		KT1_CHECK(std::fabs(stepped) < 0.25f);            // lands within a quarter elmo of the point
-		if (range >= 85.0f)
-			KT1_CHECK(smooth > 2.0f);                     // the smooth aim fell 2 elmos or more short (INT-I1-GROUND)
+		float at;
+		Fire(range, NONE, at);
+		KT1_CHECK(std::fabs(at) < 0.25f);                 // lands within a quarter elmo of the point
 	}
 }
 
 KT1_CASE("HIT-GROUND-BOX", "HIT-GROUND: a ground attack on a generator's middle strikes its grounded box before the terrain") {
 	for (const float range : { 85.0f, 130.0f, 168.0f }) {
 		float at;
-		KT1_CHECK(Fire(range, true, GROUNDED, at) == Hit::Box);
+		KT1_CHECK(Fire(range, GROUNDED, at) == Hit::Box);
 		KT1_CHECK(std::fabs(at - GROUNDED.hx) < 1e-3f);    // through the near face
-		KT1_CHECK(Fire(range, true, FLOATING, at) == Hit::Ground);  // a box off the ground lets the shell under it
-		KT1_CHECK(Fire(range, false, GROUNDED, at) == Hit::Ground); // the short landing misses even the grounded box
-		KT1_CHECK(at > GROUNDED.hx);
+		KT1_CHECK(Fire(range, FLOATING, at) == Hit::Ground);  // a box off the ground lets the shell under it
 	}
 }

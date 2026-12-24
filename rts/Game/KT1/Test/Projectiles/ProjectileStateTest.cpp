@@ -22,7 +22,7 @@ struct U {
 	float sx = 20, sy = 12, sz = 40, cy = 0, cz = 0;   // the UnitBox the fake reports
 	float heading = 0;
 };
-struct S { V3 pos, vel; ShotTarget target; float gravity = 0; };
+struct S { V3 pos, vel; ShotTarget target; float gravity = 0; V3 lag; };
 
 class Field : public World {
 public:
@@ -33,7 +33,14 @@ public:
 	float groundHeight = -1000;    // what Ground gives
 	bool ShotPosition(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].pos; return true; }
 	bool ShotVelocity(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].vel; return true; }
-	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; }
+	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; shots[p].lag = {}; }
+	void StepShotVelocity(int32_t p, const V3& v, float ceiling) override { S& s = shots[p]; s.lag = LagOf(StartOf(s.vel, s.lag), v, s.pos.y, ceiling); s.vel = v; }
+	void Move(int32_t p) {         // the engine's move of a step, CProjectile::MoveByMean
+		S& s = shots[p];
+		const V3 d = MeanMove(StartOf(s.vel, s.lag), s.vel);
+		s.pos = {s.pos.x + d.x, s.pos.y + d.y, s.pos.z + d.z};
+		s.lag = {};
+	}
 	void SetShotGravity(int32_t p, float g) override { shots[p].gravity = g; }
 	ShotTarget TargetOf(int32_t p) override { return shots[p].target; }
 	int32_t replacement = NONE;
@@ -294,6 +301,48 @@ KT1_CASE("PRJ-PUSH", "an unguided shot with its own acceleration starts at its s
 	KT1_CHECK(std::fabs(w.shots[10].vel.z - 2.2f) < 1e-4f && w.shots[10].vel.x == 0);
 }
 
+KT1_CASE("PRJ-MEAN-MOVE", "PARITY:faf-re projectile/Projectile.cpp:900-903: a shot moves by the mean of the velocity it had and the one it has now, whether it gains speed or turns; a velocity it is given counts whole") {
+	const auto start = [](bool steer) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0; m.steer = steer; m.push = !steer;
+		m.speed = 1; m.accel = 0.5f; m.top = 2.2f; m.turn = 0.2f;
+		return s;
+	};
+	ProjectileState s = start(false);
+	Field w;
+	w.shots[10] = {{0, 50, 0}, {0, 0, 2.2f}, {NONE, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	KT1_CHECK(w.shots[10].lag.z == 0 && Near(w.shots[10].vel.z, 1, 1e-4f));   // cut to its launch speed: given
+	float at = 0;
+	for (const float move : {1.25f, 1.75f, 2.1f, 2.2f}) {   // 1, 1.5, 2, 2.2, 2.2
+		s.GameFrame(1, w);
+		w.Move(10);
+		at += move;
+		KT1_CHECK(Near(w.shots[10].pos.z, at, 1e-4f));
+	}
+	// a turn: half of the move goes along the old heading
+	ProjectileState t = start(true);
+	t.specs[MISSILE].accel = 0;
+	Field v;
+	v.units[2] = {{4000, 50, 0}, {}, 1};
+	v.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	t.Created(10, 1, MISSILE, 1, v);
+	t.GameFrame(1, v);
+	const V3 now = v.shots[10].vel;
+	v.Move(10);
+	KT1_CHECK(now.x > 0.5f && Near(v.shots[10].pos.x, now.x / 2, 1e-4f) && Near(v.shots[10].pos.z, (4 + now.z) / 2, 1e-4f));
+	// two changes in one step still start from the velocity before the step; a ceiling holds the move, not the velocity
+	v.SetShotVelocity(10, {0, 2, 0});
+	v.shots[10].pos = {0, -3, 0};
+	v.StepShotVelocity(10, {0, 4, 0}, NO_CEILING);
+	v.StepShotVelocity(10, {0, 6, 0}, NO_CEILING);
+	KT1_CHECK(Near(StartOf(v.shots[10].vel, v.shots[10].lag).y, 2, 1e-5f));
+	v.StepShotVelocity(10, {0, 6, 0}, -1);
+	v.Move(10);
+	KT1_CHECK(Near(v.shots[10].pos.y, -1, 1e-5f) && v.shots[10].vel.y == 6);
+}
+
 KT1_CASE("PRJ-UNDER-LIMITS", "PARITY:BAL-WATER: a shot kept under water never comes within 0.01 mu of the surface, whatever it aims at or once it has lost its target") {
 	for (const bool dead : {false, true}) {
 		ProjectileState s = Make();
@@ -306,9 +355,8 @@ KT1_CASE("PRJ-UNDER-LIMITS", "PARITY:BAL-WATER: a shot kept under water never co
 		w.units[2].dead = dead;
 		for (int32_t k = 1; k <= 40; ++k) {
 			s.GameFrame(k, w);
-			S& shot = w.shots[10];
-			shot.pos = V3{shot.pos.x + shot.vel.x, shot.pos.y + shot.vel.y, shot.pos.z + shot.vel.z};
-			KT1_CHECK(shot.pos.y <= -0.08f + 1e-4f);
+			w.Move(10);
+			KT1_CHECK(w.shots[10].pos.y <= -0.08f + 1e-4f);
 		}
 	}
 }
@@ -646,6 +694,24 @@ KT1_CASE("PRJ-SHELL", "CMB-014 v4 R1, R2: the weapon's speed on the higher arc, 
 	KT1_CHECK(std::fabs(w.shots[10].vel.y - v.y - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
 }
 
+KT1_CASE("PRJ-SHELL-FALL", "PARITY:faf-re projectile/Projectile.cpp:900-903: a high shell stays on the parabola its aim solved, the gravity made up included: it passes through the point") {
+	ProjectileState s = Make();
+	Field w;
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {NONE, V3{120, 50, 0}}};
+	KT1_CHECK(s.Created(10, 1, SHELL, 1, w).made);
+	V3 last;
+	S& shot = w.shots[10];
+	for (int32_t k = 2; k <= 400 && shot.pos.x < 120; ++k) {
+		last = shot.pos;
+		s.GameFrame(k, w);
+		w.StepShotVelocity(10, {shot.vel.x, shot.vel.y - s.specs[SHELL].gravity, shot.vel.z}, NO_CEILING);   // CProjectile::Update
+		w.Move(10);
+	}
+	KT1_CHECK(shot.pos.x >= 120);
+	const float share = (120 - last.x) / (shot.pos.x - last.x);
+	KT1_CHECK(Near(last.y + (shot.pos.y - last.y) * share, 50, 0.1f));
+}
+
 KT1_CASE("PRJ-SHELL-OUT", "CMB-014 v4 R2, case K: out of reach there is no arc: nothing is drawn and the shot keeps its launch") {
 	ProjectileState s = Make();
 	s.specs[SHELL].randomness = 1;
@@ -971,7 +1037,7 @@ KT1_CASE("PROJ-DS39-ACCEL-TTL", "DS-000039, PARITY:FAF ProjectileLifetime: a sho
 	Spec flat = w; flat.accel = 0;
 	KT1_CHECK(SpedUpTtl(stock, flat) == stock);   // a shot that does not speed up keeps its stock lifetime
 	KT1_CHECK(AccelSteps(10, 0, 0, 0) == 0 && AccelSteps(0, 5, 1, 6) == 0);
-	KT1_CHECK(AccelSteps(12, 2, 1, 4) == 4);   // 3 + 4 + 4 = 11, then 15
+	KT1_CHECK(AccelSteps(12, 2, 1, 4) == 4);   // by the mean of each step's two speeds 2.5 + 3.5 + 4 = 10, then 14
 }
 
 KT1_CASE("PRJ-GUIDED-LEAD", "DS-000165: a guided shot leads with two passes at top speed, and not at all when its projectile does not lead") {
@@ -1111,17 +1177,17 @@ ProjectileState MakeAt(int32_t rate) {
 	return s;
 }
 // flies one to a point `far` map units away on level ground
-Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL) {
+Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL, int32_t created = 0) {
 	const int32_t rate = s.values.stepsPerSecond;
 	const float rad = 3.14159265f / 180, speed = s.specs[MISSILE].speed;
 	w.groundHeight = 0;
 	w.shots[10] = {{0, 0, 0}, {speed * std::cos(level * rad), speed * std::sin(level * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
-	s.Created(10, 1, MISSILE, 0, w);
+	s.Created(10, 1, MISSILE, created, w);
 	Trip t;
 	for (int32_t f = 1; f <= 40 * rate && t.hit == 0; ++f) {
 		s.GameFrame(f, w);
-		S& shot = w.shots[10];
-		shot.pos = {shot.pos.x + shot.vel.x, shot.pos.y + shot.vel.y, shot.pos.z + shot.vel.z};
+		w.Move(10);
+		const S& shot = w.shots[10];
 		if (t.boost == 0 && s.flights.at(10).leg == Leg::Boost) t.boost = f;
 		if (shot.pos.y / 8 > t.top) { t.top = shot.pos.y / 8; t.topAt = static_cast<float>(f) / rate; }
 		t.miss = std::min(t.miss, std::hypot(shot.pos.x - far * 8, shot.pos.y) / 8);
@@ -1134,8 +1200,7 @@ Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL
 
 KT1_RATE_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch, boost, glide and end: the same height and time as the launcher's path worked out in ticks (MissilePath.cpp), at either step rate") {
 	const int32_t rate = testCase.StepsPerSecond();
-	// the original moves a shot by the mean of its old and new velocity, the engine by the new one: ours turns over lower by less
-	// than one step's travel (2 map units at 10 steps a second). It is seen at whole steps, so up to half a step from the point
+	// a shot is seen at whole steps, so up to half a step from the point
 	const float travel = 30.0f / static_cast<float>(rate);   // map units a step at its top speed
 	for (const auto& [far, level] : {std::pair{90.0f, FROM_LEVEL}, {150.0f, FROM_LEVEL}, {200.0f, FROM_LEVEL}, {150.0f, 85.0f}, {150.0f, 75.0f}}) {   // the last two: a longer turn in the climb
 		ProjectileState s = MakeAt(rate);
@@ -1153,9 +1218,15 @@ KT1_RATE_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's l
 		KT1_CHECK(SL::Route(m, d, trig, rate, 8));
 		const float top = *std::max_element(m.up.begin(), m.up.end()) / 8;
 		KT1_CHECK(top > 20);
-		KT1_CHECK(Near(t.top, top, travel));
+		// the first leg is one step shorter than the launcher's path has it: up to 20 map units a second by then
+		KT1_CHECK(Near(t.top, top, 20.0f / rate));
 		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), 0.4f * rate));
-		KT1_CHECK(t.miss < travel / 2);
+		// with that step it is the same path: both move by the mean of the old and the new velocity (PARITY:faf-re projectile/Projectile.cpp:900-903)
+		ProjectileState o = MakeAt(rate);
+		Serpentine(o.specs[MISSILE], 8, rate, false);
+		Field v;
+		KT1_CHECK(Near(FlyScript(o, v, far, level, 1).top, top, 0.02f));
+		KT1_CHECK(t.miss < std::max(1.0f, travel / 2));
 	}
 }
 
@@ -1234,7 +1305,7 @@ KT1_CASE("PRJ-CLIMB-SAVE", "a missile saved on any leg of its script flies on as
 		w.groundHeight = 0;
 		s.Created(10, 1, MISSILE, 0, w);
 		std::vector<bool> seen(static_cast<size_t>(Leg::Slow) + 1);
-		const auto move = [](Field& x) { S& t = x.shots[10]; t.pos = {t.pos.x + t.vel.x, t.pos.y + t.vel.y, t.pos.z + t.vel.z}; };
+		const auto move = [](Field& x) { x.Move(10); };
 		for (int32_t f = 1; f <= 400; ++f) {
 			const size_t leg = static_cast<size_t>(s.flights.at(10).leg);
 			if (!seen[leg]) {

@@ -707,16 +707,17 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		if ( p->deleteMe) continue;
 
 		const float3 ppos0 = p->pos;
-		const float3 ppos1 = p->pos + p->speed;
+		const float3 move = p->NextMove(); // KT1 mean-move: the way it goes this step
+		const float3 ppos1 = p->pos + move;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
 		// DS-000010: units and features take the original's stretched segment (1.05% each end; a 1.05 mu
 		// sphere on a short move); ground, water and shields keep the exact move
 		KT1::Core::Projectiles::V3 e0, e1;
-		KT1::Core::Projectiles::EntitySegment({ppos0.x, ppos0.y, ppos0.z}, {p->speed.x, p->speed.y, p->speed.z}, e0, e1);
+		KT1::Core::Projectiles::EntitySegment({ppos0.x, ppos0.y, ppos0.z}, {move.x, move.y, move.z}, e0, e1);
 		const float3 epos0{e0.x, e0.y, e0.z};
 		const float3 epos1{e1.x, e1.y, e1.z};
-		const float gather = p->speed.w * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
+		const float gather = std::max(p->speed.w, move.Length()) * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
 		quadField.GetUnitsAndFeaturesColVol(p->pos, gather + p->radius, tempUnits, tempFeatures, &tempRepulsers);
 
 		// record every hit on the segment, in the incumbent order the original stamps them

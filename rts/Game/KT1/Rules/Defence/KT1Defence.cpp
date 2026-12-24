@@ -276,6 +276,9 @@ public:
 	void SetVelocity(int32_t projectile, const float (&v)[3]) override {
 		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetVelocityAndSpeed(float3(v[0], v[1], v[2]));
 	}
+	void StepVelocity(int32_t projectile, const float (&v)[3], float ceiling) override {
+		if (CWeaponProjectile* s = WeaponShot(projectile)) s->StepVelocity(float3(v[0], v[1], v[2]), ceiling);
+	}
 	void SetLife(int32_t projectile, int32_t steps) override {
 		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetTimeToLive(steps);
 	}
