@@ -41,16 +41,27 @@ inline bool BuildRing(const HudKit::Def& d) {
 // The radius of the build ring, elmos; 0: none. PARITY (blueprints-units.lua, the build range overlay): a mobile builder's
 // is its build distance plus its own footprint side plus one square, the least a target adds, so the ring is where work
 // can start. side: the builder's side as its real reach counts it, elmos (Core::Reach BodySide, UnitDef kt1ReachSide).
-// An engineering station's is the reach its def names, measured from its centre.
+// An engineering station's is the reach its def names, measured from its centre; one that works through drones names the range
+// of its help (PARITY:UI2b XEB0104_unit.bp:6 and XEB0204_unit.bp:6, StagingPlatformScanRadius, shown by rangeoverlayparams.lua:129).
 inline float BuildRingRadius(const HudKit::Def& d, float buildDistance, float side) {
-	if (d.builder && d.Structure()) return std::max(0.0f, d.Number("spc_station_reach").value_or(0.0f)) * HudKit::ELMOS_PER_MU;
+	if (d.builder && d.Structure())
+		return std::max(0.0f, d.Number("spc_station_reach").value_or(d.Number("spc_assist_range").value_or(0.0f))) * HudKit::ELMOS_PER_MU;
 	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + side + Reach::SQUARE : 0.0f;
+}
+
+// The radius of the shield's ring, elmos; 0: none. PARITY:UI2b (blueprints-units.lua:553-561): every unit whose blueprint has a
+// shield is OVERLAYDEFENSE, and a shield structure has no weapon to give the ring (UEB4202_unit.bp:22, 51), so it is the shield's
+// size. An upgrade's shield is not the blueprint's.
+inline float ShieldRingRadius(const HudKit::Def& d) {
+	if (d.Param("shd_kind").empty() || d.Param("shd_by_upgrade") == "1") return 0.0f;
+	return std::max(0.0f, d.Number("shd_radius").value_or(0.0f)) * HudKit::ELMOS_PER_MU;
 }
 
 struct RangeWeapon {
 	float range = 0, least = 0;           // elmos; least 0: no inner ring
 	std::string role;
 	bool interceptor = false;
+	bool given = false;                   // the role is the data's range_category, not worked out here
 	// Native maximum range is in elmos. The KT1 range_min parameter is in map units.
 	void SetRadii(float maxElmos, float minMapUnits) {
 		range = maxElmos;
@@ -62,6 +73,19 @@ struct RangeWeapon {
 		return range > 0.0f && (!fixed || (distance >= least && distance <= range + radius));
 	}
 };
+// PARITY:UI2b (faf-re WeaponExtractor.cpp:21-64, RangeExtractor.cpp:55-70, CountermeasureExtractor.cpp:42-50, 81-87;
+// UserUnit.cpp:2848-2886, read by Windows): a unit has one ring a category: the largest range and, on its own, the smallest
+// inner radius. A guessed role is not the original's category, and one ring would hide a gun's behind a missile's: guessed
+// weapons keep a ring each, countermeasures excepted.
+inline void AddRange(std::vector<RangeWeapon>& all, const RangeWeapon& w) {
+	const auto same = std::find_if(all.begin(), all.end(), [&](const RangeWeapon& o) {
+		return o.role == w.role && ((o.given && w.given) || w.role == "defence");
+	});
+	if (same == all.end()) return all.push_back(w);
+	same->range = std::max(same->range, w.range);
+	same->least = std::min(same->least, w.least);
+}
+inline constexpr std::array<const char*, 5> WEAPON_ROLES = {"direct", "indirect", "antiair", "antinaval", "defence"};
 inline std::string WeaponRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high) {
 	const auto has = [&](const char* k) { return ("," + targets + ",").find("," + std::string(k) + ",") != std::string::npos; };
 	const bool ground = has("land");
@@ -75,8 +99,12 @@ inline std::string OverlayRole(const std::string& targets, const std::string& ar
 	if (interceptor || targets.starts_with("incoming ")) return "defence";
 	return WeaponRole(targets, arc, artillery, high);
 }
-inline bool WeakOverlay(float group, float strongest, bool exempt, const std::string& role) {
-	return !exempt && role != "defence" && group < 0.2f * strongest;
+// The role of a weapon: the original's RangeCategory where the data gives it (customParams range_category), else the guess.
+// "none", a weapon without a category, draws no ring (faf-re RUnitBlueprint.h:140; a bomber's bombs).
+inline void SetRole(RangeWeapon& w, const std::string& category, const std::string& guess) {
+	w.given = category == "none" || std::find(WEAPON_ROLES.begin(), WEAPON_ROLES.end(), category) != WEAPON_ROLES.end();
+	w.role = w.given ? category : guess;
+	w.interceptor = w.role == "defence";
 }
 inline std::string FilterOf(const std::string& role, bool interceptor) {
 	if (interceptor) return "defence";
@@ -98,6 +126,37 @@ struct Filters {
 		return false;
 	}
 };
+
+// PARITY:UI2b "combine" for the military section: one ring a unit, instead of one a category (faf-re, read by Windows:
+// CombinedMilitaryExtractor.cpp:5, 32-39; RangeExtractor.cpp:65, 241-249; UserUnit.cpp:2848-2889).
+// The profiles that ask a unit: the four of rangeoverlayparams.lua:52-55, always, and countermeasures and build range where
+// ticked (multifunction.lua:157-172 adds every ticked filter's categories to the combined one).
+// Weak secondary weapons count like any other: the WEAK* tags of blueprints-units.lua are read nowhere in faf-re, the rings read
+// OVERLAY* only (render/RangeRenderer.cpp, misc/RangeExtractor.cpp, misc/CombinedMilitaryExtractor.cpp, unit/core/UserUnit.cpp).
+struct CombinedReach {
+	RangeWeapon every;                    // of all its weapons, with a category or not, switched off or not: the largest range and the smallest inner radius
+	float build = 0;                      // elmos; the unit's build range stands for its weapons
+	bool profile = false;                 // one of the four asks it though no weapon of it has the category
+	void Add(float maxElmos, float minMapUnits) {
+		if (maxElmos <= 0.0f) return;
+		RangeWeapon w;
+		w.SetRadii(maxElmos, minMapUnits);
+		every.least = every.range > 0.0f ? std::min(every.least, w.least) : w.least;
+		every.range = std::max(every.range, w.range);
+	}
+};
+// The unit's band in the combined ring; range 0: none. rings: its rings by category. shield: it has one, which gives no ring of
+// its own here but is a countermeasure.
+inline RangeWeapon CombinedRing(const Filters& f, const std::vector<RangeWeapon>& rings, const CombinedReach& reach, bool shield) {
+	const bool defence = f.Has("defence");
+	const bool asked = reach.profile || (defence && shield) || (f.Has("build") && reach.build > 0.0f)
+		|| std::any_of(rings.begin(), rings.end(), [&](const RangeWeapon& w) { return w.role != "defence" || defence; });
+	RangeWeapon out;
+	if (!asked) return out;
+	if (reach.build > 0.0f) out.SetRadii(reach.build, 0.0f);
+	else out = reach.every;
+	return out;
+}
 
 // What draws rings this frame. PARITY (faf-re RangeRenderer::Render; multifunction.lua, the three conditions are on when
 // unset): the selected and the hovered own unit show every profile they have (weapons, build reach, intel), and the

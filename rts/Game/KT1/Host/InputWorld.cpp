@@ -2,7 +2,6 @@
 
 #include "Sim/Misc/CategoryHandler.h"
 #include <cstdlib>
-#include <map>
 #include "InputWorld.h"
 #include "ViewerRules.h"
 #include "Game/KT1/Core/Builders/RepairHold.h"
@@ -113,37 +112,54 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	if (d == nullptr) return out;
 	const auto* u = unit >= 0 ? Unit(unit) : nullptr;
 	const CUnit* live = u && ViewerRules::ReadsAsAlly(*u) && u->unitDef == d ? u : nullptr;
-	// 06-093: compare the aggregate for each visible overlay category.
-	const auto dps = [](const WeaponDef* w) {
-		return w->damages.GetDefault() * HudUnits::DisplaySalvo(*w) * w->projectilespershot / std::max(w->reload, 0.01f);
+	const auto text = [](const auto& params, const std::string& key) {
+		const auto f = params.find(key);
+		return f == params.end() ? std::string() : f->second;
 	};
-	const auto roleOf = [](const WeaponDef* w) {
-		const auto p = [&](const char* key) {
-			const auto f = w->customParams.find(key);
-			return f == w->customParams.end() ? std::string() : f->second;
-		};
-		return Core::Input::OverlayRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1, w->interceptor > 0);
-	};
-	const unsigned int exemptCats = CCategoryHandler::Instance()->GetCategory("COMMAND") | CCategoryHandler::Instance()->GetCategory("STRATEGIC");
-	const bool exempt = (d->category & exemptCats) != 0;   // PARITY:06-093: commanders and strategic units keep every ring
-	std::map<std::string, float> groupDps;
-	float top = 0.0f;
-	for (unsigned i = 0; i < d->NumWeapons(); ++i)
-		if (const auto* w = d->GetWeapon(i).def; w != nullptr && !w->isShield && DisplayRange(live, i, *w) > 0.0f)
-			top = std::max(top, groupDps[roleOf(w)] += dps(w));
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->isShield) continue;
 		const float reach = DisplayRange(live, i, *w);
 		if (reach <= 0.0f) continue;
-		const auto role = roleOf(w);
-		if (Core::Input::WeakOverlay(groupDps[role], top, exempt, role)) continue;
+		const auto p = [&](const char* key) { return text(w->customParams, key); };
 		Core::Input::RangeWeapon r;
+		Core::Input::SetRole(r, p("range_category"), Core::Input::OverlayRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1, w->interceptor > 0));
+		if (r.role == "none") continue;
 		r.SetRadii(reach, MinRangeMu(*w));
-		r.role = role;
-		r.interceptor = role == "defence";
-		out.push_back(r);
+		Core::Input::AddRange(out, r);
 	}
+	// a ring the original draws from a weapon ours does not have, a dummy or a death weapon: map units
+	for (const std::string role: Core::Input::WEAPON_ROLES) {
+		const float reach = std::strtof(text(d->customParams, "ring_" + role).c_str(), nullptr);
+		if (reach <= 0.0f) continue;
+		Core::Input::RangeWeapon r;
+		Core::Input::SetRole(r, role, "");
+		r.SetRadii(reach * Core::HudKit::ELMOS_PER_MU, std::strtof(text(d->customParams, "ring_" + role + "_min").c_str(), nullptr));
+		Core::Input::AddRange(out, r);
+	}
+	return out;
+}
+Core::Input::CombinedReach ReachOf(int id, int unit) {
+	Core::Input::CombinedReach out;
+	const auto* d = unitDefHandler->GetUnitDefByID(id);
+	if (d == nullptr) return out;
+	const auto* u = Unit(unit);
+	const CUnit* live = u && ViewerRules::ReadsAsAlly(*u) && u->unitDef == d ? u : nullptr;
+	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
+		const auto* w = d->GetWeapon(i).def;
+		if (w == nullptr || w->isShield) continue;
+		const CWeapon* slot = live && i < live->weapons.size() ? live->weapons[i] : nullptr;
+		out.Add(slot && slot->weaponDef == w ? slot->range : w->range, MinRangeMu(*w));   // a switched-off weapon counts too
+	}
+	const auto number = [&](const std::string& key) {
+		const auto f = d->customParams.find(key);
+		return f == d->customParams.end() ? 0.0f : std::strtof(f->second.c_str(), nullptr);
+	};
+	// map units: the rings of weapons ours does not have
+	for (const std::string role: Core::Input::WEAPON_ROLES) out.Add(number("ring_" + role) * Core::HudKit::ELMOS_PER_MU, number("ring_" + role + "_min"));
+	out.Add(number("ring_all") * Core::HudKit::ELMOS_PER_MU, number("ring_all_min"));
+	out.build = number("ring_misc") * Core::HudKit::ELMOS_PER_MU;
+	out.profile = number("ring_profile") > 0.0f;
 	return out;
 }
 float BuildDistance(int id) {

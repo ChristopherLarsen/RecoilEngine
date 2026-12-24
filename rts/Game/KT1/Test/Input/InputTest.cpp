@@ -131,6 +131,74 @@ KT1_CASE("INPUT-RING-UNITS", "18-161: inner range follows the map scale while th
 	KT1_CHECK(ring.range == 300.0f && ring.least == 0.0f);
 }
 
+KT1_CASE("INPUT-RING-PROFILE", "a unit has one ring a range category: the largest range, the smallest inner radius") {
+	// category: the data's range_category, "" where it gives none; guess: the role worked out from targets and arc
+	const auto weapon = [](const char* category, const char* guess, float range, float least) {
+		RangeWeapon w;
+		w.SetRadii(range, least);
+		SetRole(w, category, guess);
+		return w;
+	};
+	std::vector<RangeWeapon> all;
+	AddRange(all, weapon("defence", "defence", 240, 10));   // XES0307: the anti-torpedo charge, 30 and 10 map units
+	AddRange(all, weapon("direct", "direct", 800, 0));
+	AddRange(all, weapon("defence", "defence", 248, 2));    // the Phalanx, 31 and 2
+	AddRange(all, weapon("direct", "direct", 360, 0));
+	KT1_CHECK(all.size() == 2 && all[0].range == 248.0f && all[0].least == 16.0f && all[0].interceptor);
+	KT1_CHECK(all[1].range == 800.0f && !all[1].interceptor);
+	all.clear();
+	AddRange(all, weapon("indirect", "direct", 300, 5));    // each radius on its own, not both from one weapon
+	AddRange(all, weapon("indirect", "direct", 200, 1));
+	KT1_CHECK(all.size() == 1 && all[0].range == 300.0f && all[0].least == 8.0f && all[0].role == "indirect");
+	all.clear();                                            // T2-NAV-CRUISER-A: the gun and the missile, both guessed "direct"
+	AddRange(all, weapon("", "direct", 480, 0));
+	AddRange(all, weapon("", "direct", 1200, 0));
+	KT1_CHECK(all.size() == 2);                             // no category given: both stay
+	AddRange(all, weapon("direct", "direct", 600, 0));
+	KT1_CHECK(all.size() == 3);                             // a given one does not join a guess
+	AddRange(all, weapon("", "defence", 240, 10));
+	AddRange(all, weapon("", "defence", 248, 2));
+	KT1_CHECK(all.size() == 4 && all[3].range == 248.0f);   // countermeasures are never guessed wrong
+	KT1_CHECK(weapon("antiair", "direct", 1, 0).role == "antiair" && weapon("none", "direct", 1, 0).role == "none");
+	KT1_CHECK(weapon("none", "defence", 1, 0).interceptor == false && weapon("UWRC_x", "direct", 1, 0).role == "direct");
+}
+
+KT1_CASE("INPUT-RING-COMBINED", "combine: one ring a unit over all its weapons, asked by the four profiles and by what is ticked") {
+	const auto ring = [](const char* role, float range, float least) {
+		RangeWeapon w;
+		w.SetRadii(range, least);
+		SetRole(w, role, "");
+		return w;
+	};
+	const Filters all{" antiair antinaval defence direct indirect build +mil "}, four{" direct +mil "}, bare{" +mil "};
+	CombinedReach cruiser;                                  // T2-NAV-CRUISER-A: missile, gun, anti-air, Phalanx, map units 20 and 2 inside
+	cruiser.Add(1200, 20), cruiser.Add(480, 0), cruiser.Add(560, 0), cruiser.Add(480, 2);
+	const std::vector<RangeWeapon> rings{ring("indirect", 1200, 20), ring("direct", 480, 0), ring("antiair", 560, 0), ring("defence", 480, 2)};
+	KT1_CHECK(CombinedRing(all, rings, cruiser, false).range == 1200.0f && CombinedRing(all, rings, cruiser, false).least == 0.0f);   // the gun's 0 fills the hole
+	KT1_CHECK(CombinedRing(bare, rings, cruiser, false).range == 1200.0f);   // the four count with their own filters off
+	CombinedReach gun;
+	gun.Add(800, 20), gun.Add(400, 5), gun.Add(0, 0);       // each radius on its own; a weapon without reach is none
+	KT1_CHECK(CombinedRing(four, {ring("indirect", 800, 20)}, gun, false).least == 40.0f);
+	CombinedReach abm;                                      // T2-ABM-Y: its gun, 24, has no category and counts here; the dummy's 20
+	abm.Add(192, 0), abm.Add(160, 0);
+	KT1_CHECK(CombinedRing(all, {ring("defence", 160, 0)}, abm, false).range == 192.0f);
+	KT1_CHECK(CombinedRing(four, {ring("defence", 160, 0)}, abm, false).range == 0.0f);   // countermeasures not ticked
+	KT1_CHECK(CombinedRing(all, {}, CombinedReach{}, true).range == 0.0f);   // a shield alone: asked, but it is no weapon
+	KT1_CHECK(CombinedRing(all, {}, abm, true).range == 192.0f && CombinedRing(four, {}, abm, true).range == 0.0f);
+	CombinedReach bomber;                                   // a bomb without a category: no profile asks it
+	bomber.Add(320, 0);
+	KT1_CHECK(CombinedRing(all, {}, bomber, false).range == 0.0f);
+	bomber.profile = true;                                  // UAA0204: its torpedoes make it OVERLAYANTINAVY all the same
+	KT1_CHECK(CombinedRing(bare, {}, bomber, false).range == 320.0f);
+	CombinedReach commander;                                // OVERLAYMISC: the build range instead of the weapons
+	commander.Add(176, 5);
+	commander.build = 96;
+	KT1_CHECK(CombinedRing(four, {ring("direct", 176, 5)}, commander, false).range == 96.0f && CombinedRing(four, {ring("direct", 176, 5)}, commander, false).least == 0.0f);
+	CombinedReach engineer;
+	engineer.build = 56;
+	KT1_CHECK(CombinedRing(all, {}, engineer, false).range == 56.0f && CombinedRing(four, {}, engineer, false).range == 0.0f);
+}
+
 KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space floor, avoid filling tiny brackets") {
 	KT1_CHECK(ReticleStroke(10.0f, 0.1f) == 0.6f && ReticleStroke(100.0f, 0.1f) == 3.5f);
 	KT1_CHECK(ReticleStroke(20.0f, 1.0f) == 1.5f && ReticleStroke(20.0f, 2.0f) == 3.0f);
@@ -824,8 +892,6 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(OverlayRole("incoming torpedo", "", "", false, false) == "defence");
 	KT1_CHECK(OverlayRole("", "", "", false, true) == "defence");
 	KT1_CHECK(OverlayRole("air", "", "", false, false) == "antiair");
-	KT1_CHECK(WeakOverlay(19.5f, 100, false, "direct") && !WeakOverlay(20, 100, false, "direct"));
-	KT1_CHECK(!WeakOverlay(1, 100, false, "defence") && !WeakOverlay(1, 100, true, "direct"));
 	KT1_CHECK(FilterOf("direct", true) == "defence" && FilterOf("jam", false) == "counter" && std::string(SectionOf("omni")) == "intel");
 	const Filters f{" direct +mil -hovered "};
 	KT1_CHECK(f.Shown("direct") && !f.Shown("radar") && f.Merged("direct") && !f.Merged("radar") && !f.When("hovered") && f.When("selected") && f.Any());
@@ -855,6 +921,15 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK_EQ(BuildRingRadius(builder, 24.0f, 40.0f), 0.0f);    // a factory
 	builder.params["spc_station_reach"] = "15";                   // an engineering station: its reach, from the centre
 	KT1_CHECK_EQ(BuildRingRadius(builder, 120.0f, 16.0f), 120.0f);
+	builder.params.clear();
+	builder.params["spc_assist_range"] = "25";                    // one that works through drones: the range of its help
+	KT1_CHECK_EQ(BuildRingRadius(builder, 64.0f, 16.0f), 200.0f);
+	KT1::Core::HudKit::Def dome;
+	KT1_CHECK_EQ(ShieldRingRadius(dome), 0.0f);
+	dome.params = {{"shd_kind", "bubble"}, {"shd_radius", "13"}};   // UEB4202_unit.bp:51: ShieldSize 26
+	KT1_CHECK_EQ(ShieldRingRadius(dome), 104.0f);
+	dome.params["shd_by_upgrade"] = "1";                          // a commander's, from an upgrade
+	KT1_CHECK_EQ(ShieldRingRadius(dome), 0.0f);
 	std::vector<RangeRing> rings(3);
 	rings[0].r = rings[1].r = 100;
 	rings[1].x = 100;
