@@ -20,7 +20,6 @@
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
-#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
 #include "System/float3.h"
@@ -39,6 +38,7 @@ namespace netcode
 	class CConnection;
 	class UDPListener;
 }
+namespace KT1::Core::MatchGuard { struct Seat; }
 class CDemoReader;
 class Action;
 class CDemoRecorder;
