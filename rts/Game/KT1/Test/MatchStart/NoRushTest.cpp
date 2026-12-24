@@ -18,6 +18,7 @@ KT1_CASE("START-NO-RUSH-OWN-ORDERS", "PARITY:faf-re Sim.cpp:2963-2975: attack-mo
 	KT1_CHECK(TargetOfOwn(39510, 1) == OwnTarget::Unit && TargetOfOwn(39500, 1) == OwnTarget::Unit && TargetOfOwn(39406, 4) == OwnTarget::Unit);
 	for (const int32_t cmd : {39403, 39405, 39412, 39512, 39300, 39201, 0, 115}) KT1_CHECK(TargetOfOwn(cmd, 3) == OwnTarget::None);
 	KT1_CHECK(TargetOfOwn(39404, 0) == OwnTarget::None);
+	KT1_CHECK(TargetOfOwn(39402, 6) == OwnTarget::Point);
 }
 
 KT1_CASE("START-NO-RUSH-MAP", "PARITY:faf-re CArmyImpl: the map's radius before the default, its offset by start point, in map units") {
