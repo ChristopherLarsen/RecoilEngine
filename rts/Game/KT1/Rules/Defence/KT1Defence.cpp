@@ -43,6 +43,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Defence/DefenceSave.h"
 #include "Game/KT1/Core/Defence/MissileClass.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
@@ -104,8 +105,9 @@ constexpr float LIFE_OF_RANGE = 1.5f;     // DESIGN: a missile interceptor with 
 struct MissileDef { bool known = false; float health = 0; DF::MissileKind kind = DF::MissileKind::Rocket; };
 struct Entry { bool kill = false; int32_t unit = NONE, step = 0, target = NONE; bool at = false; float x = 0, z = 0; };
 
-int32_t Period(float seconds) {   // Lua: math.max(1, math.floor(seconds * FPS + 0.5))
-	return std::max(1, static_cast<int32_t>(std::floor(seconds * static_cast<float>(Core::Rate::StepsPerSecond()) + ROUND)));
+int32_t Period(float seconds) {   // as a gun's fire period: half up at 30 steps a second, else a half to the even one (SIM-10HZ C1)
+	const int sps = Core::Rate::StepsPerSecond();
+	return Core::UnitScript::PeriodFrames(seconds * static_cast<float>(sps), true, sps);
 }
 
 float TurnPerStep(float degreesPerSecond) { return degreesPerSecond * math::DEG_TO_RAD / static_cast<float>(Core::Rate::StepsPerSecond()); }

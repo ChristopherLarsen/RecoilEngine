@@ -181,6 +181,7 @@ public:
 protected:
 	bool IsAtGoal() const override;
 	bool BrakesAhead() const override;
+	bool PatrolLegWaits() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
 public:
@@ -389,6 +390,7 @@ private:
 	float wpDip = 0.0f;          ///< MOV-020 R3: speed fraction of the top speed on moving on to a new point (0: none)
 	int wpDipFrames = 0;         ///< frames the dip lasts
 	int wpDipUntil = -1;         ///< frame the current dip ends
+	int wpArriveFrame = -1;      ///< SIM-10HZ M27: frame of the last arrival at a point with another queued
 	float3 dbgEndPos;            ///< diagnosis: the position at the end of the last update (not saved)
 	bool wpFromCoast = false;    ///< the current order followed a coast (its dip already taken)
 	bool wpCoast = false;        ///< MOV-020: a soft stop between queued points: coast at the dip speed until the next order
@@ -509,7 +511,7 @@ private:
 	int scStructFrames = 0;      ///< consecutive frames with the wanted step refused by a structure (Q100)
 	int scHandoverFrames = 0;    ///< frames left of the engine's own ground movement after such a block
 	float3 scBlockPos;           ///< where the last step was refused (SupComBlockMemory)
-	float3 scPushBack;           ///< the push back of the last blocked step (MOV-021 R1), applied alone on the next frame
+	float3 scPushBack;           ///< the push back of the last blocked step (MOV-021 R1), applied alone from the next frame on (one frame at 30 steps a second)
 	float3 scSlideGoal;          ///< the goal the slide side below belongs to (pathing fix 15)
 	int scSlideSide = 0;         ///< side of the last slide round a standing unit for that goal: 1, -1, or 0 for none yet
 	float scPushLen = 0.0f;      ///< length of last frame's collision push, after the cap (MOV-021 R4 pushed state)

@@ -1964,6 +1964,8 @@ void CBuilderCAI::ExecutePatrol(Command& c)
 		return;
 	if (KT1PatrolHold(owner, commandQue))   // KT1 hook: DS-000245
 		return;
+	if (owner->moveType->PatrolLegWaits())   // KT1 hook: SIM-10HZ M27
+		return;
 
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));
 
