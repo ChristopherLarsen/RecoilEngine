@@ -148,6 +148,28 @@ KT1_RATE_CASE("AM-FIGHT", "with no leash set: a threat near the route is closed 
 	KT1_CHECK(run.world.Take().find("drive 1 1000,0") != std::string::npos);
 }
 
+KT1_RATE_CASE("AM-CHASE-AGAIN", "PARITY:CUnitAttackTargetTask.cpp:1272-1294: under way to its target a unit is sent again only past 10 map units, or once it stops") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier()).driving = true;
+	run.world.Add(2, 300, 0, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 300,0 r90"));
+	run.world.At(2).x = 379;                      // 79 elmos: no new goal, however many ticks pass
+	run.Steps(4 * run.params.tick);
+	KT1_CHECK_EQ(run.world.Take(), std::string());
+	run.world.At(2).x = 381;
+	run.Steps(3 * run.params.tick);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 381,0 r90"));
+	run.world.At(2).y = 81;                       // a climb counts
+	run.Steps(3 * run.params.tick);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 381,0 r90"));
+	run.world.At(1).driving = false;              // at rest short of it: sent again at its next look
+	run.Step();
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 381,0 r90"));
+}
+
 KT1_RATE_CASE("AM-TARGET-DIED", "the units on a dead target look again on the next step") {
 	Run run(1000);                                // picks far apart
 	constexpr UnitId U = 50;                      // its pick phase is 50 steps on

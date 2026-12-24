@@ -30,6 +30,7 @@ struct Body {
 	bool alive = true, seen = true, holds = false, line = true;
 	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
+	bool driving = false;         // under way to its last move goal
 	float y = 0;                  // its height
 	bool below = false;           // submerged or on the sea bed
 	bool wall = false;            // no pick takes it
@@ -127,6 +128,7 @@ public:
 	KT1::Core::MatchStart::NoRush PickArea(UnitId) override { return area; }
 	bool WaitsForFormation(UnitId) override { return waits; }
 	bool HeldByScript(UnitId u) override { return At(u).held; }
+	bool Driving(UnitId u) override { return At(u).driving; }
 	bool InFormation(UnitId) override { return formation; }
 
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {

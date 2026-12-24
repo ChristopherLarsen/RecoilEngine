@@ -14,7 +14,7 @@ using Registry::Writer;
 
 constexpr size_t MOST = 1u << 22;     // DESIGN: far above any list AMove keeps (points, boxes, events)
 constexpr size_t ID_BYTES = 4;        // DESIGN: an I32 or U32
-constexpr size_t TASK_BYTES = 93;     // DESIGN: the least one task takes as written below (empty route)
+constexpr size_t TASK_BYTES = 106;     // DESIGN: the least one task takes as written below (empty route)
 constexpr size_t POINT_BYTES = 8;     // DESIGN: Point as written below
 constexpr size_t BOX_BYTES = 16;      // DESIGN: LegBox as written below
 constexpr size_t ATTACKER_BYTES = 8;  // DESIGN: Attacker as written below
@@ -65,6 +65,7 @@ void PutTask(Writer& w, const State& s, DenseIndex::Slot i) {
 	w.F32(s.goal[i].x); w.F32(s.goal[i].y); w.F32(s.goal[i].z);
 	w.U32(s.tag[i]); w.I32(s.target[i]);
 	w.Bool(s.resume[i].set); w.F32(s.resume[i].x); w.F32(s.resume[i].z); w.F32(s.resume[i].y);
+	w.Bool(s.chase[i].set); w.F32(s.chase[i].x); w.F32(s.chase[i].z); w.F32(s.chase[i].y);
 	w.I32(s.due[i]); w.I32(s.pickDue[i]); w.U8(s.flags[i]); w.F32(s.uncappedSpeed[i]);
 	Put(w, s.back[i]); Put(w, s.arrival[i]);
 	Put(w, s.route[i]);
@@ -78,6 +79,7 @@ bool GetTask(Reader& r, State& s, DenseIndex::Slot i, size_t maxUnits) {
 	s.tag[i] = r.U32(); s.target[i] = r.I32();
 	if (!r.Ok() || !UnitOrNone(s.target[i], maxUnits)) return false;
 	s.resume[i].set = r.Bool(); s.resume[i].x = r.F32(); s.resume[i].z = r.F32(); s.resume[i].y = r.F32();
+	s.chase[i].set = r.Bool(); s.chase[i].x = r.F32(); s.chase[i].z = r.F32(); s.chase[i].y = r.F32();
 	s.due[i] = r.I32(); s.pickDue[i] = r.I32(); s.flags[i] = r.U8(); s.uncappedSpeed[i] = r.F32();
 	Get(r, s.back[i]); Get(r, s.arrival[i]);
 	if (!Get(r, s.route[i])) return false;

@@ -132,6 +132,7 @@ public:
 	Column<uint32_t> tag;            // the order's tag
 	Column<UnitId> target;           // rules param amove_target
 	Column<Resume> resume;
+	Column<Resume> chase;            // where the target stood when the unit was last sent after it
 	Column<Step> due;                // the next upkeep
 	Column<Step> pickDue;            // the next pick
 	Column<uint8_t> flags;
@@ -159,6 +160,10 @@ Step NextPick(uint8_t& flags, UnitId unit, Step now, Step tick);
 // mode Fight: drop (dead, cannot engage, or out of the strip), else test the line of fire within reach, else close in
 enum class FightPlan : uint8_t { Drop, TryLine, Close };
 FightPlan PlanFight(bool canEngage, bool nearRoute, float distSq, float reach);
+// PARITY:faf-re CUnitAttackTargetTask.cpp:1272-1294: a ground unit under way to its target is sent again only when the target
+// has moved more than 10 map units (in 3D) from where it stood at the last send, or the unit has stopped driving
+constexpr float CHASE_AGAIN_ELMO = 80;
+bool ChaseAgain(const Resume& sent, float x, float y, float z, bool driving);
 float CloseRadius(float reach, const Params& p);   // the move goal radius while closing, at least 1 elmo
 
 // at the goal (mode Route only): within the arrival radius, or near it without headway

@@ -285,6 +285,10 @@ bool EnginePort::HeldByScript(UnitId unit) {
 	const CUnit* u = U(unit);
 	return u != nullptr && u->kt1MotionLock;
 }
+bool EnginePort::Driving(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && !u->unitDef->canfly && u->moveType != nullptr && u->moveType->progressState == AMoveType::Active;
+}
 bool EnginePort::InFormation(UnitId unit) { return FormationMoves::KeepsLeg(U(unit)); }
 
 void EnginePort::DropOwnStep(UnitId unit) {

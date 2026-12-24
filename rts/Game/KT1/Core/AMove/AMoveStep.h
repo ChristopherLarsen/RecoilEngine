@@ -98,6 +98,7 @@ public:
 	virtual void RemoveOrder(UnitId unit, uint32_t tag) = 0;
 	virtual bool WaitsForFormation(UnitId /*unit*/) { return false; }        // FRM-006 R10: at its leg's end, mates are not in place yet
 	virtual bool HeldByScript(UnitId /*unit*/) { return false; }             // its own script holds it still: no headway is no arrival
+	virtual bool Driving(UnitId /*unit*/) { return false; }                  // a ground unit still under way to its last move goal
 	virtual bool InFormation(UnitId /*unit*/) { return false; }              // OR9a: this attack-move is a formation's
 	virtual void DropOwnStep(UnitId unit) = 0;
 	virtual void InsertStep(UnitId unit, Orders::OwnKind kind, int32_t target) = 0;   // Repair: a unit; Reclaim: a feature
