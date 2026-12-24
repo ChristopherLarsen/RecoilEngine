@@ -301,8 +301,9 @@ HostLine::Do HostLine::Update(float now, bool canLead) {
 	if (now - updated > STOOD_S && !hosting) notice.Stood(now - updated, now);
 	updated = now;
 	for (const Mailed& m : std::exchange(inbox, {})) if (const auto l = LetterOf(m.bytes); l && !over) Open(m.from, *l, now);
+	const std::size_t answers = out.size();   // to players who have just written: their ports are open, so no echo comes from them
 	const Do what = over || hosting ? Do::NOTHING : lost ? Do::LOST : !table ? Seek(now) : !Able() ? Do::NOTHING : Talk(now, canLead);
-	if (!out.empty()) letterAt = now;
+	if (out.size() > answers) letterAt = now;
 	return what;
 }
 
