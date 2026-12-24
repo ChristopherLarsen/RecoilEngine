@@ -262,9 +262,12 @@ KT1_RATE_CASE("FXDEFS-UNITHIT", "confirmations, the unit set, a beam's gap, dept
 	const SynWeapon plain = f.Weapon(Gun("shell", "l", {{"fx_contact_every", "x"}}));
 	CHECK(plain.unitHitTier == -1 && plain.contactSteps == 0 && plain.depthTier == 0 && !plain.depthLaunch, "none");
 	CHECK(f.Weapon(Gun("shell", "l", {{"fx_pooled", "1"}})).confirm[2].effect == NO_EFFECT, "pooled: no confirmation");
-	const SynWeapon depth = f.Weapon(Gun("depth", "xl"));
+	const FxModOptions design = {false, true, false};
+	const SynWeapon depth = f.Weapon(Gun("depth", "xl"), design);
 	CHECK(depth.depthTier == 4 && depth.depthLaunch, "depth");
-	CHECK(f.Weapon(Gun("depth", "?")).depthTier == 1, "an unknown scale is the smallest");
+	CHECK(f.Weapon(Gun("depth", "?"), design).depthTier == 1, "an unknown scale is the smallest");
+	const SynWeapon own = f.Weapon(Gun("depth", "xl"));
+	CHECK(own.depthTier == 0 && !own.depthLaunch, "with the original's data its own effects alone");   // PARITY:lua EffectTemplates.lua AQuasarAntiTorpedoHit
 	FxWeaponFacts watched = Gun("shell", "s");
 	watched.areaOfEffect = 2.0f;                                                 // PARITY:lua Projectile.lua:399: any damage radius marks
 	CHECK(f.Weapon(watched).scorchWatched, "a small blast");
