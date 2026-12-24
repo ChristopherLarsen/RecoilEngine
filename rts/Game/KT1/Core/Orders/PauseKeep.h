@@ -18,6 +18,14 @@ inline bool RunsWhilePaused(bool movement, bool work, bool outOfRange, bool unit
 	return movement || unitReclaim || (work && outOfRange);
 }
 
+// the order a queue is on: the one behind a plain pause, which holds the work and does not end the order. nullptr: none
+template<class Queue, class Pause>
+auto OrderBehindPause(const Queue& queue, Pause isPause) -> decltype(&queue[0]) {
+	if (queue.empty()) return nullptr;
+	if (!isPause(queue[0])) return &queue[0];
+	return queue.size() > 1 ? &queue[1] : nullptr;
+}
+
 } // namespace KT1::Core::Orders
 
 #endif
