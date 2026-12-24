@@ -62,3 +62,16 @@ KT1_CASE("PATHAHEAD-DRIVEN", "the way looked along is the line driven, then the 
 	DrivenRoute(way, P{3, 1}, distSq);
 	KT1_CHECK(way.size() == 1 && way[0].x == 3);
 }
+
+KT1_CASE("PATHAHEAD-SPREAD", "each unit has one step of the original's tick to choose at, at most two steps on, and a tick's steps share the units evenly") {
+	constexpr int TICK = 3;   // 30 steps a second, 10 ticks
+	int at[TICK] = {};
+	for (int id = 0; id < 3000; id++) {
+		int step = 1000;
+		while (!ChooseThisStep(step, id, TICK)) step++;
+		KT1_CHECK(step - 1000 < TICK);
+		KT1_CHECK(ChooseThisStep(step + 21, id, TICK));   // the look each 7th tick stays on the unit's step
+		at[step - 1000]++;
+	}
+	for (const int n : at) KT1_CHECK_EQ(n, 1000);
+}

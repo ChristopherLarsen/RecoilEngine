@@ -30,6 +30,8 @@ struct Body {
 	bool alive = true, seen = true, holds = false, line = true;
 	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
+	bool below = false;           // submerged or on the sea bed
+	bool wall = false;            // no pick takes it
 	bool primary = true;          // weapon 1 takes it as a target
 	int32_t rank = 0;             // as a target
 	FrontOrder front;
@@ -128,7 +130,7 @@ public:
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {
 		const Body& by = At(u);
 		const Body& on = At(t);
-		if (by.holds || (only == 1 && !on.primary)) return {};
+		if (only == 1 && !on.primary) return {};
 		// a pointer can take a target (its reach here is the halt radius; the pick tests the distance itself)
 		if (by.def.Has(Ord::DefFlag::PointerOnly) && by.def.primaryRange > 0) return {noLine || on.line, by.def.escortHalt, on.rank};
 		if (!by.def.Armed()) return {};
@@ -144,7 +146,7 @@ public:
 	bool BestKey(UnitId, UnitId t, int32_t& group, int32_t& rank) override {
 		group = At(t).primary ? 0 : 1;
 		rank = At(t).rank;
-		return true;
+		return !At(t).wall;
 	}
 
 	void Seen(int32_t ally, std::vector<SeenUnit>& out) override {
@@ -152,6 +154,8 @@ public:
 		for (const auto& [id, b] : bodies)
 			if (b.ally != ally && b.alive && SightOf(ally, id) != Sight::None) out.push_back({id, b.x, b.z});
 	}
+	bool UnderWater(UnitId e) override { return At(e).below; }
+	bool Wall(UnitId e) override { return At(e).wall; }
 	Sight SightOf(int32_t, UnitId e) override { return At(e).seen ? Sight::Seen : At(e).radar; }
 
 	void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) override {

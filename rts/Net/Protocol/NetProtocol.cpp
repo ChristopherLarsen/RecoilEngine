@@ -7,6 +7,7 @@
 #include "NetProtocol.h"
 #include "Game/ClientSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
 // #include "System/Net/LocalConnection.h"
@@ -36,11 +37,14 @@ CNetProtocol::CNetProtocol() {
 
 CNetProtocol::~CNetProtocol()
 {
+	lineKeeper.Stop();
+
 	// when the client-server connection is deleted, make sure
 	// the server cleans up its corresponding connection to the
 	// client
 	Send(CBaseNetProtocol::Get().SendQuit(__func__));
 	Close(true);
+	KT1::HostLeaves::Client::Stop(); // KT1 hook: HostLeaves
 
 	LOG("[NetProto::%s] %s",__func__, serverConnPtr->Statistics().c_str());
 
@@ -54,16 +58,23 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 	userName = clientSetup->myPlayerName;
 	userPasswd = clientSetup->myPasswd;
 
+	remoteServer = true;
 	serverConnPtr = new (serverConnMem) netcode::UDPConnection(configHandler->GetInt("SourcePort"), clientSetup->hostIP, clientSetup->hostPort);
 	serverConnPtr->Unmute();
 	serverConnPtr->SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, clientVersion, clientPlatform, globalConfig.networkLossFactor));
 	serverConnPtr->Flush(true);
+	KT1::HostLeaves::Client::Start(*this, clientSetup, clientVersion, clientPlatform); // KT1 hook: HostLeaves
 
 	LOG("[NetProto::%s] connecting to IP %s on port %i using name %s", __func__, clientSetup->hostIP.c_str(), clientSetup->hostPort, userName.c_str());
 }
 
 void CNetProtocol::InitLocalClient()
 {
+	// KT1: in a match (GameEndOnConnectionLoss off) this replaces the connection that KeepLine's thread serves
+	lineKeeper.Stop();
+	remoteServer = false;
+	KT1::HostLeaves::Client::Stop(); // KT1 hook: HostLeaves
+
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
 
@@ -73,6 +84,7 @@ void CNetProtocol::InitLocalClient()
 
 void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::string& myPlatform)
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	netcode::UDPConnection conn(*serverConnPtr);
 
 	conn.Unmute();
@@ -84,10 +96,12 @@ void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::str
 
 
 bool CNetProtocol::NeedsReconnect() {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->NeedsReconnect();
 }
 
 bool CNetProtocol::CheckTimeout(int nsecs, bool initial) const {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->CheckTimeout(nsecs, initial);
 }
 
@@ -103,15 +117,15 @@ std::string CNetProtocol::ConnectionStr() const
 
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::Peek(unsigned ahead) const
 {
-	// not called while client is loading
-	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	// KT1: KeepLine's thread may add to the queue (at its end, so an index stays good between two calls)
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	if (KT1::HostLeaves::Client::Halted()) return {}; // KT1 hook: HostLeaves
 	return serverConnPtr->Peek(ahead);
 }
 
 void CNetProtocol::DeleteBufferPacketAt(unsigned index)
 {
-	// not called while client is loading
-	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->DeleteBufferPacketAt(index);
 }
 
@@ -129,7 +143,7 @@ float CNetProtocol::GetPacketTime(int frameNum) const
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::GetData(int frameNum)
 {
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
-	std::shared_ptr<const netcode::RawPacket> ret = serverConnPtr->GetData();
+	std::shared_ptr<const netcode::RawPacket> ret = KT1::HostLeaves::Client::Next(*serverConnPtr); // KT1 hook: HostLeaves (was: serverConnPtr->GetData())
 
 	if (ret == nullptr)
 		return ret;
@@ -147,6 +161,7 @@ void CNetProtocol::Send(const netcode::RawPacket* pkt) { Send(std::shared_ptr<co
 void CNetProtocol::Send(std::shared_ptr<const netcode::RawPacket> pkt)
 {
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	if (!KT1::HostLeaves::Client::Sent(*pkt)) return; // KT1 hook: HostLeaves
 	serverConnPtr->SendData(pkt);
 }
 
@@ -163,6 +178,29 @@ void CNetProtocol::UpdateLoop()
 }
 
 void CNetProtocol::Update()
+{
+	lineKeeper.GameServed(spring_gettime().toMilliSecsi());
+	UpdateLine();
+	KT1::HostLeaves::Client::Served(*this); // KT1 hook: HostLeaves (not for KeepLine's thread: a game that hangs has no part in the choice of a host)
+}
+
+// PARITY:faf-re net/CNetUDPConnector.cpp:162-163 (the lines have a thread of their own), CNetUDPConnection.cpp:1094-1095, 1137-1138 (it
+// sends a sign of life at a fixed interval, whatever the game does)
+void CNetProtocol::KeepLine()
+{
+	if (!remoteServer)
+		return;
+
+	const auto now = [] { return spring_gettime().toMilliSecsi(); };
+	lineKeeper.Start(now(), [this, now] {
+		return Threading::CreateNewThread([this, now] {
+			Threading::SetThreadName("keepline");
+			lineKeeper.Run(now, [this] { UpdateLine(); }, [] { spring_msecs(100).sleep(); });
+		});
+	});
+}
+
+void CNetProtocol::UpdateLine()
 {
 	// any call to clientNet->Send is unsafe while heartbeat thread exists, i.e. during loading
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
@@ -182,6 +220,6 @@ void CNetProtocol::Close(bool flush)
 void CNetProtocol::SetDemoRecorder(CDemoRecorder&& r) { std::swap(*demoRecordPtr, r); }
 void CNetProtocol::ResetDemoRecorder() { SetDemoRecorder({}); }
 
-unsigned int CNetProtocol::GetNumWaitingServerPackets() const { return (serverConnPtr->GetPacketQueueSize()); }
-unsigned int CNetProtocol::GetNumWaitingPingPackets() const { return (serverConnPtr->GetNumQueuedPings()); }
+unsigned int CNetProtocol::GetNumWaitingServerPackets() const { std::lock_guard<spring::spinlock> lock(serverConnMutex); return (serverConnPtr->GetPacketQueueSize()); }
+unsigned int CNetProtocol::GetNumWaitingPingPackets() const { std::lock_guard<spring::spinlock> lock(serverConnMutex); return (serverConnPtr->GetNumQueuedPings()); }
 

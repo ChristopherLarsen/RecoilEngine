@@ -469,10 +469,13 @@ struct Pose {
 
 	// pm/aim.lua Tick: the rest pose (R9)
 	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned) {
-		for (Weapon& w : U.W) {
+		const auto delayOf = [this](const Weapon& w) { return KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay, reaim); };
+		for (size_t i = 0; i < U.W.size(); ++i) {
+			Weapon& w = U.W[i];
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay, reaim), stunned);
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, delayOf(w), stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
+				if (KT1::Core::UnitScript::MountInUse(U.W, i, f, delayOf)) continue;   // N45: the other gun has the mount
 				w.rested = true;
 				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);
 				if (w.barrel >= 0) S->Turn(w.barrel, 0, restRate, 0.0f);

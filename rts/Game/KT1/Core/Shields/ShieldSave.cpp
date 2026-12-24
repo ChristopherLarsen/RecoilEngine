@@ -48,6 +48,8 @@ void SaveShields(const ShieldState& state, const ShieldBook& book, Writer& w) {
 		w.U8(static_cast<uint8_t>(s.reason));
 		for (const bool v : {s.up, s.collapsed, s.wantOn, s.shortage, s.hasFrac}) w.Bool(v);
 		for (const int32_t v : {s.upAt, s.regenAt, s.decaying, s.sentFlick, s.sentUp, s.sentStep, s.sentAt}) w.I32(v);
+		Registry::PutCount(w, s.opened.size());
+		for (const int32_t u : s.opened) w.I32(u);
 	}
 	Registry::PutMap(w, book.flying, [&w](const Flight& f) {
 		for (const int32_t v : {f.weapon, f.ally, f.attacker}) w.I32(v);
@@ -70,7 +72,7 @@ void SaveShields(const ShieldState& state, const ShieldBook& book, Writer& w) {
 	}
 }
 
-bool LoadShields(ShieldState& state, ShieldBook& book, int32_t maxUnits, Reader& r) {
+bool LoadShields(ShieldState& state, ShieldBook& book, int32_t maxUnits, Reader& r, uint32_t version) {
 	state.shields.clear();
 	book.flying.clear();
 	book.blasts.clear();
@@ -88,6 +90,7 @@ bool LoadShields(ShieldState& state, ShieldBook& book, int32_t maxUnits, Reader&
 		if (!r.Ok() || id < 0 || id >= maxUnits || !Registry::InRange(s.def, state.hasDef.size()) || !state.hasDef[s.def]) return false;
 		if (reason > static_cast<uint8_t>(Reason::Building)) return false;
 		s.reason = static_cast<Reason>(reason);
+		if (version >= 2 && !Registry::GetIds(r, [&](int32_t u) { s.opened.push_back(u); return u >= 0 && u < maxUnits; })) return false;
 		state.shields.push_back(s);
 		return true;
 	});

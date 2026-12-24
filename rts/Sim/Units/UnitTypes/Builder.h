@@ -46,6 +46,8 @@ public:
 	bool KT1StartProduct(const UnitDef* product, int facing, bool& limitReached);   // KT1 hook: SPC-015, inside this unit
 	float CalculateBuildTerraformCost(BuildInfo& buildInfo);
 	void StopBuild(bool callScript = true);
+	bool ChangeTeam(int newTeam, ChangeType type) override;   // KT1 hook: V19, a given mobile factory keeps its product
+	CUnit* KT1InsideJob() const;   // KT1 hook: V19, the unfinished unit a mobile factory is making inside itself, else none
 	void SetRepairTarget(CUnit* target);
 	void SetReclaimTarget(CSolidObject* object);
 	void StartRestore(float3 centerPos, float radius);
@@ -78,6 +80,7 @@ public:
 	CFeature* curResurrect;
 	int lastResurrected;
 	CUnit* curBuild;
+	int kt1WorkOff = 0;   // KT1 hook: V19 a command unit's fitted weapons are off (Core/Builders/WorkWeapons.h); saved
 	CUnit* curCapture;
 	CSolidObject* curReclaim;
 	bool reclaimingUnit;

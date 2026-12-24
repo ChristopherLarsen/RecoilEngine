@@ -193,6 +193,7 @@ bool InCategory(const UnitTargets& u, const std::string& cat) {
 } // namespace
 
 bool ClassAllowed(const WeaponTargets& w, const UnitTargets& u) {
+	if (InCategory(u, "UNTARGETABLE")) return false;   // PARITY: no weapon takes the original's UNTARGETABLE units
 	for (const std::string& cat : w.notCategories) {
 		if (InCategory(u, cat)) return false;
 	}
@@ -421,10 +422,11 @@ const UnitTargets* GunsOf(const TargetingContext& c, int32_t u, TargetingWorld& 
 
 } // namespace
 
+// OR7: whatever the fire state: a fight begun before hold fire goes on; who may begin one is the caller's test
 Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, int32_t only, TargetingWorld& world) {
 	int32_t unused;
 	const UnitTargets* ud = GunsOf(c, u, world, unused);
-	if (ud == nullptr || world.FireState(u) == 0) return {};
+	if (ud == nullptr) return {};
 	const int32_t td = world.UnitDef(t);
 	Engagement best;
 	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
@@ -439,7 +441,7 @@ Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, 
 Engagement2 Engage2(const TargetingContext& c, int32_t u, int32_t t, bool noLine, TargetingWorld& world) {
 	int32_t unused;
 	const UnitTargets* ud = GunsOf(c, u, world, unused);
-	if (ud == nullptr || world.FireState(u) == 0) return {};
+	if (ud == nullptr) return {};
 	const int32_t td = world.UnitDef(t);
 	Engagement2 out;
 	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
@@ -456,6 +458,8 @@ Engagement2 Engage2(const TargetingContext& c, int32_t u, int32_t t, bool noLine
 bool BestKey(const TargetingContext& c, int32_t unitDef, int32_t targetDef, int32_t& kind, int32_t& rank) {
 	const UnitTargets* ud = UnitOf(c.defs, unitDef);
 	if (ud == nullptr) return false;
+	// OR1c, PARITY:faf-re CAiAttackerImpl.cpp:881: a unit passes the category BENIGN, the walls, by; a player's order still takes them
+	if (const UnitTargets* td = UnitOf(c.defs, targetDef); td != nullptr && td->barrier) return false;
 	int32_t best = 0;
 	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
 		const int32_t wd = ud->weapons[n - 1];

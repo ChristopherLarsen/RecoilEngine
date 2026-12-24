@@ -92,11 +92,15 @@ void CPlayer::SetControlledTeams()
 }
 
 
-bool CPlayer::Beaten() const
+bool CPlayer::StartedAsPlayer() const
 {
 	const auto& setup = gameSetup->GetPlayerStartingDataCont();
-	const bool played = playerNum >= 0 && size_t(playerNum) < setup.size() && !setup[playerNum].spectator;
-	return KT1::Core::Relations::State::Beaten(spectator, played, team >= 0 && team < teamHandler.ActiveTeams() && teamHandler.Team(team)->isDead);
+	return playerNum >= 0 && size_t(playerNum) < setup.size() && !setup[playerNum].spectator;
+}
+
+bool CPlayer::Beaten() const
+{
+	return KT1::Core::Relations::State::Beaten(spectator, StartedAsPlayer(), team >= 0 && team < teamHandler.ActiveTeams() && teamHandler.Team(team)->isDead);
 }
 
 

@@ -103,10 +103,6 @@ KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced and fog each keep 
 	s.reduced = true;
 	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust "));
 	KT1_CHECK(p.layers[1].count == 4 && p.light == nullptr && !p.pulse);
-	s = {};
-	s.fogged = true;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash "));
-	KT1_CHECK(p.decals == nullptr && !p.pulse);
 	PlanNuke(c, "none", {}, p);
 	KT1_CHECK(!p.ok);
 }
@@ -200,16 +196,36 @@ KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any h
 	s.water = true;
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
-	for (int k = 0; k < 2; ++k) {
-		s = {};
-		if (k == 0) s.fogged = true;
-		if (k == 1) s.reduced = true;
-		Planned(c, s, p);
-		KT1_CHECK(p.ok && p.effect == nullptr);
-	}
+	s = {};
+	s.reduced = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.ok && p.effect == nullptr);
 	s = {};
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
+}
+
+KT1_CASE("NUKE-HIDDEN", "a blast whose emitters ask to be seen leaves its marks where nobody sees it, without its layers and effect") {
+	NukeConfig c = Set();
+	c.variants[0].effect = "flares";
+	NukePlan p;
+	NukeState s;
+	s.hidden = true;
+	KT1_CHECK_EQ(Planned(c, s, p), std::string());
+	KT1_CHECK(p.ok && p.effect == nullptr && p.decals != nullptr);
+	s.hidden = false;
+	KT1_CHECK(!Planned(c, s, p).empty() && p.effect != nullptr && p.decals != nullptr);
+}
+
+KT1_CASE("NUKE-UNSEEN", "another side sees a mark once it has vision of any part of the mark's square") {
+	int asked = 0;
+	const auto none = [&](float, float) { ++asked; return false; };
+	KT1_CHECK(!SeeMark(1000.0f, 2000.0f, 300.0f, none) && asked > 1 && asked <= (MARK_POINTS + 1) * (MARK_POINTS + 1));
+	const auto east = [](float x, float) { return x >= 1290.0f; };          // the rim only, not the centre
+	KT1_CHECK(SeeMark(1000.0f, 2000.0f, 300.0f, east));
+	KT1_CHECK(!SeeMark(1000.0f, 2000.0f, 200.0f, east));
+	const auto corner = [](float x, float z) { return x <= 701.0f && z <= 1701.0f; };
+	KT1_CHECK(SeeMark(1000.0f, 2000.0f, 300.0f, corner));
 }
 
 KT1_CASE("NUKE-SEED", "the same seed gives the same particles, another seed others; the plan's count is emitted") {
@@ -277,7 +293,7 @@ KT1_CASE("NUKE-BODIES-GROW", "the dome grows over 0.94s and is gone at its life;
 	KT1_CHECK(big != nullptr && Near(big->radius, 1590.0f));
 }
 
-KT1_CASE("NUKE-BODIES-GATE", "water, fog and reduced keep the bodies; a height does not") {
+KT1_CASE("NUKE-BODIES-GATE", "water and reduced keep the bodies; a height does not. Own side: in the playable area; another: while it sees their place") {
 	const NukeConfig c = Set();
 	NukePlan p;
 	NukeState s;
@@ -286,10 +302,8 @@ KT1_CASE("NUKE-BODIES-GATE", "water, fog and reduced keep the bodies; a height d
 	s.water = true;
 	Planned(c, s, p);
 	KT1_CHECK(p.ok && p.bodies == nullptr && BodiesAt(p, 0.5f).empty());
-	s = {};
-	s.fogged = true;
-	Planned(c, s, p);
-	KT1_CHECK(p.bodies == nullptr);
+	KT1_CHECK(BodyShown(true, true, false) && !BodyShown(true, false, true));
+	KT1_CHECK(BodyShown(false, false, true) && !BodyShown(false, true, false));
 	s = {};
 	s.reduced = true;
 	Planned(c, s, p);
@@ -310,6 +324,30 @@ KT1_CASE("NUKE-BODIES-ENDS", "the plan ends with its last body, unless a decal o
 	KT1_CHECK(Near(BodyEnds(p), 157.5f));
 	PlanNuke(c, "none", {}, p);
 	KT1_CHECK(Near(BodyEnds(p), 0.0f));
+}
+
+// PARITY: effects/Entities/UEFNukeEffectController01/UEFNukeEffectController01_script.lua:50-52 lays its crater and burn with no look at
+// water; engine/Sim.lua:211-224: 50 and 60 map units over the full width, a cut-off of 1200, for good (life 0)
+KT1_CASE("NUKE-MARKS", "a set's own marks take the place of its discs when the ground decals take them, in water too") {
+	NukeConfig c = Set();
+	c.decalSets[0].marks = {{0.5f, 400.0f, 0.0f, 9600.0f, true}, {0.5f, 480.0f, 0.0f, 9600.0f, false}};
+	NukePlan p;
+	PlanNuke(c, "big", {}, p);
+	KT1_CHECK(p.marks == nullptr && p.decals != nullptr);     // no ground decals: the discs stand in
+	NukeState s;
+	s.marks = true;
+	for (const bool water : {false, true}) {
+		s.water = water;
+		PlanNuke(c, "big", s, p);
+		KT1_CHECK(p.decals == nullptr && p.marks != nullptr && p.marks->size() == 2);
+		KT1_CHECK(BodyEnds(p) > 0.5f);                        // the blast is kept until they are laid
+	}
+	s.decals = false;
+	PlanNuke(c, "big", s, p);
+	KT1_CHECK(p.decals == nullptr && p.marks == nullptr);
+	s.decals = true;
+	PlanNuke(Set(), "big", {}, p);
+	KT1_CHECK(p.marks == nullptr && p.decals != nullptr);     // a set without marks keeps its discs
 }
 
 namespace {
@@ -364,6 +402,39 @@ KT1_CASE("NUKE-MESH-PLAN", "a planned mesh body: absent before its t0, r0 times 
 	const std::vector<NukeBodyNow> big = BodiesAt(wide, 4.2f);
 	KT1_CHECK(FindBody(big, "dome") != nullptr && Near(FindBody(big, "dome")->radius, 598.4f));
 	KT1_CHECK(Near(BodyEnds(p), 45.2f));
+}
+
+// PARITY: SIFExperimentalStrategicDeath01_script.lua:53-61 (0.3 of its scale a second for 170 ticks, then 0.01) and effects/mesh.fx
+// NukeQuantum (whole for 150 ticks, gone 40 later; its texture moves by 0.006 a tick)
+KT1_CASE("NUKE-SHELL", "a shell grows by its stages, keeps its whole colour until its own fade, and its texture moves") {
+	NukeConfig c;
+	NukeBody shell;
+	shell.name = "shell";
+	shell.shape = "shell";
+	shell.life = 19.0f;
+	shell.r0 = 10.0f;
+	shell.color[3] = 0.5f;
+	shell.stages = {0.0f, 0.3f, 0.3f, 0.0f, 0.0f, 17.0f, 0.01f, 0.01f, 0.0f, 0.0f};
+	shell.texture = "shell.png";
+	shell.scroll = 0.06f;
+	shell.fadeAt = 15.0f;
+	shell.fadeS = 4.0f;
+	c.bodySets.push_back({"lch_dz", {shell}});
+	NukeVariant v;
+	v.name = v.bodies = "lch_dz";
+	c.variants.push_back(v);
+	NukePlan p;
+	PlanNuke(c, "lch_dz", {}, p);
+	KT1_CHECK(p.ok && Near(BodyEnds(p), 19.0f));
+	const auto at = [&](float age) {
+		const std::vector<NukeBodyNow> now = BodiesAt(p, age);
+		return now.empty() ? NukeBodyNow{} : now[0];
+	};
+	KT1_CHECK(Near(at(0.0f).radius, 10.0f) && Near(at(0.0f).alpha, 0.5f) && Near(at(0.0f).shift, 0.0f));
+	KT1_CHECK(Near(at(10.0f).radius, 40.0f) && Near(at(10.0f).vert, 40.0f) && Near(at(10.0f).shift, 0.6f));
+	KT1_CHECK(Near(at(15.0f).alpha, 0.5f) && Near(at(17.0f).alpha, 0.25f) && Near(at(17.0f).radius, 61.0f));
+	KT1_CHECK(Near(at(18.0f).radius, 61.1f) && Near(at(18.0f).shift, 0.08f));
+	KT1_CHECK(BodiesAt(p, 19.0f).empty());
 }
 
 KT1_CASE("NUKE-MESH-PLUME", "a plume starts at its set factor 0.229 and steps its rate at 2.4 s") {

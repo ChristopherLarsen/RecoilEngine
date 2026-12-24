@@ -24,7 +24,6 @@ bool Kept(const NukeLayer& l, const NukeState& s, const NukePlan& plan) {
 	if (l.ground && plan.water) return false;
 	if (l.water && !plan.water) return false;
 	if (s.reduced && l.extra) return false;
-	if (s.fogged && !l.fog) return false;
 	return !l.unitOnly || s.unitHit;
 }
 
@@ -71,22 +70,30 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	out.scale = v->scale;
 	// PARITY (faf-re CEfxEmitter.cpp:91-99, 550-560, 610-640): a large blast has no far version. Each of its emitters stops at its own
 	// LODCutoff (0 or less: never) while it emits, whatever the camera mode (BirthGate, FxParticles.h); the marks, the light and the effect are thrown from any height.
+	// PARITY (effects.nx2 nuke_base, nuke_head_*, nuke_plume: EmitIfVisible = false): the emitters never ask whether they are seen, so
+	// every layer and the effect are thrown in fog and off the map too. The light flash and the camera shake (faf-re entity/Entity.cpp:4594-4647,
+	// render/camera/CameraImpl.cpp:1164-1180: range and strength only) do not ask either. The marks and the mesh bodies do, while they
+	// last (SeeMark, BodyShown), and the sound does when it starts.
+	// PARITY (effects/emitters, the parts of TMissileHit01-02, CMissileHit02, AMissileHit01, SLaanseMissleHit: EmitIfVisible = true): a tactical
+	// hit's emitters do ask, so an unseen one throws no layer and no effect, and leaves its marks.
 	out.ok = true;
 	out.water = state.water;
-	out.fogged = state.fogged;
 	out.wave = state.wave;
 	for (const int at: v->layers) {
+		if (state.hidden) break;
 		const NukeLayer& l = c.layers[at];
 		if (!Kept(l, state, out)) continue;
 		const float n = static_cast<float>(l.count) * v->count * (state.reduced ? c.reduced : 1.0f);
 		const bool waved = state.wave.on && std::find(c.shock.begin(), c.shock.end(), l.id) != c.shock.end();
 		out.layers.push_back({&l, std::max(1, static_cast<int32_t>(std::floor(n + HALF))), waved});
 	}
-	if (!v->decals.empty() && !out.water && state.decals && !out.fogged) out.decals = ByName(c.decalSets, v->decals);
-	if (!v->bodies.empty() && !out.water && !out.fogged && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
+	const NukeDecalSet* ground = v->decals.empty() || !state.decals ? nullptr : ByName(c.decalSets, v->decals);
+	if (ground != nullptr && state.marks && !ground->marks.empty()) out.marks = &ground->marks;
+	else if (!out.water) out.decals = ground;
+	if (!v->bodies.empty() && !out.water && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
-	if (!v->effect.empty() && !out.fogged && !state.reduced) out.effect = &v->effect;
-	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced && !out.fogged;
+	if (!v->effect.empty() && !state.reduced && !state.hidden) out.effect = &v->effect;
+	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced;
 	out.shake = v->shake.empty() ? nullptr : &v->shake;
 	if (state.reduceMotion) out.flashScale = c.flashDim;
 }
@@ -175,6 +182,8 @@ std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age) {
 		const float fadeS = b.life * 0.25f;                                              // DESIGN: gone over its last quarter
 		const float fadeOut = fadeS > 0.0f ? std::clamp((b.life - local) / fadeS, 0.0f, 1.0f) : 1.0f;
 		now.alpha = b.color[3] * fadeIn * fadeOut;
+		if (b.fadeS > 0.0f) now.alpha = b.color[3] * std::clamp(1.0f - (local - b.fadeAt) / b.fadeS, 0.0f, 1.0f);
+		now.shift = b.scroll * local - std::floor(b.scroll * local);
 		if (b.shape == "dome" || b.shape == "flash") now.alpha *= plan.flashScale;       // DESIGN: a flash, dimmed under reduce motion
 		out.push_back(now);
 	}
@@ -199,12 +208,24 @@ NukeMeshScale MeshScaleAt(const NukeBody& b, float local) {
 	return m;
 }
 
+bool SeeMark(float x, float z, float radius, const SeesPoint& sees) {
+	const int n = std::max(1, std::min(MARK_POINTS, static_cast<int>(std::ceil(2.0f * radius / MARK_CELL))));
+	for (int i = 0; i <= n; ++i)
+		for (int k = 0; k <= n; ++k)
+			if (sees(x - radius + 2.0f * radius * i / n, z - radius + 2.0f * radius * k / n)) return true;
+	return false;
+}
+
+bool BodyShown(bool own, bool playable, bool sees) { return own ? playable : sees; }
+
 float BodyEnds(const NukePlan& plan) {
 	float ends = 0.0f;
 	if (plan.bodies != nullptr)
 		for (const NukeBody& b: plan.bodies->bodies) ends = std::max(ends, b.t0 + b.life);
 	if (plan.decals != nullptr)
 		for (const NukeDecal& d: plan.decals->decals) ends = std::max(ends, d.life);
+	if (plan.marks != nullptr)
+		for (const NukeMark& m: *plan.marks) ends = std::max(ends, m.t0 + 1.0f);     // DESIGN: kept until they are laid
 	return ends;
 }
 

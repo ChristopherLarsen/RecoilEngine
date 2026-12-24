@@ -47,6 +47,7 @@ struct BlastDef {
 	float beatS = -1;              // customParams.spc_death_beat (13-022): its own beat in seconds; below 0: the config's
 	float delayS = -1;             // customParams.death_delay: its own death delay in seconds; below 0: the config's
 	float forward = 0;             // customParams.spc_death_forward: elmos ahead along the facing (a giant's script blast)
+	float builtFrom = 1;           // customParams.spc_death_built_from: the share built from which its death blasts (1: finished only)
 };
 
 // the def data MakeBlastDef reads (spc_death.lua ForDef)
@@ -66,6 +67,7 @@ struct BlastDefSource {
 	float deathBeat = -1;          // customParams.spc_death_beat (seconds)
 	float deathDelay = -1;         // customParams.death_delay (seconds)
 	float deathForward = 0;        // customParams.spc_death_forward (elmos)
+	float deathBuiltFrom = 1;      // customParams.spc_death_built_from (0..1)
 };
 
 // def parameters first, else the config's roster values by code; the armour table gives the damage type's index

@@ -175,8 +175,6 @@ public:
 	/// Time in seconds, stops at game end
 	float totalGameTime = 0.0f;
 
-	int chatSound = -1;
-
 	bool hideInterface = false;
 	bool showFPS = true;
 	bool showClock = true;

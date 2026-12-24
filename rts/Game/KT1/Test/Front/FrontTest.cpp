@@ -261,6 +261,23 @@ KT1_CASE("FRONT-RESTRICTIONS", "the skirmish summary and script both keep named 
 	}
 }
 
+KT1_CASE("FRONT-COMMON-PLAYERS", "PARITY:lua.nx2 lua/simInit.lua:479-538: a common army's script names each further player's side and spot") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	ScriptFacts facts{"Game 1", {}, {}};
+	const auto Text = [&] { return MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int) { return 0; }), facts); };
+	KT1_CHECK(!Has(Text(), "common_players="));
+	s.cfg.options["army_control"] = Value("common");
+	s.cfg.slots[1].kind = "human";
+	s.cfg.slots[1].name = "Ally";
+	s.cfg.slots[1].password = "pw";
+	s.cfg.slots[1].faction = "Human";
+	s.cfg.slots[1].team = s.cfg.slots[0].team = 1;
+	s.cfg.slots[1].start = 4;
+	KT1_CHECK_MSG(Has(Text(), "common_players=0:Human:3;"), Text().c_str());
+}
+
 KT1_CASE("FRONT-DISCONNECT-SHARE", "the default follows defeat rules even when the disconnect registry lacks killer") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));

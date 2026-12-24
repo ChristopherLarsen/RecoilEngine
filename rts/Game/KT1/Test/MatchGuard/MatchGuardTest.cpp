@@ -1,5 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
@@ -116,6 +118,94 @@ KT1_CASE("GUARD-DISCONNECT-DELAY", "15-081: the disconnection delay drops a sile
 	KT1_CHECK(PeerTimeout(delays) == 90);
 	delays["disconnect_delay"] = "invalid";
 	KT1_CHECK(PeerTimeout(delays) == 0);
+}
+
+KT1_CASE("GUARD-START-WAITS", "rr-051: the start waits for every player, however long it takes, and goes on without one who was dropped") {
+	const Seat here{true, true, false, true, true};
+	KT1_CHECK(Start(here, false) == StartVote::Ready);
+	KT1_CHECK(Start({}, false) == StartVote::Waits);                             // never connected: no 30 s limit any more
+	KT1_CHECK(Start({true, false, false, true, true}, false) == StartVote::Waits);   // connected and loading
+	KT1_CHECK(Start({true, true, false, true, false}, false) == StartVote::Waits);   // no start position yet
+	KT1_CHECK(Start({true, true, false, true, false}, true) == StartVote::Ready);
+	KT1_CHECK(Start({true, true, false, false, false}, false) == StartVote::Ready);  // an observer
+	KT1_CHECK(Start({true, false, true, true, false}, false) == StartVote::Absent);  // dropped, or left while loading
+}
+
+KT1_CASE("GUARD-STALL", "rr-046: the match stands still once a player is a second behind, at any speed, and goes on when it answers") {
+	KT1_CHECK(!Behind(100, 100, 30, 1.0f) && !Behind(129, 100, 30, 1.0f));
+	KT1_CHECK(Behind(130, 100, 30, 1.0f));
+	KT1_CHECK(!Behind(130, 101, 30, 1.0f));                                  // one answer lets it go on
+	KT1_CHECK(Behind(130, 100, 30, 0.5f));                                   // a slowed match keeps the same steps under way
+	KT1_CHECK(!Behind(159, 100, 30, 2.0f) && Behind(160, 100, 30, 2.0f));    // twice the speed, twice the steps in a second
+
+	// a line that carries steps with a delay each way: the match runs at full rate as long as the way there and back is under a second
+	const auto run = [](int delay, int stallAt, int stallFor) {
+		std::vector<int> sentAt;   // the tick of each step
+		int sent = 0, answered = 0, most = 0;
+		for (int tick = 0; tick < 600; ++tick) {
+			const bool silent = tick >= stallAt && tick < stallAt + stallFor;
+			while (!silent && answered < sent && sentAt[answered] + delay <= tick) ++answered;
+			if (!Behind(sent, answered, 30, 1.0f)) {
+				sentAt.push_back(tick);
+				++sent;
+			}
+			most = std::max(most, sent - answered);
+		}
+		return std::pair(sent, most);
+	};
+	KT1_CHECK(run(24, 0, 0).first == 600);
+	const auto held = run(3, 100, 300);
+	KT1_CHECK(held.second == 30 && held.first >= 300 && held.first <= 330);   // ten seconds of silence cost the match ten seconds
+}
+
+KT1_CASE("GUARD-STALL-MIXES", "RR-26: no mix of a silent player, one coming back, an observer, a pause and a host alone stops the match for good") {
+	struct Peer { bool answers = true, local = false, observer = false, back = false, gone = false; int answered = 0; };
+	struct Result { int sent = 0, held = 0; bool atEnd = false; };   // steps made, ticks stood still, still standing still
+	// CGameServer's rules as they stand: KT1WatchSilence twice a second, isReconn each 2 s (LagProtection), KT1StalledPlayer each tick
+	const auto run = [](std::vector<Peer> peers, int pauseFrom, int pauseTo) {
+		constexpr int fps = 30, seconds = 400;
+		const float limit = static_cast<float>(DropAfter("10").value());
+		KT1::Core::HudSession::EjectVotes silence;
+		Result r{3000};   // in the middle of a match; who comes back starts from its first step
+		for (Peer& p: peers) p.answered = p.back ? 0 : r.sent;
+		for (int tick = 0; tick < seconds * fps; ++tick) {
+			const bool paused = tick >= pauseFrom * fps && tick < pauseTo * fps;
+			const float now = static_cast<float>(tick) / fps;
+			bool waits = false;
+			for (int id = 0; id < static_cast<int>(peers.size()); ++id) {
+				Peer& p = peers[id];
+				if (p.gone) continue;
+				if (p.answers && p.answered < r.sent) {
+					p.answered = std::min(r.sent, p.answered + 8);
+					silence.Forget(id);
+				}
+				if (tick % (2 * fps) == 0 && !Behind(r.sent, p.answered, fps, 1.0f)) p.back = false;
+				const bool counts = !p.local && !p.observer && !p.back;
+				if (tick % (fps / 2) == 0) {
+					silence.ReportPing(id, 0, counts && !paused && r.sent > p.answered, now);
+					p.gone = silence.Quiet(id, now) >= limit;
+				}
+				waits |= counts && !p.gone && Behind(r.sent, p.answered, fps, 1.0f);
+			}
+			r.atEnd = !paused && waits;
+			r.held += r.atEnd;
+			r.sent += !paused && !waits;
+		}
+		return r;
+	};
+	const Peer host{true, true}, player{}, silent{false}, observer{false, false, true}, coming{true, false, false, true}, lost{false, false, false, true};
+	const int never = 1 << 20, drop = 90 * 30;
+	const auto goesOn = [&](std::vector<Peer> peers, int least, int most, int from, int to) {
+		const Result r = run(peers, from, to);
+		KT1_CHECK(!r.atEnd && r.held >= least && r.held <= most);
+	};
+	goesOn({host}, 0, 0, never, never);                                    // alone
+	goesOn({host, observer}, 0, 0, never, never);                          // an observer who does not answer
+	goesOn({host, player, coming}, 0, 0, never, never);
+	goesOn({host, player, lost}, 0, 0, never, never);                      // came back and went silent before it caught up
+	goesOn({host, silent}, drop - 60, drop + 60, never, never);
+	goesOn({host, silent, silent, observer}, drop - 60, drop + 60, never, never);   // the one voter left is no majority: the time limit ends it
+	goesOn({host, silent, coming}, drop + 39 * 30 - 60, drop + 39 * 30 + 60, 40, 60);   // a pause starts the count anew
 }
 
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {

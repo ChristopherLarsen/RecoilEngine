@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
@@ -52,13 +53,17 @@ void StrategicRule::DrawDecals() {
 	KT1::FxBuild::WorldMatrices matrices;
 	Blend(false);
 	glDepthMask(GL_TRUE);
+	const int viewer = ViewerKey();
 	for (const Blast& b: blasts) {
 		if (b.plan.decals == nullptr) continue;
+		const bool own = viewer == b.allyTeam || viewer == FULL_VIEW;
+		const auto seen = b.marksSeen.find(viewer);
+		if (!own && seen == b.marksSeen.end()) continue;
 		const float age = now - b.t0;
 		const std::vector<NukeDecal>& list = b.plan.decals->decals;
 		for (size_t i = list.size(); i-- > 0;) {
 			const NukeDecal& d = list[i];
-			if (age < d.t0 || age >= d.life) continue;
+			if (age < d.t0 || age >= d.life || !(own || seen->second[i])) continue;
 			const float fade = std::min(1.0f, (d.life - age) / 20.0f) * std::min(1.0f, (age - d.t0) / 0.3f);   // DESIGN
 			GroundDisc(Ground(), b.at.x, b.at.z, d.radius * b.scale, {d.color[0], d.color[1], d.color[2], d.color[3] * fade}, 0.0f,
 				3.0f + static_cast<float>(i));   // DESIGN
@@ -77,16 +82,24 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 		glLineWidth(3.0f);   // DESIGN
 		DrawStrategic(ctx);
 		DrawInterceptors(cam);
+		const int viewer = ViewerKey();
 		for (const Blast& b: blasts) {
 			if (b.bodies == nullptr) continue;
 			// PARITY: a mesh is compared as an emitter is, with the same row of the camera's viewport (faf-re Mesh.cpp:5121-5136 with
 			// Cartographic.cpp:1897; CEfxEmitter.cpp:78-102), every frame
 			const CutView cut = CutAt(b.at);
+			const bool own = viewer == b.allyTeam;
 			for (const NukeBodyNow& at: BodiesAt(b.plan, now - b.t0)) {
 				const NukeBody& body = *at.body;
 				if (at.alpha <= 0.0f || at.radius <= 0.0f || !Core::View::EffectVisible(cut.depth, body.cutoff, cut.scale)) continue;
+				const float3 place(b.at.x, b.at.y + at.height, b.at.z);
+				if (!BodyShown(own, own && DrawSight::OwnShown(place, true), !own && DrawSight::PosSeen(place.x, place.y, place.z))) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
-				if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
+				if (!body.texture.empty()) {
+					Blend(false);
+					ShellBody(cam, {b.at.x, b.at.y + at.height, b.at.z}, at.radius, at.vert, colour, body.texture, at.shift);
+					Blend(true);
+				} else if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
 					Blend(false);
 					MeshBody({b.at.x, b.at.y + at.height, b.at.z}, at.radius, at.vert, colour, body.shape == "dome");
 					Blend(true);

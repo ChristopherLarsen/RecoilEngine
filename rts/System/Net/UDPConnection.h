@@ -107,6 +107,7 @@ public:
 
 	unsigned int GetPacketQueueSize() const override { return msgQueue.size(); }
 
+	float GetQuietSeconds() const override { return (spring_gettime() - lastPacketRecvTime).toSecsf(); } // KT1
 	std::string Statistics() const override;
 	Counters GetCounters() const override { return {dataSent, dataRecv, sentPackets, recvPackets, resentChunks, droppedChunks}; } // KT1
 	std::string GetFullAddress() const override;
@@ -134,6 +135,14 @@ public:
 	void SetLossFactor(int factor) override;
 
 	const asio::ip::udp::endpoint& GetEndpoint() const { return addr; }
+
+	// KT1 hook: HostLeaves (Game/KT1/Host/HostLeaves.h): a new line can go on with the socket of an old one, and letters from
+	// player to player come in on it. A pointer, because this library links no KT1 code; true: the datagram was a letter
+	const std::shared_ptr<asio::ip::udp::socket>& GetSocket() const { return mySocket; }
+	void OwnSocket() { sharedSocket = false; }
+	void Mute() { muted = true; }
+	using Letters = bool (*)(const asio::ip::udp::endpoint& from, const std::uint8_t* data, std::size_t length, const asio::error_code& err);
+	static inline Letters letters = nullptr;
 
 private:
 	void InitConnection(asio::ip::udp::endpoint address,

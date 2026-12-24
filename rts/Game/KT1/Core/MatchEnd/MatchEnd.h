@@ -22,6 +22,10 @@ inline int32_t DepartureWait(uint8_t reason, bool alreadyWaiting, int32_t reconn
 	return !alreadyWaiting && (reason == 1 || reason == 2) ? 0 : reconnectSteps;
 }
 
+// Does a player of an army command it now, or (ever) did they? One who gave the army up and watches did (RR-2).
+inline bool CommandsNow(bool connected, bool spectator) { return connected && !spectator; }
+inline bool CommandedEver(bool spectator, bool startedAsPlayer) { return !spectator || startedAsPlayer; }
+
 inline int32_t DisconnectSeconds(std::string_view value) {
 	// 15-056: the three lobby choices plus the older registry's delays.
 	for (const int32_t seconds : {0, 10, 30, 60, 90, 120})
@@ -137,7 +141,7 @@ public:
 	bool Leave(int32_t team, int32_t f, int32_t wait = 0);               // MCH-002 v6 R7: every player of it has left; out after `wait` steps (15-056)
 	bool Return(int32_t team);                                           // 15-056: a player of a leaving army is back in time
 	bool Leaving(int32_t team) const { return s.leaving.count(team) > 0; }
-	void Frame(int32_t f, bool common, bool alliedVictory);
+	void Frame(int32_t f, bool alliedVictory);
 	std::vector<int32_t> InPlay() const { return {s.inPlay.begin(), s.inPlay.end()}; }
 
 	void EndAt(int32_t at, int32_t f);                    // a test: the match is ending from now and ends at step `at` (MCH-006-E)
@@ -159,7 +163,7 @@ private:
 	void DrawStep(int32_t f);
 	void Grace(int32_t f);
 	void Leavers(int32_t f);
-	void Lost(int32_t f, bool common);
+	void Lost(int32_t f);
 	void Victory(int32_t f, bool alliedVictory);
 	State& s;
 	World& w;

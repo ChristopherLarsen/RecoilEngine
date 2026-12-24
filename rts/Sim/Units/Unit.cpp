@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h" // KT1: when a walking bomb goes off
+#include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 hook: a turned attack order puts a timed beam out
 #include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-BOX
 #include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND-BUILD
 #include "Game/KT1/Core/Carry/Attachment.h"
@@ -558,6 +559,11 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 		});
 		if (buildee) buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
 	} else if (auto* bld = dynamic_cast<CBuilder*>(this); bld != nullptr) {
+		// KT1 hook: V19, a mobile factory's job dies with it, as a factory's (lua/defaultcomponents.lua:935-945)
+		if (CUnit* job = bld->KT1InsideJob(); job != nullptr) {
+			if (!removedNotKilled) KT1::Veterancy::CreditCargo(id, team, attacker ? attacker->id : -1, attacker ? attacker->team : -1); // DS-000180
+			job->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
+		}
 		bld->StopBuild(false);
 	}
 	commandAI->GiveCommand(Command(CMD_STOP));
@@ -845,9 +851,9 @@ unsigned int CUnit::UpdateState()
 	flankingBonusMobility += flankingBonusMobilityAdd;
 
 	if (IsStunned()) {
-		// paralyzed weapons shouldn't reload
+		// KT1 parity (RR-6): a stunned unit's guns go on reloading; only cargo's stand still
 		for (CWeapon* w: weapons) {
-			++(w->reloadStatus);
+			w->reloadStatus += KT1::Core::Lifecycle::ReloadPush(true, transporter != nullptr);
 		}
 
 		return eventBits;
@@ -874,8 +880,13 @@ void CUnit::UpdateWeapons()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
-	if (!CanUpdateWeapons())
-			return;
+	if (!CanUpdateWeapons()) {
+		// KT1 parity (RR-6): a stun starts no shot, but a salvo under way fires on
+		if (IsStunned() && !KT1HeldAboard() && allowUseWeapons && !onTempHoldFire && !isDead && !beingBuilt) {
+			for (CWeapon* w: weapons) w->KT1StunnedUpdate();
+		}
+		return;
+	}
 
 	for (CWeapon* w: weapons) {
 		if (KT1::Tiers::Asleep(this)) break; // KT1 hook: Tiers
@@ -1132,6 +1143,10 @@ void CUnit::UpdateLosStatus(int at)
 }
 
 
+bool CUnit::KT1OrdersHeld() const {
+	return !KT1::Core::Lifecycle::OrdersRun(stunned, transporter != nullptr, unitDef->IsFactoryUnit(), unitDef->IsBuilderUnit());
+}
+
 void CUnit::SetStunned(bool stun) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	stunned = stun;
@@ -1215,6 +1230,10 @@ void CUnit::SlowUpdate()
 		// DS-000065: a stunned unit keeps self-regenerating, as in the original.
 		if (KT1::Core::Lifecycle::SelfRegenRuns(beingBuilt, true))
 			SlowUpdateRegen();
+
+		// KT1 parity (RR-6): a stunned factory or builder goes on with its work
+		if (IsStunned() && !beingBuilt && !KT1OrdersHeld())
+			commandAI->SlowUpdate();
 
 		SlowUpdateCloak(true);
 		return;
@@ -1928,8 +1947,10 @@ bool CUnit::AttackUnit(CUnit* targetUnit, bool isUserTarget, bool wantManualFire
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget();
+		const bool kt1Order = Kt1AttackIsOrder(isUserTarget);
+		DropCurrentAttackTarget(kt1Order);
 		curTarget = newTarget;
+		kt1OrderTarget = kt1Order;
 		AddDeathDependence(targetUnit, DEPENDENCE_TARGET);
 	}
 
@@ -1947,8 +1968,10 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget();
+		const bool kt1Order = Kt1AttackIsOrder(isUserTarget);
+		DropCurrentAttackTarget(kt1Order);
 		curTarget = newTarget;
+		kt1OrderTarget = kt1Order;
 	}
 
 	bool ret = false;
@@ -1959,9 +1982,24 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 }
 
 
-void CUnit::DropCurrentAttackTarget()
+bool CUnit::Kt1AttackIsOrder(bool isUserTarget) const
+{
+	if (commandAI == nullptr)
+		return isUserTarget;
+	const CCommandQueue& queue = commandAI->commandQue;
+	return KT1::Core::Projectiles::AttackIsOrder(isUserTarget, !queue.empty() && queue.front().IsAttackCommand(), queue.size());
+}
+
+
+void CUnit::DropCurrentAttackTarget(bool kt1OrderNext)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 hook: an order that takes or leaves its target puts out every timed beam of the unit (WVFX-BEAM-001 v10 R5)
+	if (KT1::Core::Projectiles::OrderPutsBeamOut(kt1OrderTarget, kt1OrderNext)) {
+		for (CWeapon* w: weapons) w->Kt1PutBeamOut();
+	}
+	kt1OrderTarget = false;
+
 	if (curTarget.type == Target_Unit)
 		DeleteDeathDependence(curTarget.unit, DEPENDENCE_TARGET);
 
@@ -3151,6 +3189,7 @@ CR_REG_METADATA(CUnit, (
 	CR_MEMBER(sonarStealth),
 
 	CR_MEMBER(curTarget),
+	CR_MEMBER(kt1OrderTarget),
 
 	CR_MEMBER(resourcesCondUse),
 	CR_MEMBER(resourcesCondMake),

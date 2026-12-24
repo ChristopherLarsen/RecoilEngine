@@ -1156,7 +1156,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	commandQue.push_back(c);
 
 	// DS-000202: behind a kept pause the new order starts its movement at once
-	if (commandQue.size() == (kt1KeepWait ? 2u : 1u) && !owner->beingBuilt && !owner->IsStunned()) {
+	if (commandQue.size() == (kt1KeepWait ? 2u : 1u) && !owner->beingBuilt && !owner->KT1OrdersHeld()) {   // KT1 parity (RR-6), here and below
 		SlowUpdate();
 	}
 }
@@ -1284,7 +1284,7 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 	if (facBuildQueue) {
 		facCAI->InsertBuildCommand(insertIt, newCmd);
 
-		if (!owner->IsStunned())
+		if (!owner->KT1OrdersHeld())
 			SlowUpdate();
 
 		return;
@@ -1313,7 +1313,7 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 	queue->insert(insertIt, newCmd);
 	if (waitNow) StopMove(); // 11-073: a wait inserted ahead of a move also parks the navigator
 
-	if (owner->IsStunned())
+	if (owner->KT1OrdersHeld())
 		return;
 
 	SlowUpdate();
@@ -1856,7 +1856,7 @@ void CCommandAI::FinishCommand()
 		finishCommandBudget--;
 	}
 
-	if (owner->IsStunned())
+	if (owner->KT1OrdersHeld())
 		return;
 
 	SlowUpdate();
@@ -1970,7 +1970,7 @@ const CWeapon* CCommandAI::KT1GroundWeapon(const float3& point) const
 {
 	const SWeaponTarget target(point, true);
 	for (const CWeapon* w: owner->weapons) {
-		if (!w->weaponDef->manualfire && w->TestTarget(point, target))
+		if (!w->weaponDef->manualfire && w->Kt1ModeOn() && w->TestTarget(point, target))
 			return w;
 	}
 	return nullptr;

@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudActions/KeyFile.h"
+#include "Game/KT1/Core/HudActions/StockKeys.h"
 
 using namespace KT1::Core::HudActions;
 
@@ -97,4 +98,71 @@ KT1_CASE("HUD-KEYS-FILE", "the key file: read, migrated, kept when newer or brok
 	KT1_CHECK(ReadKeys("return { _v = 2 }").state == FileState::NEWER && ReadKeys("return {").state == FileState::INVALID && ReadKeys("os.exit()").state == FileState::INVALID);
 	const auto text = WriteKeys(f.keys);
 	KT1_CHECK(text == "return {\n\t[\"_v\"] = 1,\n\t[\"bars\"] = {\n\t\t[1] = \"ctrl+b\",\n\t\t[2] = \"x\",\n\t},\n\t[\"menu\"] = {},\n}\n" && ReadKeys(text).keys == f.keys);
+}
+
+// the engine's table as CKeyBindings keeps it: a key with its exact modifiers, then its "Any+" lines
+struct EngineTable {
+	std::map<std::string, Specs> lines;   // "ctrl+shift+a" or "any+a"
+	static std::string Name(std::string spec) {
+		std::ranges::transform(spec, spec.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		if (spec.starts_with("any+")) return spec;
+		std::string mods;
+		for (const std::string mod: {"ctrl+", "shift+", "alt+", "meta+"})
+			if (const auto at = spec.find(mod); at != std::string::npos && at + mod.size() < spec.size()) {
+				spec.erase(at, mod.size());
+				mods += mod;
+			}
+		return mods + spec;
+	}
+	void Run(const std::string& line) {
+		const auto a = line.find(' '), b = line.find(' ', a + 1);
+		const auto key = Name(line.substr(a + 1, b == std::string::npos ? b : b - a - 1));
+		if (line.starts_with("unbindkeyset ")) lines.erase(key);
+		else lines[key].push_back(line.substr(b + 1));
+	}
+	Specs At(const std::string& mods, const std::string& key) const {
+		Specs out;
+		for (const auto& k: {mods + key, "any+" + key})
+			if (const auto at = lines.find(k); at != lines.end()) out.insert(out.end(), at->second.begin(), at->second.end());
+		return out;
+	}
+};
+
+KT1_CASE("HUD-KEYS-STOCK", "no engine action but the kept ones answers a key, with any modifier (RR-1)") {
+	EngineTable stock;
+	for (const auto& k: STOCK_KEYS) {
+		KT1_CHECK(std::string(k.why).size() > 0);
+		stock.Run(std::string("bind ") + k.key + " " + k.action);
+	}
+	Specs keys{"ctrl", "shift", "alt", "up", "down", "left", "right", "esc", "\xc2\xa7"};
+	for (const auto& [name, code]: Named()) keys.push_back(name);
+	for (int n = 1; n <= KEYS_F; ++n) keys.push_back("f" + std::to_string(n));
+	for (int c = PRINT_FROM; c <= PRINT_TO; ++c) if (c < 'A' || c > 'Z') keys.push_back(std::string(1, static_cast<char>(c)));
+	const std::map<std::string, Specs> held{{"up", {"moveforward"}}, {"down", {"moveback"}}, {"left", {"moveleft"}}, {"right", {"moveright"}},
+		{"ctrl", {"moveslow", "movetilt"}}, {"shift", {"movefast"}}, {"alt", {"moverotate"}}};
+	const auto text = [](const std::string& action) { return action.starts_with("edit_") || action == "pastetext"; };   // only in the text line
+	const auto check = [&](const EngineTable& table, const auto& own) {
+		for (int m = 0; m < 16; ++m) {
+			const std::string mods = std::string(m & 1 ? "ctrl+" : "") + (m & 2 ? "shift+" : "") + (m & 4 ? "alt+" : "") + (m & 8 ? "meta+" : "");
+			for (const auto& key: keys) {
+				auto got = table.At(mods, key);
+				std::erase_if(got, text);
+				Specs want;
+				if (const auto at = held.find(key); at != held.end()) want = at->second;
+				own(mods + key, want);
+				KT1_CHECK(got == want);
+			}
+		}
+	};
+	check(stock, [](const std::string& press, Specs& want) {
+		if (press == "enter") want = {"chat"};
+		if (press == "pause") want = {"pause"};
+	});
+	// with a HUD: its keys are its own, and the engine has only the orders the map gave it
+	auto m = Sample();
+	m.actions.push_back({"chat", "Interface", "", "Chat", {"enter"}});
+	m.actions.push_back({"pausegame", "Interface", "", "Pause", {"pause"}});
+	for (const auto& line: m.Build()) stock.Run(line);
+	check(stock, [](const std::string& press, Specs& want) { if (press == "m") want = {"move"}; });
+	KT1_CHECK(stock.At("", "enter") == Specs({"edit_return"}));   // the line can still be sent
 }

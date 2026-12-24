@@ -35,6 +35,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 
@@ -60,11 +61,15 @@ void MatchStart::Save(Core::Registry::Writer& w) const {
 	MS::State copy = state;
 	Core::Registry::WalkOut a(w);
 	a(copy);
+	std::vector<MS::Seated> further = seated;
+	a(further);
 }
 bool MatchStart::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != MS::SAVE_VERSION) return false;
+	if (version < 1 || version > MS::SAVE_VERSION) return false;
 	Core::Registry::WalkIn a(r);
 	a(state);
+	seated.clear();
+	if (version >= 2) a(seated);
 	return a.Ok();
 }
 
@@ -86,18 +91,19 @@ std::vector<int32_t> MatchStart::Teams() const {
 
 MS::Layout MatchStart::MakeLayout(MS::Spec spec) {
 	const std::vector<int32_t> teams = Teams();
-	if (spec.points.size() < teams.size()) {
-		spec.points.clear();
-		for (const int32_t t : teams) {
-			const float3& p = teamHandler.Team(t)->GetStartPos();
-			spec.points.push_back({p.x, p.z});
-		}
+	std::vector<MS::Seat> seats = Further();
+	std::erase_if(seats, [&teams](const MS::Seat& s) { return std::find(teams.begin(), teams.end(), s.team) == teams.end(); });
+	std::vector<MS::Point> starts;
+	for (const int32_t t : teams) {
+		const float3& p = teamHandler.Team(t)->GetStartPos();
+		starts.push_back({p.x, p.z});
 	}
-	spec.armies.resize(teams.size());
+	MS::AddSeats(spec, teams, seats, starts);
 	spec.centreX = static_cast<float>(mapDims.mapx * SQUARE_SIZE) / 2;   // DESIGN: the middle
 	spec.centreZ = static_cast<float>(mapDims.mapy * SQUARE_SIZE) / 2;   // DESIGN: the middle
 	state.positions.clear();
 	state.pointOf.clear();
+	seated.clear();
 	state.hasLayout = !teams.empty();
 	if (teams.empty()) return {};
 	const MS::Layout l = MS::Assign(spec);
@@ -111,17 +117,25 @@ MS::Layout MatchStart::MakeLayout(MS::Spec spec) {
 		Doors::TeamParam(teams[i], "mch_start_x", at.x, los);
 		Doors::TeamParam(teams[i], "mch_start_z", at.z, los);
 	}
+	for (size_t j = 0; j < seats.size(); ++j) {
+		const int32_t p = l.pointOf[teams.size() + j];
+		if (p < 1 || static_cast<size_t>(p) > spec.points.size()) continue;
+		const MS::Point& at = spec.points[p - 1];
+		seated.push_back({seats[j].team, p, seats[j].side, {at.x, CGround::GetHeightReal(at.x, at.z), at.z}});
+		LOG("[MCH] start layout (%s): a further player of army %d -> point %d", spec.mode.c_str(), seats[j].team, p);
+	}
 	return l;
 }
 
-int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs) {
+int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs, const MS::Place* where) {
 	const auto it = state.positions.find(team);
-	if (it == state.positions.end()) return 0;
+	if (where == nullptr && it == state.positions.end()) return 0;
+	const MS::Place from = where != nullptr ? *where : it->second;
 	int32_t made = 0;
 	for (size_t k = 0; k < defs.size(); ++k) {
 		const UnitDef* d = defs[k] >= 0 ? unitDefHandler->GetUnitDefByID(defs[k]) : nullptr;
 		if (d == nullptr) continue;
-		const float x = it->second.x + static_cast<float>(k) * PREBUILT_GAP, z = it->second.z + PREBUILT_Z;
+		const float x = from.x + static_cast<float>(k) * PREBUILT_GAP, z = from.z + PREBUILT_Z;
 		const float3 at = CGameHelper::Pos2BuildPos({d, float3(x, CGround::GetHeightReal(x, z), z), FACING_SOUTH}, true);
 		if (Doors::Create(d, at.x, at.y, at.z, Core::Lifecycle::DEFAULT_SPAWN_FACING, team) != nullptr) made = made + 1;
 	}

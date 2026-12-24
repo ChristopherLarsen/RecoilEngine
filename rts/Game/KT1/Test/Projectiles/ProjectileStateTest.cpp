@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
+#include "Game/KT1/Core/Silo/MissilePath.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -1132,4 +1133,162 @@ KT1_CASE("PRJ-OWN-ACCEL-SAVE", "a shot's own acceleration survives a save and it
 	Field v = w;
 	for (int32_t f = 1; f <= 30; ++f) { s.GameFrame(f, w); o.GameFrame(f, v); }
 	KT1_CHECK(w.shots[10].vel.x > 4.1f && w.shots[10].vel.x == v.shots[10].vel.x && Bytes(o) == Bytes(s));
+}
+
+namespace {
+constexpr float FROM_LEVEL = 65;   // XAS0306 TurretPitch, degrees
+// PARITY: AIFMissileSerpentine03 of XAS0306's front launcher: 5 map units a second here 15, +2 a second squared to 30; its script's numbers
+void Serpentine(Spec& m, float mu, float rate, bool spread) {
+	const float rad = 3.14159265f / 180;
+	m = Spec{};
+	m.flight = m.steer = m.loft = m.keepLaunch = m.ground = true;
+	m.groundSpread = m.groundMargin = 0;
+	m.speed = 15 * mu / rate; m.top = 30 * mu / rate; m.accel = 2 * mu / (rate * rate); m.turn = 15 * rad / rate;
+	m.termMult = 1;
+	m.climb.on = true;
+	m.climb.ticks = {26, spread ? 10.0f : 0};
+	m.climb.turn = {6 * rad / rate, spread ? 2 * rad / rate : 0};
+	m.climb.ratio = {5, 0};
+	m.climb.least = {10 * mu, 0};
+	m.climb.angle = {45 * rad, 0};
+}
+struct Trip { float top = 0, topAt = 0; int32_t boost = 0, hit = 0; float miss = 1e9f; };
+// flies one to a point `far` map units away on level ground
+Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL) {
+	const float rad = 3.14159265f / 180, speed = s.specs[MISSILE].speed;
+	w.groundHeight = 0;
+	w.shots[10] = {{0, 0, 0}, {speed * std::cos(level * rad), speed * std::sin(level * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
+	s.Created(10, 1, MISSILE, 0, w);
+	Trip t;
+	for (int32_t f = 1; f <= 1200 && t.hit == 0; ++f) {
+		s.GameFrame(f, w);
+		S& shot = w.shots[10];
+		shot.pos = {shot.pos.x + shot.vel.x, shot.pos.y + shot.vel.y, shot.pos.z + shot.vel.z};
+		if (t.boost == 0 && s.flights.at(10).leg == Leg::Boost) t.boost = f;
+		if (shot.pos.y / 8 > t.top) { t.top = shot.pos.y / 8; t.topAt = static_cast<float>(f) / 30; }
+		t.miss = std::min(t.miss, std::hypot(shot.pos.x - far * 8, shot.pos.y) / 8);
+		if (shot.pos.y <= 0) t.hit = f;
+		if (w.ttl > 0 && --w.ttl == 0) break;   // its life is over
+	}
+	return t;
+}
+} // namespace
+
+KT1_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch, boost, glide and end: the same height and time as the launcher's path worked out in ticks (MissilePath.cpp)") {
+	for (const auto& [far, level] : {std::pair{90.0f, FROM_LEVEL}, {150.0f, FROM_LEVEL}, {200.0f, FROM_LEVEL}, {150.0f, 85.0f}, {150.0f, 75.0f}}) {   // the last two: a longer turn in the climb
+		ProjectileState s = Make();
+		Serpentine(s.specs[MISSILE], 8, 30, false);
+		Field w;
+		const Trip t = FlyScript(s, w, far, level);
+		namespace SL = KT1::Core::Silo;
+		SL::Missile m;
+		SL::Def d;
+		m.kind = 0;
+		m.x = far * 8;
+		d.flight.accel = 2; d.flight.top = 30; d.flight.start = 15; d.flight.angle = level;
+		d.flight.launchTicks = 26; d.flight.launchTurn = 6; d.flight.heightFactor = 5; d.flight.minHeight = 10; d.flight.boostAngle = 45;
+		const SL::Trig trig{[](float a) { return std::sin(a); }, [](float a) { return std::cos(a); }, [](float a, float b) { return std::atan2(a, b); }};
+		KT1_CHECK(SL::Route(m, d, trig, 30, 8));
+		const float top = *std::max_element(m.up.begin(), m.up.end()) / 8;
+		KT1_CHECK(top > 20);
+		KT1_CHECK(Near(t.top, top, 0.04f * top));
+		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), 12));
+		KT1_CHECK(t.miss < 1);
+	}
+}
+
+KT1_CASE("PRJ-CLIMB-DRAW", "PARITY: LaunchTicks 26 +- 10, LaunchTurnRate 6 +- 2: each missile turns over at its own moment, 1.5 to 3.5 s after launch, whole ticks; with no range nothing is drawn") {
+	const auto fly = [&testCase](bool spread, std::vector<float> draws, size_t used) {
+		ProjectileState s = Make();
+		Serpentine(s.specs[MISSILE], 8, 30, spread);
+		Field w;
+		w.draws = {0.5f, 0.5f};   // the ground point's own two
+		w.draws.insert(w.draws.end(), draws.begin(), draws.end());
+		const Trip t = FlyScript(s, w, 150);
+		KT1_CHECK_EQ(w.drawn, 2 + used);
+		return t;
+	};
+	KT1_CHECK_EQ(fly(false, {}, 0).boost, 25 * 3);
+	const Trip early = fly(true, {0.5f, 0}, 2), mean = fly(true, {0.5f, 0.5f}, 2), late = fly(true, {0.5f, 0.9999f}, 2);
+	KT1_CHECK(early.boost == 15 * 3 && mean.boost == 25 * 3 && late.boost == 35 * 3);
+	KT1_CHECK(late.top > early.top + 2 && early.miss < 1 && late.miss < 1);
+}
+
+KT1_CASE("PRJ-CLIMB-SAVE", "a missile saved on any leg of its script flies on as the unbroken one") {
+	for (const float weave : {0.0f, 32.0f}) {
+		ProjectileState s = Make();
+		Serpentine(s.specs[MISSILE], 8, 30, true);
+		s.specs[MISSILE].zig = weave;
+		s.specs[MISSILE].zigEvery = 30;
+		Field w;
+		w.shots[10] = {{0, 0, 0}, {2, 3, 0}, {NONE, V3{1200, 0, 0}}};
+		w.groundHeight = 0;
+		s.Created(10, 1, MISSILE, 0, w);
+		std::vector<bool> seen(static_cast<size_t>(Leg::Late) + 1);
+		const auto move = [](Field& x) { S& t = x.shots[10]; t.pos = {t.pos.x + t.vel.x, t.pos.y + t.vel.y, t.pos.z + t.vel.z}; };
+		for (int32_t f = 1; f <= 400; ++f) {
+			const size_t leg = static_cast<size_t>(s.flights.at(10).leg);
+			if (!seen[leg]) {
+				seen[leg] = true;
+				ProjectileState o = Make();
+				o.specs = s.specs;
+				KT1_CHECK(Loads(Bytes(s), o) && Bytes(o) == Bytes(s));
+				Field v = w;
+				ProjectileState a = s;
+				Field u = w;
+				for (int32_t g = f; g < f + 60; ++g) { a.GameFrame(g, u); move(u); o.GameFrame(g, v); move(v); }
+				KT1_CHECK(u.shots[10].pos.x == v.shots[10].pos.x && u.shots[10].pos.y == v.shots[10].pos.y && Bytes(a) == Bytes(o));
+			}
+			s.GameFrame(f, w);
+			move(w);
+		}
+		KT1_CHECK(seen[1] && seen[2] && seen[4] && seen[5] && seen[3] == (weave > 8));
+	}
+}
+
+KT1_CASE("PRJ-CLIMB-DRAWN-OFF", "PARITY: defaultantiprojectile.lua:73-78: a flare ends a missile's script: with a new target it keeps the turn it was given") {
+	ProjectileState s = Make();
+	Serpentine(s.specs[MISSILE], 8, 30, false);
+	Field w;
+	w.groundHeight = 0;
+	w.shots[10] = {{0, 0, 0}, {2, 3, 0}, {NONE, V3{1200, 0, 0}}};
+	s.Created(10, 1, MISSILE, 0, w);
+	w.units[7] = {{400, 200, 0}, {}, 1};
+	Flight& f = s.flights.at(10);
+	ReplaceTarget(f, {7, {}});
+	f.turn = 0.07f;
+	for (int32_t g = 1; g <= 90; ++g) s.GameFrame(g, w);
+	KT1_CHECK(f.leg == Leg::None && f.turn == 0.07f && f.unit == 7);
+}
+
+KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4): from both its launchers (5 and 9 map units a second) every one comes down within its blast of 3 of the point") {
+	uint32_t seed = 7;
+	for (const float launch : {5.0f, 9.0f}) {
+		int32_t down = 0;
+		for (int32_t n = 0; n < 100; ++n) {
+			ProjectileState s = Make();
+			Serpentine(s.specs[MISSILE], 8, 30, true);
+			s.specs[MISSILE].speed = launch * 8 / 30;
+			s.specs[MISSILE].zig = 32;
+			s.specs[MISSILE].zigEvery = 30;
+			Field w;
+			w.ttl = 25 * 30;   // flight_time_max
+			for (int32_t k = 0; k < 400; ++k) { seed = seed * 1664525u + 1013904223u; w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f); }
+			const Trip t = FlyScript(s, w, 150);
+			down += t.hit > 0;
+			KT1_CHECK(t.miss < 3);
+		}
+		KT1_CHECK_EQ(down, 100);
+	}
+}
+
+KT1_CASE("PRJ-CLIMB-WEAVE-POINT", "PARITY: Projectile.cpp:1258-1316: the weave moves a point one second of top speed ahead, not the target; less within the weave of the target; the ground and the water lift it no higher than the line") {
+	const auto flat = [](float, float) { return 4.0f; };   // the surface at 0 and half a map unit
+	const V3 far = ScriptWeave({0, 400, 0}, {2400, 400, 0}, {0, 0, 32}, 32, 240, flat);
+	KT1_CHECK(Near(far.x, 240, 0.01f) && Near(far.y, 400, 0.01f) && Near(far.z, 32, 0.01f));
+	KT1_CHECK(Near(ScriptWeave({0, 400, 0}, {16, 400, 0}, {0, 0, 32}, 32, 240, flat).z, 16, 0.01f));
+	KT1_CHECK(Near(ScriptWeave({0, 10, 0}, {2400, 10, 0}, {0, -32, 0}, 32, 240, flat).y, 4, 0.01f));      // level above the surface: held at the clearance
+	KT1_CHECK(Near(ScriptWeave({0, 80, 0}, {80, 0, 0}, {0, -8, 0}, 32, 240, flat).y, 80 - 240 / std::sqrt(2.0f), 0.01f));   // a dive: no lower than its own line, and not lifted off it
+	const V3 none = ScriptWeave({0, 80, 0}, {80, 0, 0}, {0, 0, 0}, 0, 240, flat);
+	KT1_CHECK(none.x == 80 && none.y == 0);
 }

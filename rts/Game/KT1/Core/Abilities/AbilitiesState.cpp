@@ -27,6 +27,7 @@ std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
 	DetachedDrone link;
 	const auto forget = [&](auto& group) {
 		std::erase(group.drones, id);
+		if (group.docked.erase(id) != 0) link.docked = true;
 		if (const auto job = group.given.find(id); job != group.given.end()) {
 			link.order = job->second;
 			group.given.erase(job);
@@ -46,7 +47,6 @@ std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
 	cmdDroneOwner.erase(it);
 	if (auto group = carriers.find(link.owner); group != carriers.end()) {
 		forget(group->second);
-		link.docked = group->second.docked.erase(id) != 0;
 	}
 	return link;
 }
@@ -64,6 +64,7 @@ bool State::TakeOver(int32_t station) {
 	Station& s = stations[station];
 	s.drones = std::move(handing->drones);
 	s.given = std::move(handing->given);
+	s.docked = std::move(handing->docked);
 	handing.reset();
 	for (const int32_t d : s.drones) droneOwner[d] = station;
 	return true;
@@ -120,8 +121,12 @@ void State::Install(Upgraded& u, const Upgrade& up) const {
 }
 
 void State::Empty(Upgraded& u, const Upgrade& up) const {   // CMD-007 v3: a removed upgrade stops being its preset's, so a hand-made reinstall counts
-	if (up.removes.empty()) { u.installed.erase(up.name); u.presetDone.erase(up.name); }
-	for (const int32_t n : up.removes) { u.installed.erase(n); u.presetDone.erase(n); }
+	const auto gone = [&](int32_t n) {
+		if (const Upgrade* was = Find(u, n); u.installed.erase(n) != 0 && was != nullptr && was->keepBuffs) ++u.kept[n];
+		u.presetDone.erase(n);
+	};
+	if (up.removes.empty()) gone(up.name);
+	for (const int32_t n : up.removes) gone(n);
 }
 
 // CMD-007 v3: a gate preset's upgrades, free and in order at completion. Checked on a copy first, so a
@@ -195,6 +200,20 @@ float UpkeepOf(const State& s, const Upgraded& u) {
 	for (const int32_t n : u.installed)
 		if (const Upgrade* up = s.Find(u, n)) e += up->upkeep;
 	return e;
+}
+
+void UpgradeBuffs(const std::map<int32_t, std::vector<Buffs::Buff>>& set, const Upgraded& u, std::vector<Buffs::Buff>& out) {
+	out.clear();
+	for (const int32_t n : u.installed)
+		if (const auto it = set.find(n); it != set.end()) out.insert(out.end(), it->second.begin(), it->second.end());
+	for (const auto& [n, times] : u.kept) {
+		const auto it = set.find(n);
+		if (it == set.end()) continue;
+		for (const Buffs::Buff& b : it->second) {
+			if (b.affect == Buffs::Affect::Splash) out.insert(out.end(), static_cast<size_t>(times), b);
+			else if (u.installed.count(n) == 0) out.push_back(b);
+		}
+	}
 }
 
 std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed) {
@@ -293,6 +312,16 @@ void BonesOf(const State& s, const Upgraded& u, std::vector<BoneCall>& out) {
 
 float ApproachRange(const Effects& e, bool submerged) {
 	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
+}
+
+int32_t Station::FreeDock() const
+{
+	for (int32_t k = 1;; ++k) {
+		bool held = false;
+		for (const auto& [drone, dock] : docked)
+			if (dock == k) held = true;
+		if (!held) return k;
+	}
 }
 
 bool Station::Delegated(Work work) const

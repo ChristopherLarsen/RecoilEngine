@@ -32,7 +32,7 @@ struct NukeLayer {
 	bool ground = false, water = false;   // not over water; only over water
 	float cutoff = 0.0f;              // elmos of view width at the blast past which it lets nothing out, asked at each birth (BirthGate); <= 0: from any height
 	bool extra = false;               // dropped while reduced
-	bool fog = false;                 // drawn without sight
+	bool fog = false;                 // data only, no longer read: every layer is thrown without sight (PlanNuke)
 	bool unitOnly = false;            // a unit-hit set
 	bool fromOrder = false;           // a silo launch: played from the launch order (vapour in the open silo), not from the lift-off
 	std::vector<float> births;        // launch plumes: seconds
@@ -47,7 +47,10 @@ struct NukeDecal {
 	float t0 = 0.0f, radius = 0.0f, life = 0.0f;
 	float color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 };
-struct NukeDecalSet { std::string name; std::vector<NukeDecal> decals; };
+// the original's own mark of a blast, laid with the ground decals, in the order of t0: elmos over its full width, seconds
+// (life 0: for good) and the camera distance in elmos at which it is no longer drawn
+struct NukeMark { float t0 = 0.0f, width = 0.0f, life = 0.0f, cut = 0.0f; bool crater = false; };
+struct NukeDecalSet { std::string name; std::vector<NukeDecal> decals; std::vector<NukeMark> marks; };   // marks: in place of the discs
 struct NukeLight { std::string name; float life = 0.0f, radius = 0.0f; float color[3] = {1.0f, 1.0f, 1.0f}; };
 
 // one growing mesh body of the dummy's blast (UEFNukeFlavorPlume01's parts): its radius grows r0->r1 over growS from t0, and it is gone at t0+life.
@@ -61,6 +64,9 @@ struct NukeBody {
 	float k0 = 1.0f;
 	std::vector<float> stages;
 	float cutoff = 0.0f;              // elmos of view width at the body past which it is not drawn; <= 0: always drawn
+	std::string texture;              // a see-through shell in this repeating texture; empty: plain
+	float scroll = 0.0f;              // the texture moves over the shell by this share of itself a second
+	float fadeAt = 0.0f, fadeS = 0.0f;   // its own fade: whole from t0 until fadeAt, gone fadeS later; fadeS 0: the bodies' common one
 };
 struct NukeMeshScale { float xz = 1.0f, y = 1.0f, rise = 0.0f; };   // shares of r0, never below 0; rise in elmos
 struct NukeBodySet { std::string name; std::vector<NukeBody> bodies; };
@@ -94,8 +100,9 @@ struct NukeConfig {
 struct NukeWave { bool on = false; float r0 = 0.0f, speed = 0.0f, reach = 0.0f, life = 0.0f, t0 = 0.0f; };
 
 struct NukeState {                    // the viewer's side of one blast
-	bool water = false, reduced = false, fogged = false, lights = true, decals = true, shake = true, reduceMotion = false,
-		unitHit = false;
+	bool water = false, reduced = false, lights = true, decals = true, shake = true, reduceMotion = false,
+		unitHit = false, marks = false;   // marks: the ground decals take a set's own marks
+	bool hidden = false;              // its emitters ask whether they are seen, and they are not (a tactical hit in fog)
 	NukeWave wave;
 };
 
@@ -104,8 +111,9 @@ struct NukePlanLayer { const NukeLayer* layer = nullptr; int32_t count = 0; bool
 struct NukePlan {
 	bool ok = false;                  // false: unknown variant
 	float scale = 1.0f, flashScale = 1.0f;
-	bool water = false, fogged = false, pulse = false;
+	bool water = false, pulse = false;
 	const NukeDecalSet* decals = nullptr;
+	const std::vector<NukeMark>* marks = nullptr;    // on any ground, seen or not: the decals keep an unseen one until its place is
 	const NukeLight* light = nullptr;
 	const NukeBodySet* bodies = nullptr;
 	const std::string* effect = nullptr;             // the variant's own explosion generator, when it is played
@@ -117,6 +125,7 @@ struct NukePlan {
 struct NukeBodyNow {                  // one body at one age: radius and height already scaled by the plan
 	const NukeBody* body = nullptr;
 	float radius = 0.0f, height = 0.0f, alpha = 0.0f;
+	float shift = 0.0f;               // how far its texture has moved, 0 to 1
 	float vert = 0.0f;                // the vertical half axis: the radius, unless a mesh body's stages stretch it
 };
 using NukeBodyAt = NukeBodyNow;
@@ -142,6 +151,15 @@ NukeEmitted EmitNuke(const NukePlan& plan, const Core::Fx::Vec3& pos, float now,
 std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age);
 // a staged mesh body's scale `local` seconds after its t0 (port 21-037); a body without stages: k0, k0, 0
 NukeMeshScale MeshScaleAt(const NukeBody& b, float local);
+// PARITY (faf-re render/CDecalBuffer.cpp:200-225, 339-371, 376-460): the owner's side sees a mark (a decal made with an army) at once, unasked. Any
+// other side sees it from when it first has current vision of a part of the mark's rectangle, and keeps it from then on.
+constexpr float MARK_CELL = 32.0f;                // DESIGN: elmos between the points of the rectangle that are asked
+constexpr int MARK_POINTS = 16;                   // DESIGN: at most this many steps along a side
+using SeesPoint = std::function<bool(float x, float z)>;
+bool SeeMark(float x, float z, float radius, const SeesPoint& sees);
+// PARITY (faf-re entity/Entity.cpp:2153-2156, entity/UserEntity.cpp:837-857): a mesh body is a projectile. Its own side and allies see it
+// anywhere in the playable area, and not outside it; any other side only while it has vision, or water vision, of its place.
+bool BodyShown(bool own, bool playable, bool sees);
 // when the plan is over: the last body end (t0+life), or the decals' life if that is later; 0: neither
 float BodyEnds(const NukePlan& plan);
 

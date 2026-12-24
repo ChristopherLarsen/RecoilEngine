@@ -47,6 +47,7 @@ class CGameSetup;
 class ChatMessage;
 class GameParticipant;
 class GameSkirmishAI;
+namespace KT1::HostLeaves { struct Door; }
 
 class GameTeam : public TeamBase
 {
@@ -70,6 +71,7 @@ private:
 class CGameServer
 {
 	friend class CCregLoadSaveHandler; // For initializing server state after load
+	friend struct KT1::HostLeaves::Door; // KT1 hook: HostLeaves (a server that takes a running match over)
 public:
 	CGameServer(
 		const std::shared_ptr<const ClientSetup> newClientSetup,
@@ -96,6 +98,7 @@ public:
 
 	void SetGamePausable(const bool arg);
 	void SetReloading(const bool arg) { reloadingServer = arg; }
+	void KT1GiveUp() { quitServer = true; } // KT1 hook: HostLeaves: the host's game is dead (a crash dialog): its thread tells the others and ends
 
 	bool PreSimFrame() const { return (serverFrameNum == -1); }
 	bool HasStarted() const { return gameHasStarted; }
@@ -177,7 +180,6 @@ private:
 	void LagProtection();
 	void PaceFromFrameLag();
 	bool PaceCountsPlayer(const GameParticipant& p) const;
-	float PaceWorstExcessLagS() const;
 
 	/** @brief Generate a unique game identifier and send it to all clients. */
 	void GenerateAndSendGameID();
@@ -266,7 +268,6 @@ private:
 	int medianPing = 0;
 	int curSpeedCtrl = 0;
 	float paceLagLowS = 0.25f;
-	float paceLagCapS = 1.0f;
 	float paceHeadroom = 0.95f;
 	spring_time paceLastTick = spring_notime;
 	int loopSleepTime = 0;
@@ -311,7 +312,14 @@ private:
 	static std::array<std::string, 27> commandBlacklist;
 
 	void KT1EjectVote(int voter, const std::string& arg);
+	int KT1StalledPlayer() const;
+	int KT1ReportedPing(const GameParticipant& p, float now);
+	void KT1WatchSilence();
+	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;
+	spring_time kt1SilenceTick = spring_notime;
+	int kt1HeldBy = -1; // the player the match stands still for
+	std::vector<int> kt1LeftBeforeStart; // dropped before the match; told again once it runs
 
 	std::unique_ptr<netcode::UDPListener> udpListener;
 	std::unique_ptr<CDemoReader> demoReader;

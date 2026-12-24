@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Textures/NamedTextures.h"
 
 namespace KT1::FxFields {
 namespace {
@@ -18,6 +19,9 @@ constexpr int CIRCLE_SEGMENTS = 24;              // DESIGN
 constexpr int SIDES = 8;                         // DESIGN: the hull's
 constexpr float NOSE_AT = 0.78f;                 // DESIGN: share of the length
 constexpr int FINS = 4;                          // DESIGN
+constexpr int SHELL_SIDES = 48, SHELL_BANDS = 24;   // DESIGN: a shell is large, so it has twice the mesh body's
+constexpr float SHELL_TILES = 1.2f;              // DESIGN: the texture's repeats from its top down to its waist
+constexpr float SHELL_FACE = 0.3f;               // DESIGN: how thick it is where it faces the camera, its outline being 1
 constexpr int MESH_SIDES = 24, MESH_BANDS = 12;  // DESIGN: the mesh body's segments around and pole to pole
 
 float At(const GroundAt& g, float x, float z) { return g.height(g.ctx, x, z); }
@@ -61,6 +65,43 @@ void MeshBody(const Vec3& at, float rx, float ry, const Rgba& c, bool hemi) {
 		glEnd();
 	}
 	glDepthMask(GL_TRUE);
+}
+
+void ShellBody(const CameraFacts& cam, const Vec3& at, float rx, float ry, const Rgba& c, const std::string& texture, float shift) {
+	constexpr float HALF_TURN = TAU * 0.5f;
+	glActiveTexture(GL_TEXTURE0);
+	if (!CNamedTextures::Bind(texture)) return;   // a missing file draws nothing: a plain ball would hide the place
+	glEnable(GL_TEXTURE_2D);
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+	glEnable(GL_CULL_FACE);
+	glCullFace(GL_BACK);
+	glDepthMask(GL_FALSE);
+	for (int band = 0; band < SHELL_BANDS; ++band) {
+		glBegin(GL_TRIANGLE_STRIP);
+		for (int i = 0; i <= SHELL_SIDES; ++i) {
+			const float a = static_cast<float>(i) / static_cast<float>(SHELL_SIDES) * TAU;
+			for (const int k: {band, band + 1}) {
+				const float share = static_cast<float>(k) / static_cast<float>(SHELL_BANDS);
+				const float lat = share * HALF_TURN - HALF_TURN * 0.5f;
+				const float3 n(std::cos(lat) * std::cos(a), std::sin(lat), std::cos(lat) * std::sin(a));
+				const float3 p(at.x + rx * n.x, at.y + ry * n.y, at.z + rx * n.z);
+				float3 to = cam.pos - p;
+				const float facing = std::min(1.0f, std::fabs(n.dot(to.SafeNormalize())));
+				glColor4f(c.r, c.g, c.b, c.a * (1.0f - (1.0f - SHELL_FACE) * facing));
+				// laid on from the top, as the camera looks down on it: the texture's pinch is at the bottom, in the ground
+				const float down = (1.0f - share) * 2.0f * SHELL_TILES;
+				glTexCoord2f(down * std::cos(a), down * std::sin(a) - shift);
+				glVertex3f(p.x, p.y, p.z);
+			}
+		}
+		glEnd();
+	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_TEXTURE_2D);
+	glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void Trail(const TrailLine& points, float now, float life, const Rgba& c) {

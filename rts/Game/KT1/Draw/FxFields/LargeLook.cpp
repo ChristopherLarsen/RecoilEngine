@@ -216,6 +216,15 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 			Get(d, "color", decal.color);
 			s.decals.push_back(decal);
 		});
+		Each(n, "marks", [&](const Node& d) {
+			NukeMark mark;
+			Get(d, "t0", mark.t0);
+			Get(d, "width", mark.width);
+			Get(d, "life", mark.life);
+			Get(d, "cut", mark.cut);
+			Get(d, "crater", mark.crater);
+			s.marks.push_back(mark);
+		});
 		c.decalSets.push_back(s);
 	});
 	const auto readSets = [&](const char* key) {
@@ -238,6 +247,10 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 				Get(d, "color", body.color);
 				Get(d, "k0", body.k0);
 				Get(d, "cutoff", body.cutoff);
+				Get(d, "texture", body.texture);
+				Get(d, "scroll", body.scroll);
+				Get(d, "fade_at", body.fadeAt);
+				Get(d, "fade_s", body.fadeS);
 				if (body.k0 == 0.0f) body.k0 = 1.0f;   // DESIGN: not given, the full r0
 				body.stages = Floats(d.Find("stages"));
 				body.stages.resize(body.stages.size() / 5 * 5);   // DESIGN: whole stages only
@@ -320,17 +333,6 @@ FlightClass ReadClass(const Node& n) {
 	return c;
 }
 
-bool Lower(char c) { return c >= 'a' && c <= 'z'; }
-
-// the faction slot letter of a unit name: name:match("_(%l)$") or name:match("_(%l)_"); 0: none
-char SlotOf(const std::string& s) {
-	if (s.size() >= 2 && s[s.size() - 2] == '_' && Lower(s.back())) return s.back();   // DESIGN: the last two characters
-	for (size_t i = 0; i + 2 < s.size(); ++i) {                                        // DESIGN: "_x_"
-		if (s[i] == '_' && Lower(s[i + 1]) && s[i + 2] == '_') return s[i + 1];        // DESIGN
-	}
-	return 0;
-}
-
 } // namespace
 
 float TacticalLook::Height(float p, float D, float launchHeight) const {
@@ -369,23 +371,6 @@ bool LargeLook::Read() {
 		for (size_t i = 0; i < m->keys.size(); ++i) trees[m->keys[i]] = m->items[i].text;
 	}
 	return true;
-}
-
-const FlightClass* LargeLook::ClassOf(const std::string& name) const {
-	static constexpr std::string_view SLOTS = "axyz", LAND = "ABCD", SEA = "EFGH";
-	const char slot = SlotOf(name);
-	const size_t i = slot != 0 ? SLOTS.find(slot) : std::string_view::npos;
-	if (i == std::string_view::npos) return nullptr;
-	const bool sea = name.find("nav") != std::string::npos || name.find("sub") != std::string::npos || name.find("batt") != std::string::npos;
-	const auto at = classes.find(std::string(1, sea ? SEA[i] : LAND[i]));
-	return at != classes.end() ? &at->second : nullptr;
-}
-
-std::string LargeLook::TreeOf(const std::string& name) const {
-	if (const auto own = trees.find(name); own != trees.end()) return own->second;
-	const char slot = SlotOf(name);
-	const auto at = slot != 0 ? trees.find(std::string(1, slot)) : trees.end();
-	return at != trees.end() ? at->second : std::string();
 }
 
 std::vector<KT1::FxDraw::ParticleAdd> Puffs(const PuffLook& look, const Core::Fx::Vec3& at, float t0, float seed, float count) {

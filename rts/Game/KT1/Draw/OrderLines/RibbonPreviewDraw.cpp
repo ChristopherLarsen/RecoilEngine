@@ -1,19 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system OrderLines, D13 part 2: hud_orderribbons' move preview and formation preview drawn by the engine.
+// KT1 draw system OrderLines, D13 part 2: the move preview drawn by the engine.
 //
-// Replaces:   hud_orderribbons' MovePreview with its draw in DrawEngine (the ribbon look), and SetPreview, DrawPreview and
-//             ClearPreview (called by hud_formation) while the system is on. The widget keeps the inputs it hands over until
-//             FRAME owns them: the queue key (QueueKey), the checks' forced placement (previewAt), the far-view fade's half width,
-//             width and opacity (farview_fade), the elmos per pixel, the look's width, opacity and animation.
+// Replaces:   hud_orderribbons' MovePreview and SetPreview (the ribbon look). The formation drag's unit ghosts are
+//             UI/Input/KT1InputFormation.cpp's.
 // Reads:      DrawView (Status, UnitCommands, UnitDefInfo, UnitDefModelRadius, GroundHeight, Visible, Feature), FrameFacts
-//             (pointer), the widget's active command and selection, and DrawOrderReads::PlanRoute
-//             (Spring.RequestPath from unsynced code).
-// Draws:      the instances in the ribbons' buffer ranges the widget used (move preview at MAX_INST - PREVIEW_MAX - MOVE_PV_MAX,
-//             formation at MAX_INST - PREVIEW_MAX) with the ribbons' shader at the selected intensities.
-// Selection:  hud_orderribbons supplies the first selected ids in Spring.GetSelectedUnits() order when placing a preview.
-//             That order chooses the Shift leader and the first 64 positions in the mean. Older widgets use FrameFacts.
-// Differs:    the route's path is deleted at once (the Lua's when its userdata is collected). The formation layout is built
-//             when it is drawn (the Lua: when hud_formation hands it), from the last layout handed over.
+//             (pointer, selection), the style command, and DrawOrderReads::PlanRoute when the pathfinding option is on.
+// Draws:      the instances in the ribbons' buffer range MAX_INST - PREVIEW_MAX - MOVE_PV_MAX with the ribbons' shader.
+// Differs:    a flyer has no ground path, so its line stays straight with the pathfinding option on.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
@@ -28,8 +21,7 @@
 #include "Game/KT1/Host/DrawOrderReads.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawView.h"
-#include "Lua/LuaHandle.h"
-#include "lib/lua/include/LuaInclude.h"
+#include "System/SpringMath.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -78,78 +70,81 @@ int Floor(LuaNumber v) { return static_cast<int>(std::floor(v)); }
 } // namespace
 
 void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in) {
-	const int cmd = in.previewCommand.Command(in.forced, DrawOrderReads::ActiveCommandId);
+	// The line is part of the command graph, so it needs the queue key and the "arrow line" option (both off: nothing, no path asked)
 	const auto& sel = in.previewCommand.FromWidget() ? in.previewSelection : facts.Selected();
-	if (!OG::PreviewKind(cmd) || sel.empty()) { MoveNone(); hasRoute = false; hasRouteKey = false; }
-	else {
-		const bool straight = OG::PreviewStraight(cmd);
-		LuaNumber tx = 0, tz = 0;
-		bool at = false;
+	const int cmd = in.previewCommand.Command(in.forced, DrawOrderReads::ActiveCommandId);
+	UnitStatus ls;
+	UnitDefView ld;
+	const int subject = !(in.drawPathPreview && in.queue) ? -1 : OG::PreviewSubject(sel, [&](int id, float& depth) {
+		UnitStatus s;
+		if (!view.Status(id, s) || s.beingBuilt) return false;
+		UnitDefView d;
+		if (!view.UnitDefInfo(s.defId, d)) return false;
+		depth = d.sizeZ;
+		return true;
+	});
+	LuaNumber tx = 0, tz = 0;
+	bool at = false;
+	if (subject >= 0 && view.Status(subject, ls) && view.UnitDefInfo(ls.defId, ld)) {
 		if (in.forced) { tx = in.forcedX; tz = in.forcedZ; at = true; }
 		else {
 			const RayHit& h = facts.Pointer().hit;
-			if (straight && h.kind == RayHit::Unit) { UnitStatus s; if (view.Status(h.unitId, s)) { tx = s.pos.x; tz = s.pos.z; at = true; } }
-			else if (straight && h.kind == RayHit::Feature) { FeatureView f; if (view.Feature(h.featureId, f)) { tx = f.pos.x; tz = f.pos.z; at = true; } }
+			if (h.kind == RayHit::Unit) { UnitStatus s; if (view.Status(h.unitId, s)) { tx = s.pos.x; tz = s.pos.z; at = true; } }
+			else if (h.kind == RayHit::Feature) { FeatureView f; if (view.Feature(h.featureId, f)) { tx = f.pos.x; tz = f.pos.z; at = true; } }
 			else if (h.kind != RayHit::Sky && h.kind != RayHit::None && h.hasGround) { tx = h.ground.x; tz = h.ground.z; at = true; }
 		}
-		if (!at) MoveNone();
-		else {
-			LuaNumber fx = 0, fz = 0;
-			int k = 0;
-			for (size_t i = 0; i < sel.size() && i < static_cast<size_t>(MeanMax); ++i) {
-				UnitStatus s;
-				if (view.Status(sel[i], s)) { fx = fx + s.pos.x; fz = fz + s.pos.z; k += 1; }
+	}
+	if (!at) { MoveNone(); hasRoute = false; hasRouteKey = false; route.clear(); }
+	else {
+		LuaNumber fx = ls.pos.x, fz = ls.pos.z;
+		if (ls.defId != previewDef) {
+			// The same cursor endpoints can switch from ground to air,
+			// or to a larger footprint with a different path.
+			previewDef = ls.defId;
+			hasKey = hasRouteKey = hasRoute = false;
+			route.clear();
+		}
+		std::vector<CommandView> cmds;                                  // from the subject's last queued place
+		if (view.UnitCommands(subject, -1, cmds)) {
+			if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(subject, -1, cmds, Draw::FactoryRallyCommands(view, subject, -1, cmds));
+		}
+		OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
+		const bool routing = in.pathPreview && !ld.canFly;               // DESIGN: a flyer has no ground path, its line is straight
+		pvAt += 1;
+		const std::array<int, 4> rk{Floor(fx / ROUTE_STEP), Floor(fz / ROUTE_STEP), Floor(tx / ROUTE_STEP), Floor(tz / ROUTE_STEP)};
+		if (!routing) { hasRoute = false; hasRouteKey = false; route.clear(); }
+		else if ((!hasRouteKey || rk != routeKey) && pvAt >= ROUTE_EVERY) {
+			// The cursor may have stopped during the route throttle.
+			// A new path still needs new geometry at identical endpoints.
+			hasKey = false;
+			pvAt = 0; routeKey = rk; hasRouteKey = true; hasRoute = false; route.clear();
+			std::vector<float3> wp;
+			if (DrawOrderReads::PlanRoute(ls.defId, float3(fx, view.GroundHeight(fx, fz), fz), float3(tx, view.GroundHeight(tx, tz), tz), ROUTE_RADIUS, wp) &&
+			    wp.size() >= 2) {
+				for (const float3& p : wp) route.push_back(OG::P3{p.x, p.y, p.z});
+				hasRoute = true;
 			}
-			if (k == 0) move.clear();   // the Lua: movePv.n = 0, its key kept
-			else {
-				fx = fx / static_cast<LuaNumber>(k); fz = fz / static_cast<LuaNumber>(k);
-				const int lead = sel.front();
-				UnitStatus ls;
-				const bool hasLead = view.Status(lead, ls);
-				UnitDefView ld;
-				const bool hasDef = hasLead && view.UnitDefInfo(ls.defId, ld);
-				const int def = hasDef ? ls.defId : -1;
-				if (def != previewDef) {
-					// The same cursor endpoints can switch from ground to air,
-					// or to a larger footprint with a different path.
-					previewDef = def;
-					hasKey = hasRouteKey = hasRoute = false;
-					route.clear();
-				}
-				if (in.queue) {                                     // Shift: from the leader's last queued place
-					std::vector<CommandView> cmds;
-					if (view.UnitCommands(lead, -1, cmds)) {
-						if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(lead, -1, cmds, Draw::FactoryRallyCommands(view, lead, -1, cmds));
-					}
-					OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
-				}
-				pvAt += 1;
-				const std::array<int, 4> rk{Floor(fx / ROUTE_STEP), Floor(fz / ROUTE_STEP), Floor(tx / ROUTE_STEP), Floor(tz / ROUTE_STEP)};
-				if (straight) { hasRoute = false; hasRouteKey = false; route.clear(); }
-				else if ((!hasRouteKey || rk != routeKey) && pvAt >= ROUTE_EVERY) {
-					// The cursor may have stopped during the route throttle.
-					// A new path still needs new geometry at identical endpoints.
-					hasKey = false;
-					pvAt = 0; routeKey = rk; hasRouteKey = true; hasRoute = false; route.clear();
-					std::vector<float3> wp;
-					if (hasDef && !ld.canFly &&
-					    DrawOrderReads::PlanRoute(ls.defId, float3(fx, view.GroundHeight(fx, fz), fz), float3(tx, view.GroundHeight(tx, tz), tz), ROUTE_RADIUS, wp) &&
-					    wp.size() >= 2) {   // DESIGN: the Lua's #wp >= 2
-						for (const float3& p : wp) route.push_back(OG::P3{p.x, p.y, p.z});
-						hasRoute = true;
-					}
-				}
-				const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), hasRoute ? 1 : 0, in.oldHues ? 1 : 0};
-				if (!hasKey || nk != key) {
-					key = nk; hasKey = true;
-					LuaNumber radius = 16;                          // DESIGN: ThinHalf(nil), the Lua's radius or 16
-					if (hasLead && ls.defId > 0) radius = view.UnitDefModelRadius(ls.defId);
-					auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
-					move = OG::MovePreview(fx, fz, tx, tz, straight, hasRoute ? &route : nullptr, OG::RibbonColour(OG::FamilyOf(cmd), in.oldHues),
-					                       OG::Animated(cmd), OG::ThinHalf(radius, look), H, look, pl, PW, &drewRoute);
-					moveEpoch = -1;
-				}
-			}
+		}
+		const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), (hasRoute ? 1 : 0) + (routing ? 2 : 0), in.oldHues ? 1 : 0};
+		if (!hasKey || nk != key) {
+			key = nk; hasKey = true;
+			LuaNumber radius = 16;                          // DESIGN: ThinHalf(nil)
+			if (ls.defId > 0) radius = view.UnitDefModelRadius(ls.defId);
+			auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
+			std::vector<OG::P3> pts;
+			if (!routing) {
+				// straight: from the pointer to the subject, so the arrowhead is at the subject's end
+				pts = {OG::P3{tx, 0, tz}, OG::P3{fx, 0, fz}};
+				drewRoute = false;
+			} else if (hasRoute) {
+				pts.push_back(OG::P3{fx, H(fx, fz), fz});
+				for (size_t i = 1; i < route.size(); ++i) pts.push_back(route[i]);
+				pts = OG::CurvePreview(pts, pl);
+				drewRoute = true;
+			}                                                // a path not (yet) found: nothing
+			move = OG::MovePreview(pts, OG::RibbonColour(OG::FamilyOf(cmd), in.oldHues), OG::Animated(cmd),
+			                       OG::ThinHalf(radius, look), H, look, pl, PW);
+			moveEpoch = -1;
 		}
 	}
 	const int n = static_cast<int>(move.size()); const bool routed = n > 0 && drewRoute;
@@ -170,7 +165,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 
 void Previews::SetFormation(const std::string& k, const std::vector<std::array<LuaNumber, 3>>& rings, float ax, float az, float bx, float bz,
                             float w, const DrawView& view) {
-	formationKey = k; hasFormation = true; formationW = w;
+	formationKey = k; hasFormation = true;
 	auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
 	formation = OG::FormationPreview(rings, ax, az, bx, bz, w, H, look, pl, PW);
 	formationEpoch = -1;
@@ -199,50 +194,6 @@ void Previews::DrawFormation(Ribbons& r, const FormationLook& f) {
 	u.tune = {f.width, f.opacity, f.anim, 0.0f};
 	u.look = {0.0f, f.epp, MARK_LO, MARK_HI};
 	r.DrawRange(FORMATION_FIRST, n, u, f.shadows);
-}
-
-// SetPreview(key, rings, ax, az, bx, bz, w) -> true (nothing: the system is off, the widget keeps its own)
-int LuaSetPreview(lua_State* L, Ribbons& r, const DrawView* view, bool active) {
-	if (CLuaHandle::GetHandleSynced(L) || view == nullptr || !active) return 0;
-	const char* k = luaL_checkstring(L, 1);
-	if (r.Preview().FormationMatches(k)) {
-		lua_pushboolean(L, true);
-		return 1;
-	}
-	luaL_checktype(L, 2, LUA_TTABLE);
-	std::vector<std::array<LuaNumber, 3>> rings;
-	for (int i = 1;; ++i) {
-		lua_rawgeti(L, 2, i);
-		if (!lua_istable(L, -1)) { lua_pop(L, 1); break; }
-		std::array<LuaNumber, 3> ring{};
-		for (int j = 0; j < 3; ++j) { lua_rawgeti(L, -1, j + 1); ring[j] = lua_tonumber(L, -1); lua_pop(L, 1); }   // DESIGN: x, z, r
-		rings.push_back(ring);
-		lua_pop(L, 1);
-	}
-	r.Preview().SetFormation(k, rings, luaL_checkfloat(L, 3), luaL_checkfloat(L, 4), luaL_checkfloat(L, 5), luaL_checkfloat(L, 6),
-	                         luaL_checkfloat(L, 7), *view);
-	lua_pushboolean(L, true);
-	return 1;
-}
-
-// DrawPreview{ style, shadows, half, width, opacity, anim, epp } -> true (nothing: the engine cannot draw it, the widget does)
-int LuaDrawPreview(lua_State* L, Ribbons& r, bool active) {
-	if (CLuaHandle::GetHandleSynced(L) || !active || !lua_istable(L, 1)) return 0;
-	auto num = [L](const char* k, float def) { lua_getfield(L, 1, k); const float v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : def; lua_pop(L, 1); return v; };
-	Previews::FormationLook f;
-	lua_getfield(L, 1, "style"); f.ribbonStyle = !(lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "path"); lua_pop(L, 1);
-	lua_getfield(L, 1, "shadows"); f.shadows = lua_toboolean(L, -1); lua_pop(L, 1);
-	f.half = num("half", 0.0f); f.width = num("width", 1.0f); f.opacity = num("opacity", 1.0f); f.anim = num("anim", 1.0f); f.epp = num("epp", 0.0f);
-	if (!r.Ready(f.shadows)) return 0;
-	r.Preview().DrawFormation(r, f);
-	lua_pushboolean(L, true);
-	return 1;
-}
-
-int LuaClearPreview(lua_State* L, Ribbons& r) {
-	if (CLuaHandle::GetHandleSynced(L)) return 0;
-	r.Preview().ClearFormation();
-	return 0;
 }
 
 } // namespace OrderLinesRibbons

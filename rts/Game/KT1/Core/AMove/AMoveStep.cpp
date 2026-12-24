@@ -98,7 +98,12 @@ namespace {
 		float x = 0, z = 0;
 		w.port.Position(unit, x, z);
 		const float g = GuardRadius(w.port.Facts(unit), w.params);
-		if (g <= 0 || w.port.HoldsFire(unit)) {   // on hold fire the unit only drives
+		// OR7, PARITY:faf-re CUnitPatrolTask.cpp:486-487: the search reads a list that only the guns' own look fills
+		// (CAcquireTargetTask.cpp:576), and on hold fire that look ends before it (:506-512): no enemy is found, armed or not, and the
+		// unit keeps its route. A fight begun before goes on, without a shot, until its target is gone
+		const bool holds = w.port.HoldsFire(unit);
+		if (holds && g > 0 && ModeOf(w, slot) == Mode::Fight && Fight(w, unit, slot, x, z, g)) return;
+		if (g <= 0 || holds) {
 			if (ModeOf(w, slot) != Mode::Route) Drive(w, unit);
 			if (g <= 0) return;
 			AdvanceLeg(w.state.route[slot], x, z);
@@ -146,7 +151,8 @@ namespace {
 		float x = 0, z = 0;
 		w.port.Position(unit, x, z);
 		w.state.events.push_back({unit, EventKind::PickDue});
-		if (PickEnemy(w, unit, x, z).target != Orders::NO_UNIT) {
+		// OR7: on hold fire no enemy is found (Tick), so none ends the step
+		if (!w.port.HoldsFire(unit) && PickEnemy(w, unit, x, z).target != Orders::NO_UNIT) {
 			w.port.RemoveOrder(unit, own.tag);
 			w.port.DropOwnStep(unit);
 		}

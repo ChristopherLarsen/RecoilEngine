@@ -106,7 +106,9 @@ private:
 	std::vector<ShotIn> shots;
 	// Only the two Commander looks fan out by owner. Build this tiny table once per match.
 	std::array<std::array<Core::Fx::RosterKey, static_cast<size_t>(Core::Fx::Faction::Count)>, 2> commanderKeys{};
-	Core::Fx::RosterKey CommanderLook(const DrawContext&, const Core::Fx::ShotSample&) const;
+	bool anyUnseen = false;                   // a recipe has a stream made unseen
+	Core::Fx::RosterKey CommanderLook(const DrawContext&, const Core::Fx::ShotSample&, bool drawn) const;
+	bool EmitsUnseen(Core::Fx::RosterKey commanderLook, int32_t weaponDef) const;
 	KT1::FxDraw::FxTime clock;
 	KT1::FxDraw::EffectView effectView;
 	HeavyStats heavy;

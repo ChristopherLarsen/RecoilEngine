@@ -73,6 +73,8 @@ public:
 	bool AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex);
 
 	bool AddStaticInstance(const S3DModel* model, uint32_t worldTransformOffset, uint16_t paletteIndex);
+	// KT1 hook: an object's own transforms (world and pieces) and uniforms, without the object
+	bool AddPosedInstance(const S3DModel* model, uint32_t transformsOffset, uint32_t uniformsOffset, uint16_t paletteIndex);
 
 	void Submit(GLenum mode = GL_TRIANGLES, bool bindUnbind = false);
 

@@ -84,6 +84,11 @@ bool EngineWorld::Position(int32_t unit, float (&pos)[3]) {
 	pos[0] = u->pos.x; pos[1] = u->pos.y; pos[2] = u->pos.z;
 	return true;
 }
+void EngineWorld::Cargo(int32_t unit, std::vector<int32_t>& out) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return;
+	for (const auto& t : u->transportedUnits) out.push_back(t.unit->id);
+}
 bool EngineWorld::MidPosition(int32_t unit, float (&pos)[3]) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return false;
@@ -125,6 +130,7 @@ bool EngineWorld::ShotPosition(int32_t projectile, float (&p)[3]) {
 void EngineWorld::DeleteShot(int32_t projectile) {
 	CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
 	if (pro == nullptr) return;
+	if (pro->weapon) static_cast<const CWeaponProjectile*>(pro)->TellStopped();   // pr-combat-03
 	pro->quietDelete = true;   // DS-000014: the shot's own land/unit impact is not drawn (FAF FxImpactShield)
 	pro->Delete();
 }

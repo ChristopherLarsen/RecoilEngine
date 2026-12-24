@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Lua/LuaRulesParams.h"
+#include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -29,6 +30,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
 #include "System/SpringHash.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Core/Orders/AutoReclaim.h"
@@ -154,6 +156,16 @@ void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
 Core::MatchStart::NoRush EnginePort::PickArea(UnitId unit) {
 	const CUnit* u = U(unit);
 	return u != nullptr ? MatchStartApi::NoRushOf(u->team) : Core::MatchStart::NoRush{};
+}
+
+bool EnginePort::UnderWater(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && CWeapon::TargetUnderWater(u->pos, SWeaponTarget(u));
+}
+
+bool EnginePort::Wall(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && SupComTargeting::IsWall(u);
 }
 
 CA::Sight EnginePort::SightOf(int32_t ally, UnitId enemy) {

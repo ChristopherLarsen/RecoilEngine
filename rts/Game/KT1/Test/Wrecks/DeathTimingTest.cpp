@@ -18,6 +18,18 @@ KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longe
 	KT1_CHECK_EQ(LandSeconds(1.0f, 0.5f), 1.0f);
 }
 
+KT1_CASE("WRECK-TIME-BUILDING", "a building of size 1 or more stands 0.4 s past its death animation, for its blast; without an animation nothing changes") {
+	KT1_CHECK(BlastsAfterAnim(true, 8.0f, 8.0f) && !BlastsAfterAnim(true, 4.0f, 4.0f) && !BlastsAfterAnim(false, 32.0f, 32.0f));
+	KT1_CHECK(BlastsAfterAnim(true, 6.0f, 10.0f) && !BlastsAfterAnim(true, 6.0f, 9.0f));   // the mean of the two
+	// a one-cell footprint (2 by 2 squares) is size 1 for sinking; the small building on it is not size 1
+	KT1_CHECK_EQ(SinkScale(2, 2), 1.0f);
+	KT1_CHECK(!BlastsAfterAnim(true, 6.4f, 6.4f));
+	KT1_CHECK_EQ(BuildingSeconds(1.667f, BlastsAfterAnim(true, 6.4f, 6.4f)), 1.667f);
+	KT1_CHECK_EQ(BuildingSeconds(5.0f, true), 5.4f);
+	KT1_CHECK_EQ(BuildingSeconds(5.0f, false), 5.0f);
+	KT1_CHECK_EQ(BuildingSeconds(0.0f, true), 0.0f);
+}
+
 KT1_CASE("WRECK-TIME-STEPS", "the hull's hold and the wreck's delay are the same whole number of steps, however long") {
 	KT1_CHECK_EQ(Steps(0.2f, 30), 6);
 	KT1_CHECK_EQ(Steps(5.0f, 30), 150);        // L21265: 33 ms to a step made it 151, and 262 for the next
@@ -94,6 +106,15 @@ KT1_CASE("DEATH-MOTION-STRUCTURE", "a scriptless structure with a death animatio
 	KT1_CHECK(!HoldsStructure(false, false, 3.0f));  // a mobile unit
 	// its wreck is due when the motion ends: the book's land time and the motion agree
 	KT1_CHECK_EQ(MotionSeconds(0.2f, 4.0f), LandSeconds(0.2f, 4.0f));
+}
+
+KT1_CASE("WRK-DEATH-LAYER", "a hull sinks from the water and sub layers alone and is held until its wreck is due; one ashore, in the shallows or on the sea floor is not") {
+	for (const char* layer : {"water", "sub"}) KT1_CHECK(Sinks(layer));
+	for (const char* layer : {"land", "seabed", "air", ""}) KT1_CHECK(!Sinks(layer));
+	KT1_CHECK_EQ(HullSeconds(true, 8.0f, 21.0f, 0.0f), 21.0f);    // the hull is not removed before the wreck appears
+	KT1_CHECK_EQ(HullSeconds(true, 28.0f, 21.0f, 0.0f), 28.0f);
+	KT1_CHECK_EQ(HullSeconds(false, 0.3f, 21.0f, 0.0f), 0.3f);
+	KT1_CHECK_EQ(HullSeconds(false, 0.3f, 21.0f, 4.0f), LandSeconds(0.3f, 4.0f));
 }
 
 KT1_CASE("WRK-DEATH-FLOATS", "a hover and a floating-amphibious unit sink over water as a ship does; a walker, a tracked unit and an aircraft do not") {

@@ -12,7 +12,10 @@
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/Light.h"
@@ -66,19 +69,19 @@ void StrategicRule::WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::Lo
 void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 	const unsigned int id = explGenHandler.LoadCustomGeneratorID(name.c_str());
 	if (id == CExplosionGeneratorHandler::EXPGEN_ID_INVALID) return;
-	CCustomExplosionGenerator::cegMadeUnseen = true;   // PARITY: a nuke's blast emitters have EmitIfVisible = false (effects.nx2 nuke_base, nuke_head_*, nuke_plume ...)
+	const CCustomExplosionGenerator::MadeUnseen unseen(true);   // PARITY: a nuke's blast emitters have EmitIfVisible = false (effects.nx2 nuke_base, nuke_head_*, nuke_plume ...)
 	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), UpVector, 0.0f, 0.0f, 1.0f, nullptr, ExplosionHitObject());
-	CCustomExplosionGenerator::cegMadeUnseen = false;
 }
 
-void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team) {
+void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
+		bool hidden) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
 	const CameraFacts& cam = facts->Camera();
 	const bool onScreen = screen.z < 1.0f && screen.x >= 0.0f && screen.x <= cam.viewW && screen.y >= 0.0f && screen.y <= cam.viewH;
-	// PARITY: audio/CUserSoundManager.cpp:1813-1833: a sound of the world is silent where neither the listener's army nor an ally sees
-	if (!fogged) sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
+	// PARITY: audio/CUserSoundManager.cpp:1813-1833: a sound of the world is silent where neither the listener's army nor an ally sees, whoever fired
+	if (heard) sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
 	const EffectSwitches sw = Switches();
 	using KT1::FxDraw::Switch;
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
@@ -87,10 +90,11 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	s.reduced = Reduced();
 	s.lights = v.State(Switch::Lights).on;
 	s.decals = v.State(Switch::Decals).on;
+	s.marks = KT1::FxDecals::Active();
 	s.shake = v.State(Switch::Shake).on;
 	s.reduceMotion = sw.reduceMotion;
-	s.fogged = fogged;
 	s.wave = wave;
+	s.hidden = hidden;
 	const NukeVariant* set = large.nuke.Find(variant);
 	if (set != nullptr && set->hitRadius > 0.0f) {
 		for (const int id: view->UnitIds()) {
@@ -123,11 +127,30 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	b.at = base;
 	b.t0 = now;
 	b.scale = b.plan.scale;
+	b.allyTeam = allyTeam;
 	b.bodies = b.plan.bodies;
 	b.ends = now + std::max(out.last, BodyEnds(b.plan));
 	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
 	if (b.plan.effect != nullptr) PlayEffect(*b.plan.effect, base);
 	blasts.push_back(std::move(b));
+}
+
+// a blast's own marks, each at its time. Its owner's side sees them at once, the others when they see the place (NukeBlast.h SeeMark)
+void StrategicRule::LayMarks() {
+	for (Blast& b: blasts) {
+		if (b.plan.marks == nullptr) continue;
+		for (; b.laid < b.plan.marks->size() && now >= b.t0 + (*b.plan.marks)[b.laid].t0; ++b.laid) {
+			const NukeMark& m = (*b.plan.marks)[b.laid];
+			Core::Fx::Scorch e;
+			e.pos = b.at;
+			e.size = m.width;
+			e.lifeS = m.life > 0.0f ? m.life : -1.0f;
+			e.cutoff = m.cut;
+			e.source = m.crater ? Core::Fx::ScorchSource::Script : Core::Fx::ScorchSource::ScriptScorch;
+			if (b.allyTeam >= 0 && b.allyTeam < Core::Fx::SEEN_ALLY_TEAMS) e.seen = Core::Fx::SeenMask(1) << b.allyTeam;
+			if (!KT1::FxDecals::Lay(e)) break;     // not ready yet: asked again the next step
+		}
+	}
 }
 
 void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel) {
@@ -155,16 +178,41 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 			return;
 		}
 		removed.erase(m.unit);   // a later occupant of an old unit id
-		const bool fogged = !SeesPos(m.pos.x, m.pos.z, false) && view->Viewer().allyTeam != m.allyTeam;
+		// PARITY:lua/sim/weapons/ACUDeathWeapon.lua:40-43, faf-re entity/Entity.cpp:1922, 1944: its own side hears it; one under water asks
+		// water vision, as its place is below the surface
+		const bool fogged = !DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam;
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
 		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name)) : std::string();
-		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, fogged, {}, m.defId, m.team);
+		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, !fogged, {}, m.defId, m.team, m.allyTeam);
 	}});
 }
 
-void StrategicRule::Script(const std::string& variant, const Vec3& at) {
-	if (large.nuke.Find(variant) != nullptr) PlayBlast(variant, at, !SeesPos(at.x, at.z, false), {}, -1, -1);
+int StrategicRule::ViewerKey() const {
+	const ViewerView who = view->Viewer();
+	return who.spectating && who.fullView ? FULL_VIEW : who.allyTeam;
+}
+
+// once a tick of the original: which marks of another side the viewer's side sees for the first time
+void StrategicRule::LookAtMarks() {
+	const int viewer = ViewerKey();
+	for (Blast& b: blasts) {
+		if (b.plan.decals == nullptr || viewer == b.allyTeam || viewer == FULL_VIEW) continue;
+		const std::vector<NukeDecal>& list = b.plan.decals->decals;
+		std::vector<bool>& seen = b.marksSeen[viewer];
+		seen.resize(list.size());
+		for (size_t i = 0; i < list.size(); ++i) {
+			const float age = now - b.t0;
+			if (seen[i] || age < list[i].t0 || age >= list[i].life) continue;
+			seen[i] = SeeMark(b.at.x, b.at.z, list[i].radius * b.scale,
+				[this](float x, float z) { return SeesPos(x, z, false); });
+		}
+	}
+}
+
+void StrategicRule::Script(const std::string& variant, const Vec3& at, int allyTeam) {
+	if (large.nuke.Find(variant) == nullptr) return;
+	PlayBlast(variant, at, SeesPos(at.x, at.z, false), {}, -1, -1, allyTeam);
 }
 
 void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {
@@ -176,9 +224,12 @@ void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {
 		case ScriptTree::NukDz: name = "nuk_dz"; break;
 		case ScriptTree::ClsA: name = "cls_a"; break;
 		case ScriptTree::StmDh: name = "stm_dh"; break;
+		case ScriptTree::LchDz:   // a launcher's own end: part of its death, whose sounds play already
+			if (large.nuke.Find("lch_dz") != nullptr) PlayBlast("lch_dz", m.pos, false, {}, -1, -1, m.allyTeam);
+			return;
 		case ScriptTree::None: return;
 	}
-	Script(name, m.pos);
+	Script(name, m.pos, m.allyTeam);
 }
 
 } // namespace KT1::FxFields

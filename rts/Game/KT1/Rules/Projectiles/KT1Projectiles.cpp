@@ -10,6 +10,7 @@
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, speed,
 //             turn_rate_random (deg/s), accel_random (mu/s^2): each shot's own, evenly drawn to either side; shot_variance (a share),
 //             stage_accel_random (mu/s^2, to the acceleration `stages` sets), loft_random (a share of a lofted shot's height),
+//             flight_{launch_ticks,launch_turn,height_factor,min_height,boost_angle} and each with _range (ScriptClimb.h: 0.1 s, deg/s, -, mu, deg),
 //             firing_randomness, fixed_spread_radius (high shells: elmos), shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
 //             CCannon reads the last too, for both arcs, and the speed for all but arc "high"),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
@@ -239,6 +240,16 @@ private:
 			s.accelRandom = ParamNumber(cp, "accel_random", 0) * mu / (rate * rate);          // ... and its own gain in speed
 			s.stageAccelRandom = ParamNumber(cp, "stage_accel_random", 0) * mu / (rate * rate);
 			s.loftRandom = ParamNumber(cp, "loft_random", 0);
+			// PARITY:faf TacticalMissileComponent.lua: the missile's own flight script, with its spreads
+			if (s.steer && !s.water && Param(cp, "flight_launch_ticks") != nullptr) {
+				const auto drawn = [&cp](const char* key, const char* range, float scale) { return PR::Drawn{ParamNumber(cp, key, 0) * scale, ParamNumber(cp, range, 0) * scale}; };
+				s.climb.on = true;
+				s.climb.ticks = drawn("flight_launch_ticks", "flight_launch_ticks_range", 1);
+				s.climb.turn = drawn("flight_launch_turn", "flight_launch_turn_range", Rad(1) / rate);
+				s.climb.ratio = drawn("flight_height_factor", "flight_height_factor_range", 1);
+				s.climb.least = drawn("flight_min_height", "flight_min_height_range", mu);
+				s.climb.angle = drawn("flight_boost_angle", "flight_boost_angle_range", Rad(1));
+			}
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.fixedSpread = ParamNumber(cp, "fixed_spread_radius", 0);   // elmos, as CCannon reads it for the other arcs
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
@@ -510,6 +521,7 @@ bool SetTurn(int32_t projectile, float radiansPerStep) {
 	PR::Flight* f = Of(projectile);
 	if (f == nullptr) return false;
 	f->turn = radiansPerStep;
+	f->leg = PR::Leg::None;   // its script would set the turn again
 	f->apex.reset();
 	return true;
 }

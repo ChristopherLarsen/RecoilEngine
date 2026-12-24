@@ -3,6 +3,7 @@
 // and the structure plates' cut-offs for the ground decals (RND-006 v4 R3, R5).
 
 #include "ViewObjects.h"
+#include "GoneGate.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h"
 
 #include "Rendering/Env/Decals/SupComDecalCut.h"
@@ -74,6 +75,10 @@ const ViewObjects* running = nullptr;
 } // namespace
 
 const ViewObjects* ViewObjects::Current() { return running; }
+
+View::FeatureGate GateOf(int feature) { return running != nullptr ? running->GateOf(feature) : View::FeatureGate{}; }
+bool GateHides(const View::FeatureGate& gate, float cameraDist) { return running != nullptr && running->GateHides(gate, cameraDist); }
+bool ShadowsFar() { return running != nullptr && Shared().shadow.far; }
 
 int ViewObjects::LodLevel(bool feature, int id) const {
 	if (feature) {

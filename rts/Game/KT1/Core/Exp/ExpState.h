@@ -23,9 +23,13 @@ constexpr float GLOW_BODY_S = 0.1f;       // DESIGN (fx_eight.lua REMNANT.body):
 constexpr float GLOW_BEAT_S = 1.2f;       // DESIGN (fx_eight.lua REMNANT.beat): seconds between two of its beat
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_OPEN_KEYS = 0.7f;     // DESIGN: seconds of animation played at EGG_OPEN_RATE, so the opening is 6.67 s
-constexpr float EGG_PETAL_ANGLE = 1.75f;  // DESIGN: radians each petal swings out from closed
-constexpr float EGG_SINK_DEPTH = 21.0f;   // DESIGN: map units the egg sinks below where it finished
-constexpr float EGG_SINK_RATE = 5.25f;    // DESIGN: map units a second; depth/rate is 4 s at any step rate
+constexpr float EGG_PETAL_WIDEST = 1.782f;   // PARITY:units/DRLK005/DRLK005_aopen.sca: radians a petal has swung out at its widest (102.1 degrees)
+constexpr float EGG_PETAL_REST = 1.552f;     // PARITY:units/DRLK005/DRLK005_aopen.sca: radians out where it comes to rest (88.9 degrees)
+constexpr float EGG_PETAL_FROM = 0.2f, EGG_PETAL_PEAK = 0.75f, EGG_PETAL_SETTLED = 0.9f;   // PARITY: the same clip: shares of the opening
+// PARITY:CConstructionEggUnit.lua:59 CreateSlider(self, 0, 0, -20, 0, 5): no world units asked for, so both numbers are the model's own and
+// are scaled by the unit's UniformScale 0.05 (XRL0002-0005_unit.bp:53, DRLK005_unit.bp:53; faf-re CSlideManipulator.cpp:332-336, :365-366)
+constexpr float EGG_SINK_DEPTH = 1.0f;    // PARITY: 20 x 0.05: map units the egg sinks below where it finished
+constexpr float EGG_SINK_RATE = 0.25f;    // PARITY: 5 x 0.05: map units a second; depth/rate is 4 s at any step rate
 constexpr float EGG_OVERKILL = 1.16f;     // DESIGN: forced overkill of a hatching egg killed with a spawn standing
 
 struct Remnant {   // SPC-015 v8 R7: what a dying unit leaves
@@ -54,6 +58,9 @@ struct Finish {   // a build's last moment: its carrier, and whether it was non-
 	int32_t carrier = 0;
 	bool external = false;
 };
+// how far along the maker's facing a finished non-flying product is set down: ahead (PARITY:UEL0401_script.lua:217-221), or
+// astern for a maker flagged spc_roll_astern (PARITY:UAS0401_script.lua:190-196)
+constexpr float RollOffAlong(float reach, bool astern) { return astern ? -reach : reach; }
 // what a mobile factory does with the product at the head of its queue
 enum class ProductStep { Make, LetGo, Wait, Start };
 // making: it has begun this product; held: it still holds the unit; unfinished: that unit is not done; lettingOut: State::LettingOut.
@@ -77,6 +84,8 @@ struct Hatch {   // a finished egg sinking away with its hatched unit standing b
 	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); a.Since(5, openSteps); }   // DESIGN: save version 5
 };
 
+enum class EggCue { None, Open, Sink };   // the sound a hatched egg's next step begins with
+
 struct State {
 	std::vector<Def> defs;                  // by unit def id
 	std::vector<Due> due;
@@ -96,8 +105,10 @@ struct State {
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
 	bool BeginHatch(const Hatch& h);
-	// one step of the opening: the share opened after it (eased, 1 on the last step); none once the egg is open
+	// one step of the opening: the share of its time gone after it (1 on the last step); none once the egg is open
 	std::optional<float> OpenStep(int32_t unit, int32_t stepsPerSecond);
+	// PARITY:CConstructionEggUnit.lua:55, 61: one sound as the opening starts, one as the sink starts. Asked before the step is taken
+	EggCue NextEggCue(int32_t unit, int32_t stepsPerSecond) const;
 	float SunkShare(int32_t unit, int32_t stepsPerSecond) const;   // 0..1 of the sink depth
 	bool BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team);
 	void HatchSpawned(int32_t unit, int32_t spawn);
@@ -108,14 +119,19 @@ struct State {
 	std::optional<Finish> BuildFinished(int32_t unit);              // out of the books; none: not a carrier's build
 	float FreeAfterBuilds(int32_t carrier, float freePlaces) const;
 	bool MakesInside(int32_t unit, int32_t maker) const;          // begun by BuildStarted and not finished or lost
+	// V19: the maker's own product, not yet done, goes when the maker stops, dies or changes owner
+	bool LostWithJob(int32_t unit, int32_t maker, bool unfinished) const { return unfinished && MakesInside(unit, maker); }
 	void LetsOut(int32_t maker, int32_t step, float seconds, int32_t stepsPerSecond);   // a product done at this step
 	bool LettingOut(int32_t maker, int32_t step) const;           // no next product yet
 	void CancelOrders(int32_t builder);
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);
-	bool Leaves(int32_t def, bool removed, bool reclaimed) const;   // R7: its death leaves a remnant
+	bool Leaves(int32_t def, bool removed, bool reclaimed, float built = 1) const;   // R7: its death or reclaim leaves a remnant
+	// PARITY:XSL0401_Script.lua:38-44 a reclaim spawns it at once; only a death has the death sequence to wait out
+	float RemnantDelay(int32_t def, bool reclaimed) const { return reclaimed ? 0.0f : Of(def).remnant.delay; }
 };
 
+float EggPetal(float open);                                          // radians a petal has swung out at that share of the opening
 int32_t Steps(float seconds, int32_t stepsPerSecond);               // rounded
 
 } // namespace KT1::Core::Exp

@@ -313,7 +313,7 @@ private:
 		for (const auto& p: players) {
 			const auto army = HudMatch::Army(p.team);
 			out.push_back({p.id, p.name, p.ping, p.active, army && army->dead, p.load,
-				!HudMatch::Spectating(), p.spectator, p.id == HudMatch::MyPlayer()});
+				!HudMatch::Spectating(), p.spectator, p.id == HudMatch::MyPlayer(), p.missing});
 		}
 		return out;
 	}
@@ -321,7 +321,8 @@ private:
 	void Refresh() {
 		clients = Clients();
 		const bool behind = !HudMatch::Paused() && HudMatch::ActualSpeed() < HudMatch::WantedSpeed() * S::SLOW_PACE;
-		auto page = connection.Render(clients, HudKit::Now(), S::VoteDelay(HudMatch::ModOption), behind, HudMatch::Paused());
+		auto page = connection.Render(clients, HudKit::Now(), S::VoteDelay(HudMatch::ModOption), behind, HudMatch::Paused(),
+			hostQuiet.Seconds(!feed && HudMatch::HostSilent(static_cast<int>(S::SILENT_S)), HudKit::Now()));
 		if (!desync.empty()) page.rml += S::DesyncNotice(desync, ProfileIs("hideDesyncWarnings", true));
 		const bool asked = S::ConnectionAsk::open;
 		const bool want = page.lagging > 0 || !desync.empty() || asked;
@@ -355,7 +356,7 @@ private:
 			OnClick("cn-drop-" + std::to_string(i + 1), [this, i] {
 				if (i >= clients.size() || !canDrop[i] || feed || HudMatch::Paused() || HudMatch::Spectating()) return;
 				const auto target = HudMatch::Player(clients[i].id);
-				if (!target || !target->active || target->spectator || target->ping < S::VoteDelay(HudMatch::ModOption)) return;
+				if (!target || (!target->missing && (!target->active || target->spectator)) || target->ping < S::VoteDelay(HudMatch::ModOption)) return;
 				if (!connection.RequestVote(target->id, HudKit::Now())) return;
 				Command("kt1eject " + std::to_string(target->id));
 				LOG("[HUD] vote to drop %s", target->name.c_str());
@@ -365,6 +366,7 @@ private:
 	}
 
 	S::Connection connection;
+	S::HostQuiet hostQuiet;
 	std::optional<std::vector<S::Client>> feed;
 	std::vector<S::Client> clients;
 	std::vector<bool> canDrop;

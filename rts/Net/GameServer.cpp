@@ -11,6 +11,9 @@
 
 #include "GameServer.h"
 
+// KT1 lint: allow stock-includes-kt1 the server holds the pace rule
+#include "Game/KT1/Core/HudSession/PaceRule.h"
+
 #include "GameParticipant.h"
 #include "GameSkirmishAI.h"
 #include "AutohostInterface.h"
@@ -24,8 +27,10 @@
 #include "Game/CommandMessage.h"
 #include "Game/GlobalUnsynced.h" // for syncdebug
 #include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: MatchGuard (host speed shortcuts)
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include <charconv>
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
+#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #ifndef DEDICATED
 #include "Game/IVideoCapturing.h"
 #endif
@@ -72,11 +77,10 @@ using netcode::RawPacket;
 
 CONFIG(int, AutohostPort).defaultValue(0).description("Which port should the engine listen on for Autohost interfact connections.");
 CONFIG(int, ServerSleepTime).defaultValue(5).description("Number of milliseconds to sleep per tick for the server thread. Lower values have marginally higher CPU load, while high values can introduce additional latency.");
-CONFIG(int, SpeedControl).defaultValue(1).minimumValue(1).maximumValue(3)
-	.description("Sets how server adjusts speed according to player's load (CPU), 1: use average, 2: use highest, 3: KT1 pace from the largest client frame lag");
+CONFIG(int, SpeedControl).defaultValue(3).minimumValue(1).maximumValue(3)
+	.description("Sets how server adjusts speed according to player's load (CPU), 1: use average, 2: use highest, 3: KT1, slow only for a client that falls behind, to the rate it achieves");
 // KT1 pace rule (SpeedControl 3). Times in seconds.
 CONFIG(float, PaceLagLowS).defaultValue(0.25f).minimumValue(0.05f).description("KT1 pace: client lag above its network baseline, in seconds, at which the server starts to slow the game");
-CONFIG(float, PaceLagCapS).defaultValue(1.0f).minimumValue(0.1f).description("KT1 pace: client lag above its baseline, in seconds, at which the server makes no new frames");
 CONFIG(float, PaceHeadroom).defaultValue(0.95f).minimumValue(0.5f).maximumValue(1.0f).description("KT1 pace: share of the slowest client's measured step rate that the server targets");
 CONFIG(bool, AllowSpectatorJoin).defaultValue(true).dedicatedValue(false).description("allow any unauthenticated clients to join as spectator with any name, name will be prefixed with ~");
 CONFIG(bool, WhiteListAdditionalPlayers).defaultValue(true);
@@ -170,7 +174,6 @@ void CGameServer::Initialize()
 	// configs
 	curSpeedCtrl = configHandler->GetInt("SpeedControl");
 	paceLagLowS = configHandler->GetFloat("PaceLagLowS");
-	paceLagCapS = std::max(configHandler->GetFloat("PaceLagCapS"), paceLagLowS + 0.05f);
 	paceHeadroom = configHandler->GetFloat("PaceHeadroom");
 	allowSpecJoin = myGameSetup->onlyLocal || KT1::Core::MatchGuard::MayJoinAsObserver(
 		myGameSetup->GetModOptionsCont(), configHandler->GetBool("AllowSpectatorJoin"));
@@ -184,7 +187,9 @@ void CGameServer::Initialize()
 	// start network
 	int serverPort = myClientSetup->hostPort;
 
-	if (!myGameSetup->onlyLocal) {
+	if (KT1::HostLeaves::Door::Taking()) { // KT1 hook: HostLeaves
+		udpListener = KT1::HostLeaves::Door::Listener();
+	} else if (!myGameSetup->onlyLocal) {
 		try {
 			udpListener.reset(new netcode::UDPListener(myClientSetup->hostPort, myClientSetup->hostIP));
 		} catch (const port_in_use_error&) {
@@ -284,7 +289,7 @@ void CGameServer::Initialize()
 		std::sort(commandBlacklist.begin(), commandBlacklist.end());
 	}
 
-	if (configHandler->GetBool("ServerRecordDemos") && myGameDataPacket != nullptr) {
+	if (configHandler->GetBool("ServerRecordDemos") && myGameDataPacket != nullptr && !KT1::HostLeaves::Door::Taking()) { // KT1 hook: HostLeaves (it would lack the start)
 		demoRecorder.reset(new CDemoRecorder(myGameSetup->mapName, myGameSetup->modName, true));
 		demoRecorder->WriteSetupText(myGameData->GetSetupText());
 		demoRecorder->SaveToDemo(myGameDataPacket->data, myGameDataPacket->length, GetDemoTime());
@@ -296,6 +301,7 @@ void CGameServer::Initialize()
 	lastNewFrameTick = spring_gettime();
 	lastBandwidthUpdate = spring_gettime();
 
+	KT1::HostLeaves::Door::Begin(*this); // KT1 hook: HostLeaves
 	thread = spring::thread(std::bind(&CGameServer::UpdateLoop, this));
 
 	LOG("%s: thread affinity %x", __func__, Threading::GetAffinity());
@@ -305,7 +311,7 @@ void CGameServer::Initialize()
 	// Set single precision floating point math.
 	streflop::streflop_init<streflop::Simple>();
 
-	if (!demoReader) {
+	if (!demoReader && !KT1::HostLeaves::Door::Taking()) { // KT1 hook: HostLeaves
 		GenerateAndSendGameID();
 		if (myGameSetup->fixedRNGSeed == 0) {
 			rng.Seed(gameID.intArray[0] ^ gameID.intArray[1] ^ gameID.intArray[2] ^ gameID.intArray[3]);
@@ -847,6 +853,7 @@ void CGameServer::Update()
 
 	gameTime += tdif;
 	lastUpdate = spring_gettime();
+	KT1::HostLeaves::Door::Update(*this); // KT1 hook: HostLeaves
 
 	if (!isPaused && gameHasStarted) {
 		// if we are not playing a demo, or have no local client, or the
@@ -886,6 +893,8 @@ void CGameServer::Update()
 			}
 		}
 	}
+
+	KT1WatchSilence();
 
 	if (!gameHasStarted)
 		CheckForGameStart();
@@ -941,18 +950,13 @@ void CGameServer::LagProtection()
 		if (player.myState == GameParticipant::INGAME) {
 			// send info about the players
 			const int curPing = ((serverFrameNum - player.lastFrameResponse) * 1000) / (GAME_SPEED * internalSpeed);
-			bool pending = serverFrameNum > player.lastFrameResponse;
-#ifndef SYNCCHECK
-			pending = serverFrameNum / int(serverKeyframeInterval) > player.lastFrameResponse / int(serverKeyframeInterval);
-#endif
-			const bool eligible = !isPaused && !demoReader && !player.isLocal && !player.spectator && !player.isReconn;
-			const int reported = kt1Eject.ReportPing(player.id, curPing, eligible && pending, now);
-			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(player.id, player.cpuUsage, reported));
+			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(player.id, player.cpuUsage, KT1ReportedPing(player, now)));
 
 			const float playerCpuUsage = player.cpuUsage;
 			const float correctedCpu   = std::clamp(playerCpuUsage, 0.0f, 1.0f);
 
-			if (player.isReconn && curPing < 2 * GAME_SPEED)
+			// KT1 rr-046: has caught up, so the match waits for it again (curPing is in milliseconds: the old test failed over 60 ms)
+			if (player.isReconn && !KT1::Core::MatchGuard::Behind(serverFrameNum, player.lastFrameResponse, GAME_SPEED, internalSpeed))
 				player.isReconn = false;
 
 			if ((player.isLocal) || (demoReader ? !player.isFromDemo : !player.spectator)) {
@@ -1035,35 +1039,24 @@ bool CGameServer::PaceCountsPlayer(const GameParticipant& p) const
 	return (p.isLocal || (demoReader ? !p.isFromDemo : !p.spectator));
 }
 
-float CGameServer::PaceWorstExcessLagS() const
-{
-	float worst = 0.0f;
-	for (const GameParticipant& p: players) {
-		if (!PaceCountsPlayer(p))
-			continue;
-		const float lagS = (serverFrameNum - p.lastFrameResponse) / float(GAME_SPEED);
-		worst = std::max(worst, lagS - std::min(p.paceBaselineLagS, lagS));
-	}
-	return worst;
-}
-
-// KT1 pace rule (SpeedControl 3; NEW-ENGINE-PLAN Phase 2 item 3). Game speed follows the client furthest behind:
+// KT1 pace rule (SpeedControl 3, the default; rr-speed-limit). The match runs at the user's speed until a client cannot keep up:
 // - a counted client's lag is serverFrameNum - lastFrameResponse, in seconds, less its network baseline (the lowest lag
 //   seen, rising slowly so a worse link becomes the new baseline);
 // - each client's achieved step rate over the last interval is measured from its frame responses;
-// - when a client's excess lag is above PaceLagLowS, the target is the slowest such client's rate times PaceHeadroom, less
-//   a term that drains its backlog over one interval; otherwise the target is the user's speed;
+// - KT1::Core::HudSession::PaceTarget takes the slowest rate among clients more than PaceLagLowS behind, and lets the speed
+//   rise no further than the busiest client's reported load allows; no drawing reserve and no load target;
 // - the existing averaging with the current speed (one LagProtection interval, 2 s) smooths the change.
 // Lost time is never repaid (SIM-RATE-002 v4 R3, R8): CreateNewFrame keeps its 200 ms elapsed cap and makes no frame while a
-// client is PaceLagCapS behind, so after a hold a capped burst runs (R4).
+// client is a second behind (KT1StalledPlayer), so after a hold a capped burst runs (R4).
 void CGameServer::PaceFromFrameLag()
 {
 	const spring_time now = spring_gettime();
 	const float dtS = (!spring_istime(paceLastTick))? 0.0f: (now - paceLastTick).toSecsf();
 	paceLastTick = now;
 
+	std::vector<KT1::Core::HudSession::PaceClient> clients;
+	clients.reserve(players.size());
 	float worstExcessS = 0.0f;
-	float slowRate = userSpeedFactor; // game-speed units: 1.0 = GAME_SPEED steps per wall second
 	int worstId = -1;
 
 	for (GameParticipant& p: players) {
@@ -1077,37 +1070,24 @@ void CGameServer::PaceFromFrameLag()
 		const float lagS = (serverFrameNum - resp) / float(GAME_SPEED);
 		p.paceBaselineLagS = std::min(lagS, p.paceBaselineLagS + PACE_BASELINE_RISE_S_PER_S * dtS);
 		const float excessS = std::max(0.0f, lagS - p.paceBaselineLagS);
+		const float rate = (dtS > 0.0f && prevResp > 0)? (resp - prevResp) / (dtS * GAME_SPEED): -1.0f;
+		const bool silent = dtS > 0.0f && prevResp > 0 && resp == prevResp && resp < serverFrameNum;
+		clients.push_back({excessS, rate, p.cpuUsage, silent});
 
-		if (excessS <= paceLagLowS)
-			continue;
-
-		if (excessS > worstExcessS) {
+		if (!silent && excessS > paceLagLowS && excessS > worstExcessS) {
 			worstExcessS = excessS;
 			worstId = p.id;
-		}
-		if (dtS > 0.0f && prevResp > 0) {
-			const float rate = (resp - prevResp) / (dtS * GAME_SPEED);
-			const float drain = (excessS - paceLagLowS) / std::max(dtS, 0.5f);
-			slowRate = std::min(slowRate, rate * paceHeadroom - drain);
 		}
 	}
 
 	if (isPaused)
 		return;
 
-	float newSpeed = (worstId < 0)? userSpeedFactor: slowRate;
-	newSpeed = std::clamp(newSpeed, 0.1f, userSpeedFactor);
-	newSpeed = (newSpeed + internalSpeed) * 0.5f;
+	const float target = KT1::Core::HudSession::PaceTarget(clients, userSpeedFactor, internalSpeed, paceLagLowS, paceHeadroom, dtS);
+	const float newSpeed = (target + internalSpeed) * 0.5f;
 
-#ifndef DEDICATED
-	// the host's own cap, as in the CPU modes
-	const float invSimDrawFract = 1.0f - globalConfig.minSimDrawBalance;
-	const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime) * invSimDrawFract;
-	const float maxNewSpeed = std::max(0.1f, ((maxSimFrameRate / GAME_SPEED) + internalSpeed) * 0.5f);
-	newSpeed = std::clamp(newSpeed, 0.1f, maxNewSpeed);
-#endif
-
-	LOG("[GameServer::%s] worstExcessLag=%.3fs player=%d slowRate=%.3f speed %.3f -> %.3f", __func__, worstExcessS, worstId, slowRate, internalSpeed, newSpeed);
+	if (std::abs(newSpeed - internalSpeed) > 0.01f)
+		LOG("[GameServer::%s] worstExcessLag=%.3fs player=%d target=%.3f speed %.3f -> %.3f", __func__, worstExcessS, worstId, target, internalSpeed, newSpeed);
 
 	if (newSpeed != internalSpeed)
 		InternalSpeedChange(newSpeed);
@@ -1311,6 +1291,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				}
 				pckt >> players[playerNum].name;
 				players[playerNum].myState = GameParticipant::INGAME;
+				players[playerNum].isReconn |= gameHasStarted; // KT1 rr-046: after a forced start it plays the steps it missed first
 				Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(a, 0, 0)); // reset pathing display
 				Message(spring::format(PlayerJoined, players[playerNum].GetType(), players[playerNum].name.c_str()), false);
 				Broadcast(CBaseNetProtocol::Get().SendPlayerName(playerNum, players[playerNum].name));
@@ -1706,6 +1687,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					}
 
 					Broadcast(CBaseNetProtocol::Get().SendGiveAwayEverything(player, toTeam, giverTeam));
+					std::string leaver = players[player].name;   // KT1 hook: RR-2
 
 					if (isGiverOwnTeam) {
 						// player is giving stuff from his own team
@@ -1718,6 +1700,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						// player is giving stuff from one of his AI teams
 						if (numPlayersInGiverTeam == 0) {
 							// kill the first AI
+							leaver = skirmishAIs[ giverTeamPlayerAIs[0] ].second.name;   // KT1 hook: RR-2
 							skirmishAIs[ giverTeamPlayerAIs[0] ] = std::make_pair(false, GameSkirmishAI{});
 							freeSkirmishAIs.push_back(giverTeamPlayerAIs[0]);
 						} else {
@@ -1730,12 +1713,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						teams[giverTeam].SetActive(false);
 						teams[giverTeam].SetLeader(-1);
 
-						const int leadPlayer = teams[toTeam].GetLeader();
-
-						const std::string  giverName = players[player].name;
-						const std::string& recipName = (leadPlayer >= 0) ? players[leadPlayer].name : UncontrolledPlayerName;
-
-						Broadcast(CBaseNetProtocol::Get().SendSystemMessage(SERVER_PLAYER, giverName + " gave everything to " + recipName));
+						// KT1 hook: RR-2 the match options say what becomes of the army, so no recipient is named
+						Broadcast(CBaseNetProtocol::Get().SendSystemMessage(SERVER_PLAYER, spring::format(PlayerResigned, leaver.c_str(), "left the army")));
 					}
 					break;
 				}
@@ -2077,6 +2056,7 @@ void CGameServer::HandleConnectionAttempts()
 				throw netcode::UnpackPacketException("Packet too short (data: " + pkts + ")");
 			}
 
+			if (KT1::HostLeaves::Door::Join(*this, *packet)) continue; // KT1 hook: HostLeaves
 			if (packet->data[0] != NETMSG_ATTEMPTCONNECT)
 				throw netcode::UnpackPacketException("Invalid message ID");
 
@@ -2396,19 +2376,20 @@ void CGameServer::CheckForGameStart(bool forced)
 		if (players[a].isFromDemo)
 			continue;
 
-		if (players[a].myState == GameParticipant::UNCONNECTED && serverStartTime + spring_secs(30) < spring_gettime()) {
-			// autostart the game when 30 seconds have passed and everyone who managed to connect is ready
-			continue;
-		}
-		else if (players[a].myState < GameParticipant::INGAME) {
+		// KT1 rr-051: waits for everyone; KT1WatchSilence and KT1EjectVote give up on a player who never comes
+		KT1::Core::MatchGuard::Seat seat;
+		seat.connected = players[a].myState != GameParticipant::UNCONNECTED;
+		seat.loaded = players[a].myState == GameParticipant::INGAME;
+		seat.gone = players[a].myState > GameParticipant::INGAME;
+		seat.plays = !players[a].spectator && teams[players[a].team].IsActive();
+		seat.ready = players[a].IsReadyToStart();
+
+		const auto vote = KT1::Core::MatchGuard::Start(seat, demoReader != nullptr);
+		if (vote == KT1::Core::MatchGuard::StartVote::Waits) {
 			allReady = false;
 			break;
-		} else if (!players[a].spectator && teams[players[a].team].IsActive() && !players[a].IsReadyToStart() && demoReader == nullptr) {
-			allReady = false;
-			break;
-		} else {
-			anyReady = true;
 		}
+		anyReady |= (vote == KT1::Core::MatchGuard::StartVote::Ready);
 	}
 
 	// msecs to wait until the game starts after all players are ready
@@ -2518,6 +2499,12 @@ void CGameServer::StartGame(bool forced)
 	lastNewFrameTick = spring_gettime() - spring_msecs(1);
 
 	CreateNewFrame(true, false);
+
+	// KT1 rr-051: armies count as left only once the match runs, so a player who was dropped before it leaves again now
+	for (size_t a = static_cast<size_t>(myGameSetup->numDemoPlayers); a < players.size(); a++) {
+		if (!players[a].isFromDemo && !players[a].spectator && players[a].myState > GameParticipant::INGAME)
+			kt1LeftBeforeStart.push_back(players[a].id);
+	}
 }
 
 void CGameServer::SetGamePausable(const bool arg)
@@ -2937,15 +2924,20 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 		}
 		#endif
 
-		// KT1 pace (SpeedControl 3): a lead limit for every counted client, not only the host. Fewer frames as the worst
-		// excess lag rises from PaceLagLowS, none at PaceLagCapS; frames not made are not repaid.
-		if (curSpeedCtrl == 3 && serverFrameNum >= 0) {
-			const float excessS = PaceWorstExcessLagS();
-			const float ratio = std::clamp((excessS - paceLagLowS) / (paceLagCapS - paceLagLowS), 0.0f, 1.0f);
-			const unsigned int capFrames = (ratio >= 1.0f)? 0u: (unsigned int)math::ceil(GAME_SPEED * paceLagCapS * (1.0f - ratio));
-			if (numNewFrames > capFrames) {
-				numNewFrames = capFrames;
+		// KT1 rr-046: nobody plays on while a player does not answer, whatever the speed control. The time lost is not repaid.
+		// This is the only limit on the lead over other players; it counts real time, so it holds at every game speed.
+		if (normalFrame) {
+			const int heldBy = KT1StalledPlayer();
+			if (heldBy >= 0) {
+				numNewFrames = 0;
 				frameTimeLeft = std::min(frameTimeLeft, 0.0f);
+			}
+			if (heldBy != kt1HeldBy) {
+				if (heldBy >= 0)
+					LOG("[KT1Stall] step %d: the match waits for player %d (%s), %d steps behind", serverFrameNum, heldBy, players[heldBy].name.c_str(), serverFrameNum - players[heldBy].lastFrameResponse);
+				else
+					LOG("[KT1Stall] step %d: the match goes on", serverFrameNum);
+				kt1HeldBy = heldBy;
 			}
 		}
 	}
@@ -2978,6 +2970,15 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 			outstandingSyncFrames.insert(serverFrameNum);
 		#endif
 		}
+
+		// KT1 rr-051: see StartGame
+		if (serverFrameNum >= 1 && !kt1LeftBeforeStart.empty()) {
+			for (const int id: kt1LeftBeforeStart) {
+				if (players[id].myState > GameParticipant::INGAME)
+					Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(id, 2));
+			}
+			kt1LeftBeforeStart.clear();
+		}
 	}
 }
 
@@ -2999,7 +3000,7 @@ std::string CGameServer::SpeedControlToString(int speedCtrl)
 	} else if (speedCtrl == 1) {
 		desc = "Average CPU";
 	} else if (speedCtrl == 3) {
-		desc = "KT1 frame lag";
+		desc = "KT1 keep up";
 	}
 	return desc;
 }
@@ -3029,6 +3030,7 @@ void CGameServer::UpdateLoop()
 
 		LOG("%s: thread affinity %x", __func__, Threading::GetAffinity());
 
+		KT1::HostLeaves::Door::Leaving(*this); // KT1 hook: HostLeaves
 		Broadcast(CBaseNetProtocol::Get().SendQuit("Server shutdown"));
 
 		// this is to make sure the Flush has any effect at all (we don't want a forced flush)
@@ -3050,6 +3052,86 @@ void CGameServer::UpdateLoop()
 }
 
 
+// KT1: the ping told to everyone; from SILENT_S on, how long nothing has come from the player's line
+int CGameServer::KT1ReportedPing(const GameParticipant& p, float now)
+{
+	const int ping = ((serverFrameNum - p.lastFrameResponse) * 1000) / (GAME_SPEED * internalSpeed);
+	const bool eligible = !isPaused && !demoReader && !p.isLocal && !p.spectator && !p.isReconn;
+	return kt1Eject.ReportLine(p.id, ping, (eligible && p.clientLink != nullptr)? p.clientLink->GetQuietSeconds(): 0.0f, now);
+}
+
+// KT1 rr-046: the player the match waits for, -1 for none. The host's own lead is limited in CreateNewFrame. Not an observer, and
+// not a player who came back or came late, until it has caught up: so a server that starts in the middle of a match, where everybody
+// connects anew with no answer counted yet, waits for nobody at first.
+int CGameServer::KT1StalledPlayer() const
+{
+	for (const GameParticipant& p: players) {
+		if (p.myState != GameParticipant::INGAME || p.isLocal || p.isFromDemo || p.spectator || p.isReconn)
+			continue;
+		if (KT1::Core::MatchGuard::Behind(serverFrameNum, p.lastFrameResponse, GAME_SPEED, internalSpeed))
+			return p.id;
+	}
+	return -1;
+}
+
+// KT1 rr-051: counts how long a player of the start script has been missing before the start, tells everyone, and gives up on it
+// after the time that drops a silent player in the match. In the match the line's own timeout does that (ServerReadNet); a player whose
+// game hangs while its line lives is waited for (KT1StalledPlayer), as in the original
+void CGameServer::KT1WatchSilence()
+{
+	const spring_time tick = spring_gettime();
+	if (demoReader != nullptr || (tick - kt1SilenceTick) < spring_msecs(500))
+		return;
+	kt1SilenceTick = tick;
+
+	const float now = (tick - serverStartTime).toSecsf();
+	const float limit = (peerTimeoutSeconds > 0)? peerTimeoutSeconds: globalConfig.networkTimeout;
+
+	for (GameParticipant& p: players) {
+		if (p.isFromDemo)
+			continue;
+
+		if (gameHasStarted) {
+			// rr-163: LagProtection reports every 2 s, too seldom for a window that opens at 5 s of silence and counts on
+			if (p.myState == GameParticipant::INGAME) {
+				const int reported = KT1ReportedPing(p, now);
+				if (kt1Eject.Silent(p.id, now))
+					Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, p.cpuUsage, reported));
+			}
+			continue;
+		}
+
+		if (p.myState != GameParticipant::UNCONNECTED) {
+			if (kt1Eject.Quiet(p.id, now) > 0.0f)
+				Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, 0, 0)); // it came: no longer missing
+			kt1Eject.Forget(p.id);
+			continue;
+		}
+
+		const int reported = kt1Eject.ReportPing(p.id, 0, true, now);
+		if (kt1Eject.Silent(p.id, now))
+			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, 0, reported));
+		if (limit > 0.0f && kt1Eject.Quiet(p.id, now) >= limit)
+			KT1DropSilent(p.id, "never connected", 0);
+	}
+}
+
+// KT1: takes a player out who does not answer, connected or not
+void CGameServer::KT1DropSilent(int playerNum, const char* why, int reason)
+{
+	GameParticipant& p = players[playerNum];
+
+	Message(spring::format(PlayerLeft, p.GetType(), p.name.c_str(), why));
+	Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(playerNum, reason));
+	ResumeIfPauser(playerNum);
+	kt1Eject.Left(playerNum);
+
+	p.Kill(why, true);
+
+	if (hostif != nullptr)
+		hostif->SendPlayerLeft(playerNum, reason);
+}
+
 // KT1: a silent player is dropped once more than half of the other connected players ask for it
 void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 {
@@ -3060,7 +3142,10 @@ void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 		return;
 
 	const GameParticipant& silent = players[target];
-	if (isPaused || demoReader || silent.isLocal || silent.spectator || silent.isReconn || silent.myState != GameParticipant::INGAME)
+	const bool missing = !gameHasStarted && silent.myState == GameParticipant::UNCONNECTED; // rr-051: an observer too, the start waits for it
+	if (demoReader || silent.isLocal || silent.isFromDemo)
+		return;
+	if (!missing && (isPaused || silent.spectator || silent.isReconn || silent.myState != GameParticipant::INGAME))
 		return;
 	const auto& options = myGameSetup->GetModOptionsCont();
 	const float grace = KT1::Core::HudSession::VoteDelay([&](const std::string& key) {
@@ -3084,7 +3169,11 @@ void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 
 	Message(spring::format("%s voted to drop %s (%d of %d)", players[voter].name.c_str(), silent.name.c_str(), tally.yes, tally.of));
 
-	if (tally.passed)
+	if (!tally.passed)
+		return;
+	if (missing)
+		KT1DropSilent(target, "voted out", 2);
+	else
 		KickPlayer(target);
 }
 
@@ -3184,6 +3273,7 @@ bool CGameServer::CheckPlayerPassword(const int playerNum, const std::string& pw
 {
 	if (playerNum >= players.size()) // new player
 		return true;
+	if (!KT1::HostLeaves::Door::Fits(playerNum, players[playerNum].name, pw)) return false; // KT1 hook: HostLeaves
 
 	const auto& opts = players[playerNum].GetAllValues();
 	const auto it = opts.find("password");

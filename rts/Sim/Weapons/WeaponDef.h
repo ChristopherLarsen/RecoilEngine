@@ -221,6 +221,8 @@ public:
 	bool kt1NotExclusive = false;
 	/// KT1 CO14: customParams.waits_for_primary = "1", the original's StopOnPrimaryWeaponBusy
 	bool kt1WaitsForPrimary = false;
+	/// KT1 RR-22: customParams.steer = "1": the shot tracks its target, so its turret leads by the full speed (CCannon)
+	bool kt1Steers = false;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

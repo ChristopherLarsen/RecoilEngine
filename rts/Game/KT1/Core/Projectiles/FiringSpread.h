@@ -31,6 +31,21 @@ inline float SprayFromSpread(float sinSpread) {
 // the rest of its salvo once it has no target; the next shot is the first one skipped
 inline bool SalvoStops(bool stopsOnLoss, bool haveTarget) { return stopsOnLoss && !haveTarget; }
 
+// WVFX-BEAM-001 v8 R5, PARITY:lua DefaultBeamWeapon.lua:162-163, 254-261, DefaultProjectileWeapon.lua:672-687: a gun that loses its target goes
+// idle, and that puts out its lit beam, hits and all; the fire clock runs on. lossUnseen: the gun has not looked since (Targeting/TargetPick.h
+// LossUnseen); a target that look finds takes the beam over (faf-re UnitWeapon.cpp:3707-3712, CAcquireTargetTask.cpp:579-602)
+inline bool BeamGoesOut(bool endsOnLoss, bool haveTarget, bool targetDead, bool lossUnseen) {
+	return endsOnLoss && (!haveTarget || targetDead) && !lossUnseen;
+}
+// PARITY:faf-re unit/tasks/CUnitAttackTargetTask.cpp:1005-1011, 469-472: an attack order clears every gun as it takes its target (SetDesiredTarget)
+// and as it ends or is replaced (Stop), also onto the same target. So the beam goes out even when the next target follows at once. The attacks of an
+// attack-move, a patrol or a guard are such orders too.
+// ordered, orderNext: the target the unit had, and the one it gets, are an order's
+inline bool OrderPutsBeamOut(bool ordered, bool orderNext) { return ordered || orderNext; }
+// The attack an idle unit of ours gives itself (GenerateAttackCmd, alone in its queue) is no order of the original's: there the gun fires by itself.
+// An order's own attack stands in front of the patrol, move or guard it belongs to
+inline bool AttackIsOrder(bool byPlayer, bool attackInFront, size_t queued) { return byPlayer || (attackInFront && queued > 1); }
+
 // PARITY:lua DefaultProjectileWeapon IdleState OnGotTarget: a new target starts the weapon at once, so the aim
 // script is asked on a target change instead of waiting out the 15-frame re-aim interval. A key names the
 // target: a unit's id, kAimGround for a ground point, kAimNone for none
@@ -42,6 +57,20 @@ inline bool AimOnTargetChange(int aimedKey, int currentKey) { return currentKey 
 // Two guns on one arm that aim in the same step undo each other: the Hadean deputy with its overcharge not fitted never fired
 // from about 22 map units on, where the two pitches lie further apart than one step of the arm and the tolerance.
 inline bool MayAim(bool off, bool modeOn) { return !off && modeOn; }
+
+// PARITY:lua URL0104, URS0202, DRLK001 scripts: the anti-air gun switches the ground gun off while it has a target.
+// `other`: that gun's slot, from 1 (0: none); hasTarget(index): the gun at that place has a unit for its target
+template<class HasTarget> bool OffForOther(int self, int other, int count, HasTarget hasTarget) {
+	return other > 0 && other <= count && other - 1 != self && hasTarget(other - 1);
+}
+
+// PARITY:lua XSL0305_script.lua: the sniper bot is one gun that changes its mode, so it has one fire clock; ours are two
+// guns. until: the frame the gun that just fired (or paid for a lost charge) may fire again
+template<class Guns> void ShareClock(const Guns& guns, int until) {
+	for (auto* w: guns)
+		if (w->kt1SharedClock && w->reloadStatus < until)
+			w->reloadStatus = until;
+}
 
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track (DS-000108): the turret is held against the weapon's firing tolerance
 // every tick, so a shot never leaves with the target further off the bore than that. Here the script holds the pieces, as they

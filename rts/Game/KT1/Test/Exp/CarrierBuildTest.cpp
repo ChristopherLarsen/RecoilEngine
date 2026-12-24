@@ -14,6 +14,29 @@ namespace CY = KT1::Core::Carry;
 namespace EX = KT1::Core::Exp;
 }
 
+KT1_CASE("V19-ROLL-OFF-SIDE", "a finished build is set down ahead of its maker (UEL0401_script.lua:217-221); astern of one flagged so (UAS0401_script.lua:190-196)") {
+	KT1_CHECK(KT1::Core::Exp::RollOffAlong(40.0f, false) == 40.0f && KT1::Core::Exp::RollOffAlong(40.0f, true) == -40.0f);
+}
+
+KT1_CASE("V19-GIVEN-FACTORY-JOB", "an owner change takes the maker off the books; the kept product is entered again (lua/SimUtils.lua:508-543)") {
+	KT1::Core::Exp::State s;
+	s.BuildStarted(21, 5, false);
+	s.BuildStarted(22, 5, true);
+	s.UnitGone(5);
+	s.UnitGone(21);
+	KT1_CHECK(!s.LostWithJob(21, 5, true));
+	s.BuildStarted(21, 5, false);
+	KT1_CHECK(s.LostWithJob(21, 5, true) && !s.LostWithJob(22, 5, true));
+}
+
+KT1_CASE("V19-MOBILE-FACTORY-JOB", "an unfinished product goes with its mobile factory's job (UEL0401_script.lua:103-111); a finished one, a repair target and another maker's stay") {
+	KT1::Core::Exp::State s;
+	s.BuildStarted(21, 5, false);
+	s.BuildStarted(22, 5, true);
+	KT1_CHECK(s.LostWithJob(21, 5, true) && s.LostWithJob(22, 5, true));
+	KT1_CHECK(!s.LostWithJob(21, 5, false) && !s.LostWithJob(23, 5, true) && !s.LostWithJob(21, 6, true));
+}
+
 KT1_CASE("CARRIER-SLOTS", "storage 2, one stored and one building leave no place in the hold for another finished aircraft; the finish releases it") {
 	CY::State carry;
 	carry.defs.resize(2);

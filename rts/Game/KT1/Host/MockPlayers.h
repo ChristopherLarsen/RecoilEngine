@@ -11,6 +11,8 @@
 //   mp_frames=<step>        the harness's match ends at this step
 //   mp_quit=<seconds>       a headless process leaves this long after the end of the match
 //   mp_desync=<step>:<name> this player's process draws one extra random number at this step: a real difference, to prove the check
+//   mp_leave=<step>:<name>  this player leaves the match at this step, as one who quits does (HostLeaves, when it is the host)
+//   mp_hang=<step>:<name>   this player's game hangs at this step for mp_hang_s seconds (120 when not given); its line stays alive
 //
 // Synced: Plays and Give answer the same on every client. All else only reads the match.
 
@@ -35,6 +37,7 @@ void StepEnd(int frame, float stepMs);        // after a sim step: sends the ste
 void Update();                                // once per main loop: the meter
 void Pong(int tag, int64_t sentMs, int64_t receivedMs);
 void ServerFrame(int frame);
+bool Late();                                  // more steps wait here than the engine means to keep: a headless process does not sleep now
 void Ended(const std::vector<unsigned char>& winners);
 
 } // namespace KT1::MockPlayers

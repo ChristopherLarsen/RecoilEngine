@@ -14,8 +14,8 @@
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
+#include "Lua/SupComTargeting.h"
 #include "Sim/Misc/GlobalSynced.h"
-#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -203,7 +203,7 @@ int32_t Commander::NearestInReach(const CUnit& u, int32_t team, float range) con
 	float bestD = 0;
 	for (const int32_t id : Doors::InCylinder(u.pos.x, u.pos.z, range)) {
 		const CUnit* t = Doors::Unit(id);
-		if (teamHandler.AlliedTeams(t->team, team) || !losHandler->InLos(t, u.allyteam) || Refused(u.id, id) || !noRush.Contains(t->pos.x, t->pos.z)) continue;
+		if (teamHandler.AlliedTeams(t->team, team) || (t->losStatus[u.allyteam] & LOS_INLOS) == 0 || Refused(u.id, id) || SupComTargeting::IsWall(t) || !noRush.Contains(t->pos.x, t->pos.z)) continue;
 		const float d = u.midPos.distance(t->midPos);
 		if (best != Doors::NO_UNIT && (d > bestD || (d == bestD && id > best))) continue;
 		best = id;
@@ -294,7 +294,7 @@ void Commander::ShotFrame(int32_t f) {
 		if (armed || status.autoPaused || state.automatic.count(id) == 0 || AtWork(*u, q)) continue;
 		const CUnit* near = CGameHelper::GetClosestEnemyUnit(u, u->pos, range, u->allyteam);
 		int32_t target = near != nullptr ? near->id : Doors::NO_UNIT;
-		if (near != nullptr && (Refused(id, target) || !MatchStartApi::NoRushOf(team).Contains(near->pos.x, near->pos.z))) target = NearestInReach(*u, team, range);
+		if (near != nullptr && (Refused(id, target) || SupComTargeting::IsWall(near) || !MatchStartApi::NoRushOf(team).Contains(near->pos.x, near->pos.z))) target = NearestInReach(*u, team, range);
 		if (target != Doors::NO_UNIT) Doors::Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MANUALFIRE), 0.0f, static_cast<float>(target)}, ALT_KEY);
 	}
 }

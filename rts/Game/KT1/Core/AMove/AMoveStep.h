@@ -79,6 +79,8 @@ public:
 	// what an army sees or has on radar or sonar
 	virtual void Seen(int32_t ally, std::vector<SeenUnit>& out) = 0;      // the enemies whose SightOf is not None, ascending id
 	virtual Sight SightOf(int32_t ally, UnitId enemy) = 0;
+	virtual bool UnderWater(UnitId /*unit*/) { return false; }          // on the sub or sea bed layer
+	virtual bool Wall(UnitId /*unit*/) { return false; }                // no unit picks it by itself
 	virtual MatchStart::NoRush PickArea(UnitId /*unit*/) { return {}; }      // DS-000268: its army's no-rush circle while one runs
 
 	// the builder step's search, within `radius` of (x, z)
@@ -106,7 +108,7 @@ public:
 struct Choice {                      // Pick's answer
 	UnitId target = Orders::NO_UNIT;
 	bool primary = false;            // weapon 1 takes it
-	UnitId harmless = Orders::NO_UNIT;   // only without a target: the nearest unarmed enemy in sight it could hit (a PointerOnly escort: the nearest armed enemy within its halt radius)
+	UnitId harmless = Orders::NO_UNIT;   // only without a target, for a PointerOnly escort: the enemy it halts for
 };
 
 // the walk's reused buffers

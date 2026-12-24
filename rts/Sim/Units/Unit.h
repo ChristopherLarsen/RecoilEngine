@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "Game/KT1/Core/Lifecycle/Stun.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Misc/Resource.h"
 #include "Sim/Weapons/WeaponTarget.h"
@@ -18,13 +19,13 @@
 
 // for amtMemBuffer: a fixed size, so that the move type headers stay out of Unit.h. Must equal
 // MOVETYPE_BUFFER_BYTES/ALIGN in Sim/MoveTypes/MoveTypeStorage.h (MoveTypeFactory.cpp static_asserts it).
-constexpr size_t UNIT_AMT_BUFFER_BYTES = 1920;
+constexpr size_t UNIT_AMT_BUFFER_BYTES = 2048;
 constexpr size_t UNIT_AMT_BUFFER_ALIGN = 16;
 
 // smtMemBuffer, caiMemBuffer and usMemBuffer use fixed sizes so that ScriptMoveType.h,
 // BuilderCAI.h and LuaUnitScript.h stay out of Unit.h; Unit.cpp static_asserts each fit.
 constexpr size_t UNIT_SMT_BUFFER_BYTES = 376; // sizeof(CScriptMoveType)
-constexpr size_t UNIT_CAI_BUFFER_BYTES = 776; // sizeof(CBuilderCAI)
+constexpr size_t UNIT_CAI_BUFFER_BYTES = 792; // sizeof(CBuilderCAI)
 constexpr size_t UNIT_US_BUFFER_BYTES  = 352; // sizeof(CLuaUnitScript)
 constexpr size_t UNIT_OBJ_BUFFER_ALIGN = 8;
 class CScriptMoveType;
@@ -102,7 +103,8 @@ public:
 
 	bool AttackUnit(CUnit* unit, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
 	bool AttackGround(const float3& pos, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
-	void DropCurrentAttackTarget();
+	void DropCurrentAttackTarget(bool kt1OrderNext = false);   // KT1: an order's target follows at once
+	bool Kt1AttackIsOrder(bool isUserTarget) const;            // KT1: not the idle unit's own attack
 
 	int GetBlockingMapID() const override { return id; }
 	const YardMapStatus* GetBlockMap() const override;
@@ -171,6 +173,9 @@ public:
 	bool IsNeutral() const { return neutral; }
 	bool IsCloaked() const { return isCloaked; }
 	bool IsStunned() const { return stunned; }
+	// KT1 parity (RR-6): cargo inside a transport has the same flag and is held whole; a stunned unit still reloads and builds
+	bool KT1HeldAboard() const { return KT1::Core::Lifecycle::HeldAboard(stunned, transporter != nullptr); }
+	bool KT1OrdersHeld() const;   // may no order run at all (a stunned builder's own SlowUpdate chooses among its orders)
 	bool IsIdle() const;
 
 	bool HaveTarget() const { return (curTarget.type != Target_None); }
@@ -334,6 +339,7 @@ public:
 
 	// current attackee
 	SWeaponTarget curTarget;
+	bool kt1OrderTarget = false;   // KT1 WVFX-BEAM-001 R5: curTarget is an order's
 
 
 	// sufficient for the largest UnitScript (CLuaUnitScript)

@@ -12,6 +12,7 @@
 #include "NanoParticleRenderer.h"
 
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "System/Config/ConfigHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -374,7 +375,7 @@ namespace {
 		entry.z = z;
 		entry.allyTeam = allyTeam;
 		entry.expiresFrame = frame + vc.losCacheFrames;
-		entry.visible = losHandler->InLos(pos, allyTeam);
+		entry.visible = KT1::DrawSight::PosSeenBy(allyTeam, pos);   // KT1 hook: RR-5
 		return entry.visible;
 	}
 

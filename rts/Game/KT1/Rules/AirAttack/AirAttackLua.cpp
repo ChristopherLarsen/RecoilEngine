@@ -3,7 +3,7 @@
 //   Values(lead, near share, smallest extra, radius band, air share, height share, period, window, idle steps)
 //   CircleDef(def, range, height, re-roll steps, reacquire steps, start turn, may flip direction)   height below 0: none      PassDef(def, swing, mult, trigger, hold)
 //   CircleCreated(u)  CircleDestroyed(u)  CircleFrame(f)  PassCreated(u)  PassDestroyed(u)  PassOrdered(u)  PassFrame(f)
-//   Circle(u) -> target, radius, side, goal x, goal z | nil   Tracked(u) -> bool   Hold(u) -> target, until | nil   Grounded(u) -> bool
+//   Circle(u) -> target, radius, side, goal x, goal z | nil (not circling, or not yet)   Tracked(u) -> bool   Hold(u) -> target, until | nil   Grounded(u) -> bool
 //   Count(u) -> passes, break-offs, resumed | nil
 
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
@@ -34,7 +34,8 @@ int LCircle(lua_State* L) {
 	const AirAttack* r = Self(L);
 	const auto it = r->state.circles.find(Int(L, A1));
 	const CUnit* u = Doors::Unit(Int(L, A1));
-	if (it == r->state.circles.end() || it->second.target == AA::NONE || u == nullptr) return 0;
+	if (it == r->state.circles.end() || it->second.target == AA::NONE || u == nullptr ||
+		it->second.mode == static_cast<int32_t>(AA::CircleMode::Approach)) return 0;
 	Push(L, static_cast<float>(it->second.target));
 	Push(L, it->second.radius);   // MOV-PAR M-7: the radius drawn last
 	Push(L, it->second.dir);

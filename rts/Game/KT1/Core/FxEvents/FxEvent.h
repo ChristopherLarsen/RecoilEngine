@@ -59,6 +59,7 @@ struct ScriptBlast {                    // [fx_script_blast] an impact whose loo
 	ScriptTree tree = ScriptTree::None;
 	int32_t weaponDef = -1;
 	Vec3 pos;
+	int32_t allyTeam = -1;              // the shooter's; -1: it is gone
 };
 
 struct DepthHit {                       // [fx_depth_hit] a depth-class explosion
@@ -85,7 +86,9 @@ struct DepthLaunch {                    // [fx_depth_launch] a depth-class proje
 enum class ScorchSource : uint8_t {
 	Explosion,      // [scorch] an explosion: size and life from the weapon's tier (gfx_scorch.lua)
 	Parity,         // [fx_parity_scorch] a look's own mark: size and life are given
-	Death           // [scorch] a scripted mark: a crash, the ring round an experimental's death
+	Death,          // [scorch] a scripted mark: a crash, the ring round an experimental's death
+	Script,         // a death script's own crater: its size, life and cut-off come with it, on land and on the sea floor
+	ScriptScorch    // the same with a scorch texture (a strategic blast's burn)
 };
 
 struct Scorch {                         // COMBAT raises this one too (death_blast's crash mark); decals take every one,
@@ -94,7 +97,8 @@ struct Scorch {                         // COMBAT raises this one too (death_bla
 	int32_t weaponDef = -1;
 	Vec3 pos;
 	float size = 0.0f;                  // diameter, elmos; Explosion and Death: 0 (from the weapon)
-	float lifeS = 0.0f;                 // seconds; 0: the reader's default
+	float lifeS = 0.0f;                 // seconds; 0: the reader's default; negative: it stays for good
+	float cutoff = 0.0f;                // Script: camera distance at which it is no longer drawn, elmos; 0: the reader's default
 	ScorchSource source = ScorchSource::Explosion;
 	bool onGroundUnit = false;          // Explosion: it hit a unit on land (a structure), so it marks at any height
 	SeenMask seen = 0;
@@ -156,7 +160,7 @@ struct CritDeath {                      // [crit_death] a finished unit died (th
 	int32_t heading = 0;
 	float bound = 0.0f;                 // map units: the size the death's sets were chosen by (with mainS)
 	float mainS = -1.0f;                // seconds until the death's main set; negative: the criteria effects plan their own blasts
-	uint8_t deep = 0;                   // it died under water: no fire and no debris
+	uint8_t marks = 1;                  // the ordinary marks it leaves on the ground; 0 off the original's Land layer
 	float size[3] = {};                 // map units: the width, height and length its sets were chosen by (with mainS)
 	SeenMask seen = 0;
 };
@@ -264,6 +268,7 @@ struct StrategicEnd {                   // [strat_end]
 struct StrategicTactical {              // [strat_tac] a tactical missile's hit
 	static constexpr int32_t TYPE = EVENT_BASE + 26;
 	float x = 0.0f, z = 0.0f;
+	int32_t allyTeam = -1;              // the shooter's
 };
 
 struct StrategicInterceptor {           // [strat_icpt]

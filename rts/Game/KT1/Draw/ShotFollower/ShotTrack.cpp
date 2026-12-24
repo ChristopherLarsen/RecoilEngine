@@ -80,6 +80,34 @@ void Look(Ctx& c, const FollowWorld& world, Slot slot, const Core::Fx::ShotSampl
 		t.owner[slot] >= 0 && world.ownerIcon != nullptr && world.ownerIcon(world.ctx, t.owner[slot]));
 }
 
+// PARITY (faf-re CEfxEmitter.cpp:610-650): an emitter with EmitIfVisible and CreateIfVisible false is made and drawn without a sight test.
+// The shot's other parts stop as at a lost sight.
+void TakeUnseen(Ctx& c, const ShotIn& shot, Slot slot) {
+	ShotTracks& t = c.s.tracks;
+	uint16_t& flags = t.flags[slot];
+	t.pos[slot] = PointOf(*shot.sample);
+	t.vel[slot] = shot.sample->vel;
+	Set(flags, TrackFlag::Ribbon, false);
+	Set(flags, TrackFlag::Unseen, true);
+	Set(flags, SEEN, true);
+}
+
+// drawn again: as a shot first seen, but of the same look and with its stream unbroken
+Slot Reappear(Ctx& c, const ShotIn& shot, Slot slot) {
+	ShotTracks& t = c.s.tracks;
+	const Core::Fx::RosterKey key = t.recipe[slot];
+	const float width = t.width[slot];
+	const Plan::PathState path = t.path[slot];
+	const uint16_t kept = t.flags[slot] & (TrackFlag::InLos | TrackFlag::OwnerIcon);
+	RemoveTrack(c.s, shot.projectile);
+	slot = Adopt(c, shot, key);
+	if (slot == Core::DenseIndex::NONE) return slot;
+	t.width[slot] = width;
+	t.path[slot] = path;
+	t.flags[slot] |= kept;
+	return slot;
+}
+
 // adopts or updates one shot of the step; true: the viewer sees it and it joins the plan
 bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const> weapons, const FollowWorld& world) {
 	if (shot.sample == nullptr) return false;
@@ -100,18 +128,24 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	}
 	const ShotRecipe& r = c.in.config.recipes[t.recipe[slot]];
 	Look(c, world, slot, m);
-	uint16_t& flags = t.flags[slot];
-	const bool enemy = Has(flags, TrackFlag::Enemy);
+	const bool enemy = Has(t.flags[slot], TrackFlag::Enemy);
+	const bool sighted = Plan::Visible(enemy, Has(t.flags[slot], TrackFlag::InLos), c.in.fullView);
 	FollowerStats& stats = c.s.stats;
 	if (enemy) ++stats.enemy;
-	if (!Plan::Visible(enemy, Has(flags, TrackFlag::InLos), c.in.fullView)) {
-		++stats.fogged;
-		RemoveTrack(c.s, shot.projectile);     // back in sight it starts anew; its ribbon fades by itself
+	if (!sighted) ++stats.fogged;
+	if (!sighted || !shot.drawn) {
+		// back in sight it starts anew; its ribbon fades by itself
+		if (!r.EmitsUnseen()) RemoveTrack(c.s, shot.projectile);
+		else TakeUnseen(c, shot, slot);
 		return false;
 	}
+	if (Has(t.flags[slot], TrackFlag::Unseen)) slot = Reappear(c, shot, slot);
+	if (slot == Core::DenseIndex::NONE) return false;
+	uint16_t& flags = t.flags[slot];
 	if (enemy) ++stats.enemySeen;
 	const Vec3 at = PointOf(m);
 	Set(flags, CROSSED, t.pos[slot].y > 0.0f && at.y <= 0.0f);
+	Set(flags, SURFACED, t.pos[slot].y <= 0.0f && at.y > 0.0f);
 	t.pos[slot] = at;
 	t.vel[slot] = m.vel;
 	t.drawFrom[slot] = m.preFramePos;
@@ -290,9 +324,11 @@ void WakeHead(FollowerState& s, Slot slot, const WakePart& w, float fraction, fl
 	if (delta.y > 0.0f) fraction = std::min(fraction, -a.y / delta.y);
 	const Vec3 end = Add(a, Mul(delta, fraction));
 	if (Length(Sub(end, t.wake[slot])) <= HEAD_MIN_LENGTH) return;
-	pool->continuations[pool->head.next] = 0;
-	KT1::FxDraw::AddSegment(pool->head, {t.wake[slot], t.wakeTime[slot]}, {end, now},
-		{w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]);
+	// a full pool drops the new head; the living one keeps its slot and its link
+	const int index = pool->head.next;
+	if (KT1::FxDraw::AddSegment(pool->head, {t.wake[slot], t.wakeTime[slot]}, {end, now},
+			{w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]) != 0)
+		pool->continuations[index] = 0;
 }
 
 KT1::FxDraw::BodyLook BodyLookOf(std::string_view name) {
@@ -503,6 +539,12 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 			&& !Parts::Has(s.tracks.flags[slot], TrackFlag::Collapsed))
 			Parts::FamilyStep(c, slot, r);
 		Parts::PuffStreams(c, slot, r);
+	}
+	for (Parts::Slot slot = 0; slot < s.tracks.shots.Size(); ++slot) {
+		const uint16_t flags = s.tracks.flags[slot];
+		if (!Parts::Has(flags, TrackFlag::Unseen) || !Parts::Has(flags, Parts::SEEN)) continue;
+		Parts::Banded(c, slot, s.tracks.shots.IdOf(slot));
+		Parts::PuffStreams(c, slot, in.config.recipes[s.tracks.recipe[slot]]);
 	}
 	Parts::Present(c, writeBodies);
 }

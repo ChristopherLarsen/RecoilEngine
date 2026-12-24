@@ -32,6 +32,13 @@ inline bool CountMiss(int32_t& misses) {
 	return true;
 }
 
+// what a shot of the weapon ended on, as the count takes it. SHOT_STOPPED: on a shield or another projectile, which is neither a hit
+// nor a miss and clears the count. Anything else but the target is a miss: the ground, water, a prop, another unit.
+// PARITY:faf-re projectile/Projectile.cpp:1131-1147, ai/CAiTarget.cpp:500-514, unit/tasks/CAcquireTargetTask.cpp:712-715
+constexpr int32_t SHOT_ON_NOTHING = -1;   // the ground, water or a feature
+constexpr int32_t SHOT_STOPPED = -2;
+inline bool ClearsMisses(int32_t hit, int32_t target) { return hit == SHOT_STOPPED || (hit >= 0 && hit == target); }
+
 // the target's entry is set to `ages`, or added
 inline void BlacklistAdd(Blacklist& list, int32_t target, int32_t ages = BLACKLIST_AGES) {
 	for (BlackEntry& e: list)
@@ -57,6 +64,17 @@ template<typename Stays> void BlacklistAge(Blacklist& list, Stays stays) {
 	}
 	list.resize(k);
 }
+
+// All of the list lifts when the shooter moves, looked at on every look. A target that moves stays on it until the gun's next new target
+// (BlacklistAge). PARITY:faf-re unit/core/UnitWeapon.cpp:3494-3512, 3700-3715, unit/tasks/CAcquireTargetTask.cpp:392-393
+inline void BlacklistLift(Blacklist& list, bool shooterStill) { if (!shooterStill) list.clear(); }
+
+// The misses on an ordered target. The first gun of a mobile unit never gets to eleven there (CAcquireTargetTask.cpp:767-777). Any other
+// gun drops the target at the eleventh and has it back at its next look, for the blacklist holds only its own picks (199-211, 463-464)
+inline bool DropsOrdered(int32_t gun, bool mobile) { return gun != 0 || !mobile; }
+
+// the first look after frame f of a gun that looks every `every` frames; phase: DESIGN, the unit's id, so guns do not look all at once
+inline int32_t NextLook(int32_t f, int32_t phase, int32_t every) { return every > 1 ? f + every - (f + phase) % every : f + 1; }
 
 } // namespace KT1::Core::Targeting
 

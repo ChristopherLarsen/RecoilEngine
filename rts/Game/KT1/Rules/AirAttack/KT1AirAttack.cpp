@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: AirAttack (version 1; LUA-FREE S23). Gunships circle their target (MOV-PAR M-7: a radius, direction and height re-rolled
-// every 1 to 2 periods; aircraft targets too); winged attackers break off after a close pass (off while SupComAirCombat is on).
+// every 1 to 2 periods; aircraft targets too), from where the attack starts on (N47: straight at it before); winged attackers break off after a close pass (off while SupComAirCombat is on).
 //
 // Replaces:   LuaRules/Gadgets/mov_gunship_circle.lua (REQ CMB-019 R2), mov_air_pass.lua (REQ MOV-016 R4, R9; AirPass.cpp): its passes
 //             (LuaPasses) stand in their places.
@@ -25,6 +25,7 @@
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Orders/AttackReach.h"
 #include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
@@ -53,6 +54,17 @@ constexpr float CIRCLE_AHEAD = 3.0f * SQUARE_SIZE;   // PARITY: units.nx2 UEA020
 template<class T> bool SetMove(CUnit& u, const char* key, T value) {   // MoveCtrl.SetGunshipMoveTypeData
 	auto* m = dynamic_cast<CHoverAirMoveType*>(u.moveType);
 	return m != nullptr && m->SetMemberValue(spring::LiteHash(key, std::strlen(key), 0), &value);
+}
+
+// N45: the range an attack's circle is drawn from: the weapon's that sets where the attack stops.
+// PARITY:faf-re unit/CUnitMotion.cpp:3322-3328. range: the def's longest, when no weapon can take the target
+float CircleRange(const CUnit& u, int32_t target, float x, float z, float range) {
+	if (target < 0) {
+		const CWeapon* w = u.commandAI->KT1GroundWeapon(float3(x, CGround::GetHeightReal(x, z), z));
+		return w != nullptr ? w->range : range;
+	}
+	const CUnit* t = Doors::Unit(target);
+	return t != nullptr && Orders::AttackWeaponOf(&u, t, false) != nullptr ? Orders::AttackReachOf(&u, t, false) : range;
 }
 } // namespace
 
@@ -101,7 +113,7 @@ void AirAttack::CircleCreated(int32_t id) {
 void AirAttack::CircleDestroyed(int32_t id) {
 	if (state.circles.empty()) return;
 	for (auto& [g, s] : state.circles) {
-		if (s.target != id || s.mode != static_cast<int32_t>(AA::CircleMode::Attack)) continue;   // a work focus re-picks in CircleFrame
+		if (s.target != id || !AA::Attacking(s.mode)) continue;   // a work focus re-picks in CircleFrame
 		s.nextAfter = gs->GetLuaSimFrame() + 1;   // the dead target's order leaves the queue first
 		s.diedAt = gs->GetLuaSimFrame();
 	}
@@ -170,6 +182,7 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& cen
 void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t id, float tx, float tz, bool air, AA::CircleMode mode, int32_t f) {
 	const AA::Values v = AA::BandOf(d, state.values);
 	const bool attack = mode == AA::CircleMode::Attack;
+	if (attack && !Approach(u, s, d, id, tx, tz, f)) return;
 	const float ux = u.pos.x, uz = u.pos.z;
 	const bool fresh = s.target != id || s.mode != static_cast<int32_t>(mode);
 	if (fresh) {
@@ -181,7 +194,7 @@ void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t 
 	if (fresh || s.rollAt == AA::NONE || f >= s.rollAt) {   // MOV-PAR M-7: radius, direction and height re-rolled every 1 to 2 periods
 		const float rd = gsRNG.NextFloat();
 		s.radius = d.orbitHi > 0 ? AA::BandRadius(d.orbitLo, d.orbitHi, rd)   // RECHECK 03-005: a fixed band first
-			: AA::CircleRadius(attack ? d.range : d.startTurn, rd, attack && air, v);
+			: AA::CircleRadius(attack ? CircleRange(u, id, tx, tz, d.range) : d.startTurn, rd, attack && air, v);
 		if (!fresh) s.dir = AA::NextDir(s.dir, gsRNG.NextFloat(), d.dirChange);   // MOV-016 v10: the def may keep its direction
 		const float hd = gsRNG.NextFloat();
 		s.height = d.orbitHi > 0 && d.height >= 0 ? d.height : AA::CircleHeight(d.height >= 0 ? d.height : u.unitDef->wantedHeight, hd, v);   // a fixed band keeps its height
@@ -199,11 +212,31 @@ void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t 
 	SetMove(u, "wantedHeight", s.height);   // every update: the attack mode may put its own height back
 }
 
+bool AirAttack::Approach(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t id, float tx, float tz, int32_t f) {
+	const float engage = std::max(0.0f, DefParams::Num(*u.unitDef, "supcom_air_engage_distance").value_or(AA::ENGAGE_DISTANCE)) * SQUARE_SIZE;
+	const float dx = u.pos.x - tx, dz = u.pos.z - tz;
+	const bool circling = s.target == id && s.mode == static_cast<int32_t>(AA::CircleMode::Attack);
+	if (AA::HandedOver(math::sqrt(dx * dx + dz * dz), AA::RunStart(engage, CircleRange(u, id, tx, tz, d.range)), circling, id < 0)) return true;
+	if (s.target != id || s.mode != static_cast<int32_t>(AA::CircleMode::Approach)) {
+		s.target = id;
+		s.mode = static_cast<int32_t>(AA::CircleMode::Approach);
+		s.since = f;
+		s.rollAt = AA::NONE;
+	}
+	if (!s.ownGoal) s.ownGoal = SetMove(u, "supcomLuaAttackGoal", true);
+	s.gx = tx;
+	s.gz = tz;
+	SetMove(u, "supcomAttackFaceX", -1.0f);   // the nose the way it flies
+	SetMove(u, "supcomAttackFaceZ", -1.0f);
+	Doors::Goal(u, tx, CGround::GetHeightReal(tx, tz), tz, 1);   // puts the cruise height back too
+	return false;
+}
+
 void AirAttack::StopTurn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t f) {
 	if (s.ownGoal) SetMove(u, "supcomLuaAttackGoal", false);
 	if (s.target != AA::NONE) {
 		// MOV-016 v10: only a dead attack target re-acquires; a dead build or repair focus just ends the circle
-		if (AA::DiedInCircle(s.target, s.mode == static_cast<int32_t>(AA::CircleMode::Attack), s.target >= 0 && Doors::Living(s.target) != nullptr)) s.nextAfter = f;
+		if (AA::DiedInCircle(s.target, AA::Attacking(s.mode), s.target >= 0 && Doors::Living(s.target) != nullptr)) s.nextAfter = f;
 		SetMove(u, "wantedHeight", u.unitDef->wantedHeight);
 	}
 	s.target = AA::NONE;

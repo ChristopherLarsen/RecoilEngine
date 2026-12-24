@@ -73,8 +73,23 @@ std::optional<float> State::OpenStep(int32_t unit, int32_t stepsPerSecond) {
 	if (it == hatching.end() || stepsPerSecond <= 0) return std::nullopt;
 	const int32_t total = Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, stepsPerSecond);
 	if (it->openSteps >= total) return std::nullopt;
-	const float u = static_cast<float>(++it->openSteps) / static_cast<float>(total);
-	return u * u * (3.0f - 2.0f * u);
+	return static_cast<float>(++it->openSteps) / static_cast<float>(total);
+}
+
+float EggPetal(float open) {
+	const auto eased = [open](float from, float to) {
+		const float u = std::clamp((open - from) / (to - from), 0.0f, 1.0f);
+		return u * u * (3.0f - 2.0f * u);
+	};
+	return EGG_PETAL_WIDEST * eased(EGG_PETAL_FROM, EGG_PETAL_PEAK) - (EGG_PETAL_WIDEST - EGG_PETAL_REST) * eased(EGG_PETAL_PEAK, EGG_PETAL_SETTLED);
+}
+
+EggCue State::NextEggCue(int32_t unit, int32_t stepsPerSecond) const {
+	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+	if (it == hatching.end() || stepsPerSecond <= 0) return EggCue::None;
+	if (it->openSteps == 0) return EggCue::Open;
+	if (it->openSteps >= Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, stepsPerSecond) && it->sinkSteps == 0) return EggCue::Sink;
+	return EggCue::None;
 }
 
 float State::SunkShare(int32_t unit, int32_t stepsPerSecond) const {
@@ -159,9 +174,11 @@ void State::BuildEnded(int32_t carrier) {
 	building[carrier] = std::max(0, (it != building.end() ? it->second : 1) - 1);
 }
 
-bool State::Leaves(int32_t def, bool removed, bool reclaimed) const {
+// PARITY:XSL0401_Script.lua:38-44, :140-141: a death leaves it only from a finished unit; a reclaim whatever is built
+// (the reclaim has drained buildProgress to 0 by then)
+bool State::Leaves(int32_t def, bool removed, bool reclaimed, float built) const {
 	const Def& d = Of(def);
-	if (d.spawn == 0) return false;
+	if (d.spawn == 0 || (!reclaimed && built < 1)) return false;
 	return (!removed || (reclaimed && d.remnant.reclaim)) && (!reclaimed || d.remnant.reclaim);
 }
 

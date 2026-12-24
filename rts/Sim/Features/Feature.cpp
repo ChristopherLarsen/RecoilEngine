@@ -8,6 +8,8 @@
 #include "FeatureHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Move/PropPath.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: RR-5
+#include "Game/KT1/Core/DrawHost/GoneFeatures.h" // KT1 hook: gone features
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -42,6 +44,7 @@ CR_REG_METADATA(CFeature, (
 	CR_MEMBER(inUpdateQue),
 	CR_MEMBER(deleteMe),
 	CR_MEMBER(alphaFade),
+	CR_MEMBER(madeOnSeaBed),
 
 	CR_MEMBER(drawAlpha),
 	CR_MEMBER(resurrectProgress),
@@ -139,17 +142,18 @@ bool CFeature::IsInLosForAllyTeam(int argAllyTeam) const
 		return true;
 
 	const bool isGaia = allyteam == std::max(0, teamHandler.GaiaAllyTeamID());
+	const auto inSight = [&] { return KT1::IntelCoverageApi::OrdinarySeen(argAllyTeam, pos.x, pos.y, pos.z); };   // KT1 hook: RR-5
 
 	switch (modInfo.featureVisibility) {
 		case CModInfo::FEATURELOS_NONE:
 		default:
-			return losHandler->InLos(pos, argAllyTeam);
+			return inSight();
 
 		// these next two only make sense when Gaia is enabled
 		case CModInfo::FEATURELOS_GAIAONLY:
-			return (isGaia || losHandler->InLos(pos, argAllyTeam));
+			return (isGaia || inSight());
 		case CModInfo::FEATURELOS_GAIAALLIED:
-			return (isGaia || allyteam == argAllyTeam || losHandler->InLos(pos, argAllyTeam));
+			return (isGaia || allyteam == argAllyTeam || inSight());
 
 		case CModInfo::FEATURELOS_ALL:
 			return true;
@@ -203,6 +207,7 @@ void CFeature::Initialize(const FeatureLoadParams& params)
 
 	// set position before mid-position
 	Move(((po == nullptr)? params.pos: po->pos).cClampInMap(), false);
+	madeOnSeaBed = KT1::Core::DrawHost::OnSeaBed(CGround::GetHeightReal(pos.x, pos.z), CGround::GetWaterLevel(pos.x, pos.z)); // KT1 hook: gone features
 
 	// use base-class version, AddFeature() below
 	// will already insert us in the update-queue

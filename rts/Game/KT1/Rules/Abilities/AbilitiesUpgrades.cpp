@@ -219,11 +219,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	if (s.other) Doors::Param(*u, Core::Lifecycle::UPGRADE_REGEN_KEY, regen);   // DS-000266: a deputy heals in the unit's own update
 	{   // 13-008: vision, radar, omni, splash and rate of fire from the installed upgrades' buffs
 		std::vector<Core::Buffs::Buff> on;
-		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) {
-			const auto& set = buffs[static_cast<size_t>(s.set)];
-			for (const int32_t n : s.installed)
-				if (const auto it = set.find(n); it != set.end()) on.insert(on.end(), it->second.begin(), it->second.end());
-		}
+		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) AB::UpgradeBuffs(buffs[static_cast<size_t>(s.set)], s, on);
 		Rules::Buffs::Set(*u, Rules::Buffs::UPGRADES, on);
 	}
 	s.rate = e.rate;
@@ -326,7 +322,7 @@ void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
 // R9: a builder guarding or repairing (11-034: or a drone given the repair of) the command unit
 bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	const CUnit* x = Doors::Living(b);
-	if (b == u.id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) return false;
+	if (b == u.id || x == nullptr || x->beingBuilt || x->GetTransporter() != nullptr) return false;
 	// 11-034: drones given the repair of the upgrading unit (its own pods, a station's) help as a guard does; the
 	// engine ends a repair of a healthy unit at once, so the work given counts, not the queue
 	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
@@ -356,7 +352,7 @@ bool Abilities::HelpsInstall(int32_t builder, int32_t id) const {
 	if (it == state.units.end() || u == nullptr || b == nullptr || !it->second.task) return false;
 	const TaskNow& t = *it->second.task;
 	if (static_cast<AB::Task>(t.kind) != AB::Task::Install || !(u->speed.w < STILL)) return false;
-	if (u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr) return false;
+	if (u->beingBuilt || u->GetTransporter() != nullptr) return false;
 	const CCommandQueue& q = Doors::Queue(*u);
 	if (q.empty() || static_cast<int32_t>(q.front().GetTag()) != t.tag) return false;   // R6: a wait in front pauses it
 	const float dx = b->pos.x - u->pos.x, dz = b->pos.z - u->pos.z;
@@ -651,13 +647,12 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			tag = static_cast<int32_t>(c.GetTag());
 			for (size_t k = 0; k < params.size() && k < c.GetNumParams(); ++k) params[k] = c.GetParam(static_cast<unsigned>(k));
 		}
-		// Stun and transport leave the task at the front. Preserve its tag and progress
-		// but do not activate it, charge the player or move a passenger independently.
+		// Transport leaves the task at the front. Preserve its tag and progress but do not activate it, charge the player or move a passenger independently.
 		// 13-095: orders accepted during the pod descent are reissued on landing
 		// with new tags. Starting early would spend resources twice.
 		const bool arriving = first && u->UsingScriptMoveType() && Doors::ParamOf(*u, "cmd_arriving", 0) != 0;
 		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag,
-			arriving || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr);
+			arriving || u->beingBuilt || u->GetTransporter() != nullptr);   // RR-6: a stun does not hold it (PARITY:lua EnhanceTask.lua:69-88, a pause alone does)
 		if (plan.cancel) Cancel(f, id, s);
 		if (plan.begin && cmd == TELEPORT && (q.front().GetNumParams() < params.size()
 			|| !std::isfinite(params[0]) || !std::isfinite(params[2]))) {
@@ -703,6 +698,7 @@ void Abilities::AurasFrame(int32_t f) {
 			// nor a drone (UEA0001, UEA0003, XEA3204 have none of those categories)
 			if (DefParams::Is(*u->unitDef, "spc_eng_drone", "1") || DefParams::Text(*u->unitDef, "parity_code").starts_with("T0-AIR-POD-")
 				|| DefParams::Text(*u->unitDef, "parity_code").starts_with("T3-AIR-DRONE-")) continue;
+			if (!AB::AuraReaches(DefParams::Text(*u->unitDef, "eco_code"))) continue;
 			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
 			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
 			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "icon_cmd", "support"));   // PARITY:Blueprints.lua:883-886 a deputy is SUBCOMMANDER

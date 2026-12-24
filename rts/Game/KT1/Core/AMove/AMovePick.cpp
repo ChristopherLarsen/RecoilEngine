@@ -42,9 +42,9 @@ namespace {
 		std::sort(strip.begin(), strip.end());
 	}
 
-	// the best armed threat of the strip: weapon 1's targets first, then rank, then distance, then id. PARITY:OR1c
-	// (faf-re Unit.cpp:15017-15033, CAiAttackerImpl.cpp:967-990): a radar contact counts too; one never seen may be
-	// anything, so it is taken unasked whether it is armed, behind every enemy whose kind is known
+	// the best enemy of the strip, armed or not: weapon 1's targets first, then rank, then distance, then id. PARITY:OR1c
+	// (faf-re CAiAttackerImpl.cpp:806-1010, CUnitPatrolTask.cpp:511): only the guns' priorities count, and walls are left out
+	// (BestKey). A radar contact counts too (Unit.cpp:15017-15033); one never seen comes behind every enemy of a known kind
 	Choice PickThreat(Walker& w, UnitId unit, float x, float z, int32_t ally) {
 		Choice choice;
 		// a pointer-only escort's pointer can take a target but deals no damage: it halts (PickHarmless), never fights
@@ -52,16 +52,14 @@ namespace {
 		PickKey best;
 		for (const UnitId e : w.scratch.strip) {
 			const bool blip = w.port.SightOf(ally, e) == Sight::Blip;
-			if (!blip && !w.port.Facts(e).Armed()) continue;
+			int32_t group = 0, rank = 0;
+			if (!w.port.BestKey(unit, e, group, rank)) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
 			const bool have = choice.target != Orders::NO_UNIT;
-			if (have) {   // one whose best possible key cannot beat the pick so far is not asked further
-				int32_t group = 0, rank = 0;
-				if (!w.port.BestKey(unit, e, group, rank)) continue;
-				if (!Beats(blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{group, rank, dd}, best)) continue;
-			}
+			// one whose best possible key cannot beat the pick so far is not asked further
+			if (have && !Beats(blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{group, rank, dd}, best)) continue;
 			const EngagedPair both = w.port.Engage2(unit, e);
 			const Engaged& by = both.primary.can ? both.primary : both.any;
 			if (!by.can) continue;
@@ -75,27 +73,27 @@ namespace {
 		return choice;
 	}
 
-	// the nearest unarmed enemy in sight that the unit could hit; never for an aircraft. A pointer-only escort
-	// (11-129) instead halts for the nearest armed enemy within its halt radius that its pointer can take, so the
-	// tick's harmless answer puts it in Mode::Halt at its own place rather than driving on ahead of the army
+	// only for a pointer-only escort (11-129): the nearest enemy, armed or not but no wall, in sight within its halt radius
+	// that its pointer can take, so the tick's harmless answer puts it in Mode::Halt at its own place rather than driving on
+	// ahead of the army. PARITY:lua UEL0307_script.lua:19,36-38 and its FireTargetLayerCapsTable: the dummy pointer weapon takes
+	// any enemy on land or water, none in the air, submerged or on the sea bed
 	UnitId PickHarmless(Walker& w, UnitId unit, float x, float z, int32_t ally) {
 		const Orders::DefFacts& def = w.port.Facts(unit);
-		if (def.Air()) return Orders::NO_UNIT;
-		const bool escort = def.Has(Orders::DefFlag::PointerOnly);
-		const float limit = escort ? GuardRadius(def, w.params) : def.vision;
-		if (escort && limit <= 0) return Orders::NO_UNIT;
+		if (def.Air() || !def.Has(Orders::DefFlag::PointerOnly)) return Orders::NO_UNIT;
+		const float limit = GuardRadius(def, w.params);
+		if (limit <= 0) return Orders::NO_UNIT;
 		UnitId harmless = Orders::NO_UNIT;
 		float best = 0;
 		for (const UnitId e : w.scratch.strip) {
-			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Facts(e).Armed() != escort) continue;
+			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Wall(e)) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
 			// A roster-defined support escort has no native targeter. Its only
 			// response to a visible ground threat is to pause at its current spot.
-			const bool passive = escort && def.primaryRange <= 0;
+			const bool passive = def.primaryRange <= 0;
 			if (dd <= limit * limit && (harmless == Orders::NO_UNIT || dd < best)
-					&& (passive ? !w.port.Facts(e).Air() : w.port.Engage(unit, e, true, 0).can)) {
+					&& (passive ? !w.port.Facts(e).Air() && !w.port.UnderWater(e) : w.port.Engage(unit, e, true, 0).can)) {
 				harmless = e;
 				best = dd;
 			}

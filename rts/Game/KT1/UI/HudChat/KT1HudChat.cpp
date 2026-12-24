@@ -568,22 +568,20 @@ private:
 		Add(gift.text, "gift", std::move(link));
 	}
 	void Console(const std::string& raw) {
-		const auto msg = C::SpeedLine(raw).value_or(AsPlayerLine(raw));
+		const auto said = AsPlayerLine(raw);
+		const auto shown = C::FeedLine(said);
+		const auto msg = shown.value_or(said);
 		if (!devLog) {                             // only the launch flags are constant for this match
 			devLog = false;
 			for (const auto& [key, value]: M::ModOptions()) devLog = *devLog || C::LogOption(key, value);
 		}
-		bool diagnostic = C::IsLog(msg);
-		if (msg.starts_with("Player ") || msg.starts_with("Spectator ")) {
-			for (const auto& p: M::Players())
-				if (p.id == M::MyPlayer()) diagnostic = diagnostic || C::OwnArrival(msg, p.name);
-		}
+		const bool diagnostic = !shown && (!console || C::IsLog(said));   // console mode shows the engine's answer
 		if (diagnostic && !*devLog && !console && !ProfileIs("showlog", true)) return;
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
 		if (!name.empty() && ProfileIs("taunts", false) && C::PresetTaunt(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
 		C::Link link;
-		// Only the typed inbox can supply an addressed gift. Ignore legacy public echoes.
+		// Only the typed inbox can supply an addressed gift. Ignore legacy public echoes (development runs keep the log lines).
 		if (kind == "system" && C::Gift(msg)) return;
 		std::optional<int> team;
 		bool observer = false;

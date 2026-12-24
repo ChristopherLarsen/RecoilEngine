@@ -27,6 +27,19 @@ KT1_CASE("RELATIONS-SHARE-PAIR", "overflow and manual gifts require reciprocal a
 	KT1_CHECK(!MayShare(true, true, false, false, true));
 }
 
+KT1_CASE("RELATIONS-PACKET-GIFT", "RR-2: an engine share packet gives to an ally only, and units only as the match options allow") {
+	const auto pass = [](bool observer, bool allied, bool alliedBack, const char* mode) {
+		const auto g = PacketGiftAllowed(observer, MayShare(allied, alliedBack, false, false, false), mode);
+		return std::pair(g.resources, g.units);
+	};
+	KT1_CHECK(pass(false, true, true, "all") == std::pair(true, true));             // an ally
+	KT1_CHECK(pass(false, true, true, "no_builders") == std::pair(true, true));     // each unit is asked by GiftAllowed
+	KT1_CHECK(pass(false, false, false, "all") == std::pair(false, false));         // an enemy
+	KT1_CHECK(pass(false, true, false, "all") == std::pair(false, false));          // one that is no ally of ours in turn
+	KT1_CHECK(pass(false, true, true, "none") == std::pair(true, false));           // unit sharing off: resources still go
+	KT1_CHECK(pass(true, true, true, "all") == std::pair(false, false));            // an observer has nothing to give
+}
+
 KT1_CASE("RELATIONS-UNIT-NAME", "02-089 preserve full UTF-8 characters and unit punctuation within the name limit") {
 	const std::string name = "A:\xC3\xA9\nB";
 	KT1_CHECK(CleanName(name, 3, false) == "A:\xC3\xA9");

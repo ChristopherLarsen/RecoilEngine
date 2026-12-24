@@ -35,6 +35,7 @@
 #include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 #include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 
 #include <string>
 #include <vector>
@@ -648,6 +649,10 @@ public:
 			return false;
 
 		if (!game->playing)
+			return true;
+
+		// KT1 hook: RR-2 an ally's army without a player goes by the match options, not to whoever asks first
+		if (!KT1::RelationsApi::HandsOverArmies())
 			return true;
 
 		for (int a = 0; a < teamHandler.ActiveTeams(); ++a) {

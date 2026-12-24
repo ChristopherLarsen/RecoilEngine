@@ -30,7 +30,7 @@ struct FxLookFacts {                     // one look class with a gated scorch r
 	float gate = 0.0f, size = 0.0f, sizePlus = 0.0f, life = 0.0f, lifePlus = 0.0f;
 	float radius = 0.0f;                 // map units; 0: the row marks nothing
 	bool hasDecal = false;
-	float decalSize = 0.0f, decalLife = 0.0f;
+	float decalSize = 0.0f, decalLife = 0.0f, decalCut = 0.0f;
 	bool hasBeamScorch = false;          // WVFX-BEAM-001 R7: a beam class's sweeping scorch
 	float beamEveryS = 0.0f, beamMove = 0.0f, beamSize = 0.0f, beamSizePlus = 0.0f, beamLifeTicks = 0.0f;   // seconds; map units; ticks
 };

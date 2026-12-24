@@ -26,6 +26,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/Log/ILog.h"
 
@@ -186,6 +187,7 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 			weapon->kt1SprayMoving = KT1::Core::Projectiles::SprayFromSpread(math::sin(mdeg * math::DEG_TO_RAD));
 		// KT1 hook: port 06-111 salvo stops when the target is lost
 		weapon->kt1SalvoStopsOnLoss = (num("salvo_stops_on_target_loss") != 0.0f);
+		weapon->kt1BeamEndsOnLoss = weaponDef->type == "BeamLaser" && num("beam_ends_on_target_loss") != 0.0f;   // KT1 hook: WVFX-BEAM-001 v8 R5
 		// KT1 hook: DS-000108 customParams.fire_tolerance (degrees) sets how far the bearing may move between two aims
 		weapon->kt1ReaimStepSq = KT1::Core::Projectiles::ReaimStepSq(num("fire_tolerance"), cp.find("fire_tolerance") != cp.end());
 		// KT1 hook: customParams.rack_timeout (seconds) keeps a cut-short rack's shots; PARITY: blueprints state 10 s
@@ -196,10 +198,17 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 		weapon->kt1TargetBeam = (num("target_beam") != 0.0f);   // KT1 port 06-046
 		weapon->kt1PrefersPrimary = (num("prefers_primary") != 0.0f);   // KT1: PrefersPrimaryWeaponTarget
 	weapon->kt1SlavedToBody = (num("slaved_to_body") != 0.0f);   // KT1: SlavedToBody target pick (SlavedAcquire)
-		if (const auto mode = cp.find("sniper_mode"); mode != cp.end())
+		if (const auto mode = cp.find("sniper_mode"); mode != cp.end()) {
 			weapon->kt1Mode = (mode->second == "1") ? 1 : 0;
+			weapon->kt1SharedClock = true;
+		}
 		if (const auto m = cp.find("toggle_mode"); m != cp.end()) weapon->kt1Mode = (m->second == "on") ? 1 : (m->second == "off" ? 0 : -1);   // KT1 port 06-047
 		weapon->kt1Off = (cp.find("enhancement") != cp.end() && !cp.find("enhancement")->second.empty());
+		weapon->kt1OffWhileSlot = int(num("off_while_target"));   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)
+		// KT1 hook: V19 PARITY:lua ACUUnit.lua: only a commander's fitted weapons go off while it works, a deputy's do not
+		const auto armour = owner->unitDef->customParams.find("armour_class");
+		weapon->kt1WorkGated = weapon->kt1Off && armour != owner->unitDef->customParams.end() && armour->second == "command"
+			&& dynamic_cast<const CBuilder*>(owner) != nullptr;
 	}
 
 	weapon->salvoSize = weaponDef->salvosize;

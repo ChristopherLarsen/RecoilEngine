@@ -69,6 +69,13 @@ inline int32_t PreferredRank(uint8_t cls, uint16_t targetMask, int32_t base) {
 	return std::min<int32_t>(base + 1, 255);
 }
 
+// PARITY:faf-re CAiAttackerImpl.cpp:827, 881, CUnitMeleeAttackTargetTask.cpp:1082 (category BENIGN: the four walls): no gun picks a wall by
+// itself. An attack order takes one, and so does a gun whose player prefers walls (DESIGN: that is a choice too)
+inline bool WallOpen(uint16_t targetMask, uint8_t cls) {
+	constexpr uint8_t WALLS = static_cast<uint8_t>(PreferredClass::Barrier);
+	return ((targetMask >> WALLS) & 1u) == 0 || cls == WALLS;
+}
+
 // the order's parameters (command target_priority): param 0 the mode, param 1 the class
 //   mode 0: default priorities (clears the class), mode 1: the snipe list, mode 2: prefer the class of param 1
 struct PriorityOrder {

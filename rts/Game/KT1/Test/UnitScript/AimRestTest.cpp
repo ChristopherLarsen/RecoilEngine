@@ -4,6 +4,8 @@
 #include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <vector>
+
 using namespace KT1::Core::UnitScript;
 
 namespace {
@@ -65,4 +67,17 @@ KT1_CASE("AIMREST-07", "aim rest: a gun that holds its target never turns home b
 	}
 	KT1_CHECK_EQ(FirstRest(75, 200, aim, rested, RestDelayFor(6, 90, 15), -1, -1), 91);   // the target is gone: home after the last ask
 	KT1_CHECK_EQ(RestDelayFor(30, 90, 15), 30);
+}
+
+KT1_CASE("AIMREST-08", "aim rest: a gun switched off does not turn home the mount that the other gun aims (N45)") {
+	struct Gun { int turret, barrel, aimFrame, delay; };
+	const auto delayOf = [](const Gun& g) { return g.delay; };
+	std::vector<Gun> bot{{4, 5, 100, 19}, {4, 5, 190, 23}};   // T3-LAND-ASSAULT-Z after a mode change: both on one mount
+	KT1_CHECK(MountInUse(bot, 0, 200, delayOf));
+	KT1_CHECK(MountInUse(bot, 0, 213, delayOf));
+	KT1_CHECK(!MountInUse(bot, 0, 214, delayOf));             // the other one has stopped too: home
+	bot[1].aimFrame = AIM_NEVER - 999;
+	KT1_CHECK(!MountInUse(bot, 0, 200, delayOf));
+	const std::vector<Gun> apart{{4, 5, 100, 19}, {6, 7, 190, 23}, {-1, -1, 195, 23}};
+	KT1_CHECK(!MountInUse(apart, 0, 200, delayOf) && !MountInUse(apart, 2, 200, delayOf));   // mounts of their own, or none
 }

@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/BeamHit.h" // KT1 hook: beam versus projectile (07-077)
 #include "Game/KT1/Core/Projectiles/BeamLength.h" // KT1 hook: collision-beam length (07-007)
+#include "Game/KT1/Core/Targeting/Blacklist.h" // KT1 hook: how a shot counts as a miss
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: beams stop at shields (08-058)
 #include "Game/TraceRay.h"
@@ -221,6 +222,17 @@ void CBeamLaser::UpdateSweep()
 	//   reloadStatus is normally only set in UpdateFire and only if CanFire
 	//   (which is not true during sweeping, the integration should be better)
 	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+}
+
+void CBeamLaser::KT1StunnedUpdate()
+{
+	if (salvoLeft == 0)
+		return;
+	CWeapon::KT1StunnedUpdate();
+	if (salvoLeft == 0) {   // as in Update
+		beamOn = false;
+		cadence.Disable();
+	}
 }
 
 void CBeamLaser::Update()
@@ -666,13 +678,15 @@ void CBeamLaser::FireInternal(float3 curDir)
 	}
 
 	// KT1 port 07-004 (CMB-013): a due, non-sweep shot of a retarget_on_miss weapon reports how it landed
-	// (the acquire-task listener: Hit/Miss only; Irrelevant has no cooldown lane of ours to clear)
+	// (Hit and Irrelevant clear the count of misses, PARITY:faf-re entity/CollisionBeamEntity.cpp:386-392)
 	if (due && !sweepFireState.IsSweepFiring() &&
 			weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end()) {
 		const bool hitTarget = (hitUnit == GetCurrentTarget().unit);
 		const auto landed = KT1::Core::Projectiles::BeamEventOf(hitTarget, stoppedByProjectile || stoppedByShield || hitShield != nullptr);
 
-		if (landed != KT1::Core::Projectiles::BeamEvent::Irrelevant)
-			SupComTargeting::ShotLanded(owner->id, weaponNum, hitUnit ? hitUnit->id : -1, gs->frameNum);
+		if (landed == KT1::Core::Projectiles::BeamEvent::Irrelevant)
+			SupComTargeting::ShotLanded(owner->id, weaponNum, KT1::Core::Targeting::SHOT_STOPPED, gs->frameNum);
+		else
+			SupComTargeting::ShotLanded(owner->id, weaponNum, hitUnit ? hitUnit->id : KT1::Core::Targeting::SHOT_ON_NOTHING, gs->frameNum);
 	}
 }

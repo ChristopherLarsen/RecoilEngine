@@ -69,7 +69,7 @@ struct SynWeapon {
 	GatedScorch gated;
 	BeamScorch beamScorch;
 	bool decal = false;                              // a detonation's own mark, every time
-	float decalSize = 0.0f, decalLife = 0.0f;
+	float decalSize = 0.0f, decalLife = 0.0f, decalCut = 0.0f;   // decalCut: elmos; 0: by its size
 	bool scorchWatched = false;                      // large enough and no beam (gfx_scorch.lua)
 	BlastClass blastClass = BlastClass::None;        // None: no blast (also: owned elsewhere)
 	BlastFamily blastFamily = BlastFamily::None;
@@ -88,6 +88,8 @@ struct SynUnitDef {
 	bool structure = false;                          // speed 0 and cannot fly (the criteria chain)
 	float footprintRadius = 0.0f;                    // U
 	int32_t deathScript = -1;                        // DeathPlan::scripts index; -1: none
+	bool wreckSmokes = true;
+	float deathAnimS = 0.0f;                         // customParams death_anim_s: how long its death animation lasts; 0: none
 };
 
 struct SynFeatureDef { bool unitWreck = false; };

@@ -375,6 +375,7 @@ decltype(glad_glTexGeni) glad_glTexGeni = nullptr;
 decltype(glad_glTexImage1D) glad_glTexImage1D = nullptr;
 decltype(glad_glTexImage2D) glad_glTexImage2D = nullptr;
 decltype(glad_glTexImage2DMultisample) glad_glTexImage2DMultisample = nullptr;
+decltype(glad_glTexBuffer) glad_glTexBuffer = nullptr;
 decltype(glad_glTexImage3D) glad_glTexImage3D = nullptr;
 decltype(glad_glTexParameterf) glad_glTexParameterf = nullptr;
 decltype(glad_glTexParameterfv) glad_glTexParameterfv = nullptr;
@@ -822,6 +823,7 @@ int gladLoadGL(void) {
     glad_glTexImage1D = MakeStubImpl(glad_glTexImage1D);
     glad_glTexImage2D = MakeStubImpl(glad_glTexImage2D);
     glad_glTexImage2DMultisample = MakeStubImpl(glad_glTexImage2DMultisample);
+    glad_glTexBuffer = MakeStubImpl(glad_glTexBuffer);
     glad_glTexImage3D = MakeStubImpl(glad_glTexImage3D);
     glad_glTexParameterf = MakeStubImpl(glad_glTexParameterf);
     glad_glTexParameterfv = MakeStubImpl(glad_glTexParameterfv);

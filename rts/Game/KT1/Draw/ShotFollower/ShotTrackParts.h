@@ -20,6 +20,7 @@ using Slot = Core::DenseIndex::Slot;
 constexpr uint16_t SEEN = 1u << 15;       // among this step's shots
 constexpr uint16_t GONE = 1u << 14;       // absent from them: kept one step for its ShotEnd
 constexpr uint16_t CROSSED = 1u << 13;    // went from above the water to under it since the last step
+constexpr uint16_t SURFACED = 1u << 12;   // went from under the water to above it since the last step
 
 constexpr float TAU = 6.28318530717958647692f;     // DESIGN: a full turn
 

@@ -63,7 +63,7 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word);   // false: no accepted-o
 
 struct DefFacts {
 	float reach = 0;              // the longest non-interceptor weapon range, elmos; 0: unarmed
-	float escortHalt = 0;         // PointerOnly: an armed enemy this close (elmos) halts an attack-move; 0: none
+	float escortHalt = 0;         // PointerOnly: an enemy this close (elmos) halts an attack-move; 0: none
 	float amoveStrip = 0;         // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
 	float amoveLeash = -1;        // PARITY:MOVE-ATK-3: customParams guard_return_radius (map units) as elmos, the original's
 	                              // GuardReturnRadius: how far an attack-move chases from where it left; 0: no chase; below 0: unset, the global leash
@@ -115,6 +115,11 @@ float GuardScanRadiusMu(const GuardScanFacts& f);
 constexpr float GUARD_RETURN_MU = 50.0f;
 // a guard this far from its charge gives up its target and goes back (0: no leash)
 inline bool BeyondLeash(float gap, float leash) { return leash > 0 && gap > leash; }
+// RR-21, PARITY:faf-re CAcquireTargetTask.cpp:248-256: a patrolling unit's chase ends when it is farther than its own return
+// radius from where it left its route (`gap`). A set 0 never chases: it ends once the target is out of reach. Below 0: no rule
+inline bool ChaseOver(float gap, float leash, float targetGap, float reach) {
+	return leash == 0 ? targetGap > reach : leash > 0 && gap > leash;
+}
 // DS-000023: the short engineer scan goes by the original's ENGINEER category (our target class "maker": engineers,
 // drones, command and deputy command units), not by any build rate; an armed assault ship with a build rate is not one.
 // PARITY:fa-lua lua/system/blueprints-units.lua (isEngineer = CategoriesHash.ENGINEER)

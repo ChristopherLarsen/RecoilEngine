@@ -9,6 +9,7 @@
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include "Game/Camera.h"
@@ -165,7 +166,7 @@ Sight SightOf(int id) {
 }
 bool PosInLos(lua_State* L, float x, float y, float z) {
 	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
-	return ally < 0 ? ally == CEventClient::AllAccessTeam : losHandler->InLos(float3(x, y, z), ally);
+	return ally < 0 ? ally == CEventClient::AllAccessTeam : IntelCoverageApi::OrdinarySeen(ally, x, y, z);
 }
 bool CanStand(lua_State* L, int id, const Spot& at, bool centreOnly) {
 	const auto* def = unitDefHandler->GetUnitDefByID(id);

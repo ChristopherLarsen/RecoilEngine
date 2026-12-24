@@ -70,17 +70,33 @@ Heights RingHeights(HeightAt&& heightAt, const Rect& ring, float stride);
 template<class HeightAt>
 Heights AreaHeights(HeightAt&& heightAt, const Rect& area, float stride);
 
-// ---------------------------------------------------------------- units on a site (BLD-001 v12 R5; P1, P3)
+// ---------------------------------------------------------------- units on a site (BLD-001 R5; P1, P3)
+// PARITY:faf-re sim/Sim.cpp:27072, 27102, 27167, 26893-26925, CUnitMobileBuildTask.cpp:593, 611-629 (read by Windows): the builder's task
+// asks the army's own ground units at rest on the site, idle or not, to step aside, at once and every 5 s. A moving one is never asked. Any
+// ground unit left on the site, whose and in what state ever, holds the start, and the task gives up after about 55 s.
 struct SiteUnit {
 	int id = 0, team = 0;
 	float x = 0, z = 0;
 	Half half;
+	float offX = 0, offZ = 0;   // from (x, z) to the middle of the map squares it holds: they, not its box, block a start (RR-13)
 	bool airborne = false, idle = false, moving = false, carried = false, building = false;
+	bool attacking = false;     // at rest in an attack that ends any other move now (AttackHolds): asking it does nothing
+	bool builder = false;       // the site's own builder: it steps off before the work starts, with its order in front (BLD-005 v3 R7)
 };
+// An attack in range ends any other move of its unit while the gun loads, but rests for 10 ticks of 0.1 s after a shot: a step aside asked
+// for in that time walks the unit off. PARITY:faf-re CUnitAttackTargetTask.cpp:1331-1334, 1372-1390 (read by Windows); the original's
+// run 20261223-182556: a tank shooting from the site left it and kept its attack order. DESIGN: ours then walks the whole way
+inline constexpr float ATTACK_REST_S = 1.0f;
+inline bool AttackHolds(int sinceShot, int restFrames) { return sinceShot > restFrames; }
+// a unit whose orders go on after the step aside: it steps off by a move ahead of them. That holds for one that guards the builder or has
+// the same site in its queue as for any other; an idle unit and the builder get a bare move goal
+inline bool KeepsOrders(const SiteUnit& u) { return !u.idle && !u.builder; }
 
 // indices into the units given, each list in id order
 struct Blockers {
-	std::vector<int> move, clearing, others, moving, busy;
+	std::vector<int> move, busy;   // own at rest, asked to step aside: idle, and with orders
+	std::vector<int> others;       // another army's
+	int own = 0;                   // own on the ground
 	int ground = 0;
 };
 void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units, Blockers& out);
@@ -89,9 +105,6 @@ struct Planned {
 	int id = 0;
 	float x = 0, z = 0;
 };
-
-enum class Start : uint8_t { START, WAIT, ENGINE, PASS };
-Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::vector<Planned>& plan);
 
 struct Spot {
 	double x = 0, z = 0, dist = 0;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
@@ -109,6 +122,25 @@ struct PlanOptions {
 template<class IsFree>
 void Plan(const Rect& site, const std::vector<SiteUnit>& units, const std::vector<int>& move, const PlanOptions& o,
 	IsFree&& isFree, std::vector<Planned>& plan, std::vector<int>& none);
+
+// The original looks at up to 900 cells for a unit's spot (PARITY:faf-re Unit::PrepareMove): the search of a unit that the
+// options above find no spot for
+inline constexpr int WIDE_RINGS = 16;       // DESIGN: 900 tests reach about this far round a middling site
+inline constexpr int WIDE_MAX_TESTS = 900;
+
+// ---------------------------------------------------------------- units on a factory's pad (RR-13)
+// A factory whose build spot is not free asks the units there to step aside: its own army's, idle and at rest, on the footprint
+// of the unit to come or on the square whose blocking holds the start. Allies' units are never asked. It asks at once and again
+// every 5 s while the spot is taken (PARITY:faf-re sim/Sim.cpp:27072, CFactoryBuildTask.cpp:402)
+inline constexpr float STEP_ASIDE_S = 5.0f;
+Rect Union(const Rect& a, const Rect& b);
+void StepAsideUnits(const Rect& pad, int team, const std::vector<SiteUnit>& units, std::vector<int>& move);   // indices, in id order
+// next: the frame of the next ask, 0 for a new order
+inline bool AskNow(int frame, int every, int& next) {
+	if (frame < next) return false;
+	next = frame + every;
+	return true;
+}
 
 // ---------------------------------------------------------------- where a mobile builder stands (BLD-005 R7)
 // The original's mobile build task walks its builder, before each structure, to the free spot nearest it in the first square

@@ -12,7 +12,7 @@
 
 namespace KT1::Core::Projectiles {
 
-constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: bump when what SaveProjectiles writes changes (3: launchDist/terminal, 07-018; 4: a flight's own turn; 5: askAt, endAt; 6: lostAt; 7: a flight's own acceleration)
+constexpr uint32_t SAVE_VERSION = 8;   // DESIGN: bump when what SaveProjectiles writes changes (3: launchDist/terminal, 07-018; 4: a flight's own turn; 5: askAt, endAt; 6: lostAt; 7: a flight's own acceleration; 8: a flight script's leg)
 constexpr uint32_t MIN_SAVE_VERSION = 6;   // DESIGN: the oldest read: its shots gain speed as their def says
 
 // 01-039: CREG keeps createMe and deleteMe, but not the draw index.

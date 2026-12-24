@@ -40,6 +40,7 @@ ScriptTree TreeOf(std::string_view name) {
 	if (name == "nuk_dz") return ScriptTree::NukDz;
 	if (name == "cls_a") return ScriptTree::ClsA;
 	if (name == "stm_dh") return ScriptTree::StmDh;
+	if (name == "lch_dz") return ScriptTree::LchDz;
 	return ScriptTree::None;
 }
 
@@ -98,12 +99,16 @@ void FxDefsPlan::Hit(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeap
 // fx_blasts: the classified blast and its core
 void FxDefsPlan::Blast(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const {
 	if (mods.frontend || pick.cls.empty() || OwnedElsewhere(weapon.params)) return;
+	const bool death = Find(facts.deathOfWeapon, weapon.name) != nullptr;
+	// PARITY: lua/sim/Unit.lua DeathThread, lua/defaultexplosions.lua:233-326: what a dying unit shows is its one death by layer and size,
+	// which the death sets play. The weapon it dies with has no look: no hit flash, smoke or shock beside them
+	if (death && config.death.one_timeline) return;
 	out.blastClass = static_cast<BlastClass>(IndexOf(facts.blastClasses, pick.cls) + 1);     // unknown: None
 	out.blastFamily = static_cast<BlastFamily>(IndexOf(facts.blastFamilies, pick.family) + 1);
 	out.faction = static_cast<Faction>(std::max(0, IndexOf(facts.factions, pick.faction)));
 	out.beamBlast = pick.family == "beam";
 	const BlastCoreRow* core = CoreOf(pick.cls);
-	if (core == nullptr || Find(facts.deathOfWeapon, weapon.name) != nullptr) return;   // a death's own effect is its core
+	if (core == nullptr || death) return;   // a death's own effect is its core
 	// the name table has no core without its flash, so the Lua spawns none while the criteria flash owns hits
 	out.blastCore = catalog.Ref(criteriaOwnsHits ? core->effect + config.blast.noflash_suffix : core->effect);
 }
@@ -125,6 +130,7 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 		out.decal = true;
 		out.decalSize = decal->decalSize;
 		out.decalLife = decal->decalLife;
+		out.decalCut = decal->decalCut;
 	}
 	if (beam != nullptr && beam->beamEveryS > 0.0f) {
 		BeamScorch& b = out.beamScorch;

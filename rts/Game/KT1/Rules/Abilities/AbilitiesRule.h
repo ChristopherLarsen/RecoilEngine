@@ -80,6 +80,7 @@ public:
 	State state;
 	std::vector<Doors::Note> notes;
 
+	uint32_t LockedSwitches(int32_t unit) const;           // V19
 	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
 private:
 	std::vector<std::string> setCodes;                       // the unit code of each set behind the command unit's
@@ -88,6 +89,7 @@ private:
 	std::vector<std::map<int32_t, std::string>> tips;        // by set and name's place: the install order's tooltip
 	std::vector<std::map<int32_t, std::vector<Core::Buffs::Buff>>> buffs;   // 13-008: by set and name's place; config, not saved
 	std::vector<std::map<int32_t, uint32_t>> toggleCaps;   // 11-115: toggle caps an installed upgrade grants, by set and name; config, not saved
+	std::vector<std::map<int32_t, uint32_t>> toggleLocks;  // V19: switches an installed upgrade takes from the player; config, not saved
 	std::vector<std::set<int32_t>> stunUps;                // CMB-023 R6: by set, the upgrades that switch the gun's stun on; config, not saved
 	void BuildDefs();
 	Core::Abilities::Def DefOf(const UnitDef& ud) const;
@@ -105,11 +107,13 @@ private:
 	bool SpawnCmdDrone(int32_t u);
 	void Rebuild();
 	void Tend(int32_t f);
+	void Berths();
+	void Undock(int32_t drone);
 	void RebuildCmd();
 	void Follow(int32_t f);
 	void FollowOne(int32_t f, int32_t u, Core::Abilities::Carrier& c);
 	void Assist(int32_t u, float reach);
-	void StationDrones(int32_t u, float reach);
+	void StationDrones(int32_t f, int32_t u, float reach);
 	void AssistWork();
 	void DroneLost(int32_t d, bool surviving, bool retiring = false);
 	void CarrierGone(int32_t u);

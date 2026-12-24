@@ -200,26 +200,56 @@ KT1_RATE_CASE("AM-NO-RUSH", "DS-000268: an attack-move passes over a threat outs
 	KT1_CHECK_EQ(run.TargetOf(1), 2);
 }
 
-KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in sight halts a ground unit, never an aircraft") {
+KT1_RATE_CASE("AM-PICK-UNARMED", "OR1c PARITY:CAiAttackerImpl.cpp:806-1010: an unarmed enemy is fought by rank as any other; a wall is passed by") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier());
 	run.world.Add(2, 300, 0, Worker(), 1);
 	run.world.Add(3, 200, 0, Worker(), 1);
+	run.world.Add(4, 100, 0, Worker(), 1).wall = true;
 	run.Start(1, 1000, 0);
 	run.world.Take();
 	run.Step();
-	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
 	KT1_CHECK_EQ(run.TargetOf(1), 3);
-	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
-	run.world.At(1).def.Set(Ord::DefFlag::CanFly, true);
+	run.world.At(3).rank = 5;                    // the guns would rather have the farther one, and armed or not is not asked
+	run.world.Add(5, 250, 0, Soldier(), 1).rank = 5;
+	++run.now;
 	Walker w = run.W();
-	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).harmless, Ord::NO_UNIT);
+	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).target, 2);
+	for (const int id : {2, 3, 5}) run.world.At(id).alive = false;
+	++w.now;
+	const Choice c = PickEnemy(w, 1, 0, 0);      // the wall alone: neither a fight nor a halt
+	KT1_CHECK_EQ(c.target, Ord::NO_UNIT);
+	KT1_CHECK_EQ(c.harmless, Ord::NO_UNIT);
 }
 
-KT1_RATE_CASE("AM-RADAR-FIGHT", "OR1c: a contact never seen is fought, armed or not; one known to be unarmed is driven past; without a contact nothing is") {
+KT1_RATE_CASE("AM-WALL", "PARITY:CAiAttackerImpl.cpp:881 BENIGN: a wall is passed by, in sight or as a contact, and hides no enemy behind it") {
+	for (const bool enemy : {false, true}) {
+		Run run;
+		run.world.Add(1, 0, 0, Soldier());
+		run.world.Add(2, 100, 0, Worker(), 1).wall = true;
+		Body& contact = run.world.Add(3, 120, 0, Worker(), 1);
+		contact.wall = true;
+		contact.seen = false;
+		contact.radar = Sight::Blip;
+		if (enemy) run.world.Add(4, 200, 0, Soldier(), 1);
+		run.Start(1, 1000, 0);
+		run.Step();
+		KT1_CHECK(run.ModeOf(1) == (enemy ? Mode::Fight : Mode::Route));
+		if (enemy) KT1_CHECK_EQ(run.TargetOf(1), 4);
+	}
+	Run escort;                                   // a mobile shield halts for any other enemy, not for a wall
+	escort.world.Add(1, 0, 0, Escort());
+	escort.world.Add(2, 100, 0, Worker(), 1).wall = true;
+	escort.Start(1, 1000, 0);
+	escort.Step();
+	KT1_CHECK(escort.ModeOf(1) == Mode::Route);
+}
+
+KT1_RATE_CASE("AM-RADAR-FIGHT", "OR1c: a contact is fought, armed or not, seen before or never; without a contact nothing is") {
 	struct { Ord::DefFacts def; Sight radar; Mode mode; } const cases[] = {
 		{Soldier(), Sight::Blip, Mode::Fight},       {Worker(), Sight::Blip, Mode::Fight},
-		{Soldier(), Sight::SeenBefore, Mode::Fight}, {Worker(), Sight::SeenBefore, Mode::Route},
+		{Soldier(), Sight::SeenBefore, Mode::Fight}, {Worker(), Sight::SeenBefore, Mode::Fight},
 		{Soldier(), Sight::None, Mode::Route},       {Worker(), Sight::None, Mode::Route},
 	};
 	for (const auto& c : cases) {
@@ -271,7 +301,7 @@ KT1_RATE_CASE("AM-RADAR-LAST", "OR1c: a contact never seen comes behind every en
 	}
 }
 
-KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place for an armed enemy within its halt radius, never fights; with the enemy outside it drives on") {
+KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place for an enemy within its halt radius, never fights; with the enemy outside it drives on") {
 	Run run;
 	run.world.Add(1, 0, 0, Escort());
 	run.world.Add(2, 100, 0, Soldier(), 1);
@@ -287,6 +317,12 @@ KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place fo
 	for (int i = 0; i < 4 * run.params.tick && run.ModeOf(1) != Mode::Route; ++i) run.Step();
 	KT1_CHECK(run.ModeOf(1) == Mode::Route);
 	KT1_CHECK(run.world.Take().find("drive 1 1000,0") != std::string::npos);
+	auto unarmed = Soldier();                     // V19: an unarmed enemy halts it too
+	unarmed.reach = 0;
+	run.world.Add(3, 100, 0, unarmed, 1);
+	for (int i = 0; i < 4 * run.params.tick && run.ModeOf(1) != Mode::Halt; ++i) run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK_EQ(run.TargetOf(1), 3);
 }
 
 KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pauses for surface threats only") {
@@ -296,6 +332,7 @@ KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pa
 	run.world.Add(1, 0, 0, escort);
 	run.world.Add(2, 50, 0, Soldier(), 1).def.Set(Ord::DefFlag::CanFly, true);
 	run.world.Add(3, 130, 0, Soldier(), 1);
+	run.world.Add(4, 60, 0, Soldier(), 1).below = true;   // V19: nearer, but submerged
 	run.Start(1, 1000, 0);
 	run.world.Take();
 	run.Step();
@@ -304,16 +341,36 @@ KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pa
 	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
 }
 
-KT1_RATE_CASE("AM-HOLD-FIRE", "on hold fire the unit only drives") {
+// PARITY:faf-re CUnitPatrolTask.cpp:486-487, CAcquireTargetTask.cpp:506-512, 576; the original passes a building (run 20261223-175831)
+KT1_RATE_CASE("AM-HOLD-FIRE", "OR7: on hold fire the unit passes an armed and an unarmed enemy by without a halt") {
+	for (const bool armed : {true, false}) {
+		Run run;
+		run.world.Add(1, 0, 0, Soldier()).holds = true;
+		run.world.Add(2, 100, 0, armed ? Soldier() : Worker(), 1);
+		run.Start(1, 1000, 0);
+		run.world.Take();
+		run.Steps(20);
+		KT1_CHECK(run.ModeOf(1) == Mode::Route);
+		KT1_CHECK_EQ(run.world.Take(), std::string(""));
+		KT1_CHECK_EQ(run.world.seenAsks, 0);
+	}
+}
+
+KT1_RATE_CASE("AM-HOLD-FIRE-LATE", "OR7: hold fire set in a fight: the unit stays on that target, takes no other, and drives on once it is gone") {
 	Run run;
-	run.world.Add(1, 0, 0, Soldier()).holds = true;
-	run.world.Add(2, 100, 0, Soldier(), 1);
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 120, 0, Soldier(), 1);
 	run.Start(1, 1000, 0);
-	run.world.Take();
-	run.Steps(20);
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	run.world.At(1).holds = true;
+	run.world.Add(3, 50, 0, Soldier(), 1).rank = -1;   // the guns would rather have it
+	run.Steps(40);
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	run.world.At(2).alive = false;
+	run.Steps(40);
 	KT1_CHECK(run.ModeOf(1) == Mode::Route);
-	KT1_CHECK_EQ(run.world.Take(), std::string(""));
-	KT1_CHECK_EQ(run.world.seenAsks, 0);
 }
 
 KT1_RATE_CASE("AM-BUILDER", "an armed builder repairs near the route; an enemy ends the step; then it drives on") {
@@ -447,6 +504,16 @@ KT1_RATE_CASE("AM-BUILDER-HOLD", "on hold fire an armed builder leaves the enemy
 	run.Step();
 	KT1_CHECK(run.ModeOf(1) == Mode::Route);
 	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
+	run.world.At(1).own = {Ord::OwnKind::Reclaim, 9};    // the step is now at the front: the enemy does not end it
+	run.world.At(1).front = {false, 9};
+	const Ord::UnitId own[] = {1};
+	run.Step(own);
+	run.Steps(4 * run.params.tick + 4);                  // several picks
+	KT1_CHECK(run.state.stepping.Contains(1));
+	KT1_CHECK_EQ(run.world.Take(), std::string(""));
+	run.world.At(1).holds = false;                       // on free fire the next pick ends it
+	run.Steps(2 * run.params.tick + 4);
+	KT1_CHECK(run.world.At(1).own.kind == Ord::OwnKind::None);
 }
 
 KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slowest one's speed until their task ends") {

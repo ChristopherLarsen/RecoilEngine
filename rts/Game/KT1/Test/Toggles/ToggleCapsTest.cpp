@@ -95,6 +95,13 @@ KT1_CASE("TOGGLES-GRANTS", "granted switches appear in the HUD, keep their setti
 	KT1_CHECK(runtime == MaskFromKinds("shield, jamming") && !Working(bits, Cap::Shield));
 }
 
+KT1_CASE("TOGGLES-TAKEN", "V19 URL0001_script.lua:234-236: with the cloak generator the stealth switch is gone, its setting stays") {
+	const uint32_t both = MaskFromKinds("stealth, cloak");
+	KT1_CHECK(NamesForMask(Offered(both, false, Value(Cap::Stealth))) == "cloak");
+	KT1_CHECK(Offered(both, false, 0) == both);
+	KT1_CHECK(Working(0, Cap::Stealth));                      // the runtime mask and the bit are untouched
+}
+
 KT1_CASE("TOGGLES-CAPS", "Add and Remove edit the runtime mask only; Restore copies the blueprint; a carrier may not flip") {
 	const uint32_t blueprint = MaskFromKinds("shield, stealth");
 	KT1_CHECK(Test(blueprint, Cap::Shield) && Test(blueprint, Cap::Stealth));
@@ -172,4 +179,25 @@ KT1_CASE("TOGGLES-KINDS", "a kind's RULEUTC_*Toggle spelling and capitals normal
 	KT1_CHECK_EQ(kinds[1], std::string("intel"));
 	KT1_CHECK_EQ(kinds[2], std::string("stealth"));
 	KT1_CHECK(KT1::Core::HudOrders::ToggleKinds("nonsense").empty());
+}
+
+KT1_CASE("TOGGLES-MODE-WAS-SET", "N45: a changed weapon mode is remembered, also once it is back; no other switch and no unchanged one counts") {
+	uint32_t bits = Value(Cap::Shield);
+	const auto set = [&](Cap cap, bool on) { bits = NoteMode(bits, Set(bits, cap, on)); return (bits & MODE_WAS_SET) != 0; };
+	KT1_CHECK(!set(Cap::Shield, false));
+	KT1_CHECK(!set(Cap::Weapon, false));
+	KT1_CHECK(set(Cap::Weapon, true) && Working(bits, Cap::Weapon));
+	KT1_CHECK(set(Cap::Weapon, false) && !Working(bits, Cap::Weapon));
+	KT1_CHECK(set(Cap::Shield, true));
+}
+
+KT1_CASE("TOGGLE-UPGRADE", "V19 T1-MEX: an upgrading structure offers no weapon, production, generic or special switch") {
+	using namespace KT1::Core::Toggles;
+	const uint32_t caps = MaskFromKinds("shield, weapon, jamming, intel, production, stealth, generic, special, cloak");
+	KT1_CHECK(Unlocked(caps, false) == caps);
+	KT1_CHECK(NamesForMask(Unlocked(caps, true)) == "shield,jamming,intel,stealth,cloak");
+	KT1_CHECK(UpgradeLocked(Cap::Production, true) && !UpgradeLocked(Cap::Production, false));
+	KT1_CHECK(!UpgradeLocked(Cap::Intel, true) && !UpgradeLocked(Cap::Shield, true));
+	// the setting stays: an extractor switched on keeps working, and paying, through its upgrade
+	KT1_CHECK(Working(0, Cap::Production) && Allowed(MaskFromKinds("production"), Cap::Production));
 }

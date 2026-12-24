@@ -36,6 +36,33 @@ KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hol
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
+// PARITY:faf-re CUnitPatrolTask.cpp:486-487, CUnitGuardTask.cpp:1651, CAcquireTargetTask.cpp:506-512, 576
+KT1_RATE_CASE("ORD-ACT-HOLD-FIRE", "OR7: on hold fire a patrol and a guard take no enemy; an attack begun before stays") {
+	for (const bool guard : {false, true}) {
+		for (const bool holds : {false, true}) {
+			Rig rig(testCase.StepsPerSecond());
+			rig.Put(1, DEF_TANK, 0, 100, 100);
+			rig.Put(2, DEF_TANK, 0, 120, 100);
+			rig.Put(4, DEF_TANK, 1, 160, 100);
+			rig.world.units[1].holdsFire = holds;
+			const OrderView order = guard ? Order(CommandKind::Guard, 7, 2) : Order(CommandKind::Patrol, 7, 0);
+			const auto check = [&](Actor& a) { if (guard) CheckGuard(a, 1, 2, 7); else CheckPatrol(a, 1); };
+			const std::string attack = "insert 1 attack 4";
+			rig.world.queues[1] = {order};
+			Actor a = rig.At(0);
+			check(a);
+			const auto& log = rig.world.log;
+			KT1_CHECK_EQ(std::find(log.begin(), log.end(), attack) != log.end(), !holds);
+			if (holds) continue;
+			rig.world.units[1].holdsFire = true;   // set in the fight
+			const size_t before = log.size();
+			check(a);
+			KT1_CHECK_EQ(log.size(), before);
+			KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+		}
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-NO-RUSH", "DS-000268: a patrol and a guard pass over enemies outside the no-rush circle, and take them when it is over") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_TANK, 0, 100, 100);
@@ -86,6 +113,34 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a 
 	rig.world.units[4].z = 180;
 	CheckPatrol(a, 1);
 	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-CHASE", "RR-21 a chase ends past the unit's own return radius; a set 0 takes and keeps only what is in reach") {
+	KT1_CHECK(!ChaseOver(600, 600, 5000, 100) && ChaseOver(601, 600, 0, 100));          // a tier 1 fighter's 75 map units
+	KT1_CHECK(!ChaseOver(601, 1000, 0, 100));                                           // a tier 3 fighter's 125
+	KT1_CHECK(ChaseOver(GUARD_RETURN_MU * 8 + 1, GUARD_RETURN_MU * 8, 0, 100));         // none named: the default
+	KT1_CHECK(!ChaseOver(50, 0, 100, 100) && ChaseOver(0, 0, 101, 100));                // 0: by reach alone
+	KT1_CHECK(!ChaseOver(1e6f, -1, 1e6f, 100));                                         // system off
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.patrolDelay = 0;
+	rig.params.pursuitLimit = 0;
+	DefFacts& def = rig.state.defs[DEF_TANK];
+	def.guardScan = 360;
+	def.reach = 100;
+	auto start = Order(CommandKind::Patrol, 1, 100);
+	auto end = Order(CommandKind::Patrol, 2, 440);
+	start.numParams = end.numParams = 3;
+	start.params[2] = end.params[2] = 100;
+	rig.world.queues[1] = {start, end};
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 1, 201, 100);
+	Actor a = rig.At(0);
+	def.amoveLeash = 0;
+	CheckPatrol(a, 1);
+	KT1_CHECK(rig.world.log.empty());                 // in its scan, out of its reach
+	rig.world.units[2].x = 200;
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));    // in its reach
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-SCAN", "11-078 scan radius, radar-only contacts and route filtering precede distance") {
@@ -620,6 +675,22 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH", "a guard chasing past its return radius dro
 	KT1_CHECK_EQ(rig.world.log[0], std::string("remove 1 9"));
 	KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
 	KT1_CHECK(BeyondLeash(51, 50) && !BeyondLeash(50, 50) && !BeyondLeash(1000, 0));
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-ASIDE", "a guard's attack behind a step aside from a building site stands: no second attack ahead of the step") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100);
+	rig.Put(5, DEF_TANK, 1, 160, 100);
+	rig.world.queues[1] = {Order(CommandKind::Move, 11, 0, true), Order(CommandKind::Attack, 9, 5, true), Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {9, OwnKind::Attack, 5};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.empty());
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+	rig.world.queues[1].erase(rig.world.queues[1].begin() + 1);   // the attack is gone: the guard looks again
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 5");
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded unit and notes it") {

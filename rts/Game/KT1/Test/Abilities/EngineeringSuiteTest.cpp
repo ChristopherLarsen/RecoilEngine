@@ -44,7 +44,7 @@ KT1_CASE("INSTALL-REFUSES-ORDERS", "a running upgrade refuses a player's order t
 	KT1_CHECK(!UpgradeHolds(task, MOVE, false));
 }
 
-KT1_CASE("INSTALL-BLOCKED", "a stunned or transported unit holds an active task, but still cancels a replaced one") {
+KT1_CASE("INSTALL-BLOCKED", "a transported unit holds an active task, but still cancels a replaced one") {
 	const auto start = PlanTask(false, true, false, false, true);
 	KT1_CHECK(!start.cancel && !start.begin && !start.step);
 	const auto hold = PlanTask(true, true, false, true, true);

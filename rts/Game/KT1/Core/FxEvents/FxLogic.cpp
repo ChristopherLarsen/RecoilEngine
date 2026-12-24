@@ -159,13 +159,14 @@ void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	Spawn(env, w.hit, in.pos, HitDir(env, w, in), Priority::Hit, 0.0f, in.end);
 }
 
-void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size, float lifeS) {
+void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size, float lifeS, float cutoff = 0.0f) {
 	if (!Mapped(env.config, "Explosion", "Scorch")) return;
 	Scorch e;
 	e.weaponDef = weaponDef;
 	e.pos = {pos.x, 0, pos.z};           // the Lua message has no height
 	e.size = size;
 	e.lifeS = lifeS;
+	e.cutoff = cutoff;
 	e.source = ScorchSource::Parity;
 	env.out.Raise(e);
 }
@@ -269,6 +270,7 @@ void ScriptAsk(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	e.tree = w.script;
 	e.weaponDef = in.weaponDef;
 	e.pos = in.pos;
+	if (UnitNow shooter; in.owner >= 0 && env.world.unit(env.world.ctx, in.owner, shooter)) e.allyTeam = shooter.allyTeam;
 	env.out.Raise(e);
 }
 
@@ -399,7 +401,7 @@ void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
 	if (in.weaponDef < static_cast<int32_t>(env.defs.weapons.size())) {
 		const SynWeapon& w = env.defs.weapons[in.weaponDef];
 		HitSet(env, w, in);
-		if (w.decal) ParityMark(env, in.weaponDef, in.pos, w.decalSize, w.decalLife);
+		if (w.decal) ParityMark(env, in.weaponDef, in.pos, w.decalSize, w.decalLife, w.decalCut);
 		GatedMark(env, w, in);
 		BeamScorchMark(env, w, in);
 		DepthMark(env, w, in);

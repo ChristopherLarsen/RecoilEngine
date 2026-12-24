@@ -62,6 +62,7 @@ public:
 	virtual bool TestTarget(const float3& pos, const SWeaponTarget& trg) const;
 	/// KT1 N1: whether this weapon can attack the unit on its layer now (target categories, under water), nothing else
 	bool CanTargetLayer(const CUnit* unit) const;
+	bool Kt1ModeOn() const;   // KT1 port 06-047
 	/// test if the enemy/mapspot is in range/angle
 	virtual bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const;
 	/// test if something is blocking our LineOfFire
@@ -109,6 +110,8 @@ public:
 	bool IsFastAutoRetargetingEnabled() const { return fastAutoRetargeting; }
 	void UpdateWeaponErrorVector();
 	void UpdateWeaponVectors();
+	static bool TargetUnderWater(const float3& tgtPos, const SWeaponTarget&);   // KT1 hook: public, V19 (Rules/AMove)
+
 protected:
 	bool Kt1InPlaneRange(const float3& tgtPos, const SWeaponTarget& trg) const;   // KT1: RangeGate, the original's range check
 	bool Kt1ArcOk(bool inArc) const;   // KT1: SlavedAcquire, the arc test a slaved weapon passes
@@ -117,11 +120,14 @@ protected:
 	virtual float GetPredictedImpactTime(const float3& p) const; //< how long time we predict it take for a projectile to reach target
 
 	ProjectileParams GetProjectileParams();
-	static bool TargetUnderWater(const float3& tgtPos, const SWeaponTarget&);
 	static bool TargetInWater(const float3& tgtPos, const SWeaponTarget&);
 
 	void UpdateWeaponPieces(const bool updateAimFrom = true);
 	float3 GetLeadVec(const CUnit* unit) const;
+	// KT1 hook: BAL-LEAD, the speed a travelling shot leaves with at a target this far off (flat); 0: its flight is not led in rounds
+	virtual float KT1ShotSpeed(float flatDist) const { return projectileSpeed; }
+	virtual bool KT1GravityShot() const { return false; }   // the shot is a shell that falls and does not steer
+	float KT1LeadSteps(const CUnit* unit, float speedMult) const;
 	float GetAccuratePredictedImpactTime(const float3& targetPos, const float3& targetSpeed) const;
 	float GetSafeInterceptTime(const float3& targetPos, const float3& targetSpeed) const;
 
@@ -137,7 +143,6 @@ private:
 
 	void UpdateInterceptTarget();
 	bool AllowWeaponAutoTarget() const;
-	bool Kt1ModeOn() const;   // KT1 port 06-047
 	bool Kt1TakePrimaryTarget();   // KT1: PrefersPrimaryWeaponTarget
 	bool Kt1WaitsForPrimary() const;   // KT1 CO14: StopOnPrimaryWeaponBusy
 	bool CobBlockShot() const;
@@ -149,6 +154,8 @@ private:
 
 	bool TryTarget(const float3& tgtPos, const SWeaponTarget& trg, bool preFire = false) const;
 public:
+	virtual void KT1StunnedUpdate() { if (salvoLeft > 0) UpdateSalvo(); }   // KT1 parity (RR-6): in place of Update while its unit is stunned
+
 	CUnit* owner;
 	CWeapon* slavedTo;                      // use this weapon to choose target
 
@@ -232,6 +239,8 @@ public:
 	float kt1SprayMoving;
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
+	bool kt1BeamEndsOnLoss = false;         // KT1: customParams.beam_ends_on_target_loss, a timed beam (FiringSpread.h BeamGoesOut)
+	void Kt1PutBeamOut();
 	int kt1AimedKey;                        // KT1: the target the aim script was last asked for (AimKey)
 	float kt1ReaimStepSq;                   // KT1 DS-000108: the bearing change that asks for a new aim (ReaimStepSq; -1: stock)
 	float3 kt1AimedLocal;                   // KT1 DS-000108: the direction last asked for, in the hull's frame
@@ -243,8 +252,13 @@ public:
 	void Kt1HoldBusy(int until);            // KT1: a charge or an unpack holds the unit until that frame
 	int kt1GroundShots = 0;                 // KT1 hook: PARITY:MOVE-ATK-1 shots at the ground point below
 	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
-	int kt1AimPiece;                        // KT1 hook: port 06-072 the target's model piece this aim cycle aims at (-1: stock)
+	int kt1AimPiece;                        // KT1 hook: port 06-072 what this aim cycle aims at (Rules/AimBones: a piece index, -1 stock, <= -2 a point)
 	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
+	bool kt1WorkGated = false;              // KT1 hook: V19 a command unit's fitted weapon: also off while the unit works
+	int kt1OffWhileSlot = 0;                // KT1 hook: V19 customParams off_while_target: off while the gun in this slot (from 1) has a unit
+	bool kt1SharedClock = false;            // KT1 hook: V19 customParams sniper_mode: the two modes share one fire clock
+	int kt1SlowUntil = 0;                   // KT1 hook: V19 the sniper gun's own shot slows the unit until this frame
+	bool Kt1SwitchedOff() const;            // KT1: kt1Off, V19's work hold, or off for another gun's target
 	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)
 	bool kt1TargetBeam;                     // KT1 port 06-046: draw a targeting beam to the target (anti-air)

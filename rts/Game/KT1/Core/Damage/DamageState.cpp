@@ -509,6 +509,7 @@ void SplitAcross(DamageState& state, const WeaponRules& w, const DamageParams& p
 	int32_t team = world.ProjectileTeam(shell);
 	if (team == NONE && p.owner != NONE && world.ValidUnit(p.owner)) team = world.UnitTeam(p.owner);
 	if (w.fragSightMu > 0) world.LeaveSight(team, pos[0], pos[2], w.fragSightMu, w.fragSightS);
+	world.SplitEffect(p.weaponDef, pos);
 	const int32_t sides = w.fragCentre ? w.fragCount - 1 : w.fragCount;
 	const float gap = w.fragAngleStep > 0 ? w.fragAngleStep : 2.0f * PI / static_cast<float>(std::max<int32_t>(1, sides));
 	const float vary = gap * w.fragAngleVary;

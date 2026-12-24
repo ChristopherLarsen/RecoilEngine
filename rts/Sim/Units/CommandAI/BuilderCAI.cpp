@@ -808,6 +808,10 @@ void CBuilderCAI::SlowUpdate()
 	if (gs->paused) // Commands issued may invoke SlowUpdate when paused
 		return;
 
+	const bool aboard = owner->GetTransporter() != nullptr;
+	if (KT1::Core::Lifecycle::HeldAboard(owner->IsStunned(), aboard) || (owner->IsStunned() && commandQue.empty()))
+		return;
+
 	// CMD-001 R3-R5: orders during the descent enter the queue, but an
 	// in-range build or repair can otherwise begin without any movement.
 	if (owner->UsingScriptMoveType() && KT1::Doors::ParamOf(*owner, "cmd_arriving", 0.0f) != 0.0f)
@@ -819,7 +823,7 @@ void CBuilderCAI::SlowUpdate()
 		return;
 	}
 
-	if (owner->beingBuilt || owner->IsStunned())
+	if (owner->beingBuilt)
 		return;
 
 	if (KT1PausedUpdate())   // KT1 hook: DS-000202
@@ -834,6 +838,15 @@ void CBuilderCAI::SlowUpdate()
 	}
 
 	Command& c = commandQue.front();
+
+	// KT1 parity (RR-6): a stunned builder runs only work it can reach; any other order waits for the stun's end. A mobile
+	// factory's products went on above
+	if (owner->IsStunned()) {
+		bool outOfRange = false;
+		const bool work = KT1WorkOrder(c, outOfRange) && !outOfRange;
+		if (!KT1::Core::Lifecycle::OrdersRun(true, aboard, false, work))
+			return;
+	}
 
 	// KT1 hook: AbortNav (03-090): the move serving this order was aborted. A plain
 	// move ends here too (the default branch below would reach the same end through
@@ -1015,6 +1028,19 @@ void CBuilderCAI::KT1BuildBeside()
 		building = true;
 	else if (limitReached)
 		finish();
+}
+
+void CBuilderCAI::KT1Resume(int product)
+{
+	commandQue.clear();   // a stunned maker has not run its stop: left queued it would take the product later
+	building = true;      // before the order: an idle factory would start a second one over the kept product
+	GiveCommand(Command(-product));
+	if (KT1NextProduct() == commandQue.end()) {   // refused: the product is lost, as where the original cannot build it
+		ownerBuilder->StopBuild();
+		building = false;
+		return;
+	}
+	GiveCommand(Command(CMD_WAIT));
 }
 
 void CBuilderCAI::KT1GiveMobileFactory(const Command& c, bool fromSynced)
@@ -1211,8 +1237,11 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		}
 		#endif
 
+		// KT1 hook (BP1b): what obstructs a structure's footprint goes first, the nearest to the builder before the farther
+		// ones; the engine's test names whichever blocks the last square it reads
 		CFeature* f = nullptr;
-		CGameHelper::TestUnitBuildSquare(bi, f, owner->allyteam, true);
+		if (!KT1::Placement::ClearsSite(bi.def->id, owner->id, owner->team, bi.pos.x, bi.pos.z, bi.buildFacing, f))
+			CGameHelper::TestUnitBuildSquare(bi, f, owner->allyteam, true);
 
 		if (f != nullptr) {
 			if (!bi.def->isFeature || bi.def->wreckName != f->def->name) {
@@ -1315,14 +1344,8 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		}
 
 		if (!inWaitStance) {
-			const float xhalf = (((build.buildFacing & 1) == 0) ? build.def->xsize : build.def->zsize)* 0.5f * SQUARE_SIZE;
-			const float zhalf = (((build.buildFacing & 1) == 1) ? build.def->xsize : build.def->zsize)* 0.5f * SQUARE_SIZE;
-
-			const float3 mins{build.pos.x - xhalf, build.pos.y, build.pos.z - zhalf};
-			const float3 maxs{build.pos.x + xhalf, build.pos.y, build.pos.z + zhalf};
-
-			CGameHelper::BuggerOffRectangle(mins, maxs, true, owner->team, nullptr);
-
+			// KT1 RR-13: no push of the units on the site, allies' too: AllowUnitCreation above has asked the army's own at rest to
+			// go and waits for the others (Rules/Placement, BLD-001 R5)
 			NonMoving();
 			return;
 		}

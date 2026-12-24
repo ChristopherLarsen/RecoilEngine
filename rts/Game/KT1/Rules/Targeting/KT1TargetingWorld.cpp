@@ -10,7 +10,6 @@
 #include "Lua/LuaRulesParams.h"
 #include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
-#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/SupComLayer.h"
@@ -97,10 +96,10 @@ int32_t EngineWorld::LosBits(int32_t unit, int32_t allyTeam) {
 	return static_cast<int32_t>(u->losStatus[allyTeam]) & LOS_LOW_BITS;
 }
 
-// Spring.IsUnitInLos
+// RR-5: seen by our coverage, which hills do not block, not by the engine's sight map
 bool EngineWorld::InLos(int32_t unit, int32_t allyTeam) {
 	const CUnit* u = U(unit);
-	return u != nullptr && allyTeam >= 0 && losHandler->InLos(u, allyTeam);
+	return u != nullptr && allyTeam >= 0 && (u->losStatus[allyTeam] & LOS_INLOS) != 0;
 }
 
 // Spring.GetUnitPosition(u)

@@ -18,6 +18,7 @@ bool InLos(const At& at);                                  // of the viewer's al
 std::optional<Audio::Rules::UnitFacts> Facts(int def);
 std::optional<Audio::Rules::WeaponFacts> Weapon(int def);
 bool Play(const std::string& item, float volume, const std::optional<At>& at, const std::string& channel);   // false: refused
+void PlaySelect(int unit);                                 // the definition's own click sound (sounds.select), at the unit
 void PauseMatch(bool paused);                            // leaves the UI channel running
 int Random(int n);                                         // 0 to n - 1, the interface's own
 int ConfigInt(const std::string& key, int def);

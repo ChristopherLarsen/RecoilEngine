@@ -96,7 +96,7 @@ bool DrawView::VisibleWeaponProjectile(int id) const {
 	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(id);
 	if (p == nullptr || !p->weapon || p->piece || !camera->InView(p->pos, p->GetDrawRadius())) return false;
 	if (gu->spectating && gu->spectatingFullView) return true;
-	return DrawSight::ProjectileSeenBy(gu->myAllyTeam, *p);
+	return DrawSight::ProjectileShownBy(gu->myAllyTeam, *p);
 }
 
 RayHit DrawView::Trace(int x, int y) const {

@@ -59,6 +59,14 @@ inline void DrivenRoute(Points& route, const Point& target, DistSq distSq)
 	route[0] = target;
 }
 
+// The farthest point is the costly look (up to the whole way to the goal), and an order to many units asks for it in one step. The
+// original moves a unit once a tick, and one of its ticks is several of our steps (TICK_STEPS in SupComGroundMoveType.cpp): each unit
+// looks at its own step of the tick, at most TICK_STEPS - 1 steps later, so before the original's next look.
+// PARITY: faf-re CAiPathNavigator.cpp:1651-1655 (the navigator counts in ticks)
+inline bool ChooseThisStep(int frame, int id, int tickSteps) { return (frame + id) % tickSteps == 0; }
+// DESIGN: a goal this near the last one, in squares, is the same way still (a moving target followed): chosen at once
+inline constexpr float AHEAD_SAME_GOAL = 4.0f;
+
 inline bool ChooseAgain(float left, float whenChosen) { return left <= whenChosen * AHEAD_AGAIN; }
 
 // how far along its line a unit looks again: footprint in squares, speed in squares a second

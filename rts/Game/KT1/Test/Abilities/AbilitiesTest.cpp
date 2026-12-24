@@ -237,6 +237,7 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.defs[1].kind = Kind{1, 2, 3};
 	s.stations[4].job = 0.5f;
 	s.stations[4].given[7] = {40, 9};   // 10-004: a tasked drone's work
+	s.stations[4].docked[12] = 2;       // V19: a docked drone's dock
 	s.carriers[5].given[6] = {40, 7};
 	s.units[8].task = TaskNow{};
 	s.handing = Station{};
@@ -256,6 +257,7 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
 	KT1_CHECK(t.stations.at(4).given.at(7) == (Work{40, 9}));
+	KT1_CHECK(t.stations.at(4).docked.at(12) == 2);
 	const std::string half = w.Bytes().substr(0, w.Bytes().size() / 2);
 	Reader cut(half);
 	State u;
@@ -297,8 +299,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 11");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 11");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 12");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 12");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
@@ -418,7 +420,7 @@ KT1_CASE("ABIL-SAVE-REMOVE-9", "a save of version 8 or 9 has no removal work of 
 	Writer w;
 	WalkOut out(w);
 	out(was);
-	const std::string old = w.Bytes().substr(0, w.Bytes().size() - 1);   // DESIGN: an empty `removeWork` is the last byte
+	const std::string old = w.Bytes().substr(0, w.Bytes().size() - 2);   // DESIGN: an empty `removeWork`, then `keepBuffs` (12), are the last bytes
 	for (const uint32_t version : {8u, 9u}) {
 		Reader r(old);
 		WalkIn in(r, version);
@@ -426,4 +428,40 @@ KT1_CASE("ABIL-SAVE-REMOVE-9", "a save of version 8 or 9 has no removal work of 
 		in(now);
 		KT1_CHECK(in.Ok() && r.AtEnd() && now.name == 4 && now.work == 1500 && now.hideBones == was.hideBones && !now.removeWork);
 	}
+}
+
+KT1_CASE("ABIL-KEPT-BUFFS", "a keepBuffs upgrade's buffs outlast its removal, a reinstall adds its splash again but not its range, and both save") {
+	using KT1::Core::Buffs::Affect;
+	using KT1::Core::Buffs::Buff;
+	State s, t;
+	s.names = {"SUPPRESSANT"};
+	Upgrade up;
+	up.name = 1; up.slot = 1; up.keepBuffs = true;
+	s.sets.push_back({{1, up}});
+	const std::map<int32_t, std::vector<Buff>> set{{1, {{Affect::Splash, 28.0f, 1.0f, 1}, {Affect::Range, 80.0f, 1.0f, 1}}}};
+	Upgraded u;
+	std::vector<Buff> on;
+	const auto Count = [&](Affect a) {
+		UpgradeBuffs(set, u, on);
+		return static_cast<int>(std::count_if(on.begin(), on.end(), [&](const Buff& b) { return b.affect == a; }));
+	};
+	s.Install(u, up);
+	KT1_CHECK_EQ(Count(Affect::Splash), 1);
+	s.Empty(u, up);
+	KT1_CHECK(u.installed.empty());
+	KT1_CHECK_EQ(Count(Affect::Splash), 1);
+	KT1_CHECK_EQ(Count(Affect::Range), 1);
+	s.Install(u, up);
+	KT1_CHECK_EQ(Count(Affect::Splash), 2);
+	KT1_CHECK_EQ(Count(Affect::Range), 1);
+	s.Empty(u, up);
+	KT1_CHECK_EQ(Count(Affect::Splash), 2);
+	s.units[4] = u;
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	Reader r(w.Bytes());
+	WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd() && t.sets[0][1].keepBuffs && t.units[4].kept == u.kept && u.kept[1] == 2);
 }

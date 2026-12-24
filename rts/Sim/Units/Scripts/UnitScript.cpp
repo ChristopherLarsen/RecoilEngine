@@ -1283,7 +1283,7 @@ int CUnitScript::GetUnitVal(int val, int p1, int p2, int p3, int p4)
 		switch (p3) {
 			case 0: {
 				// ALOS
-				if (!losHandler->InAirLos(unit, gu->myAllyTeam))
+				if (!(unit->losStatus[gu->myAllyTeam] & LOS_INLOS))   // KT1 hook: RR-5
 					return 0;
 			} break;
 			case 1: {
@@ -1293,7 +1293,7 @@ int CUnitScript::GetUnitVal(int val, int p1, int p2, int p3, int p4)
 			} break;
 			case 2: {
 				// ALOS or radar
-				if (!(losHandler->InAirLos(unit, gu->myAllyTeam) || unit->losStatus[gu->myAllyTeam] & (LOS_INRADAR)))
+				if (!(unit->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)))
 					return 0;
 			} break;
 			case 3: {

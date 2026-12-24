@@ -185,6 +185,8 @@ constexpr uint16_t Ribbon = 1u << 5;
 constexpr uint16_t Started = 1u << 6;
 constexpr uint16_t CoreOut = 1u << 7;
 constexpr uint16_t Entered = 1u << 8;     // it has entered water
+constexpr uint16_t Exited = 1u << 9;      // it has come up out of water
+constexpr uint16_t Unseen = 1u << 10;     // not drawn itself: only its streams made unseen go on
 }
 
 // Main, dash and thread write ids for history segments laid this step.
@@ -273,7 +275,8 @@ struct ShotIn {
 	int32_t projectile = -1;
 	const Core::Fx::ShotSample* sample = nullptr;
 	bool fresh = false;   // no matching serial in the previous sample
-	Core::Fx::RosterKey commanderLook = Core::Fx::NO_KEY;   // resolved from visible owner, not shared simulation def
+	Core::Fx::RosterKey commanderLook = Core::Fx::NO_KEY;   // resolved from its owner, not shared simulation def
+	bool drawn = true;    // the shot itself is in the camera's view and the viewer's sight
 };
 
 void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjectiles);

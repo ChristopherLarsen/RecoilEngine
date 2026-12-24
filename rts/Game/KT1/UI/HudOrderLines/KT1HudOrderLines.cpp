@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Map/Ground.h"
@@ -446,11 +447,14 @@ private:
 		r.fresh = fresh;
 		r.queue = in.held;
 		r.previewCommand.version = 2;             // DESIGN: the inputs' version
-		const auto active = U::ActiveId();
-		if (active && OG::PreviewKind(*active)) {
-			r.previewCommand.handed = *active;
+		r.drawPathPreview = ProfileIs("drawpathpreview", true);      // PARITY:ui_DrawPathPreview, off unless chosen
+		r.pathPreview = ProfileIs("pathpreview", true);              // PARITY:ui_PathPreview, off unless chosen
+		if (r.drawPathPreview && r.queue) {
+			// the line's look is the right button's order: Move while an order is armed, else the default order under the pointer
+			const auto plain = U::ActiveId() ? std::optional<int>{} : Input::DefaultCommand();
+			r.previewCommand.handed = plain.value_or(CMD_MOVE);
 			const auto sel = M::Selection();
-			r.previewSelection.assign(sel.begin(), sel.begin() + std::min<size_t>(sel.size(), OrderLinesRibbons::Previews::MeanMax));
+			r.previewSelection.assign(sel.begin(), sel.end());
 		}
 		fresh = port.Ribbon().Draw(*port.View(), DrawPhases::Facts(), r) < 0;
 		if (fresh) return;

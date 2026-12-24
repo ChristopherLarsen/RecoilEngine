@@ -8,11 +8,13 @@
 
 #include "Game/KT1/Draw/ShotFollower/ShotPrimState.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/IconLexicon/IconMinimapState.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 #include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -156,6 +158,27 @@ KT1_RATE_CASE("SHOTT-PRJDOT-CLOCK", "20-028: glow animation samples the fraction
 	KT1_CHECK(Near(seconds, 0.625f) && Near(PrjDotGlow(PrjDotConfig{}, seconds), 0.2f));
 }
 
+KT1_CASE("SHOTT-PRJDOT-OVERVIEW", "RR-16: the overview map marks a shot where it is, by the far view's gate") {
+	PrjDotConfig c;
+	const float map = 4096.0f;   // elmos: 512 map units
+	KT1_CHECK(PrjDotOn(c, PrjDotOverviewZoom(c, map, map, 1.0f, 1.0f)));
+	KT1_CHECK(!PrjDotOn(c, PrjDotOverviewZoom(c, map, map, 1.0f, 4.2f)));   // 517 / 4.2 = 123 map units across
+	KT1_CHECK(PrjDotOverviewZoom(c, map, 2.0f * map, 1.0f, 1.0f) == 1029.0f);   // the larger side, whichever it is, and the border
+	KT1_CHECK(PrjDotOverviewZoom(c, 2.0f * map, map, 1.0f, 1.0f) == 1029.0f);
+	KT1_CHECK(PrjDotOverviewZoom(c, map, map, 2.0f, 1.0f) == 1034.0f);          // a wide window: the depth counts by its shape
+	KT1_CHECK(PrjDotOverviewZoom(c, map, map, 0.5f, 1.0f) == 517.0f);
+	KT1::Core::IconLexicon::MinimapView view;
+	view.w = 200.0f;
+	view.h = 100.0f;
+	float x = 0.0f, y = 0.0f;
+	view.SetMap(map, map, 0, 1.0f, 0.5f, 0.5f);
+	view.Point({1024.0f, 500.0f, 1024.0f, 0.0f}, x, y);
+	KT1_CHECK(Near(x, 50.0f, 0.01f) && Near(y, 75.0f, 0.01f));   // height plays no part, north is up
+	view.SetMap(map, map, 0, 2.0f, 0.25f, 0.75f);
+	view.Point({1024.0f, 500.0f, 1024.0f, 0.0f}, x, y);
+	KT1_CHECK(Near(x, 100.0f, 0.01f) && Near(y, 50.0f, 0.01f));   // zoomed in on it
+}
+
 KT1_CASE("SHOTT-PRJDOT", "projectile dots as prjdot.lua") {
 	PrjDotConfig c;
 	KT1_CHECK(!PrjDotOn(c, 139.0f) && PrjDotOn(c, 140.0f));
@@ -284,6 +307,38 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history
 	KT1_CHECK_EQ(smoke->core.used, withClosingSegment);
 }
 
+KT1_RATE_CASE("SHOTT-WAKE-HEAD-FULL", "a wake head the full head pool drops leaves the living head its join to its history") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.config.track.bodies_max = 1;   // one head per look
+	rig.config.recipes[0].ribbon.look = "torpedo_wake";   // TEST-ONLY: a ribbon head and a wake head want the one slot
+	auto& w = rig.config.recipes[1].wake;
+	w.on = true;
+	w.look = "torpedo_wake";
+	w.life = 0.4f;
+	w.w0 = w.w1 = 0.25f;
+	w.max_depth = 64.0f;
+	rig.config.ribbon_looks.push_back({w.look, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	rig.weapons[1].type = KT1::Core::Fx::WeaponType::TorpedoLauncher;
+	rig.Shot(0);
+	ShotSample& torpedo = rig.Shot(1);
+	torpedo.pos.y = -6.0f;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	rig.Heads(0.5f);
+	const NamedRibbons* pool = rig.Ribbons("torpedo_wake");
+	KT1_CHECK_EQ(pool->head.used, 1);
+	const auto& head = pool->head.slots[0];
+	KT1_CHECK(head.p0t[1] == 100.0f);   // the ribbon's head was there first and stays
+	int joined = 0;
+	for (int i = 0; i < pool->core.used; ++i) {
+		const auto& s = pool->core.slots[i];
+		if (s.continued == 0.0f) continue;
+		++joined;
+		KT1_CHECK(s.p1t[0] == head.p0t[0] && s.p1t[1] == head.p0t[1] && s.p1t[3] == head.p0t[3]);
+	}
+	KT1_CHECK_EQ(joined, 1);
+}
+
 KT1_RATE_CASE("SHOTT-HEAD-RING", "with room for one head the first keeps it and takes over its own history cap; the head without room takes none") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.config.track.bodies_max = 1;   // one head per look
@@ -341,6 +396,39 @@ KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts 
 	rig.Step();
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-TRAIL-UNSEEN", "a stream made unseen goes on while its shot is hidden, and nothing else of the shot does") {
+	// PARITY: terran_commander_cannon_fxtrail_01 has EmitIfVisible and CreateIfVisible false (FAF 3840, lines 14 and 16)
+	Rig rig(testCase.StepsPerSecond());
+	const int half = testCase.StepsPerSecond() / 2;
+	const auto fly = [&](int steps, bool drawn) {
+		const auto before = rig.state.stats;
+		for (int i = 0; i < steps; ++i) {
+			rig.drawn = drawn;
+			rig.Step();
+		}
+		return std::array{rig.state.stats.puffs - before.puffs, rig.state.stats.segments - before.segments};
+	};
+	ShotSample& m = rig.Shot(0);
+	m.ownerAllyTeam = 1;
+	rig.config.recipes[0].puffs.made_unseen = true;
+	const auto hidden = fly(half, true);          // in the camera's view, not in sight
+	KT1_CHECK(hidden[0] >= 2);
+	KT1_CHECK(hidden[1] == 0 && rig.state.plan.empty() && rig.state.glows.empty());
+	m.seen = 1u;
+	const auto shown = fly(half, true);
+	KT1_CHECK(shown[0] >= 2 && shown[1] > 0);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.plan.size()), 1);
+	const auto outOfView = fly(half, false);      // in sight, not in the camera's view
+	KT1_CHECK(outOfView[0] >= 2);
+	KT1_CHECK(outOfView[1] == 0 && rig.state.plan.empty());
+	rig.End(1);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	rig.config.recipes[0].puffs.made_unseen = false;     // a stream that asks stops with its shot
+	const auto asks = fly(half, false);
+	KT1_CHECK(asks[0] == 0);
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 }
 

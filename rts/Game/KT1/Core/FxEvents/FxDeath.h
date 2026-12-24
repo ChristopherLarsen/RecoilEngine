@@ -81,6 +81,16 @@ struct DeathScriptRow {
 	float high = 0.5f;                // DATA: to this
 	float scale = 1.0f;               // DATA: times bound_xz: the size number the effect gets
 	bool main = false;                // DATA: the main blast: the wreck shows and the engine's debris, mark and shake come with it
+	// DATA: map units of water over the unit's place under which the step still plays; 0: on land only; negative: at any depth, as
+	// the original's scripts, which ask for no layer
+	float depth = -1.0f;
+	// DATA: on the main row: the ordinary death marks that come with it, on land. Rows without any set leave the unit its ordinary death
+	int main_marks = 1;
+	float mark = 0.0f;                // DATA: also a crater on the ground under the unit, this wide, map units; 0: none
+	float mark_life_s = 0.0f;         // DATA: how long it stays; 0: for good (PARITY: engine/Sim.lua CreateDecal, duration 0)
+	float mark_cut = 0.0f;            // DATA: the camera distance at which it is no longer drawn, map units; 0: by its size
+	bool mark_burn = false;           // DATA: the mark is a scorch, not a crater
+	std::string blast;                // DATA: a large look by its script tree's name (ParseScriptTree), played at the unit's place; empty: none
 	template<class S> void Describe(S& s) {
 		s.Field("units", units);
 		s.Field("set", set);
@@ -92,6 +102,13 @@ struct DeathScriptRow {
 		s.Field("high", high);
 		s.Field("scale", scale);
 		s.Field("main", main);
+		s.Field("depth", depth);
+		s.Field("main_marks", main_marks);
+		s.Field("mark", mark);
+		s.Field("mark_life_s", mark_life_s);
+		s.Field("mark_cut", mark_cut);
+		s.Field("mark_burn", mark_burn);
+		s.Field("blast", blast);
 	}
 };
 
@@ -198,7 +215,8 @@ constexpr int32_t DEATH_STATES = 4;   // DESIGN: damage states one fx class may 
 // the roster with its names resolved once (Start): indexes into the effect list, -1: none
 struct DeathSelect { DeathLayer layer = DeathLayer::Land; float lo = 0.0f, hi = -1.0f, extraBelow = 0.0f; int32_t base = -1, extra = -1; };
 struct DamageState { float fraction = 0.0f; std::vector<std::vector<int32_t>> alternatives; };
-struct DeathStep { float atS = 0.0f, everyS = 0.0f, box = 0.0f, low = 0.0f, high = 0.0f, scale = 0.0f; int32_t set = -1, count = 0; bool main = false; };
+struct DeathStep { float atS = 0.0f, everyS = 0.0f, box = 0.0f, low = 0.0f, high = 0.0f, scale = 0.0f; int32_t set = -1, count = 0; bool main = false; float depth = -1.0f; int32_t mark = -1, mainMarks = 1; };   // mark: a DeathPlan::marks index
+struct DeathGroundMark { float width = 0.0f, lifeS = 0.0f, cut = 0.0f; bool burn = false; ScriptTree blast = ScriptTree::None; };   // map units; lifeS 0: for good; blast: no mark, but this look
 struct DeathPlan {
 	std::vector<DeathSelect> selection;
 	std::vector<DamageState> states[3];         // by fx class: mobile, structure, sub
@@ -207,8 +225,13 @@ struct DeathPlan {
 	int32_t sinkAbove = -1, sinkSurface = -1, sinkBurst = -1, sinkBubble = -1;   // DS-000189
 	int32_t wreckSmoke = -1;
 	std::vector<std::vector<DeathStep>> scripts;   // by DeathScriptOf
+	std::vector<DeathGroundMark> marks;         // the scripts' own
 	float topFraction = 0.0f;                   // the highest threshold of any class
 };
+
+// a mark waits among the death sets (PendingSet::set): the sets count up from 0, -1 is none and the marks count down from -2
+constexpr int32_t MarkAsSet(int32_t mark) { return -2 - mark; }
+constexpr int32_t MarkOfSet(int32_t set) { return -2 - set; }     // negative: a set or none
 
 struct DeathParts {
 	int32_t waitTicks = 0;

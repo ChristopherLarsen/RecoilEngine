@@ -10,6 +10,12 @@
 
 using namespace KT1::Core::Giants;
 
+KT1_CASE("V19-EYE-LETS-GO", "a clawed giant's other weapon takes no unit an arm holds (UAL0401_Script.lua:30-44); the arms keep theirs") {
+	KT1_CHECK(LetsGoOfHeld(true, true, 0));
+	KT1_CHECK(!LetsGoOfHeld(true, true, 1) && !LetsGoOfHeld(true, true, 2));
+	KT1_CHECK(!LetsGoOfHeld(false, true, 0) && !LetsGoOfHeld(true, false, 0));
+}
+
 KT1_CASE("GIANTS-CLAW-UNITS", "the tractor claw reaches and pulls in elmos: 8 to each of the original's map units") {
 	KT1_CHECK(ClawReaches(100.0f * 100.0f, CLAW_MIN, CLAW_RANGE));   // 12.5 map units: out of reach while 30 was read as elmos
 	KT1_CHECK(ClawReaches(240.0f * 240.0f, CLAW_MIN, CLAW_RANGE));

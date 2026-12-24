@@ -385,19 +385,43 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	}
 }
 
+// a common army is filled once, by its first living start commander; else every start commander fills, as before
+bool Commander::FillsStores(int32_t id, int32_t team) const {
+	if (MatchStartApi::Seats(team) <= 1) return true;
+	for (const auto& [other, o] : state.units)
+		if (o.atStart && !o.dead && o.team == team) return other == id;
+	return true;
+}
+
 void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy) {
 	const CO::Arrival& v = state.values.arrival;
 	const float age = static_cast<float>(f - c.born);
-	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team)) {   // CMD-009 R3
-		const float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team) && FillsStores(id, c.team)) {   // CMD-009 R3
+		const int32_t seats = MatchStartApi::Seats(c.team);
+		float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+		float mass = v.massStore, energy = v.energyStore;   // the commander's own stores
+		if (seats > 1) {   // a common army's one fill: what every start commander holds and has earned (simInit.lua:532-534)
+			mass = 0;
+			energy = 0;
+			for (const auto& [other, o] : state.units) {
+				const CUnit* w = o.atStart && !o.dead && o.team == c.team ? Doors::Unit(other) : nullptr;
+				if (w == nullptr) continue;
+				mass += w->unitDef->storage.metal;
+				energy += w->unitDef->storage.energy;
+				if (other != id && Economy::Active()) income += incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), other));
+			}
+		}
+		// the lobby's start extras are each player's
+		extraMass *= static_cast<float>(seats);
+		extraEnergy *= static_cast<float>(seats);
 		CTeam* t = teamHandler.Team(c.team);
 		if (extraMass > 0 || extraEnergy > 0) {
 			const float ms = t->resStorage.metal, es = t->resStorage.energy;
 			Store(t->res.metal, t->resStorage.metal, ms + extraMass);
 			Store(t->res.energy, t->resStorage.energy, es + extraEnergy);
 		}
-		Fill(t->res.metal, t->resStorage.metal, v.massStore + extraMass);
-		Fill(t->res.energy, t->resStorage.energy, v.energyStore + income + extraEnergy);
+		Fill(t->res.metal, t->resStorage.metal, mass + extraMass);
+		Fill(t->res.energy, t->resStorage.energy, energy + income + extraEnergy);
 	}
 	const CUnit* self = Doors::Unit(id);
 	const auto* cd = self != nullptr ? state.DefOf(self->unitDef->id) : nullptr;
@@ -493,6 +517,7 @@ void Commander::Died(int32_t id) {
 	const int32_t out = shields ? ShieldsApi::Blast(p, v.rOut, v.dOut, Doors::NO_UNIT, id, "death_blast") : 0;
 	const int32_t in = shields ? ShieldsApi::Blast(p, v.rIn, v.dIn, Doors::NO_UNIT, id, "death_blast") : 0;
 	int32_t hits = 0;
+	if (shields) ShieldsApi::CargoOpen(true);   // V19: PARITY units/XEA0306/XEA0306_script.lua:81-86
 	for (const int32_t victim : Doors::InSphere(at.x, at.y, at.z, v.rOut)) {
 		CUnit* t = victim != id ? Doors::Living(victim) : nullptr;
 		if (t == nullptr) continue;
@@ -507,6 +532,7 @@ void Commander::Died(int32_t id) {
 		hits = hits + 1;
 		Log("[M1J] {\"tag\":\"blast\",\"frame\":%d,\"source\":%d,\"victim\":%d,\"dist_mu\":%.3f,\"damage\":%.3f}", f, id, victim, d / v.elmosPerMu, damage);
 	}
+	if (shields) ShieldsApi::CargoOpen(false);
 	// PARITY: both rings hit wrecks and props too (lua/sim/weapons/ACUDeathWeapon.lua:46-49, lua/sim/Prop.lua:152), less what the bubbles over them took
 	Doors::DamageFeatures(p, v.rIn, v.dIn, static_cast<int32_t>(v.weapon), false, true, shields ? in : Doors::NO_UNIT);
 	Doors::DamageFeatures(p, v.rOut, v.dOut, static_cast<int32_t>(v.weapon), false, true, shields ? out : Doors::NO_UNIT);

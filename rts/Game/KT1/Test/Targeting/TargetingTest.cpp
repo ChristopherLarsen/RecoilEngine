@@ -229,7 +229,7 @@ KT1_RATE_CASE("TGT-LANDED-AIR", "DS-000112: a landed aircraft is a land target: 
 	KT1_CHECK(OrderRefusal(c, 1, 12, false, w) == Refusal::None);   // the player's attack order stands
 }
 
-KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on hold fire; only one weapon") {
+KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; only one weapon; OR7 the same on hold fire") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -242,11 +242,17 @@ KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on h
 	const Engagement2 e2 = Engage2(c, 1, 12, true, w);
 	KT1_CHECK(!e2.primary.found && e2.best.found);
 	w.u[1].fire = 0;
-	KT1_CHECK(!Engage(c, 1, 10, true, 0, w).found);
+	KT1_CHECK(Engage(c, 1, 10, true, 0, w).found && Engage2(c, 1, 10, true, w).best.found);
 	int32_t kind = 0, rank = 0;
 	KT1_CHECK(BestKey(c, 1, 4, kind, rank) && kind == 0 && rank == 1);
 	KT1_CHECK(BestKey(c, 1, 2, kind, rank) && kind == 0 && rank == 2);   // def kinds only: no layer test
 	KT1_CHECK(!BestKey(c, 4, 1, kind, rank));
+	TargetingDefs walls = d;                          // OR1c PARITY:CAiAttackerImpl.cpp:881 BENIGN
+	walls.units[4].barrier = true;
+	KT1_CHECK(!BestKey({walls, p}, 1, 4, kind, rank));
+	w.u[1].fire = 2;
+	walls.units[w.u[10].def].barrier = true;
+	KT1_CHECK(Engage({walls, p}, 1, 10, true, 0, w).found);   // an order on one stands
 }
 
 KT1_RATE_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can take is refused, the reason left on the unit") {
@@ -595,14 +601,37 @@ KT1_CASE("TGT-NOT-CATEGORIES", "06-094: a weapon's not_target_categories keep de
 	KT1_CHECK(ClassAllowed(w, tank));
 }
 
+KT1_CASE("TGT-UNTARGETABLE", "V16: no weapon picks a unit of the untargetable class, whatever its lists") {
+	WeaponTargets w;
+	w.priorities = {{"any"}};
+	UnitTargets sat; sat.mobile = true; sat.air = true; sat.classes = {"airborne", "untargetable"};
+	UnitTargets plane; plane.mobile = true; plane.air = true; plane.classes = {"airborne"};
+	KT1_CHECK(!ClassAllowed(w, sat));
+	KT1_CHECK_EQ(ComputeRank(w, sat), 0);
+	KT1_CHECK(ClassAllowed(w, plane));
+}
+
 KT1_CASE("TGT-PICK-GATE", "guns pass over units still inside a factory, aircraft carried or unfinished, and ground units off the playable map") {
 	// air layer, attached, under construction, inside the playable rectangle
 	KT1_CHECK(OpenToPick(false, false, false, true));    // a tank
 	KT1_CHECK(OpenToPick(false, false, true, true));     // a building under construction
 	KT1_CHECK(!OpenToPick(false, true, true, true));     // the unfinished tank in its factory
 	KT1_CHECK(OpenToPick(false, true, false, true));     // a finished ground unit carried by a transport
+	KT1_CHECK(RiderOpen(false, false) && !RiderOpen(true, false) && !RiderOpen(false, true));   // the gun itself agrees (RR-20)
 	KT1_CHECK(!OpenToPick(true, true, false, true));     // an aircraft docked on a carrier
 	KT1_CHECK(!OpenToPick(true, false, true, true));     // an unfinished aircraft
 	KT1_CHECK(!OpenToPick(false, false, false, false));  // a tank off the playable map
 	KT1_CHECK(OpenToPick(true, false, false, false));    // an aircraft may be off it
+}
+
+KT1_CASE("TGT-PICK-RIDER", "RR-20: a loaded transport in flight beside an enemy tank: the tank is picked, not the tanks aboard") {
+	struct Unit { bool ownAir, aboard, carrierAir; };
+	const auto open = [](const Unit& u) {
+		const bool air = PickLayerAir(u.ownAir, u.aboard, u.carrierAir);
+		return OpenToPick(air, u.aboard, false, true) && (!u.aboard || RiderOpen(air, false));   // the picker, then the gun
+	};
+	KT1_CHECK(open({false, false, false}));   // the tank on the ground
+	KT1_CHECK(!open({false, true, true}));    // a tank in the flying transport
+	KT1_CHECK(open({true, false, false}));    // the transport itself
+	KT1_CHECK(open({false, true, false}));    // a tank in the transport landed, or riding on a ground unit
 }

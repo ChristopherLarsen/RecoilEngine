@@ -56,7 +56,7 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	d.radius = d.bound = def.radius / timing.map_unit;     // the model radius until real footprints exist
 	if (e.mainS >= 0.0f) d.radius = d.bound = e.bound;     // the size its sets were chosen by
 	d.sets = e.mainS >= 0.0f;
-	d.deep = e.deep != 0;
+	d.marks = e.marks;
 	d.medium = e.medium == DeathMedium::None ? DeathMedium::Land : e.medium;
 	d.structure = def.speed == 0.0f && (def.flags & Fx::UnitDefFlag::CanFly) == 0;
 	d.smokes = d.medium == DeathMedium::Land && (def.flags & Fx::UnitDefFlag::AnimatedDeath) == 0;
@@ -64,6 +64,7 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	d.xsize = def.xsize;
 	d.zsize = def.zsize;
 	d.chunks.pos = e.pos;
+	d.chunks.overWater = d.medium == DeathMedium::Water || e.pos.y < 0.0f;     // the shallows are Land, their water is still water
 	d.chunks.heading = e.heading;
 	d.chunks.team = e.team;
 	d.chunks.faction = def.faction;

@@ -66,8 +66,6 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.structure = !def.canmove;
 	d.ship = Is(def, "eco_mode", "surface ship") || Is(def, "eco_mode", "submarine");
 	d.naval = d.leaves && CW::Timing::Naval(*Text(def, "eco_code"));
-	const std::string* mode = Text(def, "eco_mode");
-	d.floats = mode != nullptr && CW::Timing::Floats(*mode);   // the unit script asks the same (UnitScriptDef.cpp)
 	d.tier = Number(def, "eco_tier").value_or(1);
 	d.massFactor = Number(def, "eco_wreck_mass");
 	d.energyFactor = Number(def, "eco_wreck_energy");
@@ -80,6 +78,8 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	if (const std::string* list = Text(def, "death_variants")) d.deathVariants = CW::DeathVariants::Parse(*list);
 	d.floorTouch = {Number(def, "death_floor_s").value_or(0), Number(def, "death_floor_per_mu").value_or(0)};
 	d.sinkScale = CW::Timing::SinkScale(def.xsize, def.zsize);
+	const float3& size = def.collisionVolume.GetScales();
+	d.blastsAfterAnim = CW::Timing::BlastsAfterAnim(def.IsImmobileUnit(), size.x, size.z);
 	const std::string* placeholder = Text(def, "pm_wreck");
 	const int pm = placeholder != nullptr ? FeatureOf(*placeholder) : CW::NONE;
 	const int own = OwnWreck(def);

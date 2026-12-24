@@ -82,6 +82,17 @@ KT1_CASE("POD-MOVE", "moving, enemy and the drone itself are no candidates, even
 	KT1_CHECK(!NearestPodWork(none));
 }
 
+KT1_CASE("POD-LOOKS", "a pod at home looks for work once a second, any other with none every tick (BP3b)") {
+	// PARITY:faf-re CUnitPodAssist.cpp:338-352, 416-418, 495
+	const auto looks = [](PodState pod) {
+		int n = 0;
+		for (int32_t step = 1; step <= 90; ++step) n += PodLooks(pod, step, 3);
+		return n;
+	};
+	KT1_CHECK_EQ(looks(PodState::Home), 3);
+	KT1_CHECK_EQ(looks(PodState::Free), 30);
+}
+
 KT1_CASE("POD-UPGRADE", "a finished healthy unit mid-upgrade is repaired itself, as a damaged or unfinished one is; an idle one is not (11-034)") {
 	KT1_CHECK(RepairedItself(false, false, true));
 	KT1_CHECK(RepairedItself(true, false, false));

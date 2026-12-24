@@ -131,7 +131,7 @@ public:
 	 * Team highlighting for teams that are uncontrolled or have connection
 	 * problems.
 	 */
-	int teamHighlight = 1;
+	int teamHighlight = 0;
 
 	/**
 	 * @brief simulation drawing balance

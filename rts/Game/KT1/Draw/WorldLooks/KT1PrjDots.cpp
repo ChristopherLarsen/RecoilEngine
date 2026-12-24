@@ -7,6 +7,7 @@
 // Config:     the match's table gamedata/fx_prjdot (data/tables/sets/<set>, baked)
 // Player:     KardashevPrjDots, KardashevPrjDotYellow, KardashevPrjDotIcons, KardashevPrjDotGlow, KardashevPrjDotScale
 // Draws:      ScreenEffects: at and above the camera gate one instanced draw of every visible shot's square or icon.
+//             MiniMap: the same for the region the minimap shows, over the unit icons (RR-16).
 // Doc:        game-build docs/engine/rules/worldlooks.md
 
 #include <algorithm>
@@ -23,6 +24,8 @@
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
+#include "Game/KT1/Core/IconLexicon/IconMinimapState.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
@@ -30,9 +33,12 @@
 #include "Game/KT1/Host/DrawShots.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/MiniMap.h"
+#include "Game/UI/SupComMiniMapZoom.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Shaders/Shader.h"
 #include "System/Misc/SpringTime.h"
+#include "System/float3.h"
 
 namespace KT1 {
 namespace {
@@ -145,7 +151,7 @@ public:
 		if (!Looks::FrontEnd()) DrawPhases::Add(this);
 	}
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::ScreenEffects); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::ScreenEffects) | PhaseBit(DrawPhase::MiniMap); }
 	int Order() const override { return 7410; }   // DESIGN: WORLDDRAW, under the bloom pass as the widgets' layers
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
 
@@ -153,10 +159,13 @@ public:
 		ReadSettings();
 		if (!on || failed) return;
 		const CameraFacts& cam = ctx.facts.Camera();
-		if (!SF::PrjDotOn(base, Zoom(ctx, cam))) return;       // R1: one hard gate, no fade
+		const bool overview = ctx.phase == DrawPhase::MiniMap;
+		if (overview && !SetOverview(ctx)) return;
+		const float zoom = overview ? OverviewZoom() : Zoom(ctx, cam);
+		if (!SF::PrjDotOn(base, zoom)) return;                 // R1: one hard gate, no fade
 		const ViewerView who = ctx.view.Viewer();
-		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots);
-		Fill(ctx);
+		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots, overview);
+		Fill(ctx, overview);
 		if (dots.empty() || !Init()) return;
 		using namespace GL::State;
 		auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_FALSE),
@@ -164,7 +173,8 @@ public:
 		FxDraw::UploadFx(*gl, dots.data(), 0, static_cast<int32_t>(dots.size()));
 		gl->shader->Enable();
 		gl->shader->SetUniform("atlas", 0);
-		gl->shader->SetUniform("viewSize", static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
+		if (overview) gl->shader->SetUniform("viewSize", map.w, map.h);
+		else gl->shader->SetUniform("viewSize", static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
 		gl->shader->SetUniform("cells", CELLS);
 		FxDraw::DrawFx(*gl, static_cast<int32_t>(dots.size()));
 		gl->shader->Disable();
@@ -219,16 +229,42 @@ private:
 		return weapons.emplace(def, w).first->second;
 	}
 
-	void Fill(const DrawContext& ctx) {
+	// the minimap's rectangle and region, as the unit icons take them (MinimapUnits)
+	float OverviewZoom() const {   // after SetOverview
+		const auto& play = Core::TerrainTypes::PathBounds();
+		const float w = play.bounded ? play.x1 - play.x0 : float3::maxxpos + 1.0f, d = play.bounded ? play.z1 - play.z0 : float3::maxzpos + 1.0f;
+		return SF::PrjDotOverviewZoom(base, w, d, map.w / map.h, SupComMiniMapZoom::Zoom());
+	}
+	bool SetOverview(const DrawContext& ctx) {
+		if (ctx.miniMapW <= 0 || ctx.miniMapH <= 0) return false;
+		map.w = static_cast<float>(ctx.miniMapW);
+		map.h = static_cast<float>(ctx.miniMapH);
+		float cx = HALF, cy = HALF;
+		SupComMiniMapZoom::Unzoom(cx, cy);
+		map.SetMap(float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, minimap->GetRotationOption(), SupComMiniMapZoom::Zoom(), cx, cy);
+		return true;
+	}
+	bool Place(const float3& pos, bool overview, float& x, float& y) const {
+		if (overview) {
+			map.Point({pos.x, pos.y, pos.z, 0.0f}, x, y);
+			return x >= 0.0f && y >= 0.0f && x <= map.w && y <= map.h;
+		}
+		const float3 at = camera->CalcViewPortCoordinates(pos);
+		x = at.x;
+		y = at.y;
+		return at.z < 1.0f;
+	}
+
+	void Fill(const DrawContext& ctx, bool overview) {
 		dots.clear();
 		const float glow = SF::PrjDotGlow(base, Looks::AnimationSeconds(ctx.facts.Step(), ctx.facts.StepFraction()));
 		const float iconSide = SF::PrjIconPixels(base, scale);
 		for (const DrawShots::Shot& shot: shots) {
 			if (dots.size() >= CAPACITY) break;
-			const float3 at = camera->CalcViewPortCoordinates(shot.pos);
-			if (at.z >= 1.0f) continue;
+			float x = 0.0f, y = 0.0f;
+			if (!Place(shot.pos, overview, x, y)) continue;
 			const Weapon& w = Of(shot.weaponDefId);
-			Dot dot = {at.x, at.y, w.side, 0.0f, {1.0f, 1.0f, 1.0f, 0.0f}};
+			Dot dot = {x, y, w.side, 0.0f, {1.0f, 1.0f, 1.0f, 0.0f}};
 			if (w.icon != nullptr) {
 				dot.side = iconSide;
 				dot.mode = static_cast<float>(w.icon->cell);
@@ -252,6 +288,7 @@ private:
 	}
 
 	SF::PrjDotConfig base;
+	Core::IconLexicon::MinimapView map;   // of the current minimap redraw
 	std::unique_ptr<FxDraw::FxGl> gl;
 	std::unordered_map<int, Weapon> weapons;
 	std::vector<DrawShots::Shot> shots;

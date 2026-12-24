@@ -56,7 +56,7 @@ int Yes(lua_State* L, bool v) {
 }
 
 bool Guarding(const CUnit& b, int unit) {
-	if (b.beingBuilt || b.IsStunned() || b.GetTransporter() != nullptr) return false;
+	if (b.beingBuilt || b.GetTransporter() != nullptr) return false;
 	return Core::Builders::ActiveGuard(Doors::Queue(b), GUARD_LOOK, CMD_GUARD, CMD_MOVE) == unit;
 }
 

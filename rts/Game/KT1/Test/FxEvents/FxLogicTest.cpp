@@ -24,6 +24,7 @@ void FullWeapon(Rig& r) {
 	w.decal = true;
 	w.decalSize = 30.0f;
 	w.decalLife = 9.0f;
+	w.decalCut = 2000.0f;
 	w.gated.on = true;
 	w.gated.leaves = true;
 	w.gated.gate = 2.0f;                 // always
@@ -48,6 +49,7 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	Rig r;
 	r.AllRows();
 	FullWeapon(r);
+	r.world.units[3].allyTeam = 1;
 	r.Init();
 	OnExplosion(r.Env(7), {1, 3, {100.0f, 20.0f, 200.0f}});
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
@@ -60,6 +62,8 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	const Scorch decal = r.Get<Scorch>(0), gated = r.Get<Scorch>(1), mark = r.Get<Scorch>(2);
 	KT1_CHECK_EQ(decal.size, 30.0f);
 	KT1_CHECK_EQ(decal.lifeS, 9.0f);
+	KT1_CHECK_EQ(decal.cutoff, 2000.0f);
+	KT1_CHECK_EQ(gated.cutoff, 0.0f);
 	KT1_CHECK_EQ(decal.pos.y, 0.0f);
 	KT1_CHECK(decal.source == ScorchSource::Parity);
 	const float extra = 68.0f / 101.0f;                  // (100 * 7 + 200 * 13) % 101 = 3300 % 101 = 68
@@ -73,6 +77,7 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	KT1_CHECK(r.Get<Blast>().cls == BlastClass::Artillery && r.Get<Blast>().faction == Faction::Grey);
 	KT1_CHECK_EQ(r.Get<Blast>().weaponDef, 1);
 	KT1_CHECK(r.Get<ScriptBlast>().tree == ScriptTree::ClsA);
+	KT1_CHECK_EQ(r.Get<ScriptBlast>().allyTeam, 1);
 	KT1_CHECK_EQ(r.Get<Impact>().owner, 3);
 }
 

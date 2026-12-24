@@ -5,6 +5,7 @@
 
 #include "CrowdShim.h"
 
+#include "Game/KT1/Core/Move/LineSquares.h"
 #include "Game/KT1/Core/Move/ShipDepth.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
@@ -52,6 +53,8 @@ struct CSupComGroundMoveType {
 	float3 flatFrontDir;
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	bool FootprintBlocked(const float3& pos) const;
+	bool FootprintBox(const float3& pos, KT1::Core::Move::SquareBox& box) const;
+	bool SquaresImpassable(const KT1::Core::Move::SquareBox& box) const;
 	int FindGap(const float3& wp, float3& at) const;
 	int RememberedGap(const float3& wp, float3& at) const;
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;

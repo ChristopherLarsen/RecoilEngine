@@ -24,6 +24,8 @@
 
 struct lua_State;
 
+namespace KT1::Core::Fx { struct Scorch; }     // Core/FxEvents/FxEvent.h
+
 namespace KT1::FxDecals {
 
 struct DecalRequest;                  // DecalRequest.h
@@ -33,8 +35,10 @@ bool Active();
 bool CanSubmitTextures(std::span<const std::string_view> textures);
 // another effect's own mark (a crater, a stain, a charged hit's burn): its handle, 0 when not placed
 uint32_t Submit(const DecalRequest& request);
-// a death mark of a diameter (elmos), life (s) and alpha (Draw/FxBuild's criteria); false: water, or marks are off
+// a death mark of a diameter (elmos), life (s) and alpha (Draw/FxBuild's criteria); false: marks are off
 bool ScorchDeath(float x, float z, float size, float lifeS, float alpha);
+// a mark with its own size, life and cut-off, as an effect's Scorch event brings it; false: the system is off
+bool Lay(const Core::Fx::Scorch& mark);
 
 void PushFxDecalsBridge(lua_State* L);   // fills Spring.KT1.FxDecals (Rule::PushLua)
 

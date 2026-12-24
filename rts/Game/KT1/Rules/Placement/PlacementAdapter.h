@@ -40,14 +40,14 @@ constexpr float MARGIN = 64;                             // DESIGN: game_placeme
 constexpr float SNAP_EPS = 0.01f;                        // DESIGN: the Lua's tolerance between our snap and the engine's
 constexpr float ROUND = 0.5f;                            // DESIGN: seconds to whole steps, rounded (game_placement Every)
 constexpr int CMD_UPGRADE = 39300;                       // DESIGN: eco_upgrade.lua's command (ECO-011)
-constexpr int CMD_MOVE_ALT = 39404;                      // DESIGN: the game's own move command, counted as moving
-constexpr int LET_HALF_CAP = 8;                          // DESIGN: the creation match is within min(8, half footprint) elmos
+constexpr int CMD_MOVE_ALT = 39404;                      // DESIGN: the game's attack-move
 constexpr int HALF_PER_SQUARE = 4;                       // DESIGN: elmos per half engine square
 constexpr unsigned PARAM_X = 0;                          // DESIGN: a build order's parameters x, y, z, facing
 constexpr unsigned PARAM_Y = 1;                          // DESIGN
 constexpr unsigned PARAM_Z = 2;                          // DESIGN
 constexpr unsigned PARAM_FACING = 3;                     // DESIGN
-constexpr float OTHERS_GIVEUP_S = 54.0f;                 // PARITY G0-BLDOCC v1 [occupied].enemy_unit_giveup_ticks 540, ten a second
+constexpr float GIVEUP_S = 54.0f;                        // PARITY G0-BLDOCC v1 [occupied].enemy_unit_giveup_ticks 540, ten a second; faf-re
+                                                         // CUnitMobileBuildTask.cpp:611-629 whoever holds the site
 constexpr int RECLAIM_TRIES = 20;                        // DESIGN: reclaim orders for one prop before it is just removed
 constexpr unsigned BUILD_PARAMS = 3;                     // DESIGN: a build order with a position (the Lua's params[3])
 // the Lua stack offsets of a call-in's arguments from the first one
@@ -74,7 +74,6 @@ using P::ListRecord;
 using P::PassStart;
 using P::Site;
 
-Blocking ReadBlocking(const CSolidObject& o);
 void WriteBlocking(CSolidObject& o, const Blocking& b);   // as Spring.SetUnitBlocking(u, unpack(state))
 
 struct Cleared {
@@ -103,6 +102,7 @@ public:
 	void TakePoints(const std::vector<P::Deposit>& points, float cell);
 	void GivePoints(std::vector<P::Deposit>& points, float& cell) const;
 	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
+	void StepAside(const CUnit& factory, int def, float x, float z);   // RR-13
 	void DropRecords() { placementState.records.clear(); }
 	const CUnit* SharedFrame(int def, int team, float x, float z, int facing) const;
 	P::Reason Ground(int def, float x, float z, int facing) const;   // Check's part about the map and the ground
@@ -130,6 +130,7 @@ private:
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h
 	friend bool StartBlocked(int def, int builder, int team, float x, float z, int facing);   // PlacementApi.h
+	friend bool ClearsSite(int def, int builder, int team, float x, float z, int facing, CFeature*& next);   // PlacementApi.h
 	friend bool ::KT1::Placement::SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2);   // PlacementApi.h
 	P::Reason Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known);
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);
@@ -156,9 +157,12 @@ private:
 	P::SiteUnit Record(const CUnit& u) const;
 	std::vector<P::Rect> QueuedSites(const CUnit* builder) const;
 	bool Free(float x, float z, const P::SiteUnit& su, const std::vector<P::Rect>& avoid) const;
-	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder);
+	std::vector<P::SiteUnit> UnitsOn(const P::Rect& r) const;
+	void MoveOut(const P::Rect& site, int def, const std::vector<P::Rect>& avoid, const std::vector<int>& move, Cleared& c);
+	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder, bool askBusy);
 	int ClearProps(int def, const P::Rect& site, int builder, int onlyFeature = -1, int keep = -1);
 	bool Reclaimable(const CFeature& f) const;
+	CFeature* NextProp(int def, const P::Rect& site, int builder, int keep);
 	bool ReclaimProps(int def, const P::Rect& site, int builder, int keep);
 	int KeptWreck(int def, const P::Rect& site, int builder) const;
 	void ClearPlants(const CUnit& building, int builder);

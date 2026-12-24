@@ -5,7 +5,8 @@
 #include "Game/GlobalUnsynced.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Sim/Misc/GlobalSynced.h"
-#include "Sim/Misc/LosHandler.h"
+#include "Game/KT1/Host/DrawSight.h" // KT1 hook: RR-5
+#include "Sim/Objects/SolidObject.h"
 #include "Sim/Projectiles/Projectile.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -199,7 +200,7 @@ void GL::LightHandler::Update(Shader::IProgramObject* shader) {
 		glEnable(lightID);
 		glLightfv(lightID, GL_POSITION, &lightPos.x);
 
-		if (gu->spectatingFullView || light.IgnoreLOS() || losHandler->InLos(lightPos, gu->myAllyTeam)) {
+		if (gu->spectatingFullView || light.IgnoreLOS() || KT1::DrawSight::PosSeenBy(gu->myAllyTeam, lightPos)) {
 			// light is visible
 			glLightfv(lightID, GL_AMBIENT,  &weightedAmbientCol.x);
 			glLightfv(lightID, GL_DIFFUSE,  &weightedDiffuseCol.x);

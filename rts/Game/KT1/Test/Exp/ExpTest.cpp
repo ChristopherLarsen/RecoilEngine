@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Exp core cases (LUA-FREE S15): spc_exp.lua's book-keeping, by hand from the Lua.
 
+#include <cmath>
 #include <string>
 
 #include "Game/KT1/Core/Exp/ExpState.h"
@@ -22,6 +23,19 @@ KT1_CASE("EXP-REMNANT", "SPC-015 v10 R7: a script removal leaves nothing; a recl
 	KT1_CHECK(s.Leaves(1, false, false) && !s.Leaves(1, true, false) && !s.Leaves(1, false, true) && !s.Leaves(2, false, false));
 	s.defs[1].remnant.reclaim = true;
 	KT1_CHECK(s.Leaves(1, true, true) && s.Leaves(1, false, true) && !s.Leaves(1, true, false));
+}
+
+KT1_CASE("SPC-015-N-RECLAIM", "a reclaimed giant leaves its remnant whatever is built (XSL0401_Script.lua:38-44); one killed 40% built leaves none (:140)") {
+	State s;
+	s.defs.resize(2);
+	s.defs[1].spawn = 2;
+	s.defs[1].remnant.reclaim = true;
+	KT1_CHECK(s.Leaves(1, true, true, 0.0f) && s.Leaves(1, false, true, 0.4f));
+	KT1_CHECK(!s.Leaves(1, false, false, 0.4f) && s.Leaves(1, false, false, 1.0f));
+	s.defs[1].remnant.reclaim = false;
+	KT1_CHECK(!s.Leaves(1, true, true, 0.0f));
+	s.defs[1].remnant.delay = 6.4f;                          // a death waits, a reclaim does not
+	KT1_CHECK(s.RemnantDelay(1, true) == 0.0f && s.RemnantDelay(1, false) == 6.4f);
 }
 
 KT1_CASE("EXP-REMNANT-GLOW", "a remnant's look comes at its period, two remnants out of step, by the step alone") {
@@ -123,10 +137,10 @@ KT1_CASE("EXP-EGG-ONCE", "a repeated finish cannot spawn twice or reset the orig
 	KT1_CHECK(s.hatching.empty());
 }
 
-KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25 mu/s is 4 s at either step rate, and the record clears exactly then") {
+KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 1 mu at 0.25 mu/s is 4 s at either step rate, and the record clears exactly then") {
 	const int32_t rate = testCase.StepsPerSecond();
-	KT1_CHECK(EGG_SINK_DEPTH == 21.0f && EGG_SINK_RATE == 5.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
-	KT1_CHECK(Steps(21.0f / 5.25f, rate) == 4 * rate);
+	KT1_CHECK(EGG_SINK_DEPTH == 1.0f && EGG_SINK_RATE == 0.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
+	KT1_CHECK(Steps(1.0f / 0.25f, rate) == 4 * rate);
 	KT1_CHECK(Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, rate) == 4 * rate);
 	State s;
 	s.BeginHatch({7, 9, 1, 0});
@@ -139,7 +153,7 @@ KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25
 	KT1_CHECK(!s.SinkStep(7, rate) && s.hatching.empty());   // already gone: harmless
 }
 
-KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, eased to fully open, before its first sink step") {
+KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, evenly to fully open, before its first sink step") {
 	const int32_t rate = testCase.StepsPerSecond();
 	State s;
 	s.BeginHatch({7, 9, 1, 0});
@@ -155,6 +169,33 @@ KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, eased to fully o
 	KT1_CHECK(last == 1.0f && !s.OpenStep(7, rate).has_value());
 	KT1_CHECK(s.Hatching(7) && s.hatching[0].sinkSteps == 0 && s.SunkShare(7, rate) == 0.0f);
 	KT1_CHECK(!s.SinkStep(7, rate) && s.SunkShare(7, rate) > 0.0f);
+}
+
+KT1_CASE("EXP-EGG-PETAL", "a petal swings out as in the original's clip: 102 degrees at its widest, then back to rest at 89") {
+	constexpr float DEGREES = 57.29578f;
+	const float clip[] = {0.0f, 0.1f, 0.2f, 0.6f, 1.1f, 4.0f, 10.8f, 20.6f, 32.6f, 45.7f, 59.3f, 72.4f, 84.1f, 93.5f, 99.8f, 102.1f, 98.7f, 92.3f,
+		88.9f, 88.9f, 88.9f};   // PARITY:units/DRLK005/DRLK005_aopen.sca: degrees at each of its 21 keys
+	for (int key = 0; key <= 20; ++key) KT1_CHECK(std::abs(EggPetal(static_cast<float>(key) / 20.0f) * DEGREES - clip[key]) < 3.0f);
+}
+
+KT1_RATE_CASE("EXP-EGG-CUES", "a hatched egg sounds twice: before its first step of opening and before its first step of sinking") {
+	const int32_t rate = testCase.StepsPerSecond();
+	State s;
+	KT1_CHECK(s.NextEggCue(7, rate) == EggCue::None);
+	s.BeginHatch({7, 9, 1, 0});
+	const int32_t opening = Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, rate);
+	int32_t opens = 0, sinks = 0, step = 0;
+	for (bool gone = false; !gone && step < 20 * rate; ++step) {
+		const EggCue cue = s.NextEggCue(7, rate);
+		if (cue == EggCue::Open) { ++opens; KT1_CHECK(step == 0); }
+		if (cue == EggCue::Sink) { ++sinks; KT1_CHECK(step == opening); }
+		if (!s.OpenStep(7, rate)) gone = s.SinkStep(7, rate);
+	}
+	KT1_CHECK(opens == 1 && sinks == 1 && !s.Hatching(7));
+	s.BeginHatch({8, 0, 1, 0});   // an egg of a save older than its opening goes on sinking, without a sound for what it never did
+	s.hatching[0].sinkSteps = 3;
+	s.LoadedFrom(4);
+	KT1_CHECK(s.NextEggCue(8, rate) == EggCue::None);
 }
 
 KT1_CASE("EXP-EGG-SAVE", "a hatch in flight reads back to the same bytes; a cut save is refused") {

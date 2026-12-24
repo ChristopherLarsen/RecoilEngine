@@ -22,6 +22,8 @@ struct PanStep {
 inline bool PanChannelOn(std::optional<bool> setting) { return !setting.has_value() || *setting; }
 // 19-007: an off channel's step is zero; controllers skip Pan()/Update() on a zero step
 inline PanStep GatePan(PanStep step, bool on) { return on ? step : PanStep{}; }
+// RR-20, PARITY:faf-re ui/UiRuntimeTypes.cpp:21813, 21862 (read by Windows): no keyboard or edge pan runs while Alt is down
+inline bool PanRuns(bool on, bool alt) { return on && !alt; }
 // REQ CAM-004 v3 R5, R12, parity plan 2 C-10: the middle-drag focus move. dx right and dy down in pixels; both axes move
 // the visible width at the focus over the view's width per pixel (forward flattened onto the ground, not stretched by
 // the elevation, as the original); sign -1 inverts

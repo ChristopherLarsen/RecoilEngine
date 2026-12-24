@@ -39,9 +39,9 @@ const char* Reason(Outcome outcome);
 struct DefFacts {
 	bool leaves = false;       // has an economy profile and eco_leaves_wreck is not "0"
 	bool structure = false;    // cannot move
+	bool blastsAfterAnim = false;   // Timing::BlastsAfterAnim: a building whose blast and wreck follow its death animation
 	bool ship = false;         // REQ ECO-009 R6: surface ship or submarine
 	bool naval = false;        // Timing::Naval: its death animation plays only over water
-	bool floats = false;       // (recheck 02-082 #2) hover or floating amphibious: over water it sinks like a ship
 	bool ownModel = false;     // its wreck is drawn with its own model (it may lie as the death left it)
 	float tier = 1;            // DESIGN: eco_tier, 1 when absent
 	// PARITY: a death script of the unit's own hands the wreck a fixed overkill share, whatever the hit was (units.nx2:URL0402_script.lua:244,
@@ -92,6 +92,8 @@ struct UnitFacts {
 	int heading = 0;
 	bool airborne = false;
 	bool crashing = false;     // it was shot down and has just reached the ground
+	bool sinks = false;        // Timing::Sinks, as the unit script asks for its hull
+	bool wet = false;          // Timing::Wet: its wreck keeps less
 };
 
 struct FeatureFacts {
@@ -134,6 +136,7 @@ struct Death {
 struct Result {
 	Outcome outcome = Outcome::NoFeature;
 	bool airborne = false;         // killed in flight, or shot down
+	bool sinks = false;
 	bool usedNoOverkill = false;   // the mark was consumed: the caller clears its own
 	Wreck wreck;                   // Pending and Held
 };

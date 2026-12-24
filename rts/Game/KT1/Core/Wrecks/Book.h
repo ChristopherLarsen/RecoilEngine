@@ -125,7 +125,7 @@ private:
 	static void Set(std::vector<uint8_t>& flags, int id, bool value);
 
 	Outcome Decide(const Death& death, World& world, Result& result);
-	void Place(Wreck& wreck, float x, float y, float z, World& world, bool airborne = false) const;
+	void Place(Wreck& wreck, float x, float z, bool inWater) const;
 	int DeathSteps(const DefFacts& def, const DeathVariants::Played& played, bool airborne) const;
 	int ShipSteps(const DefFacts& def, const DeathVariants::Played& played, const Wreck& wreck, World& world) const;   // 0: no ship delay
 	int CargoSteps() const;

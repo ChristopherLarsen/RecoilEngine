@@ -135,7 +135,7 @@ constexpr float SITE_HALF = 16;          // a k22 site: 2 by 2 cells of 16 elmos
 Rect Site(float x, float z, float half = SITE_HALF) { return Around(x, z, Half{half, half}); }
 
 struct UOpt {
-	bool idle = true, moving = false, airborne = false, carried = false, building = false;
+	bool idle = true, moving = false, airborne = false, carried = false, building = false, attacking = false, builder = false;
 };
 SiteUnit U(int id, int team, float x, float z, UOpt o = {}) {
 	SiteUnit u;
@@ -149,6 +149,8 @@ SiteUnit U(int id, int team, float x, float z, UOpt o = {}) {
 	u.airborne = o.airborne;
 	u.carried = o.carried;
 	u.building = o.building;
+	u.attacking = o.attacking;
+	u.builder = o.builder;
 	return u;
 }
 
@@ -158,14 +160,14 @@ struct Result {
 	Blockers b;
 	std::vector<Planned> plan;
 	std::vector<int> none;
-	Start start = Start::START;
+	bool waits = false;
 };
 
 template<class F> Result Run(const Rect& site, const std::vector<SiteUnit>& units, F&& isFree) {
 	Result r;
 	SortBlockers(site, 0, units, r.b);
 	Plan(site, units, r.b.move, OPTS, isFree, r.plan, r.none);
-	r.start = Decide(units, r.b, r.plan);
+	r.waits = r.b.ground > 0;
 	return r;
 }
 Result Run(const Rect& site, const std::vector<SiteUnit>& units) {
@@ -303,7 +305,7 @@ KT1_CASE("BLD-P1-A", "the idle own unit goes to the nearest free spot, (1032, 10
 	KT1_CHECK_EQ(r.plan[0].x, 1032.0f);
 	KT1_CHECK_EQ(r.plan[0].z, 1000.0f);
 	KT1_CHECK(!Overlap(site, Around(r.plan[0].x, r.plan[0].z, Half{8, 8})));
-	KT1_CHECK(r.start == Start::WAIT);
+	KT1_CHECK(r.waits);
 }
 
 KT1_CASE("BLD-P1-B", "two idle own units on one spot get two different spots, clear of the site and of each other") {
@@ -318,26 +320,57 @@ KT1_CASE("BLD-001-M", "an enemy unit idle in the footprint: not moved; the start
 	KT1_CHECK(r.b.move.empty());
 	KT1_CHECK_EQ(r.b.others.size(), size_t(1));
 	KT1_CHECK(r.plan.empty());
-	KT1_CHECK(r.start == Start::WAIT);
+	KT1_CHECK(r.waits);
 }
 
-KT1_CASE("BLD-001-N", "an own unit moving through with orders: not moved; construction starts while it passes") {
-	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false, true})});
-	KT1_CHECK(r.plan.empty());
-	KT1_CHECK_EQ(r.b.moving.size(), size_t(1));
-	KT1_CHECK(r.start == Start::PASS);
+// PARITY:faf-re sim/Sim.cpp:27102 (who is asked), 26893-26925 (who holds the site)
+KT1_CASE("BLD-001-N", "an own unit moving through, with orders or without: not asked; the start waits until it is off the site") {
+	const Rect site = Site(1000, 1000);
+	for (const bool idle : {false, true}) {
+		const Result r = Run(site, {U(1, 0, 1000, 1000, {idle, true})});
+		KT1_CHECK(r.b.move.empty() && r.b.busy.empty() && r.plan.empty());
+		KT1_CHECK_EQ(r.b.own, 1);
+		KT1_CHECK(r.waits);
+		KT1_CHECK(!Run(site, {U(1, 0, 1100, 1000, {idle, true})}).waits);
+	}
 }
 
-KT1_CASE("BLD-P1-J", "an own idle unit already being moved out: not moved again; the start waits") {
-	const Result r = Run(Site(1000, 1000), {U(1, 0, 1010, 1000, {true, true})});
-	KT1_CHECK(r.plan.empty());
-	KT1_CHECK_EQ(r.b.clearing.size(), size_t(1));
-	KT1_CHECK(r.start == Start::WAIT);
+// PARITY:faf-re CUnitMobileBuildTask.cpp:627 (requireIdle 0), CUnitAttackTargetTask.cpp:688, 1331-1334
+KT1_CASE("BLD-001-BUSY", "an own unit at rest with orders is asked as well, not one whose attack holds it, nor another army's; all of them hold the start") {
+	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false}), U(2, 0, 990, 1000, {false, false, false, false, false, true}),
+		U(3, 1, 1010, 1000, {false}), U(4, 0, 1000, 990)});
+	KT1_CHECK((r.b.busy == std::vector<int>{0}));
+	KT1_CHECK((r.b.move == std::vector<int>{3}));
+	KT1_CHECK((r.b.others == std::vector<int>{2}));
+	KT1_CHECK_EQ(r.b.ground, 4);
+	KT1_CHECK(r.waits);
 }
 
-KT1_CASE("BLD-P1-K", "own units under way and a busy own unit standing: the engine asks the standing one out") {
-	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false, true}), U(2, 0, 990, 1000, {false, false})});
-	KT1_CHECK(r.start == Start::ENGINE);
+// PARITY:faf-re CUnitAttackTargetTask.cpp:1331-1334, 1372-1390; the original's run 20261223-182556
+KT1_CASE("BLD-001-ATTACK", "a unit in an attack steps off ahead of its order when asked within a second of its shot, else its attack holds it") {
+	constexpr int REST = 30;
+	for (const auto& [since, asked] : {std::pair{0, true}, {30, true}, {31, false}, {149, false}}) {
+		UOpt attack{false};
+		attack.attacking = AttackHolds(since, REST);
+		const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, attack)});
+		KT1_CHECK_EQ(r.b.busy.size(), size_t(asked ? 1 : 0));
+		KT1_CHECK(r.b.move.empty() && r.waits);
+	}
+}
+
+// PARITY:faf-re CUnitMobileBuildTask.cpp:627, sim/Sim.cpp:27072: no exception for a unit that guards the builder or builds the same site
+KT1_CASE("BLD-001-HELPER", "a guard or co-builder at rest steps off ahead of its order, a moving one is not asked; the builder gets a bare goal") {
+	UOpt guard{false}, walks{false, true}, builder{false};
+	builder.builder = true;
+	UOpt turns = builder;
+	turns.moving = true;
+	const std::vector<SiteUnit> units{U(1, 0, 1000, 1000, builder), U(2, 0, 990, 1000, guard), U(3, 0, 1010, 1000, walks), U(4, 0, 1000, 990)};
+	const Result r = Run(Site(1000, 1000), units);
+	KT1_CHECK((r.b.move == std::vector<int>{0, 3}));
+	KT1_CHECK((r.b.busy == std::vector<int>{1}));
+	KT1_CHECK(KeepsOrders(units[1]));
+	KT1_CHECK(!KeepsOrders(units[0]) && !KeepsOrders(units[3]));
+	KT1_CHECK((Run(Site(1000, 1000), {U(1, 0, 1000, 1000, turns)}).b.move == std::vector<int>{0}));
 }
 
 KT1_CASE("BLD-P1-E", "bounded: with no free ground, no spot and at most clear_max_tests tests") {
@@ -346,7 +379,45 @@ KT1_CASE("BLD-P1-E", "bounded: with no free ground, no spot and at most clear_ma
 	KT1_CHECK(r.plan.empty());
 	KT1_CHECK_EQ(r.none.size(), size_t(1));
 	KT1_CHECK(tests > 0 && tests <= OPTS.maxTests);
-	KT1_CHECK(r.start == Start::ENGINE);
+	KT1_CHECK(r.waits);   // PARITY:faf-re sim/Sim.cpp:26893-26925: it holds the site all the same
+}
+
+// RR-13. PARITY: faf-re CFactoryBuildTask.cpp:402, sim/Sim.cpp:27072 (read by Windows)
+KT1_CASE("BLD-PAD-ASIDE", "a taken pad: only the army's own idle units at rest go, to the nearest free spot outside the factory") {
+	const Rect pad = Around(1000, 1000, Half{8, 8}), factory = Around(1000, 1000, Half{40, 40});
+	const std::vector<SiteUnit> units{U(9, 0, 1006, 1000), U(2, 1, 1000, 1000), U(3, 0, 1000, 1000, {false, false}),
+		U(4, 0, 1000, 1000, {true, true}), U(5, 0, 1000, 1000, {true, false, true}), U(6, 0, 1030, 1000), U(1, 0, 996, 1000)};
+	std::vector<int> move, none;
+	StepAsideUnits(pad, 0, units, move);
+	KT1_CHECK((move == std::vector<int>{6, 0}));      // units 1 and 9: not another army's, a busy, a moving, a flying one, nor one beside the pad
+	std::vector<Planned> plan;
+	const auto free = [&](float x, float z, const SiteUnit& u) { return !Overlap(Around(x, z, u.half), factory); };
+	Plan(Union(pad, factory), units, move, OPTS, free, plan, none);
+	KT1_CHECK(none.empty() && plan.size() == 2);
+	for (const Planned& p : plan) KT1_CHECK(!Overlap(Around(p.x, p.z, Half{8, 8}), factory));
+	KT1_CHECK(plan[0].x < 1000 && plan[1].x > 1000);   // each on its own side
+	KT1_CHECK(!Overlap(Around(plan[0].x, plan[0].z, Half{8, 8}), Around(plan[1].x, plan[1].z, Half{8, 8})));
+}
+
+KT1_CASE("BLD-PAD-SQUARES", "a unit holds the site by the map squares it blocks: one whose box ends short of it is asked too") {
+	const Rect pad = Around(1000, 1000, Half{8, 8});
+	SiteUnit u = U(1, 0, 1017, 1000);
+	std::vector<int> move;
+	StepAsideUnits(pad, 0, {u}, move);
+	KT1_CHECK(move.empty());
+	u.offX = -3;                                       // its squares: 1006 to 1022
+	StepAsideUnits(pad, 0, {u}, move);
+	KT1_CHECK((move == std::vector<int>{0}));
+	KT1_CHECK(Run(pad, {u}).waits);     // a builder's site waits for it as well
+}
+
+KT1_CASE("BLD-PAD-RETRY", "a taken pad is asked at once, then every 5 s; a new order asks at once") {
+	int next = 0, asks = 0;
+	const int every = static_cast<int>(STEP_ASIDE_S * 30);
+	for (int f = 1000; f < 1000 + 4 * every; ++f) asks += AskNow(f, every, next) ? 1 : 0;
+	KT1_CHECK_EQ(asks, 4);
+	next = 0;
+	KT1_CHECK(AskNow(1000 + 4 * every - 1, every, next));
 }
 
 KT1_CASE("BLD-P1-F", "the nearest spot is taken (east): the next nearest, (1016, 968), north before the equal south one") {
@@ -372,7 +443,7 @@ KT1_CASE("BLD-P3-A", "a carried unit, a unit being built and an aircraft over th
 	air.airborne = true;
 	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, carried), U(2, 1, 1000, 1000, built), U(3, 1, 1000, 1000, air)});
 	KT1_CHECK_EQ(r.b.ground, 0);
-	KT1_CHECK(r.start == Start::START);
+	KT1_CHECK(!r.waits);
 }
 
 KT1_CASE("BLD-001-D", "props under the site go in id order: one with no footprint by its position, a blocking one by overlap") {

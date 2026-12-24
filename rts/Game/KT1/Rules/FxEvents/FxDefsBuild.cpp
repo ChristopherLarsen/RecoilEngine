@@ -60,6 +60,7 @@ CoreFx::FxLookFacts ReadLook(const LuaTable& row) {
 		look.hasDecal = true;
 		look.decalSize = decal.GetFloat("size", 0.0f);
 		look.decalLife = decal.GetFloat("life", 0.0f);
+		look.decalCut = decal.GetFloat("cut", 0.0f);
 	}
 	const LuaTable beam = row.SubTable("beam_scorch");
 	if (beam.IsValid()) {

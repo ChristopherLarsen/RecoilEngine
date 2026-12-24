@@ -12,7 +12,6 @@
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Host/HudData.h"
-#include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
@@ -35,11 +34,10 @@ constexpr float EVERY = 0.1f;             // DESIGN (2026-10-27): seconds betwee
 constexpr int STROKE_MOST = 200;          // PLACEHOLDER: segments a stroke
 constexpr int KEY_ESCAPE = 27;            // the escape key's code (SDLK_ESCAPE)
 constexpr float STROKE_LEAST = 16.0f, STROKE_SHARE = 1.0f / 60.0f, STROKE_FAR = 1000.0f;   // DESIGN: elmos, of the camera's distance
-constexpr float RING = 0.4f, ARROW = 2.0f, ARROW_WIDTH = 3.0f;                  // DESIGN: of a slot; elmos
-constexpr float HEAD = 0.3f, WING = 0.6f, LIFT = 4.0f, LINE = 2.0f;             // DESIGN: the classic look
+constexpr float RING = 0.4f, ARROW_WIDTH = 3.0f;                                // DESIGN: of a slot; elmos
+constexpr float LINE = 2.0f;                                                    // DESIGN: the classic look
 constexpr int SIDES = 16;                 // DESIGN
 constexpr float RIBBON_HALF = 1.5f, RIBBON_FAR = 0.5f;                          // DESIGN: the preview's half width in pixels, near and far
-constexpr float LABEL_X = 14.0f, LABEL_Y = 20.0f, LABEL = 13.0f;                // DESIGN: pixels
 constexpr float STEP_DEG = 15.0f, HALF_TURN = 180.0f;                           // DESIGN: degrees
 
 float Num(const Data::Node* n, float def = 0.0f) { return n == nullptr || n->kind != Data::Node::Kind::Number ? def : std::strtof(n->text.c_str(), nullptr); }
@@ -144,7 +142,6 @@ protected:
 			{"callin", "MouseMove", "move"},
 			{"callin", "MouseRelease", "release"},
 			{"callin", "DrawWorld", "draw", {"hudOrderLines.DrawStyle"}},
-			{"callin", "DrawScreen", "label"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"action", "formation_shape", "shape"},
 			{"action", "move_hard", "hard"},
@@ -154,8 +151,6 @@ protected:
 			{"api", "hudFormation.CycleShape", "shape"},
 			{"api", "hudFormation.Shape", "pick"},
 			{"api", "hudFormation.Dragging", "dragging"},
-			{"api", "hudFormation.Ribboned", "ribboned"},
-			{"api", "hudFormation.LabelAlpha", "labelalpha"},
 			{"api", "hudFormation.LastRefusal", "refusal"},
 			{"api", "hudFormation.Strokes", "strokes"},
 			{"api", "hudFormation.PingAt", "ping"},
@@ -184,14 +179,15 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "key") return Answer(static_cast<int>(ArgNumber(0)) == KEY_ESCAPE && CancelStroke());
 		const float x = ArgNumber(0), y = ArgNumber(1);
-		if (name == "press") return Answer(static_cast<int>(ArgNumber(2)) == Input::RIGHT_BUTTON && Press(x, y));   // DESIGN: argument place
+		if (name == "press") {
+			const int button = static_cast<int>(ArgNumber(2));   // DESIGN: argument place
+			return Answer(button == Input::RIGHT_BUTTON ? Press(x, y) : button == Input::LEFT_BUTTON && PressArmed(x, y));
+		}
 		if (name == "order") return Answer(Order());
 		if (name == "altfight") return Answer(AltMove(x, y) || (Forced() && Ground(x, y).has_value()));
 		if (name == "dragging") return Answer(drag.has_value());
-		if (name == "ribboned") return Answer(ribboned);
 		if (name == "strokes" || name == "labelalpha" || name == "pick") {
 			if (name == "strokes") lua_pushnumber(L, strokes);
-			else if (name == "labelalpha") lua_pushnumber(L, labelAlpha);
 			else if (pick >= 0) lua_pushnumber(L, pick);
 			else lua_pushnil(L);
 			return 1;
@@ -204,7 +200,6 @@ protected:
 		else if (name == "move") Move(x, y);
 		else if (name == "release") Release(x, y);
 		else if (name == "draw") Draw(ArgString(0));
-		else if (name == "label") Label();
 		else if (name == "shape") CycleShape();
 		else if (name == "hard") ToggleHard();
 		else if (name == "atpoint") AtPoint();
@@ -405,6 +400,20 @@ private:
 			any = any || d->factory;
 		}
 		return any && Input::GroundAt(x, y, true);
+	}
+	// RR-4b: an armed Move, attack-move or Patrol goes out as the left button goes down, each unit to its place in the group, as a
+	// quick right click gives it; a drag after it changes nothing. PARITY:faf-re ui/UiRuntimeTypes.cpp:21649-21705
+	bool PressArmed(float x, float y) {
+		if (drag || stroke || OnMap(x, y) || HudKit::OverHud()) return false;   // the overview map's press is InputMinimap's
+		const auto active = U::ActiveId();
+		const auto units = M::Selection();
+		if (!active || !GroundOrder(*active) || units.empty()) return false;
+		const auto p = Ground(x, y);
+		if (!p) return false;
+		const auto keys = U::Keys();
+		Give(hard && *active == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, *active, false, false), *p, keys.shift);   // of the keys only Shift counts
+		if (!keys.shift) Input::Disarm();
+		return true;
 	}
 	bool Press(float x, float y) {
 		if (OnMap(x, y) || HudKit::OverHud()) return false;               // the overview map's press is InputMinimap's
@@ -634,9 +643,9 @@ private:
 		for (const auto& s: plan.slots) key += ":" + number(s.x) + ":" + number(s.z);
 		if (!ribbon.Preview().FormationMatches(key.c_str())) {
 			std::vector<std::array<Core::OrderGeom::LuaNumber, 3>> rings;        // DESIGN: x, z, radius
-			const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU, length = slot * ARROW;
+			const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU;
 			for (const auto& s: plan.slots) rings.push_back({s.x, s.z, slot * RING});
-			ribbon.Preview().SetFormation(key, rings, p.x, p.z, p.x + plan.fx * length, p.z + plan.fz * length, ARROW_WIDTH, *port->View());
+			ribbon.Preview().SetFormation(key, rings, p.x, p.z, p.x + plan.fx, p.z + plan.fz, ARROW_WIDTH, *port->View());
 		}
 		ribboned = true;
 		const float epp = zoom.elmosPerPixel;
@@ -684,39 +693,20 @@ private:
 		glPopAttrib();
 	}
 
-	// the real slots and a short facing arrow. Colours PLACEHOLDER
+	// the units' ghosts at their slots (PARITY: faf-re CWldSession::RenderMeshPreviews) and a chevron a slot (measured on
+	// the original, UI-149 R6); no facing arrow, no label
 	void Draw(const std::string& style) {
 		if (hidden || !preview || !drag) return;
 		const auto& plan = *preview->plan;
-		const auto& p = drag->press;
 		const auto zoom = ZoomNow();
 		Ghosts(plan, zoom);
-		if (DrawRibbon(style, plan, p, zoom)) return;
-		const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU, length = slot * ARROW, y = Core::HudMarks::MarkHeight(U::Height(p.x, p.z)) + LIFT;
+		if (DrawRibbon(style, plan, drag->press, zoom)) return;
+		const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU;
 		const SColor colour(0.95f, 0.9f, 0.6f, 0.8f * I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));   // PLACEHOLDER
 		glLineWidth(I::LineWidth(LINE, zoom.iconAlpha));
 		for (const auto& s: plan.slots) glSurfaceCircleLua(float3(s.x, U::Height(s.x, s.z), s.z), slot * RING, colour, SIDES);
-		const float tx = p.x + plan.fx * length, tz = p.z + plan.fz * length, hx = plan.fx * length * HEAD, hz = plan.fz * length * HEAD;
-		glColor4ubv(&colour.r);
-		glBegin(GL_LINES);
-		for (const auto& [x, z]: {std::pair{p.x, p.z}, {tx, tz}, {tx, tz}, {tx - hx + hz * WING, tz - hz - hx * WING}, {tx, tz}, {tx - hx - hz * WING, tz - hz + hx * WING}}) glVertex3f(x, y, z);
-		glEnd();
 		glLineWidth(1.0f);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-	}
-	// the shape's name beside the destination; units left out are counted
-	void Label() {
-		if (!preview || !drag) return;
-		const auto zoom = ZoomNow();
-		labelAlpha = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
-		if (!I::FadeShown(labelAlpha)) return;
-		std::string text = preview->plan->kind == F::Kind::Line ? "line" : "compact";                       // PLACEHOLDER wording
-		if (preview->travel) text += ", together";
-		if (const size_t out = preview->dropped.size()) text += " (" + std::to_string(out) + " cannot stand there)";
-		const auto at = HudSites::OnScreen(drag->press.x, drag->press.y, drag->press.z);
-		const float s = Scale();
-		HudDraw::Text(text, at.x + LABEL_X * s, at.y - LABEL_Y * s, LABEL * s, {1.0f, 1.0f, 1.0f, labelAlpha});
-		HudDraw::End();
 	}
 
 	I::FormationValues values;
@@ -727,7 +717,6 @@ private:
 	std::optional<float> unplaced;
 	std::string heard, refusal;
 	int pick = -1, strokes = 0;
-	float labelAlpha = 0;
 	bool ribboned = false;
 	bool hard = false;                     // port 17-109: the hard move toggle
 };

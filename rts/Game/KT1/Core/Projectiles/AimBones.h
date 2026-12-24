@@ -8,6 +8,7 @@
 #ifndef KT1_CORE_PROJECTILES_AIMBONES_H
 #define KT1_CORE_PROJECTILES_AIMBONES_H
 
+#include <charconv>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -31,6 +32,26 @@ inline std::vector<std::string> SplitAimPieces(std::string_view s) {
 	}
 	return out;
 }
+
+// an entry that is a point and no piece: "@x;y;z", each number the share of the model's extent from its origin on
+// that side (x and z: -1 the min face, 1 the max face; y: 0 the origin, 1 the top), so it follows a rescaled model.
+// false: not a point, or malformed (the entry is then looked up as a piece name and matches none)
+inline bool ParseAimPoint(std::string_view s, float (&out)[3]) {
+	if (s.empty() || s.front() != '@') return false;
+	const char* p = s.data() + 1;
+	const char* const end = s.data() + s.size();
+	for (int i = 0; i < 3; ++i) {
+		const auto [q, ec] = std::from_chars(p, end, out[i]);
+		if (ec != std::errc() || !(out[i] >= -1.0f && out[i] <= 1.0f)) return false;
+		if (i == 2) return q == end;
+		if (q == end || *q != ';') return false;
+		p = q + 1;
+	}
+	return false;
+}
+
+// a share on one axis in model units, between the model's min and max on that axis
+inline float AimPointAxis(float share, float mins, float maxs) { return share >= 0.0f ? share * maxs : -share * mins; }
 
 // whether a piece at world height y suits the weapon: a water weapon keeps to pieces below the surface (y < 0),
 // any other weapon to pieces at or above it

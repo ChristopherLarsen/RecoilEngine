@@ -5,6 +5,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <cmath>
+#include <vector>
 
 namespace {
 using namespace KT1::Core::Projectiles;
@@ -29,6 +30,32 @@ KT1_CASE("PRJ-SALVOSTOP-LOSS", "06-111: only a marked launcher without a target 
 	KT1_CHECK(SalvoStops(true, false));
 	KT1_CHECK(!SalvoStops(true, true));
 	KT1_CHECK(!SalvoStops(false, false));
+}
+
+KT1_CASE("PRJ-BEAM-LOSS", "WVFX-BEAM-001 v8 R5: a marked timed beam goes out once its gun has looked and found nobody") {
+	KT1_CHECK(BeamGoesOut(true, false, false, false));
+	KT1_CHECK(BeamGoesOut(true, true, true, false));     // a target that still plays its death
+	KT1_CHECK(!BeamGoesOut(true, false, false, true));   // the gun has not looked yet
+	KT1_CHECK(!BeamGoesOut(true, true, true, true));
+	KT1_CHECK(!BeamGoesOut(true, true, false, false));   // the look handed it the next target
+	KT1_CHECK(!BeamGoesOut(false, false, false, false));
+}
+
+// faf-re unit/tasks/CUnitAttackTargetTask.cpp:1005-1011 (SetDesiredTarget as the attack begins), 469-472 (Stop as it ends or is replaced)
+KT1_CASE("PRJ-BEAM-ORDER", "WVFX-BEAM-001 v10 R5: an attack order that starts, stops, turns or is given again puts the beam out") {
+	KT1_CHECK(OrderPutsBeamOut(true, true));             // turned, or the same order again
+	KT1_CHECK(OrderPutsBeamOut(true, false));            // stopped, or its target is gone
+	KT1_CHECK(OrderPutsBeamOut(false, true));            // a first order to a gun that fires by itself
+	KT1_CHECK(!OrderPutsBeamOut(false, false));          // no order: the gun's own next look decides
+}
+
+KT1_CASE("PRJ-BEAM-ORDER-KIND", "WVFX-BEAM-001 v10 R5: the attacks of a patrol, an attack-move or a guard are orders, an idle unit's own is not") {
+	KT1_CHECK(AttackIsOrder(true, true, 1));             // a player's attack
+	KT1_CHECK(AttackIsOrder(true, false, 0));            // a target set without an order
+	KT1_CHECK(AttackIsOrder(false, true, 3));            // attack, attack-move, patrol: a patrol's enemy
+	KT1_CHECK(AttackIsOrder(false, true, 2));            // attack, guard: the enemy of the unit it guards
+	KT1_CHECK(!AttackIsOrder(false, true, 1));           // the idle unit's own attack
+	KT1_CHECK(!AttackIsOrder(false, false, 2));          // no attack in front
 }
 
 KT1_CASE("PRJ-AIM-NEW-TARGET", "a new target asks the aim script at once; the same target, or none, waits for the re-aim interval") {
@@ -123,4 +150,24 @@ KT1_CASE("BAL-FR-MOVING", "audit-weapon-ballistics G2: firing_randomness_moving 
 	KT1_CHECK_EQ(MoveSpreadStep(was, true, still, moving), moving);
 	KT1_CHECK_EQ(MoveSpreadStep(was, false, still, moving), still);
 	KT1_CHECK(moving > still);
+}
+
+KT1_CASE("PRJ-OFF-WHILE-TARGET", "a gun is off while the gun it names has a target, and only then") {
+	bool target[2] = {false, false};
+	const auto has = [&](int i) { return target[i]; };
+	KT1_CHECK(!OffForOther(0, 2, 2, has));
+	target[1] = true;
+	KT1_CHECK(OffForOther(0, 2, 2, has));
+	KT1_CHECK(!OffForOther(0, 0, 2, has));   // names none
+	KT1_CHECK(!OffForOther(1, 2, 2, has));   // itself
+	KT1_CHECK(!OffForOther(0, 3, 2, has));   // no such slot
+}
+
+KT1_CASE("PRJ-SHARED-CLOCK", "the two modes of one gun share its fire clock: the other waits as long, and a longer wait stays") {
+	struct Gun { bool kt1SharedClock; int reloadStatus; };
+	Gun normal{true, 10}, sniper{true, 500}, other{false, 0};
+	ShareClock(std::vector<Gun*>{&normal, &sniper, &other}, 114);
+	KT1_CHECK_EQ(normal.reloadStatus, 114);
+	KT1_CHECK_EQ(sniper.reloadStatus, 500);
+	KT1_CHECK_EQ(other.reloadStatus, 0);
 }

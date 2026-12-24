@@ -103,6 +103,7 @@ public:
 	uint32_t TestDecal(const DecalRequest& request);     // dev scenes: a dressing decal of its own cut-off (AddCutDecal)
 	float LastZoom() const { return lastZoom; }
 	bool ScorchDeath(float x, float z, float size, float lifeS, float alpha);
+	bool Lay(const Core::Fx::Scorch& mark);
 	const ScorchState& Scorch() const { return scorch; }
 	const TrackState& Tracks() const { return tracks; }
 	const DressingState& Dressing() const { return dressing; }
