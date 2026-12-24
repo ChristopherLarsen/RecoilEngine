@@ -289,10 +289,12 @@ KT1_CASE("FACTORY-FERRY-WAIT", "the unit waits for its call; a transport lost be
 	auto r = rider();
 	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, true}));     // not called: it waits, whether or not a transport is left
 	KT1_CHECK(r.rest.size() == 1);
-	KT1_CHECK(Pickup::RiderReleased(r, {false, false, false}));     // its factory is gone
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, false, true}));   // its factory is gone or another's, but it still walks off the pad
+	KT1_CHECK(Pickup::RiderReleased(r, {false, false, false}));          // and now stands
 	r = rider();
 	r.called = true;
 	KT1_CHECK(!Pickup::RiderReleased(r, {false, true, true}));      // the transport is on its way
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, true, true}));
 	KT1_CHECK(Pickup::RiderReleased(r, {false, false, true}));      // and is lost: the rest, never the skipped move
 	KT1_CHECK(r.rest.size() == 1 && r.rest[0].cmd == PATROL);
 	r = rider();

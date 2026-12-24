@@ -730,6 +730,7 @@ void Pickup::FerryRidersStep() {
 		facts.loading = state.jobOf.count(it->first) > 0;
 		const CUnit* fac = Doors::Living(it->second.factory);
 		facts.factory = u != nullptr && fac != nullptr && fac->team == u->team;
+		facts.walking = u != nullptr && (u->UsingScriptMoveType() || !Doors::Queue(*u).empty());
 		if (u != nullptr && !PK::RiderReleased(it->second, facts)) { ++it; continue; }
 		if (u != nullptr) due.emplace_back(it->first, std::move(it->second.rest));
 		it = state.ferryRiders.erase(it);

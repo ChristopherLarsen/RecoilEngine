@@ -55,13 +55,16 @@ struct RiderFacts {
 	bool carried = false;   // on a transport now
 	bool loading = false;   // a transport still means to pick it up
 	bool factory = false;   // its factory stands and is its owner's
+	bool walking = false;   // it still leaves the pad, or runs an order
 };
 // Looked at once a step. true: its wait is over and it runs the rest
 inline bool RiderReleased(FerryRider& r, const RiderFacts& f) {
 	if (f.carried) { r.aboard = true; return false; }
 	if (r.aboard) return true;                  // set down
-	if (r.called) return !f.loading;            // the transport died, or gave the pickup up
-	return !f.factory;                          // DESIGN: no transport can come for it any more (the original is not read here)
+	// the transport died or gave the pickup up; or, before the call, the factory died or changed hands (CUnitWaitForFerryTask.cpp:
+	// 212-213, Sim.cpp:8175: a transfer destroys the old factory). Either way a walk under way is finished first
+	const bool over = r.called ? !f.loading : !f.factory;
+	return over && !f.walking;
 }
 
 // an order of its owner's that replaces its orders ends the wait and what was kept. The orders of the exit do not, nor the
