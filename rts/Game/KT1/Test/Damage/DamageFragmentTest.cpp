@@ -332,6 +332,7 @@ KT1_CASE("CLUSTER-ONCE", "a cluster bomb's first impact spawns its seven visual 
 		const auto& c = w.spawned[i];
 		KT1_CHECK_EQ(c.wd, CHILD);
 		KT1_CHECK_EQ(c.owner, 1);
+		KT1_CHECK_EQ(c.pos[1], 11.0f);                           // clear of the surface the bomb lies on
 		KT1_CHECK(c.vel[1] > 0);
 		KT1_CHECK(Near(c.vel[1], 2.0f * 1.01f * 8.0f / 30.0f));   // the y ranges' midpoint, +1%, in elmos a step
 		if (xs[i] == 0) KT1_CHECK(std::fabs(c.vel[0]) < 1e-6f); else KT1_CHECK((c.vel[0] > 0) == (xs[i] > 0));

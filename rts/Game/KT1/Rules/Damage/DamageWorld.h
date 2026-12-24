@@ -60,6 +60,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/PlasmaRepulser.h"
+#include "Map/MapInfo.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
@@ -313,6 +314,8 @@ public:
 		params.speed = float3(v[0], v[1], v[2]);
 		params.ownerID = owner;
 		params.teamID = team != NONE ? team : teamHandler.GaiaTeamID();
+		if (params.weaponDef->type == "AircraftBomb")   // a shell takes its fall from its maker (CBombDropper::FireImpl); without it a bomblet rose for good (L22122)
+			params.gravity = params.weaponDef->myGravity == 0 ? mapInfo->map.gravity : -params.weaponDef->myGravity;
 		if (params.weaponDef->projectileType == WEAPON_TORPEDO_PROJECTILE) {   // a torpedo without a life explodes on its first step in the water
 			const auto& cp = params.weaponDef->customParams;
 			const auto it = cp.find("split_child_self_destruct");   // its countdown ends it, not its flight time
