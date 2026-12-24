@@ -268,7 +268,7 @@ KT1_CASE("HUD-CONNECTION-VOTE", "24-089: suppress repeated votes until recovery 
 	Connection c;
 	std::vector<Client> peers{{1, "Own", 0.1f, true, false, 0, true, false, true}, {2, "Lee A", 10.0f, true, false}};
 	const auto page = [&](float now) { return c.Render(peers, now, 10); };
-	KT1_CHECK(!c.Render(peers, 0, 10, false, true).canDrop[1]);
+	KT1_CHECK(c.Render(peers, 0, 10, false, true).canDrop[1]);   // in a pause too: lua.nx2 lua/ui/dialogs/disconnect.lua:133 counts on
 	KT1_CHECK(page(1).canDrop[1]);
 	KT1_CHECK(c.RequestVote(2, 1) && !c.RequestVote(2, 1));
 	const auto pending = page(2);
@@ -289,6 +289,34 @@ KT1_CASE("HUD-CONNECTION-VOTE", "24-089: suppress repeated votes until recovery 
 	KT1_CHECK(!page(40).canDrop[1]);
 	peers[1].active = false;
 	KT1_CHECK(page(41).rml.find(">Voted<") == std::string::npos);
+}
+
+KT1_CASE("HUD-CONNECTION-ASKED", "24-017: everyone's window names who asked to drop a silent player, an observer's too, until it answers") {
+	Connection c;
+	std::vector<Client> peers{{1, "Own", 0.1f, true, false, 0, true, false, true}, {2, "Lee A", 12.0f, true, false},
+		{3, "Cid <b>", 0.1f, true, false}, {4, "Lee", 12.0f, true, false}};
+	const auto shows = [&](float now, const char* text) { return c.Render(peers, now, 10).rml.find(text) != std::string::npos; };
+	KT1_CHECK(!shows(0, "Voted to drop: "));
+	KT1_CHECK(c.ConfirmVote("Cid <b> voted to drop Lee A (1 of 3)", peers));
+	KT1_CHECK(shows(1, "Voted to drop: Cid &lt;b&gt; (1 of 3)") && c.Render(peers, 1, 10).canDrop[1]);   // our own vote is still open
+	KT1_CHECK(!c.ConfirmVote("Cid <b> voted to drop Lee A (1 of 3)", peers));   // the same line again changes nothing
+	KT1_CHECK(c.ConfirmVote("Own voted to drop Lee A (2 of 3)", peers) && shows(2, "Voted to drop: Own, Cid &lt;b&gt; (2 of 3)"));
+	KT1_CHECK(!c.ConfirmVote("Cid <b>: Own voted to drop Lee (2 of 3)", peers));   // somebody says it
+	KT1_CHECK(!c.ConfirmVote("Lee A voted to drop Own (1 of 3)", peers));
+	peers[1].ping = 0.1f;
+	KT1_CHECK(!shows(3, "Voted to drop: "));
+	peers[1].ping = 12.0f;
+	KT1_CHECK(!shows(4, "Voted to drop: "));
+	for (auto& p: peers) p.votable = false;   // an observer's view
+	KT1_CHECK(c.ConfirmVote("Own voted to drop Lee A (1 of 3)", peers) && shows(5, "Voted to drop: Own (1 of 3)"));
+	KT1_CHECK(!c.Render(peers, 6, 10).canDrop[1]);
+	peers[1].active = false;
+	KT1_CHECK(!shows(7, "Voted to drop: "));
+}
+
+KT1_CASE("HUD-EJECT-WATCHERS", "24-009: with only observers left to answer, the silent player goes when the delay is over; one who plays decides by vote") {
+	KT1_CHECK(!WatchersDrop(29.9f, 30, 0, 1) && WatchersDrop(30, 30, 0, 1));
+	KT1_CHECK(!WatchersDrop(300, 30, 1, 1) && !WatchersDrop(300, 30, 0, 0));
 }
 
 KT1_CASE("HUD-CONNECTION-PACE", "24-001: sustained slowdown names the most loaded active player and clears on recovery") {

@@ -45,6 +45,8 @@ public:
 
 	/// Are we still connected (or did the connection time-out)?
 	bool CheckTimeout(int nsecs = 0, bool initial = false) const;
+	/// KT1 rr-051: the time after which this side, too, gives up a line on which nothing comes; 0: the configured ones
+	void SetTimeout(int nsecs);
 
 	void AttemptReconnect(const std::string& myVersion, const std::string& myPlatform);
 

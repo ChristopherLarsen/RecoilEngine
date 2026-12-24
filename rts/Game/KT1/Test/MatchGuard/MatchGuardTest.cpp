@@ -131,6 +131,38 @@ KT1_CASE("GUARD-START-WAITS", "rr-051: the start waits for every player, however
 	KT1_CHECK(Start({true, false, true, true, false}, false) == StartVote::Absent);  // dropped, or left while loading
 }
 
+KT1_CASE("GUARD-AWAITED", "rr-051, rr-046: before the start everyone who is not in the game counts, in the match only a player who had caught up") {
+	const Seat missing{}, loading{true, false, false, true, false}, player{true, true, false, true, true}, observer{true, true}, gone{true, true, true, true, true};
+	KT1_CHECK(Awaited(missing, false, false) && Awaited(loading, false, false) && Awaited(player, false, false));
+	KT1_CHECK(!Awaited(observer, false, false) && Awaited({true}, false, false));   // an observer only while it loads
+	KT1_CHECK(Awaited(player, true, false) && !Awaited(player, true, true));
+	KT1_CHECK(!Awaited(missing, true, false) && !Awaited(loading, true, false) && !Awaited(observer, true, false));
+	KT1_CHECK(!Awaited(gone, false, false) && !Awaited(gone, true, false));
+}
+
+KT1_CASE("GUARD-LINE-LIMIT", "rr-051: a dead line is given the match's time before the start too, and one who joins a running match the engine's") {
+	const Seat loading{true, false, false, true, false}, player{true, true, false, true, true}, gone{true, true, true, true, true};
+	KT1_CHECK(LineLimit(loading, false, 180) == 180 && LineLimit(player, false, 180) == 180 && LineLimit(player, true, 180) == 180);
+	KT1_CHECK(LineLimit(loading, true, 180) == 0 && LineLimit(gone, true, 180) == 0 && LineLimit({}, false, 180) == 0);
+	KT1_CHECK(LineLimit(player, true, 0) == 0);   // no delay in the setup
+}
+
+KT1_CASE("GUARD-START-DEAD-LINE", "rr-051: before the start a dead line shows after 5 s, may be voted out after the delay, and is dropped at the match's limit") {
+	using namespace KT1::Core::HudSession;
+	const Seat loading{true, false, false, true, false};
+	const int limit = LineLimit(loading, false, DropAfter("90").value());
+	EjectVotes e;
+	int shown = -1, votable = -1, dropped = -1;
+	for (int now = 0; now < 400 && dropped < 0; ++now) {
+		const float quiet = now < 20 ? 0.2f : static_cast<float>(now - 20);   // it dies 20 s into the loading
+		const int told = e.ReportLine(3, 0, Awaited(loading, false, false) ? quiet : 0.0f, static_cast<float>(now));
+		if (shown < 0 && told >= 5000) shown = now;
+		if (votable < 0 && e.Quiet(3, static_cast<float>(now)) >= 90) votable = now;
+		if (quiet > static_cast<float>(limit)) dropped = now;
+	}
+	KT1_CHECK(shown == 25 && votable == 110 && dropped == 201);
+}
+
 KT1_CASE("GUARD-STALL", "rr-046: the match stands still once a player is a second behind, at any speed, and goes on when it answers") {
 	KT1_CHECK(!Behind(100, 100, 30, 1.0f) && !Behind(129, 100, 30, 1.0f));
 	KT1_CHECK(Behind(130, 100, 30, 1.0f));
@@ -182,7 +214,7 @@ KT1_CASE("GUARD-STALL-MIXES", "RR-26: no mix of a silent player, one coming back
 				if (tick % (2 * fps) == 0 && !Behind(r.sent, p.answered, fps, 1.0f)) p.back = false;
 				const bool counts = !p.local && !p.observer && !p.back;
 				if (tick % (fps / 2) == 0) {
-					silence.ReportPing(id, 0, counts && !paused && r.sent > p.answered, now);
+					silence.ReportPing(id, 0, counts && !p.answers, now);   // its line is dead, whatever the match does
 					p.gone = silence.Quiet(id, now) >= limit;
 				}
 				waits |= counts && !p.gone && Behind(r.sent, p.answered, fps, 1.0f);
@@ -205,7 +237,7 @@ KT1_CASE("GUARD-STALL-MIXES", "RR-26: no mix of a silent player, one coming back
 	goesOn({host, player, lost}, 0, 0, never, never);                      // came back and went silent before it caught up
 	goesOn({host, silent}, drop - 60, drop + 60, never, never);
 	goesOn({host, silent, silent, observer}, drop - 60, drop + 60, never, never);   // the one voter left is no majority: the time limit ends it
-	goesOn({host, silent, coming}, drop + 39 * 30 - 60, drop + 39 * 30 + 60, 40, 60);   // a pause starts the count anew
+	goesOn({host, silent, coming}, drop - 20 * 30 - 60, drop - 20 * 30 + 60, 40, 60);   // the silence counts on in a pause, which holds the match anyway
 }
 
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {

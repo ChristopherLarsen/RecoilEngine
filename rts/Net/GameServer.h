@@ -20,6 +20,7 @@
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
 #include "System/float3.h"
@@ -311,6 +312,11 @@ private:
 	void KT1EjectVote(int voter, const std::string& arg);
 	int KT1StalledPlayer() const;
 	int KT1ReportedPing(const GameParticipant& p, float now);
+	int KT1PingBefore(const GameParticipant& p, int shown) const;
+	KT1::Core::MatchGuard::Seat KT1SeatOf(const GameParticipant& p) const;
+	bool KT1Awaited(const GameParticipant& p) const;
+	std::vector<int> KT1Voters(int target, float now) const;
+	float KT1VoteDelay() const;
 	void KT1WatchSilence();
 	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;

@@ -33,6 +33,21 @@ inline StartVote Start(const Seat& s, bool replay) {
 	return s.plays && !s.ready && !replay ? StartVote::Waits : StartVote::Ready;
 }
 
+// Whether everybody waits for this player when it does not answer: then its silence is shown and the others may drop it. Before the
+// start: whoever is not in the game yet, an observer too. In the match: a player, but not one who came back and still catches up.
+// DESIGN: an observer does not hold a running match, since ours lets strangers watch; in the original an observer does.
+inline bool Awaited(const Seat& s, bool started, bool catchesUp) {
+	if (s.gone) return false;
+	return s.loaded ? s.plays && !catchesUp : !started;
+}
+
+// The seconds a connected player's line may be quiet before the server drops it, 0: the engine's own limits. dropS: what the match's
+// disconnect delay gives. PARITY (rr-051): the same time before the start as in the match (lua.nx2 lua/ui/dialogs/disconnect.lua:102-126
+// knows no difference); the engine's limit there is 30 s, with no word to the others.
+inline int LineLimit(const Seat& s, bool started, int dropS) {
+	return !s.gone && (s.loaded || (s.connected && !started)) ? dropS : 0;
+}
+
 } // namespace KT1::Core::MatchGuard
 
 #endif

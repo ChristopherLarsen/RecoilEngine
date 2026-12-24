@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The vote that drops a silent player (24-009, 24-020): more than half of the others must ask. No engine include.
+// The vote that drops a silent player (24-009, 24-020): more than half of the others who answer must ask. No engine include.
 
 #ifndef KT1_CORE_HUD_SESSION_EJECT_H
 #define KT1_CORE_HUD_SESSION_EJECT_H
@@ -31,6 +31,11 @@ inline float VoteDelay(Read read) {
 	if (delay == "30") return 30;
 	if (delay == "90") return 90;
 	return DropGrace(option("drop_grace"));
+}
+// PARITY: the window of a player who is out, or only watches, ejects the silent one by itself once the delay is over (lua.nx2
+// lua/ui/dialogs/disconnect.lua:145-148). So when nobody who plays is left to vote, the server drops it then.
+inline bool WatchersDrop(float quietS, float graceS, int voters, int watchers) {
+	return voters == 0 && watchers > 0 && quietS >= graceS;
 }
 
 class EjectVotes {

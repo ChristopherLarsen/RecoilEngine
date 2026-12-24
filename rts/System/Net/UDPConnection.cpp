@@ -770,7 +770,9 @@ bool UDPConnection::CheckTimeout(int seconds, bool initial) const {
 
 	int timeout;
 
-	if (seconds == 0) {
+	if (seconds == 0 && matchTimeout > 0) { // KT1: SetTimeout
+		timeout = matchTimeout;
+	} else if (seconds == 0) {
 		timeout = (dataRecv && !initial)
 				? globalConfig.networkTimeout
 				: globalConfig.initialNetworkTimeout;
