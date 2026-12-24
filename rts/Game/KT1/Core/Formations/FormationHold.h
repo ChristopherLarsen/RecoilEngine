@@ -84,7 +84,7 @@ enum class LaneStep { Keep, Leave, Rejoin, Out };
 // waits until the lead has one too. A lead that is absent (dead, gone) no longer holds followers back.
 bool AttackLeavesLane(bool ownTarget, bool isLead, bool leadPresent, bool leadTarget);
 LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMoving);
-LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu);
+LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu, int32_t fps);
 
 // The lag of one member along the route (what is left to its slot), map units
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu);
@@ -135,7 +135,7 @@ Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag);
 // GameFrame at rest
 Num OffSlot(const HoldRecord& m, Num ux, Num uz);
 bool OnSlot(Num off, Num mu);
-bool Stopped(Num vx, Num vz);
+bool Stopped(Num vx, Num vz, int32_t fps);   // the velocity in elmos a step
 enum class RestStep : uint8_t { None, Retry, Turn, OtherOrder };
 // none: no live order queued; firstIsOwn: the queue's first order is m.order, a move or the waypoint step
 RestStep AtRest(const HoldRecord& m, bool none, bool stopped, Num off, Num mu, bool hasQueue, bool firstIsOwn);

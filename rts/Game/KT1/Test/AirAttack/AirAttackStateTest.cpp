@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 core cases of the rule AirAttack (mov_gunship_circle, mov_air_pass): by hand from the Lua.
 #include "Game/KT1/Core/AirAttack/AirAttackState.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -199,4 +200,12 @@ KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 to 4 still load: no share band, before 4
 	u.LoadV2(b2);
 	KT1_CHECK(b2.Ok() && u.circleDefs[3].reacquire == 9 && u.circleDefs[3].startTurn == 41 && u.circleDefs[3].dirChange);
 	KT1_CHECK(u.circles[7].target == 8 && u.circles[7].mode == static_cast<int32_t>(AA::CircleMode::Attack));
+}
+
+KT1_RATE_CASE("AIRATTACK-WINDOW-RATE", "a dropped attack order is given back for two windows of a second, at both rates") {
+	const int32_t sps = testCase.StepsPerSecond(), window = KT1::Core::Rate::Steps(AA::RESUME_WINDOW_S);
+	AA::Pass p;
+	p.attacked = true;
+	p.lastAt = 10;
+	KT1_CHECK(AA::GivesBack(p, 10 + 2 * sps, window) && !AA::GivesBack(p, 11 + 2 * sps, window));
 }
