@@ -400,7 +400,7 @@ private:
 		in.active = in.active && !u->beingBuilt && !u->isDead;
 		in.carried = u->GetTransporter() != nullptr && SH::OffWhenCarried(d.kind);   // shield-carried-personal
 		in.upkeepRequested = d.upkeep > 0 || d.paidUpkeep;
-		if (in.active && !in.carried && in.upkeepRequested) {
+		if (in.active && (!in.carried || SH::FinishesAboard(s, c.frame, in)) && in.upkeepRequested) {
 			if (d.upkeep > 0) Economy::Request(c, u->team, {0.0f, d.upkeep / static_cast<float>(state.stepsPerSecond)}, consumer, s.unit, 0);   // R2, R2b
 			in.powerFraction = Economy::PowerFraction(c, u->team);
 			in.depleted = Economy::StoreDepleted(c, u->team);
@@ -685,6 +685,10 @@ public:
 		const SH::Shield* s = state.Find(unit);
 		return s != nullptr && !s->up && state.defs[s->def].kind == SH::Kind::Bubble;
 	}
+	bool NativeFinishing(int32_t unit) const {   // carried, down, and still to rise: SH::FinishesAboard
+		const SH::Shield* s = state.Find(unit);
+		return s != nullptr && !s->up && (s->shortage || (s->upAt != SH::NONE && gs->frameNum < s->upAt));
+	}
 	float NativePersonal(int32_t unit) {
 		const SH::Shield* s = state.Find(unit);
 		return s != nullptr && s->up && state.defs[s->def].kind != SH::Kind::Bubble ? s->health : 0.0f;
@@ -931,6 +935,7 @@ float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const 
 }
 float BubbleMax(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeBubbleMax(unit) : 0.0f; }
 bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBubbleDown(unit); }
+bool Finishing(int32_t unit) { return Active() && ShieldsRule::Live()->NativeFinishing(unit); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
 bool Room(int32_t unit, float& room, float& max, float* perWork) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max, perWork); }
 float TopUp(int32_t unit, float amount) { return Active() ? ShieldsRule::Live()->NativeTopUp(unit, amount) : 0.0f; }

@@ -64,6 +64,7 @@ public:
 	void SetUpgrades(int32_t u, int32_t n);
 	void SetRebuild(int32_t u, bool on);
 	int32_t Allow(int32_t u, int32_t def, int32_t cmd, const std::vector<float>& params);   // 0 yes, 1 no, 2 refuse (the order's reason)
+	bool Asks(Economy::ConsumerId id) const { return id == consumer; }
 	bool HelpsInstall(int32_t builder, int32_t id) const;   // its rate goes into the command unit's running install
 	bool Installing(const CUnit* site) const;                                                // DS-000126
 	bool Fallback(int32_t u, float site, bool& remove, float& before, float& after);         // true: the sacrifice was made

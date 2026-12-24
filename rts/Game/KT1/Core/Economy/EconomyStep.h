@@ -29,6 +29,7 @@ public:
 	virtual Amounts Stored(int32_t team) const = 0;
 	virtual bool Upgrading(UnitId) const { return false; }   // the unit builds its own upgrade
 	virtual bool Paused(UnitId) const { return false; }
+	virtual UnitId Payer(const struct Request& r) const { return r.unit; }   // the unit whose build a request is
 };
 
 // the config's values in the units the step works in (a test fixture may change them at run time)

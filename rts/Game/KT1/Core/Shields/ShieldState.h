@@ -33,6 +33,9 @@ constexpr float CrashShieldTake(float damage, float shieldMax) {
 
 enum class Kind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar, Other };
 Kind KindOf(const std::string& name);
+// PARITY:lua sim/Unit.lua:4915-4925: only a shield that is up is switched off as its unit is picked up; one down for a
+// recharge or a drained store goes on paying until it would rise, and then goes off
+bool FinishesAboard(const struct Shield& s, int32_t step, const struct StepInputs& in);
 bool OffWhenCarried(Kind k);   // shield-carried-personal: only a personal shield stays on while carried (the original's RemainEnabledWhenAttached)   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
 
 // why a shield went down (the log's reason; "off" also when switched off)

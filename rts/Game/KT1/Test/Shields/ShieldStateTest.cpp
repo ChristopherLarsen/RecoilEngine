@@ -824,3 +824,31 @@ KT1_CASE("SHD-TIER-FIELD", "deputy-enhancements: a tier of another kind (UEL0301
 	KT1_CHECK(SetTier(s, sh, false));
 	KT1_CHECK(s.defs[sh.def].kind == Kind::Personal && sh.health == 26000);
 }
+
+KT1_CASE("SHD-CARRIED-RECHARGE", "a shield picked up while it recharges finishes the recharge aboard and then stays down; one up goes off at once") {
+	ShieldState s = Make();
+	s.UnitCreated(5, BUBBLE);
+	Shield& sh = *s.Find(5);
+	StepInputs in;
+	in.upkeepRequested = true;
+	in.powerFraction = 1;
+	in.returnLevel = true;
+	in.active = false;
+	StepShield(s, sh, 10, in);
+	in.active = true;
+	StepShield(s, sh, 11, in);
+	const int32_t rises = sh.upAt;
+	in.carried = true;
+	KT1_CHECK(FinishesAboard(sh, 50, in));
+	StepShield(s, sh, 50, in);
+	KT1_CHECK_EQ(sh.upAt, rises);
+	KT1_CHECK(!FinishesAboard(sh, rises, in));
+	StepShield(s, sh, rises, in);
+	KT1_CHECK(!sh.up && sh.upAt == KT1::Core::Shields::NONE);
+	in.carried = false;
+	StepShield(s, sh, rises + 1, in);
+	StepShield(s, sh, sh.upAt, in);
+	KT1_CHECK(sh.up);
+	in.carried = true;
+	KT1_CHECK(!FinishesAboard(sh, rises + 2, in));
+}

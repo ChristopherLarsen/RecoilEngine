@@ -42,6 +42,7 @@ struct Request {
 	uint32_t consumer = 0;         // who is granted (the adapter's table)
 	uint32_t tag = 0;              // the consumer's own
 	float granted = -1;            // the whole-unit share of a short resource (ECO-003 R9); below 0: none
+	bool joined = false;           // one resource, from a unit that asks both elsewhere (Settlement::Join); set each settle, not saved
 };
 
 // one upkeep unit paying in this settle, in ascending unit id (ECO-003 R5)
@@ -51,6 +52,7 @@ struct Standing {
 	Amounts amount;
 	float granted = -1;            // as Request::granted
 	bool alive = true;             // the adapter clears it when the unit goes or its upkeep is replaced during the settle
+	bool joined = false;           // as Request::joined
 };
 
 // one army's settle

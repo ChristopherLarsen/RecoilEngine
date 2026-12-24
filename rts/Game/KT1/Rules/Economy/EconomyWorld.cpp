@@ -10,7 +10,9 @@
 
 #include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
@@ -48,7 +50,7 @@ void SetParam(CTeam& team, const std::string& name, float value) {
 
 // a bubble shield unit riding a transport: its upkeep stops with the shield (the carried test of KT1Shields.cpp)
 bool CarriedShield(const CUnit& u) {
-	if (u.GetTransporter() == nullptr) return false;
+	if (u.GetTransporter() == nullptr || ShieldsApi::Finishing(u.id)) return false;
 	const auto& cp = u.unitDef->customParams;
 	const auto kind = cp.find("shd_kind");
 	const auto upkeep = cp.find("eco_upkeep_energy");
@@ -114,6 +116,11 @@ bool EngineWorld::Upgrading(int32_t unit) const { return EcoFrameApi::Active() &
 bool EngineWorld::Paused(int32_t unit) const {
 	const CUnit* u = Doors::Unit(unit);
 	return u != nullptr && Doors::Paused(*u);
+}
+
+int32_t EngineWorld::Payer(const CE::Request& r) const {
+	const int32_t unit = AbilitiesApi::Payer(r.consumer, r.tag);
+	return unit == CE::NO_UNIT ? r.unit : unit;
 }
 
 bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }

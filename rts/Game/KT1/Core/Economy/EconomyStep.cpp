@@ -212,6 +212,8 @@ void EconomyStep::Open(Step now, const World& world) {
 	current.swap(pending);
 	pending.clear();
 	settlement.AddRequests(current);
+	for (const struct Request& r : current)
+		if (r.amount.m > 0 && r.amount.e > 0) settlement.Join(r.team, world.Payer(r));
 	UpdateInfiniteGenerators(world);
 	OpenIncome(world);
 	settlement.Share();
