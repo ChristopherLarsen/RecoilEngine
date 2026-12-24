@@ -1217,7 +1217,7 @@ int32_t GuardedBy(const CUnit& u) {
 	for (const Command& c : Doors::Queue(u)) {
 		if (++looked > QUEUE_LOOK) return -1;
 		if (c.GetID() == CMD_GUARD && c.GetNumParams() == 1) return static_cast<int32_t>(c.GetParam(0));
-		const bool ownPick = c.GetID() == CMD_ATTACK && c.GetNumParams() == 1 && static_cast<int32_t>(c.GetParam(0)) == u.commandAI->kt1PickedTarget;
+		const bool ownPick = c.GetID() == CMD_ATTACK && u.commandAI->KT1TookIt(c);
 		if (!c.IsInternalOrder() && !ownPick) return -1;
 	}
 	return -1;
