@@ -242,6 +242,11 @@ public:
 
 	float cameraShake;
 
+	/// KT1 07-042: customParams.collide_surface, collide_entity, destroy_on_water: off with "0" or "false"; every shot asks each step
+	bool kt1CollideSurface = true;
+	bool kt1CollideEntity = true;
+	bool kt1DestroyOnWater = true;
+
 	spring::unordered_map<std::string, std::string> customParams;
 
 	struct Visuals {

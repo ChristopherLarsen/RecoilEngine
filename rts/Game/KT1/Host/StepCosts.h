@@ -38,7 +38,9 @@ namespace KT1::StepCosts {
 		// enemy, a new move goal, a builder's search. Inside OTrack: the movers' list, their facts, the walk, its fills and what stands ahead
 		AMSeen, AMReach, AMLine, AMPick, AMGoal, AMWork, TRMovers, TRFacts, TRWalk, TRFill, TRAhead,
 		// The formations' pass: orders served, the leaders, the members' lag, each member's hold
-		FOServe, FOLead, FOLags, FORest, Parts };
+		FOServe, FOLead, FOLags, FORest,
+		// Shots against what they may hit, once a shot (calls: shots): who is near, ground and water, shields, units, wrecks and trees, the strike
+		PHGather, PHGround, PHShields, PHUnits, PHWrecks, PHStrike, Parts };
 	inline constexpr int SubFirst = OPre;
 	inline constexpr int SliceParts = Passes + 1;
 	inline std::array<long long, Parts> times{};

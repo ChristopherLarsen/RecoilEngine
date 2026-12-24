@@ -591,6 +591,13 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 		kt1NotExclusive = (it->second == "1");
 	if (const auto it = customParams.find("waits_for_primary"); it != customParams.end())
 		kt1WaitsForPrimary = (it->second == "1");
+	const auto gateOf = [this](const char* key) {
+		const auto it = customParams.find(key);
+		return it == customParams.end() || (it->second != "0" && it->second != "false");
+	};
+	kt1CollideSurface = gateOf("collide_surface"); // KT1 hook: 07-042
+	kt1CollideEntity = gateOf("collide_entity");
+	kt1DestroyOnWater = gateOf("destroy_on_water");
 
 	// internal only
 	isNulled = (STRCASECMP(name.c_str(), "noweapon") == 0);
