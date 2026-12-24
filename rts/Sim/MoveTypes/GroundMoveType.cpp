@@ -1024,7 +1024,7 @@ void CGroundMoveType::SlowUpdate()
 					if (!stuck) {
 						// avoid spamming rerequest paths if the unit is making progress.
 						// DESIGN: a unit that is only nudged is never stuck; past the old limit it plans again at the engine's own rate
-						if (idling && (counting || gs->frameNum >= lastRepathFrame + modInfo.pfRepathMaxRateInFrames)) {
+						if (KT1::Core::Move::NudgedPlansAgain(idling, counting, gs->frameNum, lastRepathFrame, modInfo.pfRepathMaxRateInFrames)) {
 							// Unit may have got stuck in
 							// 1) a wreck that has spawned
 							// 2) a push-resistant unit that stopped moving
