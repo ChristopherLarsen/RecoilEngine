@@ -258,6 +258,35 @@ KT1_CASE("COVER-BLOCKER-REMOVED", "a blocker removed before contact lets the mov
 	KT1_CHECK(!CoverStopHoldsOrder(false, true, true, 21, 22));         // StopMoving cleared the stop on retirement
 }
 
+KT1_CASE("COVER-PRESSES", "PTH-009-E: to a goal that eight tanks stand on a tank presses on; at a closed ring round a clear goal it stops at contact") {
+	const float gx = 3072.0f, gz = 2048.0f;
+	// PTH-009-E: four by two, a tank width apart, their boxes 10.4 by 8
+	std::vector<CoverBox> block;
+	for (int x = 0; x < 4; x++) {
+		for (int z = 0; z < 2; z++)
+			block.push_back({gx + (x - 1.5f) * 16.0f, gz + (z - 0.5f) * 16.0f, 5.2f, 4.0f});
+	}
+	CoverParams tank = P;
+	tank.moverHalf = 5.2f;
+	const CoverResult r = ClassifyCover(gx, gz, block, tank);
+	KT1_CHECK(r.cls == COVER_STOP);
+	KT1_CHECK(!r.placeClear);
+	KT1_CHECK(!CoverContactStep(r.cls, true, true, false, false).stop);  // still moving: no stop
+	KT1_CHECK(CoverContactStep(r.cls, true, true, false, true).stop);    // stood still long enough: the order ends there
+
+	// PTH-008-D2: the ring's goal is clear, so contact ends that move
+	std::vector<CoverBox> ring;
+	for (int x = -1; x <= 1; x++) {
+		for (int z = -1; z <= 1; z++) {
+			if (x != 0 || z != 0)
+				ring.push_back({gx + x * 16.0f, gz + z * 16.0f, 5.2f, 4.0f});
+		}
+	}
+	const CoverResult d2 = ClassifyCover(gx, gz, ring, tank);
+	KT1_CHECK(d2.cls == COVER_STOP);
+	KT1_CHECK(d2.placeClear);
+}
+
 KT1_CASE("COVER-SHARED-RALLY", "one shared rally point: each factory unit's rally Move ends at its R4b stop, even if the order hold does not apply") {
 	// L20208: P5 factory, every unit rallied to (1195.75, 1009.94); three tanks stand there, the fourth (rally Move tag 4)
 	// classifies STOP (open lanes 0x00) and stops 14.7 elmos out. The order stayed in the queue for ~950 frames

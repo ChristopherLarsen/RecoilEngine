@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Orders/OneCommand.h" // KT1 hook: MO10
+#include "Game/KT1/Core/Move/GroupOrder.h" // KT1 hook: PTH-009
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -562,6 +563,25 @@ static CTeam* ParseTeam(lua_State* L, const char* caller, int index)
 
 	return (teamHandler.Team(teamID));
 }
+
+// KT1 hook PTH-009: one script order to several units is one command to all of them, as a player's is, so they do not push each
+// other while they carry it out (PARITY: faf-re Sim::DoCollisionsFor, the test of the current command; DS-000029)
+class KT1ScriptIssue {
+public:
+	KT1ScriptIssue(): before(Command::kt1IssueScope) {
+		static int32_t lastFrame = -1;
+		static uint32_t calls = 0;
+		calls = KT1::Core::Move::NextCountInFrame(gs->frameNum, lastFrame, calls);
+		lastFrame = gs->frameNum;
+		Command::kt1IssueScope = KT1::Core::Move::ScriptIssueId(gs->frameNum, calls);
+	}
+	~KT1ScriptIssue() { Command::kt1IssueScope = before; }
+	KT1ScriptIssue(const KT1ScriptIssue&) = delete;
+	KT1ScriptIssue& operator=(const KT1ScriptIssue&) = delete;
+private:
+	const uint64_t before;
+};
+
 
 static void ParseUnitMap(lua_State* L, const char* caller,
 	int table, vector<CUnit*>& unitIDs)
@@ -6147,6 +6167,7 @@ int LuaSyncedCtrl::GiveOrderToUnitMap(lua_State* L)
 
 	inGiveOrder++;
 	const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
+	const KT1ScriptIssue kt1Issue;   // KT1 hook PTH-009
 	int count = 0;
 	for (CUnit* unit: units) {
 		if (CanControlUnit(L, unit)) {
@@ -6191,6 +6212,7 @@ int LuaSyncedCtrl::GiveOrderToUnitArray(lua_State* L)
 	inGiveOrder++;
 
 	const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
+	const KT1ScriptIssue kt1Issue;   // KT1 hook PTH-009
 	int count = 0;
 	for (CUnit* unit: units) {
 		if (CanControlUnit(L, unit)) {

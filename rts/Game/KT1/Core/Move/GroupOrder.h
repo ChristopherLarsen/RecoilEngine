@@ -19,6 +19,10 @@ inline uint64_t IssueId(int32_t frame, uint32_t countInFrame) {
 // A formation order's batch, answered in a later pass: the upper half of the counts, which no frame's player orders reach
 inline uint64_t BatchIssueId(int32_t frame, uint32_t batchInFrame) { return IssueId(frame, 0x8000u + batchInFrame % 0x7FFFu); }
 
+// One script call to several units (Spring.GiveOrderToUnitArray and its kin): as the original's IssueMove, one command to all of them.
+// The upper quarter of the lower half, which no frame's player orders reach either
+inline uint64_t ScriptIssueId(int32_t frame, uint32_t callInFrame) { return IssueId(frame, 0x4000u + callInFrame % 0x4000u); }
+
 // The order count within a frame: restarts each new frame
 inline uint32_t NextCountInFrame(int32_t frame, int32_t lastFrame, uint32_t lastCount) {
 	return frame == lastFrame ? lastCount + 1u : 0u;

@@ -201,6 +201,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(smoothGoal),
 	CR_MEMBER(crowdFrames),
 	CR_MEMBER(coveredGoal),
+	CR_MEMBER(coverPresses),
 	CR_MEMBER(coverFor),
 	CR_MEMBER(coverCross),
 	CR_MEMBER(coverCrossOk),
@@ -415,6 +416,9 @@ static constexpr int CROWD_MAX_FRAMES = GAME_SPEED * 5;
 
 // PTH-008 v4 R4, R4b, R4c, R4e (SF-PTH-8 cases D, D2, D3): a goal covered by standing units. Switch SupComCoveredGoal, default 1
 static bool CoveredGoalOn() { static const SupComSimSwitch::Switch on{"SupComCoveredGoal", true}; return on; }
+// PTH-008 v5 R4e, PTH-009-E: to a goal whose own place is taken the mover presses on until it has stood still for the original's time.
+// Mod option SupComCoverPress (default 1), 0: it stops at the first contact, as at a closed ring round a clear goal
+static bool CoverPressesOn() { static const SupComSimSwitch::Switch on{"SupComCoverPress", true}; return on; }
 static constexpr int COVERED_NONE = 0;
 static constexpr int COVERED_CROSS = 1;
 static constexpr int COVERED_STOP = 2;
@@ -2562,6 +2566,7 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 	}
 	coverFor = g;
 	coveredGoal = COVERED_NONE;
+	coverPresses = false;
 	coverRound = 0.0f;
 	if (!CoveredGoalOn() || owner->moveDef == nullptr)
 		return;
@@ -2588,6 +2593,7 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 	for (int k = 0; k < 8; k++)
 		laneShift[k] = cr.shift[k];
 	coveredGoal = (open != 0)? COVERED_CROSS: COVERED_STOP;
+	coverPresses = CoverPressesOn() && !cr.placeClear;
 
 	// R4 (SLC-04): through the goal on the open lane most along the way in, to a stop beyond the crowd covering it (the farthest of
 	// its footprints along the lane plus the mover's half footprint and a clearance), where the order is held. Switch
@@ -2659,7 +2665,10 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 			coverCrossOk = false;
 		}
 	}
-	const bool stop = KT1::Core::Move::CoverContactStep(coveredGoal, inReach, contact, false).stop;
+	// PARITY: faf-re CAiPathNavigator.cpp:1833-1888: a goal someone stands on is tried again every 10 ticks, the unit still steering for
+	// it, and the order ends only once the unit has not moved at all for more than 30 ticks (R4e "not clear")
+	const bool ends = !coverPresses || KT1::Core::Move::StuckAtRest(stillFrames, GAME_SPEED);
+	const bool stop = KT1::Core::Move::CoverContactStep(coveredGoal, inReach, contact, false, ends).stop;
 	if (CoverLog() && inReach) {
 		// old31cb: what 31cb456bd2 did here (it returned before any recheck when there was no contact)
 		const char* why = (before == COVERED_CROSS)? "skip: crossing": !due? "skip: not due": contact? "ran: due, contact": "ran: due, no contact";
