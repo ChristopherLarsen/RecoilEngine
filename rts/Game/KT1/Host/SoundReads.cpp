@@ -118,18 +118,19 @@ int ConfigInt(const std::string& key, int def) { return configHandler->IsSet(key
 void SetConfigInt(const std::string& key, int value) {
 	HudMatch::SetConfig(key.c_str(), std::to_string(value));
 }
-bool ReadyCommandUnit(int team) {
-	if (!teamHandler.IsValidTeam(team) || team != gu->myTeam) return false;
-	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
-		if (unit->isDead || unit->beingBuilt || !unit->commandAI || !unit->unitDef->canManualFire ||
+ShotUnit SelectedShotUnit(int team, const std::vector<int>& selected) {
+	if (!teamHandler.IsValidTeam(team) || team != gu->myTeam) return {};
+	for (const int id: selected) {
+		const auto* unit = unitHandler.GetUnit(id);
+		if (unit == nullptr || unit->team != team || unit->isDead || unit->beingBuilt || !unit->commandAI || !unit->unitDef->canManualFire ||
 			Param(unit->unitDef->customParams, "command_unit") != "1") continue;
-		if (unit->IsStunned() || unit->GetTransporter() || HudUnits::Rule(unit->id, "cmd_arriving").value_or(0) != 0) continue;
+		const bool held = unit->IsStunned() || unit->GetTransporter() || HudUnits::Rule(unit->id, "cmd_arriving").value_or(0) != 0;
 		// Commander::ShotFrame keeps the player's button disabled during
 		// cooldown, including when energy never fell below the threshold.
 		for (const auto* cmd: unit->commandAI->GetPossibleCommands())
-			if (cmd->id == CMD_MANUALFIRE && !cmd->disabled) return true;
+			if (cmd->id == CMD_MANUALFIRE) return {id, !held && !cmd->disabled};
 	}
-	return false;
+	return {};
 }
 std::string MapName() { return mapInfo->map.name; }
 

@@ -15,6 +15,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudAlerts/KT1HudBanner.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -43,12 +44,14 @@ public:
 			dockAnswers[{m.team, m.busy != 0}] = {m.x, m.y, m.z};
 		});
 		DisplaySink::Listen<Core::Orders::TransferRefused>([this](const Core::Orders::TransferRefused& m) { transfersRefused.insert(m.team); });
+		banner.Listen();
 	}
 
 protected:
 	HudKit::Entry Doors() const override {
 		return {-25, {   // DESIGN: the widget's layer
 			{"api", "hudAlerts.Raise", "raise"},
+			{"api", "hudAlerts.Announce", "announce"},
 			{"api", "hudAlerts.Jump", "jump"},
 			{"api", "hudAlerts.Live", "live"},
 			{"api", "hudAlerts.Shown", "shown"},
@@ -75,6 +78,7 @@ protected:
 				else Raise("built", "built", "Construction complete: " + item.title, "", item.pos);
 			}, [this](int, const auto& pos) { Raise("unit_lost", "attack", "Unit lost", "caution", pos); });
 		Heard();
+		banner.Update(focus, hidden);
 		since += dt;
 		if (since >= 1.0f && focus.Watches(focus.team)) {
 			since = 0.0f;
@@ -90,7 +94,7 @@ protected:
 			};
 			Enhancements(team);
 			Refused(team);
-			if (alerts.Cap(number(count), number(cap), HudKit::Now()) && !prime) Raise("unit_cap", "limits", Say("unit_cap"), "caution", std::nullopt, "unit_cap");
+			if (alerts.Cap(number(count), number(cap), HudKit::Now()) && !prime) UnitCap();
 			prime = false;
 		}
 		if (alerts.Expire(HudKit::Now())) dirty = true;
@@ -117,6 +121,8 @@ protected:
 			std::optional<A::Pos> pos;
 			if (!ArgNil(4)) pos = A::Pos{ArgNumber(4), ArgNumber(5), ArgNumber(6)};   // DESIGN: argument place or text format
 			Raise(ArgString(0), ArgString(1), ArgString(2), ArgString(3), pos);   // DESIGN: argument place or text format
+		} else if (name == "announce") {   // kind, title, text, goal, result
+			banner.Show(ArgString(0), "match", {ArgString(1), ArgString(2), ArgString(3), ArgBool(4)});   // DESIGN: argument place or text format
 		} else if (name == "jump") Jump();
 		else if (name == "live") return PushLive();
 		else if (name == "shown") return PushShown();
@@ -232,6 +238,16 @@ private:
 		// UI9: the original has a voice for this and none for reaching the cap (lua/aibrain.lua:186-191)
 		for (const int team: transfersRefused) if (focus.Watches(team)) Raise("transfer_failed", "limits", "Transfer refused: unit cap", "caution");
 		transfersRefused.clear();
+	}
+	// MCH-003 / PNG-034: a banner at the unit counter, no row and no voice; allies still hear the player's wording
+	void UnitCap() {
+		if (!HudTitleBanner::Present()) {
+			Raise("unit_cap", "limits", Say("unit_cap"), "caution", std::nullopt, "unit_cap");
+			return;
+		}
+		if (!Enabled("limits")) return;
+		if (ToAllies("unit_cap") && CanShare()) Command("say a:" + Say("unit_cap"));
+		banner.Show("unit_cap", "limits", {Say("unit_cap"), "", "sb-units", false});
 	}
 	void Finished(int unit, int def, int team) {
 		if (!focus.Watches(team)) return;
@@ -420,6 +436,7 @@ private:
 	}
 
 	A::Alerts alerts;
+	HudTitleBanner banner{[this](const std::string& kind, const std::string& category, const std::string& text) { Raise(kind, category, text, "caution"); }};
 	A::Focus focus;
 	bool dirty = false, managerOpen = false, prime = false;
 	float since = 0.0f;

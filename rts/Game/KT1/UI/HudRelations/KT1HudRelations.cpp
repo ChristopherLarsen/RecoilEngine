@@ -62,6 +62,7 @@ protected:
 	}
 
 	void Update(float dt) override {
+		DrawNotice();
 		since += dt;
 		// "Take control" also turns the view there, once the sim has granted it: units are selected only in the army in view
 		if (turnTo >= 0 && (M::Focus(turnTo) || HudKit::Now() > turnUntil)) turnTo = -1;
@@ -175,6 +176,18 @@ private:
 	int giveTeam = -1;
 	std::string giveList;   // selection at the time of the confirmation prompt
 	bool giveQueued = false;
+
+	// every frame, so an offer withdrawn at once is still told
+	void DrawNotice() {
+		if (!Available()) {
+			drawWatch = {};
+			return;
+		}
+		const int me = M::OwnTeam();
+		const auto army = M::Army(me);
+		if (const char* line = drawWatch.Update(me, M::IsOne(M::TeamParam(L, me, "mch_draw_offer")), army && army->dead))
+			Command(std::string("say ") + line);
+	}
 
 	void Close() {
 		open = false;
@@ -340,6 +353,7 @@ private:
 	float turnUntil = 0.0f;
 	int focus = -1;   // 15-084: the ally I asked to order (local; the sim holds the truth)
 	R::OfferQueue queue;
+	R::DrawWatch drawWatch;
 };
 
 } // namespace

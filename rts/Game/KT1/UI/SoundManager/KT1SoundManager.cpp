@@ -423,8 +423,10 @@ private:
 		checkAt = now + CHECK;
 		const int team = M::MyTeam();
 		const auto energy = M::Resources(L, team, false);
-		const bool ready = shotMin >= 0.0f && energy && energy->current >= shotMin && SoundReads::ReadyCommandUnit(team);
-		if (throttle->Shot(team, ready, now)) Request({"shot_ready", {}, {}});
+		const auto selected = M::Selection();
+		const auto shot = SoundReads::SelectedShotUnit(team, selected);
+		const bool ready = shot.ready && shotMin >= 0.0f && energy && energy->current >= shotMin;
+		if (throttle->Shot(team, shot.unit, ready, now)) Request({"shot_ready", {}, {}});
 	}
 	void Modal(const std::string& top) {
 		switch (modals.Top(top)) {

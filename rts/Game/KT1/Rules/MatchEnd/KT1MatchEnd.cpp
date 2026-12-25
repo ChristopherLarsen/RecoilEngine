@@ -25,7 +25,9 @@
 #include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Relations/Relations.h"
+#include "Game/KT1/Core/Relations/RelationsEvents.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -196,6 +198,7 @@ public:
 		RelationsApi::Reconnected(t);
 		UnitCapApi::Defeated(t, left);
 		const auto how = book.defeatHow.find(t);
+		if (how != book.defeatHow.end() && how->second == "recalled") DisplayEvents::Send(Core::Relations::TeamRecalled{t});   // the banner
 		if (how != book.defeatHow.end() && how->second == "disconnect") RelationsApi::Abandoned(t, f);
 		else RelationsApi::Defeated(t, f);
 		MatchObserversApi::Defeated(t, f);
