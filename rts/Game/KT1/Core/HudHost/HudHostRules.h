@@ -93,6 +93,10 @@ inline std::string_view NextPreset(std::string_view now, int step) {
 	return ORDER[((at + step) % COUNT + COUNT) % COUNT];
 }
 
+// UI28: the original has no card over a wreck or a prop (faf-re sim/CCommandLuaFunctionRegistrations.cpp
+// GetRolloverInfo: units only). Ours is an extra, the option wreckcard, off unless the profile says true.
+inline bool HoverDescribes(std::string_view kind, bool wreckCard) { return wreckCard || kind != "feature"; }
+
 // OPT-UISCALE range (UI-SPEC L7)
 inline float ClampUiScale(float pct) { return std::clamp(pct, 50.0f, 200.0f); }
 

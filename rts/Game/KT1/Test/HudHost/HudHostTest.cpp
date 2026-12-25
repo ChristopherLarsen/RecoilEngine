@@ -10,6 +10,11 @@
 
 using namespace KT1::Core::HudHost;
 
+KT1_CASE("HUDHOST-HOVER-WRECK", "ui-scan PAN-079: a wreck or prop is described only with the option on; units and contacts always") {
+	KT1_CHECK(!HoverDescribes("feature", false) && HoverDescribes("feature", true));
+	for (const bool on: {false, true}) KT1_CHECK(HoverDescribes("unit", on) && HoverDescribes("contact", on));
+}
+
 KT1_CASE("HUDHOST-LAYOUT-START", "a match always starts in C; a saved A or B is migrated, none or C is not") {
 	std::string layout; int stamp = 0;
 	LayoutStart s = StartLayout(std::nullopt, layout, stamp);
