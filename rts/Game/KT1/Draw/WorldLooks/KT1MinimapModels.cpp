@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "LookConfig.h"
@@ -29,6 +30,7 @@
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/GlobalRendering.h"
+#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -56,6 +58,71 @@ struct Item {
 class MinimapModelsRule;
 MinimapModelsRule* current = nullptr;
 bool hosted = false;
+
+constexpr int MOST_UNITS = 8;      // DESIGN: texture units cleared before a plain draw (fixed function has 4 to 8)
+constexpr int CLIP_PLANES = 6;     // DESIGN: GL's own guaranteed count of user clip planes
+
+// Fixed-function drawing with nothing inherited. The minimap's layers drawn before this one (terrain lines, marks, pings)
+// may leave a program, a vertex array object, a blend, lights, a texture or a texture matrix set; any one of them makes the
+// models draw nothing into their texture, or the texture show nothing on the map (UI22, L22776: 19 drawn, no pixel).
+class PlainGl {
+public:
+	explicit PlainGl(bool target) {
+		glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+		glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vaoWas);
+		glUseProgram(0);
+		if (target) {
+			if (vao == 0) glGenVertexArrays(1, &vao);
+			glBindVertexArray(vao);            // ours, no array enabled: a foreign generic array can stand in for the colour
+		}
+		glPushAttrib(GL_COLOR_BUFFER_BIT | GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LIGHTING_BIT | GL_TEXTURE_BIT | GL_POLYGON_BIT | GL_FOG_BIT);
+		for (const GLenum off: {GL_LIGHTING, GL_FOG, GL_COLOR_MATERIAL, GL_DEPTH_TEST, GL_CULL_FACE}) glDisable(off);
+		if (target) for (int p = 0; p < CLIP_PLANES; ++p) glDisable(GL_CLIP_PLANE0 + p);   // the minimap's, in its own eye space
+		GLint units = 0;
+		glGetIntegerv(GL_MAX_TEXTURE_UNITS, &units);
+		for (int u = std::min(units, MOST_UNITS) - 1; u >= 0; --u) {   // ends on unit 0
+			glActiveTexture(GL_TEXTURE0 + u);
+			glDisable(GL_TEXTURE_2D);
+			for (const GLenum gen: {GL_TEXTURE_GEN_S, GL_TEXTURE_GEN_T, GL_TEXTURE_GEN_R, GL_TEXTURE_GEN_Q}) glDisable(gen);
+		}
+		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glBlendEquation(GL_FUNC_ADD);
+		if (target) {
+			glDisable(GL_BLEND);                  // a model's pixels replace the cleared ones
+		} else {
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			glMatrixMode(GL_TEXTURE);
+			glPushMatrix();
+			glLoadIdentity();
+			glMatrixMode(GL_MODELVIEW);
+		}
+		blit = !target;
+	}
+	~PlainGl() {
+		if (blit) {
+			glMatrixMode(GL_TEXTURE);
+			glPopMatrix();
+			glMatrixMode(GL_MODELVIEW);
+		}
+		glPopAttrib();
+		glBindVertexArray(static_cast<GLuint>(vaoWas));
+		glUseProgram(static_cast<GLuint>(program));
+	}
+	PlainGl(const PlainGl&) = delete;
+	PlainGl& operator=(const PlainGl&) = delete;
+	static void Release() {
+		if (vao != 0) glDeleteVertexArrays(1, &vao);
+		vao = 0;
+	}
+
+private:
+	static inline GLuint vao = 0;
+	GLint program = 0, vaoWas = 0;
+	bool blit = false;
+};
 
 class MinimapModelsRule: public Rule, public DrawSystem {
 public:
@@ -93,6 +160,7 @@ public:
 	void Kill() override {
 		front.Kill();
 		back.Kill();
+		PlainGl::Release();
 		props.clear();
 		view = nullptr;
 	}
@@ -100,9 +168,15 @@ public:
 
 	void Paint(bool hiddenByPlayer) {
 		const auto& options = Icons::Options();
-		if (!Active() || view == nullptr || width <= 0 || height <= 0 || hiddenByPlayer || options.hidden || options.minimapHidden) return;
+		const char* why = !Active() ? "switched off" : view == nullptr ? "no drawn view" : width <= 0 || height <= 0 ? "no minimap size"
+			: hiddenByPlayer ? "hidden by the option" : options.hidden ? "the interface is hidden" : options.minimapHidden ? "the minimap is closed" : nullptr;
+		Say(why);
+		if (why != nullptr) return;
 		if (front.Width() != width || front.Height() != height || !front.Valid()) {
-			if (!front.Make(width, height, GL_RGBA8, false) || !back.Make(width, height, GL_RGBA8, false)) return;
+			if (!front.Make(width, height, GL_RGBA8, false) || !back.Make(width, height, GL_RGBA8, false)) {
+				Say("no texture");
+				return;
+			}
 			Pick();
 			PaintInto(front, true, list.size());   // the first redraw is drawn whole
 			Finish();
@@ -111,16 +185,21 @@ public:
 		}
 		if (resting && ++restAge >= IDLE_RECHECK) resting = false;
 		Advance();
-		glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+		const PlainGl plain(false);
 		glEnable(GL_TEXTURE_2D);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 		DrawGl::Texture(0, front.Texture());
 		// as the Lua drew it: gl.TexRect's default flips the texture, so the models stand mirrored north to south (port first)
 		DrawGl::TexRect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f, 1.0f, 0.0f);
 		DrawGl::Texture(0, 0);
-		glPopAttrib();
 	}
 	int Shown() const { return shown; }
+	// once for each change of what stops the drawing (nullptr: it draws), so a run's log tells why the map shows no model
+	void Say(const char* why) {
+		if (why == said || (why != nullptr && said != nullptr && std::strcmp(why, said) == 0)) return;
+		said = why;
+		LOG("[KT1] MinimapModels: %s (map %d x %d px)", why != nullptr ? why : "drawing", width, height);
+	}
 
 	bool resting = false, woken = false;
 
@@ -163,13 +242,21 @@ private:
 		drawn = 0;
 		list.clear();
 		const ViewerView who = view->Viewer();
+		int seen = 0, small = 0, off = 0;
 		for (const int id: view->UnitIds()) {
 			UnitView u;
-			if (!view->Unit(id, u) || !Big(u.radius)) continue;
+			if (!view->Unit(id, u)) continue;
+			++seen;
+			if (!Big(u.radius)) { ++small; continue; }
 			const bool inSight = who.fullView || u.allyTeam == who.allyTeam || u.inLos;
-			if (!Core::DrawHost::OnMinimap({u.hidden, u.noMinimap, inSight})) continue;
+			if (!Core::DrawHost::OnMinimap({u.hidden, u.noMinimap, inSight})) { ++off; continue; }
 			UnitStatus s;
 			if (view->Status(id, s) && s.defId > 0) list.push_back({id, s.defId, u.radius, true});
+		}
+		const Picked now = list.empty() ? Picked::None : Picked::Some;
+		if (seen > 0 && now != picked) {
+			picked = now;
+			LOG("[KT1] MinimapModels: %zu units picked of %d (%d under %.0f px, %d off the map)", list.size(), seen, small, MIN_PX, off);
 		}
 		ListProps();
 		list.insert(list.end(), props.begin(), props.end());
@@ -213,18 +300,20 @@ private:
 	void PaintInto(DrawTarget& target, bool clear, size_t count) {
 		const float sx = static_cast<float>(width), sy = static_cast<float>(height);
 		target.Begin();
-		if (clear) {
-			glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-			glClear(GL_COLOR_BUFFER_BIT);
-		}
-		glDisable(GL_TEXTURE_2D);
-		glTranslatef(-1.0f, -1.0f, 0.0f);
-		glScalef(TWO / sx, TWO / sy, 1.0f);
-		const size_t last = std::min(list.size(), at + count);
-		for (; at < last; ++at) {
-			const Item& item = list[at];
-			Place p;
-			if (PlaceOf(item, p)) PaintOne(item, p, sx, sy);
+		{
+			const PlainGl plain(true);
+			if (clear) {
+				glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+				glClear(GL_COLOR_BUFFER_BIT);
+			}
+			glTranslatef(-1.0f, -1.0f, 0.0f);
+			glScalef(TWO / sx, TWO / sy, 1.0f);
+			const size_t last = std::min(list.size(), at + count);
+			for (; at < last; ++at) {
+				const Item& item = list[at];
+				Place p;
+				if (PlaceOf(item, p)) PaintOne(item, p, sx, sy);
+			}
 		}
 		target.End();
 	}
@@ -262,6 +351,9 @@ private:
 	unsigned startFrame = 0, propFrame = 0;
 	uint32_t signature = 0, lastSignature = 0;
 	bool running = false;
+	enum class Picked { Unknown, None, Some };
+	const char* said = "";
+	Picked picked = Picked::Unknown;
 };
 
 int LSetHosted(lua_State* L) {

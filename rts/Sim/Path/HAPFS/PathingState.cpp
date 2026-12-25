@@ -128,6 +128,7 @@ void PathingState::Init(std::vector<IPathFinder*> pathFinderlist, PathingState* 
 
 	if (parentPE != nullptr)
 		parentPE->nextPathState = childPE;
+	finerState = parentState;
 
 	// precalc for FindBlockPosOffset()
 	{
@@ -676,8 +677,20 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 	std::vector<int> blockIds;
 	blockIds.reserve(updatedBlocks.size());
 
+	// KT1 hook: rr-052 (Core/Move/BlockLinks.h). A coarse block waits for the finer blocks its links are worked out from.
+	// Synced mod option SupComCoarseWaits, default 1
+	static const SupComSimSwitch::Switch coarseWaits{"SupComCoarseWaits", true};
+	const bool waits = coarseWaits && finerState != nullptr && !finerState->updatedBlocks.empty();
+	const auto due = [this](const int2& pos) {
+		return KT1::Core::Move::CoarseDue(pos.x, pos.y, BLOCK_SIZE / finerState->BLOCK_SIZE, finerState->mapDimensionsInBlocks.x, finerState->mapDimensionsInBlocks.y,
+			[this](int x, int z) { return (finerState->blockStates.nodeMask[finerState->BlockPosToIdx(int2(x, z))] & PATHOPT_OBSOLETE) != 0; });
+	};
+	std::size_t looks = std::min(updatedBlocks.size(), KT1::Core::Move::COARSE_LOOKS);
+
 	// get blocks to update
 	while (!updatedBlocks.empty()) {
+		if (waits && !KT1::Core::Move::NextDue(updatedBlocks, looks, due))
+			break;
 		const int2& pos = updatedBlocks.front();
 		const int idx = BlockPosToIdx(pos);
 

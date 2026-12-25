@@ -73,6 +73,7 @@ KT1_CASE("HUD-INFO-ROSTER", "02-006: map unit radii and slot counts replace engi
 KT1_CASE("HUD-INFO-02", "orders, held lines and the veterancy section") {
 	KT1_CHECK(std::string(NamedOrder(25, true)->label) == "Assist" && std::string(NamedOrder(25, false)->label) == "Guard");
 	KT1_CHECK(NamedOrder(9999, false) == nullptr);
+	KT1_CHECK(std::string(NamedOrder(39415, false)->label) == "Guard");
 	KT1_CHECK(HeldLine(2.0f, 1.0f, 50.0f) == "Held: paused" && HeldLine({}, 1.0f, 50.0f) == "Reclaim stopped: store full");
 	KT1_CHECK(HeldLine({}, {}, 99.9f) == "Stalled: work at 99 %" && HeldLine({}, {}, 100.0f).empty());
 	KT1_CHECK(VeteranSection({}).empty());
