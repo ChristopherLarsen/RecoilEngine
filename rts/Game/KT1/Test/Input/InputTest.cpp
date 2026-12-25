@@ -727,7 +727,7 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(EaseTurn(1, 1.001f, 0.016f, 0.035f) == 1.001f && EaseTurn(0, 1, 0.016f, 0.035f) > 0 && EaseTurn(0, 1, 0.016f, 0.035f) < 1 && EaseTurn(0, 1, 0.016f, 0) == 1);
 	KT1_CHECK(Near(WrapAngle(7), 7 - 2 * std::numbers::pi_v<float>) && Near(WrapAngle(-4), -4 + 2 * std::numbers::pi_v<float>));
 	KT1_CHECK(IconAlpha(1000) == 0 && IconAlpha(1040) == 1 && FarShare(1500, 9000) == 0 && FarShare(9000, 9000) == 1);
-	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
+	KT1_CHECK(RingAlpha(0) == 1 && RingAlpha(1) == 0.9f && RingWidth(2, 1) > RingWidth(2, 0));   // PARITY:UI19 far out: still there, and thicker
 }
 
 KT1_CASE("INPUT-ICON-LOOK", "CAM-003: lines and ghosts take the far look at the icons' own view width, 130 map units, at every aspect") {
@@ -925,8 +925,12 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(RingsShown(true, true, false) && RingsShown(false, true, false));    // on: every own unit
 	KT1_CHECK(!RingsShown(true, false, false));                                    // HudRingsOnSelect=0
 	KT1_CHECK(OverlayRange(false, false) && !OverlayRange(false, true) && OverlayRange(true, true));   // RNG-11: a building site
-	KT1_CHECK(RangeWidth(2.0f, true) > RangeWidth(2.0f, false));
-	KT1_CHECK_EQ(RangeWidth(2.0f, true, true) * 2, RangeWidth(2.0f, true));
+	KT1_CHECK_EQ(InnerWidth(2.0f), 1.0f);
+	const Rgb red = RgbOf(0xFF2C2C);                               // PARITY:UI19 rangeoverlayparams.lua: ff2c2c, ff5253, ff6363, within 2 of 255
+	const auto near = [](float have, int want) { return std::abs(have * 255.0f - static_cast<float>(want)) <= 2.0f; };
+	KT1_CHECK(Shade(red, RingStep::Overlay) == red);
+	KT1_CHECK(Shade(red, RingStep::Selected)[0] == 1.0f && near(Shade(red, RingStep::Selected)[1], 0x53));
+	KT1_CHECK(near(Shade(red, RingStep::Hovered)[2], 0x63));
 	KT1::Core::HudKit::Def builder;
 	builder.builder = builder.canMove = true;
 	builder.speed = 1.0f;

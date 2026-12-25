@@ -348,6 +348,7 @@ private:
 		g.innerWidth = leastWidth * weight;
 		g.layer = !placing && I::Intel(filter) && filters.Merged(filter) ? -1 : layer;      // the combined intel section is drawn once, by Merged
 		g.alone = alone;
+		g.step = shade;
 		drawn.push_back(std::move(g));
 		return true;
 	}
@@ -356,35 +357,36 @@ private:
 		return {px, U::Height(px, pz) + LIFT, pz};
 	}
 	// a piece of a ring, from..to radians, dashed by the ring's own segment count so a merged arc keeps the dashes in place
-	void Arc(const I::RangeRing& g, float r, float from, float to, float width) {
+	void Arc(const I::RangeRing& g, float r, float from, float to, float width, I::RingStep step) {
 		const auto& style = looks[g.role];
-		const float step = 2.0f * std::numbers::pi_v<float> / SEGMENTS;   // DESIGN: a turn
-		const int first = static_cast<int>(std::floor(from / step)), last = static_cast<int>(std::ceil(to / step));
+		const auto c = I::Shade(g.colour, step);
+		const float part = 2.0f * std::numbers::pi_v<float> / SEGMENTS;   // DESIGN: a turn
+		const int first = static_cast<int>(std::floor(from / part)), last = static_cast<int>(std::ceil(to / part));
 		for (const bool shadow: {true, false}) {
 			const bool build = g.role == "build";   // first-minute 12: build reach has a wider, full dark edge
 			glLineWidth(shadow ? width + (build ? BUILD_SHADOW : SHADOW_WIDTH) : width);
 			if (shadow) glColor4f(0.0f, 0.0f, 0.0f, g.alpha * (build ? 1.0f : SHADOW_SHARE));
-			else glColor4f(g.colour[0], g.colour[1], g.colour[2], g.alpha);   // DESIGN: red, green, blue
+			else glColor4f(c[0], c[1], c[2], g.alpha);   // DESIGN: red, green, blue
 			glBegin(GL_LINES);
 			for (int i = first; i < last; ++i) if (I::Dashed(style, i)) {
-				const auto a = OnCircle(g.x, g.z, r, std::max(from, i * step)), b = OnCircle(g.x, g.z, r, std::min(to, (i + 1) * step));
+				const auto a = OnCircle(g.x, g.z, r, std::max(from, i * part)), b = OnCircle(g.x, g.z, r, std::min(to, (i + 1) * part));
 				glVertex3f(a.x, a.y, a.z);
 				glVertex3f(b.x, b.y, b.z);
 			}
 			glEnd();
 		}
 	}
-	void Whole(const I::RangeRing& g, float bold) {
+	void Whole(const I::RangeRing& g, I::RingStep step) {
 		constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
-		Arc(g, g.r, 0.0f, TURN, g.width * bold);
-		if (g.inner > 0.0f) Arc(g, g.inner, 0.0f, TURN, g.innerWidth * bold);
+		Arc(g, g.r, 0.0f, TURN, g.width, step);
+		if (g.inner > 0.0f) Arc(g, g.inner, 0.0f, TURN, g.innerWidth, step);
 	}
 	// PARITY (the original's range renderer): every ring of one kind in one layer is one shape; only its outline shows
 	void DrawRings() {
 		std::map<std::pair<std::string, int>, std::vector<size_t>> layers;
 		for (size_t i = 0; i < drawn.size(); ++i) {
 			const auto& g = drawn[i];
-			if (g.layer == 0) Whole(g, 1.0f);
+			if (g.layer == 0) Whole(g, g.step);
 			else if (g.layer > 0) layers[{g.filter, g.layer}].push_back(i);
 		}
 		std::vector<I::RingBand> bands;
@@ -393,22 +395,24 @@ private:
 			for (const size_t i: rings) bands.push_back({drawn[i].x, drawn[i].z, drawn[i].inner, drawn[i].r});
 			for (const auto& e: I::LayerEdges(bands)) {
 				const auto& g = drawn[rings[e.band]];
-				Arc(g, e.inner ? g.inner : g.r, e.from, e.to, e.inner ? g.innerWidth : g.width);
+				Arc(g, e.inner ? g.inner : g.r, e.from, e.to, e.inner ? g.innerWidth : g.width, g.step);
 			}
 		}
-		for (const auto& g: drawn) if (g.alone && g.layer >= 0) Whole(g, I::RangeWidth(1.0f, true));   // the hovered unit on top
+		for (const auto& g: drawn) if (g.alone && g.layer >= 0) Whole(g, I::RingStep::Hovered);   // the hovered unit on top
 	}
 	void Merged() const {
 		const float width = I::RingWidth(MERGED_WIDTH, ZoomNow().iconAlpha);
 		if (!filters.Has("+intel")) return;
 		std::vector<const I::RangeRing*> rings;
 		float alpha = 0.0f;
+		auto step = I::RingStep::Overlay;
 		for (const auto& g: drawn) if (g.layer < 0) {
 			rings.push_back(&g);
 			alpha = std::max(alpha, g.alpha);
+			step = std::max(step, g.step);
 		}
 		const auto arcs = I::Outline(rings);
-		const I::Rgb c{0.3f, 0.8f, 1.0f};   // DESIGN (UI-GAP-017 R3)
+		const auto c = I::Shade({0.3f, 0.8f, 1.0f}, step);   // DESIGN (UI-GAP-017 R3)
 		for (const bool shadow: {true, false}) {
 			glLineWidth(shadow ? width + SHADOW_WIDTH : width);
 			if (shadow) glColor4f(0.0f, 0.0f, 0.0f, alpha * SHADOW_SHARE);
@@ -428,7 +432,7 @@ private:
 		for (const auto& w: Input::RangesOf(d.id, unit)) {
 			const auto& c = looks[w.role].colour;
 			const Look look{d.Structure() ? I::Mixed(c, looks["defence"].colour) : c, WEAPON * alpha, width};
-			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor, w.least, I::RangeWidth(width, false, true))) continue;
+			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor, w.least, I::InnerWidth(width))) continue;
 			++weapons;
 		}
 		if (const float shield = I::ShieldRingRadius(d); shield > 0.0f
@@ -446,7 +450,7 @@ private:
 		g.inner = band.least;
 		g.colour = {1.0f, 0.45f, 0.25f};   // DESIGN (UI-GAP-017 R3)
 		g.width = width;
-		g.innerWidth = I::RangeWidth(width, false, true);
+		g.innerWidth = I::InnerWidth(width);
 		g.layer = OTHERS;
 		drawn.push_back(std::move(g));
 		++weapons;
@@ -470,8 +474,9 @@ private:
 		for (const auto& [role, r]: rows)
 			if (r > 0 && Ring(p, r * Core::HudKit::ELMOS_PER_MU, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
 	}
-	// which layer the next rings join: the selection merges, the hovered unit alone is drawn whole and bold
+	// which layer the next rings join and their shade: the selection merges, the hovered unit is drawn whole
 	void Join(bool selected, bool hovered) {
+		shade = selected ? I::RingStep::Selected : hovered ? I::RingStep::Hovered : I::RingStep::Overlay;
 		layer = selected ? SELECTED : hovered ? 0 : OTHERS;
 		alone = selected && hovered;
 	}
@@ -502,46 +507,40 @@ private:
 		if (scope.all) for (const int u: Input::AlliedInView()) units.push_back(u);
 		tidy(units);
 		const auto zoom = ZoomNow();
-		// DESIGN: keep the selected unit legible over terrain at strategic zoom.
-		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
-		const float other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
+		const float alpha = I::RingAlpha(zoom.iconAlpha);
 		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
 		for (const int u: units) {
 			const bool picked = in(selected, u);
-			const float fade = picked || u == hovered ? focus : other;
-			if (!I::FadeShown(fade)) continue;
 			const auto seen = U::Seen(u);
 			if (!I::OverlayRange(picked || u == hovered, seen.beingBuilt)) continue;
 			const auto* d = U::Find(seen.def);
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
-			const float bold = I::RangeWidth(width, u == hovered && !picked);
 			Join(picked, u == hovered);
-			Weapons(*d, *p, fade, bold, u);
+			Weapons(*d, *p, alpha, width, u);
 			const float reach = BuildReach(*d);
-			const float buildWidth = I::RangeWidth(I::RingWidth(BUILD_WIDTH, zoom.iconAlpha), u == hovered);
-			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, focus) * fade, buildWidth}, "build", d->title)) ++weapons;
+			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, alpha) * alpha, I::RingWidth(BUILD_WIDTH, zoom.iconAlpha)}, "build", d->title)) ++weapons;
 		}
 		// PARITY (faf-re RangeRenderer::Render, the visible profiles over GetArmyUnitsInFrustum): the overlay draws the weapon
 		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
-		if (scope.overlay && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+		if (scope.overlay) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !Truthy("weaponsall")) continue;
 			const auto seen = U::Seen(u);
 			const auto* d = in(units, u) || !I::OverlayRange(false, seen.beingBuilt) ? nullptr : U::Find(seen.def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
 			if (!p) continue;
-			Weapons(*d, *p, other, width, u);
+			Weapons(*d, *p, alpha, width, u);
 			// the build range profile is asked over the units in view like the others (RangeRenderer.cpp:1612-1619)
 			if (const float reach = BuildReach(*d); reach > 0.0f
-				&& Ring(*p, reach, {looks["build"].colour, WEAPON * other, I::RingWidth(BUILD_WIDTH, zoom.iconAlpha)}, "build", d->title)) ++weapons;
+				&& Ring(*p, reach, {looks["build"].colour, WEAPON * alpha, I::RingWidth(BUILD_WIDTH, zoom.iconAlpha)}, "build", d->title)) ++weapons;
 		}
-		if (combined && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+		if (combined) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !scope.all && !Truthy("weaponsall")) continue;
 			const auto seen = U::Seen(u);
 			const auto* d = I::OverlayRange(false, seen.beingBuilt) ? U::Find(seen.def) : nullptr;
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
-			if (p) Combined(*d, *p, other, I::RingWidth(MERGED_WIDTH, zoom.iconAlpha), u);
+			if (p) Combined(*d, *p, alpha, I::RingWidth(MERGED_WIDTH, zoom.iconAlpha), u);
 		}
 		auto sources = units;
 		if (scope.intelAll) {
@@ -550,35 +549,35 @@ private:
 		}
 		for (const int u: sources) {
 			const bool picked = in(selected, u), own = picked || u == hovered;
-			const float fade = own ? focus : other;
 			const auto seen = U::Seen(u);
-			const auto* d = Input::SameAllyTeam(u) && I::FadeShown(fade) ? U::Find(seen.def) : nullptr;
+			const auto* d = Input::SameAllyTeam(u) ? U::Find(seen.def) : nullptr;
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			if (!p || seen.beingBuilt) continue;
 			const float intelWidth = I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha);
 			Join(picked, u == hovered);
-			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered && !picked), u);
+			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * alpha, intelWidth, u);
 		}
-		if (scope.preview) Preview(m, focus, width);
+		if (scope.preview) Preview(m, alpha, width);
 		DrawRings();
 		if (!filters.text.empty()) Merged();
 		glLineWidth(1.0f);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 	// the structure being placed shows its own ranges at the placement point
-	void Preview(const Input::Pointer& m, float focus, float width) {
+	void Preview(const Input::Pointer& m, float alpha, float width) {
 		const int id = U::ActiveId().value_or(0);
-		const auto* d = id < 0 && I::FadeShown(focus) ? U::Find(-id) : nullptr;
+		const auto* d = id < 0 ? U::Find(-id) : nullptr;
 		const auto p = d == nullptr ? std::nullopt : Input::GroundAt(m.x, m.y);
 		if (!p) return;
 		layer = 0;
 		alone = false;
+		shade = I::RingStep::Overlay;      // PARITY:UI19 rangeoverlayparams.lua NormalColor (multifunction.lua), faf-re RangeRenderer.cpp:566
 		placing = true;                    // PARITY (faf-re RangeRenderer.cpp:568-623): every ring it has, each on its own, whatever the filters say
-		Weapons(*d, *p, focus, width);
+		Weapons(*d, *p, alpha, width);
 		// PARITY:UI2b an engineering station's reach too: the same profiles over the placed structure (faf-re RangeRenderer.cpp:1550-1551)
 		if (const float reach = BuildReach(*d); reach > 0.0f)
-			Ring(*p, reach, {looks["build"].colour, focus, I::RingWidth(BUILD_WIDTH, ZoomNow().iconAlpha)}, "build", d->title);
-		Sources(*d, *p, INTEL_BRIGHT * focus, width);
+			Ring(*p, reach, {looks["build"].colour, alpha, I::RingWidth(BUILD_WIDTH, ZoomNow().iconAlpha)}, "build", d->title);
+		Sources(*d, *p, INTEL_BRIGHT * alpha, width);
 		placing = false;
 	}
 	void Label() {                         // UI-GAP-017 R4
@@ -605,6 +604,7 @@ private:
 	static constexpr int SELECTED = 1, OTHERS = 2;   // the merged layers: the selection, and every other unit's (the all-units options)
 	int layer = 0;                         // the layer Ring puts the next rings in
 	bool alone = false;
+	I::RingStep shade = I::RingStep::Overlay;   // and their shade
 	bool combined = false;                 // the overlay is on with one ring for the military section
 	bool placing = false;                  // the next rings are the structure's at the cursor
 	I::Filters filters;
