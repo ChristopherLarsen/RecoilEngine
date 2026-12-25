@@ -215,7 +215,8 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	// it might rarely be the case that a unit got stuck inside the factory
 	// or died right after completion and left some wreckage, but that is up
 	// to players to fix
-	if (SupComFactoryPad::Blocked(this, buildPos)) { // supcom (stock test without customParams.supcom_pad_clear)
+	if (SupComFactoryPad::Blocked(this, buildPos) // supcom (stock test without customParams.supcom_pad_clear)
+		|| (unitDef->supcomPadClear >= 0.0f && KT1::Placement::PadHeld(*this, buildeeDef->id, buildPos.x, buildPos.z))) {
 		if (KT1::Core::Placement::AskNow(gs->frameNum, int(KT1::Core::Placement::STEP_ASIDE_S * GAME_SPEED), kt1NextAsk))
 			KT1::Placement::StepAside(*this, buildeeDef->id, buildPos.x, buildPos.z);
 		return;
@@ -392,8 +393,10 @@ unsigned int CFactory::QueueBuild(const UnitDef* buildeeDef, const Command& buil
 		return drop ? FACTORY_SKIP_BUILD_ORDER : FACTORY_KEEP_BUILD_ORDER;
 
 	finishedBuildCommand = buildCmd;
+	// the order is given anew at every slow update while it waits for the pad: that is no new ask of the units there (RR-13)
+	if (curBuildDef != buildeeDef)
+		kt1NextAsk = 0;
 	curBuildDef = buildeeDef;
-	kt1NextAsk = 0;
 
 	// signal that the build-order was accepted (queued)
 	return FACTORY_NEXT_BUILD_ORDER;

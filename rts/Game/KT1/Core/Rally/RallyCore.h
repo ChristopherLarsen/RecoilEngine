@@ -153,6 +153,13 @@ inline bool SkipsDrive(bool aiTeam, bool builder) { return aiTeam && builder; }
 // the orders to give, in order (y left 0: the rule reads the ground height)
 void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out);
 
+// A factory has a rally point of its own from the start: 5 map units ahead of its middle, a shipyard 10. Aircraft and ships of a factory
+// without a rally go there; land units are driven there (RallyDrive.cpp). PARITY:faf-re ai/CAiBuilderImpl.cpp:359-404,
+// resource/blueprints/RUnitBlueprint.cpp:475-476, units.nx2 UEB0103 InitialRallyZ and its likes
+RallyOrder OwnRally(Num fx, Num fz, int32_t facing, bool shipyard);
+// an aircraft flies straight to that point: its launch leg is kept only in front of a rally that was set (FactoryUnit.lua:145-161)
+inline bool KeepsLaunch(bool fly, bool ownRally) { return fly && !ownRally; }
+
 // SeaFactoryUnit.lua CalculateRollOffPoint: a naval factory's roll-off. The side point takes the build point's lateral, and
 // its forward is scaled by NAVAL_BASE + NAVAL_STEP * sizeZ before ranking; no correction: the base exit points
 struct ExitCorrection {

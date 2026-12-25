@@ -417,6 +417,17 @@ KT1_CASE("BLD-PAD-LEAVING", "a unit on its way off the pad stops holding it at t
 	KT1_CHECK(HoldsPad(false, 0, 1.5f) && HoldsPad(false, 7.0f * 7.0f, 1.5f));
 }
 
+KT1_CASE("BLD-PAD-HELD", "an idle unit holds the pad until its box is off the footprint of the unit to come; a leaving one does not") {
+	const Rect pad = Around(1200, 1600, Half{8, 8});
+	// the scout of probe 1235: 0.8 elmos off the pad's middle it had left the middle's map square
+	KT1_CHECK(IdleHolds(pad, U(1, 0, 1199.2f, 1600), 4, false));
+	KT1_CHECK(IdleHolds(pad, U(1, 1, 1189, 1600), 4, false));          // anyone's, 11 off: the boxes still meet at 12
+	KT1_CHECK(!IdleHolds(pad, U(1, 0, 1187, 1600), 4, false));         // off it
+	KT1_CHECK(!IdleHolds(pad, U(1, 0, 1224, 1612), 4, false));         // beside the pad
+	KT1_CHECK(!IdleHolds(pad, U(1, 0, 1200, 1600), 4, true));          // on its way out: HoldsPad's distance counts
+	KT1_CHECK(!IdleHolds(pad, U(1, 0, 1200, 1600, {true, false, true}), 4, false));   // flying over
+}
+
 KT1_CASE("BLD-PAD-RETRY", "a taken pad is asked at once, then every 5 s; a new order asks at once") {
 	int next = 0, asks = 0;
 	const int every = static_cast<int>(STEP_ASIDE_S * 30);
