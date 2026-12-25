@@ -4,9 +4,11 @@
 // observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
 
 #include "Game/Game.h"
+#include "Game/KT1/Core/HudBanner/Messages.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
+#include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScoreReads.h"
@@ -28,6 +30,7 @@
 namespace KT1 {
 namespace {
 
+namespace Banner = Core::HudBanner;
 namespace Score = Core::HudScore;
 namespace M = HudMatch;
 
@@ -115,6 +118,10 @@ std::string Dp(float v) { return std::to_string(static_cast<int>(v)) + "dp"; }
 class HudScore final: public HudKit::Panel {
 public:
 	HudScore(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_score.lua (score board)")) {}
+
+	void Start() override {
+		DisplaySink::Listen<Core::Relations::TeamRecalled>([this](const Core::Relations::TeamRecalled& m) { recalled.insert(m.team); });
+	}
 
 protected:
 	HudKit::Entry Doors() const override {
@@ -234,6 +241,7 @@ protected:
 			for (int i = 0; !ArgNil(i); ++i)
 				for (const auto& army: M::Armies()) if (army.allyTeam == static_cast<int>(ArgNumber(i))) look.winners->insert(army.team);
 			since = REFRESH;
+			AnnounceEnd();
 		} else if (name == "refresh") {
 			const auto text = ArgString(0);
 			look.mode = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
@@ -334,15 +342,40 @@ private:
 	}
 
 	// leaf 18-101: an army that falls is announced once; armies already down when the board opens are not
-	template <class Rows> void Defeats(const Rows& rows) {
+	// atEnd: the match is over, so the news comes with the end card (UI-SCAN PNG-037)
+	template <class Rows> void Defeats(const Rows& rows, bool atEnd = false) {
+		if (!M::Spectating() && !M::Replay()) played = M::OwnTeam();
 		std::set<int> down;
 		for (const auto& row: rows) {
 			if (!row.dead) continue;
 			down.insert(row.team);
-			if (fallen && !fallen->contains(row.team))
-				Call("WG.hudAlerts.Raise", {"defeat_" + std::to_string(row.team), std::string("match"), std::string(row.name) + " has been defeated", std::string("caution")});
+			if (!fallen || fallen->contains(row.team)) continue;
+			const bool mine = row.team == played;
+			ownDefeatTold = ownDefeatTold || mine;
+			Announce("defeat_" + std::to_string(row.team), Banner::Defeat(row.name, row.team, mine, recalled.contains(row.team), atEnd || look.winners.has_value()));
 		}
 		fallen = std::move(down);
+	}
+	void Announce(const std::string& kind, const Banner::Request& request) {
+		Call("WG.hudAlerts.Announce", {kind, request.title, request.text, request.goal, request.result});
+	}
+	// the match's end: what fell since the last look first, so the end's own banner is the one left standing
+	void AnnounceEnd() {
+		auto armies = M::Armies();
+		std::erase_if(armies, [](const auto& army) { return army.gaia; });
+		Defeats(armies, true);
+		Banner::Ending end;
+		end.army = played;
+		end.played = played >= 0;
+		end.replay = M::Replay();
+		end.draw = look.winners->empty() || M::String(M::GameParam("mch_end_how")) == "draw";
+		end.defeatTold = ownDefeatTold;
+		for (const auto& army: armies) {
+			if (!look.winners->contains(army.team)) continue;
+			end.won = end.won || army.team == played;
+			if (!army.dead) end.winners.push_back({army.team, army.name});
+		}
+		Announce("match_end", Banner::End(end));
 	}
 
 	// UI-365 / UI-331 (18-174): count down the active opening restrictions even with the board closed.
@@ -371,7 +404,8 @@ private:
 		if (!CentralClock()) HudKit::Text("sb-clock", Core::HudKit::Clock(static_cast<int>(std::floor(elapsed))));
 		Attribute("sb-clock", "tip", "Game time");
 		if (!ended) return;
-		Call("WG.hudAlerts.Raise", {std::string("norush_end"), std::string("match"), std::string("No-rush period over"), std::string("caution")});
+		// PARITY: lua.nx2 lua/ui/game/score.lua:627-637: the banner grows out of the clock
+		Announce("norush_end", {"No-rush period over", "", CentralClock() ? "cb-clock" : "sb-clock", false});
 		if (Sounds::Current() != nullptr) Sounds::Current()->Warn("norush_end");   // PLACEHOLDER (row 23-023): placeholder tone alert_norush_end until a voice line exists
 	}
 	void Attribute(const char* id, const char* key, const char* text) {
@@ -489,6 +523,9 @@ private:
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
 	std::optional<std::set<int>> fallen;         // leaf 18-101: the armies down at the last look
+	std::set<int> recalled;                      // armies that left by a recall
+	int played = -1;                             // the army I commanded, still known once I only watch
+	bool ownDefeatTold = false;
 	Score::TruceClock truceClock;
 };
 

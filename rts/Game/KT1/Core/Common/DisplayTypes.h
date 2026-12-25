@@ -18,6 +18,7 @@ constexpr int32_t ORDERS = 100;
 constexpr int32_t COMBAT = 200;
 constexpr int32_t EFFECTS = 300;
 constexpr int32_t FRAME = 400;
+constexpr int32_t RELATIONS = 500;
 
 } // namespace KT1::Core::DisplayRange
 

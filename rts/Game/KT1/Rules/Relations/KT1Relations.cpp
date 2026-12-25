@@ -23,11 +23,13 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/HudScore/Rows.h"
+#include "Game/KT1/Core/Relations/RelationsEvents.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapWorld.h"
 #include "Sim/Misc/TeamStatistics.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/CommandHooks.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -66,6 +68,11 @@ constexpr const char* NO_ALLY = "only allies can be given units";
 constexpr const char* LOCKED = "teams are locked";
 constexpr const char* OLDOWNER = RelationsApi::LOAN_OWNER;            // unit param: the army it is borrowed from, +1; 0 none
 constexpr int FALLBACK_ORDER = 4785;                        // DESIGN: the rule's own place
+
+// the interface's banner; display only
+void Announce(int32_t from, int32_t to, RL::Deed kind) {
+	DisplayEvents::Send(RL::Diplomacy{from, to, static_cast<uint8_t>(kind)});
+}
 
 void SetRelation(int32_t a, int32_t b, bool on) {
 	const int32_t x = teamHandler.AllyTeam(a), y = teamHandler.AllyTeam(b);
@@ -254,6 +261,7 @@ const char* Relations::Accept(int32_t a, int32_t b, bool& done) {
 	for (const auto& [team, id] : state.Renewals(a, b)) MarkRenew(team, id);   // PARITY: the new ally sees the markers
 	LOG("[MCH] armies %d and %d are allied", a, b);
 	LOG("[MCH] %s accepted the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+	Announce(a, b, RL::Deed::Accepted);
 	return "allied";
 }
 
@@ -262,6 +270,7 @@ void Relations::Reject(int32_t a, int32_t b) {
 	state.offers[b].erase(a);
 	Publish(b, a, false);
 	LOG("[MCH] %s rejected the alliance offer from %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+	Announce(a, b, RL::Deed::Rejected);
 }
 
 void Relations::Never(int32_t a, int32_t b) {
@@ -269,6 +278,7 @@ void Relations::Never(int32_t a, int32_t b) {
 	Reject(a, b);
 	state.never[a].insert(b);
 	LOG("[MCH] %s: %s is ignoring your alliance offers", ArmyName(b).c_str(), ArmyName(a).c_str());
+	Announce(a, b, RL::Deed::Ignored);
 }
 
 const char* Relations::Break(int32_t a, int32_t b, bool& done) {
@@ -282,6 +292,7 @@ const char* Relations::Break(int32_t a, int32_t b, bool& done) {
 	SetRelation(a, b, false);
 	LOG("[MCH] armies %d and %d are no longer allied", a, b);
 	LOG("[MCH] %s broke the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+	Announce(a, b, RL::Deed::Broken);
 	done = true;
 	return nullptr;
 }
@@ -791,6 +802,10 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 	for (const auto& [recipient, n] : received) {
 		handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(recipient), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
 		LOG("[MCH] army %d's %d units handed over (%s) to army %d, frame %d", p.team, n, how.c_str(), recipient, gs->GetLuaSimFrame());
+		if (n == 0) continue;
+		RL::ArmyHanded note{p.team, recipient, static_cast<uint8_t>(RL::HandoverOf(how, temporary != nullptr, temporary != nullptr ? temporary->until : -1))};
+		if (temporary != nullptr) note.After(temporary->mode);
+		DisplayEvents::Send(note);
 	}
 }
 
