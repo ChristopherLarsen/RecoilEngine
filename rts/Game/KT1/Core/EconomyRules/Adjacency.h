@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Types.h"
 
 namespace KT1::Core::EconomyRules::Adjacency {
@@ -145,15 +146,22 @@ private:
 
 	bool Place(UnitId unit, int def, int team, float x, float z, bool turned, Structure& out);
 	bool Close(const Structure& n, const Structure& s, float gap) const;
+	// Most structures give nothing: those that do are listed once, in ascending unit id, and each bonus is summed over them alone.
+	// `set` may not add or remove a structure, nor switch one.
 	template<class F> void Near(const Structure& s, float gap, F&& set) {
+		const bool listed = (Move::matchSpeed.listenAhead & Move::LISTEN_GIVERS) != 0;
+		if (listed) ListGivers();
 		for (const auto& [unit, n] : structures) {
-			if (Close(n, s, gap)) set(unit, Bonus(n, gap));
+			if (Close(n, s, gap)) set(unit, listed ? BonusOf(n, gap, givers) : Bonus(n, gap));
 		}
 	}
+	void ListGivers();
+	Factors BonusOf(const Structure& s, float gap, const std::vector<const Structure*>& from) const;
 
 	std::vector<Def> defs;
 	std::vector<std::optional<Gives>> values;          // by code: what a structure of that code gives
 	std::map<UnitId, Structure> structures;
+	std::vector<const Structure*> givers;              // scratch of one Near
 	bool any = false;
 };
 

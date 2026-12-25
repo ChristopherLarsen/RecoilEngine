@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
@@ -24,7 +25,9 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "System/float3.h"
 
@@ -180,6 +183,19 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	return s;
 }
 
+CoreFx::UnitNeed Publisher::NeedOf(const CUnit& u) const {
+	const size_t def = static_cast<size_t>(u.unitDef->id);
+	return def < needs.size() ? needs[def] : CoreFx::UnitNeed{};
+}
+
+// The samples only read what the step left; nothing in the serial pass below changes a unit, so they may all be read before it.
+// KT1 hot
+void Publisher::ReadUnits() {
+	const auto& list = unitHandler.GetActiveUnits();
+	unitAhead.resize(list.size());
+	for_mt_chunk(0, static_cast<int>(list.size()), [&](const int i) { unitAhead[i] = SampleOf(*list[i], NeedOf(*list[i])); }, Core::Move::LISTEN_CHUNK);
+}
+
 // KT1 hot
 void Publisher::Units(int step) {
 	units.Begin(step);
@@ -187,11 +203,15 @@ void Publisher::Units(int step) {
 	tracks.Begin(step);
 	muzzles.Begin(step);
 	contrails.Begin(step);
-	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+	const auto& list = unitHandler.GetActiveUnits();
+	const bool ahead = Core::Move::ListensAhead(Core::Move::LISTEN_FX, list.size());
+	if (ahead) ReadUnits();
+	for (size_t i = 0; i < list.size(); ++i) {
+		const CUnit* u = list[i];
 		if (Fakes::Is(u)) continue;
-		const size_t def = static_cast<size_t>(u->unitDef->id);
-		const CoreFx::UnitNeed need = def < needs.size() ? needs[def] : CoreFx::UnitNeed{};
-		units.Put(u->id, SerialOf(unitSerial, u->id), SampleOf(*u, need));
+		const CoreFx::UnitNeed need = NeedOf(*u);
+		if (ahead && Core::Move::ListenChecks() && !(unitAhead[i] == SampleOf(*u, need))) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH fxunit f=%d unit=%d", step, u->id);
+		units.Put(u->id, SerialOf(unitSerial, u->id), ahead ? unitAhead[i] : SampleOf(*u, need));
 		if (need.builder) Build(*u, need, step);
 		if (need.legs > 0) Track(*u);
 		if (need.charged) Muzzle(*u);
@@ -216,34 +236,46 @@ void Publisher::CaptureShotVelocities(int step) {
 }
 
 // KT1 hot
+CoreFx::ShotSample Publisher::ShotOf(const CProjectile& p, int step, const CoreFx::WorldQuery& world) const {
+	CoreFx::ShotSample s;
+	s.pos = ToVec(p.pos);
+	s.vel = ToVec(p.speed);
+	s.preFramePos = ToVec(p.preFrameTra.t);
+	if (p.weapon) {
+		s.launchPos = ToVec(static_cast<const CWeaponProjectile&>(p).GetStartPos());
+		s.preFrameVelocity = s.vel;
+		if (static_cast<size_t>(p.id) < shotVelocities.size()) {
+			const ShotVelocity& before = shotVelocities[p.id];
+			if (before.step == step) s.preFrameVelocity = before.velocity;
+		}
+		const WeaponDef* wd = static_cast<const CWeaponProjectile&>(p).GetWeaponDef();
+		s.weaponDef = (wd != nullptr) ? wd->id : -1;
+	}
+	const int owner = static_cast<int>(p.GetOwnerID());
+	if (owner >= 0 && owner < static_cast<int>(unitHandler.MaxUnits())) s.owner = owner;
+	// The owner can disappear, change teams or have its id reused while the effect is alive.
+	s.ownerAllyTeam = p.GetAllyteamID();
+	s.seen = world.seen(world.ctx, p.hitscan ? ToVec(p.pos + p.speed) : s.pos);
+	s.piece = p.piece;
+	return s;
+}
+
+// KT1 hot
 void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 	shots.Begin(step);
-	const int maxUnits = static_cast<int>(unitHandler.MaxUnits());
 	const auto& list = projectileHandler.GetActiveProjectiles(true);
+	const bool ahead = Core::Move::ListensAhead(Core::Move::LISTEN_FX, list.size());
+	if (ahead) {   // who sees each shot is most of this
+		shotAhead.resize(list.size());
+		for_mt_chunk(0, static_cast<int>(list.size()), [&](const int i) {
+			if (const CProjectile* p = list[i]; p->weapon || p->piece) shotAhead[i] = ShotOf(*p, step, world);
+		}, Core::Move::LISTEN_CHUNK);
+	}
 	for (size_t i = 0; i < list.size(); ++i) {
 		const CProjectile* p = list[i];
 		if (!p->weapon && !p->piece) continue;
-		CoreFx::ShotSample s;
-		s.pos = ToVec(p->pos);
-		s.vel = ToVec(p->speed);
-		s.preFramePos = ToVec(p->preFrameTra.t);
-		if (p->weapon) {
-			s.launchPos = ToVec(static_cast<const CWeaponProjectile*>(p)->GetStartPos());
-			s.preFrameVelocity = s.vel;
-			if (static_cast<size_t>(p->id) < shotVelocities.size()) {
-				const ShotVelocity& before = shotVelocities[p->id];
-				if (before.step == step) s.preFrameVelocity = before.velocity;
-			}
-			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
-			s.weaponDef = (wd != nullptr) ? wd->id : -1;
-		}
-		const int owner = static_cast<int>(p->GetOwnerID());
-		if (owner >= 0 && owner < maxUnits) s.owner = owner;
-		// The owner can disappear, change teams or have its id reused while the effect is alive.
-		s.ownerAllyTeam = p->GetAllyteamID();
-		s.seen = world.seen(world.ctx, p->hitscan ? ToVec(p->pos + p->speed) : s.pos);
-		s.piece = p->piece;
-		shots.Put(p->id, SerialOf(shotSerial, p->id), s);
+		if (ahead && Core::Move::ListenChecks() && !(shotAhead[i] == ShotOf(*p, step, world))) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH fxshot f=%d shot=%d", step, p->id);
+		shots.Put(p->id, SerialOf(shotSerial, p->id), ahead ? shotAhead[i] : ShotOf(*p, step, world));
 	}
 	shots.Commit();
 }

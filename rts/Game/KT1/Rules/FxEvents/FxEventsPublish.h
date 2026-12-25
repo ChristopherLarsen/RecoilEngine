@@ -55,6 +55,9 @@ private:
 	void Shots(int step, const Core::Fx::WorldQuery& world);
 	void Features(int step);
 	void AddFeature(const CFeature& feature);
+	void ReadUnits();                                                        // `unitAhead`, on all threads
+	Core::Fx::ShotSample ShotOf(const CProjectile& p, int step, const Core::Fx::WorldQuery& world) const;
+	Core::Fx::UnitNeed NeedOf(const CUnit& unit) const;
 	Core::Fx::UnitFxSample SampleOf(const CUnit& unit, const Core::Fx::UnitNeed& need) const;
 	void Build(const CUnit& unit, const Core::Fx::UnitNeed& need, int step);   // FxEventsPublishWork.cpp
 	void Track(const CUnit& unit);
@@ -83,6 +86,8 @@ private:
 	std::vector<uint32_t> unitSerial, shotSerial, featureSerial;
 	std::vector<ShotVelocity> shotVelocities;                    // per-ID, transient presentation data
 	std::vector<FeatureRot> rotations;              // by feature id: recomputed only when the feature turned
+	std::vector<Core::Fx::UnitFxSample> unitAhead;  // scratch, by place in the list of active units: read before the serial pass
+	std::vector<Core::Fx::ShotSample> shotAhead;    // scratch, by place in the list of active projectiles
 	std::vector<int> featureGone;                   // sampled features destroyed since the last step: removed from `features` (RND-003-A)
 	Core::DenseIndex sampled;                       // the features that get a sample
 	std::vector<std::string_view> pieceNames;       // scratch: a model's piece names

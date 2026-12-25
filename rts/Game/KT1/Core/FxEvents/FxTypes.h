@@ -8,7 +8,10 @@
 
 namespace KT1::Core::Fx {
 
-struct Vec3 { float x = 0.0f, y = 0.0f, z = 0.0f; };
+struct Vec3 {
+	float x = 0.0f, y = 0.0f, z = 0.0f;
+	bool operator==(const Vec3&) const = default;
+};
 
 // who saw a point when it was raised: bit n set = ally team n had it in line of sight
 using SeenMask = uint32_t;

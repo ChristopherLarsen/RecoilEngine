@@ -128,7 +128,20 @@ bool Adjacency::Close(const Structure& n, const Structure& s, float gap) const {
 	return std::fabs(n.x - s.x) <= n.hx + s.hx + reach && std::fabs(n.z - s.z) <= n.hz + s.hz + reach;
 }
 
+void Adjacency::ListGivers() {
+	givers.clear();
+	for (const auto& [unit, n] : structures)
+		if (n.giving && values[defs[n.def].code]) givers.push_back(&n);
+}
+
 Factors Adjacency::Bonus(const Structure& s, float gap) const {
+	std::vector<const Structure*> all;
+	all.reserve(structures.size());
+	for (const auto& [unit, n] : structures) all.push_back(&n);
+	return BonusOf(s, gap, all);
+}
+
+Factors Adjacency::BonusOf(const Structure& s, float gap, const std::vector<const Structure*>& from) const {
 	const DefInput& mine = defs[s.def].in;
 	const int c = SizeClass(mine);
 	float e = 0;
@@ -138,8 +151,9 @@ Factors Adjacency::Bonus(const Structure& s, float gap) const {
 	float bm = 0;
 	float r = 0;
 	float w = 0;
-	for (const auto& [unit, n] : structures) {
-		if (unit == s.unit) continue;
+	for (const Structure* at : from) {
+		const Structure& n = *at;
+		if (n.unit == s.unit) continue;
 		const std::optional<Gives>& v = values[defs[n.def].code];
 		if (!v || !n.giving || n.team != s.team || !Touching(s, n, gap)) continue;
 		const auto add = Applicable(*v, mine, c);
