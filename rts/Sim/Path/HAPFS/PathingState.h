@@ -59,9 +59,9 @@ public:
 	unsigned int GetBlockSize() const { return BLOCK_SIZE; }
 	int2 GetNumBlocks() const { return nbrOfBlocks; }
 
-    void Update();
+    bool Update(); // KT1 hook: rr-052, whether it worked out any block
 
-	void UpdateVertexPathCosts(int blocksToUpdate);
+	bool UpdateVertexPathCosts(int blocksToUpdate);
 
 	/**
 	 * This is called whenever the ground structure of the map changes
