@@ -4968,6 +4968,22 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir, boo
 	return true;
 }
 
+int CSupComGroundMoveType::StructGapOpen() const
+{
+	return int((StructGapWidth(owner) * 2.0f - 1.0f) / SQUARE_SIZE);
+}
+
+// KT1 march cost (kt1crowdfast 256): StructureGapAt finds nothing at any place as near to p as this. A gap has a structure at one side, at
+// most StructGapOpen squares and one from the place asked about
+bool CSupComGroundMoveType::NoStructureNear(const float3& p, float within) const
+{
+	if ((CrowdFast() & 256) == 0 || !KT1::field.Active())
+		return false;
+	const int x = int(p.x / SQUARE_SIZE), z = int(p.z / SQUARE_SIZE);
+	const int r = int(within / SQUARE_SIZE) + StructGapOpen() + 3;   // two squares more, for the rounding
+	return KT1::field.NoWallIn(x - r, z - r, x + r, z + r);
+}
+
 bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const
 {
 	const MoveDef* md = owner->moveDef;
@@ -4975,9 +4991,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 	if (md == nullptr)
 		return false;
 
-	const float width = StructGapWidth(owner);
-	// the most open squares across a gap that two of these units do not fit side by side
-	const int maxOpen = int((width * 2.0f - 1.0f) / SQUARE_SIZE);
+	const int maxOpen = StructGapOpen();
 	const int px = int(p.x / SQUARE_SIZE);
 	const int pz = int(p.z / SQUARE_SIZE);
 
@@ -5020,8 +5034,32 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		if (filter) {
 			if (px < 0 || pz < 0 || px >= mapDims.mapx || pz >= mapDims.mapy)
 				return false;
-			if (KT1::field.Active() && !KT1::field.PossibleWall(px, pz, maxOpen, axis == 0)) continue; // KT1 hook: movement field
-			if (!(axis == 0 ? possibleWall(px, mapDims.mapx, pz, mapDims.mapy) : possibleWall(pz * mapDims.mapx, 1, px, mapDims.mapx)))
+			const auto standing = [&] {
+				if (KT1::field.Active() && !KT1::field.PossibleWall(px, pz, maxOpen, axis == 0)) return false; // KT1 hook: movement field
+				return axis == 0 ? possibleWall(px, mapDims.mapx, pz, mapDims.mapy) : possibleWall(pz * mapDims.mapx, 1, px, mapDims.mapx);
+			};
+			// KT1 march cost: the cells lie far apart in memory and hold a structure on few squares; the field says on which one may stand
+			const auto standingFast = [&] {
+				const int ex = (axis == 0)? 0: maxOpen, ez = (axis == 0)? maxOpen: 0;
+				if (KT1::field.NoWallIn(px - ex, pz - ez, px + ex, pz + ez))
+					return false;
+				return KT1::Core::Move::PossibleStructureWall(across, (axis == 0)? mapDims.mapy: mapDims.mapx, maxOpen, [&](int i) {
+					const int x = (axis == 0)? px: i, z = (axis == 0)? i: pz;
+					if (!KT1::field.MayBeWall(x, z))
+						return false;
+					const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+					for (size_t j = 0, n = cell.size(); j < n; ++j) {
+						if (cell[j]->immobile)
+							return true;
+					}
+					return false;
+				});
+			};
+			const bool fast = (CrowdFast() & 256) != 0 && KT1::field.Active();
+			const bool stands = fast? standingFast(): standing();
+			if (fast && (CrowdFast() & 4) != 0 && stands != standing())
+				LOG_L(L_ERROR, "[KT1Crowd] MISMATCH structure f=%d unit=%d axis=%d stands=%d", gs->frameNum, owner->id, axis, int(stands));
+			if (!stands)
 				continue;
 		}
 		if (wall(axis, along, across) != 0)
@@ -5206,6 +5244,16 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
 			KT1::StepCosts::Slice timer(KT1::StepCosts::Structures,KT1::StepCosts::Sample(gs->frameNum,owner->id));
+			// no structure as far as the looks reach: neither the ways nor the path need be read
+			const bool none = NoStructureNear(pos, SGAP_LOOK);
+			if (!none || (CrowdFast() & 4) != 0) {
+			const auto structureGapAt = [&](const float3& p, float3& at, float3& dir, float& depth) {
+				if (!StructureGapAt(p, at, dir, depth))
+					return false;
+				if (none)
+					LOG_L(L_ERROR, "[KT1Crowd] MISMATCH no structure f=%d unit=%d", gs->frameNum, owner->id);
+				return true;
+			};
 			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
 				float3 way = (to - pos) * XZVector;
 				const float len = std::min(way.Length2D(), SGAP_LOOK);
@@ -5216,7 +5264,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					float3 dir;
 					float depth = 0.0f;
 
-					if (StructureGapAt(pos + step * d, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
+					if (structureGapAt(pos + step * d, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
 					}
@@ -5237,12 +5285,13 @@ void CSupComGroundMoveType::UpdateGapQueue()
 						float3 dir;
 						float depth = 0.0f;
 
-						if (!StructureGapAt(float3(p.x, pos.y, p.z), at, dir, depth) || GapHasStander(at, dir, depth) || !TakeGap(at, dir))
+						if (!structureGapAt(float3(p.x, pos.y, p.z), at, dir, depth) || GapHasStander(at, dir, depth) || !TakeGap(at, dir))
 							return false;
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
 						return true;
 					});
+			}
 			}
 		}
 		if (gqKey < 0)
