@@ -51,8 +51,11 @@ KT1_CASE("UNITSCRIPT-ATTACH-CLASS", "a larger rider covers the small points near
 	KT1_CHECK(PickAttachPoint(s, 0, {30}) == 14);              // 10..13 lie under the large rider
 	KT1_CHECK(PickAttachPoint(s, 0, {30, 14}) == 15);
 	KT1_CHECK(PickAttachPoint(s, 1, {30}) == 21);
-	KT1_CHECK(PickAttachPoint(s, 0, {}) == 14);                // a small rider keeps off the large one's points
-	KT1_CHECK(PickAttachPoint(s, 0, {21}) == 12);             // 10, 11 stay free for the medium point at that end
+	// PARITY:faf-re ai/CAiTransportImpl.cpp:1395-1402 the first free point of its list, whatever a larger rider would need later
+	KT1_CHECK(PickAttachPoint(s, 0, {}) == 10);
+	KT1_CHECK(PickAttachPoint(s, 0, {21}) == 10);
+	KT1_CHECK(PickAttachPoint(s, 0, {20}) == 12);             // 10, 11 lie under the medium rider at that end
+	KT1_CHECK(PickAttachPoint(s, 1, {10}) == 21);             // a small rider on 10 covers the first medium point
 	KT1_CHECK(PickAttachPoint(s, 1, {20, 21}) == -1);
 	KT1_CHECK(PickAttachPoint(s, 2, {20}) == 30);              // no clear place: still its own class, never a small point
 	s[1].clear(); s[2].clear();
