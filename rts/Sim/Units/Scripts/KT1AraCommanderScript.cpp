@@ -29,6 +29,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileSystem.h"
@@ -428,8 +429,13 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 	if (!HasBlockShot(weapon)) return;
 	if (weapon == 1) charge.armedAt = -1;
 
+	// a pooled shot's own muzzle effect is played at its launch point: no second, generic flash
+	const auto& params = unit->weapons[weapon]->weaponDef->customParams;
+	const auto pooled = params.find("fx_pooled");
+	const bool ownFlash = KT1::Fx::Active() && pooled != params.end() && pooled->second == "1";
+
 	float3 pos, dir;
-	if (GetEmitDirPos(definition->muzzle, pos, dir)) {
+	if (!ownFlash && GetEmitDirPos(definition->muzzle, pos, dir)) {
 		pos *= unit->unitDef->kt1MuzzleScale; // the body is drawn scaled, as the shot in Weapon.cpp
 		pos = unit->GetObjectSpacePos(pos);
 		dir = unit->GetObjectSpaceVec(dir);
