@@ -652,6 +652,10 @@ void CMobileCAI::ExecuteMove(Command& c)
 	if (sqGoalDist >= cancelDistance || (c.IsInternalOrder() && !c.IsAttackCommand()) || !HasMoreMoveCommands())
 		return;
 
+	// KT1 hook (FRM-006 R10): a formation's leg with more queued is not cut short while the group is on its way
+	if (KT1::FormationMoves::KeepsLeg(owner))
+		return;
+
 	// KT1 (DS-000004, FAF parity): no early cut before a Guard/Attack/Reclaim/Patrol..., only before a plain Move
 	{
 		const auto next = std::find_if(commandQue.begin() + 1, commandQue.end(), [](const Command& q) { return q.IsMoveCommand(); });
