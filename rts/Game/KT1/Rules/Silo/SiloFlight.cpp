@@ -480,12 +480,13 @@ void Silo::Defences(int32_t f) {
 			const float dist = SI::Dist(u->pos.x, u->pos.z, m.gx, m.gz);
 			return dist <= *a.abmRange ? dist : -1.0f;
 		};
-		const bool off = DefenceApi::AbmOff(u->id, f);   // PARITY: DisableWhileReloading
+		const bool off = DefenceApi::AbmOff(u->id, f);   // PARITY: DisableWhileReloading: it takes no other missile
+		const bool letsGo = DefenceApi::AbmLetsGo(u->id, f);   // PARITY: TargetResetWhenReady
 		Missile* held = nullptr;
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];
 			if (!m.ShotAtBy(u->id)) continue;
-			if (off || reach(m) < 0) m.Leave(u->id);
+			if (letsGo || reach(m) < 0) m.Leave(u->id);
 			else held = &m;
 		}
 		if (off) continue;
