@@ -80,7 +80,7 @@ void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
 	if (const MissileLook* own = large.MissileOf(MissileKind::Tactical, DefName(m.ownerDef)); own != nullptr && !own->launch.empty())
 		return PlayEffect(own->launch, {m.sx, view->GroundHeight(m.sx, m.sz) + LAUNCH_HEIGHT, m.sz});
-	lifts.push_back({m.sx, m.sz, now});
+	if (!large.tactical.on) lifts.push_back({m.sx, m.sz, now});   // PARITY: UEB2108 leaves with white smoke only (terran_cruise_missile_launch_03 to _05), no flash
 	TacticalPlume(m.id, m.sx, m.sz);
 }
 
