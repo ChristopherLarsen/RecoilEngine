@@ -64,6 +64,7 @@ private:
 	void Grid(std::vector<Item> items);
 	void Pager();
 	std::string Image(const Def* def, int px, bool option);
+	std::string Corner(const Def* def, int picture);
 	const std::vector<std::string>* Ask(const char* kind, int def, int arg = 0);
 
 	// card

@@ -30,6 +30,7 @@ namespace {
 constexpr char NAME[] = "HudBuild";
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
 constexpr int CELL_ICON = 30;             // DESIGN: a tile's icon size, dp
+constexpr int PICTURE = 43;               // DESIGN: dp of a tile's picture (skin/hud_glass.rcss)
 constexpr float QUEUE_EVERY = 0.25f;      // DESIGN: seconds, as the Lua
 constexpr float CARD_GAP = 8.0f, CARD_WIDTH = 260.0f;   // DESIGN: dp, hud_build.lua PlaceCard
 
@@ -123,16 +124,16 @@ void HudBuild::PortLeavesTest(float dt) {
 	constexpr float AFTER = 10.0f;   // DESIGN: test seconds, the tables are sent at start
 	if (testAge < AFTER) return;
 	testDone = true;
-	if (PlOn("17-015")) {   // option buildstrategic swaps a build cell's portrait for the larger strategic icon, and back
+	if (PlOn("17-015")) {   // option buildstrategic makes the strategic icon on a build cell bigger, and small again
 		const auto team = HudUnits::OfTeam(HudMatch::MyTeam());
 		const auto* def = team.empty() ? nullptr : U::Of(L, team.front());
 		const auto before = Profile("buildstrategic");
 		SetProfile("buildstrategic", true);
-		const std::string on = Image(def, 64, true);
+		const std::string on = Corner(def, PICTURE);
 		SetProfile("buildstrategic", false);
-		const std::string off = Image(def, 64, true);
+		const std::string off = Corner(def, PICTURE);
 		SetProfile("buildstrategic", before);
-		const bool ok = on.find("strat") != std::string::npos && off.find("strat") == std::string::npos;
+		const bool ok = on.find("cico big") != std::string::npos && off.find("cico\"") != std::string::npos;
 		LOG("[PL17] 17-015 build strategic icon %s", ok ? "ok" : "FAIL");
 	}
 	if (!PlOn("17-009")) return;
@@ -461,18 +462,14 @@ void HudBuild::Pager() {
 	for (const char* id: {"bp-next", "bp-right"}) Class(id, "disabled", firstCell >= lastStart);
 }
 
+// the strategic icon in the corner of a unit's picture; none where the icon itself stands in for a missing picture
+std::string HudBuild::Corner(const Def* def, int picture) {
+	if (def == nullptr || !U::FileExists("unitpics/" + def->name + ".png")) return {};
+	return HudIcons::Corner(def->id, picture, Core::Front::StrategicLevel(ProfileChoice("buildstrategic")));
+}
 // a build option's render (unitpics/), else its icon
 std::string HudBuild::Image(const Def* def, int px, bool option) {
 	if (def == nullptr) return {};
-	// 17-015 (UI-208): option buildstrategic shows the strategic icon, larger, in place of the portrait;
-	// PARITY: level 2 adds the tech marker
-	const int strategic = option ? Core::Front::StrategicLevel(ProfileChoice("buildstrategic")) : 0;
-	if (strategic > 0) {
-		constexpr float BIG = 1.5f;   // DESIGN: the strategic icon's size against a lexicon cell's
-		const auto big = HudIcons::Lexicon(def->id, static_cast<int>(px * BIG));
-		const auto tech = strategic > 1 ? "<span class=\"btech\">T" + std::to_string(B::MenuTier(*def) + 1) + "</span>" : std::string();
-		if (!big.empty()) return "<div class=\"bicon strat\">" + big + tech + "</div>";
-	}
 	if (option) {
 		const std::string path = "unitpics/" + def->name + ".png";
 		if (U::FileExists(path)) return "<img class=\"bicon pic\" src=\"../../" + path + "\"/>";
@@ -502,7 +499,9 @@ void HudBuild::Grid(std::vector<Item> items) {
 			c.option = it.builder && it.def != nullptr;
 			c.count = it.count;
 			c.label = it.label;
-			c.image = Image(it.def, CELL_ICON, it.builder);
+			const bool step = it.kind == Item::Kind::Step;
+			c.image = Image(it.def, CELL_ICON, it.builder || step);
+			if (it.kind == Item::Kind::Option || step) c.corner = Corner(it.def, PICTURE);   // PARITY:UI20 a template's icon has none
 			if (it.kind == Item::Kind::Upgrade) {
 				const auto icon = Core::HudOrders::InstallIcon(Core::HudKit::Lower(it.name));
 				c.image = "<div class=\"ti ic-" + icon + "\"></div><div class=\"plabel\">" + Core::HudKit::Esc(it.label) + "</div>";

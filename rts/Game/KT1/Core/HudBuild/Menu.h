@@ -513,12 +513,21 @@ inline std::string Tab(const std::string& id, bool current, bool usable, const s
 	return std::string("<div class=\"tab") + (current ? " current" : "") + (usable ? "" : " disabled") + "\" id=\"" + id + "\""
 		+ (tip == nullptr ? std::string() : " tip=\"" + HudKit::Esc(tip) + "\"") + ">" + HudKit::Esc(text) + "</div>";
 }
+// PARITY:UI20 lua/ui/game/construction.lua:572-592, 672-675, 1049-1072: every picture of a unit carries its strategic icon, 16 of the
+// picture's 48 wide, in the upper left corner; with the option bigger (1, 2) twice as wide in the upper right one, 2 with the tier
+constexpr int CornerSize(int picture, int level) { return (picture * (level > 0 ? 2 : 1) + 1) / 3; }   // DESIGN: 16 and 32 of 48, rounded
+inline std::string CornerRml(const std::string& icon, int level, int tier) {
+	if (icon.empty()) return {};
+	return std::string("<div class=\"cico") + (level > 0 ? " big" : "") + "\">" + icon
+		+ (level > 1 ? HudKit::Fmt("<div class=\"ctech\">T%d</div>", tier) : std::string()) + "</div>";
+}
 struct Cell {
 	bool divider = false;
 	std::string shortcut;
 	bool empty = true, grouped = false, off = false, some = false, option = false;
 	int count = 0;
 	std::string label, image, edge;              // image: markup; edge: a decor's colour
+	std::string corner;                          // the strategic icon over the picture (CornerRml)
 	std::string letter;                          // leaf 17-081: the bound group key, shown on the tile; empty: none
 	bool tpl = false, showName = false;          // leaf 17-032: optionally show the template name under the icon
 	int nameCut = 0;                             // leaf 17-032: most characters of a template's name; 0: whole name
@@ -541,7 +550,7 @@ inline std::string CellRml(const Cell& c, int index, int place) {
 	else if (c.tpl) { if (c.showName && !c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
 	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
 	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || (c.tpl && c.showName) ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
-		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">"
+		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">" + c.corner
 		+ (c.shortcut.empty() ? std::string() : "<span class=\"gkey\">" + HudKit::Esc(c.shortcut) + "</span>")
 		+ (c.letter.empty() ? std::string() : "<span class=\"klet\">" + HudKit::Esc(c.letter) + "</span>")
 		+ (c.count > 1 ? HudKit::Fmt("<span class=\"count\">%d</span>", c.count) : std::string())

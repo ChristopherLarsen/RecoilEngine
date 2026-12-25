@@ -79,6 +79,23 @@ KT1_CASE("HUD-TEMPLATE-LABEL", "template labels obey visibility and character li
 	KT1_CHECK(CellRml(c, 1, 1).find("Base center") != std::string::npos);
 }
 
+KT1_CASE("HUD-BUILD-CORNER", "UI20 a unit's picture carries its strategic icon: 16 of 48 wide, twice that with the option, and the tier at its second level") {
+	KT1_CHECK(CornerSize(48, 0) == 16 && CornerSize(48, 1) == 32 && CornerSize(48, 2) == 32);
+	KT1_CHECK(CornerSize(43, 0) == 14 && CornerSize(43, 1) == 29 && CornerSize(36, 0) == 12);
+	KT1_CHECK_EQ(CornerRml("<i/>", 0, 2), std::string("<div class=\"cico\"><i/></div>"));
+	KT1_CHECK_EQ(CornerRml("<i/>", 1, 2), std::string("<div class=\"cico big\"><i/></div>"));
+	KT1_CHECK(CornerRml("<i/>", 2, 3).find("T3") != std::string::npos && CornerRml("", 2, 3).empty());
+	Cell c;
+	c.empty = false;
+	c.image = "<img class=\"bicon pic\"/>";
+	c.corner = CornerRml("<i/>", 0, 1);
+	c.count = 3;
+	const auto rml = CellRml(c, 4, 1);   // over the picture, under the count
+	KT1_CHECK(rml.find("cico") < rml.find("class=\"count\"") && rml.find("cico") < rml.find("<img"));
+	c.corner.clear();
+	KT1_CHECK(CellRml(c, 4, 1).find("cico") == std::string::npos);
+}
+
 KT1_CASE("HUD-BUILD-PICK", "the first usable type and its highest tier, kept choices, the commander's start tier and the pages") {
 	Usable u{};
 	KT1_CHECK(!Pick(u, {}, {}).type);

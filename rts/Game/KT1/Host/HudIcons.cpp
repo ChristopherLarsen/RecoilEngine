@@ -3,6 +3,7 @@
 
 #include "HudIcons.h"
 
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/IconLexicon/GenericIcon.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "HudUnitReads.h"
@@ -13,6 +14,10 @@ float ContactRadius(int unit) { return Core::IconLexicon::ContactPickRadius(Icon
 float IconRadius(int unit) { return Core::IconLexicon::DrawnPickRadius(Icons::Set(), unit); }
 
 std::string Lexicon(int def, int px) { return Icons::Running() ? Icons::Markup(def, px, -1, {}) : std::string(); }
+std::string Corner(int def, int picture, int level) {
+	const auto* d = HudUnits::Find(def);
+	return d == nullptr ? std::string() : Core::HudBuild::CornerRml(Lexicon(def, Core::HudBuild::CornerSize(picture, level)), level, Core::HudBuild::MenuTier(*d) + 1);
+}
 std::string OfUnit(int unit, int px) { return Icons::Running() ? Icons::UnitMarkup(unit, px) : std::string(); }
 std::string ImagePath(int def) {
 	const auto* d = HudUnits::Find(def);

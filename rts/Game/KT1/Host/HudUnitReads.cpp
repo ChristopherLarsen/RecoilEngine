@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 
 #include "DrawView.h"
@@ -576,6 +577,13 @@ std::vector<int> CarriedIds(lua_State* L, int id) {
 	const auto* unit = Ally(L, id);
 	if (unit == nullptr || !unit->unitDef->IsTransportUnit()) return out;
 	for (const auto& t: unit->transportedUnits) out.push_back(t.unit->id);
+	return out;
+}
+std::vector<int> Aboard(lua_State* L, int id) {   // PARITY:faf-re CAiTransportImpl.cpp:1744-1757: a stored aircraft is attached too
+	auto out = CarriedIds(L, id);
+	const auto* carry = Ally(L, id) == nullptr ? nullptr : Carry::Find();
+	if (carry == nullptr) return out;
+	if (const auto deck = carry->state.stored.find(id); deck != carry->state.stored.end()) out.insert(out.end(), deck->second.begin(), deck->second.end());
 	return out;
 }
 std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units) {
