@@ -146,14 +146,15 @@ private:
 		const auto* text = std::get_if<std::string>(&label);
 		const int team = mapMark ? -1 : static_cast<int>(ArgNumber(TEXT - skip + 1, -1));
 		if (team >= 0 && !M::Army(team)) return;
-		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team});
+		const std::string kind = mapMark || ArgNil(TEXT - skip + 2) ? std::string() : ArgString(TEXT - skip + 2);   // UI17: a ping's kind
+		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team, -1, kind});
 	}
 	void Marker() {
 		enum { OP, TEAM, ID, X, Z, TITLE };
 		const int team = static_cast<int>(ArgNumber(TEAM, -1)), id = static_cast<int>(ArgNumber(ID, -1));
 		if (team < 0 || id < 0 || !M::Army(team)) return;
 		const float x = ArgNumber(X), z = ArgNumber(Z);
-		C::EdgePing marker{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z, HudKit::Now(), ArgString(TITLE), team, id};
+		C::EdgePing marker{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z, HudKit::Now(), ArgString(TITLE), team, id, "marker"};
 		if (LostAlly(marker)) return;
 		std::erase_if(arrows, [&](const Arrow& a) { return a.ping.team == team && a.ping.marker == id; });
 		C::ChangeEdgeMarker(pings, ArgString(OP), std::move(marker));
@@ -334,7 +335,7 @@ private:
 		constexpr float LOW = 0.6f, SWING = 0.4f, RATE = 4.0f;   // PLACEHOLDER: the pulse
 		const auto view = HudKit::ViewSize();
 		const float now = HudKit::Now();
-		std::erase_if(pings, [&](const auto& p) { return now - p.at > PING_LIFE; });
+		std::erase_if(pings, [&](const auto& p) { return now - p.at > (p.kind.empty() || p.marker >= 0 ? PING_LIFE : C::PingShown(p.kind)); });
 		std::vector<C::EdgePanel> panels;
 		const float scale = Scale();
 		for (auto p = pings.rbegin(); p != pings.rend(); ++p) {
@@ -350,7 +351,8 @@ private:
 			const auto edge = C::ClearPanels(projected, view.width, view.height, MARGIN * scale, panels);
 			const float pulse = ProfileIs("reducemotion", true) ? 1.0f : LOW + SWING * std::fabs(std::sin((now - p->at) * RATE));
 			const float s = TIP * scale;
-			S::Triangle({0.98f, 0.8f, 0.25f, pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: attention colour
+			const auto hue = p->kind.empty() ? std::array<float, 3>{0.98f, 0.8f, 0.25f} : C::PingColour(p->kind);   // UI17 (PNG-010): by kind; PLACEHOLDER: an alert's
+			S::Triangle({hue[0], hue[1], hue[2], pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: the arrow art
 			arrows.push_back({edge.x, edge.y, *p});
 		}
 		HudDraw::End();

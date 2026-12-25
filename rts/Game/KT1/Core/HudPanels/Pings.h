@@ -23,11 +23,12 @@ inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, b
 }
 
 // PARITY: the original plays one cue per ping kind (alert, move, attack, marker) once per ping and none for a renewed one.
-// The launch ping is KT1's own and shares the alert cue. Empty: silent.
+// The launch ping is the original's nuke ping and has the attack cue (lua.nx2:lua/ui/game/nukelaunchping.lua, UI17, PNG-023).
+// Empty: silent.
 inline const char* PingCue(std::string_view kind, bool renewed = false) {
 	if (renewed) return "";
 	if (kind == "move") return "ui_ping_move";
-	if (kind == "attack") return "ui_ping_attack";
+	if (kind == "attack" || kind == "launch") return "ui_ping_attack";
 	if (kind == "marker") return "ui_ping_marker";
 	return "ui_ping";
 }
@@ -37,10 +38,11 @@ inline bool ScreenPing(float target, float minimum, float maximum) {
 	return maximum > minimum && target > (maximum - minimum) * 0.4f;
 }
 
-// PARITY: the original's ring colours: alert yellow, move blue, attack red, marker yellow (launch as alert).
+// PARITY: the original's ring and edge arrow colours: alert yellow, move blue, attack and nuke red, marker yellow
+// (lua.nx2:lua/ui/game/OffScreenMarkerIndicator.lua:28-45, UI17, PNG-010, PNG-023).
 inline std::array<float, 3> PingColour(std::string_view kind) {
 	if (kind == "move") return {0.2f, 0.45f, 1.0f};
-	if (kind == "attack") return {1.0f, 0.15f, 0.1f};
+	if (kind == "attack" || kind == "launch") return {1.0f, 0.15f, 0.1f};
 	return {1.0f, 0.9f, 0.1f};
 }
 
@@ -51,16 +53,42 @@ inline float PingLife(std::string_view kind) {
 	return 6.0f;
 }
 
-// PARITY: a non-marker ping from another army marks the sender's score board row. The original announces at the row;
-// ours blinks it twice a second for SCORE_FLASH_S. PLACEHOLDER: the length.
-constexpr float SCORE_FLASH_S = 2.0f;
-inline bool ScoreFlash(std::string_view kind, bool own) { return !own && kind != "marker"; }
-inline bool ScoreFlashOn(float age) { return age >= 0.0f && age < SCORE_FLASH_S && std::fmod(age * 2.0f, 1.0f) < 0.5f; }
+// PARITY: lua.nx2:lua/ui/controls/worldview.lua:1032-1067 (UI17, PNG-013): every non-marker ping, the viewer's own included,
+// flashes the sender's score board row: hidden and shown 8 times at 0.4 s, 6.4 s in all.
+constexpr float SCORE_FLASH_STEP = 0.4f;
+constexpr int SCORE_FLASHES = 8;
+constexpr float SCORE_FLASH_S = SCORE_FLASH_STEP * 2.0f * SCORE_FLASHES;
+inline bool ScoreFlash(std::string_view kind) { return kind != "marker"; }
+inline bool ScoreFlashOn(float age) {
+	return age >= 0.0f && age < SCORE_FLASH_S && static_cast<int>(std::floor(age / SCORE_FLASH_STEP)) % 2 == 0;
+}
+
+// PARITY: lua.nx2:lua/ui/controls/worldview.lua:1073-1122 (UI17, PNG-005, PNG-012): a ping shows for its life in cycles of 1.2 s
+// (6 s: 7.2 s), and so does its edge arrow. Each cycle starts two rings 0.2 s apart; a ring grows from the spot to a quarter of
+// the view height in 1 s as it fades out.
+constexpr float RING_CYCLE = 1.2f, RING_GAP = 0.2f, RING_GROW = 1.0f, RING_REACH = 0.25f;
+inline float PingShown(std::string_view kind) { return PingLife(kind) * RING_CYCLE; }
+struct PingRing { float reach = 0, alpha = 0; };   // reach: a share of the view height
+inline std::vector<PingRing> PingRings(float age, float shown) {
+	std::vector<PingRing> out;
+	if (age < 0.0f || age >= shown) return out;
+	const float in = std::fmod(age, RING_CYCLE);
+	for (const float start: {0.0f, RING_GAP}) {
+		const float t = in - start;
+		if (t < 0.0f || t >= RING_GROW) continue;
+		const float k = t / RING_GROW;
+		out.push_back({k * RING_REACH, 1.0f - k});
+	}
+	return out;
+}
 
 // The army whose pings and markers a viewer has: none in a spectator's full view. A change flushes and renews them.
 inline int PingFocus(int team, bool spectator, bool fullView) { return spectator && fullView ? -1 : team; }
 
-// The grab radius is deliberately generous. Only click jitter counts as a deletion.
+// PARITY: lua.nx2:lua/ui/controls/worldview.lua:1146-1186 (UI17, PNG-018, PNG-019): a left press on an own marker drags it,
+// Ctrl with a right press deletes it. A drag within the click jitter leaves the marker where it was.
+inline bool MarkerDeletes(int button, bool ctrl) { return button == 3 && ctrl; }   // DESIGN: 1 left, 3 right
+inline bool MarkerDrags(int button) { return button == 1; }
 inline bool MarkerClick(float dx, float dy) {
 	constexpr float JITTER = 4.0f;   // DESIGN: screen pixels
 	return std::hypot(dx, dy) <= JITTER;
@@ -100,12 +128,14 @@ inline float ReclaimSize(float metal) {                // grows with the value
 	return std::min(MOST, BASE + std::log(metal + 1.0f) * STEP);
 }
 
-// live pings: one near another refreshes it (one arrow a place), the oldest goes past the cap
-struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; int team = -1, marker = -1; };
+// live pings: a ping of a kind has one arrow each, coloured by its kind, for the ping's shown time (PARITY: UI17, PNG-012);
+// an alert's mark (no kind) near another refreshes it; the oldest goes past the cap
+struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; int team = -1, marker = -1; std::string kind; };
 inline void AddEdgePing(std::vector<EdgePing>& list, EdgePing ping) {
 	constexpr float MERGE = 600.0f;                    // PLACEHOLDER: elmos
 	constexpr size_t CAP = 24;                         // PLACEHOLDER
 	for (auto& p: list) {
+		if (!ping.kind.empty() || !p.kind.empty()) continue;
 		if (p.team != ping.team || p.marker >= 0 || ping.marker >= 0) continue;
 		const float dx = p.x - ping.x, dz = p.z - ping.z;
 		if (dx * dx + dz * dz >= MERGE * MERGE) continue;
