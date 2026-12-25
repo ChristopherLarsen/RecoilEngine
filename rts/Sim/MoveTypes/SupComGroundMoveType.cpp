@@ -5397,6 +5397,7 @@ static std::vector<decltype(crossField)::Ahead> crossAhead;   // by unit id
 static std::vector<int> crossAsk;         // ids, of one copy
 static std::vector<uint32_t> crossDone;   // by unit id: the ground step that last updated it
 static uint32_t crossStepNo = 0;
+static int crossAheadLooks = 0, crossAheadTaken = 0;   // counted while the looks are checked, for the log
 
 KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 {
@@ -5587,12 +5588,11 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir) const
 	if (!KT1::Core::Move::ListenChecks() || (KT1::Core::Move::matchSpeed.listenAhead & KT1::Core::Move::LISTEN_CROSS) == 0)
 		return;
 
-	static int looks = 0, taken = 0;
-	looks++;
-	taken += int(ahead);
-	if (looks == 200000) {
-		LOG("[KT1Crowd] give-way looks to f=%d: %d of %d taken from the looks ahead", gs->frameNum, taken, looks);
-		looks = taken = 0;
+	crossAheadLooks++;
+	crossAheadTaken += int(ahead);
+	if (crossAheadLooks == 200000) {
+		LOG("[KT1Crowd] give-way looks to f=%d: %d of %d taken from the looks ahead", gs->frameNum, crossAheadTaken, crossAheadLooks);
+		crossAheadLooks = crossAheadTaken = 0;
 	}
 	if (ahead) {
 		static std::vector<CUnit*> found;

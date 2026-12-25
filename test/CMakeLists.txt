@@ -551,6 +551,7 @@ endif()
 		"static const CSupComGroundMoveType* TrafficMover(|static float3 TravelDirOf("
 		"|KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf("
 		"|static KT1::Core::Move::CrossField<CUnit> crossField|void CSupComGroundMoveType::BeginCrossStep("
+		"|static KT1::Core::Move::CrossLook CrossLookOf(|void CSupComGroundMoveType::LookAheadAtCrossings("
 		"|void CSupComGroundMoveType::BeginCrossUnit(|void CSupComGroundMoveType::StartMovingRaw("
 		"|void CSupComGroundMoveType::StartMoving(|void CSupComGroundMoveType::StopMoving("
 		"|void CSupComGroundMoveType::CrossUnitDone(|bool CSupComGroundMoveType::CrossFieldReady("
