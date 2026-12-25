@@ -11,6 +11,7 @@
 // Lua:        WG.hudPings { Ping, Marker, Goto, Markers, Pings, Rename, Move, Delete, Renew }
 
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
@@ -60,7 +61,15 @@ protected:
 		Refresh();
 		for (const char* kind: {"alert", "move", "attack", "marker"})
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
+		OnClick("png-fold", [this] {         // UI24: the ping and overlay bar's collapse arrow
+			Call("WG.sound.UI", {std::string(fold.Toggle())});
+			HudKit::Class("pingbar", "folded", fold.folded);
+			HudKit::Text("png-fold", fold.Arrow(false));
+		});
+		HudKit::Class("pingbar", "folded", fold.folded);
+		HudKit::Text("png-fold", fold.Arrow(false));
 	}
+	Core::HudPanels::Fold fold;
 	HudKit::Entry Doors() const override {
 		return {-59, {   // after the overview map grips, before icons, placement, orders and the map itself
 			{"flag", "minimapAlways"},

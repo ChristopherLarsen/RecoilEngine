@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudPanels/CameraShare.h"
 #include "Game/KT1/Core/HudPanels/Fps.h"
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Core/HudPanels/TeamColours.h"
@@ -277,4 +278,12 @@ KT1_CASE("HUD-PING-CUES", "each ping kind plays its own cue (overlay-ping-sounds
 	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
 	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
 	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping");
+}
+
+KT1_CASE("HUD-PANELS-FOLD", "UI24: a collapse arrow hides the bar with the close cue and brings it back with the open cue; the arrow points the way the bar goes") {
+	KT1::Core::HudPanels::Fold f;
+	KT1_CHECK(!f.folded && std::string(f.Arrow(false)) == "&lt;" && std::string(f.Arrow(true)) == "&gt;");
+	KT1_CHECK(std::string(f.Toggle()) == "close" && f.folded && std::string(f.Arrow(false)) == "&gt;" && std::string(f.Arrow(true)) == "&lt;");
+	KT1_CHECK(std::string(f.Toggle()) == "open" && !f.folded);
+	KT1_CHECK(KT1::Core::HudPanels::Fold::SLIDE == 1000.0f);
 }

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U04: the quick strip, its clicks and the idle keys (code/LuaUI/Widgets/hud_quick.lua).
 
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudQuick/Actions.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Host/HudIcons.h"
@@ -406,8 +407,11 @@ private:
 			}
 			out += Q::Button(kind, tip, cmd && !idle, Face(Shown(id)), inner);
 		}
-		return out;
+		if (out.empty()) return out;
+		if (fold.folded) shown.clear();      // UI24: folded, the arrow alone
+		return "<div class=\"qfold\" id=\"qb-fold\" tip=\"Hide or show the idle strip\">" + std::string(fold.Arrow(true)) + "</div>" + (fold.folded ? std::string() : out);
 	}
+	Core::HudPanels::Fold fold;            // UI24
 
 	bool expandPressed = false;
 	void Wire(const std::string& kind) {
@@ -439,6 +443,12 @@ private:
 			strip->SetInnerRML(text);
 			lastMarkup = std::move(text);
 			for (const auto& kind: shown) Wire(kind);
+			On("qb-fold", "mousedown", [this](const Rml::Dictionary&) {
+				Call("WG.sound.UI", {std::string(fold.Toggle())});
+				flyout.clear();
+				lastMarkup.reset();
+				Render();
+			});
 			if (!flyout.empty()) {
 				On("qfly", "mousedown", [this](const Rml::Dictionary&) { inFlyout = true; });
 				int i = 0;

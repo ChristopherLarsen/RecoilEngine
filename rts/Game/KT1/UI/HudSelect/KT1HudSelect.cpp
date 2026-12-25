@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include <string_view>
 
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Host/HudIcons.h"
@@ -589,8 +590,9 @@ private:
 			if (best != nullptr) entries.push_back({g, best->id});
 		}
 		Show("groups", !entries.empty());
-		std::string rml;
-		for (size_t i = 0; i < entries.size(); ++i) {
+		HudKit::Class("groups", "folded", fold.folded);   // UI24: the collapse arrow
+		std::string rml = "<div class=\"gfold\" id=\"gb-fold\" tip=\"Hide or show the control groups\">" + std::string(fold.Arrow(false)) + "</div>";
+		for (size_t i = 0; !fold.folded && i < entries.size(); ++i) {
 			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
 				+ std::to_string(entries[i].group) + "</span>" + Face(entries[i].def) + "</div>";
 		}
@@ -598,7 +600,12 @@ private:
 		markup = rml;
 		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
 		// HudKit queues the callback. A refresh may reorder tiles and keys may be released before it runs.
-		for (size_t i = 0; i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
+		On("gb-fold", "mousedown", [this](const Rml::Dictionary&) {
+			Call("WG.sound.UI", {std::string(fold.Toggle())});
+			markup.reset();
+			RefreshBar();
+		});
+		for (size_t i = 0; !fold.folded && i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
 			Bar(group, Rml::Get(d, "button", 0), {Rml::Get(d, "shift_key", 0) != 0, Rml::Get(d, "ctrl_key", 0) != 0});
 			RefreshBar();
 		});
@@ -660,6 +667,7 @@ private:
 	std::vector<Entry> entries;
 	std::map<std::string, float> lastPress;
 	std::optional<std::string> markup;
+	Core::HudPanels::Fold fold;           // UI24
 	std::optional<Press> press;
 	std::optional<Boxed> box;
 	std::optional<Units> bandApplied;
