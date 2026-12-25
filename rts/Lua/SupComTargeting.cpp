@@ -9,6 +9,8 @@
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
 #include "Game/KT1/Core/Targeting/Blacklist.h"
+#include "Game/KT1/Core/Targeting/VisitsAhead.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"   // KT1 hook: kt1listenahead 256
 #include "Game/KT1/Core/Targeting/TerrainBlock.h"   // KT1 hook: HIT-LOF
 #include "Game/KT1/Core/SubDive/LayerTarget.h"     // KT1 hook: shooter-layer cap
 
@@ -43,10 +45,12 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"   // KT1 hook: IN2, false contacts
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
@@ -89,6 +93,7 @@ struct Gun {
 	int pref = 0;            // port 17-199: the preferred class (KT1::Targeting::PreferredClass), 0 none
 	std::vector<unsigned char> own;   // port 06-069: a script's own rank per unit def for this gun; empty: the def's ranks
 	KT1::Core::Targeting::Blacklist black;   // port 06-066: targets given up after repeated misses, (target, agings left)
+	bool operator==(const Gun&) const = default;
 };
 
 int mode = 0;
@@ -572,8 +577,8 @@ int ScanFull(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avo
 	return best.id;
 }
 
-int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
-	stScans++;
+int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid, int& scans) {
+	scans++;
 	if (!ScanCheck())
 		return ScanFast()? ScanQuick(u, g, w, range, f, avoid): ScanFull(u, g, w, range, f, avoid);
 	Gun copy = g;   // both start from the same skip list
@@ -689,11 +694,57 @@ bool ReadyTooLong(const CWeapon* wp, const Gun& g, int f) {
 }
 constexpr int MODE_RECHECK = 15;   // DESIGN: maximum interval between visits to an inactive mode
 
-void Visit(int uid, int f) {
-	auto& list = guns[uid];
-	CUnit* u = unitHandler.GetUnit(uid);
-	if (list.empty() || u == nullptr)
+using AheadVisit = KT1::Core::Targeting::AheadVisit<Gun>;
+using WeaponCall = KT1::Core::Targeting::WeaponCall;
+
+// what the defs say of the unit and its guns has been read: a visit then only reads those tables
+bool DefsRead(const CUnit* u, const std::vector<Gun>& list) {
+	const int ud = u->unitDef->id;
+	if (ud >= (int)bodyDefs.size() || !bodyDefs[ud].read || ud >= (int)lofRise.size() || lofRise[ud] < 0.0f)
+		return false;
+	for (const Gun& g: list) {
+		if (g.n < 0 || g.n >= (int)u->weapons.size())
+			continue;
+		const int wd = u->weapons[g.n]->weaponDef->id;
+		if (wd >= (int)gunDefs.size() || !gunDefs[wd].read)
+			return false;
+	}
+	return true;
+}
+void ReadDefs(const CUnit* u, const std::vector<Gun>& list) {
+	BodyDefOf(u->unitDef);
+	LofRise(u->unitDef);
+	for (const Gun& g: list)
+		if (g.n >= 0 && g.n < (int)u->weapons.size())
+			DefOf(u->weapons[g.n]);
+}
+
+// carries out, or for a visit decided early writes down, what a gun's visit tells its weapon
+void Tell(CUnit* u, std::vector<Gun>& list, const WeaponCall& c, AheadVisit* ahead) {
+	if (ahead != nullptr) {
+		ahead->calls.push_back(c);
 		return;
+	}
+	Gun& g = list[c.slot];
+	CWeapon* wp = u->weapons[g.n];
+	switch (c.kind) {
+		case WeaponCall::Kind::Drop: wp->DropCurrentTarget(); break;
+		case WeaponCall::Kind::Ground: FireIntoGround(wp, g, c.on); break;
+		case WeaponCall::Kind::Attack: {
+			const SWeaponTarget& cur = wp->GetCurrentTarget();
+			const int curId = (cur.type == Target_Unit && cur.unit != nullptr)? cur.unit->id: -1;
+			if (curId != c.target) {
+				if (const CUnit* tu = U(c.target))
+					wp->Attack(SWeaponTarget(tu, false));
+			}
+		} break;
+	}
+}
+
+// One visit of the guns in `list`. ahead: decided early, on any thread; it may then only read, but for `list` (a copy) and `ahead`, and
+// false says that this visit has to be made at its turn. The weapons' own state is read before the calls of this same visit in that case, and
+// after those of the guns before it in the other: a call changes only the gun it is for, and that gun reads nothing after it
+bool VisitGuns(int uid, int f, CUnit* u, std::vector<Gun>& list, AheadVisit* ahead, int& scans, int& holds) {
 	bool haveOver = false, uOver = false, uAttack = false, hold = false, orderGround = false;
 	int orderUnit = -1;
 	int fo = focus[uid];
@@ -704,6 +755,8 @@ void Visit(int uid, int f) {
 	bool sniping = false;
 	const BodyDef body = BodyDefOf(u->unitDef);
 	const bool dropBehind = body.dropBehind;
+	if (ahead != nullptr && body.sniperSlow)   // changes the unit's speed
+		return false;
 	for (Gun& g: list) {
 		if (g.n < 0 || g.n >= (int)u->weapons.size())
 			continue;
@@ -711,11 +764,14 @@ void Visit(int uid, int f) {
 		sniping = sniping || wp->kt1SlowUntil > f;   // V19 PARITY:lua XSL0305_script.lua: the slow of a sniper shot outlasts a mode change
 		// port 13-027: the on/off state picks the mode (on: the sniper gun); the other mode's gun holds no target and does not fire
 		const int sm = ScanFast()? DefOf(wp).sniper: SniperMode(wp);
+		const int slot = int(&g - list.data());
 		if (sm >= 0) {
+			if (ahead != nullptr)
+				return false;
 			if ((sm == 1) != KT1::Toggles::AlternateMode(uid, u->activated)) {
 				g.target = -1;
 				g.misses = 0;
-				wp->DropCurrentTarget();
+				Tell(u, list, {WeaponCall::Kind::Drop, slot}, ahead);
 				// The mode gate blocks inactive slots. A synthetic reload here also
 				// slowed the unit before its first action after switching modes.
 				g.nextScan = std::min(g.nextScan > f ? g.nextScan : f + MODE_RECHECK, f + MODE_RECHECK);
@@ -769,6 +825,8 @@ void Visit(int uid, int f) {
 		if (!haveOver) {
 			Overridden(u, uOver, uAttack, hold, orderUnit, orderGround);
 			haveOver = true;
+			if (ahead != nullptr && uOver && !hold)   // an order's reach asks the weapon itself
+				return false;
 		}
 		// port 06-054: only a weapon that can hit the ordered target follows the order; the others keep their own targets
 		bool canTake = false;
@@ -780,7 +838,7 @@ void Visit(int uid, int f) {
 		const bool over = role != KT1::Core::Targeting::OrderRole::Free;
 		const bool attack = uAttack && role == KT1::Core::Targeting::OrderRole::Follow;
 		if (g.target >= 0)
-			stHolds++;
+			holds++;
 		const double range = wp->range;
 		if (g.target >= 0) {
 			const bool ok = Acceptable(u, w, g.target, (f + uid) % RECHECK_EVERY != 0 || !w.direct, failed, KT1::Core::Targeting::KeepsLost(w.retarget, f, g.nextBetter));   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
@@ -802,7 +860,7 @@ void Visit(int uid, int f) {
 		// CO18: what an order, an attack-move or an aircraft's own attack holds is given back by the original's next look, so it is left alone here
 		const bool ownPick = g.target >= 0 && !over && g.target != fo && !GunFlag(wp, &GunDef::autoInit, "auto_initiate");
 		if (ownPick && f >= g.nextScan && KT1::Core::Targeting::HeldOutOfReach(HDist(u, U(g.target)), range, w.rangeMin)) {
-			const int c = Scan(u, g, w, range, f, -1);
+			const int c = Scan(u, g, w, range, f, -1, scans);
 			if (c >= 0)
 				g.target = c;
 			g.nextScan = f + w.scan;
@@ -812,13 +870,13 @@ void Visit(int uid, int f) {
 		}
 		if (ownPick && g.target >= 0 && ReadyTooLong(wp, g, f)) {
 			KT1::Core::Targeting::LoseTarget(g, f, w.scan);
-			if (apply) wp->DropCurrentTarget();
+			if (apply) Tell(u, list, {WeaponCall::Kind::Drop, slot}, ahead);
 		}
 		// overkill: at each scan a gun whose target is already doomed takes another one if there is one
 		// port 06-015: a weapon flagged disable_while_reloading keeps its target until its reload ends
 		const bool locked = g.target >= 0 && wp->reloadStatus > f && GunFlag(wp, &GunDef::lockReload, "disable_while_reloading");
 		if (!locked && g.target >= 0 && !over && f >= g.nextScan && Doomed(g.target)) {
-			const int c = Scan(u, g, w, range, f, g.target);
+			const int c = Scan(u, g, w, range, f, g.target, scans);
 			if (c >= 0)
 				g.target = c;
 			g.nextScan = f + w.scan;
@@ -829,11 +887,11 @@ void Visit(int uid, int f) {
 			const CUnit* cur = U(g.target);
 			const int r0 = (cur != nullptr)? KT1::Core::Targeting::PickRank(Rank(g, cur), SeenEver(u, cur)): 0;
 			if (cur != nullptr && KnownFalse(u, cur)) {   // KT1 hook: IN2, it is off the list, so the look ends the hold
-				g.target = Scan(u, g, w, range, f, -1);
+				g.target = Scan(u, g, w, range, f, -1, scans);
 				if (g.target < 0)
 					KT1::Core::Targeting::LoseTarget(g, f, w.scan);
 			} else if (r0 > 1) {
-				const int cand = Scan(u, g, w, range, f, -1);
+				const int cand = Scan(u, g, w, range, f, -1, scans);
 				const CUnit* cu = U(cand);
 				const int rc = (cand != g.target && cu != nullptr)? KT1::Core::Targeting::PickRank(Rank(g, cu), SeenEver(u, cu)): 0;
 				if (rc != 0 && rc < r0)
@@ -846,7 +904,7 @@ void Visit(int uid, int f) {
 			if (hold && f >= g.nextScan)
 				g.nextScan = f + HOLD_REST;
 		} else if (g.target < 0 && f >= g.nextScan) {
-			const int c = Scan(u, g, w, range, f, -1);
+			const int c = Scan(u, g, w, range, f, -1, scans);
 			// R1; PARITY: an idle AutoInitiate weapon rechecks every 2 ticks
 			const int every = (c < 0 && GunFlag(wp, &GunDef::autoInit, "auto_initiate"))? KT1::Core::Targeting::AUTO_INITIATE_IDLE_TICKS * STEPS_PER_TICK: w.scan;
 			KT1::Core::Targeting::TakeScan(g, c, f, w.notice, every);
@@ -854,14 +912,12 @@ void Visit(int uid, int f) {
 		AgeOnNewTarget(g, seen);
 		// CMB-016 R2, RR-14: before Attack below, which asks TryTarget
 		if (const bool on = KT1::Core::Targeting::ShotIgnoresGround(attack, g.target); apply && on != g.groundOff)
-			FireIntoGround(wp, g, on);
+			Tell(u, list, {WeaponCall::Kind::Ground, slot, -1, on}, ahead);
 		if (apply && g.target >= 0) {
 			const SWeaponTarget& cur = wp->GetCurrentTarget();
-			const int curId = (cur.type == Target_Unit && cur.unit != nullptr)? cur.unit->id: -1;
-			if (curId != g.target) {
-				if (const CUnit* tu = U(g.target))
-					wp->Attack(SWeaponTarget(tu, false));
-			}
+			// (with calls written down the weapon's target is not the one it will have: the call looks again)
+			if ((ahead != nullptr && !ahead->calls.empty()) || cur.type != Target_Unit || cur.unit == nullptr || cur.unit->id != g.target)
+				Tell(u, list, {WeaponCall::Kind::Attack, slot, g.target}, ahead);
 		}
 	}
 	// port 13-027: while the sniper gun reloads after a shot the unit moves slower (unit customParam spc_sniper_slow)
@@ -876,29 +932,104 @@ void Visit(int uid, int f) {
 			else if (!sniping && std::fabs(now - slow) < 1e-4f) u->moveType->SetMaxSpeed(full);
 		}
 	}
-	// the next visit, and the shooters index for the death wake
-	int nxt = -1;
-	for (Gun& g: list) {
+	return true;
+}
+
+// the next visit, and the shooters index for the death wake
+void EndVisit(int uid, int next) {
+	for (Gun& g: guns[uid])
 		SetReg(uid, g);
-		int at;
-		if (g.target >= 0) {
-			int m = (-(f + 1 + uid)) % HOLD_CHECK;
-			if (m < 0) m += HOLD_CHECK;   // Lua % is floored
-			at = f + 1 + m;
-		} else {
-			at = (g.nextScan > f)? g.nextScan: f + 1;
+	if (next >= 0)
+		Wake(uid, next);
+}
+
+void Visit(int uid, int f) {
+	auto& list = guns[uid];
+	CUnit* u = unitHandler.GetUnit(uid);
+	if (list.empty() || u == nullptr)
+		return;
+	VisitGuns(uid, f, u, list, nullptr, stScans, stHolds);
+	EndVisit(uid, KT1::Core::Targeting::NextVisitOf(list, uid, f, HOLD_CHECK));
+}
+
+// kt1listenahead 256: the visits of a step are decided on all threads before the serial pass (Core/Targeting/VisitsAhead.h)
+std::vector<KT1::Core::Targeting::VisitGroup> visitGroups;
+std::vector<AheadVisit> aheadVisits;   // by group; kept for their memory
+int stAheadUnits = 0, stAheadTaken = 0, stAheadWrong = 0;   // counted while the visits are checked, for the log
+
+void DecideAhead(const KT1::Core::Targeting::VisitGroup& group, int f, AheadVisit& a) {
+	CUnit* u = unitHandler.GetUnit(group.unit);
+	a.Begin(guns[group.unit]);
+	if (a.guns.empty() || u == nullptr || !DefsRead(u, a.guns))
+		return;
+	while (a.done < std::min(group.visits, AheadVisit::MOST)) {
+		if (a.done > 0 && !KT1::Core::Targeting::SecondAhead(a))
+			return;
+		if (!VisitGuns(group.unit, f, u, a.guns, &a, a.scans, a.holds)) {
+			a.Begin(guns[group.unit]);   // the serial pass makes them all
+			return;
 		}
-		if (nxt < 0 || at < nxt)
-			nxt = at;
+		a.next[a.done++] = KT1::Core::Targeting::NextVisitOf(a.guns, group.unit, f, HOLD_CHECK);
 	}
-	if (nxt >= 0)
-		Wake(uid, nxt);
+}
+
+// a test's: decided again at its turn, after everything the units before it changed
+void CheckAhead(const KT1::Core::Targeting::VisitGroup& group, int f, const AheadVisit& a) {
+	static AheadVisit now;
+	stAheadUnits++;
+	stAheadTaken += (a.done > 0);
+	if (a.done == 0)
+		return;
+	DecideAhead(group, f, now);
+	if (!(now == a) && stAheadWrong++ < 50)
+		LOG_L(L_ERROR, "[KT1Crowd] MISMATCH targeting ahead f=%d unit=%d visits=%d/%d calls=%d/%d", f, group.unit, a.done, now.done, int(a.calls.size()), int(now.calls.size()));
+}
+
+void VisitAll(int f) {
+	namespace MV = KT1::Core::Move;
+	KT1::Core::Targeting::GroupVisits(todo, visitGroups);
+	if (!MV::ListensAhead(MV::LISTEN_TARGETS, visitGroups.size()) || !ScanFast() || ScanCheck()) {
+		for (const int uid: todo)
+			Visit(uid, f);
+		return;
+	}
+	if (const CUnit* any = U(visitGroups[0].unit); any != nullptr) KT1::Fakes::Is(any);   // its first question reads the defs: not on several threads
+	if (aheadVisits.size() < visitGroups.size())
+		aheadVisits.resize(visitGroups.size());
+	for_mt_chunk(0, int(visitGroups.size()), [f](const int i) { DecideAhead(visitGroups[i], f, aheadVisits[i]); }, MV::LISTEN_CHUNK);
+
+	for (size_t i = 0; i < visitGroups.size(); i++) {
+		const auto& group = visitGroups[i];
+		AheadVisit& a = aheadVisits[i];
+		CUnit* u = unitHandler.GetUnit(group.unit);
+		if (MV::ListenChecks())
+			CheckAhead(group, f, a);
+		if (a.done > 0) {
+			guns[group.unit].swap(a.guns);
+			for (const WeaponCall& c: a.calls)
+				Tell(u, guns[group.unit], c, nullptr);
+			for (int k = 0; k < a.done; k++)
+				EndVisit(group.unit, a.next[k]);
+			stScans += a.scans;
+			stHolds += a.holds;
+		} else if (u != nullptr) {
+			ReadDefs(u, guns[group.unit]);
+		}
+		for (int k = a.done; k < group.visits; k++)
+			Visit(group.unit, f);
+	}
+	constexpr int REPORT_EVERY = 10 * GAME_SPEED;   // DESIGN: a test's line
+	if (MV::ListenChecks() && f % REPORT_EVERY == 0)
+		LOG("[TgtAhead] f=%d %s: %d of %d units' visits differ, %d units left to their turn", f, (stAheadWrong == 0)? "all the same": "DIFFERENT", stAheadWrong,
+			stAheadTaken, stAheadUnits - stAheadTaken);
 }
 
 void Reset() {
 	guns.clear(); snipeRank.clear(); classMask.clear(); nextVisit.clear(); due.clear(); shooters.clear(); focus.clear(); focusUnits.Clear(); inflight.clear();
 	deadNow.clear(); deadFlag.clear(); todo.clear();
 	gunDefs.clear(); bodyDefs.clear();
+	visitGroups.clear(); aheadVisits.clear();
+	stAheadUnits = stAheadTaken = stAheadWrong = 0;
 	stChecked = stDiffer = 0;
 	stScans = stCand = stHolds = 0;
 	Grow(0);
@@ -1314,8 +1445,7 @@ void SupComTargeting::Update(int f)
 			todo.push_back(u);
 	}
 	std::stable_sort(todo.begin(), todo.end());
-	for (size_t i = 0; i < todo.size(); i++)
-		Visit(todo[i], f);
+	VisitAll(f);
 	for (int u: deadNow)
 		deadFlag[u] = 0;
 	deadNow.clear();
