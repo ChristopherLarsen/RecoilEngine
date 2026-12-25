@@ -753,12 +753,17 @@ struct MissileV5 {
 			m.launchFrame, m.hitFrame, m.deadFrame, m.icpt, m.icptFrame, m.target, m.icptX, m.icptZ, m.health, m.aim, m.shot, m.engageable);
 	}
 };
+struct UnitV5 {
+	SiloUnit u;
+	template<class A> void Walk(A& a) { a(u.store, u.prog, u.automatic, u.def, u.readyAt, u.serial); }
+};
 struct StateV5 {
 	State s;
+	std::map<int32_t, UnitV5> silos;
 	std::vector<DefV5> defs;
 	std::map<int32_t, MissileV5> all;
 	template<class A> void Walk(A& a) {
-		a(defs, s.values, s.silos, s.queuedAt, all, s.missiles, s.allIcpt, s.interceptors, s.waves, s.redirectReady, s.asks, s.nextMissile, s.nextIcpt,
+		a(defs, s.values, silos, s.queuedAt, all, s.missiles, s.allIcpt, s.interceptors, s.waves, s.redirectReady, s.asks, s.nextMissile, s.nextIcpt,
 			s.nextAsk, s.nextSerial);
 	}
 };
@@ -785,7 +790,7 @@ KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air
 	m.engageable[3] = 120;
 	old.all[10].m.owner = 8;
 	old.s.missiles = {9, 10};
-	old.s.silos[7] = NewSilo(old.defs[1].d, 1, 4);
+	old.silos[7].u = NewSilo(old.defs[1].d, 1, 4);
 	old.s.nextSerial = 5;
 	Writer w;
 	WalkOut a(w);
@@ -798,7 +803,7 @@ KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air
 	KT1_CHECK(t.defs.size() == 3 && t.defs[1].weaponDef == 17 && t.defs[2].max == 4 && !t.defs[1].flight.Set());
 	KT1_CHECK(t.all.at(9).engageable.at(3) == 120 && t.all.at(9).hitFrame == 300 && t.all.at(10).owner == 8);
 	KT1_CHECK(t.all.at(9).way.empty() && t.all.at(9).up.empty());
-	KT1_CHECK(t.silos.at(7).serial == 4 && t.nextSerial == 5);
+	KT1_CHECK(t.silos.at(7).serial == 4 && t.silos.at(7).queued == 0 && t.nextSerial == 5);
 	Writer now;
 	WalkOut b(now);
 	b(t);
