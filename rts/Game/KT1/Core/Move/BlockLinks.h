@@ -29,6 +29,20 @@ inline constexpr std::uint8_t LinksTouched(int sideX, int sideZ)
 	return links;
 }
 
+// A link's cost runs between the reference squares of its two blocks. Once a block's square has moved, the links to it that its neighbours store
+// are out of date, and those worked out before it kept them: the costs then went by the order of the updates (PTH-001-G). mark(x, z, bit) is
+// called for each neighbour and its link to (x, z); stored: the links a block stores; done(x, z): worked out together with it, after its square
+template <typename Done, typename Mark>
+void LinksTo(int x, int z, int width, int height, std::uint8_t stored, const Done& done, const Mark& mark)
+{
+	for (int dir = 0; dir < 8; ++dir) {
+		const int nx = x + LINK_STEPS[dir].x, nz = z + LINK_STEPS[dir].z;
+		const std::uint8_t back = static_cast<std::uint8_t>(1u << ((dir + 4) & 7));
+		if ((stored & back) != 0 && nx >= 0 && nz >= 0 && nx < width && nz < height && !done(nx, nz))
+			mark(nx, nz, back);
+	}
+}
+
 // The coarse level works its links out from the finer level's. A coarse block worked out while a finer block under one of its links still waited
 // kept the old ways for good, so a route led on through a wall. It is due once no finer block under it or under its eight neighbours waits.
 // ratio: finer blocks to a coarse one along a side; width, height: the finer level's size; waiting(x, z): is that finer block still to be done

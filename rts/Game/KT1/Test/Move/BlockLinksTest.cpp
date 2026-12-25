@@ -75,3 +75,62 @@ KT1_CASE("MOVE-COARSE-WAITS", "rr-052: a coarse block is worked out only after e
 	KT1_CHECK(!NextDue(queue, looks, [](const Pos&) { return false; }));
 	KT1_CHECK(queue.size() == 3 && looks == 0);
 }
+
+KT1_CASE("MOVE-LINKS-FOLLOW", "PTH-001-G: the costs of the path map go by the ground alone, not by the order its blocks were worked out in") {
+	using namespace KT1::Core::Move;
+	// a map of 12 by 12 blocks. Each block's reference square goes by its ground; a link's cost by the squares and the ground of its two blocks
+	constexpr int W = 12;
+	const auto at = [](int x, int z) { return z * W + x; };
+	const auto cost = [](int sa, int sb, int ga, int gb) { return 1 + sa * 7 + sb * 131 + ga * 1009 + gb * 10007; };
+	const auto square = [](int ground) { return ground % 3; };
+	const auto wrong = [&](bool follow, int step, std::uint8_t stored) {
+		std::vector<int> ground(W * W, 0), sq(W * W, 0), links(W * W * 8, 0);
+		std::vector<std::uint8_t> flags(W * W, 0);
+		std::deque<int> queue;
+		const auto each = [&](const auto& use) {
+			for (int z = 0; z < W; ++z) for (int x = 0; x < W; ++x) for (int d = 0; d < 8; ++d) {
+				const int ox = x + LINK_STEPS[d].x, oz = z + LINK_STEPS[d].z;
+				if (((stored >> d) & 1) != 0 && ox >= 0 && oz >= 0 && ox < W && oz < W) use(at(x, z), at(ox, oz), d);
+			}
+		};
+		each([&](int a, int b, int d) { links[a * 8 + d] = cost(sq[a], sq[b], ground[a], ground[b]); });
+		const auto mark = [&](int x, int z, std::uint8_t bits) {
+			if (bits == 0) return;
+			if (flags[at(x, z)] == 0) queue.push_back(at(x, z));
+			flags[at(x, z)] |= bits;
+		};
+		const auto update = [&]() {
+			if (queue.empty()) return;
+			const int a = queue.front();
+			queue.pop_front();
+			const int before = sq[a];
+			sq[a] = square(ground[a]);
+			each([&](int from, int b, int d) { if (from == a && ((flags[a] >> d) & 1) != 0) links[a * 8 + d] = cost(sq[a], sq[b], ground[a], ground[b]); });
+			flags[a] = 0;
+			if (follow && sq[a] != before)
+				LinksTo(a % W, a / W, W, W, stored, [&](int x, int z) { return at(x, z) == a; }, mark);
+		};
+		// ground changes block by block in different orders, with an update between any two; then the queue runs out
+		for (int n = 0; n < 60; ++n) {
+			const int c = (n * step) % (W * W), cx = c % W, cz = c / W;
+			ground[c] = (ground[c] + 1 + n % 4) % 5;
+			for (int z = std::min(W - 1, cz + 1); z >= std::max(0, cz - 1); --z) for (int x = std::min(W - 1, cx + 1); x >= std::max(0, cx - 1); --x)
+				mark(x, z, LinksTouched(x - cx, z - cz) & stored);
+			update();
+		}
+		int updates = 0;
+		for (; !queue.empty() && updates < 5000; ++updates) update();
+		KT1_CHECK(queue.empty());   // marks from marks die out
+		int off = 0;
+		each([&](int a, int b, int d) { off += links[a * 8 + d] != cost(square(ground[a]), square(ground[b]), ground[a], ground[b]); });
+		return off;
+	};
+	int stock = 0;
+	for (const std::uint8_t stored: {std::uint8_t(0x0f), std::uint8_t(0xff)}) {
+		for (const int step: {1, 5, 7, 13, 29, 143}) {
+			stock += wrong(false, step, stored);
+			KT1_CHECK(wrong(true, step, stored) == 0);
+		}
+	}
+	KT1_CHECK(stock > 0);   // the fault
+}
