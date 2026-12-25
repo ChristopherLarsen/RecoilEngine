@@ -103,6 +103,7 @@ KT1_RATE_CASE("FXEV-SCORCH-GROUND", "a shot marks the ground it hits and the gro
 	};
 	KT1_CHECK_EQ(marks(Struck::Nothing, EndCause::Surface), 1);
 	KT1_CHECK_EQ(marks(Struck::GroundUnit, EndCause::Struck), 1);
+	KT1_CHECK_EQ(marks(Struck::Nothing, EndCause::InPlace), 0);       // flak bursting over the ground
 	for (const Struck struck : {Struck::Shield, Struck::AirUnit, Struck::Feature, Struck::Shot})
 		KT1_CHECK_EQ(marks(struck, EndCause::Struck), 0);
 }
