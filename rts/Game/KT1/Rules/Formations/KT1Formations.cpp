@@ -718,23 +718,17 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (u == nullptr) continue;
 		float px = s.x, pz = s.z;
 		const bool fly = InfoOf(*u).fly;
-		bool fallback = true;
-		{
+		bool fallback = false;
+		if (fly) {   // air keeps its slot as it stands
 			const StepCosts::Slice timeCan(StepCosts::MCan);
 			fallback = !CanStand(*u->unitDef, px, pz);
-		}
-		if (fallback && !fly) {
-			const StepCosts::Slice timeFall(StepCosts::MFall);   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): the first free cell round a blocked slot; air keeps its slot as it stands
-			const Num sizeMu = InfoOf(*u).member.footprint;
-			const F::FreeSlotFn isFree = [&u, &assigned, sizeMu](Num x, Num z) {
-				return CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z)) && assigned.IsFree(x, z, sizeMu, MU, false);
-			};
+		} else {   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): blocked, or given to a unit before it: the first free cell round it
+			const StepCosts::Slice timeFall(StepCosts::MFall);
+			const F::FreeSlotFn canStand = [&u](Num x, Num z) { return CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z)); };
 			Num qx = px, qz = pz;
-			if (F::FindFreeSlot(px, pz, MU, isFree, qx, qz)) {
-				px = static_cast<float>(qx);
-				pz = static_cast<float>(qz);
-				fallback = false;
-			}
+			fallback = !F::TakeSlot(px, pz, InfoOf(*u).member.footprint, MU, canStand, assigned, qx, qz);
+			px = static_cast<float>(qx);
+			pz = static_cast<float>(qz);
 		}
 		if (fallback) {                     // section F item 6; the HUD tells the player
 			// PARITY:faf-re CAiFormationInstance.cpp:4090-4101 (MO3b): no free place within the search: the unit stays where it is. A
@@ -746,8 +740,6 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			const auto it = params.find("frm_unplaced");
 			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
 			Doors::TeamParam(u->team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
-		} else {
-			assigned.Add({px, pz, InfoOf(*u).member.footprint, fly});
 		}
 		const float startX = u->pos.x, startZ = u->pos.z;
 		const bool started = order == CMD_PATROL && !o.leg && PatrolStart(*u, o.shift);   // R25
