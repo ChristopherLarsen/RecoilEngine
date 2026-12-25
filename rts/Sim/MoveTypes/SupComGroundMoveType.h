@@ -236,6 +236,8 @@ private:
 	float3 OffWall(const float3& aim, const float3& plain, const float3& opos) const;
 	/// MO2a (serial update): a unit that stands on the path within the look ahead: plan again, with it counted
 	void ReplanRoundStander();
+	/// plans again when a structure stands on the path ahead
+	void ReplanShutWay();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;
