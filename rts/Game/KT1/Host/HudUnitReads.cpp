@@ -190,7 +190,7 @@ Def Make(const UnitDef& d) {
 	// the definition's movement is per stock step (UnitDef.cpp); the card states it a second
 	out.reverseSpeed = d.rSpeed;
 	out.acceleration = d.maxAcc * GAME_SPEED * GAME_SPEED;
-	out.turnRate = d.turnRate * GAME_SPEED * 360.0f / SPRING_CIRCLE_DIVS;
+	out.turnRate = d.turnRate * GAME_SPEED * 360.0f / SPRING_CIRCLE_DIVS;   // DESIGN: degrees in a full turn
 	out.buildDistance = d.buildDistance;
 	return out;
 }
