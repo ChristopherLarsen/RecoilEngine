@@ -240,7 +240,8 @@ private:
 	void ReplanShutWay();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
-	bool GapAt(const float3& wp, float3& at, float3& dir) const;
+	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
+	bool NoWallNear(const float3& p, float within) const;
 	// KT1 crowd step cost: the axis (0 x, 1 z, -1 none) a one-unit gap at or beside wp is crossed on, and where
 	int FindGap(const float3& wp, float3& at) const;
 	int RememberedGap(const float3& wp, float3& at) const;
