@@ -5,8 +5,10 @@
 #include <vector>
 
 #include "Factory.h"
+#include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -35,7 +37,8 @@ bool SupComFactoryPad::Blocked(const CFactory* factory, const float3& buildPos)
 		const CUnit* u = dynamic_cast<const CUnit*>(obj);
 		if (u == nullptr || u->immobile)
 			return true;
-		if (u->pos.SqDistance2D(buildPos) < clear * clear)
+		const bool leaving = u->UsingScriptMoveType() || (u->commandAI != nullptr && !u->commandAI->commandQue.empty());
+		if (KT1::Core::Placement::HoldsPad(leaving, u->pos.SqDistance2D(buildPos), clear))
 			return true;
 	}
 	return false;

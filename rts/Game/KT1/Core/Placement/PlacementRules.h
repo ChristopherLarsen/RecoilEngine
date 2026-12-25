@@ -135,6 +135,10 @@ inline constexpr int WIDE_MAX_TESTS = 900;
 inline constexpr float STEP_ASIDE_S = 5.0f;
 Rect Union(const Rect& a, const Rect& b);
 void StepAsideUnits(const Rect& pad, int team, const std::vector<SiteUnit>& units, std::vector<int>& move);   // indices, in id order
+// Whether a mobile unit on the build square holds the next start. An idle one always does. One with an order, or driven out, is leaving:
+// the original does not count it (PARITY:faf-re sim/Sim.cpp:26846-26894, CFactoryBuildTask.cpp:402). Ours holds while it is nearer the build
+// point than `clear`, so that a unit stuck on the pad with its orders is not built into
+inline bool HoldsPad(bool leaving, float sqDist, float clear) { return !leaving || sqDist < clear * clear; }
 // next: the frame of the next ask, 0 for a new order
 inline bool AskNow(int frame, int every, int& next) {
 	if (frame < next) return false;
