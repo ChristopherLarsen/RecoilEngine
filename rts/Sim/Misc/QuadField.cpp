@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "QuadField.h"
+#include "Game/KT1/Core/Placement/CellAt.h"
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Map/ReadMap.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -25,6 +26,8 @@
 #endif
 
 #include "System/Misc/TracyDefs.h"
+
+using KT1::Core::Placement::CellAt;
 
 CR_BIND(CQuadField, )
 CR_REG_METADATA(CQuadField, (
@@ -142,8 +145,8 @@ void CQuadField::Kill()
 int2 CQuadField::WorldPosToQuadField(const float3 p) const
 {
 	return int2(
-		std::clamp(int(p.x / quadSizeX), 0, numQuadsX - 1),
-		std::clamp(int(p.z / quadSizeZ), 0, numQuadsZ - 1)
+		KT1::Core::Placement::CellAt(p.x / quadSizeX, 0, numQuadsX - 1),
+		KT1::Core::Placement::CellAt(p.z / quadSizeZ, 0, numQuadsZ - 1)
 	);
 }
 
@@ -151,7 +154,7 @@ int2 CQuadField::WorldPosToQuadField(const float3 p) const
 int CQuadField::WorldPosToQuadFieldIdx(const float3 p) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return std::clamp(int(p.z / quadSizeZ), 0, numQuadsZ - 1) * numQuadsX + std::clamp(int(p.x / quadSizeX), 0, numQuadsX - 1);
+	return KT1::Core::Placement::CellAt(p.z / quadSizeZ, 0, numQuadsZ - 1) * numQuadsX + KT1::Core::Placement::CellAt(p.x / quadSizeX, 0, numQuadsX - 1);
 }
 
 
@@ -247,15 +250,15 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 
 	// prevent div0
 	if (noZdir) {
-		int startX = std::clamp <int> (start.x * invQuadSize.x, 0, numQuadsX - 1);
-		int finalX = std::clamp <int> (   to.x * invQuadSize.x, 0, numQuadsX - 1);
+		int startX = CellAt(start.x * invQuadSize.x, 0, numQuadsX - 1);
+		int finalX = CellAt(   to.x * invQuadSize.x, 0, numQuadsX - 1);
 
 		if (finalX < startX)
 			std::swap(startX, finalX);
 
 		assert(finalX < numQuadsX);
 
-		const int row = std::clamp <int> (start.z * invQuadSize.y, 0, numQuadsZ - 1) * numQuadsX;
+		const int row = CellAt(start.z * invQuadSize.y, 0, numQuadsZ - 1) * numQuadsX;
 
 		for (unsigned x = startX; x <= finalX; x++) {
 			queryQuads.push_back(row + x);
@@ -273,8 +276,8 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 	if (finalZuc < startZuc)
 		std::swap(startZuc, finalZuc);
 
-	const int startZ = std::clamp <int> (startZuc, 0, numQuadsZ - 1);
-	const int finalZ = std::clamp <int> (finalZuc, 0, numQuadsZ - 1);
+	const int startZ = CellAt(startZuc, 0, numQuadsZ - 1);
+	const int finalZ = CellAt(finalZuc, 0, numQuadsZ - 1);
 
 	assert(finalZ < quadSizeZ);
 
@@ -293,8 +296,8 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 		t0 = std::clamp(t0, 0.0f, length);
 		t1 = std::clamp(t1, 0.0f, length);
 
-		unsigned startX = std::clamp <int> ((dir.x * t0 + start.x) * invQuadSize.x, 0, numQuadsX - 1);
-		unsigned finalX = std::clamp <int> ((dir.x * t1 + start.x) * invQuadSize.x, 0, numQuadsX - 1);
+		unsigned startX = CellAt((dir.x * t0 + start.x) * invQuadSize.x, 0, numQuadsX - 1);
+		unsigned finalX = CellAt((dir.x * t1 + start.x) * invQuadSize.x, 0, numQuadsX - 1);
 
 		if (finalX < startX)
 			std::swap(startX, finalX);
@@ -370,8 +373,8 @@ void CQuadField::GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, con
 	if (finalZuc < startZuc)
 		std::swap(startZuc, finalZuc);
 
-	const int startZ = std::clamp <int> (startZuc, 0, numQuadsZ - 1);
-	const int finalZ = std::clamp <int> (finalZuc, 0, numQuadsZ - 1);
+	const int startZ = CellAt(startZuc, 0, numQuadsZ - 1);
+	const int finalZ = CellAt(finalZuc, 0, numQuadsZ - 1);
 
 	assert(finalZ < quadSizeZ);
 
@@ -396,8 +399,8 @@ void CQuadField::GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, con
 		if (mapFinalX < mapStartX)
 			std::swap(mapStartX, mapFinalX);
 
-		const unsigned startX = std::clamp <int> ((mapStartX - mapMarginX) * invQuadSize.x, 0, numQuadsX - 1);
-		const unsigned finalX = std::clamp <int> ((mapFinalX + mapMarginX) * invQuadSize.x, 0, numQuadsX - 1);
+		const unsigned startX = CellAt((mapStartX - mapMarginX) * invQuadSize.x, 0, numQuadsX - 1);
+		const unsigned finalX = CellAt((mapFinalX + mapMarginX) * invQuadSize.x, 0, numQuadsX - 1);
 
 		const int row = std::clamp(z, 0, numQuadsZ - 1) * numQuadsX;
 
