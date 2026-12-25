@@ -504,7 +504,7 @@ static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths befor
 // SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
 static bool GapNearestOn() { static const SupComSimSwitch::Switch on{"SupComGapNearest", true}; return on; }   // the queue at a gap in terrain goes by the way left
 // a gap in terrain on the way a unit really drives is queued for too, and all who come to it take its middle as its place (PTH-002-A, L22214)
-static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRoute", true}; return on; }
+static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRoute", false}; return on; }   // off: PTH-004-A 4 of 20 with it, 15 without (L22271)
 static bool GapOpposedOn() { static const SupComSimSwitch::Switch on{"SupComGapOpposed", true}; return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
