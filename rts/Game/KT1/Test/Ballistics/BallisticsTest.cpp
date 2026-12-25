@@ -22,6 +22,8 @@ KT1_CASE("BAL-BARREL", "the shell leaves along the barrel only when the weapon a
 	KT1_CHECK(LaunchAxis(Vec{}, solution, LaunchMode::Barrel).z == 0.8f);   // no muzzle direction: keep the solution
 	const Vec d = LaunchAxis(barrel, solution, LaunchMode::StraightDown);
 	KT1_CHECK(d.x == 0 && d.y == -1 && d.z == 0);
+	const Vec u = LaunchAxis(barrel, solution, LaunchModeOf("up"));
+	KT1_CHECK(u.x == 0 && u.y == 1 && u.z == 0);
 }
 
 KT1_CASE("BAL-ONE-PITCH", "a launcher that stands at one pitch sends its shot off at that pitch, whichever way it faces") {

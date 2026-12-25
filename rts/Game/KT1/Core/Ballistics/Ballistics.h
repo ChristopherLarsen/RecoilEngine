@@ -17,13 +17,16 @@ struct Vec { float x = 0, y = 0, z = 0; };
 // ---- launch direction (PARITY:BAL-BARREL) ---------------------------------------------------------------------------
 
 // The shell leaves along the barrel as it points now, not along the solved aim, unless the weapon asks for the solution.
-// Straight-down ordnance leaves along -y. A weapon without the setting keeps the solution (the engine's own rule).
-enum class LaunchMode { Solution, Barrel, StraightDown };
+// Straight-down ordnance leaves along -y, and "up" is for a launcher whose original launch bone points straight up while our
+// muzzle has no direction of its own (UES0304). A weapon without the setting keeps the solution (the engine's own rule).
+enum class LaunchMode { Solution, Barrel, StraightDown, StraightUp };
 inline LaunchMode LaunchModeOf(std::string_view setting) {   // customParams.launch_axis
-	return setting == "barrel" ? LaunchMode::Barrel : setting == "down" ? LaunchMode::StraightDown : LaunchMode::Solution;
+	return setting == "barrel" ? LaunchMode::Barrel : setting == "down" ? LaunchMode::StraightDown
+		: setting == "up" ? LaunchMode::StraightUp : LaunchMode::Solution;
 }
 inline Vec LaunchAxis(const Vec& barrel, const Vec& solution, LaunchMode mode) {
 	if (mode == LaunchMode::StraightDown) return Vec{0, -1, 0};
+	if (mode == LaunchMode::StraightUp) return Vec{0, 1, 0};
 	const bool pointed = barrel.x != 0 || barrel.y != 0 || barrel.z != 0;   // a muzzle with no direction keeps the solution
 	return mode == LaunchMode::Barrel && pointed ? barrel : solution;
 }
