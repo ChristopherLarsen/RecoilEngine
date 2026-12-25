@@ -130,6 +130,7 @@ struct ShotSample {                            // keyed by projectile id: every 
 	int32_t owner = -1, ownerAllyTeam = -1;
 	SeenMask seen = 0;
 	uint8_t piece = 0;
+	bool operator==(const ShotSample&) const = default;
 };
 
 namespace UnitFlag {
@@ -148,6 +149,7 @@ struct UnitFxSample {                          // keyed by unit id: every unit
 	float radius = 0.0f, height = 0.0f;
 	uint16_t flags = 0;
 	uint8_t facing = 0;
+	bool operator==(const UnitFxSample&) const = default;
 };
 
 struct FeatureFxSample {                       // keyed by feature id: plants and unit wrecks only
