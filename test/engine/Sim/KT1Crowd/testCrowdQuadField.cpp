@@ -2,7 +2,7 @@
 // KT1 crowd step cost (KT1CrowdFast 1): GetUnitsExactMirrored finds the units GetUnitsExact finds, in the same order, while
 // units move, change size, change owner, leave and give their id away. The functions are QuadField.cpp's own, cut from it at
 // build time; the class around them is a small one. Not covered: that the engine calls Kt1Mirror wherever it moves or
-// resizes a unit, and the copies after a load.
+// resizes a unit. After a load the shot gather finds the same units (LoadedGather).
 
 #include "CrowdShim.h"
 #include "System/ContainerUtil.h"
@@ -22,11 +22,16 @@ struct GlobalSynced {
 };
 GlobalSynced globalSynced;
 GlobalSynced* gs = &globalSynced;
+struct TeamHandler { int ActiveAllyTeams() const { return 3; } } teamHandler;
 
 struct CSolidObject;
 struct CollisionVolume {
 	float3 offsets;
-	float bounds = 8.0f;
+	float scale = 8.0f;    // saved, as the axis scales are
+	float bounds = 8.0f;   // not saved: PostLoad works it out
+	void SetBounds(float b) { scale = bounds = b; }
+	void Loaded() { bounds = 1.0f; }   // as a new volume's, before its PostLoad
+	void PostLoad() { bounds = scale; }
 	const float3& GetOffsets() const { return offsets; }
 	float GetBoundingRadius() const { return bounds; }
 	float3 GetWorldSpacePos(const CSolidObject* o) const;
@@ -95,6 +100,12 @@ public:
 	void GetUnitsAndFeaturesColVol(const float3& pos, const float radius, std::vector<CUnit*>& units,
 		std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>* repulsers, const float boundsScale);
 	void VolumeChanged(CUnit* unit);
+	void PostLoad();
+	void Loaded() {   // what a save leaves out (the CR_IGNORED members)
+		unitMirrors.assign(unitMirrors.size(), {});
+		for (Quad& quad: baseQuads)
+			quad.unitIds.clear();
+	}
 	void MovedUnit(CUnit* unit);
 	void RemoveUnit(CUnit* unit);
 	bool InsertUnitIf(CUnit* unit, const float3& wpos);
@@ -105,6 +116,7 @@ public:
 	std::array<QueryVectorCache<int>, 1> tempQuads;
 
 private:
+	void CountTeamUnits();
 	void AttachMirror(CUnit* unit);
 	void AddQuadUnit(int quadIdx, CUnit* unit);
 	void EraseQuadUnit(int quadIdx, CUnit* unit);
@@ -245,7 +257,7 @@ Tally Gather(unsigned seed, bool silent) {
 	std::vector<CUnit> units(UNITS);
 	Tally tally;
 	const auto shape = [&dice](CUnit& u) {
-		u.collisionVolume.bounds = dice.Roll(10) == 0 ? dice.In(40.0f, 120.0f) : dice.In(4.0f, 20.0f);
+		u.collisionVolume.SetBounds(dice.Roll(10) == 0 ? dice.In(40.0f, 120.0f) : dice.In(4.0f, 20.0f));
 		u.collisionVolume.offsets = dice.Roll(2) == 0 ? float3() : float3(dice.In(-20.0f, 20.0f), dice.In(-20.0f, 20.0f), dice.In(-20.0f, 20.0f));
 	};
 	for (int i = 0; i < UNITS; ++i) {
@@ -287,6 +299,51 @@ Tally Gather(unsigned seed, bool silent) {
 	return tally;
 }
 
+// the shots of a loaded game at units that stand still, so that nothing files them again after the load
+Tally LoadedGather(unsigned seed) {
+	constexpr int UNITS = 600;
+	quadField = CQuadField();
+	Dice dice(seed);
+	std::vector<CUnit> units(UNITS);
+	Tally tally;
+	for (int i = 0; i < UNITS; ++i) {
+		CUnit& u = units[i];
+		u.id = i + 1;
+		u.pos = {dice.In(900.0f, 1700.0f), dice.In(0.0f, 60.0f), dice.In(900.0f, 1700.0f)};
+		u.relMidPos = {0.0f, dice.In(0.0f, 20.0f), 0.0f};
+		u.collisionVolume.SetBounds(dice.In(8.0f, 60.0f));
+		u.PlaceMid();
+		quadField.MovedUnit(&u);
+	}
+	// the engine's order (CregLoadSaveHandler): all members are read, then the quad field's PostLoad runs, then the units'
+	quadField.Loaded();
+	for (CUnit& u: units) {
+		u.kt1Mirror = nullptr;
+		u.collisionVolume.Loaded();
+	}
+	quadField.PostLoad();
+	for (CUnit& u: units)
+		u.collisionVolume.PostLoad();
+
+	for (int shot = 0; shot < 20000; ++shot) {
+		const float3 at = units[dice.Roll(UNITS)].midPos + float3(dice.In(-60.0f, 60.0f), dice.In(-20.0f, 20.0f), dice.In(-60.0f, 60.0f));
+		std::vector<CUnit*> got;
+		std::vector<CFeature*> features;
+		quadField.GetUnitsAndFeaturesColVol(at, 0.0f, got, features, nullptr, 1.0f);
+		const std::vector<CUnit*> want = PlainGather(at, 0.0f, 1.0f);
+		++tally.lists;
+		tally.found += want.size();
+		tally.different += got != want;
+	}
+	for (const CQuadField::Quad& quad: quadField.baseQuads) {
+		bool same = quad.units.size() == quad.unitIds.size();
+		for (size_t i = 0; same && i < quad.units.size(); ++i)
+			same = quad.units[i]->id == quad.unitIds[i];
+		tally.badIds += !same;
+	}
+	return tally;
+}
+
 }
 
 TEST_CASE("KT1 crowd: the query on the copies lists the same units in the same order")
@@ -317,4 +374,14 @@ TEST_CASE("KT1 crowd: the shot gather lists the units it listed before it used t
 TEST_CASE("KT1 crowd: the shot gather's comparison sees a volume that grew unannounced")
 {
 	CHECK(Gather(1, true).different > 20);
+}
+
+TEST_CASE("KT1 crowd: after a load the shot gather still finds the units that stand still")
+{
+	for (const unsigned seed: {1u, 2u, 3u}) {
+		const Tally tally = LoadedGather(seed);
+		CHECK(tally.different == 0);
+		CHECK(tally.badIds == 0);
+		CHECK(tally.found > tally.lists);
+	}
 }
