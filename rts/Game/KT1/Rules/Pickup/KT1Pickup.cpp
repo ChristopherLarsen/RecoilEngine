@@ -478,8 +478,11 @@ const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 		if (carry != nullptr) {
 			std::vector<int32_t> standing, taken, left;
 			Orders::FerryStanding(Doors::Now(), t->id, standing);   // MO11: those who came first keep their places
-			const std::vector<int32_t> candidates = PK::BoardingOrder(
-				job != state.jobs.end() ? job->second.PendingBefore(rider.id) : std::vector<int32_t>{}, standing, rider.id);
+			// without pickup values there is no job: those on their way aboard are the ones with an order onto it (L22247: not counted,
+			// so each later rider seemed to leave the first its place, and four of them took all four)
+			std::vector<int32_t> pending = job != state.jobs.end() ? job->second.PendingBefore(rider.id) : carry->Boarding(t->id, rider.id);
+			std::erase_if(pending, [](int32_t p) { const CUnit* x = Doors::Unit(p); return x == nullptr || x->GetTransporter() != nullptr; });
+			const std::vector<int32_t> candidates = PK::BoardingOrder(pending, standing, rider.id);
 			carry->SelectLoad(t->id, candidates, taken, left);
 			if (taken.empty() || taken.back() != rider.id) continue;
 		}
