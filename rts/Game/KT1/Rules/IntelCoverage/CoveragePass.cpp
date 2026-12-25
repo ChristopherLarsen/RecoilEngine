@@ -86,8 +86,10 @@ void RefreshFake(CUnit& fake, const CUnit& jammer, const std::array<float, 2>& o
 	}
 	// IN2: a gun aims at the jammer's own target point, moved by the offset
 	const float3 mid = jammer.relMidPos, aim = jammer.relAimPos;
-	if (mid != static_cast<float3>(fake.relMidPos) || aim != static_cast<float3>(fake.relAimPos))
+	if (mid != static_cast<float3>(fake.relMidPos) || aim != static_cast<float3>(fake.relAimPos)) {
 		fake.SetMidAndAimPos(mid, aim, true);  // KT1 lint: allow direct-write the jammer's own points
+		quadField.VolumeChanged(&fake);
+	}
 	const auto [at, speed] = Core::Targeting::FalseMoves(static_cast<float3>(jammer.pos), static_cast<float3>(jammer.speed), offset);
 	if (static_cast<float3>(fake.pos) != at) Doors::PlaceAt(fake, at.x, at.y, at.z);
 	fake.SetVelocityAndSpeed(speed);  // KT1 lint: allow direct-write the jammer's movement

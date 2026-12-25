@@ -5,6 +5,7 @@
 // resizes a unit. After a load the shot gather finds the same units (LoadedGather).
 
 #include "CrowdShim.h"
+#include "Game/KT1/Core/Common/MidRect.h"
 #include "System/ContainerUtil.h"
 
 #include <catch_amalgamated.hpp>
@@ -99,6 +100,9 @@ public:
 	void GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius);
 	void GetUnitsAndFeaturesColVol(const float3& pos, const float radius, std::vector<CUnit*>& units,
 		std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>* repulsers, const float boundsScale);
+	void GetQuadsRectangle(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
+	void GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
+	void GetUnitsNearMid(QuadFieldQuery& qfq, const float3& pos, float radius);
 	void VolumeChanged(CUnit* unit);
 	void PostLoad();
 	void Loaded() {   // what a save leaves out (the CR_IGNORED members)
@@ -147,6 +151,7 @@ struct QuadFieldQuery {
 
 struct Tally {
 	long lists = 0, found = 0, different = 0, badIds = 0;
+	long scans = 0, scanned = 0, scanDifferent = 0;
 };
 
 // skipMirror: now and then a unit moves and its copy is not told
@@ -249,6 +254,21 @@ std::vector<CUnit*> PlainGather(const float3& at, float radius, float scale) {
 	return out;
 }
 
+// what a targeting scan takes of a list: the mid points within its range. nearMid: of the new list, else of the old one
+std::vector<CUnit*> ScanList(const float3& at, float radius, bool nearMid) {
+	QuadFieldQuery query;
+	if (nearMid)
+		quadField.GetUnitsNearMid(query, at, radius);
+	else
+		quadField.GetUnitsExactMid(query, at - float3(radius, 0.0f, radius), at + float3(radius, 0.0f, radius));
+	std::vector<CUnit*> out;
+	for (CUnit* u: *query.units) {
+		if (!(u->midPos.SqDistance2D(at) > radius * radius))
+			out.push_back(u);
+	}
+	return out;
+}
+
 // silent: now and then a volume grows and the field is not told
 Tally Gather(unsigned seed, bool silent) {
 	constexpr int UNITS = 600;
@@ -294,6 +314,12 @@ Tally Gather(unsigned seed, bool silent) {
 			++tally.lists;
 			tally.found += want.size();
 			tally.different += got != want;
+
+			const float range = dice.In(0.0f, 400.0f);
+			const std::vector<CUnit*> scanned = ScanList(at, range, false);
+			++tally.scans;
+			tally.scanned += scanned.size();
+			tally.scanDifferent += ScanList(at, range, true) != scanned;
 		}
 	}
 	return tally;
@@ -368,6 +394,15 @@ TEST_CASE("KT1 crowd: the shot gather lists the units it listed before it used t
 		const Tally tally = Gather(seed, false);
 		CHECK(tally.different == 0);
 		CHECK(tally.found > tally.lists);
+	}
+}
+
+TEST_CASE("KT1 crowd: a targeting scan finds the units it found before it used the copies, in the same order")
+{
+	for (const unsigned seed: {1u, 2u, 3u}) {
+		const Tally tally = Gather(seed, false);
+		CHECK(tally.scanDifferent == 0);
+		CHECK(tally.scanned > tally.scans * 10);
 	}
 }
 

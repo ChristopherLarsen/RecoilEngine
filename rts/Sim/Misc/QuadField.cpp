@@ -931,6 +931,36 @@ void CQuadField::GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const
 }
 
 
+void CQuadField::GetUnitsNearMid(QuadFieldQuery& qfq, const float3& pos, float radius)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const auto curThread = qfq.threadOwner;
+	QuadFieldQuery qfQuery;
+	qfQuery.threadOwner = curThread;
+	const float3 mins = pos - float3(radius, 0.0f, radius), maxs = pos + float3(radius, 0.0f, radius);
+	GetQuadsRectangle(qfQuery, mins, maxs);
+	const int tempNum = gs->GetMtTempNum(curThread);
+	qfq.units = tempUnits[curThread].ReserveVector();
+
+	for (const int qi: *qfQuery.quads) {
+		const Quad& quad = baseQuads[qi];
+
+		for (size_t i = 0, n = quad.unitIds.size(); i < n; ++i) {
+			if (KT1::Core::Move::HullFar(unitMirrors[quad.unitIds[i]], pos.x, pos.z, radius, 1.0f))
+				continue;
+
+			CUnit* unit = quad.units[i];
+			if (unit->mtTempNum[curThread] == tempNum)
+				continue;
+
+			unit->mtTempNum[curThread] = tempNum;
+			if (KT1::Core::Common::InRect(unit->midPos.x, unit->midPos.z, mins.x, mins.z, maxs.x, maxs.z))
+				qfq.units->push_back(unit);
+		}
+	}
+}
+
+
 void CQuadField::GetFeaturesExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
