@@ -58,7 +58,7 @@ int Shot(lua_State* L)
 	const int army = luaL_checkint(L, 1);
 	const bool ready = lua_toboolean(L, 2);
 	const auto now = luaL_checknumber(L, 3);
-	lua_pushboolean(L, throttle->Shot(army, ready, now));
+	lua_pushboolean(L, throttle->Shot(army, 0, ready, now));   // the old Lua call names no unit: one stands for the army
 	return 1;
 }
 
