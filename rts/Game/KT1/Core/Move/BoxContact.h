@@ -44,6 +44,10 @@ inline float BoxOverlap(const ContactBox& a, const ContactBox& b) {
 	return pen;
 }
 
+// DESIGN (pr-move-89): a step into a unit that stays where it is, the overlap before and after it. Such a step is put back by the push below,
+// so it counts as no step: in the original the unit then stands (faf-re ai/CAiPathNavigator.cpp:1833-1888, no step possible).
+inline bool StepPutBack(float before, float after) { return after >= BOX_CONTACT_MIN_PEN && after > before; }
+
 // The length of one unit's push in one frame while the pair touches. The original gives the pair one impulse a tick, a velocity
 // of max(half the owner's longer side, penetration) + the owner's step (at most its top speed's), split by mass; the owner is
 // the unit its pass meets first. framesPerTick spreads that tick over our frames. The cap on the total stays PushCap's.

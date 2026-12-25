@@ -3162,6 +3162,42 @@ static KT1::Core::Move::ContactBox KT1ContactBox(const CUnit* u, const float3& h
 	};
 }
 
+// whether a unit takes a push from another: its footprint's flags and its share of the weight (SupComPushGate, HandleUnitCollisions)
+static bool KT1TakesPush(const CUnit* pushed, const CUnit* against)
+{
+	constexpr float MIN_PUSH_SHARE = 0.1f; // PARITY: kMinPushFactor
+	const auto ignores = [](const CUnit* u) { return (u->moveDef != nullptr && u->moveDef->supcomIgnoreStructures); };
+	if (ignores(pushed) && !ignores(against))
+		return false;
+	const float other = PushWeight(against), mSum = PushWeight(pushed) + other;
+	return (mSum <= 0.0f || (other / mSum) > MIN_PUSH_SHARE);
+}
+
+bool CGroundMoveType::PutBackByParked(const float3& step) const
+{
+	const float3* half = KT1ContactHalfSize(owner);
+	if (half == nullptr)
+		return false;
+	const KT1::Core::Move::ContactBox now = KT1ContactBox(owner, *half);
+	KT1::Core::Move::ContactBox next = now;
+	next.x += step.x;
+	next.z += step.z;
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, owner->pos, half->x + half->z + step.Length2D(), false);
+	for (const CUnit* u: *q.units) {
+		const float3* other = (u == owner || u->IsFlying() || u->GetTransporter() != nullptr)? nullptr: KT1ContactHalfSize(u);
+		if (other == nullptr || u->IsMoving() || u->moveType->progressState == AMoveType::Active)
+			continue;
+		if (!KT1TakesPush(owner, u))
+			continue;
+		const KT1::Core::Move::ContactBox box = KT1ContactBox(u, *other);
+		if (KT1::Core::Move::StepPutBack(KT1::Core::Move::BoxOverlap(now, box), KT1::Core::Move::BoxOverlap(next, box)))
+			return true;
+	}
+	return false;
+}
+
 void CGroundMoveType::HandleUnitCollisions(
 	CUnit* collider,
 	const float3& colliderParams, // .x := speed, .y := radius, .z := fpstretch
@@ -3406,16 +3442,8 @@ void CGroundMoveType::HandleUnitCollisions(
 		// Synced mod option SupComPushGate, default 1 (0 = the old rule)
 		static const SupComSimSwitch::Switch pushGate{"SupComPushGate", true};
 		if (pushGate) {
-			constexpr float MIN_PUSH_SHARE = 0.1f; // PARITY: kMinPushFactor
-			const auto ignores = [](const CUnit* u) { return (u->moveDef != nullptr && u->moveDef->supcomIgnoreStructures); };
-			const auto allowed = [&](const CUnit* pushed, const CUnit* against) {
-				if (ignores(pushed) && !ignores(against))
-					return false;
-				const float other = PushWeight(against), mSum = PushWeight(pushed) + other;
-				return (mSum <= 0.0f || (other / mSum) > MIN_PUSH_SHARE);
-			};
-			pushCollider = pushCollider && allowed(collider, collidee);
-			pushCollidee = pushCollidee && allowed(collidee, collider);
+			pushCollider = pushCollider && KT1TakesPush(collider, collidee);
+			pushCollidee = pushCollidee && KT1TakesPush(collidee, collider);
 		}
 		// KT1 hook: PTH-002 R8 (pr-move-88), of two idle units the one at rest first keeps its place, when the other gives way. After the
 		// gate above: a commander teleported onto a tank takes no push, so the tank must (pr-move-90, MO14). Switch SupComRestFirst, default 1
@@ -3502,7 +3530,7 @@ void CGroundMoveType::HandleUnitCollisions(
 					// PARITY: faf-re unit/CUnitMotion.cpp:4340-4342: only a unit that has moved in its tick looks. Switch SupComPushMovedLooks, default 0 (MO3a)
 					static const SupComSimSwitch::Switch movedLooks{"SupComPushMovedLooks", false};
 					const auto lookFrom = [&](const CUnit* scanner, const CUnit* other, const float3& half) {
-						if (movedLooks && scanner->speed.w <= 0.0f)
+						if ((movedLooks || scanner->moveType->AtFullGoal()) && scanner->speed.w <= 0.0f)
 							return;
 						overlapsFound[curThread].push_back({scanner->id, other->id, collider->id, dir * KT1::Core::Move::BoxPushStep(boxOverlap,
 							2.0f * std::max(half.x, half.z), scanner->speed.w, scanner->moveType->GetMaxSpeed(), PushWeight(collider), PushWeight(collidee), GAME_SPEED * 0.1f)});
@@ -3510,6 +3538,9 @@ void CGroundMoveType::HandleUnitCollisions(
 					lookFrom(collider, collidee, *colliderHalf);
 					lookFrom(collidee, collider, *collideeHalf);
 				}
+			} else if (isCollision && boxPair && AtFullGoal() && collider->speed.w <= 0.0f && collidee->speed.w <= 0.0f) {
+				// PARITY: faf-re unit/CUnitMotion.cpp:4340-4342: neither has moved, so neither looks and there is no push. Only for a unit held up
+				// at a full goal, whose order ends once it has stood still (pr-move-89)
 			} else if (isCollision) {
 				float3 push;
 				if (boxPair) {

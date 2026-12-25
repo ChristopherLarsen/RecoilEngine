@@ -345,6 +345,7 @@ private:
 	bool HoldsAgainstPush() const override;
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
+	bool AtFullGoal() const override;
 	bool GoalCrowdIsObstacle() const override;
 	/// 03-023: one unit's priority facts (mt supplies the cached role, footprint and live formation, if it is one)
 	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const;

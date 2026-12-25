@@ -2819,6 +2819,17 @@ void CSupComGroundMoveType::CoverCrossHold()
 	coverHolding = true;
 }
 
+// KT1: under way to a goal that parked units cover, with no way in. There the unit stepped into the parked ones and was put back each frame, or
+// was pushed about by others held up like it, so it never stood still and its order never ended (pr-move-89). PARITY: with no step possible a
+// unit stands, and over 30 still ticks end the move (faf-re ai/CAiPathNavigator.cpp:1833-1888); only a unit that moved looks whom it touches
+// (unit/CUnitMotion.cpp:4340-4342). So here a step the parked ones put back is refused (PutBackByParked), it does not drive on closed in, and
+// without a step it neither pushes nor is pushed by one at rest (HandleUnitCollisions). Switch SupComFullGoalRest, default 1
+bool CSupComGroundMoveType::AtFullGoal() const
+{
+	static const SupComSimSwitch::Switch on{"SupComFullGoalRest", true};
+	return on && progressState == Active && coveredGoal == COVERED_STOP;
+}
+
 bool CSupComGroundMoveType::GoalCrowdIsObstacle() const
 {
 	// also after the stop at first contact: a braking mover otherwise slid into the ring it stopped at (L15166: D2 stopped
@@ -3741,7 +3752,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// the engine refuses as well (L22118: the commander stood 8.1 and 7.9 between four tanks, one of them overlapped)
 			const float3 asked = moveRequest;
 			const auto closedIn = [&](float margin) {
-				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr)
+				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr || AtFullGoal())
 					return false;
 				QuadFieldQuery q;
 				q.threadOwner = ThreadPool::GetThreadNum();
@@ -3987,6 +3998,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				}
 			}
 		}
+
+		// at a full goal a step the parked units put back is no step (AtFullGoal)
+		if (AtFullGoal() && !blocked && !stop && PutBackByParked(moveRequest))
+			blocked = true;
 
 		// AI-005-F wave 2 (L16521: 22138, 25506): a unit whose footprint already overlaps an impassable terrain square (speed mod 0,
 		// a hill's side) had every step refused, steps away from it included. It steps straight away from the squares it overlaps,
