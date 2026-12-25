@@ -62,7 +62,8 @@ constexpr float LOOK_AHEAD = 4;                           // DESIGN: elmos of th
 constexpr float REACH = 0.75f;                            // DESIGN: share of the two footprints' half sides that counts as touching
 constexpr float STAND_OFF = 2.0f * SQUARE_SIZE;            // PARITY G0-FACEXIT [script_rally] first_rest, second_rest (m CB1207-FE): the second unit of a rally rests 2 map units from the first on one axis or both
 constexpr float ROUND_CLEAR = 3.0f;                       // DESIGN: elmos beyond touching at which a unit is sent round one that stands on its way
-constexpr float ROUND_TURN = 0.175f;                      // DESIGN: radians (10 degrees) the point beside is moved on round the standing unit while a structure is in the way
+constexpr float ROUND_COS = 0.98480775f;                  // DESIGN: 10 degrees, the step the point beside is moved on round the standing unit while a structure is in the way;
+constexpr float ROUND_SIN = 0.17364818f;                  // its cosine and sine written out: std::cos and std::sin differ between platforms (sync)
 constexpr int32_t ROUND_TURNS = 6;                        // DESIGN: at most 60 degrees
 constexpr int32_t FREE_RINGS = 12;                        // DESIGN: rings of spots searched round a taken rest point
 constexpr float LOOK_STEP_S = 0.1f;                       // DESIGN: seconds between samples of the path ahead
@@ -356,9 +357,9 @@ bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 bool Rally::RoundStander(const CUnit& u, float x, float z, float& wx, float& wz) const {
 	const float mine = HalfBox(u);
 	const auto near = Doors::InCylinder(u.pos.x, u.pos.z, NEAR_REST);
-	const auto beside = [&](const CUnit& o, float turn, float& px, float& pz) {
+	const auto beside = [&](const CUnit& o, float turnCos, float turnSin, float& px, float& pz) {
 		const float touch = mine + HalfBox(o);
-		return RA::SidePoint(u.pos.x, u.pos.z, x, z, o.pos.x, o.pos.z, touch * 0.5f, touch + ROUND_CLEAR, turn, px, pz);
+		return RA::SidePoint(u.pos.x, u.pos.z, x, z, o.pos.x, o.pos.z, touch * 0.5f, touch + ROUND_CLEAR, turnCos, turnSin, px, pz);
 	};
 	const CUnit* stander = nullptr;
 	float best = 0;
@@ -367,7 +368,7 @@ bool Rally::RoundStander(const CUnit& u, float x, float z, float& wx, float& wz)
 		if (o == nullptr || o->beingBuilt || o->unitDef->canfly || o->unitDef->IsImmobileUnit()) continue;
 		const float way = u.pos.SqDistance2D(o->pos);
 		float px = 0, pz = 0;
-		if ((stander == nullptr || way < best) && beside(*o, 0, px, pz)) { stander = o; best = way; }
+		if ((stander == nullptr || way < best) && beside(*o, 1, 0, px, pz)) { stander = o; best = way; }
 	}
 	if (stander == nullptr) return false;
 	const auto freeAt = [&](float px, float pz) {
@@ -383,8 +384,13 @@ bool Rally::RoundStander(const CUnit& u, float x, float z, float& wx, float& wz)
 		}
 		return true;
 	};
-	for (int32_t k = 0; k <= ROUND_TURNS; ++k)
-		if (beside(*stander, static_cast<float>(k) * ROUND_TURN, wx, wz) && freeAt(wx, wz)) return true;
+	float turnCos = 1, turnSin = 0;
+	for (int32_t k = 0; k <= ROUND_TURNS; ++k) {
+		if (beside(*stander, turnCos, turnSin, wx, wz) && freeAt(wx, wz)) return true;
+		const float c = turnCos * ROUND_COS - turnSin * ROUND_SIN;
+		turnSin = turnSin * ROUND_COS + turnCos * ROUND_SIN;
+		turnCos = c;
+	}
 	return false;   // no room beside it: the straight way, as before
 }
 

@@ -86,8 +86,9 @@ DrivePose PoseAt(const DrivePlan& p, int32_t n);
 bool StopShort(float cx, float cz, float sx, float sz, float touch, float gap, float& rx, float& rz);
 
 // the straight way from (ux, uz) to (gx, gz) leads over a unit standing at (sx, sz): its line passes within `over` of the unit's middle.
-// (wx, wz): the point beside it, `clear` from its middle, on the side the line passes (dead on: the left), moved on round the unit toward the goal by `turn` radians. False: the way is free
-bool SidePoint(float ux, float uz, float gx, float gz, float sx, float sz, float over, float clear, float turn, float& wx, float& wz);
+// (wx, wz): the point beside it, `clear` from its middle, on the side the line passes (dead on: the left), moved on round the unit toward the goal by the angle
+// of that cosine and sine (given, not worked out here: std::cos differs between platforms, and the point is synced). False: the way is free
+bool SidePoint(float ux, float uz, float gx, float gz, float sx, float sz, float over, float clear, float turnCos, float turnSin, float& wx, float& wz);
 
 // a 1-D move from rest to rest over `len` (trapezoid, or triangle when short): distance after `t` frames, and the frames it takes
 float TrapezoidAt(float len, float vmax, float accel, float brake, float t);
