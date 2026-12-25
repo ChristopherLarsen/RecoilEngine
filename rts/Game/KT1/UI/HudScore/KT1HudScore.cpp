@@ -79,7 +79,7 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 	char color[8]; // '#rrggbb' and terminator
 	std::snprintf(color, sizeof(color), "#%02x%02x%02x", row.color[0], row.color[1], row.color[2]);
 	std::string html = std::string("<div class=\"sb-row") + relation + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
-		+ "\"><div class=\"sb-swatch\" style=\"background-color: " + color + ";\"></div>" + badge;
+		+ "\">" + Score::RowMarks(row.dead, color, team, badge);
 	html += Cell("sb-name", team, Esc(row.name) + (row.dead ? " (defeated)" : ""));
 	// Keep the hit targets alive while figures update, including hover-to-storage.
 	for (const char* id: {"sb-score", "sb-r1", "sb-r2", "sb-u"}) html += Cell(id, team, "");
@@ -132,6 +132,7 @@ protected:
 			{"api", "hudScore.CycleMode", "cycle"},
 			{"api", "hudScore.Open", "openboard"},
 			{"api", "hudScore.Flash", "flash"},
+			{"api", "hudScore.Details", "details"},   // UI27: there on an engine with the skull and the match line's size
 			{"action", "score", "toggle"},
 			{"on", "options", "options"},
 			{"callin", "GameOver", "ended"},
@@ -233,6 +234,10 @@ protected:
 			lua_pushstring(L, modeText.c_str());
 			return 1;
 		} else if (name == "openboard") Open(ArgBool(0));
+		else if (name == "details") {
+			lua_pushboolean(L, true);
+			return 1;
+		}
 		else if (name == "options" || name == "start") {
 			if (name == "start") Command("clock 0");   // the score board's clock replaces the engine clock
 			Show("score", M::Replay() || !ProfileIs("scoreopen", false));
@@ -322,11 +327,10 @@ private:
 		Attribute("sb-units", "tip", "Unit count and unit cap for the viewed army");
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
 		const auto id = GameId();
-		const auto info = Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: " + std::string(Score::DefeatRule(fall));
-		// Keep the map visible. Rules, ranking and the full replay id share its tooltip.
-		const auto match = map.empty() ? info : map;
+		const auto match = Score::MatchLine(fall, map, sizeX, sizeZ);
 		HudKit::Text("sb-match", Esc(match));
-		Attribute("sb-match", "tip", (info + (id.empty() ? std::string() : "  replay id " + id)).c_str());
+		// The line may be cut short; the tooltip has it whole, with the other rules, ranking and the full replay id.
+		Attribute("sb-match", "tip", (match + "  " + Score::MatchDetail(gift, fall, ranked) + (id.empty() ? std::string() : "  replay id " + id)).c_str());
 		ObserverRow();
 		std::string markup;
 		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);

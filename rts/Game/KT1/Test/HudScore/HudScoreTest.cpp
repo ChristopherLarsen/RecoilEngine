@@ -127,10 +127,24 @@ KT1_CASE("HUD-SCORE-FIGURES", "the balance leaves out reclaim and counts what wa
 	KT1_CHECK_EQ(stockedNet.value(), 8.0f);
 }
 
-KT1_CASE("HUD-SCORE-MATCH-LINE", "existing share labels, map dimensions, ranked state and unknown options") {
-	KT1_CHECK(MatchLine("no_builders", "Map B", 10240, 10240, true) == "share: no builders  20x20  Map B  ranked");
-	KT1_CHECK(MatchLine("all", "Map B", 10240, 5120, false) == "share: all units  20x10  Map B  unranked");
-	KT1_CHECK(MatchLine("other", "", 0, 0, false) == "share: other  0x0    unranked");
+KT1_CASE("HUD-SCORE-MAP-KM", "ui-scan PAN-106: a side is 409.6 elmos a km, halves down (lua.nx2 score.lua MapSizeText)") {
+	KT1_CHECK_EQ(MapKm(2048), 5);
+	KT1_CHECK_EQ(MapKm(4096), 10);
+	KT1_CHECK_EQ(MapKm(8192), 20);    // 512 elmos a km read this as 16
+	KT1_CHECK_EQ(MapKm(32768), 80);
+	KT1_CHECK_EQ(MapKm(1024), 2);     // 2.5 km: halves down
+	KT1_CHECK_EQ(MapKm(1032), 3);
+	KT1_CHECK_EQ(MapKm(0), 0);
+}
+
+KT1_CASE("HUD-SCORE-MATCH-LINE", "share rule, size and map name on the line; gifts, the long rule and ranking in its tooltip") {
+	KT1_CHECK(MatchLine("", "Map B", 8192, 8192) == "units to allies - 20x20 - Map B");
+	KT1_CHECK(MatchLine("killer", "Map B", 8192, 4096) == "units to killer - 20x10 - Map B");
+	KT1_CHECK(MatchLine("keep", "", 4096, 4096) == "units stay - 10x10");
+	KT1_CHECK(ShareRule("until_death") == "units destroyed" && ShareRule("neutral") == "units go neutral" && ShareRule("civilian") == "units go neutral");
+	KT1_CHECK(ShareRule("partial") == "part to allies" && ShareRule("defect") == "units to enemy" && ShareRule("share") == "units to allies");
+	KT1_CHECK(MatchDetail("no_builders", "keep", true) == "gifts: no builders  on defeat: kept, then destroyed  ranked");
+	KT1_CHECK(MatchDetail("all", "", false) == "gifts: all units  on defeat: to allies  unranked");
 	KT1_CHECK(DefeatRule("partial") == "structures and builders to allies");
 	KT1_CHECK(DefeatRule("civilian") == "neutral");
 	KT1_CHECK(DefeatRule("defect") == "to enemy");
@@ -141,6 +155,16 @@ KT1_CASE("HUD-SCORE-MATCH-LINE", "existing share labels, map dimensions, ranked 
 	KT1_CHECK(Outcome(true, true, false, false) == "Draw");
 	KT1_CHECK(Outcome(true, false, true, true) == "Won");
 	KT1_CHECK(Outcome(false, false, false, true) == "Defeated");
+}
+
+KT1_CASE("HUD-SCORE-SKULL", "ui-scan PAN-103: a beaten army has a black swatch and a skull where its faction mark was") {
+	const std::string badge = "<div class=\"faction-badge\">HU</div>";
+	const std::string live = RowMarks(false, "#ff0000", "1", badge), dead = RowMarks(true, "#ff0000", "1", badge);
+	KT1_CHECK(live.find("background-color: #ff0000;") != std::string::npos && live.find(badge) != std::string::npos);
+	KT1_CHECK(live.find("skull") == std::string::npos);
+	KT1_CHECK(dead.find("background-color: #000000;") != std::string::npos && dead.find("#ff0000") == std::string::npos);
+	KT1_CHECK(dead.find("skin/img/skull.png") != std::string::npos && dead.find("id=\"sb-skull-1\"") != std::string::npos);
+	KT1_CHECK(dead.find("faction-badge") == std::string::npos);
 }
 
 KT1_CASE("HUD-SCORE-QUICK", "Shift gives, Ctrl asks, and only to an ally of a player") {

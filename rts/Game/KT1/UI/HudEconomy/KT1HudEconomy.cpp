@@ -373,13 +373,17 @@ private:
 			const auto card = FindCard(*panel, std::string("eco-") + KEYS[i]);
 			if (!card) continue;
 			const bool warningsOff = ProfileIs("ecowarn", false);
-			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], efficiency[i], warningsOff, flash[i].Next(rows[i].lowFlash && !warningsOff),
+			// the low Power flash, and the full Material store's (UI27)
+			const char* blink = i == 0 ? fullFlash.Next(rows[i].storeFull && !warningsOff, rows[i].net < 0.0f)
+				: lowFlash.Next(rows[i].lowFlash && !warningsOff);
+			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], efficiency[i], warningsOff, blink,
 				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f);
 		}
 	}
 
 	std::array<E::Readout, 2> rows{};
-	std::array<E::LowFlash, 2> flash{};
+	E::FullFlash fullFlash;                     // Material
+	E::LowFlash lowFlash;                       // Power
 	std::array<std::string, 2> reclaim;
 	std::array<std::optional<std::string>, 2> forced;   // DESIGN: argument places
 	std::optional<std::string> limit;           // the display limit's text (UI-GAP-021 R2)
