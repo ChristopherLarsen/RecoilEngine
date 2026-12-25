@@ -81,6 +81,7 @@ protected:
 		if (auto* strip = HudKit::El("quick")) strip->SetAttribute("data-kt1-hud-quick-owner", "native");
 	}
 	void Update(float dt) override {
+		SlideStrip(dt);
 		since += dt;
 		const int frame = M::Frame();
 		if (frame == lastFrame && since < REFRESH) return;   // UI-173: refresh each simulation step, keep blinking when paused
@@ -408,10 +409,19 @@ private:
 			out += Q::Button(kind, tip, cmd && !idle, Face(Shown(id)), inner);
 		}
 		if (out.empty()) return out;
-		if (fold.folded) shown.clear();      // UI24: folded, the arrow alone
-		return "<div class=\"qfold\" id=\"qb-fold\" tip=\"Hide or show the idle strip\">" + std::string(fold.Arrow(true)) + "</div>" + (fold.folded ? std::string() : out);
+		if (fold.Gone()) shown.clear();      // UI24: folded, the arrow alone
+		return "<div class=\"qfold\" id=\"qb-fold\" tip=\"Hide or show the idle strip\">" + std::string(fold.Arrow(true)) + "</div>" + (fold.Gone() ? std::string() : out);
 	}
 	Core::HudPanels::Fold fold;            // UI24
+	bool Animate() const { return !ProfileIs("uianim", false); }
+	void SlideStrip(float dt) {            // UI24: the strip slides to the right edge and back
+		if (const auto* strip = HudKit::El("quick")) fold.Measure(strip->GetOffsetWidth());
+		if (!fold.Step(dt, Animate())) return;
+		HudKit::Slide("quick", "qb-fold", fold.Px(true));
+		if (fold.Moving()) return;
+		lastMarkup.reset();
+		Render();
+	}
 
 	bool expandPressed = false;
 	void Wire(const std::string& kind) {
@@ -442,9 +452,11 @@ private:
 		if (lastMarkup != text) {
 			strip->SetInnerRML(text);
 			lastMarkup = std::move(text);
+			HudKit::Slide("quick", "qb-fold", fold.Px(true));   // UI24: new items stand where the slide is
 			for (const auto& kind: shown) Wire(kind);
 			On("qb-fold", "mousedown", [this](const Rml::Dictionary&) {
 				Call("WG.sound.UI", {std::string(fold.Toggle())});
+				fold.Step(0.0f, Animate());
 				flyout.clear();
 				lastMarkup.reset();
 				Render();
