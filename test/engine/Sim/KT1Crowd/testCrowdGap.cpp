@@ -1,11 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 crowd step cost (KT1CrowdFast 2): the remembered gap test answers as a fresh one, while units move and turn, change
 // footprint and class, and the terrain and the path bounds change. The functions are SupComGroundMoveType.cpp's own, cut from
-// it at build time; the terrain is a made-up one. Not covered: that the engine counts terrainVersion at every terrain change.
+// it at build time; the terrain is a made-up one. The look along the way (kt1crowdfast 64) is asked at the same places. Not covered: that the engine counts terrainVersion at every terrain change.
 
 #include "CrowdShim.h"
 
 #include "Game/KT1/Core/Move/LineSquares.h"
+#include "Game/KT1/Core/Move/OpenGround.h"
 #include "Game/KT1/Core/Move/ShipDepth.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
@@ -24,6 +25,7 @@ struct {
 struct MoveDef {
 	int xsize, zsize;
 	float maxSlope;
+	unsigned pathType = 0;
 };
 struct CUnit {
 	float3 pos;
@@ -46,7 +48,7 @@ struct {
 
 bool YieldLog() { return false; }
 constexpr bool yieldLogSquares = false;
-int CrowdFast() { return 2; }
+int CrowdFast() { return 2 + 64; }
 bool GapRouteOn() { return true; }
 
 struct CSupComGroundMoveType {
@@ -59,7 +61,8 @@ struct CSupComGroundMoveType {
 	bool SquaresImpassable(const KT1::Core::Move::SquareBox& box) const;
 	int FindGap(const float3& wp, float3& at) const;
 	int RememberedGap(const float3& wp, float3& at) const;
-	bool GapAt(const float3& wp, float3& at, float3& dir) const;
+	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
+	bool NoWallNear(const float3& p, float within) const;
 #include "CrowdGapMemo.inc"
 	mutable std::array<GapMemo, 2> gapMemo;
 	mutable unsigned char gapMemoNext = 0;
@@ -69,13 +72,14 @@ struct CSupComGroundMoveType {
 
 struct Tally {
 	long asked = 0, gaps = 0, different = 0;
+	long open = 0, openWide = 0, passingDifferent = 0;
 };
 
 // countTerrain false: the terrain changes and nobody counts it
 Tally Run(unsigned seed, bool countTerrain) {
 	constexpr int UNITS = 400;
 	constexpr int STEPS = 200;
-	static const MoveDef defs[3] = {{2, 2, 0.5f}, {4, 4, 0.5f}, {2, 2, 0.95f}};
+	static const MoveDef defs[3] = {{2, 2, 0.5f, 0}, {4, 4, 0.5f, 1}, {2, 2, 0.95f, 2}};
 	auto& bounds = KT1::Core::TerrainTypes::PathBounds();
 	Dice dice(seed);
 	Tally tally;
@@ -159,6 +163,15 @@ Tally Run(unsigned seed, bool countTerrain) {
 				if (same && found)
 					same = at.x == freshAt.x && at.y == freshAt.y && at.z == freshAt.z && (fresh == 0 ? dir.x : dir.z) != 0.0f;
 				tally.different += !same;
+
+				float3 passAt, passDir;
+				const bool passing = move.GapAt(wp, passAt, passDir, true);
+				same = passing == (fresh >= 0) && (!passing || (passAt.x == freshAt.x && passAt.z == freshAt.z));
+				// open ground round the unit as far as the place: none there
+				const bool wide = move.NoWallNear(units[i].pos, (wp - units[i].pos).Length2D());
+				tally.passingDifferent += !same || (wide && fresh >= 0);
+				tally.open += move.NoWallNear(wp, 0.0f);
+				tally.openWide += wide;
 			}
 		}
 	}
@@ -175,10 +188,15 @@ TEST_CASE("KT1 crowd: a remembered gap is the gap a fresh test finds")
 		CHECK(tally.different == 0);
 		CHECK(tally.asked == 160000);
 		CHECK(tally.gaps > 5000);
+		CHECK(tally.passingDifferent == 0);
+		CHECK(tally.open > 1000);
+		CHECK(tally.openWide > 100);
 	}
 }
 
 TEST_CASE("KT1 crowd: the comparison sees a terrain change that was not counted")
 {
-	CHECK(Run(1, false).different > 50);
+	const Tally tally = Run(1, false);
+	CHECK(tally.different > 50);
+	CHECK(tally.passingDifferent > 0);
 }
