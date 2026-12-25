@@ -272,10 +272,10 @@ KT1_CASE("ECOR-ADJ-GIVER-OFF", "a giver that is off gives nothing; on again, it 
 
 
 KT1_CASE("ECOR-ADJ-GIVERS-ONLY", "a crowd of structures, few of which give: summed over the givers alone, every write is the same as over all") {
-	const int before = Core::Move::matchSpeed.listenAhead;
+	const int before = KT1::Core::Move::matchSpeed.listenAhead;
 	std::vector<std::string> took[2];
 	for (const int listed : {0, 1}) {
-		Core::Move::matchSpeed.listenAhead = listed != 0 ? Core::Move::LISTEN_GIVERS : 0;
+		KT1::Core::Move::matchSpeed.listenAhead = listed != 0 ? KT1::Core::Move::LISTEN_GIVERS : 0;
 		Adjacency a;
 		a.Reset(Defs());
 		Log log;
@@ -283,7 +283,7 @@ KT1_CASE("ECOR-ADJ-GIVERS-ONLY", "a crowd of structures, few of which give: summ
 		const auto next = [&roll](uint32_t n) { roll = roll * 1103515245u + 12345u; return static_cast<int>((roll >> 16) % n); };
 		const auto keep = [&] { for (const std::string& line : log.Take()) took[listed].push_back(line); };
 		for (int i = 0; i < 600; ++i) {
-			const int unit = next(80), def = next(4) == 0 ? STORE : PLANT;
+			const int unit = next(80), def = next(6);
 			switch (next(4)) {
 				case 0: a.Remove(unit, 1, log.Set()); break;
 				case 1: a.SetGiving(unit, next(2) == 0, 1, log.Set()); break;
@@ -292,7 +292,7 @@ KT1_CASE("ECOR-ADJ-GIVERS-ONLY", "a crowd of structures, few of which give: summ
 			keep();
 		}
 	}
-	Core::Move::matchSpeed.listenAhead = before;
+	KT1::Core::Move::matchSpeed.listenAhead = before;
 	KT1_CHECK(took[0].size() > 1000);
 	KT1_CHECK(took[0] == took[1]);
 }
