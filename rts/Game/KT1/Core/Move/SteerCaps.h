@@ -199,6 +199,9 @@ inline void SideCarry(float lastX, float lastZ, float dirX, float dirZ, float gr
 	outZ = z * keep;
 }
 
+// Whether the last step's sideways part is the unit's own travel: not when it was a step onto the line of a gap (linedUp), which ends there.
+inline constexpr bool CarriesSide(bool linedUp) { return !linedUp; }
+
 } // namespace KT1::Core::Move
 
 #endif

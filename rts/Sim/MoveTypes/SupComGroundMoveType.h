@@ -466,6 +466,7 @@ private:
 	/// MOV-PAR M-11, customParams supcom_max_steer_force (map units per second squared; default the def's acceleration): each frame
 	/// the sideways part of the last step shrinks by at most this (elmos per frame per frame here), so the unit slides in turns
 	float steerForce = 0.0f;
+	bool linedUp = false;   ///< the last step went sideways onto the line of a gap (CarriesSide)
 	/// MOV-PAR M-11, customParams supcom_turn_facing_rate (deg/s, hover units; 0 off): the body yaws at this rate (heading units
 	/// per frame here) while the path direction (travelHeading) turns at the def's turn rate
 	float facingRate = 0.0f;
