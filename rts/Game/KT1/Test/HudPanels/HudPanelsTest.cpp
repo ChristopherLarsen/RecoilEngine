@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
+#include "Game/KT1/Core/HudPanels/StrategicView.h"
 #include "Game/KT1/Core/HudPanels/TeamColours.h"
 #include "Game/KT1/Core/HudPanels/Tutorial.h"
 
@@ -318,4 +319,14 @@ KT1_CASE("HUD-RECLAIM-ORIGINAL", "UI16: the original's label size by the root of
 	KT1_CHECK(faded[3] == 0.5f && low[3] == 1.0f && low[1] == 1.0f && low[0] < 0.9f);   // green
 	KT1_CHECK(high[0] == 1.0f && high[1] < 0.1f && high[2] < 0.1f);                        // red
 	KT1_CHECK(mixed[0] == 1.0f && mixed[1] > high[1] && mixed[2] > high[2]);               // a merged heap is paler
+}
+
+KT1_CASE("HUD-STRATEGIC-VIEW", "PAN-141: the strategic view window has the original's rows, main view then minimap, no split; unset keys show the options' defaults (lua.nx2:lua/ui/game/multifunction.lua:355-552)") {
+	std::string rows;
+	for (const auto& r: VIEW_ROWS) rows += std::string(r.group) + "/" + r.label + ";";
+	KT1_CHECK(rows == "Main view/Cartographic;Main view/Resources;Overview map/Enabled;Overview map/Resources;Overview map/Hide models;");
+	KT1_CHECK(!ViewRowOn(VIEW_ROWS[0], std::nullopt) && ViewRowOn(VIEW_ROWS[0], true));
+	KT1_CHECK(ViewRowOn(VIEW_ROWS[1], std::nullopt) && !ViewRowOn(VIEW_ROWS[1], false));
+	KT1_CHECK(ViewRowOn(VIEW_ROWS[2], std::nullopt) && !ViewRowOn(VIEW_ROWS[2], true) && ViewRowOn(VIEW_ROWS[2], false));   // minimapHidden
+	KT1_CHECK(!ViewRowOn(VIEW_ROWS[3], std::nullopt) && ViewRowOn(VIEW_ROWS[4], std::nullopt));
 }

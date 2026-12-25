@@ -1,12 +1,14 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudTools, the visibility panel (owner spec 2026-10-29). The eye button opens a panel with the overlay toggles
 // that exist as actions, each with its name, an on/off switch and its key; a click on a row runs the action. Only the eye closes it.
+// Its first row, Strategic view, opens the original's map options window (PAN-141, Core/HudPanels/StrategicView.h).
 //
 // Replaces:   code/LuaUI/Widgets/hud_tools.lua
 // Switch:     mod option kt1_hudtools. Unsynced
 // Reads:      the key map; WG.hudCamera.Ranges, WG.hudOverlays.Reclaim and Relation (passed), the profile
 // Lua:        WG.hudTools { Tool, Refresh, ToolOn, Open, SetOpen }
 
+#include "Game/KT1/Core/HudPanels/StrategicView.h"
 #include "Game/KT1/Core/HudPanels/TeamColours.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -65,15 +67,30 @@ protected:
 				" padding: 10dp; pointer-events: auto; z-index: 20; background-color: #101920f5;");
 			doc->AppendChild(std::move(panel));
 		}
+		if (!HudKit::El("stratpanel")) {   // PAN-141: centred, as the original's (DESIGN: its size)
+			auto* doc = HudKit::Document();
+			auto panel = doc->CreateElement("div");
+			panel->SetId("stratpanel");
+			panel->SetClass("panel", true);
+			panel->SetAttribute("style", "position: absolute; left: 50%; top: 40%; width: 240dp; margin-left: -120dp;"
+				" padding: 10dp; pointer-events: auto; z-index: 20; background-color: #101920f5;");
+			doc->AppendChild(std::move(panel));
+		}
 		drawn.reset();
 		choices.reset();
+		views.reset();
 		SetPicker(false);
+		SetViews(false);
 		Render();
 	}
 	void Taken() override { since = EVERY; }
-	void Released() override { if (picker) SetPicker(false); }
+	void Released() override {
+		if (picker) SetPicker(false);
+		if (viewsOpen) SetViews(false);
+	}
 	void Update(float dt) override {
 		if (hidden && picker) SetPicker(false);
+		if (hidden && viewsOpen) SetViews(false);
 		for (int i = 0; i < PASSED; ++i) on[i] = ArgBool(i);
 		on[PASSED] = !ProfileIs("bars", false);
 		since += dt;
@@ -109,6 +126,7 @@ private:
 		if (now) Call("WG.hudSession.Reveal", {true});
 		open = now;
 		if (!now && picker) SetPicker(false);
+		if (!now && viewsOpen) SetViews(false);
 		if (!now) HudKit::Class("rfpanel", "hidden", true);
 		Refresh();
 	}
@@ -121,6 +139,47 @@ private:
 		HudKit::Class("relpanel", "hidden", !picker);
 		if (auto* panel = HudKit::El("relpanel")) panel->SetProperty("display", picker ? "block" : "none");
 		since = EVERY;
+	}
+	void SetViews(bool show) {
+		viewsOpen = show;
+		HudKit::Class("stratpanel", "hidden", !viewsOpen);
+		if (auto* panel = HudKit::El("stratpanel")) panel->SetProperty("display", viewsOpen ? "block" : "none");
+		since = EVERY;
+	}
+	std::optional<bool> Stored(const char* key) const {
+		if (ProfileIs(key, true)) return true;
+		if (ProfileIs(key, false)) return false;
+		return std::nullopt;
+	}
+	void RenderViews() {   // PAN-141: a group a view, a check a row; a click changes the view at once and saves
+		using namespace Core::HudPanels;
+		auto* panel = HudKit::El("stratpanel");
+		if (!viewsOpen || !panel) return;
+		std::string rml = "<div class=\"vrow\"><span class=\"vname\">Strategic view</span><div class=\"vkey\" id=\"sv-close\">Close</div></div>";
+		const char* group = "";
+		for (size_t i = 0; i < VIEW_ROWS.size(); ++i) {
+			const auto& r = VIEW_ROWS[i];
+			if (std::string_view(group) != r.group) rml += Fmt("<div class=\"vrow\"><span class=\"vname\">%s</span></div>", group = r.group);
+			rml += Fmt("<div class=\"vrow\" id=\"sv-%d\"><span class=\"vname\" style=\"padding-left: 12dp;\">%s</span>"
+				"<div class=\"vsw%s\"><div class=\"vknob\"></div></div></div>", static_cast<int>(i), r.label,
+				ViewRowOn(r, Stored(r.key)) ? " on" : "");
+		}
+		if (views == rml) return;
+		views = rml;
+		panel->SetInnerRML(rml);
+		OnClick("sv-close", [this] { SetViews(false); });
+		for (size_t i = 0; i < VIEW_ROWS.size(); ++i) {
+			OnClick(Fmt("sv-%d", static_cast<int>(i)), [this, i] {
+				const auto& r = Core::HudPanels::VIEW_ROWS[i];
+				if (r.does == Core::HudPanels::ViewDoes::Action) Call("WG.actions.Run", {std::string(r.key)});
+				else if (r.does == Core::HudPanels::ViewDoes::MinimapWindow) Call("WG.hudMinimapWindow.Toggle");
+				else {
+					SetProfile(r.key, !Core::HudPanels::ViewRowOn(r, Stored(r.key)) != r.inverted);
+					Call("WG.hud.SaveProfile");
+				}
+				since = EVERY;
+			});
+		}
 	}
 	void RenderPicker() {
 		using namespace Core::HudPanels;
@@ -185,7 +244,9 @@ private:
 	}
 	void Render() {
 		RenderPicker();
-		std::string rml;
+		RenderViews();
+		std::string rml = "<div class=\"vrow\" id=\"vr-views\" tip=\"Main view and overview map options\"><span class=\"vname\">"
+			"Strategic view</span><div class=\"vkey\"></div></div>";   // PAN-141: the original's first overlay button
 		for (size_t i = 0; i < TOOLS.size(); ++i) {
 			const int n = static_cast<int>(i) + 1;
 			const auto keys = HudActions::Map().Keys(TOOLS[i].action);
@@ -197,6 +258,7 @@ private:
 		if (panel == nullptr || drawn == rml) return;
 		drawn = rml;
 		panel->SetInnerRML(rml);
+		OnClick("vr-views", [this] { SetViews(!viewsOpen); });
 		for (size_t i = 0; i < TOOLS.size(); ++i) {
 			const auto id = Fmt("vr-%d", static_cast<int>(i) + 1);
 			if (std::string_view(TOOLS[i].action) != "relcolours") {
@@ -214,9 +276,9 @@ private:
 	}
 
 	std::array<bool, TOOLS.size()> on{};
-	std::optional<std::string> drawn, choices;
+	std::optional<std::string> drawn, choices, views;
 	float since = EVERY;
-	bool open = false, picker = false;
+	bool open = false, picker = false, viewsOpen = false;
 };
 
 } // namespace
