@@ -15,6 +15,8 @@ namespace KT1::SoundReads {
 struct At { float x = 0.0f, y = 0.0f, z = 0.0f; };
 struct UnitAt { int def = 0, team = -1; At at; float build = 1.0f; bool audible = false, inSight = false; const char* layer = ""; bool removed = false; };   // def 0: the viewer does not know it; layer: "land", "water", "sub", "seabed", empty: none; removed: reclaimed or taken away, not killed
 std::optional<UnitAt> Unit(int id);                        // a unit the viewer sees or has on radar
+struct Kind { bool alive = false; int def = -1; };
+Kind KindOf(int id);                                       // alive: as HudUnits::Valid; def: as Unit(id) says, -1 where it says nothing
 bool InLos(const At& at);                                  // of the viewer's ally team; under water by its water vision
 std::optional<Audio::Rules::UnitFacts> Facts(int def);
 std::optional<Audio::Rules::WeaponFacts> Weapon(int def);
