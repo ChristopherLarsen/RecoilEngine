@@ -13,7 +13,7 @@ KT1_CASE("PATHPROBE-FIELD", "occupancy, overlapped cells, both wall axes, asymme
 	for (int w: {1, 15, 63, 64, 65, 131}) {
 		const int h=w+6;
 		index.Reset(w,h);
-		std::vector<unsigned> count(w*h), walls(w*h);
+		std::vector<unsigned> count(w*h), walls(w*h), ever(w*h);
 		for (int k=0; k<20000; ++k) {
 			const int i=random(w*h);
 			if (count[i] && random(3)) {
@@ -34,6 +34,14 @@ KT1_CASE("PATHPROBE-FIELD", "occupancy, overlapped cells, both wall axes, asymme
 				}
 				KT1_CHECK(!possible || index.PossibleWall(x,z,d,column));
 			}
+			// the walls by tiles: any box, beyond the map as well, and the single squares of it. A square keeps its bit after its wall has gone
+			ever[i]|=walls[i]!=0;
+			const int bx=x-random(20), bz=z-random(20), ex=bx+random(40), ez=bz+random(40);
+			bool none=true;
+			for (int b=std::max(0,bz); b<=std::min(h-1,ez); ++b)
+				for (int a=std::max(0,bx); a<=std::min(w-1,ex); ++a) none &= ever[b*w+a]==0;
+			KT1_CHECK(index.NoWallIn(bx,bz,ex,ez)==none);
+			KT1_CHECK(index.MayBeWall(x,z)==(ever[z*w+x]!=0));
 			const int nx=std::clamp(x+random(5)-2,0,w-1), nz=std::clamp(z+random(5)-2,0,h-1);
 			Foot f{random(3),random(3),random(3),random(3)};
 			bool clear=true;

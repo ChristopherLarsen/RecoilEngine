@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Carry/CarryApi.h"
@@ -203,6 +204,8 @@ struct Cache {
 	const void* handler = nullptr;
 	size_t size = 0;
 	std::unordered_map<int, Def> defs;
+	std::unordered_map<int, bool> commanders;   // by definition, as asked
+	std::unordered_map<int, bool> strip;        // the same: Core/HudQuick Relevant
 };
 Cache& Defs() {
 	static Cache cache;
@@ -309,6 +312,39 @@ std::vector<int> OfTeam(int team) {
 	if (!teamHandler.IsValidTeam(team)) return out;
 	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) out.push_back(unit->id);
 	return out;
+}
+std::optional<std::vector<int>> OfTeamForStrip(lua_State* L, int team) {
+	std::vector<int> out;
+	if (!teamHandler.IsValidTeam(team)) return out;
+	if (!LuaUtils::IsAlliedTeam(L, team)) return std::nullopt;   // a decoy would pass as what it looks like
+	auto& known = Defs().strip;
+	for (int def = 1, last = static_cast<int>(unitDefHandler->NumUnitDefs()); def <= last; ++def) {
+		const auto& units = unitHandler.GetUnitsByTeamAndDef(team, def);
+		if (units.empty()) continue;
+		const auto [at, unknown] = known.try_emplace(def, false);
+		if (unknown) {
+			const Def* d = Find(def);
+			at->second = d != nullptr && Core::HudQuick::Relevant(*d);
+		}
+		if (at->second) for (const auto* unit: units) out.push_back(unit->id);
+	}
+	return out;
+}
+bool SeenAsCommander(int id) {
+	int def = 0;
+	const DrawView view;
+	if (!view.SeenDefId(id, def)) return false;
+	const auto [at, unknown] = Defs().commanders.try_emplace(def, false);
+	if (unknown) {
+		const Def* d = Find(def);
+		at->second = d != nullptr && d->CommandUnit();
+	}
+	return at->second;
+}
+bool HasGivenName(int id) {
+	static const std::string KEY = "kt1_name";
+	const CUnit* u = unitHandler.GetUnit(id);
+	return u != nullptr && u->modParams.find(KEY) != u->modParams.end() && !GivenName(id).empty();
 }
 HudKit::Value Param(lua_State* L, int id, const std::string& key) {
 	const auto* unit = Ally(L, id);

@@ -83,3 +83,33 @@ KT1_CASE("ACKMARK-DRAWSIZE", "DrawMark size: pixels per 8 elmos from the screen 
 	const LuaNumber t1[2] = {100.3f, 100}, t2[2] = {100, 100.2f};
 	KT1_CHECK(!SizeOf(AckKind::Move, 1.0f, s0, t1, t2, 1440.0f, v, f, m));
 }
+
+KT1_CASE("ACK-MARK-VIEW", "a mark counts as off the view only when no point of it, at any height the ground has, shows") {
+	// a camera at (0, 900, 700) looking down and forward: rows of the view, then a perspective projection, by columns
+	const float s = 0.8f, c = 0.6f, near = 1.0f, far = 20000.0f, f = 1.6f, aspect = 1.78f;
+	const float view[3][4] = {{1, 0, 0, 0}, {0, c, -s, -(900 * c - 700 * s)}, {0, s, c, -(900 * s + 700 * c)}};
+	float m[16];
+	for (int k = 0; k < 4; ++k) {
+		const float w = k == 3 ? 1.0f : 0.0f;
+		m[k * 4 + 0] = f / aspect * view[0][k];
+		m[k * 4 + 1] = f * view[1][k];
+		m[k * 4 + 2] = (far + near) / (near - far) * view[2][k] + 2 * far * near / (near - far) * w;
+		m[k * 4 + 3] = -view[2][k];
+	}
+	const auto shows = [&](float x, float y, float z) {
+		const auto row = [&](int r) { return m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]; };
+		return row(3) > 0 && std::fabs(row(0)) <= row(3) && std::fabs(row(1)) <= row(3);
+	};
+	int out = 0, in = 0, wrong = 0;
+	for (float x = -4000; x <= 4000; x += 160) for (float z = -4000; z <= 2000; z += 160) for (const float r : {10.0f, 60.0f}) {
+		const float low = -20, high = 180;
+		const bool off = OutOfView(m, x, z, r, low, high);
+		bool any = false;
+		for (int i = 0; i < 24; ++i) for (const float y : {low, 60.0f, high})
+			any |= shows(x + r * std::cos(i * 0.2618f), y, z + r * std::sin(i * 0.2618f)) || shows(x, y, z);
+		out += off; in += any; wrong += off && any;
+	}
+	KT1_CHECK(wrong == 0);
+	KT1_CHECK(in > 50 && out > in);
+	KT1_CHECK(!OutOfView(m, 0, 0, 10, 0, 0) && OutOfView(m, 0, 4000, 10, 0, 0));
+}

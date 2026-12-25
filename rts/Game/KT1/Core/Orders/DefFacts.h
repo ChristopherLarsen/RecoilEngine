@@ -120,6 +120,9 @@ inline bool BeyondLeash(float gap, float leash) { return leash > 0 && gap > leas
 inline bool ChaseOver(float gap, float leash, float targetGap, float reach) {
 	return leash == 0 ? targetGap > reach : leash > 0 && gap > leash;
 }
+// how far to the side of its route a patrol takes an enemy. PARITY:faf-re CUnitPatrolTask.cpp:735-811, 493-520: the search box round the
+// leg reaches the unit's own GuardScanRadius to each side. `limit`: the shared limit, for a unit without a scan radius; 0: none
+inline float PatrolAside(float limit, float scan) { return limit > 0 && scan > 0 ? scan : limit; }
 // DS-000023: the short engineer scan goes by the original's ENGINEER category (our target class "maker": engineers,
 // drones, command and deputy command units), not by any build rate; an armed assault ship with a build rate is not one.
 // PARITY:fa-lua lua/system/blueprints-units.lua (isEngineer = CategoriesHash.ENGINEER)

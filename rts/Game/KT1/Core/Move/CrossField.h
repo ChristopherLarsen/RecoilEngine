@@ -2,7 +2,7 @@
 // KT1 march cost: which units the give-way look at a crossing (CSupComGroundMoveType::UpdateCrossing) has to test in full.
 // A copy of the quad field's lists for one ground step, with the few numbers that rule a unit out: out of reach, no mover,
 // driving the same way, or not where the two lines can meet. It only leaves out units that the full test leaves out too
-// (match option kt1crowdfast 8). Engine-free; Unit is only passed through.
+// (match option kt1crowdfast 8; 128 works out where the lines meet, instead of a bound on it). Engine-free; Unit is only passed through.
 
 #ifndef KT1_CORE_MOVE_CROSS_FIELD_H
 #define KT1_CORE_MOVE_CROSS_FIELD_H
@@ -27,6 +27,7 @@ struct CrossLook {
 	float x, z, reach;
 	float dirX, dirZ, half;
 	float maxCos, margin, look;
+	bool exact = false;   // kt1crowdfast 128
 };
 
 // whether a line's direction is one; the bounds below need length 1
@@ -94,6 +95,10 @@ public:
 		const float lane = l.half + WIDER;
 		const float cosine = l.maxCos + 0.001f;
 
+		if (l.exact) {
+			Meeting(quad, l, found);
+			return;
+		}
 		for (int n = first[quad]; n < first[quad + 1]; ++n) {
 			const Block& b = blocks[n];
 			int keep[BLOCK];
@@ -109,15 +114,7 @@ public:
 				const int headOn = int(cos < -0.69f) & int(along > -WIDER) & int(along < ahead) & int(lat < lane + b.half[i]);
 				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & int(cos < cosine) & (crosses | headOn);
 			}
-			int any = 0;
-			for (int i = 0; i < BLOCK; ++i)
-				any |= keep[i];
-			if (any == 0)
-				continue;
-			for (int i = 0; i < BLOCK; ++i) {
-				if (keep[i] != 0)
-					found(b.unit[i]);
-			}
+			Pass(b, keep, found);
 		}
 	}
 
@@ -127,6 +124,50 @@ private:
 		float half[BLOCK] = {-1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f};
 		Unit* unit[BLOCK] = {};
 	};
+	template<class Found> static void Pass(const Block& b, const int (&keep)[BLOCK], const Found& found)
+	{
+		int any = 0;
+		for (int i = 0; i < BLOCK; ++i)
+			any |= keep[i];
+		if (any == 0)
+			return;
+		for (int i = 0; i < BLOCK; ++i) {
+			if (keep[i] != 0)
+				found(b.unit[i]);
+		}
+	}
+	// As Near, by the full test's own sums. det is the sine between the lines; a and b, the ways of this unit and the other to where they
+	// meet, are left times |det|, so nothing is divided: need < a <= need + look and b > -need, with |cos| <= maxCos and cos >= -0.7.
+	// The head-on test wants cos < -0.7, 0 < along < 10 half and |lat| < both halves. Each bound a little wider, for the rounding
+	template<class Found> void Meeting(int quad, const CrossLook& l, const Found& found) const
+	{
+		constexpr float WIDER = 0.05f;
+		const float ahead = l.half * 10.0f + WIDER;
+		const float cosine = l.maxCos + 0.001f;
+
+		for (int n = first[quad]; n < first[quad + 1]; ++n) {
+			const Block& b = blocks[n];
+			int keep[BLOCK];
+			for (int i = 0; i < BLOCK; ++i) {
+				const float dx = b.x[i] - l.x;
+				const float dz = b.z[i] - l.z;
+				const float reach = l.reach + b.r[i];
+				const float cos = l.dirX * b.dirX[i] + l.dirZ * b.dirZ[i];
+				const float det = l.dirX * b.dirZ[i] - l.dirZ * b.dirX[i];
+				const float mine = dx * b.dirZ[i] - dz * b.dirX[i];
+				const float lat = dx * l.dirZ - dz * l.dirX;
+				const float size = std::fabs(det);
+				const float a = std::copysign(1.0f, det) * mine;
+				const float theirs = std::copysign(1.0f, det) * lat;
+				const float need = (l.half + b.half[i] + l.margin) * size;
+				const float along = dx * l.dirX + dz * l.dirZ;
+				const int crosses = int(cos > -0.71f) & int(a > need - WIDER) & int(a < need + l.look * size + WIDER) & int(theirs > -need - WIDER);
+				const int headOn = int(cos < -0.69f) & int(along > -WIDER) & int(along < ahead) & int(std::fabs(lat) < l.half + b.half[i] + WIDER);
+				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & int(cos < cosine) & (crosses | headOn);
+			}
+			Pass(b, keep, found);
+		}
+	}
 	void Put(int at, const CrossMover& m)
 	{
 		Block& b = blocks[at / BLOCK];

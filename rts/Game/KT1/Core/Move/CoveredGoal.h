@@ -224,6 +224,17 @@ inline CoverResult ClassifyCover(float gx, float gz, const std::vector<CoverBox>
 	return r;
 }
 
+// PTH-008 R4 (REQ: G0-PTHSLIDE [crowd_on_goal]): the tank comes up beside the crowd, then crosses by the gap, through the goal point. (px, pz): the
+// lane's point beside the goal; (dx, dz): the way it is crossed, length 1. The lane's near end: outside every footprint of the crowd by
+// ahead (the mover's half footprint and its clearance), as the stop is at the far end
+inline CoverPoint CrossEntry(float px, float pz, float dx, float dz, const std::vector<CoverBox>& cover, float ahead)
+{
+	float back = 0.0f;
+	for (const CoverBox& b: cover)
+		back = std::max(back, std::fabs(dx) * b.hx + std::fabs(dz) * b.hz - ((b.x - px) * dx + (b.z - pz) * dz));
+	return {px - dx * (back + ahead), pz - dz * (back + ahead)};
+}
+
 // L20192: what the mover near its goal does this frame. The goal crowd counts as contact only once the goal is STOP
 // (GoalCrowdIsObstacle), so a goal read NONE at the order must be looked at again without waiting for contact:
 // otherwise a mover held short by that crowd never touches it and stands with its move active.

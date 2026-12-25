@@ -140,11 +140,21 @@ namespace {
 bool Off(const Gun& g, const DefenceWeapon& w, int32_t f, int32_t extraSteps) {
 	return w.releaseLead >= 0 && f < g.ready - extraSteps - w.releaseLead;
 }
+// PARITY: lua/sim/weapons/DefaultProjectileWeapon.lua:912-924 ResetTarget, once a shot; from then on until it is no longer off
+bool LetsGo(const Gun& g, const DefenceWeapon& w, int32_t f, int32_t extraSteps) {
+	return w.releaseAfter >= 0 && Off(g, w, f, extraSteps) && f >= g.ready - extraSteps - w.period + w.releaseAfter;
+}
 } // namespace
 
 bool DefenceState::RosterOff(int32_t unit, int32_t f, int32_t extraSteps) const {
 	bool any = false, all = true;
 	EachRoster(*this, unit, [&](const Gun& g, const DefenceWeapon& w) { any = true; all = all && Off(g, w, f, extraSteps); });
+	return any && all;
+}
+
+bool DefenceState::RosterLetsGo(int32_t unit, int32_t f, int32_t extraSteps) const {
+	bool any = false, all = true;
+	EachRoster(*this, unit, [&](const Gun& g, const DefenceWeapon& w) { any = true; all = all && LetsGo(g, w, f, extraSteps); });
 	return any && all;
 }
 
@@ -433,10 +443,10 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			if (m.lure == charge.projectile) world.LureAim(m.projectile, cp);
 		}
 	}
-	// a gun that is off lets go here, a step after its shot: within the firing step the others still find its place taken
+	// a gun that lets go does it here: within one step the others still find its place taken
 	for (Defender& d : state.defenders)
 		for (Gun& g : d.guns)
-			if (Off(g, state.weapons[g.weaponDef], f, values.extraSteps)) g.target = NONE;
+			if (LetsGo(g, state.weapons[g.weaponDef], f, values.extraSteps)) g.target = NONE;
 	CountShooters(state);
 	for (size_t di = 0; di < state.defenders.size(); ++di) {
 		Defender& d = state.defenders[di];

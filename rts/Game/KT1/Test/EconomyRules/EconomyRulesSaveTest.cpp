@@ -2,11 +2,13 @@
 // KT1 EconomyRules core cases (LUA-FREE H06 pattern): each part, saved and loaded into a fresh one, writes the same bytes
 // and answers the same; cut and corrupt chunks and other unit defs are refused.
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
+#include "Game/KT1/Core/Registry/SaveLists.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -154,6 +156,15 @@ Cancel::Settings CancelValues() {
 
 } // namespace
 
+// a saved scout pass of a version that still held its scouts (up to 1247): both are held until step 84
+std::string HeldScouts(int period) {
+	Writer w;
+	w.I32(period);
+	KT1::Core::Registry::PutMap(w, std::map<UnitId, int>{{3, 0}, {20, 0}}, [&w](int) { w.F32(10); w.F32(20); w.F32(0); w.Bool(false); });
+	KT1::Core::Registry::PutMap(w, std::map<UnitId, int>{{3, 84}, {20, 84}}, [&w](int until) { w.I32(until); });
+	return w.Bytes();
+}
+
 KT1_CASE("ECOR-SAVE-SCOUTS", "scouts, packs, the period and the values handed in come back") {
 	T36::Values v;
 	v.deployIdle = 1;
@@ -165,13 +176,8 @@ KT1_CASE("ECOR-SAVE-SCOUTS", "scouts, packs, the period and the values handed in
 	T36::Scouts a, b;
 	ScoutWorld w;
 	a.Reset(30, 15);
-	a.Finished(20, {10, 20}, w);
-	a.Finished(3, {10, 20}, w);
 	const auto none = [](const T36::Seen&) {};
-	for (int f = 1; f <= 45; ++f) a.Frame(f, v, w, none);
-	w.wanted = true;
-	for (int f = 46; f <= 60; ++f) a.Frame(f, v, w, none);
-	KT1_CHECK(a.Packs().size() == 2);
+	KT1_CHECK(Loaded(a, HeldScouts(15)) && a.Packs().size() == 2);
 	KT1_CHECK(RoundTrip(a, b, [](T36::Scouts& s) { s.Reset(30, 0); }));
 	ScoutWorld wb;
 	w.did.clear();
@@ -180,7 +186,22 @@ KT1_CASE("ECOR-SAVE-SCOUTS", "scouts, packs, the period and the values handed in
 		a.Frame(f, v, w, none);
 		b.Frame(f, v, wb, none);
 	}
-	KT1_CHECK(w.did == wb.did && w.did.size() == 4);   // two holds end, two deploy again
+	KT1_CHECK(w.did == wb.did && w.did.size() == 4);   // the two old holds end, two deploy
+}
+
+KT1_CASE("ECOR-SAVE-SCOUTS-OLD", "a hold of an older save ends without a write for a unit that is gone, and a destroyed scout is forgotten") {
+	struct Gone: ScoutWorld {
+		bool Valid(UnitId unit) override { return unit != 20; }
+		bool Position(UnitId unit, Point& out) override { return unit != 20 && ScoutWorld::Position(unit, out); }
+	} w;
+	const auto none = [](const T36::Seen&) {};
+	T36::Scouts s;
+	s.Reset(30, 0);
+	KT1_CHECK(Loaded(s, HeldScouts(15)));
+	s.Frame(76, {}, w, none);
+	KT1_CHECK(s.Packs().size() == 1 && s.Packs().count(3) == 1 && w.did.empty());
+	s.Destroyed(3);
+	KT1_CHECK(s.Packs().empty() && s.All().count(3) == 0);
 }
 
 KT1_CASE("ECOR-SAVE-TECH", "the primaries come back; other unit defs are refused") {

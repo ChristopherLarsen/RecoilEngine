@@ -84,11 +84,17 @@ static IPath::SearchResult MaxResPath(
 	// by a unit that plans again round who stands ahead of it (LineHeld), never by every unit of a crowd
 	const float idle = moveDef.speedModMults[MoveDef::SPEEDMOD_MOBILE_IDLE_MULT];
 	const CUnit* unit = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit
-	const bool through = first == IPath::Ok && KT1::Core::Move::ThroughStander(path.pathCost, idle)
-		&& unit->moveType != nullptr && unit->moveType->LineHeld(startPos, pfDef.wsGoalPos);
+	const bool costsThrough = KT1::Core::Move::ThroughStander(path.pathCost, idle);
+	// PTH-008-E2: or round the end of the wall, past the gap that unit stands in. Synced mod option SupComPathPastGap, default 1
+	static const SupComSimSwitch::Switch pastGap{"SupComPathPastGap", true};
+	const bool far = pastGap && !costsThrough
+		&& KT1::Core::Move::LongerWay(path.pathCost, pfDef.Heuristic(startPos.x / SQUARE_SIZE, startPos.z / SQUARE_SIZE, 1));
+	const bool held = first == IPath::Ok && (costsThrough || far) && unit->moveType != nullptr && unit->moveType->LineHeld(startPos, pfDef.wsGoalPos);
+	const bool through = held && costsThrough;
+	const bool detour = held && far;
 
 	unsigned int tested = pf->openBlockBuffer.GetSize();
-	if (!KT1::Core::Move::TriesOtherStart(first == IPath::Ok && !through, pfDef.startInGoalRadius, tested, pf->maxBlocksToBeSearched))
+	if (!KT1::Core::Move::TriesOtherStart(first == IPath::Ok && !held, pfDef.startInGoalRadius, tested, pf->maxBlocksToBeSearched))
 		return first;
 
 	const int thread = ThreadPool::GetThreadNum();
@@ -102,7 +108,15 @@ static IPath::SearchResult MaxResPath(
 		IPath::Path other;
 		const float3 from((sq.x + 0.5f) * SQUARE_SIZE, startPos.y, (sq.z + 0.5f) * SQUARE_SIZE);
 		const IPath::SearchResult result = pf->GetPath(moveDef, pfDef, owner, from, other, maxNodes - tested);
-		if (result == IPath::Ok && (!through || KT1::Core::Move::WayRoundStander(other.pathCost, path.pathCost, idle))) {
+		// a detour: the shortest way of all the starts; a way that leads through the unit costs far more than any of them
+		const bool shorter = detour && result == IPath::Ok && KT1::Core::Move::LongerWay(path.pathCost, other.pathCost);
+		if (shorter) {
+			if (SupComPathLogOn())
+				LOG("[SupComPath] f=%d unit %d a way of %.1f steps from (%d, %d), %.1f from its own square", gs->frameNum, owner->id,
+					other.pathCost, sq.x, sq.z, path.pathCost);
+			path = std::move(other);
+		}
+		if (result == IPath::Ok && !detour && (!through || KT1::Core::Move::WayRoundStander(other.pathCost, path.pathCost, idle))) {
 			if (SupComPathLogOn())
 				LOG("[SupComPath] f=%d unit %d no way from square (%d, %d), a way from (%d, %d)", gs->frameNum, owner->id,
 					int(startPos.x / SQUARE_SIZE), int(startPos.z / SQUARE_SIZE), sq.x, sq.z);

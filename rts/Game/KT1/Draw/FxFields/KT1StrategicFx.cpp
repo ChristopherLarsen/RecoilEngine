@@ -277,6 +277,10 @@ bool StrategicRule::SeesLaunch(const Core::Fx::StrategicLaunch& e) const {
 void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 	const auto at = missiles.find(e.id);
 	if (at == missiles.end()) return;
+	if (e.result == 3) {   // DESIGN: it never left its launcher (FxEvent.h): no lift-off, no flight, no intercept
+		missiles.erase(at);
+		return;
+	}
 	Strategic& m = at->second;
 	m.ended = e.step;
 	const ViewerView who = view->Viewer();

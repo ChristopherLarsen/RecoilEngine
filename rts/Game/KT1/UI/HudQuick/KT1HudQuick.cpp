@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "System/Log/ILog.h"
@@ -81,6 +82,7 @@ protected:
 		if (auto* strip = HudKit::El("quick")) strip->SetAttribute("data-kt1-hud-quick-owner", "native");
 	}
 	void Update(float dt) override {
+		SlideStrip(dt);
 		since += dt;
 		const int frame = M::Frame();
 		if (frame == lastFrame && since < REFRESH) return;   // UI-173: refresh each simulation step, keep blinking when paused
@@ -153,9 +155,22 @@ private:
 	}
 	std::string_view Domain(const Q::Def& d) const { return Q::Domain(d, d.firstOption == 0 ? nullptr : U::Find(d.firstOption)); }
 
+	using Lists = std::map<std::string, std::vector<int>>;
 	void Scan() {
+		const int team = M::MyTeam();
+		const auto looks = UiLooks::Now();
+		const auto few = looks == UiLooks::PLAIN ? std::nullopt : U::OfTeamForStrip(L, team);
+		// a unit new to the creation order takes its place in the team's own order, so that look is the full one
+		if (!few || std::any_of(few->begin(), few->end(), [this](int u) { return U::Valid(u) && !order.Knows(u); })) return Fill(lists, U::OfTeam(team));
+		Fill(lists, *few);
+		if (looks != UiLooks::CHECK) return;
+		Lists all = lists;
+		Fill(all, U::OfTeam(team));
+		UiLooks::Compared("quick strip", std::all_of(all.begin(), all.end(), [this](const auto& kind) { return lists[kind.first] == kind.second; }));
+	}
+	void Fill(Lists& lists, const std::vector<int>& units) {
 		for (auto& [id, list]: lists) list.clear();
-		for (const int u: U::OfTeam(M::MyTeam())) {
+		for (const int u: units) {
 			if (!U::Valid(u)) continue;
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !Q::Relevant(*d) || M::Unit(L, u).build < 1.0f) continue;
@@ -408,10 +423,19 @@ private:
 			out += Q::Button(kind, tip, cmd && !idle, Face(Shown(id)), inner);
 		}
 		if (out.empty()) return out;
-		if (fold.folded) shown.clear();      // UI24: folded, the arrow alone
-		return "<div class=\"qfold\" id=\"qb-fold\" tip=\"Hide or show the idle strip\">" + std::string(fold.Arrow(true)) + "</div>" + (fold.folded ? std::string() : out);
+		if (fold.Gone()) shown.clear();      // UI24: folded, the arrow alone
+		return "<div class=\"qfold\" id=\"qb-fold\" tip=\"Hide or show the idle strip\">" + std::string(fold.Arrow(true)) + "</div>" + (fold.Gone() ? std::string() : out);
 	}
 	Core::HudPanels::Fold fold;            // UI24
+	bool Animate() const { return !ProfileIs("uianim", false); }
+	void SlideStrip(float dt) {            // UI24: the strip slides to the right edge and back
+		if (auto* strip = HudKit::El("quick")) fold.Measure(strip->GetOffsetWidth());
+		if (!fold.Step(dt, Animate())) return;
+		HudKit::Slide("quick", "qb-fold", fold.Px(true));
+		if (fold.Moving()) return;
+		lastMarkup.reset();
+		Render();
+	}
 
 	bool expandPressed = false;
 	void Wire(const std::string& kind) {
@@ -442,9 +466,11 @@ private:
 		if (lastMarkup != text) {
 			strip->SetInnerRML(text);
 			lastMarkup = std::move(text);
+			HudKit::Slide("quick", "qb-fold", fold.Px(true));   // UI24: new items stand where the slide is
 			for (const auto& kind: shown) Wire(kind);
 			On("qb-fold", "mousedown", [this](const Rml::Dictionary&) {
 				Call("WG.sound.UI", {std::string(fold.Toggle())});
+				fold.Step(0.0f, Animate());
 				flyout.clear();
 				lastMarkup.reset();
 				Render();
@@ -518,7 +544,7 @@ private:
 		Render();
 	}
 
-	std::map<std::string, std::vector<int>> lists;
+	Lists lists;
 	std::map<std::string, int> keyed;
 	size_t factoryAt = 0;                  // the idle factory key's place in its list
 	std::map<std::string, Q::ClickState> clicks;

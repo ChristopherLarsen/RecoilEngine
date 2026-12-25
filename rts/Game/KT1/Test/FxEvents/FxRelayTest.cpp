@@ -52,6 +52,22 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	KT1_CHECK(r.state.strategic.tracked.empty());
 }
 
+KT1_CASE("FXREL-NEVER-LEFT", "a missile whose launcher was destroyed first: a strategic one ends as never left, a tactical one is not told at all") {
+	Rig r;
+	std::array<MissileIn, 2> ms;
+	ms[0].key = 1;
+	ms[0].strategic = 1;
+	ms[1].key = 2;
+	RelayStrategic(r.state.strategic, r.config.strategic, ms, {}, {}, 5, r.query, r.out);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<StrategicLaunch>()}));
+	r.out.Clear();
+	for (MissileIn& m : ms) m.end = MissileEnd::NeverLeft;
+	RelayStrategic(r.state.strategic, r.config.strategic, ms, {}, {}, 6, r.query, r.out);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<StrategicEnd>()}));
+	KT1_CHECK_EQ(r.Get<StrategicEnd>().result, 3);
+	KT1_CHECK(r.state.strategic.tracked.empty());
+}
+
 KT1_CASE("FXREL-TACTICAL", "a tactical missile: progress, a redirection's carried profile, its end") {
 	Rig r;
 	MissileIn m;

@@ -926,11 +926,22 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 	wpCoast = false;
 	// PTH-008 v4 R4: a goal covered by standing units with an open lane: the move goes through the goal on the lane to the stop
 	// beyond the crowd (ClassifyCoveredGoal), where the order is held (CoverCrossHold)
-	ClassifyCoveredGoal(moveGoalPos);
+	std::vector<float3> crossWay;
+	ClassifyCoveredGoal(moveGoalPos, &crossWay);
 	const bool cross = (coveredGoal == COVERED_CROSS && coverCrossOk);
+	int crossAt = 0;
+	// the same crossing again: on from where it was
+	if (cross && crossWay.empty()) {
+		crossWay = coverRoute;
+		crossAt = coverRouteAt;
+	}
 	CGroundMoveType::StartMoving(cross? coverCross: moveGoalPos, cross? COVER_CROSS_RADIUS: moveGoalRadius);
 	ExactGoalRadius();
 	ResetForNewOrder();
+	if (cross) {
+		coverRoute = crossWay;
+		coverRouteAt = crossAt;
+	}
 	if (!yieldInternal) {
 		yieldMover = -1;
 		yieldReturning = false;
@@ -2217,6 +2228,27 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	return false;
 }
 
+// PTH-008 R4 (REQ: G0-PTHSLIDE [crowd_on_goal], SLC-04): to a goal it crosses the unit comes up to the near end of the lane, then goes through the goal
+// point to the stop beyond (coverCross, the move's goal). Straight at that stop, a unit that came at an angle to the lane passed 1.7 to 1.8
+// cells beside the goal (PTH-008-DA). Switch SupComCrossLane, default 1
+bool CSupComGroundMoveType::CoverCrossAim(const float3& opos, float3& aim)
+{
+	static const SupComSimSwitch::Switch on{"SupComCrossLane", true};
+	if (!on || !CoverCrossing() || coverRouteAt >= int(coverRoute.size()) || opos.SqDistance2D(coverFor) > Square(COVER_CONTACT_REACH + DETOUR_LOOK))
+		return false;
+	// held up on the way (a unit came into it): straight on, for this order
+	if (scBlockedFrames >= GAME_SPEED) {
+		coverRouteAt = int(coverRoute.size());
+		return false;
+	}
+	while (coverRouteAt < int(coverRoute.size()) && opos.SqDistance2D(coverRoute[coverRouteAt]) <= Square(SQUARE_SIZE * 0.5f))
+		coverRouteAt++;
+	if (coverRouteAt >= int(coverRoute.size()))
+		return false;
+	aim = coverRoute[coverRouteAt];
+	return LineFits(opos, aim, true);
+}
+
 void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos)
 {
 	// FRM-006: a follower steers straight at the place that moves with its leader; on the place it keeps its heading
@@ -2232,6 +2264,13 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		if (earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot((routeAim - opos) * XZVector) < 0.0f)
 			TriggerSkipWayPoint();
 		CGroundMoveType::SetWaypointDir(routeAim, opos);
+		return;
+	}
+	// PTH-008 R4: in by the lane through a covered goal
+	if (float3 laneAim; CoverCrossAim(opos, laneAim)) {
+		if (earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot((laneAim - opos) * XZVector) < 0.0f)
+			TriggerSkipWayPoint();
+		CGroundMoveType::SetWaypointDir(laneAim, opos);
 		return;
 	}
 	// PTH-008 v4 R3, R4c: round a crowd of standing units on the way, short of the goal
@@ -2654,11 +2693,6 @@ bool CSupComGroundMoveType::CoverRouteAim(const float3& opos, float3& aim)
 	return true;
 }
 
-// PTH-008 v4 R4, R4b, R4c with the R4e default (v5: only for a goal whose own place is not clear, or with no way in): read once at the order's start. The goal is covered when two
-// or more standing units come within COVER_NEAR of it and it lies inside them (no line through the goal has them all on one
-// side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
-// standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
-// minima and side tests only, no order): the same result on every client.
 // one unit on the goal takes it only for these: of a guard, repair, reclaim, capture, boarding or attack the unit on the goal is the target
 bool CSupComGroundMoveType::PlainMoveTo(const float3& g) const
 {
@@ -2670,7 +2704,12 @@ bool CSupComGroundMoveType::PlainMoveTo(const float3& g) const
 	return g.SqDistance2D(c.GetPos(0)) <= Square(COVER_CONTACT_REACH);   // an attack-move that turns on an enemy goes elsewhere
 }
 
-void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
+// PTH-008 v4 R4, R4b, R4c with the R4e default (v5: only for a goal whose own place is not clear, or with no way in): read once at the order's start. The goal is covered when two
+// or more standing units come within COVER_NEAR of it and it lies inside them (no line through the goal has them all on one
+// side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
+// standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
+// minima and side tests only, no order): the same result on every client.
+void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g, std::vector<float3>* crossWay)
 {
 	// the same order given again (a retry, a re-sent move) keeps its crossing: from the far side the way in would point back
 	const bool again = (coverFor.same(g) && coveredGoal == COVERED_CROSS && coverCrossOk);
@@ -2748,6 +2787,12 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 		coverCross = lanePt + dir * (reach + std::max(HalfSize(), std::max(ownHx, ownHz)) + COVER_CROSS_CLEAR);
 		coverCross.y = CGround::GetHeightReal(coverCross.x, coverCross.z);
 		coverCrossOk = FootprintFitsAt(coverCross);
+		if (crossWay != nullptr && coverCrossOk) {
+			const KT1::Core::Move::CoverPoint e = KT1::Core::Move::CrossEntry(lanePt.x, lanePt.z, dir.x, dir.z, cover, std::max(HalfSize(), std::max(ownHx, ownHz)) + COVER_CROSS_CLEAR);
+			const float3 entry = {e.x, g.y, e.z};
+			if (FootprintFitsAt(entry) && LineFits(entry, coverCross, true))
+				*crossWay = {entry, lanePt};
+		}
 	}
 
 	if (YieldLog())
@@ -5008,7 +5053,10 @@ int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 			const float alongMid = KT1::Core::Move::GapMiddle(at.dot(ax), w * 2.0f, [&](float d) {
 				return FootprintBlocked(at + ax * d + lat * w) && FootprintBlocked(at + ax * d - lat * w); });
 			float3 mid = at + ax * (alongMid - at.dot(ax));
-			const float acrossMid = KT1::Core::Move::GapMiddle(at.dot(lat), w, [&](float d) { return !FootprintBlocked(mid + lat * d); });
+			const auto play = KT1::Core::Move::PlayInGap(w, [&](float d) { return !FootprintBlocked(mid + lat * d); });
+			if (KT1::Core::Move::FitsTwoAbreast(play, w))
+				continue;
+			const float acrossMid = KT1::Core::Move::GapMiddle(at.dot(lat), play);
 			mid += lat * (acrossMid - at.dot(lat));
 			if (!FootprintBlocked(mid))
 				at = mid;
@@ -5091,6 +5139,22 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir, boo
 	return true;
 }
 
+int CSupComGroundMoveType::StructGapOpen() const
+{
+	return int((StructGapWidth(owner) * 2.0f - 1.0f) / SQUARE_SIZE);
+}
+
+// KT1 march cost (kt1crowdfast 256): StructureGapAt finds nothing at any place as near to p as this. A gap has a structure at one side, at
+// most StructGapOpen squares and one from the place asked about
+bool CSupComGroundMoveType::NoStructureNear(const float3& p, float within) const
+{
+	if ((CrowdFast() & 256) == 0 || !KT1::field.Active())
+		return false;
+	const int x = int(p.x / SQUARE_SIZE), z = int(p.z / SQUARE_SIZE);
+	const int r = int(within / SQUARE_SIZE) + StructGapOpen() + 3;   // two squares more, for the rounding
+	return KT1::field.NoWallIn(x - r, z - r, x + r, z + r);
+}
+
 bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const
 {
 	const MoveDef* md = owner->moveDef;
@@ -5098,9 +5162,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 	if (md == nullptr)
 		return false;
 
-	const float width = StructGapWidth(owner);
-	// the most open squares across a gap that two of these units do not fit side by side
-	const int maxOpen = int((width * 2.0f - 1.0f) / SQUARE_SIZE);
+	const int maxOpen = StructGapOpen();
 	const int px = int(p.x / SQUARE_SIZE);
 	const int pz = int(p.z / SQUARE_SIZE);
 
@@ -5143,8 +5205,32 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		if (filter) {
 			if (px < 0 || pz < 0 || px >= mapDims.mapx || pz >= mapDims.mapy)
 				return false;
-			if (KT1::field.Active() && !KT1::field.PossibleWall(px, pz, maxOpen, axis == 0)) continue; // KT1 hook: movement field
-			if (!(axis == 0 ? possibleWall(px, mapDims.mapx, pz, mapDims.mapy) : possibleWall(pz * mapDims.mapx, 1, px, mapDims.mapx)))
+			const auto standing = [&] {
+				if (KT1::field.Active() && !KT1::field.PossibleWall(px, pz, maxOpen, axis == 0)) return false; // KT1 hook: movement field
+				return axis == 0 ? possibleWall(px, mapDims.mapx, pz, mapDims.mapy) : possibleWall(pz * mapDims.mapx, 1, px, mapDims.mapx);
+			};
+			// KT1 march cost: the cells lie far apart in memory and hold a structure on few squares; the field says on which one may stand
+			const auto standingFast = [&] {
+				const int ex = (axis == 0)? 0: maxOpen, ez = (axis == 0)? maxOpen: 0;
+				if (KT1::field.NoWallIn(px - ex, pz - ez, px + ex, pz + ez))
+					return false;
+				return KT1::Core::Move::PossibleStructureWall(across, (axis == 0)? mapDims.mapy: mapDims.mapx, maxOpen, [&](int i) {
+					const int x = (axis == 0)? px: i, z = (axis == 0)? i: pz;
+					if (!KT1::field.MayBeWall(x, z))
+						return false;
+					const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+					for (size_t j = 0, n = cell.size(); j < n; ++j) {
+						if (cell[j]->immobile)
+							return true;
+					}
+					return false;
+				});
+			};
+			const bool fast = (CrowdFast() & 256) != 0 && KT1::field.Active();
+			const bool stands = fast? standingFast(): standing();
+			if (fast && (CrowdFast() & 4) != 0 && stands != standing())
+				LOG_L(L_ERROR, "[KT1Crowd] MISMATCH structure f=%d unit=%d axis=%d stands=%d", gs->frameNum, owner->id, axis, int(stands));
+			if (!stands)
 				continue;
 		}
 		if (wall(axis, along, across) != 0)
@@ -5329,6 +5415,16 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
 			KT1::StepCosts::Slice timer(KT1::StepCosts::Structures,KT1::StepCosts::Sample(gs->frameNum,owner->id));
+			// no structure as far as the looks reach: neither the ways nor the path need be read
+			const bool none = NoStructureNear(pos, SGAP_LOOK);
+			if (!none || (CrowdFast() & 4) != 0) {
+			const auto structureGapAt = [&](const float3& p, float3& at, float3& dir, float& depth) {
+				if (!StructureGapAt(p, at, dir, depth))
+					return false;
+				if (none)
+					LOG_L(L_ERROR, "[KT1Crowd] MISMATCH no structure f=%d unit=%d", gs->frameNum, owner->id);
+				return true;
+			};
 			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
 				float3 way = (to - pos) * XZVector;
 				const float len = std::min(way.Length2D(), SGAP_LOOK);
@@ -5339,7 +5435,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					float3 dir;
 					float depth = 0.0f;
 
-					if (StructureGapAt(pos + step * d, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
+					if (structureGapAt(pos + step * d, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
 					}
@@ -5360,12 +5456,13 @@ void CSupComGroundMoveType::UpdateGapQueue()
 						float3 dir;
 						float depth = 0.0f;
 
-						if (!StructureGapAt(float3(p.x, pos.y, p.z), at, dir, depth) || GapHasStander(at, dir, depth) || !TakeGap(at, dir))
+						if (!structureGapAt(float3(p.x, pos.y, p.z), at, dir, depth) || GapHasStander(at, dir, depth) || !TakeGap(at, dir))
 							return false;
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
 						return true;
 					});
+			}
 			}
 		}
 		if (gqKey < 0)
@@ -5751,7 +5848,7 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 	in.threadOwner = thread;
 	quadField.GetQuads(in, owner->pos, reach);
 	const int seen = gs->GetMtTempNum(thread);
-	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK};
+	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0};
 
 	crossUnits.clear();
 	for (const int i: *in.quads) {

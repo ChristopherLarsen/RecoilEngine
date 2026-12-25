@@ -97,6 +97,7 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	const float request = in.request.value_or(0.0f);
 	const bool empty = out.store <= EMPTY;
 	const bool full = in.capacity > 0.0f && out.store >= in.capacity - EMPTY;
+	out.storeFull = full;
 	out.spend = empty ? std::max(request, granted) : granted;
 	out.requested = empty && request > granted;
 	const float gross = out.income + out.reclaim;

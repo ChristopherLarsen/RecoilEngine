@@ -7,6 +7,7 @@
 #include "Game/KT1/Audio/Manager/CueSelection.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Sounds/Classify.h"
+#include "Game/KT1/Audio/Sounds/LoopLook.h"
 #include "Game/KT1/Audio/Sounds/Policy.h"
 #include "Game/KT1/Audio/Sounds/UnitKeys.h"
 #include "Game/KT1/Data/Json.h"
@@ -338,4 +339,35 @@ KT1_CASE("SOUND-MOMENT-CUES", "the death moments and layer moves find the family
 	KT1_CHECK_EQ(pick("move_start_sub", "sub"), std::string("plain"));
 	KT1_CHECK_EQ(pick("move_loop_sub", "sub"), std::string("hum"));
 	KT1_CHECK_EQ(pick("move_stop_sub", "sub"), std::string("own"));
+}
+
+KT1_CASE("SOUND-LOOP-LOOK", "leaving out the units whose kind waits for its next pass finds the same kinds to start, the same nearest units and counts") {
+	std::uint32_t seed = 9;
+	const auto random = [&seed](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % std::uint32_t(n)); };
+	int starts = 0, waits = 0, left = 0;
+	for (int n = 0; n < 200; ++n) {
+		const float now = 50.0f, reach = n % 3 == 0 ? 20.0f : 0.0f;
+		std::map<int, LoopPass> next;                      // some kinds wait, some are due, some never sounded
+		for (int def = 0; def < 12; ++def)
+			if (const int d = random(4); d != 0) next[def] = {now + float(d - 2), random(2) == 0};
+		std::vector<int> units;
+		std::map<int, std::optional<Heard>> world;
+		for (int unit = 0; unit < 300; ++unit) {
+			units.push_back(unit);
+			if (random(8) != 0) world[unit] = Heard{random(12), float(random(40)) * 20.0f};   // equal distances are common
+			else world[unit] = std::nullopt;
+		}
+		int read = 0;
+		const auto at = [&](int unit) { ++read; return world[unit]; };
+		auto plain = GatherKinds(units, reach, [](int) { return true; }, at);
+		std::erase_if(plain, [&](const auto& k) { return !PassDue(next, k.first, now); });
+		read = 0;
+		const auto some = GatherKinds(units, reach, [&](int unit) { return world[unit] && PassDue(next, world[unit]->def, now); }, at);
+		KT1_CHECK(plain == some);
+		starts += int(some.size());
+		waits += int(next.size());
+		left += 300 - read;
+	}
+	KT1_CHECK(starts > 100 && waits > 100 && left > 1000);
+	KT1_CHECK(PassDue({{3, {50.0f, true}}}, 3, 50.0f) && !PassDue({{3, {50.1f, true}}}, 3, 50.0f) && PassDue({}, 3, 0.0f));
 }

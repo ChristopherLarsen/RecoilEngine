@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -21,7 +22,7 @@ constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
-enum class Dead : int32_t { No = 0, Hit = 1, Intercepted = 2, ShotDown = 3 };   // DESIGN: the codes of the Lua doors
+enum class Dead : int32_t { No = 0, Hit = 1, Intercepted = 2, ShotDown = 3, NeverLeft = 4 };   // DESIGN: the codes of the Lua doors
 
 struct Zone {
 	std::optional<float> r, d;
@@ -261,6 +262,9 @@ struct State {
 	void Purge(int32_t frame);   // forgets what ended before the step before and nothing follows any more
 	void ReuseUnit(int32_t unit);
 	void ShooterGone(int32_t unit);   // its place on a missile is free again
+	// A launcher destroyed before its missile leaves launches nothing, and the missile is lost with it (PARITY:lua/sim/weapons/
+	// DefaultProjectileWeapon.lua: the projectile is made at the end of the launch, by the living weapon). Before the step's flight.
+	void LaunchersLost(int32_t frame, const std::function<bool(int32_t)>& stands);
 };
 
 // Effective cost divisor for this step. Zero when no work remains to request.

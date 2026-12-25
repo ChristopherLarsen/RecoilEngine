@@ -129,6 +129,23 @@ KT1_RATE_CASE("HOVER-LEAN-ASHORE", "a floating unit that comes ashore rocking st
 	KT1_CHECK(ShownOnGround(true, h, h.t, 5 * n - 1).rx == LeanX(h, 5 * n - 1));
 }
 
+KT1_RATE_CASE("HOVER-LEAN-SETTLES", "a hull that stops still leaning is not settled until its lean is out of sight; missing every other step until then would right it at half pace") {
+	const int every = TickSteps();
+	Hull all, half;
+	all.t.rx = half.t.rx = -0.046f;   // 2.6 degrees back, as a scout that has just braked (L22708)
+	KT1_CHECK(!Settled(all.t));
+	int settled = 0;
+	for (int f = 1; f <= 60 * every && settled == 0; ++f) {
+		StepFrame(all, 0.0f, 0.0f, f, 0.5f, 0.04f, 0.0f, 0.0f);
+		if (Settled(all.t)) settled = f;
+	}
+	KT1_CHECK_EQ(settled, 28 * every);   // 0.046 x 0.8^28 is the first under 0.0001
+	KT1_CHECK(Settled(Tilt{}) && !Settled(Tilt{0.0f, 0.001f}));
+	for (int f = 1; f <= 10 * every; ++f)
+		if (f % 2 == 0) StepFrame(half, 0.0f, 0.0f, f, 0.5f, 0.04f, 0.0f, 0.0f);
+	KT1_CHECK(half.t.rx < -0.046f * 0.8f * 0.8f * 0.8f * 0.8f * 0.8f * 0.8f);   // ten ticks, at most five of them taken: what the half rate did
+}
+
 KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 5 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
 	Hull s;
 	s.rng = 12345u;

@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
+#include "Game/KT1/Core/OrderGeom/RibbonBook.h"
 
 #include <cmath>
 
@@ -43,8 +44,6 @@ constexpr int ROUTE_EVERY = 6;        // DESIGN (MOVE_PV_EVERY): frames between 
 constexpr float ROUTE_STEP = 32.0f;   // DESIGN (MOVE_PV_STEP): elmos the ends move before the route is asked again
 constexpr float ROUTE_RADIUS = 16.0f; // DESIGN: the route request's goal radius (the widget's RequestPath(..., 16))
 constexpr float GLOW_W = 2.6f;        // DESIGN (GEOM.GLOW_W)
-constexpr float MARK_LO = 3.5f;       // DESIGN (MARK_PX): a marker's least half size in pixels
-constexpr float MARK_HI = 80.0f;      // DESIGN (MARK_PX): and its most
 constexpr float ICON_LINES = 1440.0f; // DESIGN: zoom.z is the view's height over 1440 lines
 
 // hud_orderribbons Target: a queued order's place
@@ -158,7 +157,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 	u.params = {in.time, in.pathLook ? 0.0f : 1.0f, GLOW_W, 0.0f};   // same look as the queue, no hovered leg
 	u.zoom = {1.5f * in.epp, OG::ThinHalf(16, look), in.viewH / ICON_LINES, 0.0f};   // DESIGN: the widget's numbers
 	u.tune = {in.width, in.opacity, in.anim, 0.0f};
-	u.look = {0.0f, in.lepp, MARK_LO, MARK_HI};
+	u.look = {0.0f, in.lepp, OG::MARK_PX_LO, OG::MARK_PX_HI};
 	r.DrawRange(MOVE_FIRST, n, u, in.shadows);
 }
 

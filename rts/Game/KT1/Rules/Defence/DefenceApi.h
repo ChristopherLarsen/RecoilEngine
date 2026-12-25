@@ -14,7 +14,8 @@ namespace KT1::DefenceApi {
 bool Active();
 int32_t AbmReady(int32_t unit);              // the step its first gun is ready at
 bool AbmLooks(int32_t unit, int32_t step);   // one of its guns looks for a target
-bool AbmOff(int32_t unit, int32_t step);     // its missile guns are off for the reload: it holds no missile
+bool AbmOff(int32_t unit, int32_t step);     // its missile guns are off for the reload: it takes no other missile
+bool AbmLetsGo(int32_t unit, int32_t step);  // ... and let go of the one they have
 // every gun that is ready shoots at a missile that is at `at`: how many shots the caller has to fly. A gun that throws a flare has
 // launched it: it is not counted
 int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float (&at)[3]);

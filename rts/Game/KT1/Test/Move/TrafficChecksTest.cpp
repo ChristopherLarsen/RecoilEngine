@@ -109,6 +109,10 @@ KT1_CASE("MOVE-OTHER-START-STANDER", "MO3a WORKER-ROUND: a way through a standin
 	KT1_CHECK(WayRoundStander(round, through, 0.01f));
 	KT1_CHECK(!WayRoundStander(through - 1.0f, through, 0.01f));   // the only way: through it from there too
 	KT1_CHECK(WayRoundStander(through, through + 100.0f, 0.01f));  // one in the way instead of two
+	// PTH-008-E2: 37 squares to go; round the end of the wall 24 squares off the line, or past the tank in the gap
+	KT1_CHECK(LongerWay(28.0f, 18.5f));                            // worth another start
+	KT1_CHECK(!LongerWay(19.4f, 18.5f));                           // one square aside in the open: no more searches
+	KT1_CHECK(LongerWay(28.0f, 19.4f) && !LongerWay(28.0f, 27.3f));  // the way past the tank is taken, the same way from a square on is not
 	KT1_CHECK(!ThroughStander(500.0f, 1.0f));                      // a class that does not mind them
 }
 
@@ -135,6 +139,14 @@ KT1_CASE("MOVE-ALONG-ROUTE", "PTH-009-B, C: a tank from beside a gap finds it al
 	for (float x = 1497.3f; x < 1527.0f; x += 1.7f)
 		KT1_CHECK_EQ(GapMiddle(x, 32.0f, [x](float d) { return x + d > 1496.01f && x + d < 1527.99f; }), 1512.0f);
 	KT1_CHECK_EQ(GapMiddle(1192.3f, 16.0f, [](float) { return false; }), 1192.0f);   // no play across it
+	// PTH-CORNER: a tank 32 wide. Its place across an opening from 0: up to 32 where two fit (64 wide), wherever on its way it looks
+	const auto Abreast = [](float at, float room) { return FitsTwoAbreast(PlayInGap(32.0f, [&](float d) { return at + d > -0.01f && at + d < room + 0.01f; }), 32.0f); };
+	for (float x = 0.3f; x < 32.0f; x += 1.7f)
+		KT1_CHECK(Abreast(x, 32.0f));
+	KT1_CHECK(Abreast(20.0f, 40.0f));                             // 72 wide
+	KT1_CHECK(!Abreast(0.0f, 0.0f));                              // its own width (PTH-002-A, PTH-004-A)
+	KT1_CHECK(!Abreast(7.3f, 16.0f) && !Abreast(3.0f, 24.0f));    // 48 (PTH-001-C) and 56 wide: one at a time
+	KT1_CHECK(!FitsTwoAbreast({}, 8.0f) && FitsTwoAbreast({-3.0f, 4.0f}, 8.0f));   // a unit of one square
 	KT1_CHECK(LagsBehind(52.0f, 40.0f) && !LagsBehind(8.0f, 40.0f) && LagsBehind(8.0f, -2.0f));
 	int places = 0;
 	const AimPoint doubled[] = {{0.0f, 0.0f}, {0.0f, 0.0f}, {12.0f, 0.0f}, {12.0f, 100.0f}};

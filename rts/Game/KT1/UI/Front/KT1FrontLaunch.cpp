@@ -19,6 +19,7 @@
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Front/Catalog.h"
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
@@ -38,6 +39,7 @@
 #include <ctime>
 #include <functional>
 #include <utility>
+#include <vector>
 
 namespace KT1 {
 namespace {
@@ -136,13 +138,12 @@ public:
 	// The loading screen ends when this machine has loaded and the start cover holds three seconds at most; after them the
 	// original shows one small dialog over the world until everybody is in, with no player list (gamemain.lua:521-535).
 	void Wait() {
-		const auto* own = playerHandler.IsValidPlayer(M::MyPlayer()) ? playerHandler.Player(M::MyPlayer()) : nullptr;
-		if (own == nullptr || !own->active) return;   // the frame before the server's first messages: everybody still counts as missing
-		for (int i = 0; i < playerHandler.ActivePlayers() && !waiting; ++i) {
+		std::vector<Core::MatchGuard::Place> places;
+		for (int i = 0; i < playerHandler.ActivePlayers(); ++i) {
 			const auto* p = playerHandler.Player(i);
-			if (i == M::MyPlayer() || p->IsFromDemo()) continue;
-			waiting = !p->active || (!p->spectator && !p->IsReadyToStart());
+			places.push_back({p->active, !p->spectator, p->IsReadyToStart(), p->IsFromDemo()});
 		}
+		waiting = Core::MatchGuard::ShowsWait(places, M::MyPlayer());
 	}
 	void Quit() {
 		if (quitting >= 0) return;

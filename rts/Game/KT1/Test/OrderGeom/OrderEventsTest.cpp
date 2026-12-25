@@ -5,6 +5,7 @@
 
 #include <cmath>
 
+#include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 
 using namespace KT1::Core::OrderGeom;
@@ -108,4 +109,18 @@ KT1_CASE("QUEUE-ALLIED-TEAMS", "Shift queue lines read my team first, then allie
 	KT1_CHECK(QueueTeams(0, 5, allied) == std::vector<int>({0, 3}));
 	KT1_CHECK(QueueTeams(-1, 5, allied) == std::vector<int>({0, 3}));
 	KT1_CHECK(QueueTeams(1, 0, allied).empty());
+}
+
+KT1_CASE("ACK-PLAYER-ONLY", "only a player's order leaves a mark: not a unit sent back to its slot; the pickup and a formation's first slot orders stand for it") {
+	KT1_CHECK(LeavesMark(0, 10, false) && LeavesMark(3, 20, false));
+	KT1_CHECK(!LeavesMark(-1, 10, false) && !LeavesMark(-1, 16, false));
+	KT1_CHECK(LeavesMark(-1, ID_PICKUP, false) && LeavesMark(-1, 10, true));
+	FormationCentres book;
+	KT1_CHECK(!book.Answering());
+	{
+		const FormationCentres::Answer outer(book);
+		{ const FormationCentres::Answer inner(book); KT1_CHECK(book.Answering()); }
+		KT1_CHECK(book.Answering());
+	}
+	KT1_CHECK(!book.Answering());
 }

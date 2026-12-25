@@ -438,6 +438,7 @@ void CQuadField::AttachMirror(CUnit* unit)
 
 void CQuadField::VolumeChanged(CUnit* unit)
 {
+	unit->Kt1Placed();
 	if (unit->kt1Mirror != nullptr)
 		AttachMirror(unit);
 }
@@ -449,6 +450,7 @@ void CQuadField::AddQuadUnit(int quadIdx, CUnit* unit)
 	spring::VectorInsertUnique(quad.units, unit, false);
 	quad.unitIds.push_back(unit->id);
 	AttachMirror(unit);
+	unit->Kt1Placed();
 }
 
 void CQuadField::EraseQuadUnit(int quadIdx, CUnit* unit)
@@ -653,6 +655,7 @@ void CQuadField::MovedRepulser(CPlasmaRepulser* repulser)
 	RECOIL_DETAILED_TRACY_ZONE;
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, repulser->weaponMuzzlePos, repulser->GetRadius());
+	KT1::Core::Projectiles::placedNear.Note(repulser->weaponMuzzlePos.x, repulser->weaponMuzzlePos.z, repulser->collisionVolume.GetBoundingRadius());
 
 	const auto& repulserQuads = repulser->GetQuads();
 
@@ -695,6 +698,7 @@ void CQuadField::RemoveRepulser(CPlasmaRepulser* repulser)
 void CQuadField::AddFeature(CFeature* feature)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	feature->Kt1Placed();
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, feature->pos, feature->radius);
 
@@ -1300,5 +1304,35 @@ void CQuadField::GetUnitsAndFeaturesColVol(
 			}
 		}
 	}
+}
+
+// the tests of GetUnitsAndFeaturesColVol, each object as often as it is listed
+bool CQuadField::NothingNearColVol(const float3& pos, float radius)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	QuadFieldQuery qfQuery;
+	GetQuads(qfQuery, pos, radius);
+
+	for (const int qi: *qfQuery.quads) {
+		const Quad& quad = baseQuads[qi];
+
+		for (size_t i = 0; i < quad.units.size(); ++i) {
+			if (KT1::Core::Move::HullFar(unitMirrors[quad.unitIds[i]], pos.x, pos.z, radius, 1.0f))
+				continue;
+			const CUnit* u = quad.units[i];
+			if (!SupComColVolFar(pos, u, &u->collisionVolume, radius + u->collisionVolume.GetBoundingRadius()))
+				return false;
+		}
+		for (const CFeature* f: quad.features) {
+			if (!SupComColVolFar(pos, f, &f->collisionVolume, radius + f->collisionVolume.GetBoundingRadius()))
+				return false;
+		}
+		for (const CPlasmaRepulser* r: quad.repulsers) {
+			const float totRad = radius + r->collisionVolume.GetBoundingRadius();
+			if (pos.SqDistance(r->weaponMuzzlePos) < (totRad * totRad))
+				return false;
+		}
+	}
+	return true;
 }
 #endif // UNIT_TEST

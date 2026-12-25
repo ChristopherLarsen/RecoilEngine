@@ -165,10 +165,12 @@ KT1_RATE_CASE("ORD-ACT-PATROL-CHASE", "RR-21 a chase ends past the unit's own re
 KT1_RATE_CASE("ORD-ACT-PATROL-SCAN", "11-078 scan radius, radar-only contacts and route filtering precede distance") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.params.pursuitLimit = 20;
-	rig.state.defs[DEF_TANK].guardScan = 360;
-	rig.Put(1, DEF_TANK, 0, 100, 100);
-	rig.Put(2, DEF_TANK, 1, 100, 121);
-	rig.Put(3, DEF_TANK, 1, 430, 100);
+	// PARITY:faf-re CUnitPatrolTask.cpp:735-811, 493-520: the box round the leg reaches the scan radius to each side. The unit stands 15 off
+	// its route: the nearer enemy is 31 off it, the farther one 29
+	rig.state.defs[DEF_TANK].guardScan = 30;
+	rig.Put(1, DEF_TANK, 0, 200, 115);
+	rig.Put(2, DEF_TANK, 1, 200, 131);
+	rig.Put(3, DEF_TANK, 1, 220, 129);
 	rig.world.radarOnly = 3;
 	auto start = Order(CommandKind::Patrol, 1, 100);
 	auto end = Order(CommandKind::Patrol, 2, 440);
@@ -178,6 +180,26 @@ KT1_RATE_CASE("ORD-ACT-PATROL-SCAN", "11-078 scan radius, radar-only contacts an
 	Actor a = rig.At(0);
 	CheckPatrol(a, 1);
 	KT1_CHECK_EQ(rig.Own(1).target, 3);
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-ASIDE", "a patrol takes an enemy as far off its route as its own scan radius, also past the pursuit limit") {
+	KT1_CHECK(PatrolAside(408, 572) == 572 && PatrolAside(408, 200) == 200);   // the scan radius, longer or shorter
+	KT1_CHECK(PatrolAside(408, 0) == 408 && PatrolAside(0, 572) == 0);         // none of its own: the shared limit; no limit: none
+	for (const float z : {150.0f, 459.0f, 461.0f}) {
+		Rig rig(testCase.StepsPerSecond());
+		rig.params.pursuitLimit = 20;
+		rig.state.defs[DEF_TANK].guardScan = 360;
+		rig.Put(1, DEF_TANK, 0, 200, 100);
+		rig.Put(2, DEF_TANK, 1, 200, z);
+		auto start = Order(CommandKind::Patrol, 1, 100);
+		auto end = Order(CommandKind::Patrol, 2, 440);
+		start.numParams = end.numParams = 3;
+		start.params[2] = end.params[2] = 100;
+		rig.world.queues[1] = {start, end};
+		Actor a = rig.At(0);
+		CheckPatrol(a, 1);
+		KT1_CHECK_EQ(rig.world.log.empty(), z > 460);
+	}
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-ELIGIBLE", "11-106 invalid nearby jobs cannot mask an eligible one on the no-rush boundary") {

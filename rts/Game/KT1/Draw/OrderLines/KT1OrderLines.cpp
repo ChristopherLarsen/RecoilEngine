@@ -51,6 +51,9 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/Color.h"
 #include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/UiLooks.h"
+#include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Rendering/GL/myGL.h"
@@ -273,12 +276,28 @@ private:
 		out[1] = c.viewH * (clip.y + 1.0f) * 0.5f;   // DESIGN: CCamera::CalcViewPortCoordinates
 	}
 
-	// the number of marks drawn (0 when the system is off: the widget draws them)
+	// UiLooks CHECK: no corner of a mark left out is in the view
+	static bool MarkUnseen(const CameraFacts& c, const Mark& m, LuaNumber r) {
+		constexpr int CORNERS = 28;           // DESIGN: as the ring drawn
+		for (int i = 0; i < CORNERS; ++i) {
+			const float at = math::TWOPI * i / CORNERS, x = m.x + r * math::cos(at), z = m.z + r * math::sin(at);
+			for (const float y : {static_cast<float>(m.y), CGround::GetHeightAboveWater(x, z, false)}) {
+				const float4 p = c.viewProj * float4(x, y, z, 1.0f);
+				if (p.w > 0.0f && std::fabs(p.x) <= p.w && std::fabs(p.y) <= p.w) return false;
+			}
+		}
+		return true;
+	}
+
+	// the number of marks, those off the view too (0 when the system is off: the widget draws them)
 	int DrawMarks(const std::vector<Mark>& list) override {
 		int drawn = 0;
 		if (Active() && marksSet && DrawPhases::Facts().Valid()) {
 			const CameraFacts& cam = DrawPhases::Facts().Camera();
 			bool stateSet = false;
+			const auto looks = UiLooks::Now();
+			constexpr float LIFT = 16.0f;         // DESIGN: more than the lines stand above the ground
+			const float low = readMap->GetCurrMinHeight() - LIFT, high = std::max(readMap->GetCurrMaxHeight(), 0.0f) + LIFT;
 			for (const Mark& m : list) {
 				LuaNumber s0[2], s1[2], s2[2];
 				ToScreen(cam, m.x, m.y, m.z, s0);
@@ -286,6 +305,11 @@ private:
 				ToScreen(cam, m.x, m.y, m.z + 8, s2);   // DESIGN: the Lua's 8-elmo probe
 				OG::MarkSize sz;
 				if (!OG::SizeOf(m.kind, m.scale, s0, s1, s2, static_cast<LuaNumber>(cam.viewH), markValues, logFn, sz)) continue;
+				if (looks != UiLooks::PLAIN && OG::OutOfView(cam.viewProj.m, m.x, m.z, sz.r, std::min(low, static_cast<float>(m.y)), std::max(high, static_cast<float>(m.y) + LIFT))) {
+					if (looks == UiLooks::CHECK) UiLooks::Compared("order marks off the view", MarkUnseen(cam, m, sz.r));
+					drawn += 1;
+					continue;
+				}
 				if (!stateSet) {
 					saved.Save();
 					glDisable(GL_DEPTH_TEST);

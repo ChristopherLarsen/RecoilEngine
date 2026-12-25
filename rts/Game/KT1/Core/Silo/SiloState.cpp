@@ -64,6 +64,15 @@ void State::ShooterGone(int32_t unit) {
 	for (auto& [id, m] : all) m.Leave(unit);
 }
 
+void State::LaunchersLost(int32_t frame, const std::function<bool(int32_t)>& stands) {
+	for (const int32_t id : missiles) {
+		Missile& m = all[id];
+		// a split child, a turned or a drawn missile has left its launcher, though its flight is counted from a new step
+		if (!m.Alive() || frame > m.launchFrame || m.splitChild || m.redirected || m.Drawn()) continue;
+		if (!stands(m.owner)) m.dead = static_cast<int32_t>(Dead::NeverLeft);
+	}
+}
+
 void State::Purge(int32_t frame) {
 	std::erase_if(allIcpt, [frame](const auto& i) { return i.second.result != 0 && i.second.lastFrame < frame; });
 	std::erase_if(all, [this, frame](const auto& m) {

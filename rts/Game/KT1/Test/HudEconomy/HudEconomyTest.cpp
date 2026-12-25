@@ -56,6 +56,24 @@ KT1_CASE("HUD-ECO-LOW-FLASH", "falling Power below a fifth of the store flashes 
 	KT1_CHECK(f.Next(false) == nullptr);
 }
 
+KT1_CASE("HUD-ECO-FULL-FLASH", "ui-scan PAN-091: a full Material store flashes the rate while it is not falling, and gives up after 100 steps (lua.nx2 economy.lua:240-275)") {
+	Resource r;
+	r.capacity = 1000.0f;
+	r.store = 1000.0f;
+	r.income = 2.0f;
+	KT1_CHECK(Read(r, true, Level::Clear).storeFull);
+	r.store = 990.0f;
+	KT1_CHECK(!Read(r, true, Level::Clear).storeFull);
+	FullFlash f;
+	KT1_CHECK(f.Next(false, false) == nullptr);
+	KT1_CHECK(std::string(f.Next(true, false)) == "#ffffff" && std::string(f.Next(true, false)) == "#404040");
+	KT1_CHECK(f.Next(true, true) == nullptr && f.steps == 2);   // falling: its own colour, the count stands
+	for (int i = 2; i < 100; ++i) KT1_CHECK(std::string(f.Next(true, false)) == (i % 2 ? "#404040" : "#ffffff"));
+	for (int i = 0; i < 3; ++i) KT1_CHECK(std::string(f.Next(true, false)) == "#ffffff");   // given up: steady
+	KT1_CHECK(f.Next(false, false) == nullptr && f.steps == 0);   // no longer full: the count starts again
+	KT1_CHECK(f.Next(true, false) != nullptr && f.steps == 1);
+}
+
 KT1_CASE("HUD-ECO-IDLE", "efficiency follows income up to one per second when there is no spending") {
 	Resource row;
 	KT1_CHECK_EQ(Read(row, false, Level::Clear).efficiency, 0.0f);

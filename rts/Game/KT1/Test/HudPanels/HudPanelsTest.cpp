@@ -289,6 +289,36 @@ KT1_CASE("HUD-PANELS-FOLD", "UI24: a collapse arrow hides the bar with the close
 	KT1_CHECK(KT1::Core::HudPanels::Fold::SLIDE == 1000.0f);
 }
 
+KT1_CASE("HUD-PANELS-FOLD-SLIDE", "UI24: with the interface animations on the bar slides out and back at 1000 px/s and hides once all the way out; off, it jumps (lua.nx2:lua/ui/game/controlgroups.lua:171-214)") {
+	using KT1::Core::HudPanels::Fold;
+	const auto about = [](float a, float b) { return a > b - 0.01f && a < b + 0.01f; };
+	Fold f;
+	f.Measure(250.0f);
+	KT1_CHECK(f.span == 250.0f && !f.Moving() && !f.Gone() && f.Px(false) == 0.0f);
+	f.Toggle();
+	KT1_CHECK(!f.Step(0.0f, true) && f.Moving() && !f.Gone());           // the click: the arrow turns, the bar has not moved
+	KT1_CHECK(f.Step(0.1f, true) && about(f.Px(false), -100.0f) && about(f.Px(true), 100.0f) && !f.Gone());
+	f.Measure(40.0f);
+	KT1_CHECK(f.span == 250.0f);                                         // a moving bar keeps its width
+	KT1_CHECK(f.Step(0.1f, true) && about(f.Px(false), -200.0f));
+	KT1_CHECK(f.Step(0.1f, true) && f.Gone() && !f.Moving() && about(f.Px(false), -250.0f));   // 0.25 s for 250 px, then hidden
+	KT1_CHECK(!f.Step(0.1f, true) && f.Gone());
+	f.Toggle();
+	KT1_CHECK(!f.Gone() && f.Moving() && about(f.Px(false), -250.0f));    // back: shown at once, from all the way out
+	KT1_CHECK(f.Step(0.05f, true) && about(f.Px(false), -200.0f));
+	f.Toggle();                                                           // a click mid-slide turns it where it is
+	KT1_CHECK(f.Step(0.05f, true) && about(f.Px(false), -250.0f) && f.Gone());
+	Fold off;
+	off.Measure(250.0f);
+	off.Toggle();
+	KT1_CHECK(off.Step(0.0f, false) && off.Gone() && !off.Moving());     // animations off: hidden at the click
+	off.Toggle();
+	KT1_CHECK(off.Step(0.0f, false) && !off.Gone() && off.Px(false) == 0.0f);
+	Fold unmeasured;
+	unmeasured.Toggle();
+	KT1_CHECK(unmeasured.Step(0.0f, true) && unmeasured.Gone());          // no width yet: it jumps
+}
+
 KT1_CASE("HUD-PING-ORIGINAL", "UI17: rings in pairs every 1.2 s for the life in cycles, an arrow a ping by kind, the 6.4 s score flash, the nuke ping red with the attack cue, the original's marker gestures (lua.nx2:lua/ui/controls/worldview.lua:1032-1186)") {
 	KT1_CHECK(PingShown("alert") > 7.19f && PingShown("alert") < 7.21f && PingShown("launch") > 11.99f && PingShown("launch") < 12.01f);
 	const auto start = PingRings(0.0f, 7.2f), both = PingRings(0.5f, 7.2f), late = PingRings(1.1f, 7.2f), next = PingRings(1.3f, 7.2f);

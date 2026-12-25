@@ -28,6 +28,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -253,6 +254,18 @@ void PlacementRule::StepAside(const CUnit& factory, int def, float x, float z) {
 	std::vector<int> move;
 	P::StepAsideUnits(pad, factory.team, c.units, move);
 	if (!move.empty()) MoveOut(P::Union(pad, UnitPlaceRect(factory)), def, {}, move, c);
+}
+
+bool PlacementRule::PadHeld(const CUnit& factory, int def, float x, float z) const {
+	const P::Rect pad = Rect(def, x, z, factory.buildFacing);
+	for (const P::SiteUnit& r : UnitsOn(pad)) {
+		const CUnit* u = r.id != factory.id ? unitHandler.GetUnit(r.id) : nullptr;
+		if (u == nullptr || u->immobile) continue;
+		const auto* ground = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		const float box = ground != nullptr ? std::max(ground->GetFootprintX(), ground->GetFootprintZ()) * 0.5f : 0.0f;
+		if (P::IdleHolds(pad, r, box > 0.0f ? box : std::min(r.half.x, r.half.z), !r.idle || u->UsingScriptMoveType())) return true;
+	}
+	return false;
 }
 
 // the placing army's idle units at rest go just outside with a move goal and no order (BLD-001 R5, P1), and so do the builder itself and,

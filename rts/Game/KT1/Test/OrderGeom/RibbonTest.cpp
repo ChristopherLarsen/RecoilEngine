@@ -581,6 +581,27 @@ KT1_CASE("RIBBON-HOVER", "UI-153-F: hover the third marker in a four-command sel
 	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
 }
 
+KT1_CASE("RIBBON-MARK-LIMITS", "a marker's half size stays within 7 and 100 pixels, seen by what the pointer finds") {
+	Fake w;
+	auto& e = w.units[0];
+	e = E(0, 0, 0, 100, 0);
+	w.sel[0] = true;
+	RibbonBook b(PW);
+	b.hoverEvery = 1;
+	KT1_CHECK(b.Frame({0}, false, w));
+	KT1_CHECK(b.markPxLo == 7 && b.markPxHi == 100);
+	// far out (40 elmos a pixel) the fit gives 4.4 px: held at 7 px, 280 elmos
+	b.Hover(-1, true, 100, 270, 40, 1440, 1);
+	KT1_CHECK(b.HoverKey() != 0);
+	b.Hover(-1, true, 100, 290, 40, 1440, 1);
+	KT1_CHECK(b.HoverKey() == 0);
+	// close in (0.01 elmos a pixel) the fit gives 184 px: held at 100 px, 1 elmo
+	b.Hover(-1, true, 100, 0.9f, 0.01f, 1440, 1);
+	KT1_CHECK(b.HoverKey() != 0);
+	b.Hover(-1, true, 100, 1.1f, 0.01f, 1440, 1);
+	KT1_CHECK(b.HoverKey() == 0);
+}
+
 KT1_CASE("RIBBON-ROSTER", "a change inside a fixed-size army drops the departing unit's path and hover slot") {
 	Fake w;
 	FixtureUnits(w, 4);
