@@ -6,6 +6,7 @@
 #include <bit>
 
 #include "WorldObject.h"
+#include "Game/KT1/Core/Projectiles/ShotsAhead.h" // KT1 hook: shot test cost
 #include "Lua/LuaRulesParams.h"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Sim/Misc/CollisionVolume.h"
@@ -155,6 +156,15 @@ public:
 	void UpdateMidAndAimPos() {
 		midPos = GetMidPos();
 		aimPos = GetAimPos();
+		Kt1Placed();
+	}
+	// KT1 hook: the solid stands, faces or is shaped otherwise than before; the shots still to be tested this step hear of it
+	void Kt1Placed() const {
+		if (!KT1::Core::Projectiles::placedNear.Watching())
+			return;
+		const float3& offs = collisionVolume.GetOffsets();
+		KT1::Core::Projectiles::placedNear.Note(midPos.x, midPos.z,
+			std::fabs(offs.x) + std::fabs(offs.y) + std::fabs(offs.z) + collisionVolume.GetBoundingRadius());
 	}
 	void SetMidAndAimPos(const float3& mp, const float3& ap, bool relative) {
 		SetMidPos(mp, relative);
@@ -314,9 +324,9 @@ public:
 private:
 	void SetMidPos(const float3& mp, bool relative) {
 		if (relative) {
-			relMidPos = mp; midPos = GetMidPos();
+			relMidPos = mp; midPos = GetMidPos(); Kt1Placed();
 		} else {
-			midPos = mp; relMidPos = midPos - pos;
+			midPos = mp; relMidPos = midPos - pos; Kt1Placed();
 		}
 	}
 	void SetAimPos(const float3& ap, bool relative) {

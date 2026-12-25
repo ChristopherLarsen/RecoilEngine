@@ -66,6 +66,7 @@ public:
 	void CheckShieldCollisions(CProjectile*, std::vector<CPlasmaRepulser*>&, const float3, const float3, std::vector<ProjectileHitCandidate>&);
 	void CheckGroundCollisions(CProjectile*, const float3, const float3, bool synced, std::vector<ProjectileHitCandidate>&);
 	void CheckUnitFeatureCollisions(bool synced);
+	void FindShotsAhead(); // KT1
 	void CheckCollisions();
 
 	void SetMaxParticles(int value) { maxParticles = std::max(0, value); }
