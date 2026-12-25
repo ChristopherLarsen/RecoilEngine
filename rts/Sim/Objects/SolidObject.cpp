@@ -170,6 +170,7 @@ void CSolidObject::Move(const float3& v, bool relative)
 	midPos += dv;
 	aimPos += dv;
 	Kt1Mirror(); // KT1 hook
+	Kt1Placed(); // KT1 hook: shot test cost
 	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 
 	CondUpdatePrevTransform();
