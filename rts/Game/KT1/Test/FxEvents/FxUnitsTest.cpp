@@ -481,7 +481,10 @@ KT1_RATE_CASE("FXEV-BUILD-SIZE", "a build set takes its size from the unit: the 
 	KT1_CHECK(ring.pos.y <= u.pos.y + 0.3f * unit);
 	r.defs.buildSlots[2] = {{Ref(40)}, 6, false, 0.0f, 0.75f};
 	StepFx(r.Env(18));
-	KT1_CHECK(std::fabs(r.out.spawns[1].length - 1.75f) < 1e-4f);                                  // 1 + 0.75 of 2, half done
+	const auto& foot = r.out.spawns[1];
+	KT1_CHECK(std::fabs(foot.length - 1.75f) < 1e-4f);                                             // 1 + 0.75 of 2, half done
+	KT1_CHECK(foot.pos.x == u.pos.x && foot.pos.z == u.pos.z);                                     // at its foot, over the middle
+	KT1_CHECK(foot.pos.y >= u.pos.y && foot.pos.y <= u.pos.y + 0.5f * 1.75f * unit);
 }
 
 KT1_RATE_CASE("FXEV-STEP-ORDER", "a step: the Scale event, then build sets, due death sets and damage states") {
