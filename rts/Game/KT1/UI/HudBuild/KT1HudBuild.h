@@ -114,6 +114,7 @@ private:
 	void MarkKeys();
 	bool Key(int key, bool ctrl, bool alt, bool shift, bool blocked);
 	bool OriginalKey(int key, bool shift);
+	std::vector<char> Letters(const std::vector<Item>& items) const;   // OR14: the original scheme's letter a cell
 	void Number(int digit, bool shift);
 	bool PickItem(int n, bool shift);
 	bool OpenType(int type);

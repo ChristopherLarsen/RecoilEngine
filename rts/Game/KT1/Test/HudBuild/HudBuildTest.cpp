@@ -517,3 +517,13 @@ KT1_CASE("HUD-BUILD-ONE-KIND", "OR14: build mode's item keys refuse no selection
 	KT1_CHECK(!OneKind(std::vector<int>{}) && OneKind(std::vector<int>{7}) && OneKind(std::vector<int>{7, 7, 7}));
 	KT1_CHECK(!OneKind(std::vector<int>{7, 7, 8}) && !OneKind(std::vector<int>{8, 7}));
 }
+
+KT1_CASE("HUD-BUILD-ORIGINAL-LETTERS", "OR14: each item keeps its own letter from the original's table; the rest take the free letters in place order; a divider none (lua.nx2:lua/ui/game/buildmodedata.lua)") {
+	// a land factory L, an unlettered unit, a divider, power P, a second L, an extractor E
+	const auto got = OriginalLetters({'L', 0, NO_LETTER, 'P', 'L', 'E'});
+	KT1_CHECK(got.size() == 6 && got[0] == 'l' && got[2] == 0 && got[3] == 'p' && got[5] == 'e');
+	KT1_CHECK(got[1] == 'a' && got[4] == 'c');                        // free letters, skipping those held
+	const auto many = OriginalLetters({'A', 0, 0});
+	KT1_CHECK(many[0] == 'a' && many[1] == 'c' && many[2] == 'd');
+	KT1_CHECK(OriginalLetters({'B', 'U'})[0] == 'a' && OriginalLetters({'B', 'U'})[1] == 'u');   // B leaves; U is kept as a letter
+}
