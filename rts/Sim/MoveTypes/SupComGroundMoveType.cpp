@@ -1784,6 +1784,16 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 
 // rr-013: after a plan round who stands ahead (ReplanRoundStander) a line through them, as far as that plan counts them, is no way ahead:
 // else the unit steers past the new path straight back at a held gap, and as the path no longer meets them it never plans again
+// How near its goal a mover no longer plans round who stands: only who stands on it. PARITY: faf-re CAiPathNavigator.cpp:1684-1718 leaves out
+// nobody near the goal. Within four footprints of it a tank drove straight at the one before its free place and pressed there until its
+// order ended (PTH-004-B). Switch SupComStanderNearGoal, default 0 (four footprints): no gain
+// over eight seeds
+static float StandersAtGoal(float footprint)
+{
+	static const SupComSimSwitch::Switch nearGoal{"SupComStanderNearGoal", false};
+	return nearGoal? footprint: footprint * 4.0f;
+}
+
 bool CSupComGroundMoveType::LineHeld(const float3& opos, const float3& p) const
 {
 	if (standerPlanned < 0 || owner->moveDef == nullptr)
@@ -1792,7 +1802,7 @@ bool CSupComGroundMoveType::LineHeld(const float3& opos, const float3& p) const
 	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
 	const float len = p.distance2D(opos);
 	// those at the goal are the arrival's, as in ReplanRoundStander
-	const float look = std::min({len, 4.0f * std::max(fp, GetMaxSpeedDef() * GAME_SPEED) - SQUARE_SIZE, goalPos.distance2D(opos) - fp * 4.0f});
+	const float look = std::min({len, 4.0f * std::max(fp, GetMaxSpeedDef() * GAME_SPEED) - SQUARE_SIZE, goalPos.distance2D(opos) - StandersAtGoal(fp)});
 	if (look <= 0.0f)
 		return false;
 
@@ -1957,8 +1967,19 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 
 	// under way: the near corner, then the far corner (the side kept), then the goal
 	if (scDetourSide != 0) {
-		// held up on the way round (a unit came into it): given up, looked at again a second later
-		if (scBlockedFrames >= GAME_SPEED) {
+		// held up on the way round (a unit came into it): given up, looked at again a second later. Before that, once a unit parks on the way
+		// to the corner. PARITY: faf-re CAiPathNavigator.cpp:1684-1718: each 7th tick the way ahead is looked at, 4 x the larger of footprint
+		// and top speed, and planned again when a unit stands on it. Switch SupComDetourRelook, default 1
+		static const SupComSimSwitch::Switch relookOn{"SupComDetourRelook", true};
+		const auto standerAhead = [&]() {
+			if (!relookOn || (gs->frameNum + owner->id) % KT1::Core::Move::StanderRelookSteps(GAME_SPEED) != 0)
+				return false;
+			const float3 to = (((scDetourStage == 0)? scDetourNear: scDetourFar) - opos) * XZVector;
+			const float look = 4.0f * std::max(2.0f * half, GetMaxSpeedDef() * GAME_SPEED), len = to.Length2D();
+			// DESIGN: three quarters of the half footprint, as in ReplanRoundStander: a unit that is only brushed is slid past
+			return CMoveMath::SupComStandingNearLine(owner, opos, opos + to * std::min(1.0f, look / std::max(len, 1e-3f)), half * 0.75f, 1) != 0;
+		};
+		if (scBlockedFrames >= GAME_SPEED || standerAhead()) {
 			scDetourSide = 0;
 			scDetourCheckFrame = gs->frameNum + GAME_SPEED;
 			return false;
@@ -3742,9 +3763,36 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				return KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; })
 					&& !EntersNewObstacle(owner, owner->pos, owner->pos + asked);
 			};
+			// KT1::Core::Move::StaysClear, AlongSide: past parked units, the part of the step that keeps the footprints as they stand apart. A
+			// contact counts from half a square off and points from centre to centre, so between two of them, or steered at a corner, it took
+			// the whole step. Less than a tenth left is head on, below. Switch SupComPassBeside, default 1
+			static const SupComSimSwitch::Switch passBesideOn{"SupComPassBeside", true};
+			const auto passesBeside = [&]() {
+				if (!passBesideOn || stop || progressState != Active || owner->moveDef == nullptr)
+					return false;
+				QuadFieldQuery q;
+				q.threadOwner = ThreadPool::GetThreadNum();
+				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+				float3 step = moveRequest;
+				for (const CUnit* u: *q.units) {   // a part once taken off stays off, so the order they come in does not matter
+					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
+						continue;
+					const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+					float3 along = moveRequest;
+					if (!KT1::Core::Move::AlongSide(owner->pos.x - u->pos.x, owner->pos.z - u->pos.z, along.x, along.z, reach))
+						return false;
+					if (along.x == 0.0f) step.x = 0.0f;
+					if (along.z == 0.0f) step.z = 0.0f;
+				}
+				if (step.SqLength2D() < Square(0.1f * moveRequest.Length2D()) || FootprintBlocked(owner->pos + step) || EntersNewObstacle(owner, owner->pos, owner->pos + step))
+					return false;
+				moveRequest = step;
+				return true;
+			};
 			// asked only where a step loses something: at a contact here, at a refusal below
 			const bool drivesOut = !blocked && supcomStandingContact.SqLength2D() > 0.0f && closedIn(0.0f);
-			if (!blocked && !drivesOut && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f) {
+			if (!blocked && !drivesOut && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f && !passesBeside()) {
 				const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
 				if (into < 0.0f) {
@@ -3862,6 +3910,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				// a step that comes no closer to any standing unit there is taken; never onto a structure or into terrain. Switch
 				// SupComSlideOffSquares, default 1
 				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
+				if (blocked && passesBeside()) {
+					resultantMove = moveRequest;
+					blocked = false;
+				}
 				if (blocked && slideOffOn && supcomStandingContact.SqLength2D() > 0.0f && owner->moveDef != nullptr
 						&& !FootprintBlocked(owner->pos + moveRequest) && !EntersNewObstacle(owner, owner->pos, owner->pos + moveRequest)) {
 					QuadFieldQuery q;
@@ -5804,7 +5856,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 		quadField.GetUnitsExact(q, owner->pos, look, false);
 		for (const CUnit* u: *q.units) {
 			// those at the goal are the arrival's (PTH-006 rows, PTH-008 R4)
-			if (!u->IsFlying() && CMoveMath::SupComStandingUnit(u, owner) && u->pos.SqDistance2D(goalPos) > Square(fp * 4.0f) && u->pos.SqDistance2D(owner->pos) < Square(look))
+			if (!u->IsFlying() && CMoveMath::SupComStandingUnit(u, owner) && u->pos.SqDistance2D(goalPos) > Square(StandersAtGoal(fp)) && u->pos.SqDistance2D(owner->pos) < Square(look))
 				standers.push_back(u);
 		}
 	}

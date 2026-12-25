@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <tuple>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -350,4 +351,19 @@ KT1_CASE("MOVE-SIDE-GRIP-TURN", "a land unit's quarter turn: wider with a weak g
 	KT1_CHECK(weak.x > none.x + 1.0f);
 	const Turned again = TurnLeft(speed, rate, 0.5f * turnForce, 120);
 	KT1_CHECK(again.x == weak.x && again.z == weak.z);
+}
+
+KT1_CASE("MOVE-PASS-BESIDE", "a step past a parked unit is taken when the footprints as they stand are apart after it, whatever map squares they share") {
+	// PTH-004-B, seed 6: footprints of 16 (reach 16); the tank at (1725.5, 1207.1), a parked one at (1737.9, 1188.2)
+	KT1_CHECK(StaysClear(-12.4f, 18.9f, 0.45f, 0.3f, 16.0f));      // past its side, 2.9 apart: refused before
+	KT1_CHECK(!KeepsOff(-12.4f, 18.9f, 0.45f, -0.3f));             // comes closer, so the rule above does not take it
+	KT1_CHECK(!StaysClear(-12.4f, 16.2f, 0.45f, -0.3f, 16.0f));    // turned into it
+	KT1_CHECK(StaysClear(-16.9f, 0.0f, 0.5f, 0.0f, 16.0f));        // up to it
+	KT1_CHECK(!StaysClear(-16.2f, 0.0f, 0.5f, 0.0f, 16.0f));       // and no further
+	// seed 3: steered at a point behind the parked one, along the line of the two centres: on along its side
+	const auto along = [](float dx, float dz, float sx, float sz) { const bool side = AlongSide(dx, dz, sx, sz, 16.0f); return std::make_tuple(side, sx, sz); };
+	KT1_CHECK(along(-5.9f, -16.2f, 0.2f, 0.6f) == std::make_tuple(true, 0.2f, 0.0f));
+	KT1_CHECK(along(-5.9f, -18.6f, 0.2f, 0.6f) == std::make_tuple(true, 0.2f, 0.6f));   // not there yet
+	KT1_CHECK(along(16.1f, 3.0f, -0.6f, 0.2f) == std::make_tuple(true, 0.0f, 0.2f));
+	KT1_CHECK(!std::get<0>(along(-5.9f, -12.0f, 0.2f, 0.6f)));     // on top of each other: no side
 }
