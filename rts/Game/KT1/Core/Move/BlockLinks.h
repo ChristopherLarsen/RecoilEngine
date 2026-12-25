@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 
 // rr-052 (card MO2): the ways between neighbouring blocks of the coarse path map that a change of the ground touches.
@@ -25,6 +27,38 @@ inline constexpr std::uint8_t LinksTouched(int sideX, int sideZ)
 			links |= static_cast<std::uint8_t>(1u << dir);
 	}
 	return links;
+}
+
+// The coarse level works its links out from the finer level's. A coarse block worked out while a finer block under one of its links still waited
+// kept the old ways for good, so a route led on through a wall. It is due once no finer block under it or under its eight neighbours waits.
+// ratio: finer blocks to a coarse one along a side; width, height: the finer level's size; waiting(x, z): is that finer block still to be done
+template <typename Waiting>
+bool CoarseDue(int x, int z, int ratio, int width, int height, const Waiting& waiting)
+{
+	for (int fz = std::max(0, (z - 1) * ratio); fz < std::min(height, (z + 2) * ratio); ++fz) {
+		for (int fx = std::max(0, (x - 1) * ratio); fx < std::min(width, (x + 2) * ratio); ++fx) {
+			if (waiting(fx, fz))
+				return false;
+		}
+	}
+	return true;
+}
+
+// brings the first block that is due to the front of the queue; those before it go to its end. Looks at `looks` blocks at most in one update (counted
+// down), and at none twice. False: none found
+inline constexpr std::size_t COARSE_LOOKS = 256;
+template <typename Queue, typename Due>
+bool NextDue(Queue& queue, std::size_t& looks, const Due& due)
+{
+	while (looks > 0 && !queue.empty()) {
+		--looks;
+		if (due(queue.front()))
+			return true;
+		const auto later = queue.front();
+		queue.pop_front();
+		queue.push_back(later);
+	}
+	return false;
 }
 
 }

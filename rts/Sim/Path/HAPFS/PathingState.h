@@ -173,6 +173,7 @@ private:
 
 	//IPathFinder* parentPathFinder; // parent (PF if BLOCK_SIZE is 16, PE[16] if 32)
     PathingState* nextPathState = nullptr;
+    PathingState* finerState = nullptr; // KT1 hook: rr-052, the level this one's costs are worked out from (null for the finest)
 
     CPathCache* pathCache[2]; // [0] = !synced, [1] = synced
 
