@@ -332,7 +332,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 10u);
+	KT1_CHECK_EQ(SAVE_VERSION, 11u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -543,7 +543,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 10u);
+	KT1_CHECK_EQ(SAVE_VERSION, 11u);
 }
 
 KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {
@@ -564,6 +564,39 @@ KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their bu
 	KT1_CHECK(s.Stop(3) && !s.Stop(4));
 	KT1_CHECK(!s.silos.at(3).automatic && !s.queuedAt.contains(3));
 	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.0f);
+	s.silos.at(3).queued = 2;
+	KT1_CHECK(s.Stop(3) && s.silos.at(3).queued == 0);
+}
+
+KT1_CASE("SILO-QUEUE-ONE", "UI-SCAN ORD-025: a queued missile is built with auto build off, one for each order, never past a full silo") {
+	SiloUnit s;
+	s.automatic = false;
+	KT1_CHECK(!Building(s) && Limit(s, 3) == 0.0f);
+	BuildOrder(s, 3, {BUILD_QUEUE_ONE});
+	KT1_CHECK(!s.automatic && s.queued == 1 && Building(s) && Limit(s, 3) == 1.0f);
+	s.prog = 1.25f;   // the work past the queued missile is dropped
+	KT1_CHECK(FinishWork(s, Limit(s, 3)));
+	KT1_CHECK(s.store == 1 && s.queued == 0 && s.prog == 0.0f && !Building(s));
+	KT1_CHECK(QueueOne(s, 3) && QueueOne(s, 3) && !QueueOne(s, 3) && s.queued == 2);
+	BuildOrder(s, 3, {1.0f});
+	KT1_CHECK(s.automatic && s.queued == 2 && Limit(s, 3) == 3.0f);
+	s.prog = 1.0f;
+	KT1_CHECK(FinishWork(s, Limit(s, 3)) && s.store == 2 && s.queued == 1);
+	BuildOrder(s, 3, {0.0f});
+	KT1_CHECK(!s.automatic && s.queued == 1 && Limit(s, 3) == 3.0f);
+	BuildOrder(s, 3, {});
+	KT1_CHECK(s.automatic);
+	SiloUnit busy;   // auto build with a missile in progress: that one is the queue's first
+	busy.prog = 0.5f;
+	KT1_CHECK(QueueOne(busy, 3) && busy.queued == 2);
+	Writer w;
+	WalkOut a(w);
+	a(busy);
+	Reader r(w.Bytes());
+	SiloUnit t;
+	WalkIn in(r, SAVE_VERSION);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd() && t.queued == 2 && t.prog == 0.5f);
 }
 
 KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close backs off, too far closes, empty waits for a round, a fixed launcher gives up") {

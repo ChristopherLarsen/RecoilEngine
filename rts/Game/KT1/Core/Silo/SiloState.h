@@ -16,7 +16,7 @@ namespace KT1::Core::Defence { struct FlareAt; }
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 10;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point)
+constexpr uint32_t SAVE_VERSION = 11;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point; 11: missiles queued one at a time)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -131,8 +131,29 @@ struct SiloUnit {
 	float store = 0, prog = 0;
 	bool automatic = true;
 	int32_t def = 0, readyAt = 0, serial = 0;
-	template<class A> void Walk(A& a) { a(store, prog, automatic, def, readyAt, serial); }
+	int32_t queued = 0;   // missiles asked for one at a time; they are built with auto build off too
+	template<class A> void Walk(A& a) {
+		a(store, prog, automatic, def, readyAt, serial);
+		a.Since(11, queued);   // DESIGN: save version 11
+	}
 };
+// the store the silo builds up to now: full with auto build on, else only what was queued
+inline float Limit(const SiloUnit& s, float max) { return s.automatic ? max : std::min(max, s.store + static_cast<float>(s.queued)); }
+inline bool Building(const SiloUnit& s) { return s.automatic || s.queued > 0; }
+// PARITY:faf-re CAiSiloBuildImpl::SiloAddBuild: one more missile, refused when stored and queued ones fill the silo. With auto
+// build on, the missile in progress is the queue's first.
+inline bool QueueOne(SiloUnit& s, float max) {
+	const int32_t have = std::max<int32_t>(s.queued, s.automatic && s.prog > 0 ? 1 : 0);
+	if (!(s.store + static_cast<float>(have) < max)) return false;
+	s.queued = have + 1;
+	return true;
+}
+// the build order's parameter: none or 1 auto build on, 0 off, BUILD_QUEUE_ONE one missile (the auto switch stays)
+constexpr float BUILD_QUEUE_ONE = 2;   // DESIGN: the order's third value
+inline void BuildOrder(SiloUnit& s, float max, const std::vector<float>& p) {
+	if (!p.empty() && p[0] == BUILD_QUEUE_ONE) QueueOne(s, max);
+	else s.automatic = p.empty() || p[0] != 0;
+}
 // a newly built silo: its starting stock and auto build from its def
 inline SiloUnit NewSilo(const Def& d, int32_t def, int32_t serial) {
 	SiloUnit s;
@@ -232,6 +253,7 @@ struct State {
 		if (it == silos.end()) return false;
 		queuedAt.erase(id);
 		it->second.automatic = false;
+		it->second.queued = 0;
 		it->second.prog = 0;   // PARITY: the original's silo stop turns auto off and drops the missile in progress; stored missiles stay
 		return true;
 	}

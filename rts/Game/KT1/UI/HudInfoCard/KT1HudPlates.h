@@ -122,7 +122,7 @@ inline K::SiloText SiloStatus(lua_State* L, int unit, const U::Def& def) {
 	f.progress = U::Rule(unit, "spc_silo_progress").value_or(0.0f);
 	const auto waits = [](const auto& orders) { return !orders.empty() && orders.front().id == U::CMD_WAIT_ID; };
 	f.paused = waits(U::Orders(L, unit, 1)) || (def.factory && waits(U::FactoryOrders(L, unit, 1)));
-	f.buildOn = U::ButtonState(L, unit, CMD_SILO_BUILD).value_or(1.0f) != 0.0f;
+	f.buildOn = U::ButtonState(L, unit, CMD_SILO_BUILD).value_or(1.0f) != 0.0f || U::Rule(unit, "spc_silo_queued").value_or(0.0f) > 0.0f;
 	return K::SiloOf(f);
 }
 
