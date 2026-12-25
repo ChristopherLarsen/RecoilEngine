@@ -94,6 +94,10 @@ struct RibbonReplayTrace {
 	}
 };
 
+// PARITY:lua.nx2 lua/ui/game/commandwaypoint.lua ui_MinWaypointSize, ui_MaxWaypointSize (faf-re CWldSession.cpp:821-822): a
+// waypoint marker's least and most half size in pixels
+constexpr float MARK_PX_LO = 7.0f, MARK_PX_HI = 100.0f;
+
 class RibbonBook {
 public:
 	using WorkClock = std::chrono::steady_clock;
@@ -280,7 +284,7 @@ public:
 		const RGroup& g = grouper.pool[e->second.group];
 		return g.first < 0 ? 0 : (g.first + 1) * (g.keySel ? 1 : -1);
 	}
-	LuaNumber markPxLo = 3.5f, markPxHi = 80;   // DESIGN (MARK_PX)
+	LuaNumber markPxLo = MARK_PX_LO, markPxHi = MARK_PX_HI;
 	int hoverEvery = 4;                         // DESIGN (HOVER_EVERY): drawn frames between hover picks
 	unsigned waypointRevision = 0;
 

@@ -63,7 +63,7 @@ void main() {
 	}
 	int state = hov > 0.5 ? 2 : (ext.w > 0.5 ? 1 : 0);
 	float glowW = 1.0;
-	if (abs(par.y - 1.0) < 0.5) {       // marker: a square of half side w round p0, flat on the ground, 8 to 90 px (UI-151)
+	if (abs(par.y - 1.0) < 0.5) {       // marker: a square of half side w round p0, flat on the ground, look.z to look.w px (UI-151)
 		uv = vec2(cn.x * 2.0 - 1.0, cn.y);
 		w = par.x * tune.x;              // item 8 / UI-153 R1: neither the state nor the unit count resizes a marker
 		// Reference measurement 2026-11-13 (UI-153 v7): the icon is about 160 x 126 px at near zoom, 90-100 at mid, a dot at strategic (4K, UI scale 2;
@@ -367,7 +367,7 @@ void main() {
 	}
 	int state = hov > 0.5 ? 2 : (ext.w > 0.5 ? 1 : 0);
 	float glowW = 1.0;
-	if (abs(par.y - 1.0) < 0.5) {       // marker: a square of half side w round p0, flat on the ground, 8 to 90 px (UI-151)
+	if (abs(par.y - 1.0) < 0.5) {       // marker: a square of half side w round p0, flat on the ground, look.z to look.w px (UI-151)
 		uv = vec2(cn.x * 2.0 - 1.0, cn.y);
 		w = par.x * tune.x;              // item 8 / UI-153 R1: neither the state nor the unit count resizes a marker
 		// Reference measurement 2026-11-13 (UI-153 v7): the icon is about 160 x 126 px at near zoom, 90-100 at mid, a dot at strategic (4K, UI scale 2;

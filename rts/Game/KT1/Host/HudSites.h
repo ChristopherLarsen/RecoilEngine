@@ -33,6 +33,7 @@ float Cell();                                                   // the build gri
 Site Snap(int def, float x, float z, int facing);               // BLD-001 v12 R10
 bool CanBuild(int builder, int def);                            // live site command, enabled on this builder
 enum class CheckMode { Preview, Queued };
+void AddSite(P::SiteGrid& grid, int def, int facing, float x, float z);   // a queued building's room, as the check reads it
 void Reserve(std::vector<Site>& sites);
 // What the selection can build and the sites it has queued, each read once, at the first site that needs it: one for all the sites of
 // one drag step. Keep it no longer than that.
