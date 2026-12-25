@@ -2819,7 +2819,8 @@ void CSupComGroundMoveType::CoverCrossHold()
 	coverHolding = true;
 }
 
-// KT1: under way to a goal that parked units cover, with no way in. There the unit stepped into the parked ones and was put back each frame, or
+// KT1: at a goal that parked units cover, with no way in, near enough for CoveredStopOnContact to end the move; on the way there it drives as
+// ever, as the original treats a taken goal apart only on its path's last cell (faf-re ai/CAiPathNavigator.cpp:1872-1890). There the unit stepped into the parked ones and was put back each frame, or
 // was pushed about by others held up like it, so it never stood still and its order never ended (pr-move-89). PARITY: with no step possible a
 // unit stands, and over 30 still ticks end the move (faf-re ai/CAiPathNavigator.cpp:1833-1888); only a unit that moved looks whom it touches
 // (unit/CUnitMotion.cpp:4340-4342). So here a step the parked ones put back is refused (PutBackByParked), it does not drive on closed in, and
@@ -2827,7 +2828,7 @@ void CSupComGroundMoveType::CoverCrossHold()
 bool CSupComGroundMoveType::AtFullGoal() const
 {
 	static const SupComSimSwitch::Switch on{"SupComFullGoalRest", true};
-	return on && progressState == Active && coveredGoal == COVERED_STOP;
+	return on && progressState == Active && coveredGoal == COVERED_STOP && owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH);
 }
 
 bool CSupComGroundMoveType::GoalCrowdIsObstacle() const

@@ -61,7 +61,7 @@ public:
 	virtual bool IsReversing() const { return false; }
 	virtual bool IsPushResistant() const { return false; }
 	/// supcom: the unit is not pushed by colliding units (an idle unit holds its place), without push resistance's blocking
-	virtual bool AtFullGoal() const { return false; } // KT1: under way to a goal that parked units cover, with no way in (pr-move-89)
+	virtual bool AtFullGoal() const { return false; } // KT1: at a goal that parked units cover, with no way in, its move not over yet (pr-move-89)
 	virtual bool HoldsAgainstPush() const { return false; }
 	virtual int RestSince() const { return 0x7fffffff; }   // KT1 hook: PTH-002 R8, the step it became idle (Core::Move::NOT_RESTED: not yet)
 	virtual bool LineHeld(const float3& from, const float3& to) const { return false; }   // KT1 hook: MO3a, it plans round who stands on this line
