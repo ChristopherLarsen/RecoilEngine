@@ -67,6 +67,7 @@ struct CSolidObject {
 	const UnitDef* unitDef = &::unitDef;
 	void Move(const float3& v, bool relative);
 	void Kt1Mirror() {}
+	void Kt1Placed() const {}   // no shots here
 	void CondUpdatePrevTransform() {}
 	bool HasCollidableStateBit(int) const { return true; }
 	void SetVelocity(const float3& v) { speed = v; }

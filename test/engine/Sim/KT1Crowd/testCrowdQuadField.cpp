@@ -62,6 +62,7 @@ struct CUnit: CSolidObject {
 	std::vector<int> quads;
 	float3 relMidPos;
 	void PlaceMid() { midPos = pos + Turned(relMidPos); }
+	void Kt1Placed() const {}   // no shots here
 	KT1::Core::Move::QuadMirror* kt1Mirror = nullptr;
 	void Kt1Mirror() {
 		if (kt1Mirror != nullptr)
