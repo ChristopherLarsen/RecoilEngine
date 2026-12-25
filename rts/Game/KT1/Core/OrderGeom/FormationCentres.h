@@ -60,10 +60,23 @@ public:
 		for (auto it = legs.begin(); it != legs.end();) it = keep(it->first) ? std::next(it) : legs.erase(it);
 	}
 
+	// while one lives, the orders given are the rule's first answer to a formation order: they may leave its one mark. What the
+	// rule gives later to keep the formation (a retry, a new pairing) may not.
+	struct Answer {
+		explicit Answer(FormationCentres& b): book(b), before(b.answering) { book.answering = true; }
+		~Answer() { book.answering = before; }
+		Answer(const Answer&) = delete;
+		Answer& operator=(const Answer&) = delete;
+		FormationCentres& book;
+		const bool before;
+	};
+	bool Answering() const { return answering; }
+
 	static FormationCentres& Shared() { static FormationCentres book; return book; }
 
 private:
 	std::unordered_map<int, std::vector<Leg>> legs;
+	bool answering = false;
 };
 
 } // namespace OrderGeom
