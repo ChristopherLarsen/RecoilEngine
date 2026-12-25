@@ -45,6 +45,43 @@ inline bool GoalPlaceClear(float gx, float gz, const std::vector<CoverBox>& stan
 	return true;
 }
 
+// a unit stands on the goal, whoever else stands round it. PARITY: the original looks at the path's last cell alone (faf-re
+// ai/CAiPathNavigator.cpp:1872-1890). DESIGN: it then waits 10 ticks and asks for a new path; here the goal is full (COVER_STOP)
+inline bool GoalTaken(float gx, float gz, const std::vector<CoverBox>& standing)
+{
+	for (const CoverBox& b: standing) {
+		if (std::fabs(b.x - gx) < b.hx && std::fabs(b.z - gz) < b.hz)
+			return true;
+	}
+	return false;
+}
+
+// DESIGN (MO3b): how far out toward the mover at (mx, mz) the crowd standing on the goal reaches: from the goal outwards, each one no further
+// from those before it than the mover is wide (it cannot pass between them). Counted: those within 45 degrees of the way to the mover, and
+// those on the goal itself; an arm of the crowd on another side is not in this one's way. 0: nobody stands at the goal
+inline float CrowdRadius(float gx, float gz, float mx, float mz, const std::vector<CoverBox>& standing, float width)
+{
+	std::vector<std::pair<float, float>> rings;   // each one's nearest and farthest point from the goal
+	rings.reserve(standing.size());
+	for (const CoverBox& b: standing) {
+		const float x = std::fabs(b.x - gx), z = std::fabs(b.z - gz);
+		const float along = (b.x - gx) * (mx - gx) + (b.z - gz) * (mz - gz);
+		const bool toward = (along > 0.0f && 2.0f * along * along >= (x * x + z * z) * ((mx - gx) * (mx - gx) + (mz - gz) * (mz - gz)));
+		if (!toward && (x >= b.hx || z >= b.hz))
+			continue;
+		const float nx = std::max(x - b.hx, 0.0f), nz = std::max(z - b.hz, 0.0f);
+		rings.emplace_back(std::sqrt(nx * nx + nz * nz), std::sqrt((x + b.hx) * (x + b.hx) + (z + b.hz) * (z + b.hz)));
+	}
+	std::sort(rings.begin(), rings.end());
+	float r = 0.0f;
+	for (const auto& [nearest, farthest]: rings) {
+		if (nearest > r + width)
+			break;
+		r = std::max(r, farthest);
+	}
+	return r;
+}
+
 // a straight way from the goal outwards along (dx, dz) wider than the mover: a gap exactly as wide as it is not passed (R4c).
 // The mover's footprint is a square that does not turn, as in GoalPlaceClear: on a slanted way it is wider than its side
 inline bool CoverWayOpen(float gx, float gz, float dx, float dz, const std::vector<CoverBox>& standing, float half)
@@ -190,6 +227,17 @@ inline CoverResult ClassifyCover(float gx, float gz, const std::vector<CoverBox>
 	}
 	r.cls = (r.open != 0)? COVER_CROSS: COVER_STOP;
 	return r;
+}
+
+// PTH-008 R4 (REQ: G0-PTHSLIDE [crowd_on_goal]): the tank comes up beside the crowd, then crosses by the gap, through the goal point. (px, pz): the
+// lane's point beside the goal; (dx, dz): the way it is crossed, length 1. The lane's near end: outside every footprint of the crowd by
+// ahead (the mover's half footprint and its clearance), as the stop is at the far end
+inline CoverPoint CrossEntry(float px, float pz, float dx, float dz, const std::vector<CoverBox>& cover, float ahead)
+{
+	float back = 0.0f;
+	for (const CoverBox& b: cover)
+		back = std::max(back, std::fabs(dx) * b.hx + std::fabs(dz) * b.hz - ((b.x - px) * dx + (b.z - pz) * dz));
+	return {px - dx * (back + ahead), pz - dz * (back + ahead)};
 }
 
 // L20192: what the mover near its goal does this frame. The goal crowd counts as contact only once the goal is STOP
