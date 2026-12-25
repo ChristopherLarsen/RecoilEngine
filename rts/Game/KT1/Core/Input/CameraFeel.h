@@ -210,12 +210,12 @@ inline float FarShare(float d, float fit) {            // K: 0 at play zoom, 1 a
 }
 
 // lib/farview_fade.lua
-inline float FadeAlpha(float iconA, float k, bool focus) {
-	constexpr float FOCUS_FAR = 0.4f;     // DESIGN (2026-10-30)
-	const float a = 1.0f - (1.0f - FOCUS_FAR) * std::clamp(iconA, 0.0f, 1.0f);
-	return focus ? a : a * (1.0f - std::clamp(k, 0.0f, 1.0f));
+// PARITY:UI19 every ring, the overlay's too, is as strong over the whole map as up close (rangeoverlayparams.lua has one colour for
+// both); DESIGN: a shade less where units are icons
+inline float RingAlpha(float iconA) {
+	constexpr float FAR = 0.9f;           // DESIGN
+	return 1.0f - (1.0f - FAR) * std::clamp(iconA, 0.0f, 1.0f);
 }
-inline bool FadeShown(float a) { return a >= 0.02f; }  // DESIGN (2026-10-30)
 inline float RingWidth(float base, float iconA) { return base * (1.0f + 0.6f * std::clamp(iconA, 0.0f, 1.0f)); }   // DESIGN: 1.6 x far out
 inline float LineWidth(float base, float iconA) { return std::min(base, base + (1.0f - base) * std::clamp(iconA, 0.0f, 1.0f)); }
 

@@ -72,6 +72,7 @@ protected:
 		kind = ArgString(1);
 		detail = ArgBool(2);              // DESIGN: argument place
 		hover = ArgBool(3);               // DESIGN: argument place
+		detailed = Truthy("udmore");
 		single.reset();
 		if (!ArgNil(5)) single = static_cast<int>(ArgNumber(5));           // DESIGN: argument place
 		std::optional<int> over;
@@ -213,19 +214,16 @@ private:
 			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
 				part > HEALTHY ? "healthy" : part > CRITICAL ? "damaged" : "critical", PercentDown(part));
 			out += "<div class=\"ic-hp\">" + K::HealthLine(hp, most, def.autoHeal + U::Rule(u, "vet_regen").value_or(0.0f)
-				+ U::Rule(u, "kt1_upgrade_regen").value_or(0.0f)) + "</div>";
+				+ U::Rule(u, "kt1_upgrade_regen").value_or(0.0f), detailed) + "</div>";
 		}
-		// PARITY:lua ui/game/unitview.lua:271-279, 769-800 (option gui_detailed_unitview): shield figures and a build rate
-		const bool more = ProfileIs("udmore", true);
 		const float shieldMost = def.Number("shd_max_health").value_or(0.0f);
 		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), shieldMost, U::Rule(u, "shield_up") == 1.0f)) {
 			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4);   // DESIGN: the bar's dp
-			out += "<div class=\"ic-hp\" id=\"ic-shield-n\">" + (more
-				? Esc(K::ShieldLine(U::Rule(u, "shield_health").value_or(0.0f), shieldMost, def.Number("shd_regen_rate").value_or(0.0f)))
-				: Fmt("Shield %d%%", K::Percent(*fill))) + "</div>";
+			if (const auto line = K::ShieldLine(*fill, shieldMost, def.Number("shd_regen_rate").value_or(0.0f), detailed); !line.empty())
+				out += "<div class=\"ic-hp\" id=\"ic-shield-n\">" + line + "</div>";
 		}
-		// an own unit's build rate is among its abilities already
-		if (more && field != Field::Own && def.buildSpeed > 0.0f)
+		// PARITY:lua ui/game/unitview.lua:271-279 (option gui_detailed_unitview): a build rate; an own unit's is among its abilities
+		if (detailed && field != Field::Own && def.buildSpeed > 0.0f)
 			out += "<div class=\"ic-row\" id=\"ic-build\"><span class=\"ic-cell\">Build rate " + K::InfoNumber(def.buildSpeed) + "/s</span></div>";
 		out += FuelBar(def) + ProgressRow(facts);
 		out += EconomyRow();   // audit-unit-rollover: every seen unit, as the original
@@ -346,6 +344,7 @@ private:
 	HudPlates::Queue queue;
 	std::string kind, shown;              // shown: "unit", "contact", "unknown", "feature:<id>", empty
 	bool detail = false, hover = false;
+	bool detailed = false;                // PARITY:UI21 options.lua gui_detailed_unitview: the repair rate and the shield's figures
 };
 
 } // namespace

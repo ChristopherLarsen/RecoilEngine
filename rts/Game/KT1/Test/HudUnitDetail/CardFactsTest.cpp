@@ -146,7 +146,3 @@ KT1_CASE("HUD-CARD-BUILD-ARMOUR", "UI14: the build card shows armour and damage 
 	rml = KT1::Core::HudBuild::Card(d, c);
 	KT1_CHECK(rml.find("Armour") == std::string::npos && rml.find("Upgrades: Shield, Sensor") != std::string::npos && rml.find("dc-ability") == std::string::npos);
 }
-
-KT1_CASE("HUD-CARD-MORE", "OPT-067: the detailed hover card's shield figures") {
-	KT1_CHECK(HK::ShieldLine(1200.0f, 5000.0f, 60.0f) == "Shield 1200 / 5000 +60/s" && HK::ShieldLine(0.0f, 5000.0f, 0.0f) == "Shield 0 / 5000");
-}

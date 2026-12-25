@@ -21,15 +21,23 @@ inline std::string CardFigure(float v) {  // the hover card's: whole, one or two
 // audit-unit-rollover: as the original, the hover card shows any seen unit's economy and kills, own, ally or enemy;
 // a unit out of sight (radar only) shows none
 inline bool CardShowsEconomy(bool allied, bool inSight, bool fullView) { return allied || inSight || fullView; }
-inline std::string SignedFigure(float v) { return (v >= 0.0f ? "+" : "") + CardFigure(v); }
+// PARITY:UI21 (unitview.lua:138-195): a net rate in its short form, "+2", "-1.25", "+20", "+350": three digits, two from `coarse` to 10,
+// whole from 100 on
+inline std::string SignedFigure(float v, float coarse) {
+	const float a = std::abs(v);
+	if (a < 0.005f) return "+0";          // DESIGN: no "+4e-05"
+	if (a >= 100.0f) return Fmt("%+d", static_cast<int>(std::floor(v + 0.5f)));   // PARITY:UI21
+	return Fmt(a >= coarse && a < 10.0f ? "%+.2g" : "%+.3g", v);   // PARITY:UI21
+}
+inline constexpr float COARSE_MATERIAL = 5.0f, COARSE_POWER = 0.0f;   // PARITY:UI21 unitview.lua:149-153, 184
 // as the original: a resource the unit neither makes nor uses has no figure; neither: no row
 struct CardFlow { float made = 0.0f, used = 0.0f; };
 inline std::string EconomyRow(CardFlow material, CardFlow power) {
-	const auto cell = [](const char* cls, const char* word, CardFlow f) {
+	const auto cell = [](const char* cls, const char* word, CardFlow f, float coarse) {
 		if (!(f.made > 0.0f || f.used > 0.0f)) return std::string();
-		return std::string("<span class=\"ic-cell ") + cls + "\">" + word + " " + SignedFigure(f.made - f.used) + "</span>";
+		return std::string("<span class=\"ic-cell ") + cls + "\">" + word + " " + SignedFigure(f.made - f.used, coarse) + "</span>";
 	};
-	const auto cells = cell("ic-r1", "Material", material) + cell("ic-r2", "Power", power);
+	const auto cells = cell("ic-r1", "Material", material, COARSE_MATERIAL) + cell("ic-r2", "Power", power, COARSE_POWER);
 	return cells.empty() ? cells : "<div class=\"ic-row\">" + cells + "</div>";
 }
 
@@ -138,14 +146,17 @@ inline std::string VeteranSection(const Veteran& v) {
 		"<div style=\"height: 3dp; width: %d%%; background-color: %s;\"></div></div>", Percent(*part), MARK);
 	return out;
 }
-// leaf hud-unit-minor: the health line carries the unit's repair rate, "hp / max +N/s", as the original
-inline std::string HealthLine(float hp, float most, float regen) {
-	return Whole(hp) + " / " + Whole(most) + Fmt(" +%d/s", static_cast<int>(std::floor(std::max(0.0f, regen) + 1e-4f)));
+// PARITY:UI21 (unitview.lua:536, 769-776): "hp / max"; the detailed view (option udmore, off) adds the repair rate, "+N/s"
+inline std::string HealthLine(float hp, float most, float regen, bool detailed) {
+	return Whole(hp) + " / " + Whole(most)
+		+ (detailed ? Fmt(" +%d/s", static_cast<int>(std::floor(std::max(0.0f, regen) + 1e-4f))) : std::string());
 }
-
-// the detailed hover card's shield figures
-inline std::string ShieldLine(float now, float most, float regen) {
-	return "Shield " + Whole(now) + " / " + Whole(most) + (regen > 0.0f ? " +" + InfoNumber(regen) + "/s" : "");
+// PARITY:UI21 (unitview.lua:499-504, 778-802): the shield is a bar; only the detailed view names its figures, and the regeneration of
+// a shield that has one
+inline std::string ShieldLine(float fill, float most, float regen, bool detailed) {
+	if (!detailed || most <= 0.0f) return {};
+	return Fmt("Shield %d / %d", static_cast<int>(std::floor(most * std::clamp(fill, 0.0f, 1.0f) + 1e-3f)), static_cast<int>(most))
+		+ (regen > 0.0f ? Fmt(" +%d/s", static_cast<int>(regen)) : std::string());
 }
 
 struct SiloFacts { std::string kind; float store = 0.0f, most = 1.0f, progress = 0.0f; bool paused = false, buildOn = true; };
