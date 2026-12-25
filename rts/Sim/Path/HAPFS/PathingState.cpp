@@ -17,6 +17,8 @@
 #include "PathConstants.h"
 #include "PathFinderDef.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
+#include "Game/KT1/Core/Move/BlockLinks.h" // KT1 hook: rr-052
+#include "System/SupComSimSwitch.h" // supcom
 #include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "PathLog.h"
 #include "Sim/Path/HAPFS/PathGlobal.h"
@@ -751,7 +753,11 @@ void PathingState::MapChanged(unsigned int x1, unsigned int z1, unsigned int x2,
 	const int lowerX = int(x1 / BLOCK_SIZE) - 1;
 	const int upperX = int(x2 / BLOCK_SIZE) + 1;
 	const int lowerZ = int(z1 / BLOCK_SIZE) - 1;
-	const int upperZ = int(z2 / BLOCK_SIZE) + 0;
+	// KT1 hook: rr-052. The stock marks are the wrong way round: of a block beside the change they leave out the ways into it, so a long route
+	// led on through a wall, and a second change before the update dropped the first one's. Synced mod option SupComBlockLinks, default 1
+	static const SupComSimSwitch::Switch linksOn{"SupComBlockLinks", true};
+	const bool touchedLinks = linksOn;
+	const int upperZ = int(z2 / BLOCK_SIZE) + int(touchedLinks && pathManager->AllowDirectionalPathing());
 
 	// find the upper and lower corner of the rectangular area
 	const int startX = std::clamp(lowerX, 0, int(mapDimensionsInBlocks.x - 1));
@@ -802,6 +808,11 @@ void PathingState::MapChanged(unsigned int x1, unsigned int z1, unsigned int x2,
 
 			uint8_t linkType = getIdxFromZ(z) + getIdxFromX(x);
 			blockStates.nodeLinksObsoleteFlags[idx] = uint8_t(activeLinks[linkType]);
+			if (touchedLinks) {
+				const int sideX = (x == lowerX)? -1: int(x == upperX);
+				const int sideZ = (z == lowerZ)? -1: int(z > int(z2 / BLOCK_SIZE));
+				blockStates.nodeLinksObsoleteFlags[idx] = blockOrigLinkFlags | KT1::Core::Move::LinksTouched(sideX, sideZ);
+			}
 			if (!pathingDirectional) 
 				blockStates.nodeLinksObsoleteFlags[idx] &= PATH_DIRECTIONS_HALF_MASK;
 
