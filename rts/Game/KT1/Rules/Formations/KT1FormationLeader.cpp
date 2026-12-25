@@ -150,7 +150,10 @@ bool Formations::KeepsLeg(const CUnit& u) const {
 	const F::LeadState* lead = state.FormOf(m.group);
 	if (lead == nullptr || lead->formed) return false;
 	const CCommandQueue& q = Doors::Queue(u);
-	return q.size() > 1 && GoesTo(q.front(), m);
+	if (q.size() < 2) return false;
+	const Command& c = q.front();   // the game rewrites the point by a few elmos: as RunsSlot, not the exact compare of GoesTo
+	return c.GetNumParams() >= 3 && (c.GetID() == m.order || (m.order == CMD_PATROL && c.GetID() == CMD_FIGHT))
+		&& F::RunsSlot(true, c.GetParam(0), c.GetParam(2), m, MU);   // DESIGN: x, y, z
 }
 
 void Formations::LogCut(const CUnit& u) const {
