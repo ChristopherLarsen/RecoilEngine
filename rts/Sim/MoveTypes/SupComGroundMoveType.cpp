@@ -478,7 +478,7 @@ static bool TurnGoOn() { static const SupComSimSwitch::Switch on{"SupComTurnGo",
 // a unit joins the queue this far before the gap along its axis, elmos (PLACEHOLDER: SF-PTH-002 counts arrival 2 cells
 // before the wall face, 2.5 cells from the gap's centre)
 static constexpr float GAPQ_REACH = SQUARE_SIZE * 5.0f;
-static constexpr int GAPQ_SCAN_EVERY = KT1::Core::Rate::Of30(4, GAME_SPEED);   // DESIGN: frames between looks along the way, spread over the units (cost)
+static constexpr int GAPQ_SCAN_EVERY = KT1::Core::Rate::Of30(8, GAME_SPEED);   // DESIGN: frames between looks along the way, spread over the units (cost)
 // room kept between the footprints of queued units, elmos (PLACEHOLDER: none; the engine's collisions keep footprints
 // apart, PTH-002-F measured at most 0.03 of a footprint of overlap)
 static constexpr float GAPQ_MARGIN = 0.0f;
@@ -504,7 +504,14 @@ static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths befor
 // SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
 static bool GapNearestOn() { static const SupComSimSwitch::Switch on{"SupComGapNearest", true}; return on; }   // the queue at a gap in terrain goes by the way left
 // a gap in terrain on the way a unit really drives is queued for too, and all who come to it take its middle as its place (PTH-002-A, L22214)
-static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRoute", false}; return on; }   // off: no clear gain over seeds, PTH-002-J perhaps worse (L22279 to L22288)
+// The queue then starts at KT1::Core::Move::GapQueueReach; at five squares it gained nothing over seeds (L22279 to L22288)
+static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRoute", true}; return on; }
+// two groups that meet at a gap in terrain take turns (KT1::Core::Move::WaitsItsTurn), the ones that wait GAPT_HOLD widths before it
+static bool GapTurnsOn() { static const SupComSimSwitch::Switch on{"SupComGapTurns", true}; return on; }
+static constexpr float GAPT_HOLD = 2.5f;            // DESIGN: widths before the gap's middle
+static constexpr float GAPT_INSIDE = 2.0f;          // DESIGN: widths either side of the middle that count as inside
+static constexpr int GAPT_TURN = GAME_SPEED * 3;    // DESIGN: the longest the first of one side waits while the other side goes on
+static constexpr int GAPT_LOST = GAME_SPEED * 10;   // DESIGN: one no nearer the gap for this long and not held has no turn to wait for
 static bool GapOpposedOn() { static const SupComSimSwitch::Switch on{"SupComGapOpposed", true}; return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
@@ -5112,6 +5119,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	}
 
 	const float3& pos = owner->pos;
+	const float queueReach = GapRouteOn()? KT1::Core::Move::GapQueueReach(HalfSize() * 2.0f, SQUARE_SIZE): GAPQ_REACH;
+	const float queueLook = std::max(GAPQ_REACH * 3.0f, queueReach * 1.4f);
 
 	// a new gap: the current or the next waypoint, at least half a footprint ahead with the goal beyond it, not the one
 	// passed on this order
@@ -5122,7 +5131,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 				float3 at;
 				float3 dir;
 
-				if (wp.SqDistance2D(pos) > Square(GAPQ_REACH * 3.0f) || !GapAt(wp, at, dir))
+				if (wp.SqDistance2D(pos) > Square(queueLook) || !GapAt(wp, at, dir))
 					continue;
 
 				if (!TakeGap(at, dir))
@@ -5142,11 +5151,11 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			if (SteersAhead())
 				KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
 			KT1::Core::Move::AlongRoute(int(route.size()), KT1::Core::Move::AimPoint{pos.x, pos.z},
-				[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, GAPQ_REACH * 3.0f, [&](KT1::Core::Move::AimPoint p) {
+				[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, queueLook, [&](KT1::Core::Move::AimPoint p) {
 					float3 at;
 					float3 dir;
 
-					if (!GapAt(float3(p.x, pos.y, p.z), at, dir) || (at - pos).dot(dir) > GAPQ_REACH || !TakeGap(at, dir))
+					if (!GapAt(float3(p.x, pos.y, p.z), at, dir) || (at - pos).dot(dir) > queueReach || !TakeGap(at, dir))
 						return false;
 					gqWidth = 0.0f;
 					gqDepth = 0.0f;
@@ -5222,9 +5231,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 	// arrived at the gap: in its queue from this frame (ties by unit id)
 	if (gqFrame < 0) {
-		const float reach = (gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): GAPQ_REACH;
+		const float reach = (gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): queueReach;
 
-		if (s > reach || d > reach * 3.0f)
+		if (s > reach || d > ((gqWidth > 0.0f)? reach * 3.0f: queueLook))
 			return;
 
 		gqFrame = gs->frameNum;
@@ -5242,7 +5251,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// held by the queue nor any further along the gap's axis for GAPQ_STALL_FRAMES) is passed over
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
-	quadField.GetUnitsExact(q, gqPos, ((gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): GAPQ_REACH) * 3.0f + SQUARE_SIZE * 2.0f, false);
+	quadField.GetUnitsExact(q, gqPos, ((gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN) * 3.0f: queueLook) + SQUARE_SIZE * 2.0f, false);
 
 	// 03-023: the queue predecessor is chosen separately for the units this one outranks nobody (equal pair: the
 	// original keys) and for the higher-priority ones (the same keys, the arrival/position filter waived), then
@@ -5253,6 +5262,14 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// field of the owner changes in this serial candidate loop.
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
+
+	// the two sides at a gap in terrain (KT1::Core::Move::WaitsItsTurn), each by its unit nearest the gap
+	const bool turns = GapTurnsOn() && gqWidth <= 0.0f;
+	const float turnW = HalfSize() * 2.0f;
+	KT1::Core::Move::GapSide mineSide = {s <= turnW * GAPT_INSIDE, true, gqFrame, owner->id};
+	KT1::Core::Move::GapSide otherSide;
+	float mineLeft = GapDist(pos);
+	float otherLeft = 0.0f;
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner)
@@ -5267,6 +5284,32 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		if (GapOpposedOn() && gqWidth <= 0.0f && mt != nullptr && mt->gqKey >= 0 && mt->gqFrame >= 0 && KT1::Core::Move::GapOpposed(mt->progressState == Active,
 			mt->gqDir.dot(gqDir), mt->gqPos.SqDistance2D(gqPos), HalfSize() * 2.0f, mt->gqHeld, gs->frameNum - mt->gqBestFrame, GAPQ_STALL_FRAMES))
 			gqOpposed = true;
+
+		if (turns && mt != nullptr && u->allyteam == owner->allyteam && mt->progressState == Active && !mt->scYielding) {
+			const bool queued = (mt->gqKey == gqKey && mt->gqFrame >= 0);
+			const float before = (gqPos - u->pos).dot(gqDir);
+			if (queued && mt->gqDir.dot(gqDir) > 0.0f) {
+				const float left = GapDist(u->pos);
+				mineSide.inside |= (before <= turnW * GAPT_INSIDE);
+				if (KT1::Core::Move::NearerInQueue(left, u->id, mineLeft, mineSide.id)) {
+					mineLeft = left;
+					mineSide.since = mt->gqFrame;
+					mineSide.id = u->id;
+				}
+			} else if (queued) {
+				const float left = mt->GapDist(u->pos);
+				otherSide.inside |= (-before <= turnW * GAPT_INSIDE);
+				if (left <= turnW * (GAPT_HOLD + 1.0f) && (mt->gqHeld || (gs->frameNum - mt->gqBestFrame) <= GAPT_LOST) &&
+					(!otherSide.waits || KT1::Core::Move::NearerInQueue(left, u->id, otherLeft, otherSide.id))) {
+					otherLeft = left;
+					otherSide.waits = true;
+					otherSide.since = mt->gqFrame;
+					otherSide.id = u->id;
+				}
+			} else if (mt->gqDoneKey == gqKey && before > 0.0f && u->pos.SqDistance2D(gqPos) <= Square(turnW * GAPT_INSIDE)) {
+				otherSide.inside = true;   // just out, on this side
+			}
+		}
 
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
 			continue;
@@ -5361,10 +5404,17 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 	}
 
+	const float own = GapDist(pos);
+
+	// the other side's turn: no nearer than GAPT_HOLD widths. One already in the mouth goes on
+	if (turns && s > turnW * GAPT_INSIDE && KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN)) {
+		gqRoom = own - turnW * GAPT_HOLD;
+		gqAhead = true;
+	}
+
 	if (ahead == nullptr)
 		return;
 
-	const float own = GapDist(pos);
 	const float aheadDist = GapDist(ahead->owner->pos);
 
 	// already nearer the gap than the unit queued before it (it got ahead of it): waiting cannot let that unit by in a
@@ -5376,9 +5426,12 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// needs to come to rest (it cannot stop sooner: a follower keeps moving while it does, instead of stopping a footprint
 	// behind it and starting again, PTH-002-A throughput)
 	// (between structures without the leader's stopping distance: the room is kept while both drive, not only at rest)
+	const float turnRoom = gqRoom;
 	gqRoom = (gqWidth > 0.0f)?
 		(own - aheadDist - (KT1::Core::Move::QueueSpacing(gqWidth, ahead->gqWidth) + SGAP_MARGIN)):
 		(own - aheadDist - (HalfSize() + ahead->HalfSize() + GAPQ_MARGIN) + ahead->StoppingDistance(ahead->scSpeed));
+	if (gqAhead)   // its turn's room as well
+		gqRoom = std::min(gqRoom, turnRoom);
 	gqAhead = true;
 }
 

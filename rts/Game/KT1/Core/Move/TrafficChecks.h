@@ -195,6 +195,30 @@ inline constexpr bool GapOpposed(bool active, float along, float apartSq, float 
 	return active && along < 0.0f && apartSq < width * width && (heldInQueue || sinceNearer <= stall);
 }
 
+// PTH-002-B, PTH-004-A. DESIGN: how far before a gap in the terrain its queue starts. At five squares the tanks behind had not joined yet and shoved
+// those that waited into its mouth, where two side by side plugged it for good (L22276). `square` is the size of a map square, all in elmos.
+inline constexpr float GapQueueReach(float width, float square)
+{
+	const float least = square * 5.0f, most = square * 32.0f, wanted = width * 8.0f;
+	return wanted < least? least: (wanted > most? most: wanted);
+}
+
+// PTH-002-B. DESIGN: two groups that meet at a gap one of them fits through take turns. One side at the gap: the frame its first unit joined the
+// queue, and that unit's id. `inside`: one of the side is in the gap or its mouth, or has just come out of it.
+struct GapSide { bool inside = false; bool waits = false; int since = 0; int id = 0; };
+// Whether a unit still before the mouth waits for the other side: while that is inside; else, with its own side inside, once the other's first has
+// waited longer than a turn; else the side whose first unit came first goes.
+inline constexpr bool WaitsItsTurn(const GapSide& own, const GapSide& other, int frame, int turn)
+{
+	if (other.inside)
+		return true;
+	if (!other.waits)
+		return false;
+	if (own.inside)
+		return (frame - other.since) > turn;
+	return other.since < own.since || (other.since == own.since && other.id < own.id);
+}
+
 // PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
 // within the mover's own half width of its centre line. `along` and `across` are its offsets from the gap's centre
 inline bool StandsInGap(float along, float across, float depth, float half, float otherHalf)

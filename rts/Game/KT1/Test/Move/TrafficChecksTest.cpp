@@ -200,6 +200,29 @@ KT1_CASE("MOVE-GAP-OPPOSED", "PTH-002-B: a unit at a terrain gap waits for a mov
 	KT1_CHECK(!GapOpposed(true, -1.0f, 256.0f, 16.0f, false, 0, 30));    // another gap
 }
 
+KT1_CASE("MOVE-GAP-TURNS", "PTH-002-B: two groups at a gap one unit wide take turns, and never both go or both wait") {
+	using namespace KT1::Core::Move;
+	const GapSide none, first{false, true, 100, 7}, second{false, true, 120, 3};
+	KT1_CHECK(!WaitsItsTurn(first, none, 200, 90));                      // nobody the other way
+	KT1_CHECK(!WaitsItsTurn(first, second, 200, 90));                    // came first
+	KT1_CHECK(WaitsItsTurn(second, first, 200, 90));
+	const GapSide inside{true, true, 100, 7};
+	KT1_CHECK(WaitsItsTurn(second, inside, 200, 90));                    // someone comes through
+	KT1_CHECK(!WaitsItsTurn(inside, second, 210, 90));                   // the next one follows him
+	KT1_CHECK(WaitsItsTurn(inside, second, 211, 90));                    // until the others have waited a turn
+	const GapSide out{true, false, 0, 0};
+	KT1_CHECK(WaitsItsTurn(second, out, 200, 90));                       // the last of them, on his way out
+	const GapSide a{false, true, 100, 3}, b{false, true, 100, 7};        // the same frame: the lower id
+	KT1_CHECK(!WaitsItsTurn(a, b, 500, 90) && WaitsItsTurn(b, a, 500, 90));
+}
+
+KT1_CASE("MOVE-GAP-REACH", "PTH-004-A: the queue at a gap in the terrain starts eight widths before it, never under five squares nor over 32") {
+	using KT1::Core::Move::GapQueueReach;
+	KT1_CHECK(GapQueueReach(16.0f, 8.0f) == 128.0f);
+	KT1_CHECK(GapQueueReach(4.0f, 8.0f) == 40.0f);
+	KT1_CHECK(GapQueueReach(80.0f, 8.0f) == 256.0f);
+}
+
 KT1_CASE("MOVE-STANDER-WORKS", "a standing unit is in the way of the path search at work as when idle; one under way that is held up is not (faf-re ai/CAiPathFinder.cpp:935-939, sim/COGrid.cpp:1264-1352)") {
 	using KT1::Core::Move::StandsInWay;
 	KT1_CHECK(StandsInWay(true, false));     // idle
