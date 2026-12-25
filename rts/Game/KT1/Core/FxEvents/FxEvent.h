@@ -257,7 +257,7 @@ struct StrategicLaunch {                // [strat_launch]
 struct StrategicEnd {                   // [strat_end]
 	static constexpr int32_t TYPE = EVENT_BASE + 25;
 	int32_t id = 0;
-	uint8_t result = 1;                 // 1 hit, 2 intercepted
+	uint8_t result = 1;                 // 1 hit, 2 intercepted, 3 never left its launcher
 	int32_t step = 0;
 	float x = 0.0f, z = 0.0f;
 	float ringElmos = 0.0f;

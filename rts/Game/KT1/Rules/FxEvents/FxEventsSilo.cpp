@@ -23,6 +23,7 @@ MissileEnd EndOf(int32_t dead) {
 		case SI::Dead::No: return MissileEnd::Flying;
 		case SI::Dead::Hit: return MissileEnd::Hit;
 		case SI::Dead::ShotDown: return MissileEnd::ShotDown;
+		case SI::Dead::NeverLeft: return MissileEnd::NeverLeft;
 		default: return MissileEnd::Ended;
 	}
 }

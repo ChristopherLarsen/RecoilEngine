@@ -22,7 +22,7 @@ struct StrategicConfig {
 	template<class S> void Describe(S& s) { s.Field("map_unit", map_unit); }
 };
 
-enum class MissileEnd : uint8_t { Flying, Hit, ShotDown, Ended };
+enum class MissileEnd : uint8_t { Flying, Hit, ShotDown, Ended, NeverLeft };   // NeverLeft: its launcher was destroyed first
 
 // one missile record of the silo rules, this step
 struct MissileIn {

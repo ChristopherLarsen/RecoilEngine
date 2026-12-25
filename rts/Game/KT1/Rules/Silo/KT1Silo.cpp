@@ -545,6 +545,7 @@ void Silo::Frame(int32_t f) {
 	Build(f);
 	for (const auto& [id, s] : state.silos) ShowMissile(id, s, f, state, FPS);
 	Waves(f);
+	state.LaunchersLost(f, [](int32_t id) { const CUnit* u = Unit(id); return u != nullptr && !u->isDead; });
 	if (!state.missiles.empty()) { PickAim(f); Engage(f); }
 	if (!state.interceptors.empty()) Fly(f);
 	if (!state.missiles.empty()) Flares(f);
