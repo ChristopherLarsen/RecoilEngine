@@ -403,11 +403,7 @@ void System::On(const Core::Fx::ShieldState& m, const DrawContext& ctx) {
 				: named == "hadean" ? Faction::Hadean : Faction::Human;
 		}
 	}
-	if (OnShieldState(shields, config.shields, e, clock.now) != ShieldChange::Collapse) return;
-	const SwitchState s = KT1::FxDraw::View().State(Switch::Shields);
-	if (s.on && !Limited(s)) return;
-	shields.shields[shields.units.SlotOf(m.unit)].down = ShieldDown::Power;   // the plain fade
-	++shields.stats.skipped;
+	OnShieldState(shields, config.shields, e, clock.now);
 }
 
 void System::On(const Core::Fx::ShieldHit& m, const DrawContext& ctx) {

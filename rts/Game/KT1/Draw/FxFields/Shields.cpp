@@ -76,7 +76,8 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	if (up || !was) return ShieldChange::None;
 	sh.downSince = now;
 	const bool collapse = fraction <= c.collapse_below || now - sh.lastHit <= c.collapse_hit_window_s;
-	sh.down = collapse ? ShieldDown::Collapse : ShieldDown::Power;
+	// PARITY: lua/shield.lua RemoveShield: a broken shield's mesh is gone at once, with no flash and no pieces
+	sh.down = collapse ? ShieldDown::None : ShieldDown::Power;
 	++(collapse ? s.stats.collapses : s.stats.fades);
 	return collapse ? ShieldChange::Collapse : ShieldChange::PowerDown;
 }
@@ -182,7 +183,7 @@ float Assemble(const ShieldConfig& c, const Shield& shield, float now) {
 
 float Down(const ShieldConfig& c, const Shield& shield, float now) {
 	if (shield.up || shield.down == ShieldDown::None) return -1.0f;
-	const float t = (now - shield.downSince) / (shield.down == ShieldDown::Collapse ? c.collapse_life_s : c.power_down_life_s);
+	const float t = (now - shield.downSince) / c.power_down_life_s;
 	return (t < 0.0f || t >= 1.0f) ? -1.0f : t;
 }
 
@@ -244,7 +245,7 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 		{rim.r, rim.g, rim.b, static_cast<float>(st.look)},
 		{detail ? Assemble(c, sh, now) : 1.0f, detail ? Down(c, sh, now) : -1.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
 			DomeCode(sh, r)},
-		{static_cast<float>(sh.down), sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed},
+		{0.0f, sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed},
 		{{u.x.x * h.x, u.x.y * h.x, u.x.z * h.x, 0.0f}, {u.y.x * h.y, u.y.y * h.y, u.y.z * h.y, 0.0f}, {u.z.x * h.z, u.z.y * h.z, u.z.z * h.z, 0.0f}}, {}};
 	return o;
 }

@@ -26,7 +26,7 @@ Fx::ShieldState State(int up, float fraction) {
 }
 } // namespace
 
-KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off one fades, gone forgets") {
+KT1_CASE("FXF-SHIELD", "up assembles, a broken shield is gone at once, a switched off one fades, gone forgets") {
 	ShieldConfig c;
 	ShieldState s;
 	InitShields(s, c, 16);
@@ -37,6 +37,7 @@ KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off
 	KT1_CHECK(Near(Down(c, sh, 20.225f), 0.5f) && Down(c, sh, 21.0f) < 0.0f && ShieldVisible(c, sh, 21.0f, true));
 	KT1_CHECK(OnShieldState(s, c, State(1, 0.2f), 22.0f) == ShieldChange::Assemble);
 	KT1_CHECK(OnShieldState(s, c, State(0, 0.02f), 25.0f) == ShieldChange::Collapse);
+	KT1_CHECK(Down(c, sh, 25.0f) < 0.0f && Down(c, sh, 25.1f) < 0.0f && !Animating(c, sh, 25.0f));   // PARITY: lua/shield.lua RemoveShield
 	KT1_CHECK(Near(ShieldOpacity(c, 1.0f), 0.1f) && Near(ShieldOpacity(c, 0.0f), 1.0f) && Near(ShieldFlicker(c, 0.0f), 0.85f)
 		&& ShieldFlicker(c, 0.5f) == 0.0f);
 	OnShieldState(s, c, State(1, 1.0f), 30.0f);

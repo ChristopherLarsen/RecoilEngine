@@ -35,7 +35,7 @@ struct ShieldInstance {
 	float fill[4];               // rgb, base alpha
 	float rim[4];                // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 	float state[4];              // assemble 0 .. 1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
-	float state2[4];             // down kind (1 collapse, 2 fade), up, health, seed
+	float state2[4];             // unused, up, health, seed
 	float axes[3][4];            // the shape's half axes, of the radius: a sphere's are 1 long. [3]: unused
 	float hits[2];               // its patches in the list: the first, how many
 };
@@ -73,7 +73,6 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
-	float collapse_life_s = 0.7f;      // DESIGN
 	float power_down_life_s = 0.45f;   // DESIGN
 	float flicker_from = 0.5f;   // DESIGN
 	float flicker_max = 0.85f;   // DESIGN
@@ -100,7 +99,6 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 		s.Field("idle_opacity", idle_opacity);
 		s.Field("shown_full_s", shown_full_s);
 		s.Field("shown_fade_s", shown_fade_s);
-		s.Field("collapse_life_s", collapse_life_s);
 		s.Field("power_down_life_s", power_down_life_s);
 		s.Field("flicker_from", flicker_from);
 		s.Field("flicker_max", flicker_max);
@@ -120,7 +118,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	}
 };
 
-enum class ShieldDown : uint8_t { None, Collapse, Power };
+enum class ShieldDown : uint8_t { None, Power };   // how it shows that it went down: not at all, or a fade
 enum class ShieldChange : uint8_t { None, Assemble, Collapse, PowerDown };
 
 struct ShieldHitMark { Vec3 dir; float time = 0.0f; int32_t ripples = 1; bool large = false; };

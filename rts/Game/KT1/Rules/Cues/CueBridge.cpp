@@ -106,7 +106,7 @@ int LShieldHit(lua_State* L) {
 }
 
 int LShieldState(lua_State* L) {
-	if (Synced(L)) Cues::ShieldState(luaL_checkint(L, 1), luaL_checkint(L, 2), Text(L, 3), luaL_optfloat(L, 4, 0.0f));   // DESIGN: Lua argument places
+	if (Synced(L)) Cues::ShieldState(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_optfloat(L, 4, 0.0f));   // DESIGN: Lua argument places
 	return 0;
 }
 
