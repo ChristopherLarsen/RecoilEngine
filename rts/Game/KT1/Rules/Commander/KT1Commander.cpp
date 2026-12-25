@@ -546,6 +546,17 @@ void Commander::Died(int32_t id) {
 	Log("[M1] command unit %d death blast frame %d: %d victims", id, f, hits);
 }
 
+bool CommanderApi::DeathRings(float& inner, float& innerRadius, float& outer, float& outerRadius) {
+	const Commander* r = Commander::Find();
+	if (r == nullptr) return false;
+	const CO::Death& v = r->state.values.death;
+	inner = v.dIn;
+	innerRadius = v.rIn;
+	outer = v.dOut;
+	outerRadius = v.rOut;
+	return true;
+}
+
 void CommanderApi::BaseStores(int32_t team) {
 	if (Commander* r = Commander::Find()) r->BaseStores(team);
 }

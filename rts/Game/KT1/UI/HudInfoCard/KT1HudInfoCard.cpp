@@ -215,8 +215,18 @@ private:
 			out += "<div class=\"ic-hp\">" + K::HealthLine(hp, most, def.autoHeal + U::Rule(u, "vet_regen").value_or(0.0f)
 				+ U::Rule(u, "kt1_upgrade_regen").value_or(0.0f)) + "</div>";
 		}
-		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
-			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
+		// PARITY:lua ui/game/unitview.lua:271-279, 769-800 (option gui_detailed_unitview): shield figures and a build rate
+		const bool more = ProfileIs("udmore", true);
+		const float shieldMost = def.Number("shd_max_health").value_or(0.0f);
+		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), shieldMost, U::Rule(u, "shield_up") == 1.0f)) {
+			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4);   // DESIGN: the bar's dp
+			out += "<div class=\"ic-hp\" id=\"ic-shield-n\">" + (more
+				? Esc(K::ShieldLine(U::Rule(u, "shield_health").value_or(0.0f), shieldMost, def.Number("shd_regen_rate").value_or(0.0f)))
+				: Fmt("Shield %d%%", K::Percent(*fill))) + "</div>";
+		}
+		// an own unit's build rate is among its abilities already
+		if (more && field != Field::Own && def.buildSpeed > 0.0f)
+			out += "<div class=\"ic-row\" id=\"ic-build\"><span class=\"ic-cell\">Build rate " + K::InfoNumber(def.buildSpeed) + "/s</span></div>";
 		out += FuelBar(def) + ProgressRow(facts);
 		out += EconomyRow();   // audit-unit-rollover: every seen unit, as the original
 		if (field == Field::Own) out += OwnRows(def);

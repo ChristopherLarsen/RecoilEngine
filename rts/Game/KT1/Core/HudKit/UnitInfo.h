@@ -143,6 +143,11 @@ inline std::string HealthLine(float hp, float most, float regen) {
 	return Whole(hp) + " / " + Whole(most) + Fmt(" +%d/s", static_cast<int>(std::floor(std::max(0.0f, regen) + 1e-4f)));
 }
 
+// the detailed hover card's shield figures
+inline std::string ShieldLine(float now, float most, float regen) {
+	return "Shield " + Whole(now) + " / " + Whole(most) + (regen > 0.0f ? " +" + InfoNumber(regen) + "/s" : "");
+}
+
 struct SiloFacts { std::string kind; float store = 0.0f, most = 1.0f, progress = 0.0f; bool paused = false, buildOn = true; };
 struct SiloText { std::string state, line, word; float part = 0.0f; };
 inline SiloText SiloOf(const SiloFacts& f) {

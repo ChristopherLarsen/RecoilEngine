@@ -3,6 +3,8 @@
 #include "HudData.h"
 #include "HudMatchReads.h"
 
+#include "Game/KT1/Data/Number.h"
+
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Log/ILog.h"
@@ -93,5 +95,18 @@ const Data::Node& Combat() {
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args) { return Now().texts.T(key, args); }
 std::string Plain(const std::string& key) { return Now().texts.Plain(key); }
 std::string UnitText(const std::string& def, const char* field) { return Now().units.Plain("unit." + def + "." + field); }
+
+std::vector<std::pair<std::string, float>> ArmourMults(const std::string& armour) {
+	std::vector<std::pair<std::string, float>> rows;
+	const auto* table = Combat().Find("armour");
+	if (table == nullptr) return rows;
+	const auto* row = table->Find(armour);
+	if (row == nullptr) row = table->Find("unassigned");
+	for (size_t i = 0; row != nullptr && i < row->keys.size(); ++i) {
+		float m = 1.0f;
+		if (Data::ReadNumber(row->items[i].text, m) == Data::NumberError::Ok) rows.emplace_back(row->keys[i], m);
+	}
+	return rows;
+}
 
 } // namespace KT1::HudData

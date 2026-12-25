@@ -599,6 +599,9 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why, 
 	c.why = why;
 	c.values = values;
 	c.description = HudData::UnitText(def.name, "desc");
+	c.armourKind = Core::HudKit::ArmourClass(def);
+	c.armourLine = Core::HudKit::ArmourLine(HudData::ArmourMults(c.armourKind));
+	c.presetUpgrades = Core::HudOrders::UpgradeNames(def.Param("cmd_preset"), HudData::Plain);
 	c.tr = [](const std::string& key, const Core::HudKit::TextArgs& args) { return HudData::T(key, args); };
 	if (const auto up = def.Param("eco_upgrade_to"); !up.empty()) {
 		c.upgradeTitle = HudData::UnitText(up, "name");

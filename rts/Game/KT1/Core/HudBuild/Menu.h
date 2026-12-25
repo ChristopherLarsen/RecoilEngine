@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../HudKit/Strings.h"
+#include "../HudKit/CardFacts.h"
 #include "../HudKit/UnitText.h"
 
 #include <algorithm>
@@ -559,6 +560,8 @@ struct CardContext {
 	// Item 11/16 of the first-minute plan. tr: the localized text of a key, empty: none (the English fallback is used).
 	std::function<std::string(const std::string&, const HudKit::TextArgs&)> tr;
 	std::string upgradeTitle;                    // the localized name of the def customParams.eco_upgrade_to names, empty: none
+	std::string presetUpgrades;                  // the upgrades the def starts with (customParams.cmd_preset), named
+	std::string armourKind, armourLine;          // its armour class and the damage types it does not take in full
 };
 inline std::string MinutesSeconds(float t) {
 	// audit-unit-rollover: as the original's build card, whole seconds rounded down, never under one, mm:ss
@@ -621,18 +624,6 @@ inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed,
 	return rml;
 }
 // the build card; empty: the option turns it off
-inline std::string Abilities(const Def& def) {          // port 18-144
-	const auto intel = HudKit::IntelOf(def, {});
-	const std::pair<bool, const char*> list[] = {
-		{def.canFly, "flies"}, {def.floats && def.canMove, "moves on water"}, {def.canCloak, "cloak"},
-		{def.canKamikaze, "self-detonation"}, {intel.radar > 0, "radar"}, {intel.sonar > 0, "sonar"}, {def.jammer > 0, "jammer"},
-		{def.CargoTransport(), "transport"}, {def.factory, "builds units"}, {def.builder && !def.factory, "builds"},
-		{def.repairSpeed > 0.0f, "repairs"}, {def.reclaimSpeed > 0.0f, "reclaims"}, {def.captureSpeed > 0.0f, "captures"},
-	};
-	std::string out;
-	for (const auto& [has, word]: list) if (has) out += (out.empty() ? "" : ", ") + std::string(word);
-	return out;
-}
 inline std::string Card(const Def& def, const CardContext& c) {
 	using HudKit::CardNumber;
 	using HudKit::Esc;
@@ -706,21 +697,25 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	}
 	if (!c.upgradeTitle.empty()) div("dc-desc", Tx(c, "hud.card.upgrades_to", "Upgrades to {name}", {{"name", Esc(c.upgradeTitle)}}));
 	if (!full) return rml;
-	if (c.armament) for (const auto& w: def.weapons) {
-		if (w.shield > 0.0f) continue;
-		const int shots = w.salvo * w.projectiles;
-		const float reload = std::max(w.reload, 0.01f);   // DESIGN: the Lua's floor
-		div("dc-weapon", Esc(w.description.empty() ? w.name : w.description) + ": " + CardNumber(w.damage) + " dmg x" + std::to_string(shots)
-			+ ", every " + CardNumber(reload) + "s, range " + CardNumber(HudKit::MapUnits(w.range)) + ", " + CardNumber(w.damage * shots / reload) + "/s");
+	// PARITY:lua ui/game/unitviewDetail.lua:459-486: a preset's card lists its upgrades where another lists abilities
+	if (!c.presetUpgrades.empty()) {
+		div("dc-desc dc-upgrade", Esc(Tx(c, "hud.card.upgrades", "Upgrades") + ": " + c.presetUpgrades));
+	} else {
+		for (const auto& line: HudKit::AbilityLines(def, [&](const std::string& key, const std::string& fallback) { return Tx(c, key.c_str(), fallback.c_str()); }))
+			div("dc-desc dc-ability", Esc(line));
 	}
-	std::string move;
-	if (def.speed > 0.0f) move = "speed " + CardNumber(HudKit::MapUnits(def.speed));
-	if (def.buildSpeed > 0.0f) move += (move.empty() ? "" : ", ") + ("build rate " + CardNumber(def.buildSpeed));
-	if (!move.empty()) div("dc-desc", move);
-	if (const auto intel = HudKit::IntelLine(def, c.values); !intel.empty()) div("dc-desc dc-intel", Esc(intel));
+	for (const auto& line: HudKit::EngineeringLines(def)) div("dc-desc dc-eng", Esc(line));
+	// PARITY:lua ui/game/unitviewDetail.lua:511-555: armour and weapons both behind the armament option
+	if (c.armament) {
+		if (!c.armourKind.empty()) {
+			div("dc-desc dc-armour", Esc(Tx(c, "hud.card.armour", "Armour") + ": " + c.armourKind));
+			if (!c.armourLine.empty()) div("dc-desc dc-armour", Esc(Tx(c, "hud.card.damage_taken", "Damage taken") + ": " + c.armourLine));
+		}
+		for (const auto& line: HudKit::WeaponLines(def))
+			div((std::string("dc-") + HudKit::LineClass(line.kind)).c_str(), Esc(line.text));
+	}
+	for (const auto& line: HudKit::MoveLines(def)) div("dc-desc", Esc(line));
 	for (const auto& line: HudKit::MetaLines(def, c.values)) div("dc-desc dc-meta", Esc(line));
-	const auto own = HudKit::RosterAbilities(def, [&](const std::string& key, const std::string& fallback) { return Tx(c, key.c_str(), fallback.c_str()); });
-	if (const auto can = own.empty() ? Abilities(def) : own; !can.empty()) div("dc-desc", Esc("Abilities: " + can));   // none listed: read off the definition
 	return rml;
 }
 

@@ -5,7 +5,6 @@
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/HudUnitDetail/Detail.h"
-#include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -128,6 +127,7 @@ private:
 		const bool readable = army && (HudMatch::FullView() || army->allyTeam == HudMatch::MyAllyTeam());
 		if (readable) rml += WorkGroup(*def, *army) + Orders();
 		rml += AbilitiesOf(*def) + D::WeaponsRml(*def);
+		if (!brief) rml += D::MovementRml(*def);
 		if (!brief) rml += Armour(*def) + D::EconomyRml(*def);
 		const auto given = U::GivenName(*target);   // 02-089
 		if (readable) rml += Queue(*def);
@@ -241,38 +241,25 @@ private:
 		return D::Section("Order", rows + "</div>");
 	}
 	std::string AbilitiesOf(const U::Def& def) const {
-		K::AbilityFacts f;
-		f.shield = def.Number("shd_max_health").value_or(0.0f);
-		f.teleport = def.params.contains("teleport") || def.params.contains("cmd_teleport") || U::HasButton(L, *target, CMD_TELEPORT);
-		if (def.params.contains("spc_silo_kind"))
-			f.silo = Whole(U::Rule(*target, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f))) + " / "
-				+ Whole(def.Number("spc_silo_storage_max").value_or(1.0f));
-		f.upgrade = def.Param("eco_upgrade_to");
-		f.enhance = def.Param("eco_enhance_work");
-		f.command = def.CommandUnit();
-		std::string cells;
-		for (const auto& a: K::Abilities(def, f)) cells += "<span class=\"ud-abil\"><span class=\"ud-abic\">*</span>" + Esc(a.label) + " " + Esc(a.text) + "</span>";
-		const auto own = K::RosterAbilities(def, [](const std::string& key, const std::string& fallback) {
+		std::vector<K::CardLine> lines;
+		for (auto& line: K::AbilityLines(def, [](const std::string& key, const std::string& fallback) {
 			const auto text = HudData::T(key, {});
 			return text.empty() || text == key || text.rfind("[!", 0) == 0 ? fallback : text;
-		});
-		std::string body = cells.empty() ? cells : "<div class=\"ud-abils\">" + cells + "</div>";
-		if (!own.empty()) body += "<div class=\"ud-wline\">" + Esc(own) + "</div>";
+		})) lines.push_back({K::LineKind::Ability, std::move(line)});
+		for (auto& line: K::EngineeringLines(def)) lines.push_back({K::LineKind::Engineering, std::move(line)});
+		// what the list cannot know of this unit: its stored missiles, a teleport button
+		if (def.params.contains("spc_silo_kind"))
+			lines.push_back({K::LineKind::Ability, "Missiles stored " + Whole(U::Rule(*target, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f)))
+				+ " / " + Whole(def.Number("spc_silo_storage_max").value_or(1.0f))});
+		if (def.params.contains("teleport") || def.params.contains("cmd_teleport") || U::HasButton(L, *target, CMD_TELEPORT))
+			lines.push_back({K::LineKind::Ability, "Teleport"});
+		const auto body = D::LinesRml(lines);
 		return body.empty() ? body : D::Section("Abilities", body);
 	}
 	static std::string Armour(const U::Def& def) {
 		const auto kind = D::ArmourClass(def);
-		std::vector<std::pair<std::string, float>> rows;
-		if (const auto* armour = HudData::Combat().Find("armour")) {
-			const auto* row = armour->Find(kind);
-			if (row == nullptr) row = armour->Find("unassigned");
-			for (size_t i = 0; row != nullptr && i < row->keys.size(); ++i) {
-				float m = 1.0f;
-				if (Data::ReadNumber(row->items[i].text, m) == Data::NumberError::Ok) rows.emplace_back(row->keys[i], m);
-			}
-		}
 		std::string out = "<div class=\"ud-armour\">" + Esc(kind) + "</div>";
-		if (const auto line = D::ArmourLine(rows); !line.empty()) out += "<div class=\"ud-armul\">" + Esc(line) + "</div>";
+		if (const auto line = D::ArmourLine(HudData::ArmourMults(kind)); !line.empty()) out += "<div class=\"ud-armul\">" + Esc(line) + "</div>";
 		return D::Section("Armour", out);
 	}
 	std::string Queue(const U::Def& def) const {
