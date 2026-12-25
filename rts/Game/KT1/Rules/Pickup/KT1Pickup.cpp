@@ -819,6 +819,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 		const auto job = state.jobs.find(id);
 		PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(c);
 		if (m == nullptr || m->waits) continue;
+		if (!PK::MayHandOver(m->way == PK::WALK, ready)) continue;
 		if (d > handReach && !kind->Boards(BoardDist(t, Doors::Unit(c), *m), ready)) continue;
 		for (const auto& [tag, o] : Look(*t, true)) {
 			if (o.GetID() != CMD_PICKUP || o.GetNumParams() != 1 || static_cast<int32_t>(o.GetParam(0)) != c) continue;

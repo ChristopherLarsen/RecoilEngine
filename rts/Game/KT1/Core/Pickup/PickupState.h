@@ -30,6 +30,10 @@ struct Kind {   // a transport def's, elmos
 	template<class A> void Walk(A& a) { a(reach, walk, board); }
 	bool Boards(float distance, bool transportThere) const { return distance <= reach || (transportThere && distance <= board); }
 };
+// A rider that came to the pickup point is lifted only once the transport is there, however near it passes on its way in (PARITY:faf-re
+// unit/tasks/CUnitCallTransport.cpp:234-236, ai/CAiTransportImpl.cpp:1619-1630). Lifted on the way it held the transport up, and the others
+// waited (MO10, L22374). DESIGN: one that stays where it is, because it cannot come, is fetched as the transport reaches it
+constexpr bool MayHandOver(bool cameToPoint, bool transportThere) { return !cameToPoint || transportThere; }
 // The transport's own load gate asks the same as the hand-over: a rider that was handed over is lifted from where it waits,
 // however far inside `board` that is. Asked by the reach alone, a load whose front rider waited further out never started.
 constexpr bool MayLift(float distance, float reach, bool handedOver) { return handedOver || reach <= 0 || distance <= reach; }
