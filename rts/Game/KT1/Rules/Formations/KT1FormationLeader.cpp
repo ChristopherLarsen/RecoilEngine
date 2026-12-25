@@ -25,6 +25,8 @@
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
