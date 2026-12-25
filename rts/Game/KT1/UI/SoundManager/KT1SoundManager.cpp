@@ -424,7 +424,7 @@ private:
 		const int team = M::MyTeam();
 		const auto energy = M::Resources(L, team, false);
 		const auto selected = M::Selection();
-		const auto shot = SoundReads::SelectedShotUnit(team, {selected.begin(), selected.end()});
+		const auto shot = SoundReads::SelectedShotUnit(team, selected);
 		const bool ready = shot.ready && shotMin >= 0.0f && energy && energy->current >= shotMin;
 		if (throttle->Shot(team, shot.unit, ready, now)) Request({"shot_ready", {}, {}});
 	}
