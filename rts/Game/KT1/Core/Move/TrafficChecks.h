@@ -118,6 +118,13 @@ inline constexpr bool TriesOtherStart(bool reached, bool startAtGoal, unsigned t
 inline constexpr bool ThroughStander(float cost, float idle) { return idle < 1.0f && cost * idle >= 1.0f; }
 inline constexpr bool WayRoundStander(float other, float cost, float idle) { return (cost - other) * idle >= 0.5f; }
 
+// PTH-008-E2. The free square beside a tank parked in a gap can lie on the rows the search steps over too; then the way does not lead through the
+// tank but round the end of the wall. So a way longer than `other` by DETOUR_STEPS is worth another start as well: than the straight line, to look
+// for one, and than what the other start found, to take it. Costs are in steps of two squares. PARITY: as OtherStart, no row is stepped over.
+// DESIGN: two steps, more than another start (at most one square off) can change the length of the same way.
+inline constexpr float DETOUR_STEPS = 2.0f;
+inline constexpr bool LongerWay(float cost, float other) { return cost - other >= DETOUR_STEPS; }
+
 // PTH-004-F. Two standing units with room for the mover between them are two obstacles, each passed on its own side (PTH-008 R2 keeps the side for
 // the one it passes). With one side for the whole order, a tank that went right round the first was refused every step left round the second.
 // dx, dz: between their middles; halves: half of each footprint together; width: the mover's. PARITY: the original keeps no side at all, it
