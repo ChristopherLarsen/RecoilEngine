@@ -1009,7 +1009,8 @@ private:
 			}
 			constexpr int SILO_BUILD = 39512;                   // DESIGN: the silo's build switch
 			const float store = U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f));
-			const bool building = U::ButtonState(L, u, SILO_BUILD).value_or(0.0f) != 0.0f && store < d->Number("spc_silo_storage_max").value_or(1.0f);
+			const bool on = U::ButtonState(L, u, SILO_BUILD).value_or(0.0f) != 0.0f || U::Rule(u, "spc_silo_queued").value_or(0.0f) > 0.0f;
+			const bool building = on && store < d->Number("spc_silo_storage_max").value_or(1.0f);
 			const auto stop = I::StopLauncher(U::Orders(L, u), building && pause);
 			if (!stop.tags.empty()) Input::Give(L, {u}, Input::REMOVE, stop.tags);
 			if (stop.pause) Input::Give(L, {u}, U::CMD_WAIT_ID, {});

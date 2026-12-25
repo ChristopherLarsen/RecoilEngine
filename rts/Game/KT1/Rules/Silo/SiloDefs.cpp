@@ -97,7 +97,7 @@ SCommandDescription BuildDesc(bool on) {
 	c.type = CMDTYPE_ICON_MODE;
 	c.name = "Build missiles";
 	c.action = "silobuild";
-	c.tooltip = "Build missiles continuously (SPC-001 R1)";
+	c.tooltip = "Build missiles (SPC-001 R1)";
 	c.params = {on ? "1" : "0", "Off", "On"};
 	return c;
 }
@@ -314,7 +314,10 @@ int Silo::PassCallIn(const std::string&, const std::string& callin, lua_State* L
 		const int32_t a = Allow(unit, def, cmd, PassDoors::Numbers(L, first + 4), PassDoors::Shift(L, first + 5), o);   // DESIGN: the call-in's arguments
 		Ping(o);
 		Refused(unit, a);
-		if (a == STOPPED || a == SWITCHED) ShowSwitch(unit);
+		if (a == STOPPED || a == SWITCHED) {
+			ShowSwitch(unit);
+			Publish(unit);   // the queued count
+		}
 		return Yes(L, a == YES || a == STOPPED);
 	} else if (callin == "CommandFallback") {
 		if (cmd != CMD_TACTICAL && cmd != CMD_STRATEGIC) return Yes(L, false);

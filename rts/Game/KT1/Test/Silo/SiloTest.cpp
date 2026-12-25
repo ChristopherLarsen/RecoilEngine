@@ -332,7 +332,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 10u);
+	KT1_CHECK_EQ(SAVE_VERSION, 11u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -543,7 +543,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 10u);
+	KT1_CHECK_EQ(SAVE_VERSION, 11u);
 }
 
 KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {
@@ -564,6 +564,39 @@ KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their bu
 	KT1_CHECK(s.Stop(3) && !s.Stop(4));
 	KT1_CHECK(!s.silos.at(3).automatic && !s.queuedAt.contains(3));
 	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.0f);
+	s.silos.at(3).queued = 2;
+	KT1_CHECK(s.Stop(3) && s.silos.at(3).queued == 0);
+}
+
+KT1_CASE("SILO-QUEUE-ONE", "UI-SCAN ORD-025: a queued missile is built with auto build off, one for each order, never past a full silo") {
+	SiloUnit s;
+	s.automatic = false;
+	KT1_CHECK(!Building(s) && Limit(s, 3) == 0.0f);
+	BuildOrder(s, 3, {BUILD_QUEUE_ONE});
+	KT1_CHECK(!s.automatic && s.queued == 1 && Building(s) && Limit(s, 3) == 1.0f);
+	s.prog = 1.25f;   // the work past the queued missile is dropped
+	KT1_CHECK(FinishWork(s, Limit(s, 3)));
+	KT1_CHECK(s.store == 1 && s.queued == 0 && s.prog == 0.0f && !Building(s));
+	KT1_CHECK(QueueOne(s, 3) && QueueOne(s, 3) && !QueueOne(s, 3) && s.queued == 2);
+	BuildOrder(s, 3, {1.0f});
+	KT1_CHECK(s.automatic && s.queued == 2 && Limit(s, 3) == 3.0f);
+	s.prog = 1.0f;
+	KT1_CHECK(FinishWork(s, Limit(s, 3)) && s.store == 2 && s.queued == 1);
+	BuildOrder(s, 3, {0.0f});
+	KT1_CHECK(!s.automatic && s.queued == 1 && Limit(s, 3) == 3.0f);
+	BuildOrder(s, 3, {});
+	KT1_CHECK(s.automatic);
+	SiloUnit busy;   // auto build with a missile in progress: that one is the queue's first
+	busy.prog = 0.5f;
+	KT1_CHECK(QueueOne(busy, 3) && busy.queued == 2);
+	Writer w;
+	WalkOut a(w);
+	a(busy);
+	Reader r(w.Bytes());
+	SiloUnit t;
+	WalkIn in(r, SAVE_VERSION);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd() && t.queued == 2 && t.prog == 0.5f);
 }
 
 KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close backs off, too far closes, empty waits for a round, a fixed launcher gives up") {
@@ -720,12 +753,17 @@ struct MissileV5 {
 			m.launchFrame, m.hitFrame, m.deadFrame, m.icpt, m.icptFrame, m.target, m.icptX, m.icptZ, m.health, m.aim, m.shot, m.engageable);
 	}
 };
+struct UnitV5 {
+	SiloUnit u;
+	template<class A> void Walk(A& a) { a(u.store, u.prog, u.automatic, u.def, u.readyAt, u.serial); }
+};
 struct StateV5 {
 	State s;
+	std::map<int32_t, UnitV5> silos;
 	std::vector<DefV5> defs;
 	std::map<int32_t, MissileV5> all;
 	template<class A> void Walk(A& a) {
-		a(defs, s.values, s.silos, s.queuedAt, all, s.missiles, s.allIcpt, s.interceptors, s.waves, s.redirectReady, s.asks, s.nextMissile, s.nextIcpt,
+		a(defs, s.values, silos, s.queuedAt, all, s.missiles, s.allIcpt, s.interceptors, s.waves, s.redirectReady, s.asks, s.nextMissile, s.nextIcpt,
 			s.nextAsk, s.nextSerial);
 	}
 };
@@ -752,7 +790,7 @@ KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air
 	m.engageable[3] = 120;
 	old.all[10].m.owner = 8;
 	old.s.missiles = {9, 10};
-	old.s.silos[7] = NewSilo(old.defs[1].d, 1, 4);
+	old.silos[7].u = NewSilo(old.defs[1].d, 1, 4);
 	old.s.nextSerial = 5;
 	Writer w;
 	WalkOut a(w);
@@ -765,7 +803,7 @@ KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air
 	KT1_CHECK(t.defs.size() == 3 && t.defs[1].weaponDef == 17 && t.defs[2].max == 4 && !t.defs[1].flight.Set());
 	KT1_CHECK(t.all.at(9).engageable.at(3) == 120 && t.all.at(9).hitFrame == 300 && t.all.at(10).owner == 8);
 	KT1_CHECK(t.all.at(9).way.empty() && t.all.at(9).up.empty());
-	KT1_CHECK(t.silos.at(7).serial == 4 && t.nextSerial == 5);
+	KT1_CHECK(t.silos.at(7).serial == 4 && t.silos.at(7).queued == 0 && t.nextSerial == 5);
 	Writer now;
 	WalkOut b(now);
 	b(t);

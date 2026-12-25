@@ -31,6 +31,7 @@ bool FinishWork(SiloUnit& s, float limit) {
 	if (s.prog < 1 || s.store >= limit) return false;
 	const float completed = std::min(limit - s.store, std::floor(s.prog));
 	s.store += completed;
+	s.queued = s.store >= limit && !s.automatic ? 0 : std::max<int32_t>(0, s.queued - static_cast<int32_t>(completed));
 	s.prog = s.store >= limit ? 0.0f : s.prog - completed;
 	return true;
 }

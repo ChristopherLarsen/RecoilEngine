@@ -207,6 +207,7 @@ void Silo::Publish(int32_t id) {
 	if (it == state.silos.end() || u == nullptr) return;
 	u->modParams["spc_silo_store"].value.emplace<float>(it->second.store);      // KT1 lint: allow direct-write the rule has no check mode
 	u->modParams["spc_silo_progress"].value.emplace<float>(it->second.prog);    // KT1 lint: allow direct-write the rule has no check mode
+	u->modParams["spc_silo_queued"].value.emplace<float>(static_cast<float>(it->second.queued));   // KT1 lint: allow direct-write the rule has no check mode
 	if (it->second.def < firstUpgradeDef) return;
 	const Def& d = state.Of(it->second.def);   // the order panel and the aim rings know a unit def's silo only: an upgrade's is told per unit
 	const float outer = std::max(d.radius, d.outer.r.value_or(0.0f));
@@ -252,7 +253,7 @@ void Silo::Upgraded(int32_t id) {
 		state.silos.erase(it);
 		state.queuedAt.erase(id);
 		loopRaisedAt.erase(id);
-		for (const char* key : {"spc_silo_store", "spc_silo_progress", "spc_silo_fitted", "spc_silo_capacity", "spc_silo_blast", "spc_silo_blast_inner"})
+		for (const char* key : {"spc_silo_store", "spc_silo_progress", "spc_silo_queued", "spc_silo_fitted", "spc_silo_capacity", "spc_silo_blast", "spc_silo_blast_inner"})
 			u->modParams.erase(std::string(key));   // KT1 lint: allow direct-write the rule has no check mode
 		DropButtons(*u);
 	}
@@ -367,7 +368,7 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 	if (cmd == CMD_STOP && state.Stop(id)) return STOPPED;   // 17-215: keep stored and partial work, discard queue timing
 	if (cmd != CMD_BUILD) return YES;
 	if (!silo) return REFUSE_BUILD;
-	it->second.automatic = p.empty() || p[0] != 0;
+	SI::BuildOrder(it->second, state.Of(it->second.def).max, p);
 	return SWITCHED;
 }
 
@@ -453,10 +454,10 @@ void Silo::Granted(void* self, const SimContext&, int, uint32_t tag, float share
 	const SI::Ask ask = it->second;
 	r.state.asks.erase(it);
 	const auto s = r.state.silos.find(ask.unit);
-	if (s == r.state.silos.end() || s->second.serial != ask.serial || !s->second.automatic) return;   // #25: a stop since the request
+	if (s == r.state.silos.end() || s->second.serial != ask.serial || !SI::Building(s->second)) return;   // #25: a stop since the request
 	if (!(ask.frames > 0)) return;
 	s->second.prog += share / ask.frames;
-	if (SI::FinishWork(s->second, r.state.Of(s->second.def).max)) r.Publish(ask.unit);
+	if (SI::FinishWork(s->second, SI::Limit(s->second, r.state.Of(s->second.def).max))) r.Publish(ask.unit);
 }
 
 namespace {
@@ -504,7 +505,7 @@ void Silo::Build(int32_t f) {   // SPC-001
 		const CUnit* u = Unit(id);
 		// A restored save can have a settled grant awaiting conversion to stock.
 		if (SI::FinishWork(s, d.max)) Publish(id);
-		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || u->GetTransporter() != nullptr || Paused(*u)) continue;
+		if (u == nullptr || !(s.store < SI::Limit(s, d.max)) || !(d.rate > 0) || u->beingBuilt || u->GetTransporter() != nullptr || Paused(*u)) continue;
 		const bool upgrade = s.def >= firstUpgradeDef;
 		const float rate = upgrade ? AbilitiesApi::BuildRate(id, d.rate) : d.rate;   // an engineering upgrade speeds it
 		const float T = SI::BuildSeconds(d, rate, upgrade, state.values.timeFactor);   // R3; R3a measured
@@ -514,7 +515,8 @@ void Silo::Build(int32_t f) {   // SPC-001
 			for (const auto& a : h->second) helped += a.rate;
 		const float nominal = T * FPS / (1.0f + helped / rate);   // the cost is spread over fewer frames
 		const auto due = pending.find(s.serial);
-		const float frames = SI::WorkFrames(s, d.max, nominal, due != pending.end() ? due->second : 0.0f);
+		const float limit = SI::Limit(s, d.max);
+		const float frames = SI::WorkFrames(s, limit, nominal, due != pending.end() ? due->second : 0.0f);
 		if (!(frames > 0)) continue;
 		if (d.mass > 0 || d.energy > 0) {
 			static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
@@ -532,7 +534,7 @@ void Silo::Build(int32_t f) {   // SPC-001
 		} else {
 			s.prog = s.prog + 1 / frames;
 		}
-		if (SI::FinishWork(s, d.max) || publish) Publish(id);
+		if (SI::FinishWork(s, limit) || publish) Publish(id);
 	}
 }
 
@@ -568,7 +570,7 @@ bool Loading(int unit) {
 	const CUnit* u = Unit(unit);
 	if (it == r->state.silos.end() || u == nullptr) return false;
 	const auto& d = r->state.Of(it->second.def);
-	return it->second.automatic && it->second.store < d.max && d.rate > 0 && !u->beingBuilt && u->GetTransporter() == nullptr && !r->Paused(*u);
+	return it->second.store < Core::Silo::Limit(it->second, d.max) && d.rate > 0 && !u->beingBuilt && u->GetTransporter() == nullptr && !r->Paused(*u);
 }
 float Progress(int unit) {
 	const Silo* r = Silo::Find();
