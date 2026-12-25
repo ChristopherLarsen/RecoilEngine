@@ -307,3 +307,13 @@ KT1_CASE("COVER-SHARED-RALLY", "one shared rally point: each factory unit's rall
 	KT1_CHECK(ClassifyCover(gx, gz, {a, b, c, d}, P).cls == COVER_STOP);
 	KT1_CHECK(CoverStoppedMoveFinishes(CoverStopHoldsOrder(true, true, true, 5, 5), true));
 }
+
+KT1_CASE("MOVE-GOAL-TAKEN", "MO3b: a goal one unit stands on is taken, though ClassifyCover calls one unit no crowd; beside it, it is not") {
+	const float gx = 1000.0f, gz = 1000.0f;
+	const std::vector<CoverBox> on = {{gx + 5.0f, gz - 7.0f, 8.0f, 8.0f}};
+	KT1_CHECK(ClassifyCover(gx, gz, on, P).cls == COVER_NONE);
+	KT1_CHECK(GoalTaken(gx, gz, on));
+	KT1_CHECK(!GoalTaken(gx, gz, {{gx + 8.0f, gz, 8.0f, 8.0f}}));          // its edge on the goal
+	KT1_CHECK(!GoalTaken(gx, gz, {{gx + 5.0f, gz - 12.0f, 8.0f, 8.0f}}));   // over it on one axis only
+	KT1_CHECK(!GoalTaken(gx, gz, {}));
+}

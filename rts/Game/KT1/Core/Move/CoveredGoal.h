@@ -45,6 +45,17 @@ inline bool GoalPlaceClear(float gx, float gz, const std::vector<CoverBox>& stan
 	return true;
 }
 
+// a unit stands on the goal, whoever else stands round it. PARITY: the original looks at the path's last cell alone (faf-re
+// ai/CAiPathNavigator.cpp:1872-1890). DESIGN: it then waits 10 ticks and asks for a new path; here the goal is full (COVER_STOP)
+inline bool GoalTaken(float gx, float gz, const std::vector<CoverBox>& standing)
+{
+	for (const CoverBox& b: standing) {
+		if (std::fabs(b.x - gx) < b.hx && std::fabs(b.z - gz) < b.hz)
+			return true;
+	}
+	return false;
+}
+
 // a straight way from the goal outwards along (dx, dz) wider than the mover: a gap exactly as wide as it is not passed (R4c).
 // The mover's footprint is a square that does not turn, as in GoalPlaceClear: on a slanted way it is wider than its side
 inline bool CoverWayOpen(float gx, float gz, float dx, float dz, const std::vector<CoverBox>& standing, float half)
