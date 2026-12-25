@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
+#include "Game/KT1/Core/OrderGeom/PlayersOrder.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
@@ -321,7 +322,7 @@ private:
 		}
 		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
 		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
-		if (!OG::LeavesMark(player, Int(ORDER), OG::FormationCentres::Shared().Answering())) return;
+		if (!OG::LeavesMark(player, Int(ORDER), OG::FormationCentres::Shared().Answering() || OG::PlayersOrder::Asked())) return;
 		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the
 		// click's mark is the load mark on the transport; a transport's own load order the rule took over keeps it on the cargo
 		if (Int(ORDER) == ::KT1::Core::Orders::CUSTOM_PICKUP) {
