@@ -35,7 +35,7 @@ struct ShieldInstance {
 	float fill[4];               // rgb, base alpha
 	float rim[4];                // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 	float state[4];              // assemble 0 .. 1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
-	float state2[4];             // unused, up, health, seed
+	float state2[4];             // unused, unused, health, seed
 	float axes[3][4];            // the shape's half axes, of the radius: a sphere's are 1 long. [3]: unused
 	float hits[2];               // its patches in the list: the first, how many
 };
@@ -73,7 +73,6 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
-	float power_down_life_s = 0.45f;   // DESIGN
 	float flicker_from = 0.5f;   // DESIGN
 	float flicker_max = 0.85f;   // DESIGN
 	float warn_from = 0.45f;     // DESIGN
@@ -99,7 +98,6 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 		s.Field("idle_opacity", idle_opacity);
 		s.Field("shown_full_s", shown_full_s);
 		s.Field("shown_fade_s", shown_fade_s);
-		s.Field("power_down_life_s", power_down_life_s);
 		s.Field("flicker_from", flicker_from);
 		s.Field("flicker_max", flicker_max);
 		s.Field("warn_from", warn_from);
@@ -118,8 +116,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	}
 };
 
-enum class ShieldDown : uint8_t { None, Power };   // how it shows that it went down: not at all, or a fade
-enum class ShieldChange : uint8_t { None, Assemble, Collapse, PowerDown };
+enum class ShieldChange : uint8_t { None, Assemble, Collapse, PowerDown };   // Collapse and PowerDown look the same: PARITY lua/shield.lua RemoveShield, the dome is gone at once, and nothing stays on the ground
 
 struct ShieldHitMark { Vec3 dir; float time = 0.0f; int32_t ripples = 1; bool large = false; };
 
@@ -132,8 +129,7 @@ struct Shield {
 	Vec3 hullHalf, hullCentre;           // a dome round the hull (Core/Shields HullDome); 0: none
 	bool Hull() const { return hullHalf.x > 0.0f && hullHalf.y > 0.0f && hullHalf.z > 0.0f; }
 	float patchLife = 0.0f;              // seconds; 0: ShieldConfig::ripple_life_s
-	float upSince = -100.0f, downSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
-	ShieldDown down = ShieldDown::None;
+	float upSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
 	std::vector<ShieldHitMark> hits;     // the live ones, and the ended ones since the last hit
 
 	void ClearHits() {
@@ -186,9 +182,7 @@ Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team);
 float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now);   // of its counted life; -1: ended
 float HitAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now);      // of the time its light shows; -1: gone
 float Assemble(const ShieldConfig& c, const Shield& shield, float now);
-float Down(const ShieldConfig& c, const Shield& shield, float now);                      // -1: none
 bool Animating(const ShieldConfig& c, const Shield& shield, float now);
-bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool detail);
 float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius);
 float DomeCode(const Shield& shield, float radius);
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& shield, const ShieldPlace& place, float now, bool detail);
