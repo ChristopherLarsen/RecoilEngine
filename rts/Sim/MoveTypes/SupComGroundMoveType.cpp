@@ -2657,6 +2657,17 @@ bool CSupComGroundMoveType::CoverRouteAim(const float3& opos, float3& aim)
 // side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
 // standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
 // minima and side tests only, no order): the same result on every client.
+// one unit on the goal takes it only for these: of a guard, repair, reclaim, capture, boarding or attack the unit on the goal is the target
+bool CSupComGroundMoveType::PlainMoveTo(const float3& g) const
+{
+	if (owner->commandAI == nullptr || owner->commandAI->commandQue.empty())
+		return false;
+	const Command& c = owner->commandAI->commandQue.front();
+	if ((c.GetID() != CMD_MOVE && c.GetID() != CMD_FIGHT && c.GetID() != CMD_PATROL) || c.GetNumParams() < 3)
+		return false;
+	return g.SqDistance2D(c.GetPos(0)) <= Square(COVER_CONTACT_REACH);   // an attack-move that turns on an enemy goes elsewhere
+}
+
 void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 {
 	// the same order given again (a retry, a re-sent move) keeps its crossing: from the far side the way in would point back
@@ -2683,7 +2694,7 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 	// v5 R4e: a clear goal with a way in is an ordinary goal; CoverRouteAim steers round to that way
 	if (cr.cls == KT1::Core::Move::COVER_ARRIVE)
 		coverRound = KT1::Core::Move::CoverRoundRadius(g.x, g.z, cr.lane, half);
-	if (cr.cls == KT1::Core::Move::COVER_NONE && CrowdStillOn() && KT1::Core::Move::GoalTaken(g.x, g.z, standing)) {
+	if (cr.cls == KT1::Core::Move::COVER_NONE && CrowdStillOn() && PlainMoveTo(g) && KT1::Core::Move::GoalTaken(g.x, g.z, standing)) {
 		coveredGoal = COVERED_STOP;
 		coverPresses = CoverPressesOn();
 		return;
