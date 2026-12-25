@@ -47,6 +47,21 @@ int32_t CeilFrames(float f) { return static_cast<int32_t>(std::ceil(f - 1e-4f));
 
 } // namespace
 
+bool SidePoint(float ux, float uz, float gx, float gz, float sx, float sz, float over, float clear, float& wx, float& wz) {
+	const float lx = gx - ux, lz = gz - uz;
+	const float len = std::sqrt(lx * lx + lz * lz);
+	if (len <= 0) return false;
+	const float dx = lx / len, dz = lz / len;
+	const float along = (sx - ux) * dx + (sz - uz) * dz;
+	if (along <= 0 || along >= len) return false;
+	const float side = (sx - ux) * dz - (sz - uz) * dx;   // how far the unit's middle is to one side of the line; the line passes on the other
+	if (std::abs(side) >= over) return false;
+	const float s = side > 0 ? -1.0f : 1.0f;
+	wx = sx + s * dz * clear;
+	wz = sz - s * dx * clear;
+	return true;
+}
+
 bool StopShort(float cx, float cz, float sx, float sz, float touch, float gap, float& rx, float& rz) {
 	if (std::fabs(rx - sx) >= touch || std::fabs(rz - sz) >= touch) return false;
 	const float bx = cx - rx, bz = cz - rz;
