@@ -34,6 +34,8 @@ namespace PerStep = KT1::Core::PerStep;
 namespace StockRate = KT1::Core::Move::StockRate;
 
 struct ThreadPool { static int GetThreadNum() { return 0; } };
+// the last first: a look made ahead may not depend on another
+template<class F> void for_mt_chunk(int b, int e, F&& f, int) { while (e > b) f(--e); }
 struct GlobalSynced {
 	int frameNum = 0;
 	int tempNum = 1;
@@ -192,7 +194,8 @@ public:
 	static void CrossUnitDone(const CUnit* u);
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
-	void CrossingUnits(const float3& dir, float reach) const;
+	static void LookAheadAtCrossings();
+	void CrossingUnits(const float3& dir) const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	void UpdateCrossing();
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
@@ -246,11 +249,15 @@ enum Event { SCRIPT, SKID, ORDERS };
 struct Tally {
 	std::vector<std::pair<int, float>> steps;   // each unit's crossYieldTo and crossCap, each step
 	long yields = 0, caps = 0, fieldLooks = 0, looks = 0, listed = 0, kept = 0, touched = 0;
+	int ahead = 0;   // looks taken from those made ahead (counted with LISTEN_CHECK)
 };
 
 // seen false: the engine's writers do not count (as before they called CrowdTouch)
-Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true)
+Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true,
+	int listen = KT1::Core::Move::LISTEN_CROSS, float sway = 0.2f)
 {
+	KT1::Core::Move::matchSpeed.listenAhead = listen;
+	crossAheadLooks = crossAheadTaken = 0;
 	constexpr int UNITS = 700, STEPS = 60;
 	crowdFast = fast;
 	quadField = QuadField();
@@ -305,7 +312,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 			// the unit's own update
 			const float want = m.crossCap >= 0.0f ? std::min(m.crossCap, m.maxSpeed) : m.maxSpeed;
 			m.scSpeed = m.progressState == AMoveType::Active ? std::clamp(want, m.scSpeed - m.accRate * 2.0f, m.scSpeed + m.accRate) : 0.0f;
-			const float3 turn = float3(dice.In(-0.2f, 0.2f), 0.0f, dice.In(-0.2f, 0.2f));
+			const float3 turn = float3(dice.In(-sway, sway), 0.0f, dice.In(-sway, sway));
 			u.frontdir = (u.frontdir + (m.goalPos - u.pos).SafeNormalize2D() * 0.2f + turn).SafeNormalize2D();
 			u.speed = u.frontdir * (dice.Roll(15) == 0 ? -m.scSpeed : m.scSpeed);
 			u.pos = u.pos + u.speed;
@@ -366,6 +373,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 				quadField.MovedUnit(&units[i]);
 		}
 	}
+	tally.ahead = crossAheadTaken;
 	return tally;
 }
 
@@ -383,6 +391,29 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CHECK(field.fieldLooks > field.looks / 10);
 			CHECK(plain.fieldLooks == 0);
 			CHECK(field.kept < plain.listed / 3);
+		}
+	}
+}
+
+TEST_CASE("KT1 crowd: the give-way looks made ahead of the serial loop (kt1listenahead 128) decide as those made in it")
+{
+	using namespace KT1::Core::Move;
+	for (const Event event: {SCRIPT, SKID, ORDERS}) {
+		for (const Crowd crowd: {COLUMN, CROSSING, HEAD_ON, MIXED}) {
+			for (const float sway: {0.02f, 0.2f}) {   // a calm march, and one in which many turn further than a look ahead allows
+				const Tally plain = Run(crowd, 1, 0, NONE, event, true, 0, sway);
+				const Tally off = Run(crowd, 1, 8, NONE, event, true, 0, sway);
+				const Tally on = Run(crowd, 1, 8, NONE, event, true, LISTEN_CROSS, sway);
+				const Tally check = Run(crowd, 1, 8, NONE, event, true, LISTEN_CROSS | LISTEN_CHECK, sway);
+				CAPTURE(event, crowd, sway, check.ahead, check.looks, check.fieldLooks);
+				CHECK(plain.steps == off.steps);
+				CHECK(plain.steps == on.steps);
+				CHECK(plain.steps == check.steps);
+				CHECK(on.kept == off.kept);
+				CHECK(off.ahead == 0);
+				if (sway < 0.1f)
+					CHECK(check.ahead > check.looks / 10);
+			}
 		}
 	}
 }
