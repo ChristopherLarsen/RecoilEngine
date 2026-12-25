@@ -507,7 +507,7 @@ void HudBuild::Grid(std::vector<Item> items) {
 				c.image = "<div class=\"ti ic-" + icon + "\"></div><div class=\"plabel\">" + Core::HudKit::Esc(it.label) + "</div>";
 			}
 			c.tpl = it.kind == Item::Kind::Template;
-			if (c.tpl) {   // leaf 17-032: option tplnamecut, a whole number of characters; empty or 0: the whole name
+			if (c.tpl) {   // option tplnamecut, a whole number of characters; empty: 0
 				c.showName = ProfileIs("tplnames", true);
 				const auto cut = ProfileString("tplnamecut");
 				c.nameCut = cut.empty() ? 0 : std::max(0, std::atoi(cut.c_str()));

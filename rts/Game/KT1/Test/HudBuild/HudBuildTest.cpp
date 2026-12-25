@@ -71,9 +71,10 @@ KT1_CASE("HUD-TEMPLATE-LABEL", "template labels obey visibility and character li
 	c.nameCut = 4;
 	KT1_CHECK(CellRml(c, 1, 1).find("Base") == std::string::npos);
 	c.showName = true;
-	KT1_CHECK(CellRml(c, 1, 1).find("Base...") != std::string::npos);
+	KT1_CHECK(CellRml(c, 1, 1).find("> center<") != std::string::npos);
 	c.nameCut = 0;
-	KT1_CHECK(CellRml(c, 1, 1).find("Base center") != std::string::npos);
+	KT1_CHECK(CellRml(c, 1, 1).find(">Base ce<") != std::string::npos);
+	KT1_CHECK(CutName("Base", 4).empty() && CutName("\xC3\xA9" "bcdefghijkl", 1) == "bcdefghi");
 	c.showName = false;
 	c.image.clear();
 	KT1_CHECK(CellRml(c, 1, 1).find("Base center") != std::string::npos);
@@ -106,6 +107,11 @@ KT1_CASE("HUD-BUILD-PICK", "the first usable type and its highest tier, kept cho
 	KT1_CHECK(c.type == BUILD && c.tier == 1);
 	c = Pick(u, UPGRADES, 2);
 	KT1_CHECK(c.type == UPGRADES && c.tier == 0);
+	Usable slots{};                                                    // left, right, back
+	slots[UPGRADES][0] = slots[UPGRADES][1] = slots[UPGRADES][2] = 2;
+	KT1_CHECK(Pick(slots, {}, {}).tier == 2 && StartTier(slots, UPGRADES, true, {}) == 2 && StartTier(slots, UPGRADES, true, 1) == 1);
+	slots[UPGRADES][2] = 0;
+	KT1_CHECK(Pick(slots, {}, {}).tier == 0);
 	KT1_CHECK(!StartTier(u, BUILD, false, 0) && StartTier(u, BUILD, true, 1) == 1 && StartTier(u, BUILD, true, 2) == 0);
 	KT1_CHECK(Largest(u) == 16 && PAGE_SIZE == 20 && TierCount(u, BUILD) == 2);
 	u[BUILD][SUPER] = 2;
