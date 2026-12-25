@@ -911,8 +911,12 @@ void CSupComAirMoveType::UpdateFlight()
 			// KT1 hook: MO8c. Circling, the point runs ahead of it all the time, and it is drawn there as any aircraft is: no faster than
 			// the way left a second, and it swings wide by the way it already has. Turned at once and at its top speed, as ours flew, a
 			// transport went round at twice the speed and well inside its ring (PARITY: CUnitMotion.cpp:3323-3383, 2928-2962, 3548-3550)
-			if (!idle && luaAttackGoal && attackFaceX >= 0.0f) {
-				const auto aim = KT1::Core::AirMove::ApproachPoint(goalDist, topSpeed, 1.0f, false, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
+			// SP5b: a builder drone on an order nears its point by the same law. It comes in at some speed and swings back a little; held to the
+			// way left a second it crept in and began its work 2.6 s late (measured 2026-12-25: 10.7 map units in 4.0 s, UEA0001)
+			const bool drone = owner->unitDef->IsMobileBuilderUnit() && !toSpot && !owner->commandAI->commandQue.empty();
+			const bool through = drone && !luaAttackGoal && KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue, KT1::Core::Move::Ferrying(owner->id));
+			if (!idle && ((luaAttackGoal && attackFaceX >= 0.0f) || drone)) {
+				const auto aim = KT1::Core::AirMove::ApproachPoint(goalDist, topSpeed, 1.0f, through, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
 				const float3 want = dir * aim.speed;
 				const float3 fly = want + (owner->speed * XZVector - want) * math::exp(-aim.rate);
 				horSpeed = fly.Length2D();

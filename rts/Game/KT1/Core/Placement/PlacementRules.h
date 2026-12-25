@@ -8,6 +8,7 @@
 
 #include "DepositCells.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -173,6 +174,16 @@ inline bool AtStand(float sqGap, bool flies, bool ended) {
 	constexpr float SQUARE = 8.0f, CLOSE = 2.0f;   // elmos
 	return sqGap <= (flies && !ended ? CLOSE * CLOSE : SQUARE * SQUARE);
 }
+
+// the nearest a straight step from a to b came to the spot s, squared, elmos
+inline float SqGapPassed(float ax, float az, float bx, float bz, float sx, float sz) {
+	const float dx = bx - ax, dz = bz - az, len = dx * dx + dz * dz;
+	const float t = len > 0.0f ? std::clamp(((sx - ax) * dx + (sz - az) * dz) / len, 0.0f, 1.0f) : 1.0f;
+	const float gx = ax + dx * t - sx, gz = az + dz * t - sz;
+	return gx * gx + gz * gz;
+}
+// DESIGN: a builder on its way to its spot gets on as long as it leaves two squares behind it; the original's move task has no time limit
+inline constexpr bool GetsOn(float sqMoved) { return sqMoved > 16.0f * 16.0f; }
 
 // ---------------------------------------------------------------- props under a site (BLD-001 R3, R4; MAP-001 R5)
 struct Prop {

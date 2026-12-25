@@ -252,6 +252,21 @@ KT1_RATE_CASE("AIRMOVE-LEVEL-GAIN", "MOV-012: in the air a T1 fighter and a T1 b
 	}
 }
 
+KT1_RATE_CASE("AIRMOVE-DRONE-NEARS", "SP5b: a commander's drone (top 4, KMove 1, KMoveDamping 1.2) flies 10.7 map units to its spot in the original's 4.0 s, passes it by less than one and comes to rest") {
+	const float sps = testCase.StepsPerSecond();
+	float x = -10.7f * 8, v = 0, there = 0, past = 0;
+	for (int i = 1; i <= 15 * testCase.StepsPerSecond(); ++i) {
+		const auto aim = AM::ApproachPoint(std::fabs(x), 4 * 8 / sps, 1.0f, false, 0.0f, 1.0f, 1.2f, false, sps);
+		const float want = (x < 0 ? 1.0f : -1.0f) * aim.speed;
+		v = want + (v - want) * std::exp(-aim.rate);
+		x += v;
+		if (there == 0 && std::fabs(x) <= 2) there = i / sps;
+		past = std::max(past, x);
+	}
+	KT1_CHECK(there > 3.6f && there < 4.2f);
+	KT1_CHECK(past < 8 && std::fabs(x) < 0.5f);
+}
+
 KT1_RATE_CASE("AIRMOVE-WINGED-SETTLES", "MO3, MO8d: a winged aircraft comes to rest on a point inside its turning circle, from any side, at both rates") {
 	const int sps = testCase.StepsPerSecond();
 	// top speed and turn (elmos, radians a second), start-turn distance, damping cap: UEA0101, UEA0103, UEA0304, XSA0402
