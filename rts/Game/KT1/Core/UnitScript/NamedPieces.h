@@ -108,26 +108,15 @@ inline int PickAttachPoint(const AttachSpots& s, int size, const std::vector<int
 		for (const int u : used) if (u == piece) return true;
 		return false;
 	};
-	int best = -1, bestCost = 0;
+	// PARITY:faf-re ai/CAiTransportImpl.cpp:1395-1402 the first of its list that is free. The larger riders of a load have theirs before it
+	// (CKT1UnitScript::QueryTransport)
 	for (std::size_t i = 0; i < s[size].size(); ++i) {
 		if (isUsed(s[size][i].piece)) continue;
 		const std::vector<int> mine = CoveredSmall(s, size, i);
 		bool free = true;
 		for (const int c : mine) free = free && !covered[c];
-		if (!free) continue;
-		// DESIGN: the original gives the larger riders their places first (at the load order); riders here take a place as
-		// they are picked up, so a smaller one keeps off what a larger one would need
-		int cost = 0;
-		for (int k = size + 1; k < 3; ++k)
-			for (std::size_t j = 0; j < s[k].size(); ++j) {
-				bool meets = false;
-				for (const int c : CoveredSmall(s, k, j))
-					for (const int m : mine) meets = meets || c == m;
-				if (meets) cost += k == 2 ? 100 : 1;
-			}
-		if (best < 0 || cost < bestCost) { best = s[size][i].piece; bestCost = cost; }
+		if (free) return s[size][i].piece;
 	}
-	if (best >= 0) return best;
 	for (const AttachSpot& p : s[size]) if (!isUsed(p.piece)) return p.piece;   // DESIGN: the room counters let it aboard
 	return -1;
 }

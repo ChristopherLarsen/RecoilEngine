@@ -18,6 +18,9 @@ std::string Dropped(int32_t unit);   // why its load order was dropped, for a lo
 bool HandedOver(int32_t transport, int32_t cargo);
 // the other riders of its load that wait there too, in the order of their loads: they rise in the same step
 std::vector<int32_t> BoardWith(int32_t transport, int32_t cargo);
+// the riders that have a place on `transport` ahead of `cargo` and are not aboard yet, in the order the places were given; all of them when
+// `cargo` is in no load of it
+std::vector<int32_t> PlacedBefore(int32_t transport, int32_t cargo);
 // MO10: `rider`'s load order onto `transport` is at the front of its queue
 Core::Pickup::OntoFront OntoAtFront(int32_t rider, int32_t transport);
 // UI-GAP-024 v6 R8: the loads that waited behind `transport`'s ferry order, its route gone. run: that order ended and the loads are its

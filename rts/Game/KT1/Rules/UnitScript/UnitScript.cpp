@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -32,6 +33,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/creg/ISerializer.h"
 
@@ -472,7 +474,17 @@ int CKT1UnitScript::QueryTransport(const CUnit* rider) {
 	if (definition->attachPoints.empty()) return 0;   // DESIGN: the root piece
 	const KT1::Carry* carry = KT1::Carry::Find();
 	const int size = carry != nullptr && rider != nullptr ? carry->SizeClass(rider->unitDef->id) : 0;
-	return std::max(0, FreeAttachPieces(std::array{size}).front());   // DESIGN: all taken, the root piece
+	// PARITY:faf-re unit/tasks/CUnitLoadUnits.cpp:404-435 a load's places are given heaviest first, before anyone rises: a rider that comes
+	// up before one ahead of it leaves that one's place free
+	std::vector<int> sizes;
+	if (rider != nullptr)
+		for (const int32_t id : KT1::PickupApi::PlacedBefore(unit->id, rider->id))
+			if (const CUnit* u = unitHandler.GetUnit(id); u != nullptr)
+				sizes.push_back(carry != nullptr ? carry->SizeClass(u->unitDef->id) : 0);
+	sizes.push_back(size);
+	int piece = FreeAttachPieces(sizes).back();
+	if (piece < 0) piece = FreeAttachPieces(std::array{size}).front();   // DESIGN: those ahead would fill it; it is here now
+	return std::max(0, piece);   // DESIGN: all taken, the root piece
 }
 
 // the attach piece each of these riders takes, one after the other, beside those aboard; -1: none left

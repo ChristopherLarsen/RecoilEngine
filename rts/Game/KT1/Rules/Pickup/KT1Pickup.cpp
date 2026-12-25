@@ -656,6 +656,20 @@ std::vector<int32_t> PickupApi::BoardWith(int32_t t, int32_t c) {
 	return out;
 }
 
+std::vector<int32_t> PickupApi::PlacedBefore(int32_t t, int32_t c) {
+	std::vector<int32_t> out;
+	Pickup* r = Pickup::Find();
+	if (r == nullptr) return out;
+	const auto job = r->state.jobs.find(t);
+	if (job == r->state.jobs.end()) return out;
+	for (const int32_t id : job->second.Placed()) {
+		if (id == c) break;
+		const CUnit* u = Doors::Unit(id);
+		if (u != nullptr && u->GetTransporter() == nullptr) out.push_back(id);
+	}
+	return out;
+}
+
 bool Pickup::Loaded(int32_t c, int32_t t) {
 	const auto it = state.jobOf.find(c);
 	if (it == state.jobOf.end() || it->second != t) return false;
