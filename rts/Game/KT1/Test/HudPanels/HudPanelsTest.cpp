@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudPanels/CameraShare.h"
 #include "Game/KT1/Core/HudPanels/Fps.h"
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Core/HudPanels/TeamColours.h"
@@ -13,7 +14,7 @@ using namespace KT1::Core::HudPanels;
 
 KT1_CASE("HUD-PANELS-PING-CUE", "each ping kind has its own cue and a renewed ping is silent") {
 	using namespace KT1::Core::HudPanels;
-	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping");
+	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping_attack");
 	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
 	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
 	KT1_CHECK(std::string(PingCue("move", true)).empty() && std::string(PingCue("marker", true)).empty());
@@ -131,8 +132,8 @@ KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed 
 	KT1_CHECK(PingLife("alert") == 6.0f && PingLife("attack") == 6.0f && PingLife("marker") == 5.0f && PingLife("launch") == 10.0f);
 	KT1_CHECK(PingColour("move")[2] == 1.0f && PingColour("attack")[0] == 1.0f && PingColour("attack")[2] < 0.2f);
 	KT1_CHECK(PingColour("alert") == PingColour("marker") && PingColour("alert")[1] > 0.8f && PingColour("alert")[2] < 0.2f);
-	KT1_CHECK(ScoreFlash("alert", false) && !ScoreFlash("alert", true) && !ScoreFlash("marker", false));
-	KT1_CHECK(ScoreFlashOn(0.0f) && !ScoreFlashOn(0.25f) && ScoreFlashOn(0.5f) && !ScoreFlashOn(SCORE_FLASH_S) && !ScoreFlashOn(-1.0f));
+	KT1_CHECK(ScoreFlash("alert") && ScoreFlash("launch") && !ScoreFlash("marker"));
+	KT1_CHECK(ScoreFlashOn(0.0f) && ScoreFlashOn(0.25f) && !ScoreFlashOn(0.5f) && ScoreFlashOn(0.9f) && !ScoreFlashOn(SCORE_FLASH_S) && !ScoreFlashOn(-1.0f));
 }
 KT1_CASE("HUD-PANELS-PING-FULLVIEW", "DS-000214: a replay's full view follows no army and shows no pings or markers") {
 	KT1_CHECK(!ReceivesPing(true, true, true, true, true, false, true) && !ReceivesPing(true, true, false, true, true, false, true));
@@ -148,7 +149,7 @@ KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out
 	KT1_CHECK(list.size() == 24 && list.front().x == 177000.0f && list.back().x == 200000.0f);
 	const auto right = AtEdge(2000, 300, false, 800, 600, 28), behind = AtEdge(2000, 300, true, 800, 600, 28);
 	KT1_CHECK(right.x == 772.0f && right.y == 300.0f && right.angle == 0.0f && behind.x == 28.0f);
-	KT1_CHECK(TextPx(11, 1, "normal") == 12.0f && TextPx(20, 1, "large") == 23.0f && TextPx(20, 2, "larger") == 52.0f && ReclaimSize(1e9f) == 22.0f);
+	KT1_CHECK(TextPx(11, 1, "normal") == 12.0f && TextPx(20, 1, "large") == 23.0f && TextPx(20, 2, "larger") == 52.0f && ReclaimFont(1e9f, 10.0f) == 30.0f);
 }
 KT1_CASE("HUD-PANELS-MARKER-EDGE", "a moved or deleted marker updates only its own indicator, preserving expiry") {
 	std::vector<EdgePing> list;
@@ -170,7 +171,7 @@ KT1_CASE("HUD-PANELS-RECLAIM", "18-094/097: toggle, Ctrl+Shift or armed Reclaim,
 	KT1_CHECK(!ReclaimRequested(false, true, false, false) && !ReclaimRequested(false, false, true, false));
 	KT1_CHECK(ReclaimRequested(false, true, true, false));
 	KT1_CHECK(ReclaimRequested(true, false, false, false) && ReclaimRequested(false, false, false, true));
-	const float small = ReclaimSize(10), large = ReclaimSize(500);
+	const float small = ReclaimFont(10, 10), large = ReclaimFont(40000, 10);
 	KT1_CHECK(TextPx(small, 1, "normal") < TextPx(large, 1, "normal"));
 	KT1_CHECK(TextPx(large, 1, "larger") > TextPx(large, 1, "large") && TextPx(large, 2, "normal") > TextPx(large, 1, "larger"));
 }
@@ -276,5 +277,45 @@ KT1_CASE("HUD-PING-PARITY", "ping rings use the original's colours (alert yellow
 KT1_CASE("HUD-PING-CUES", "each ping kind plays its own cue (overlay-ping-sounds)") {
 	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
 	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
-	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping");
+	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping_attack");
+}
+
+KT1_CASE("HUD-PANELS-FOLD", "UI24: a collapse arrow hides the bar with the close cue and brings it back with the open cue; the arrow points the way the bar goes") {
+	KT1::Core::HudPanels::Fold f;
+	KT1_CHECK(!f.folded && std::string(f.Arrow(false)) == "&lt;" && std::string(f.Arrow(true)) == "&gt;");
+	KT1_CHECK(std::string(f.Toggle()) == "close" && f.folded && std::string(f.Arrow(false)) == "&gt;" && std::string(f.Arrow(true)) == "&lt;");
+	KT1_CHECK(std::string(f.Toggle()) == "open" && !f.folded);
+	KT1_CHECK(KT1::Core::HudPanels::Fold::SLIDE == 1000.0f);
+}
+
+KT1_CASE("HUD-PING-ORIGINAL", "UI17: rings in pairs every 1.2 s for the life in cycles, an arrow a ping by kind, the 6.4 s score flash, the nuke ping red with the attack cue, the original's marker gestures (lua.nx2:lua/ui/controls/worldview.lua:1032-1186)") {
+	KT1_CHECK(PingShown("alert") > 7.19f && PingShown("alert") < 7.21f && PingShown("launch") > 11.99f && PingShown("launch") < 12.01f);
+	const auto start = PingRings(0.0f, 7.2f), both = PingRings(0.5f, 7.2f), late = PingRings(1.1f, 7.2f), next = PingRings(1.3f, 7.2f);
+	KT1_CHECK(start.size() == 1 && start[0].reach == 0.0f && start[0].alpha == 1.0f);
+	KT1_CHECK(both.size() == 2 && both[0].reach > both[1].reach && both[0].reach == 0.125f && both[0].alpha == 0.5f);
+	KT1_CHECK(late.size() == 1 && late[0].reach > 0.2f && next.size() == 1 && next[0].reach < 0.03f);
+	KT1_CHECK(PingRings(7.3f, 7.2f).empty() && PingRings(-0.1f, 7.2f).empty() && RING_REACH == 0.25f);
+	KT1_CHECK(SCORE_FLASH_S > 6.39f && SCORE_FLASH_S < 6.41f && SCORE_FLASHES == 8);
+	KT1_CHECK(PingColour("launch") == PingColour("attack"));
+	std::vector<EdgePing> list;
+	AddEdgePing(list, {500, 0, 500, 1, "Ping: alert", 2, -1, "alert"});
+	AddEdgePing(list, {510, 0, 500, 2, "Ping: alert", 2, -1, "alert"});
+	AddEdgePing(list, {520, 0, 500, 3, "raid", 2});
+	AddEdgePing(list, {530, 0, 500, 4, "raid", 2});
+	KT1_CHECK(list.size() == 3 && list[0].kind == "alert" && list[1].kind == "alert" && list[2].at == 4);   // pings each, alerts merged
+	KT1_CHECK(MarkerDeletes(3, true) && !MarkerDeletes(1, true) && !MarkerDeletes(3, false));
+	KT1_CHECK(MarkerDrags(1) && !MarkerDrags(3));
+}
+
+KT1_CASE("HUD-RECLAIM-ORIGINAL", "UI16: the original's label size by the root of mass and the scale option, merging only past the batching distance within 0.02 of it at the weighted centre, green to red by value (lua.nx2:lua/ui/game/reclaim.lua)") {
+	KT1_CHECK(ReclaimFont(5, 10) == 10.0f && ReclaimFont(1010, 10) == 11.0f && ReclaimFont(10010, 10) == 15.0f && ReclaimFont(1e9f, 10) == 30.0f);
+	KT1_CHECK(ReclaimFont(10010, 0) == 10.0f && ReclaimFont(10010, 100) == 30.0f);
+	KT1_CHECK(ReclaimReach(1000, 1200, true) == 0.0f && ReclaimReach(1200, 1200, true) == 24.0f && ReclaimReach(5000, 1200, false) == 0.0f);
+	std::vector<ReclaimLabel> pieces{{0, 0, 30}, {10, 0, 10}, {500, 0, 5}};
+	BatchReclaim(pieces, 24.0f);
+	KT1_CHECK(pieces.size() == 2 && pieces[0].metal == 40.0f && pieces[0].x == 2.5f && pieces[0].largest == 30.0f && pieces[1].largest == 0.0f);
+	const auto faded = ReclaimColour(10, 0), low = ReclaimColour(20, 0), high = ReclaimColour(1e6f, 0), mixed = ReclaimColour(1e6f, 1e5f);
+	KT1_CHECK(faded[3] == 0.5f && low[3] == 1.0f && low[1] == 1.0f && low[0] < 0.9f);   // green
+	KT1_CHECK(high[0] == 1.0f && high[1] < 0.1f && high[2] < 0.1f);                        // red
+	KT1_CHECK(mixed[0] == 1.0f && mixed[1] > high[1] && mixed[2] > high[2]);               // a merged heap is paler
 }

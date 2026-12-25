@@ -146,14 +146,15 @@ private:
 		const auto* text = std::get_if<std::string>(&label);
 		const int team = mapMark ? -1 : static_cast<int>(ArgNumber(TEXT - skip + 1, -1));
 		if (team >= 0 && !M::Army(team)) return;
-		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team});
+		const std::string kind = mapMark || ArgNil(TEXT - skip + 2) ? std::string() : ArgString(TEXT - skip + 2);   // UI17: a ping's kind
+		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team, -1, kind});
 	}
 	void Marker() {
 		enum { OP, TEAM, ID, X, Z, TITLE };
 		const int team = static_cast<int>(ArgNumber(TEAM, -1)), id = static_cast<int>(ArgNumber(ID, -1));
 		if (team < 0 || id < 0 || !M::Army(team)) return;
 		const float x = ArgNumber(X), z = ArgNumber(Z);
-		C::EdgePing marker{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z, HudKit::Now(), ArgString(TITLE), team, id};
+		C::EdgePing marker{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z, HudKit::Now(), ArgString(TITLE), team, id, "marker"};
 		if (LostAlly(marker)) return;
 		std::erase_if(arrows, [&](const Arrow& a) { return a.ping.team == team && a.ping.marker == id; });
 		C::ChangeEdgeMarker(pings, ArgString(OP), std::move(marker));
@@ -161,7 +162,7 @@ private:
 	bool Shown() const {
 		const auto keys = U::Keys();
 		const bool shift = ArgNil(0) ? keys.shift : ArgBool(0);
-		return !hidden && C::ReclaimRequested(reclaim, shift, keys.ctrl, U::ActiveId() == Input::RECLAIM) && !HudZoom::FarOut();
+		return !hidden && C::ReclaimRequested(reclaim, shift, keys.ctrl, U::ActiveId() == Input::RECLAIM);   // UI16: at every zoom, as the original
 	}
 
 	// ---- relation colours ----
@@ -189,19 +190,30 @@ private:
 		constexpr float LIFT = 10.0f;   // PLACEHOLDER: height above the feature
 		const auto view = HudKit::ViewSize();
 		const auto list = S::WrecksInView();
+		// UI16: pieces merge in the world at their weighted centre, within a share of the camera distance, and only while the
+		// camera is at or past the batching distance (reclaimdist, map units), so close in every wreck keeps its own label
+		std::vector<C::ReclaimLabel> pieces;
+		pieces.reserve(list.size());
+		for (const auto& w: list) pieces.push_back({w.at.x, w.at.z, w.metal});
+		const float batch = ProfileNumber("reclaimdist", C::RECLAIM_BATCH_ZOOM) * Core::Input::ELMOS_A_UNIT;
+		C::BatchReclaim(pieces, C::ReclaimReach(HudZoom::Distance().value_or(0.0f), batch, ProfileNumber("reclaimmerge", 14.0f) > 0.0f));
 		std::vector<C::ReclaimLabel> labels;
-		labels.reserve(list.size());
-		for (const auto& w: list) {
-			const auto at = S::OnScreen({w.at.x, w.at.y + LIFT, w.at.z});
+		labels.reserve(pieces.size());
+		for (const auto& p: pieces) {
+			const auto at = S::OnScreen({p.x, U::Height(p.x, p.y) + LIFT, p.y});
 			// The lifted label can fall outside the view even when the feature's centre is visible.
-			if (C::ReclaimAnchorVisible(at.x, at.y, at.z, view.width, view.height)) labels.push_back({at.x, at.y, w.metal});
+			if (C::ReclaimAnchorVisible(at.x, at.y, at.z, view.width, view.height)) labels.push_back({at.x, at.y, p.metal, p.largest});
 		}
-		const float scale = Scale();
-		C::BatchReclaim(labels, ProfileNumber("reclaimmerge", 14.0f) * scale);   // DESIGN: interface pixels, 0 never merges
+		const float scale = Scale(), option = ProfileNumber("reclaimscale", C::RECLAIM_SCALE_DEFAULT);
 		const auto size = ProfileString("textsize");
 		for (auto h = labels.rbegin(); h != labels.rend(); ++h) {   // larger drawn last, on top
-			HudDraw::Text(std::to_string(static_cast<int>(std::floor(h->metal + 0.5f))), h->x, h->y, C::TextPx(C::ReclaimSize(h->metal), scale, size),
-				{0.85f, 0.95f, 0.75f, 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
+			const auto text = std::to_string(static_cast<int>(std::floor(h->metal + 0.5f)));
+			const float px = C::TextPx(C::ReclaimFont(h->metal, option), scale, size);
+			const auto c = C::ReclaimColour(h->metal, h->largest);
+			HudDraw::Text(text, h->x, h->y, px, {c[0], c[1], c[2], c[3]}, HudDraw::Align::Middle);
+			// PLACEHOLDER: a plain square for the original's mass icon left of the number, until the icon art
+			const float left = h->x - HudDraw::TextWidth(text) * px * 0.5f - 2.0f * scale, side = px * 0.8f;
+			HudDraw::Rect({0.55f, 0.8f, 0.35f, c[3]}, {left - side, h->y - side * 0.5f, left, h->y + side * 0.5f});
 		}
 		drawn = labels.size();
 		HudDraw::End();
@@ -334,7 +346,7 @@ private:
 		constexpr float LOW = 0.6f, SWING = 0.4f, RATE = 4.0f;   // PLACEHOLDER: the pulse
 		const auto view = HudKit::ViewSize();
 		const float now = HudKit::Now();
-		std::erase_if(pings, [&](const auto& p) { return now - p.at > PING_LIFE; });
+		std::erase_if(pings, [&](const auto& p) { return now - p.at > (p.kind.empty() || p.marker >= 0 ? PING_LIFE : C::PingShown(p.kind)); });
 		std::vector<C::EdgePanel> panels;
 		const float scale = Scale();
 		for (auto p = pings.rbegin(); p != pings.rend(); ++p) {
@@ -350,7 +362,8 @@ private:
 			const auto edge = C::ClearPanels(projected, view.width, view.height, MARGIN * scale, panels);
 			const float pulse = ProfileIs("reducemotion", true) ? 1.0f : LOW + SWING * std::fabs(std::sin((now - p->at) * RATE));
 			const float s = TIP * scale;
-			S::Triangle({0.98f, 0.8f, 0.25f, pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: attention colour
+			const auto hue = p->kind.empty() ? std::array<float, 3>{0.98f, 0.8f, 0.25f} : C::PingColour(p->kind);   // UI17 (PNG-010): by kind; PLACEHOLDER: an alert's
+			S::Triangle({hue[0], hue[1], hue[2], pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: the arrow art
 			arrows.push_back({edge.x, edge.y, *p});
 		}
 		HudDraw::End();

@@ -79,6 +79,7 @@ protected:
 			{"action", "copyorders_add", "copy", {"=add"}},
 			{"action", "distributeorders", "distribute"},
 			{"action", "distributeorders_add", "distribute", {"=add"}},
+			{"action", "distributeorders_context", "distributectx"},
 			{"action", "killselected", "kill"},
 			{"action", "assisthighest", "assist"},
 			{"action", "softstop", "softstop"},
@@ -86,7 +87,11 @@ protected:
 			{"action", "upgradehover", "upgradehover"},
 			{"action", "upgradehover_pause", "upgradepause"},
 			{"action", "dockdamaged", "dockdamaged"},
+			{"action", "dock", "dock"},
 			{"action", "loadtransports", "load"},
+			{"action", "loadin", "loadin"},
+			{"action", "loadin_clear", "loadin", {"=clear"}},
+			{"action", "loadnearby", "loadnearby"},
 			{"action", "ringstorage", "ringstorage"},
 			{"action", "ringfab", "ringfab"},
 			{"action", "ringpower", "ringpower"},
@@ -102,7 +107,7 @@ protected:
 			{"api", "hudQueueEdit.CopyOrders", "copy"},
 			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
 			{"api", "hudQueueEdit.AreaAttack", "area"},
-			{"api", "hudQueueEdit.LoadTransports", "load"},
+			{"api", "hudQueueEdit.LoadTransports", "loadnearby"},
 			{"api", "hudQueueEdit.LoadSelected", "loadselected"},
 			{"api", "hudQueueEdit.DockDamaged", "dockdamaged"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
@@ -203,15 +208,19 @@ protected:
 		else if (name == "label") { CoordinateHint(ArgBool(0)); ConvertHint(ArgBool(0)); PatrolText(); }
 		else if (name == "stopall") Stop(M::Selection());
 		else if (name == "stop") Stop(Listed(0));
-		else if (name == "copy") Copy(ArgBool(0));
+		else if (name == "copy") Copy();
 		else if (name == "distribute") Distribute(ArgBool(0));
+		else if (name == "distributectx") Distribute(true, true);
 		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
 		else if (name == "assist") AssistHighest();
 		else if (name == "softstop") SoftStop();
 		else if (name == "abortnav") AbortNav();
 		else if (name == "upgradehover" || name == "upgradepause") UpgradeHovered(name == "upgradepause");
-		else if (name == "dockdamaged") DockDamaged();
-		else if (name == "load") { if (!ArmUnload()) LoadTransports(true); }
+		else if (name == "dockdamaged") Dock(true);
+		else if (name == "dock") Dock(false);
+		else if (name == "load") ArmUnload();   // PARITY: lua.nx2:lua/keymap/keyactions.lua:1422 (OR15, KEY-043): U arms the transport order only
+		else if (name == "loadin") LoadTransports(false, !ArgBool(0));   // PARITY: keyactions.lua:1609-1628 (ORD-063): selected units board selected transports
+		else if (name == "loadnearby") LoadTransports(true);   // DESIGN: an extra, unbound (ui-scan UI25): nearby idle transports too
 		else if (name == "loadselected") LoadTransports(false);   // the transport tile's right-click: never calls a transport from outside the selection
 		else if (name == "engineers") ToEngineers();
 		else if (name == "ringstorage") RingRound(I::RingKind::Storages);
@@ -332,19 +341,20 @@ private:
 		Stop(others, false);
 	}
 	// 17-107: only damaged aircraft with an available dock command.
-	void DockDamaged() {
+	// PARITY: lua.nx2:lua/keymap/keyactions.lua:1590-1605 (ORD-013): dock, or dock the damaged only; Shift at the press queues
+	void Dock(bool damagedOnly) {
 		std::vector<int> hurt;
 		for (const int u: M::Selection()) {
 			const auto f = U::Seen(u);
 			const auto* d = U::Find(f.def);
-			if (!d || !d->canFly || !I::NeedsDock(f.health, f.maxHealth)) continue;
+			if (!d || !d->canFly || (damagedOnly && !I::NeedsDock(f.health, f.maxHealth))) continue;
 			for (const auto& b: U::Buttons(u)) if (b.id == DOCK && !b.disabled) {
 				hurt.push_back(u);
 				break;
 			}
 		}
 		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
-		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
+		Echo("[HUD] Docking " + std::to_string(hurt.size()) + (damagedOnly ? " damaged aircraft" : " aircraft"));
 	}
 	// OR8a: with a transport selected the key arms the unload order: the next click sets the cargo down there, or flies
 	// selected land units there (Ferry). PARITY:defaultKeyMap.lua:117, CWldSession.cpp:9892-9950
@@ -362,8 +372,8 @@ private:
 		return false;
 	}
 	// port 17-111, 11-118 smart load: the selected units board the selected (else nearby idle) empty transports, spread by room
-	void LoadTransports(bool nearby) const {
-		const bool shift = U::Keys().shift;
+	void LoadTransports(bool nearby, std::optional<bool> append = std::nullopt) const {
+		const bool shift = append.value_or(U::Keys().shift);
 		std::set<int> loading;
 		for (const auto& l: HudUnits::SmartLifts(L, M::Selection(), nearby)) {
 			const bool first = loading.insert(l.transport).second;
@@ -1057,7 +1067,9 @@ private:
 		Echo("[HUD] Copied the rally to " + std::to_string(factories.size() + units.size()) + " units");
 		return true;
 	}
-	void Copy(bool append) {               // UI-152; wording PLACEHOLDER
+	// PARITY: lua.nx2:lua/ui/game/hotkeys/copy-queue.lua:24-33, keyactions.lua:1680-1688 (OR15, ORD-062): both copy actions append
+	void Copy() {                          // UI-152; wording PLACEHOLDER
+		constexpr bool append = true;
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
 		if (t.kind != Input::Hit::Unit) return Echo("[HUD] Copy orders: point at the unit whose orders to copy");
@@ -1089,10 +1101,13 @@ private:
 		for (const auto& [transport, group]: loads) Input::Give(L, group, CMD_LOAD_ONTO, {static_cast<float>(transport)}, append ? Input::SHIFT : 0);
 		return out;
 	}
-	void Distribute(bool append) {
+	// context: the unit under the pointer, selected or not, gives the orders, appended (PARITY: lua.nx2:lua/ui/game/hotkeys/
+	// distribute-queue.lua:68-84, OR15, ORD-061)
+	void Distribute(bool append, bool context = false) {
 		const auto m = Input::Mouse();
 		const auto at = Ground(m.x, m.y);
 		const auto under = Input::TraceAt(m.x, m.y);   // port 17-145: a unit under the pointer is the source of the orders
+		if (context && under.kind != Input::Hit::Unit) return Echo("[HUD] Distribute orders: point at the unit whose orders to spread");
 		if (!at && under.kind != Input::Hit::Unit) return Echo("[HUD] Distribute orders: point at the ground");
 		std::vector<int> units;
 		std::optional<std::pair<float, int>> source;
@@ -1105,7 +1120,7 @@ private:
 			if (p && (!source || distance < source->first)) source = {distance, u};
 		}
 		if (!source) return Echo("[HUD] Distribute orders: select units (factories are left out)");
-		const bool pointed = under.kind == Input::Hit::Unit && std::find(units.begin(), units.end(), under.id) != units.end();
+		const bool pointed = under.kind == Input::Hit::Unit && (context || std::find(units.begin(), units.end(), under.id) != units.end());
 		auto queue = Copyable(L, pointed ? under.id : source->second);
 		auto load = I::LoadFirst(queue);
 		queue = I::Reissued(load ? std::move(load->rest) : std::move(queue));

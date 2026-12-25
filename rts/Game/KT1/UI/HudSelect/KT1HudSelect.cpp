@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include <string_view>
 
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Host/HudIcons.h"
@@ -230,7 +231,8 @@ protected:
 		else if (name == "destroyed") {
 			if (previous) std::erase(*previous, a);
 			const bool selected = U::Selected(a);
-			if (const auto was = groups.Forget(a); selected || !was.empty()) lost[a] = {was, 0, selected};
+			const auto* def = U::Of(L, a);
+			if (const auto was = groups.Forget(a); selected || !was.empty()) lost[a] = {was, 0, selected, def != nullptr && def->factory};
 		} else if (name == "transferred") {
 			// UnitTaken fires before the team field changes.
 			enum { UNIT, DEF, OLD_TEAM, NEW_TEAM };
@@ -301,7 +303,7 @@ private:
 
 	struct Boxed { float at = 0.0f; bool shift = false; };
 	struct Press { float x = 0, y = 0; Units before; bool latched = false; };
-	struct Lost { Units groups; int age = 0; bool selected = false; };
+	struct Lost { Units groups; int age = 0; bool selected = false, factory = false; };
 	struct Entry { int group = 0, def = 0; };
 
 	Units Listed(int from) const {
@@ -479,12 +481,10 @@ private:
 		}
 	}
 
-	void SameAll() {
-		std::set<const U::Def*> kinds;
-		for (const int u: Seen()) kinds.insert(U::Of(L, u));
-		Units out;
-		for (const int u: U::OfTeam(M::MyTeam())) if (kinds.contains(U::Of(L, u))) out.push_back(u);
-		U::Select(L, out);
+	void SameAll() {                      // OR16: Ctrl+Z from the selection, walls left out (ui-scan SEL-026)
+		const auto kindOf = [this](int u) { return U::Of(L, u); };
+		const auto wall = [this](int u) { const auto* d = U::Of(L, u); return d != nullptr && Core::HudKit::ClassOf(*d).kind == "Wall"; };
+		U::Select(L, S::Expanded(M::Selection(), U::OfTeam(M::MyTeam()), kindOf, wall));
 	}
 
 	void Recall(int g, std::string_view mode, bool quiet = false) {
@@ -590,8 +590,9 @@ private:
 			if (best != nullptr) entries.push_back({g, best->id});
 		}
 		Show("groups", !entries.empty());
-		std::string rml;
-		for (size_t i = 0; i < entries.size(); ++i) {
+		HudKit::Class("groups", "folded", fold.folded);   // UI24: the collapse arrow
+		std::string rml = "<div class=\"gfold\" id=\"gb-fold\" tip=\"Hide or show the control groups\">" + std::string(fold.Arrow(false)) + "</div>";
+		for (size_t i = 0; !fold.folded && i < entries.size(); ++i) {
 			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
 				+ std::to_string(entries[i].group) + "</span>" + Face(entries[i].def) + "</div>";
 		}
@@ -599,7 +600,12 @@ private:
 		markup = rml;
 		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
 		// HudKit queues the callback. A refresh may reorder tiles and keys may be released before it runs.
-		for (size_t i = 0; i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
+		On("gb-fold", "mousedown", [this](const Rml::Dictionary&) {
+			Call("WG.sound.UI", {std::string(fold.Toggle())});
+			markup.reset();
+			RefreshBar();
+		});
+		for (size_t i = 0; !fold.folded && i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
 			Bar(group, Rml::Get(d, "button", 0), {Rml::Get(d, "shift_key", 0) != 0, Rml::Get(d, "ctrl_key", 0) != 0});
 			RefreshBar();
 		});
@@ -620,7 +626,7 @@ private:
 			const auto from = U::Rule(u, "upgraded_from");
 			const auto found = from ? lost.find(static_cast<int>(*from)) : lost.end();
 			if (found == lost.end()) continue;
-			groups.Upgraded(u, found->second.groups, found->second.selected);
+			groups.Upgraded(u, found->second.groups, found->second.selected, found->second.factory);
 			if (found->second.selected) U::Select(L, {u}, true);
 			lost.erase(found);
 		}
@@ -661,6 +667,7 @@ private:
 	std::vector<Entry> entries;
 	std::map<std::string, float> lastPress;
 	std::optional<std::string> markup;
+	Core::HudPanels::Fold fold;           // UI24
 	std::optional<Press> press;
 	std::optional<Boxed> box;
 	std::optional<Units> bandApplied;

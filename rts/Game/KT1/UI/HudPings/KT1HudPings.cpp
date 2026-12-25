@@ -11,6 +11,7 @@
 // Lua:        WG.hudPings { Ping, Marker, Goto, Markers, Pings, Rename, Move, Delete, Renew }
 
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
+#include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
@@ -60,7 +61,16 @@ protected:
 		Refresh();
 		for (const char* kind: {"alert", "move", "attack", "marker"})
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
+		OnClick("png-fold", [this] {         // UI24: the ping and overlay bar's collapse arrow
+			Call("WG.sound.UI", {std::string(fold.Toggle())});
+			HudKit::Class("pingbar", "folded", fold.folded);
+			HudKit::Text("png-fold", fold.Arrow(false));
+		});
+		HudKit::Class("pingbar", "folded", fold.folded);
+		HudKit::Text("png-fold", fold.Arrow(false));
 	}
+	Core::HudPanels::Fold fold;
+	bool markersShown = false;             // UI17: the queue key at the last draw
 	HudKit::Entry Doors() const override {
 		return {-59, {   // after the overview map grips, before icons, placement, orders and the map itself
 			{"flag", "minimapAlways"},
@@ -72,7 +82,8 @@ protected:
 			{"api", "hudPings.Markers", "markers"}, {"api", "hudPings.Pings", "pings"}, {"api", "hudPings.Rename", "rename"},
 			{"api", "hudPings.Move", "move"}, {"api", "hudPings.Delete", "delete"}, {"api", "hudPings.Renew", "renew"},
 			{"callin", "MousePress", "press"}, {"callin", "MouseRelease", "release"},
-			{"callin", "DrawWorld", "world"}, {"callin", "DrawScreen", "screen"}, {"callin", "DrawInMiniMap", "map"},
+			{"callin", "DrawWorld", "world", {"hudOrderLines.QueueKey"}}, {"callin", "DrawScreen", "screen", {"hudOrderLines.QueueKey"}},
+			{"callin", "DrawInMiniMap", "map"},
 		}};
 	}
 	void Update(float) override {
@@ -91,12 +102,18 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		Refresh();   // a view change or alliance break may precede the next Update
-		if (name == "world") { if (!hidden) World(); }
+		if (name == "world") {
+			markersShown = ArgBool(0);        // UI17 (ORD-041): markers only while Shift shows the orders, as the original
+			if (!hidden) World();
+		}
 		else if (name == "cancel") {
 			pingButton.Cancel();
 			grabbed = 0;
 		}
-		else if (name == "screen") { if (!hidden) { ScreenPings(); Names(); } }
+		else if (name == "screen") {
+			markersShown = ArgBool(0);
+			if (!hidden) { ScreenPings(); Names(); }
+		}
 		else if (name == "press") {
 			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
 			return 1;
@@ -128,7 +145,7 @@ private:
 		std::string kind;
 		U::Spot place;
 		float at = 0;
-		float Life() const { return C::PingLife(kind); }
+		float Life() const { return C::PingShown(kind); }   // UI17: the life in 1.2 s cycles
 	};
 	struct Mark { U::Spot place; std::string name; };
 
@@ -170,7 +187,8 @@ private:
 				return true;
 			}
 		}
-		if (button != 1 || hidden || !U::Keys().ctrl || !CanSend() || OnMap(x, y)) return false;
+		const bool remove = C::MarkerDeletes(button, U::Keys().ctrl);   // UI17: the original's gestures
+		if ((!remove && !C::MarkerDrags(button)) || !markersShown || hidden || !CanSend() || OnMap(x, y)) return false;
 		float best = GRAB;
 		grabbed = 0;
 		for (const auto& [id, m]: markers[M::OwnTeam()]) {
@@ -182,14 +200,15 @@ private:
 			grabX = x;
 			grabY = y;
 		}
-		return grabbed != 0;
+		if (remove && grabbed != 0) RulesMsg("mrk:del:" + std::to_string(std::exchange(grabbed, 0)));
+		return remove ? best < GRAB : grabbed != 0;
 	}
 	void Drop(float x, float y) {
 		const int id = std::exchange(grabbed, 0);
 		if (id == 0 || !CanSend()) return;
 		const auto key = std::to_string(id);
-		if (C::MarkerClick(x - grabX, y - grabY)) RulesMsg("mrk:del:" + key);
-		else if (const auto to = Input::GroundAt(x, y, OnMap(x, y))) RulesMsg("mrk:move:" + key + ":" + Whole(to->x) + ":" + Whole(to->z));
+		if (C::MarkerClick(x - grabX, y - grabY)) return;   // UI17: a click is no move
+		if (const auto to = Input::GroundAt(x, y, OnMap(x, y))) RulesMsg("mrk:move:" + key + ":" + Whole(to->x) + ":" + Whole(to->z));
 	}
 	bool Marker(float x, float y, bool key) {      // only the key over the main view can name a selected unit
 		const bool map = OnMap(x, y);
@@ -261,8 +280,8 @@ private:
 		if (!Allied(team, kind == "launch")) return;
 		const U::Spot at{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
-		if (C::ScoreFlash(kind, team == M::OwnTeam())) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row
-		if (team != M::OwnTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
+		if (C::ScoreFlash(kind)) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row, own pings too
+		Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team), kind});   // port 18-078, UI17: an arrow a ping
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string(C::PingCue(kind)), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
@@ -303,6 +322,10 @@ private:
 		return target != cam.state.end() && low != cam.state.end() && high != cam.state.end()
 			&& C::ScreenPing(target->second, low->second, high->second);
 	}
+	static void Octagon(const S::Rgba& colour, float x, float y, float r) {
+		const float a = r * 0.41421356f;   // DESIGN: octagon tangent
+		S::Loop(colour, 2.0f, {{x-a,y-r,0}, {x+a,y-r,0}, {x+r,y-a,0}, {x+r,y+a,0}, {x+a,y+r,0}, {x-a,y+r,0}, {x-r,y+a,0}, {x-r,y-a,0}});
+	}
 	void ScreenPings() const {
 		if (!FarPing()) return;
 		const float now = HudKit::Now();
@@ -311,11 +334,16 @@ private:
 			const auto [x, y, depth] = S::OnScreen(p.place);
 			if (depth >= 1.0f) continue;
 			const float age = now - p.at;
-			const auto colour = Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life()));
-			const float r = (12.0f + (reduced ? 0.0f : 5.0f * C::PingPulse(age))) * Scale();   // DESIGN: screen pixels
-			const float a = r * 0.41421356f;   // DESIGN: octagon tangent
-			S::Loop(colour, 2.0f, {{x-a,y-r,0}, {x+a,y-r,0}, {x+r,y-a,0}, {x+r,y+a,0},
-				{x+a,y+r,0}, {x-a,y+r,0}, {x-r,y+a,0}, {x-r,y-a,0}});
+			if (reduced) {
+				const float r = 12.0f * Scale();   // DESIGN: screen pixels, a still mark
+				Octagon(Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life())), x, y, r);
+				continue;
+			}
+			// UI17 (PNG-005): the rings grow to a quarter of the view height and fade; PLACEHOLDER: an outline until the ring art
+			for (const auto& ring: C::PingRings(age, p.Life())) {
+				const float r = std::max(2.0f, ring.reach * HudKit::ViewSize().height);
+				Octagon(Colour(p.kind, ring.alpha), x, y, r);
+			}
 		}
 		S::End();
 	}
@@ -332,7 +360,7 @@ private:
 			constexpr float TIP = 20.0f, BARB = 50.0f;                                      // PLACEHOLDER
 			S::Lines(c, 3.0f, {{x, top, z}, {x, y + TIP, z}, {x - TIP, y + BARB, z}, {x, y + TIP, z}, {x + TIP, y + BARB, z}, {x, y + TIP, z}});   // PLACEHOLDER
 		}
-		for (const auto& [team, list]: markers) {
+		if (markersShown) for (const auto& [team, list]: markers) {
 			const auto army = list.empty() ? std::nullopt : M::Army(team);
 			if (!army) continue;
 			constexpr float FULL = 255.0f, ALPHA = 0.9f, RADIUS = 24.0f, POLE = 90.0f, WIDTH = 2.0f;   // DESIGN
@@ -347,6 +375,7 @@ private:
 		S::End();
 	}
 	void Names() const {
+		if (!markersShown) return;
 		for (const auto& [team, list]: markers)
 			for (const auto& [id, m]: list) {
 				if (m.name.empty()) continue;

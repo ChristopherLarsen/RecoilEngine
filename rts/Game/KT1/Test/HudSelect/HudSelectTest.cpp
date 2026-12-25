@@ -216,6 +216,9 @@ KT1_CASE("HUD-SELECT-GROUPS-UPGRADE", "an upgraded structure passes its groups o
 	g.Assign(9, {6}, false);
 	g.Upgraded(8, g.Forget(6), true);        // selected: into every group of the old one
 	KT1_CHECK(g.Of(8) == Units({1, 9}) && g.Members(1, alive) == Units({8}));
+	g.Assign(4, {30}, false);
+	g.Upgraded(31, g.Forget(30), false, true);   // OR16: a factory's upgrade keeps its groups, selected or not (selection.lua:210-237)
+	KT1_CHECK(g.Of(31) == Units({4}) && g.Members(4, alive) == Units({31}));
 }
 
 KT1_CASE("HUD-SELECT-GROUPS-FOCUS", "army control union: a group recalled while an ally's army is in view keeps the units of my own") {
@@ -294,12 +297,19 @@ KT1_CASE("HUD-SELECT-LABEL-ROWS", "names respect visible attachments and large t
 	}
 }
 
-KT1_CASE("HUD-SELECT-GROUP-PANEL", "the bar routes left, Shift, Ctrl+Shift and right clicks like the group keys") {
-	KT1_CHECK(BarAction(0, {}) == "recall");
-	KT1_CHECK(BarAction(0, {true, false}) == "add");
-	KT1_CHECK(BarAction(0, {true, true}) == "factories");
-	KT1_CHECK(BarAction(1, {}) == "append");
-	KT1_CHECK(BarAction(1, {true, true}) == "append");
+KT1_CASE("HUD-SELECT-GROUP-PANEL", "OR16: the bar reads Shift before the button, as the original (lua.nx2:lua/ui/game/controlgroups.lua:131-142)") {
+	KT1_CHECK(BarAction(0, {}) == "recall" && BarAction(0, {false, true}) == "recall");
+	KT1_CHECK(BarAction(0, {true, false}) == "add" && BarAction(1, {true, false}) == "add");
+	KT1_CHECK(BarAction(0, {true, true}) == "factories" && BarAction(1, {true, true}) == "factories");
+	KT1_CHECK(BarAction(1, {}) == "append" && BarAction(1, {false, true}) == "append");
+}
+
+KT1_CASE("HUD-SELECT-EXPAND-WALLS", "OR16: Ctrl+Z keeps the selection and adds own units of its kinds, never a wall (faf-re CCommandLuaFunctionRegistrations.cpp:590-627)") {
+	const auto kind = [](int u) { return u / 10; };             // 1x: tanks, 2x: walls
+	const auto wall = [](int u) { return u / 10 == 2; };
+	KT1_CHECK(Expanded({11}, {11, 12, 13, 21, 22, 31}, kind, wall) == Units({11, 12, 13}));
+	KT1_CHECK(Expanded({21, 11}, {11, 12, 21, 22}, kind, wall) == Units({21, 11, 12}));   // a selected wall stays, no other joins
+	KT1_CHECK(Expanded({}, {11, 12}, kind, wall).empty());
 }
 
 KT1_CASE("HUD-SELECT-DS213-PREVIOUS", "DS-000213: a recall and a factory recall keep the previous selection, add and combine do not") {
