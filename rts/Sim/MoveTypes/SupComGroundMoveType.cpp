@@ -927,11 +927,12 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 	// PTH-008 v4 R4: a goal covered by standing units with an open lane: the move goes through the goal on the lane to the stop
 	// beyond the crowd (ClassifyCoveredGoal), where the order is held (CoverCrossHold)
 	std::vector<float3> crossWay;
+	const bool crossedBefore = (coverFor.same(moveGoalPos) && coveredGoal == COVERED_CROSS && coverCrossOk);
 	ClassifyCoveredGoal(moveGoalPos, &crossWay);
 	const bool cross = (coveredGoal == COVERED_CROSS && coverCrossOk);
 	int crossAt = 0;
-	// the same crossing again: on from where it was
-	if (cross && crossWay.empty()) {
+	// the same crossing again: on from where it was. A new one whose near end does not fit has no points, and never the last order's
+	if (cross && crossedBefore) {
 		crossWay = coverRoute;
 		crossAt = coverRouteAt;
 	}
