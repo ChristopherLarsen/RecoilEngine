@@ -6346,6 +6346,7 @@ int LuaSyncedCtrl::GiveOrderArrayToUnitArray(lua_State* L)
 		luaL_error(L, "[%s] recursion not permitted, max depth: %d", __func__, MAX_CMD_RECURSION_DEPTH);
 
 	inGiveOrder++;
+	const KT1ScriptIssue kt1Issue;   // KT1 hook PTH-009
 
 	// KT1 hook MO10: one call is one command to all its units, whose orders come unit by unit
 	const KT1::Core::Orders::OneCommand kt1Command;

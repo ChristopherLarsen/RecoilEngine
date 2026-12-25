@@ -76,6 +76,35 @@ inline bool KeepsOff(float dx, float dz, float sx, float sz) {
 	return next >= dist - GRID_LOSS;
 }
 
+// PTH-004-B: a tank before an opening between two parked ones, 24 elmos wide for its 16, shared map squares with one of them and every
+// step in was refused until its order ended. Such a step is taken when the footprints as they really stand are still apart after it.
+// PARITY: in the original a mobile unit never refuses another's step (ClosedIn below). reach: the two half footprints together
+inline bool StaysClear(float dx, float dz, float sx, float sz, float reach) {
+	return std::fabs(dx + sx) >= reach || std::fabs(dz + sz) >= reach;
+}
+// The step (sx, sz) without its part into that unit: along the side it is at. false: they overlap already, so there is no side.
+inline bool AlongSide(float dx, float dz, float& sx, float& sz, float reach) {
+	if (StaysClear(dx, dz, sx, sz, reach))
+		return true;
+	if (std::fabs(dx) >= reach)
+		sx = 0.0f;
+	else if (std::fabs(dz) >= reach)
+		sz = 0.0f;
+	else
+		return false;
+	return true;
+}
+
+// PTH-004-B: on its way round a crowd a tank steered into a parked one drove on and was put back in every step, never refused, until its
+// order ended. No headway: `wait` steps without getting an elmo nearer to its corner. left: the way to it; least, since: kept from step to step.
+inline bool NoHeadway(float left, float& least, int& since, int step, int wait) {
+	if (left < least - 1.0f) {
+		least = left;
+		since = step;
+	}
+	return step >= since + wait;
+}
+
 // MO14 (L22070): a unit a landed commander leans on is pushed at but held by its neighbours. It counts as moving and never gets
 // anywhere, so only one that drives for an order of its own is not standing in the way.
 inline bool StandsInTheWay(bool moving, bool driving) { return !moving || !driving; }

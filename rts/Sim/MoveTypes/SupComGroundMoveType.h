@@ -454,6 +454,8 @@ private:
 	float3 scDetourDir;
 	float3 scDetourAim;          // what the way round was judged against: the goal, or the route point before a bend
 	int scDetourStage = 0;
+	float scDetourLeft = 0.0f;   ///< the least distance yet to the corner it drives to, and since when
+	int scDetourLeftFrame = 0;
 	int scDetourCheckFrame = 0;
 	int scDetourPastFrame = 0;   // until this frame, path waypoints left behind by a detour are skipped
 	float holdBestDist = -1.0f;      ///< HoldLastLeg: the closest the unit came to holdGoal (elmos; <0: not holding)
