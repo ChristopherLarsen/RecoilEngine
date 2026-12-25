@@ -2,6 +2,8 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Move/BlockLinks.h"
 #include <algorithm>
+#include <deque>
+#include <vector>
 
 KT1_CASE("MOVE-BLOCK-LINKS", "rr-052: a change works out again every link of the coarse path map whose way it lies on, and no other") {
 	using namespace KT1::Core::Move;
@@ -25,4 +27,51 @@ KT1_CASE("MOVE-BLOCK-LINKS", "rr-052: a change works out again every link of the
 	KT1_CHECK((LinksTouched(0, -1) & 0x0f) == 0x0e);   // +x+z, +z, -x+z
 	KT1_CHECK((LinksTouched(1, 0) & 0x0f) == 0x08);    // -x+z
 	KT1_CHECK(LinksTouched(0, 0) == 0xff);
+}
+
+KT1_CASE("MOVE-COARSE-WAITS", "rr-052: a coarse block is worked out only after every finer block its links are worked out from") {
+	using namespace KT1::Core::Move;
+	// a wall down a map of 32 by 32 finer blocks, 16 by 16 coarse ones; one finer block is done in an update and two coarse ones, as after the
+	// slalom's walls (L22780)
+	constexpr int F = 32, C = 16, R = 2;
+	struct Pos { int x, z; };
+	const auto run = [&](bool wait) {
+		std::vector<int> pending(F * F, 0);
+		std::deque<Pos> fine, coarse;
+		for (int z = 10; z < 22; ++z) for (int x = 8; x < 11; ++x) { fine.push_back({x, z}); pending[z * F + x] = 1; }
+		for (int z = 5; z < 11; ++z) for (int x = 3; x < 7; ++x) coarse.push_back({x, z});
+		const auto waiting = [&](int x, int z) { return pending[z * F + x] != 0; };
+		const auto due = [&](const Pos& p) { return CoarseDue(p.x, p.z, R, F, F, waiting); };
+		int early = 0, updates = 0;
+		for (; !coarse.empty() && updates < 1000; ++updates) {
+			if (!fine.empty()) { pending[fine.front().z * F + fine.front().x] = 0; fine.pop_front(); }
+			std::size_t looks = std::min(coarse.size(), COARSE_LOOKS);
+			for (int n = 0; n < 2 && !coarse.empty(); ++n) {
+				if (wait && !NextDue(coarse, looks, due)) break;
+				early += !due(coarse.front());
+				coarse.pop_front();
+			}
+		}
+		KT1_CHECK(coarse.empty());
+		KT1_CHECK(updates <= 36 + 12);   // all done soon after the finer ones
+		return early;
+	};
+	KT1_CHECK(run(false) > 0);   // the fault
+	KT1_CHECK(run(true) == 0);
+
+	const auto none = [](int, int) { return false; };
+	const auto all = [](int, int) { return true; };
+	KT1_CHECK(CoarseDue(0, 0, R, F, F, none) && CoarseDue(C - 1, C - 1, R, F, F, none));
+	KT1_CHECK(!CoarseDue(0, 0, R, F, F, all));
+	KT1_CHECK(!CoarseDue(4, 4, R, F, F, [](int x, int z) { return x == 11 && z == 6; }));   // the far column of the block beside it
+	KT1_CHECK(CoarseDue(4, 4, R, F, F, [](int x, int z) { return x == 12 && z == 6; }));    // one past it
+
+	// a block still waiting holds back no other, and one update looks at no more than it may
+	std::deque<Pos> queue = {{1, 0}, {2, 0}, {3, 0}};
+	std::size_t looks = 3;
+	KT1_CHECK(NextDue(queue, looks, [](const Pos& p) { return p.x == 3; }));
+	KT1_CHECK(queue.front().x == 3 && queue.size() == 3 && looks == 0);
+	looks = 3;
+	KT1_CHECK(!NextDue(queue, looks, [](const Pos&) { return false; }));
+	KT1_CHECK(queue.size() == 3 && looks == 0);
 }
