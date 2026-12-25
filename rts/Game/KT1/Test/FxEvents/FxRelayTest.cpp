@@ -92,6 +92,7 @@ KT1_CASE("FXREL-TACTICAL", "a tactical missile: progress, a redirection's carrie
 	KT1_CHECK_EQ(r.Get<TacticalEnd>().result, 1);
 	KT1_CHECK_EQ(r.Get<TacticalEnd>().x, 20.0f);
 	KT1_CHECK_EQ(r.Get<StrategicTactical>().x, 900.0f);
+	KT1_CHECK_EQ(r.Get<StrategicTactical>().id, r.Get<TacticalEnd>().id);   // whose effects it plays
 	KT1_CHECK_EQ(r.Get<StrategicTactical>().allyTeam, 3);     // the shooter's side: its mark is theirs at once
 }
 

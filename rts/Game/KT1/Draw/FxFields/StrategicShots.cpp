@@ -78,6 +78,8 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 	tacticalFrom[m.id] = m;
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
+	if (const MissileLook* own = large.MissileOf(MissileKind::Tactical, DefName(m.ownerDef)); own != nullptr && !own->launch.empty())
+		return PlayEffect(own->launch, {m.sx, view->GroundHeight(m.sx, m.sz) + LAUNCH_HEIGHT, m.sz});
 	lifts.push_back({m.sx, m.sz, now});
 	TacticalPlume(m.id, m.sx, m.sz);
 }
@@ -107,7 +109,7 @@ void StrategicRule::TacticalPuffs(Tactical& m) {
 		p.size0 = in(k.size0);
 		p.size1 = in(k.size1);
 		p.drag = 0.3f;                                          // DESIGN
-		p.color = {k.color[0], k.color[1], k.color[2], k.color[3]};
+		p.color = {k.color[0] * m.tint[0], k.color[1] * m.tint[1], k.color[2] * m.tint[2], k.color[3]};
 		KT1::FxDraw::AddParticle(pool->pool, p);
 		if (KT1::FxDraw::LogOn()) {
 			KT1::FxDraw::LogLayer log;
@@ -126,7 +128,9 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 		m.ally = e.allyTeam;
 		if (const auto from = tacticalFrom.find(e.id); from != tacticalFrom.end()) {
 			m.team = from->second.team;
-			m.model = ModelOf(MissileKind::Tactical, DefName(from->second.ownerDef));
+			const std::string launcher = DefName(from->second.ownerDef);
+			m.model = ModelOf(MissileKind::Tactical, launcher);
+			if (const MissileLook* own = large.MissileOf(MissileKind::Tactical, launcher); own != nullptr) std::copy_n(own->trail, 3, m.tint);
 		}
 		m.trailOn = May(StrategicEffect::Trail);
 	}
@@ -175,7 +179,7 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 }
 
 void StrategicRule::OnTacticalEnd(const Core::Fx::TacticalEnd& e, int step) {
-	tacticalFrom.erase(e.id);
+	if (e.result != 1) tacticalFrom.erase(e.id);   // a hit: OnTacticalHit, which comes after this, still asks whose it was
 	if (!SeesPos(e.x, e.z, false)) return;
 	const auto at = tacticals.find(e.id);
 	const bool known = at != tacticals.end();

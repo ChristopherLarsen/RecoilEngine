@@ -37,7 +37,7 @@ Vec3 Way(const Vec3& from, const Vec3& to) {
 void StrategicRule::LoadModels() {
 	models.clear();
 	for (const auto& [key, look]: large.missiles) {
-		if (models.contains(look.model)) continue;
+		if (look.model.empty() || models.contains(look.model)) continue;   // empty: effects of its own, no model
 		const std::string name = StringToLower(look.model);
 		// the loader gives an empty model for a missing file and ends the game over it later (as ShotMesh.cpp)
 		const bool found = CFileHandler::FileExists(modelLoader.FindModelPath(name), SPRING_VFS_ZIP);
