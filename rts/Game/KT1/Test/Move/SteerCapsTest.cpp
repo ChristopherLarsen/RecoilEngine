@@ -367,15 +367,3 @@ KT1_CASE("MOVE-PASS-BESIDE", "a step past a parked unit is taken when the footpr
 	KT1_CHECK(along(16.1f, 3.0f, -0.6f, 0.2f) == std::make_tuple(true, 0.0f, 0.2f));
 	KT1_CHECK(!std::get<0>(along(-5.9f, -12.0f, 0.2f, 0.6f)));     // on top of each other: no side
 }
-
-KT1_CASE("MOVE-NO-HEADWAY", "a way round a crowd is given up after a second without getting an elmo nearer, not while the unit gets on, however slowly") {
-	float least = 100.0f;
-	int since = 0;
-	for (int step = 1; step <= 90; ++step)              // 0.1 elmo a step: 3 a second
-		KT1_CHECK(!NoHeadway(100.0f - 0.1f * step, least, since, step, 30));
-	const int from = since;
-	const float at = least;
-	for (int step = from + 1; step < from + 30; ++step)   // put back in every step
-		KT1_CHECK(!NoHeadway(at + ((step & 1) ? 0.4f : -0.4f), least, since, step, 30));
-	KT1_CHECK(NoHeadway(at, least, since, from + 30, 30));
-}

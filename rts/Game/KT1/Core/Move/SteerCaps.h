@@ -95,16 +95,6 @@ inline bool AlongSide(float dx, float dz, float& sx, float& sz, float reach) {
 	return true;
 }
 
-// PTH-004-B: on its way round a crowd a tank steered into a parked one drove on and was put back in every step, never refused, until its
-// order ended. No headway: `wait` steps without getting an elmo nearer to its corner. left: the way to it; least, since: kept from step to step.
-inline bool NoHeadway(float left, float& least, int& since, int step, int wait) {
-	if (left < least - 1.0f) {
-		least = left;
-		since = step;
-	}
-	return step >= since + wait;
-}
-
 // MO14 (L22070): a unit a landed commander leans on is pushed at but held by its neighbours. It counts as moving and never gets
 // anywhere, so only one that drives for an order of its own is not standing in the way.
 inline bool StandsInTheWay(bool moving, bool driving) { return !moving || !driving; }

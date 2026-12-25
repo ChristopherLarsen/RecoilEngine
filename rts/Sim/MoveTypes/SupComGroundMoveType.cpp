@@ -221,8 +221,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(coverRecheckFrame),
 	CR_MEMBER(scDetourGoal),
 	CR_MEMBER(scDetourSide),
-	CR_MEMBER(scDetourLeft),
-	CR_MEMBER(scDetourLeftFrame),
 	CR_MEMBER(scDetourNear),
 	CR_MEMBER(scDetourFar),
 	CR_MEMBER(scDetourDir),
@@ -1969,22 +1967,27 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 
 	// under way: the near corner, then the far corner (the side kept), then the goal
 	if (scDetourSide != 0) {
-		// held up on the way round (a unit came into it), refused or a second without headway (NoHeadway): given up, looked at again a second
-		// later. Switch SupComDetourHeld, default 1 (0 = only when refused)
-		static const SupComSimSwitch::Switch heldOn{"SupComDetourHeld", true};
-		const bool still = KT1::Core::Move::NoHeadway(opos.distance2D((scDetourStage == 0)? scDetourNear: scDetourFar), scDetourLeft, scDetourLeftFrame, gs->frameNum, GAME_SPEED);
-		if (scBlockedFrames >= GAME_SPEED || (heldOn && still)) {
+		// held up on the way round (a unit came into it): given up, looked at again a second later. Before that, once a unit parks on the way
+		// to the corner. PARITY: faf-re CAiPathNavigator.cpp:1684-1718: each 7th tick the way ahead is looked at, 4 x the larger of footprint
+		// and top speed, and planned again when a unit stands on it. Switch SupComDetourRelook, default 1
+		static const SupComSimSwitch::Switch relookOn{"SupComDetourRelook", true};
+		const auto standerAhead = [&]() {
+			if (!relookOn || (gs->frameNum + owner->id) % KT1::Core::Move::StanderRelookSteps(GAME_SPEED) != 0)
+				return false;
+			const float3 to = (((scDetourStage == 0)? scDetourNear: scDetourFar) - opos) * XZVector;
+			const float look = 4.0f * std::max(2.0f * half, GetMaxSpeedDef() * GAME_SPEED), len = to.Length2D();
+			// DESIGN: three quarters of the half footprint, as in ReplanRoundStander: a unit that is only brushed is slid past
+			return CMoveMath::SupComStandingNearLine(owner, opos, opos + to * std::min(1.0f, look / std::max(len, 1e-3f)), half * 0.75f, 1) != 0;
+		};
+		if (scBlockedFrames >= GAME_SPEED || standerAhead()) {
 			scDetourSide = 0;
 			scDetourCheckFrame = gs->frameNum + GAME_SPEED;
 			return false;
 		}
 		if (scDetourStage == 0) {
 			const bool atNear = (opos.SqDistance2D(scDetourNear) <= Square(SQUARE_SIZE * 0.5f));
-			if (atNear || CMoveMath::SupComStandingNearLine(owner, opos, scDetourFar, half, 1) == 0) {
+			if (atNear || CMoveMath::SupComStandingNearLine(owner, opos, scDetourFar, half, 1) == 0)
 				scDetourStage = 1;
-				scDetourLeft = opos.distance2D(scDetourFar);
-				scDetourLeftFrame = gs->frameNum;
-			}
 		}
 		if (scDetourStage == 1) {
 			const float3 past = (opos - scDetourFar) * XZVector;
@@ -2190,8 +2193,6 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		scDetourDir = u;
 		scDetourAim = aimAt;
 		scDetourStage = 0;
-		scDetourLeft = opos.distance2D(nearP);
-		scDetourLeftFrame = gs->frameNum;
 		if (YieldLog())
 			LOG("[SupComSteer] f=%d unit %d round a crowd of %d standing units (%d on the way): %s side, near (%.0f, %.0f), far (%.0f, %.0f); crowd u %.1f..%.1f v %.1f..%.1f of %.1f to the goal",
 				gs->frameNum, owner->id, int(std::count_if(boxes.begin(), boxes.end(), [](const Box& b) { return b.in; })), seeds, (s > 0)? "right": "left",
