@@ -10,6 +10,7 @@
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Core/Move/JobRange.h"
+#include "Game/KT1/Core/Move/FetchAhead.h" // KT1 hook: march cost
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "GroundMoveSystem.h"
@@ -58,7 +59,15 @@ static void MovementJobs(int n,Run run) {
 	});
 }
 
+// KT1 hook: march cost. One serial pass's units (Core/Move/FetchAhead.h)
+static KT1::Core::Move::AheadList aheadUnits;
+static void FetchNext(int id, bool ground = false)
+{
+	aheadUnits.At(id, [ground](int stage, int next) { CSupComGroundMoveType::FetchUnit(stage, next, ground); });
+}
+
 void GroundMoveSystem::Update() {
+    const bool fetchAhead = CSupComGroundMoveType::FetchesAhead();
     // TODO: GroundMove could become a component (or series of components) and then the extra indirection wouldn't be
     // needed. Though that will be a bigger change.
 	{
@@ -127,8 +136,12 @@ void GroundMoveSystem::Update() {
         // These two sections are ST due to the numerous synced vars being changed.
         {
             auto view = Sim::registry.view<ChangeHeadingEvent>();
+            aheadUnits.Begin(fetchAhead);
+            if (fetchAhead)
+                view.each([](const ChangeHeadingEvent& event){ if (event.changed) aheadUnits.Add(event.unitId); });
             view.each([](ChangeHeadingEvent& event){
                 if (event.changed) {
+                    FetchNext(event.unitId);
                     CUnit* unit = unitHandler.GetUnit(event.unitId);
                     CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
                     moveType->ChangeHeading(event.deltaHeading);
@@ -138,8 +151,12 @@ void GroundMoveSystem::Update() {
         }
         {
             auto view = Sim::registry.view<ChangeMainHeadingEvent>();
+            aheadUnits.Begin(fetchAhead);
+            if (fetchAhead)
+                view.each([](const ChangeMainHeadingEvent& event){ if (event.changed) aheadUnits.Add(event.unitId); });
             view.each([](ChangeMainHeadingEvent& event){
                 if (event.changed) {
+                    FetchNext(event.unitId);
                     CUnit* unit = unitHandler.GetUnit(event.unitId);
                     CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
                     if (SupComExactVerify::On() && SupComHalfRate::HeadingSettledNow(event.unitId)) {
@@ -181,6 +198,9 @@ void GroundMoveSystem::Update() {
 
 		KT1::StepCosts::Mark(KT1::StepCosts::Position);
 		SCOPED_TIMER("Sim::Unit::MoveType::2c::PreCollisions");
+		aheadUnits.Begin(fetchAhead);
+		if (fetchAhead)
+			view.each([](const GroundMoveType& unitId){ if (!SupComHalfRate::AsleepNow(unitId.value) && !SupComHalfRate::PreQuietNow(unitId.value)) aheadUnits.Add(unitId.value); });
 		bool othersReached = false;   // a unit's step may have changed a later unit: from there on every unit is read again
 		view.each([&othersReached](GroundMoveType& unitId){
 			if (SupComHalfRate::AsleepNow(unitId.value)) {
@@ -194,6 +214,7 @@ void GroundMoveSystem::Update() {
 				SupComHalfRate::TallySleep(); // supcom: SkipGround's count; the rest would change nothing
 				return;
 			}
+			FetchNext(unitId.value);
 			CUnit* unit = unitHandler.GetUnit(unitId.value);
 			CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
@@ -270,7 +291,11 @@ void GroundMoveSystem::Update() {
         SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround");
         auto view = Sim::registry.view<GroundMoveType>();
         CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
+        aheadUnits.Begin(fetchAhead);
+        if (fetchAhead)
+            view.each([](const GroundMoveType& unitId){ if (!SupComHalfRate::PlanSkipNow(unitId.value)) aheadUnits.Add(unitId.value); });
         view.each([&view](GroundMoveType& unitId){
+            FetchNext(unitId.value, true);
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);

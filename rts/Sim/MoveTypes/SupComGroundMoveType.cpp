@@ -3,6 +3,7 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Core/Move/CrossField.h" // KT1 hook: march cost
+#include "Game/KT1/Core/Move/FetchAhead.h" // KT1 hook: march cost
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -5648,6 +5649,55 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 	if (!KT1::Core::Move::CrossLine(m.dirX, m.dirZ))
 		KT1::Core::Move::crowdOutside++;
 	return m;
+}
+
+bool CSupComGroundMoveType::FetchesAhead() { return (CrowdFast() & 512) != 0; }
+
+// Asks the memory for a unit that a serial pass comes to soon (Core/Move/FetchAhead.h). ground: the ground step, else the headings and
+// the work before the collisions, which read less of it. The offsets are the 64-byte lines that a march was measured to read
+// (QA/2026-12-25/march-1250/lines.py): a line that is no longer right costs time, never a result
+void CSupComGroundMoveType::FetchUnit(int stage, int id, bool ground)
+{
+	using KT1::Core::Move::Fetch;
+	const auto Lines = [](const void* p, std::initializer_list<int> offsets) {
+		for (const int o: offsets)
+			Fetch(static_cast<const char*>(p) + o);
+	};
+	const CUnit* u = unitHandler.GetUnit(id);
+	if (u == nullptr)
+		return;
+	switch (stage) {
+		case 0:
+			Lines(u, {0x0, 0xc0, 0x1c0, 0x400, 0x4c0});
+			Fetch(&u->moveType);
+			Fetch(&u->supcomState);
+			if (ground) {
+				Lines(u, {0x200, 0x380, 0x440});
+				Fetch(&u->commandAI);
+				if (size_t(id) < waterLineMemos.size())
+					Fetch(&waterLineMemos[id].x);
+			}
+			break;
+		case 1:
+			Lines(u->moveType, {0x0, 0x80, 0xc0, 0x140, 0x180, 0x240, 0x280, 0x2c0});
+			Fetch(u->supcomState.get());
+			if (ground) {
+				Lines(u->moveType, {0x100, 0x1c0, 0x200, 0x3c0, 0x540, 0x580, 0x5c0, 0x640, 0x680, 0x780});
+				if (u->commandAI != nullptr)
+					Fetch(&u->commandAI->commandQue);
+				// the four corners' heights lie in these two or three rows
+				const int x = std::clamp(int(u->pos.x / SQUARE_SIZE), 0, mapDims.mapx);
+				const int z = std::clamp(int(u->pos.z / SQUARE_SIZE), 1, mapDims.mapy - 1);
+				const float* heights = readMap->GetCornerHeightMapSynced();
+				for (int row = z - 1; row <= z + 1; ++row)
+					Fetch(heights + row * mapDims.mapxp1 + x);
+			}
+			break;
+		case 2:
+			if (ground && u->commandAI != nullptr && !u->commandAI->commandQue.empty())
+				Fetch(&u->commandAI->commandQue.front());
+			break;
+	}
 }
 
 void CSupComGroundMoveType::BeginCrossStep(bool on)

@@ -24,8 +24,9 @@ struct SpeedChoices {
 	// 32 the ground step looks for a deck only near a unit that may carry one, and keeps no water line record of a unit under way,
 	// 64 a look for a gap in the terrain along the way leaves out open ground (OpenGround.h),
 	// 128 the give-way look works out on its copies where the lines meet (CrossField.h, with 8),
-	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h)
-	int crowdFast = 251;
+	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h),
+	// 512 the serial passes ask the memory for the next units ahead of time (FetchAhead.h; hints only, so there is nothing to check)
+	int crowdFast = 763;
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
@@ -55,7 +56,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	};
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
-	c.crowdFast = read("kt1crowdfast", c.crowdFast, 511);
+	c.crowdFast = read("kt1crowdfast", c.crowdFast, 1023);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 2047);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
