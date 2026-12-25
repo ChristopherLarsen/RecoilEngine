@@ -99,6 +99,12 @@ inline std::optional<OrderGiven> Acknowledged(int cmd, const std::vector<float>&
 	return OrderGiven{inner, std::vector<float>(params.begin() + std::min(HEAD, params.size()), params.end())};
 }
 
+// PARITY:lua/ui/game/commandmode.lua:689-719 (OnCommandIssued), faf-re moho/sim/CWldSession.cpp:9177, 10102: the interface marks an
+// order as the player issues it, never one the game gives. player: who gave it, -1 a rule or a script. A rule's order counts where it
+// stands for the player's: the pickup that replaces a load order, and a formation's first slot orders (firstSlots).
+constexpr int ID_PICKUP = 39406;   // Core/Orders CUSTOM_PICKUP
+inline bool LeavesMark(int player, int cmd, bool firstSlots) { return player >= 0 || cmd == ID_PICKUP || firstSlots; }
+
 // the unit vector from the units' centre to the mark; none within 1 elmo
 inline bool Direction(const std::vector<std::array<LuaNumber, 2>>& units, Ack& m) {
 	if (units.empty()) return false;
