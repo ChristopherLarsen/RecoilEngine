@@ -24,6 +24,7 @@ struct RelayEnv {
 
 constexpr uint8_t RESULT_HIT = 1;            // DESIGN: the wire value of the end events
 constexpr uint8_t RESULT_OTHER = 2;          // DESIGN: intercepted, shot down, or its missile ended first
+constexpr uint8_t RESULT_NEVER_LEFT = 3;     // DESIGN: its launcher was destroyed first
 
 TrackedMissile* Tracked(StrategicState& s, int32_t key) {
 	for (TrackedMissile& t : s.tracked)
@@ -207,7 +208,7 @@ void MissileEnded(const RelayEnv& env, const TrackedMissile& t, const MissileIn&
 	if (m.strategic != 0) {
 		StrategicEnd e;
 		e.id = t.id;
-		e.result = m.end == MissileEnd::Hit ? RESULT_HIT : RESULT_OTHER;
+		e.result = m.end == MissileEnd::Hit ? RESULT_HIT : m.end == MissileEnd::NeverLeft ? RESULT_NEVER_LEFT : RESULT_OTHER;
 		e.step = m.endStep > 0 ? m.endStep : env.step;
 		e.x = m.hasInterceptPos != 0 ? m.interceptX : m.x;
 		e.z = m.hasInterceptPos != 0 ? m.interceptZ : m.z;

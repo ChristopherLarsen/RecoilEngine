@@ -115,7 +115,7 @@ void Silo::AimPoint(const CUnit& t, const SI::Def& missile, float rx, float rz, 
 void Silo::PickAim(int32_t f) {
 	for (const int32_t id : state.missiles) {
 		Missile& m = state.all[id];
-		if (!m.aim || f < m.launchFrame) continue;
+		if (!m.aim || !m.Alive() || f < m.launchFrame) continue;
 		const CUnit* t = Unit(m.aim->unit);
 		if (t != nullptr && !t->isDead) {
 			AimPoint(*t, state.Of(m.def), m.aim->rx, m.aim->rz, m.x, m.y, m.z);
