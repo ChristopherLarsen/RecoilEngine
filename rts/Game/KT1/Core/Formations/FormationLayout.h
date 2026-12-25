@@ -277,6 +277,9 @@ private:
 // (ring by ring, the original's probe order); isFree is the caller's test of a candidate; false: none in the probe cap
 using FreeSlotFn = std::function<bool(Num x, Num z)>;
 bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ);
+// a ground unit's place (PARITY:CAiFormationInstance.cpp:4067-4090): its own slot when it can stand there and no unit before it was given that
+// place, else the spiral's first such cell. The place is noted in `assigned`. False: none, nothing noted
+bool TakeSlot(Num reqX, Num reqZ, Num sizeMu, Num mu, const FreeSlotFn& canStand, AssignedGrid& assigned, Num& outX, Num& outZ);
 
 // 03-035 (CAiFormationInstance, FRM-002 v2): one formation order planned per layer. Ground (land, naval) and air are
 // laid apart around the destination, each with its own slot grid and its own leader (LeaderOf; none: its lowest id).

@@ -1223,6 +1223,23 @@ KT1_CASE("FRM-CORE-FREESLOT", "FRM-001 v10: the spiral round a blocked slot, rin
 	KT1_CHECK(!FindFreeSlot(100, 200, mu, [](Num, Num) { return false; }, x, z));
 }
 
+KT1_CASE("FRM-CORE-TAKESLOT", "MO3b: a unit whose own slot went to a unit before it looks for a free one too; no two units share a place") {
+	// PARITY:faf-re CAiFormationInstance.cpp:4067-4090 asks for every unit, not only a blocked one. The first slot, (100, 200), cannot be stood on:
+	// its unit gets the first spiral cell, (92, 192), which is the second unit's own slot; that one goes to the spiral's first cell round it
+	const Num mu = 8;
+	AssignedGrid assigned(mu * 4);
+	const FreeSlotFn canStand = [](Num x, Num z) { return x != 100 || z != 200; };
+	Num x = 0, z = 0;
+	KT1_CHECK(TakeSlot(100, 200, 1, mu, canStand, assigned, x, z));
+	KT1_CHECK(x == 92 && z == 192);
+	KT1_CHECK(TakeSlot(92, 192, 1, mu, canStand, assigned, x, z));
+	KT1_CHECK(x == 84 && z == 184);
+	KT1_CHECK(TakeSlot(140, 200, 1, mu, canStand, assigned, x, z));   // free: its own slot
+	KT1_CHECK(x == 140 && z == 200 && assigned.Size() == 3);
+	KT1_CHECK(!TakeSlot(300, 300, 1, mu, [](Num, Num) { return false; }, assigned, x, z));
+	KT1_CHECK(assigned.Size() == 3);                                  // no place: nothing noted
+}
+
 KT1_CASE("FRM-CORE-GUARD-DEFAULTS", "Q-FRM: with no guard table the ring runs on the built values {2, 6, 1.167, 2}") {
 	const GuardValues d{};
 	KT1_CHECK(d.firstRing == 2 && d.ringPlaces == 6);
