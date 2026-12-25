@@ -25,12 +25,14 @@ std::string Format(float value) {
 	return buffer;
 }
 
-std::string Markup(const Panel::Readout& out) {
-	return "<div class=\"panel-title\">Converters</div><div class=\"cv-row\">" + std::to_string(out.active)
-		+ " active, " + std::to_string(out.inactive) + " off</div>"
-		+ "<div class=\"cv-row ic-r2\">Power to run all " + Format(out.need) + "/s, using " + Format(out.used)
-		+ "/s</div><div class=\"cv-row ic-r1\">Material made " + Format(out.made) + "/s</div>";
-}
+// PARITY:UI21 (massfabs.lua:122-127): a tooltip on every figure, in our words. The rows stay and only their figures change, so a
+// tooltip does not go when a figure does.
+constexpr char ROWS[] = "<div class=\"panel-title\">Converters</div>"
+	"<div class=\"cv-row\"><span id=\"cv-on\" tip=\"Converters running\" tipdesc=\"They turn power into material.\"></span>, "
+	"<span id=\"cv-off\" tip=\"Converters switched off\" tipdesc=\"They use no power and make no material.\"></span></div>"
+	"<div class=\"cv-row ic-r2\"><span id=\"cv-need\" tip=\"Power to run them all\" tipdesc=\"What every converter would use, the ones switched off too.\"></span>, "
+	"<span id=\"cv-used\" tip=\"Power in use\" tipdesc=\"What the running converters use now.\"></span></div>"
+	"<div class=\"cv-row ic-r1\"><span id=\"cv-made\" tip=\"Material made\" tipdesc=\"What the running converters add to your income.\"></span></div>";
 
 class HudConverter final: public HudKit::Panel {
 public:
@@ -44,7 +46,6 @@ protected:
 		}};
 	}
 	void Taken() override {
-		lastMarkup.clear();
 		since = REFRESH;
 	}
 	void Update(float dt) override {
@@ -76,14 +77,15 @@ private:
 		counts = view->counts;
 		Show("converter", counts.Visible(collapsed, view->spectating));
 		if (!counts.Any()) return;
-		auto markup = Markup(counts);
-		if (markup == lastMarkup) return;
-		if (auto* e = HudKit::El("converter")) e->SetInnerRML(markup);
-		lastMarkup = std::move(markup);
+		if (HudKit::El("cv-on") == nullptr) if (auto* e = HudKit::El("converter")) e->SetInnerRML(ROWS);
+		HudKit::Text("cv-on", std::to_string(counts.active) + " active");
+		HudKit::Text("cv-off", std::to_string(counts.inactive) + " off");
+		HudKit::Text("cv-need", "Power to run all " + Format(counts.need) + "/s");
+		HudKit::Text("cv-used", "using " + Format(counts.used) + "/s");
+		HudKit::Text("cv-made", "Material made " + Format(counts.made) + "/s");
 	}
 
 	Core::HudConverter::Readout counts;
-	std::string lastMarkup;
 	bool collapsed = false;
 	float since = REFRESH;
 };

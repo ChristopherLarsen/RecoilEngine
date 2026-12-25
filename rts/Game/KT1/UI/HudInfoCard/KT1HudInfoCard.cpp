@@ -72,6 +72,7 @@ protected:
 		kind = ArgString(1);
 		detail = ArgBool(2);              // DESIGN: argument place
 		hover = ArgBool(3);               // DESIGN: argument place
+		detailed = Truthy("udmore");
 		single.reset();
 		if (!ArgNil(5)) single = static_cast<int>(ArgNumber(5));           // DESIGN: argument place
 		std::optional<int> over;
@@ -213,10 +214,14 @@ private:
 			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
 				part > HEALTHY ? "healthy" : part > CRITICAL ? "damaged" : "critical", PercentDown(part));
 			out += "<div class=\"ic-hp\">" + K::HealthLine(hp, most, def.autoHeal + U::Rule(u, "vet_regen").value_or(0.0f)
-				+ U::Rule(u, "kt1_upgrade_regen").value_or(0.0f)) + "</div>";
+				+ U::Rule(u, "kt1_upgrade_regen").value_or(0.0f), detailed) + "</div>";
 		}
-		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
-			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
+		const float shieldMost = def.Number("shd_max_health").value_or(0.0f);
+		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), shieldMost, U::Rule(u, "shield_up") == 1.0f)) {
+			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4);   // DESIGN: the bar's dp
+			if (const auto line = K::ShieldLine(*fill, shieldMost, def.Number("shd_regen_rate").value_or(0.0f), detailed); !line.empty())
+				out += "<div class=\"ic-hp\" id=\"ic-shield-n\">" + line + "</div>";
+		}
 		out += FuelBar(def) + ProgressRow(facts);
 		out += EconomyRow();   // audit-unit-rollover: every seen unit, as the original
 		if (field == Field::Own) out += OwnRows(def);
@@ -336,6 +341,7 @@ private:
 	HudPlates::Queue queue;
 	std::string kind, shown;              // shown: "unit", "contact", "unknown", "feature:<id>", empty
 	bool detail = false, hover = false;
+	bool detailed = false;                // PARITY:UI21 options.lua gui_detailed_unitview: the repair rate and the shield's figures
 };
 
 } // namespace

@@ -40,7 +40,11 @@ KT1_CASE("HUD-INFO-UPGRADES", "visible upgrades retain slot order and use instal
 
 KT1_CASE("HUD-INFO-01", "figures, rates and abilities read as unit_info.lua's") {
 	KT1_CHECK(CardFigure(123.4f) == "123" && CardFigure(12.34f) == "12.3" && CardFigure(1.0f) == "1.00");
-	KT1_CHECK(SignedFigure(-2.0f) == "-2.00" && SignedFigure(0.0f) == "+0.00");
+	const auto metal = [](float v) { return SignedFigure(v, COARSE_MATERIAL); };
+	const auto power = [](float v) { return SignedFigure(v, COARSE_POWER); };
+	KT1_CHECK(metal(-2.0f) == "-2" && metal(0.0f) == "+0" && metal(-0.0001f) == "+0");   // PARITY:UI21 unitview.lua:138-195
+	KT1_CHECK(metal(1.25f) == "+1.25" && metal(7.26f) == "+7.3" && metal(20.0f) == "+20" && metal(33.75f) == "+33.8" && metal(-350.4f) == "-350");
+	KT1_CHECK(power(1.25f) == "+1.2" && power(-20.0f) == "-20" && power(12.34f) == "+12.3" && power(2500.0f) == "+2500");
 	KT1_CHECK(InfoNumber(30.0f) == "30" && InfoNumber(2.5f) == "2.500");
 	Def d;
 	KT1_CHECK(RateLine(d).empty());
@@ -84,7 +88,10 @@ KT1_CASE("HUD-INFO-02", "orders, held lines and the veterancy section") {
 	KT1_CHECK(VeteranSection({1.0f, 30.0f, 20.0f, 40.0f}).find("Veterancy  30/40") != std::string::npos);
 	KT1_CHECK(VeteranSection({0.0f, 0.0f, 0.0f, 120.0f}).find("Veterancy  0/120") != std::string::npos);   // shown from zero, as the original
 	KT1_CHECK(VetFigure(12345.0f, 20000.0f) == "12.3K" && VetFigure(250000.0f, 300000.0f) == "250K" && VetFigure(1500000.0f, 2000000.0f) == "1.50M");
-	KT1_CHECK(HealthLine(600.4f, 1000.0f, 2.9f) == "600 / 1000 +2/s" && HealthLine(10.0f, 10.0f, 0.0f) == "10 / 10 +0/s");
+	KT1_CHECK(HealthLine(600.4f, 1000.0f, 2.9f, true) == "600 / 1000 +2/s" && HealthLine(10.0f, 10.0f, 0.0f, true) == "10 / 10 +0/s");
+	KT1_CHECK(HealthLine(600.4f, 1000.0f, 2.9f, false) == "600 / 1000");        // PARITY:UI21 the plain view has no rate
+	KT1_CHECK(ShieldLine(0.5f, 600.0f, 5.0f, false).empty() && ShieldLine(0.5f, 0.0f, 5.0f, true).empty());
+	KT1_CHECK(ShieldLine(0.5f, 600.0f, 5.0f, true) == "Shield 300 / 600 +5/s" && ShieldLine(1.0f, 600.0f, 0.0f, true) == "Shield 600 / 600");
 }
 
 KT1_CASE("HUD-INFO-03", "silo text, ages, name lists and shields") {
@@ -115,13 +122,12 @@ KT1_CASE("HUD-INFO-04", "commands keep their places and overflow only the contex
 KT1_CASE("HUD-CARD-ENEMY-ECONOMY", "audit-unit-rollover: the hover card shows economy and kills for any seen unit, none out of sight") {
 	KT1_CHECK(CardShowsEconomy(true, false, false) && CardShowsEconomy(false, true, false) && CardShowsEconomy(false, false, true));
 	KT1_CHECK(!CardShowsEconomy(false, false, false));
-	KT1_CHECK(SignedFigure(-2.5f) == "-2.50" && SignedFigure(12.0f) == "+12.0");
 }
 KT1_CASE("HUD-CARD-ECONOMY-ZERO", "audit-unit-rollover: a resource the unit neither makes nor uses has no figure on the hover card") {
 	KT1_CHECK(EconomyRow({}, {}).empty());
 	const auto metal = EconomyRow({2.0f, 0.0f}, {});
-	KT1_CHECK(metal.find("Material +2.00") != std::string::npos && metal.find("Power") == std::string::npos);
+	KT1_CHECK(metal.find("Material +2<") != std::string::npos && metal.find("Power") == std::string::npos);
 	const auto power = EconomyRow({}, {0.0f, 20.0f});
-	KT1_CHECK(power.find("Power -20.0") != std::string::npos && power.find("Material") == std::string::npos);
-	KT1_CHECK(EconomyRow({3.0f, 3.0f}, {}).find("Material +0.00") != std::string::npos);   // balanced is still a flow
+	KT1_CHECK(power.find("Power -20<") != std::string::npos && power.find("Material") == std::string::npos);
+	KT1_CHECK(EconomyRow({3.0f, 3.0f}, {}).find("Material +0<") != std::string::npos);   // balanced is still a flow
 }

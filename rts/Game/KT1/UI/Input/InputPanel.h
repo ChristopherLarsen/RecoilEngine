@@ -35,11 +35,6 @@ protected:
 	static Core::Input::Point ToPoint(const HudUnits::Spot& s) { return {s.x, s.y, s.z}; }
 	static HudUnits::Spot ToSpot(const Core::Input::Point& p) { return {p.x, p.y, p.z}; }
 	static float SquareTo(float x, float z, float ox, float oz) { return (x - ox) * (x - ox) + (z - oz) * (z - oz); }
-	bool Truthy(const char* key) const {  // of the profile, as Lua reads it
-		const auto v = Profile(key);
-		const auto* b = std::get_if<bool>(&v);
-		return b != nullptr ? *b : !std::holds_alternative<std::monostate>(v);
-	}
 	float Glide(float seconds) const { return Truthy("reducemotion") ? 0.0f : seconds; }
 	std::vector<int> Listed(int from) const {
 		std::vector<int> out;

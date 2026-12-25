@@ -29,9 +29,11 @@ inline bool HoverRange(int focusTeam, int team) { return focusTeam >= 0 && focus
 inline bool RingsShown(bool focused, bool overlay, bool onSelect) { return overlay || (focused && onSelect); }
 // The all-unit layer leaves out a unit under construction; a selected or hovered one shows its rings all the same.
 inline bool OverlayRange(bool highlighted, bool beingBuilt) { return highlighted || !beingBuilt; }
-inline float RangeWidth(float width, bool hovered, bool minimum = false) {
-	constexpr float HOVER = 1.6f, INNER = 0.5f; // inner military stroke is half the outer stroke
-	return width * (hovered ? HOVER : 1.0f) * (minimum ? INNER : 1.0f);
+// PARITY:UI19 (rangeoverlayparams.lua:15-35): the inner military stroke is half the outer one; the selected and the hovered unit's
+// strokes are as wide as any other's
+inline float InnerWidth(float width) {
+	constexpr float INNER = 0.5f;
+	return width * INNER;
 }
 
 // Mobile factories have build commands too, but their units come from a production queue.
@@ -203,6 +205,17 @@ inline Rgb Mixed(const Rgb& c, const Rgb& tint) {
 	return out;
 }
 
+// PARITY:UI19 (rangeoverlayparams.lua:51-195, faf-re RangeRenderer.cpp:1206, 1288, 1566): one kind of ring in three shades, and the
+// shade is the only difference: the overlay's and the placed structure's, the selection's, the hovered unit's.
+enum class RingStep { Overlay, Selected, Hovered };
+inline Rgb Shade(const Rgb& c, RingStep step) {
+	constexpr float SELECTED = 0.19f, HOVERED = 0.27f;   // PARITY:UI19 the shares of the way to white, 2c -> 53 -> 63 and 29 -> 52 -> 63 of ff
+	const float share = step == RingStep::Hovered ? HOVERED : step == RingStep::Selected ? SELECTED : 0.0f;
+	Rgb out;
+	for (size_t i = 0; i < out.size(); ++i) out[i] = c[i] + (1.0f - c[i]) * share;
+	return out;
+}
+
 struct RangeRing {
 	float x = 0, z = 0, r = 0, alpha = 0;
 	std::string role, name, filter;
@@ -210,7 +223,8 @@ struct RangeRing {
 	Rgb colour{};
 	float width = 1, innerWidth = 1;      // pixels, the role's weight applied
 	int layer = 0;                        // 0: drawn whole on its own; > 0: merged with the layer's other rings; < 0: a combined section's
-	bool alone = false;                   // in a layer and also drawn whole, bold (the hovered unit)
+	bool alone = false;                   // in a layer and also drawn whole (the hovered unit)
+	RingStep step = RingStep::Overlay;    // its shade in its layer; the ring drawn whole on top has the hovered one
 };
 inline const RangeRing* RingAt(const std::vector<RangeRing>& rings, float x, float z) {
 	constexpr float NEAR = 14.0f;         // DESIGN: elmos from the line that count as on it

@@ -127,6 +127,11 @@ protected:
 	bool ArgNil(int i) const;
 	Value Arg(int i) const;
 	Value Profile(const char* key) const;
+	bool Truthy(const char* key) const {  // of the profile, as Lua reads it
+		const auto v = Profile(key);
+		const auto* b = std::get_if<bool>(&v);
+		return b != nullptr ? *b : !std::holds_alternative<std::monostate>(v);
+	}
 	float ProfileNumber(const char* key, float def) const;
 	bool ProfileIs(const char* key, bool value) const;    // hud.profile[key] == value
 	std::string ProfileString(const char* key) const;
