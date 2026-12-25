@@ -616,7 +616,7 @@ private:
 
 	bool Animate() const { return !ProfileIs("uianim", false); }
 	void SlideBar(float dt) {             // UI24: the groups slide to the left edge and back
-		if (const auto* bar = HudKit::El("groups")) fold.Measure(bar->GetOffsetWidth());
+		if (auto* bar = HudKit::El("groups")) fold.Measure(bar->GetOffsetWidth());
 		if (!fold.Step(dt, Animate())) return;
 		HudKit::Slide("groups", "gb-fold", fold.Px(false));
 		if (fold.Moving()) return;

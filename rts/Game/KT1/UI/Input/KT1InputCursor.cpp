@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Core/Input/CursorArt.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Host/HudData.h"
@@ -51,9 +52,10 @@ constexpr Pair NAMES[] = {{"Normal", "normal"}, {"Move", "move"}, {"Attack", "at
 	{"DeathWait", "busy"}, {"SelfD", "notallowed"}, {"Gather", "move"}, {"Centroid", "move"}};
 constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailable", "shot_kill", "shot_nokill", "shot_unknown", "reticle_red", "reticle_b_red", "buildline",
 	"buildline_bad", "guard_ally", "repair_ally", "grab", "waypoint_hover", "waypoint_drag", "draw", "erase", "ping", "busy", "notallowed", "scroll_n", "scroll_ne", "scroll_e",
-	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw"};
+	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw",
+	"sacrifice", "ferry"};   // UI23: their own slots (CUR-022, CUR-023); a stand-in image until the art comes (Core/Input/CursorArt.h)
 // an armed order's action -> its cursor
-constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpRepairAlly"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpGuardAlly"}};   // UI-T6: the ferry order takes a friendly beacon target
+constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpSacrifice"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpFerry"}};   // UI-T6: the ferry order takes a friendly beacon target; UI23: sacrifice and ferry have their own
 
 constexpr int DOTS = 6;                                  // DESIGN: the aid's dots, and half their size in pixels
 constexpr float DOT = 1.5f, END_DOT = 3.0f;
@@ -64,6 +66,9 @@ const HudDraw::Rgba BLAST{0.91f, 0.196f, 0.165f, 0.95f}, BLAST_EDGE{0.0f, 0.0f, 
 constexpr float BLAST_LIFT = 1.5f, BLAST_OFFSET = -4.0f;
 constexpr float TURN = 6.2831853f;
 constexpr float JUMP_X = 24.0f, JUMP_Y = 8.0f, JUMP_SIZE = 16.0f;   // PLACEHOLDER: pixels, the jump readout's place and size
+// PARITY: lua.nx2:lua/ui/controls/reticles/teleport.lua:39-55: 19 px icons, 4 px from the pointer and between the lines, text 2 px on
+constexpr float ICON = 19.0f, ICON_GAP = 4.0f, TEXT_GAP = 2.0f;
+const HudDraw::Rgba ENERGY{0.969f, 0.780f, 0.059f, 1.0f}, WHITE{1.0f, 1.0f, 1.0f, 1.0f};   // PARITY: fff7c70f, economy_mini's energy
 constexpr int UPGRADE_ORDER = 39300;                      // DESIGN (order id), as UI/HudBuild
 
 class InputCursor final: public InputPanel {
@@ -372,23 +377,43 @@ private:
 		}
 		HudDraw::End();
 	}
-	// port 17-072: while the teleport order is armed, the energy and time of the jump from the first eligible unit to the pointer,
-	// worked out as the abilities rule does when the jump starts (CMD-008 v4 R5)
+	// port 17-072, UI23 (CUR-015): while the teleport order is armed, the energy of every jumping unit's jump to the pointer summed,
+	// with its rate, and the longest time, each worked out as the abilities rule does when the jump starts (CMD-008 v4 R5). As the
+	// original, with Shift a unit jumps from its last queued move or jump.
 	void Jump() const {
 		constexpr int TELEPORT = 39260;    // DESIGN: the abilities rule's order id (Abilities::TELEPORT)
 		if (!jump || U::ActiveId().value_or(0) != TELEPORT || HudKit::OverHud()) return;
-		const auto source = I::OrderSource(M::Selection(), [&](int u) { return U::EnabledButton(L, u, TELEPORT); });
-		if (!source) return;
-		const auto g = Input::GroundAt(Input::Mouse().x, Input::Mouse().y, true);
-		const auto from = HudSites::Place(L, *source);
-		if (!g || !from) return;
-		const float dx = g->x - from->x, dz = g->z - from->z;
-		const float d = std::sqrt(dx * dx + dz * dz) / Core::HudKit::ELMOS_PER_MU;
-		const float energy = std::min(jump->flat + jump->kE * std::pow(d, jump->exponent), jump->capE);
-		const float time = std::min(jump->delay + jump->kT * std::pow(d, jump->exponent), jump->capT);
 		const auto m = Input::Mouse();
-		const float s = Scale();
-		HudDraw::Text("Jump: " + HudKit::Number(energy, "%.0f") + " energy, " + HudKit::Number(time, "%.1f") + " s", m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f});   // PLACEHOLDER wording
+		const auto g = Input::GroundAt(m.x, m.y, true);
+		const auto map = Input::MapSize();
+		const bool onMap = g && g->x >= 0.0f && g->z >= 0.0f && g->x <= map.x && g->z <= map.z;
+		const bool shift = U::Keys().shift;
+		std::vector<I::Jump> jumps;
+		for (const int u: M::Selection()) {
+			if (!U::EnabledButton(L, u, TELEPORT)) continue;
+			auto from = HudSites::Place(L, u);
+			if (!from) continue;
+			if (shift) for (const auto& o: U::Orders(L, u)) if ((o.id == TELEPORT || o.id == Input::MOVE) && o.params.size() >= 3) {
+				from->x = o.params[0];
+				from->z = o.params[2];
+			}
+			const float dx = onMap ? g->x - from->x : 0.0f, dz = onMap ? g->z - from->z : 0.0f;
+			const float d = std::sqrt(dx * dx + dz * dz) / Core::HudKit::ELMOS_PER_MU;
+			jumps.push_back({std::min(jump->flat + jump->kE * std::pow(d, jump->exponent), jump->capE),
+				std::min(jump->delay + jump->kT * std::pow(d, jump->exponent), jump->capT)});
+		}
+		if (const auto r = I::TeleportReadout(jumps, onMap)) Lines(*r, m);
+	}
+	// UI23: the readout beside the pointer, the original's two lines: an energy icon and the energy in yellow, a clock and the time.
+	// The icons are plain stand-ins until the art comes.
+	void Lines(const I::Readout& r, const Input::Pointer& m) const {
+		const float s = Scale(), icon = ICON * s, x = m.x + JUMP_X * s, top = m.y - JUMP_Y * s;
+		const float low = top - icon - ICON_GAP * s, text = x + icon + TEXT_GAP * s;
+		HudDraw::Rect(ENERGY, {x, top - icon, x + icon, top});
+		HudDraw::Rect(WHITE, {x, low - icon, x + icon, low});
+		HudDraw::Rect({0.0f, 0.0f, 0.0f, 1.0f}, {x + icon * 0.25f, low - icon * 0.75f, x + icon * 0.75f, low - icon * 0.25f});   // the clock's face
+		HudDraw::Text(r.energy, text, top - icon * 0.8f, JUMP_SIZE * s, ENERGY);
+		HudDraw::Text(r.time, text, low - icon * 0.8f, JUMP_SIZE * s, WHITE);
 		HudDraw::End();
 	}
 	// port 17-066: while the capture order is armed over another army's unit, its energy cost and the capture time, worked out as
@@ -407,20 +432,11 @@ private:
 			const auto* c = U::Find(U::Seen(u).def);
 			if (c != nullptr && c->captureSpeed > 0.0f && U::EnabledButton(L, u, Input::CAPTURE)) rate += c->captureSpeed;
 		}
-		const std::string text = CaptureText(d, rate);
-		if (text.empty()) return;
-		const float s = Scale();
-		HudDraw::Text(text, m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 0.9f, 0.2f, 1.0f});   // DESIGN: the original's yellow
-		HudDraw::End();
+		if (const auto r = CaptureText(d, rate)) Lines(*r, m);
 	}
-	// the readout: energy, energy a second, then the capture time as m:ss; empty without a capturer
-	template <class D> static std::string CaptureText(const D* d, float rate) {
-		if (d == nullptr || rate <= 0.0f) return {};
-		const float time = (d->buildTime > 0.0f ? d->buildTime : 10.0f) / rate / 2.0f;   // DESIGN: the original's fallbacks
-		const float energy = d->energyCost > 0.0f ? d->energyCost : 100.0f;
-		const int secs = static_cast<int>(std::ceil(time));
-		const std::string clock = std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") + std::to_string(secs % 60);
-		return HudKit::Number(energy, "%.0f") + " (-" + HudKit::Number(energy / std::max(time, 0.001f), "%.0f") + ")  " + clock;
+	// UI23 (CUR-016): the readout as the original's: energy with the drain a second, then the capture time as mm:ss
+	template <class D> static std::optional<I::Readout> CaptureText(const D* d, float rate) {
+		return d == nullptr ? std::nullopt : I::CaptureReadout(d->buildTime, d->energyCost, rate);
 	}
 	// test only (mod option kt1_portleavestest 17-066): the readout for one of the player's own defs at rate 1 and rate 2 halves the time
 	bool capTestDone = false;
@@ -431,13 +447,14 @@ private:
 		if (!(v == "1" || v == "17-066")) return;
 		const auto team = U::OfTeam(M::MyTeam());
 		const auto* d = team.empty() ? nullptr : U::Find(U::Seen(team.front()).def);
-		bool ok = d != nullptr && CaptureText(d, 0.0f).empty();
-		const std::string one = ok ? CaptureText(d, 1.0f) : std::string(), two = ok ? CaptureText(d, 2.0f) : std::string();
+		bool ok = d != nullptr && !CaptureText(d, 0.0f);
+		const auto one = ok ? CaptureText(d, 1.0f) : std::nullopt, two = ok ? CaptureText(d, 2.0f) : std::nullopt;
 		const float base = d == nullptr ? 0.0f : (d->buildTime > 0.0f ? d->buildTime : 10.0f) / 2.0f;
-		const int secs = static_cast<int>(std::ceil(base));
-		const std::string clock = std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") + std::to_string(secs % 60);
-		ok = ok && !one.empty() && one != two && one.size() >= clock.size() && one.compare(one.size() - clock.size(), clock.size(), clock) == 0;
-		LOG("[PL17] 17-066 capture readout %s (%s | %s)", ok ? "ok" : "FAIL", one.c_str(), two.c_str());
+		const long secs = std::lround(base);
+		const auto clock = I::Formatted("%02.0f:%02.0f", static_cast<double>(secs / 60), static_cast<double>(secs % 60));
+		ok = ok && one && two && one->time != two->time && one->time == clock && one->energy != two->energy;
+		const std::string a = one ? one->energy + " " + one->time : std::string(), b = two ? two->energy + " " + two->time : std::string();
+		LOG("[PL17] 17-066 capture readout %s (%s | %s)", ok ? "ok" : "FAIL", a.c_str(), b.c_str());
 	}
 	void ReadJump() {                      // gamedata/cmd_values upgrades.TELE: the jump's cost and time
 		jump.reset();

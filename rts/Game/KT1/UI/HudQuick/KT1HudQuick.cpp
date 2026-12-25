@@ -415,7 +415,7 @@ private:
 	Core::HudPanels::Fold fold;            // UI24
 	bool Animate() const { return !ProfileIs("uianim", false); }
 	void SlideStrip(float dt) {            // UI24: the strip slides to the right edge and back
-		if (const auto* strip = HudKit::El("quick")) fold.Measure(strip->GetOffsetWidth());
+		if (auto* strip = HudKit::El("quick")) fold.Measure(strip->GetOffsetWidth());
 		if (!fold.Step(dt, Animate())) return;
 		HudKit::Slide("quick", "qb-fold", fold.Px(true));
 		if (fold.Moving()) return;
