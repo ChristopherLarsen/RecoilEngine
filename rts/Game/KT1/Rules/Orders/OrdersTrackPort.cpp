@@ -8,6 +8,7 @@
 
 #include "OrdersInternal.h"
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/StepCosts.h"
@@ -30,6 +31,7 @@
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Threading/ThreadPool.h"
 
 namespace KT1::Orders {
 
@@ -144,9 +146,46 @@ bool EngineTrackPort::BoxedIn(const CO::TrackFacts& f) {
 	return CO::BoxedIn(state, world, probes, f.unit, f.defId, f.x, f.z, scratch);
 }
 
+// this tree's move types report no supcomRouteWaits and no supcomRouteEndFrame; exactGoal as GetUnitMoveTypeData has it
+static CO::RouteFacts RouteOf(CO::UnitId unit) {
+	CO::RouteFacts route;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (const CSupComGroundMoveType* mt = (u != nullptr)? dynamic_cast<const CSupComGroundMoveType*>(u->moveType): nullptr) {
+		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
+		route.holdsCross = mt->CoverHolding();
+		route.waitsAtGap = mt->WaitsAtGap();
+		route.turning = (u->heading != mt->GetWantedHeading());
+		route.fullTurn = (mt->GetTurnRate() > 0.0f)? SPRING_CIRCLE_DIVS / mt->GetTurnRate(): 0.0f;
+	}
+	return route;
+}
+
+const TrackAhead* EngineTrackPort::Known(CO::UnitId unit) const {
+	return next > 0 && next <= answers.size() && answers[next - 1].unit == unit ? &answers[next - 1] : nullptr;
+}
+
+void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, std::span<const CO::TrackFacts> facts, std::vector<TrackAhead>& out) {
+	out.assign(facts.size(), {});
+	if (facts.empty()) return;
+	CSupComGroundMoveType::ExactGoalEnabled();   // its first question reads the match option: not on several threads
+	for_mt_chunk(0, static_cast<int>(facts.size()), [&](const int i) {
+		const CO::TrackFacts& f = facts[i];
+		if (!f.hasCommand || f.kind != CO::CommandKind::Move || f.internal || f.carried) return;   // the walk follows no move of it
+		thread_local std::vector<CO::UnitId> around;
+		EngineProbeWorld world;
+		out[i].inside = CO::InsideStructure(state, world, probes, f.unit, f.x, f.z, around);
+		out[i].route = RouteOf(f.unit);
+		out[i].unit = f.unit;
+	}, Core::Move::LISTEN_CHUNK);
+}
+
 bool EngineTrackPort::InsideStructure(const CO::TrackFacts& f) {
+	const TrackAhead* known = Known(f.unit);
+	if (known != nullptr && !Core::Move::ListenChecks()) return known->inside;
 	EngineProbeWorld world;
-	return CO::InsideStructure(state, world, probes, f.unit, f.x, f.z, scratch);
+	const bool inside = CO::InsideStructure(state, world, probes, f.unit, f.x, f.z, scratch);
+	if (known != nullptr && known->inside != inside) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH inside structure f=%d unit=%d", gs->frameNum, f.unit);
+	return inside;
 }
 
 // Spring.GetUnitsInCylinder, filtered as QueuedBehind and AheadMoving filter it
@@ -231,17 +270,11 @@ uint8_t EngineTrackPort::Shape(CO::UnitId unit) {
 
 CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z, regions); }
 
-// this tree's move types report no supcomRouteWaits and no supcomRouteEndFrame; exactGoal as GetUnitMoveTypeData has it
 CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
-	CO::RouteFacts route;
-	const CUnit* u = unitHandler.GetUnit(unit);
-	if (const CSupComGroundMoveType* mt = (u != nullptr)? dynamic_cast<const CSupComGroundMoveType*>(u->moveType): nullptr) {
-		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
-		route.holdsCross = mt->CoverHolding();
-		route.waitsAtGap = mt->WaitsAtGap();
-		route.turning = (u->heading != mt->GetWantedHeading());
-		route.fullTurn = (mt->GetTurnRate() > 0.0f)? SPRING_CIRCLE_DIVS / mt->GetTurnRate(): 0.0f;
-	}
+	const TrackAhead* known = Known(unit);
+	if (known != nullptr && !Core::Move::ListenChecks()) return known->route;
+	const CO::RouteFacts route = RouteOf(unit);
+	if (known != nullptr && known->route != route) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH route f=%d unit=%d", gs->frameNum, unit);
 	return route;
 }
 
@@ -256,6 +289,7 @@ void EngineTrackPort::SetStopPoint(CO::UnitId unit, float x, float z) {
 
 void EngineTrackPort::Give(const CO::TrackOrder& order) {
 	if (!write) return;
+	answers = {};   // an order can change what was read
 	// a push-resistant unit blocks like a structure while it stands: an order can change that
 	const CUnit* u = unitHandler.GetUnit(order.unit);
 	if (u != nullptr && u->moveType->IsPushResistant()) {

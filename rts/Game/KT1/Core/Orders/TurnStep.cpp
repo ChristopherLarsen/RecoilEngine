@@ -283,6 +283,18 @@ TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnU
 	return work;
 }
 
+bool TurnStands(const State& state, const TurnParams& params, Step now, const TurnUnit& unit) {
+	const DenseIndex::Slot slot = state.SlotOf(unit.unit);
+	if (slot == DenseIndex::NONE || unit.queueLen == 0)
+		return false;
+	const TurnWork work = PlanTurn(state, params, now, unit);
+	const CommandKind order = work.front.order;
+	if (work.Acts() || order == CommandKind::Guard || order == CommandKind::GuardGround || order == CommandKind::Fight || order == CommandKind::Patrol)
+		return false;   // ScheduleTurn's orders keep a next check
+	return state.nextCheck[slot] == NO_STEP && state.pending[slot] == PatrolPending{}
+		&& state.frontClass[slot] == static_cast<uint8_t>(work.front.frontClass);
+}
+
 void FinishUnit(State& state, int32_t& cursor, UnitId unit, int32_t queueLenAfter) {
 	if (cursor >= state.turn.Size() || state.turn.At(cursor) != unit)
 		return;   // gone during its turn: the slot holds another unit now

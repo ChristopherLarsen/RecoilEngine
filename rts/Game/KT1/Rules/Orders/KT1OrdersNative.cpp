@@ -23,11 +23,13 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "OrdersInternal.h"
 #include "Game/KT1/Host/StepCosts.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
@@ -44,6 +46,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 #include "System/StringHash.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "streflop_cond.h"   // math:: as the Lua math library: the spots and walk points are the Lua's floats
 
@@ -105,23 +108,26 @@ public:
 	explicit LiveTurn(const SimContext& context): context(context), actor(ActorAt(context.frame)) {}
 
 	const CO::TurnUnit& Read(CO::UnitId unit) {
-		facts.Reset(unit);
-		const bool frontOnly = Turn::ReadLive(facts);
-		const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
-		if (slot != Core::DenseIndex::NONE) {
-			facts.own = turn.state->own[slot];
-			facts.walk = turn.state->walk[slot];
-			facts.walking = facts.walk.active;
-			if (!frontOnly) facts.given = turn.state->given[slot];
-		}
-		if (facts.numQueue > 0 && AMove::Running(unit, facts.queue[0].tag)) {
-			facts.hasTask = true;
-			facts.taskTag = facts.queue[0].tag;
-		}
+		ReadInto(unit, facts);
 		return facts;
+	}
+	// which units' turns would do nothing, read on all threads. It holds until a turn does something: from then on each unit is read
+	void LookAhead() {
+		const CO::TurnList& list = turn.state->turn;
+		known = KT1::Patrol::Orders() && Core::Move::ListensAhead(Core::Move::LISTEN_TURN, static_cast<size_t>(list.Size()));
+		if (!known) return;
+		stands.assign(static_cast<size_t>(unitHandler.MaxUnits()), 0);
+		AMove::Running(list.At(0), 0);   // its first question looks the rule up: not on several threads
+		for_mt_chunk(0, list.Size(), [&](const int i) { stands[list.At(i)] = StandsNow(list.At(i)) ? 1 : 0; }, Core::Move::LISTEN_CHUNK);
+	}
+	bool Stands(CO::UnitId unit) {
+		if (!known || stands[unit] == 0) return false;
+		if (Core::Move::ListenChecks() && !StandsNow(unit)) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH turn f=%d unit=%d", context.frame, unit);
+		return true;
 	}
 	void Act(const CO::TurnUnit& unit, const CO::TurnWork& work) {
 		if (!work.Acts() || unitHandler.GetUnit(unit.unit) == nullptr) return;
+		known = false;
 		turn.port.Begin(&context, unit.unit);
 		CO::RunTurnWork(actor, unit, work);
 	}
@@ -140,9 +146,31 @@ public:
 	}
 
 private:
+	bool StandsNow(CO::UnitId unit) const {
+		thread_local CO::TurnUnit read;
+		ReadInto(unit, read);
+		return CO::TurnStands(*turn.state, turn.params, context.frame, read);
+	}
+	static void ReadInto(CO::UnitId unit, CO::TurnUnit& facts) {
+		facts.Reset(unit);
+		const bool frontOnly = Turn::ReadLive(facts);
+		const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
+		if (slot != Core::DenseIndex::NONE) {
+			facts.own = turn.state->own[slot];
+			facts.walk = turn.state->walk[slot];
+			facts.walking = facts.walk.active;
+			if (!frontOnly) facts.given = turn.state->given[slot];
+		}
+		if (facts.numQueue > 0 && AMove::Running(unit, facts.queue[0].tag)) {
+			facts.hasTask = true;
+			facts.taskTag = facts.queue[0].tag;
+		}
+	}
 	const SimContext& context;
 	CO::Actor actor;
 	CO::TurnUnit facts;
+	bool known = false;
+	static inline std::vector<uint8_t> stands;   // by unit id; kept between steps for its memory only
 };
 
 // the safety net's units: those with a queue, ascending (Spring.KT1.Orders.Busy)
@@ -206,7 +234,7 @@ void Walk(const SimContext& c) {
 		CO::ApplySafetyNet(*turn.state, turn.params, c.frame, busy);
 	}
 	LiveTurn live(c);
-	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OTurns); CO::WalkTurns(*turn.state, turn.params, c.frame, live); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OTurns); live.LookAhead(); CO::WalkTurns(*turn.state, turn.params, c.frame, live); }
 	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OCaps); AMove::CapGroups(c); }
 }
 

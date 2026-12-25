@@ -24,6 +24,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
@@ -59,6 +60,7 @@
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -841,11 +843,44 @@ void Formations::RunPass(const std::string& name, int frame) {
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLead); LeadPass(frame); }
 	if (frame % Core::Rate::Every(LAG_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLags); Lags(); }
 	const KT1::StepCosts::Slice rest(KT1::StepCosts::FORest);
+	if (Core::Move::ListensAhead(Core::Move::LISTEN_REST, state.held.size()) && !state.held.AnyNegative()) {
+		RestAhead(frame);
+		return;
+	}
 	std::vector<int32_t> keys;
 	keys.reserve(state.held.size());   // march speed: one allocation a frame, not a dozen
 	for (const auto& [id, m] : state.held) keys.push_back(id);
 	for (const int32_t id : keys) {
 		const auto it = state.held.find(id);
+		if (it != state.held.end()) Rest(id, it->second, frame);
+	}
+}
+
+// Rest's first case, most units of a marching group: nothing to do. Only reads
+bool Formations::OnItsWay(int32_t id, const F::HoldRecord& m) const {
+	const CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return false;
+	const CCommandQueue& q = Doors::Queue(*u);
+	if (q.empty() || !F::Underway(m, !state.next.empty() && state.next.contains(id), q.front().IsInternalOrder(), OnFront(q, m))) return false;
+	return !m.settledSet || F::OnSlot(F::OffSlot(m, u->pos.x, u->pos.z), MU);
+}
+
+// the held units in id order, as the serial loop. A unit's Rest gives orders to itself alone, so what was read of the others holds
+void Formations::RestAhead(int32_t frame) {
+	enum : uint8_t { NOT_HELD, LOOK, ON_ITS_WAY };
+	const auto& held = state.held;
+	const int32_t span = held.IdSpan();
+	restLook.assign(static_cast<size_t>(span), NOT_HELD);
+	for_mt_chunk(0, span, [&](const int id) {
+		if (const auto it = held.find(id); it != held.end()) restLook[id] = OnItsWay(id, it->second) ? ON_ITS_WAY : LOOK;
+	}, Core::Move::LISTEN_CHUNK);
+	for (int32_t id = 0; id < span; ++id) {
+		if (restLook[id] == NOT_HELD || (restLook[id] == ON_ITS_WAY && !Core::Move::ListenChecks())) continue;
+		const auto it = state.held.find(id);
+		if (restLook[id] == ON_ITS_WAY) {
+			if (it != state.held.end() && OnItsWay(id, it->second)) continue;
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH formation rest f=%d unit=%d", frame, id);
+		}
 		if (it != state.held.end()) Rest(id, it->second, frame);
 	}
 }
