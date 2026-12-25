@@ -546,7 +546,7 @@ endif()
 		"static std::pair<float, float> TerrainBox(|bool CSupComGroundMoveType::FootprintBlocked("
 		"|bool CSupComGroundMoveType::FootprintBox(|bool CSupComGroundMoveType::SquaresImpassable("
 		"|static const std::vector<float3>& NearOffsets(|int CSupComGroundMoveType::FindGap("
-		"|int CSupComGroundMoveType::RememberedGap(|bool CSupComGroundMoveType::GapAt(")
+		"|int CSupComGroundMoveType::RememberedGap(|bool CSupComGroundMoveType::NoWallNear(|bool CSupComGroundMoveType::GapAt(")
 	string(CONCAT crowd_crossing_starts
 		"static const CSupComGroundMoveType* TrafficMover(|static float3 TravelDirOf("
 		"|KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf("

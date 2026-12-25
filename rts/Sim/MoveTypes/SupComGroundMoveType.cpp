@@ -52,6 +52,7 @@
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/OpenGround.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Core/Move/ShipDepth.h" // KT1 hook: how near a shore a naval class may come (parity row MO5a)
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
@@ -4915,12 +4916,34 @@ int CSupComGroundMoveType::RememberedGap(const float3& wp, float3& at) const
 	return m.axis;
 }
 
-bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir) const
+// kt1crowdfast 64: FindGap finds nothing at any place within `within` of p, since the terrain closes no square it could read there.
+// It tests the footprint at the place and at its width beside it. In the serial loop only: it fills the tiles
+bool CSupComGroundMoveType::NoWallNear(const float3& p, float within) const
+{
+	static KT1::Core::Move::OpenGround open;
+	const MoveDef* md = owner->moveDef;
+	const float span = std::max(md->xsize, md->zsize) * SQUARE_SIZE;
+	const auto [stepX, stepZ] = TerrainBox(md, footprintX, footprintZ);
+	const float wide = within + HalfSize() * 2.0f;
+	const float r = wide + std::max(stepX, stepZ) * 0.5f + SQUARE_SIZE;   // a square more, for the rounding
+
+	const auto& bounds = KT1::Core::TerrainTypes::PathBounds();
+	if (bounds.Applies(owner->pos.x, owner->pos.z, span) && !bounds.Fits(p.x, p.z, span + wide + SQUARE_SIZE))
+		return false;
+	if (p.x < r || p.z < r)
+		return false;
+	return open.Open(md->pathType, int((p.x - r) / SQUARE_SIZE), int((p.z - r) / SQUARE_SIZE), int((p.x + r) / SQUARE_SIZE), int((p.z + r) / SQUARE_SIZE),
+		mapDims.mapx, mapDims.mapy, KT1::Core::Move::terrainVersion, [md](int x, int z) { return CMoveMath::GetPosSpeedMod(*md, x, z) <= 0.0f; });
+}
+
+// passing: a place on the way, another one at each look. Remembering it would only push out the waypoints' gaps
+bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir, bool passing) const
 {
 	const int fast = CrowdFast();
-	const int axis = (fast & 2)? RememberedGap(wp, at): FindGap(wp, at);
+	const bool open = passing && (fast & 64) != 0;
+	const int axis = open? (NoWallNear(wp, 0.0f)? -1: FindGap(wp, at)): (fast & 2)? RememberedGap(wp, at): FindGap(wp, at);
 
-	if ((fast & 6) == 6) {
+	if ((fast & 4) != 0 && (open || (fast & 2) != 0)) {
 		float3 freshAt;
 		const int fresh = FindGap(wp, freshAt);
 		if (fresh != axis || (fresh >= 0 && (freshAt.x != at.x || freshAt.z != at.z)))
@@ -5146,6 +5169,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		// mouth at once (PTH-002-A, L22214). Along the way it drives, once it is as near as its queue reaches
 		if (gqKey < 0 && GapRouteOn() && ((gs->frameNum + owner->id) % GAPQ_SCAN_EVERY) == 0) {
 			KT1::StepCosts::Slice timer(KT1::StepCosts::Waypoints,KT1::StepCosts::Sample(gs->frameNum,owner->id));
+			// no gap anywhere the look reaches: the way itself need not be read
+			const bool open = (CrowdFast() & 64) != 0 && NoWallNear(pos, queueLook);
+			if (!open || (CrowdFast() & 4) != 0) {
 			std::vector<float3> route;
 			RouteAhead(route);
 			if (SteersAhead())
@@ -5155,12 +5181,17 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					float3 at;
 					float3 dir;
 
-					if (!GapAt(float3(p.x, pos.y, p.z), at, dir) || (at - pos).dot(dir) > queueReach || !TakeGap(at, dir))
+					if (!GapAt(float3(p.x, pos.y, p.z), at, dir, true))
+						return false;
+					if (open)
+						LOG_L(L_ERROR, "[KT1Crowd] MISMATCH open ground f=%d unit=%d", gs->frameNum, owner->id);
+					if ((at - pos).dot(dir) > queueReach || !TakeGap(at, dir))
 						return false;
 					gqWidth = 0.0f;
 					gqDepth = 0.0f;
 					return true;
 				});
+			}
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
