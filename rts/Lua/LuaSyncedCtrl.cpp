@@ -6346,7 +6346,6 @@ int LuaSyncedCtrl::GiveOrderArrayToUnitArray(lua_State* L)
 		luaL_error(L, "[%s] recursion not permitted, max depth: %d", __func__, MAX_CMD_RECURSION_DEPTH);
 
 	inGiveOrder++;
-	const KT1ScriptIssue kt1Issue;   // KT1 hook PTH-009
 
 	// KT1 hook MO10: one call is one command to all its units, whose orders come unit by unit
 	const KT1::Core::Orders::OneCommand kt1Command;
@@ -6354,6 +6353,10 @@ int LuaSyncedCtrl::GiveOrderArrayToUnitArray(lua_State* L)
 
 	if (luaL_optboolean(L, 3, false)) {
 		// pairwise
+		// KT1 hook PTH-009: each unit its own place, one command to all of them, as the original's IssueFormMove (PARITY: faf-re
+		// sim/CCommandLuaFunctionRegistrations.cpp:4788-4797; no push between them, sim/Sim.cpp:26745-26750). Not the form below: there
+		// every command of the list would get the same number, and units on different ones would count as sharing one
+		const KT1ScriptIssue kt1Issue;
 		for (size_t i = 0, n = std::min(units.size(), commands.size()); i < n; ++i) {
 			CUnit* unit = units[i];
 			if (CanControlUnit(L, unit)) {
