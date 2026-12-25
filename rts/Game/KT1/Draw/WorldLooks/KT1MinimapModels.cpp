@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "LookConfig.h"
@@ -29,6 +30,7 @@
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/GlobalRendering.h"
+#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -100,9 +102,15 @@ public:
 
 	void Paint(bool hiddenByPlayer) {
 		const auto& options = Icons::Options();
-		if (!Active() || view == nullptr || width <= 0 || height <= 0 || hiddenByPlayer || options.hidden || options.minimapHidden) return;
+		const char* why = !Active() ? "switched off" : view == nullptr ? "no drawn view" : width <= 0 || height <= 0 ? "no minimap size"
+			: hiddenByPlayer ? "hidden by the option" : options.hidden ? "the interface is hidden" : options.minimapHidden ? "the minimap is closed" : nullptr;
+		Say(why);
+		if (why != nullptr) return;
 		if (front.Width() != width || front.Height() != height || !front.Valid()) {
-			if (!front.Make(width, height, GL_RGBA8, false) || !back.Make(width, height, GL_RGBA8, false)) return;
+			if (!front.Make(width, height, GL_RGBA8, false) || !back.Make(width, height, GL_RGBA8, false)) {
+				Say("no texture");
+				return;
+			}
 			Pick();
 			PaintInto(front, true, list.size());   // the first redraw is drawn whole
 			Finish();
@@ -121,6 +129,12 @@ public:
 		glPopAttrib();
 	}
 	int Shown() const { return shown; }
+	// once for each change of what stops the drawing (nullptr: it draws), so a run's log tells why the map shows no model
+	void Say(const char* why) {
+		if (why == said || (why != nullptr && said != nullptr && std::strcmp(why, said) == 0)) return;
+		said = why;
+		LOG("[KT1] MinimapModels: %s (map %d x %d px)", why != nullptr ? why : "drawing", width, height);
+	}
 
 	bool resting = false, woken = false;
 
@@ -163,13 +177,21 @@ private:
 		drawn = 0;
 		list.clear();
 		const ViewerView who = view->Viewer();
+		int seen = 0, small = 0, off = 0;
 		for (const int id: view->UnitIds()) {
 			UnitView u;
-			if (!view->Unit(id, u) || !Big(u.radius)) continue;
+			if (!view->Unit(id, u)) continue;
+			++seen;
+			if (!Big(u.radius)) { ++small; continue; }
 			const bool inSight = who.fullView || u.allyTeam == who.allyTeam || u.inLos;
-			if (!Core::DrawHost::OnMinimap({u.hidden, u.noMinimap, inSight})) continue;
+			if (!Core::DrawHost::OnMinimap({u.hidden, u.noMinimap, inSight})) { ++off; continue; }
 			UnitStatus s;
 			if (view->Status(id, s) && s.defId > 0) list.push_back({id, s.defId, u.radius, true});
+		}
+		const Picked now = list.empty() ? Picked::None : Picked::Some;
+		if (seen > 0 && now != picked) {
+			picked = now;
+			LOG("[KT1] MinimapModels: %zu units picked of %d (%d under %.0f px, %d off the map)", list.size(), seen, small, MIN_PX, off);
 		}
 		ListProps();
 		list.insert(list.end(), props.begin(), props.end());
@@ -262,6 +284,9 @@ private:
 	unsigned startFrame = 0, propFrame = 0;
 	uint32_t signature = 0, lastSignature = 0;
 	bool running = false;
+	enum class Picked { Unknown, None, Some };
+	const char* said = "";
+	Picked picked = Picked::Unknown;
 };
 
 int LSetHosted(lua_State* L) {
