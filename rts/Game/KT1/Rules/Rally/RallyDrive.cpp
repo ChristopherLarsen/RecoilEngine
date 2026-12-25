@@ -60,7 +60,8 @@ constexpr float REST_NORTH_X = 2.09f, REST_NORTH_Z = -5.71f;  // PARITY G0-FACEX
 constexpr float REST_SIDE = 5.78f;                        // PARITY G0-FACEXIT [facing].yaw_90_rest, yaw_270_rest (m MR-44)
 constexpr float LOOK_AHEAD = 4;                           // DESIGN: elmos of the path ahead that must be clear (half a map unit: FAC-002-U leaves the clear track only near a standing unit)
 constexpr float REACH = 0.75f;                            // DESIGN: share of the two footprints' half sides that counts as touching
-constexpr int32_t FREE_RINGS = 6;                         // DESIGN: rings of spots searched round a taken rest point
+constexpr float STAND_OFF = 2.0f * SQUARE_SIZE;            // PARITY G0-FACEXIT [script_rally] first_rest, second_rest (m CB1207-FE): the second unit of a rally rests 2 map units from the first on one axis or both
+constexpr int32_t FREE_RINGS = 12;                        // DESIGN: rings of spots searched round a taken rest point
 constexpr float LOOK_STEP_S = 0.1f;                       // DESIGN: seconds between samples of the path ahead
 constexpr float LOOK_MAX_S = 3.0f;                        // DESIGN: seconds looked ahead at most
 constexpr float NEAR = 48;                                // DESIGN: elmos searched round a sample (the widest units' footprints)
@@ -160,6 +161,7 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	else if (f.corner) { f.restX = sx * (eng ? REST_SOUTH_ENG_X : REST_SOUTH_X) * SQUARE_SIZE; f.restZ = (eng ? REST_SOUTH_ENG_Z : REST_SOUTH_Z) * SQUARE_SIZE; }
 	else { f.restX = sx * REST_SIDE * SQUARE_SIZE; f.restZ = 0; }
 	if (to != nullptr) { f.restX = to->x - fac.pos.x; f.restZ = to->z - fac.pos.z; }
+	if (to == nullptr || rally->size() == 1) ShortRest(u, f);
 	f.edge = static_cast<float>(fac.xsize) * SQUARE_SIZE * 0.5f;   // R8b: the footprint edge on the exit side (move_off_end_offset)
 	f.firstMove = Frames(FIRST_MOVE_TICKS);
 	f.pivotStart = Frames(PIVOT_START_TICKS);
@@ -269,11 +271,41 @@ void Rally::RallyAfter(CUnit& u, int32_t fac, bool queued) {
 	for (size_t i = 1; i < it->second.size(); ++i) Order(u, it->second[i], (queued || i > 1) ? SHIFT_KEY : 0);
 }
 
-// FAC-002-U, R8e: the spot nearest (x, z) on a square grid of rings that no other unit stands on; false: none, (x, z) kept
+// FAC-002-U, R8e: a unit stands on the rest point: the last leg ends short of it. Another in that place too: the rest point is kept, and
+// the drive ends at the first of them (Clear, FreeSpot)
+void Rally::ShortRest(const CUnit& u, RA::DriveFacts& f) const {
+	const float mine = HalfMin(u);
+	const float x = f.fx + f.restX, z = f.fz + f.restZ;
+	const float cx = f.corner ? f.fx + f.sideX * f.cornerAlong : f.ux, cz = f.corner ? f.fz + f.sideZ * f.cornerAlong : f.uz;
+	const auto near = Doors::InCylinder(x, z, NEAR_REST);
+	const auto stands = [&](int32_t id) -> const CUnit* {
+		const CUnit* o = id != u.id ? Doors::Unit(id) : nullptr;
+		return o != nullptr && !o->beingBuilt && !o->unitDef->canfly && !o->unitDef->IsImmobileUnit() ? o : nullptr;
+	};
+	for (const int32_t id : near) {
+		const CUnit* o = stands(id);
+		if (o == nullptr) continue;
+		const float touch = mine + HalfMin(*o);
+		float rx = x, rz = z;
+		if (!RA::StopShort(cx, cz, o->pos.x, o->pos.z, touch, std::max(STAND_OFF, touch), rx, rz)) continue;
+		for (const int32_t other : near) {
+			const CUnit* b = other != id ? stands(other) : nullptr;
+			if (b != nullptr && std::max(std::abs(b->pos.x - rx), std::abs(b->pos.z - rz)) < mine + HalfMin(*b)) return;
+		}
+		f.restX = rx - f.fx;
+		f.restZ = rz - f.fz;
+		return;
+	}
+}
+
+// FAC-002-U, R8e: the spot nearest (x, z) on a square grid of rings that is clear of every other unit, of two as near the one nearer to the
+// unit; false: none, (x, z) kept
 bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 	const float mine = HalfMin(u);
+	const float step = std::max(static_cast<float>(SQUARE_SIZE), 2.0f * mine);
+	const auto near = Doors::InCylinder(x, z, NEAR_REST + FREE_RINGS * step * 1.5f);   // DESIGN: past the corners of the last ring
 	const auto freeAt = [&](float cx, float cz) {
-		for (const int32_t id : Doors::InCylinder(cx, cz, NEAR_REST)) {
+		for (const int32_t id : near) {
 			if (id == u.id) continue;
 			const CUnit* o = Doors::Unit(id);
 			if (o == nullptr || o->beingBuilt || o->unitDef->canfly) continue;
@@ -282,23 +314,21 @@ bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 				if (std::abs(dx) < o->xsize * SQUARE_SIZE * 0.5f + mine && std::abs(dz) < o->zsize * SQUARE_SIZE * 0.5f + mine) return false;
 				continue;
 			}
-			const float reach = mine + HalfMin(*o);
-			if (dx * dx + dz * dz < reach * reach) return false;
+			if (std::max(std::abs(dx), std::abs(dz)) < std::max(STAND_OFF, mine + HalfMin(*o))) return false;
 		}
 		return true;
 	};
 	if (freeAt(x, z)) return true;
-	const float step = std::max(static_cast<float>(SQUARE_SIZE), 2.0f * mine);
 	for (int32_t ring = 1; ring <= FREE_RINGS; ++ring) {
 		bool found = false;
-		float bx = x, bz = z, best = 0;
+		float bx = x, bz = z, best = 0, bestWay = 0;
 		for (int32_t i = -ring; i <= ring; ++i) {
 			for (int32_t j = -ring; j <= ring; ++j) {
 				if (std::max(std::abs(i), std::abs(j)) != ring) continue;
 				const float cx = x + i * step, cz = z + j * step;
-				const float d = static_cast<float>(i * i + j * j);
-				if ((found && d >= best) || !freeAt(cx, cz)) continue;
-				found = true; best = d; bx = cx; bz = cz;
+				const float d = static_cast<float>(i * i + j * j), way = u.pos.SqDistance2D(float3(cx, 0.0f, cz));
+				if ((found && (d > best || (d == best && way >= bestWay))) || !freeAt(cx, cz)) continue;
+				found = true; best = d; bestWay = way; bx = cx; bz = cz;
 			}
 		}
 		if (found) { x = bx; z = bz; return true; }
