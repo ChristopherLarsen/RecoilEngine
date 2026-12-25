@@ -582,6 +582,30 @@ CMoveMath::BlockType CMoveMath::RangeIsBlocked(int xmin, int xmax, int zmin, int
 	return CMoveMath::RangeIsBlockedMt(xmin, xmax, zmin, zmax, collider, tempNum, thread);
 }
 
+// the cases of ObjectBlockType that are never BLOCK_STRUCTURE, without what depends on the footprint's place (IsNonBlocking: decks, water)
+bool CMoveMath::SquareMayHoldStructure(int square, const MoveTypes::CheckCollisionQuery* collider)
+{
+	const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(square);
+
+	for (size_t i = 0, n = cell.size(); i < n; i++) {
+		const CSolidObject* o = cell[i];
+
+		if (o == collider->unit)
+			continue;
+		if (o->immobile) {
+			if (CrushResistant(*(collider->moveDef), o))
+				return true;
+			continue;
+		}
+
+		const CUnit* u = dynamic_cast<const CUnit*>(o);
+
+		if (u == nullptr || (!u->IsMoving() && u->moveType->IsPushResistant()))
+			return true;
+	}
+	return false;
+}
+
 CMoveMath::BlockType CMoveMath::RangeIsBlockedTempNum(int xmin, int xmax, int zmin, int zmax, const MoveTypes::CheckCollisionQuery* collider, int tempNum, int thread)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

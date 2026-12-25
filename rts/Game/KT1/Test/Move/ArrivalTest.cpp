@@ -4,6 +4,8 @@
 #include "../KT1Test.h"
 
 #include <cmath>
+#include <functional>
+#include <queue>
 #include <vector>
 
 #include "Game/KT1/Core/Move/Arrival.h"
@@ -131,7 +133,7 @@ KT1_CASE("MOVE-REACH-SHARED", "a unit in an area already filled gets the answer 
 				if (const auto* area = known->ShutIn(key, s % W, s / W, g % W, g / W, LIMIT))
 					return Answer{true, false, false, ReachRegions::Nearest(*area, W, rank), int(area->squares.size())};
 			}
-			std::vector<std::pair<std::int64_t, int>> heap;
+			std::vector<std::uint64_t> heap;
 			std::vector<int> squares{s};
 			auto closest = rank(s % W, s / W);
 			const auto flood = BestFirstFlood(W, H, LIMIT, s % W, s / W, true, ReachGoal{g % W, g / W, g % W, g / W}, ++gen, seen, heap, standable,
@@ -160,6 +162,87 @@ KT1_CASE("MOVE-REACH-SHARED", "a unit in an area already filled gets the answer 
 		}
 	}
 	KT1_CHECK(diagonalMaps == 6 && sharedAnswers > 1000);
+}
+
+KT1_CASE("MOVE-REACH-ORDER", "the fill enters the squares a queue of (distance, index) pairs gives, in the same order, to a goal, a closed area's end or the limit") {
+	constexpr int W = 96, H = 80;
+	std::uint32_t seed = 11;
+	const auto random = [&seed](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % std::uint32_t(n)); };
+	std::vector<std::uint32_t> seen(W * H, 0);
+	std::uint32_t gen = 0;
+	int reached = 0, limited = 0, closed = 0;
+	for (int n = 0; n < 240; ++n) {
+		std::vector<std::uint8_t> open(W * H, 1);
+		for (int i = 0; i < W * H; ++i)
+			if (random(100) < n % 4 * 12 || (n % 3 == 0 && i % W == 50)) open[i] = 0;
+		const auto standable = [&](int x, int z) { return x >= 0 && z >= 0 && x < W && z < H && open[z * W + x] != 0; };
+		const int s = random(W * H), g = random(W * H), limit = n % 5 == 0 ? 300 : W * H;
+		open[s] = 1;
+		std::vector<int> got{s}, want{s};
+		std::vector<std::uint64_t> heap;
+		const ReachGoal goal{g % W, g / W, g % W, g / W};
+		const FloodResult flood = BestFirstFlood(W, H, limit, s % W, s / W, true, goal, ++gen, seen, heap, standable,
+			[&](int, int, int i, std::int64_t) { got.push_back(i); });
+		using Item = std::pair<std::int64_t, int>;
+		std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
+		std::vector<std::uint8_t> in(W * H, 0);
+		queue.push({goal.DistanceSq(s % W, s / W), s});
+		in[s] = 1;
+		bool done = s == g, over = false;
+		for (int expanded = 0; !queue.empty() && !done; ++expanded) {
+			if (expanded >= limit) { over = true; break; }
+			const int c = queue.top().second;
+			queue.pop();
+			for (int k = 0; k < 9 && !done; ++k) {
+				const int dx = k % 3 - 1, dz = k / 3 - 1, x = c % W + dx, z = c / W + dz;
+				if (k == 4 || x < 0 || z < 0 || x >= W || z >= H || in[z * W + x] != 0) continue;
+				if (dx != 0 && dz != 0 && (!standable(x, c / W) || !standable(c % W, z))) continue;
+				in[z * W + x] = 1;
+				if (!standable(x, z)) continue;
+				queue.push({goal.DistanceSq(x, z), z * W + x});
+				want.push_back(z * W + x);
+				done = z * W + x == g;
+			}
+		}
+		KT1_CHECK(got == want);
+		KT1_CHECK(flood.reached == done && flood.limited == over);
+		KT1_CHECK_EQ(flood.pushed, int(want.size()));
+		reached += done;
+		limited += over;
+		closed += !done && !over;
+	}
+	KT1_CHECK(reached > 20 && limited > 5 && closed > 20);
+	const std::uint64_t far = ReachHeap::Key(std::int64_t{2} * 16383 * 16383, 16384 * 16384 - 1);   // the largest map's farthest corner
+	KT1_CHECK_EQ(ReachHeap::IndexOf(far), 16384 * 16384 - 1);
+	KT1_CHECK(far > ReachHeap::Key(std::int64_t{2} * 16383 * 16383 - 1, 16384 * 16384 - 1));
+}
+
+KT1_CASE("MOVE-REACH-STANDS", "a footprint is asked about only where a square under it asks, and stands where every square and the asking say so") {
+	constexpr int W = 24, H = 20;
+	std::uint32_t seed = 5;
+	const auto random = [&seed](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % std::uint32_t(n)); };
+	std::vector<ReachSquare> map(W * H, ReachSquare::Open);
+	for (ReachSquare& s : map) {
+		const int r = random(40);
+		s = r == 0 ? ReachSquare::Closed : r < 3 ? ReachSquare::Ask : ReachSquare::Open;
+	}
+	int stands = 0, asked = 0;
+	for (int fx = 1; fx <= 5; ++fx) for (int fz = 1; fz <= 5; ++fz) for (int z0 = -2; z0 < H; ++z0) for (int x0 = -2; x0 < W; ++x0) {
+		const bool yes = (x0 + z0 + fx) % 2 == 0;   // the asking's own answer
+		bool off = false, shut = false, asks = false;
+		for (int z = z0; z < z0 + fz; ++z) for (int x = x0; x < x0 + fx; ++x) {
+			if (x < 0 || z < 0 || x >= W || z >= H) { off = true; continue; }
+			shut |= map[z * W + x] == ReachSquare::Closed;
+			asks |= map[z * W + x] == ReachSquare::Ask;
+		}
+		int calls = 0;
+		const bool got = FootprintStands(W, H, x0, z0, fx, fz, [&](int x, int z) { return map[z * W + x]; }, [&] { ++calls; return yes; });
+		KT1_CHECK(got == (!off && !shut && (!asks || yes)));
+		KT1_CHECK_EQ(calls, int(!off && !shut && asks));
+		stands += got;
+		asked += calls;
+	}
+	KT1_CHECK(stands > 500 && asked > 500);
 }
 
 KT1_CASE("MOVE-REACH-SHARED-LIMIT", "an area larger than the caller's limit is not taken: its own fill would have ended undecided") {

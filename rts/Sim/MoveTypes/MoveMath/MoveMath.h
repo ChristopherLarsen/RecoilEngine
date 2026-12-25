@@ -122,6 +122,8 @@ public:
 		return (SquareIsBlocked(moveDef, pos.x / SQUARE_SIZE, pos.z / SQUARE_SIZE, collider));
 	}
 	static BlockType RangeIsBlocked(int xmin, int xmax, int zmin, int zmax, const MoveTypes::CheckCollisionQuery* collider, int thread = 0);
+	// KT1 hook: false: whatever stands on this square, RangeIsBlocked gives no BLOCK_STRUCTURE for it, at any place of this collider's footprint
+	static bool SquareMayHoldStructure(int square, const MoveTypes::CheckCollisionQuery* collider);
 	static BlockType RangeIsBlockedTempNum(int xmin, int xmax, int zmin, int zmax, const MoveTypes::CheckCollisionQuery* collider, int tempNum, int thread = 0);
 
 	static BlockType RangeIsBlockedMt(int xmin, int xmax, int zmin, int zmax, const MoveTypes::CheckCollisionQuery* collider, int magicNumber, int thread = 0);
