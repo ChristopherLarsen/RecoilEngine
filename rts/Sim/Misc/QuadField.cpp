@@ -564,6 +564,9 @@ void CQuadField::PostLoad()
 		quad.unitIds.clear();
 		for (CUnit* unit: quad.units) {
 			quad.unitIds.push_back(unit->id);
+			// its bounding radius is not saved, and this runs before the unit's own PostLoad sets it: the copy kept a radius of 1 and
+			// shots missed whoever stood still after a load (saveload-scenes, L22236)
+			unit->collisionVolume.PostLoad();
 			AttachMirror(unit);
 		}
 	}
