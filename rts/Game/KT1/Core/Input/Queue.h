@@ -539,6 +539,13 @@ inline std::vector<Point> AreaSpread(const Point& centre, float radius, int coun
 // release): while a mouse press is held, the queue key (append or replace) is the one read at that press
 inline bool QueueKeyFromPress(bool pressHeld, bool atPress, bool live) { return pressHeld ? atPress : live; }
 
+// PARITY: faf-re sim/CWldSession.cpp:10647-10657 (OR16, SEL-023): a change of selection ends the armed order; it is armed again
+// only when the selection shrank and is not empty. Both lists sorted.
+inline bool KeepArmed(const std::vector<int>& before, const std::vector<int>& after) {
+	if (after == before) return true;
+	return !after.empty() && after.size() < before.size() && std::includes(before.begin(), before.end(), after.begin(), after.end());
+}
+
 } // namespace KT1::Core::Input
 
 #endif

@@ -1622,3 +1622,10 @@ KT1_CASE("INPUT-SOFTSTOP-KINDS", "OR3a: soft stop clears a missile unit's orders
 	KT1_CHECK(SoftStopOf(false, false, true) == Soft::ReduceQueue);   // an upgrading extractor or radar
 	KT1_CHECK(SoftStopOf(false, false, false) == Soft::Stop);
 }
+
+KT1_CASE("INPUT-ARMED-SELECTION", "OR16: a new selection ends the armed order unless it only shrank and is not empty (faf-re CWldSession.cpp:10647-10657)") {
+	using KT1::Core::Input::KeepArmed;
+	KT1_CHECK(KeepArmed({1, 2, 3}, {1, 2, 3}) && KeepArmed({1, 2, 3}, {1, 3}) && KeepArmed({1, 2, 3}, {2}));
+	KT1_CHECK(!KeepArmed({1, 2, 3}, {}) && !KeepArmed({1, 2}, {1, 2, 3}) && !KeepArmed({1, 2}, {1, 4}) && !KeepArmed({1, 2}, {3}));
+	KT1_CHECK(KeepArmed({}, {}) && !KeepArmed({}, {5}));
+}

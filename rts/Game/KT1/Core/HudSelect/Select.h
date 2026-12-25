@@ -227,11 +227,23 @@ Units RecallUnits(const Units& members, std::string_view mode, Kind kind) {
 // not Shift's add or combine
 inline bool KeepsPrevious(std::string_view mode) { return mode != "add" && mode != "combine"; }
 
-// REQ UI-HANDOFF v7 UI-114. The right button appends even when a modifier is down.
+// PARITY: lua.nx2:lua/ui/game/controlgroups.lua:131-142 (OR16, SEL-037): the modifiers come before the button. Shift+Ctrl with
+// either button selects the group's factories, Shift adds the group to the selection, a right click alone appends the selection.
 inline std::string_view BarAction(int button, Mods mods) {
-	if (button == 1) return "append";   // DESIGN: RmlUi right button
-	if (!mods.shift) return "recall";
-	return mods.ctrl ? "factories" : "add";
+	if (mods.shift) return mods.ctrl ? "factories" : "add";
+	return button == 1 ? "append" : "recall";   // DESIGN: RmlUi right button
+}
+
+// PARITY: faf-re sim/CCommandLuaFunctionRegistrations.cpp:590-627 (OR16, SEL-026): Ctrl+Z keeps the selection and adds every own
+// unit of a kind in it, but never a wall
+template <typename KindOf, typename IsWall>
+inline Units Expanded(const Units& selected, const Units& own, KindOf kindOf, IsWall wall) {
+	std::set<decltype(kindOf(0))> kinds;
+	for (const int u: selected) kinds.insert(kindOf(u));
+	Units out = selected;
+	for (const int u: own)
+		if (!wall(u) && kinds.contains(kindOf(u)) && std::find(out.begin(), out.end(), u) == out.end()) out.push_back(u);
+	return out;
 }
 
 class Groups {
@@ -305,10 +317,12 @@ public:
 		if (!groups.empty()) named = false;
 		for (const int n: groups) sets[n].insert(u);
 	}
-	// A finished upgrade takes the old unit's groups only when that one was selected as it went: the original hands the
-	// selection and the groups over in one step, and else neither (PARITY:faf-re UserUnit.cpp:1976-1993; seen in 3840, 2026-12-23).
-	void Upgraded(int unit, const Units& groups, bool wasSelected) {
-		if (wasSelected) Join(unit, groups);
+	// A finished upgrade takes the old unit's groups when that one was selected as it went: the original hands the
+	// selection and the groups over in one step (PARITY:faf-re UserUnit.cpp:1976-1993; seen in 3840, 2026-12-23). A factory's
+	// upgrade keeps them whatever the selection, as a structure made by a factory (PARITY: lua.nx2:lua/ui/game/selection.lua:210-237,
+	// OR16, SEL-034).
+	void Upgraded(int unit, const Units& groups, bool wasSelected, bool fromFactory = false) {
+		if (wasSelected || fromFactory) Join(unit, groups);
 	}
 	// REQ UI-HANDOFF v7 UI-111. Inheritance copies all memberships without stealing from the factory.
 	void Produced(int unit, int factory, bool own, bool inherit) {

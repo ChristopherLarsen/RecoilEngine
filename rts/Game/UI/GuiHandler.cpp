@@ -617,6 +617,12 @@ void CGuiHandler::LayoutIcons(bool useSelectionPage)
 		if ((validInCommand = (activeCmd < commands.size())))
 			cmdDesc = commands[activeCmd];
 
+		// KT1 hook (OR16): a new selection ends the armed order unless it only shrank
+		std::vector<int> kt1Now(selectedUnitsHandler.selectedUnits.begin(), selectedUnitsHandler.selectedUnits.end());
+		std::sort(kt1Now.begin(), kt1Now.end());
+		if (!defCmd && !KT1::Core::Input::KeepArmed(kt1LayoutSelection, kt1Now)) validInCommand = false;
+		kt1LayoutSelection = std::move(kt1Now);
+
 		samePage = validInCommand && (activePage == FindInCommandPage());
 		useSelectionPage = useSelectionPage && !samePage;
 

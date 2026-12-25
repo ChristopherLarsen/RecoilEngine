@@ -228,6 +228,7 @@ private:
 	bool activeMousePress = false;
 	bool forceLayoutUpdate = false;
 	bool hudCommandPanel = false; // KT1 hook: actual owner at last layout
+	std::vector<int> kt1LayoutSelection; // KT1 hook (OR16): the selection at the last layout, sorted
 
 	bool dropShadows = true;
 	bool useOptionLEDs = true;

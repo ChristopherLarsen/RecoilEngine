@@ -230,7 +230,8 @@ protected:
 		else if (name == "destroyed") {
 			if (previous) std::erase(*previous, a);
 			const bool selected = U::Selected(a);
-			if (const auto was = groups.Forget(a); selected || !was.empty()) lost[a] = {was, 0, selected};
+			const auto* def = U::Of(L, a);
+			if (const auto was = groups.Forget(a); selected || !was.empty()) lost[a] = {was, 0, selected, def != nullptr && def->factory};
 		} else if (name == "transferred") {
 			// UnitTaken fires before the team field changes.
 			enum { UNIT, DEF, OLD_TEAM, NEW_TEAM };
@@ -301,7 +302,7 @@ private:
 
 	struct Boxed { float at = 0.0f; bool shift = false; };
 	struct Press { float x = 0, y = 0; Units before; bool latched = false; };
-	struct Lost { Units groups; int age = 0; bool selected = false; };
+	struct Lost { Units groups; int age = 0; bool selected = false, factory = false; };
 	struct Entry { int group = 0, def = 0; };
 
 	Units Listed(int from) const {
@@ -479,12 +480,10 @@ private:
 		}
 	}
 
-	void SameAll() {
-		std::set<const U::Def*> kinds;
-		for (const int u: Seen()) kinds.insert(U::Of(L, u));
-		Units out;
-		for (const int u: U::OfTeam(M::MyTeam())) if (kinds.contains(U::Of(L, u))) out.push_back(u);
-		U::Select(L, out);
+	void SameAll() {                      // OR16: Ctrl+Z from the selection, walls left out (ui-scan SEL-026)
+		const auto kindOf = [this](int u) { return U::Of(L, u); };
+		const auto wall = [this](int u) { const auto* d = U::Of(L, u); return d != nullptr && Core::HudKit::ClassOf(*d).kind == "Wall"; };
+		U::Select(L, S::Expanded(M::Selection(), U::OfTeam(M::MyTeam()), kindOf, wall));
 	}
 
 	void Recall(int g, std::string_view mode, bool quiet = false) {
@@ -620,7 +619,7 @@ private:
 			const auto from = U::Rule(u, "upgraded_from");
 			const auto found = from ? lost.find(static_cast<int>(*from)) : lost.end();
 			if (found == lost.end()) continue;
-			groups.Upgraded(u, found->second.groups, found->second.selected);
+			groups.Upgraded(u, found->second.groups, found->second.selected, found->second.factory);
 			if (found->second.selected) U::Select(L, {u}, true);
 			lost.erase(found);
 		}
