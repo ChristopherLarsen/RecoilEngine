@@ -56,6 +56,7 @@ public:
 	bool Follows(const CUnit& u, Num x, Num z) const;
 	bool KeepsLeg(const CUnit& u) const;
 	bool Waits(const CUnit& u) const;
+	void LogCut(const CUnit& u) const;
 	bool WaitsForRow(const CUnit& u) const;                 // MO2b (KT1Formations.cpp)
 
 	Core::Formations::State state;

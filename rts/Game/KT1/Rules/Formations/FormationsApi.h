@@ -16,6 +16,9 @@ bool FollowsLeader(const CUnit* unit, const float3& goal);
 // The unit's present leg of a formation patrol or attack-move ends only when the whole group is in its places there.
 bool KeepsLeg(const CUnit* unit);
 
+// Diagnosis (OR10-LEAVE, to be removed): one log line with what KeepsLeg saw, as a queued move is cut short.
+void LogLegCut(const CUnit* unit);
+
 // The unit is in its place at the end of a leg of its formation's patrol or attack-move, and mates are not in their places yet.
 bool WaitsForFormation(const CUnit* unit);
 

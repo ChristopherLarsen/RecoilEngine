@@ -25,6 +25,8 @@
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -151,6 +153,17 @@ bool Formations::KeepsLeg(const CUnit& u) const {
 	return q.size() > 1 && GoesTo(q.front(), m);
 }
 
+void Formations::LogCut(const CUnit& u) const {
+	const auto h = state.held.find(u.id);
+	const CCommandQueue& q = Doors::Queue(u);
+	if (h == state.held.end() || q.size() < 2) return;
+	const F::HoldRecord& m = h->second;
+	const F::LeadState* lead = state.FormOf(m.group);
+	LOG("[KT1Leg] f=%d unit %d group %d leaderOn %d form %d formed %d goesTo %d q %d front %d (%.3f, %.3f) slot (%.3f, %.3f) pos (%.3f, %.3f)",
+		gs->frameNum, u.id, m.group, int(leaderOn), int(lead != nullptr), lead != nullptr ? int(lead->formed) : -1, int(GoesTo(q.front(), m)),
+		int(q.size()), q.front().GetID(), q.front().GetParam(0), q.front().GetParam(2), static_cast<float>(m.x), static_cast<float>(m.z), u.pos.x, u.pos.z);
+}
+
 bool Formations::Waits(const CUnit& u) const {
 	if (!KeepsLeg(u)) return false;
 	const F::HoldRecord& m = state.held.find(u.id)->second;
@@ -166,6 +179,10 @@ bool FollowsLeader(const CUnit* unit, const float3& goal) {
 bool KeepsLeg(const CUnit* unit) {
 	const Formations* rule = Formations::Find();
 	return rule != nullptr && unit != nullptr && rule->KeepsLeg(*unit);
+}
+void LogLegCut(const CUnit* unit) {
+	const Formations* rule = Formations::Find();
+	if (rule != nullptr && unit != nullptr) rule->LogCut(*unit);
 }
 bool WaitsForFormation(const CUnit* unit) {
 	const Formations* rule = Formations::Find();
