@@ -12,6 +12,7 @@ float ContactRadius(int unit);                  // on-screen pixels, zero if not
 float IconRadius(int unit);                     // any drawn icon, on-screen pixels, zero if not drawn (DS-000020)
 
 std::string Lexicon(int def, int px);             // the lexicon's markup, empty: none
+std::string Corner(int def, int picture, int level);       // the strategic icon over a picture that wide; level: option buildstrategic
 std::string OfUnit(int unit, int px);             // with the unit's live badges
 std::string ImagePath(int def);                             // original definition icon, even under the strategic overlay
 std::string Image(int def, const std::string& attributes);   // the engine's icon file as an img, empty: no file
