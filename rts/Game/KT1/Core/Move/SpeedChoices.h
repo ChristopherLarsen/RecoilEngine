@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstddef>
 #include <string>
 
 namespace KT1::Core::Move {
@@ -23,6 +24,9 @@ struct SpeedChoices {
 	// 32 the ground step looks for a deck only near a unit that may carry one, and keeps no water line record of a unit under way
 	int crowdFast = 59;
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
+	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
+	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference
+	int listenAhead = 15;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	bool field = true;      // compact movement and path occupancy broad phase
@@ -47,6 +51,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 63);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
+	c.listenAhead = read("kt1listenahead", c.listenAhead, 31);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
@@ -55,6 +60,12 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 }
 
 inline SpeedChoices matchSpeed;   // this match's choices
+
+enum ListenAhead : int { LISTEN_REST = 1, LISTEN_LEAD = 2, LISTEN_TURN = 4, LISTEN_TRACK = 8, LISTEN_CHECK = 16 };
+constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking the threads
+constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes
+inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.listenAhead & part) != 0 && units >= LISTEN_FEW; }
+inline bool ListenChecks() { return (matchSpeed.listenAhead & LISTEN_CHECK) != 0; }
 
 } // namespace KT1::Core::Move
 

@@ -21,6 +21,16 @@ bool ReadTrackFacts(Core::Orders::UnitId unit, Core::Orders::TrackFacts& out);
 // the same with its front order already read; nullptr: it has none
 void ReadTrackFacts(const CUnit& unit, const Core::Orders::OrderView* front, Core::Orders::TrackFacts& out);
 
+// two of the walk's questions about a unit, answered before the walk
+struct TrackAhead {
+	Core::Orders::UnitId unit = Core::Orders::NO_UNIT;   // NO_UNIT: not asked
+	bool inside = false;
+	Core::Orders::RouteFacts route;
+};
+// by index of `facts`, on all threads; only reads
+void ReadTrackAhead(const Core::Orders::State& state, const Core::Orders::ProbeParams& probes, std::span<const Core::Orders::TrackFacts> facts,
+                    std::vector<TrackAhead>& out);
+
 class EngineProbeWorld final : public Core::Orders::ProbeWorld {
 public:
 	bool Place(Core::Orders::UnitId unit, Core::Orders::UnitPlace& out) override;
@@ -32,8 +42,8 @@ public:
 class EngineTrackPort final : public Core::Orders::TrackPort {
 public:
 	EngineTrackPort(const Core::Orders::State& state, const Core::Orders::ProbeParams& probes,
-	                std::span<const Core::Orders::TrackFacts> facts, bool write)
-		: state(state), probes(probes), facts(facts), write(write) {}
+	                std::span<const Core::Orders::TrackFacts> facts, bool write, std::span<const TrackAhead> answers = {})
+		: state(state), probes(probes), facts(facts), answers(answers), write(write) {}
 
 	bool Read(Core::Orders::UnitId unit, Core::Orders::TrackFacts& out) override;
 	bool InFactory(const Core::Orders::TrackFacts& f) override;
@@ -55,6 +65,8 @@ private:
 	const Core::Orders::State& state;
 	const Core::Orders::ProbeParams& probes;
 	std::span<const Core::Orders::TrackFacts> facts;
+	std::span<const TrackAhead> answers;   // ReadTrackAhead's, until the walk gives its first order
+	const TrackAhead* Known(Core::Orders::UnitId unit) const;   // of the unit read last; nullptr: ask now
 	size_t next = 0;                    // the fact after the last one read: the walk mostly ascends
 	bool write;
 	std::vector<Core::Orders::AheadUnit> ahead;

@@ -647,3 +647,74 @@ KT1_CASE("ORD-DS202-PAUSED-PATROL", "DS-000202: a paused patrolling builder gets
 	KT1_CHECK(VisitUnit(*s, FAST, 100, U(1, {E(K::Patrol, 5)}, true)).patrolCheck);
 	KT1_CHECK(!VisitUnit(*s, FAST, 100, U(2, {E(K::Wait, 4), E(K::Patrol, 5)}, true)).patrolCheck);
 }
+
+namespace {
+	// a walk over a fixed set of units; `ahead`: with TurnStands' answers from before the walk, until a turn does something
+	struct AheadPort {
+		State& state;
+		const std::vector<TurnUnit>& units;
+		std::vector<uint8_t> stands;
+		bool known = false;
+		int skipped = 0;
+		std::string log;
+		AheadPort(State& s, const TurnParams& p, Step now, const std::vector<TurnUnit>& all, bool ahead): state(s), units(all), known(ahead) {
+			for (const TurnUnit& u: all)
+				stands.push_back(TurnStands(s, p, now, u) ? 1 : 0);
+		}
+		bool Stands(UnitId unit) {
+			const bool now = known && stands[unit] != 0;
+			skipped += now ? 1 : 0;
+			return now;
+		}
+		const TurnUnit& Read(UnitId unit) { return units[unit]; }
+		void Act(const TurnUnit& u, const TurnWork& work) {
+			if (!work.Acts())
+				return;
+			known = false;
+			log += std::to_string(u.unit) + (work.startAMove ? "a" : "") + (work.guard != GuardAction::None ? "g" : "") + (work.patrolCheck ? "p" : "") + ";";
+		}
+		int32_t QueueLenAfter(const TurnUnit& u) const { return u.queueLenAfter; }
+		void Done(const TurnWork&) {}
+	};
+}
+
+KT1_CASE("ORD-TURN-STANDS", "a turn known to do nothing is passed over, and the walk leaves the same state and the same work") {
+	std::vector<TurnUnit> units;
+	for (UnitId id = 0; id < 40; ++id) {
+		const uint32_t tag = 100 + static_cast<uint32_t>(id);
+		switch (id % 10) {
+			case 0: units.push_back(U(id, {})); break;                                          // it leaves the list
+			case 1: units.push_back(U(id, {E(K::AMove, tag)})); units.back().hasTask = true; units.back().taskTag = tag; break;
+			case 2: units.push_back(U(id, {E(K::Move, tag), E(K::Move, tag + 50)}, true)); break;
+			default: units.push_back(U(id, {E(K::Move, tag)})); break;
+		}
+	}
+	auto plain = NewState(), ahead = NewState();
+	for (UnitId id = 39; id >= 0; --id) {
+		plain->turn.Add(id);
+		ahead->turn.Add(id);
+	}
+	int skipped = 0;
+	for (Step now = 1; now <= 40; ++now) {
+		if (now == 10) units[7] = U(7, {E(K::Patrol, 500)}, true);      // work of its own, and a next check
+		if (now == 20) units[23] = U(23, {E(K::AMove, 501)});           // it starts
+		if (now == 21) { units[23].hasTask = true; units[23].taskTag = 501; }
+		if (now == 25) units[7] = U(7, {E(K::Move, 502)}, true);
+		if (now == 30) units[12] = U(12, {});
+		plain->BeginStep();
+		ahead->BeginStep();
+		AheadPort a(*plain, FAST, now, units, false), b(*ahead, FAST, now, units, true);
+		WalkTurns(*plain, FAST, now, a);
+		WalkTurns(*ahead, FAST, now, b);
+		skipped += b.skipped;
+		KT1_CHECK_EQ(a.log, b.log);
+		KT1_CHECK_EQ(ListOf(*plain), ListOf(*ahead));
+		KT1_CHECK_EQ(Join(plain->turnThisStep), Join(ahead->turnThisStep));
+		for (UnitId id = 0; id < 40; ++id) {
+			const auto s = plain->SlotOf(id), t = ahead->SlotOf(id);
+			KT1_CHECK_EQ(s, t);
+			KT1_CHECK(plain->nextCheck[s] == ahead->nextCheck[t] && plain->frontClass[s] == ahead->frontClass[t] && plain->pending[s] == ahead->pending[t]);
+		}
+	}
+	KT1_CHECK(skipped > 1000);
+}

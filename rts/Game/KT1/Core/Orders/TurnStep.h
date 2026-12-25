@@ -160,6 +160,8 @@ TurnWork PlanTurn(const State& state, const TurnParams& params, Step now, const 
 void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params, Step now, Step& next);
 // one unit's turn: tracks the unit, writes its nextCheck and frontClass, records it in turnThisStep
 TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnUnit& unit);
+// the unit's turn would do nothing: no work, its columns as VisitUnit would write them, and it stays in the list. Only reads.
+bool TurnStands(const State& state, const TurnParams& params, Step now, const TurnUnit& unit);
 // after the caller's work: an empty queue takes the unit out (the slot at `cursor` then holds the last unit) and clears
 // its nextCheck; else the cursor moves on. A unit that left during its turn leaves the cursor where it is.
 void FinishUnit(State& state, int32_t& cursor, UnitId unit, int32_t queueLenAfter);
@@ -169,9 +171,17 @@ void FinishUnit(State& state, int32_t& cursor, UnitId unit, int32_t queueLenAfte
 //   void Act(const TurnUnit&, const TurnWork&);   the turn's work; it may join units or drop the unit
 //   int32_t QueueLenAfter(const TurnUnit&);       asked for a unit that is not plain
 //   void Done(const TurnWork&);                   after FinishUnit
+//   bool Stands(UnitId);                          optional: TurnStands is known to hold for the unit now
 template<class Port> void WalkTurns(State& state, const TurnParams& params, Step now, Port& port) {
 	for (int32_t cursor = 0; cursor < state.turn.Size(); ) {
 		const UnitId unit = state.turn.At(cursor);
+		if constexpr (requires { port.Stands(unit); }) {
+			if (port.Stands(unit)) {
+				state.turnThisStep.push_back(unit);
+				++cursor;
+				continue;
+			}
+		}
 		const TurnUnit& facts = port.Read(unit);
 		const TurnWork work = VisitUnit(state, params, now, facts);
 		port.Act(facts, work);

@@ -75,6 +75,8 @@ private:
 	void Serve(int frame);
 	void Lags();
 	void Backup(Core::Formations::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place);
+	void RestAhead(int32_t frame);           // the frame's Rest of every held unit, those under way found on all threads
+	bool OnItsWay(int32_t id, const Core::Formations::HoldRecord& m) const;   // Rest would change nothing
 	void Rest(int32_t id, Core::Formations::HoldRecord& m, int32_t f);
 	void Retry(CUnit& u, Core::Formations::HoldRecord& m, Num off, int32_t f);
 	void Turn(CUnit& u, Core::Formations::HoldRecord& m, int32_t f);
@@ -93,8 +95,28 @@ private:
 	void ReadLeaderSwitch();
 	void LeadPass(int32_t frame);
 	void LeadGroup(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame);
-	void SteerMember(CUnit& u, const Core::Formations::HoldRecord& m, Core::Formations::Follower& f, bool steering, bool arrived, bool pathWait, int32_t still, int32_t frame);
-	bool LegReady(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame) const;
+	struct Led {                             // a member of the group LeadGroup is at
+		CUnit* unit = nullptr;               // null: not on this leg
+		const Core::Formations::HoldRecord* hold = nullptr;
+		Core::Formations::Follower* follower = nullptr;
+		Num away = 0;                        // elmos to the leader
+		int32_t still = 0;                   // frames
+		bool fly = false;
+		bool steers = false;                 // SteerMember has something to look at
+	};
+	struct LeadNow {                         // the group's leader this step
+		const CUnit* leader = nullptr;
+		const Core::Formations::HoldRecord* slot = nullptr;
+		Core::Formations::Flat ahead;
+		Num error = 0, farthest = 0;
+		bool steering = false, arrived = false, pathWait = false;
+		int32_t frame = 0;
+	};
+	void PlaceMember(Led& l, const LeadNow& now) const;   // writes only the member's follower record and its move type's aim: any thread
+	bool AimMember(const Led& l, const LeadNow& now) const;
+	void SteerMember(const Led& l, const LeadNow& now);
+	// `counts`: a member may be one the leg counts once (an aircraft), so all are looked at
+	bool LegReady(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame, bool counts) const;
 	bool InPlace(const CUnit& u, const Core::Formations::HoldRecord& m) const;
 	static bool Engaged(const CUnit& u, const Core::Formations::HoldRecord& m);
 	static bool OnOwnPath(const CUnit& u);   // a ground member that is no follower now
@@ -105,6 +127,8 @@ private:
 	std::map<std::string, Layout> layouts;   // "": the running data set's; the rest fixtures
 	std::string layout;
 	std::vector<Info> infos;                 // by def id
+	std::vector<uint8_t> restLook;           // RestAhead's, by unit id; kept between steps for its memory only
+	std::vector<Led> led;                    // LeadGroup's, the same
 	bool leaderOn = true;                    // FRM-006's switch, read by Start
 	bool issuing = false;                    // inside its own orders; not kept between calls
 	int giveNoAlloc = -1;                    // SupComGiveNoAlloc (mod option, default off), read once on first use
