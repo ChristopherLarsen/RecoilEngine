@@ -51,6 +51,7 @@ public:
 	void DrawModels() const;                                     // MissileModels.cpp
 	void Script(const std::string& variant, const Vec3& at, int allyTeam = -1);      // a script tree at an explosion
 	bool reduceMotion = false;
+	bool enemyWarn = false;                                      // the option enemynukewarn (ui-scan UI25)
 	std::vector<Announcement> announcements;                      // for the HUD bridge, until taken
 	std::vector<BlastSound> sounds;
 

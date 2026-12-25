@@ -429,7 +429,7 @@ void CMouseHandler::MousePress(int x, int y, int button)
 bool CMouseHandler::SelectionDrag(const ButtonPressEvt& bp) const
 {
 	if (kt1SelectionPixels <= 0.0f) return bp.movement > dragSelectionThreshold;
-	return KT1::Core::HudSelect::Dragged(lastx - bp.x, lasty - bp.y, kt1SelectionPixels);
+	return KT1::Core::HudSelect::BoxLatched(lastx - bp.x, lasty - bp.y, kt1SelectionPixels);   // KT1 hook (OR11): straight line
 }
 
 bool CMouseHandler::AreaDrag(int button, bool reclaim, int fallback) const

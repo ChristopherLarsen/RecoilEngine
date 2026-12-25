@@ -273,3 +273,11 @@ KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and
 	KT1_CHECK(KindTip(KINDS_ONE[1], 4, false).title == "Idle engineers: 4");
 	KT1_CHECK(HealthBar(0.299f, false).find("critical") != std::string::npos);
 }
+
+KT1_CASE("HUD-QUICK-FRAME", "OR13: an idle key frames the unit's box widened by cam_EntityBoxExpand, 20 map units each side (faf-re render/camera/CameraImpl.cpp:2560-2627)") {
+	KT1_CHECK(FRAME_EXPAND == 160.0f);
+	const auto box = FrameOf(1000.0f, 2000.0f);
+	KT1_CHECK(box.x0 == 840.0f && box.x1 == 1160.0f && box.z0 == 1840.0f && box.z1 == 2160.0f);
+	const auto big = FrameOf(0.0f, 0.0f, 40.0f);
+	KT1_CHECK(big.x1 == 200.0f && big.z0 == -200.0f && FrameOf(0.0f, 0.0f, -5.0f).x1 == 160.0f);
+}

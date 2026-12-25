@@ -55,9 +55,7 @@ S::BandRanks ReadRanks() {
 }
 
 constexpr char NAME[] = "HudSelect";
-constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1 (the default of the three tolerance options)
 constexpr float DOUBLE_TAP_MS = 1000.0f;  // hud_options.toml grouptapdecay default, PARITY:26-037
-constexpr float LOOK = 0.4f;              // REQ UI-GAP-016 v1: T
 constexpr float BAR_REFRESH = 0.5f;       // PLACEHOLDER (RE UI-113)
 constexpr float SETTLE = 0.5f;            // DESIGN: seconds a box or a Shift click explains a selection change
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds
@@ -123,6 +121,8 @@ protected:
 			{"action", "prevsel", "previous"},
 			{"action", "selcomm", "commander", {"=selcomm"}},
 			{"action", "appendcomm", "commander", {"=appendcomm", "=yes"}},
+			{"action", "selcomm_cg", "commander", {"=selcomm_cg", "nil", "nil", "=yes"}},     // OR13: a second press within a second also looks
+			{"action", "appendcomm_cg", "commander", {"=appendcomm_cg", "=yes", "nil", "=yes"}},
 			{"action", "gocomm", "commander", {"=gocomm", "nil", "=yes"}},
 			{"callin", "MousePress", "refuse", {"hudPlacement.Dragging", "hudPlacement.Stamp"}},
 			{"callin", "CommandNotify", "orders"},
@@ -169,15 +169,21 @@ protected:
 		press.reset();
 		down = false;
 	}
-	void Released() override { U::DragThresholds(0, 0); }
+	void Released() override {
+		U::DragThresholds(0, 0);
+		U::PickSquare(0);
+		U::BoxPreview({});
+	}
 	void Update(float dt) override {
 		const bool replay = M::Replay();
 		const float scale = Scale();
-		const float selection = S::DragThreshold(ProfileNumber(replay ? "clicktol_replay" : "clicktol", DRAG), scale,
-			replay ? ProfileNumber("replay_select", 1.0f) : 1.0f);
+		// OR11: the tolerance options size the pick square (ui-scan SEL-016); a box starts past a fixed 4 px (SEL-015)
+		const float pick = S::PickHalf(ProfileNumber(replay ? "clicktol_replay" : "clicktol", replay ? S::PICK_REPLAY : S::PICK_REGULAR),
+			scale, replay ? ProfileNumber("replay_select", 1.0f) : 1.0f);
+		U::PickSquare(pick);
 		// Reclaim is consumed by the armed command. It never enters Pointer.
-		U::DragThresholds(selection, S::DragThreshold(ProfileNumber("clicktol_reclaim", DRAG), scale));
-		Pointer(NoBand(), selection);
+		U::DragThresholds(S::BOX_LATCH, S::DragThreshold(ProfileNumber("clicktol_reclaim", S::PICK_REGULAR), scale));
+		Pointer(NoBand());
 		AutoSelect();
 		Tick();
 		barSince += dt;
@@ -220,7 +226,7 @@ protected:
 		else if (name == "previous") {
 			recallTaps.Clear();
 			if (previous) U::Select(L, *previous);
-		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument place
+		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2), ArgBool(3));   // DESIGN: argument place
 		else if (name == "destroyed") {
 			if (previous) std::erase(*previous, a);
 			const bool selected = U::Selected(a);
@@ -294,7 +300,7 @@ private:
 	}
 
 	struct Boxed { float at = 0.0f; bool shift = false; };
-	struct Press { float x = 0, y = 0; Units before; };
+	struct Press { float x = 0, y = 0; Units before; bool latched = false; };
 	struct Lost { Units groups; int age = 0; bool selected = false; };
 	struct Entry { int group = 0, def = 0; };
 
@@ -407,7 +413,7 @@ private:
 		if (!M::Selection().empty() && !inspected.empty() && !(shiftInspect && HudKit::Now() - *shiftInspect < SETTLE)) Inspect({});
 	}
 
-	void Pointer(bool noBand, float tolerance) {
+	void Pointer(bool noBand) {
 		const auto m = U::Mouse();
 		if (m.left && !down) {
 			down = true;
@@ -416,13 +422,19 @@ private:
 			bandApplied.reset();
 			return;
 		}
-		if (m.left || !down) return;
+		if (m.left && down) {         // PARITY: faf-re ui/SelectionDragger.cpp:508-531: the box's units are bracketed while it is dragged
+			if (press && !press->latched) press->latched = S::BoxLatched(m.x - press->x, m.y - press->y);
+			if (press && press->latched && U::ActiveId().value_or(0) == 0) U::BoxPreview(Boxable(U::InRectangle(L, press->x, press->y, m.x, m.y), U::Keys().shift));
+			return;
+		}
+		if (!down) return;
 		down = false;
+		U::BoxPreview({});
 		const auto p = std::exchange(press, std::nullopt);
 		if (!p) return;
 		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
-		if (S::Dragged(m.x - p->x, m.y - p->y, tolerance)) {
+		if (p->latched || S::BoxLatched(m.x - p->x, m.y - p->y)) {   // once a box, a box, as the original's latch
 			lastClick.reset();
 			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y), keys.shift);
 			if (!keys.shift) Inspect({});
@@ -431,7 +443,7 @@ private:
 			bandApplied = M::Selection();
 			return;
 		}
-		const auto u = U::UnitAt(static_cast<int>(p->x), static_cast<int>(p->y));
+		const auto u = U::UnitNear(L, static_cast<int>(p->x), static_cast<int>(p->y));   // OR11: the pick square
 		if (u && !U::Selectable(*u)) {
 			lastClick.reset();
 			// PARITY:faf-re CWldSession.cpp:10707: a plain click on a unit of one's own that cannot be selected empties the selection
@@ -443,10 +455,14 @@ private:
 		}
 		if (u && !armed && !U::CanSelectTeam(U::TeamOf(*u))) {
 			lastClick.reset();
-			Seen();
-			Inspect(keys.shift ? S::Toggled(inspected, *u) : Units{*u});
-			if (keys.shift) shiftInspect = HudKit::Now();
-			else U::Select(L, {});        // the enemy is the selection now
+			// PARITY: faf-re sim/CWldSession.cpp:10674-10679,10705-10710 (OR12): a plain click on another army's unit empties the
+			// selection; Shift or Ctrl keep it. Inspecting the clicked unit is an extra, on only with the option (ui-scan SEL-005, UI25)
+			if (ProfileIs("inspectclick", true) && !keys.ctrl) {
+				Seen();
+				Inspect(keys.shift ? S::Toggled(inspected, *u) : Units{*u});
+				if (keys.shift) shiftInspect = HudKit::Now();
+			} else if (!keys.shift) Inspect({});
+			if (!S::KeepOnForeignClick(keys.shift, keys.ctrl)) U::Select(L, {});
 		} else if (u && !armed) {
 			if (!keys.shift) Inspect({});
 			const float now = HudKit::Now();
@@ -537,7 +553,8 @@ private:
 	}
 
 	// UI-GAP-016 v1; a carried commander stands in as its transport (R5)
-	void Commander(const std::string& id, bool append, bool look) {
+	// OR13: only the _cg actions, unbound as in the original, look on a second press; selcomm and appendcomm only select
+	void Commander(const std::string& id, bool append, bool look, bool twice) {
 		Units list;
 		for (const int u: U::OfTeam(M::MyTeam())) if (const auto* d = U::Of(L, u); d != nullptr && d->CommandUnit()) list.push_back(U::Transporter(u).value_or(u));
 		std::sort(list.begin(), list.end());
@@ -547,7 +564,7 @@ private:
 		}
 		const float now = HudKit::Now();
 		const auto last = lastPress.find(id);
-		const bool again = last != lastPress.end() && now - last->second <= LOOK;
+		const bool again = last != lastPress.end() && S::CommanderLooks(twice, now - last->second);
 		lastPress[id] = now;
 		U::Select(L, list, append);
 		if (look || again) if (const auto f = M::Unit(L, list.front()); f.valid) Call("Spring.SetCameraTarget", {f.x, f.y, f.z, Glide(GLIDE)});

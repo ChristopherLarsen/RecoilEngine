@@ -47,6 +47,13 @@ KT1_CASE("VO-TRIGGER-COMBAT", "combat and commander rows reach the right kinds, 
 	KT1_CHECK(AlertOfText("Unit lost") == "unit_lost" && AlertOfText("Unit cap reached").empty());
 }
 
+KT1_CASE("VO-ORIGINAL-ONLY", "ui-scan UI25: without the extravoices option only the original's voices play (lua/aibrain.lua:249-256 VOSounds, no-rush end, overcharge, match result)") {
+	for (const char* k: {"nuclear_launch", "strategic_launch", "transport_full", "transfer_failed", "staging_none", "staging_busy",
+		"commander_attack", "commander_health", "norush_end", "shot_ready", "victory", "defeat"}) KT1_CHECK(OriginalVoice(k));
+	for (const char* k: {"mass_low", "mass_critical", "energy_low", "energy_critical", "storage_full", "resource", "base_attack", "attack",
+		"built", "upgraded", "enhanced", "transferred", "unit_lost", "commander_lost", "experimental", "nuclear_intercept"}) KT1_CHECK(!OriginalVoice(k));
+}
+
 KT1_CASE("VO-TRIGGER-GAPS", "per-kind lock gaps follow the original's voice timeouts") {
 	using KT1::Audio::VoiceGap;
 	KT1_CHECK(VoiceGap("transfer_failed") == 0.0f && KT1::Core::HudAlerts::Throttle("transfer_failed") == 10.0f);   // PARITY lua/aibrain.lua:252, held by its row

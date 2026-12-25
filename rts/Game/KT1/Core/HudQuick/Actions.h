@@ -136,4 +136,13 @@ inline Placement FreeBand(float height, float scale, float bottom, int kinds, Ob
 	return best;
 }
 
+// PARITY: faf-re sim/CCommandLuaFunctionRegistrations.cpp:3470-3478, render/camera/CameraImpl.cpp:2560-2627 (OR13): an idle key
+// frames the unit's box widened by cam_EntityBoxExpand, 20 map units, each side
+inline constexpr float FRAME_EXPAND = 20.0f * 8.0f;   // PARITY: cam_EntityBoxExpand 20; DESIGN: 8 elmos a map unit
+struct FrameBox { float x0 = 0.0f, z0 = 0.0f, x1 = 0.0f, z1 = 0.0f; };
+inline FrameBox FrameOf(float x, float z, float radius = 0.0f) {
+	const float r = std::max(radius, 0.0f) + FRAME_EXPAND;
+	return {x - r, z - r, x + r, z + r};
+}
+
 } // namespace KT1::Core::HudQuick

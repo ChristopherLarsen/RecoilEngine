@@ -60,6 +60,24 @@ KT1_CASE("HUD-SELECT-THRESHOLD", "regular, replay and reclaim distances respect 
 	KT1_CHECK(Dragged(0, 4, reclaim) && !Dragged(0, 4, DragThreshold(10, 1, 0.5f)));
 }
 
+KT1_CASE("HUD-SELECT-BOX-LATCH", "OR11: a box starts past 4 px in a straight line from the press, whatever the click tolerance (faf-re ui/SelectionDragger.cpp:31-37)") {
+	KT1_CHECK(BOX_LATCH == 4.0f);
+	KT1_CHECK(!BoxLatched(4, 0) && !BoxLatched(0, -4) && !BoxLatched(3, 2) && !BoxLatched(-2, 3));
+	KT1_CHECK(BoxLatched(3, 3) && BoxLatched(5, 0) && BoxLatched(0, -4.1f));   // 4.24 px on the diagonal latches; max(|dx|,|dy|) would not
+}
+
+KT1_CASE("HUD-SELECT-PICK-NEAREST", "OR11: the unit nearest the cursor inside the +-N px square is picked; the square is the tolerance option at the UI scale (faf-re ui/UiRuntimeTypes.cpp UpdateSelection)") {
+	KT1_CHECK(PICK_REGULAR == 10.0f && PICK_REPLAY == 20.0f);
+	KT1_CHECK(PickHalf(10, 1) == 10 && PickHalf(10, 1.5f) == 15 && PickHalf(20, 1, 2) == 40 && PickHalf(200, 1) == 80);
+	KT1_CHECK(!NearestPick({}, 100, 100));
+	KT1_CHECK(NearestPick({{7, 108, 100}, {3, 96, 103}, {9, 100, 109}}, 100, 100) == 3);   // 5 px beats 8 and 9
+	KT1_CHECK(NearestPick({{4, 104, 100}, {5, 96, 100}}, 100, 100) == 4);                  // a tie: the first
+}
+
+KT1_CASE("HUD-SELECT-FOREIGN-CLICK", "OR12: a plain click on another army's unit empties the selection; Shift or Ctrl keep it (faf-re sim/CWldSession.cpp:10674-10679,10705-10710)") {
+	KT1_CHECK(!KeepOnForeignClick(false, false) && KeepOnForeignClick(true, false) && KeepOnForeignClick(false, true) && KeepOnForeignClick(true, true));
+}
+
 KT1_CASE("HUD-SELECT-BAND", "a band replaces; a Shift band adds what is missing, else removes") {
 	KT1_CHECK(Band({3, 1}, {7}, false) == Units({3, 1}));
 	KT1_CHECK(Band({3, 7}, {7}, true) == Units({7, 3}));
@@ -379,4 +397,10 @@ KT1_CASE("HUDSELECT-UNBUILT-LOW", "OR6a: an unfinished Fatboy, Atlantis or Tempe
 	carrier.params["eco_code"] = "T4-NAV-MEGA-A";
 	KT1_CHECK_EQ(ranks.Rank(carrier, 0.5f), 6);
 	KT1_CHECK_EQ(ranks.Rank(carrier, 1.0f), ranks.Rank(carrier));
+}
+
+KT1_CASE("HUD-SELECT-COMMANDER-LOOK", "OR13: only the unbound _cg commander actions look on a second press within one second (lua.nx2:lua/keymap/misckeyactions.lua:187-203)") {
+	KT1_CHECK(COMMANDER_LOOK == 1.0f);
+	KT1_CHECK(CommanderLooks(true, 0.2f) && CommanderLooks(true, 0.9f) && CommanderLooks(true, 1.0f));
+	KT1_CHECK(!CommanderLooks(true, 1.2f) && !CommanderLooks(false, 0.2f) && !CommanderLooks(true, -1.0f));
 }

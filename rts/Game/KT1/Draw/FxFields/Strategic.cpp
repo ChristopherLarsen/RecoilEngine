@@ -39,7 +39,7 @@ Viewer ViewerOf(int32_t allyTeam, int32_t viewerAllyTeam, bool full) {
 }
 
 Warning LaunchWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer, const char* teamName,
-	float stepSeconds) {
+	float stepSeconds, bool enemyRow) {
 	Warning w;
 	w.on = true;
 	w.relation = viewer;
@@ -56,8 +56,9 @@ Warning LaunchWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 		Ping(w, e.x, e.z, "target");
 	} else {
 		w.text = c.warn_enemy;
+		w.row = enemyRow;
 	}
-	w.edge = w.pingCount == 0;
+	w.edge = w.pingCount == 0 && w.row;
 	return w;
 }
 
