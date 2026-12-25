@@ -47,6 +47,18 @@ int32_t CeilFrames(float f) { return static_cast<int32_t>(std::ceil(f - 1e-4f));
 
 } // namespace
 
+bool StopShort(float cx, float cz, float sx, float sz, float touch, float gap, float& rx, float& rz) {
+	if (std::fabs(rx - sx) >= touch || std::fabs(rz - sz) >= touch) return false;
+	const float bx = cx - rx, bz = cz - rz;
+	float share = 2;   // of the leg; over 1: no room
+	if (bx != 0) share = std::min(share, ((bx > 0 ? gap : -gap) - (rx - sx)) / bx);
+	if (bz != 0) share = std::min(share, ((bz > 0 ? gap : -gap) - (rz - sz)) / bz);
+	if (!(share > 0 && share < 1)) return false;
+	rx += bx * share;
+	rz += bz * share;
+	return true;
+}
+
 float TrapezoidFrames(float len, float vmax, float accel, float brake) {
 	if (len <= 0 || vmax <= 0 || accel <= 0 || brake <= 0) return 0;
 	const float dUp = vmax * vmax / (2.0f * accel);
