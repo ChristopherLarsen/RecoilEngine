@@ -37,6 +37,14 @@ inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idle
 	return holds && !(idleSeparate && otherHolds && overlapping);
 }
 
+// PTH-002 R8 (pr-move-88): a unit's place of rest does not move until it is given a new order. Of two idle units that overlap the one
+// that has been idle longer keeps its place and the other takes the push; both do when they came to rest in the same step.
+// restSince: the step each one's idleness began, NOT_RESTED while it has not been seen idle yet
+inline constexpr int NOT_RESTED = 0x7fffffff;
+inline bool RestedFirst(int restSince, int otherSince, bool bothIdle, bool restFirst) {
+	return restFirst && bothIdle && restSince < otherSince;
+}
+
 // MO3a: held by its script or by its task: no push moves it, whatever else holds
 inline bool StandsFast(bool motionLock, bool taskHold) { return motionLock || taskHold; }
 

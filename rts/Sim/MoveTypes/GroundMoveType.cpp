@@ -3375,6 +3375,13 @@ void CGroundMoveType::HandleUnitCollisions(
 		const bool collideeHolds = collideeMobile && collidee->moveType->HoldsAgainstPush();
 		pushCollider = pushCollider && !KT1::Core::Move::HoldsInPair(colliderHolds, collideeHolds, isCollision, idleSeparate);
 		pushCollidee = pushCollidee && !KT1::Core::Move::HoldsInPair(collideeHolds, colliderHolds, isCollision, idleSeparate);
+		// KT1 hook: PTH-002 R8 (pr-move-88), of two idle units the one at rest first keeps its place. Switch SupComRestFirst, default 1
+		static const SupComSimSwitch::Switch restFirst{"SupComRestFirst", true};
+		if (colliderHolds && collideeHolds && pushCollider && pushCollidee) {
+			const int since = collider->moveType->RestSince(), otherSince = collidee->moveType->RestSince();
+			pushCollider = !KT1::Core::Move::RestedFirst(since, otherSince, true, restFirst);
+			pushCollidee = !KT1::Core::Move::RestedFirst(otherSince, since, true, restFirst);
+		}
 		// recheck 03-109 #1/#2 (PARITY: Sim DoCollisionsFor, CollisionImpulseAllowed and kMinPushFactor 0.1): a unit takes a push
 		// only when its footprint has no flags, or both footprints ignore structures (IgnoreStructures); and only when its
 		// mass share of the pair, other / (own + other), is above 0.1, so a unit about nine times heavier is not shoved.

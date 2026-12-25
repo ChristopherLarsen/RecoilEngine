@@ -139,6 +139,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scPushLen),
 	CR_MEMBER(scPushBack),
 	CR_MEMBER(scPushStep),
+	CR_MEMBER(scRestSince),
 	CR_MEMBER(scPushOverlap),
 	CR_MEMBER(scPushNext),
 	CR_MEMBER(scPushNextKeep),
@@ -3037,6 +3038,12 @@ void CSupComGroundMoveType::TakeOverlapPush()
 void CSupComGroundMoveType::UpdateUnitPosition()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+
+	// PTH-002 R8: since when it has been idle; its own to write here, read by the others in the collision pass that follows
+	if (!HoldsAgainstPush())
+		scRestSince = KT1::Core::Move::NOT_RESTED;
+	else if (scRestSince == KT1::Core::Move::NOT_RESTED)
+		scRestSince = gs->frameNum;
 
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
