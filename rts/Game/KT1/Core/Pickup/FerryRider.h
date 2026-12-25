@@ -10,6 +10,7 @@
 #ifndef KT1_CORE_PICKUP_FERRY_RIDER_H
 #define KT1_CORE_PICKUP_FERRY_RIDER_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -79,6 +80,20 @@ inline bool RiderReleased(FerryRider& r, const RiderFacts& f) {
 // stop the engine gives a unit as it is loaded or set down
 inline bool EndsWait(const FerryRider& r, bool carried, bool exitOrder, bool replaces) {
 	return replaces && !exitOrder && !r.aboard && !carried;
+}
+
+// MO11: who has a place aboard before `rider`, in order: those whose pickup is under way, then those already standing at the
+// beacon, then the rider. PARITY:faf-re CUnitFerryTask.cpp:400-472, 584-592: a ferry takes all who wait for it at once, so one
+// that came later never boards ahead of one the transport has yet to call.
+inline std::vector<int32_t> BoardingOrder(const std::vector<int32_t>& pending, const std::vector<int32_t>& standing, int32_t rider) {
+	std::vector<int32_t> order;
+	const auto add = [&](int32_t u) {
+		if (u != rider && std::find(order.begin(), order.end(), u) == order.end()) order.push_back(u);
+	};
+	for (const int32_t u : pending) add(u);
+	for (const int32_t u : standing) add(u);
+	order.push_back(rider);
+	return order;
 }
 
 using FerryRiders = std::map<int32_t, FerryRider>;

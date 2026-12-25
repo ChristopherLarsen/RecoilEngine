@@ -134,6 +134,7 @@ bool FerryPointMessage(const std::string& msg, int player, bool act);
 void PublishFerry(int marker, int transport = -1);
 CUnit* MakeFerryMarker(const float3& pos, int team);   // null at the team's unit limit
 void EndFerryHelpers(int transport);                   // the routes that joined this one's end with its beacon
+void StandingRiders(const Core::Orders::FerryRoute& route, std::vector<int>& units);   // the riders that wait at its beacon and that it has not called
 void ExtendFerryTrip(int transport);                   // a further ferry order while it is on its way out
 void AddUnloadClient();   // the ferry's stop at set-down (UnitUnloaded)
 
