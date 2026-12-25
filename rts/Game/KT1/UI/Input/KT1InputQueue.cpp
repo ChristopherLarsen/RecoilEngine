@@ -617,6 +617,8 @@ private:
 		for (const auto& [dx, dz]: spots) {
 			auto& site = sites.emplace_back(HudSites::Snap(best->def, base->at.x + dx, base->at.z + dz, 0));
 			site.verdict = HudSites::Check(L, site, known);
+			// Diagnosis (OR2e, to be removed): what each side of a ring was judged
+			LOG("[KT1Ring] %s def %d at %.1f %.1f reason '%s' note '%s'", kind, site.def, site.x, site.z, site.verdict.reason.c_str(), site.verdict.note.c_str());
 		}
 		if (!HudSites::P::IssueSites(sites, team.build, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
 			Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);
