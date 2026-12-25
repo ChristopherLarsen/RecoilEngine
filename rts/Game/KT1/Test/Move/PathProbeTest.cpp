@@ -3,7 +3,6 @@
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/Field.h"
-#include <algorithm>
 #include <vector>
 
 KT1_CASE("PATHPROBE-FIELD", "occupancy, overlapped cells, both wall axes, asymmetric extents and edge clipping") {
@@ -125,28 +124,4 @@ KT1_CASE("PATHPROBE-LAND", "dry ground keeps stock float order, shore boundary a
 			KT1_CHECK(LandSpeed(h,slope,0.75f,depth,1.7f)*speed==stock*speed);
 		}
 	}
-}
-
-KT1_CASE("PATHPROBE-WALLS-IN", "a box without a wall in it or beside it holds no square that the single wall test would keep") {
-	KT1::Core::Move::Field field;
-	KT1_CHECK(field.WallsIn(0, 0, 3, 3));   // not in use: ask in full
-	constexpr int W = 100, H = 70;
-	field.Reset(W, H);
-	KT1_CHECK(!field.WallsIn(-50, -50, 200, 200));
-	field.Insert(40 * W + 90, false);       // no wall
-	KT1_CHECK(!field.WallsIn(0, 0, W - 1, H - 1));
-	for (const int at : {3 * W + 5, 69 * W + 99, 33 * W + 47}) field.Insert(static_cast<unsigned>(at), true);
-	constexpr int LOOK = 15, OPEN = 4;
-	int without = 0;
-	for (int z = 0; z < H; z += 3) {
-		for (int x = 0; x < W; x += 3) {
-			const int reach = LOOK + OPEN + 1;
-			if (field.WallsIn(x - reach, z - reach, x + reach, z + reach)) continue;
-			++without;
-			for (int pz = std::max(0, z - LOOK); pz <= std::min(H - 1, z + LOOK); ++pz)
-				for (int px = std::max(0, x - LOOK); px <= std::min(W - 1, x + LOOK); ++px)
-					KT1_CHECK(!field.PossibleWall(px, pz, OPEN, true) && !field.PossibleWall(px, pz, OPEN, false));
-		}
-	}
-	KT1_CHECK(without > 50);
 }

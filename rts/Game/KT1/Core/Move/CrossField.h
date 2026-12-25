@@ -29,47 +29,15 @@ struct CrossLook {
 	float maxCos, margin, look;
 };
 
-// Which looks a quad's movers can all be left out of by their lines alone: those along `x, z` or near it. `from` is the least cosine to it.
-// A mover is left out when its line is within acos(cosine) of the look's. With every mover's line within A of (x, z), that holds for each
-// look within acos(cosine) - A of (x, z), so from the cosine of that difference on
-struct LineCone {
-	float x = 0.0f, z = 0.0f;
-	float least = 2.0f;   // the least cosine of a mover's line to (x, z); 2: no mover yet
-	float from = -2.0f;   // -2: every look, 2: none
-
-	void Add(float dirX, float dirZ, float cosine)
-	{
-		if (least > 1.5f) {
-			x = dirX;
-			z = dirZ;
-			least = 1.0f;
-		}
-		const float c = x * dirX + z * dirZ;
-		if (c >= least && from > -1.5f)
-			return;
-		least = std::min(least, c);
-		// a little narrower than it is, for the rounding and for lines not quite of length 1
-		const float cosA = std::clamp(least - 0.002f, -1.0f, 1.0f);
-		const float wide = std::clamp(cosine + 0.002f, -1.0f, 1.0f);
-		from = (cosA <= wide)? 2.0f: wide * cosA + std::sqrt((1.0f - wide * wide) * (1.0f - cosA * cosA)) + 0.002f;
-	}
-	bool LeavesOut(float dirX, float dirZ) const { return x * dirX + z * dirZ >= from; }
-};
-
 // whether a line's direction is one; the bounds below need length 1
 inline bool CrossLine(float x, float z) { return std::fabs(x * x + z * z - 1.0f) < 0.001f; }
 
 template<class Unit> class CrossField {
 public:
-	static constexpr float LEAST_COS = 0.001f;   // over maxCos, for the rounding
 	static constexpr int BLOCK = 8;   // entries side by side, so that the compiler tests several at once
 
-	// cosine: CrossLook::maxCos of the looks to come
-	void Begin(size_t units, size_t quads, float cosine)
+	void Begin(size_t units, size_t quads)
 	{
-		maxCos = cosine;
-		cones.assign(quads, {});
-		quadOf.clear();
 		blocks.clear();
 		next.clear();
 		first.assign(1, 0);
@@ -83,7 +51,6 @@ public:
 	{
 		if (used == int(blocks.size()) * BLOCK) {
 			blocks.emplace_back();
-			quadOf.push_back(int(first.size()) - 1);
 			next.resize(next.size() + BLOCK, -1);
 		}
 		blocks[used / BLOCK].unit[used % BLOCK] = unit;
@@ -115,11 +82,8 @@ public:
 	bool Fresh() const { return outside == crowdOutside; }
 
 	// found(unit) for each entry of the quad that the full test may keep, in the order of the quad's list
-	// lines: leave a quad out by its cone
-	template<class Found> void Near(int quad, const CrossLook& l, bool lines, const Found& found) const
+	template<class Found> void Near(int quad, const CrossLook& l, const Found& found) const
 	{
-		if (lines && cones[quad].LeavesOut(l.dirX, l.dirZ))
-			return;
 		// the full test compares the way a to where the lines meet with need = half + its half + margin: need < a <= need + look.
 		// a = along - lat * cos / sin, and |cos| <= maxCos (0.71) bounds the second part by 1.0083 |lat|. The head-on test wants
 		// cos < -0.7, 0 < along < 10 half and |lat| < both halves. Every bound here is a little wider, for the rounding
@@ -128,7 +92,7 @@ public:
 		const float high = l.half + l.margin + l.look + WIDER;
 		const float ahead = l.half * 10.0f + WIDER;
 		const float lane = l.half + WIDER;
-		const float cosine = l.maxCos + LEAST_COS;
+		const float cosine = l.maxCos + 0.001f;
 
 		for (int n = first[quad]; n < first[quad + 1]; ++n) {
 			const Block& b = blocks[n];
@@ -173,14 +137,9 @@ private:
 		b.dirX[i] = m.dirX;
 		b.dirZ[i] = m.dirZ;
 		b.half[i] = m.half;
-		if (m.half >= 0.0f)
-			cones[quadOf[at / BLOCK]].Add(m.dirX, m.dirZ, maxCos + LEAST_COS);
 	}
 
 	std::vector<Block> blocks;
-	std::vector<int> quadOf;  // by block
-	std::vector<LineCone> cones;   // by quad: the lines its movers have had since Begin
-	float maxCos = 1.0f;
 	std::vector<int> first;   // by quad: its first block
 	std::vector<int> head;    // by unit id: its last entry, or -1
 	std::vector<int> next;    // by entry: the same unit's entry before it, or -1

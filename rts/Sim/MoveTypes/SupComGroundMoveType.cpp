@@ -1205,8 +1205,7 @@ void CSupComGroundMoveType::KeepInsideMap()
 // The box a unit's step is tested with against the ground: its own footprint, but no more than its class's cells, which its path is
 // planned with (PARITY:CUnitMotion.cpp:2777, 2900-2917; parity rows MO5a and MO2a, Core/Move/ShipDepth.h)
 // KT1 crowd step cost, no result changes: 1 give-way distance test on the quad field's copies, 2 remembered gap tests,
-// 4 check each against the plain one and log a difference, 8 the give-way look leaves out who cannot cross (CrossField.h),
-// 64 no look for a gap between structures with none about, 128 the give-way look leaves out whole quads that drive its way (LineCone)
+// 4 check each against the plain one and log a difference, 8 the give-way look leaves out who cannot cross (CrossField.h)
 static int CrowdFast()
 {
 	return KT1::Core::Move::matchSpeed.crowdFast;
@@ -5037,19 +5036,6 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 	return false;
 }
 
-// Whether the looks for a gap between structures below can meet one at all: each place they ask about lies within SGAP_LOOK of the unit, and
-// StructureGapAt leaves a place out that has no wall within `maxOpen` squares
-bool CSupComGroundMoveType::StructuresNear() const
-{
-	if ((CrowdFast() & 64) == 0 || (KT1::Core::Move::matchSpeed.pathProbe & 2) == 0)
-		return true;
-
-	const int reach = int((StructGapWidth(owner) * 2.0f - 1.0f) / SQUARE_SIZE) + int(SGAP_LOOK / SQUARE_SIZE) + 2;
-	const int x = int(owner->pos.x / SQUARE_SIZE);
-	const int z = int(owner->pos.z / SQUARE_SIZE);
-	return KT1::field.WallsIn(x - reach, z - reach, x + reach, z + reach);
-}
-
 bool CSupComGroundMoveType::TakeGap(const float3& at, const float3& dir)
 {
 	const int key = int(at.z / SQUARE_SIZE) * mapDims.mapx + int(at.x / SQUARE_SIZE);
@@ -5168,9 +5154,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 				});
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
-		const bool structureLook = gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0;
-		const bool structureNear = structureLook && StructuresNear();
-		if (structureNear || (structureLook && (CrowdFast() & 4))) {
+		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
 			KT1::StepCosts::Slice timer(KT1::StepCosts::Structures,KT1::StepCosts::Sample(gs->frameNum,owner->id));
 			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
 				float3 way = (to - pos) * XZVector;
@@ -5210,8 +5194,6 @@ void CSupComGroundMoveType::UpdateGapQueue()
 						return true;
 					});
 			}
-			if (gqKey >= 0 && !structureNear)
-				LOG_L(L_ERROR, "[KT1Crowd] MISMATCH structure gap f=%d unit=%d", gs->frameNum, owner->id);
 		}
 		if (gqKey < 0)
 			return;
@@ -5466,7 +5448,7 @@ bool CSupComGroundMoveType::CrossFieldReady()
 	const int quads = quadField.GetNumQuadsX() * quadField.GetNumQuadsZ();
 	crossBuilds++;
 	crossBuilt = true;
-	crossField.Begin(unitHandler.MaxUnits(), quads, CROSS_MAX_COS);
+	crossField.Begin(unitHandler.MaxUnits(), quads);
 	for (int i = 0; i < quads; ++i) {
 		for (CUnit* u: quadField.GetQuad(i).units) {
 			if (crossField.Has(u->id))
@@ -5544,10 +5526,9 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 	const int seen = gs->GetMtTempNum(thread);
 	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK};
 
-	const bool lines = (CrowdFast() & 128) != 0;
 	crossUnits.clear();
 	for (const int i: *in.quads) {
-		crossField.Near(i, look, lines, [&](CUnit* u) {
+		crossField.Near(i, look, [&](CUnit* u) {
 			if (u->mtTempNum[thread] == seen)
 				return;
 			u->mtTempNum[thread] = seen;
