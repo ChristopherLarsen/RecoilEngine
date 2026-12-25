@@ -1954,8 +1954,12 @@ static int DetourSeeds() { static const SupComSimSwitch::Switch single{"SupComGo
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 {
-	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr || coveredGoal != COVERED_NONE)
+	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr)
 		return false;
+	if (AtCoveredGoal()) {
+		scDetourSide = 0;   // one cut off here does not come back should the goal be free later
+		return false;
+	}
 
 	// the mover's half footprint: at least its unit def's (the commander's move class is 1x1, its footprint 2x2)
 	float ownHx = 0.0f, ownHz = 0.0f;
@@ -2817,6 +2821,28 @@ void CSupComGroundMoveType::CoverCrossHold()
 	if (!coverHolding && YieldLog())
 		LOG("[SupComSteer] f=%d unit %d at its stop beyond the covered goal (%.0f, %.0f): the order held (R4)", gs->frameNum, owner->id, coverFor.x, coverFor.z);
 	coverHolding = true;
+}
+
+// KT1: near a goal that parked units cover. On the way there it goes round crowds and plans round those who stand in the way as to any goal: a
+// commander closed in by tanks and sent to a taken goal never looked for a way out. PARITY: a taken goal is treated apart only on the path's
+// last cell (faf-re ai/CAiPathNavigator.cpp:1872-1890). Switch SupComCoveredNear, default 1; 0: all the way from the order on
+bool CSupComGroundMoveType::AtCoveredGoal() const
+{
+	static const SupComSimSwitch::Switch nearOnly{"SupComCoveredNear", true};
+	// a crossing aims beyond the goal's crowd, so that crowd would count as one on the way: held off from as far out as CrowdDetour looks
+	const float reach = COVER_CONTACT_REACH + ((coveredGoal == COVERED_CROSS && coverCrossOk)? DETOUR_LOOK: 0.0f);
+	return coveredGoal != COVERED_NONE && (!nearOnly || owner->pos.SqDistance2D(coverFor) <= Square(reach));
+}
+
+// KT1: at such a goal with no way in, near enough for CoveredStopOnContact to end the move. There the unit stepped into the parked ones and
+// was put back each frame, or was pushed about by others held up like it, so it never stood still and its order never ended (pr-move-89).
+// PARITY: with no step possible a unit stands, and over 30 still ticks end the move (faf-re ai/CAiPathNavigator.cpp:1833-1888); only a unit that moved looks whom it touches
+// (unit/CUnitMotion.cpp:4340-4342). So here a step the parked ones put back is refused (PutBackByParked), it does not drive on closed in, and
+// without a step it neither pushes nor is pushed by one at rest (HandleUnitCollisions). Switch SupComFullGoalRest, default 1
+bool CSupComGroundMoveType::AtFullGoal() const
+{
+	static const SupComSimSwitch::Switch on{"SupComFullGoalRest", true};
+	return on && progressState == Active && coveredGoal == COVERED_STOP && owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH);
 }
 
 bool CSupComGroundMoveType::GoalCrowdIsObstacle() const
@@ -3741,7 +3767,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// the engine refuses as well (L22118: the commander stood 8.1 and 7.9 between four tanks, one of them overlapped)
 			const float3 asked = moveRequest;
 			const auto closedIn = [&](float margin) {
-				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr)
+				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr || AtFullGoal())
 					return false;
 				QuadFieldQuery q;
 				q.threadOwner = ThreadPool::GetThreadNum();
@@ -3987,6 +4013,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				}
 			}
 		}
+
+		// at a full goal a step the parked units put back is no step (AtFullGoal)
+		if (AtFullGoal() && !blocked && !stop && PutBackByParked(moveRequest))
+			blocked = true;
 
 		// AI-005-F wave 2 (L16521: 22138, 25506): a unit whose footprint already overlaps an impassable terrain square (speed mod 0,
 		// a hill's side) had every step refused, steps away from it included. It steps straight away from the squares it overlaps,
@@ -5842,7 +5872,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
 		return;
 	// driving straight at its goal too: it drove up to who stood there and pushed them before it planned again (MO3a, L21941)
-	if (FollowingLeader() || useRawMovement || scDetourSide != 0 || coveredGoal != COVERED_NONE)
+	if (FollowingLeader() || useRawMovement || scDetourSide != 0 || AtCoveredGoal())
 		return;
 
 	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
