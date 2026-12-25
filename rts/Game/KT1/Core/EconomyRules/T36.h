@@ -22,7 +22,7 @@ Kind KindOf(std::string_view name);
 // the Lua's values (T.V and the gadget's exit margin), handed in before each use; the defaults stand until then
 struct Values {
 	float deployIdle = 0;      // handed in: seconds a still scout waits
-	float deployPack = 0;      // handed in: seconds a deployed scout holds while it packs
+	float deployPack = 0;      // handed in: no longer read: a scout is not held while it packs. Kept for the save
 	float launchDist = 0;      // handed in: elmos straight out of an air factory
 	float floatBase = 0;       // handed in: a dock's base float-out offset
 	float floatStep = 0;       // handed in: its growth per footprint square of ship length
@@ -107,7 +107,7 @@ public:
 		if (period <= 0 || frame % period != 0) return;
 		for (auto& [unit, s] : scouts) {
 			Seen out;
-			if (Step(frame, unit, s, v, world, out)) seen(out);
+			if (Step(unit, s, v, world, out)) seen(out);
 		}
 	}
 
@@ -117,10 +117,10 @@ public:
 private:
 	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	void EndPacks(int frame, World& world);
-	bool Step(int frame, UnitId unit, Scout& s, const Values& v, World& world, Seen& out);
+	bool Step(UnitId unit, Scout& s, const Values& v, World& world, Seen& out);
 
 	std::map<UnitId, Scout> scouts;
-	std::map<UnitId, int> packs;       // unit -> the step its pack hold ends
+	std::map<UnitId, int> packs;       // unit -> the step its pack hold ends: only from a save of an older version
 	int stepsPerSecond = 0;
 	int period = 0;
 };

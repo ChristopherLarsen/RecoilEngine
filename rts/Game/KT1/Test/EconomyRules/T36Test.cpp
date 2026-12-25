@@ -73,7 +73,7 @@ KT1_CASE("ECOR-T36-KIND", "which unit names carry which rule") {
 	KT1_CHECK(KindOf("t") == Kind::None);
 }
 
-KT1_RATE_CASE("ECOR-T36-DEPLOY", "a still scout deploys after the idle time and holds the pack time on a move") {
+KT1_RATE_CASE("ECOR-T36-DEPLOY", "a still scout deploys after the idle time, and a move order folds it without holding it") {
 	const int sps = testCase.StepsPerSecond();
 	const int period = sps / 2;
 	const Values v = Test();
@@ -89,16 +89,12 @@ KT1_RATE_CASE("ECOR-T36-DEPLOY", "a still scout deploys after the idle time and 
 	seen = Run(s, w, 3 * period, 4 * period, v);
 	KT1_CHECK(seen.size() == 1 && seen[0].deployed && seen[0].until == -1);
 	KT1_CHECK(w.did.back() == "deployed 20 1");
-	// a move order: packs for 0.8 s (to the nearest step)
+	// a move order: it folds while it goes, no hold (PARITY: no land scout's script of the original holds it)
 	w.wanted[SCOUT] = true;
 	seen = Run(s, w, 4 * period, 5 * period, v);
-	const int until = 5 * period + static_cast<int>(0.8f * sps + 0.5f);
-	KT1_CHECK(seen.size() == 1 && !seen[0].deployed && seen[0].still == 0 && seen[0].until == until);
-	KT1_CHECK(w.did.size() == 4 && w.did[2] == "hold 20 on" && w.did[3] == "deployed 20 0");
-	Run(s, w, 5 * period, until - 1, v);
-	KT1_CHECK(w.did.size() == 4);
-	Run(s, w, until - 1, until, v);
-	KT1_CHECK(w.did.size() == 5 && w.did.back() == "hold 20 off");
+	KT1_CHECK(seen.size() == 1 && !seen[0].deployed && seen[0].still == 0 && seen[0].until == -1);
+	Run(s, w, 5 * period, 8 * period, v);
+	KT1_CHECK(w.did == std::vector<std::string>{"deployed 20 0", "deployed 20 1", "deployed 20 0"});
 	KT1_CHECK(s.Packs().empty());
 }
 
@@ -131,7 +127,7 @@ KT1_CASE("ECOR-T36-MOVED", "more than one elmo of movement or a move order reset
 	KT1_CHECK(seen[0].deployed);
 }
 
-KT1_CASE("ECOR-T36-ENDS", "a pack ends early for a unit that is gone, and a destroyed scout is forgotten") {
+KT1_CASE("ECOR-T36-ENDS", "a scout that is gone is not read, and a destroyed one is forgotten") {
 	const Values v = Test();
 	Scouts s;
 	Fake w;
@@ -143,14 +139,12 @@ KT1_CASE("ECOR-T36-ENDS", "a pack ends early for a unit that is gone, and a dest
 	std::vector<Seen> seen = Run(s, w, 0, 60, v);
 	KT1_CHECK(seen.size() == 2 && seen[0].unit == SCOUT && seen[1].unit == OTHER);
 	w.wanted[SCOUT] = w.wanted[OTHER] = true;
-	Run(s, w, 60, 75, v);
-	KT1_CHECK(s.Packs().size() == 2);
 	w.at.erase(SCOUT);                 // gone without a call-in: no write for it
 	w.did.clear();
-	Run(s, w, 75, 76, v);
-	KT1_CHECK(s.Packs().size() == 1 && w.did.empty());
+	Run(s, w, 60, 75, v);
+	KT1_CHECK(w.did == std::vector<std::string>{"deployed " + std::to_string(OTHER) + " 0"});
 	s.Destroyed(OTHER);
-	KT1_CHECK(s.Packs().empty() && s.All().count(OTHER) == 0);
+	KT1_CHECK(s.All().count(OTHER) == 0);
 	seen = Run(s, w, 76, 90, v);       // the unit without a position is not read
 	KT1_CHECK(seen.empty());
 }
