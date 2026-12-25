@@ -82,6 +82,7 @@ private:
 		MissileModel model;
 		int team = 0;
 		int ally = 0, step = -1, seenStep = -1, ended = -1;
+		float tint[3] = {1.0f, 1.0f, 1.0f};
 		float gx = 0.0f, gz = 0.0f, progress = 0.0f, length = 0.0f, owed = 0.0f;
 		bool known = false, trailOn = false, hasVis = false, hasBefore = false;
 		Vec3 vis, before;
@@ -124,7 +125,7 @@ private:
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
 	void PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
-		bool hidden = false);                                     // NukeState::hidden
+		bool hidden = false, const MissileLook* own = nullptr);   // NukeState::hidden; own: its hit in place of the variant's layers and light
 	int ViewerKey() const;                                        // of Blast::marksSeen
 	void LookAtMarks();
 	void PlayEffect(const std::string& name, const Vec3& at);

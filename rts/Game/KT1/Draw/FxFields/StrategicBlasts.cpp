@@ -74,7 +74,7 @@ void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 }
 
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
-		bool hidden) {
+		bool hidden, const MissileLook* own) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
@@ -96,11 +96,13 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 	s.wave = wave;
 	s.hidden = hidden;
 	const NukeVariant* set = large.nuke.Find(variant);
+	Vec3 struck = base;                  // the unit it hit, for an effect of its own
 	if (set != nullptr && set->hitRadius > 0.0f) {
 		for (const int id: view->UnitIds()) {
 			UnitStatus u;
 			if (view->Status(id, u) && std::hypot(u.midPos.x - at.x, u.midPos.z - at.z) <= set->hitRadius) {
 				s.unitHit = true;
+				struck = {at.x, std::max(base.y, u.midPos.y), at.z};
 				break;
 			}
 		}
@@ -109,6 +111,12 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 	Blast b;
 	PlanNuke(large.nuke, variant, s, b.plan);
 	if (!b.plan.ok) return;
+	if (own != nullptr && !own->hit.empty()) {   // the marks, the sound and the shake stay the variant's
+		b.plan.layers.clear();
+		b.plan.light = nullptr;
+		b.plan.effect = nullptr;
+		if (!hidden) PlayEffect(s.unitHit && !own->unitHit.empty() ? own->unitHit : own->hit, struck);
+	}
 	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
 		[&](const NukeLayer& l, const KT1::FxDraw::ParticleAdd& p) {

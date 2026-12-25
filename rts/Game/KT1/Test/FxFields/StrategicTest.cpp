@@ -230,8 +230,8 @@ KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the loo
 
 KT1_CASE("STW-MISSILE-OF", "a launcher's missile has its model by kind: a submarine flies two") {
 	LargeLook look;
-	look.missiles[{MissileKind::Strategic, "t3_nav_strikesub_a"}] = {"shots/a_nuke.s3o", 0.286f, 0.0f};
-	look.missiles[{MissileKind::Tactical, "t3_nav_strikesub_a"}] = {"shots/a_tac_missile.s3o", 0.75f, 1840.0f};
+	look.missiles[{MissileKind::Strategic, "t3_nav_strikesub_a"}] = {.model = "shots/a_nuke.s3o", .scale = 0.286f, .cutoff = 0.0f};
+	look.missiles[{MissileKind::Tactical, "t3_nav_strikesub_a"}] = {.model = "shots/a_tac_missile.s3o", .scale = 0.75f, .cutoff = 1840.0f};
 	KT1_CHECK(look.MissileOf(MissileKind::Strategic, "t3_nav_strikesub_a")->model == "shots/a_nuke.s3o");
 	KT1_CHECK(look.MissileOf(MissileKind::Tactical, "t3_nav_strikesub_a")->cutoff == 1840.0f);
 	KT1_CHECK(look.MissileOf(MissileKind::Interceptor, "t3_nav_strikesub_a") == nullptr);
