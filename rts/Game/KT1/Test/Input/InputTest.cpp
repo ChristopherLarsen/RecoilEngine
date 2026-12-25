@@ -77,32 +77,47 @@ KT1_CASE("INPUT-ORDER-SOURCE", "skip escorts and unavailable upgrades in mixed s
 	KT1_CHECK(!OrderSource(units, [](int) { return false; }));
 }
 
-KT1_CASE("INPUT-AIM-RINGS", "17-068: armed mode, mixed selections, two distinct zones and map units") {
-	KT1::Core::HudKit::Def d;
-	d.params = {{"spc_silo_manual","true"}, {"spc_silo_kind","strategic missile"},
-		{"spc_silo_ring_inner_radius","30"}, {"spc_silo_ring_outer_radius","40"}, {"spc_silo_damage_radius","2"}};
-	AimRings rings;
-	rings.Include(AimMode::Tactical, d, nullptr);
-	KT1_CHECK_EQ(rings.outer, 0);
-	rings.Include(AimMode::Strategic, d, nullptr);
-	KT1_CHECK_EQ(rings.inner, 240);
-	KT1_CHECK_EQ(rings.outer, 320);
-	d.params["spc_silo_ring_outer_radius"] = "5";
-	rings.Include(AimMode::Strategic, d, nullptr);
-	KT1_CHECK_EQ(rings.outer, 320);
-	d.params["spc_silo_kind"] = "tactical missile";
-	rings = {};
-	rings.Include(AimMode::Tactical, d, nullptr);
-	KT1_CHECK_EQ(rings.inner, 0);
-	KT1_CHECK_EQ(rings.outer, 16);
-	rings = {};
-	ShotValues shot;
-	shot.radius = 2.5f;
-	rings.Include(AimMode::Overcharge, d, &shot);
-	KT1_CHECK_EQ(rings.outer, 0);
-	d.params["command_unit"] = "1";
-	rings.Include(AimMode::Overcharge, d, &shot);
-	KT1_CHECK_EQ(rings.outer, 20);
+KT1_CASE("INPUT-AIM-RINGS", "17-068, 17-071: each aimed order has its own ring; a mixed selection shows the largest; map units") {
+	const AimRow boat{4, 4, 30, 40, 0}, launcher{0, 2, 0, 0, 0}, gun{6, 0, 0, 0, 0}, heavy{0, 0, 45, 35, 0}, commander{0, 2, 15, 25, 2.5f}, none;
+	const auto of = [](AimMode mode, std::initializer_list<AimRow> rows) {
+		AimRings rings;
+		for (const auto& r: rows) rings.Include(mode, r);
+		return rings;
+	};
+	KT1_CHECK_EQ(of(AimMode::Strategic, {boat, launcher}).inner, 240);
+	KT1_CHECK_EQ(of(AimMode::Strategic, {boat, launcher}).outer, 320);
+	KT1_CHECK_EQ(of(AimMode::Strategic, {boat, heavy}).inner, 360);     // each ring on its own
+	KT1_CHECK_EQ(of(AimMode::Strategic, {boat, heavy}).outer, 320);
+	KT1_CHECK_EQ(of(AimMode::Strategic, {launcher, gun}).outer, 0);
+	KT1_CHECK_EQ(of(AimMode::Tactical, {launcher, gun, none}).outer, 16);
+	KT1_CHECK_EQ(of(AimMode::Tactical, {launcher, boat}).outer, 32);
+	KT1_CHECK_EQ(of(AimMode::Tactical, {boat}).inner, 0);
+	KT1_CHECK_EQ(of(AimMode::Attack, {launcher, gun, boat}).outer, 48);
+	KT1_CHECK_EQ(of(AimMode::Attack, {launcher, commander, none}).outer, 0);
+	KT1_CHECK_EQ(of(AimMode::Overcharge, {commander, gun}).outer, 20);
+	KT1_CHECK_EQ(of(AimMode::None, {boat}).outer, 0);
+}
+
+KT1_CASE("INPUT-AIM-MODE", "worldview.lua:378-405, 565-632: an armed order always has its ring; the option adds the unarmed attack pointer") {
+	const AimIds ids{20, 21, 105, 39510, 39511};
+	for (const bool option: {false, true}) {
+		KT1_CHECK(AimModeOf(20, ids, false, option) == AimMode::Attack && AimModeOf(21, ids, false, option) == AimMode::Attack);
+		KT1_CHECK(AimModeOf(105, ids, false, option) == AimMode::Overcharge);
+		KT1_CHECK(AimModeOf(39510, ids, false, option) == AimMode::Tactical && AimModeOf(39511, ids, false, option) == AimMode::Strategic);
+		KT1_CHECK(AimModeOf(10, ids, true, option) == AimMode::None && AimModeOf(-5, ids, false, option) == AimMode::None);
+		KT1_CHECK(AimModeOf(0, ids, false, option) == AimMode::None);
+	}
+	KT1_CHECK(AimModeOf(0, ids, true, true) == AimMode::Attack);
+	KT1_CHECK(AimModeOf(0, ids, true, false) == AimMode::None);
+}
+
+KT1_CASE("INPUT-AIM-LINE", "the line keeps its width on the screen, never fills a small ring, and follows the ground piece by piece") {
+	KT1_CHECK_EQ(AimLineOf(320, 2, false).width, 5);
+	KT1_CHECK(AimLineOf(320, 2, true).width > AimLineOf(320, 2, false).width);
+	KT1_CHECK(std::abs(AimLineOf(16, 10, false).width - 3.2f) < 0.001f);
+	KT1_CHECK(AimLineOf(16, 10, false).edge <= AimLineOf(16, 10, false).width);
+	KT1_CHECK_EQ(AimLineOf(320, 0.1f, false).width, 0.8f);
+	KT1_CHECK(AimSteps(8) == 48 && AimSteps(320) == 252 && AimSteps(5000) == 480);
 }
 
 KT1_CASE("INPUT-SHOT-CURSOR", "18-156: require enemy health and enough energy to issue the order, including fixed damage classes") {
