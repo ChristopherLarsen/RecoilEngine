@@ -171,6 +171,13 @@ KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units
 	KT1_CHECK(!HoldsInPair(false, true, true, true));    // the mover never holds
 	KT1_CHECK(HoldsInPair(true, true, false, true));     // a near miss of two idle units: no separation drift
 	KT1_CHECK(HoldsInPair(true, true, true, false));     // switch off: the old rule
+	// PTH-002 R8: the one at rest first is not moved by one that ends its order on top of it
+	KT1_CHECK(RestedFirst(476, 511, true, true));
+	KT1_CHECK(!RestedFirst(511, 476, true, true));
+	KT1_CHECK(RestedFirst(476, NOT_RESTED, true, true));     // the other's order ended in this very step
+	KT1_CHECK(!RestedFirst(476, 476, true, true));           // the same step: they share the push
+	KT1_CHECK(!RestedFirst(476, NOT_RESTED, false, true));   // against a mover the pair's rule above decides
+	KT1_CHECK(!RestedFirst(476, 511, true, false));          // switch off: they share the push
 	// PTH-002-J: a standing unit is an obstacle outside the goal's crowd, and inside it to a unit that only rolls out
 	KT1_CHECK(StandingStops(true, true, true, true));
 	KT1_CHECK(StandingStops(true, false, true, false));

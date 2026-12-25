@@ -343,6 +343,7 @@ private:
 	/// whether an idle unit of this move type may be asked to make way
 	bool CanYield() const;
 	bool HoldsAgainstPush() const override;
+	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
 	bool GoalCrowdIsObstacle() const override;
 	/// 03-023: one unit's priority facts (mt supplies the cached role, footprint and live formation, if it is one)
@@ -524,6 +525,7 @@ private:
 	int scHandoverFrames = 0;    ///< frames left of the engine's own ground movement after such a block
 	float3 scBlockPos;           ///< where the last step was refused (SupComBlockMemory)
 	float3 scPushBack;           ///< the push of the last blocked step (MOV-021 R1) or of an overlap, a step's speed that dies away as the original's (PushCap.h)
+	int scRestSince = 0x7fffffff; ///< the step it became idle (HoldsAgainstPush), Core::Move::NOT_RESTED while it is not
 	int scPushStep = -1;         ///< steps since that blocked step, an overlap's being the last of the tick; -1: not pushed
 	bool scPushOverlap = false;  ///< M21P: pushed by another unit, not back from an obstacle
 	float3 scPushNext;           ///< M21P: the overlap push for the end of this tick (overlapPush[1])
