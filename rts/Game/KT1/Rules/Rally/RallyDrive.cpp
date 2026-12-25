@@ -262,7 +262,9 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 		FreeSpot(u, x, z);
 		float wx = 0, wz = 0;
 		const bool round = RoundStander(u, x, z, wx, wz);
-		if (round) Doors::Order(u, CMD_MOVE, {wx, CGround::GetHeightReal(wx, wz), wz});
+		// internal: a plain move with another behind it counts as done 32 elmos short of its point (CMobileCAI::ExecuteMove, cancelDistance), and
+		// this point is nearer than that: the unit dropped it at once and drove straight on (L22472)
+		if (round) Doors::Order(u, CMD_MOVE, {wx, CGround::GetHeightReal(wx, wz), wz}, INTERNAL_ORDER);
 		Doors::Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z}, round ? SHIFT_KEY : 0);
 	}
 	if (rallyFac >= 0) RallyAfter(u, rallyFac, toRest);
