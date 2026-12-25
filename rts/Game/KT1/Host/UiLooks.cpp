@@ -8,7 +8,7 @@
 #include <map>
 #include <string>
 
-CONFIG(int, KT1UiLooks).defaultValue(1).minimumValue(0).maximumValue(2).description("Each frame's looks through all units for the sound loops and the name labels: 0 every unit in full, 1 only units that can matter, 2 as 1, compared with 0 and logged. Same sounds and labels.");
+CONFIG(int, KT1UiLooks).defaultValue(1).minimumValue(0).maximumValue(2).description("Each frame's looks through all units for the sound loops, name labels and quick strip, the order marks off the view and the GL state read behind the panels: 0 all in full, 1 only what can matter, 2 as 1, compared with 0 and logged. Same sounds and picture.");
 
 namespace KT1::UiLooks {
 

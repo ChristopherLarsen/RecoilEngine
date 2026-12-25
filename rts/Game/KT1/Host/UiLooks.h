@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1: whether the interface's looks through whole armies leave out units that cannot matter. Same sounds and labels either way;
+// KT1: whether the interface's work of every frame leaves out what cannot matter. Same sounds and picture either way;
 // this machine only.
 #pragma once
 

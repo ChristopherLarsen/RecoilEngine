@@ -28,6 +28,8 @@ bool Commands(int team);        // also an army out of view, whose units stay in
 bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
 const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit
 std::vector<int> OfTeam(int team);
+// the team's units of the definitions the quick strip counts, by definition; nothing: the team is not read as an ally, look at OfTeam
+std::optional<std::vector<int>> OfTeamForStrip(lua_State* L, int team);
 bool SeenAsCommander(int unit);                         // Find(Seen(unit).def)->CommandUnit(), without the rest of Seen
 HudKit::Value Param(lua_State* L, int unit, const std::string& key);   // an allied unit's rules param
 
