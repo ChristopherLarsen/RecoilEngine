@@ -72,7 +72,7 @@ std::string Run(CueState& st, const CueParams& p, const CueConfig& c, int32_t s)
 		if (id % 9 == 2 && s % 17 == 0) CaptureEnd(st, id);
 		if (id % 5 == 0 && s % 11 == 0) FuelForget(st, id);
 		put(static_cast<int>(LayerStep(st, id, (s / 4 + id) % 3 == 0)));
-		put(static_cast<int>(ShieldStateStep(st, id, (s + id) % 3 - 1, s % 2 == 0)));
+		put(static_cast<int>(ShieldStateStep(st, id, (s + id) % 3 - 1)));
 		put(ShieldHitAdmit(st, p, id) ? 1 : 0);
 		put(static_cast<int>(BarrelStep(st, id, (id + s) % 4 < 2)));   // 23-007
 		put(static_cast<int>(ChargeStep(st, id, static_cast<float>((s + id) % 5) / 4.0f)));   // 23-007: 0, .25, .5, .75, complete

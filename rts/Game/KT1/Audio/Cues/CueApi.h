@@ -28,7 +28,7 @@ void AlertAt(std::string_view kind, std::string_view severity, float x, float z,
 
 // facts other systems own, which the cue rules turn into cues
 void ShieldHit(int unitId, const float3& pos);
-void ShieldState(int unitId, int up, std::string_view reason, float height);   // up: 1 up, 0 down, -1 gone
+void ShieldState(int unitId, int up, float height);   // up: 1 up, 0 down, -1 gone
 void CaptureProgress(int targetId, int captorId, float progress);
 void CaptureDone(int oldUnitId, int newUnitId);                                // plays capture_complete at the new unit
 // one lane bit of a unit on or off (a LANE_ bit; the beam's is CueSim's own): the loop event goes out on a change

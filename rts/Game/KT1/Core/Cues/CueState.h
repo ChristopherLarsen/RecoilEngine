@@ -71,7 +71,7 @@ constexpr uint8_t FUEL_LOW = 1, FUEL_EMPTY = 2, FUEL_REFUEL = 4, FUEL_REPAIR = 8
 
 enum class CaptureCue : uint8_t { None, Start, Stall };
 enum class LayerCue : uint8_t { None, Dive, Surface };
-enum class ShieldCue : uint8_t { None, Up, Break, Fall };
+enum class ShieldCue : uint8_t { None, Up, Fall };   // PARITY: lua/shield.lua: broken, switched off or out of energy, one sound (ShieldOff)
 enum class BeamCue : uint8_t { None, Start, Stop };
 
 // DESIGN (port 23-001): the entity's one ambient lane, as bits in CueState::lane; a lane event's kind is Lane's number
@@ -229,7 +229,7 @@ void CaptureEnd(CueState& state, int32_t target);                  // captured: 
 int32_t CaptureLeaver(const CueState& state, int32_t target, int32_t captorTarget);
 LayerCue LayerStep(CueState& state, int32_t id, bool submerged);
 // up: 1 up, 0 down, -1 gone; collapsed: why a down shield is down. The first state seen plays nothing.
-ShieldCue ShieldStateStep(CueState& state, int32_t id, int up, bool collapsed);
+ShieldCue ShieldStateStep(CueState& state, int32_t id, int up);
 bool ShieldHitAdmit(CueState& state, const CueParams& params, int32_t id);
 // the audio side: is this cue held back at this camera height above the ground (cut 0: never)
 bool ZoomHeld(float height, float cut);

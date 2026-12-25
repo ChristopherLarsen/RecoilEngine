@@ -12,7 +12,7 @@ layout (location = 1) in vec4 posRad;    // centre (dome: base), radius
 layout (location = 2) in vec4 fill;      // rgb, base alpha
 layout (location = 3) in vec4 rim;       // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 layout (location = 4) in vec4 state;     // assemble 0..1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
-layout (location = 5) in vec4 state2;    // down kind (1 collapse, 2 fade), up, health, seed
+layout (location = 5) in vec4 state2;    // unused, up, health, seed
 layout (location = 6) in vec4 axisX;     // the shape's half axes, of the radius (a sphere's: 1 long)
 layout (location = 7) in vec4 axisY;
 layout (location = 8) in vec4 axisZ;
@@ -27,7 +27,6 @@ flat out vec2 vHits;
 flat out float vR;
 void main() {
 	float r = posRad.w;
-	if (state.y >= 0.0 && state2.x < 1.5) r *= 1.0 + 0.10 * state.y;      // a collapse swells as it breaks
 	vec3 w = posRad.xyz + (axisX.xyz * pos.x + axisY.xyz * pos.y + axisZ.xyz * pos.z) * r;
 	if (state2.y < 0.5 && state.y < 0.0 && state.w > 0.5) w = posRad.xyz + vec3(pos.x * r, 3.0 - (state.w - 1.0) * r, pos.z * r);   // down dome: a flat disc on its unit's ground
 	gl_Position = viewProj * vec4(w, 1.0);
@@ -100,7 +99,7 @@ void main() {
 	if (dome && n.y < -(vState.w - 1.0) - 0.02) discard;          // cut at the unit's ground (the centre may stand above it)
 	int look = int(vRim.w + 0.5);
 	float assemble = vState.x, down = vState.y, flick = vState.z;
-	float downKind = vState2.x, up = vState2.y, seed = vState2.w;
+	float up = vState2.y, seed = vState2.w;
 
 	// a dome that is down and finished its effect: only a pulsing ring on the ground
 	if (up < 0.5 && down < 0.0) {
@@ -172,18 +171,8 @@ void main() {
 		}
 	}
 
-	// down: collapse (flash, panels breaking away) or fade
-	float flash = 0.0;
-	if (down >= 0.0) {
-		if (downKind < 1.5) {
-			if (cellRnd < down * 1.25) discard;
-			k *= 1.0 - down;
-			flash = pow(1.0 - down, 3.0) * 1.4;
-			line += (1.0 - down) * 0.8;
-		} else {
-			k *= (1.0 - down) * step(theta, 1.0 - down * 0.6);
-		}
-	}
+	// switched off: a fade downward (a broken dome is gone at once: Shields.cpp OnShieldState)
+	if (down >= 0.0) k *= (1.0 - down) * step(theta, 1.0 - down * 0.6);
 
 	// flicker as health falls: whole-shield dropouts and single panels blinking
 	if (flick > 0.0) {
@@ -216,8 +205,8 @@ void main() {
 	else hitLight = lit * (0.1 + 0.5 * line);                                          // hot air glows brighter
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
-	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3) + flash;
-	vec3 col = base + vec3(1.0) * min(hitLight * 0.5 + front * 0.5 + flash * 0.6, 1.0);
+	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3);
+	vec3 col = base + vec3(1.0) * min(hitLight * 0.5 + front * 0.5, 1.0);
 	if (look == 3) col = mix(col, vec3(1.0, 0.82, 0.45), clamp(hitLight * 0.6, 0.0, 1.0));
 	if (a <= 0.004) discard;
 	frag = vec4(col, min(a, 1.0));
