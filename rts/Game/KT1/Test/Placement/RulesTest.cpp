@@ -411,6 +411,12 @@ KT1_CASE("BLD-PAD-SQUARES", "a unit holds the site by the map squares it blocks:
 	KT1_CHECK(Run(pad, {u}).waits);     // a builder's site waits for it as well
 }
 
+KT1_CASE("BLD-PAD-LEAVING", "a unit on its way off the pad stops holding it at the clear distance; an idle one holds it anywhere on it") {
+	KT1_CHECK(HoldsPad(true, 1.4f * 1.4f, 1.5f));
+	KT1_CHECK(!HoldsPad(true, 1.6f * 1.6f, 1.5f));
+	KT1_CHECK(HoldsPad(false, 0, 1.5f) && HoldsPad(false, 7.0f * 7.0f, 1.5f));
+}
+
 KT1_CASE("BLD-PAD-RETRY", "a taken pad is asked at once, then every 5 s; a new order asks at once") {
 	int next = 0, asks = 0;
 	const int every = static_cast<int>(STEP_ASIDE_S * 30);
