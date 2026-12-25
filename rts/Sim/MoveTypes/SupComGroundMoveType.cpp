@@ -1546,8 +1546,8 @@ bool CSupComGroundMoveType::CellsOpen(const float3& a, const float3& b) const
 	const auto [stepX, stepZ] = TerrainBox(owner->moveDef, footprintX, footprintZ);
 	const float sx = std::max(1.0f, std::round(stepX / SQUARE_SIZE));
 	const float sz = std::max(1.0f, std::round(stepZ / SQUARE_SIZE));
-	const auto cellX = [&](float x) { return FootCell(x / SQUARE_SIZE, sx, FOOTPRINT_SIDE_EPS / SQUARE_SIZE); };
-	const auto cellZ = [&](float z) { return FootCell(z / SQUARE_SIZE, sz, FOOTPRINT_SIDE_EPS / SQUARE_SIZE); };
+	const auto cellX = [&](float x) { return FootCell(x / SQUARE_SIZE, sx); };
+	const auto cellZ = [&](float z) { return FootCell(z / SQUARE_SIZE, sz); };
 
 	return KT1::Core::Move::CellsClear(cellX(a.x), cellZ(a.z), cellX(b.x), cellZ(b.z), [&](int x, int z) {
 		return FootprintFitsAt(float3((x + sx * 0.5f) * SQUARE_SIZE, a.y, (z + sz * 0.5f) * SQUARE_SIZE));

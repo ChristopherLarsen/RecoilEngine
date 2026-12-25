@@ -91,9 +91,13 @@ inline bool ChooseAgain(float left, float whenChosen) { return left <= whenChose
 // how far along its line a unit looks again: footprint in squares, speed in squares a second
 inline float AheadProbe(float footprint, float speed) { return std::max(footprint, speed) * AHEAD_PROBE; }
 
-// The square a footprint of size squares, its middle at pos (in squares), counts as standing on: the first one under it. slack lets one that
-// lines up with a square's edge but for rounding count as on it. PARITY: the original's cell of a place (place less half the footprint, cut down)
-inline int FootCell(float pos, float size, float slack) { return int(std::floor(pos - size * 0.5f + slack)); }
+// The square a footprint of size squares, its middle at pos (in squares), counts as standing on: the first one under it, to the nearest
+// square, halfway to the even one. PARITY: faf-re CAiPathNavigator.cpp:229-234, unit/core/Unit.cpp:360-372 (round to nearest, not cut down)
+inline int FootCell(float pos, float size) {
+	const float edge = pos - size * 0.5f, low = std::floor(edge), over = edge - low;
+	const int cell = int(low);
+	return cell + int(over > 0.5f || (over == 0.5f && (cell & 1) != 0));
+}
 
 // Every square the line from (x0, z0) to (x1, z1) runs through, in order, both ends too; false at the first that fits(x, z) refuses
 template<class Fits>
