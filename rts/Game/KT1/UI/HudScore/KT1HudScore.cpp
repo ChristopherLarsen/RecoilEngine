@@ -4,11 +4,8 @@
 // observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
 
 #include "Game/Game.h"
-#include "Game/KT1/Core/HudBanner/Messages.h"
-#include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
-#include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScoreReads.h"
@@ -30,7 +27,6 @@
 namespace KT1 {
 namespace {
 
-namespace Banner = Core::HudBanner;
 namespace Score = Core::HudScore;
 namespace M = HudMatch;
 
@@ -97,8 +93,8 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 void Figures(const HudScoreRow& row, const Look& look) {
 	const auto team = std::to_string(row.team);
 	HudKit::Text("sb-score-" + team, Format(Score::Score(row.stats, row.totals, look.values)));
-	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode)));
-	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode)));
+	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode, true)));
+	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode, false)));
 	char count[64] = {};
 	if (row.count) lua_number2str(count, *row.count);
 	HudKit::Text("sb-u-" + team, count);
@@ -119,10 +115,6 @@ class HudScore final: public HudKit::Panel {
 public:
 	HudScore(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_score.lua (score board)")) {}
 
-	void Start() override {
-		DisplaySink::Listen<Core::Relations::TeamRecalled>([this](const Core::Relations::TeamRecalled& m) { recalled.insert(m.team); });
-	}
-
 protected:
 	HudKit::Entry Doors() const override {
 		return {-35, {   // DESIGN: the widget's layer
@@ -131,7 +123,6 @@ protected:
 			{"api", "hudScore.Mode", "mode"},
 			{"api", "hudScore.CycleMode", "cycle"},
 			{"api", "hudScore.Open", "openboard"},
-			{"api", "hudScore.Flash", "flash"},
 			{"action", "score", "toggle"},
 			{"on", "options", "options"},
 			{"callin", "GameOver", "ended"},
@@ -171,7 +162,6 @@ protected:
 	}
 
 	void Update(float dt) override {
-		Flashes();
 		const bool relationArg = std::holds_alternative<bool>(Arg(0));
 		originalColours = relationArg && ArgBool(0) && ProfileIs("relcol_score", false);
 		PortLeavesTest();
@@ -225,7 +215,6 @@ protected:
 			if (player && !player->spectator && !player->name.empty())
 				Call("WG.hudAlerts.Raise", {"left_" + std::to_string(player->id), std::string("match"), player->name + " left the game", std::string("caution")});
 		}
-		else if (name == "flash") flashes[static_cast<int>(ArgNumber(0))] = HudKit::Now();
 		else if (name == "toggle") Toggle();
 		else if (name == "redraw") Refresh();
 		else if (name == "cycle") Cycle();
@@ -241,7 +230,6 @@ protected:
 			for (int i = 0; !ArgNil(i); ++i)
 				for (const auto& army: M::Armies()) if (army.allyTeam == static_cast<int>(ArgNumber(i))) look.winners->insert(army.team);
 			since = REFRESH;
-			AnnounceEnd();
 		} else if (name == "refresh") {
 			const auto text = ArgString(0);
 			look.mode = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
@@ -252,15 +240,6 @@ protected:
 	}
 
 private:
-	void Flashes() {   // PARITY: a pinging army's row blinks (Core::HudPanels::ScoreFlashOn)
-		const float now = HudKit::Now();
-		for (auto it = flashes.begin(); it != flashes.end();) {
-			const float age = now - it->second;
-			if (auto* row = HudKit::El("sb-t" + std::to_string(it->first))) row->SetClass("ping", Core::HudPanels::ScoreFlashOn(age));
-			it = age >= Core::HudPanels::SCORE_FLASH_S ? flashes.erase(it) : std::next(it);
-		}
-	}
-	std::map<int, float> flashes;
 	bool Visible() const {
 		const auto* e = HudKit::El("score");
 		return !hidden && e != nullptr && !e->IsClassSet("hidden");
@@ -342,41 +321,15 @@ private:
 	}
 
 	// leaf 18-101: an army that falls is announced once; armies already down when the board opens are not
-	// atEnd: the match is over, so the news comes with the end card (UI-SCAN PNG-037)
-	template <class Rows> void Defeats(const Rows& rows, bool atEnd = false) {
-		if (!M::Spectating() && !M::Replay()) played = M::OwnTeam();
+	template <class Rows> void Defeats(const Rows& rows) {
 		std::set<int> down;
 		for (const auto& row: rows) {
 			if (!row.dead) continue;
 			down.insert(row.team);
-			// after the end only its own flush speaks: a late defeat must not cover the end's banner
-			if (!fallen || fallen->contains(row.team) || (look.winners && !atEnd)) continue;
-			const bool mine = row.team == played;
-			ownDefeatTold = ownDefeatTold || mine;
-			Announce("defeat_" + std::to_string(row.team), Banner::Defeat(row.name, row.team, mine, recalled.contains(row.team), atEnd));
+			if (fallen && !fallen->contains(row.team))
+				Call("WG.hudAlerts.Raise", {"defeat_" + std::to_string(row.team), std::string("match"), std::string(row.name) + " has been defeated", std::string("caution")});
 		}
 		fallen = std::move(down);
-	}
-	void Announce(const std::string& kind, const Banner::Request& request) {
-		Call("WG.hudAlerts.Announce", {kind, request.title, request.text, request.goal, request.result});
-	}
-	// the match's end: what fell since the last look first, so the end's own banner is the one left standing
-	void AnnounceEnd() {
-		auto armies = M::Armies();
-		std::erase_if(armies, [](const auto& army) { return army.gaia; });
-		Defeats(armies, true);
-		Banner::Ending end;
-		end.army = played;
-		end.played = played >= 0;
-		end.replay = M::Replay();
-		end.draw = look.winners->empty() || M::String(M::GameParam("mch_end_how")) == "draw";
-		end.defeatTold = ownDefeatTold;
-		for (const auto& army: armies) {
-			if (!look.winners->contains(army.team)) continue;
-			end.won = end.won || army.team == played;
-			if (!army.dead) end.winners.push_back({army.team, army.name});
-		}
-		Announce("match_end", Banner::End(end));
 	}
 
 	// UI-365 / UI-331 (18-174): count down the active opening restrictions even with the board closed.
@@ -405,8 +358,7 @@ private:
 		if (!CentralClock()) HudKit::Text("sb-clock", Core::HudKit::Clock(static_cast<int>(std::floor(elapsed))));
 		Attribute("sb-clock", "tip", "Game time");
 		if (!ended) return;
-		// PARITY: lua.nx2 lua/ui/game/score.lua:627-637: the banner grows out of the clock
-		Announce("norush_end", {"No-rush period over", "", CentralClock() ? "cb-clock" : "sb-clock", false});
+		Call("WG.hudAlerts.Raise", {std::string("norush_end"), std::string("match"), std::string("No-rush period over"), std::string("caution")});
 		if (Sounds::Current() != nullptr) Sounds::Current()->Warn("norush_end");   // PLACEHOLDER (row 23-023): placeholder tone alert_norush_end until a voice line exists
 	}
 	void Attribute(const char* id, const char* key, const char* text) {
@@ -415,7 +367,7 @@ private:
 	}
 
 	void ObserverRow() {
-		const bool observer = look.observer;
+		const bool observer = look.observer, replay = M::Replay();
 		Class("score", "observer", observer);
 		Class("rcol", "observer", observer);
 		// Leave space for the five idle groups above the unit card at large UI scales.
@@ -425,12 +377,11 @@ private:
 		Class("rcol", "tall", height >= TALL * dp);
 		obsSeen = obsSeen || observer;
 		Class("sb-obs", "hidden", !obsSeen);
-		const auto row = Score::ObserverLineOf(M::Replay(), rowLive, rowReplay);
-		if (auto* e = HudKit::El("sb-obs")) HudKit::Style(*e, "height", Dp(row.height));
-		if (auto* e = HudKit::El("sv-sl")) HudKit::Style(*e, "right", Dp(inset));
-		if (auto* e = HudKit::El("sv-sl-read")) HudKit::Style(*e, "width", Dp(inset));
-		Class("sv-sl", "hidden", !row.slider);
-		Class("sv-sl-read", "hidden", !row.slider);
+		if (auto* e = HudKit::El("sb-obs")) e->SetProperty("height", Dp(replay ? rowReplay : rowLive));
+		if (auto* e = HudKit::El("sv-sl")) e->SetProperty("right", Dp(inset));
+		if (auto* e = HudKit::El("sv-sl-read")) e->SetProperty("width", Dp(inset));
+		Class("sv-sl", "hidden", !replay);
+		Class("sv-sl-read", "hidden", !replay);
 		Class("sb-obs", "me", observer && M::FullView());
 	}
 
@@ -440,9 +391,9 @@ private:
 		OnClick("sb-t" + team, [this, id = row.team] { View(id); });
 		if (!row.ally || row.dead || look.observer) return;
 		for (const auto& [cell, prefix]: {std::pair{Score::Cell::Material, "sb-r1-"}, {Score::Cell::Power, "sb-r2-"}, {Score::Cell::Units, "sb-u-"}}) {
-			if (cell == Score::Cell::Units && row.team == M::OwnTeam()) continue;
+			if (cell == Score::Cell::Units && row.team == look.player) continue;
 			const char* tip = cell == Score::Cell::Units ? "Shift-click to give selected units. Ctrl-click to request an engineer."
-				: row.team == M::OwnTeam() ? "Shift-click to offer this resource. Ctrl-click to request it."
+				: row.team == look.player ? "Shift-click to offer this resource. Ctrl-click to request it."
 				: "Shift-click to give this resource. Ctrl-click to request it.";
 			Attribute((prefix + team).c_str(), "tip", tip);
 			OnClick(prefix + team, [this, id = row.team, cell] {
@@ -451,15 +402,10 @@ private:
 			});
 		}
 	}
-	// observers: a click on a row views that army; a live player only with cheats (UI-371), or an ally's they command
+	// observers: a click on a row views that army; a live player only with cheats (UI-371)
 	void View(int team) {
 		const auto keys = HudUnits::Keys();
 		if (std::exchange(figureClick, false) || keys.ctrl || keys.shift) return;
-		if (M::MayFocus(team)) {   // PARITY: lua/ui/game/score.lua:398-400; before the rest: a beaten player may too
-			M::Focus(team);
-			since = REFRESH;
-			return;
-		}
 		const bool spectating = M::Spectating();
 		if (!spectating && !M::Cheating()) return;
 		if (spectating) {
@@ -470,7 +416,7 @@ private:
 		since = REFRESH;
 	}
 	void Quick(int team, Score::Cell cell) {
-		const int me = M::OwnTeam();
+		const int me = M::MyTeam();
 		const auto keys = HudUnits::Keys();
 		const bool observer = M::Spectating() || M::Replay();
 		const auto other = M::Army(team);
@@ -524,9 +470,6 @@ private:
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
 	std::optional<std::set<int>> fallen;         // leaf 18-101: the armies down at the last look
-	std::set<int> recalled;                      // armies that left by a recall
-	int played = -1;                             // the army I commanded, still known once I only watch
-	bool ownDefeatTold = false;
 	Score::TruceClock truceClock;
 };
 
