@@ -188,6 +188,28 @@ void Class(const std::string& id, const char* name, bool on) {
 	if (auto* e = El(id)) e->SetClass(name, on);
 }
 
+void Slide(const std::string& bar, const std::string& arrow, float px) {
+	auto* e = El(bar);
+	if (e == nullptr) return;
+	const bool moved = px != 0.0f;
+	if (moved) Style(*e, "overflow", "hidden");
+	else e->RemoveProperty("overflow");
+	for (int i = 0; i < e->GetNumChildren(); ++i) {
+		auto* c = e->GetChild(i);
+		if (c == nullptr) continue;
+		if (c->GetId() == arrow) {
+			Style(*c, "position", "relative");
+			Style(*c, "z-index", "1");
+		} else if (moved) {
+			Style(*c, "position", "relative");
+			Style(*c, "left", std::to_string(px) + "px");
+		} else {
+			c->RemoveProperty("left");
+			c->RemoveProperty("position");
+		}
+	}
+}
+
 std::optional<Rect> PanelRect(const std::string& id) {
 	auto* e = El(id);
 	if (e == nullptr) return std::nullopt;
