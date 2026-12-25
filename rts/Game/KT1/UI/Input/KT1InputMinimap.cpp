@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Overview-map input (code/LuaUI/Widgets/hud_mminput.lua; UI-GAP-005 v4): a left press moves the camera and keeps tracking, a right
 // press is the main view's smart order there, a double click recentres close, the wheel zooms the overview at the map point,
-// live positioned alerts flash on the map.
+// live positioned alerts flash on the map when the player turns that on (an extra: ui-scan UI25, PNG-053).
 
 #include "InputPanel.h"
 #include "../HudHost/Glue.h"
@@ -284,7 +284,7 @@ private:
 	// R5; arguments: x, z of the live alerts. Coordinates: 0..1 across the map
 	void Flashes() const {
 		const auto places = ArgString(0);       // x z x z ...
-		if (hidden || places.empty()) return;
+		if (hidden || places.empty() || !Truthy("mmalertflash")) return;   // unset: off, as the original
 		if (!Truthy("reducemotion") && static_cast<int>(HudKit::Now() * FLASH_HZ * 2.0f) % 2 == 1) return;   // DESIGN: half the time
 		const auto size = Input::MapSize();
 		const float radius = std::max(size.x, size.z) / FLASH_SHARE;

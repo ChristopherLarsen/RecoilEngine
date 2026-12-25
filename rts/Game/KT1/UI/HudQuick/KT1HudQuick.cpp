@@ -13,6 +13,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <limits>
+#include <memory>
 #include <set>
 
 namespace KT1 {
@@ -24,6 +25,7 @@ namespace U = HudUnits;
 
 constexpr char NAME[] = "HudQuick";
 constexpr float REFRESH = 0.25f, GLIDE = 0.3f;   // DESIGN: seconds, as the Lua
+constexpr float FRAME_FIT = 2.2f;               // PLACEHOLDER: camera distance an elmo of the framed box's half diagonal, as HudSelect's FIT
 constexpr float DOUBLE = 0.35f;           // REQ UI-SPEC 11.2: the double click window, seconds
 constexpr float BLINK = 1.5f;             // PLACEHOLDER (UI-SPEC 5.5 "briefly"): the idle badge's blink, seconds
 constexpr float BLINK_RATE = 4.0f;        // DESIGN: half-cycles a second
@@ -115,9 +117,8 @@ protected:
 		else if (name == "domain") return Push(NearestFactory(false, ArgString(0)));   // PARITY:keyactions.lua:261-269 (OR6c)
 		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
 		else if (name == "nearestfac") return Push(NearestFactory(ArgBool(0), ArgString(1)));
-		else if (name == "goidle") {           // #20: the camera only, the selection stays
-			const auto before = M::Selection();
-			if (KeyCycle("builders", true)) U::Select(L, before);
+		else if (name == "goidle") {           // PARITY: lua.nx2:lua/keymap/keyactions.lua:208-211 (OR13): the idle engineer nearest the pointer, framed
+			if (const auto u = Nearest(false)) Frame(*u);
 		} else if (name == "tier1") {
 			Scan();
 			// PARITY:keyactions.lua:217 (OR6c): the one nearest the pointer
@@ -176,6 +177,26 @@ private:
 	void Jump(int unit) {
 		const auto at = M::Unit(L, unit);
 		if (at.valid) Call("Spring.SetCameraTarget", {at.x, at.y, at.z, Reduced() ? 0.0f : GLIDE});
+	}
+	// PARITY: faf-re sim/CCommandLuaFunctionRegistrations.cpp:3470-3478, render/camera/CameraImpl.cpp:2560-2627 (OR13): an idle key snaps
+	// the camera to the unit and zooms to frame its box widened by cam_EntityBoxExpand each side
+	void Frame(int unit) {
+		const auto at = M::Unit(L, unit);
+		if (!at.valid) return;
+		const auto camera = M::CameraState();
+		auto state = std::make_shared<HudKit::Table>();
+		state->fields = {{"px", at.x}, {"py", at.y}, {"pz", at.z}, {"ry", 0.0f}, {"track", 0.0f}};
+		const auto box = Q::FrameOf(at.x, at.z);
+		if (camera.name == "kardashev") {
+			state->fields["frameX0"] = box.x0;
+			state->fields["frameZ0"] = box.z0;
+			state->fields["frameX1"] = box.x1;
+			state->fields["frameZ1"] = box.z1;
+		} else {
+			const float fit = (box.x1 - at.x) * 1.41421356f * FRAME_FIT;   // DESIGN: the half diagonal of the square
+			for (const char* key: {"dist", "height"}) if (camera.state.contains(key)) state->fields[key] = fit;
+		}
+		Call("Spring.SetCameraState", {state, 0.0f});   // a snap, not a glide
 	}
 	bool Reduced() const {
 		const auto v = Profile("reducemotion");
@@ -238,7 +259,7 @@ private:
 		int left = 0;
 		for (const int u: list) left += order.Rank(u) > keyed[kind];
 		U::Select(L, {*unit});
-		if (camera) Jump(*unit);
+		if (camera) Frame(*unit);   // OR13: Period snaps and frames
 		LOG("[HUD] idle %s: %d more after this one", kind.c_str(), left);
 		return unit;
 	}

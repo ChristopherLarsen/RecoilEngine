@@ -140,11 +140,23 @@ inline std::string AlertOfText(const std::string& text) {
 		{"Material low", "mass_low"}, {"Power depleted", "energy_critical"}, {"Power low", "energy_low"},
 		{"Base under attack", "base_attack"}, {"under attack", "attack"}, {"Construction complete", "built"},
 		{"Resource", "resource"}, {"Unit lost", "unit_lost"}, {"storage full", "storage_full"},
-		// PARITY (row 23-023): the original voices finished upgrades and enhancements (lua/ui/game/vo_computer.lua Basic_Orders),
-		// and our own transfer row gets its placeholder line too (the no-rush end is voiced by HudScore's Warn)
+		// DESIGN (row 23-023): extras. The original has upgrade and enhancement lines (lua.nx2:lua/ui/game/vo_computer.lua
+		// Basic_Orders) but nothing plays them, so they sound only with the extravoices option (ui-scan UI25, PNG-040); our own
+		// transfer row gets its placeholder line too (the no-rush end is voiced by HudScore's Warn)
 		{"Upgrade complete", "upgraded"}, {"Enhancement complete", "enhanced"}, {"Unit transferred", "transferred"}};
 	for (const auto& [part, kind]: LINES) if (text.find(part) != std::string::npos) return kind;
 	return {};
+}
+// ui-scan UI25 (PNG-040): the voices heard whatever the extravoices option says. The original plays its six VOSounds keys
+// (lua.nx2:lua/aibrain.lua:249-256: nuke launch, transport full, refused transfer, no air pad, air pads busy, commander under
+// attack), the no-rush end, overcharge ready and the match result; commander health is REQ (Core/HudAlerts/Alerts.h
+// COMMANDER_STEPS). Every other alert voice is an extra, heard only with the option on.
+inline bool OriginalVoice(std::string_view kind) {
+	constexpr std::string_view KINDS[] = {"nuclear_launch", "strategic_launch", "nuke", "transport_full", "transfer_failed",
+		"staging_none", "staging_busy", "commander_attack", "commander_health", "norush_end", "shot_ready", "overcharge", "victory",
+		"defeat"};
+	for (const auto k: KINDS) if (k == kind) return true;
+	return false;
 }
 inline std::string SeverityOfLevel(const std::string& level) { return level == "critical" ? "critical" : level == "caution" ? "high" : ""; }
 

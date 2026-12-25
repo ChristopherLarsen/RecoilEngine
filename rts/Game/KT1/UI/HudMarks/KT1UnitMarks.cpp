@@ -403,8 +403,13 @@ private:
 		glDepthMask(GL_TRUE);
 		glDepthFunc(GL_ALWAYS);
 		const auto mouse = U::Mouse();
-		const auto over = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		const auto over = U::UnitNear(L, static_cast<int>(mouse.x), static_cast<int>(mouse.y));   // OR11: the pick square
 		bool hoveringSelected = false;
+		for (const int u: U::BoxPreview()) {      // OR11: what the box being dragged would take (faf-re ui/SelectionDragger.cpp:508-531)
+			if (!HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
+			Set(u, look.selected);
+			++last.sets;
+		}
 		for (const int u: M::Selection()) {        // R5: the selected own units' brighter set
 			if (look.selectedSets <= 0.0f && over != u) continue;
 			if (HudMarks::RelationOf(L, u) != Relation::Own || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;

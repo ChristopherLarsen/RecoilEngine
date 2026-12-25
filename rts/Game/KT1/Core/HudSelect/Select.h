@@ -56,6 +56,39 @@ inline float DragThreshold(float pixels, float scale, float multiplier = 1.0f) {
 inline bool Dragged(float dx, float dy, float threshold) {
 	return std::max(std::abs(dx), std::abs(dy)) > threshold;
 }
+// PARITY: faf-re ui/SelectionDragger.cpp:31-37,513-526: a box starts once the cursor is more than 4 px from the press in a
+// straight line, whatever the click tolerance (OR11, ui-scan SEL-015)
+inline constexpr float BOX_LATCH = 4.0f;
+inline bool BoxLatched(float dx, float dy, float latch = BOX_LATCH) { return dx * dx + dy * dy > latch * latch; }
+// the pick square's half side: the click tolerance option (lua.nx2:lua/options/options.lua:754-786 selection_threshold_regular
+// 10, _reclaim 10, _replay 20), at the UI scale; the replay camera setting widens it as before
+inline constexpr float PICK_REGULAR = 10.0f;   // PARITY: lua.nx2:lua/options/options.lua:756 selection_threshold_regular
+inline constexpr float PICK_REPLAY = 20.0f;    // PARITY: lua.nx2:lua/options/options.lua selection_threshold_replay
+inline float PickHalf(float pixels, float scale, float multiplier = 1.0f) {
+	return std::clamp(pixels, 1.0f, 80.0f) * scale * std::clamp(multiplier, 0.5f, 6.0f);   // DESIGN: the options' own range
+}
+// PARITY: faf-re ui/UiRuntimeTypes.cpp:20932-21110 (CUIWorldView::UpdateSelection): of the units inside the square of +-half px
+// round the cursor, the one whose position lies nearest the cursor on screen is hovered and clicked; the first of a tie
+// PARITY: faf-re sim/CWldSession.cpp:10674-10679,10705-10710 (OR12): a click on another army's unit keeps the selection only with
+// Shift or Ctrl; a plain one empties it
+// PARITY: lua.nx2:lua/keymap/misckeyactions.lua:187-203 (OR13, SEL-047): acu_select_cg and acu_append_cg, unbound by default, also move the
+// camera to the commander on a second press within one second; the bound commander keys only select
+inline constexpr float COMMANDER_LOOK = 1.0f;
+inline bool CommanderLooks(bool lookingAction, float sinceLast) { return lookingAction && sinceLast >= 0.0f && sinceLast <= COMMANDER_LOOK; }
+inline bool KeepOnForeignClick(bool shift, bool ctrl) { return shift || ctrl; }
+struct PickCandidate { int unit = -1; float x = 0.0f, y = 0.0f; };   // a unit in the square and its position on screen
+inline std::optional<int> NearestPick(const std::vector<PickCandidate>& in, float x, float y) {
+	std::optional<int> best;
+	float bestSq = 0.0f;
+	for (const auto& c: in) {
+		const float sq = (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y);
+		if (!best || sq < bestSq) {
+			best = c.unit;
+			bestSq = sq;
+		}
+	}
+	return best;
+}
 inline bool Has(const Units& list, int u) { return std::find(list.begin(), list.end(), u) != list.end(); }
 inline Units Toggled(const Units& list, int u) {
 	Units out;

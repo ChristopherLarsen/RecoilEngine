@@ -95,6 +95,13 @@ bool HudBuild::OriginalKey(int key, bool shift) {
 		if (OpenTier(got->tier - 1)) keys = Keys::Items;
 		else Denied();
 	} else {
+		std::vector<const U::Def*> kinds;
+		for (const int u: M::Selection()) kinds.push_back(U::Of(L, u));
+		if (!B::OneKind(kinds)) {             // OR14: refused, the mode stays open
+			Denied();
+			MarkKeys();
+			return true;
+		}
 		if (dirty) Rebuild();
 		keys = Keys::Items;
 		const int i = firstCell + got->item;

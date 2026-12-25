@@ -62,15 +62,18 @@ KT1_CASE("STW-MARKER", "projectile glows pulse at distance, respect visibility a
 	KT1_CHECK_EQ(MarkerGlow(0, true), MarkerGlow(1, true));
 }
 
-KT1_CASE("STW-WHO", "own: the target's ping; enemy: warned with the border and no ping; full view: the team, silo and target") {
+KT1_CASE("STW-WHO", "own: the target's ping; enemy: the voice alone, a row and the border only with the option, never a ping; full view: the team, silo and target") {
 	const StrategicLookConfig c;
 	const Warning own = LaunchWarning(c, Ev(), Viewer::Own, "Red", STEP);
 	KT1_CHECK(own.on && own.text == "Strategic missile launched" && own.sound == "strategic_launch" && own.pingCount == 1);
 	KT1_CHECK(Near(own.pings[0].x, 6000.0f) && Near(own.pings[0].z, 5000.0f));
 	const Warning enemy = LaunchWarning(c, Ev(), Viewer::Enemy, "Red", STEP);
-	KT1_CHECK(enemy.on && enemy.text == "Nuclear launch detected" && enemy.pingCount == 0 && enemy.edge && enemy.sound == "nuclear_launch");
+	KT1_CHECK(enemy.on && enemy.pingCount == 0 && !enemy.row && !enemy.edge && enemy.sound == "nuclear_launch");   // ui-scan UI25: as the original
+	const Warning shown = LaunchWarning(c, Ev(), Viewer::Enemy, "Red", STEP, true);   // the option enemynukewarn on
+	KT1_CHECK(shown.row && shown.edge && shown.text == "Nuclear launch detected" && shown.pingCount == 0);
 	const Warning spec = LaunchWarning(c, Ev(), Viewer::Spectator, "Red", STEP);
 	KT1_CHECK(spec.text == "Nuclear launch detected: Red" && spec.pingCount == 2);
+	KT1_CHECK(own.row && spec.row && !own.edge && !spec.edge && LaunchWarning(c, Ev(), Viewer::Own, "Red", STEP, false).row);
 	KT1_CHECK(Near(own.at, 10.0f) && Near(enemy.at, 10.0f));   // at the order
 	KT1_CHECK(ViewerOf(0, 0, false) == Viewer::Own && ViewerOf(0, 1, false) == Viewer::Enemy && ViewerOf(0, 0, true) == Viewer::Spectator);
 }

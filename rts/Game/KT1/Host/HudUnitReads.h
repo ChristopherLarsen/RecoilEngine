@@ -96,6 +96,10 @@ std::optional<Spot> Ground(int x, int y);                   // Spring.TraceScree
 struct Pressed { bool alt = false, ctrl = false, shift = false; };
 Pressed Keys();                                         // Spring.GetModKeyState
 void DragThresholds(float selection, float reclaim);
+void PickSquare(float half);                              // the pick square's half side in px, set by HudSelect; 0: the bare ray
+std::optional<int> UnitNear(lua_State* L, int x, int y);  // the unit hovered and clicked at a window point from the top left (OR11)
+void BoxPreview(std::vector<int> units);                  // what a box being dragged would take, for its brackets (OR11)
+const std::vector<int>& BoxPreview();
 struct MouseAt { float x = 0, y = 0; bool left = false, right = false; float pressX = 0, pressY = 0; };   // x, y from the view's top left
 MouseAt Mouse();
 bool FileExists(const std::string& path);               // VFS.FileExists

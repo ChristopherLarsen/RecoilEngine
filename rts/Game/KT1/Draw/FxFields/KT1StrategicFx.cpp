@@ -266,7 +266,7 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.trailOn = May(StrategicEffect::Trail);
 	const ViewerView who = view->Viewer();
 	Announce(LaunchWarning(look, ev, ViewerOf(ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
-		DrawSight::LeaderName(ev.team).c_str(), Core::Rate::StepSeconds()), "nuclear_launch", ev.team);
+		DrawSight::LeaderName(ev.team).c_str(), Core::Rate::StepSeconds(), enemyWarn), "nuclear_launch", ev.team);
 }
 
 bool StrategicRule::SeesLaunch(const Core::Fx::StrategicLaunch& e) const {

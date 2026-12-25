@@ -191,6 +191,7 @@ protected:
 		CueAudio::TakeKept([this](const std::string& event, unsigned n) { player.Held(event, n); });
 		prompt = ArgString(1);
 		Sliders();
+		extraVoices = ProfileIs("extravoices", true);   // unset: off, as the original (ui-scan UI25)
 		Modal(ArgString(0));
 		if (player.Paused()) return;
 		if (!player.Over()) Throttles(now);
@@ -291,7 +292,10 @@ private:
 		Sounds::Current() = nullptr;
 		for (const char* event: {"fire", "impact"}) CueAudio::SetZoomCut(event, 0.0f);
 	}
-	void Request(const Audio::AlertRequest& r) { if (queue) queue->Request(r); }
+	void Request(const Audio::AlertRequest& r) {
+		if (!extraVoices && !C::OriginalVoice(r.kind)) return;   // ui-scan UI25: a voice the original never plays
+		if (queue) queue->Request(r);
+	}
 	Subject Unit(int arg) const {
 		Subject s;
 		s.unit = static_cast<int>(ArgNumber(arg));
@@ -574,6 +578,7 @@ private:
 	}
 
 	Sounds::Player player;
+	bool extraVoices = false;
 	Audio::ZoomCuts cuts;
 	std::unique_ptr<Audio::VoiceThrottle> throttle;
 	std::unique_ptr<Audio::AlertQueue> queue;

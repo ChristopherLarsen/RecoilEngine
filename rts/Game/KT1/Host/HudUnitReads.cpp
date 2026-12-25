@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudSelect/BandBox.h"
+#include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -755,6 +756,40 @@ std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y
 		}
 	}
 	return out;
+}
+namespace {
+float pickHalf = 0.0f;
+std::vector<int> boxPreview;
+}
+void PickSquare(float half) { pickHalf = half; }
+void BoxPreview(std::vector<int> units) { boxPreview = std::move(units); }
+const std::vector<int>& BoxPreview() { return boxPreview; }
+// Every army in sight, as the original's pick (faf-re ui/UiRuntimeTypes.cpp:20932-21110): a unit on a carrier, a dead one and one
+// still hidden while it goes up are left out; the nearest position on screen wins (Core/HudSelect/Select.h NearestPick).
+std::optional<int> UnitNear(lua_State* L, int x, int y) {
+	if (pickHalf <= 0.0f) return UnitAt(x, y);
+	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;
+	namespace S = Core::HudSelect;
+	const auto vec = [](const float3& v) { return S::Vec{v.x, v.y, v.z}; };
+	const int left = static_cast<int>(std::floor(x - pickHalf)), right = static_cast<int>(std::ceil(x + pickHalf));
+	const int top = static_cast<int>(std::floor(y - pickHalf)), bottom = static_cast<int>(std::ceil(y + pickHalf));
+	const auto ray = [&](int px, int py) { return vec(camera->CalcPixelDir(px, py)); };
+	const S::BandSolid solid(vec(camera->GetPos()), {ray(left, top), ray(right, top), ray(right, bottom), ray(left, bottom)},
+		vec(camera->GetForward()), camera->GetFarPlaneDist());
+	std::vector<S::PickCandidate> in;
+	for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
+		for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
+			if (unit->isDead || unit->noDraw || SupComSelect::UnfinishedHidden(unit) || unit->GetTransporter() != nullptr || !LuaUtils::IsUnitVisible(L, unit)) continue;
+			const auto& box = unit->selectionVolume;
+			const float3 middle = unit->drawMidPos + unit->GetObjectSpaceVec(box.GetOffsets());
+			if (!solid.Takes({vec(middle), {vec(unit->rightdir), vec(unit->updir), vec(unit->frontdir)}, vec(box.GetHScales())})) continue;
+			const float3 p = camera->CalcViewPortCoordinates(unit->drawPos);
+			if (p.z >= 1.0f) continue;   // behind the camera
+			in.push_back({unit->id, p.x, static_cast<float>(globalRendering->viewSizeY) - p.y});   // DESIGN: from the top, as the cursor
+		}
+	}
+	const auto best = S::NearestPick(in, static_cast<float>(x), static_cast<float>(y));
+	return best ? best : UnitAt(x, y);   // DESIGN: a unit whose box the ray meets but whose solid misses the square
 }
 std::optional<Spot> Ground(int x, int y) {
 	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;

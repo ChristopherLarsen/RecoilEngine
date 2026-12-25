@@ -511,3 +511,8 @@ KT1_CASE("HUD-MENU-LAND-FIRST", "first-minute 7: the land factory leads the cons
 	KT1_CHECK(Before(air, naval, false) && Before(naval, other, false));
 	KT1_CHECK(!Before(air, land, false));
 }
+
+KT1_CASE("HUD-BUILD-ONE-KIND", "OR14: build mode's item keys refuse no selection or units of more than one type (lua.nx2:lua/ui/game/buildmode.lua:49-69)") {
+	KT1_CHECK(!OneKind(std::vector<int>{}) && OneKind(std::vector<int>{7}) && OneKind(std::vector<int>{7, 7, 7}));
+	KT1_CHECK(!OneKind(std::vector<int>{7, 7, 8}) && !OneKind(std::vector<int>{8, 7}));
+}

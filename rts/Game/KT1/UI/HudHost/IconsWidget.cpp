@@ -403,7 +403,7 @@ int LInitialize(lua_State* L) {
 	return 0;
 }
 int LDrawInMiniMap(lua_State* L) {
-	if (state->models) Tell(L, "MinimapModels", "Draw", Hud(L).Flag("mmhidemodels"));
+	if (state->models) Tell(L, "MinimapModels", "Draw", Hud(L).Flag("mmhidemodels", true, true));   // unset: hidden, as the original (ui-scan PNG-049)
 	if (state->fog) Tell(L, "VisionFog", "DrawMinimap", std::nullopt);
 	if (state->hosts) Tell(L, "MinimapUnits", "Draw", std::nullopt);
 	return 0;

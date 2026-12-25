@@ -43,6 +43,7 @@ protected:
 		acks.clear();
 		auto* fx = Effects();
 		fx->reduceMotion = ProfileIs("reducemotion", true);
+		fx->enemyWarn = ProfileIs("enemynukewarn", true);   // unset: off, as the original (ui-scan UI25)
 		for (const auto& a: fx->announcements) Warn(a);
 		fx->announcements.clear();
 		for (const auto& s: fx->sounds) Sound(s);
@@ -60,7 +61,7 @@ private:
 		if (a.pingCount > 0) {
 			const auto& p = a.pings[0];
 			Call("WG.hudAlerts.Raise", {a.kind, std::string("strategic"), a.warning.text, std::string("critical"), p.x, HudUnits::Height(p.x, p.z), p.z});
-		} else Call("WG.hudAlerts.Raise", {a.kind, std::string("strategic"), a.warning.text, std::string("critical")});
+		} else if (a.warning.row) Call("WG.hudAlerts.Raise", {a.kind, std::string("strategic"), a.warning.text, std::string("critical")});
 		if (!a.warning.sound.empty() && Sounds::Current() != nullptr) Sounds::Current()->Warn(a.warning.sound);
 	}
 	void Sound(const FxFields::BlastSound& s) {

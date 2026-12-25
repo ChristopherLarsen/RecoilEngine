@@ -91,6 +91,13 @@ inline std::optional<OrigKey> Original(char ch) {
 	return OrigKey{false, 0, static_cast<int>(at) + 1};
 }
 
+// PARITY: lua.nx2:lua/ui/game/buildmode.lua:49-69 (OR14, CUR-046): an item key with no selection, or units of more than one type,
+// plays the error sound and leaves the build mode open
+template <typename Kind>
+inline bool OneKind(const std::vector<Kind>& kinds) {
+	return !kinds.empty() && std::all_of(kinds.begin(), kinds.end(), [&](const Kind& k) { return k == kinds.front(); });
+}
+
 // A visible, editable queue belongs to a sole selection, including during a change of selection.
 inline bool SingleQueue(size_t selectionSize) { return selectionSize == 1; }
 // PARITY:26-037. Right-click removes a whole stack unless fine deselection is on.

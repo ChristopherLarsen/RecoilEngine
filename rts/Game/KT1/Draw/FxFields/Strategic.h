@@ -136,6 +136,7 @@ struct Warning {
 	MapPing pings[2];
 	int32_t pingCount = 0;
 	bool edge = false;                // flash the minimap border: no position to show
+	bool row = true;                  // an alert row; false: the voice alone (ui-scan UI25)
 };
 struct RecentPing { float x = 0.0f, z = 0.0f, time = 0.0f; int32_t team = 0; };
 
@@ -163,8 +164,10 @@ struct GroundAt { void* ctx = nullptr; float (*height)(void* ctx, float x, float
 
 bool Allowed(StrategicEffect effect, const EffectSwitches& switches);
 Viewer ViewerOf(int32_t allyTeam, int32_t viewerAllyTeam, bool spectatorFullView);
+// enemyRow: the option enemynukewarn. Off, an enemy hears the voice alone, with no row and no border, as the original
+// (lua.nx2:lua/ui/game/nukelaunchping.lua DoNukePing skips a launch that carries no location; ui-scan PNG-024)
 Warning LaunchWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer,
-	const char* teamName, float stepSeconds);
+	const char* teamName, float stepSeconds, bool enemyRow = false);
 Warning InterceptWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer,
 	bool involvedAlly, bool seesIntercept, float x, float z, float stepSeconds);
 bool MergePing(const StrategicLookConfig& c, std::vector<RecentPing>& recent, float x, float z, int32_t team, float now);
