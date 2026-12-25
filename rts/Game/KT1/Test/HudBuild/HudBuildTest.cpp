@@ -389,7 +389,7 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	KT1_CHECK(rml.find("Tank &lt;x&gt;  (T2)  [Q]") != std::string::npos);
 	KT1_CHECK(rml.find("Material 250 (25.0/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
 	KT1_CHECK(rml.find("Health 99.5") != std::string::npos && rml.find("speed 2.0") != std::string::npos);
-	KT1_CHECK(rml.find("Omni: 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
+	KT1_CHECK(rml.find("deep sensor - radius 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("Vision") == std::string::npos);
 	c.mode = "off";
@@ -408,7 +408,6 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	const auto full = Card(d, c);
 	KT1_CHECK(full.find("Build &lt;test&gt; &amp; repair") != std::string::npos && full.find("fallback") == std::string::npos);
 	KT1_CHECK(full.find("Build time 00:01") != std::string::npos && full.find("Health 200") != std::string::npos);
-	KT1_CHECK(Abilities(d) == "reclaims");
 	d.weapons.emplace_back().name = "Sample";
 	KT1_CHECK(Card(d, c).find("dc-weapon") != std::string::npos);
 	c.armament = false;
@@ -420,7 +419,7 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	c.description.clear();
 	KT1_CHECK(Card(d, c).find("fallback") != std::string::npos && Card(d, c).find("Health ") != std::string::npos);
 	c.mode = "limited";
-	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("Abilities") == std::string::npos);
+	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("dc-ability") == std::string::npos);
 }
 KT1_CASE("HUD-BUILD-CARD-PRODUCTION", "first-minute 11: the card shows separate production, upkeep, adjacency and upgrade lines (Percent rounds half up)") {
 	KT1_CHECK(Percent(0.0625f) == "6.3%" && Percent(0.5f) == "50%" && Percent(0.0125f) == "1.3%");

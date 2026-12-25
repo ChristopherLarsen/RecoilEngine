@@ -222,6 +222,9 @@ private:
 			if (const auto line = K::ShieldLine(*fill, shieldMost, def.Number("shd_regen_rate").value_or(0.0f), detailed); !line.empty())
 				out += "<div class=\"ic-hp\" id=\"ic-shield-n\">" + line + "</div>";
 		}
+		// PARITY:lua ui/game/unitview.lua:271-279 (option gui_detailed_unitview): a build rate; an own unit's is among its abilities
+		if (detailed && field != Field::Own && def.buildSpeed > 0.0f)
+			out += "<div class=\"ic-row\" id=\"ic-build\"><span class=\"ic-cell\">Build rate " + K::InfoNumber(def.buildSpeed) + "/s</span></div>";
 		out += FuelBar(def) + ProgressRow(facts);
 		out += EconomyRow();   // audit-unit-rollover: every seen unit, as the original
 		if (field == Field::Own) out += OwnRows(def);

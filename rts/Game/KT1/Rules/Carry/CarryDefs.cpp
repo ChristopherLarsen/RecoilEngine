@@ -12,6 +12,7 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Carry/CarryApi.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -193,6 +194,13 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	return d;
 }
 
+namespace {
+std::vector<float> slows;   // by unit def id: what CarryApi.h answers, rebuilt with the defs
+}
+float CarryFacts::TransportSlow(int unitDef) {
+	return unitDef > 0 && static_cast<size_t>(unitDef) < slows.size() ? slows[static_cast<size_t>(unitDef)] : 0.0f;
+}
+
 void Carry::BuildDefs() {
 	Rows(config.need, state.room.need);
 	Rows(config.use, state.room.use);
@@ -201,8 +209,14 @@ void Carry::BuildDefs() {
 	state.empty = config.empty;
 	state.cargoCap = config.cargoCap;
 	state.defs.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, {});
-	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec())
-		if (ud.id > 0 && static_cast<size_t>(ud.id) < state.defs.size()) state.defs[static_cast<size_t>(ud.id)] = DefOf(ud);
+	slows.assign(state.defs.size(), 0.0f);
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		if (ud.id <= 0 || static_cast<size_t>(ud.id) >= state.defs.size()) continue;
+		const Core::Carry::Def& d = state.defs[static_cast<size_t>(ud.id)] = DefOf(ud);
+		// PARITY:lua ui/game/unitviewDetail.lua:800-806: stated for what a transport carries on land, not the giants
+		if (d.size != Core::Cargo::NO_SIZE && !ud.canfly && !ud.IsImmobileUnit() && DefParams::Num(ud, "eco_tier") != 4.0f)
+			slows[static_cast<size_t>(ud.id)] = d.transportReduction;
+	}
 }
 
 void Carry::LuaPasses(std::vector<LuaPass>& out) const {

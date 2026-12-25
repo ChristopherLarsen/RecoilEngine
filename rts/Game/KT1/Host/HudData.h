@@ -7,6 +7,9 @@
 #include "Game/KT1/Core/HudKit/Strings.h"
 #include "Game/KT1/Data/Json.h"
 
+#include <utility>
+#include <vector>
+
 namespace KT1::HudData {
 
 bool TableText(const std::string& name, std::string& out);   // the file of the match's set, else the common one; false: none
@@ -15,6 +18,8 @@ const Data::Node& Combat();                         // gamedata/cmb_values.lua's
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args = {});
 std::string Plain(const std::string& key);           // the text as it is; empty: no language file has the key
 std::string UnitText(const std::string& def, const char* field);   // strings/units_<lang>: "name", "class", "role"; empty: none
+// the damage multipliers of an armour class, by damage type; an unknown class reads as "unassigned"
+std::vector<std::pair<std::string, float>> ArmourMults(const std::string& armour);
 
 } // namespace KT1::HudData
 

@@ -18,10 +18,25 @@ namespace KT1::Core::HudKit {
 
 constexpr float ELMOS_PER_MU = 8.0f;      // REQ OUT-0001: elmos a map unit
 
+// PARITY:lua ui/game/unitviewDetail.lua:556-741: what a weapon's lines say beside damage and reload
+struct MissileFacts {                     // a missile launcher's missile; radii and ranges in map units
+	bool set = false;
+	float innerDamage = 0, innerRadius = 0, outerDamage = 0, outerRadius = 0, damage = 0, radius = 0;
+	float mass = 0, energy = 0, work = 0, rangeMin = 0, rangeMax = 0;
+};
+// a death weapon: one or two areas about the dying unit, radii in elmos
+struct DeathBlast { float damage = 0, radius = 0, alsoDamage = 0, alsoRadius = 0; };
 struct Weapon {
 	std::string name, description, damageType;
 	float damage = 0, shield = 0, reload = 0, range = 0;   // range in elmos
 	int salvo = 1, projectiles = 1;
+	std::string category;                 // customParams.range_category, or "bomb" / "kamikaze"; empty: none
+	std::string upgrade;                  // customParams.enhancement: the upgrade that fits it
+	bool manualFire = false;
+	float splash = 0, minRange = 0;       // elmos
+	float pulses = 1, initialDamage = 0;  // each shot's damage is dealt this often, plus this once
+	float chargeEnergy = 0, chargeDrain = 0;   // energy a shot takes, and a second
+	MissileFacts silo;
 };
 struct Def {                              // a unit definition's fields, named as Lua's UnitDefs
 	int id = 0;
@@ -37,6 +52,11 @@ struct Def {                              // a unit definition's fields, named a
 	int radar = 0, sonar = 0, jammer = 0;
 	std::vector<Weapon> weapons;
 	std::map<std::string, std::string> params;
+	float reverseSpeed = 0, acceleration = 0, turnRate = 0;   // elmos a second, elmos a second squared, degrees a second
+	float buildDistance = 0;              // elmos
+	float transportSlow = 0;              // elmos a second it takes off a transport that carries it
+	std::vector<DeathBlast> deaths;
+	bool deathsRead = false;              // the host has asked the rules for them
 
 	std::string IconPath(const std::string* original) const {
 		const auto& type = original && !original->empty() ? *original : iconType;
@@ -71,24 +91,6 @@ struct Def {                              // a unit definition's fields, named a
 		return transportCapacity > 0 && !params.contains("spc_dock_slots") && !params.contains("spc_carry_storage_slots");
 	}
 };
-
-// PARITY: lua/ui/game/unitviewDetail.lua:707-712: a unit's card lists its blueprint's ability labels (Display.Abilities). Ours are the keys of
-// customParams.abilities, each worded by the game's string `hud.ability.<key>`; word(string key, fallback) gives the text.
-template <class Word> std::string RosterAbilities(const Def& d, const Word& word) {
-	const std::string keys = d.Param("abilities");
-	std::string out;
-	for (size_t at = 0; at < keys.size();) {
-		size_t end = keys.find(',', at);
-		if (end == std::string::npos) end = keys.size();
-		const std::string key = keys.substr(at, end - at);
-		at = end + 1;
-		if (key.empty()) continue;
-		std::string fallback = key;
-		std::replace(fallback.begin(), fallback.end(), '_', ' ');   // a key with no string reads as itself
-		out += (out.empty() ? "" : ", ") + word("hud.ability." + key, fallback);
-	}
-	return out;
-}
 
 // class token -> our wording (placeholder wording, UI-BUILD-NOTES 6)
 inline constexpr std::array<std::pair<std::string_view, std::string_view>, 34> CLASSES{{

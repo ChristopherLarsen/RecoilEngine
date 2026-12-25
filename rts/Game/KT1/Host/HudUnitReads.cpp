@@ -16,6 +16,9 @@
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
+#include "Game/KT1/Rules/Carry/CarryApi.h"
+#include "Game/KT1/Rules/Commander/CommanderApi.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 
 #include "DrawView.h"
@@ -58,6 +61,7 @@
 #include "Game/KT1/Core/Projectiles/BeamCadence.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Input/KeyInput.h"
+#include "System/SpringMath.h"
 
 #include <SDL_keycode.h>
 #include <SDL_mouse.h>
@@ -81,6 +85,43 @@ static_assert(OrdersCore::STOP == CMD_STOP && OrdersCore::MOVE == CMD_MOVE && Or
 	&& OrdersCore::RECLAIM == CMD_RECLAIM && OrdersCore::MANUAL_FIRE == CMD_MANUALFIRE && OrdersCore::CAPTURE == CMD_CAPTURE);
 static_assert(OrdersCore::SKIPPED == std::array<int, 8>{CMD_FIRE_STATE, CMD_SELFD, CMD_LOAD_ONTO, CMD_TIMEWAIT, CMD_DEATHWAIT, CMD_SQUADWAIT, CMD_GATHERWAIT, CMD_MOVE_STATE});   // DESIGN: the list's length; UI-T7: CMD_WAIT is shown as the Pause tile
 static_assert(OrdersCore::TYPE_ICON == CMDTYPE_ICON && OrdersCore::TYPE_MODE == CMDTYPE_ICON_MODE && OrdersCore::TYPE_NEXT == CMDTYPE_NEXT && OrdersCore::TYPE_PREV == CMDTYPE_PREV);
+
+// what the card's weapon lines say beside damage and reload, from the weapon def's keys the rules themselves read
+void WeaponFacts(const WeaponDef& def, Core::HudKit::Weapon& row) {
+	const auto& cp = def.customParams;
+	const auto text = [&](const char* key) { const auto it = cp.find(key); return it == cp.end() ? std::string() : it->second; };
+	const auto num = [&](const char* key) { return std::strtof(text(key).c_str(), nullptr); };
+	row.category = text("range_category");
+	if (row.category == "none") row.category.clear();
+	if (num("kamikaze") != 0.0f) row.category = "kamikaze";
+	else if (row.category.empty() && def.type == "AircraftBomb") row.category = "bomb";
+	row.upgrade = text("enhancement");
+	row.manualFire = def.manualfire;
+	row.splash = def.damages.damageAreaOfEffect;
+	row.minRange = num("range_min") * SQUARE_SIZE;
+	const float pieces = Core::HudKit::SplitPieces(cp);
+	if (num("dot_time") > 0.0f && num("dot_pulses") >= 2.0f) row.pulses = num("dot_pulses");   // DESIGN: two pulses or none (CMB-006 R6)
+	row.initialDamage = num("initial_damage") * pieces;
+	row.chargeEnergy = num("shot_cost_energy");
+	if (row.chargeEnergy > 0.0f) {
+		const float drain = num("drain_energy");   // without one the rule takes the cost over the reload (KT1TimedRules.cpp)
+		row.chargeDrain = drain > 0.0f ? drain : row.chargeEnergy / std::max(def.reload, INV_GAME_SPEED);
+	}
+	if (cp.find("silo_kind") == cp.end()) return;
+	auto& s = row.silo;
+	s.set = true;
+	s.innerDamage = num("silo_ring_inner_damage");
+	s.innerRadius = num("silo_ring_inner_radius");
+	s.outerDamage = num("silo_ring_outer_damage");
+	s.outerRadius = num("silo_ring_outer_radius");
+	s.damage = num("silo_damage");
+	s.radius = num("silo_damage_radius");
+	s.mass = num("silo_missile_cost_mass");
+	s.energy = num("silo_missile_cost_energy");
+	s.work = num("silo_missile_work");
+	s.rangeMin = num("silo_range_min");
+	s.rangeMax = num("silo_range_max");
+}
 
 Def Make(const UnitDef& d) {
 	Def out;
@@ -142,9 +183,15 @@ Def Make(const UnitDef& d) {
 		row.salvo = DisplaySalvo(*w.def);
 		row.projectiles = w.def->projectilespershot;
 		if (const auto type = w.def->customParams.find("damage_type"); type != w.def->customParams.end()) row.damageType = type->second;
+		WeaponFacts(*w.def, row);
 		out.weapons.push_back(std::move(row));
 	}
 	for (const auto& [key, value]: d.customParams) out.params[key] = value;
+	// the definition's movement is per stock step (UnitDef.cpp); the card states it a second
+	out.reverseSpeed = d.rSpeed;
+	out.acceleration = d.maxAcc * GAME_SPEED * GAME_SPEED;
+	out.turnRate = d.turnRate * GAME_SPEED * 360.0f / SPRING_CIRCLE_DIVS;   // DESIGN: degrees in a full turn
+	out.buildDistance = d.buildDistance;
 	return out;
 }
 
@@ -200,13 +247,30 @@ int DisplaySalvo(const WeaponDef& def) {
 	return Core::Projectiles::DisplayPulses(def.beamtime, static_cast<float>(std::atof(at->second.c_str())));
 }
 
+namespace {
+// what only the running rules know of a definition; asked again until the damage rule answers
+void RuleFacts(Def& def) {
+	def.transportSlow = CarryFacts::TransportSlow(def.id);
+	def.deaths.clear();
+	if (const auto* e = Damage::EffectOf(def.id); e != nullptr && e->present)
+		def.deaths.push_back({e->zone.damage, e->zone.radius, e->hasAlso ? e->also.damage : 0.0f, e->hasAlso ? e->also.radius : 0.0f});
+	float inner = 0, innerRadius = 0, outer = 0, outerRadius = 0;
+	if (def.CommandUnit() && CommanderApi::DeathRings(inner, innerRadius, outer, outerRadius))
+		def.deaths.push_back({outer, outerRadius, inner, innerRadius});
+	def.deathsRead = Damage::Active();
+}
+} // namespace
+
 const Def* Find(int id) {
 	auto& cache = Defs();
-	const auto found = cache.defs.find(id);
-	if (found != cache.defs.end()) return &found->second;
-	const auto* def = unitDefHandler->GetUnitDefByID(id);
-	if (def == nullptr) return nullptr;
-	return &cache.defs.emplace(id, Make(*def)).first->second;
+	auto found = cache.defs.find(id);
+	if (found == cache.defs.end()) {
+		const auto* def = unitDefHandler->GetUnitDefByID(id);
+		if (def == nullptr) return nullptr;
+		found = cache.defs.emplace(id, Make(*def)).first;
+	}
+	if (!found->second.deathsRead) RuleFacts(found->second);
+	return &found->second;
 }
 const Def* Named(const std::string& name) {
 	const auto* def = unitDefHandler->GetUnitDefByName(name);

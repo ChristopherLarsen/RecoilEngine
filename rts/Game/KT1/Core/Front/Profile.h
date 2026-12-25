@@ -87,7 +87,7 @@ private:
 		static constexpr std::pair<const char*, K> TYPES[] = {
 			{"layout", K::String}, {"iconscale", K::Number}, {"textsize", K::Number}, {"palette", K::String}, {"ratemode", K::String},
 			{"fe", K::Table}, {"templates", K::Table}, {"bars", K::Bool}, {"showfps", K::Bool}, {"minimapHidden", K::Bool},
-			{"reducemotion", K::Bool}, {"captions", K::Bool}, {"udenhanced", K::Bool}, {"udformat", K::String}, {"tooltips", K::Bool},
+			{"reducemotion", K::Bool}, {"captions", K::Bool}, {"udenhanced", K::Bool}, {"udmore", K::Bool}, {"udformat", K::String}, {"tooltips", K::Bool},
 			{"keylabels", K::Bool}, {"snd_master", K::Number}, {"snd_effects", K::Number}, {"snd_voice", K::Number}, {"snd_music", K::Number},
 			{"snd_ui", K::Number}, {"snd_ambience", K::Number}, {"snd_density", K::String}, {"snd_debug", K::Bool}};
 		for (const auto& [key, kind]: TYPES) if (const auto* v = t.Find(key); v != nullptr && v->kind != kind) t.Set(key, Value());

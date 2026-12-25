@@ -4,10 +4,12 @@
 #ifndef KT1_CORE_HUD_UNIT_DETAIL_DETAIL_H
 #define KT1_CORE_HUD_UNIT_DETAIL_DETAIL_H
 
-#include "../HudKit/UnitInfo.h"
+#include "../HudKit/CardFacts.h"
 
 namespace KT1::Core::HudUnitDetail {
 
+using HudKit::ArmourClass;
+using HudKit::ArmourLine;
 using HudKit::Def;
 using HudKit::Esc;
 using HudKit::InfoNumber;
@@ -21,25 +23,20 @@ inline std::string BarRml(const char* cls, float part) {
 }
 inline std::string Section(const char* title, const std::string& rows) { return std::string("<div class=\"ud-sec\"><div class=\"ud-h\">") + title + "</div>" + rows + "</div>"; }
 
-struct WeaponRow { std::string name, type; float damage, shots, reload, range, dps; };
-inline std::vector<WeaponRow> Weapons(const Def& d) {
-	std::vector<WeaponRow> out;
-	for (const auto& w: d.weapons) {
-		if (w.shield > 0.0f) continue;   // same as the build card, shown under regeneration
-		const float shots = static_cast<float>(w.salvo) * static_cast<float>(w.projectiles);
-		const float reload = std::max(w.reload, 0.01f);   // DESIGN: not by zero
-		out.push_back({!w.description.empty() ? w.description : !w.name.empty() ? w.name : "Weapon", w.damageType.empty() ? "kinetic" : w.damageType,
-			w.damage, shots, reload, w.range, w.damage * shots / reload});
-	}
+// PARITY:lua ui/game/unitviewDetail.lua: the same weapon lines as the build card (HudKit/CardFacts.h)
+inline std::string LinesRml(const std::vector<HudKit::CardLine>& lines) {
+	std::string out;
+	for (const auto& l: lines) out += std::string("<div class=\"ud-wline ud-") + HudKit::LineClass(l.kind) + "\">" + Esc(l.text) + "</div>";
 	return out;
 }
 inline std::string WeaponsRml(const Def& d) {
-	std::string rows;
-	for (const auto& w: Weapons(d))
-		rows += "<div class=\"ud-weap\"><div class=\"ud-wname\">" + Esc(w.name) + "</div><div class=\"ud-wline\">Damage " + InfoNumber(w.damage) + " x "
-			+ InfoNumber(w.shots) + ", reload " + InfoNumber(w.reload) + "s, range " + InfoNumber(HudKit::MapUnits(w.range)) + ", " + Esc(w.type) + ", "
-			+ InfoNumber(w.dps) + " dps</div></div>";
+	const auto rows = LinesRml(HudKit::WeaponLines(d));
 	return rows.empty() ? rows : Section("Weapons", rows);
+}
+inline std::string MovementRml(const Def& d) {
+	std::string rows;
+	for (const auto& line: HudKit::MoveLines(d)) rows += "<div class=\"ud-wline\">" + Esc(line) + "</div>";
+	return rows.empty() ? rows : Section("Movement", rows);
 }
 
 // repair rates, then the shield's numbers; a rate that is zero or absent gives no row (UI-160)
@@ -60,20 +57,6 @@ inline std::vector<Row> Regen(const Def& d) {
 		add("Shield regeneration delay", number("shd_regen_delay"), " s");
 		add("Shield recharge time", number("shd_recharge_time"), " s");
 	}
-	return out;
-}
-
-inline std::string ArmourClass(const Def& d) {
-	for (const char* key: {"armour_class", "cmb_armour_class", "armour_profile"}) if (d.params.contains(key)) return d.Param(key);
-	return "unassigned";
-}
-// the multipliers that are not neutral, sorted by their text
-inline std::string ArmourLine(const std::vector<std::pair<std::string, float>>& multipliers) {
-	std::vector<std::string> parts;
-	for (const auto& [type, m]: multipliers) if (std::abs(m - 1.0f) > 1e-6f) parts.push_back(type + " " + InfoNumber(m) + "x");   // DESIGN: unit_info.lua's tolerance
-	std::sort(parts.begin(), parts.end());
-	std::string out;
-	for (const auto& p: parts) out += (out.empty() ? "" : ", ") + p;
 	return out;
 }
 
