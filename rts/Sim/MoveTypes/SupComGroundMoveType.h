@@ -345,6 +345,7 @@ private:
 	bool HoldsAgainstPush() const override;
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
+	bool AtCoveredGoal() const; // KT1: near a goal that parked units cover
 	bool AtFullGoal() const override;
 	bool GoalCrowdIsObstacle() const override;
 	/// 03-023: one unit's priority facts (mt supplies the cached role, footprint and live formation, if it is one)

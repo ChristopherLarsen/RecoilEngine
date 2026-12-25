@@ -1954,7 +1954,7 @@ static int DetourSeeds() { static const SupComSimSwitch::Switch single{"SupComGo
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 {
-	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr || coveredGoal != COVERED_NONE)
+	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr || AtCoveredGoal())
 		return false;
 
 	// the mover's half footprint: at least its unit def's (the commander's move class is 1x1, its footprint 2x2)
@@ -2819,10 +2819,18 @@ void CSupComGroundMoveType::CoverCrossHold()
 	coverHolding = true;
 }
 
-// KT1: at a goal that parked units cover, with no way in, near enough for CoveredStopOnContact to end the move; on the way there it drives as
-// ever, as the original treats a taken goal apart only on its path's last cell (faf-re ai/CAiPathNavigator.cpp:1872-1890). There the unit stepped into the parked ones and was put back each frame, or
-// was pushed about by others held up like it, so it never stood still and its order never ended (pr-move-89). PARITY: with no step possible a
-// unit stands, and over 30 still ticks end the move (faf-re ai/CAiPathNavigator.cpp:1833-1888); only a unit that moved looks whom it touches
+// KT1: near a goal that parked units cover. On the way there it goes round crowds and plans round those who stand in the way as to any goal: a
+// commander closed in by tanks and sent to a taken goal never looked for a way out. PARITY: a taken goal is treated apart only on the path's
+// last cell (faf-re ai/CAiPathNavigator.cpp:1872-1890). Switch SupComCoveredNear, default 1; 0: all the way from the order on
+bool CSupComGroundMoveType::AtCoveredGoal() const
+{
+	static const SupComSimSwitch::Switch nearOnly{"SupComCoveredNear", true};
+	return coveredGoal != COVERED_NONE && (!nearOnly || owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH));
+}
+
+// KT1: at such a goal with no way in, near enough for CoveredStopOnContact to end the move. There the unit stepped into the parked ones and
+// was put back each frame, or was pushed about by others held up like it, so it never stood still and its order never ended (pr-move-89).
+// PARITY: with no step possible a unit stands, and over 30 still ticks end the move (faf-re ai/CAiPathNavigator.cpp:1833-1888); only a unit that moved looks whom it touches
 // (unit/CUnitMotion.cpp:4340-4342). So here a step the parked ones put back is refused (PutBackByParked), it does not drive on closed in, and
 // without a step it neither pushes nor is pushed by one at rest (HandleUnitCollisions). Switch SupComFullGoalRest, default 1
 bool CSupComGroundMoveType::AtFullGoal() const
@@ -5855,7 +5863,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
 		return;
 	// driving straight at its goal too: it drove up to who stood there and pushed them before it planned again (MO3a, L21941)
-	if (FollowingLeader() || useRawMovement || scDetourSide != 0 || coveredGoal != COVERED_NONE)
+	if (FollowingLeader() || useRawMovement || scDetourSide != 0 || AtCoveredGoal())
 		return;
 
 	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
