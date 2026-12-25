@@ -421,7 +421,7 @@ CONFIG(bool, SupComCrowdArrive).defaultValue(true).description("supcom: a SupCom
 static bool CrowdArriveOn() { static const SupComSimSwitch::Switch on{"SupComCrowdArrive", true}; return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 // the longest an order's early arrivals are held back in all (PLACEHOLDER: under PTH-004's stuck.time plus stuck.recover)
 static constexpr int CROWD_MAX_FRAMES = GAME_SPEED * 5;
-static bool CrowdStillOn() { static const SupComSimSwitch::Switch on{"SupComCrowdStill", false}; return on; }  // HoldEarlyArrival, ClassifyCoveredGoal (MO3b)
+static bool CrowdStillOn() { static const SupComSimSwitch::Switch on{"SupComCrowdStill", true}; return on; }  // HoldEarlyArrival, ClassifyCoveredGoal (MO3b)
 
 // PTH-008 v4 R4, R4b, R4c, R4e (SF-PTH-8 cases D, D2, D3): a goal covered by standing units. Switch SupComCoveredGoal, default 1
 static bool CoveredGoalOn() { static const SupComSimSwitch::Switch on{"SupComCoveredGoal", true}; return on; }
@@ -2566,7 +2566,7 @@ void CSupComGroundMoveType::HoldEarlyArrival()
 	atGoal = false;
 	atEndOfPath = false;
 	// MO3b. PARITY: faf-re ai/CAiPathNavigator.cpp:1833-1862: a touch ends no move. One short of its place ends once the unit has not moved at
-	// all for more than 30 ticks. Switch SupComCrowdStill, default 0: 0 ends it after 5 s of touches, moving or not
+	// all for more than 30 ticks. Switch SupComCrowdStill, default 1; 0 ends it after 5 s of touches, moving or not
 	crowdFrames = !CrowdStillOn()? (crowdFrames + 1): KT1::Core::Move::StuckAtRest(stillFrames, GAME_SPEED)? CROWD_MAX_FRAMES: std::min(crowdFrames + 1, CROWD_MAX_FRAMES - 1);
 	if (CoverLog() && crowdFrames >= CROWD_MAX_FRAMES)
 		LOG("[SupComCover] f=%d unit %d crowd hold over %.2f elmos from its place, still for %d frames", gs->frameNum, owner->id, owner->pos.distance2D(goalPos), stillFrames);
