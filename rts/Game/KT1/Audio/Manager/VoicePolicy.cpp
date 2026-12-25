@@ -5,11 +5,12 @@
 
 namespace KT1::Audio {
 
-bool VoiceThrottle::Shot(int army, bool ready, float now)
+bool VoiceThrottle::Shot(int army, int unit, bool ready, float now)
 {
 	auto& state = shots[army];
-	const bool fire = ready && !state.wasReady && now - state.last > shotGapSeconds;
+	const bool fire = unit >= 0 && unit == state.unit && ready && !state.wasReady && now - state.last > shotGapSeconds;
 	// Even a throttled edge is consumed until readiness drops again.
+	state.unit = unit;
 	state.wasReady = ready;
 	if (fire)
 		state.last = now;
@@ -43,7 +44,7 @@ float VoiceGap(std::string_view kind)
 	if (kind == "experimental")
 		return 5.2f;    // DESIGN
 	if (kind == "transport_full" || kind == "nuke" || kind == "shot_ready" || kind == "overcharge")
-		return 1.05f;   // PARITY: lua/aibrain.lua VOSounds OnTransportFull / NuclearLaunchDetected timeout 1 s; DESIGN +0.05 s
+		return 1.05f;   // PARITY: lua/aibrain.lua VOSounds OnTransportFull / NuclearLaunchDetected timeout 1 s (shot: lua/ui/game/orders.lua:1042); DESIGN +0.05 s
 	if (kind == "mass_low" || kind == "energy_low" || kind == "mass_critical" || kind == "energy_critical" || kind == "storage_full")
 		return 10.5f;   // DESIGN: the original's economy lines are engine-side with no timeout in its Lua; as its refused-transfer line, +0.5 s
 	if (kind == "base_attack")

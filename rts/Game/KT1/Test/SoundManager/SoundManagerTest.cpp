@@ -166,12 +166,27 @@ KT1_CASE("SOUND-VOICE-TEXT", "UI9: a refused transfer is voiced, reaching the ca
 
 KT1_CASE("SOUND-READY-EDGE", "23-034: a disabled command can become ready again even when energy never dropped") {
 	KT1::Audio::VoiceThrottle t(1.05f, 60.5f);
-	KT1_CHECK(!t.Shot(1, false, 0));
-	KT1_CHECK(t.Shot(1, true, 1));
-	KT1_CHECK(!t.Shot(1, false, 1.25f) && !t.Shot(1, true, 1.5f));
-	KT1_CHECK(t.Shot(2, true, 1.5f));
-	KT1_CHECK(!t.Shot(1, true, 3));
-	KT1_CHECK(!t.Shot(1, false, 4) && t.Shot(1, true, 5));
+	KT1_CHECK(!t.Shot(1, 7, false, 0));
+	KT1_CHECK(t.Shot(1, 7, true, 1));
+	KT1_CHECK(!t.Shot(1, 7, false, 1.25f) && !t.Shot(1, 7, true, 1.5f));
+	KT1_CHECK(!t.Shot(2, 9, false, 1.25f) && t.Shot(2, 9, true, 1.5f));
+	KT1_CHECK(!t.Shot(1, 7, true, 3));
+	KT1_CHECK(!t.Shot(1, 7, false, 4) && t.Shot(1, 7, true, 5));
+}
+
+KT1_CASE("SOUND-SHOT-SELECTED", "PNG-032: the overcharge line needs the unit selected while it turns ready, at most once a second") {
+	KT1::Audio::VoiceThrottle t(1.0f, 60.5f);
+	// nothing with the shot is selected: stored power reaching the cost says nothing
+	KT1_CHECK(!t.Shot(1, -1, false, 0) && !t.Shot(1, -1, true, 1));
+	// selecting a unit that can already fire says nothing, and neither does staying ready
+	KT1_CHECK(!t.Shot(1, 7, true, 2) && !t.Shot(1, 7, true, 3));
+	// selected while short of power: the line comes when it turns ready
+	KT1_CHECK(!t.Shot(1, -1, false, 4) && !t.Shot(1, 7, false, 5) && t.Shot(1, 7, true, 6));
+	// a second rise within a second is dropped
+	KT1_CHECK(!t.Shot(1, 7, false, 6.25f) && !t.Shot(1, 7, true, 6.5f));
+	KT1_CHECK(!t.Shot(1, 7, false, 7.25f) && t.Shot(1, 7, true, 7.5f));
+	// deselected, it stays quiet however the power moves
+	KT1_CHECK(!t.Shot(1, -1, false, 9) && !t.Shot(1, -1, true, 10));
 }
 
 KT1_CASE("SOUND-VOICE-LOCK", "a line is locked per army and kind for its gap") {

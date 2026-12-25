@@ -39,12 +39,16 @@ public:
 		, capGapSeconds(capGapSeconds)
 	{}
 
-	bool Shot(int army, bool ready, float now);
+	// The overcharge-ready line. unit: the selected unit that has the shot, -1 none; ready: it can fire it now (stored power,
+	// not paused). PARITY: lua.nx2 lua/ui/game/orders.lua:1023-1046: the line comes when the selected unit's button turns
+	// enabled. A newly selected unit's button starts enabled, so what it already has is no news.
+	bool Shot(int army, int unit, bool ready, float now);
 	bool Cap(int army, float count, std::optional<float> cap, float now);
 	bool Lock(int army, std::string_view kind, float now);   // true: the line may play (and is stamped)
 
 private:
 	struct ShotState {
+		int unit = -1;
 		bool wasReady = false;
 		float last = -std::numeric_limits<float>::infinity();
 	};

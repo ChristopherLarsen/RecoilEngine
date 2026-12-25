@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "Game/KT1/Audio/Sounds/Classify.h"
 
@@ -23,7 +24,10 @@ void PauseMatch(bool paused);                            // leaves the UI channe
 int Random(int n);                                         // 0 to n - 1, the interface's own
 int ConfigInt(const std::string& key, int def);
 void SetConfigInt(const std::string& key, int value);
-bool ReadyCommandUnit(int team);
+// the first of these units that is the team's finished command unit with the manual shot; ready: it may fire now (not
+// stunned, carried or arriving, and its button not paused). unit -1: none
+struct ShotUnit { int unit = -1; bool ready = false; };
+ShotUnit SelectedShotUnit(int team, const std::vector<int>& selected);
 std::string MapName();                                     // Game.mapName
 
 } // namespace KT1::SoundReads

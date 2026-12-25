@@ -140,8 +140,9 @@ inline std::string AlertOfText(const std::string& text) {
 		{"Material low", "mass_low"}, {"Power depleted", "energy_critical"}, {"Power low", "energy_low"},
 		{"Base under attack", "base_attack"}, {"under attack", "attack"}, {"Construction complete", "built"},
 		{"Resource", "resource"}, {"Unit lost", "unit_lost"}, {"storage full", "storage_full"},
-		// PARITY (row 23-023): the original voices finished upgrades and enhancements (lua/ui/game/vo_computer.lua Basic_Orders),
-		// and our own transfer row gets its placeholder line too (the no-rush end is voiced by HudScore's Warn)
+		// DESIGN (row 23-023): our extras. The original has upgrade and customization lines in lua/ui/game/vo_computer.lua but
+		// nothing in lua.nx2 plays them (UI-SCAN PNG-040). Our transfer row gets a placeholder line too; the no-rush end is
+		// voiced by HudScore's Warn
 		{"Upgrade complete", "upgraded"}, {"Enhancement complete", "enhanced"}, {"Unit transferred", "transferred"}};
 	for (const auto& [part, kind]: LINES) if (text.find(part) != std::string::npos) return kind;
 	return {};

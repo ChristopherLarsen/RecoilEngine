@@ -44,6 +44,21 @@ struct View {
 	std::optional<Giving> giving;
 };
 
+// PNG-096: the chat line a player's own draw offer and its withdrawal send to everyone (PARITY: lua.nx2
+// lua/ui/game/diplomacy.lua:596-628, in our words). It follows the army's offer as the rules hold it, so a refused request
+// says nothing and every control that offers is covered.
+struct DrawWatch {
+	int team = -1;
+	bool offered = false;
+	// null: nothing to say. A first look (or another army's) only records; a beaten army's offer lapses in silence
+	const char* Update(int now, bool on, bool beaten) {
+		const bool said = now == team && on != offered && !beaten;
+		team = now;
+		offered = on;
+		return !said ? nullptr : on ? "I am offering a draw." : "I am withdrawing my draw offer.";
+	}
+};
+
 // what a control does; the panel carries it out
 enum class Act { Overflow, AlliedVictory, Recall, GiveUnits, GiveResources, Break, GiveConfirm, GiveCancel, Draw, Accept, OfferAlliance, Focus, Unfocus, None };
 struct Bind { std::string id; Act act; int team = -1; };

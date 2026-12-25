@@ -143,3 +143,17 @@ KT1_CASE("SHARE-UNION-ELIGIBLE", "15-084: take control of an ally is offered und
 	v.control = "focus";
 	KT1_CHECK(TakeControlShown(v, a) && Binds(Render(v), Act::Focus));
 }
+
+KT1_CASE("HUDREL-DRAW-NOTICE", "PNG-096: my draw offer and its withdrawal are each told once; a first look and a beaten army are not") {
+	DrawWatch watch;
+	KT1_CHECK(watch.Update(0, false, false) == nullptr);
+	const char* offer = watch.Update(0, true, false);
+	KT1_CHECK(offer != nullptr && watch.Update(0, true, false) == nullptr);
+	const char* withdraw = watch.Update(0, false, false);
+	KT1_CHECK(withdraw != nullptr && offer != nullptr && std::string(offer) != withdraw);
+	KT1_CHECK(watch.Update(0, true, false) != nullptr);
+	KT1_CHECK(watch.Update(0, false, true) == nullptr);   // the offer goes with the army
+	DrawWatch loaded;
+	KT1_CHECK(loaded.Update(0, true, false) == nullptr);   // a saved offer on load
+	KT1_CHECK(loaded.Update(1, false, false) == nullptr);  // another army in view
+}
