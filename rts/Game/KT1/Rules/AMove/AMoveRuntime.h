@@ -5,7 +5,9 @@
 #ifndef KT1_RULES_AMOVE_RUNTIME_H
 #define KT1_RULES_AMOVE_RUNTIME_H
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "Game/KT1/Core/AMove/AMoveStep.h"
@@ -19,6 +21,7 @@ class EnginePort final : public Core::AMove::Port {
 public:
 	using UnitId = Core::AMove::UnitId;
 
+	void LookAhead(std::span<const Core::AMove::AheadAsk> asks) override;
 	bool Valid(UnitId unit) override;
 	bool Position(UnitId unit, float& x, float& z) override;
 	float Height(UnitId unit) override;
@@ -56,7 +59,22 @@ public:
 	void ShowMode(UnitId unit, Core::AMove::Mode mode, UnitId target) override;
 
 private:
-	std::vector<Core::Orders::OrderView> queue;
+	// the answers found for a walk before it (LookAhead), one for each ask
+	struct Ahead {
+		UnitId unit = Core::Orders::NO_UNIT;
+		Core::AMove::FrontOrder front;
+		UnitId target = Core::Orders::NO_UNIT;   // NO_UNIT: the fight was not looked at
+		std::int32_t only = 0;
+		Core::AMove::Engaged reach;              // without the line of fire
+		bool lineRead = false;
+		Core::AMove::Engaged line;
+	};
+	Ahead AnswerOf(const Core::AMove::AheadAsk& ask, bool guns);
+	const Ahead* AheadOf(UnitId unit);
+	Core::AMove::Engaged EngageNow(UnitId unit, UnitId target, bool noLine, std::int32_t onlyWeapon);
+	Core::AMove::FrontOrder FrontNow(UnitId unit);
+	std::vector<Ahead> ahead;
+	std::size_t aheadAt = 0;
 	UnitId asking = Core::Orders::NO_UNIT;
 };
 

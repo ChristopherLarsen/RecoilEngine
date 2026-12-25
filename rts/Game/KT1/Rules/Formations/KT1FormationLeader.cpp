@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -36,6 +37,7 @@
 #include "System/MathConstants.h"
 #include "System/SpringMath.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Threading/ThreadPool.h"
 
 namespace KT1 {
 
@@ -93,6 +95,8 @@ Num TurnError(const CUnit& leader, const F::Group& g) {
 	if (error < -math::PI) error += math::TWOPI;
 	return error;
 }
+// a follower that stands off its place
+bool Stuck(int32_t still, const F::Follower& f) { return still >= Core::Rate::Every(F::STALL_S) && f.lag > F::STALL_LAG; }
 float3 AimOf(const F::Follower& f) {
 	const F::Flat aim = F::ClampToMap({f.x, f.z}, {float3::maxxpos, float3::maxzpos});
 	return {aim.x, 0.0f, aim.z};
@@ -197,9 +201,10 @@ bool Formations::InPlace(const CUnit& u, const F::HoldRecord& m) const {
 }
 
 // R10: every member that is still in the formation, and does not fight, is in its place
-bool Formations::LegReady(int32_t key, const F::Group& g, F::LeadState& lead, int32_t frame) const {
+bool Formations::LegReady(int32_t key, const F::Group& g, F::LeadState& lead, int32_t frame, bool counts) const {
 	bool ready = true;
 	for (const int32_t id : g.ids) {
+		if (!ready && !counts) return false;
 		const CUnit* u = Afoot(id);
 		const F::HoldRecord* m = state.HoldIn(id, key);
 		if (u == nullptr || m == nullptr || lead.Counted(id) || Engaged(*u, *m)) continue;
@@ -221,93 +226,129 @@ void Formations::LeadPass(int32_t frame) {
 }
 
 void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, int32_t frame) {
-	std::vector<CUnit*> members;
-	members.reserve(g.ids.size());   // march speed
-	for (const int32_t id : g.ids) {
-		const auto h = state.held.find(id);
-		CUnit* u = Afoot(id);
-		if (u != nullptr && h != state.held.end() && h->second.group == key) members.push_back(u);
-	}
-	if (members.empty()) {   // not begun yet, or a patrol's leg that comes again
+	const bool ahead = Core::Move::ListensAhead(Core::Move::LISTEN_LEAD, g.ids.size());   // the members' places on all threads
+	const auto each = [ahead](size_t n, const auto& one) {
+		if (ahead) for_mt_chunk(0, static_cast<int>(n), one, Core::Move::LISTEN_CHUNK);
+		else for (int i = 0; i < static_cast<int>(n); ++i) one(i);
+	};
+	const auto& held = state.held;
+	const CUnit* first = Afoot(state.LeaderOf(key, Living));   // whom LeaderNow names below
+	led.assign(g.ids.size(), {});
+	each(led.size(), [&](const int i) {
+		const auto h = held.find(g.ids[i]);
+		CUnit* u = Afoot(g.ids[i]);
+		if (u == nullptr || h == held.end() || h->second.group != key) return;
+		Led& l = led[i];
+		l.unit = u;
+		l.hold = &h->second;
+		l.fly = InfoOf(*u).fly;
+		if (first != nullptr) l.away = F::Dist(At(*u), At(*first));
+	});
+	std::erase_if(led, [](const Led& l) { return l.unit == nullptr; });
+	if (led.empty()) {   // not begun yet, or a patrol's leg that comes again
 		lead.NewLeg();
 		state.aims.erase(key);
 		return;
 	}
-	const CUnit* leader = Afoot(state.LeaderNow(key, Living));
-	const F::HoldRecord* slot = nullptr;    // the leader's, once it is on this leg
-	if (leader != nullptr) {
-		const auto h = state.held.find(leader->id);
-		if (h != state.held.end() && (h->second.group == key || h->second.group == lead.follows)) slot = &h->second;
+	LeadNow now;
+	now.frame = frame;
+	now.leader = Afoot(state.LeaderNow(key, Living));
+	if (now.leader != nullptr) {            // its slot, once it is on this leg
+		const auto h = held.find(now.leader->id);
+		if (h != held.end() && (h->second.group == key || h->second.group == lead.follows)) now.slot = &h->second;
 	}
 	const F::LeadState* over = state.FormOf(lead.follows);
 	if (over != nullptr && over->arrived) lead.arrived = true;
-	else if (slot != nullptr && F::Dist(At(*leader), {slot->x, slot->z}) < F::LEAD_ARRIVED * MU) lead.arrived = true;   // R3
+	else if (now.slot != nullptr && F::Dist(At(*now.leader), {now.slot->x, now.slot->z}) < F::LEAD_ARRIVED * MU) lead.arrived = true;   // R3
 
-	const bool steering = !lead.arrived && slot != nullptr;
-	F::Flat ahead;
-	bool pathWait = false;
-	Num error = 0, farthest = F::TURN_MIN_SPAN * MU;
-	if (steering) {
-		const std::optional<F::Flat> to = Ahead(*leader, state.aims[key], frame);
-		pathWait = !to.has_value();
-		if (to) ahead = F::ClampLength(*to, F::LEAD_LOOK_AHEAD * MU);
-		error = TurnError(*leader, g);
-		for (const CUnit* u : members) farthest = std::max(farthest, F::Dist(At(*u), At(*leader)));
+	now.arrived = lead.arrived;
+	now.steering = !lead.arrived && now.slot != nullptr;
+	now.farthest = F::TURN_MIN_SPAN * MU;
+	if (now.steering) {
+		const std::optional<F::Flat> to = Ahead(*now.leader, state.aims[key], frame);
+		now.pathWait = !to.has_value();
+		if (to) now.ahead = F::ClampLength(*to, F::LEAD_LOOK_AHEAD * MU);
+		now.error = TurnError(*now.leader, g);
+		for (const Led& l : led) now.farthest = std::max(now.farthest, l.away);
 	}
-	for (CUnit* u : members) {
-		const F::HoldRecord& m = state.held[u->id];
-		F::Follower& f = state.follow[u->id];
-		const bool rowWaits = m.start.Waits();   // MO2b: it is told to stand, which is not being stuck
-		if (rowWaits) f.stillSet = false;        // KT1 lint: allow direct-write the follower record, no unit
-		const int32_t still = f.Still(u->pos.x, u->pos.z, frame, MU);
-		if (Engaged(*u, m)) f.foughtAt = frame;   // KT1 lint: allow direct-write the follower record, no unit
-		if (!steering || u == leader) f.DropPlace();
-		if (u == leader) {
-			f.lag = F::Dist(steering ? ahead : Sub({m.x, m.z}, At(*u)), {}) / MU;   // as the others' (R6)
-			f.ownUntil = 0;
-			if (rowWaits) continue;
-			if (CSupComGroundMoveType* mover = Ground(*u); mover != nullptr && mover->StartedAsFollower()) mover->FollowOwnPath();   // R2: the new leader's one path
-			else if (CSupComAirMoveType* flier = Air(*u); flier != nullptr && flier->StartedAsFollower()) flier->FollowToSlot();
-			continue;
+	for (Led& l : led) l.follower = &state.follow[l.unit->id];
+	if (ahead) {
+		each(led.size(), [&](const int i) { PlaceMember(led[i], now); });
+		for (const Led& l : led) if (l.steers) SteerMember(l, now);
+	} else {
+		for (Led& l : led) {
+			PlaceMember(l, now);
+			if (l.steers) SteerMember(l, now);
 		}
-		if (steering) {
-			f.Turn(error, F::Dist(At(*u), At(*leader)) / farthest);   // KT1 lint: allow direct-write the follower record, no unit
-			const F::Flat offset = F::TurnOffset({m.x - slot->x, m.z - slot->z}, math::sin(f.heading), math::cos(f.heading));
-			const F::Flat goal = {leader->pos.x + offset.x + ahead.x, leader->pos.z + offset.z + ahead.z};
-			f.MovePlace(goal);
-			f.lag = F::Dist(At(*u), goal) / MU;
-		}
-		if (lead.arrived || Engaged(*u, m)) f.lag = F::Dist(At(*u), {m.x, m.z}) / MU;   // R6: to its own slot
-		if (!rowWaits) SteerMember(*u, m, f, steering, lead.arrived, pathWait, still, frame);
 	}
-	if (!lead.formed && members.size() > 0) lead.formed = LegReady(key, g, lead, frame);
+	const bool counts = !ahead || std::any_of(led.begin(), led.end(), [](const Led& l) { return l.fly; });
+	if (!lead.formed) lead.formed = LegReady(key, g, lead, frame, counts);
 }
 
-// R3 to R5: the aim, the look ahead, and the member's own path where its place is blocked
-void Formations::SteerMember(CUnit& u, const F::HoldRecord& m, F::Follower& f, bool steering, bool arrived, bool pathWait, int32_t still, int32_t frame) {
-	if (CSupComAirMoveType* flier = Air(u)) {   // R7: aircraft never search
-		if (!flier->StartedAsFollower()) return;
-		if (arrived) flier->FollowToSlot();
-		else if (steering) flier->SetFollowAim(AimOf(f));
+// R3: the member's place in the moving group, how far off it is, and its aim there
+void Formations::PlaceMember(Led& l, const LeadNow& now) const {
+	CUnit* u = l.unit;
+	const F::HoldRecord& m = *l.hold;
+	F::Follower& f = *l.follower;
+	const bool rowWaits = m.start.Waits();   // MO2b: it is told to stand, which is not being stuck
+	if (rowWaits) f.stillSet = false;        // KT1 lint: allow direct-write the follower record, no unit
+	l.still = f.Still(u->pos.x, u->pos.z, now.frame, MU);
+	if (Engaged(*u, m)) f.foughtAt = now.frame;   // KT1 lint: allow direct-write the follower record, no unit
+	if (!now.steering || u == now.leader) f.DropPlace();
+	if (u == now.leader) {
+		f.lag = F::Dist(now.steering ? now.ahead : Sub({m.x, m.z}, At(*u)), {}) / MU;   // as the others' (R6)
+		f.ownUntil = 0;
+		l.steers = !rowWaits;
 		return;
 	}
+	if (now.steering) {
+		f.Turn(now.error, l.away / now.farthest);   // KT1 lint: allow direct-write the follower record, no unit
+		const F::Flat offset = F::TurnOffset({m.x - now.slot->x, m.z - now.slot->z}, math::sin(f.heading), math::cos(f.heading));
+		const F::Flat goal = {now.leader->pos.x + offset.x + now.ahead.x, now.leader->pos.z + offset.z + now.ahead.z};
+		f.MovePlace(goal);
+		f.lag = F::Dist(At(*u), goal) / MU;
+	}
+	if (now.arrived || Engaged(*u, m)) f.lag = F::Dist(At(*u), {m.x, m.z}) / MU;   // R6: to its own slot
+	l.steers = !rowWaits && AimMember(l, now);
+}
+
+// the member's aim; whether SteerMember has something to look at
+bool Formations::AimMember(const Led& l, const LeadNow& now) const {
+	const F::Follower& f = *l.follower;
+	if (CSupComAirMoveType* flier = Air(*l.unit)) {   // R7: aircraft never search
+		if (!flier->StartedAsFollower()) return false;
+		if (now.arrived) flier->FollowToSlot();
+		else if (now.steering) flier->SetFollowAim(AimOf(f));
+		return false;
+	}
+	CSupComGroundMoveType* mover = Ground(*l.unit);
+	if (mover == nullptr) return false;
+	if (!mover->StartedAsFollower()) return f.ownUntil != 0 && now.frame >= f.ownUntil && now.steering;
+	if (now.arrived) mover->FollowToSlot();
+	else if (now.steering) mover->SetFollowAim(AimOf(f));
+	if (now.pathWait) return false;   // R4: the way is not known yet, so nothing is in it
+	return Stuck(l.still, f) || F::ProbeDue(l.unit->id, now.frame / Core::Rate::Every(F::LEAD_STEP_S));
+}
+
+// R3 to R5, of a member AimMember names: the leader's one path, the look ahead, and the member's own path where its place is blocked
+void Formations::SteerMember(const Led& l, const LeadNow& now) {
+	CUnit& u = *l.unit;
+	F::Follower& f = *l.follower;
 	CSupComGroundMoveType* mover = Ground(u);
-	if (mover == nullptr) return;
-	const F::Flat slot = {m.x, m.z};
+	if (l.unit == now.leader) {
+		if (mover != nullptr && mover->StartedAsFollower()) mover->FollowOwnPath();   // R2: the new leader's one path
+		else if (CSupComAirMoveType* flier = Air(u); flier != nullptr && flier->StartedAsFollower()) flier->FollowToSlot();
+		return;
+	}
+	const F::Flat place = {f.x, f.z};
 	if (mover->StartedAsFollower()) {
-		if (arrived) mover->FollowToSlot();
-		else if (steering) mover->SetFollowAim(AimOf(f));
-		if (pathWait) return;   // R4: the way is not known yet, so nothing is in it
-		const bool stuck = still >= Core::Rate::Every(F::STALL_S) && f.lag > F::STALL_LAG;
-		const bool look = F::ProbeDue(u.id, frame / Core::Rate::Every(F::LEAD_STEP_S));
-		if (!stuck && !(look && LineBlocked(*mover, u, steering ? F::Flat{f.x, f.z} : slot))) return;
-		f.ownUntil = frame + Core::Rate::Every(F::OWN_PATH_S);
+		if (!Stuck(l.still, f) && !LineBlocked(*mover, u, now.steering ? place : F::Flat{l.hold->x, l.hold->z})) return;
+		f.ownUntil = now.frame + Core::Rate::Every(F::OWN_PATH_S);
 		mover->FollowOwnPath();
 		return;
 	}
-	if (f.ownUntil == 0 || frame < f.ownUntil || !steering) return;
-	if (mover->progressState != AMoveType::Active || LineBlocked(*mover, u, {f.x, f.z})) {
-		f.ownUntil = frame + Core::Rate::Every(F::OWN_PATH_S);   // stays on the path it has
+	if (mover->progressState != AMoveType::Active || LineBlocked(*mover, u, place)) {
+		f.ownUntil = now.frame + Core::Rate::Every(F::OWN_PATH_S);   // stays on the path it has
 		return;
 	}
 	f.ownUntil = 0;

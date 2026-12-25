@@ -46,6 +46,9 @@ public:
 		return i < at.size() && at[i] ? *at[i] : map.end();
 	}
 	const_iterator find(int32_t id) const { return const_cast<UnitMap*>(this)->find(id); }
+	// ids 0 .. IdSpan() - 1 hold every entry, but for a negative id's
+	int32_t IdSpan() const { return static_cast<int32_t>(at.size()); }
+	bool AnyNegative() const { return !map.empty() && map.begin()->first < 0; }
 	bool contains(int32_t id) const { return find(id) != map.end(); }
 	size_t count(int32_t id) const { return contains(id) ? 1 : 0; }
 

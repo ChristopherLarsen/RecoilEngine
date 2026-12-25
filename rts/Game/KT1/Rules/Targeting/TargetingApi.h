@@ -18,6 +18,7 @@
 namespace KT1::Targeting {
 
 bool Active();   // the switch is on
+bool EngageReadsOnly();   // Engage may be asked on several threads at once: it searches no friends in the line of fire
 
 int32_t Target(int32_t unit, int32_t weapon);   // the chosen target of one weapon; -1: none
 

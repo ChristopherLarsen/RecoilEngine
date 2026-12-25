@@ -139,6 +139,7 @@ struct PatrolPending {
 	CommandKind kind = CommandKind::Other;
 	OwnKind own = OwnKind::None;
 	int32_t param = 0;               // the job order's parameter
+	bool operator==(const PatrolPending&) const = default;
 };
 
 struct ReachStall {                  // a builder's repair or reclaim target out of reach

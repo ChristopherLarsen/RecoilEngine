@@ -2,6 +2,7 @@
 
 #include "System/creg/creg_cond.h"
 #include "System/creg/Serializer.h"
+#include "System/Object.h"
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -170,4 +171,41 @@ TEST_CASE("CregLoadSave")
 	CHECK(test_creg_pointers(root));
 
 	delete root;
+}
+
+
+// a save made by a process that had counted far: the saved id is raised in the bytes, since this process cannot count back
+TEST_CASE("ObjectIdsAfterLoad")
+{
+	for (int i = 0; i < 70000; ++i) CObject counted;
+
+	CObject saved;
+	std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+	{
+		creg::COutputStreamSerializer os;
+		os.SavePackage(&ss, &saved, CObject::StaticClass());
+	}
+	std::string bytes = ss.str();
+	// a number is saved seven bits a byte, the low ones first; both ids take three bytes
+	const auto coded = [](std::int64_t v) { return std::string{char(0x80 | (v & 0x7F)), char(0x80 | ((v >> 7) & 0x7F)), char(v >> 14)}; };
+	const std::int64_t id = saved.GetSyncID(), high = 2000000;
+	REQUIRE(id >= (1 << 14));
+	REQUIRE(id < high);
+	const std::string from = coded(id);
+	const size_t at = bytes.find(from);
+	REQUIRE(at != std::string::npos);
+	REQUIRE(bytes.find(from, at + 1) == std::string::npos);
+	bytes.replace(at, from.size(), coded(high));
+
+	std::stringstream in(bytes, std::ios::in | std::ios::binary);
+	void* root = nullptr;
+	creg::Class* cls = nullptr;
+	creg::CInputStreamSerializer is;
+	is.LoadPackage(&in, root, cls);
+	CObject* loaded = static_cast<CObject*>(root);
+	CHECK(loaded->GetSyncID() == high);
+
+	CObject born;
+	CHECK(born.GetSyncID() > high);
+	delete loaded;
 }

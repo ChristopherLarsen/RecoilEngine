@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "../KT1Test.h"
 
@@ -670,4 +672,90 @@ KT1_CASE("AMOVE-LEASH-ZERO", "PARITY:MOVE-ATK-3 a GuardReturnRadius of 0 is no c
 	KT1_CHECK(ChasePlan(FightPlan::TryLine, zero) == FightPlan::TryLine);
 	Ord::DefFacts set; set.amoveLeash = 240;
 	KT1_CHECK(ChasePlan(FightPlan::Close, set) == FightPlan::Close);
+}
+
+namespace {
+
+// a port that answers Front and Engage from what it looked up before the walk, as the engine's does, and drops it at the same calls
+struct AheadWorld : World {
+	struct Kept { AheadAsk ask; FrontOrder front; Engaged reach, line; };
+	std::vector<Kept> kept;
+	int used = 0, wrong = 0, walks = 0;
+	bool walking = false, sorted = true;
+
+	void LookAhead(std::span<const AheadAsk> asks) override {
+		if (asks.empty() && walking) {
+			walking = false;
+			kept.clear();
+			return;
+		}
+		walking = !asks.empty();
+		walks += walking;
+		kept.clear();
+		for (const AheadAsk& a : asks) {
+			sorted = sorted && (kept.empty() || kept.back().ask.unit < a.unit);
+			kept.push_back({a, World::Front(a.unit), World::Engage(a.unit, a.target, true, a.onlyWeapon), World::Engage(a.unit, a.target, false, a.onlyWeapon)});
+		}
+	}
+	const Kept* Find(UnitId u) const {
+		for (const Kept& k : kept)
+			if (k.ask.unit == u) return &k;
+		return nullptr;
+	}
+	FrontOrder Front(UnitId u) override {
+		const FrontOrder now = World::Front(u);
+		const Kept* k = Find(u);
+		if (k == nullptr) return now;
+		wrong += k->front.amove != now.amove || k->front.tag != now.tag;
+		return k->front;
+	}
+	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {
+		const Engaged now = World::Engage(u, t, noLine, only);
+		const Kept* k = Find(u);
+		if (k == nullptr || k->ask.target == Ord::NO_UNIT || k->ask.target != t || k->ask.onlyWeapon != only) return now;
+		const Engaged& was = noLine ? k->reach : k->line;
+		++used;
+		wrong += was.can != now.can || was.reach != now.reach || was.rank != now.rank;
+		return was;
+	}
+	void RemoveOrder(UnitId u, uint32_t tag) override { kept.clear(); World::RemoveOrder(u, tag); }
+	void InsertStep(UnitId u, Ord::OwnKind kind, int32_t target) override { kept.clear(); World::InsertStep(u, kind, target); }
+};
+
+void Course(World& world, State& state, const Params& params, const Ord::OrdersConfig& config, std::string& log) {
+	Scratch scratch;
+	for (int i = 1; i <= 16; ++i) world.Add(i, static_cast<float>(i % 4) * 20, static_cast<float>(i / 4) * 20, i % 5 == 0 ? Builder() : Soldier());
+	for (int i = 17; i <= 26; ++i) world.Add(i, 150 + static_cast<float>(i - 17) * 60, static_cast<float>((i * 37) % 120), Soldier(), 1);
+	world.At(20).primary = false;
+	Ord::Step now = 100;
+	for (int i = 1; i <= 16; ++i) {
+		Walker w{state, world, params, config.patrol, scratch, now};
+		StartTask(w, i, TAG, {900, 0, 40});
+	}
+	for (int step = 0; step < 40 * params.tick; ++step) {
+		++now;
+		for (int i = 1; i <= 16; ++i) world.At(i).x += 1.5f;
+		if (step % 23 == 0) world.At(17 + step / 23 % 10).alive = false;
+		if (step % 11 == 0) world.At(17 + step / 11 % 10).line = !world.At(17 + step / 11 % 10).line;
+		if (step % 31 == 0) world.At(1 + step / 31 % 16).front = {step % 2 == 0, TAG + 1};
+		Walker w{state, world, params, config.patrol, scratch, now};
+		RunWalk(w, {});
+		log += world.Take() + "|";
+	}
+}
+
+} // namespace
+
+KT1_RATE_CASE("AMOVE-AHEAD", "answers looked up before the walk are those of the walk, and the orders it gives are the same") {
+	Run plain, ahead;
+	AheadWorld world;
+	std::string a, b;
+	Course(plain.world, plain.state, plain.params, plain.config, a);
+	Course(world, ahead.state, ahead.params, ahead.config, b);
+	KT1_CHECK(a == b);
+	KT1_CHECK(world.sorted && !world.walking);
+	KT1_CHECK_EQ(world.wrong, 0);
+	KT1_CHECK(world.walks > 10);
+	KT1_CHECK(world.used > 100);
+	KT1_CHECK(a.find("goal") != std::string::npos);
 }

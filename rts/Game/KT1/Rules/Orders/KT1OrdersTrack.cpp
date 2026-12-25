@@ -12,6 +12,7 @@
 #include "OrdersTrackPort.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Orders/TrackTrace.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -20,6 +21,7 @@
 #include "Game/KT1/Core/Orders/TrackFactsList.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Host/StepCosts.h"
+#include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/ReadMap.h"
@@ -35,6 +37,7 @@
 #include "System/EventClient.h"
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
+#include "System/Threading/ThreadPool.h"
 #include "streflop_cond.h"   // math:: as the Lua math library (lmathlib): the probe and tie points are the Lua's floats
 
 namespace KT1::Orders {
@@ -81,6 +84,7 @@ struct Adapter {
 	std::vector<CO::TrackEvent> events;  // since the last pass
 	std::vector<CO::TrackEvent> held;    // arrived during a pass: applied after it
 	std::vector<CO::TrackFacts> facts;   // read before the Lua's walk, ascending unit id
+	std::vector<TrackAhead> answers;     // by index of facts: ReadTrackAhead; empty: the walk asks
 };
 
 Adapter track;
@@ -240,18 +244,46 @@ void ReadFacts() {
 
 // OrdersRule's Movers(): ground movers not carried whose current command is a move without the internal option. Their facts are
 // read here too, while the unit is at hand; `facts` and `out` ascend by unit id
+bool ReadMover(const CUnit* u, CO::TrackFacts& out) {
+	if (!u->unitDef->canmove || u->unitDef->canfly || u->GetTransporter() != nullptr) return false;
+	const ::Command* front = Internal::FrontOf(*u);
+	if (front == nullptr || front->IsInternalOrder() || Internal::KindOf(front->GetID()) != CO::CommandKind::Move) return false;
+	const CO::OrderView view = Internal::ViewOf(*front);
+	ReadTrackFacts(*u, &view, out);
+	return true;
+}
+
+// ReadMovers with the reads on all threads, and put in order by unit id instead of sorted
+void ReadMoversAhead(const std::vector<CUnit*>& units, std::vector<CO::TrackFacts>& facts, std::vector<CO::UnitId>& out) {
+	static std::vector<CO::TrackFacts> found;   // by unit id; reused: synced code is one thread
+	static std::vector<uint8_t> has;
+	found.resize(unitHandler.MaxUnits());
+	has.assign(unitHandler.MaxUnits(), 0);
+	FormationMoves::WaitsForRow(units[0]);      // its first question looks the rule up: not on several threads
+	for_mt_chunk(0, static_cast<int>(units.size()), [&](const int i) { has[units[i]->id] = ReadMover(units[i], found[units[i]->id]) ? 1 : 0; }, Core::Move::LISTEN_CHUNK);
+	facts.clear();
+	out.clear();
+	for (size_t id = 0; id < has.size(); ++id) {
+		if (has[id] == 0) continue;
+		facts.push_back(found[id]);
+		out.push_back(static_cast<CO::UnitId>(id));
+	}
+}
+
 void ReadMovers(std::vector<CO::TrackFacts>& facts, std::vector<CO::UnitId>& out) {
+	if (const auto& units = unitHandler.GetActiveUnits(); Core::Move::ListensAhead(Core::Move::LISTEN_TRACK, units.size())) {
+		ReadMoversAhead(units, facts, out);
+		return;
+	}
 	static std::vector<CO::TrackFacts> found;                  // reused, both: synced code is one thread
 	static std::vector<std::pair<CO::UnitId, uint32_t>> order;
 	found.clear();
 	order.clear();
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (!u->unitDef->canmove || u->unitDef->canfly || u->GetTransporter() != nullptr) continue;
-		const ::Command* front = Internal::FrontOf(*u);
-		if (front == nullptr || front->IsInternalOrder() || Internal::KindOf(front->GetID()) != CO::CommandKind::Move) continue;
-		const CO::OrderView view = Internal::ViewOf(*front);
+		CO::TrackFacts f;
+		if (!ReadMover(u, f)) continue;
 		order.emplace_back(u->id, static_cast<uint32_t>(found.size()));
-		ReadTrackFacts(*u, &view, found.emplace_back());
+		found.push_back(f);
 	}
 	std::sort(order.begin(), order.end());   // no unit is there twice
 	facts.clear();
@@ -395,8 +427,10 @@ void Run(const SimContext& context) {
 	{
 		const KT1::StepCosts::Slice t(KT1::StepCosts::TRFacts);
 		CO::ListFacts(track.moverFacts, track.state->moveUnits, [](CO::UnitId unit, CO::TrackFacts& f) { return ReadTrackFacts(unit, f); }, track.facts);
+		track.answers.clear();
+		if (Core::Move::ListensAhead(Core::Move::LISTEN_TRACK, track.facts.size())) ReadTrackAhead(*track.state, track.probes, track.facts, track.answers);
 	}
-	EngineTrackPort live(*track.state, track.probes, track.facts, true);
+	EngineTrackPort live(*track.state, track.probes, track.facts, true, track.answers);
 	const KT1::StepCosts::Slice t(KT1::StepCosts::TRWalk);
 	CO::WalkTracking(*track.state, track.run.params, track.run.settings, context.frame, track.movers, live, track.out);
 }
