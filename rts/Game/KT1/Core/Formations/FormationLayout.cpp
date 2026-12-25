@@ -1155,6 +1155,16 @@ bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& out
 	return false;
 }
 
+bool TakeSlot(Num reqX, Num reqZ, Num sizeMu, Num mu, const FreeSlotFn& canStand, AssignedGrid& assigned, Num& outX, Num& outZ) {
+	const FreeSlotFn isFree = [&](Num x, Num z) { return assigned.IsFree(x, z, sizeMu, mu, false) && canStand(x, z); };
+	Num x = reqX, z = reqZ;
+	if (!isFree(x, z) && !FindFreeSlot(reqX, reqZ, mu, isFree, x, z)) return false;
+	assigned.Add({x, z, sizeMu, false});
+	outX = x;
+	outZ = z;
+	return true;
+}
+
 void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
               Plan& out) {
 	Num fx = 0, fz = 1;
