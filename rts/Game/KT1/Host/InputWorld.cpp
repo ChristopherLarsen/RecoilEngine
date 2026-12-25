@@ -1,11 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
-#include "Sim/Misc/CategoryHandler.h"
 #include <cstdlib>
 #include "InputWorld.h"
 #include "ViewerRules.h"
 #include "Game/KT1/Core/Builders/RepairHold.h"
-#include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -53,18 +51,6 @@ static float RingRange(const CUnit* live, unsigned index, const WeaponDef& def) 
 static float MinRangeMu(const WeaponDef& def) {
 	const auto it = def.customParams.find("range_min");
 	return it != def.customParams.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
-}
-
-float SplashRadius(int def) {
-	const auto* d = unitDefHandler->GetUnitDefByID(def);
-	float most = 0.0f;
-	if (d == nullptr) return most;
-	const unsigned air = CCategoryHandler::Instance()->GetCategory("air");
-	for (const auto& w: d->weapons)
-		if (w.def != nullptr && !w.def->isShield && !w.def->manualfire && w.def->canAttackGround
-			&& Core::SubDive::GroundPointAllowed(w.onlyTargetCat, air, w.def->kt1NoGroundTarget))
-			most = std::max(most, w.def->damages.damageAreaOfEffect);
-	return most;
 }
 
 Grows GrowsAs(int def, bool requireUpgrade) {

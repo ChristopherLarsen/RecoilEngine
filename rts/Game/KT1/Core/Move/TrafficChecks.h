@@ -203,6 +203,10 @@ inline constexpr float GapQueueReach(float width, float square)
 	return wanted < least? least: (wanted > most? most: wanted);
 }
 
+// PTH-002-G. Whether a unit does not queue yet at a gap in the terrain that a standing unit keeps shut: until it is `least` from it, as before the
+// queue started further out. It waited for good behind the others, too far off to see who stood there and plan another way (L22499)
+inline constexpr bool TooFarForShutGap(bool shut, float along, float least) { return shut && along > least; }
+
 // PTH-002-B. DESIGN: two groups that meet at a gap one of them fits through take turns. One side at the gap: the frame its first unit joined the
 // queue, and that unit's id. `inside`: one of the side is in the gap or its mouth, or has just come out of it.
 struct GapSide { bool inside = false; bool waits = false; int since = 0; int id = 0; };

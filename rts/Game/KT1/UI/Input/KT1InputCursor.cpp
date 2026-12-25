@@ -13,12 +13,16 @@
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/UI/MouseHandler.h"
 #include "System/Config/ConfigHandler.h"
+#include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/GlobalSynced.h"
+
+#include <map>
 
 namespace KT1 {
 namespace {
@@ -55,8 +59,9 @@ constexpr int DOTS = 6;                                  // DESIGN: the aid's do
 constexpr float DOT = 1.5f, END_DOT = 3.0f;
 const HudDraw::Rgba WET{0.45f, 0.75f, 1.0f, 0.9f};        // DESIGN
 const HudDraw::Rgba HIGH{1.0f, 0.85f, 0.4f, 0.9f};        // DESIGN
-const HudDraw::Rgba SPLASH{1.0f, 0.45f, 0.3f, 0.9f};      // DESIGN
-constexpr int SPLASH_DOTS = 24;                           // DESIGN: round the circle
+// DESIGN: the blast rings: red means harm (docs/ui/RANGE-RING-COLOURS.md, E8322A); elmos over the ground, depth bias
+const HudDraw::Rgba BLAST{0.91f, 0.196f, 0.165f, 0.95f}, BLAST_EDGE{0.0f, 0.0f, 0.0f, 0.55f}, NO_EDGE{0.0f, 0.0f, 0.0f, 0.0f};
+constexpr float BLAST_LIFT = 1.5f, BLAST_OFFSET = -4.0f;
 constexpr float TURN = 6.2831853f;
 constexpr float JUMP_X = 24.0f, JUMP_Y = 8.0f, JUMP_SIZE = 16.0f;   // PLACEHOLDER: pixels, the jump readout's place and size
 constexpr int UPGRADE_ORDER = 39300;                      // DESIGN (order id), as UI/HudBuild
@@ -74,6 +79,7 @@ protected:
 			{"on", "options", "apply"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"callin", "DrawScreen", "draw"},
+			{"callin", "DrawWorldPreUnit", "blast"},
 			{"api", "hudCursor.Apply", "force"},
 			{"api", "hudCursor.Restore", "restore"},
 			{"api", "hudCursor.Hover", "hover"},
@@ -96,6 +102,8 @@ protected:
 	void Taken() override {
 		size = 0;
 		mark.reset();
+		rows.clear();
+		attackPointer = false;
 		hold = {};
 		ReadShot();
 		ReadJump();
@@ -106,6 +114,7 @@ protected:
 		if (size != Wanted()) Apply(false);
 		SyncDevice();
 		mark.reset();
+		attackPointer = false;
 		I::CursorFacts s;
 		s.forced = ArgString(0);
 		const bool mode = !ArgNil(MODE);
@@ -126,6 +135,7 @@ protected:
 			Gather(s, m, active);
 		}
 		const auto name = I::PickCursor(s);
+		attackPointer = name == "Attack" && !active;
 		if (name.empty()) return;
 		const bool whole = !s.forced.empty() || name == "Normal" || name == "Fight" || name == "Attack" || name == "Move" || name == "Patrol" || name == "Reclaim" || name.starts_with("Sp");
 		Call("Spring.SetMouseCursor", {whole ? name : I::CursorName(name)});
@@ -150,6 +160,7 @@ protected:
 			for (const auto& f: FILES) Call("Spring.ReplaceMouseCursor", {std::string(f.slot), std::string(f.slot), std::string(f.slot) == "cursornormal"});
 			size = 0;
 		} else if (name == "draw") Draw();
+		else if (name == "blast") Blast();
 		return 0;
 	}
 
@@ -182,7 +193,7 @@ private:
 			const auto* n = t->Find(key);
 			return n == nullptr ? 0.0f : std::strtof(n->text.c_str(), nullptr);
 		};
-		shot = I::ShotValues{num("vs_structure"), num("vs_command"), num("energy_fraction"), num("energy_per_damage"), num("dmg_min"), num("dmg_max"), num("min_stored"), num("radius")};
+		shot = I::ShotValues{num("vs_structure"), num("vs_command"), num("energy_fraction"), num("energy_per_damage"), num("dmg_min"), num("dmg_max"), num("min_stored")};
 	}
 
 	// ---- what the pointer is over: nothing under fog, a contact never its real unit, cargo as its transport ----
@@ -332,7 +343,6 @@ private:
 	// ports 17-073 and 17-065, both off as in the original: dots under the pointer show the water's depth, and the height
 	// a lone selected bomber flies at
 	void Aids() {
-		Splash();
 		Jump();
 		Capture();
 		const auto choice = Profile("depthcursor");
@@ -441,44 +451,62 @@ private:
 		};
 		jump = JumpValues{num("flat"), num("k_e"), num("exponent"), num("cap_e"), num("delay"), num("k_t"), num("cap_t")};
 	}
-	// Only the ordinary attack preview is optional (17-071). The other
-	// cursor modes always show their own area when armed (17-068).
-	void Splash() const {
-		using Mode = I::AimMode;
-		const int active = U::ActiveId().value_or(0);
-		Mode mode = Mode::None;
-		if (active == Input::ATTACK || active == Input::AREA_ATTACK) {
-			if (ProfileIs("splashcursor", true)) mode = Mode::Attack;
-		} else if (active == Input::MANUALFIRE) mode = Mode::Overcharge;
-		else if (active == Core::HudOrders::TACTICAL) mode = Mode::Tactical;
-		else if (active == Core::HudOrders::STRATEGIC) mode = Mode::Strategic;
-		if (mode == Mode::None || HudKit::OverHud()) return;
-		const auto m = Input::Mouse();
-		const auto g = Input::GroundAt(m.x, m.y);
-		if (!g) return;
-		I::AimRings rings;
-		for (const int u: M::Selection()) {
-			const auto def = U::Seen(u).def;
-			if (mode == Mode::Attack) rings.outer = std::max(rings.outer, Input::SplashRadius(def));
-			else if (const auto* d = U::Find(def)) rings.Include(mode, *d, shot ? &*shot : nullptr);
-			// a missile upgrade's launcher is the unit's, not its def's: 1 tactical, 2 strategic
-			const float fitted = mode == Mode::Tactical ? 1.0f : (mode == Mode::Strategic ? 2.0f : 0.0f);   // DESIGN: the codes Silo::Publish gives
-			if (fitted == 0.0f || U::Rule(u, "spc_silo_fitted") != fitted) continue;
-			rings.outer = std::max(rings.outer, U::Rule(u, "spc_silo_blast").value_or(0.0f) * Core::HudKit::ELMOS_PER_MU);
-			rings.inner = std::max(rings.inner, U::Rule(u, "spc_silo_blast_inner").value_or(0.0f) * Core::HudKit::ELMOS_PER_MU);
-		}
-		if (rings.outer > 0) Ring(g->x, g->z, rings.outer, SPLASH);
-		if (rings.inner > 0 && rings.inner != rings.outer) Ring(g->x, g->z, rings.inner, HIGH);
+	// ---- the blast rings of the aimed order, on the ground under the pointer (Core AimModeOf) ----
+	const I::AimRow& Row(int def) {        // gamedata/aim_rings; a unit without a row has no ring
+		const auto [at, fresh] = rows.try_emplace(def);
+		const auto* d = fresh ? U::Find(def) : nullptr;
+		const auto* table = d == nullptr ? nullptr : HudData::Table("gamedata/aim_rings");
+		const auto* t = table == nullptr ? nullptr : table->Find(d->name);
+		if (t == nullptr) return at->second;
+		const auto num = [&](const char* key) {
+			const auto* n = t->Find(key);
+			return n == nullptr ? 0.0f : std::strtof(n->text.c_str(), nullptr);
+		};
+		return at->second = {num("attack"), num("tactical"), num("inner"), num("outer"), num("overcharge")};
 	}
-	void Ring(float cx, float cz, float radius, const HudDraw::Rgba& colour) const {
-		const float h = DOT * Scale();
-		for (int i = 0; i < SPLASH_DOTS; ++i) {
-			const float a = TURN * static_cast<float>(i) / SPLASH_DOTS;
-			const float x = cx + radius * std::cos(a), z = cz + radius * std::sin(a);
-			const auto at = HudSites::OnScreen(x, std::max(0.0f, U::Height(x, z)), z);
-			HudDraw::Rect(colour, {at.x - h, at.y - h, at.x + h, at.y + h});
+	void Blast() {
+		constexpr I::AimIds IDS{Input::ATTACK, Input::AREA_ATTACK, Input::MANUALFIRE, Core::HudOrders::TACTICAL, Core::HudOrders::STRATEGIC};
+		const auto mode = I::AimModeOf(U::ActiveId().value_or(0), IDS, attackPointer, ProfileIs("splashcursor", true));
+		if (mode == I::AimMode::None || HudKit::OverHud()) return;
+		I::AimRings rings;
+		for (const int u: M::Selection()) rings.Include(mode, Row(U::Seen(u).def));
+		if (rings.outer <= 0 && rings.inner <= 0) return;
+		const auto m = Input::Mouse();
+		const auto g = Input::GroundAt(m.x, m.y, true);
+		if (!g) return;
+		glEnable(GL_DEPTH_TEST);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(BLAST_OFFSET, BLAST_OFFSET);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		const float pixel = HudMarks::PixelWidth({g->x, std::max(0.0f, U::Height(g->x, g->z)), g->z});
+		if (rings.outer > 0) Ring(g->x, g->z, rings.outer, I::AimLineOf(rings.outer, pixel, false));
+		if (rings.inner > 0) Ring(g->x, g->z, rings.inner, I::AimLineOf(rings.inner, pixel, true));
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glDisable(GL_DEPTH_TEST);
+	}
+	// the line's outside lies on the radius; a dark edge on both sides keeps it legible on light ground
+	static void Ring(float cx, float cz, float radius, const I::AimLine& line) {
+		const float in = radius - line.width;
+		Band(cx, cz, in - line.edge, in, NO_EDGE, BLAST_EDGE);
+		Band(cx, cz, radius, radius + line.edge, BLAST_EDGE, NO_EDGE);
+		Band(cx, cz, in, radius, BLAST, BLAST);
+	}
+	static void Band(float cx, float cz, float from, float to, const HudDraw::Rgba& a, const HudDraw::Rgba& b) {
+		const auto put = [cx, cz](float r, float c, float s, const HudDraw::Rgba& colour) {
+			const float x = cx + r * c, z = cz + r * s;
+			glColor4f(colour.r, colour.g, colour.b, colour.a);
+			glVertex3f(x, std::max(0.0f, U::Height(x, z)) + BLAST_LIFT, z);
+		};
+		const int steps = I::AimSteps(to);
+		glBegin(GL_TRIANGLE_STRIP);
+		for (int i = 0; i <= steps; ++i) {
+			const float t = TURN * static_cast<float>(i % steps) / static_cast<float>(steps), c = std::cos(t), s = std::sin(t);
+			put(from, c, s, a);
+			put(to, c, s, b);
 		}
-		HudDraw::End();
+		glEnd();
 	}
 	// port 17-039, both off as in the original: assisting my extractor or radar starts its upgrade
 	bool Upgrade(int target) const {
@@ -545,6 +573,8 @@ private:
 	struct JumpValues { float flat, kE, exponent, capE, delay, kT, capT; };
 	std::optional<JumpValues> jump;
 	std::optional<I::ShotValues> shot;
+	std::map<int, I::AimRow> rows;        // by definition
+	bool attackPointer = false;           // the pointer says attack though no order is armed
 	std::optional<Mark> mark;
 	Under over;
 	unsigned hoverFrame = ~0u;

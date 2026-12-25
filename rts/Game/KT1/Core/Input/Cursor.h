@@ -94,29 +94,43 @@ inline FriendClick RightClickFriend(const FriendFacts& f) {
 }
 
 // the special shot's prediction (gamedata cmd_values shot)
-struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0, radius = 0; };
+struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0; };
 
-// 17-068: each armed mode reads its own game data. A selection can include
-// unrelated units. A larger radius from a different mode must not leak in.
+// The blast rings on the ground under the pointer. PARITY:17-068, 17-071 lua.nx2 lua/ui/controls/worldview.lua:48-178, 378-405, 565-632:
+// each aimed order has its own radius; only some units have them (their category SHOWATTACKRETICLE), upgrades bought or not; of a mixed
+// selection the largest counts, for an inner and an outer ring on their own. gamedata/aim_rings has a row a unit, map units.
 enum class AimMode { None, Attack, Tactical, Strategic, Overcharge };
+struct AimIds { int attack = 0, areaAttack = 0, manualFire = 0, tactical = 0, strategic = 0; };
+// An armed Attack always shows its ring. The option "splashcursor" adds the attack pointer that comes without an armed order (over an enemy, or
+// with Alt), but not the attack-move that "altattack" forces.
+inline AimMode AimModeOf(int active, const AimIds& ids, bool attackPointer, bool option) {
+	if (active == 0) return attackPointer && option ? AimMode::Attack : AimMode::None;
+	if (active == ids.attack || active == ids.areaAttack) return AimMode::Attack;
+	if (active == ids.manualFire) return AimMode::Overcharge;
+	if (active == ids.tactical) return AimMode::Tactical;
+	return active == ids.strategic ? AimMode::Strategic : AimMode::None;
+}
+struct AimRow { float attack = 0, tactical = 0, inner = 0, outer = 0, overcharge = 0; };   // map units; 0: no such ring
 struct AimRings {
 	float outer = 0, inner = 0;  // elmos
-	void Include(AimMode mode, const HudKit::Def& d, const ShotValues* shot) {
-		const auto radius = [&](const char* key) { return d.Number(key).value_or(0) * HudKit::ELMOS_PER_MU; };
-		if (mode == AimMode::Overcharge) {
-			if (shot && d.CommandUnit()) outer = std::max(outer, shot->radius * HudKit::ELMOS_PER_MU);
-			return;
-		}
-		if (d.Param("spc_silo_manual") != "true") return;
-		const auto kind = d.Param("spc_silo_kind");
-		if (mode == AimMode::Tactical && kind == "tactical missile")
-			outer = std::max(outer, radius("spc_silo_damage_radius"));
-		if (mode == AimMode::Strategic && kind == "strategic missile") {
-			inner = std::max(inner, radius("spc_silo_ring_inner_radius"));
-			outer = std::max(outer, radius("spc_silo_ring_outer_radius"));
-		}
+	void Include(AimMode mode, const AimRow& row) {
+		const float one = mode == AimMode::Attack ? row.attack : mode == AimMode::Tactical ? row.tactical : mode == AimMode::Overcharge ? row.overcharge : 0.0f;
+		outer = std::max(outer, (mode == AimMode::Strategic ? row.outer : one) * HudKit::ELMOS_PER_MU);
+		if (mode == AimMode::Strategic) inner = std::max(inner, row.inner * HudKit::ELMOS_PER_MU);
 	}
 };
+// a ring's line: its width and its dark edge's, elmos, for so many elmos a pixel; the inner zone's is the heavier
+struct AimLine { float width = 0, edge = 0; };
+inline AimLine AimLineOf(float radius, float pixel, bool inner) {
+	constexpr float OUTER = 2.5f, INNER = 4.0f, EDGE = 1.5f, LEAST = 0.8f, SHARE = 0.2f;   // DESIGN: pixels, elmos, of the radius
+	const float width = std::min(std::max(LEAST, pixel * (inner ? INNER : OUTER)), radius * SHARE);
+	return {width, std::min(pixel * EDGE, width)};
+}
+inline int AimSteps(float radius) {   // pieces that follow the ground
+	constexpr float PIECE = 8.0f, AROUND = 6.2831853f;                                   // DESIGN: elmos, a height map square
+	constexpr int LEAST = 48, MOST = 480;
+	return std::clamp(static_cast<int>(std::ceil(radius * AROUND / PIECE)), LEAST, MOST);
+}
 enum class ShotTarget { None, Structure, Command, Mobile };
 inline const char* ShotCursor(const ShotValues* s, std::optional<float> energy, ShotTarget target, float health) {
 	constexpr const char* UNKNOWN = "SpShotUnknown";
