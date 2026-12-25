@@ -149,6 +149,9 @@ static bool GrowsArrival(const CUnit* u) {
 #define MEMBER_CHARPTR_HASH(memberName) spring::LiteHash(memberName, strlen(memberName),     0)
 #define MEMBER_LITERAL_HASH(memberName) spring::LiteHash(memberName, sizeof(memberName) - 1, 0)
 
+CR_BIND(KT1::Core::Move::PushCap::GridCells, )
+CR_REG_METADATA(KT1::Core::Move::PushCap::GridCells, (CR_MEMBER(x0), CR_MEMBER(z0), CR_MEMBER(x1), CR_MEMBER(z1), CR_MEMBER(since)))
+
 CR_BIND_DERIVED(CGroundMoveType, AMoveType, (nullptr))
 CR_REG_METADATA(CGroundMoveType, (
 	CR_IGNORED(pathController),
@@ -209,6 +212,7 @@ CR_REG_METADATA(CGroundMoveType, (
 	CR_MEMBER(supcomPushFromMovers),
 	CR_MEMBER(overlapPush),
 	CR_MEMBER(overlapKeep),
+	CR_MEMBER(pushCells),
 	CR_MEMBER(deletePathId),
 
 	CR_MEMBER(numIdlingUpdates),
@@ -2797,6 +2801,9 @@ void CGroundMoveType::Fail(bool callScript)
 // this scan's contacts, by thread: the order they come in does not matter
 static std::array<std::vector<KT1::Core::Move::PushCap::Found<float3>>, ThreadPool::MAX_THREADS> overlapsFound;
 
+// a look meets units in the order of the original's grid cells, not by id. Switch SupComPushCellOrder, default 0 (MO3a)
+static bool PushCellOrderOn() { static const SupComSimSwitch::Switch on{"SupComPushCellOrder", false}; return on; }
+
 void CGroundMoveType::TakeOverlapTurns()
 {
 	namespace Cap = KT1::Core::Move::PushCap;
@@ -2806,6 +2813,11 @@ void CGroundMoveType::TakeOverlapTurns()
 		overlapsFound[i].clear();
 	}
 	const auto moveType = [](int id) { return static_cast<CGroundMoveType*>(unitHandler.GetUnit(id)->moveType); };
+	if (PushCellOrderOn()) {
+		for (auto& f: found) {
+			f.at = Cap::MeetAt(moveType(f.scanner)->pushCells, moveType(f.other)->pushCells);
+		}
+	}
 	Cap::TakeTurns(found,
 		[&](int id) { const CGroundMoveType* mt = moveType(id); return mt->BeingPushed() || mt->overlapKeep[0] < 1.0f; },
 		[&](int id, bool after, const float3& push) {
@@ -3185,6 +3197,12 @@ void CGroundMoveType::HandleUnitCollisions(
 	KT1::Core::Move::ContactBox colliderBox = {};
 	if (colliderHalf != nullptr) {
 		colliderBox = KT1ContactBox(collider, *colliderHalf);
+		if (PushCellOrderOn() && KT1::Core::Move::PushCap::ScanStep(gs->frameNum, GAME_SPEED)) {
+			const float across = std::fabs(colliderBox.fz) * colliderBox.hx + std::fabs(colliderBox.fx) * colliderBox.hz;
+			const float along = std::fabs(colliderBox.fx) * colliderBox.hx + std::fabs(colliderBox.fz) * colliderBox.hz;
+			constexpr float U = 1.0f / SQUARE_SIZE;   // a map unit is a square
+			pushCells.Enter((colliderBox.x - across) * U, (colliderBox.z - along) * U, (colliderBox.x + across) * U, (colliderBox.z + along) * U, gs->frameNum);
+		}
 		// the query adds each collidee's own radius
 		searchRadius = std::max(searchRadius, colliderHalf->x + colliderHalf->z + BOX_STANDING_MARGIN);
 	}
@@ -3246,7 +3264,14 @@ void CGroundMoveType::HandleUnitCollisions(
 
 		// DS-000029 (parity: faf-re Sim::DoCollisionsFor): two units whose head commands are one shared player order get
 		// no collision push from each other
-		if (KT1SharedHeadOrder(collider, collidee)) continue;
+		if (KT1SharedHeadOrder(collider, collidee)) {
+			// it also ends the collider's look at who it touches (PushCap::Found::mate). Switch SupComPushMateEnds, default 0 (card MO3a: with it more tanks are left stuck head on)
+			static const SupComSimSwitch::Switch mateEnds{"SupComPushMateEnds", false};
+			if (mateEnds && boxPair && KT1::Core::Move::PushCap::ScanStep(gs->frameNum, GAME_SPEED)
+				&& KT1::Core::Move::BoxOverlap(colliderBox, KT1ContactBox(collidee, *collideeHalf)) >= KT1::Core::Move::BOX_CONTACT_MIN_PEN)
+				overlapsFound[curThread].push_back({collider->id, collidee->id, collider->id, ZeroVector, true});
+			continue;
+		}
 
 		// DS-000253: too far for box contact and its margin. The far test's reach is over the diagonal, hence the 1.5
 		if (boxPair && colliderSeparationDist <= 0.0f && collideeUD->separationDistance <= 0.0f && KT1::Core::Move::BoxesFar(
@@ -3474,7 +3499,11 @@ void CGroundMoveType::HandleUnitCollisions(
 				if (KT1::Core::Move::PushCap::ScanStep(gs->frameNum, GAME_SPEED)) {
 					float3 dir;
 					KT1::Core::Move::PushDirection(separationVect.x, separationVect.z, collider->id > collidee->id, dir.x, dir.z);
+					// PARITY: faf-re unit/CUnitMotion.cpp:4340-4342: only a unit that has moved in its tick looks. Switch SupComPushMovedLooks, default 0 (MO3a)
+					static const SupComSimSwitch::Switch movedLooks{"SupComPushMovedLooks", false};
 					const auto lookFrom = [&](const CUnit* scanner, const CUnit* other, const float3& half) {
+						if (movedLooks && scanner->speed.w <= 0.0f)
+							return;
 						overlapsFound[curThread].push_back({scanner->id, other->id, collider->id, dir * KT1::Core::Move::BoxPushStep(boxOverlap,
 							2.0f * std::max(half.x, half.z), scanner->speed.w, scanner->moveType->GetMaxSpeed(), PushWeight(collider), PushWeight(collidee), GAME_SPEED * 0.1f)});
 					};

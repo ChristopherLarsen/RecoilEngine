@@ -219,3 +219,32 @@ KT1_RATE_CASE("MOVE-PUSH-TURNS", "units look one after another: a unit pushed be
 	Drive(row, tick, sps);
 	KT1_CHECK(Near(row[0].x, -way) && Near(row[1].x, 8 + way) && Near(row[2].x, 16 + way));
 }
+
+KT1_CASE("MOVE-PUSH-ORDER", "a look meets units by the cells of the original's grid, the one that entered a cell last first; one that shares the order ends it") {
+	using namespace PushCap;
+	const auto order = [](std::vector<Found<Way>> found) {
+		std::vector<int> met;
+		TakeTurns(found, [](int) { return false; }, [&](int id, bool, const Way&) { met.push_back(id); });
+		return met;
+	};
+	// cells of 4, whole units only: a box from 3.5 to 5.2 covers two, one to 4.9 not yet the second, one from 4 to 8 its own only
+	GridCells c;
+	c.Enter(3.5f, 4, 5.2f, 8, 30);
+	KT1_CHECK(c.x0 == 0 && c.x1 == 1 && c.z0 == 1 && c.z1 == 1 && c.since == 30);
+	c.Enter(3.9f, 4.2f, 5.6f, 4.9f, 33);             // the same cells: not entered anew
+	KT1_CHECK_EQ(c.since, 30);
+	c.Enter(3.9f, 4.2f, 4.9f, 4.9f, 36);
+	KT1_CHECK(c.x0 == 0 && c.x1 == 0 && c.since == 36);
+
+	const GridCells scanner{1, 1, 2, 2, 3};
+	const GridCells below{1, 2, 1, 2, 60}, right{2, 1, 2, 1, 3}, early{1, 1, 1, 1, 6}, late{0, 0, 1, 1, 9};
+	const auto at = [&](const GridCells& o) { return MeetAt(scanner, o); };
+	const auto found = [&](int id, const GridCells& o, bool mate = false) { return Found<Way>{9, id, id, Way{1, 0}, mate, at(o)}; };
+	KT1_CHECK(order({found(1, below), found(2, right), found(3, early), found(4, late)}) == (std::vector<int>{4, 3, 2, 1}));
+	KT1_CHECK(order({found(1, early), found(2, early)}) == (std::vector<int>{2, 1}));   // entered in one tick: the higher id was later
+	// a mate ends the look: only what was met before it is pushed
+	KT1_CHECK(order({found(1, below), found(2, right, true), found(3, early), found(4, late)}) == (std::vector<int>{4, 3}));
+	KT1_CHECK(order({found(1, below), found(4, late, true)}).empty());
+	// without cells it goes by id
+	KT1_CHECK(order({{9, 2, 2, Way{1, 0}}, {9, 1, 1, Way{1, 0}}, {9, 3, 3, Way{1, 0}, true}}) == (std::vector<int>{1, 2}));
+}

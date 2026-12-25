@@ -9,6 +9,7 @@
 
 #include "MoveType.h"
 #include "Sim/Path/IPathController.h"
+#include "Game/KT1/Core/Move/PushCap.h" // KT1 hook: M21P
 #include "System/Sync/SyncedFloat3.h"
 
 struct UnitDef;
@@ -313,6 +314,7 @@ private:
 	// KT1 hook: M21P, the overlap pushes of the last scan, for PushCap::Pushed: [0] before this unit's tick, [1] after it
 	float3 overlapPush[2];
 	float overlapKeep[2] = {1.0f, 1.0f};    // 1: no push
+	KT1::Core::Move::PushCap::GridCells pushCells; // KT1 hook: the order in which a look meets this unit
 	float3 resultantForces;
 
 	unsigned int pathID = 0;
