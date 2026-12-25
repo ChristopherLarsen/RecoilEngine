@@ -91,6 +91,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(takeoffPeak),
 	CR_MEMBER(liftPhase),
 	CR_MEMBER(takeoffRun),
+	CR_MEMBER(gainsByKMove),
 	CR_MEMBER(passRun),
 	CR_MEMBER(passRandomMult),
 	CR_MEMBER(landDescent),
@@ -268,6 +269,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 
 	// MOV-012 v7: the blueprint's air damping, and the TARGETCHASER category that bypasses it
 	kMove = std::max(0.0f, CustomParam(ud, "supcom_air_kmove", KT1::Core::AirMove::DEFAULT_KMOVE));
+	gainsByKMove = winged && CustomParam(ud, "supcom_air_kmove", 0.0f) > 0.0f;
 	kMoveDamping = std::max(0.0f, CustomParam(ud, "supcom_air_kmove_damping", KT1::Core::AirMove::DEFAULT_KMOVE_DAMPING));
 	// N49: the blueprint's turning spring
 	kTurn = winged? 0.0f: std::max(0.0f, CustomParam(ud, "supcom_air_kturn", 0.0f));
@@ -844,7 +846,7 @@ void CSupComAirMoveType::UpdateFlight()
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
 		// MOV-012 R4 is the curve of a take-off; once in the air it gains speed by its KMove (measured 2026-12-25: UEA0102, UEA0103)
-		const float gainRate = (takeoffRun > 0.0f)? riseRate: KT1::Core::AirMove::LevelGainRate(kMove, targetChaser, GAME_SPEED);
+		const float gainRate = (takeoffRun > 0.0f || !gainsByKMove)? riseRate: KT1::Core::AirMove::LevelGainRate(kMove, targetChaser, GAME_SPEED);
 		takeoffRun = std::max(0.0f, takeoffRun - 1.0f);
 		dir = GetVectorFromHeading(owner->heading);
 		if (settles) {
