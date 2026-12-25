@@ -253,13 +253,13 @@ Step NextTurn(const Pass& w) {
 
 // The answer from an area another unit's fill found closed in this pass: it takes a scan, no fill, so it does not wait for the budget
 // (an area larger than the budget would else be filled anew for each unit in it). It has a limit of its own.
-bool FillFromKnown(Pass& w, const Mover& u, const MoveTrack& m, FillAnswer& a) {
+bool FillFromKnown(Pass& w, const Mover& u, const MoveTrack& m, FillKind kind, FillAnswer& a) {
 	constexpr int32_t KNOWN_BUDGETS = 2;   // DESIGN: at 1/64 of a square's fill per square scanned, 2 million squares a pass
 	constexpr int32_t LOOKUP = 4;          // DESIGN: squares; asking whether the area is known
 	if (w.p.fillBudget == 0 || w.knownSquares >= KNOWN_BUDGETS * w.p.fillBudget)
 		return false;
 	w.knownSquares += LOOKUP;
-	if (!w.port.FillKnown(u.f.unit, m.gx, m.gz, a))
+	if (!w.port.FillKnown(u.f.unit, m.gx, m.gz, kind, a))
 		return false;
 	w.knownSquares += std::max(a.cost, 0);
 	return true;
@@ -335,13 +335,14 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here, bool& waits) {
 	}
 	if (!due)
 		return false;
+	const FillKind kind = (m.nextReach != NO_STEP) ? FillKind::Refill : FillKind::Order;
 	FillAnswer a;
-	if (!FillFromKnown(w, u, m, a)) {
+	if (!FillFromKnown(w, u, m, kind, a)) {
 		if (inTurn ? !RefillsTurn(w, m) : !FillNow(w, DueSince(m, regular && !m.skipped))) {
 			waits = !inTurn;
 			return false;
 		}
-		a = w.port.Fill(u.f.unit, m.gx, m.gz, (m.nextReach != NO_STEP) ? FillKind::Refill : FillKind::Order);
+		a = w.port.Fill(u.f.unit, m.gx, m.gz, kind);
 		Charge(w, a);
 	}
 	NoteFill(m, u.f.unit, w.now, u.f.x, u.f.z, a.verdict, w.p);
@@ -432,7 +433,7 @@ bool RedirectDropped(Pass& w, const Mover& u, const MoveTrack& m) {
 	if (!EngineDropped(age, u.f.x, u.f.z, m.hasStartPos, m.sx, m.sz, m.gx, m.gz, w.p))
 		return false;
 	FillAnswer a;
-	if (!FillFromKnown(w, u, m, a)) {
+	if (!FillFromKnown(w, u, m, FillKind::Drop, a)) {
 		a = w.port.Fill(u.f.unit, m.gx, m.gz, FillKind::Drop);
 		Charge(w, a);   // run at once, paid off by the later passes
 	}

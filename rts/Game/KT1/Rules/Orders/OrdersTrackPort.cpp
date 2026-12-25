@@ -27,7 +27,9 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SpringMath.h"
+#include "System/SupComSimSwitch.h"
 
 namespace KT1::Orders {
 
@@ -52,6 +54,11 @@ CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz, Core::Move::ReachRegi
 	a.cost = r.cost;
 	return a;
 }
+
+// A unit on ground that an earlier fill found wide open is not shut in: its own fill is left out (Core/Move/ReachFlood.h WideAreas). 0: as before
+bool WideOn() { static const SupComSimSwitch::Switch on{"SupComReachWide", true}; return on; }
+// a test's: each fill left out is run all the same, and one that ends shut in is logged
+bool WideCheck() { static const SupComSimSwitch::Switch on{"SupComReachWideCheck", false}; return on; }
 
 // as Spring.SetUnitRulesParam writes them (private)
 void SetParam(CUnit& u, const char* name, float value) {
@@ -158,7 +165,7 @@ std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, 
 	return ahead;
 }
 
-CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind) {
+CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind kind) {
 	const KT1::StepCosts::Slice slice(KT1::StepCosts::TRFill);
 	// PTH-003: goal_cell nudges the rest point on approach. When that point
 	// cannot be reached, rank alternatives by the actual order, as the waypoint step does.
@@ -177,19 +184,40 @@ CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::Fi
 	};
 	const auto slot = state.SlotOf(unit);
 	CO::GoalCellRecord record;
-	if (slot != Core::DenseIndex::NONE && CO::FindGoalCell(state.goalCells[slot], gx, gz, CO::GOAL_CELL_EPS, record)) {
-		const float3 ordered(record.x, record.y, record.z);
-		return withArea(FillOf(unit, gx, gz, regions, &ordered));
-	}
-	return withArea(FillOf(unit, gx, gz, regions));
+	const bool moved = slot != Core::DenseIndex::NONE && CO::FindGoalCell(state.goalCells[slot], gx, gz, CO::GOAL_CELL_EPS, record);
+	const float3 ordered = moved ? float3(record.x, record.y, record.z) : ZeroVector;
+	// Only a question that acts on nothing but a shut in answer. A stop point's (Probe) has to know whether it is reached; a dropped
+	// move is sent to an undecided fill's nearest point
+	regions.wide = (WideOn() && kind != CO::FillKind::Drop) ? &state.wide : nullptr;
+	const CO::FillAnswer a = FillOf(unit, gx, gz, regions, moved ? &ordered : nullptr);
+	regions.wide = nullptr;
+	if (regions.last.known && WideCheck())
+		CheckKnown(unit, gx, gz);
+	if (regions.last.wide && WideOn())
+		state.wide.Add(regions.last.key, gs->frameNum, mapDims.mapx, regions.last.squares, CellsOfLast());
+	return withArea(a);
 }
 
-bool EngineTrackPort::FillKnown(CO::UnitId unit, float gx, float gz, CO::FillAnswer& answer) {
-	if (regions.Size() == 0) return false;
+void EngineTrackPort::CheckKnown(CO::UnitId unit, float gx, float gz) {
+	static int checked = 0, wrong = 0;   // over the process; a log line only
+	Core::Move::ReachRegions own;
+	const CO::FillAnswer a = FillOf(unit, gx, gz, own);
+	checked++;
+	if (a.verdict == CO::Reach::Unreachable) {
+		wrong++;
+		LOG("[ReachWide] DIFFERENT f=%d unit %d goal (%.0f, %.0f): shut in, %.0f squares", gs->frameNum, unit, gx, gz, a.visited);
+	}
+	constexpr int REPORT_EVERY = 100;   // DESIGN: checks a line
+	if (checked % REPORT_EVERY == 0)
+		LOG("[ReachWide] f=%d %s: %d of %d fills left out were shut in", gs->frameNum, (wrong == 0) ? "all open" : "DIFFERENT", wrong, checked);
+}
+
+bool EngineTrackPort::FillKnown(CO::UnitId unit, float gx, float gz, CO::FillKind kind, CO::FillAnswer& answer) {
+	if (regions.Size() == 0 && state.wide.areas.empty()) return false;
 	regions.knownOnly = true;
-	answer = Fill(unit, gx, gz, CO::FillKind::Refill);   // the kind makes no difference to the answer
+	answer = Fill(unit, gx, gz, kind);
 	regions.knownOnly = false;
-	return answer.verdict == CO::Reach::Unreachable && regions.last.region >= 0;
+	return regions.last.known || (answer.verdict == CO::Reach::Unreachable && regions.last.region >= 0);
 }
 
 std::vector<int32_t> EngineTrackPort::CellsOfLast() const {
@@ -232,6 +260,7 @@ void EngineTrackPort::Give(const CO::TrackOrder& order) {
 	const CUnit* u = unitHandler.GetUnit(order.unit);
 	if (u != nullptr && u->moveType->IsPushResistant()) {
 		regions.Clear();
+		state.wide.areas.clear();
 		regionCells.clear();
 	}
 	if (order.kind == CO::TrackOrderKind::Remove) {

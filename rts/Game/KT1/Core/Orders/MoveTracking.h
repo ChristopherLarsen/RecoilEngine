@@ -100,6 +100,9 @@ bool ClosedAreaHolds(const State& state, const MoveTrack& m, float x, float z, u
 // the area for a fill's cells: one already kept with the same cells, or a new one; 0 for none
 int32_t KeepArea(State& state, const std::vector<int32_t>& cells);
 void DropUnusedAreas(State& state);
+// State::wide before a pass: an area goes when something that blocks appeared or went in its cells at the step it was filled or later, and
+// every one goes where the terrain deforms
+void PruneWide(State& state, bool terrainDeforms);
 void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p);
 bool MakeUpFillWanted(const MoveTrack& m, Step now, bool outsideStructures, const TrackParams& p);
 // REQ PTH-003 v2 R2 (the goal becomes unreachable during the move): a blocking change near the goal since the move's last

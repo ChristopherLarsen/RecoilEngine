@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/Common/Column.h"
 #include "Game/KT1/Core/Common/DenseIndex.h"
 #include "Game/KT1/Core/Common/SortedIdList.h"
+#include "Game/KT1/Core/Move/ReachFlood.h"
 #include "Game/KT1/Core/SimHost/UnitColumns.h"
 
 namespace KT1::Core::Orders {
@@ -359,6 +360,7 @@ public:
 	StructureGrid structures;
 	std::vector<ClosedArea> areas;   // ascending id
 	int32_t lastArea = 0;            // the highest id given
+	Move::WideAreas wide;            // ground known to be wide open: a unit on it is not shut in (PruneWide)
 	std::vector<DefFacts> defs;      // by unit def id; the adapter fills it at Start
 
 	// set while the family gives an order of its own that a row of the Allow chain must let through

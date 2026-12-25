@@ -258,6 +258,25 @@ KT1_RATE_CASE("ORD-TRK-FILL-SCHEDULE", "the order's fill, then one a second on t
 	KT1_CHECK(m.unreach);
 }
 
+KT1_CASE("ORD-TRK-WIDE-PRUNE", "ground known to be wide open is forgotten when something that blocks appears or goes in it") {
+	auto s = NewState();
+	const KT1::Core::Move::ReachKey key{1, 2, 2, 8, 8, false};
+	constexpr int W = 512;   // squares of 8 elmos
+	const std::vector<int32_t> squares{75 * W + 75, 75 * W + 76};   // round (600, 600)
+	const auto fill = [&](Step at) { s->wide.Add(key, at, W, squares, s->changes.CellsOf(squares, W, 8, 24)); };
+	fill(100);
+	s->changes.Mark(600, 600, 8, 99);     // before the fill: it saw this
+	s->changes.Mark(3000, 3000, 8, 150);  // elsewhere
+	PruneWide(*s, false);
+	KT1_CHECK(s->wide.Holds(key, 75, 75, 8));
+	s->changes.Mark(600, 600, 8, 100);    // at the fill's step: perhaps after it
+	PruneWide(*s, false);
+	KT1_CHECK(s->wide.areas.empty());
+	fill(200);
+	PruneWide(*s, true);                  // the terrain deforms: never kept
+	KT1_CHECK(s->wide.areas.empty());
+}
+
 KT1_RATE_CASE("ORD-TRK-REFILL-DUE", "a stalled move is filled again only when the answer could change") {
 	TrackParams p = NewRun(testCase.StepsPerSecond()).params;
 	auto s = NewState();

@@ -492,6 +492,14 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 			return true;
 		}
 	}
+	if (shares) {
+		regions->last.key = key;
+		if (maxSquares <= UnitReachPoint::DEFAULT_SQUARES && regions->wide != nullptr && regions->wide->Holds(key, ssx, ssz, SQUARE_SIZE)) {
+			regions->last.known = true;
+			out = {false, true, unit->pos.x, unit->pos.z, maxSquares, 1};
+			return true;
+		}
+	}
 	if (regions != nullptr && regions->knownOnly)
 		return false;
 	auto closest = rank(ssx, ssz);
@@ -544,6 +552,10 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 			});
 
 		if (best < 0) return false;
+		if (shares && flood.limited && maxSquares == UnitReachPoint::DEFAULT_SQUARES) {
+			regions->last.wide = true;
+			regions->last.squares = fb.queue;
+		}
 		if (regions != nullptr && !flood.reached && !flood.limited) {
 			if (shares) {
 				regions->Add(key, W, fb.queue);

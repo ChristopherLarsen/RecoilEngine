@@ -295,6 +295,10 @@ void DropUnusedAreas(State& state) {
 	std::erase_if(state.areas, [&](const ClosedArea& a) { return !std::binary_search(used.begin(), used.end(), a.id); });
 }
 
+void PruneWide(State& state, bool terrainDeforms) {
+	state.wide.Prune([&](const Move::WideAreas::Area& a) { return terrainDeforms || state.changes.AnySince(a.cells, a.since); });
+}
+
 void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p) {
 	m.nextReach = NextRefill(now, unit, p.refill);
 }

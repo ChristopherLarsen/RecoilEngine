@@ -146,6 +146,73 @@ struct ReachKey {
 	bool operator==(const ReachKey&) const = default;
 };
 
+// Whether what stands on a square by `large` also stands there by `small`: every square of the smaller footprint lies in the larger one's,
+// and it may come as near the map's edge. Odd footprints stand half a square from where even ones do, which counts at an edge
+inline bool ReachCovers(const ReachKey& large, const ReachKey& small, int square) {
+	const auto axis = [&](int l, float lm, int s, float sm) {
+		const bool shifted = (l - s) % 2 != 0;
+		return l >= s && lm >= sm + (shifted ? square * 0.5f : 0.0f) && !(shifted && large.bounded);
+	};
+	return large.moveClass == small.moveClass && large.bounded == small.bounded
+		&& axis(large.spanX, large.marginX, small.spanX, small.marginX) && axis(large.spanZ, large.marginZ, small.spanZ, small.marginZ);
+}
+
+// Ground a fill was still spreading over when it hit its limit. A unit that starts on any square of it is not shut in: its own fill would reach
+// its goal or hit the limit too, whatever the goal, and the move goes on either way. Kept from pass to pass until something that blocks
+// appears or goes in its cells (the owner's Prune), saved with the state.
+class WideAreas {
+public:
+	static constexpr std::size_t MOST = 32;      // DESIGN: areas kept; the oldest goes first. At most a bit a map square each
+	struct Area {
+		ReachKey key;
+		std::int32_t since = 0;
+		std::int32_t x0 = 0, z0 = 0, w = 0, h = 0;
+		std::vector<std::uint32_t> in;           // the bounding box, a bit a square, row by row
+		std::vector<std::int32_t> cells;         // the owner's grid cells round its squares
+
+		bool Has(int x, int z) const {
+			if (x < x0 || z < z0 || x >= x0 + w || z >= z0 + h)
+				return false;
+			const std::size_t i = std::size_t(z - z0) * w + (x - x0);
+			return (in[i / 32] >> (i % 32) & 1u) != 0;
+		}
+		static std::size_t Words(std::int32_t w, std::int32_t h) { return (std::size_t(w) * h + 31) / 32; }
+	};
+	std::vector<Area> areas;                     // oldest first
+
+	bool Holds(const ReachKey& key, int x, int z, int square) const {
+		return std::any_of(areas.begin(), areas.end(), [&](const Area& a) { return a.Has(x, z) && ReachCovers(a.key, key, square); });
+	}
+
+	void Add(const ReachKey& key, std::int32_t now, int W, const std::vector<int>& squares, std::vector<std::int32_t> cells) {
+		if (squares.empty())
+			return;
+		Area a;
+		a.key = key;
+		a.since = now;
+		a.cells = std::move(cells);
+		int x1 = a.x0 = squares[0] % W, z1 = a.z0 = squares[0] / W;
+		for (const int i: squares) {
+			a.x0 = std::min(a.x0, i % W);
+			a.z0 = std::min(a.z0, i / W);
+			x1 = std::max(x1, i % W);
+			z1 = std::max(z1, i / W);
+		}
+		a.w = x1 - a.x0 + 1;
+		a.h = z1 - a.z0 + 1;
+		a.in.assign(Area::Words(a.w, a.h), 0);
+		for (const int i: squares) {
+			const std::size_t k = std::size_t(i / W - a.z0) * a.w + (i % W - a.x0);
+			a.in[k / 32] |= 1u << (k % 32);
+		}
+		if (areas.size() >= MOST)
+			areas.erase(areas.begin());
+		areas.push_back(std::move(a));
+	}
+
+	template<class Gone> void Prune(const Gone& gone) { std::erase_if(areas, gone); }
+};
+
 // Whole areas: fills that ended without the goal and without the limit. The steps are the same both ways between open squares, so a
 // unit on any square of an area has exactly that area as its own fill, whatever its goal. Good while no square opens or closes:
 // the owner keeps it for one pass and clears it when it changes something.
@@ -169,9 +236,13 @@ public:
 		bool fits = false;               // the unit fits on the square it starts from
 		int margin = 0;                  // squares from an area's square to the farthest one that decides whether a neighbour is open
 		int region = -1;                 // regions' index, for a shared area
-		std::vector<int> squares;        // an area that is not shared
+		std::vector<int> squares;        // an area that is not shared; with `wide`, what the fill had entered
+		bool wide = false;               // the fill hit its limit, in ground that is the same for every unit of `key`
+		bool known = false;              // the answer is WideAreas' own
+		ReachKey key;
 	};
 	Last last;
+	const WideAreas* wide = nullptr;     // asked too, for a question that only has to know whether the unit is shut in
 	bool knownOnly = false;              // the question is given up where it would need a fill of its own
 	const std::vector<int>& LastSquares() const { return last.region >= 0 ? regions[last.region].squares : last.squares; }
 	int IndexOf(const Region* r) const { return int(r - regions.data()); }

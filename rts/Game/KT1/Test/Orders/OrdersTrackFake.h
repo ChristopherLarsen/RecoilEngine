@@ -153,7 +153,7 @@ struct World final : TrackPort {
 			rooms.insert(units[unit].room);
 		return units[unit].fill;
 	}
-	bool FillKnown(UnitId unit, float, float, FillAnswer& answer) override {
+	bool FillKnown(UnitId unit, float, float, FillKind, FillAnswer& answer) override {
 		if (!rooms.contains(units[unit].room))
 			return false;
 		fills.push_back(std::to_string(unit) + ":known");

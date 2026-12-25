@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <queue>
@@ -255,6 +256,63 @@ KT1_CASE("MOVE-REACH-SHARED-LIMIT", "an area larger than the caller's limit is n
 	KT1_CHECK(regions.ShutIn(key, 4, 1, 5, 5, 3) == nullptr);   // the unit is outside
 	regions.Clear();
 	KT1_CHECK_EQ(regions.Size(), 0u);
+}
+
+KT1_CASE("MOVE-REACH-WIDE", "a unit on ground a fill was still spreading over at its limit is never shut in by its own fill") {
+	constexpr int W = 40, H = 32, SQ = 8, LIMIT = 120;
+	std::uint32_t seed = 11;
+	const auto random = [&seed](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % std::uint32_t(n)); };
+	int known = 0, shut = 0, smaller = 0;
+	for (int map = 0; map < 12; ++map) {
+		std::vector<std::uint8_t> open(W * H, 1);
+		for (int i = 0; i < W * H; ++i) {
+			const int x = i % W, z = i / W;
+			if (x == 13 || z == 15 || (map % 2 == 1 && x - z == 9) || random(100) < 6 + map) open[i] = 0;
+		}
+		const auto square = [&](int x, int z) { return open[z * W + x] != 0 ? ReachSquare::Open : ReachSquare::Closed; };
+		std::vector<std::uint32_t> seen(W * H, 0);
+		std::uint32_t gen = 0;
+		WideAreas wide;
+		for (int n = 0; n < 600; ++n) {
+			const int span = 1 + random(3), s = random(W * H), g = random(W * H);
+			const auto standable = [&](int x, int z) {
+				return x >= 0 && z >= 0 && x < W && z < H && FootprintStands(W, H, x - (span >> 1), z - (span >> 1), span, span, square, [] { return true; });
+			};
+			if (!standable(s % W, s / W)) continue;
+			const ReachKey key{2, span, span, span * 4.0f, span * 4.0f, false};
+			const bool holds = wide.Holds(key, s % W, s / W, SQ);
+			std::vector<std::uint64_t> heap;
+			std::vector<int> squares{s};
+			const auto flood = BestFirstFlood(W, H, LIMIT, s % W, s / W, true, ReachGoal{g % W, g / W, g % W, g / W}, ++gen, seen, heap, standable,
+				[&](int, int, int i, std::int64_t) { squares.push_back(i); });
+			const bool shutIn = !flood.reached && !flood.limited;
+			KT1_CHECK(!holds || !shutIn);
+			known += holds;
+			shut += shutIn;
+			smaller += holds && !std::any_of(wide.areas.begin(), wide.areas.end(), [&](const WideAreas::Area& a) { return a.key == key && a.Has(s % W, s / W); });
+			if (flood.limited && !holds) wide.Add(key, n, W, squares, {});
+			KT1_CHECK(wide.areas.size() <= WideAreas::MOST);
+		}
+	}
+	KT1_CHECK(known > 500 && shut > 500 && smaller > 20);
+}
+
+KT1_CASE("MOVE-REACH-WIDE-KEY", "ground open to a footprint is open to a smaller one of the same class, not to a larger or another") {
+	const ReachKey k{2, 4, 6, 16, 24, false};
+	KT1_CHECK(ReachCovers(k, k, 8));
+	KT1_CHECK(ReachCovers(k, {2, 2, 4, 8, 16, false}, 8));
+	KT1_CHECK(ReachCovers(k, {2, 3, 5, 12, 20, false}, 8));      // half a square over, half a square less to the edge
+	KT1_CHECK(!ReachCovers(k, {2, 3, 5, 13, 20, false}, 8));
+	KT1_CHECK(!ReachCovers(k, {2, 6, 4, 16, 16, false}, 8));     // turned: longer along x
+	KT1_CHECK(!ReachCovers(k, {2, 4, 6, 20, 24, false}, 8));
+	KT1_CHECK(!ReachCovers(k, {3, 4, 6, 16, 24, false}, 8));
+	KT1_CHECK(!ReachCovers(k, {2, 4, 6, 16, 24, true}, 8));
+	KT1_CHECK(!ReachCovers({2, 4, 6, 16, 24, true}, {2, 3, 6, 12, 24, true}, 8));   // the playable rectangle's edge, at another centre
+	WideAreas wide;
+	for (int i = 0; i < int(WideAreas::MOST) + 2; ++i) wide.Add(k, i, 100, {i}, {i});
+	KT1_CHECK(wide.areas.size() == WideAreas::MOST && !wide.Holds(k, 1, 0, 8) && wide.Holds(k, 2, 0, 8));   // the oldest went
+	wide.Prune([](const WideAreas::Area& a) { return a.since == 2; });
+	KT1_CHECK(!wide.Holds(k, 2, 0, 8) && wide.Holds(k, 3, 0, 8));
 }
 
 KT1_CASE("MOVE-REACH-CELL-ORDER", "PTH-003 the approach offset cannot turn a centred click into a detour around an enclosure") {

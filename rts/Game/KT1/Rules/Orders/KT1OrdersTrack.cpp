@@ -292,6 +292,7 @@ void Report(const CO::TrackOutput& out, const CO::TrackOrderIds& ids) {
 }
 
 void FinishPass() {
+	CO::PruneWide(*track.state, track.run.settings.terrainDeforms);
 	EngineTrackPort live(*track.state, track.probes, track.facts, false);
 	CO::RecordingTrackPort recording(live, track.in);
 	CO::WalkTracking(*track.state, track.run.params, track.run.settings, track.in.now, track.in.movers, recording,
@@ -396,6 +397,7 @@ void Run(const SimContext& context) {
 		const KT1::StepCosts::Slice t(KT1::StepCosts::TRFacts);
 		CO::ListFacts(track.moverFacts, track.state->moveUnits, [](CO::UnitId unit, CO::TrackFacts& f) { return ReadTrackFacts(unit, f); }, track.facts);
 	}
+	CO::PruneWide(*track.state, track.run.settings.terrainDeforms);
 	EngineTrackPort live(*track.state, track.probes, track.facts, true);
 	const KT1::StepCosts::Slice t(KT1::StepCosts::TRWalk);
 	CO::WalkTracking(*track.state, track.run.params, track.run.settings, context.frame, track.movers, live, track.out);

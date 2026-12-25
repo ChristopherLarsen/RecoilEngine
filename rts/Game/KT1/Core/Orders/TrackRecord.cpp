@@ -143,7 +143,7 @@ FillAnswer ReplayTrackPort::Fill(UnitId unit, float, float, FillKind) {
 	return (u != nullptr) ? u->fill : FillAnswer{};
 }
 
-bool ReplayTrackPort::FillKnown(UnitId unit, float, float, FillAnswer& answer) {
+bool ReplayTrackPort::FillKnown(UnitId unit, float, float, FillKind, FillAnswer& answer) {
 	const TrackUnit* u = Answer(unit, ASKED_KNOWN);
 	if (u == nullptr || !u->known)
 		return false;
@@ -237,10 +237,10 @@ FillAnswer RecordingTrackPort::Fill(UnitId unit, float gx, float gz, FillKind ki
 	return u.fill = live.Fill(unit, gx, gz, kind);
 }
 
-bool RecordingTrackPort::FillKnown(UnitId unit, float gx, float gz, FillAnswer& answer) {
+bool RecordingTrackPort::FillKnown(UnitId unit, float gx, float gz, FillKind kind, FillAnswer& answer) {
 	TrackUnit& u = Of(unit);
 	u.asked |= ASKED_KNOWN;
-	u.known = live.FillKnown(unit, gx, gz, answer);
+	u.known = live.FillKnown(unit, gx, gz, kind, answer);
 	if (u.known) {
 		u.asked |= ASKED_FILL;
 		u.fill = answer;

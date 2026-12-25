@@ -31,7 +31,7 @@ public:
 // `write` false (check and recording): the three writes do nothing.
 class EngineTrackPort final : public Core::Orders::TrackPort {
 public:
-	EngineTrackPort(const Core::Orders::State& state, const Core::Orders::ProbeParams& probes,
+	EngineTrackPort(Core::Orders::State& state, const Core::Orders::ProbeParams& probes,
 	                std::span<const Core::Orders::TrackFacts> facts, bool write)
 		: state(state), probes(probes), facts(facts), write(write) {}
 
@@ -41,7 +41,7 @@ public:
 	bool InsideStructure(const Core::Orders::TrackFacts& f) override;
 	std::span<const Core::Orders::AheadUnit> Ahead(Core::Orders::UnitId unit, float x, float z, float radius) override;
 	Core::Orders::FillAnswer Fill(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillKind kind) override;
-	bool FillKnown(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillAnswer& answer) override;
+	bool FillKnown(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillKind kind, Core::Orders::FillAnswer& answer) override;
 	Core::Orders::FillAnswer Probe(Core::Orders::UnitId unit, int32_t k, float& x, float& z) override;
 	uint8_t Shape(Core::Orders::UnitId unit) override;
 	Core::Orders::RouteFacts Route(Core::Orders::UnitId unit) override;
@@ -52,7 +52,7 @@ public:
 	void Failed(Core::Orders::UnitId unit, Core::Orders::FailReason why) override;
 
 private:
-	const Core::Orders::State& state;
+	Core::Orders::State& state;         // written only in State::wide
 	const Core::Orders::ProbeParams& probes;
 	std::span<const Core::Orders::TrackFacts> facts;
 	size_t next = 0;                    // the fact after the last one read: the walk mostly ascends
@@ -61,6 +61,7 @@ private:
 	std::vector<Core::Orders::UnitId> scratch;
 	std::vector<Core::Orders::OrderView> queue;
 	std::vector<int32_t> CellsOfLast() const;
+	void CheckKnown(Core::Orders::UnitId unit, float gx, float gz);
 	Core::Move::ReachRegions regions;   // closed areas filled in this pass (one port per pass)
 	std::vector<std::vector<int32_t>> regionCells;   // by region: its cells of State::changes, made at the first unit that needs them
 };

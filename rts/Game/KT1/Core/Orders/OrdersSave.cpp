@@ -24,6 +24,7 @@ constexpr size_t SPOT_BYTES = 20;    // DESIGN: a FerrySpot, as written below
 constexpr size_t MOVE_BYTES = 20;    // DESIGN: a FerryMove with no leg, as written below
 constexpr size_t LEG_BYTES = 8;      // DESIGN: a FerryLeg, as written below
 constexpr size_t HELD_BYTES = 12;    // DESIGN: a transport, a FerryHeld, as written below
+constexpr size_t WIDE_BYTES = 49;    // DESIGN: a WideAreas::Area of no square, as written below
 constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -441,6 +442,14 @@ void SaveState(const State& s, Writer& w) {
 	for (const UnitId t : s.ferryUnits.Ids())
 		if (const DenseIndex::Slot i = s.SlotOf(t); i != DenseIndex::NONE)
 			for (const FerryHeld& h : s.ferry[i].held) { w.I32(t); w.I32(h.unit); w.I32(h.load); }
+	PutCount(w, s.wide.areas.size());
+	for (const Move::WideAreas::Area& a : s.wide.areas) {
+		w.I32(a.key.moveClass); w.I32(a.key.spanX); w.I32(a.key.spanZ); w.F32(a.key.marginX); w.F32(a.key.marginZ); w.Bool(a.key.bounded);
+		w.I32(a.since); w.I32(a.x0); w.I32(a.z0); w.I32(a.w); w.I32(a.h);
+		PutCount(w, a.cells.size());
+		for (const int32_t c : a.cells) w.I32(c);
+		for (const uint32_t bits : a.in) w.U32(bits);
+	}
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -540,6 +549,23 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 			const DenseIndex::Slot i = InUnits(t, maxUnits) ? s.SlotOf(t) : DenseIndex::NONE;
 			if (i == DenseIndex::NONE || !s.ferry[i].active || !InUnits(h.unit, maxUnits)) return false;
 			s.ferry[i].held.push_back(h);
+		}
+	}
+	if (version >= 18) {                                       // before: no ground is known to be wide open, so each next fill is run
+		if (!GetCount(r, n, Move::WideAreas::MOST, WIDE_BYTES)) return false;
+		s.wide.areas.assign(n, {});
+		for (Move::WideAreas::Area& a : s.wide.areas) {
+			a.key.moveClass = r.I32(); a.key.spanX = r.I32(); a.key.spanZ = r.I32(); a.key.marginX = r.F32(); a.key.marginZ = r.F32(); a.key.bounded = r.Bool();
+			a.since = r.I32(); a.x0 = r.I32(); a.z0 = r.I32(); a.w = r.I32(); a.h = r.I32();
+			if (!GetCount(r, n, MOST, ID_BYTES)) return false;
+			a.cells.assign(n, 0);
+			for (int32_t& c : a.cells) c = r.I32();
+			constexpr int32_t SIDE = 1 << 16;                  // DESIGN: squares along a map's side, more than any map has
+			if (!r.Ok() || a.w < 1 || a.h < 1 || a.w > SIDE || a.h > SIDE) return false;
+			const size_t words = Move::WideAreas::Area::Words(a.w, a.h);
+			if (!r.Fits(words, sizeof(uint32_t))) return false;
+			a.in.assign(words, 0);
+			for (uint32_t& bits : a.in) bits = r.U32();
 		}
 	}
 	s.turnThisStep.clear();

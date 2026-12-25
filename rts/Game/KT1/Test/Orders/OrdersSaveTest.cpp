@@ -113,18 +113,30 @@ void Busy(State& s) {
 	s.move[a].area = KeepArea(s, {2, 5, 6});
 	s.move[a].shape = 2;
 	s.move[a].offGrid = true;
+	s.wide.Add({4, 3, 5, 12, 20.5f, true}, 77, 64, {130, 131, 195, 260}, {3, 8});
 }
 
-// what a block before version 17, and before 16, does not have
-void NoVersion17(State& s) { s.ferry[s.SlotOf(12)].held.clear(); }
+// what a block before version 18, before 17 and before 16 does not have
+void NoVersion18(State& s) { s.wide.areas.clear(); }
+void NoVersion17(State& s) {
+	NoVersion18(s);
+	s.ferry[s.SlotOf(12)].held.clear();
+}
 void NoVersion16(State& s) {
 	NoVersion17(s);
 	s.ferry[s.SlotOf(12)].single = false;
 	s.ferryMoves.clear();
 }
 
-// the bytes of version 16: without the two loads that wait behind Busy's ferry, which version 17 writes last
+// the bytes of version 17: without Busy's one wide area, which version 18 writes last
+std::string BeforeVersion18(std::string bytes) {
+	bytes.resize(bytes.size() - (4 + 21 + 20 + 12 + 4));   // the count; the key, its flag a byte; since and the box; two cells and their count; the squares' bits
+	return bytes;
+}
+
+// the bytes of version 16: also without the two loads that wait behind Busy's ferry, which version 17 writes last
 std::string BeforeVersion17(std::string bytes) {
+	bytes = BeforeVersion18(std::move(bytes));
 	bytes.resize(bytes.size() - 7 * sizeof(int32_t));   // a count; the transport, the unit, its load, twice
 	return bytes;
 }
@@ -211,6 +223,8 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(rider.orders.size() == 2 && rider.orders[0].command == 10 && (rider.orders[0].params == std::vector<float>{1.5f, 2, 3}));
 	const MoveTrack& moved = b.move[b.SlotOf(3)];
 	KT1_CHECK(b.areas.size() == 1 && b.areas[0].cells == a.areas[0].cells && moved.area == b.areas[0].id && moved.shape == 2 && moved.offGrid);
+	KT1_CHECK(b.wide.areas.size() == 1 && b.wide.areas[0].since == 77 && b.wide.areas[0].cells == a.wide.areas[0].cells);
+	KT1_CHECK(b.wide.Holds({4, 3, 5, 12, 20.5f, true}, 3, 3, 8) && !b.wide.Holds({4, 3, 5, 12, 20.5f, true}, 4, 3, 8));
 	KT1_CHECK(b.refillTurn == 23 && b.fillTurn == 21 && b.fillSquaresUsed == 17);
 	KT1_CHECK(b.ferrySpots.size() == 1 && b.ferrySpots[0].unit == 5 && b.ferrySpots[0].marker == 20 && b.ferrySpots[0].x == 1.5f && b.ferrySpots[0].z == 3);
 	const std::vector<FerryHeld>& held = b.ferry[b.SlotOf(12)].held;
@@ -464,5 +478,19 @@ KT1_CASE("ORDS-SAVE-V16", "a version 16 block loads whole; no load waits behind 
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(now.ferry[now.SlotOf(12)].single && now.ferry[now.SlotOf(12)].held.empty());
 	NoVersion17(old);
+	KT1_CHECK(Saved(now) == Saved(old));
+}
+
+KT1_CASE("ORDS-SAVE-V17", "a version 17 block loads whole; no ground is known to be wide open") {
+	State old;
+	Busy(old);
+	const std::string bytes = BeforeVersion18(Saved(old));
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 17));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(now.wide.areas.empty() && now.ferry[now.SlotOf(12)].held.size() == 2);
+	NoVersion18(old);
 	KT1_CHECK(Saved(now) == Saved(old));
 }
