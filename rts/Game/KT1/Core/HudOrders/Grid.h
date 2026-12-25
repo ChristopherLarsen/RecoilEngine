@@ -9,6 +9,7 @@
 #include "../Orders/DefFacts.h"
 #include "../Orders/OrderTypes.h"
 #include "../Toggles/ToggleCaps.h"
+#include "Glow.h"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +19,7 @@
 
 namespace KT1::Core::HudOrders {
 
-constexpr int POSITIONS = 16, RING1 = 7, PIP_CAP = 5;   // DESIGN: the bar's tiles, its basic set; PLACEHOLDER: pips
+constexpr int POSITIONS = 16, RING1 = 7;   // DESIGN: the bar's tiles, its basic set
 // DESIGN: order ids, the engine's (static_assert in Host/HudUnitReads.cpp) and the game's own
 constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, MOVE_STATE = 50, RECLAIM = 90;   // DESIGN: ids
 constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511, SILO_BUILD = 39512;   // DESIGN: ids
@@ -280,6 +281,35 @@ inline std::vector<std::string> ToggleKinds(const std::string& list) {
 	return out;
 }
 
+// PARITY:lua.nx2 lua/ui/game/orders.lua (CreateAltOrders, DroneBehavior): a drone station and its drones
+struct Station { int id = 0; std::vector<int> drones; float automatic = 0.0f; };
+struct DroneTile {
+	std::vector<int> select;     // a left click takes these
+	std::vector<int> stations;   // a right click switches these stations' auto assist
+	Mode mode;
+};
+// One station alone has a tile for each of its first two drones; several stations share one for all their drones. With drones
+// selected (podsSelected: the stations are their owners) the one tile takes the stations. A station without a drone has none.
+inline std::vector<DroneTile> DroneTiles(const std::vector<Station>& stations, bool podsSelected) {
+	DroneTile all;
+	std::vector<int> drones;
+	for (const auto& s: stations) {
+		all.stations.push_back(s.id);
+		all.mode.Observe(s.automatic);
+		drones.insert(drones.end(), s.drones.begin(), s.drones.end());
+	}
+	if (stations.empty()) return {};
+	if (podsSelected) {
+		all.select = all.stations;
+		return {all};
+	}
+	if (drones.empty()) return {};
+	if (stations.size() == 1 && drones.size() > 1) return {{{drones[0]}, all.stations, all.mode}, {{drones[1]}, all.stations, all.mode}};
+	all.select = drones;
+	return {all};
+}
+inline bool IsOn(const Mode& m) { return !m.mixed && m.value.value_or(0.0f) > 0.0f; }
+
 struct Input {
 	std::vector<Cmd> cmds;                // empty without a selection
 	std::vector<Spec> customs;
@@ -288,12 +318,18 @@ struct Input {
 	std::optional<Launch> launch;
 	std::optional<int> active;            // the armed order
 	bool mobile = false;                  // something selected moves and is no factory (UI-124)
-	bool droneMixed = false, accents = true;
+	bool accents = true;
 	std::function<std::string(const std::string&)> letter;   // UI-T5: an action's key as a short text; empty function: no key letters
 	std::vector<Toggle> toggles;          // UI-T1: one per kind among the selection, in order
 	std::optional<Mode> autoDeploy;       // port 13-093: the selected carriers' auto-deploy; nothing: no carrier selected
+	std::optional<Mode> autoShot;         // the special shot's auto mode; nothing: no unit with such a shot selected
+	std::optional<Mode> autoSurface;      // nothing: no unit with auto-surface selected
+	std::vector<DroneTile> drones;
+	int selected = 0;                     // how many units
 };
-struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
+struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; int drone = -1; };   // drone: its place in Input::drones
+// a tile that can glow: the pointer on it; lit: it pulses as ready; autoOn: it pulses as building or surfacing on its own
+struct Lit { std::string id; bool ready = false, autoOn = false; };
 struct Grid {
 	int Size() const { return POSITIONS + static_cast<int>(extra.size()); }
 	const Slot* At(int i) const {
@@ -304,6 +340,7 @@ struct Grid {
 	std::array<std::optional<Slot>, POSITIONS> slots;
 	std::vector<Slot> extra;              // UI-T2: orders past the 16 tiles, never dropped; ids ob-17 and up
 	std::vector<std::string> toggleKinds; // UI-T1: the toggle row's tiles, ids tg-1 and up
+	std::vector<Lit> lit;                 // the enabled tiles
 	std::string rml;
 };
 
@@ -312,9 +349,8 @@ struct Grid {
 enum class TransportClick { Load, Deploy };
 inline TransportClick TransportRightClick(bool carrierSelected) { return carrierSelected ? TransportClick::Deploy : TransportClick::Load; }
 
-inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool droneMixed) {
+inline std::string Label(const Cmd& c, const std::optional<Spec>& spec) {
 	if (spec && !spec->label.empty()) return spec->label;
-	if (c.id == DRONE_ASSIST && droneMixed) return "Auto-assist mixed";
 	if (c.type == TYPE_MODE && !c.params.empty()) {
 		const int at = std::atoi(c.params[0].c_str()) + 1;
 		if (at >= 0 && at < static_cast<int>(c.params.size())) return c.params[at];
@@ -325,6 +361,25 @@ inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool dro
 // audit-order-panel op-12: the original puts a question mark in the corner of a button whose units differ
 inline std::string MixedMark() {   // DESIGN: the text mark, its corner and colour (the mixed ring's)
 	return "<div class=\"mixmark\" style=\"position: absolute; right: 1dp; top: 0dp; font-size: 11dp; line-height: 12dp; color: #f5cd7e;\">?</div>";
+}
+
+// an auto mode is on: a mark in the four corners
+inline std::string AutoMark() {   // DESIGN: the mark's shape and colour
+	std::string out = "<div class=\"acast\" style=\"position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%; pointer-events: none;\">";
+	for (const char* corner: {"left: 1dp; top: 1dp; border-left: 2dp #6fe08a; border-top: 2dp #6fe08a;",
+			"right: 1dp; top: 1dp; border-right: 2dp #6fe08a; border-top: 2dp #6fe08a;",
+			"left: 1dp; bottom: 1dp; border-left: 2dp #6fe08a; border-bottom: 2dp #6fe08a;",
+			"right: 1dp; bottom: 1dp; border-right: 2dp #6fe08a; border-bottom: 2dp #6fe08a;"})
+		out += std::string("<div style=\"display: block; position: absolute; width: 7dp; height: 7dp; ") + corner + "\"></div>";
+	return out + "</div>";
+}
+
+// PARITY:lua.nx2 lua/ui/game/orders.lua (NukeBtnText, TacticalBtnText): the missiles on a launch tile. One unit: stored over
+// capacity, orange with none; more than one unit selected: a yellow question mark.
+struct Count { std::string text, colour; };
+inline Count LaunchCount(const Stock& stock, int selected) {   // DESIGN: the colours
+	if (selected > 1) return {"?", "#ffe63c"};
+	return {std::to_string(stock.count) + "/" + std::to_string(stock.capacity), stock.count > 0 ? "#ffffff" : "#ff8a1e"};
 }
 
 inline Grid Build(const Input& in) {
@@ -351,6 +406,11 @@ inline Grid Build(const Input& in) {
 		const int rank = spec && spec->pos > 0 ? spec->pos : 100 + static_cast<int>(list.size());   // DESIGN: after the known ones
 		list.push_back({{c, spec, isState ? "state" : "unit"}, rank});
 	}
+	for (int k = 0; k < static_cast<int>(in.drones.size()); ++k) {
+		constexpr int PLACE = 5;   // DESIGN: with the launch tiles
+		const std::string action = k == 0 ? "drone_assist" : "drone_assist_" + std::to_string(k + 1);
+		unit.push_back({{Cmd{DRONE_ASSIST, TYPE_ICON, false, "Drone", action, {}}, Spec{DRONE_ASSIST, "Drone", action, "droneassist", PLACE}, "unit", k}, PLACE});
+	}
 	int at = RING1;
 	for (auto* list: {&unit, &state}) {
 		std::stable_sort(list->begin(), list->end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
@@ -363,9 +423,9 @@ inline Grid Build(const Input& in) {
 	for (int i = 0; i < out.Size(); ++i) {
 		const Slot* sp = out.At(i);
 		if (sp == nullptr) continue;
-		const auto& [c, spec, sector] = *sp;
+		const auto& [c, spec, sector, drone] = *sp;
 		std::string cls = i < RING1 ? "obtn" : "obtn r2t sec-" + sector;
-		std::string label = spec && !spec->label.empty() ? spec->label : c ? Label(*c, spec, in.droneMixed) : "";
+		std::string label = spec && !spec->label.empty() ? spec->label : c ? Label(*c, spec) : "";
 		std::string icon = c ? Icon(*c, spec) : spec->icon;
 		std::string extra;
 		const bool disabled = !c || c->disabled || (IsLaunch(c->id) && in.launch && !in.launch->Enabled(c->id));
@@ -376,7 +436,7 @@ inline Grid Build(const Input& in) {
 		if (c && c->id == TRANSPORT && !disabled && in.autoDeploy && in.autoDeploy->mixed) extra += MixedMark();
 		if (c && c->type == TYPE_MODE) {
 			const auto m = in.mode(c->id);
-			if (!disabled && (m.mixed || (c->id == DRONE_ASSIST && in.droneMixed))) {
+			if (!disabled && m.mixed) {
 				cls += " mixed";
 				extra += MixedMark();
 				label = (spec ? spec->label : c->name) + " (mixed)";
@@ -391,32 +451,56 @@ inline Grid Build(const Input& in) {
 				if (c->id == 135 && m.value && *m.value >= 0 && *m.value <= 3)
 					icon = "autorepair" + std::to_string(static_cast<int>(*m.value));
 				if (m.value.value_or(0.0f) > 0.0f) cls += " on";
-				label = Label(*c, std::nullopt, in.droneMixed);
+				label = c->id == SILO_BUILD ? (spec ? spec->label : c->name) + (IsOn(m) ? " (auto)" : "") : Label(*c, std::nullopt);
 			}
 		}
 		if (c && (IsLaunch(c->id) || c->id == SILO_BUILD) && in.launch) {
 			const auto stock = in.launch->For(c->id);
 			label = (c->id == SILO_BUILD ? label : "Launch") + " \xC2\xB7 " + stock.Label();
-			const int pips = std::min(stock.count, PIP_CAP);
-			if (pips > 0) {
-				extra += "<div style=\"display: block; height: 4dp; margin-top: 0dp; line-height: 4dp; text-align: center;\">";
-				for (int k = 0; k < pips; ++k)
-					extra += "<span style=\"display: inline-block; width: 3dp; height: 3dp; margin: 0dp 1dp; background-color: #e6a03c;\"></span>";
-				extra += "</div>";
-			}
 		}
 		const std::string action = spec ? spec->action : c->action;
 		if (in.letter && !action.empty()) {
 			const auto k = in.letter(action);
 			if (!k.empty()) extra += "<div class=\"tk\">" + HudKit::Esc(k) + "</div>";
 		}
+		// what lies over the icon: the marks of an auto mode, the missile count, the glow
+		std::string over;
+		Lit lit{"ob-" + std::to_string(i + 1)};
+		if (c && drone >= 0) {
+			const auto& m = in.drones[drone].mode;
+			if (m.mixed) { cls += " mixed"; extra += MixedMark(); }
+			else if (IsOn(m)) { cls += " on"; over += AutoMark(); }
+		}
+		if (c && c->id == MANUAL_FIRE && in.autoShot) {
+			lit.ready = !disabled;
+			if (IsOn(*in.autoShot)) over += AutoMark();
+		}
+		if (c && c->id == DIVE && in.autoSurface && IsOn(*in.autoSurface)) {
+			lit.autoOn = true;
+			over += AutoMark();
+		}
+		if (c && c->id == SILO_BUILD && IsOn(in.mode(c->id))) {
+			lit.autoOn = true;
+			over += AutoMark();
+		}
+		if (c && IsLaunch(c->id) && in.launch) {
+			const auto count = LaunchCount(in.launch->For(c->id), in.selected);
+			const bool keyed = in.letter && !action.empty() && !in.letter(action).empty();   // the key letter is below
+			over += std::string("<div class=\"lcount\" style=\"display: block; position: absolute; left: 0dp; width: 100%; text-align: center; font-size: 12dp; line-height: 12dp; ")
+				+ (keyed ? "top: 0dp" : "bottom: 0dp") + "; color: " + count.colour + ";\">" + count.text + "</div>";
+		}
+		if (!disabled || lit.autoOn) {
+			over += GlowMarkup(lit.id);
+			out.lit.push_back(lit);
+		}
+		const std::string tipAction = drone >= 0 ? "drone_assist" : action;
 		std::string tip = "tip=\"" + HudKit::Esc(label) + "\" ";
-		if (!action.empty()) tip += "tipaction=\"" + HudKit::Esc(action) + "\" ";
+		if (!action.empty()) tip += "tipaction=\"" + HudKit::Esc(tipAction) + "\" ";
 		if (c && c->id == TRANSPORT) tip += TransportRightClick(in.autoDeploy.has_value()) == TransportClick::Deploy
 			? "tipdesc=\"Right-click this button to toggle automatic deployment.\" "
 			: "tipdesc=\"Right-click this button to load the selected units into the selected transports. Hold Shift to queue.\" ";
 		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + HudKit::Esc(action)
-			+ "\"><div class=\"tc\"><div class=\"ti ic-" + icon + "\"" + (in.accents ? Accent(action) : "") + "></div>" + extra + "</div></div>";
+			+ "\"><div class=\"tc\"><div class=\"ti ic-" + icon + "\"" + (in.accents ? Accent(action) : "") + "></div>" + extra + "</div>" + over + "</div>";
 	}
 	// Use the normal placement pass for toggles too. Absolute children of a separate row stack at one origin.
 	for (const auto& t: in.toggles) {      // UI-T1
@@ -424,8 +508,10 @@ inline Grid Build(const Input& in) {
 		const std::string label = ToggleLabel(t.kind);
 		const auto key = in.letter ? in.letter("toggle_" + t.kind) : std::string();
 		const auto shortcut = key.empty() ? std::string() : "<div class=\"tk\">" + HudKit::Esc(key) + "</div>";
+		const std::string tile = "tg-" + std::to_string(out.toggleKinds.size() + 1);
+		out.lit.push_back({tile});
 		out.rml += "<div tip=\"" + HudKit::Esc(label) + "\" tipaction=\"toggle_" + t.kind + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
-			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div>" + (t.mode.mixed ? MixedMark() : "") + shortcut + "</div></div>";
+			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div>" + (t.mode.mixed ? MixedMark() : "") + shortcut + "</div>" + GlowMarkup(tile) + "</div>";
 		out.toggleKinds.push_back(t.kind);
 	}
 	return out;
@@ -455,6 +541,12 @@ inline float NextFire(const Mode& m, int states = 3) {
 // a left click on the tile gives the order at once, no target asked. PARITY: lua/ui/game/orders.lua DockOrderBehavior: a dock
 // is one, and each aircraft finds its own platform
 inline bool GivenAtOnce(const Cmd& c) { return c.type == TYPE_ICON || c.id == DOCK; }
+
+// PARITY:lua.nx2 lua/ui/game/orders.lua (retaliateStateInfo): the fire popup lists return fire, hold fire, hold ground; the
+// values are the button's (0 hold, 1 free, 2 ground)
+constexpr std::array<int, 3> FIRE_POPUP{1, 0, 2};
+// ORD-025: a left click on the missile build tile queues one missile (Core/Silo BUILD_QUEUE_ONE); the right click is the auto switch
+constexpr float SILO_QUEUE_ONE = 2.0f;   // DESIGN: the order's third value
 
 // op-23: the mode order a right-click on a tile flips (the auto mode behind it); 0: the tile has none
 inline int RightClickMode(int id) {

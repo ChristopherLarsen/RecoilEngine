@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/Core/HudKit/Strings.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/Silo/SiloState.h"
 
 using namespace KT1::Core::HudOrders;
 
@@ -85,20 +86,25 @@ KT1_CASE("HUD-ORDERS-RING2", "abilities, then states, known orders first, the re
 	for (int i = 0; i < 5; ++i) KT1_CHECK(g.slots[RING1 + i] && g.slots[RING1 + i]->cmd->id == ids[i]);   // the move state has no tile
 	KT1_CHECK(!g.slots[RING1 + 5]);
 	KT1_CHECK(g.rml.find("data-name=\"Hold\" data-action=\"firestate\"><div class=\"tc\"><div class=\"ti ic-holdfire\"") != std::string::npos);
-	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-12\" data-name=\"On\"") != std::string::npos);
+	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-12\" data-name=\"Build missiles (auto)\"") != std::string::npos);
 }
 
-KT1_CASE("HUD-ORDERS-LAUNCH", "the launch tile shows its missiles as pips and is off without one") {
+KT1_CASE("HUD-ORDERS-LAUNCH", "ORD-024: the launch tile shows stored over capacity, a question mark for several units, orange at none") {
 	auto in = Base();
 	in.cmds = {Of(STRATEGIC)};
-	in.launch = LaunchOf({{true, false, 7.0f}, {true, true, 3.0f}, {false, false, 2.0f}});
+	in.launch = LaunchOf({{true, false, 7.0f, STRATEGIC, 8}, {true, true, 3.0f}, {false, false, 2.0f}});
 	KT1_CHECK(in.launch && in.launch->count == 7);
+	in.selected = 1;
 	auto g = Build(in);
-	size_t pips = 0;
-	for (size_t at = 0; (at = g.rml.find("<span", at)) != std::string::npos; ++at) ++pips;
-	KT1_CHECK(pips == PIP_CAP && g.rml.find("Launch \xC2\xB7 7") != std::string::npos);
-	in.launch = Launch{};
-	KT1_CHECK(Build(in).rml.find("obtn r2t sec-unit disabled") != std::string::npos);
+	KT1_CHECK(g.rml.find("color: #ffffff;\">7/8</div>") != std::string::npos && g.rml.find("Launch \xC2\xB7 7") != std::string::npos);
+	in.selected = 2;
+	g = Build(in);
+	KT1_CHECK(g.rml.find("color: #ffe63c;\">?</div>") != std::string::npos && g.rml.find(">7/8</div>") == std::string::npos);
+	in.selected = 1;
+	in.launch = LaunchOf({{true, false, 0.0f, STRATEGIC, 8}});
+	g = Build(in);
+	KT1_CHECK(g.rml.find("obtn r2t sec-unit disabled") != std::string::npos);
+	KT1_CHECK(g.rml.find("color: #ff8a1e;\">0/8</div>") != std::string::npos);
 	KT1_CHECK(!LaunchOf({{false, false, 2.0f}}));
 }
 
@@ -337,4 +343,94 @@ KT1_CASE("HUD-ORDERS-NO-MOVE-STATE", "audit-order-panel: the original has no mov
 	const auto g = Build(in);
 	KT1_CHECK(!g.slots[RING1] && g.extra.empty());
 	KT1_CHECK(g.rml.find("movestate") == std::string::npos && g.rml.find("Roam") == std::string::npos);
+}
+
+namespace {
+bool Has(const std::string& text, const std::string& piece) { return text.find(piece) != std::string::npos; }
+const Lit* LitOf(const Grid& g, const std::string& id) {
+	for (const auto& l: g.lit)
+		if (l.id == id) return &l;
+	return nullptr;
+}
+std::string IdOf(const Grid& g, int order) {
+	for (int i = 0; i < g.Size(); ++i)
+		if (g.At(i) && g.At(i)->cmd && g.At(i)->cmd->id == order) return "ob-" + std::to_string(i + 1);
+	return {};
+}
+}
+
+KT1_CASE("HUD-ORDERS-GLOW", "ORD-008, 022: a hover glow pulses up to its peak and back; a ready tile starts bright and wide; an auto one is slow") {
+	KT1_CHECK(Wave(0.0f, 2.0f) == 0.0f && Wave(1.0f, 2.0f) == 1.0f && Wave(0.5f, 2.0f) == 0.5f && Wave(2.5f, 2.0f) == 0.5f);
+	KT1_CHECK(Wave(-1.0f, 2.0f) == 0.0f && Wave(1.0f, 0.0f) == 0.0f);
+	KT1_CHECK(GlowOf({}).alpha == 0.0f);
+	KT1_CHECK(GlowOf({0.0f}).alpha == 0.0f && std::fabs(GlowOf({HOVER_PEAK / HOVER_RATE}).alpha - HOVER_PEAK) < 1e-4f);
+	const auto lit = GlowOf({-1.0f, 0.0f});
+	KT1_CHECK(lit.alpha == READY_PEAK && lit.scale == 1.0f + READY_GROW && !lit.automatic);
+	const auto low = GlowOf({-1.0f, 0.5f});
+	KT1_CHECK(low.alpha < 1e-4f && low.scale < 1.001f);
+	KT1_CHECK(RingSize(0, lit) > RingSize(0, low) && RingSize(2, low) == GLOW_RINGS[2]);
+	const auto building = GlowOf({-1.0f, -1.0f, AUTO_PEAK / AUTO_RATE});
+	KT1_CHECK(std::fabs(building.alpha - AUTO_PEAK) < 1e-4f && building.automatic && building.scale == 1.0f);
+	KT1_CHECK(RingColour({}) == "#a8dcff00" && RingColour({1.0f, 1.0f, false}) == "#a8dcff80" && RingColour(building) != RingColour(lit));
+}
+
+KT1_CASE("HUD-ORDERS-OVERCHARGE", "ORD-021 to 023: the special shot pulses only while it can be given, and carries its auto mark either way") {
+	auto in = Base();
+	in.cmds = {Of(MANUAL_FIRE)};
+	in.autoShot = Mode{0.0f, false};
+	auto g = Build(in);
+	const auto id = IdOf(g, MANUAL_FIRE);
+	KT1_CHECK(LitOf(g, id) && LitOf(g, id)->ready && !Has(g.rml, "acast") && Has(g.rml, "og-" + id + "-0"));
+	in.autoShot = Mode{1.0f, false};
+	KT1_CHECK(Has(Build(in).rml, "acast"));
+	in.cmds[0].disabled = true;   // short of energy, or the gun paused or reloading: the rule greys it
+	g = Build(in);
+	KT1_CHECK(!LitOf(g, id) && Has(g.rml, "acast") && Has(g.rml, "sec-unit disabled"));
+	in.autoShot = Mode{1.0f, true};
+	KT1_CHECK(!Has(Build(in).rml, "acast"));
+	in.cmds[0].disabled = false;
+	in.autoShot.reset();   // another unit's manual weapon: no overcharge pulse
+	KT1_CHECK(!LitOf(Build(in), id)->ready);
+}
+
+KT1_CASE("HUD-ORDERS-AUTO-TILES", "ORD-025, 026: the build and dive tiles mark and pulse while their auto mode is on") {
+	auto in = Base();
+	in.cmds = {Of(SILO_BUILD, TYPE_MODE, {"0", "Off", "On"}), Of(DIVE, TYPE_MODE)};
+	auto g = Build(in);
+	KT1_CHECK(!Has(g.rml, "acast") && !LitOf(g, IdOf(g, SILO_BUILD))->autoOn && !LitOf(g, IdOf(g, DIVE))->autoOn);
+	in.mode = [](int id) { return Mode{id == SILO_BUILD ? 1.0f : 0.0f, false}; };
+	in.autoSurface = Mode{1.0f, false};
+	g = Build(in);
+	KT1_CHECK(Has(g.rml, "acast") && LitOf(g, IdOf(g, SILO_BUILD))->autoOn && LitOf(g, IdOf(g, DIVE))->autoOn);
+	KT1_CHECK(SILO_QUEUE_ONE == KT1::Core::Silo::BUILD_QUEUE_ONE);
+}
+
+KT1_CASE("HUD-ORDERS-FIRE-POPUP", "ORD-019: the popup lists return fire, hold fire, hold ground") {
+	const char* names[] = {"hold", "free", "ground"};
+	std::string order;
+	for (const int i: FIRE_POPUP) order += std::string(names[i]) + " ";
+	KT1_CHECK_EQ(order, std::string("free hold ground "));
+}
+
+KT1_CASE("HUD-ORDERS-DRONES", "ORD-034: a tile for each of a lone station's two drones, one for several; selected drones lead to their stations") {
+	namespace P = KT1::Core::HudUnitPanel;
+	auto tiles = DroneTiles({{5, {11, 12}, 1.0f}}, false);
+	KT1_CHECK(tiles.size() == 2 && tiles[0].select == std::vector<int>{11} && tiles[1].select == std::vector<int>{12});
+	KT1_CHECK(tiles[1].stations == std::vector<int>{5} && IsOn(tiles[0].mode));
+	KT1_CHECK(DroneTiles({{5, {11}, 1.0f}}, false).size() == 1 && DroneTiles({{5, {}, 1.0f}}, false).empty() && DroneTiles({}, true).empty());
+	tiles = DroneTiles({{5, {11, 12}, 1.0f}, {6, {13}, 0.0f}}, false);
+	KT1_CHECK(tiles.size() == 1 && tiles[0].select == (std::vector<int>{11, 12, 13}) && tiles[0].stations == (std::vector<int>{5, 6}));
+	KT1_CHECK(tiles[0].mode.mixed && AutoDeployNext(tiles[0].mode) == 1.0f);
+	tiles = DroneTiles({{5, {}, 0.0f}}, true);
+	KT1_CHECK(tiles.size() == 1 && tiles[0].select == std::vector<int>{5} && AutoDeployNext(tiles[0].mode) == 1.0f);
+
+	auto in = Base();
+	in.drones = DroneTiles({{5, {11, 12}, 1.0f}}, false);
+	auto g = Build(in);
+	KT1_CHECK(g.slots[RING1] && g.slots[RING1]->drone == 0 && g.slots[RING1 + 1] && g.slots[RING1 + 1]->drone == 1);
+	KT1_CHECK(Has(g.rml, "data-action=\"drone_assist_2\"") && Has(g.rml, "tipaction=\"drone_assist\"") && Has(g.rml, "acast"));
+	KT1_CHECK(P::Preferred("drone_assist") == 9 && P::Preferred("drone_assist_2") == 10);
+	in.drones = DroneTiles({{5, {11}, 1.0f}, {6, {13}, 0.0f}}, false);
+	g = Build(in);
+	KT1_CHECK(Has(g.rml, "sec-unit mixed") && Has(g.rml, ">?</div>") && !Has(g.rml, "acast"));
 }

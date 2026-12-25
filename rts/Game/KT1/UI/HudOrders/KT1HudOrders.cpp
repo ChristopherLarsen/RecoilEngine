@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include <cstring>
+#include <map>
 #include <set>
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
@@ -123,6 +124,7 @@ protected:
 			dirty = true;
 		}
 		if (dirty) Rebuild();
+		Animate(dt);
 		Watch();
 	}
 	int Event(const std::string& name) override {
@@ -130,6 +132,7 @@ protected:
 			if (popup) ClosePopup();
 			expanded = false;
 			markup.reset();
+			readyFor.clear();
 			dirty = true;
 		} else if (name == "dirty") dirty = true;
 		else if (name == "redraw") {
@@ -288,7 +291,6 @@ private:
 		O::Input in;
 		in.customs = Customs();
 		std::vector<O::Silo> silos;
-		bool on = false, off = false;
 		if (any) {
 			float need = 0.0f;                  // UI-T8: the special shot is greyed below the stored energy it needs
 			if (const auto* values = HudData::Table("gamedata/cmd_values"))
@@ -316,25 +318,29 @@ private:
 						static_cast<int>(U::Rule(u, "spc_silo_capacity").value_or(1.0f))});
 				if (!HasToggleList(u)) native |= U::HasButton(L, u, O::ONOFF);
 				else locked |= M::String(U::Param(L, u, "spc_toggles")).empty();
-				const auto drones = U::Rule(u, "spc_drone_assist");
-				on |= drones == 1.0f;
-				off |= drones == 0.0f;
 			}
 			// Installation and slot removal are already in the Upgrades tab. Secondary
-			// commands stay available directly when the primary order isn't offered.
+			// commands stay available directly when the primary order isn't offered; a greyed primary
+			// keeps its auto mode on its own tile (the right click and the corner mark).
 			const auto has = [&](int id) {
-				return std::any_of(in.cmds.begin(), in.cmds.end(), [id](const auto& c) { return c.id == id && !c.disabled; });
+				return std::any_of(in.cmds.begin(), in.cmds.end(), [id](const auto& c) { return c.id == id; });
 			};
 			const bool special = has(O::MANUAL_FIRE), dive = has(O::DIVE);
+			if (has(O::AUTO_SHOT)) in.autoShot = ModeOf(O::AUTO_SHOT);
+			if (has(O::AUTO_SURFACE)) in.autoSurface = ModeOf(O::AUTO_SURFACE);
+			bool pods = false;
+			in.drones = O::DroneTiles(Stations(pods), pods);
 			std::erase_if(in.cmds, [&](const auto& cmd) {
-				return !support.Supports(cmd.id) || Core::HudBuild::SlotInstall(cmd.id) || Core::HudBuild::SlotRemoval(cmd.id)
+				return cmd.id == O::DRONE_ASSIST   // the drone tiles stand for it
+					|| !support.Supports(cmd.id) || Core::HudBuild::SlotInstall(cmd.id) || Core::HudBuild::SlotRemoval(cmd.id)
 					|| (special && cmd.id == O::AUTO_SHOT) || (dive && cmd.id == O::AUTO_SURFACE)
 					|| (cmd.id == O::ONOFF && locked && !native);
 			});
 			if (std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& c) { return c.id == O::FIRE_STATE; }))
 				in.cmds.push_back({O::FIRE_STATE, O::TYPE_ICON, true, "Fire control", "firestate", {}});
 		}
-		in.droneMixed = on && off;
+		droneTiles = in.drones;
+		in.selected = static_cast<int>(M::Selection().size());
 		if (popup && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& b) { return b.id == O::FIRE_STATE && !b.disabled; })) ClosePopup();
 		if (any) in.toggles = Toggles();
 		if (any) in.autoDeploy = AutoDeployOf();   // port 13-093
@@ -371,6 +377,74 @@ private:
 			});
 		}
 		MarkPriorities();
+	}
+
+	// ORD-034: the stations of the selected drones, else the selected stations with their drones
+	std::vector<O::Station> Stations(bool& pods) const {
+		std::vector<int> ids;
+		const auto add = [&](int id) {
+			if (std::find(ids.begin(), ids.end(), id) == ids.end() && U::TeamOf(id) == M::MyTeam() && U::HasButton(L, id, O::DRONE_ASSIST)) ids.push_back(id);
+		};
+		for (const int u: M::Selection())
+			if (const auto owner = U::Rule(u, "spc_drone_owner"); owner && *owner >= 0.0f) add(static_cast<int>(*owner));
+		pods = !ids.empty();
+		if (!pods) for (const int u: M::Selection()) add(u);
+		std::vector<O::Station> out;
+		for (const int id: ids) out.push_back({id, {}, U::ButtonState(L, id, O::DRONE_ASSIST).value_or(0.0f)});
+		if (!pods && !out.empty())
+			for (const int unit: U::OfTeam(M::MyTeam())) {
+				const auto owner = U::Rule(unit, "spc_drone_owner");
+				if (!owner) continue;
+				for (auto& s: out)
+					if (s.id == static_cast<int>(*owner)) s.drones.push_back(unit);
+			}
+		return out;
+	}
+	void ClickDrone(int i, bool right) {
+		if (i < 0 || i >= static_cast<int>(droneTiles.size())) return;
+		const auto tile = droneTiles[i];   // a new selection rebuilds the tiles
+		if (right) U::Give(L, tile.stations, O::DRONE_ASSIST, {O::AutoDeployNext(tile.mode)});   // all on goes off, else on
+		else if (!tile.select.empty()) U::Select(L, tile.select);
+		dirty = true;
+	}
+
+	// ORD-008, 022, 025: the glows, drawn by setting the rings' size and colour
+	void Animate(float dt) {
+		beat += dt;
+		std::string over;
+		for (auto* e = HudKit::Hover(); e; e = e->GetParentNode()) {
+			const auto& id = e->GetId();
+			if (std::any_of(grid.lit.begin(), grid.lit.end(), [&](const O::Lit& l) { return l.id == id; })) { over = id; break; }
+		}
+		if (over != hoverTile) {
+			hoverTile = over;
+			hoverFor = 0.0f;
+		} else hoverFor += dt;
+		std::map<std::string, float> ready;
+		for (const auto& l: grid.lit) {
+			O::Clocks clocks;
+			if (l.id == hoverTile) clocks.hover = hoverFor;
+			if (l.ready) {
+				const auto was = readyFor.find(l.id);
+				clocks.ready = ready[l.id] = was == readyFor.end() ? 0.0f : was->second + dt;
+			}
+			if (l.autoOn) clocks.automatic = beat;
+			const auto glow = O::GlowOf(clocks);
+			const auto colour = O::RingColour(glow);
+			for (int i = 0; i < static_cast<int>(O::GLOW_RINGS.size()); ++i) {
+				auto* ring = HudKit::El("og-" + l.id + "-" + std::to_string(i));
+				if (ring == nullptr) continue;
+				const int size = O::RingSize(i, glow);
+				const auto side = std::to_string(size) + "dp", edge = std::to_string(-size / 2) + "dp";
+				HudKit::Style(*ring, "left", edge);
+				HudKit::Style(*ring, "top", edge);
+				HudKit::Style(*ring, "width", side);
+				HudKit::Style(*ring, "height", side);
+				HudKit::Style(*ring, "border-radius", std::to_string(size / 2) + "dp");
+				HudKit::Style(*ring, "background-color", colour);
+			}
+		}
+		readyFor = std::move(ready);
 	}
 
 	bool expanded = false;
@@ -501,6 +575,10 @@ private:
 		const auto* slot = grid.At(position);
 		if (slot == nullptr || !slot->cmd) return;
 		const auto c = *slot->cmd;
+		if (slot->drone >= 0) {
+			ClosePopup();
+			return ClickDrone(slot->drone, right);
+		}
 		if (right) if (const int flip = O::RightClickMode(c.id)) return ToggleMode(flip);
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled(c.id)))) return;   // no missile ready
 		if (right && c.id == O::DOCK) { Call("WG.hudQueueEdit.DockDamaged"); return; }
@@ -516,9 +594,13 @@ private:
 			return;
 		}
 		ClosePopup();
-		if (c.id == O::DRONE_ASSIST && U::Keys().ctrl) { SelectDrones(); return; }   // port 17-131: ctrl-click the drone tile selects the drones
 		if (c.id == O::STOP) Call("WG.hudOrders.Stop");   // one Stop rule for every unit (hud_queueedit.lua)
 		else if (O::GivenAtOnce(c)) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
+		else if (c.id == O::SILO_BUILD) {   // ORD-025: one missile
+			auto units = M::Selection();
+			std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::SILO_BUILD); });
+			if (!units.empty()) U::Give(L, units, c.id, {O::SILO_QUEUE_ONE});
+		}
 		else if (c.type == O::TYPE_MODE) U::Give(L, M::Selection(), c.id, {O::NextState(c, ModeOf(c.id))});
 		else if (U::ActiveId() == c.id) U::Arm(-1);       // the armed button again cancels (RE UI-130)
 		else for (const auto& b: U::ActiveButtons()) {
@@ -538,7 +620,7 @@ private:
 		if (e == nullptr) return;
 		const auto now = ModeOf(O::FIRE_STATE);
 		std::string rml;
-		for (size_t i = 0; i < FIRE.size(); ++i)
+		for (const int i: O::FIRE_POPUP)
 			rml += std::string("<div class=\"fpitem") + (!now.mixed && now.value == static_cast<float>(i) ? " current" : "") + "\" id=\"fp-" + std::to_string(i + 1)
 				+ "\">" + Core::HudKit::Esc(FireLabel(i)) + "</div>";
 		e->SetInnerRML(rml);
@@ -629,6 +711,10 @@ private:
 	std::optional<O::Launch> launch;
 	std::optional<std::string> markup;
 	std::optional<int> lastActive;
+	std::vector<O::DroneTile> droneTiles;
+	std::map<std::string, float> readyFor;   // tile id: seconds since it lit
+	std::string hoverTile;
+	float hoverFor = 0.0f, beat = 0.0f;
 	std::optional<Watched> watch;
 	std::optional<Refusal> refusal;
 	int shownSelected = 0, watchedAt = -1;
