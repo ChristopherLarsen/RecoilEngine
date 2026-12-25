@@ -3375,13 +3375,6 @@ void CGroundMoveType::HandleUnitCollisions(
 		const bool collideeHolds = collideeMobile && collidee->moveType->HoldsAgainstPush();
 		pushCollider = pushCollider && !KT1::Core::Move::HoldsInPair(colliderHolds, collideeHolds, isCollision, idleSeparate);
 		pushCollidee = pushCollidee && !KT1::Core::Move::HoldsInPair(collideeHolds, colliderHolds, isCollision, idleSeparate);
-		// KT1 hook: PTH-002 R8 (pr-move-88), of two idle units the one at rest first keeps its place. Switch SupComRestFirst, default 1
-		static const SupComSimSwitch::Switch restFirst{"SupComRestFirst", true};
-		if (colliderHolds && collideeHolds && pushCollider && pushCollidee) {
-			const int since = collider->moveType->RestSince(), otherSince = collidee->moveType->RestSince();
-			pushCollider = !KT1::Core::Move::RestedFirst(since, otherSince, true, restFirst);
-			pushCollidee = !KT1::Core::Move::RestedFirst(otherSince, since, true, restFirst);
-		}
 		// recheck 03-109 #1/#2 (PARITY: Sim DoCollisionsFor, CollisionImpulseAllowed and kMinPushFactor 0.1): a unit takes a push
 		// only when its footprint has no flags, or both footprints ignore structures (IgnoreStructures); and only when its
 		// mass share of the pair, other / (own + other), is above 0.1, so a unit about nine times heavier is not shoved.
@@ -3398,6 +3391,16 @@ void CGroundMoveType::HandleUnitCollisions(
 			};
 			pushCollider = pushCollider && allowed(collider, collidee);
 			pushCollidee = pushCollidee && allowed(collidee, collider);
+		}
+		// KT1 hook: PTH-002 R8 (pr-move-88), of two idle units the one at rest first keeps its place, when the other gives way. After the
+		// gate above: a commander teleported onto a tank takes no push, so the tank must (pr-move-90, MO14). Switch SupComRestFirst, default 1
+		static const SupComSimSwitch::Switch restFirst{"SupComRestFirst", true};
+		if (colliderHolds && collideeHolds) {
+			const int since = collider->moveType->RestSince(), otherSince = collidee->moveType->RestSince();
+			const bool colliderKeeps = KT1::Core::Move::RestedFirst(since, otherSince, pushCollidee, restFirst);
+			const bool collideeKeeps = KT1::Core::Move::RestedFirst(otherSince, since, pushCollider, restFirst);
+			pushCollider = pushCollider && !colliderKeeps;
+			pushCollidee = pushCollidee && !collideeKeeps;
 		}
 		// MOV-PAR M-12 (parity plan 3): ships never push ships. Two under way are left to their steering: met as an obstacle, the
 		// one would be shoved off the other (MO3a, KT1::Core::Move::ShipsPass). A standing one is met as an obstacle, with a repath

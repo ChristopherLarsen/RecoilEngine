@@ -176,6 +176,7 @@ KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units
 	KT1_CHECK(!RestedFirst(511, 476, true, true));
 	KT1_CHECK(RestedFirst(476, NOT_RESTED, true, true));     // the other's order ended in this very step
 	KT1_CHECK(!RestedFirst(476, 476, true, true));           // the same step: they share the push
+	KT1_CHECK(!RestedFirst(476, 511, false, true));          // pr-move-90, MO14: the later one is too heavy to be pushed, so this one goes
 	KT1_CHECK(!RestedFirst(476, NOT_RESTED, false, true));   // against a mover the pair's rule above decides
 	KT1_CHECK(!RestedFirst(476, 511, true, false));          // switch off: they share the push
 	// PTH-002-J: a standing unit is an obstacle outside the goal's crowd, and inside it to a unit that only rolls out
