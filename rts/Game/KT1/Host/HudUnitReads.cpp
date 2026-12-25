@@ -28,6 +28,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/PickTarget.h"
 #include "Game/Players/Player.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/SupComSelect.h"
@@ -774,8 +775,8 @@ void BoxPreview(std::vector<int> units) { boxPreview = std::move(units); }
 const std::vector<int>& BoxPreview() { return boxPreview; }
 // Every army in sight, as the original's pick (faf-re ui/UiRuntimeTypes.cpp:20932-21110): a unit on a carrier, a dead one and one
 // still hidden while it goes up are left out; the nearest position on screen wins (Core/HudSelect/Select.h NearestPick).
-std::optional<int> UnitNear(lua_State* L, int x, int y) {
-	if (pickHalf <= 0.0f) return UnitAt(x, y);
+template <class Seen> static std::optional<int> NearIn(int x, int y, const Seen& seen) {
+	if (pickHalf <= 0.0f) return std::nullopt;
 	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;
 	namespace S = Core::HudSelect;
 	const auto vec = [](const float3& v) { return S::Vec{v.x, v.y, v.z}; };
@@ -787,7 +788,7 @@ std::optional<int> UnitNear(lua_State* L, int x, int y) {
 	std::vector<S::PickCandidate> in;
 	for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
 		for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
-			if (unit->isDead || unit->noDraw || SupComSelect::UnfinishedHidden(unit) || unit->GetTransporter() != nullptr || !LuaUtils::IsUnitVisible(L, unit)) continue;
+			if (unit->isDead || unit->noDraw || SupComSelect::UnfinishedHidden(unit) || unit->GetTransporter() != nullptr || !seen(unit)) continue;
 			const auto& box = unit->selectionVolume;
 			const float3 middle = unit->drawMidPos + unit->GetObjectSpaceVec(box.GetOffsets());
 			if (!solid.Takes({vec(middle), {vec(unit->rightdir), vec(unit->updir), vec(unit->frontdir)}, vec(box.GetHScales())})) continue;
@@ -796,8 +797,17 @@ std::optional<int> UnitNear(lua_State* L, int x, int y) {
 			in.push_back({unit->id, p.x, static_cast<float>(globalRendering->viewSizeY) - p.y});   // DESIGN: from the top, as the cursor
 		}
 	}
-	const auto best = S::NearestPick(in, static_cast<float>(x), static_cast<float>(y));
-	return best ? best : UnitAt(x, y);   // DESIGN: a unit whose box the ray meets but whose solid misses the square
+	return S::NearestPick(in, static_cast<float>(x), static_cast<float>(y));
+}
+std::optional<int> UnitNear(lua_State* L, int x, int y) {
+	if (const auto best = NearIn(x, y, [L](const CUnit* u) { return LuaUtils::IsUnitVisible(L, u); })) return best;
+	return UnitAt(x, y);   // DESIGN: no square, or a unit whose box the ray meets but whose solid misses the square
+}
+// as LuaUtils::IsUnitVisible for the local player: allied, seen or on radar, or every unit with the full view
+std::optional<int> PickedAt(int x, int y) {
+	return NearIn(x, y, [](const CUnit* u) {
+		return gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) != 0;
+	});
 }
 std::optional<Spot> Ground(int x, int y) {
 	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;

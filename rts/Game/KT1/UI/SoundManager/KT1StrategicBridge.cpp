@@ -44,6 +44,7 @@ protected:
 		auto* fx = Effects();
 		fx->reduceMotion = ProfileIs("reducemotion", true);
 		fx->enemyWarn = ProfileIs("enemynukewarn", true);   // unset: off, as the original (ui-scan UI25)
+		fx->interceptWarn = ProfileIs("interceptwarn", true);
 		for (const auto& a: fx->announcements) Warn(a);
 		fx->announcements.clear();
 		for (const auto& s: fx->sounds) Sound(s);

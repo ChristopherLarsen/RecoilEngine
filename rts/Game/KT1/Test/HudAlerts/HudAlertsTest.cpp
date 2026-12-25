@@ -109,3 +109,12 @@ KT1_CASE("HUD-ALERTS-ONCE", "commander steps announce the lowest crossed once; t
 	KT1_CHECK(a.CommanderStep(1, 0.01f).value() == 5);
 	KT1_CHECK(a.Cap(10.0f, 10.0f, 0.0f) && !a.Cap(11.0f, 10.0f, 1.0f) && !a.Cap(9.0f, 10.0f, 2.0f) && !a.Cap(10.0f, 10.0f, 3.0f) && a.Cap(10.0f, 10.0f, 61.0f));
 }
+
+KT1_CASE("HUD-ALERTS-QUIET", "UI25: the alerts the original only voices or never shows keep their throttle but no row; the unit cap keeps its row (lua.nx2:lua/aibrain.lua VOSounds)") {
+	KT1_CHECK(RowExtra("attack") && RowExtra("commander_attack") && RowExtra("resource:power_low") && RowExtra("transport_full"));
+	KT1_CHECK(!RowExtra("unit_cap") && !RowExtra("refused") && !RowExtra("norush_end") && !RowExtra("screenshot"));
+	Alerts a;
+	KT1_CHECK(a.Raise("commander_attack", "Commander under attack", "caution", Pos{1, 2, 3}, 0.0f, 0.0f, true) && a.Rows().empty());
+	KT1_CHECK(!a.Raise("commander_attack", "Commander under attack", "caution", {}, 1.0f, 1.0f, true));   // the voice's 15 s lock holds
+	KT1_CHECK(a.Raise("unit_cap", "Unit cap reached", "caution", {}, 2.0f) && a.Rows().size() == 1);
+}

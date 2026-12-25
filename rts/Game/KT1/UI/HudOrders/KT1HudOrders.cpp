@@ -499,7 +499,7 @@ private:
 	// port 17-199: the selection prefers the class of the unit under the pointer; nothing under it: no change
 	void PreferHovered() {
 		const auto m = U::Mouse();
-		const auto hit = U::UnitAt(static_cast<int>(m.x), static_cast<int>(m.y));
+		const auto hit = U::UnitNear(L, static_cast<int>(m.x), static_cast<int>(m.y));   // OR11: the hovered unit, from the pick square
 		if (!hit) return;
 		const CUnit* t = unitHandler.GetUnit(*hit);
 		if (t == nullptr || t->unitDef == nullptr) return;

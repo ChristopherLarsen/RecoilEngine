@@ -71,9 +71,21 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Input/Queue.h" // KT1 hook: the queue key at the press (DS-000006)
+#include "Game/KT1/Host/PickTarget.h" // KT1 hook: orders on the unit the pick square hovers (OR11)
 
 CONFIG(bool, MiniMapMarker).defaultValue(true).headlessValue(false);
 CONFIG(bool, InvertQueueKey).defaultValue(false);
+
+// KT1 hook (OR11): the pointer's own trace orders on the unit the pick square hovers, as the original's (faf-re
+// ui/UiRuntimeTypes.cpp:20932-21110 hovers it, and the order takes the hovered unit); a minimap or other trace keeps its ray
+static void KT1Picked(int x, int y, const float3& dir, const CUnit*& unit, const CFeature*& feature) {
+	if (dir != mouse->dir) return;
+	const auto id = KT1::HudUnits::PickedAt(x, y);
+	const CUnit* picked = id ? unitHandler.GetUnit(*id) : nullptr;
+	if (picked == nullptr || picked == unit) return;
+	unit = picked;
+	feature = nullptr;
+}
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -945,6 +957,7 @@ bool CGuiHandler::TryTarget(const SCommandDescription& cmdDesc) const
 
 	const float viewRange = camera->GetFarPlaneDist() * 1.4f;
 	const float dist = TraceRay::GuiTraceRay(camera->GetPos(), mouse->dir, viewRange, NULL, targetUnit, targetFeature, true);
+	KT1Picked(mouse->lastx, mouse->lasty, mouse->dir, targetUnit, targetFeature); // KT1 hook (OR11)
 	const float3 groundPos = camera->GetPos() + mouse->dir * dist;
 
 	if (dist <= 0.0f)
@@ -1493,6 +1506,7 @@ int CGuiHandler::GetDefaultCommand(int x, int y, const float3& cameraPos, const 
 		} else {
 			const float viewRange = camera->GetFarPlaneDist() * 1.4f;
 			const float dist = TraceRay::GuiTraceRay(cameraPos, mouseDir, viewRange, nullptr, unit, feature, true);
+			KT1Picked(x, y, mouseDir, unit, feature); // KT1 hook (OR11)
 			const float3 hit = cameraPos + mouseDir * dist;
 
 			// make sure the ray hit in the map
@@ -2079,6 +2093,7 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 			const CFeature* feature = nullptr;
 
 			TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, true);
+			KT1Picked(mouseX, mouseY, mouseDir, unit, feature); // KT1 hook (OR11)
 
 			if (unit == nullptr)
 				return defaultRet;
@@ -2096,6 +2111,7 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 
 			const float traceDist = camera->GetFarPlaneDist() * 1.4f;
 			const float isectDist = TraceRay::GuiTraceRay(cameraPos, mouseDir, traceDist, nullptr, unit, feature, true);
+			KT1Picked(mouseX, mouseY, mouseDir, unit, feature); // KT1 hook (OR11)
 
 			if (isectDist > (traceDist - 300.0f))
 				return defaultRet;

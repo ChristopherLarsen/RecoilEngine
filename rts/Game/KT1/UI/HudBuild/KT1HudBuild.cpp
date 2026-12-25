@@ -478,6 +478,21 @@ std::string HudBuild::Image(const Def* def, int px, bool option) {
 	return lex.empty() ? HudIcons::Image(def->id, "class=\"bicon\"") : "<div class=\"bicon\">" + lex + "</div>";
 }
 
+// OR14: each item's own letter from gamedata/build_letters, else the first free one (Core/HudBuild/Menu.h OriginalLetters)
+std::vector<char> HudBuild::Letters(const std::vector<Item>& items) const {
+	const auto* table = HudData::Table("gamedata/build_letters");
+	std::vector<char> fixed;
+	fixed.reserve(items.size());
+	for (const auto& it: items) {
+		char c = it.kind == Item::Kind::Arrow ? B::NO_LETTER : 0;
+		const auto* row = table != nullptr && it.def != nullptr && it.kind == Item::Kind::Option ? table->Find(it.def->name) : nullptr;
+		const auto* letter = row == nullptr ? nullptr : row->Find("letter");
+		if (letter != nullptr && !letter->text.empty()) c = letter->text[0];
+		fixed.push_back(c);
+	}
+	return B::OriginalLetters(fixed);
+}
+
 void HudBuild::Grid(std::vector<Item> items) {
 	const int total = static_cast<int>(items.size());
 	lastStart = std::max(0, total - barSize);
@@ -487,13 +502,14 @@ void HudBuild::Grid(std::vector<Item> items) {
 	std::string rml;
 	const bool original = ProfileString("buildkeyscheme") != "ours";
 	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
+	const auto letters = original ? Letters(items) : std::vector<char>{};
 	for (int k = 1; k <= barSize; ++k) {
 		const int i = first + k - 1;
 		B::Cell c;
 		if (i <= last) {
 			const auto& it = items[i - 1];
 			c.empty = false;
-			c.shortcut = B::Shortcut(k, original);
+			c.shortcut = !original ? B::Shortcut(k, false) : letters[i - 1] == 0 ? std::string() : std::string(1, static_cast<char>(letters[i - 1] - 'a' + 'A'));
 			c.off = !it.why.empty();
 			c.divider = it.kind == Item::Kind::Arrow;
 			c.option = it.builder && it.def != nullptr;

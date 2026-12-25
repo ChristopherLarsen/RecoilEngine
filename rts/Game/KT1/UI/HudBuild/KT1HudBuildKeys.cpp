@@ -104,9 +104,10 @@ bool HudBuild::OriginalKey(int key, bool shift) {
 		}
 		if (dirty) Rebuild();
 		keys = Keys::Items;
-		const int i = firstCell + got->item;
-		if (got->item <= barSize && i <= static_cast<int>(cells.size()) && cells[i - 1].kind != Item::Kind::Arrow) {
-			ClickItem(Item(cells[i - 1]), 0, 0);
+		const auto letters = Letters(cells);   // OR14: the item's own letter, in the whole tier
+		const auto at = std::find(letters.begin(), letters.end(), static_cast<char>(key));
+		if (at != letters.end()) {
+			ClickItem(Item(cells[static_cast<size_t>(at - letters.begin())]), 0, 0);
 			if (!shift) keys = Keys::Off;
 		} else Denied();
 	}
