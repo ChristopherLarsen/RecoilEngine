@@ -34,6 +34,7 @@
 #include "Sim/Misc/CategoryHandler.h"
 #include "System/SpringMath.h"
 #include "Sim/MoveTypes/SupComLayer.h"
+#include "System/SupComSimSwitch.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/BuilderCaches.h"
@@ -312,11 +313,79 @@ bool Doomed(int t) {
 bool SeenEver(const CUnit* u, const CUnit* t) { return (t->losStatus[u->allyteam] & (1 | 4)) != 0; }
 
 bool WFlag(const CWeapon* wp, const char* key);
+int SniperMode(const CWeapon* wp);
+
+// Costs only, no result changes. 1: a scan passes over quads and units out of reach by the quad field's copies, asks the dear questions of a
+// candidate last and only of one that would be taken, and the def's values below are read once. 0: as before
+bool ScanFast() { static const SupComSimSwitch::Switch on{"SupComScanFast", true}; return on; }
+// a test's: every scan is made both ways and a different answer is logged
+bool ScanCheck() { static const SupComSimSwitch::Switch on{"SupComScanCheck", false}; return on; }
+int stChecked = 0, stDiffer = 0;
 // a number from the weapon def's customParams (fallback when absent)
 double WNum(const CWeapon* wp, const char* key, double fallback) {
 	const auto& cp = wp->weaponDef->customParams;
 	const auto it = cp.find(key);
 	return it != cp.end() ? std::atof(it->second.c_str()) : fallback;
+}
+
+// what the def's customParams say of a gun, read at its first use in a match (Reset drops it); not saved
+struct GunDef {
+	bool read = false;
+	bool autoInit = false, slaved = false, prefersPrimary = false, lockReload = false;
+	bool neverTooLong = false;   // ReadyTooLong leaves it alone
+	int sniper = -1;
+	double maxHeightGap = 0.0, arcCentre = 0.0, arcRange = 0.0;
+	double firePeriod = 0.0, chargeTime = 0.0, chargeDelay = 0.0;   // firePeriod < 0: the def names none
+};
+std::vector<GunDef> gunDefs;   // by weapon def id
+
+GunDef ReadGunDef(const CWeapon* wp) {
+	GunDef d;
+	d.read = true;
+	d.autoInit = WFlag(wp, "auto_initiate");
+	d.slaved = WFlag(wp, "slaved_to_body");
+	d.prefersPrimary = WFlag(wp, "prefers_primary");
+	d.lockReload = WFlag(wp, "disable_while_reloading");
+	d.sniper = SniperMode(wp);
+	d.maxHeightGap = WNum(wp, "max_height_diff", 1.0e30);
+	d.arcCentre = WNum(wp, "heading_arc_center", 0.0);
+	d.arcRange = WNum(wp, "heading_arc_range", 180.0);
+	const auto& cp = wp->weaponDef->customParams;
+	const auto arc = cp.find("arc");
+	d.neverTooLong = (arc != cp.end() && arc->second == "drop") || wp->weaponDef->manualfire || wp->weaponDef->stockpile || WNum(wp, "shot_cost_energy", 0.0) > 0.0;
+	d.firePeriod = WNum(wp, "fire_period", -1.0);
+	d.chargeTime = WNum(wp, "charge_time", 0.0);
+	d.chargeDelay = WNum(wp, "muzzle_charge_delay", 0.0);
+	return d;
+}
+const GunDef& DefOf(const CWeapon* wp) {
+	const size_t id = wp->weaponDef->id;
+	if (id >= gunDefs.size())
+		gunDefs.resize(std::max<size_t>(id + 1, wdefs.size()));   // before a reference is given out: wdefs has a place for every def
+	GunDef& d = gunDefs[id];
+	if (!d.read)
+		d = ReadGunDef(wp);
+	return d;
+}
+bool GunFlag(const CWeapon* wp, bool GunDef::* flag, const char* key) { return ScanFast()? DefOf(wp).*flag: WFlag(wp, key); }
+
+// the same of a unit's def
+struct BodyDef { bool read = false, dropBehind = false, needUnpack = false, sniperSlow = false; };
+std::vector<BodyDef> bodyDefs;   // by unit def id
+BodyDef ReadBodyDef(const UnitDef* ud) {
+	const auto& cp = ud->customParams;
+	const auto unpack = cp.find("need_unpack");
+	return {true, cp.count("spc_drop_behind") > 0, unpack != cp.end() && (unpack->second == "1" || unpack->second == "true"), cp.count("spc_sniper_slow") > 0};
+}
+BodyDef BodyDefOf(const UnitDef* ud) {
+	if (!ScanFast())
+		return ReadBodyDef(ud);
+	if (ud->id >= (int)bodyDefs.size())
+		bodyDefs.resize(ud->id + 1);
+	BodyDef& d = bodyDefs[ud->id];
+	if (!d.read)
+		d = ReadBodyDef(ud);
+	return d;
 }
 
 // KT1 hook: may a gun choose this unit by itself? A unit under construction in a factory counts as attached to it, as in
@@ -341,8 +410,85 @@ double FalseScanRadius(const CUnit* u) {
 // known to be false, and held all the same
 bool KnownFalse(const CUnit* u, const CUnit* t) { return Body(t) != t && (t->losStatus[u->allyteam] & 7) == 0; }
 
-int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
-	stScans++;
+// Scan's answer at less cost. A candidate is taken when every test passes and it beats the best so far, and no test changes anything another
+// one reads, so their order is free: first what the copies and the def's rank tell, then whether it would win, then the rest
+int ScanQuick(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
+	const double reach = range - inset;
+	const float fr = (float)reach;
+	const float3 at(u->pos.x, 0.0f, u->pos.z);
+	if (!(reach >= 0.0) || !quadField.MayHaveEnemyUnits(at, fr, u->allyteam))
+		return -1;
+	namespace TG = KT1::Core::Targeting;
+	const float radSqr = fr * fr;
+	const BodyDef body = BodyDefOf(u->unitDef);
+	const bool behindOff = u->speed.w > 0.1f && body.dropBehind;
+	const CWeapon* wp = (g.n >= 0 && g.n < (int)u->weapons.size())? u->weapons[g.n]: nullptr;
+	GunDef def;
+	if (wp != nullptr) def = DefOf(wp);
+	else def.maxHeightGap = 1.0e30, def.arcRange = 180.0;
+	const bool facing = wp != nullptr && (def.slaved || wp->weaponDef->turret);
+	const bool mobile = Mobile(u);
+	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
+	const bool arced = def.arcRange < 180.0;   // GunSolution asks the heading only then
+	const double unitHeading = arced? math::atan2(u->frontdir.x, u->frontdir.z): 0.0;
+	const auto noRush = KT1::MatchStartApi::NoRushOf(u->team);
+	double falseRadius = -1.0;
+
+	QuadFieldQuery qfq;
+	quadField.GetUnitsNearMid(qfq, at, fr);
+	TG::Candidate best;
+	for (const CUnit* t: *qfq.units) {
+		if (t->allyteam == u->allyteam || t->midPos.SqDistance2D(at) > radSqr)
+			continue;
+		const int r = Rank(g, t);
+		if (r == 0)
+			continue;
+		const double d = HDist(u, t);
+		if (!(d <= reach))
+			continue;
+		const double heading = arced? math::atan2(t->pos.x - u->pos.x, t->pos.z - u->pos.z): 0.0;
+		const int sol = TG::GunSolution(d, reach, w.rangeMin, t->pos.y - u->pos.y, def.maxHeightGap, heading - unitHeading, def.arcCentre, def.arcRange);
+		if (!TG::SolutionKept(sol, mobile, def.autoInit, def.slaved) || !TG::UnpackKept(sol, body.needUnpack))
+			continue;
+		TG::Candidate c;
+		c.id = t->id;
+		c.rank = TG::PickRank(r, SeenEver(u, t));
+		double key = d * d;
+		if (facing) {
+			const float3 dv = u->pos - t->pos;
+			key = TG::FacingKey(dv.x, dv.y, dv.z, fwd.x, fwd.y, fwd.z);
+		}
+		c.distSq = TG::NotReadyKey(key, facing, sol == TG::SOL_AVAILABLE, def.autoInit);
+		c.solution = sol;
+		c.doomed = (t->id == avoid) || Doomed(t->id);
+		if (!TG::BetterPick(c, best, g.target))
+			continue;
+
+		const CUnit* b = Body(t);
+		if (b->IsNeutral())
+			continue;
+		if (b != t) {
+			if (KnownFalse(u, t))
+				continue;
+			if (falseRadius < 0.0)
+				falseRadius = FalseScanRadius(u);
+			if (HDist(u, b) > falseRadius)
+				continue;
+		}
+		if (!noRush.Contains(t->pos.x, t->pos.z) || !TG::WallOpen(SupComTargeting::ClassMaskOf(b->unitDef->id), g.pref))
+			continue;
+		if (behindOff && (t->pos.x - at.x) * u->frontdir.x + (t->pos.z - at.z) * u->frontdir.z < 0.0f)
+			continue;
+		if (Skipped(g, t->id, f) || TG::Blacklisted(g.black, t->id) || !Open(t))
+			continue;
+		bool failed;
+		if (Acceptable(u, w, t->id, false, failed))
+			best = c;
+	}
+	return best.id;
+}
+
+int ScanFull(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
 	const double reach = range - inset;
 	// as Spring.GetUnitsInCylinder(x, z, reach): float radius, candidates by midPos in 2D
 	const float fr = (float)reach;
@@ -424,6 +570,19 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 			best = c;
 	}
 	return best.id;
+}
+
+int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
+	stScans++;
+	if (!ScanCheck())
+		return ScanFast()? ScanQuick(u, g, w, range, f, avoid): ScanFull(u, g, w, range, f, avoid);
+	Gun copy = g;   // both start from the same skip list
+	const int full = ScanFull(u, copy, w, range, f, avoid);
+	const int quick = ScanQuick(u, g, w, range, f, avoid);
+	stChecked++;
+	if (full != quick && stDiffer++ < 50)
+		LOG("[TgtScan] DIFFERENT f=%d unit %d gun %d full %d quick %d", f, u->id, g.n, full, quick);
+	return full;
 }
 
 // hold fire, or a player (not internal) attack / manual-fire order at the front of the queue
@@ -510,6 +669,15 @@ bool ReachesOrder(const CUnit* u, CWeapon& wp, const WDef& w, const CUnit* order
 }
 // CO18. Left out: a bomb's gun (NeedToComputeBombDrop), one fired by hand or from a store, and one that waits for its energy or is in a salvo
 bool ReadyTooLong(const CWeapon* wp, const Gun& g, int f) {
+	constexpr int WAIT = 3 * GAME_SPEED;   // PARITY:lua DefaultProjectileWeapon.lua:932
+	if (ScanFast()) {
+		if (g.since < 0 || f - g.since < WAIT || wp->salvoLeft > 0)   // the count starts no earlier than since
+			return false;
+		const GunDef& d = DefOf(wp);
+		namespace US = KT1::Core::UnitScript;
+		const int period = US::Frames(float((d.firePeriod >= 0.0? d.firePeriod: wp->reloadTime / double(GAME_SPEED)) + d.chargeTime + d.chargeDelay), GAME_SPEED);
+		return !d.neverTooLong && KT1::Core::Targeting::ReadyTooLong(f, g.since, wp->reloadStatus - US::LiveReload(wp->reloadTime, wp->owner->reloadSpeed, GAME_SPEED), period, WAIT);
+	}
 	const auto& cp = wp->weaponDef->customParams;
 	const auto arc = cp.find("arc");
 	if ((arc != cp.end() && arc->second == "drop") || wp->weaponDef->manualfire || wp->weaponDef->stockpile || wp->salvoLeft > 0 || WNum(wp, "shot_cost_energy", 0.0) > 0.0)
@@ -517,7 +685,6 @@ bool ReadyTooLong(const CWeapon* wp, const Gun& g, int f) {
 	namespace US = KT1::Core::UnitScript;
 	const int period = US::Frames(float(WNum(wp, "fire_period", wp->reloadTime / double(GAME_SPEED)) + WNum(wp, "charge_time", 0.0) + WNum(wp, "muzzle_charge_delay", 0.0)), GAME_SPEED);
 	const int shotAt = wp->reloadStatus - US::LiveReload(wp->reloadTime, wp->owner->reloadSpeed, GAME_SPEED);
-	constexpr int WAIT = 3 * GAME_SPEED;   // PARITY:lua DefaultProjectileWeapon.lua:932
 	return KT1::Core::Targeting::ReadyTooLong(f, g.since, shotAt, period, WAIT);
 }
 constexpr int MODE_RECHECK = 15;   // DESIGN: maximum interval between visits to an inactive mode
@@ -535,14 +702,15 @@ void Visit(int uid, int f) {
 		fo = -1;
 	const bool apply = (mode == 1);
 	bool sniping = false;
-	const bool dropBehind = u->unitDef->customParams.count("spc_drop_behind") > 0;
+	const BodyDef body = BodyDefOf(u->unitDef);
+	const bool dropBehind = body.dropBehind;
 	for (Gun& g: list) {
 		if (g.n < 0 || g.n >= (int)u->weapons.size())
 			continue;
 		CWeapon* wp = u->weapons[g.n];
 		sniping = sniping || wp->kt1SlowUntil > f;   // V19 PARITY:lua XSL0305_script.lua: the slow of a sniper shot outlasts a mode change
 		// port 13-027: the on/off state picks the mode (on: the sniper gun); the other mode's gun holds no target and does not fire
-		const int sm = SniperMode(wp);
+		const int sm = ScanFast()? DefOf(wp).sniper: SniperMode(wp);
 		if (sm >= 0) {
 			if ((sm == 1) != KT1::Toggles::AlternateMode(uid, u->activated)) {
 				g.target = -1;
@@ -566,7 +734,7 @@ void Visit(int uid, int f) {
 				&& HDist(u, fu) <= (double)wp->range)
 			g.target = fo;
 		// port 06-062: a weapon that prefers the primary's target takes it when it may and reaches it
-		if (g.n > 0 && (f + uid) % LOOK_EVERY == 0 && WFlag(wp, "prefers_primary")) {
+		if (g.n > 0 && (f + uid) % LOOK_EVERY == 0 && GunFlag(wp, &GunDef::prefersPrimary, "prefers_primary")) {
 			for (const Gun& p0: list) {
 				if (p0.n != 0 || p0.target < 0 || p0.target == g.target)
 					continue;
@@ -632,7 +800,7 @@ void Visit(int uid, int f) {
 			}
 		}
 		// CO18: what an order, an attack-move or an aircraft's own attack holds is given back by the original's next look, so it is left alone here
-		const bool ownPick = g.target >= 0 && !over && g.target != fo && !WFlag(wp, "auto_initiate");
+		const bool ownPick = g.target >= 0 && !over && g.target != fo && !GunFlag(wp, &GunDef::autoInit, "auto_initiate");
 		if (ownPick && f >= g.nextScan && KT1::Core::Targeting::HeldOutOfReach(HDist(u, U(g.target)), range, w.rangeMin)) {
 			const int c = Scan(u, g, w, range, f, -1);
 			if (c >= 0)
@@ -648,7 +816,7 @@ void Visit(int uid, int f) {
 		}
 		// overkill: at each scan a gun whose target is already doomed takes another one if there is one
 		// port 06-015: a weapon flagged disable_while_reloading keeps its target until its reload ends
-		const bool locked = g.target >= 0 && wp->reloadStatus > f && WFlag(wp, "disable_while_reloading");
+		const bool locked = g.target >= 0 && wp->reloadStatus > f && GunFlag(wp, &GunDef::lockReload, "disable_while_reloading");
 		if (!locked && g.target >= 0 && !over && f >= g.nextScan && Doomed(g.target)) {
 			const int c = Scan(u, g, w, range, f, g.target);
 			if (c >= 0)
@@ -680,7 +848,7 @@ void Visit(int uid, int f) {
 		} else if (g.target < 0 && f >= g.nextScan) {
 			const int c = Scan(u, g, w, range, f, -1);
 			// R1; PARITY: an idle AutoInitiate weapon rechecks every 2 ticks
-			const int every = (c < 0 && WFlag(wp, "auto_initiate"))? KT1::Core::Targeting::AUTO_INITIATE_IDLE_TICKS * STEPS_PER_TICK: w.scan;
+			const int every = (c < 0 && GunFlag(wp, &GunDef::autoInit, "auto_initiate"))? KT1::Core::Targeting::AUTO_INITIATE_IDLE_TICKS * STEPS_PER_TICK: w.scan;
 			KT1::Core::Targeting::TakeScan(g, c, f, w.notice, every);
 		}
 		AgeOnNewTarget(g, seen);
@@ -697,7 +865,7 @@ void Visit(int uid, int f) {
 		}
 	}
 	// port 13-027: while the sniper gun reloads after a shot the unit moves slower (unit customParam spc_sniper_slow)
-	{
+	if (body.sniperSlow) {
 		const auto& cp = u->unitDef->customParams;
 		const auto it = cp.find("spc_sniper_slow");
 		if (it != cp.end()) {
@@ -730,6 +898,8 @@ void Visit(int uid, int f) {
 void Reset() {
 	guns.clear(); snipeRank.clear(); classMask.clear(); nextVisit.clear(); due.clear(); shooters.clear(); focus.clear(); focusUnits.Clear(); inflight.clear();
 	deadNow.clear(); deadFlag.clear(); todo.clear();
+	gunDefs.clear(); bodyDefs.clear();
+	stChecked = stDiffer = 0;
 	stScans = stCand = stHolds = 0;
 	Grow(0);
 }
@@ -1149,6 +1319,9 @@ void SupComTargeting::Update(int f)
 	for (int u: deadNow)
 		deadFlag[u] = 0;
 	deadNow.clear();
+	constexpr int REPORT_EVERY = 10 * GAME_SPEED;   // DESIGN: a test's line
+	if (ScanCheck() && f % REPORT_EVERY == 0)
+		LOG("[TgtScan] f=%d %s: %d of %d scans differ", f, (stDiffer == 0)? "all the same": "DIFFERENT", stDiffer, stChecked);
 }
 
 bool SupComTargeting::OwnsAutoTarget(const CWeapon* w)

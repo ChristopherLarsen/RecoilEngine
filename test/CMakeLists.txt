@@ -538,6 +538,7 @@ endif()
 		"|bool CQuadField::InsertUnitIf(|bool CQuadField::RemoveUnitIf(|int CQuadField::CellUnitsIndex("
 		"|void CQuadField::AddTeamUnit(|void CQuadField::EraseTeamUnit(|void CQuadField::MovedUnit("
 		"|void CQuadField::RemoveUnit(CUnit|void CQuadField::GetUnitsExactMirrored("
+		"|void CQuadField::GetQuadsRectangle(|void CQuadField::GetUnitsExactMid(|void CQuadField::GetUnitsNearMid("
 		"|void CQuadField::CountTeamUnits(|void CQuadField::PostLoad(|void CQuadField::VolumeChanged(|static inline bool SupComColVolFar(|void CQuadField::GetUnitsAndFeaturesColVol("
 		"|void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)")
 	string(CONCAT crowd_gap_starts

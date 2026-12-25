@@ -130,6 +130,9 @@ public:
 	 * for callers that then test the mid point
 	 */
 	void GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
+	// KT1: of GetUnitsExactMid's list for the square around pos, in its order, every unit whose mid point lies within radius, and some
+	// farther ones: the copies by unit id leave out the rest without reading them, and the caller tests the distance
+	void GetUnitsNearMid(QuadFieldQuery& qfq, const float3& pos, float radius);
 	/**
 	 * Returns all features within @c radius of @c pos,
 	 * takes the 3D model radius of each feature into account,
