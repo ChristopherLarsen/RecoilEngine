@@ -218,6 +218,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(coverHolding),
 	CR_MEMBER(coverStopped),
 	CR_MEMBER(coverStopTag),
+	CR_MEMBER(coverReach),
 	CR_MEMBER(coverRecheckFrame),
 	CR_MEMBER(scDetourGoal),
 	CR_MEMBER(scDetourSide),
@@ -681,6 +682,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
 	coverRecheckFrame = -1;
+	coverReach = 0.0f;
 	coverRoute.clear();
 	coverStopped = false;
 	scStopNow = false;
@@ -2571,12 +2573,12 @@ void CSupComGroundMoveType::HoldEarlyArrival()
 }
 
 // the standing units round a goal, as boxes
-static std::vector<KT1::Core::Move::CoverBox> StandingRound(const CUnit* owner, const float3& g)
+static std::vector<KT1::Core::Move::CoverBox> StandingRound(const CUnit* owner, const float3& g, float reach = COVER_LANE_REACH)
 {
 	std::vector<KT1::Core::Move::CoverBox> standing;
 	QuadFieldQuery qf;
 	qf.threadOwner = ThreadPool::GetThreadNum();
-	quadField.GetUnitsExact(qf, g, COVER_LANE_REACH + 4.0f * SQUARE_SIZE);
+	quadField.GetUnitsExact(qf, g, reach + 4.0f * SQUARE_SIZE);
 
 	for (const CUnit* u: *qf.units) {
 		if (u == owner || u->isDead || u->moveDef == nullptr || u->IsFlying() || !u->IsBlocking())
@@ -2756,6 +2758,25 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 
 // PTH-008 v4 R4b, R4c: to a covered goal with no open lane the move ends at the first contact with a standing unit of its crowd,
 // outside it (the stock arrival, from the move update's flag; no early-arrival hold)
+float CSupComGroundMoveType::CoverReach() const { return std::max(COVER_CONTACT_REACH, coverReach); }
+
+// MO3b: the crowd on one goal grows past COVER_CONTACT_REACH (400 tanks fill 130 elmos round it), and those held up outside it drove on and
+// planned round it for good. So one that is slowed down further out looks how far the crowd joined to the goal reaches, a footprint beyond
+// which it is at the goal too. Looked at in rings, so that a goal with few on it costs one small look
+void CSupComGroundMoveType::GrowCoverReach()
+{
+	const float dist = owner->pos.distance2D(goalPos);
+	if (!CrowdStillOn() || dist <= CoverReach() || owner->speed.w > maxSpeed * 0.5f || !PlainMoveTo(goalPos))
+		return;
+	coverRecheckFrame = gs->frameNum;
+	const float width = 2.0f * CoverHalf(owner, HalfSize());
+	for (float r = COVER_CONTACT_REACH; ; r *= 2.0f) {
+		coverReach = KT1::Core::Move::CrowdRadius(goalPos.x, goalPos.z, StandingRound(owner, goalPos, r), width) + width;
+		if (coverReach < r || r >= dist)
+			return;
+	}
+}
+
 void CSupComGroundMoveType::CoveredStopOnContact()
 {
 	if (CoverLog() && owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH) && (progressState != Active || pathingArrived || pathingFailed))
@@ -2769,8 +2790,10 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 	// (GoalCrowdIsObstacle), so it never registers as contact and a mover held 13 elmos short stood with its move active.
 	// Only a covered goal with no lane ends the move, at contact (the crowd counts once STOP); an open lane leaves the
 	// ordinary arrival (no crossing is started mid-move)
-	const bool inReach = (owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH));
 	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
+	if (due)
+		GrowCoverReach();
+	const bool inReach = (owner->pos.SqDistance2D(goalPos) <= Square(CoverReach()));
 	const bool contact = (supcomStandingContact.SqLength2D() > 0.0f);
 	const int before = coveredGoal;
 	const bool recheck = KT1::Core::Move::CoverContactStep(coveredGoal, inReach, false, due).recheck;
@@ -2851,7 +2874,7 @@ bool CSupComGroundMoveType::AtCoveredGoal() const
 {
 	static const SupComSimSwitch::Switch nearOnly{"SupComCoveredNear", true};
 	// a crossing aims beyond the goal's crowd, so that crowd would count as one on the way: held off from as far out as CrowdDetour looks
-	const float reach = COVER_CONTACT_REACH + ((coveredGoal == COVERED_CROSS && coverCrossOk)? DETOUR_LOOK: 0.0f);
+	const float reach = CoverReach() + ((coveredGoal == COVERED_CROSS && coverCrossOk)? DETOUR_LOOK: 0.0f);
 	return coveredGoal != COVERED_NONE && (!nearOnly || owner->pos.SqDistance2D(coverFor) <= Square(reach));
 }
 
@@ -2863,7 +2886,7 @@ bool CSupComGroundMoveType::AtCoveredGoal() const
 bool CSupComGroundMoveType::AtFullGoal() const
 {
 	static const SupComSimSwitch::Switch on{"SupComFullGoalRest", true};
-	return on && progressState == Active && coveredGoal == COVERED_STOP && owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH);
+	return on && progressState == Active && coveredGoal == COVERED_STOP && owner->pos.SqDistance2D(goalPos) <= Square(CoverReach());
 }
 
 bool CSupComGroundMoveType::GoalCrowdIsObstacle() const
@@ -2954,7 +2977,7 @@ bool CSupComGroundMoveType::CoverStopHolds(const float3& pos) const
 	// keyed to the command stopped (its tag), not only the point: a further queued Move within a square of it is another
 	// order (ExecuteMove finishes the first without StopMove, so coverStopped is still set when it asks)
 	return KT1::Core::Move::CoverStopHoldsOrder(coverStopped && progressState != Active, pos.SqDistance2D(coverFor) <= Square(SQUARE_SIZE),
-		owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH), coverStopTag, FrontCommandTag());
+		owner->pos.SqDistance2D(coverFor) <= Square(CoverReach()), coverStopTag, FrontCommandTag());
 }
 
 long long CSupComGroundMoveType::FrontCommandTag() const

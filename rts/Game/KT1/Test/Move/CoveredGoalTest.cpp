@@ -317,3 +317,19 @@ KT1_CASE("MOVE-GOAL-TAKEN", "MO3b: a goal one unit stands on is taken, though Cl
 	KT1_CHECK(!GoalTaken(gx, gz, {{gx + 5.0f, gz - 12.0f, 8.0f, 8.0f}}));   // over it on one axis only
 	KT1_CHECK(!GoalTaken(gx, gz, {}));
 }
+
+KT1_CASE("MOVE-CROWD-RADIUS", "MO3b: the crowd on a goal reaches as far as its units stand too close for the mover to pass between") {
+	const float gx = 1000.0f, gz = 1000.0f;
+	std::vector<CoverBox> crowd;
+	for (int i = -10; i <= 10; i++) for (int j = -10; j <= 10; j++)
+		crowd.push_back({gx + 17.0f * i, gz + 17.0f * j, 8.0f, 8.0f});
+	const float corner = std::sqrt(2.0f) * 178.0f;
+	KT1_CHECK(std::fabs(CrowdRadius(gx, gz, crowd, 16.0f) - corner) < 0.1f);
+	// others parked further off are not joined to it, and are if the way between them is too narrow
+	crowd.push_back({gx + corner + 30.0f, gz, 8.0f, 8.0f});
+	KT1_CHECK(std::fabs(CrowdRadius(gx, gz, crowd, 16.0f) - corner) < 0.1f);
+	KT1_CHECK(CrowdRadius(gx, gz, crowd, 24.0f) > corner + 30.0f);
+	// nobody near the goal: no crowd there
+	KT1_CHECK(CrowdRadius(gx, gz, {{gx + 100.0f, gz, 8.0f, 8.0f}}, 16.0f) == 0.0f);
+	KT1_CHECK(CrowdRadius(gx, gz, {}, 16.0f) == 0.0f);
+}

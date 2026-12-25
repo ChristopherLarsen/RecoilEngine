@@ -346,6 +346,8 @@ private:
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
 	bool PlainMoveTo(const float3& g) const; // MO3b: the front order is a move, attack-move or patrol to about this point
+	float CoverReach() const;
+	void GrowCoverReach();
 	bool AtCoveredGoal() const; // KT1: near a goal that parked units cover
 	bool AtFullGoal() const override;
 	bool GoalCrowdIsObstacle() const override;
@@ -449,6 +451,7 @@ private:
 	bool coverHolding = false;
 	long long coverStopTag = -1;  // L20192: the tag of the command the R4b stop ended
 	bool coverStopped = false;  // L20192: the R4b stop ended the move to coverFor (the command finishes on it, no re-send)
+	float coverReach = 0.0f;      // MO3b: how near its goal a unit counts as at the crowd there, if further out than COVER_CONTACT_REACH
 	int coverRecheckFrame = -1;   // L20180: the last frame a goal not covered at the order was looked at again
 	float3 scDetourGoal;
 	int scDetourSide = 0;

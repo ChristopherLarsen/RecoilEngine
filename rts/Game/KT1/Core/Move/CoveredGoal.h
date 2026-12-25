@@ -56,6 +56,27 @@ inline bool GoalTaken(float gx, float gz, const std::vector<CoverBox>& standing)
 	return false;
 }
 
+// DESIGN (MO3b): how far out the crowd standing on the goal reaches: from the goal outwards, each one no further from those before it than
+// the mover is wide (it cannot pass between them). 0: nobody stands at the goal
+inline float CrowdRadius(float gx, float gz, const std::vector<CoverBox>& standing, float width)
+{
+	std::vector<std::pair<float, float>> rings;   // each one's nearest and farthest point from the goal
+	rings.reserve(standing.size());
+	for (const CoverBox& b: standing) {
+		const float x = std::fabs(b.x - gx), z = std::fabs(b.z - gz);
+		const float nx = std::max(x - b.hx, 0.0f), nz = std::max(z - b.hz, 0.0f);
+		rings.emplace_back(std::sqrt(nx * nx + nz * nz), std::sqrt((x + b.hx) * (x + b.hx) + (z + b.hz) * (z + b.hz)));
+	}
+	std::sort(rings.begin(), rings.end());
+	float r = 0.0f;
+	for (const auto& [nearest, farthest]: rings) {
+		if (nearest > r + width)
+			break;
+		r = std::max(r, farthest);
+	}
+	return r;
+}
+
 // a straight way from the goal outwards along (dx, dz) wider than the mover: a gap exactly as wide as it is not passed (R4c).
 // The mover's footprint is a square that does not turn, as in GoalPlaceClear: on a slanted way it is wider than its side
 inline bool CoverWayOpen(float gx, float gz, float dx, float dz, const std::vector<CoverBox>& standing, float half)
