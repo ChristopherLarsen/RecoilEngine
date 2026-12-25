@@ -26,6 +26,7 @@
 #include "Sim/Units/BuildInfo.h"
 #include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an attack whose target is gone
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h" // KT1 hook: IN2 the ghost of a structure
+#include "Game/KT1/Core/OrderGeom/PlayersOrder.h" // KT1 hook: UI-156 the marks of orders
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
@@ -910,8 +911,11 @@ void CCommandAI::KT1GiveRallyOrder(const Command& c) {
 void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, bool fromLua)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!eventHandler.AllowCommand(owner, c, playerNum, fromSynced, fromLua))
-		return;
+	{
+		const KT1::Core::OrderGeom::PlayersOrder answered(playerNum); // KT1 hook UI-156: an order given in its place stands for the click
+		if (!eventHandler.AllowCommand(owner, c, playerNum, fromSynced, fromLua))
+			return;
+	}
 
 	eventHandler.UnitCommand(owner, c, playerNum, fromSynced, fromLua);
 	const bool outer = kt1OrderFromLua;

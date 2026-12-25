@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
+#include "Game/KT1/Core/OrderGeom/PlayersOrder.h"
 
 using namespace KT1::Core::OrderGeom;
 
@@ -123,4 +124,34 @@ KT1_CASE("ACK-PLAYER-ONLY", "only a player's order leaves a mark: not a unit sen
 		KT1_CHECK(book.Answering());
 	}
 	KT1_CHECK(!book.Answering());
+}
+
+namespace {
+// CCommandAI::GiveCommand's order of things: the rules are asked, which may give another order in its place; then the event
+struct Giver {
+	std::vector<int> marks = {};
+	template <typename Rule> void Give(int player, int cmd, Rule rule) {
+		{
+			const PlayersOrder answered(player);
+			if (!rule()) return;
+		}
+		if (LeavesMark(player, cmd, PlayersOrder::Asked())) marks.push_back(cmd);
+	}
+};
+}
+
+KT1_CASE("ACK-REISSUED", "a player's order refused and given again by a rule (a move to its rest point, an attack-move) leaves its mark; a rule's own order given again does not") {
+	Giver g;
+	const auto yes = [] { return true; };
+	const auto again = [&](int cmd) { return [&g, cmd, yes] { g.Give(-1, cmd, yes); return false; }; };
+	g.Give(0, 10, again(10));                                                          // a move: goal_cell
+	KT1_CHECK(g.marks == std::vector<int>{10});
+	g.Give(0, 16, [&] { g.Give(-1, 39404, again(39404)); return false; });             // given again twice
+	KT1_CHECK((g.marks == std::vector<int>{10, 39404}));
+	KT1_CHECK(!PlayersOrder::Asked());
+	g.Give(-1, 10, again(10));                                                         // a unit sent back to its slot
+	KT1_CHECK(g.marks.size() == 2);
+	g.Give(0, 20, yes);                                                                // accepted as given: one mark
+	g.Give(-1, 10, yes);
+	KT1_CHECK((g.marks == std::vector<int>{10, 39404, 20}));
 }
