@@ -501,7 +501,7 @@ void System::GatherShields(const DrawContext& ctx) {
 	UnitView u;
 	for (Core::DenseIndex::Slot i = 0; i < shields.units.Size() && static_cast<int32_t>(list.items.size()) < list.max; ++i) {
 		const Shield& sh = shields.shields[i];
-		if (!ShieldVisible(config.shields, sh, clock.now, detail) || !ctx.view.Unit(shields.units.IdOf(i), u) || !u.inLos || u.hidden) continue;
+		if (!sh.up || !ctx.view.Unit(shields.units.IdOf(i), u) || !u.inLos || u.hidden) continue;
 		float team[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN: red, green, blue, alpha
 		ctx.view.TeamColour(u.team, team);
 		const ShieldPlace place{Of(u.drawPos), Of(u.drawMidPos), u.radius, {team[0], team[1], team[2]},   // DESIGN: red, green, blue

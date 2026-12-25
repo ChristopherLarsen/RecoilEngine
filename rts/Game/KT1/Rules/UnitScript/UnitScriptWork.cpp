@@ -96,10 +96,9 @@ void CKT1UnitScript::ShieldLook() {
 	KT1::ShieldsApi::TakeLook(unit->id, events);
 	for (const KT1::ShieldsApi::LookEvent& e : events) {
 		if (e.kind == 1) UA::Shield::Hit(t, e.x, e.y, e.z, e.frame);
-		else UA::Shield::Down(t, e.kind == 3, e.frame);
 	}
 	UA::ShieldLook look;
-	look.idle = d.shieldIdle; look.life = d.shieldLife; look.downLife = d.shieldDown;
+	look.idle = d.shieldIdle; look.life = d.shieldLife;
 	UA::Shield::Step(t, ParamIs1(unit, "shield_up"), KT1::ShieldsApi::Fraction(unit->id), gs->frameNum, float(GAME_SPEED), look);
 }
 

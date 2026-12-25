@@ -57,7 +57,6 @@ int LShield(lua_State* L) {
 	LuaPushNamedBool(L, "up", sh.up);
 	LuaPushNamedNumber(L, "frac", sh.fraction);
 	LuaPushNamedNumber(L, "radius", sh.radius);
-	LuaPushNamedNumber(L, "downKind", static_cast<float>(sh.down));
 	LuaPushNamedNumber(L, "ripples", static_cast<float>(ripples));
 	return 1;
 }

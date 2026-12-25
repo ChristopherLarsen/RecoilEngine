@@ -69,15 +69,11 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	}
 	if (up && !was) {
 		sh.upSince = now;
-		sh.down = ShieldDown::None;
 		sh.ClearHits();
 		return ShieldChange::Assemble;
 	}
 	if (up || !was) return ShieldChange::None;
-	sh.downSince = now;
 	const bool collapse = fraction <= c.collapse_below || now - sh.lastHit <= c.collapse_hit_window_s;
-	// PARITY: lua/shield.lua RemoveShield: a broken shield's mesh is gone at once, with no flash and no pieces
-	sh.down = collapse ? ShieldDown::None : ShieldDown::Power;
 	++(collapse ? s.stats.collapses : s.stats.fades);
 	return collapse ? ShieldChange::Collapse : ShieldChange::PowerDown;
 }
@@ -181,20 +177,11 @@ float Assemble(const ShieldConfig& c, const Shield& shield, float now) {
 	return shield.up ? std::clamp((now - shield.upSince) / c.assemble_s, 0.0f, 1.0f) : 1.0f;
 }
 
-float Down(const ShieldConfig& c, const Shield& shield, float now) {
-	if (shield.up || shield.down == ShieldDown::None) return -1.0f;
-	const float t = (now - shield.downSince) / c.power_down_life_s;
-	return (t < 0.0f || t >= 1.0f) ? -1.0f : t;
-}
-
 bool Animating(const ShieldConfig& c, const Shield& shield, float now) {
-	if ((shield.up && Assemble(c, shield, now) < 1.0f) || Down(c, shield, now) >= 0.0f) return true;
+	if (!shield.up) return false;
+	if (Assemble(c, shield, now) < 1.0f) return true;
 	if (ShownGlow(c, shield, now) > 0.0f) return true;
 	return std::any_of(shield.hits.begin(), shield.hits.end(), [&](const ShieldHitMark& h) { return HitAge(c, shield, h, now) >= 0.0f; });
-}
-
-bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool detail) {
-	return shield.up || (detail && Down(c, shield, now) >= 0.0f) || IsDome(shield.kind);
 }
 
 float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius) {
@@ -243,9 +230,9 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 	const Rgb fill = ShieldTint(c, sh.faction, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
 	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * std::max(ShieldOpacity(c, sh.fraction), detail ? ShownGlow(c, sh, now) : 0.0f)},
 		{rim.r, rim.g, rim.b, static_cast<float>(st.look)},
-		{detail ? Assemble(c, sh, now) : 1.0f, detail ? Down(c, sh, now) : -1.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
+		{detail ? Assemble(c, sh, now) : 1.0f, 0.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
 			DomeCode(sh, r)},
-		{0.0f, sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed},
+		{0.0f, 0.0f, sh.fraction, sh.seed},
 		{{u.x.x * h.x, u.x.y * h.x, u.x.z * h.x, 0.0f}, {u.y.x * h.y, u.y.y * h.y, u.y.z * h.y, 0.0f}, {u.z.x * h.z, u.z.y * h.z, u.z.z * h.z, 0.0f}}, {}};
 	return o;
 }

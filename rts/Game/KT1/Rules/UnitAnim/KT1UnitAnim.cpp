@@ -1761,8 +1761,8 @@ private:
 		return 1;
 	}
 	// pm/work.lua, from the first Work.Tick of a unit with a shield: pieces { shield } (nil: the model lacks it) and the look as data
-	// { idle, life, down_life } (customParams anm_shield_idle_opacity / anm_shield_impact_life, cmb_values look.shield_impact_life,
-	// shield_fx.lua CFG idleOpacity / rippleLife / powerDownLife, resolved by the script as before)
+	// { idle, life } (customParams anm_shield_idle_opacity / anm_shield_impact_life, cmb_values look.shield_impact_life,
+	// shield_fx.lua CFG idleOpacity / rippleLife, resolved by the script as before)
 	static int LAddShield(lua_State* L) {
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
@@ -1776,8 +1776,6 @@ private:
 		if (M.piece >= (int)u->script->pieces.size()) return 0;
 		M.look.idle = Num(L, 3, "idle", 0);
 		M.look.life = Num(L, 3, "life", 0);
-		M.look.downLife = Num(L, 3, "down_life", 0);
-		if (!(M.look.downLife > 0)) return 0;   // a fade length the script must give
 		M.owner = u;
 		r->shields[id] = std::move(M);
 		lua_pushboolean(L, 1);
@@ -1801,13 +1799,11 @@ private:
 		if (lua_istable(L, 4)) {
 			const int n = (int)lua_objlen(L, 4);
 			constexpr int EV = 5;                       // DESIGN: the script's event stride { kind, x, y, z, frame }
-			constexpr int EV_HIT = 1, EV_COLLAPSE = 3;  // DESIGN: event kinds (2: a down by switch-off or energy loss)
+			constexpr int EV_HIT = 1;                   // DESIGN: the event kind that shows
 			for (int i = 1; i + EV - 1 <= n; i += EV) {
 				float v[EV];
 				for (int k = 0; k < EV; ++k) { lua_rawgeti(L, 4, i + k); v[k] = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0; lua_pop(L, 1); }
-				const int kind = (int)v[0];
-				if (kind == EV_HIT) Core::UnitAnim::Shield::Hit(M.t, v[1], v[2], v[3], (int32_t)v[EV - 1]);
-				else Core::UnitAnim::Shield::Down(M.t, kind == EV_COLLAPSE, (int32_t)v[EV - 1]);
+				if ((int)v[0] == EV_HIT) Core::UnitAnim::Shield::Hit(M.t, v[1], v[2], v[3], (int32_t)v[EV - 1]);
 			}
 		}
 		Core::UnitAnim::Shield::Step(M.t, up, frac, gs->frameNum, float(GAME_SPEED), M.look);
