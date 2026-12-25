@@ -257,6 +257,7 @@ void BlastPart(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 void ScorchAsk(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	using Projectiles::Struck;
 	if (in.end.struck != Struck::Nothing && in.end.struck != Struck::GroundUnit) return;
+	if (in.end.struck == Struck::Nothing && in.end.cause == Projectiles::EndCause::InPlace) return;   // a burst in the air, as flak (L22245)
 	if (!w.scorchWatched || !Take(env, env.state.scorchUsed, env.config.relay.scorch_a_step)) return;
 	if (!Mapped(env.config, "Explosion", "Scorch")) return;
 	Scorch e;
