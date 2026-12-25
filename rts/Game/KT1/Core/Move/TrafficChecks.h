@@ -180,15 +180,23 @@ template<typename Point, typename At> bool AlongRoute(int count, AimPoint pos, c
 	return false;
 }
 
-// PTH-002-A. The middle of a gap along one axis: from `at`, inside it, a step of 1 at a time both ways while `inside(offset)` holds, up to `most`.
-// Rounded to 4 elmos (half a square, where the middle between two square edges lies), so all who find the gap find the same place.
-template<typename Inside> float GapMiddle(float at, float most, const Inside& inside)
+// PTH-002-A. The play in a gap along one axis: from a place inside it, a step of 1 at a time both ways while `inside(offset)` holds, up to `most`.
+struct GapPlay { float lo = 0.0f, hi = 0.0f; };
+template<typename Inside> GapPlay PlayInGap(float most, const Inside& inside)
 {
-	float lo = 0.0f, hi = 0.0f;
-	while (hi + 1.0f <= most && inside(hi + 1.0f)) hi += 1.0f;
-	while (lo - 1.0f >= -most && inside(lo - 1.0f)) lo -= 1.0f;
-	return std::floor((at + (lo + hi) * 0.5f) / 4.0f + 0.5f) * 4.0f;
+	GapPlay play;
+	while (play.hi + 1.0f <= most && inside(play.hi + 1.0f)) play.hi += 1.0f;
+	while (play.lo - 1.0f >= -most && inside(play.lo - 1.0f)) play.lo -= 1.0f;
+	return play;
 }
+// The gap's middle. Rounded to 4 elmos (half a square, where the middle between two square edges lies), so all who find the gap find the same place.
+inline float GapMiddle(float at, const GapPlay& play) { return std::floor((at + (play.lo + play.hi) * 0.5f) / 4.0f + 0.5f) * 4.0f; }
+template<typename Inside> float GapMiddle(float at, float most, const Inside& inside) { return GapMiddle(at, PlayInGap(most, inside)); }
+
+// PTH-CORNER. Whether two units of `width` fit side by side: no gap to queue at. With a wall within a unit's width on either side of a place on
+// the way, an opening up to three units wide passed for one, and a lone tank left the corner it rounded for the opening's middle (L22630). The
+// play is a whole number of squares, measured up to 2 elmos short.
+inline bool FitsTwoAbreast(const GapPlay& play, float width) { return (play.hi - play.lo) > width - 4.0f; }
 
 // PTH-002-A. A path's point that lies further before the gap than the unit itself (both along the gap's axis) is behind it.
 inline constexpr bool LagsBehind(float pointBefore, float unitBefore) { return pointBefore > unitBefore; }
