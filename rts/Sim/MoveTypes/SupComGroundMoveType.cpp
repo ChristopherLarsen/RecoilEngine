@@ -2807,16 +2807,19 @@ float CSupComGroundMoveType::CoverReach() const { return std::max(COVER_CONTACT_
 
 // MO3b: the crowd on one goal grows past COVER_CONTACT_REACH (400 tanks fill 130 elmos round it), and those held up outside it drove on and
 // planned round it for good. So one that is slowed down further out looks how far the crowd joined to the goal reaches, a footprint beyond
-// which it is at the goal too. Looked at in rings, so that a goal with few on it costs one small look
+// which it is at the goal too. Only the crowd on its own side counts, and it is measured again each time, so the reach shrinks with it. Looked
+// at in rings, so that a goal with few on it costs one small look. Not while it crosses the crowd: its goal is then the stop beyond (R4)
 void CSupComGroundMoveType::GrowCoverReach()
 {
 	const float dist = owner->pos.distance2D(goalPos);
-	if (!CrowdStillOn() || dist <= CoverReach() || owner->speed.w > maxSpeed * 0.5f || !PlainMoveTo(goalPos))
+	if (!CrowdStillOn() || dist <= COVER_CONTACT_REACH || coveredGoal == COVERED_CROSS || !PlainMoveTo(goalPos))
+		return;
+	if (coverReach <= COVER_CONTACT_REACH && owner->speed.w > maxSpeed * 0.5f)
 		return;
 	coverRecheckFrame = gs->frameNum;
 	const float width = 2.0f * CoverHalf(owner, HalfSize());
 	for (float r = COVER_CONTACT_REACH; ; r *= 2.0f) {
-		coverReach = KT1::Core::Move::CrowdRadius(goalPos.x, goalPos.z, StandingRound(owner, goalPos, r), width) + width;
+		coverReach = KT1::Core::Move::CrowdRadius(goalPos.x, goalPos.z, owner->pos.x, owner->pos.z, StandingRound(owner, goalPos, r), width) + width;
 		if (coverReach < r || r >= dist)
 			return;
 	}

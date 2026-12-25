@@ -318,20 +318,34 @@ KT1_CASE("MOVE-GOAL-TAKEN", "MO3b: a goal one unit stands on is taken, though Cl
 	KT1_CHECK(!GoalTaken(gx, gz, {}));
 }
 
-KT1_CASE("MOVE-CROWD-RADIUS", "MO3b: the crowd on a goal reaches as far as its units stand too close for the mover to pass between") {
+KT1_CASE("MOVE-CROWD-RADIUS", "MO3b: the crowd on a goal reaches toward the mover as far as its units stand too close for it to pass between") {
 	const float gx = 1000.0f, gz = 1000.0f;
 	std::vector<CoverBox> crowd;
 	for (int i = -10; i <= 10; i++) for (int j = -10; j <= 10; j++)
 		crowd.push_back({gx + 17.0f * i, gz + 17.0f * j, 8.0f, 8.0f});
-	const float corner = std::sqrt(2.0f) * 178.0f;
-	KT1_CHECK(std::fabs(CrowdRadius(gx, gz, crowd, 16.0f) - corner) < 0.1f);
+	const float corner = std::sqrt(2.0f) * 178.0f, mx = gx + 400.0f, mz = gz + 300.0f;
+	KT1_CHECK(std::fabs(CrowdRadius(gx, gz, mx, mz, crowd, 16.0f) - corner) < 0.1f);
 	// others parked further off are not joined to it, and are if the way between them is too narrow
 	crowd.push_back({gx + corner + 30.0f, gz, 8.0f, 8.0f});
-	KT1_CHECK(std::fabs(CrowdRadius(gx, gz, crowd, 16.0f) - corner) < 0.1f);
-	KT1_CHECK(CrowdRadius(gx, gz, crowd, 24.0f) > corner + 30.0f);
+	KT1_CHECK(std::fabs(CrowdRadius(gx, gz, mx, mz, crowd, 16.0f) - corner) < 0.1f);
+	KT1_CHECK(CrowdRadius(gx, gz, mx, mz, crowd, 24.0f) > corner + 30.0f);
 	// nobody near the goal: no crowd there
-	KT1_CHECK(CrowdRadius(gx, gz, {{gx + 100.0f, gz, 8.0f, 8.0f}}, 16.0f) == 0.0f);
-	KT1_CHECK(CrowdRadius(gx, gz, {}, 16.0f) == 0.0f);
+	KT1_CHECK(CrowdRadius(gx, gz, mx, mz, {{gx + 100.0f, gz, 8.0f, 8.0f}}, 16.0f) == 0.0f);
+	KT1_CHECK(CrowdRadius(gx, gz, mx, mz, {}, 16.0f) == 0.0f);
+
+	// an arm to the east is in the way of a mover there, not of one in the west; two parked in the west are not joined by it
+	std::vector<CoverBox> arm;
+	for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+		arm.push_back({gx + 17.0f * i, gz + 17.0f * j, 8.0f, 8.0f});
+	for (int i = 2; i <= 9; i++)
+		arm.push_back({gx + 17.0f * i, gz, 8.0f, 8.0f});
+	arm.push_back({gx - 150.0f, gz, 8.0f, 8.0f});
+	arm.push_back({gx - 150.0f, gz + 17.0f, 8.0f, 8.0f});
+	KT1_CHECK(CrowdRadius(gx, gz, gx + 170.0f, gz, arm, 16.0f) > 160.0f);
+	KT1_CHECK(CrowdRadius(gx, gz, gx - 150.0f, gz - 17.0f, arm, 16.0f) < 40.0f);
+	// the core's own units on the mover's side count, and one on the goal whatever the side
+	KT1_CHECK(CrowdRadius(gx, gz, gx - 150.0f, gz - 17.0f, arm, 16.0f) > 25.0f);
+	KT1_CHECK(CrowdRadius(gx, gz, gx - 150.0f, gz, {{gx + 5.0f, gz, 8.0f, 8.0f}}, 16.0f) > 12.0f);
 }
 
 KT1_CASE("COVER-CROSS-LANE", "PTH-008 R4: in by the lane's near end the crossing goes through the goal from any side; straight at the stop it cuts past") {

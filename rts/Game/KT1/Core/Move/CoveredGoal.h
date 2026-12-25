@@ -56,14 +56,19 @@ inline bool GoalTaken(float gx, float gz, const std::vector<CoverBox>& standing)
 	return false;
 }
 
-// DESIGN (MO3b): how far out the crowd standing on the goal reaches: from the goal outwards, each one no further from those before it than
-// the mover is wide (it cannot pass between them). 0: nobody stands at the goal
-inline float CrowdRadius(float gx, float gz, const std::vector<CoverBox>& standing, float width)
+// DESIGN (MO3b): how far out toward the mover at (mx, mz) the crowd standing on the goal reaches: from the goal outwards, each one no further
+// from those before it than the mover is wide (it cannot pass between them). Counted: those within 45 degrees of the way to the mover, and
+// those on the goal itself; an arm of the crowd on another side is not in this one's way. 0: nobody stands at the goal
+inline float CrowdRadius(float gx, float gz, float mx, float mz, const std::vector<CoverBox>& standing, float width)
 {
 	std::vector<std::pair<float, float>> rings;   // each one's nearest and farthest point from the goal
 	rings.reserve(standing.size());
 	for (const CoverBox& b: standing) {
 		const float x = std::fabs(b.x - gx), z = std::fabs(b.z - gz);
+		const float along = (b.x - gx) * (mx - gx) + (b.z - gz) * (mz - gz);
+		const bool toward = (along > 0.0f && 2.0f * along * along >= (x * x + z * z) * ((mx - gx) * (mx - gx) + (mz - gz) * (mz - gz)));
+		if (!toward && (x >= b.hx || z >= b.hz))
+			continue;
 		const float nx = std::max(x - b.hx, 0.0f), nz = std::max(z - b.hz, 0.0f);
 		rings.emplace_back(std::sqrt(nx * nx + nz * nz), std::sqrt((x + b.hx) * (x + b.hx) + (z + b.hz) * (z + b.hz)));
 	}
