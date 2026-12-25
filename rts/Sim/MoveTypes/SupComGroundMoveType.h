@@ -270,6 +270,8 @@ private:
 	};
 	mutable PressedMemo pressedMemo;
 	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
+	int StructGapOpen() const;   // the most open squares across a gap that two of these units do not fit side by side
+	bool NoStructureNear(const float3& p, float within) const;
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 	/// whether this unit takes the gap found at at, and if so joins it
 	bool TakeGap(const float3& at, const float3& dir);
