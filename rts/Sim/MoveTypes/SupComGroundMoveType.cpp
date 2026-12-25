@@ -5388,6 +5388,16 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			aheadEqual = mt;
 	}
 
+	// out of the queue: it drives on by its path, and plans again once it sees who stands there (ReplanRoundStander)
+	if (gqWidth <= 0.0f && KT1::Core::Move::TooFarForShutGap(gqPlugged, s, GAPQ_REACH)) {
+		gqKey = -1;
+		gqFrame = -1;
+		gqHeld = false;
+		gqPlugged = false;
+		gqOpposed = false;
+		return;
+	}
+
 	// between the two predecessors: the nearer the GapDist ahead of this unit (a unit ahead of it before one
 	// behind it; among those ahead, the nearest is the largest GapDist), ties by the lower id: no iteration order
 	const CSupComGroundMoveType* ahead = aheadEqual;

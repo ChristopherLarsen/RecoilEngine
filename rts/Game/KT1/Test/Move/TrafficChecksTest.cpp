@@ -223,6 +223,13 @@ KT1_CASE("MOVE-GAP-REACH", "PTH-004-A: the queue at a gap in the terrain starts 
 	KT1_CHECK(GapQueueReach(80.0f, 8.0f) == 256.0f);
 }
 
+KT1_CASE("MOVE-GAP-SHUT", "PTH-002-G: at a gap in the terrain that a standing unit keeps shut nobody queues from far off") {
+	using KT1::Core::Move::TooFarForShutGap;
+	KT1_CHECK(TooFarForShutGap(true, 128.0f, 40.0f));
+	KT1_CHECK(!TooFarForShutGap(true, 40.0f, 40.0f));     // near: as before
+	KT1_CHECK(!TooFarForShutGap(false, 128.0f, 40.0f));   // open: the queue starts far out
+}
+
 KT1_CASE("MOVE-STANDER-WORKS", "a standing unit is in the way of the path search at work as when idle; one under way that is held up is not (faf-re ai/CAiPathFinder.cpp:935-939, sim/COGrid.cpp:1264-1352)") {
 	using KT1::Core::Move::StandsInWay;
 	KT1_CHECK(StandsInWay(true, false));     // idle
