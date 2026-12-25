@@ -1954,8 +1954,12 @@ static int DetourSeeds() { static const SupComSimSwitch::Switch single{"SupComGo
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 {
-	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr || AtCoveredGoal())
+	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr)
 		return false;
+	if (AtCoveredGoal()) {
+		scDetourSide = 0;   // one cut off here does not come back should the goal be free later
+		return false;
+	}
 
 	// the mover's half footprint: at least its unit def's (the commander's move class is 1x1, its footprint 2x2)
 	float ownHx = 0.0f, ownHz = 0.0f;
@@ -2825,7 +2829,9 @@ void CSupComGroundMoveType::CoverCrossHold()
 bool CSupComGroundMoveType::AtCoveredGoal() const
 {
 	static const SupComSimSwitch::Switch nearOnly{"SupComCoveredNear", true};
-	return coveredGoal != COVERED_NONE && (!nearOnly || owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH));
+	// a crossing aims beyond the goal's crowd, so that crowd would count as one on the way: held off from as far out as CrowdDetour looks
+	const float reach = COVER_CONTACT_REACH + ((coveredGoal == COVERED_CROSS && coverCrossOk)? DETOUR_LOOK: 0.0f);
+	return coveredGoal != COVERED_NONE && (!nearOnly || owner->pos.SqDistance2D(coverFor) <= Square(reach));
 }
 
 // KT1: at such a goal with no way in, near enough for CoveredStopOnContact to end the move. There the unit stepped into the parked ones and
