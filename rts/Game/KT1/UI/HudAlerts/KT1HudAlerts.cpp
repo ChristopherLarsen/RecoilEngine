@@ -180,11 +180,11 @@ private:
 		if (!Enabled(category.c_str())) return;
 		if (category == "resource" && ProfileIs("ecowarn", false)) return;   // OPT-ECOWARN
 		const float now = HudKit::Now();
-		if (pos) {
-			alerts.Remember(kind, *pos, now);
-			if (A::Indicated(kind, category)) Call("WG.hudOverlays.AddPing", {pos->x, pos->y, pos->z, text});   // R5
-		}
-		if (!alerts.Raise(kind, text, level, pos, now, A::SimPaced(kind) ? std::optional(static_cast<float>(M::Frame()) / M::FramesPerSecond()) : std::nullopt)) return;
+		if (pos) alerts.Remember(kind, *pos, now);
+		const bool marks = !A::RowExtra(kind) || ProfileIs("alertrows", true);   // UI25: unset, off as the original
+		if (!alerts.Raise(kind, text, level, pos, now, A::SimPaced(kind) ? std::optional(static_cast<float>(M::Frame()) / M::FramesPerSecond()) : std::nullopt, !marks)) return;
+		// R5, UI17: one edge arrow an alert raised, not one a hit; a kind of its own, so it never merges with another
+		if (pos && marks && A::Indicated(kind, category)) Call("WG.hudOverlays.AddPing", {pos->x, pos->y, pos->z, text, -1.0f, std::string("alert")});
 		LOG("[Alert] %s", text.c_str());
 		if (message != nullptr && ToAllies(message) && CanShare()) Command("say a:" + text);   // 18-072: allies hear it as chat
 		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them

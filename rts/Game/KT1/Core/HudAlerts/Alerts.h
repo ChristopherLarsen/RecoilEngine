@@ -6,6 +6,7 @@
 
 #include "../HudKit/Format.h"
 
+#include <algorithm>
 #include <array>
 #include <map>
 #include <optional>
@@ -47,6 +48,15 @@ inline bool SimPaced(std::string_view kind) {
 }
 // PARITY: lua/sim/units/ACUUnit.lua DoTakeDamage warns whoever did it; our own rows for other units leave out friendly fire
 inline bool WarnsOfHit(bool commander, float damage, bool alliedAttacker) { return damage > 0.0f && (commander || !alliedAttacker); }
+// ui-scan UI25 (coordinator 12-25): the alerts whose text row and edge arrow the original lacks. It voices some of them
+// (PARITY: lua.nx2:lua/aibrain.lua VOSounds: commander under attack, transport full, transfer refused, air pads) and
+// shows none as text; the voice stays. Off unless the option alertrows is on. The unit cap keeps its row, the stand-in
+// for the original's banner at the unit counter (PNG-034).
+inline bool RowExtra(std::string_view kind) {
+	constexpr std::array<std::string_view, 12> EXTRA{"attack", "unit_lost", "commander_health", "commander_attack", "commander_lost",
+		"built", "upgraded", "transferred", "transfer_failed", "transport_full", "staging_none", "staging_busy"};
+	return kind.starts_with("resource:") || std::find(EXTRA.begin(), EXTRA.end(), kind) != EXTRA.end();
+}
 inline bool Indicated(std::string_view kind, std::string_view category) {   // R5: marked on the overview map
 	return kind == "attack" || kind == "commander_attack" || kind == "commander_health" || category == "attack" || category == "commander";
 }
@@ -117,13 +127,15 @@ public:
 		placed.push_back({kind, pos, now});
 	}
 	// a new row unless its kind is throttled; true: added. clock: the throttle's seconds when they are not the screen's (SimPaced)
+	// quiet: the throttle as for a row, and no row (UI25: its voice alone)
 	bool Raise(const std::string& kind, const std::string& text, const std::string& level, std::optional<Pos> pos, float now,
-		std::optional<float> clock = std::nullopt) {
+		std::optional<float> clock = std::nullopt, bool quiet = false) {
 		constexpr float SLACK = 0.01f;   // DESIGN: under one sim step; seconds as float drift late in a match
 		const float at = clock.value_or(now);
 		const auto found = last.find(kind);
 		if (found != last.end() && at >= found->second && at - found->second < Throttle(kind) - SLACK) return false;
 		last[kind] = at;
+		if (quiet) return true;
 		rows.push_back({++nextId, text, level, now, pos});
 		if (rows.size() > MAX_SHOWN) rows.erase(rows.begin(), rows.end() - MAX_SHOWN);
 		return true;

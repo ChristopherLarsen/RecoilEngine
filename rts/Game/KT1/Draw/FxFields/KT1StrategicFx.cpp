@@ -288,7 +288,9 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 		if (p.phase != FlightPhase::None) met = p.pos;
 		const bool sees = SeesPos(met.x, met.z, false);
 		if (sees || who.allyTeam == m.ev.allyTeam) bursts.push_back({met, now, May(StrategicEffect::Burst)});
-		Announce(InterceptWarning(look, m.ev, ViewerOf(m.ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
+		// ui-scan UI25: the original says nothing of an intercept (its "Nuke intercepted" line, lua.nx2:lua/ui/game/vo_computer.lua,
+		// is never played): no row, ping or cue unless the option interceptwarn is on
+		if (interceptWarn) Announce(InterceptWarning(look, m.ev, ViewerOf(m.ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
 			who.allyTeam == m.ev.defenceAlly, sees, met.x, met.z, Core::Rate::StepSeconds()), "nuclear_intercept", -1);
 		return;
 	}
