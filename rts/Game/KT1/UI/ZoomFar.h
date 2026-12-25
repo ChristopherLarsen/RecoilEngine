@@ -6,9 +6,19 @@
 #include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 
+#include <optional>
+
 namespace KT1::HudZoom {
 
 constexpr float HIDE_SHARE = 0.55f;   // DESIGN: the share of the zoom range (0 play zoom, 1 whole map) from which these overlays hide
+
+// UI16: the camera's distance to what it looks at, in elmos; none for a camera that keeps no distance
+inline std::optional<float> Distance() {
+	const auto c = HudMatch::CameraState();
+	for (const char* key: {"dist", "height"})
+		if (const auto at = c.state.find(key); at != c.state.end()) return at->second;
+	return std::nullopt;
+}
 
 inline bool FarOut() {
 	const auto c = HudMatch::CameraState();

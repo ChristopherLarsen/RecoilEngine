@@ -123,10 +123,6 @@ inline float TextPx(float base, float scale, std::string_view textSize) {
 	const float size = textSize == "large" ? LARGE : textSize == "larger" ? LARGER : 1.0f;
 	return std::max(LEAST, std::floor(base * scale * size + 0.5f));   // DESIGN: rounding
 }
-inline float ReclaimSize(float metal) {                // grows with the value
-	constexpr float BASE = 11.0f, STEP = 1.5f, MOST = 22.0f;   // PLACEHOLDER
-	return std::min(MOST, BASE + std::log(metal + 1.0f) * STEP);
-}
 
 // live pings: a ping of a kind has one arrow each, coloured by its kind, for the ping's shown time (PARITY: UI17, PNG-012);
 // an alert's mark (no kind) near another refreshes it; the oldest goes past the cap

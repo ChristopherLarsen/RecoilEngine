@@ -162,7 +162,7 @@ private:
 	bool Shown() const {
 		const auto keys = U::Keys();
 		const bool shift = ArgNil(0) ? keys.shift : ArgBool(0);
-		return !hidden && C::ReclaimRequested(reclaim, shift, keys.ctrl, U::ActiveId() == Input::RECLAIM) && !HudZoom::FarOut();
+		return !hidden && C::ReclaimRequested(reclaim, shift, keys.ctrl, U::ActiveId() == Input::RECLAIM);   // UI16: at every zoom, as the original
 	}
 
 	// ---- relation colours ----
@@ -190,19 +190,30 @@ private:
 		constexpr float LIFT = 10.0f;   // PLACEHOLDER: height above the feature
 		const auto view = HudKit::ViewSize();
 		const auto list = S::WrecksInView();
+		// UI16: pieces merge in the world at their weighted centre, within a share of the camera distance, and only while the
+		// camera is at or past the batching distance (reclaimdist, map units), so close in every wreck keeps its own label
+		std::vector<C::ReclaimLabel> pieces;
+		pieces.reserve(list.size());
+		for (const auto& w: list) pieces.push_back({w.at.x, w.at.z, w.metal});
+		const float batch = ProfileNumber("reclaimdist", C::RECLAIM_BATCH_ZOOM) * Core::Input::ELMOS_A_UNIT;
+		C::BatchReclaim(pieces, C::ReclaimReach(HudZoom::Distance().value_or(0.0f), batch, ProfileNumber("reclaimmerge", 14.0f) > 0.0f));
 		std::vector<C::ReclaimLabel> labels;
-		labels.reserve(list.size());
-		for (const auto& w: list) {
-			const auto at = S::OnScreen({w.at.x, w.at.y + LIFT, w.at.z});
+		labels.reserve(pieces.size());
+		for (const auto& p: pieces) {
+			const auto at = S::OnScreen({p.x, U::Height(p.x, p.y) + LIFT, p.y});
 			// The lifted label can fall outside the view even when the feature's centre is visible.
-			if (C::ReclaimAnchorVisible(at.x, at.y, at.z, view.width, view.height)) labels.push_back({at.x, at.y, w.metal});
+			if (C::ReclaimAnchorVisible(at.x, at.y, at.z, view.width, view.height)) labels.push_back({at.x, at.y, p.metal, p.largest});
 		}
-		const float scale = Scale();
-		C::BatchReclaim(labels, ProfileNumber("reclaimmerge", 14.0f) * scale);   // DESIGN: interface pixels, 0 never merges
+		const float scale = Scale(), option = ProfileNumber("reclaimscale", C::RECLAIM_SCALE_DEFAULT);
 		const auto size = ProfileString("textsize");
 		for (auto h = labels.rbegin(); h != labels.rend(); ++h) {   // larger drawn last, on top
-			HudDraw::Text(std::to_string(static_cast<int>(std::floor(h->metal + 0.5f))), h->x, h->y, C::TextPx(C::ReclaimSize(h->metal), scale, size),
-				{0.85f, 0.95f, 0.75f, 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
+			const auto text = std::to_string(static_cast<int>(std::floor(h->metal + 0.5f)));
+			const float px = C::TextPx(C::ReclaimFont(h->metal, option), scale, size);
+			const auto c = C::ReclaimColour(h->metal, h->largest);
+			HudDraw::Text(text, h->x, h->y, px, {c[0], c[1], c[2], c[3]}, HudDraw::Align::Middle);
+			// PLACEHOLDER: a plain square for the original's mass icon left of the number, until the icon art
+			const float left = h->x - HudDraw::TextWidth(text) * px * 0.5f - 2.0f * scale, side = px * 0.8f;
+			HudDraw::Rect({0.55f, 0.8f, 0.35f, c[3]}, {left - side, h->y - side * 0.5f, left, h->y + side * 0.5f});
 		}
 		drawn = labels.size();
 		HudDraw::End();
