@@ -250,6 +250,7 @@ private:
 	bool UpdateDirectControl();
 	void UpdateOwnerAccelAndHeading();
 public:
+	int LastPlanFrame() const { return lastRepathFrame; } // KT1 hook: ReplanShutWay; below 0: none yet
 	void SupComPlanPart(int part); // supcom: 2 avoidance, 3 speed and heading (AvoidPlanSplit)
 private:
 	void UpdatePos(const CUnit* unit, const float3&, float3& resultantMove, int thread) const;

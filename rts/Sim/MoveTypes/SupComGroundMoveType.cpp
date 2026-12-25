@@ -4812,6 +4812,7 @@ bool CSupComGroundMoveType::Update()
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
 		UpdateCrossing();
 		ReplanRoundStander();
+		ReplanShutWay();
 	}
 	}
 	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
@@ -5635,6 +5636,43 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 			crossYieldTo = u->id;
 		}
 	}
+}
+
+// A path planned over a factory's open yard kept leading there after the yard had closed: the unit drove against the factory, and its order
+// ended after 3 s (FAC-002-T, L22259). Switch SupComReplanShutWay, default 1
+void CSupComGroundMoveType::ReplanShutWay()
+{
+	static const SupComSimSwitch::Switch on{"SupComReplanShutWay", true};
+	if (!on || (gs->frameNum + owner->id) % KT1::Core::Move::StanderRelookSteps(GAME_SPEED) != 0)
+		return;
+	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
+		return;
+	// driving straight at its goal it looks at that line itself (DirectLineClear)
+	if (FollowingLeader() || useRawMovement || GetDirectSteer() || !KT1::Core::Move::PlansAgainAt(gs->frameNum, LastPlanFrame(), GAME_SPEED))
+		return;
+
+	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
+	const float look = 4.0f * std::max(fp, GetMaxSpeedDef() * GAME_SPEED);
+	const int thread = ThreadPool::GetThreadNum();
+	std::vector<float3> route;
+	RouteAhead(route);
+	const int shut = KT1::Core::Move::ShutAhead(int(route.size()), look,
+		[&](int i) { return route[i].distance2D((i == 0)? static_cast<float3>(owner->pos): route[i - 1]); },
+		[&](int i) {
+			// a goal at a structure is the order's own; the squares as the planner asks them
+			return route[i].SqDistance2D(goalPos) > Square(fp * 4.0f)
+				&& CMoveMath::IsBlockedStructure(*owner->moveDef, int(route[i].x / SQUARE_SIZE), int(route[i].z / SQUARE_SIZE), owner, thread) != 0;
+		});
+	if (shut < 0)
+		return;
+
+	if (YieldLog())
+		LOG("[SupComSteer] f=%d unit %d plans again: a structure on its path at (%.0f, %.0f)", gs->frameNum, owner->id, route[shut].x, route[shut].z);
+	// the point steered at is chosen again: the line to it was open before
+	smoothFrame = -1;
+	smoothPathID = 0;
+	directCheckFrame = -1;
+	ReRequestPath(true);
 }
 
 void CSupComGroundMoveType::ReplanRoundStander()

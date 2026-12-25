@@ -123,3 +123,12 @@ KT1_CASE("PATHAHEAD-SPREAD", "each unit has one step of the original's tick to c
 	}
 	for (const int n : at) KT1_CHECK_EQ(n, 1000);
 }
+
+KT1_CASE("PATHAHEAD-SHUT", "a structure on the way ahead is seen as far as the unit looks, and planned round at most once a second") {
+	const auto two = [](int) { return 2.0f; };   // points 2 squares apart, the first 2 ahead
+	KT1_CHECK_EQ(ShutAhead(10, 13.6f, two, [](int i) { return i >= 5; }), 5);    // 12 squares on
+	KT1_CHECK_EQ(ShutAhead(10, 13.6f, two, [](int i) { return i >= 6; }), -1);   // 14: not yet
+	KT1_CHECK_EQ(ShutAhead(10, 13.6f, two, [](int) { return false; }), -1);
+	KT1_CHECK_EQ(ShutAhead(0, 13.6f, two, [](int) { return true; }), -1);
+	KT1_CHECK(PlansAgainAt(100, -1, 30) && PlansAgainAt(130, 100, 30) && !PlansAgainAt(129, 100, 30));
+}

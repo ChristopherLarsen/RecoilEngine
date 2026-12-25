@@ -88,6 +88,25 @@ inline constexpr float AHEAD_SAME_GOAL = 4.0f;
 
 inline bool ChooseAgain(float left, float whenChosen) { return left <= whenChosen * AHEAD_AGAIN; }
 
+// Whether a structure stands on the way since it was planned: the first of the points within `look` of the unit along the way that shut(i)
+// says is closed, or -1. The planner puts no point on a structure, so such a path is out of date (a factory that closes its yard).
+// PARITY: faf-re CAiPathNavigator.cpp:1651-1718: each 7th tick a unit looks at the stretch ahead, and plans again when a structure shuts it
+template<class Length, class Shut>
+inline int ShutAhead(int count, float look, Length length, Shut shut)
+{
+	float way = 0.0f;
+	for (int i = 0; i < count; i++) {
+		way += length(i);   // from the unit to point 0, then from each point to the next
+		if (way > look)
+			return -1;
+		if (shut(i))
+			return i;
+	}
+	return -1;
+}
+// DESIGN: a plan made less than a second ago is not made again: one that leads over a structure all the same is driven
+inline constexpr bool PlansAgainAt(int frame, int plannedAt, int framesPerSecond) { return plannedAt < 0 || frame - plannedAt >= framesPerSecond; }
+
 // how far along its line a unit looks again: footprint in squares, speed in squares a second
 inline float AheadProbe(float footprint, float speed) { return std::max(footprint, speed) * AHEAD_PROBE; }
 
