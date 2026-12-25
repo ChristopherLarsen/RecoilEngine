@@ -307,3 +307,23 @@ KT1_CASE("COVER-SHARED-RALLY", "one shared rally point: each factory unit's rall
 	KT1_CHECK(ClassifyCover(gx, gz, {a, b, c, d}, P).cls == COVER_STOP);
 	KT1_CHECK(CoverStoppedMoveFinishes(CoverStopHoldsOrder(true, true, true, 5, 5), true));
 }
+
+KT1_CASE("COVER-CROSS-LANE", "PTH-008 R4: in by the lane's near end the crossing goes through the goal from any side; straight at the stop it cuts past") {
+	// PTH-008-D and -DA: four tanks, centres 16 elmos off the goal both ways; the lane along x, a mover with a half footprint of 8, clearance 4
+	const std::vector<CoverBox> crowd = {{-16.0f, -16.0f, 8.0f, 8.0f}, {16.0f, -16.0f, 8.0f, 8.0f}, {-16.0f, 16.0f, 8.0f, 8.0f}, {16.0f, 16.0f, 8.0f, 8.0f}};
+	const CoverPoint entry = CrossEntry(0.0f, 0.0f, 1.0f, 0.0f, crowd, 12.0f);
+	KT1_CHECK(entry.x == -36.0f && entry.z == 0.0f);
+	// as far out as the farthest footprint on that side, along the lane's own point beside the goal
+	const CoverPoint back = CrossEntry(0.0f, 4.0f, -1.0f, 0.0f, {{-16.0f, -16.0f, 8.0f, 8.0f}, {24.0f, 16.0f, 8.0f, 8.0f}}, 12.0f);
+	KT1_CHECK(back.x == 44.0f && back.z == 4.0f);
+
+	// how near the goal a straight line from the mover to a point passes
+	const auto passes = [](float mx, float mz, float px, float pz) {
+		return std::fabs(mx * pz - mz * px) / std::sqrt((px - mx) * (px - mx) + (pz - mz) * (pz - mz));
+	};
+	// 400 elmos out at 20 and 40 degrees: at the stop beyond the crowd (36, 0) it misses the goal by more than a cell
+	KT1_CHECK(passes(-375.9f, -136.8f, 36.0f, 0.0f) > 8.0f);
+	KT1_CHECK(passes(-306.4f, -257.1f, 36.0f, 0.0f) > 8.0f);
+	// from within half a cell of the near end on to the lane's point it does not
+	KT1_CHECK(passes(entry.x, entry.z + 4.0f, 36.0f, 0.0f) < 8.0f);
+}

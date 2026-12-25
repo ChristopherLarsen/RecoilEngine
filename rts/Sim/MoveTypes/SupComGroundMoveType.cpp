@@ -923,11 +923,22 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 	wpCoast = false;
 	// PTH-008 v4 R4: a goal covered by standing units with an open lane: the move goes through the goal on the lane to the stop
 	// beyond the crowd (ClassifyCoveredGoal), where the order is held (CoverCrossHold)
-	ClassifyCoveredGoal(moveGoalPos);
+	std::vector<float3> crossWay;
+	ClassifyCoveredGoal(moveGoalPos, &crossWay);
 	const bool cross = (coveredGoal == COVERED_CROSS && coverCrossOk);
+	int crossAt = 0;
+	// the same crossing again: on from where it was
+	if (cross && crossWay.empty()) {
+		crossWay = coverRoute;
+		crossAt = coverRouteAt;
+	}
 	CGroundMoveType::StartMoving(cross? coverCross: moveGoalPos, cross? COVER_CROSS_RADIUS: moveGoalRadius);
 	ExactGoalRadius();
 	ResetForNewOrder();
+	if (cross) {
+		coverRoute = crossWay;
+		coverRouteAt = crossAt;
+	}
 	if (!yieldInternal) {
 		yieldMover = -1;
 		yieldReturning = false;
@@ -2214,6 +2225,27 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	return false;
 }
 
+// PTH-008 R4 (REQ: G0-PTHSLIDE [crowd_on_goal], SLC-04): to a goal it crosses the unit comes up to the near end of the lane, then goes through the goal
+// point to the stop beyond (coverCross, the move's goal). Straight at that stop, a unit that came at an angle to the lane passed 1.7 to 1.8
+// cells beside the goal (PTH-008-DA). Switch SupComCrossLane, default 1
+bool CSupComGroundMoveType::CoverCrossAim(const float3& opos, float3& aim)
+{
+	static const SupComSimSwitch::Switch on{"SupComCrossLane", true};
+	if (!on || !CoverCrossing() || coverRouteAt >= int(coverRoute.size()) || opos.SqDistance2D(coverFor) > Square(COVER_CONTACT_REACH + DETOUR_LOOK))
+		return false;
+	// held up on the way (a unit came into it): straight on, for this order
+	if (scBlockedFrames >= GAME_SPEED) {
+		coverRouteAt = int(coverRoute.size());
+		return false;
+	}
+	while (coverRouteAt < int(coverRoute.size()) && opos.SqDistance2D(coverRoute[coverRouteAt]) <= Square(SQUARE_SIZE * 0.5f))
+		coverRouteAt++;
+	if (coverRouteAt >= int(coverRoute.size()))
+		return false;
+	aim = coverRoute[coverRouteAt];
+	return LineFits(opos, aim, true);
+}
+
 void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos)
 {
 	// FRM-006: a follower steers straight at the place that moves with its leader; on the place it keeps its heading
@@ -2229,6 +2261,13 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		if (earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot((routeAim - opos) * XZVector) < 0.0f)
 			TriggerSkipWayPoint();
 		CGroundMoveType::SetWaypointDir(routeAim, opos);
+		return;
+	}
+	// PTH-008 R4: in by the lane through a covered goal
+	if (float3 laneAim; CoverCrossAim(opos, laneAim)) {
+		if (earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot((laneAim - opos) * XZVector) < 0.0f)
+			TriggerSkipWayPoint();
+		CGroundMoveType::SetWaypointDir(laneAim, opos);
 		return;
 	}
 	// PTH-008 v4 R3, R4c: round a crowd of standing units on the way, short of the goal
@@ -2652,7 +2691,7 @@ bool CSupComGroundMoveType::CoverRouteAim(const float3& opos, float3& aim)
 // side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
 // standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
 // minima and side tests only, no order): the same result on every client.
-void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
+void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g, std::vector<float3>* crossWay)
 {
 	// the same order given again (a retry, a re-sent move) keeps its crossing: from the far side the way in would point back
 	const bool again = (coverFor.same(g) && coveredGoal == COVERED_CROSS && coverCrossOk);
@@ -2725,6 +2764,12 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 		coverCross = lanePt + dir * (reach + std::max(HalfSize(), std::max(ownHx, ownHz)) + COVER_CROSS_CLEAR);
 		coverCross.y = CGround::GetHeightReal(coverCross.x, coverCross.z);
 		coverCrossOk = FootprintFitsAt(coverCross);
+		if (crossWay != nullptr && coverCrossOk) {
+			const KT1::Core::Move::CoverPoint e = KT1::Core::Move::CrossEntry(lanePt.x, lanePt.z, dir.x, dir.z, cover, std::max(HalfSize(), std::max(ownHx, ownHz)) + COVER_CROSS_CLEAR);
+			const float3 entry = {e.x, g.y, e.z};
+			if (FootprintFitsAt(entry) && LineFits(entry, coverCross, true))
+				*crossWay = {entry, lanePt};
+		}
 	}
 
 	if (YieldLog())

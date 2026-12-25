@@ -217,7 +217,8 @@ private:
 	bool FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen = nullptr) const;
 	void HoldEarlyArrival();
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
-	void ClassifyCoveredGoal(const float3& g);
+	void ClassifyCoveredGoal(const float3& g, std::vector<float3>* crossWay = nullptr);
+	bool CoverCrossAim(const float3& opos, float3& aim); // KT1: PTH-008 R4, in by the near end of the lane through a covered goal
 	bool CoverRouteAim(const float3& opos, float3& aim);   ///< PTH-008 v5 R4e: round a crowd to the open way to its clear goal
 	void CoveredStopOnContact();
 	void CoverCrossHold();
