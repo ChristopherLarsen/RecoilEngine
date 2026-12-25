@@ -61,6 +61,10 @@ constexpr float REST_SIDE = 5.78f;                        // PARITY G0-FACEXIT [
 constexpr float LOOK_AHEAD = 4;                           // DESIGN: elmos of the path ahead that must be clear (half a map unit: FAC-002-U leaves the clear track only near a standing unit)
 constexpr float REACH = 0.75f;                            // DESIGN: share of the two footprints' half sides that counts as touching
 constexpr float STAND_OFF = 2.0f * SQUARE_SIZE;            // PARITY G0-FACEXIT [script_rally] first_rest, second_rest (m CB1207-FE): the second unit of a rally rests 2 map units from the first on one axis or both
+constexpr float ROUND_CLEAR = 3.0f;                       // DESIGN: elmos beyond touching at which a unit is sent round one that stands on its way
+constexpr float ROUND_COS = 0.98480775f;                  // DESIGN: 10 degrees, the step the point beside is moved on round the standing unit while a structure is in the way;
+constexpr float ROUND_SIN = 0.17364818f;                  // its cosine and sine written out: std::cos and std::sin differ between platforms (sync)
+constexpr int32_t ROUND_TURNS = 6;                        // DESIGN: at most 60 degrees
 constexpr int32_t FREE_RINGS = 12;                        // DESIGN: rings of spots searched round a taken rest point
 constexpr float LOOK_STEP_S = 0.1f;                       // DESIGN: seconds between samples of the path ahead
 constexpr float LOOK_MAX_S = 3.0f;                        // DESIGN: seconds looked ahead at most
@@ -69,6 +73,13 @@ constexpr float NEAR_REST = 128;                          // DESIGN: elmos searc
 
 float Half(const CUnit& u) { return static_cast<float>(std::max(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
 float HalfMin(const CUnit& u) { return static_cast<float>(std::min(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
+
+// half the longer side of the unit's own box, elmos: the squares it takes are up to twice as wide (a T1 tank: 5.6 by 8.8 on 16 by 16)
+float HalfBox(const CUnit& u) {
+	const auto* ground = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+	const float side = ground != nullptr ? std::max(ground->GetFootprintX(), ground->GetFootprintZ()) : 0.0f;
+	return side > 0.0f ? side * 0.5f : HalfMin(u);
+}
 
 // the factory the driven unit was built in (R13)
 bool OwnFactory(const CUnit& o, const RA::DrivePlan& p) {
@@ -259,7 +270,12 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 	if (toRest) {
 		float x = p.rx, z = p.rz;
 		FreeSpot(u, x, z);
-		Doors::Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z});
+		float wx = 0, wz = 0;
+		const bool round = RoundStander(u, x, z, wx, wz);
+		// internal: a plain move with another behind it counts as done 32 elmos short of its point (CMobileCAI::ExecuteMove, cancelDistance), and
+		// this point is nearer than that: the unit dropped it at once and drove straight on (L22472)
+		if (round) Doors::Order(u, CMD_MOVE, {wx, CGround::GetHeightReal(wx, wz), wz}, INTERNAL_ORDER);
+		Doors::Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z}, round ? SHIFT_KEY : 0);
 	}
 	if (rallyFac >= 0) RallyAfter(u, rallyFac, toRest);
 }
@@ -334,6 +350,48 @@ bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 		if (found) { x = bx; z = bz; return true; }
 	}
 	return false;
+}
+
+// FAC-002-U: near its goal a unit under normal movement pushes past a standing one instead of going round it, and the fourth tank out drove
+// over the second (OURS-FAC-OVERLAP, L22444: 37% for 15 frames). Its way to (x, z) then leads by a point beside the first such unit
+bool Rally::RoundStander(const CUnit& u, float x, float z, float& wx, float& wz) const {
+	const float mine = HalfBox(u);
+	const auto near = Doors::InCylinder(u.pos.x, u.pos.z, NEAR_REST);
+	const auto beside = [&](const CUnit& o, float turnCos, float turnSin, float& px, float& pz) {
+		const float touch = mine + HalfBox(o);
+		return RA::SidePoint(u.pos.x, u.pos.z, x, z, o.pos.x, o.pos.z, touch * 0.5f, touch + ROUND_CLEAR, turnCos, turnSin, px, pz);
+	};
+	const CUnit* stander = nullptr;
+	float best = 0;
+	for (const int32_t id : near) {
+		const CUnit* o = id != u.id ? Doors::Unit(id) : nullptr;
+		if (o == nullptr || o->beingBuilt || o->unitDef->canfly || o->unitDef->IsImmobileUnit()) continue;
+		const float way = u.pos.SqDistance2D(o->pos);
+		float px = 0, pz = 0;
+		if ((stander == nullptr || way < best) && beside(*o, 1, 0, px, pz)) { stander = o; best = way; }
+	}
+	if (stander == nullptr) return false;
+	const auto freeAt = [&](float px, float pz) {
+		for (const int32_t id : near) {
+			const CUnit* o = id != u.id ? Doors::Unit(id) : nullptr;
+			if (o == nullptr || o->beingBuilt || o->unitDef->canfly) continue;
+			const float dx = std::abs(o->pos.x - px), dz = std::abs(o->pos.z - pz);
+			if (o->unitDef->IsImmobileUnit()) {   // with all its squares, as a resting spot (FreeSpot): the factory itself is the nearest
+				if (dx < o->xsize * SQUARE_SIZE * 0.5f + HalfMin(u) && dz < o->zsize * SQUARE_SIZE * 0.5f + HalfMin(u)) return false;
+			} else if (dx * dx + dz * dz < (mine + HalfBox(*o)) * (mine + HalfBox(*o))) {
+				return false;
+			}
+		}
+		return true;
+	};
+	float turnCos = 1, turnSin = 0;
+	for (int32_t k = 0; k <= ROUND_TURNS; ++k) {
+		if (beside(*stander, turnCos, turnSin, wx, wz) && freeAt(wx, wz)) return true;
+		const float c = turnCos * ROUND_COS - turnSin * ROUND_SIN;
+		turnSin = turnSin * ROUND_COS + turnCos * ROUND_SIN;
+		turnCos = c;
+	}
+	return false;   // no room beside it: the straight way, as before
 }
 
 void Rally::DriveFrame(int32_t f) {
