@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -294,6 +295,40 @@ Turned TurnLeft(float speed, float rate, float grip, int frames) {
 	return t;
 }
 } // namespace
+
+namespace {
+// a unit in the mouth of a gap its own width, off its line by off elmos, facing in: the frames until it drives in, or limit. As in the ground
+// step: a step that does not fit goes sideways onto the line instead, by at most its own length
+int FramesToEnter(float off, float speed, float grip, bool guarded, int limit) {
+	float vx = 0.0f, vz = 0.0f;
+	bool linedUp = false;
+	for (int f = 0; f < limit; f++) {
+		float sx = 0.0f, sz = 0.0f;
+		if (!guarded || CarriesSide(linedUp)) SideCarry(vx, vz, 1.0f, 0.0f, grip, sx, sz);
+		linedUp = false;
+		const float x = speed + sx, z = sz;
+		if (std::abs(off + z) < 0.01f) return f;
+		linedUp = true;
+		vx = 0.0f;
+		if (std::abs(z) > std::abs(x)) {   // more sideways than on: the sideways part is taken whole
+			vz = z;
+		} else {
+			const float m = std::min(std::abs(off), std::sqrt(x * x + z * z));
+			vz = (off > 0.0f)? -m: m;
+		}
+		off += vz;
+	}
+	return limit;
+}
+} // namespace
+
+KT1_CASE("MOVE-LINE-UP", "a step onto the line of a gap ends there: its sideways speed is not carried past it (PTH-002-A)") {
+	KT1_CHECK(CarriesSide(false) && !CarriesSide(true));
+	constexpr float speed = 32.0f / 30.0f, grip = 0.03f;   // the case's tank: 2 cells of 16 a second
+	for (const float off : {6.0f, -6.0f, 3.2f, 0.4f})
+		KT1_CHECK(FramesToEnter(off, speed, grip, true, 600) <= int(std::abs(off) / speed) + 2);
+	KT1_CHECK_EQ(FramesToEnter(6.0f, speed, grip, false, 600), 600);   // carried on: past the line and back for good (L22214)
+}
 
 KT1_CASE("MOVE-SIDE-GRIP-TURN", "a land unit's quarter turn: wider with a weak grip, unchanged with a strong one, the same on every run") {
 	constexpr float speed = 0.8f, rate = 1.5707964f / 30.0f;   // 3 map units a second, 90 degrees a second

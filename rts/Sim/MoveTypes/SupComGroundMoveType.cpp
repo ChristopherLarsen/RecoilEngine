@@ -110,6 +110,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(backUpDist),
 	CR_MEMBER(turnsWide),
 	CR_MEMBER(steerForce),
+	CR_MEMBER(linedUp),
 	CR_MEMBER(facingRate),
 	CR_MEMBER(travelHeading),
 	CR_MEMBER(turnGoCos),
@@ -3583,8 +3584,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	float3 moveRequest = motionDir * (dist * scDir);
 
 	// PARITY: CAiPathSpline.cpp:1424-1437 sideways grip: the part of the last step across the new direction carries over, shrunk by at
-	// most the steer force each frame (a unit slides wide in turns; one with high grip barely)
-	if (!moveRequest.same(ZeroVector)) {
+	// most the steer force each frame (a unit slides wide in turns; one with high grip barely). Not from a line-up below: that is no travel
+	// of the unit's own, the original has none. Carried over, it took a tank past the gap's line and back for good (PTH-002-A, L22214)
+	const bool fromLineUp = std::exchange(linedUp, false);
+	if (!moveRequest.same(ZeroVector) && KT1::Core::Move::CarriesSide(fromLineUp)) {
 		float sideX = 0.0f, sideZ = 0.0f;
 		KT1::Core::Move::SideCarry(owner->speed.x, owner->speed.z, motionDir.x, motionDir.z, steerForce, sideX, sideZ);
 		moveRequest.x += sideX;
@@ -3622,6 +3625,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// across the step's main axis, from which the forward part of the step fits, approached by at most the
 			// step's length. Nearest first, the positive side first on a tie (deterministic).
 			if (blocked && MakeWayOn()) {
+				linedUp = true;
 				const bool alongX = (math::fabs(moveRequest.x) >= math::fabs(moveRequest.z));
 				const float3 fwd = alongX? float3(moveRequest.x, 0.0f, 0.0f): float3(0.0f, 0.0f, moveRequest.z);
 				const float3 lat = alongX? float3(0.0f, 0.0f, 1.0f): float3(1.0f, 0.0f, 0.0f);
