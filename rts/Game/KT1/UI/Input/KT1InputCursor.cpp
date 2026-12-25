@@ -385,8 +385,8 @@ private:
 		if (!jump || U::ActiveId().value_or(0) != TELEPORT || HudKit::OverHud()) return;
 		const auto m = Input::Mouse();
 		const auto g = Input::GroundAt(m.x, m.y, true);
-		const auto size = Input::MapSize();
-		const bool onMap = g && g->x >= 0.0f && g->z >= 0.0f && g->x <= size.x && g->z <= size.z;
+		const auto map = Input::MapSize();
+		const bool onMap = g && g->x >= 0.0f && g->z >= 0.0f && g->x <= map.x && g->z <= map.z;
 		const bool shift = U::Keys().shift;
 		std::vector<I::Jump> jumps;
 		for (const int u: M::Selection()) {

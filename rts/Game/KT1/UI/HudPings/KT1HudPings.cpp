@@ -76,7 +76,7 @@ protected:
 		HudKit::Slide("pingbar", "png-fold", fold.Px(false));
 	}
 	void SlideBar(float dt) {             // UI24: the bar slides to the left edge and back
-		if (const auto* bar = HudKit::El("pingbar")) fold.Measure(bar->GetOffsetWidth());
+		if (auto* bar = HudKit::El("pingbar")) fold.Measure(bar->GetOffsetWidth());
 		if (fold.Step(dt, Animate())) FoldShown();
 	}
 	bool markersShown = false;             // UI17: the queue key at the last draw
