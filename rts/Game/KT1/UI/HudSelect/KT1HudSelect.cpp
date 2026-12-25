@@ -187,6 +187,7 @@ protected:
 		Pointer(NoBand());
 		AutoSelect();
 		Tick();
+		SlideBar(dt);
 		barSince += dt;
 		if (barSince > BAR_REFRESH) {
 			barSince = 0.0f;   // DESIGN: restart the bar refresh interval
@@ -590,25 +591,37 @@ private:
 			if (best != nullptr) entries.push_back({g, best->id});
 		}
 		Show("groups", !entries.empty());
-		HudKit::Class("groups", "folded", fold.folded);   // UI24: the collapse arrow
+		HudKit::Class("groups", "folded", fold.Gone());   // UI24: the collapse arrow
 		std::string rml = "<div class=\"gfold\" id=\"gb-fold\" tip=\"Hide or show the control groups\">" + std::string(fold.Arrow(false)) + "</div>";
-		for (size_t i = 0; !fold.folded && i < entries.size(); ++i) {
+		for (size_t i = 0; !fold.Gone() && i < entries.size(); ++i) {
 			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
 				+ std::to_string(entries[i].group) + "</span>" + Face(entries[i].def) + "</div>";
 		}
 		if (rml == markup) return;
 		markup = rml;
 		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
+		HudKit::Slide("groups", "gb-fold", fold.Px(false));   // UI24: new tiles stand where the slide is
 		// HudKit queues the callback. A refresh may reorder tiles and keys may be released before it runs.
 		On("gb-fold", "mousedown", [this](const Rml::Dictionary&) {
 			Call("WG.sound.UI", {std::string(fold.Toggle())});
+			fold.Step(0.0f, Animate());
 			markup.reset();
 			RefreshBar();
 		});
-		for (size_t i = 0; !fold.folded && i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
+		for (size_t i = 0; !fold.Gone() && i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
 			Bar(group, Rml::Get(d, "button", 0), {Rml::Get(d, "shift_key", 0) != 0, Rml::Get(d, "ctrl_key", 0) != 0});
 			RefreshBar();
 		});
+	}
+
+	bool Animate() const { return !ProfileIs("uianim", false); }
+	void SlideBar(float dt) {             // UI24: the groups slide to the left edge and back
+		if (auto* bar = HudKit::El("groups")) fold.Measure(bar->GetOffsetWidth());
+		if (!fold.Step(dt, Animate())) return;
+		HudKit::Slide("groups", "gb-fold", fold.Px(false));
+		if (fold.Moving()) return;
+		markup.reset();
+		RefreshBar();
 	}
 
 	static std::string Face(int def) {    // a group tile: the lexicon's icon, the engine's image, the name

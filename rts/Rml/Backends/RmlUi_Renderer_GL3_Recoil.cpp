@@ -29,6 +29,8 @@
  */
 
 #include "Game/KT1/Core/DrawHost/PictureReuse.h" // KT1 hook: HUD picture reuse
+#include "Game/KT1/Host/UiLooks.h" // KT1 hook: kept GL state
+#include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "RmlUi_Renderer_GL3_Recoil.h"
 #include <RmlUi/Core/Log.h>
 
@@ -715,6 +717,7 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	bool keepState = false; // KT1HudKeepGLState
 	int stateFrames = 0;    // until the state is read again
 	int stateWidth = 0, stateHeight = 0;
+	int pictures = 0, anew = 0; // UiLooks CHECK: frames since the last line, and those drawn anew
 };
 
 RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
@@ -757,6 +760,7 @@ void RenderInterface_GL3_Recoil::SetViewport(int width, int height, int offset_x
 
 void RenderInterface_GL3_Recoil::ReadGLState()
 {
+	KT1::Prof::ScopeTimer timer("Draw::Screen::RmlUi::State"); // KT1 hook: Prof
 	// Backup GL state.
 	glstate_backup.enable_cull_face = glIsEnabled(GL_CULL_FACE);
 	glstate_backup.enable_blend = glIsEnabled(GL_BLEND);
@@ -803,14 +807,20 @@ void RenderInterface_GL3_Recoil::BeginFrame()
 	auto tok = Gfx::CheckGLError("BeginFrame");
 
 	// KT1 hook: kept GL state. The engine draws the interface from one place, so what it finds there hardly changes
-	if (!reuse->keepState || reuse->stateFrames <= 0 || reuse->stateWidth != viewport_width || reuse->stateHeight != viewport_height) {
+	const auto looks = KT1::UiLooks::Now();
+	const bool keep = reuse->keepState || looks != KT1::UiLooks::PLAIN;
+	if (!keep || reuse->stateFrames <= 0 || reuse->stateWidth != viewport_width || reuse->stateHeight != viewport_height) {
 		const GLStateBackup before = glstate_backup;
 		ReadGLState();
-		if (reuse->keepState && reuse->stateWidth == viewport_width && reuse->stateHeight == viewport_height && !(before == glstate_backup))
+		if (keep && reuse->stateWidth == viewport_width && reuse->stateHeight == viewport_height && !(before == glstate_backup))
 			LOG_L(L_WARNING, "[KT1] KT1HudKeepGLState: the GL state before the interface was not the kept one");
 		reuse->stateFrames = STATE_FRAMES;
 		reuse->stateWidth = viewport_width;
 		reuse->stateHeight = viewport_height;
+	} else if (looks == KT1::UiLooks::CHECK) {
+		const GLStateBackup kept = glstate_backup;
+		ReadGLState();
+		KT1::UiLooks::Compared("GL state behind the panels", kept == glstate_backup);
 	}
 	--reuse->stateFrames;
 
@@ -864,6 +874,13 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	// KT1 hook: HUD picture reuse. The postprocess framebuffer still holds the last frame's picture
 	const bool reused = reuse->picture.End([this](const HeldCall& call) { Draw(call); });
 	reuse->inFrame = false;
+	if (KT1::UiLooks::Now() == KT1::UiLooks::CHECK) {
+		reuse->anew += !reused;
+		if (++reuse->pictures == 500) { // DESIGN: frames a line
+			LOG("[UiLooks] panels: %d of %d pictures drawn anew", reuse->anew, reuse->pictures);
+			reuse->anew = reuse->pictures = 0;
+		}
+	}
 
 	// Resolve MSAA to postprocess framebuffer.
 	if (!reused) {

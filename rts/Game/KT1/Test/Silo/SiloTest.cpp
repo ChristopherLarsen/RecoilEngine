@@ -259,6 +259,31 @@ KT1_CASE("SILO-HEALTH", "07-026 CMB-015 v1 R4: a tactical missile of health 2.05
 	KT1_CHECK(DamageMissile(bare, 0.52f, Dead::ShotDown) && bare.dead == static_cast<int32_t>(Dead::ShotDown));
 }
 
+KT1_CASE("SILO-DEAD-LAUNCH", "a launcher destroyed after its order and before its missile leaves launches nothing; one that has left flies on") {
+	State s;
+	const auto add = [&s](int32_t id, int32_t owner, int32_t leaves) -> Missile& {
+		s.missiles.push_back(id);
+		Missile& m = s.all[id];
+		m.owner = owner;
+		m.launchFrame = leaves;
+		return m;
+	};
+	add(1, 5, 60);
+	add(2, 6, 60);
+	add(3, 5, 40);            // left at 40
+	add(4, 5, 50);            // would leave this step
+	add(5, 5, 50).splitChild = true;
+	add(6, 5, 50).redirected = true;
+	add(7, 5, 50).killAt = 90;   // drawn by a flare this step
+	add(8, -1, 60);           // its launcher's id went to another unit
+	s.LaunchersLost(49, [](int32_t) { return true; });
+	KT1_CHECK(s.all[1].Alive() && s.all[4].Alive());
+	s.LaunchersLost(50, [](int32_t unit) { return unit == 6; });
+	const int32_t never = static_cast<int32_t>(Dead::NeverLeft);
+	KT1_CHECK(s.all[1].dead == never && s.all[4].dead == never && s.all[8].dead == never);
+	KT1_CHECK(s.all[2].Alive() && s.all[3].Alive() && s.all[5].Alive() && s.all[6].Alive() && s.all[7].Alive());
+}
+
 KT1_CASE("SILO-SHOOTER-CAP", "PARITY:engine DesiredShooterCap: a tactical missile takes as many shooters as its health, a strategic one 1 unless its data says 2; one of two shots spent leaves the other flying") {
 	const int32_t tactical = static_cast<int32_t>(Kind::Tactical), strategic = static_cast<int32_t>(Kind::Strategic);
 	Def d;

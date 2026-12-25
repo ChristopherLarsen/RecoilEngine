@@ -130,7 +130,7 @@ KT1_CASE("DEF-SHOOTER-CAP", "PARITY:engine TrackToTarget (CAiAttackerImpl.cpp:16
 	KT1_CHECK_EQ(s.defenders[1].guns[0].target, NONE);
 }
 
-KT1_CASE("DEF-RELEASE", "PARITY:lua/sim/weapon.lua:802-821 DisableWhileReloading: a step after its shot a defence lets go, another takes the missile, and it is back a lead before ready") {
+KT1_CASE("DEF-RELOAD-KEEPS", "PARITY:engine (UnitWeapon.cpp:790-815, 3717-3738; CAcquireTargetTask.cpp:396): a defence switched off for its reload keeps its missile and its place; another finds none") {
 	World w;
 	w.units[5] = w.units[6] = {0, 0, 0};
 	w.ally[5] = w.ally[6] = 0;
@@ -141,13 +141,36 @@ KT1_CASE("DEF-RELEASE", "PARITY:lua/sim/weapon.lua:802-821 DisableWhileReloading
 	s.DefenderCreated(5, {{1, 1}});
 	s.DefenderCreated(6, {{1, 1}});
 	s.MissileCreated(40, 1, 1, MissileKind::Rocket);   // one shooter at a time
-	Step(s, 100, StepValues{}, w);
-	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(1));   // the firing step: 6 finds no place
-	Step(s, 101, StepValues{}, w);
+	for (int32_t f = 100; f < 130; ++f) Step(s, f, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(1));
+	KT1_CHECK(s.defenders[0].guns[0].target == 40 && s.defenders[1].guns[0].target == NONE);
+	Step(s, 130, StepValues{}, w);   // ready again: it is still the one that shoots
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));
+	KT1_CHECK(s.defenders[1].guns[0].target == NONE);
+	s.MissileGone(40);               // off, it takes no other; the one that is ready does
+	s.MissileCreated(41, 1, 1, MissileKind::Rocket);
+	w.missiles[41] = {100, 0, 0};
+	Step(s, 131, StepValues{}, w);
+	KT1_CHECK(s.defenders[0].guns[0].target == NONE && s.defenders[1].guns[0].target == 41);
+}
+
+KT1_CASE("DEF-RELEASE", "PARITY:lua/sim/weapons/DefaultProjectileWeapon.lua:912-924 TargetResetWhenReady: half a second after its shot a defence lets go, and another takes the missile") {
+	World w;
+	w.units[5] = w.units[6] = {0, 0, 0};
+	w.ally[5] = w.ally[6] = 0;
+	w.missiles[40] = {100, 0, 0};
+	DefenceState s = Make();
+	s.weapons[1].damage = 0;
+	s.weapons[1].releaseLead = 3;
+	s.weapons[1].releaseAfter = 15;
+	s.DefenderCreated(5, {{1, 1}});
+	s.DefenderCreated(6, {{1, 1}});
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	for (int32_t f = 100; f < 115; ++f) Step(s, f, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(1));
+	Step(s, 115, StepValues{}, w);
 	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));
 	KT1_CHECK(s.defenders[0].guns[0].target == NONE && s.defenders[1].guns[0].target == 40);
-	Step(s, 102, StepValues{}, w);
-	KT1_CHECK(s.defenders[1].guns[0].target == NONE);
 }
 
 KT1_CASE("DEF-RELEASE-SPREAD", "three defences that let go still take three missiles in one step, as their places say") {
@@ -192,6 +215,9 @@ KT1_CASE("DEF-RELEASE-ROSTER", "a silo defence whose gun is off after its shot s
 	KT1_CHECK_EQ(s.FireRoster(5, 100, 60), 1);
 	KT1_CHECK(s.RosterOff(5, 101, 0) && s.RosterOff(5, 156, 0));
 	KT1_CHECK(!s.RosterOff(5, 157, 0));
+	KT1_CHECK(!s.RosterLetsGo(5, 120, 0));   // it keeps its missile
+	s.weapons[2].releaseAfter = 15;
+	KT1_CHECK(!s.RosterLetsGo(5, 114, 0) && s.RosterLetsGo(5, 115, 0) && !s.RosterLetsGo(5, 157, 0));
 	s.weapons[2].releaseLead = -1;
 	KT1_CHECK(!s.RosterOff(5, 101, 0));
 }

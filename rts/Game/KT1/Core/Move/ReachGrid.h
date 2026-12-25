@@ -81,6 +81,10 @@ struct ReachGoal {
 		const std::int64_t dx = x - std::clamp(x, x0, x1), dz = z - std::clamp(z, z0, z1);
 		return dx * dx + dz * dz;
 	}
+	// no square of the map is farther: the distance grows outward, so a corner is the farthest
+	std::int64_t FarthestSq(int w, int h) const {
+		return std::max({DistanceSq(0, 0), DistanceSq(w - 1, 0), DistanceSq(0, h - 1), DistanceSq(w - 1, h - 1)});
+	}
 };
 
 // Rank actual stop points, independently of which flood traversal discovered them first.

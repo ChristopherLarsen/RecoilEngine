@@ -44,6 +44,19 @@ IAudioChannel* ChannelOf(const std::string& name) {
 
 } // namespace
 
+Kind KindOf(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr) return {};
+	const bool alive = !unit->isDead;
+	const int ally = gu->myAllyTeam;
+	if (gu->spectatingFullView || unit->allyteam == ally) return {alive, unit->unitDef->id};
+	const auto los = unit->losStatus[ally];
+	if ((los & (LOS_INLOS | LOS_INRADAR)) == 0) return {alive, -1};
+	constexpr auto KNOWN = LOS_PREVLOS | LOS_CONTRADAR;
+	if ((los & LOS_INLOS) == 0 && (los & KNOWN) != KNOWN) return {alive, 0};
+	return {alive, (unit->unitDef->decoyDef == nullptr ? unit->unitDef : unit->unitDef->decoyDef)->id};
+}
+
 std::optional<UnitAt> Unit(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	if (unit == nullptr) return std::nullopt;

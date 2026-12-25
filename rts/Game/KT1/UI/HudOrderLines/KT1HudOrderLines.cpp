@@ -136,6 +136,7 @@ void OlderMark(const OG::Ack& m, float k) {
 	glEnd();
 }
 
+static_assert(OG::ID_PICKUP == ::KT1::Core::Orders::CUSTOM_PICKUP);
 class HudOrderLines final: public HudKit::Panel {
 public:
 	HudOrderLines(): Panel(PanelInfo("HudOrderLines", "LuaUI/Widgets/hud_orderlines.lua")) {}
@@ -151,7 +152,7 @@ protected:
 			{"callin", "DrawGenesis", "genesis", view},
 			{"callin", "DrawWorld", "drawall", view},
 			{"callin", "DrawScreen", "screen", {"hudOrderLines.off"}},
-			{"callin", "UnitCommand", "command", {"~6"}},
+			{"callin", "UnitCommand", "command", {"~8"}},
 			{"callin", "CommandNotify", "predict", {"~3"}},
 			{"callin", "UnitCmdDone", "queue"},
 			{"callin", "UnitIdle", "queue"},
@@ -297,16 +298,20 @@ private:
 	}
 
 	// ---- events ----
-	void Command(OrderLinesPort& port) {          // the call-in: unit, def, team, order, parameters, options
+	void Command(OrderLinesPort& port) {          // the call-in: unit, def, team, order, parameters, options, tag, player
 		constexpr int TEAM = 2, ORDER = 3, FIRST_PARAMETER = 4;   // DESIGN: argument places
 		std::vector<float> params;
 		int n = FIRST_PARAMETER;
 		while (!ArgNil(n)) params.push_back(ArgNumber(n++));
-		int options = 0;
-		if (!params.empty()) {
-			options = static_cast<int>(params.back());
+		const auto last = [&params](int none) {
+			if (params.empty()) return none;
+			const int v = static_cast<int>(params.back());
 			params.pop_back();
-		}
+			return v;
+		};
+		const int player = last(-1);
+		last(0);                                  // the tag
+		const int options = last(0);
 		port.Ribbon().Event(Int(0), false);
 		if (Int(TEAM) != M::MyTeam()) return;
 		if ((options & INTERNAL_ORDER) == 0 || Int(ORDER) == OG::ID_STEP) {
@@ -316,6 +321,7 @@ private:
 		}
 		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
 		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
+		if (!OG::LeavesMark(player, Int(ORDER), OG::FormationCentres::Shared().Answering())) return;
 		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the
 		// click's mark is the load mark on the transport; a transport's own load order the rule took over keeps it on the cargo
 		if (Int(ORDER) == ::KT1::Core::Orders::CUSTOM_PICKUP) {

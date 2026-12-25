@@ -63,13 +63,22 @@ protected:
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
 		OnClick("png-fold", [this] {         // UI24: the ping and overlay bar's collapse arrow
 			Call("WG.sound.UI", {std::string(fold.Toggle())});
-			HudKit::Class("pingbar", "folded", fold.folded);
-			HudKit::Text("png-fold", fold.Arrow(false));
+			fold.Step(0.0f, Animate());
+			FoldShown();
 		});
-		HudKit::Class("pingbar", "folded", fold.folded);
-		HudKit::Text("png-fold", fold.Arrow(false));
+		FoldShown();
 	}
 	Core::HudPanels::Fold fold;
+	bool Animate() const { return !ProfileIs("uianim", false); }
+	void FoldShown() {
+		HudKit::Class("pingbar", "folded", fold.Gone());
+		HudKit::Text("png-fold", fold.Arrow(false));
+		HudKit::Slide("pingbar", "png-fold", fold.Px(false));
+	}
+	void SlideBar(float dt) {             // UI24: the bar slides to the left edge and back
+		if (auto* bar = HudKit::El("pingbar")) fold.Measure(bar->GetOffsetWidth());
+		if (fold.Step(dt, Animate())) FoldShown();
+	}
 	bool markersShown = false;             // UI17: the queue key at the last draw
 	HudKit::Entry Doors() const override {
 		return {-59, {   // after the overview map grips, before icons, placement, orders and the map itself
@@ -86,7 +95,8 @@ protected:
 			{"callin", "DrawInMiniMap", "map"},
 		}};
 	}
-	void Update(float) override {
+	void Update(float dt) override {
+		SlideBar(dt);
 		Refresh();
 		if (pingButton.Kind() != armed) {
 			if (auto* old = armed.empty() ? nullptr : HudKit::El("png-" + armed)) old->RemoveProperty("background-color");

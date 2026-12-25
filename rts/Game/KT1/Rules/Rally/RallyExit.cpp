@@ -83,6 +83,11 @@ void Rally::Hold(CUnit& u) {
 // a ship by its movement class: our ship defs carry no minWaterDepth, so that field alone took every ship for a land unit
 static bool Ship(const CUnit& u) { return u.moveDef != nullptr && u.moveDef->speedModClass == MoveDef::Ship; }
 
+static bool Shipyard(const CUnit& fac) {
+	const auto code = fac.unitDef->customParams.find("eco_code");
+	return code != fac.unitDef->customParams.end() && Has(code->second, "FAC-NAV");
+}
+
 static bool GuardGone(const RA::KeptOrder& o) {
 	return o.cmd == CMD_GUARD && Doors::Living(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
 }
@@ -230,7 +235,19 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 		GroundExit(*u, *fac, assisted, &list);
 		return;
 	}
-	if (list.empty()) return;                                       // aircraft keep their launch, ships their dock exit (T36)
+	// no rally set: the factory's own, in place of the engine's search for an empty spot
+	const bool ownRally = list.empty();
+	if (ownRally) {
+		const CUnit* from = Doors::Unit(home);
+		if (from == nullptr || !from->unitDef->IsImmobileUnit() || !EngineOnly(*u, *fac)) return;   // PARITY:faf-re CFactoryBuildTask.cpp:311: a mobile factory hands on no rally
+		const RA::RallyOrder o = RA::OwnRally(from->pos.x, from->pos.z, from->buildFacing, Shipyard(*from));
+		Kept k;
+		k.cmd = CMD_MOVE;
+		k.point = true;
+		k.x = o.x; k.z = o.z;
+		k.y = CGround::GetHeightReal(k.x, k.z);
+		list.push_back(k);
+	}
 	RA::Leaving p;
 	static_assert(RA::PATROL_CMD == CMD_PATROL);
 	if (list.front().cmd == CMD_PATROL) {
@@ -254,9 +271,7 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	RA::ExitCorrection roll;
 	roll.sizeZ = u->unitDef->zsize;
 	roll.fly = u->unitDef->canfly;
-	const auto& cp = fac->unitDef->customParams;
-	const auto code = cp.find("eco_code");
-	roll.naval = code != cp.end() && Has(code->second, "FAC-NAV") && !u->unitDef->canfly;
+	roll.naval = Shipyard(*fac) && !u->unitDef->canfly;
 	if (roll.naval) {
 		RA::Num f1 = 0, f2 = 1;
 		RA::Forward(fac->buildFacing, f1, f2);
@@ -270,8 +285,11 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 
 // the engine's free-spot step (and the waypoint made of it) is taken out; false: the queue's tail is not the rally any more
 bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
+	std::vector<int32_t> cmds, drop;
 	const auto it = state.rally.find(p.fac);
-	if (it == state.rally.end() || it->second.empty()) return false;
+	if (it != state.rally.end()) for (const Kept& o : it->second) if (!GuardGone(o)) cmds.push_back(o.cmd);
+	const bool ownRally = cmds.empty();
+	if (ownRally) cmds.push_back(CMD_MOVE);   // FromFactory gave the factory's own rally: one Move
 	std::vector<RA::QueueEntry> view;
 	const CCommandQueue& q = Doors::Queue(u);
 	if (q.size() > static_cast<size_t>(std::max(p.given, 0)) + QUEUE_LOOK) return false;   // only the real tail can identify the inherited orders
@@ -286,9 +304,8 @@ bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
 		e.tag = static_cast<int32_t>(c.GetTag());
 		view.push_back(e);
 	}
-	std::vector<int32_t> cmds, drop;
-	for (const Kept& o : it->second) if (!GuardGone(o)) cmds.push_back(o.cmd);
-	if (!RA::RebuildDrops(view, cmds, p.given, u.unitDef->canfly, p.hasSide, p.sideTag.has_value(), p.sideTag.value_or(0), p.fx, p.fz, drop)) return false;
+	const bool launch = RA::KeepsLaunch(u.unitDef->canfly, ownRally);
+	if (!RA::RebuildDrops(view, cmds, p.given, launch, p.hasSide || (u.unitDef->canfly && !launch), p.sideTag.has_value(), p.sideTag.value_or(0), p.fx, p.fz, drop)) return false;
 	if (!drop.empty()) Doors::Order(u, CMD_REMOVE, std::vector<float>(drop.begin(), drop.end()));
 	return true;
 }

@@ -311,6 +311,16 @@ private:
 		}
 	}
 
+	// PARITY: UAL0401_Script.lua:30-44: an eye asks at each of its shots, one a tick, and lets go. Its own target test comes up to half a second later
+	void EyesLetGo(const CUnit& t) const {
+		for (const int id : owners) {
+			const CUnit* g = unitHandler.GetUnit(id);
+			if (g == nullptr || g->isDead) continue;
+			for (CWeapon* w : g->weapons)
+				if (w->GetCurrentTarget().unit == &t && GiantsApi::Refuses(*w, t.id)) w->DropCurrentTarget();   // KT1 lint: allow direct-write no check mode
+		}
+	}
+
 	template<class CP> void Tractor(CUnit* g, int slot, const CP& cp, int frame) {
 		CWeapon* w = g->weapons[slot];
 		Claw& c = claws[{g->id, slot}];
@@ -326,6 +336,7 @@ private:
 			if (grab == Core::Giants::ClawGrab::Refuse) w->DropCurrentTarget();   // KT1 lint: allow direct-write no check mode
 			if (grab != Core::Giants::ClawGrab::Take) return;
 			c.target = t->id; c.instance = t->GetSyncID(); held.insert(t->id);
+			EyesLetGo(*t);
 			c.hold.Start(frame, w->weaponMuzzlePos.distance(t->pos));
 			return;
 		}

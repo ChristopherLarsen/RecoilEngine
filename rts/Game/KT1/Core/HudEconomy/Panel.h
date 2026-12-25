@@ -38,6 +38,7 @@ struct Readout {
 	Level status = Level::Clear;
 	RateRole rateRole = RateRole::Healthy;
 	bool lowFlash = false;   // Power below the warning store and falling: the rate flashes
+	bool storeFull = false;
 	std::optional<float> limiting;
 	std::optional<std::string> eta;
 	bool showEta = true;
@@ -52,6 +53,25 @@ struct LowFlash {
 		if (!flashing) return nullptr;
 		grey = !grey;
 		return grey ? "#404040" : "#ffffff";
+	}
+};
+
+// PARITY: lua.nx2 lua/ui/game/economy.lua:240-275: with the Material store full and the rate not negative, the rate turns
+// white and grey in turn, one step an update; after STEADY updates it stays white until the store is no longer full. A
+// falling rate shows its own colour and does not start the count again.
+struct FullFlash {
+	static constexpr int STEADY = 100;   // PARITY economy.lua: the blink count gives up above 100
+	LowFlash turn;
+	int steps = 0;
+	const char* Next(bool full, bool falling) {
+		if (falling) return nullptr;
+		if (!full) {
+			steps = 0;
+			return nullptr;
+		}
+		if (steps >= STEADY) return "#ffffff";
+		++steps;
+		return turn.Next(true);
 	}
 };
 

@@ -514,6 +514,7 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	cz /= static_cast<float>(members.size());
 	std::vector<F::Slot> slots;
 	auto& centres = Core::OrderGeom::FormationCentres::Shared();   // UI-153 R27: the group's patrol legs draw as one line
+	const Core::OrderGeom::FormationCentres::Answer answer(centres);
 	const auto endsInPatrol = [](const auto& q) { return Core::Orders::QueueEndsInPatrol(!q.empty(), !q.empty() && q.back().GetID() == CMD_PATROL); };
 	bool anyPatrol = false;   // DS-000016: the original detects a queued patrol over the whole selection
 	for (const F::Member& m : members) {
@@ -708,6 +709,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	// start (R25) is drawn at the members' mean place
 	auto& centres = Core::OrderGeom::FormationCentres::Shared();
 	centres.Prune([](int id) { return Doors::Living(id) != nullptr; });
+	const Core::OrderGeom::FormationCentres::Answer answer(centres);
 	float meanX = 0.0f, meanZ = 0.0f;
 	for (const F::Member& m : members) { meanX += static_cast<float>(m.x); meanZ += static_cast<float>(m.z); }
 	if (!members.empty()) { meanX /= static_cast<float>(members.size()); meanZ /= static_cast<float>(members.size()); }

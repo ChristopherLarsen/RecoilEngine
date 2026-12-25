@@ -27,6 +27,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/UI/ZoomFar.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -222,6 +223,16 @@ private:
 		const auto* d = U::Find(U::Seen(u).def);
 		return d != nullptr && d->CommandUnit();
 	}
+	template<class IsCommander, class Named>
+	static std::vector<int> Labelled(const IsCommander& commander, const Named& named, bool names) {
+		std::vector<int> out;
+		for (const auto& army: M::Armies()) {
+			if (army.gaia) continue;
+			for (const int u: U::OfTeam(army.team))
+				if (commander(u) || (names && named(u))) out.push_back(u);
+		}
+		return out;
+	}
 	// The commanders and the units with a given name, all armies in team order. Every reader checks its units again, so a
 	// list some frames old only delays a label that is new.
 	void FindLabelled() {
@@ -230,13 +241,11 @@ private:
 		if (lookedAt >= 0.0f && now >= lookedAt && now - lookedAt < LOOK && key == lookedFor) return;
 		lookedAt = now;
 		lookedFor = key;
-		labelled.clear();
-		for (const auto& army: M::Armies()) {
-			if (army.gaia) continue;
-			for (const int u: U::OfTeam(army.team)) {
-				if (Commander(u) || (key.second && !U::GivenName(u).empty())) labelled.push_back(u);
-			}
-		}
+		const auto looks = UiLooks::Now();
+		labelled = looks == UiLooks::PLAIN ? Labelled(Commander, [](int u) { return !U::GivenName(u).empty(); }, key.second)
+			: Labelled(U::SeenAsCommander, U::HasGivenName, key.second);
+		if (looks == UiLooks::CHECK)
+			UiLooks::Compared("name labels", labelled == Labelled(Commander, [](int u) { return !U::GivenName(u).empty(); }, key.second));
 	}
 	void Names() {
 		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);   // the options' defaults: on, off

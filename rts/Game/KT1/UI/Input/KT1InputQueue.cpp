@@ -6,6 +6,7 @@
 
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/HudPlacement/SiteOrders.h"
+#include "Game/KT1/Core/Input/DragSite.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Host/HudDraw.h"
@@ -114,6 +115,7 @@ protected:
 			{"api", "hudQueueEdit.Grabs", "grabs", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
+			{"api", "hudQueueEdit.DragHidden", "draghidden"},
 			{"api", "hudQueueEdit.PatrolDrop", "patroldrop", {"hudOrderLines.QueueKey"}},
 		}};
 	}
@@ -184,6 +186,7 @@ protected:
 		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
+		if (name == "draghidden") return Answer(drag && drag->hidden);   // OR17: checks
 		if (name == "patroldrop") {
 			if (drag) return Answer(false);
 			const auto m = Input::Mouse();
@@ -230,7 +233,8 @@ protected:
 	}
 
 private:
-	struct Drag { Waypoint w; std::optional<I::Point> to; };
+	// facing: a build order's; hidden: OR17, a building may not go where it is now
+	struct Drag { Waypoint w; std::optional<I::Point> to; int facing = 0; bool hidden = false; };
 	struct AreaDrag {                 // Attack held on the ground: its order is given, a circle adds the rest
 		I::Point centre;
 		std::optional<float> radius;
@@ -517,6 +521,10 @@ private:
 		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
 		const auto w = GrabbedAt(key, x, y);
 		if (w) drag = Drag{*w, std::nullopt};
+		if (w && I::IsBuildDrag(w->cmd)) {
+			const auto queue = QueueOf(L, w->unit);
+			if (w->index < queue.size()) drag->facing = I::FacingOf(queue[w->index]);
+		}
 		return w.has_value();
 	}
 	// the marker a left press takes. R1: without the key none can be grabbed
@@ -669,7 +677,11 @@ private:
 		return I::AreaRadius(a.centre, Ground(x, y));
 	}
 	void Move(float x, float y) {
-		if (drag) if (const auto p = Ground(x, y)) drag->to = p;        // off the map the last point on it stands
+		if (drag) {
+			const auto p = Ground(x, y);
+			if (p) drag->to = p;                                          // off the map the last point on it stands
+			if (I::IsBuildDrag(drag->w.cmd)) drag->hidden = I::NodeHidden(drag->hidden, p, [&](const I::Point& g) { return DragSiteAt(*drag, g); });
+		}
 		if (area) area->radius = Radius(*area, x, y);
 	}
 	void Release(float x, float y) {
@@ -692,6 +704,11 @@ private:
 		}
 		const auto d = std::exchange(drag, std::nullopt);
 		if (!d) return;
+		// OR17: a building's order goes to the site the placement test allows, snapped, or stays
+		if (I::IsBuildDrag(d->w.cmd)) {
+			if (const auto to = I::BuildDrop(Ground(x, y), [&](const I::Point& g) { return DragSiteAt(*d, g); })) MoveWaypoint(d->w, to, std::nullopt, to);
+			return;
+		}
 		auto hit = HitAt(x, y);
 		if (d->w.ferry) return DropFerryPoint(d->w, hit, d->to);
 		if (d->w.rally) return DropRally(d->w, hit, d->to);
@@ -922,11 +939,25 @@ private:
 		}
 		return out;
 	}
+	// OR17: the placement test of the dragged order's building at a ground point (as a new site is snapped and tested), except that
+	// the queued sites in the way are every own unit's but the dragged order's own
+	I::DragSite DragSiteAt(const Drag& d, const I::Point& ground) const {
+		const int def = -d.w.cmd;
+		auto site = HudSites::Snap(def, ground.x, ground.z, d.facing);
+		std::vector<I::Queue> queues;
+		for (const int u: OwnUnits()) queues.push_back(QueueOf(L, u));
+		HudSites::Selected known;
+		known.builds[def] = true;        // the order is given already: the selection need not list the building
+		auto& queued = known.queued.emplace();
+		I::OtherBuildSites(queues, d.w.cmd, d.w.pos, [&](const I::Order& c) { HudSites::AddSite(queued, -c.id, I::FacingOf(c), c.params[0], c.params[2]); });
+		const auto verdict = HudSites::Check(L, site, known);
+		return {{site.x, site.y, site.z}, verdict.reason.empty()};
+	}
 	// the grabbed unit's queue (Q1-H1)
 	I::Queue Grabbed(const Waypoint& w) const { return w.unit != 0 ? QueueOf(L, w.unit) : I::Queue{}; }
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
 	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit, const std::optional<I::Point>& at) const {
-		if (dest) dest = I::Inside(*dest, Playable());
+		if (dest && !I::IsBuildDrag(w.cmd)) dest = I::Inside(*dest, Playable());   // a snapped site is not moved off its cell
 		// a target that is a unit: the drop's place decides, whatever lies under it
 		std::vector<U::Known> army;
 		const bool unitTarget = w.target && *w.target >= 0.0f && *w.target < static_cast<float>(Input::MaxUnits());
@@ -1149,7 +1180,7 @@ private:
 			glSurfaceCircleLua(float3(area->centre.x, area->centre.y, area->centre.z), *area->radius, AREA, AREA_SIDES);
 			glLineWidth(1.0f);
 		}
-		if (!drag || !drag->to) return;
+		if (!drag || !drag->to || drag->hidden) return;
 		const auto& to = *drag->to;
 		const auto& from = drag->w.pos;
 		glLineWidth(LINE);

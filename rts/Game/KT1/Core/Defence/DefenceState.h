@@ -55,8 +55,11 @@ struct DefenceWeapon {             // per weapon def that defends
 	int32_t accelDelay = 0;        // a charge: steps before accelY acts
 	float waterSpeed = 0;          // a charge that enters the water from above: its cap from then on; 0: the entry changes nothing
 	float waterSink = 0;           // ... and its speed straight down at the entry
-	// the original's DisableWhileReloading: off after a shot, holding no missile, until this many steps before it is ready; -1: never off
+	// the original's DisableWhileReloading: off after a shot, taking no other missile, until this many steps before it is ready; -1: never
+	// off. It keeps the missile it has, and its place there (PARITY:engine UnitWeapon.cpp:790-815 clears a flag only, 3717-3738)
 	int32_t releaseLead = -1;
+	// the original's TargetResetWhenReady: so many steps after a shot it lets go of its missile; -1: it does not
+	int32_t releaseAfter = -1;
 };
 
 struct FlareWeapon {                 // per weapon def that spawns a lure flare
@@ -116,6 +119,7 @@ struct DefenceState {
 	void SetRosterReady(int32_t unit, int32_t step);
 	bool RosterLooks(int32_t unit, int32_t f) const;       // one of them looks for a target at step f
 	bool RosterOff(int32_t unit, int32_t f, int32_t extraSteps) const;   // it has missile guns and every one is off (releaseLead)
+	bool RosterLetsGo(int32_t unit, int32_t f, int32_t extraSteps) const;   // ... and every one lets go of its missile (releaseAfter)
 	// every one that is ready at f shoots: how many did. flares: those that launch one are put there and not counted
 	int32_t FireRoster(int32_t unit, int32_t f, int32_t period, std::vector<Gun>* flares = nullptr);
 	void MissileCreated(int32_t projectile, int32_t ally, float health, MissileKind kind);

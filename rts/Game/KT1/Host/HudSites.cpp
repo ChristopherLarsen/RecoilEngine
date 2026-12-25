@@ -131,13 +131,18 @@ P::SiteGrid QueuedSites(lua_State* L) {
 			if (o.id >= 0 || o.params.size() < FACING || Def(-o.id) == nullptr) continue;
 			const int facing = o.params.size() > FACING ? static_cast<int>(o.params[FACING]) : 0;
 			if (!seen.insert({o.id, facing, o.params[0], o.params[2]}).second) continue;
-			out.Add(C::Around(o.params[0], o.params[2], HalfOf(Footprint(-o.id, facing))), C::Around(o.params[0], o.params[2], HalfOf(PlaceSize(-o.id, facing))));
+			AddSite(out, -o.id, facing, o.params[0], o.params[2]);
 		}
 	}
 	return out;
 }
 
 } // namespace
+
+void AddSite(P::SiteGrid& grid, int def, int facing, float x, float z) {
+	if (Def(def) == nullptr) return;
+	grid.Add(C::Around(x, z, HalfOf(Footprint(def, facing))), C::Around(x, z, HalfOf(PlaceSize(def, facing))));
+}
 
 bool CanBuild(int builder, int def) {
 	const auto* unit = unitHandler.GetUnit(builder);

@@ -132,12 +132,42 @@ inline std::optional<float> Figure(const HudEconomy::Resource& resource, Mode mo
 	return resource.income - resource.granted.value_or(0.0f);
 }
 
-inline std::string MatchLine(std::string_view gift, std::string_view map, float width, float height, bool ranked) {
-	// DESIGN: one map unit is 512 elmos in score_line.lua.
-	const auto span = [](float n) { return std::to_string(static_cast<int>(std::floor(n / 512.0f + 0.5f))); };
-	const auto share = gift == "all" ? "all units" : gift == "no_builders" ? "no builders" : gift;
-	return "share: " + std::string(share) + "  " + span(width) + "x" + span(height) + "  " + std::string(map)
-		+ (ranked ? "  ranked" : "  unranked");
+// PARITY: lua.nx2 lua/ui/game/score.lua MapSizeText: a side in km is its map units / 51.2, halves down; a map unit is
+// 8 elmos, so a km is 409.6 elmos (ui-scan PAN-106)
+inline int MapKm(float elmos) {
+	constexpr float ELMOS_PER_KM = 409.6f;   // PARITY score.lua MapSizeText
+	return static_cast<int>(std::ceil(elmos / ELMOS_PER_KM - 0.5f));
+}
+// the share rule in the few words the line has room for (our wording); DefeatRule is the tooltip's
+inline std::string_view ShareRule(std::string_view mode) {
+	if (mode == "keep") return "units stay";
+	if (mode == "until_death") return "units destroyed";
+	if (mode == "neutral" || mode == "civilian") return "units go neutral";
+	if (mode == "partial") return "part to allies";
+	if (mode == "killer") return "units to killer";
+	if (mode == "defect") return "units to enemy";
+	return "units to allies";
+}
+// PARITY: lua.nx2 lua/ui/game/score.lua:464-550, 591-600: share rule, size and map name stand on the line
+inline std::string MatchLine(std::string_view fall, std::string_view map, float width, float height) {
+	std::string line = std::string(ShareRule(fall)) + " - " + std::to_string(MapKm(width)) + "x" + std::to_string(MapKm(height));
+	if (!map.empty()) line += " - " + std::string(map);
+	return line;
+}
+// what else the line's tooltip says
+inline std::string MatchDetail(std::string_view gift, std::string_view fall, bool ranked) {
+	const auto share = gift == "all" ? std::string_view("all units") : gift == "no_builders" ? std::string_view("no builders") : gift;
+	return "gifts: " + std::string(share) + "  on defeat: " + std::string(DefeatRule(fall)) + (ranked ? "  ranked" : "  unranked");
+}
+
+// PARITY: lua.nx2 lua/ui/game/score.lua:663: a beaten army's swatch turns black and a skull takes its faction mark's place
+// (ui-scan PAN-103). The skull is our own art (tools/ui/make_skull.py).
+inline std::string RowMarks(bool dead, std::string_view swatch, std::string_view team, std::string_view badge) {
+	std::string out = "<div class=\"sb-swatch\" style=\"background-color: " + std::string(dead ? "#000000" : swatch) + ";\"></div>";
+	if (!dead) return out + std::string(badge);
+	// DESIGN: the faction mark's box (UI/Front/ScoreReads.cpp Badge), so the name stays in its column
+	return out + "<div class=\"sb-skull\" style=\"float: left; width: 18dp; height: 13dp; margin: 1dp 6dp 0dp 0dp; text-align: center;\">"
+		+ "<img id=\"sb-skull-" + std::string(team) + "\" src=\"../../LuaUI/skin/img/skull.png\" style=\"width: 13dp; height: 13dp;\"/></div>";
 }
 
 } // namespace KT1::Core::HudScore

@@ -24,6 +24,9 @@
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Host/StepCosts.h"
+#include "Game/KT1/Core/Move/CrowdCache.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
+#include "Game/KT1/Core/Projectiles/ShotsAhead.h" // KT1 hook: shot test cost
 #include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: earliest swept hit (07-042)
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -689,9 +692,61 @@ void CProjectileHandler::CheckShieldCollisions(
 	}
 }
 
+// KT1: how far around a shot the things are gathered that its move can touch
+static float GatherReach(const CProjectile* p, const float3& move)
+{
+	return std::max(p->speed.w, move.Length()) * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS + p->radius;
+}
+
+// KT1: the shots that meet nothing this step, found on all threads before the turns (Core/Projectiles/ShotsAhead.h)
+namespace {
+struct ShotAhead {
+	const CProjectile* shot = nullptr;   // null: test it in its turn
+	float3 pos, move;
+	float reach = 0.0f;
+};
+std::vector<ShotAhead> shotsAhead;
+int stShots = 0, stAhead = 0, stWrong = 0;   // check mode's counts
+
+bool AheadHolds(const ShotAhead& a, const CProjectile* p, const float3& move)
+{
+	return a.shot == p && a.pos.same(p->pos) && a.move.same(move) && a.reach == GatherReach(p, move)
+		&& !KT1::Core::Projectiles::placedNear.Any(a.pos.x, a.pos.z, a.reach);
+}
+} // namespace
+
+void CProjectileHandler::FindShotsAhead()
+{
+	const auto& shots = projectiles[true];
+	shotsAhead.assign(shots.size(), {});
+	for_mt_chunk(0, int(shots.size()), [&](const int i) {
+		const CProjectile* p = shots[i];
+		if (!p->checkCol || p->deleteMe)
+			return;
+		const float3 move = p->NextMove();
+		const float reach = GatherReach(p, move);
+		if (!quadField.NothingNearColVol(p->pos, reach))
+			return;
+		static thread_local std::vector<ProjectileHitCandidate> ground;
+		ground.clear();
+		CheckGroundCollisions(shots[i], p->pos, p->pos + move, true, ground);
+		if (ground.empty())
+			shotsAhead[i] = {p, p->pos, move, reach};
+	}, KT1::Core::Move::LISTEN_CHUNK);
+}
+
 void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const bool ahead = synced && KT1::Core::Move::ListensAhead(KT1::Core::Move::LISTEN_SHOTS, projectiles[true].size());
+	const bool checks = ahead && KT1::Core::Move::ListenChecks();
+	const uint32_t terrain = KT1::Core::Move::terrainVersion;
+	if (ahead) {
+		const KT1::StepCosts::Slice t(KT1::StepCosts::PHGather);
+		FindShotsAhead();
+		KT1::Core::Projectiles::placedNear.Begin();
+	}
+
 	static std::vector<CUnit*> tempUnits;
 	static std::vector<CFeature*> tempFeatures;
 	static std::vector<CPlasmaRepulser*> tempRepulsers;
@@ -707,6 +762,9 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const float3 ppos0 = p->pos;
 		const float3 move = p->NextMove(); // KT1 mean-move: the way it goes this step
 		const float3 ppos1 = p->pos + move;
+		const bool misses = ahead && i < shotsAhead.size() && terrain == KT1::Core::Move::terrainVersion && AheadHolds(shotsAhead[i], p, move);
+		if (misses && !checks)
+			continue;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
 		// DS-000010: units and features take the original's stretched segment (1.05% each end; a 1.05 mu
@@ -715,11 +773,12 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		KT1::Core::Projectiles::EntitySegment({ppos0.x, ppos0.y, ppos0.z}, {move.x, move.y, move.z}, e0, e1);
 		const float3 epos0{e0.x, e0.y, e0.z};
 		const float3 epos1{e1.x, e1.y, e1.z};
-		const float gather = std::max(p->speed.w, move.Length()) * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
 		{
 			const KT1::StepCosts::Slice t(KT1::StepCosts::PHGather);
-			quadField.GetUnitsAndFeaturesColVol(p->pos, gather + p->radius, tempUnits, tempFeatures, &tempRepulsers);
+			quadField.GetUnitsAndFeaturesColVol(p->pos, GatherReach(p, move), tempUnits, tempFeatures, &tempRepulsers);
 		}
+
+		const bool nothingNear = tempUnits.empty() && tempFeatures.empty() && tempRepulsers.empty();
 
 		// record every hit on the segment, in the incumbent order the original stamps them
 		// (water, terrain, then entities; ties keep the incumbent), across all four checks
@@ -728,6 +787,15 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHShields); CheckShieldCollisions(p, tempRepulsers, ppos0, ppos1, hits); tempRepulsers.clear(); }
 		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHUnits); CheckUnitCollisions(p, tempUnits, epos0, epos1, hits); tempUnits.clear(); }
 		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHWrecks); CheckFeatureCollisions(p, tempFeatures, epos0, epos1, hits); tempFeatures.clear(); }
+
+		if (checks) {
+			stShots++;
+			stAhead += misses;
+			if (misses && !(nothingNear && hits.empty())) {
+				stWrong++;
+				LOG_L(L_ERROR, "[KT1Crowd] MISMATCH shots ahead f=%d shot=%d near=%d hits=%d", gs->frameNum, p->id, int(!nothingNear), int(hits.size()));
+			}
+		}
 
 		// fire only the earliest hit (07-042); a shield that does not act (vetoed, or too weak to
 		// absorb or repulse) leaves the projectile flying, so the next earliest is considered
@@ -757,6 +825,12 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		}
 		hits.clear();
 	}
+
+	if (ahead)
+		KT1::Core::Projectiles::placedNear.End();
+	constexpr int REPORT_EVERY = 10 * GAME_SPEED;   // DESIGN: a test's line
+	if (checks && gs->frameNum % REPORT_EVERY == 0)
+		LOG("[ShotAhead] f=%d %s: %d of %d shots differ, %d shots left to their turn", gs->frameNum, (stWrong == 0)? "all the same": "DIFFERENT", stWrong, stAhead, stShots - stAhead);
 }
 
 void CProjectileHandler::CheckGroundCollisions(

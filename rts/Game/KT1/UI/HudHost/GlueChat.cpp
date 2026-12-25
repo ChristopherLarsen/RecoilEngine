@@ -3,6 +3,7 @@
 
 #include "Glue.h"
 
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "Game/KT1/Core/HudTemplates/Templates.h"
 #include "Game/KT1/Host/HudKit.h"
 
@@ -104,7 +105,13 @@ bool Forced(lua_State* L) {                        // on the top
 }
 bool Hover(lua_State* L) {                         // kind and id on the top
 	if (!CallWg(L, "hudCursor.Hover", 0, 2)) return false;   // DESIGN: kind and id
-	if (lua_toboolean(L, -2) && lua_toboolean(L, -1)) return true;   // DESIGN: kind and id
+	if (lua_toboolean(L, -2) && lua_toboolean(L, -1)) {   // DESIGN: kind and id
+		const std::string kind = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "";
+		Wg(L, "hud.profile.wreckcard");
+		const bool wreckCard = lua_isboolean(L, -1) && lua_toboolean(L, -1);
+		lua_pop(L, 1);
+		if (Core::HudHost::HoverDescribes(kind, wreckCard)) return true;   // UI28: else as over the ground
+	}
 	lua_pop(L, 2);                                 // DESIGN: kind and id
 	return false;
 }

@@ -18,6 +18,7 @@ constexpr Num ENGINE_NEAR = 256;             // DESIGN (ord_rally.lua ENGINE_NEA
 constexpr Num LAUNCH_NEAR = 160;             // DESIGN (ord_rally.lua LAUNCH_NEAR, T36: 96 out)
 constexpr Num EXIT_CLEAR = 4;                // PLACEHOLDER (ord_rally.lua EXIT_CLEAR, elmos past the factory's front edge)
 constexpr Num DEFAULT_RALLY_AHEAD = static_cast<Num>(5.0);   // PARITY G0-FACEXIT [default_rally].offset_ahead (map units, FAC-002 v7 R8a)
+constexpr Num SHIPYARD_RALLY_AHEAD = 10;       // PARITY:units.nx2 UEB0103 Economy.InitialRallyZ, and every other naval factory (map units)
 constexpr Num MOVE_OFF_END = static_cast<Num>(2.5);         // PARITY G0-FACEXIT [exit_leg].move_off_end_offset (map units from the centre, FAC-002 v7 R8b)
 constexpr Num NAVAL_BASE = static_cast<Num>(1.01);    // DESIGN: our value near the original's 1.0 (SeaFactoryUnit.lua modz)
 constexpr Num NAVAL_STEP = static_cast<Num>(0.105);   // DESIGN: our value near the original's 0.1 per SizeZ (modz = 1.0 + 0.1 * SizeZ)
@@ -66,6 +67,13 @@ void Forward(int32_t facing, Num& fx, Num& fz) {
 		case 3: fx = -1; fz = 0; return;   // DESIGN: build facing 3 = west (engine facing codes)
 		default: fx = 0; fz = 1; return;
 	}
+}
+
+RallyOrder OwnRally(Num fx, Num fz, int32_t facing, bool shipyard) {
+	Num f1 = 0, f2 = 1;
+	Forward(facing, f1, f2);
+	const Num ahead = (shipyard ? SHIPYARD_RALLY_AHEAD : DEFAULT_RALLY_AHEAD) * SQUARE;
+	return MoveTo(fx + f1 * ahead, fz + f2 * ahead);
 }
 
 void MirroredPoints(Num sideX, Num sideZ, std::vector<ExitPoint>& out) {

@@ -139,6 +139,10 @@ void StepAsideUnits(const Rect& pad, int team, const std::vector<SiteUnit>& unit
 // the original does not count it (PARITY:faf-re sim/Sim.cpp:26846-26894, CFactoryBuildTask.cpp:402). Ours holds while it is nearer the build
 // point than `clear`, so that a unit stuck on the pad with its orders is not built into
 inline bool HoldsPad(bool leaving, float sqDist, float clear) { return !leaving || sqDist < clear * clear; }
+// The same unit has to be off the footprint of the unit to come, not only off the one map square under its middle: a small one is off that
+// square after less than an elmo, and the next unit was made inside it. half: half its own box. An army's own and anyone else's alike.
+// DESIGN: the original asks for the factory's whole footprint (sim/Sim.cpp:26846); one walled in at the factory's edge would then stop it for good
+bool IdleHolds(const Rect& pad, const SiteUnit& u, float half, bool leaving);
 // next: the frame of the next ask, 0 for a new order
 inline bool AskNow(int frame, int every, int& next) {
 	if (frame < next) return false;

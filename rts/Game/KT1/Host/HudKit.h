@@ -66,6 +66,8 @@ void Text(Rml::Element& element, const std::string& rml);
 void Style(Rml::Element& element, const char* property, const std::string& value);
 void Attribute(Rml::Element& element, const char* name, const std::string& value);
 void Class(const std::string& id, const char* name, bool on);          // hud.class: a missing element is skipped
+// UI24: a folding bar's items stand `px` sideways (0: in place) and the bar clips them; its arrow stays and draws over them
+void Slide(const std::string& bar, const std::string& arrow, float px);
 std::optional<Rect> PanelRect(const std::string& id);                  // hud.Rect without the hidden test
 struct Size { float width, height; };
 Size ViewSize();                                                       // Spring.GetViewGeometry

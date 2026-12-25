@@ -22,6 +22,7 @@
 #include "System/FileSystem/SimpleParser.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/Input/CursorArt.h" // KT1 hook (UI23): cursor frames
 
 CMouseCursor::CMouseCursor(const std::string& name_, HotSpot hs)
 	: name(name_)
@@ -89,6 +90,10 @@ CMouseCursor& CMouseCursor::operator = (CMouseCursor&& mc) noexcept {
 	return *this;
 }
 
+
+// KT1 hook (UI23): the frame a stand-in image is being drawn as, while LoadCursorImage reads it
+struct KT1StandIn { int frame = 0, frames = 0; };
+static KT1StandIn kt1StandIn;
 
 bool CMouseCursor::Build(const std::string& name)
 {
@@ -192,10 +197,15 @@ bool CMouseCursor::BuildFromFileNames(const std::string& name, int lastFrame)
 	const char* exts[] = {"png", "tga", "bmp"};
 
 	char animFrameStr[512];
+	// KT1 hook (UI23): our cursors run the original's frame count at its rate (Core/Input/CursorArt.h); a slot without its own image
+	// reads a stand-in's, and frames the art has not drawn yet are frame 0 shaded
+	const auto kt1Anim = KT1::Core::Input::CursorAnimOf(name);
+	const std::string kt1Files = KT1::Core::Input::CursorFiles(name, [](const std::string& f) { return CFileHandler::FileExists(f, SPRING_VFS_RAW_FIRST); });
+	if (kt1Anim.frames > 0) lastFrame = kt1Anim.frames;
 
 	for (auto& e: exts) {
 		memset(animFrameStr, 0, sizeof(animFrameStr));
-		snprintf(animFrameStr, sizeof(animFrameStr) - 1, "anims/%s_%d.%s", name.c_str(), 0, ext = e);
+		snprintf(animFrameStr, sizeof(animFrameStr) - 1, "anims/%s_%d.%s", kt1Files.c_str(), 0, ext = e); // KT1 hook (UI23)
 
 		if (CFileHandler::FileExists(animFrameStr, SPRING_VFS_RAW_FIRST))
 			break;
@@ -203,15 +213,25 @@ bool CMouseCursor::BuildFromFileNames(const std::string& name, int lastFrame)
 
 	while (int(frames.size()) < lastFrame) {
 		memset(animFrameStr, 0, sizeof(animFrameStr));
-		snprintf(animFrameStr, sizeof(animFrameStr) - 1, "anims/%s_%d.%s", name.c_str(), static_cast<int>(frames.size()), ext);
+		snprintf(animFrameStr, sizeof(animFrameStr) - 1, "anims/%s_%d.%s", kt1Files.c_str(), static_cast<int>(frames.size()), ext); // KT1 hook (UI23)
 
 		ImageData image;
 
-		if (!LoadCursorImage(animFrameStr, image))
-			break;
+		if (!LoadCursorImage(animFrameStr, image)) {
+			// KT1 hook (UI23): a frame not drawn yet is frame 0 shaded
+			if (frames.empty() || kt1Anim.frames <= 0)
+				break;
+			snprintf(animFrameStr, sizeof(animFrameStr) - 1, "anims/%s_%d.%s", kt1Files.c_str(), 0, ext);
+			kt1StandIn = {static_cast<int>(frames.size()), kt1Anim.frames};
+			const bool kt1Drawn = LoadCursorImage(animFrameStr, image);
+			kt1StandIn = {};
+			if (!kt1Drawn)
+				break;
+		}
 
 		images.push_back(image);
-		frames.emplace_back(images.size() - 1, float(DEF_FRAME_LENGTH));
+		frames.emplace_back(images.size() - 1, kt1Anim.frames > 0 ? kt1Anim.length : float(DEF_FRAME_LENGTH)); // KT1 hook (UI23)
+		if (kt1Anim.frames > 0) hwCursor->SetDelay(kt1Anim.length); // KT1 hook (UI23): the frame just pushed
 	}
 
 	return (IsValid());
@@ -279,6 +299,7 @@ bool CMouseCursor::LoadCursorImage(const std::string& name, ImageData& image)
 	// hardcoded bmp transparency mask
 	if (FileSystem::GetExtensionLowerCase(name) == "bmp")
 		b.SetTransparent(SColor(84, 84, 252));
+	if (kt1StandIn.frames > 0 && b.channels == 4) KT1::Core::Input::StandInFrame(b.GetRawMem(), b.xsize, b.ysize, kt1StandIn.frame, kt1StandIn.frames); // KT1 hook (UI23)
 
 	if (hwCursor->NeedsYFlip()) {
 		// WINDOWS

@@ -101,6 +101,8 @@ public:
 		std::vector<CPlasmaRepulser*>* repulsers = nullptr,
 		const float boundsScale = 1.0f // how much of each unit's and feature's bounding radius to allow for
 	);
+	/// KT1: would GetUnitsAndFeaturesColVol(pos, radius, ..) list nothing at all? Marks nothing, so all threads may ask at once
+	bool NothingNearColVol(const float3& pos, float radius);
 	/// the candidates of an area blast, the ones only its cube reaches included (KT1 Core/Damage/BlastArea.h)
 	void GetBlastTargets(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features);
 
