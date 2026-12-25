@@ -499,6 +499,7 @@ private:
 		const float offTicks = std::floor(10.0f * ParamNumber(cp, "fire_period", wd.reload) + ROUND) - 1.0f;
 		if (ParamIs(cp, "disable_while_reloading", "1") && offTicks > 4.0f)
 			w.releaseLead = std::max(0, w.period - Period(offTicks / 10.0f));
+		if (ParamIs(cp, "target_reset_when_ready", "1")) w.releaseAfter = Period(0.5f);   // PARITY: DefaultProjectileWeapon.lua:922 WaitTicks(5)
 		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
 		if (w.kind == DF::MissileKind::Torpedo) ReadInterceptor(w, wd);
 		else if (RocketFlightOf(wd) != RocketFlight::None) ReadRocketFlight(w, wd);
@@ -661,6 +662,7 @@ public:
 	}
 	DF::DefenceState& State() { return state; }
 	bool Off(int32_t unit, int32_t step) const { return state.RosterOff(unit, step, values.extraSteps); }
+	bool LetsGo(int32_t unit, int32_t step) const { return state.RosterLetsGo(unit, step, values.extraSteps); }
 
 	// a silo's missile is no projectile: what the defence throws at it is told where it is
 	int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float3& at) {
@@ -750,6 +752,7 @@ int32_t AbmReady(int32_t unit) {
 }
 bool AbmLooks(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->State().RosterLooks(unit, step); }
 bool AbmOff(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Off(unit, step); }
+bool AbmLetsGo(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->LetsGo(unit, step); }
 int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float (&at)[3]) {
 	DefenceRule* r = DefenceRule::Live();
 	return r != nullptr ? r->FireAbm(unit, step, period, float3(at[0], at[1], at[2])) : 0;
