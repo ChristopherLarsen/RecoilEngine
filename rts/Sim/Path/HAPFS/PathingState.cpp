@@ -715,6 +715,8 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 		blockIds.emplace_back(idx);
 	}
 
+	std::vector<std::uint8_t> squareMoved(consumedBlocks.size(), 0); // KT1 hook: PTH-001-G
+
 	// FindOffset (threadsafe)
 	{
 		SCOPED_TIMER("Sim::Path::Estimator::FindOffset");
@@ -724,7 +726,10 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 				const SingleBlock sb = consumedBlocks[n];
 				const int blockN = BlockPosToIdx(sb.blockPos);
 				const MoveDef* currBlockMD = sb.moveDef;
-				blockStates.peNodeOffsets[currBlockMD->pathType][blockN] = FindBlockPosOffset(*currBlockMD, sb.blockPos.x, sb.blockPos.y, ThreadPool::GetThreadNum());
+				auto& square = blockStates.peNodeOffsets[currBlockMD->pathType][blockN];
+				const auto before = square;
+				square = FindBlockPosOffset(*currBlockMD, sb.blockPos.x, sb.blockPos.y, ThreadPool::GetThreadNum());
+				squareMoved[n] = (square.x != before.x || square.y != before.y);
 			};
 
 		for_mt(0, consumedBlocks.size(), updateOffset);
@@ -752,6 +757,30 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 	}
 
 	std::for_each(blockIds.begin(), blockIds.end(), [this](int idx){ blockStates.nodeLinksObsoleteFlags[idx] = 0; });
+
+	// KT1 hook: PTH-001-G (Core/Move/BlockLinks.h LinksTo). PARITY: faf-re path/PathTables.cpp:1745-1775: a marked cluster is worked out whole by
+	// the next search, so the costs never go by the order of the changes. Synced mod option SupComLinksFollow, default 1
+	static const SupComSimSwitch::Switch linksFollow{"SupComLinksFollow", true};
+	if (!linksFollow)
+		return;
+
+	std::sort(blockIds.begin(), blockIds.end());
+	for (size_t n = 0; n < consumedBlocks.size(); ++n) {
+		if (squareMoved[n] == 0)
+			continue;
+		const int2 pos = consumedBlocks[n].blockPos;
+		KT1::Core::Move::LinksTo(pos.x, pos.y, mapDimensionsInBlocks.x, mapDimensionsInBlocks.y,
+			consumedBlocks[n].moveDef->allowDirectionalPathing? PATH_DIRECTIONS_MASK: PATH_DIRECTIONS_HALF_MASK,
+			[&](int x, int z) { return std::binary_search(blockIds.begin(), blockIds.end(), BlockPosToIdx(int2(x, z))); },
+			[&](int x, int z, std::uint8_t link) {
+				const int idx = BlockPosToIdx(int2(x, z));
+				if ((blockStates.nodeMask[idx] & PATHOPT_OBSOLETE) == 0) {
+					updatedBlocks.emplace_back(x, z);
+					blockStates.nodeMask[idx] |= PATHOPT_OBSOLETE;
+				}
+				blockStates.nodeLinksObsoleteFlags[idx] |= link;
+			});
+	}
 }
 
 
