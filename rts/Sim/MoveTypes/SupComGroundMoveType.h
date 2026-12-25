@@ -58,6 +58,8 @@ public:
 	/// KT1 march cost: the serial ground loop begins or ends, and a unit's own update in it is done (UpdateCrossing)
 	static void BeginCrossStep(bool on);
 	static void BeginCrossUnit(const CUnit* u);
+	static bool FetchesAhead();
+	static void FetchUnit(int stage, int id, bool ground);
 	static void CrossUnitDone(const CUnit* u);
 
 	CSupComGroundMoveType(CUnit* owner);
