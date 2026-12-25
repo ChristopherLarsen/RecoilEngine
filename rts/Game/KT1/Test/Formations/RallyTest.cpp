@@ -328,6 +328,21 @@ KT1_CASE("RALLY-CORE-REBUILD", "ord_rally.lua Rebuild: drop the engine's steps b
 	KT1_CHECK(!RebuildDrops(q, cmds, 4, false, false, false, 0, 1000, 1000, drop));
 }
 
+KT1_CASE("RALLY-OWN-POINT", "RR-254: with no rally set, aircraft and ships go to the factory's own point, not to an empty spot") {
+	const RallyOrder air = OwnRally(1000, 1000, 0, false), east = OwnRally(1000, 1000, 1, false), ship = OwnRally(1000, 1000, 2, true);
+	KT1_CHECK(air.kind == Kind::Move && air.point && air.x == 1000 && air.z == 1040);   // 5 map units ahead
+	KT1_CHECK(east.x == 1040 && east.z == 1000);
+	KT1_CHECK(ship.x == 1000 && ship.z == 920);                                         // a shipyard: 10
+	// an aircraft's queue: the launch leg (tag 1), the empty spot (tag 2), the own point (tag 3): straight to the point
+	const std::vector<QueueEntry> q = {{10, true, false, true, 1000, 1096, 1}, {10, true, false, true, 1136, 1042, 2}, {10, true, false, true, 1000, 1040, 3}};
+	const std::vector<int32_t> cmds = {10};
+	std::vector<int32_t> drop;
+	KT1_CHECK(!KeepsLaunch(true, true) && KeepsLaunch(true, false) && !KeepsLaunch(false, false));
+	KT1_CHECK(RebuildDrops(q, cmds, 1, KeepsLaunch(true, true), true, false, 0, 1000, 1000, drop) && drop == std::vector<int32_t>({1, 2}));
+	// a ship: its side point (tag 1), then the own point
+	KT1_CHECK(RebuildDrops(q, cmds, 1, false, true, true, 1, 1000, 1000, drop) && drop == std::vector<int32_t>{2});
+}
+
 KT1_CASE("RALLY-DS244-PATROL-STEPS", "DS-000244: the engine's free-spot steps leave the queue under a Patrol rally too") {
 	const auto step = [](Num x, int32_t tag) { return QueueEntry{10, true, false, true, x, 1000, tag}; };
 	const auto patrol = [](Num x, int32_t tag) { return QueueEntry{15, false, false, true, x, 1000, tag}; };

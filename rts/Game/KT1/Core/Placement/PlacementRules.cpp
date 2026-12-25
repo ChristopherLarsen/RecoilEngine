@@ -117,6 +117,10 @@ void StepAsideUnits(const Rect& pad, int team, const std::vector<SiteUnit>& unit
 	move = b.move;
 }
 
+bool IdleHolds(const Rect& pad, const SiteUnit& u, float half, bool leaving) {
+	return !leaving && !u.airborne && !u.carried && !u.building && Overlap(pad, Around(u.x, u.z, Half{half, half}));
+}
+
 void Spots(const Rect& site, const SiteUnit& u, float cell, int rings, float gap, std::vector<Spot>& l) {
 	l.clear();
 	for (int k = 1; k <= rings; ++k) {

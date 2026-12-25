@@ -101,6 +101,7 @@ public:
 	void GivePoints(std::vector<P::Deposit>& points, float& cell) const;
 	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
 	void StepAside(const CUnit& factory, int def, float x, float z);   // RR-13
+	bool PadHeld(const CUnit& factory, int def, float x, float z) const;   // RR-13
 	void DropRecords() { placementState.records.clear(); }
 	const CUnit* SharedFrame(int def, int team, float x, float z, int facing) const;
 	P::Reason Ground(int def, float x, float z, int facing) const;   // Check's part about the map and the ground

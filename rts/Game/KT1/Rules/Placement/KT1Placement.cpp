@@ -640,6 +640,10 @@ bool Placement::StartBlocked(int def, int builder, int team, float x, float z, i
 void Placement::StepAside(const CUnit& factory, int def, float x, float z) {
 	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->StepAside(factory, def, x, z);
 }
+bool Placement::PadHeld(const CUnit& factory, int def, float x, float z) {
+	const PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live();
+	return r != nullptr && r->PadHeld(factory, def, x, z);
+}
 bool Placement::ClearsSite(int def, int builder, int team, float x, float z, int facing, CFeature*& next) {
 	return PlacementImpl::ClearsSite(def, builder, team, x, z, facing, next);
 }
