@@ -969,10 +969,12 @@ void CPathManager::Update()
 			frameNumToRefreshPathStateWorkloadRatio = gs->frameNum + GAME_SPEED;
 		}
 
-		if (gs->frameNum % pathStateWorkloadRatio)
-			highPriorityResPS->Update();
-		else
-			lowPriorityResPS->Update();
+		// KT1 hook: rr-052 (SupComCoarseWaits). The two levels share the frames. A coarse level whose blocks all wait for finer ones does nothing
+		// with its frame, and the finer level caught up later for it (PTH-CORNER, L22836): the finer level takes the frame then
+		PathingState* turn = (gs->frameNum % pathStateWorkloadRatio)? highPriorityResPS: lowPriorityResPS;
+		const bool waiting = turn == lowResPE && turn->getCountOfUpdates() > 0;
+		if (!turn->Update() && waiting)
+			medResPE->Update();
 	}
 	{
 		SCOPED_TIMER("Sim::PathRequests");

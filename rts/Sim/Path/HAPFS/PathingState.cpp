@@ -617,7 +617,7 @@ bool PathingState::WriteFile(const std::string& peFileName, const std::string& m
 /**
  * Update some obsolete blocks using the FIFO-principle
  */
-void PathingState::Update()
+bool PathingState::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	pathCache[0]->Update();
@@ -628,10 +628,10 @@ void PathingState::Update()
 	const unsigned int numMoveDefs = moveDefHandler.GetNumMoveDefs();
 
 	if (numMoveDefs == 0)
-		return;
+		return false;
 
 	if (updatedBlocks.empty())
-		return;
+		return false;
 
 	// determine how many blocks we should update
 	int blocksToUpdate = 0;
@@ -648,21 +648,21 @@ void PathingState::Update()
 	//LOG("PathingState::Update blocksToUpdate %d", blocksToUpdate);
 
 	if (blocksToUpdate == 0)
-		return;
+		return false;
 
 	//LOG("PathingState::Update updatedBlocks.empty == %d", (int)updatedBlocks.empty());
 	//LOG("PathingState::Update updatedBlocksDelayActive %d", (int)updatedBlocksDelayActive);
 
-	UpdateVertexPathCosts(blocksToUpdate);
+	return UpdateVertexPathCosts(blocksToUpdate);
 }
 
-void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
+bool PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const unsigned int numMoveDefs = moveDefHandler.GetNumMoveDefs();
 
 	if (numMoveDefs == 0)
-		return;
+		return false;
 
 	if (blocksToUpdate == -1)
 		blocksToUpdate = updatedBlocks.size() * numMoveDefs;
@@ -762,7 +762,7 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 	// the next search, so the costs never go by the order of the changes. Synced mod option SupComLinksFollow, default 1
 	static const SupComSimSwitch::Switch linksFollow{"SupComLinksFollow", true};
 	if (!linksFollow)
-		return;
+		return !blockIds.empty();
 
 	std::sort(blockIds.begin(), blockIds.end());
 	for (size_t n = 0; n < consumedBlocks.size(); ++n) {
@@ -781,6 +781,7 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 				blockStates.nodeLinksObsoleteFlags[idx] |= link;
 			});
 	}
+	return !blockIds.empty();
 }
 
 
