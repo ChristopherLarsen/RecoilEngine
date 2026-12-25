@@ -126,7 +126,7 @@ void Scouts::EndPacks(int frame, World& world) {
 	}
 }
 
-bool Scouts::Step(int frame, UnitId unit, Scout& s, const Values& v, World& world, Seen& out) {
+bool Scouts::Step(UnitId unit, Scout& s, const Values& v, World& world, Seen& out) {
 	Point at;
 	if (!world.Position(unit, at)) return false;
 	const bool wanted = world.MoveWanted(unit);
@@ -136,13 +136,8 @@ bool Scouts::Step(int frame, UnitId unit, Scout& s, const Values& v, World& worl
 	s.still = (moved || wanted) ? 0.0f : s.still + static_cast<float>(period) / static_cast<float>(stepsPerSecond);
 	s.at = at;
 	const bool deployed = DeployStep(s.deployed, s.still, wanted, v.deployIdle);
-	if (s.deployed && !deployed && packs.find(unit) == packs.end()) {
-		world.Hold(unit, true);
-		// the pack hold: a scout that was deployed packs before it moves
-		const float hold = std::floor(v.deployPack * static_cast<float>(stepsPerSecond) + 0.5f);   // DESIGN: to the nearest step
-		out.until = frame + static_cast<int>(hold);
-		packs[unit] = out.until;
-	}
+	// PARITY: UAL0101, UEL0101, URL0101 and XSL0101 _Script.lua: no land scout is held when it is ordered off. It folds while it goes: up to
+	// 1247 it was pinned for deployPack seconds, up to half a second after it had set off (L22724)
 	if (deployed != s.deployed) world.Deployed(unit, deployed);
 	s.deployed = deployed;
 	out.unit = unit;

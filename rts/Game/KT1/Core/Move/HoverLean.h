@@ -122,6 +122,11 @@ inline void HoldFrame(State& s, Tilt& t, float vx, float vz, int frame) {
 	s.prevVelZ = vz;
 }
 
+// a hull that has leaned back so far that no one sees the rest. Until then a unit that has stopped still takes every step: at half rate
+// it would miss half of the ticks and right itself at half the original's pace
+inline constexpr float SETTLED = 1e-4f;   // DESIGN: of the up direction, 0.006 degrees
+inline bool Settled(const Tilt& t) { return std::fabs(t.rx) <= SETTLED && std::fabs(t.rz) <= SETTLED; }
+
 // lean and wobble together, as shown in this step
 inline float LeanX(const State& s, const Tilt& t, int frame) { return Recoil::Shown(t.fromX, t.rx + s.wobOffX, frame); }
 inline float LeanZ(const State& s, const Tilt& t, int frame) { return Recoil::Shown(t.fromZ, t.rz + s.wobOffZ, frame); }

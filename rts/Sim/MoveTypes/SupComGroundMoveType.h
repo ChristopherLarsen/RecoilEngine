@@ -154,8 +154,8 @@ protected:
 	bool ArrivalAllowed() const override;
 	// SupComHalfRate::PlanOffTick: also no coast poll, make-way or walk-back pending; a wobble unit (03-064) is
 	// never plan-quiet: its re-roll is gated on the frame number, and the half-rate parity (id + frame odd) would
-	// skip every re-roll tick of an odd-id unit, freezing its wobble while idle
-	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && hoverLeanWobbleFactor == 0.0f && !wpCoast && scPushStep < 0 && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
+	// skip every re-roll tick of an odd-id unit, freezing its wobble while idle; nor is a hull that still leans from its last braking
+	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && hoverLeanWobbleFactor == 0.0f && (hoverLeanSlope == 0.0f || KT1::Core::Move::HoverLean::Settled(recoilTilt)) && !wpCoast && scPushStep < 0 && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
 	bool HoldLastLeg() override;
 	bool WantBackTurn() const;
 	bool WantReverse(const float3& wpDir, const float3& ffDir) const override;
