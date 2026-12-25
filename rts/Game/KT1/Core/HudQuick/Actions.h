@@ -19,6 +19,7 @@ public:
 		if (ranks.try_emplace(unit, next).second) ++next;
 	}
 	void Forget(int unit) { ranks.erase(unit); }
+	bool Knows(int unit) const { return ranks.contains(unit); }
 	int Rank(int unit) const { return ranks.at(unit); }
 private:
 	std::map<int, int> ranks;

@@ -142,6 +142,19 @@ inline bool AckRinged(AckKind k) {
 
 // hud_orderlines Segs(kind, r, m): the mark's ground segments; move and attack-move draw ack_mark's chevron when the mark
 // has a direction
+// True: nothing within r of (x, z) between the heights low and high can show in the view. m: the view projection, by columns.
+// A twentieth of the view past its edges still counts as seen, for the lines' width.
+inline bool OutOfView(const float m[16], float x, float z, float r, float low, float high) {
+	constexpr float EDGE = 1.05f;             // DESIGN
+	for (int axis = 0; axis < 2; ++axis) {
+		for (const float side : {1.0f, -1.0f}) {
+			const auto of = [&](int column) { return EDGE * m[column * 4 + 3] + side * m[column * 4 + axis]; };
+			const float a = of(0), b = of(1), c = of(2);
+			if (a * x + c * z + of(3) + (std::fabs(a) + std::fabs(c)) * r + std::max(b * low, b * high) < 0.0f) return true;
+		}
+	}
+	return false;
+}
 inline std::vector<Seg> AckSegs(AckKind kind, LuaNumber r, bool hasDir, LuaNumber dx, LuaNumber dz, const AckValues& v, const SegTrig& trig) {
 	if (kind == AckKind::Move || kind == AckKind::AMove) {
 		std::vector<Seg> s;

@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "System/Log/ILog.h"
@@ -154,9 +155,22 @@ private:
 	}
 	std::string_view Domain(const Q::Def& d) const { return Q::Domain(d, d.firstOption == 0 ? nullptr : U::Find(d.firstOption)); }
 
+	using Lists = std::map<std::string, std::vector<int>>;
 	void Scan() {
+		const int team = M::MyTeam();
+		const auto looks = UiLooks::Now();
+		const auto few = looks == UiLooks::PLAIN ? std::nullopt : U::OfTeamForStrip(L, team);
+		// a unit new to the creation order takes its place in the team's own order, so that look is the full one
+		if (!few || std::any_of(few->begin(), few->end(), [this](int u) { return U::Valid(u) && !order.Knows(u); })) return Fill(lists, U::OfTeam(team));
+		Fill(lists, *few);
+		if (looks != UiLooks::CHECK) return;
+		Lists all = lists;
+		Fill(all, U::OfTeam(team));
+		UiLooks::Compared("quick strip", std::all_of(all.begin(), all.end(), [this](const auto& kind) { return lists[kind.first] == kind.second; }));
+	}
+	void Fill(Lists& lists, const std::vector<int>& units) {
 		for (auto& [id, list]: lists) list.clear();
-		for (const int u: U::OfTeam(M::MyTeam())) {
+		for (const int u: units) {
 			if (!U::Valid(u)) continue;
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !Q::Relevant(*d) || M::Unit(L, u).build < 1.0f) continue;
@@ -530,7 +544,7 @@ private:
 		Render();
 	}
 
-	std::map<std::string, std::vector<int>> lists;
+	Lists lists;
 	std::map<std::string, int> keyed;
 	size_t factoryAt = 0;                  // the idle factory key's place in its list
 	std::map<std::string, Q::ClickState> clicks;
