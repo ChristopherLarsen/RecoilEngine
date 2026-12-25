@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Move/LineSquares.h"
 #include "Game/KT1/Core/Move/ShipDepth.h"
+#include "Game/KT1/Core/Move/TrafficChecks.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
 #include <catch_amalgamated.hpp>
@@ -46,6 +47,7 @@ struct {
 bool YieldLog() { return false; }
 constexpr bool yieldLogSquares = false;
 int CrowdFast() { return 2; }
+bool GapRouteOn() { return true; }
 
 struct CSupComGroundMoveType {
 	CUnit* owner = nullptr;
