@@ -329,7 +329,8 @@ private:
 			if (has(O::AUTO_SHOT)) in.autoShot = ModeOf(O::AUTO_SHOT);
 			if (has(O::AUTO_SURFACE)) in.autoSurface = ModeOf(O::AUTO_SURFACE);
 			bool pods = false;
-			in.drones = O::DroneTiles(Stations(pods), pods);
+			const auto stations = Stations(pods);   // first: it says whether drones or stations are selected
+			in.drones = O::DroneTiles(stations, pods);
 			std::erase_if(in.cmds, [&](const auto& cmd) {
 				return cmd.id == O::DRONE_ASSIST   // the drone tiles stand for it
 					|| !support.Supports(cmd.id) || Core::HudBuild::SlotInstall(cmd.id) || Core::HudBuild::SlotRemoval(cmd.id)
