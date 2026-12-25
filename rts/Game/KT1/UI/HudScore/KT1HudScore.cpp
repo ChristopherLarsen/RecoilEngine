@@ -349,10 +349,11 @@ private:
 		for (const auto& row: rows) {
 			if (!row.dead) continue;
 			down.insert(row.team);
-			if (!fallen || fallen->contains(row.team)) continue;
+			// after the end only its own flush speaks: a late defeat must not cover the end's banner
+			if (!fallen || fallen->contains(row.team) || (look.winners && !atEnd)) continue;
 			const bool mine = row.team == played;
 			ownDefeatTold = ownDefeatTold || mine;
-			Announce("defeat_" + std::to_string(row.team), Banner::Defeat(row.name, row.team, mine, recalled.contains(row.team), atEnd || look.winners.has_value()));
+			Announce("defeat_" + std::to_string(row.team), Banner::Defeat(row.name, row.team, mine, recalled.contains(row.team), atEnd));
 		}
 		fallen = std::move(down);
 	}
