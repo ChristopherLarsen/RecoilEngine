@@ -253,21 +253,18 @@ static void CreatePathMetatable(lua_State* L)
 // Synced Lua runs on the main thread only.
 struct ReachableFillBuffers {
 	std::vector<std::uint32_t> seenGen;
-	std::vector<std::uint32_t> memoGen;
-	std::vector<std::uint8_t> memoVal;
-	std::vector<std::uint32_t> groundGen;             // as memoGen, for the ground of one square
-	std::vector<std::uint8_t> groundVal;
+	std::vector<std::uint32_t> memo;                  // gen * VALUES + whether the footprint stands on the square
+	std::vector<std::uint32_t> squares;               // gen * VALUES + the ReachSquare
 	std::vector<int> queue;
-	std::vector<std::pair<std::int64_t, int>> heap;   // best-first: (squared distance to the goal, square index), a min-heap
+	std::vector<std::uint64_t> heap;                  // best-first (ReachHeap)
+	static constexpr std::uint32_t VALUES = 4;
 	std::uint32_t gen = 0;
 
 	std::uint32_t Next(size_t size) {
-		if (seenGen.size() != size || ++gen == 0) {
+		if (seenGen.size() != size || ++gen == ~std::uint32_t(0) / VALUES) {
 			seenGen.assign(size, 0);
-			memoGen.assign(size, 0);
-			memoVal.assign(size, 0);
-			groundGen.assign(size, 0);
-			groundVal.assign(size, 0);
+			memo.assign(size, 0);
+			squares.assign(size, 0);
 			gen = 1;
 		}
 		queue.clear();
@@ -416,14 +413,19 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 	ReachableFillBuffers& fb = reachableFill;
 	const std::uint32_t gen = fb.Next(size_t(W) * H);
 
-	// whether the move class can go on this square's ground, computed once a call: footprints next to each other share most squares
-	const auto passable = [&](int x, int z) {
+	// whether the move class can go on this square's ground, and whether something there may block it, computed once a call: footprints
+	// next to each other share most squares, and most of a map has no structure near
+	using KT1::Core::Move::ReachSquare;
+	constexpr std::uint32_t VALUES = ReachableFillBuffers::VALUES;
+	const auto square = [&](int x, int z) {
 		const size_t i = size_t(z) * W + x;
-		if (fb.groundGen[i] != gen) {
-			fb.groundGen[i] = gen;
-			fb.groundVal[i] = std::uint8_t(!(CMoveMath::GetPosSpeedMod(md, x, z) <= 0.0f));
+		std::uint32_t& s = fb.squares[i];
+		if (s / VALUES != gen) {
+			const ReachSquare v = CMoveMath::GetPosSpeedMod(md, x, z) <= 0.0f ? ReachSquare::Closed
+				: (probe == nullptr && CMoveMath::SquareMayHoldStructure(int(i), &collisionQuery)) ? ReachSquare::Ask : ReachSquare::Open;
+			s = gen * VALUES + std::uint32_t(v);
 		}
-		return fb.groundVal[i] != 0;
+		return ReachSquare(s % VALUES);
 	};
 	// a square the unit can stand on: every square of its footprint passable, no structure there
 	const auto standableUncached = [&](int sx, int sz) {
@@ -434,31 +436,21 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 		if (bounded && !bounds.Fits((x0 + fx * 0.5f) * SQUARE_SIZE, (z0 + fz * 0.5f) * SQUARE_SIZE, span))
 			return false;
 
-		for (int z = z0; z < z0 + fz; z++) {
-			for (int x = x0; x < x0 + fx; x++) {
-				if (x < 0 || z < 0 || x >= W || z >= H)
-					return false;
-				if (!passable(x, z))
-					return false;
-			}
-		}
-
-		if (probe != nullptr) return true;
-		collisionQuery.UpdateElevationForPos(int2{sx, sz});
-		return ((CMoveMath::RangeIsBlocked(x0, x0 + fx - 1, z0, z0 + fz - 1, &collisionQuery, 0) & CMoveMath::BLOCK_STRUCTURE) == 0);
+		return KT1::Core::Move::FootprintStands(W, H, x0, z0, fx, fz, square, [&] {
+			collisionQuery.UpdateElevationForPos(int2{sx, sz});
+			return ((CMoveMath::RangeIsBlocked(x0, x0 + fx - 1, z0, z0 + fz - 1, &collisionQuery, 0) & CMoveMath::BLOCK_STRUCTURE) == 0);
+		});
 	};
 	// the same answer, computed once per square and call (the diagonal test asks for a square's neighbours again)
 	const auto standable = [&](int sx, int sz) {
 		if (sx < 0 || sz < 0 || sx >= W || sz >= H)
 			return standableUncached(sx, sz);
 
-		const size_t i = size_t(sz) * W + sx;
+		std::uint32_t& s = fb.memo[size_t(sz) * W + sx];
 
-		if (fb.memoGen[i] != gen) {
-			fb.memoGen[i] = gen;
-			fb.memoVal[i] = std::uint8_t(standableUncached(sx, sz));
-		}
-		return (fb.memoVal[i] != 0);
+		if (s / VALUES != gen)
+			s = gen * VALUES + std::uint32_t(standableUncached(sx, sz));
+		return (s % VALUES != 0);
 	};
 
 	// A unit pushed onto a blocked start can still leave it. Never advertise the seed as a legal stop.
