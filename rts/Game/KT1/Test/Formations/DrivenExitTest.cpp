@@ -82,13 +82,17 @@ KT1_CASE("RALLY-DRIVE-SHORT", "FAC-002 U: the second unit stops 2 map units shor
 KT1_CASE("RALLY-DRIVE-ROUND", "OURS-FAC-OVERLAP: a tank whose straight way leads over a standing one goes by a point beside it") {
 	// the fourth tank out and the second at rest, elmos from the factory (L22444)
 	float x = 0, z = 0;
-	KT1_CHECK(SidePoint(15.6f, 21.2f, -10.5f, 46.6f, 11.0f, 29.8f, 4, 9, x, z));
+	KT1_CHECK(SidePoint(15.6f, 21.2f, -10.5f, 46.6f, 11.0f, 29.8f, 4, 9, 0, x, z));
 	KT1_CHECK(std::fabs(x - 4.7f) < 0.2f && std::fabs(z - 23.4f) < 0.2f);   // on the side its line passed
-	KT1_CHECK(!SidePoint(15.6f, 21.2f, -2.2f, 30.9f, 11.0f, 29.8f, 4, 9, x, z));   // the fifth passes by
-	KT1_CHECK(!SidePoint(0, 0, 0, 50, 0, 60, 4, 9, x, z));    // beyond the goal
-	KT1_CHECK(!SidePoint(0, 0, 0, 50, 0, -5, 4, 9, x, z));    // behind
-	KT1_CHECK(!SidePoint(0, 0, 0, 0, 0, 0, 4, 9, x, z));      // no way to go
-	KT1_CHECK(SidePoint(0, 0, 50, 0, 25, 0, 4, 9, x, z) && x == 25 && z == -9);   // dead on
+	KT1_CHECK(!SidePoint(15.6f, 21.2f, -2.2f, 30.9f, 11.0f, 29.8f, 4, 9, 0, x, z));   // the fifth passes by
+	KT1_CHECK(!SidePoint(0, 0, 0, 50, 0, 60, 4, 9, 0, x, z));    // beyond the goal
+	KT1_CHECK(!SidePoint(0, 0, 0, 50, 0, -5, 4, 9, 0, x, z));    // behind
+	KT1_CHECK(!SidePoint(0, 0, 0, 0, 0, 0, 4, 9, 0, x, z));      // no way to go
+	KT1_CHECK(SidePoint(0, 0, 50, 0, 25, 0, 4, 9, 0, x, z) && x == 25 && z == -9);   // dead on
+	// moved on round it toward the goal, as far from it as before: out of the factory's squares (28 from its middle), where the fifth drives too
+	KT1_CHECK(SidePoint(15.6f, 21.2f, -10.5f, 46.6f, 11.0f, 29.8f, 4.4f, 11.8f, 0, x, z) && z < 28);
+	KT1_CHECK(SidePoint(15.6f, 21.2f, -10.5f, 46.6f, 11.0f, 29.8f, 4.4f, 11.8f, 0.7f, x, z) && z > 28 && z < 30);
+	KT1_CHECK(std::fabs(std::hypot(x - 11.0f, z - 29.8f) - 11.8f) < 0.01f);
 }
 
 KT1_CASE("RALLY-DRIVE-4", "FAC-002 v8 R8a (c), (d): facing the exit side, no corner; built facing away, it pivots before it moves") {
