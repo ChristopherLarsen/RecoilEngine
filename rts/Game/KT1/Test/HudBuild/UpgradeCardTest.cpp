@@ -62,9 +62,10 @@ KT1_CASE("BCARD-ABILITIES", "PARITY:lua ui/game/unitviewDetail.lua:707-712: the 
 	Def d = Make(1, 1, 1, 1);
 	d.canFly = true;
 	CardContext c;
-	KT1_CHECK(Card(d, c).find("Abilities: flies") != std::string::npos);   // none listed: read off the definition
+	const auto line = [&](const std::string& text) { return Card(d, c).find("dc-ability\">" + text + "</div>") != std::string::npos; };
+	KT1_CHECK(line("flies"));                       // none listed: read off the definition
 	d.params["abilities"] = "air_defence,radar";
-	KT1_CHECK(Card(d, c).find("Abilities: air defence, radar") != std::string::npos);   // no string: the key itself
+	KT1_CHECK(line("air defence") && line("radar") && line("flies"));   // no string: the key itself
 	c.tr = [](const std::string& key, const KT1::Core::HudKit::TextArgs&) { return key == "hud.ability.radar" ? std::string("Radar") : std::string(); };
-	KT1_CHECK(Card(d, c).find("Abilities: air defence, Radar") != std::string::npos);
+	KT1_CHECK(line("air defence") && line("Radar"));
 }

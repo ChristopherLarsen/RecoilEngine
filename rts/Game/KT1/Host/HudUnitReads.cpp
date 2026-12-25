@@ -61,6 +61,7 @@
 #include "Game/KT1/Core/Projectiles/BeamCadence.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Input/KeyInput.h"
+#include "System/SpringMath.h"
 
 #include <SDL_keycode.h>
 #include <SDL_mouse.h>
