@@ -6,6 +6,8 @@
 #include "Game/KT1/Core/Move/ReachGrid.h" // KT1 hook: move-order reach (03-091)
 #include "Game/KT1/Core/Move/ReachFlood.h" // KT1 hook: the fill, and closed areas shared in a tracking pass
 #include "Game/KT1/Core/Move/ReachTiles.h" // KT1 hook: a long fill looks its squares up on all threads
+#include "Game/KT1/Core/Move/ReachRows.h" // KT1 hook: the fill over rows of bits
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "LuaInclude.h"
 #include "LuaHandle.h"
@@ -264,6 +266,7 @@ struct ReachableFillBuffers {
 	std::vector<std::uint64_t> heap;                  // best-first (ReachHeap)
 	KT1::Core::Move::ReachTiles tiles;                // a long fill's squares, looked up on all threads
 	std::vector<int> now;                             // the tiles of one go
+	KT1::Core::Move::ReachRows rows;                  // kt1listenahead 1024: the squares as rows of bits, in place of seenGen, memo and heap
 	static constexpr std::uint32_t VALUES = 4;
 	std::uint32_t gen = 0;
 
@@ -287,6 +290,12 @@ static bool ReachThreads() { static const SupComSimSwitch::Switch on{"SupComReac
 // a test's: every fill that did is run again on one thread, and a different answer is logged
 static bool ReachThreadsCheck() { static const SupComSimSwitch::Switch on{"SupComReachThreadsCheck", false}; return on; }
 
+// how a fill goes about it; the answer is the same
+struct ReachWay {
+	bool threads;   // whole tiles on all threads
+	bool rows;      // over rows of bits (ReachRows.h)
+};
+
 struct ReachProbe {
 	bool rectangle;
 	float x1, z1;
@@ -294,7 +303,7 @@ struct ReachProbe {
 
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions = nullptr);
-static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
+static bool FillReachOn(ReachWay way, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions);
 
 // 04-009: synced terrain-only feasibility probes. Return the same four values
@@ -379,40 +388,44 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
 {
 	const bool threads = ReachThreads() && ThreadPool::GetNumThreads() > 1;
-	if (!threads || !ReachThreadsCheck())
-		return FillReachOn(threads, u, gx, gz, maxSquares, out, moveGoal, ordered, probe, regions);
+	const ReachWay way{threads, KT1::Core::Move::ReachesInRows()};
+	const bool checkRows = way.rows && KT1::Core::Move::ListenChecks();
+	if (!checkRows && (!threads || !ReachThreadsCheck()))
+		return FillReachOn(way, u, gx, gz, maxSquares, out, moveGoal, ordered, probe, regions);
 
 	using KT1::Core::Move::ReachRegions;
 	ReachRegions before = (regions != nullptr) ? *regions : ReachRegions{};
-	const bool found = FillReachOn(true, u, gx, gz, maxSquares, out, moveGoal, ordered, probe, regions);
-	if (!reachableFill.tiles.Looked())
+	const bool found = FillReachOn(way, u, gx, gz, maxSquares, out, moveGoal, ordered, probe, regions);
+	if (!checkRows && !reachableFill.tiles.Looked())
 		return found;
 
 	UnitReachPoint one;
-	const bool foundOne = FillReachOn(false, u, gx, gz, maxSquares, one, moveGoal, ordered, probe, (regions != nullptr) ? &before : nullptr);
+	const bool foundOne = FillReachOn({false, false}, u, gx, gz, maxSquares, one, moveGoal, ordered, probe, (regions != nullptr) ? &before : nullptr);
 	bool same = found == foundOne && (!found || (out.reached == one.reached && out.limited == one.limited && out.x == one.x && out.z == one.z
 		&& out.visited == one.visited && out.cost == one.cost));
 	if (regions != nullptr)
 		same = same && regions->last.fits == before.last.fits && regions->last.margin == before.last.margin && regions->last.region == before.last.region
 			&& regions->Size() == before.Size() && regions->LastSquares() == before.LastSquares();
 
+	const char* name = checkRows ? "[ReachRows]" : "[ReachThreads]";
 	static int checked = 0, wrong = 0, reached = 0, limited = 0;   // over the process; a log line only
 	checked++;
 	wrong += !same;
 	reached += found && out.reached;
 	limited += found && out.limited;
 	if (!same)
-		LOG("[ReachThreads] DIFFERENT f=%d unit %d goal (%.0f, %.0f): %d squares, on one thread %d", gs->frameNum, u.id, gx, gz, out.visited, one.visited);
-	constexpr int REPORT_EVERY = 10;   // DESIGN: long fills a line
-	if (checked % REPORT_EVERY == 0)
-		LOG("[ReachThreads] f=%d %s: %d of %d long fills differ (%d reached the goal, %d hit the limit)", gs->frameNum,
+		LOG("%s DIFFERENT f=%d unit %d goal (%.0f, %.0f): %d squares, the plain fill %d", name, gs->frameNum, u.id, gx, gz, out.visited, one.visited);
+	const int reportEvery = checkRows ? 200 : 10;   // DESIGN: fills a line; the rows' check runs every fill again, the threads' only the long ones
+	if (checked % reportEvery == 0)
+		LOG("%s f=%d %s: %d of %d fills differ (%d reached the goal, %d hit the limit)", name, gs->frameNum,
 			(wrong == 0) ? "all the same" : "DIFFERENT", wrong, checked, reached, limited);
 	return found;
 }
 
-static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
+static bool FillReachOn(ReachWay way, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
 {
+	const bool threads = way.threads;
 	const CUnit* unit = &u;
 
 	if (unit->moveDef == nullptr)
@@ -508,10 +521,48 @@ static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int ma
 			});
 		}, 1, 1);
 	};
+	const bool bestFirst = SupComSimSwitch::Get("ReachFillBestFirst", true);
+	const bool inRows = way.rows && bestFirst;
+	if (inRows)
+		fb.rows.Begin(W, H);
+	// as lookAhead, a tile's squares row by row (KT1::Core::Move::LearnTile); the tests of standableBy, those on each axis apart
+	const auto rowsAhead = [&](int sx, int sz) {
+		using KT1::Core::Move::ReachTiles;
+		static_assert(ReachTiles::SIDE == KT1::Core::Move::ReachRows::SIDE);
+		fb.tiles.Take(sx, sz, ThreadPool::GetNumThreads() * ReachTiles::PER_THREAD, fb.now);
+		const int across = (W + ReachTiles::SIDE - 1) / ReachTiles::SIDE;
+		for (const int t: fb.now)
+			fb.rows.Touch(t / across * ReachTiles::SIDE, std::min((t / across + 1) * ReachTiles::SIDE, H) - 1);
+		const auto fitsX = [&](int x) {
+			const float centre = (x - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE;
+			return (!oriented || grid.x.Fits(x, W, SQUARE_SIZE)) && (!bounded || (centre - span >= bounds.x0 && centre + span <= bounds.x1));
+		};
+		const auto fitsZ = [&](int z) {
+			const float centre = (z - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE;
+			return (!oriented || grid.z.Fits(z, H, SQUARE_SIZE)) && (!bounded || (centre - span >= bounds.z0 && centre + span <= bounds.z1));
+		};
+		for_mt_chunk(0, static_cast<int>(fb.now.size()), [&](const int i) {
+			MoveTypes::CheckCollisionQuery query(unit);
+			const int thread = ThreadPool::GetThreadNum();
+			KT1::Core::Move::LearnTile(fb.rows, W, H, fb.now[i] % across * ReachTiles::SIDE, fb.now[i] / across * ReachTiles::SIDE, fx, fz, square, fitsX, fitsZ,
+				[&](int x, int z) { return standableBy(x, z, query, thread); });
+		}, 1, 1);
+	};
+	const auto know = [&](int sx, int sz) {
+		if (threads && fb.tiles.Due())
+			rowsAhead(sx, sz);
+		if (!fb.rows.Known(sx, sz))
+			fb.rows.Learn(sx, sz, standableUncached(sx, sz));
+	};
 	// the same answer, computed once per square and call (the diagonal test asks for a square's neighbours again)
 	const auto standable = [&](int sx, int sz) {
 		if (sx < 0 || sz < 0 || sx >= W || sz >= H)
 			return standableUncached(sx, sz);
+		if (inRows) {
+			if (!fb.rows.Known(sx, sz))
+				know(sx, sz);
+			return fb.rows.Open(sx, sz);
+		}
 
 		std::uint32_t& s = fb.memo[size_t(sz) * W + sx];
 
@@ -538,7 +589,6 @@ static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int ma
 		return KT1::Core::Move::ReachRank::At(grid.x.Centre(x, SQUARE_SIZE), grid.z.Centre(z, SQUARE_SIZE),
 			z * W + x, aimX, aimZ, unit->pos.x, unit->pos.z);
 	};
-	const bool bestFirst = SupComSimSwitch::Get("ReachFillBestFirst", true);
 	// The open squares are the same for every unit of this key, except for one that is let through something for itself: the factory
 	// it leaves, the raised deck it stands at (CMoveMath::IsNonBlocking; the query keeps the unit's own x and z), or its own
 	// push-resistant body. Those fill for themselves. Synced mod option "reachfillshared" (default on; "0": every unit fills)
@@ -593,24 +643,30 @@ static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int ma
 		if (regions != nullptr)
 			fb.queue.push_back(start);
 
-		const auto flood = KT1::Core::Move::BestFirstFlood(W, H, maxSquares, ssx, ssz, seedFits, goal, gen, fb.seenGen, fb.heap, standable,
-			[&](int nx, int nz, int ni, std::int64_t dSq) {
-				if (regions != nullptr)
-					fb.queue.push_back(ni);
-				if (oriented) {
-					consider(nx, nz, best);
-				} else if (best < 0 || dSq <= bestSq) {
-					const int st = stepsFromStart(nx, nz);
-					const std::int64_t ss = sqFromStart(nx, nz);
+		const auto enter = [&](int nx, int nz, int ni, std::int64_t dSq) {
+			if (regions != nullptr)
+				fb.queue.push_back(ni);
+			if (oriented) {
+				consider(nx, nz, best);
+			} else if (best < 0 || dSq <= bestSq) {
+				const int st = stepsFromStart(nx, nz);
+				const std::int64_t ss = sqFromStart(nx, nz);
 
-					if (best < 0 || dSq < bestSq || st < bestSteps || (st == bestSteps && (ss < bestStartSq || (ss == bestStartSq && ni < best)))) {
-						bestSq = dSq;
-						best = ni;
-						bestSteps = st;
-						bestStartSq = ss;
-					}
+				if (best < 0 || dSq < bestSq || st < bestSteps || (st == bestSteps && (ss < bestStartSq || (ss == bestStartSq && ni < best)))) {
+					bestSq = dSq;
+					best = ni;
+					bestSteps = st;
+					bestStartSq = ss;
 				}
-			});
+			}
+		};
+		KT1::Core::Move::FloodResult flood;
+		if (inRows) {
+			fb.rows.rings.Begin(goal.FarthestSq(W, H));
+			flood = KT1::Core::Move::BestFirstRows(W, maxSquares, ssx, ssz, seedFits, goal, fb.rows, know, enter);
+		} else {
+			flood = KT1::Core::Move::BestFirstFlood(W, H, maxSquares, ssx, ssz, seedFits, goal, gen, fb.seenGen, fb.heap, standable, enter);
+		}
 
 		if (best < 0) return false;
 		if (regions != nullptr && !flood.reached && !flood.limited) {
