@@ -109,6 +109,10 @@ KT1_CASE("MOVE-OTHER-START-STANDER", "MO3a WORKER-ROUND: a way through a standin
 	KT1_CHECK(WayRoundStander(round, through, 0.01f));
 	KT1_CHECK(!WayRoundStander(through - 1.0f, through, 0.01f));   // the only way: through it from there too
 	KT1_CHECK(WayRoundStander(through, through + 100.0f, 0.01f));  // one in the way instead of two
+	// PTH-008-E2: 37 squares to go; round the end of the wall 24 squares off the line, or past the tank in the gap
+	KT1_CHECK(LongerWay(28.0f, 18.5f));                            // worth another start
+	KT1_CHECK(!LongerWay(19.4f, 18.5f));                           // one square aside in the open: no more searches
+	KT1_CHECK(LongerWay(28.0f, 19.4f) && !LongerWay(28.0f, 27.3f));  // the way past the tank is taken, the same way from a square on is not
 	KT1_CHECK(!ThroughStander(500.0f, 1.0f));                      // a class that does not mind them
 }
 
