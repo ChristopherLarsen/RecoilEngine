@@ -425,6 +425,7 @@ endif()
 		set(test_name LoadSave)
 		set(test_src
 				"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/LoadSave/testCregLoadSave.cpp"
+				"${ENGINE_SOURCE_DIR}/System/Object.cpp"
 				"${ENGINE_SOURCE_DIR}/System/creg/Serializer.cpp"
 				"${ENGINE_SOURCE_DIR}/System/creg/VarTypes.cpp"
 				"${ENGINE_SOURCE_DIR}/System/creg/creg.cpp"

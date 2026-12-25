@@ -17,10 +17,26 @@ CR_REG_METADATA(CObject, (
 	CR_MEMBER(listening),
 	CR_MEMBER(listeners),
 	CR_MEMBER(listenersDepTbl),
-	CR_MEMBER(listeningDepTbl)
+	CR_MEMBER(listeningDepTbl),
+
+	CR_SERIALIZER(Serialize)
 ))
 
 std::atomic<std::int64_t> CObject::cur_sync_id(0);
+
+// supcom: the counter is not in a save, so after a load it stood near zero while the loaded objects kept their high ids. New objects then
+// got ids that loaded ones already have, VectorEraseSorted found the other object of that id and erased nothing, and a dead object stayed
+// in the lists of the living: the next death told freed memory about it (crash in ~CObject, L22320 and L22334). It starts above every loaded id.
+void CObject::Serialize(creg::ISerializer* s)
+{
+#ifdef USING_CREG
+	if (s->IsWriting())
+		return;
+
+	std::int64_t cur = cur_sync_id.load();
+	while (cur < sync_id && !cur_sync_id.compare_exchange_weak(cur, sync_id)) {}
+#endif
+}
 
 
 
