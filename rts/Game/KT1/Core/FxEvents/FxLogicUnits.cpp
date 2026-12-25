@@ -424,6 +424,11 @@ void BuildAt(const FxEnv& env, int32_t unit, int32_t slot) {
 			x = now.pos.x + std::cos(a * TURN) * r;
 			y = now.pos.y + b * LOW * mapUnit;
 			z = now.pos.z + std::sin(a * TURN) * r;
+		} else if (s.sizeGrowth > 0.0f) {
+			constexpr float LOW = 0.5f;                                         // PARITY: seraphim_being_built_ambient_03 to _05: over the unit's middle, 0 to 0.5 up, times the size
+			x = now.pos.x;
+			y = now.pos.y + b * LOW * size * mapUnit;
+			z = now.pos.z;
 		}
 		if (!Spawn(env, effect, {x, y, z}, UP, Priority::Death, size)) continue;
 		BuildSet e;
