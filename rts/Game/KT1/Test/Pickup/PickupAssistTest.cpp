@@ -452,6 +452,14 @@ KT1_CASE("FACTORY-FERRY-MOVES", "a unit that waits for the ferry skips the moves
 	KT1_CHECK(!Pickup::MakeFerryRider(11, {}, MOVE).Goal(x, z));
 }
 
+KT1_CASE("FERRY-FIRST-COME", "a rider told to board keeps its place behind those called and those standing at the beacon") {
+	using Order = std::vector<int32_t>;
+	KT1_CHECK((Pickup::BoardingOrder({}, {}, 7) == Order{7}));
+	KT1_CHECK((Pickup::BoardingOrder({}, {3}, 7) == Order{3, 7}));                  // L22162: unit 3 stood at the beacon and was left behind
+	KT1_CHECK((Pickup::BoardingOrder({5, 6}, {3}, 7) == Order{5, 6, 3, 7}));
+	KT1_CHECK((Pickup::BoardingOrder({5, 7}, {7, 5, 3}, 7) == Order{5, 3, 7}));     // named once, itself last
+}
+
 KT1_CASE("FACTORY-FERRY-WAIT", "the unit waits for its call; a transport lost before it changes nothing, one lost after it, or the set-down, starts the rest") {
 	const auto rider = [] { return Pickup::MakeFerryRider(11, {At(MOVE, 1, 2), At(PATROL, 5, 6)}, MOVE); };
 	auto r = rider();

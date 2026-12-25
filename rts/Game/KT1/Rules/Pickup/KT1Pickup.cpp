@@ -476,9 +476,10 @@ const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 		// A full ferry leaves this rider at the marker for the next trip or another transport.
 		if (!Fits(*t, rider)) continue;
 		if (carry != nullptr) {
-			std::vector<int32_t> candidates, taken, left;
-			if (job != state.jobs.end()) candidates = job->second.PendingBefore(rider.id);
-			candidates.push_back(rider.id);
+			std::vector<int32_t> standing, taken, left;
+			Orders::FerryStanding(Doors::Now(), t->id, standing);   // MO11: those who came first keep their places
+			const std::vector<int32_t> candidates = PK::BoardingOrder(
+				job != state.jobs.end() ? job->second.PendingBefore(rider.id) : std::vector<int32_t>{}, standing, rider.id);
 			carry->SelectLoad(t->id, candidates, taken, left);
 			if (taken.empty() || taken.back() != rider.id) continue;
 		}

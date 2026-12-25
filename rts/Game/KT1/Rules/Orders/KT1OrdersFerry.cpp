@@ -249,6 +249,14 @@ const FerryTimes& Times() {
 
 } // namespace
 
+void StandingRiders(const CO::FerryRoute& route, std::vector<int>& units) {
+	for (const CO::UnitId r : route.riders) {
+		const CUnit* u = U(r);
+		if (u == nullptr || u->isDead || u->GetTransporter() != nullptr) continue;
+		if (RiderGuard(*u, route.marker) == CO::FerryGuard::Active) units.push_back(r);
+	}
+}
+
 // Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true) (with its explosion)
 void RunSelfDestructs(const SimContext& c) {
 	CO::State* s = State();

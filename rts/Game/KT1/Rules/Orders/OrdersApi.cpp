@@ -119,6 +119,10 @@ void FerryWaiting(const SimContext&, int transport, std::vector<int>& units) {
 	if (const CO::FerryRoute* route = Route(transport)) units.insert(units.end(), route->waiting.begin(), route->waiting.end());
 }
 
+void FerryStanding(const SimContext&, int transport, std::vector<int>& units) {
+	if (const CO::FerryRoute* route = Route(transport)) Internal::StandingRiders(*route, units);
+}
+
 bool UseFerry(const SimContext&, int unit, int marker) {
 	CO::State* s = Internal::State();
 	if (s == nullptr || marker < 0) return false;
