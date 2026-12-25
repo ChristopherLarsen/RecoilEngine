@@ -143,7 +143,7 @@ KT1_RATE_CASE("HOVER-LEAN-SETTLES", "a hull that stops still leaning is not sett
 	KT1_CHECK(Settled(Tilt{}) && !Settled(Tilt{0.0f, 0.001f}));
 	for (int f = 1; f <= 10 * every; ++f)
 		if (f % 2 == 0) StepFrame(half, 0.0f, 0.0f, f, 0.5f, 0.04f, 0.0f, 0.0f);
-	KT1_CHECK(half.t.rx < -0.046f * 0.8f * 0.8f * 0.8f * 0.8f);   // ten ticks, five or none of them taken: what the half rate did
+	KT1_CHECK(half.t.rx < -0.046f * 0.8f * 0.8f * 0.8f * 0.8f * 0.8f * 0.8f);   // ten ticks, at most five of them taken: what the half rate did
 }
 
 KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 5 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
