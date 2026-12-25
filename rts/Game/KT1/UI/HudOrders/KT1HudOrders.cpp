@@ -359,6 +359,7 @@ private:
 		grid = O::Build(in);
 		if (grid.rml == markup) { MarkPriorities(); return; }       // unchanged: keep the elements (hover state, no flicker)
 		markup = grid.rml;
+		drawn.clear();   // new elements
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
 		for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i)
 			On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
@@ -431,6 +432,10 @@ private:
 			if (l.autoOn) clocks.automatic = beat;
 			const auto glow = O::GlowOf(clocks);
 			const auto colour = O::RingColour(glow);
+			auto& last = drawn[l.id];   // style text is parsed on each set: a tile that looks the same is left alone
+			const std::pair<std::string, int> now{colour, O::RingSize(0, glow)};
+			if (last == now) continue;
+			last = now;
 			for (int i = 0; i < static_cast<int>(O::GLOW_RINGS.size()); ++i) {
 				auto* ring = HudKit::El("og-" + l.id + "-" + std::to_string(i));
 				if (ring == nullptr) continue;
@@ -713,6 +718,7 @@ private:
 	std::optional<int> lastActive;
 	std::vector<O::DroneTile> droneTiles;
 	std::map<std::string, float> readyFor;   // tile id: seconds since it lit
+	std::map<std::string, std::pair<std::string, int>> drawn;   // tile id: the glow's colour and size as set
 	std::string hoverTile;
 	float hoverFor = 0.0f, beat = 0.0f;
 	std::optional<Watched> watch;
