@@ -237,6 +237,21 @@ KT1_CASE("AIRMOVE-WINGED-APPROACH", "MO3, MO8d: a winged aircraft wants no more 
 	KT1_CHECK(!aim(10, 1, true).straight && near(aim(10, 1, true).speed * 30, 152));   // a further point follows: no slowing
 }
 
+KT1_RATE_CASE("AIRMOVE-LEVEL-GAIN", "MOV-012: in the air a T1 fighter and a T1 bomber gain speed as measured in the original, at both rates") {
+	const int sps = testCase.StepsPerSecond();
+	// KMove, top speed, the speed at the start, then 0.5, 1 and 2 s later (map units a second; the original, 2026-12-25)
+	const float craft[][6] = {{1.5f, 15, 7.54f, 11.69f, 13.53f, 14.70f}, {1, 10, 4.14f, 6.54f, 7.96f, 9.29f}};
+	for (const auto& c : craft) {
+		float speed = c[2];
+		for (int i = 1; i <= 2 * sps; ++i) {
+			speed = c[1] - (c[1] - speed) * std::exp(-AM::LevelGainRate(c[0], false, sps));
+			if (i * 2 == sps) KT1_CHECK(std::fabs(speed - c[3]) < 0.05f);
+			if (i == sps) KT1_CHECK(std::fabs(speed - c[4]) < 0.05f);
+		}
+		KT1_CHECK(std::fabs(speed - c[5]) < 0.05f);
+	}
+}
+
 KT1_RATE_CASE("AIRMOVE-WINGED-SETTLES", "MO3, MO8d: a winged aircraft comes to rest on a point inside its turning circle, from any side, at both rates") {
 	const int sps = testCase.StepsPerSecond();
 	// top speed and turn (elmos, radians a second), start-turn distance, damping cap: UEA0101, UEA0103, UEA0304, XSA0402

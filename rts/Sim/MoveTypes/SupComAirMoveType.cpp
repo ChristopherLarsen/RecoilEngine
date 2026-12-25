@@ -90,6 +90,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(takeoffOvershoot),
 	CR_MEMBER(takeoffPeak),
 	CR_MEMBER(liftPhase),
+	CR_MEMBER(takeoffRun),
 	CR_MEMBER(passRun),
 	CR_MEMBER(passRandomMult),
 	CR_MEMBER(landDescent),
@@ -589,6 +590,8 @@ bool CSupComAirMoveType::Update()
 			takeoffPeak = (!winged && takeoffOvershoot > 0.0f);
 			// An order interrupting a descent can also enter TAKEOFF while airborne.
 			liftPhase = winged && owner->pos.y <= ReferenceHeight(owner->pos.x, owner->pos.z) + LAND_HEIGHT ? 0.0f : -1.0f;
+			if (liftPhase == 0.0f)
+				takeoffRun = GetRise90() * GAME_SPEED;
 			SetState(AIRCRAFT_FLYING);
 			SupComMoveTimers::Section st(SupComMoveTimers::AFlight);
 			UpdateIdle();
@@ -840,6 +843,9 @@ void CSupComAirMoveType::UpdateFlight()
 		} else if (!combat && !passOut && aimDist > 1.0f)
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
+		// MOV-012 R4 is the curve of a take-off; once in the air it gains speed by its KMove (measured 2026-12-25: UEA0102, UEA0103)
+		const float gainRate = (takeoffRun > 0.0f)? riseRate: KT1::Core::AirMove::LevelGainRate(kMove, targetChaser, GAME_SPEED);
+		takeoffRun = std::max(0.0f, takeoffRun - 1.0f);
 		dir = GetVectorFromHeading(owner->heading);
 		if (settles) {
 			const float3 way = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
@@ -854,11 +860,11 @@ void CSupComAirMoveType::UpdateFlight()
 				horSpeed = fly.Length2D();
 				dir = (horSpeed > 0.0f)? (fly / horSpeed): ZeroVector;
 			} else {
-				// speeding up keeps its measured rate (MOV-012 R4), slowing down goes at the damping's
-				horSpeed = aim.speed - (aim.speed - horSpeed) * math::exp(-((horSpeed < aim.speed)? riseRate: aim.rate));
+				// slowing down goes at the damping's rate
+				horSpeed = aim.speed - (aim.speed - horSpeed) * math::exp(-((horSpeed < aim.speed)? gainRate: aim.rate));
 			}
 		} else {
-			horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-riseRate);
+			horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-gainRate);
 		}
 
 		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
