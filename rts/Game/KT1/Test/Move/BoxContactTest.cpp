@@ -248,3 +248,14 @@ KT1_CASE("MOVE-PUSH-ORDER", "a look meets units by the cells of the original's g
 	// without cells it goes by id
 	KT1_CHECK(order({{9, 2, 2, Way{1, 0}}, {9, 1, 1, Way{1, 0}}, {9, 3, 3, Way{1, 0}, true}}) == (std::vector<int>{1, 2}));
 }
+
+KT1_CASE("MOVE-FULL-GOAL-REST", "a step into a parked unit is put back, along it or away from it is a step") {
+	const auto box = [](float x, float z) { return ContactBox{x, 0.0f, z, 0.0f, 1.0f, 3.5f, 3.0f, 3.5f}; };
+	const ContactBox parked = box(0.0f, 0.0f);
+	const auto putBack = [&](float x, float z, float sx, float sz) { return StepPutBack(BoxOverlap(box(x, z), parked), BoxOverlap(box(x + sx, z + sz), parked)); };
+	KT1_CHECK(putBack(0.0f, 7.1f, 0.0f, -0.5f));     // pr-move-89: at it, half an elmo in
+	KT1_CHECK(!putBack(0.0f, 7.6f, 0.0f, -0.5f));    // up to it
+	KT1_CHECK(!putBack(0.0f, 7.0f, 0.5f, 0.0f));     // along it
+	KT1_CHECK(!putBack(0.0f, 6.5f, 0.0f, 0.5f));     // out of it
+	KT1_CHECK(putBack(0.0f, 6.5f, 0.0f, -0.1f));
+}

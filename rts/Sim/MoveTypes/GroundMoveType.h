@@ -177,6 +177,7 @@ private:
 	virtual bool HoldLastLeg() { return false; } // supcom: no next waypoint while on the last leg to the goal is not a failed path
 	/// supcom: true while something else owns the unit's heading (ChangeHeading then does nothing)
 	virtual bool HeadingLocked() const { return false; }
+	bool PutBackByParked(const float3& step) const; // KT1: a unit at rest there would push it back again (pr-move-89)
 	void ClipStanding(float3& force) const; // supcom: no push towards a standing unit in contact (MOV-007 R1)
 	virtual void ClipCollisionForce(float3& force) const {} // supcom: a move type may drop a collision push (PTH-004-E)
 	virtual bool GoalCrowdIsObstacle() const { return false; } // supcom: the standing units at the goal count as contact (PTH-008 R4b)
