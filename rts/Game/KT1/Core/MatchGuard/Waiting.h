@@ -48,6 +48,27 @@ inline int LineLimit(const Seat& s, bool started, int dropS) {
 	return !s.gone && (s.loaded || (s.connected && !started)) ? dropS : 0;
 }
 
+// One place in the match as a player's own machine sees it before the start.
+struct Place {
+	bool arrived = false;     // its machine has loaded (the server passed its name on)
+	bool plays = false;       // no observer
+	bool ready = false;       // start position chosen
+	bool recorded = false;    // from a recording: nobody to wait for
+};
+
+// PARITY (rr-028): the panel "waiting for other players" stands from this machine's own arrival until everyone is ready, an observer
+// too (faf-re sim/CWldSession.cpp:14740-14782, WLD_DoPostInitializing and WLD_DoWaiting; lua.nx2 lua/ui/game/gamemain.lua:521-535).
+// It is all the original shows then: no list of players and no countdown. own: the index of this machine's place.
+template<typename Places>
+inline bool ShowsWait(const Places& places, int own) {
+	if (own < 0 || own >= static_cast<int>(places.size()) || !places[own].arrived) return false;
+	for (int i = 0; i < static_cast<int>(places.size()); ++i) {
+		const Place& p = places[i];
+		if (i != own && !p.recorded && (!p.arrived || (p.plays && !p.ready))) return true;
+	}
+	return false;
+}
+
 } // namespace KT1::Core::MatchGuard
 
 #endif

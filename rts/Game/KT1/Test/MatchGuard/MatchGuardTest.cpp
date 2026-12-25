@@ -140,6 +140,18 @@ KT1_CASE("GUARD-AWAITED", "rr-051, rr-046: before the start everyone who is not 
 	KT1_CHECK(!Awaited(gone, false, false) && !Awaited(gone, true, false));
 }
 
+KT1_CASE("GUARD-START-PANEL", "rr-028: the waiting panel stands from this player's arrival until everyone is in, observers too, and never in a match alone") {
+	const Place in{true, true, true}, loading{false, true, false}, choosing{true, true, false}, watcher{true, false, false}, lateWatcher{};
+	const Place recorded{false, true, false, true};
+	const auto shows = [](std::vector<Place> places, int own) { return ShowsWait(places, own); };
+	KT1_CHECK(shows({in, loading}, 0) && !shows({in, loading}, 1));             // the one who is in sees it, the late one never
+	KT1_CHECK(shows({in, in, choosing}, 0) && shows({in, in, lateWatcher}, 1));
+	KT1_CHECK(!shows({in, in, watcher}, 0) && shows({watcher, in, loading}, 0));  // an observer who is in holds nobody, and sees it too
+	KT1_CHECK(!shows({in}, 0) && !shows({in, in}, 1));
+	KT1_CHECK(!shows({loading, loading}, 0) && !shows({choosing, in}, 0));      // before the first messages; one's own choice is no wait
+	KT1_CHECK(!shows({watcher, recorded}, 0) && !shows({}, 0) && !shows({in, loading}, -1) && !shows({in, loading}, 2));
+}
+
 KT1_CASE("GUARD-LINE-LIMIT", "rr-051: a dead line is given the match's time before the start too, and one who joins a running match the engine's") {
 	const Seat loading{true, false, false, true, false}, player{true, true, false, true, true}, gone{true, true, true, true, true};
 	KT1_CHECK(LineLimit(loading, false, 180) == 180 && LineLimit(player, false, 180) == 180 && LineLimit(player, true, 180) == 180);
