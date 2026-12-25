@@ -4,6 +4,7 @@
 
 #include "AMoveRuntime.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
@@ -24,6 +25,7 @@
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -35,6 +37,8 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/SpringHash.h"
+#include "System/Log/ILog.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Core/Orders/AutoReclaim.h"
 
@@ -120,10 +124,57 @@ bool EnginePort::HoldsFire(UnitId unit) {
 	return u != nullptr && (!Targeting::Active() || !Core::Lifecycle::TakesEnemies(u->unitDef->canKamikaze, u->fireState == FIRESTATE_HOLDFIRE));
 }
 
+CA::FrontOrder EnginePort::FrontNow(UnitId unit) {
+	const CUnit* u = U(unit);
+	const ::Command* c = u != nullptr ? Orders::Internal::FrontOf(*u) : nullptr;
+	if (c == nullptr) return {};
+	return {Orders::Internal::KindOf(c->GetID()) == CO::CommandKind::AMove, c->GetTag()};
+}
+
 CA::FrontOrder EnginePort::Front(UnitId unit) {
-	Orders::Internal::ReadQueue(unit, 1, queue);
-	if (queue.empty()) return {};
-	return {queue[0].kind == CO::CommandKind::AMove, queue[0].tag};
+	const Ahead* a = AheadOf(unit);
+	if (a == nullptr) return FrontNow(unit);
+	if (Core::Move::matchSpeed.amoveAhead == 2) {
+		const CA::FrontOrder now = FrontNow(unit);
+		if (now.amove != a->front.amove || now.tag != a->front.tag) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH attack-move front f=%d unit=%d", gs->frameNum, unit);
+	}
+	return a->front;
+}
+
+// every unit's front order and, of one that fights, its weapons' reach and line of fire: only reads, so all threads take part.
+// Nothing in the walk before a unit's visit changes them, but for an order put in or taken out (RemoveOrder, InsertStep), which drops the rest
+EnginePort::Ahead EnginePort::AnswerOf(const CA::AheadAsk& ask, bool guns) {
+	Ahead a;
+	a.unit = ask.unit;
+	a.front = FrontNow(ask.unit);
+	if (!guns || ask.target == CO::NO_UNIT) return a;
+	a.target = ask.target;
+	a.only = ask.onlyWeapon;
+	a.reach = EngageNow(ask.unit, ask.target, true, ask.onlyWeapon);
+	float x = 0, z = 0, tx = 0, tz = 0;
+	if (!a.reach.can || !Position(ask.unit, x, z) || !Position(ask.target, tx, tz)) return a;
+	a.lineRead = (tx - x) * (tx - x) + (tz - z) * (tz - z) <= a.reach.reach * a.reach.reach;
+	if (a.lineRead) a.line = EngageNow(ask.unit, ask.target, false, ask.onlyWeapon);
+	return a;
+}
+
+void EnginePort::LookAhead(std::span<const CA::AheadAsk> asks) {
+	constexpr std::size_t FEW = 64;      // DESIGN: fewer cost less than waking the threads
+	constexpr int CHUNK = 32;
+	ahead.clear();
+	aheadAt = 0;
+	if (asks.size() < FEW || Core::Move::matchSpeed.amoveAhead == 0) return;
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMReach);
+	const bool guns = Targeting::EngageReadsOnly();
+	if (const CUnit* any = U(asks[0].unit); any != nullptr) Fakes::Is(any);   // its first question reads the defs: not on several threads
+	ahead.resize(asks.size());
+	for_mt_chunk(0, static_cast<int>(asks.size()), [&](const int i) { ahead[i] = AnswerOf(asks[i], guns); }, CHUNK);
+}
+
+// the walk visits its units in the order of the asks
+const EnginePort::Ahead* EnginePort::AheadOf(UnitId unit) {
+	while (aheadAt < ahead.size() && ahead[aheadAt].unit < unit) ++aheadAt;
+	return aheadAt < ahead.size() && ahead[aheadAt].unit == unit ? &ahead[aheadAt] : nullptr;
 }
 
 CA::StepOrder EnginePort::OwnStepOf(UnitId unit) {
@@ -140,6 +191,19 @@ int32_t EnginePort::ScanSteps(UnitId unit) {
 
 CA::Engaged EnginePort::Engage(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) {
 	const KT1::StepCosts::Slice slice(noLine ? KT1::StepCosts::AMReach : KT1::StepCosts::AMLine);
+	const Ahead* a = AheadOf(unit);
+	if (a == nullptr || a->target == CO::NO_UNIT || a->target != target || a->only != onlyWeapon || (!noLine && !a->lineRead))
+		return EngageNow(unit, target, noLine, onlyWeapon);
+	const CA::Engaged& found = noLine ? a->reach : a->line;
+	if (Core::Move::matchSpeed.amoveAhead == 2) {
+		const CA::Engaged now = EngageNow(unit, target, noLine, onlyWeapon);
+		if (now.can != found.can || now.reach != found.reach || now.rank != found.rank)
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH attack-move fight f=%d unit=%d target=%d line=%d", gs->frameNum, unit, target, int(!noLine));
+	}
+	return found;
+}
+
+CA::Engaged EnginePort::EngageNow(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) {
 	const CUnit* u = U(unit);   // IN2: the target it fights stays one without a contact; the leash in Fight lets go of it
 	const bool held = u != nullptr && u->commandAI->KT1FollowsLost(U(target));
 	return Of(Targeting::Engage(unit, target, noLine, onlyWeapon, held));
@@ -278,7 +342,10 @@ void EnginePort::DriveTo(UnitId unit, const CA::Goal& goal) {
 	Orders::Internal::SetMoveGoal(unit, goal.x, goal.y, goal.z, 0);
 }
 
-void EnginePort::RemoveOrder(UnitId unit, uint32_t tag) { Orders::Internal::Remove(unit, tag); }
+void EnginePort::RemoveOrder(UnitId unit, uint32_t tag) {
+	ahead.clear();
+	Orders::Internal::Remove(unit, tag);
+}
 
 bool EnginePort::WaitsForFormation(UnitId unit) { return FormationMoves::WaitsForFormation(U(unit)); }
 bool EnginePort::HeldByScript(UnitId unit) {
@@ -298,6 +365,7 @@ void EnginePort::DropOwnStep(UnitId unit) {
 }
 
 void EnginePort::InsertStep(UnitId unit, CO::OwnKind kind, int32_t target) {
+	ahead.clear();
 	const bool repair = kind == CO::OwnKind::Repair;
 	// a wreck is named to the command as the unit limit plus its id
 	const float param[] = {static_cast<float>(repair ? target : static_cast<int32_t>(unitHandler.MaxUnits()) + target)};

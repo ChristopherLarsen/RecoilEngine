@@ -33,11 +33,17 @@ class Field {
 	};
 	int width=0, height=0;
 	Bits objects, horizontal, vertical;
+	// one bit for each block of 16 by 16 squares that ever held a wall, for a look over a wide box
+	static constexpr int WIDE = 4;
+	int wideWidth=0;
+	Bits wide;
 public:
 	bool Active() const { return width != 0; }
 	void Reset(int w=0, int h=0) {
 		width=w; height=h;
 		objects.Reset(w*h); horizontal.Reset(w*h); vertical.Reset(w*h);
+		wideWidth=(w+(1<<WIDE)-1)>>WIDE;
+		wide.Reset(wideWidth*((h+(1<<WIDE)-1)>>WIDE));
 	}
 	void Insert(unsigned i, bool wall) {
 		if (!Active()) return;
@@ -45,6 +51,7 @@ public:
 		if (!wall) return;
 		horizontal.Set(i);
 		vertical.Set((i % width)*height + i/width);
+		wide.Set(((i/width)>>WIDE)*wideWidth + ((i%width)>>WIDE));
 	}
 	void Vacated(unsigned i) { if (Active()) objects.Clear(i); }
 
@@ -53,6 +60,16 @@ public:
 		const int end = column ? height : width;
 		const int base = (column ? x : z)*end;
 		return (column ? vertical : horizontal).Any(base+std::max(0,middle-distance), base+std::min(end-1,middle+distance));
+	}
+	// whether a wall may stand in the box of squares; what lies off the map is none. Wherever PossibleWall is true, so is this for any box
+	// round the squares it asks about
+	bool WallsIn(int left, int top, int right, int bottom) const {
+		if (!Active()) return true;
+		left=std::max(0,left); top=std::max(0,top); right=std::min(width-1,right); bottom=std::min(height-1,bottom);
+		if (left > right || top > bottom) return false;
+		for (int row=top>>WIDE; row<=bottom>>WIDE; ++row)
+			if (wide.Any(row*wideWidth+(left>>WIDE), row*wideWidth+(right>>WIDE))) return true;
+		return false;
 	}
 	bool Empty(unsigned i) const { return !objects.Any(i,i); }
 

@@ -270,6 +270,7 @@ private:
 	mutable PressedMemo pressedMemo;
 	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
+	bool StructuresNear() const;
 	/// whether this unit takes the gap found at at, and if so joins it
 	bool TakeGap(const float3& at, const float3& dir);
 	bool GapHasStander(const float3& at, const float3& dir, float depth) const;

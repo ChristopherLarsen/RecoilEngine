@@ -57,9 +57,20 @@ struct Wreck {
 	float metal = 0;
 };
 
+// what a walk will ask about one of its units, told before it so that the port may find the answers for all of them at once
+struct AheadAsk {
+	UnitId unit = Orders::NO_UNIT;
+	UnitId target = Orders::NO_UNIT;   // the one it fights; NO_UNIT: none
+	int32_t onlyWeapon = 0;
+};
+
 class Port {
 public:
 	virtual ~Port() = default;
+
+	// The asks of the walk that starts now, ascending by unit; empty: the walk is over. The answers must be those that Front and Engage
+	// would give at their call: a port that keeps some drops them as soon as something in the walk may change one
+	virtual void LookAhead(std::span<const AheadAsk> /*asks*/) {}
 
 	// units
 	virtual bool Valid(UnitId unit) = 0;
@@ -116,6 +127,7 @@ struct Choice {                      // Pick's answer
 // the walk's reused buffers
 struct Scratch {
 	std::vector<UnitId> due;
+	std::vector<AheadAsk> asks;
 	std::vector<SeenUnit> seen;
 	std::vector<int64_t> visited;
 	std::vector<UnitId> strip;
