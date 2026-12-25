@@ -6,6 +6,7 @@
 #include "Game/KT1/Audio/Manager/MatchResult.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
+#include "Game/KT1/Audio/Sounds/LoopLook.h"
 #include "Game/KT1/Audio/Sounds/UnitKeys.h"
 #include "Game/KT1/Core/Cues/CueState.h"
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
@@ -16,6 +17,7 @@
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudStores.h"
+#include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "SoundPlayer.h"
 #include "Sounds.h"
@@ -480,22 +482,30 @@ private:
 	void Shared(std::map<int, C::LoopPass>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f, int* budget = nullptr,
 	            const std::map<int, std::string>* variants = nullptr) {
 		const auto camera = HudMarks::CameraPos();
-		struct Group { C::Worker near; int count = 0; };
-		std::map<int, Group> kinds;            // by definition
-		for (const int unit: units) {
+		using Group = C::LoopKind;
+		const auto read = [&](int unit) -> std::optional<C::Heard> {
 			const auto u = SoundReads::Unit(unit);
-			if (!u || !u->audible) continue;
+			if (!u || !u->audible) return std::nullopt;
 			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
-			const float distance = x * x + y * y + z * z;
-			if (reach > 0.0f && distance > reach * reach) continue;
-			Group& g = kinds[u->def];
-			if (g.count++ == 0 || distance < g.near.distance) g.near = {unit, distance};
+			return C::Heard{u->def, x * x + y * y + z * z};
+		};
+		const auto due = [&](int unit) {       // a kind that waits for its next pass needs no nearest unit
+			const int def = SoundReads::KindOf(unit).def;
+			return def >= 0 && C::PassDue(next, def, now);
+		};
+		const auto all = [](int) { return true; };
+		const auto looks = UiLooks::Now();
+		const auto kinds = looks == UiLooks::PLAIN ? C::GatherKinds(units, reach, all, read) : C::GatherKinds(units, reach, due, read);   // by definition
+		if (looks == UiLooks::CHECK) {
+			auto plain = C::GatherKinds(units, reach, all, read);
+			std::erase_if(plain, [&](const auto& k) { return !C::PassDue(next, k.first, now); });
+			UiLooks::Compared("loop kinds", plain == kinds);
 		}
 		std::vector<std::pair<int, Group>> ordered(kinds.begin(), kinds.end());
 		if (reach > 0.0f)
 			std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.second.near.distance < b.second.near.distance; });
 		for (const auto& [def, g]: ordered) {
-			if (const auto at = next.find(def); at != next.end() && now < at->second.next) continue;
+			if (!C::PassDue(next, def, now)) continue;
 			if (budget != nullptr && *budget <= 0) continue;   // the viewer's lane kinds are all started: this one is dropped
 			Options o;
 			o.volume = SHARED_ONE + (1.0f - SHARED_ONE) * std::min(1.0f, static_cast<float>(g.count - 1) / SHARED_FULL);
@@ -518,11 +528,43 @@ private:
 		const auto u = SoundReads::Unit(unit);
 		return u && u->def != 0 ? C::MoveEvent(Keys(u->def), what, u->layer) : C::MoveEvent({}, what, {});
 	}
+	// whether a move loop of this kind may start now, on any layer the unit could be on
+	bool MoveDue(int def, float now) {
+		static constexpr const char* LAYERS[] = {"", "land", "water", "sub", "seabed"};   // SoundReads::UnitAt's
+		for (const char* layer: LAYERS)
+			if (C::PassDue(moveNext[def == 0 ? C::MoveEvent({}, "loop", {}) : C::MoveEvent(Keys(def), "loop", layer)], def, now)) return true;
+		return false;
+	}
 	// moving units' loops: short passes, each after the last, until they stop
 	void MoveLoops(float now) {
-		std::erase_if(loops, [](const auto& l) { return !U::Valid(l.first); });
+		const auto looks = UiLooks::Now();
 		std::map<std::string, std::vector<int>> moving;   // by event: the layer's own loop or the plain one
-		for (const auto& [unit, from]: loops) if (now >= from) moving[MoveEventOf(unit, "loop")].push_back(unit);
+		std::map<int, bool> due;                          // by definition, for this look
+		bool same = true;
+		std::erase_if(loops, [&](const auto& l) {
+			const auto kind = SoundReads::KindOf(l.first);
+			if (!kind.alive) return true;
+			if (now < l.second) return false;
+			if (looks != UiLooks::PLAIN) {                // most frames no kind of an army starts a pass
+				bool starts = false;
+				if (kind.def >= 0) {
+					const auto [at, unknown] = due.try_emplace(kind.def, false);
+					if (unknown) at->second = MoveDue(kind.def, now);
+					starts = at->second;
+				}
+				if (looks == UiLooks::CHECK) {
+					const auto u = SoundReads::Unit(l.first);
+					const bool plain = u && u->audible && C::PassDue(moveNext[MoveEventOf(l.first, "loop")], u->def, now);
+					same = same && (u ? u->def : -1) == kind.def && (starts || !plain);
+				}
+				if (!starts) return false;
+			}
+			const auto event = MoveEventOf(l.first, "loop");
+			// a kind with a sound of its own on some layer: the one it is on now may still wait
+			if (looks == UiLooks::PLAIN || C::PassDue(moveNext[event], kind.def, now)) moving[event].push_back(l.first);
+			return false;
+		});
+		if (looks == UiLooks::CHECK) UiLooks::Compared("move loops", same);
 		for (const auto& [event, units]: moving) Shared(moveNext[event], units, event, now);
 	}
 	// port 23-001: the units sounding one lane (a unit gone from the world leaves its lane here; a late joiner
@@ -547,8 +589,9 @@ private:
 		std::erase_if(barrelLoops, [](const auto& l) { return !U::Valid(l.first); });
 		std::vector<int> tracking;
 		std::map<int, std::string> variants;
+		const bool some = UiLooks::Now() == UiLooks::SHORT;   // only kinds that may start a pass now
 		for (const auto& [unit, start] : barrelLoops)
-			if (now >= start.from) { tracking.push_back(unit); variants[unit] = start.variant; }
+			if (now >= start.from && (!some || C::PassDue(barrelNext, SoundReads::KindOf(unit).def, now))) { tracking.push_back(unit); variants[unit] = start.variant; }
 		Shared(barrelNext, tracking, "barrel_loop", now, 0.0f, nullptr, &variants);
 	}
 

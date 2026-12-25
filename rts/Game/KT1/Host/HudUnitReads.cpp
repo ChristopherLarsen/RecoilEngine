@@ -203,6 +203,7 @@ struct Cache {
 	const void* handler = nullptr;
 	size_t size = 0;
 	std::unordered_map<int, Def> defs;
+	std::unordered_map<int, bool> commanders;   // by definition, as asked
 };
 Cache& Defs() {
 	static Cache cache;
@@ -309,6 +310,22 @@ std::vector<int> OfTeam(int team) {
 	if (!teamHandler.IsValidTeam(team)) return out;
 	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) out.push_back(unit->id);
 	return out;
+}
+bool SeenAsCommander(int id) {
+	int def = 0;
+	const DrawView view;
+	if (!view.SeenDefId(id, def)) return false;
+	const auto [at, unknown] = Defs().commanders.try_emplace(def, false);
+	if (unknown) {
+		const Def* d = Find(def);
+		at->second = d != nullptr && d->CommandUnit();
+	}
+	return at->second;
+}
+bool HasGivenName(int id) {
+	static const std::string KEY = "kt1_name";
+	const CUnit* u = unitHandler.GetUnit(id);
+	return u != nullptr && u->modParams.find(KEY) != u->modParams.end() && !GivenName(id).empty();
 }
 HudKit::Value Param(lua_State* L, int id, const std::string& key) {
 	const auto* unit = Ally(L, id);

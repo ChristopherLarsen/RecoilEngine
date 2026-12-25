@@ -28,6 +28,7 @@ bool Commands(int team);        // also an army out of view, whose units stay in
 bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
 const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit
 std::vector<int> OfTeam(int team);
+bool SeenAsCommander(int unit);                         // Find(Seen(unit).def)->CommandUnit(), without the rest of Seen
 HudKit::Value Param(lua_State* L, int unit, const std::string& key);   // an allied unit's rules param
 
 int Facing(lua_State* L, int unit);                     // Spring.GetUnitBuildFacing of an allied unit, else 0
@@ -76,6 +77,7 @@ bool Stunned(int unit);                                      // an allied unit t
 bool AsIcon(int unit);                                       // drawn as a strategic icon, not as its model
 std::string TextParam(int unit, const char* key);            // a text rules param: an allied unit's, or one shown to whoever has the unit in sight
 std::string GivenName(int unit);                            // the name a player gave an allied unit; empty: none
+bool HasGivenName(int unit);                                // !GivenName(unit).empty(), for looks through many units
 int TeamOf(int unit);                                       // -1: none
 int MadeAt(int unit);                                       // the frame it was created in, its building site for a structure; -1: none
 struct Known { int id = 0; float x = 0, z = 0; };
