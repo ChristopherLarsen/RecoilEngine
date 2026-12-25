@@ -1321,7 +1321,7 @@ void SupComTargeting::Update(int f)
 	deadNow.clear();
 	constexpr int REPORT_EVERY = 10 * GAME_SPEED;   // DESIGN: a test's line
 	if (ScanCheck() && f % REPORT_EVERY == 0)
-		LOG("[TgtScan] f=%d checked %d different %d", f, stChecked, stDiffer);
+		LOG("[TgtScan] f=%d %s: %d of %d scans differ", f, (stDiffer == 0)? "all the same": "DIFFERENT", stDiffer, stChecked);
 }
 
 bool SupComTargeting::OwnsAutoTarget(const CWeapon* w)
