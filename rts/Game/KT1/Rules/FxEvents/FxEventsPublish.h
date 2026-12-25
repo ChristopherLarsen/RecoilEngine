@@ -20,6 +20,7 @@
 #include "Game/KT1/Host/Snapshot.h"
 
 class CFeature;
+class CProjectile;
 class CUnit;
 
 namespace KT1::Fx {
