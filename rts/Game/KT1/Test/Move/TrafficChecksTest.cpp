@@ -131,6 +131,11 @@ KT1_CASE("MOVE-ALONG-ROUTE", "PTH-009-B, C: a tank from beside a gap finds it al
 	KT1_CHECK(!AlongRoute(2, pos, Point, 8.0f, 120.0f, InGap));   // its next two points alone
 	KT1_CHECK(!AlongRoute(6, pos, Point, 8.0f, 60.0f, InGap));    // too far ahead
 	KT1_CHECK(!AlongRoute(0, pos, Point, 8.0f, 120.0f, InGap));
+	// PTH-002-A: the wall from 1504 to 1520, a tank 16 wide: wherever its way crosses it, the gap's place is 1512
+	for (float x = 1497.3f; x < 1527.0f; x += 1.7f)
+		KT1_CHECK_EQ(GapMiddle(x, 32.0f, [x](float d) { return x + d > 1496.01f && x + d < 1527.99f; }), 1512.0f);
+	KT1_CHECK_EQ(GapMiddle(1192.3f, 16.0f, [](float) { return false; }), 1192.0f);   // no play across it
+	KT1_CHECK(LagsBehind(52.0f, 40.0f) && !LagsBehind(8.0f, 40.0f) && LagsBehind(8.0f, -2.0f));
 	int places = 0;
 	const AimPoint doubled[] = {{0.0f, 0.0f}, {0.0f, 0.0f}, {12.0f, 0.0f}, {12.0f, 100.0f}};
 	AlongRoute(4, AimPoint{0.0f, 0.0f}, [&](int i) { return doubled[i]; }, 8.0f, 40.0f, [&](AimPoint) { places++; return false; });

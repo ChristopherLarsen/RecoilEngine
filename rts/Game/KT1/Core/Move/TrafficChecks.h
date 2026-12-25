@@ -173,6 +173,19 @@ template<typename Point, typename At> bool AlongRoute(int count, AimPoint pos, c
 	return false;
 }
 
+// PTH-002-A. The middle of a gap along one axis: from `at`, inside it, a step of 1 at a time both ways while `inside(offset)` holds, up to `most`.
+// Rounded to 4 elmos (half a square, where the middle between two square edges lies), so all who find the gap find the same place.
+template<typename Inside> float GapMiddle(float at, float most, const Inside& inside)
+{
+	float lo = 0.0f, hi = 0.0f;
+	while (hi + 1.0f <= most && inside(hi + 1.0f)) hi += 1.0f;
+	while (lo - 1.0f >= -most && inside(lo - 1.0f)) lo -= 1.0f;
+	return std::floor((at + (lo + hi) * 0.5f) / 4.0f + 0.5f) * 4.0f;
+}
+
+// PTH-002-A. A path's point that lies further before the gap than the unit itself (both along the gap's axis) is behind it.
+inline constexpr bool LagsBehind(float pointBefore, float unitBefore) { return pointBefore > unitBefore; }
+
 // PTH-002-B. A unit that waits at a gap in the terrain for a mover coming the other way through it is not stuck. `along` is the product of the two
 // ways through the gap, `apartSq` how far apart the two units' gap points lie, squared (each finds its own, from its own waypoint), `width` the
 // mover's width. The other one must be on its way through: held in a queue that moves, or nearer the gap within the last `stall` frames. Two

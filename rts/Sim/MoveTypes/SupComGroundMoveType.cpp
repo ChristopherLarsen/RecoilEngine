@@ -478,6 +478,7 @@ static bool TurnGoOn() { static const SupComSimSwitch::Switch on{"SupComTurnGo",
 // a unit joins the queue this far before the gap along its axis, elmos (PLACEHOLDER: SF-PTH-002 counts arrival 2 cells
 // before the wall face, 2.5 cells from the gap's centre)
 static constexpr float GAPQ_REACH = SQUARE_SIZE * 5.0f;
+static constexpr int GAPQ_SCAN_EVERY = KT1::Core::Rate::Of30(4, GAME_SPEED);   // DESIGN: frames between looks along the way, spread over the units (cost)
 // room kept between the footprints of queued units, elmos (PLACEHOLDER: none; the engine's collisions keep footprints
 // apart, PTH-002-F measured at most 0.03 of a footprint of overlap)
 static constexpr float GAPQ_MARGIN = 0.0f;
@@ -502,6 +503,8 @@ static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far alon
 static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
 // SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
 static bool GapNearestOn() { static const SupComSimSwitch::Switch on{"SupComGapNearest", true}; return on; }   // the queue at a gap in terrain goes by the way left
+// a gap in terrain on the way a unit really drives is queued for too, and all who come to it take its middle as its place (PTH-002-A, L22214)
+static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRoute", true}; return on; }
 static bool GapOpposedOn() { static const SupComSimSwitch::Switch on{"SupComGapOpposed", true}; return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
@@ -2240,6 +2243,20 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	if (YieldLog() && !target.same(scLogTarget)) {
 		scLogTarget = target;
 		LOG("[SupComSteer] f=%d unit %d path waypoint (%.0f, %.0f) fitted (%.0f, %.0f) from (%.0f, %.0f)", gs->frameNum, owner->id, cwp.x, cwp.z, target.x, target.z, opos.x, opos.z);
+	}
+
+	// queued for a gap in terrain with the waypoint still behind it, from its straight way there: that one is skipped, and it drives at the gap
+	if (GapRouteOn() && gqKey >= 0 && gqFrame >= 0 && gqWidth <= 0.0f && progressState == Active && cwp.y != -1.0f && cwp.SqDistance2D(goalPos) > Square(SQUARE_SIZE)) {
+		const float s = (gqPos - opos).dot(gqDir);
+		if (KT1::Core::Move::LagsBehind((gqPos - cwp).dot(gqDir), s)) {
+			const float mouth = HalfSize() * 2.0f * GAPQ_MOUTH;
+			const float3 on = gqPos - gqDir * ((s > 0.0f)? std::min(s, mouth): -mouth);
+			if (LineFits(opos, on, false)) {
+				TriggerSkipWayPoint();
+				CGroundMoveType::SetWaypointDir(OffWall((s > 0.0f)? GapQueueTarget(gqPos, opos, gqPos): on, gqPos, opos), opos);
+				return;
+			}
+		}
 	}
 
 	// at a repaired waypoint the engine does not see its own as reached (it skips only within 7 elmos): ask it to
@@ -4844,6 +4861,16 @@ int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 		if (FootprintBlocked(at + ax * w) || FootprintBlocked(at - ax * w))
 			continue;
 
+		// one place for one gap, wherever in it the point lay: units found it from different points and queued apart
+		if (GapRouteOn()) {
+			const float alongMid = KT1::Core::Move::GapMiddle(at.dot(ax), w * 2.0f, [&](float d) {
+				return FootprintBlocked(at + ax * d + lat * w) && FootprintBlocked(at + ax * d - lat * w); });
+			float3 mid = at + ax * (alongMid - at.dot(ax));
+			const float acrossMid = KT1::Core::Move::GapMiddle(at.dot(lat), w, [&](float d) { return !FootprintBlocked(mid + lat * d); });
+			mid += lat * (acrossMid - at.dot(lat));
+			if (!FootprintBlocked(mid))
+				at = mid;
+		}
 		return k;
 	}
 
@@ -5104,6 +5131,26 @@ void CSupComGroundMoveType::UpdateGapQueue()
 				gqDepth = 0.0f;
 				break;
 			}
+		}
+		// steered straight at a far point the unit's waypoints lag beside it, and neither is the gap's: nobody queued and all pressed into its
+		// mouth at once (PTH-002-A, L22214). Along the way it drives, once it is as near as its queue reaches
+		if (gqKey < 0 && GapRouteOn() && ((gs->frameNum + owner->id) % GAPQ_SCAN_EVERY) == 0) {
+			KT1::StepCosts::Slice timer(KT1::StepCosts::Waypoints,KT1::StepCosts::Sample(gs->frameNum,owner->id));
+			std::vector<float3> route;
+			RouteAhead(route);
+			if (SteersAhead())
+				KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
+			KT1::Core::Move::AlongRoute(int(route.size()), KT1::Core::Move::AimPoint{pos.x, pos.z},
+				[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, GAPQ_REACH * 3.0f, [&](KT1::Core::Move::AimPoint p) {
+					float3 at;
+					float3 dir;
+
+					if (!GapAt(float3(p.x, pos.y, p.z), at, dir) || (at - pos).dot(dir) > GAPQ_REACH || !TakeGap(at, dir))
+						return false;
+					gqWidth = 0.0f;
+					gqDepth = 0.0f;
+					return true;
+				});
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
