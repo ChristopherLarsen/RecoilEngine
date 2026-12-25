@@ -234,7 +234,7 @@ KT1_CASE("SND-LAYER", "dive and surface on a change; the first sight plays nothi
 	KT1_CHECK(LayerStep(f.state, 5, true) == LayerCue::Dive);
 }
 
-KT1_CASE("SOUND-SHIELD", "hit sounds at most once per gap; state changes: up, break, fall; gone forgets") {
+KT1_CASE("SOUND-SHIELD", "hit sounds at most once per gap; state changes: up, fall; gone forgets") {
 	Fixture f(30);
 	BeginStep(f.state, f.params, 0);
 	KT1_CHECK(ShieldHitAdmit(f.state, f.params, 5));
@@ -242,13 +242,13 @@ KT1_CASE("SOUND-SHIELD", "hit sounds at most once per gap; state changes: up, br
 	KT1_CHECK(!ShieldHitAdmit(f.state, f.params, 5));
 	BeginStep(f.state, f.params, 8);
 	KT1_CHECK(ShieldHitAdmit(f.state, f.params, 5));
-	KT1_CHECK(ShieldStateStep(f.state, 5, 1, false) == ShieldCue::None);
-	KT1_CHECK(ShieldStateStep(f.state, 5, 0, true) == ShieldCue::Break);
-	KT1_CHECK(ShieldStateStep(f.state, 5, 0, true) == ShieldCue::None);
-	KT1_CHECK(ShieldStateStep(f.state, 5, 1, false) == ShieldCue::Up);
-	KT1_CHECK(ShieldStateStep(f.state, 5, 0, false) == ShieldCue::Fall);
-	KT1_CHECK(ShieldStateStep(f.state, 5, -1, false) == ShieldCue::None);
-	KT1_CHECK(ShieldStateStep(f.state, 5, 0, false) == ShieldCue::None);
+	KT1_CHECK(ShieldStateStep(f.state, 5, 1) == ShieldCue::None);
+	KT1_CHECK(ShieldStateStep(f.state, 5, 0) == ShieldCue::Fall);
+	KT1_CHECK(ShieldStateStep(f.state, 5, 0) == ShieldCue::None);
+	KT1_CHECK(ShieldStateStep(f.state, 5, 1) == ShieldCue::Up);
+	KT1_CHECK(ShieldStateStep(f.state, 5, 0) == ShieldCue::Fall);
+	KT1_CHECK(ShieldStateStep(f.state, 5, -1) == ShieldCue::None);
+	KT1_CHECK(ShieldStateStep(f.state, 5, 0) == ShieldCue::None);
 }
 
 KT1_CASE("SOUND-ZOOM", "a cue is held back above its cut; cut 0 never holds") {

@@ -110,7 +110,7 @@ struct BuildSlotRow {
 	bool pool = false;                // DATA: made only until the pool starts to shrink (slot 2)
 	// The set's size, `d` in its effect; both 0: none, and the sets stand anywhere on the built part
 	float size_per_extent = 0.0f;     // DATA: times the unit's width and length together, in map units; the sets stand in a ring of that size on the ground
-	float size_growth = 0.0f;         // DATA: 1 + this times the unit's length in map units times its progress
+	float size_growth = 0.0f;         // DATA: 1 + this times the unit's length in map units times its progress; the sets stand at the unit's foot, over its middle
 	template<class S> void Describe(S& s) {
 		s.Field("slot", slot);
 		s.Field("effects", effects);

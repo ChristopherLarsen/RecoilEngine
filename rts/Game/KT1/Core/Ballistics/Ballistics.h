@@ -57,6 +57,10 @@ inline float LeadSpeed(float speed, bool gravity, const Vec& muzzle) {
 // The flight time a turret leads by: the flat distance over the shot's flat speed, solved again for the place the target
 // will be at, until it changes by `close` or less (0.1 s in the original), ten rounds at most. A target that outruns the
 // shot ends after the tenth. PARITY: faf-re ai/CAimManipulator.cpp:450-499. off: the target from the muzzle; vel: its velocity
+// A barrel that stands almost upright has nearly no flat speed, and ten rounds then lead by millions of elmos and more, where the
+// last bit of the barrel's direction decides the result. A lead that passes FAR_LEAD, well past the largest map (81 km is 32,768
+// elmos), stops there: still off every map and along the target's course, so out of reach as in the original, which has no limit
+inline constexpr float FAR_LEAD = 100000;
 inline float LeadSteps(const Vec& off, const Vec& vel, float flatSpeed, float close) {
 	constexpr int ROUNDS = 10;
 	if (!(flatSpeed > 0)) return 0;   // no lead
@@ -64,12 +68,15 @@ inline float LeadSteps(const Vec& off, const Vec& vel, float flatSpeed, float cl
 		const float x = off.x + vel.x * t, z = off.z + vel.z * t;
 		return std::sqrt(x * x + z * z) / flatSpeed;
 	};
+	const float pace = std::sqrt(vel.x * vel.x + vel.z * vel.z);
+	const float longest = pace > 0 ? FAR_LEAD / pace : 0.0f;   // a target that stands still settles in the first round
 	float t = flight(0);
 	for (int i = 0; i < ROUNDS; ++i) {
 		const float next = flight(t);
 		const bool settled = std::fabs(next - t) <= close;
 		t = next;
 		if (settled) break;
+		if (t > longest) return longest;
 	}
 	return t;
 }

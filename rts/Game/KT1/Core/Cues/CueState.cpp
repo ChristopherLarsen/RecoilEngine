@@ -438,7 +438,7 @@ LayerCue LayerStep(CueState& state, int32_t id, bool submerged) {
 	return submerged ? LayerCue::Dive : LayerCue::Surface;
 }
 
-ShieldCue ShieldStateStep(CueState& state, int32_t id, int up, bool collapsed) {
+ShieldCue ShieldStateStep(CueState& state, int32_t id, int up) {
 	const DenseIndex::Slot i = Slot(state, id);
 	if (i == DenseIndex::NONE) return ShieldCue::None;
 	if (up < 0) {
@@ -449,8 +449,7 @@ ShieldCue ShieldStateStep(CueState& state, int32_t id, int up, bool collapsed) {
 	const int8_t before = state.shieldUp[i];
 	state.shieldUp[i] = static_cast<int8_t>(up);
 	if (before == SHIELD_UNSEEN || before == up) return ShieldCue::None;
-	if (up == 1) return ShieldCue::Up;
-	return collapsed ? ShieldCue::Break : ShieldCue::Fall;
+	return up == 1 ? ShieldCue::Up : ShieldCue::Fall;
 }
 
 bool ShieldHitAdmit(CueState& state, const CueParams& params, int32_t id) {

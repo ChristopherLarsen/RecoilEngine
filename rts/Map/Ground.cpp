@@ -3,6 +3,7 @@
 
 #include "Ground.h"
 #include "ReadMap.h"
+#include "Game/KT1/Core/Placement/CellAt.h"
 #include "Game/KT1/Core/Placement/HeightCell.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -16,6 +17,7 @@
 #undef far // avoid collision with windef.h
 #undef near
 
+using KT1::Core::Placement::CellAt;
 using KT1::Core::Placement::FirstHitAlong;
 using KT1::Core::Placement::HeightCell;
 using KT1::Core::Placement::SkipAbove;
@@ -358,8 +360,8 @@ float CGround::GetApproximateHeight(float x, float z, bool synced)
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float* heightMap = readMap->GetSharedCenterHeightMap(synced);
 
-	const int xsquare = std::clamp(int(x) / SQUARE_SIZE, 0, mapDims.mapxm1);
-	const int zsquare = std::clamp(int(z) / SQUARE_SIZE, 0, mapDims.mapym1);
+	const int xsquare = CellAt(x / SQUARE_SIZE, 0, mapDims.mapxm1);
+	const int zsquare = CellAt(z / SQUARE_SIZE, 0, mapDims.mapym1);
 	return heightMap[zsquare * mapDims.mapx + xsquare];
 }
 
@@ -400,8 +402,8 @@ float CGround::GetOrigHeight(float x, float z)
 const float3& CGround::GetNormal(float x, float z, bool synced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const int xsquare = std::clamp(int(x) / SQUARE_SIZE, 0, mapDims.mapxm1);
-	const int zsquare = std::clamp(int(z) / SQUARE_SIZE, 0, mapDims.mapym1);
+	const int xsquare = CellAt(x / SQUARE_SIZE, 0, mapDims.mapxm1);
+	const int zsquare = CellAt(z / SQUARE_SIZE, 0, mapDims.mapym1);
 
 	const float3* normalMap = readMap->GetSharedCenterNormals(synced);
 	return normalMap[xsquare + zsquare * mapDims.mapx];
@@ -420,8 +422,8 @@ const float3& CGround::GetNormalAboveWater(float x, float z, bool synced)
 float CGround::GetSlope(float x, float z, bool synced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const int xhsquare = std::clamp(int(x) / (2 * SQUARE_SIZE), 0, mapDims.hmapx - 1);
-	const int zhsquare = std::clamp(int(z) / (2 * SQUARE_SIZE), 0, mapDims.hmapy - 1);
+	const int xhsquare = CellAt(x / (2 * SQUARE_SIZE), 0, mapDims.hmapx - 1);
+	const int zhsquare = CellAt(z / (2 * SQUARE_SIZE), 0, mapDims.hmapy - 1);
 	const float* slopeMap = readMap->GetSharedSlopeMap(synced);
 
 	return slopeMap[xhsquare + zhsquare * mapDims.hmapx];
@@ -431,8 +433,8 @@ float CGround::GetSlope(float x, float z, bool synced)
 float3 CGround::GetSmoothNormal(float x, float z, bool synced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const int sx = std::clamp(int(math::floor(x / SQUARE_SIZE)), 1, mapDims.mapx - 2);
-	const int sz = std::clamp(int(math::floor(z / SQUARE_SIZE)), 1, mapDims.mapy - 2);
+	const int sx = CellAt(x / SQUARE_SIZE, 1, mapDims.mapx - 2);
+	const int sz = CellAt(z / SQUARE_SIZE, 1, mapDims.mapy - 2);
 
 	const float dx = (x / SQUARE_SIZE) - sx;
 	const float dz = (z / SQUARE_SIZE) - sz;
@@ -543,8 +545,8 @@ float CGround::TrajectoryGroundCol(const float3& trajStartPos, const float3& tra
 
 int CGround::GetSquare(const float3& pos) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const int x = std::clamp((int(pos.x) / SQUARE_SIZE), 0, mapDims.mapxm1);
-	const int z = std::clamp((int(pos.z) / SQUARE_SIZE), 0, mapDims.mapym1);
+	const int x = CellAt(pos.x / SQUARE_SIZE, 0, mapDims.mapxm1);
+	const int z = CellAt(pos.z / SQUARE_SIZE, 0, mapDims.mapym1);
 
 	return (x + z * mapDims.mapx);
 };

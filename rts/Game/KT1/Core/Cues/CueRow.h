@@ -6,7 +6,7 @@
 //
 // A row's `on` (Core/Common/EventMapRow.h) is a sim event name (UnitDestroyed, ProjectileCreated, Explosion, ...) or one
 // of these triggers: move_start, move_stop, fuel_low, fuel_empty, refuel, repair, capture_start, capture_stall,
-// capture_complete, dive, surface, shield_hit, shield_up, shield_break, shield_fall, build_loop, weapon_charge,
+// capture_complete, dive, surface, shield_hit, shield_up, shield_fall, build_loop, weapon_charge,
 // barrel_start, barrel_stop, beam_start, beam_stop, and any cue a caller
 // raises by name (Audio/Cues/CueApi.h: cargo_load, dock, silo_ready, launch_strategic, jam_on, sacrifice, ...).
 // A cue raised by name needs no row.

@@ -66,16 +66,16 @@ void ShieldHit(int unitId, const float3& pos) {
 	sim->Emit("shield_hit", s);
 }
 
-void ShieldState(int unitId, int up, std::string_view reason, float height) {
+void ShieldState(int unitId, int up, float height) {
 	CueSim* sim = ActiveSim();
 	if (sim == nullptr) return;
 	using Core::Cues::ShieldCue;
-	const ShieldCue cue = Core::Cues::ShieldStateStep(sim->State(), unitId, up, reason == "collapsed");
+	const ShieldCue cue = Core::Cues::ShieldStateStep(sim->State(), unitId, up);
 	const CUnit* u = Live(unitId);
 	if (cue == ShieldCue::None || u == nullptr) return;
 	Subject s = Of(u);
 	s.pos.y += height;
-	sim->Emit(cue == ShieldCue::Up ? "shield_up" : cue == ShieldCue::Break ? "shield_break" : "shield_fall", s);
+	sim->Emit(cue == ShieldCue::Up ? "shield_up" : "shield_fall", s);
 }
 
 void CaptureProgress(int targetId, int captorId, float progress) {

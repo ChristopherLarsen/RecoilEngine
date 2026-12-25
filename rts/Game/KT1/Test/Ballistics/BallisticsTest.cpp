@@ -119,3 +119,15 @@ KT1_CASE("BAL-LEAD", "the flight time is solved again for the predicted place, t
 	KT1_CHECK(std::fabs(LeadSpeed(10, true, Vec{0.01f, 0.99995f, 0}) - 0.1f) < 1e-5f);     // nearly upright: it leads very far
 	KT1_CHECK(LeadSpeed(10, false, Vec{0, 1, 0}) == 10 && LeadSpeed(10, false, Vec{0.6f, 0.8f, 0}) == 10);   // a missile or a bolt
 }
+
+KT1_CASE("BAL-LEAD-FAR", "an almost upright barrel does not lead past FAR_LEAD: a fighter passing over unit 6283's gun, long game b, frame 52183") {
+	const float close = 3;
+	const Vec off{-12.67f, 101.9f, -3.07f}, vel{3.562255859f, 0.148086548f, 0.985595703f};
+	const auto lead = [&](const Vec& v, float t) { return std::sqrt(v.x * v.x + v.z * v.z) * t; };
+	for (const Vec barrel : {Vec{0.0103438f, 0.9999285f, 0.0052326f}, Vec{0.0103439f, 0.9999285f, 0.0052326f}, Vec{0.0011f, 0.9999994f, 0}}) {
+		const float t = LeadSteps(off, vel, LeadSpeed(24, true, barrel), close);
+		KT1_CHECK(std::fabs(lead(vel, t) - FAR_LEAD) < 1);   // it was 2.7 * 10^13 for the first
+	}
+	KT1_CHECK(lead(vel, LeadSteps(off, vel, 24, close)) < 5);   // the same target from a level barrel
+	KT1_CHECK(LeadSteps(Vec{800, 0, 0}, Vec{}, 0.0001f, close) == 800 / 0.0001f);   // a target that stands still has no lead to limit
+}

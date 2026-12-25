@@ -189,7 +189,6 @@ private:
 		bool hasShield = false;          // the descriptor has a shield: the look is stepped
 		float shieldIdle = 0.1f;         // DESIGN: the dome's opacity at full health (ANM-004 v2 SF-ANM-4; customParams anm_shield_idle_opacity)
 		float shieldLife = 0.6f;         // DESIGN: seconds an impact mark lasts (customParams anm_shield_impact_life)
-		float shieldDown = 0.45f;        // DESIGN: seconds of the fade after a switch-off or energy loss
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;

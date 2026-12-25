@@ -74,7 +74,7 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 			e.hullCentre = {d.hull.centre[0], d.hull.centre[1], d.hull.centre[2]};   // DESIGN: across, up, ahead
 		}
 		DisplayEvents::Send(e);
-		Cues::ShieldState(n.unit, e.up, e.up == 0 && n.amount <= 0.0f ? "collapsed" : "", d.height);
+		Cues::ShieldState(n.unit, e.up, d.height);
 	}
 }
 

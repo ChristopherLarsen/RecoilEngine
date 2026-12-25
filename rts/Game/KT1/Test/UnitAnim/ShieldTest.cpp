@@ -6,7 +6,7 @@
 
 namespace {
 using namespace KT1::Core::UnitAnim;
-const ShieldLook LOOK{0.1f, 0.6f, 0.45f};   // DESIGN: shield_fx.lua CFG idleOpacity, rippleLife, powerDownLife (test values)
+const ShieldLook LOOK{0.1f, 0.6f};   // DESIGN: shield_fx.lua CFG idleOpacity, rippleLife (test values)
 }
 
 KT1_CASE("ANM-SHIELD-01", "opacity: idle at full health, rising as health falls, 1 when empty; clamped") {
@@ -28,21 +28,12 @@ KT1_CASE("ANM-SHIELD-02", "hits count flashes and set the impact mark; it is liv
 	KT1_CHECK(!t.live);
 }
 
-KT1_CASE("ANM-SHIELD-03", "down: 0 at once after a collapse; else a fade from the last opacity over the power-down life; 0 before any down") {
+KT1_CASE("ANM-SHIELD-03", "down: 0 at once, whatever took the shield down; PARITY: lua/shield.lua RemoveShield") {
 	ShieldTrack t;
 	Shield::Step(t, false, 1, 10, 30, LOOK);
 	KT1_CHECK(!t.visible && t.op == 0);
 	Shield::Step(t, true, 0, 20, 30, LOOK);
 	KT1_CHECK(t.op == 1.0f);
-	Shield::Down(t, false, 30);
-	Shield::Step(t, false, 0, 30, 30, LOOK);
-	KT1_CHECK(t.op == 1.0f);
-	Shield::Step(t, false, 0, 36, 30, LOOK);
-	KT1_CHECK(t.op == 1.0f * std::max(0.0f, 1 - float(6) / 30 / 0.45f));
-	Shield::Step(t, false, 0, 60, 30, LOOK);
-	KT1_CHECK(t.op == 0);
-	Shield::Step(t, true, 0, 70, 30, LOOK);
-	Shield::Down(t, true, 71);
-	Shield::Step(t, false, 0, 71, 30, LOOK);
-	KT1_CHECK(t.op == 0);
+	Shield::Step(t, false, 0, 21, 30, LOOK);
+	KT1_CHECK(!t.visible && t.op == 0);
 }
