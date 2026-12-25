@@ -168,9 +168,10 @@ bool OwnKind(int32_t cmd, const F::HoldRecord& m) {
 	if (m.order == CMD_PATROL && cmd == CMD_FIGHT) return true;   // a patrol runs each leg as a fight order to its point
 	return F::FirstIsOwn(cmd, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE, CMD_ATTACK);
 }
-// a slot's order in a unit's queue: its command goes to the slot (a patrol start there is another order)
+// a slot's order in a unit's queue: its command goes to the slot, also where the game rewrote its point (RunsSlot; OR10: the queued
+// point lies a few elmos off the slot, and an exact compare gave the queued second move the running one's hold)
 bool IsSlotOrder(const Command& c, const F::HoldRecord& m) {
-	return c.GetNumParams() >= 3 && c.GetID() != CMD_ATTACK && OwnKind(c.GetID(), m) && c.GetParam(0) == static_cast<float>(m.x) && c.GetParam(2) == static_cast<float>(m.z);   // DESIGN: x, y, z
+	return c.GetNumParams() >= 3 && c.GetID() != CMD_ATTACK && F::RunsSlot(OwnKind(c.GetID(), m), c.GetParam(0), c.GetParam(2), m, MU);   // DESIGN: x, y, z
 }
 auto InQueue(const CUnit& u) {
 	return [&q = Doors::Queue(u)](const F::HoldRecord& m) {
