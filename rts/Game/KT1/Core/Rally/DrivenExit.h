@@ -81,6 +81,10 @@ int32_t PlanFrames(const DrivePlan& p);
 // the pose `n` frames after the release (n >= 0)
 DrivePose PoseAt(const DrivePlan& p, int32_t n);
 
+// a rest point (rx, rz) that a standing unit at (sx, sz) covers, their places meeting within `touch` on both axes: the last leg, from
+// (cx, cz), then ends where the unit is `gap` from it on one axis. True: (rx, rz) moved back along the leg; false: free, or no room on the leg
+bool StopShort(float cx, float cz, float sx, float sz, float touch, float gap, float& rx, float& rz);
+
 // a 1-D move from rest to rest over `len` (trapezoid, or triangle when short): distance after `t` frames, and the frames it takes
 float TrapezoidAt(float len, float vmax, float accel, float brake, float t);
 float TrapezoidFrames(float len, float vmax, float accel, float brake);

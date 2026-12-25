@@ -63,6 +63,22 @@ KT1_CASE("RALLY-DRIVE-3", "FAC-002 v8 R8d: the pose is a function of the plan an
 	}
 }
 
+KT1_CASE("RALLY-DRIVE-SHORT", "FAC-002 U: the second unit stops 2 map units short of the one on its rest point, on the same way") {
+	// PARITY G0-FACEXIT [script_rally] first_rest (-0.01, 15.81), second_rest (-0.02, 13.76): a rally 15 ahead, the corner 3.405 east
+	float x = -0.01f * 8, z = 15.81f * 8;
+	const float cx = 3.405f * 8;
+	KT1_CHECK(StopShort(cx, 0, -0.01f * 8, 15.81f * 8, 8, 16, x, z));
+	KT1_CHECK(std::fabs(z - 13.76f * 8) < 1);
+	KT1_CHECK(std::fabs((x + 0.08f) / (z - 15.81f * 8) - (cx + 0.08f) / (-15.81f * 8)) < 0.001f);   // still on the line from the corner
+	// 50 ahead: 49.81, then 47.77
+	x = 0; z = 49.81f * 8;
+	KT1_CHECK(StopShort(cx, 0, 0, 49.81f * 8, 8, 16, x, z) && std::fabs(z - 47.77f * 8) < 1);
+	// a unit beside the point leaves it free; a corner nearer than that leaves no room
+	x = 0; z = 100;
+	KT1_CHECK(!StopShort(cx, 0, 8, 100, 8, 16, x, z) && x == 0 && z == 100);
+	KT1_CHECK(!StopShort(4, 90, 0, 100, 8, 16, x, z) && x == 0 && z == 100);
+}
+
 KT1_CASE("RALLY-DRIVE-4", "FAC-002 v8 R8a (c), (d): facing the exit side, no corner; built facing away, it pivots before it moves") {
 	DriveFacts f = South();
 	f.corner = false;

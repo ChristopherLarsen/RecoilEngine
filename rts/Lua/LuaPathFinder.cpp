@@ -5,10 +5,12 @@
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/Move/ReachGrid.h" // KT1 hook: move-order reach (03-091)
 #include "Game/KT1/Core/Move/ReachFlood.h" // KT1 hook: the fill, and closed areas shared in a tracking pass
+#include "Game/KT1/Core/Move/ReachTiles.h" // KT1 hook: a long fill looks its squares up on all threads
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "LuaInclude.h"
 #include "LuaHandle.h"
 #include "LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Path/IPathManager.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
@@ -18,8 +20,11 @@
 #include "Map/ReadMap.h"
 #include "System/SpringMath.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Log/ILog.h"
+#include "System/Threading/ThreadPool.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -257,6 +262,8 @@ struct ReachableFillBuffers {
 	std::vector<std::uint32_t> squares;               // gen * VALUES + the ReachSquare
 	std::vector<int> queue;
 	std::vector<std::uint64_t> heap;                  // best-first (ReachHeap)
+	KT1::Core::Move::ReachTiles tiles;                // a long fill's squares, looked up on all threads
+	std::vector<int> now;                             // the tiles of one go
 	static constexpr std::uint32_t VALUES = 4;
 	std::uint32_t gen = 0;
 
@@ -275,6 +282,11 @@ struct ReachableFillBuffers {
 
 static ReachableFillBuffers reachableFill;
 
+// A long fill asks for whole tiles of squares on all threads (ReachTiles.h): the same squares are open, so the fill is the same. 0: one by one
+static bool ReachThreads() { static const SupComSimSwitch::Switch on{"SupComReachThreads", true}; return on; }
+// a test's: every fill that did is run again on one thread, and a different answer is logged
+static bool ReachThreadsCheck() { static const SupComSimSwitch::Switch on{"SupComReachThreadsCheck", false}; return on; }
+
 struct ReachProbe {
 	bool rectangle;
 	float x1, z1;
@@ -282,6 +294,8 @@ struct ReachProbe {
 
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions = nullptr);
+static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
+	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions);
 
 // 04-009: synced terrain-only feasibility probes. Return the same four values
 // as GetUnitReachablePoint. Orders still account for structures.
@@ -364,6 +378,41 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
 {
+	const bool threads = ReachThreads() && ThreadPool::GetNumThreads() > 1;
+	if (!threads || !ReachThreadsCheck())
+		return FillReachOn(threads, u, gx, gz, maxSquares, out, moveGoal, ordered, probe, regions);
+
+	using KT1::Core::Move::ReachRegions;
+	ReachRegions before = (regions != nullptr) ? *regions : ReachRegions{};
+	const bool found = FillReachOn(true, u, gx, gz, maxSquares, out, moveGoal, ordered, probe, regions);
+	if (!reachableFill.tiles.Looked())
+		return found;
+
+	UnitReachPoint one;
+	const bool foundOne = FillReachOn(false, u, gx, gz, maxSquares, one, moveGoal, ordered, probe, (regions != nullptr) ? &before : nullptr);
+	bool same = found == foundOne && (!found || (out.reached == one.reached && out.limited == one.limited && out.x == one.x && out.z == one.z
+		&& out.visited == one.visited && out.cost == one.cost));
+	if (regions != nullptr)
+		same = same && regions->last.fits == before.last.fits && regions->last.margin == before.last.margin && regions->last.region == before.last.region
+			&& regions->Size() == before.Size() && regions->LastSquares() == before.LastSquares();
+
+	static int checked = 0, wrong = 0, reached = 0, limited = 0;   // over the process; a log line only
+	checked++;
+	wrong += !same;
+	reached += found && out.reached;
+	limited += found && out.limited;
+	if (!same)
+		LOG("[ReachThreads] DIFFERENT f=%d unit %d goal (%.0f, %.0f): %d squares, on one thread %d", gs->frameNum, u.id, gx, gz, out.visited, one.visited);
+	constexpr int REPORT_EVERY = 10;   // DESIGN: long fills a line
+	if (checked % REPORT_EVERY == 0)
+		LOG("[ReachThreads] f=%d %s: %d of %d long fills differ (%d reached the goal, %d hit the limit)", gs->frameNum,
+			(wrong == 0) ? "all the same" : "DIFFERENT", wrong, checked, reached, limited);
+	return found;
+}
+
+static bool FillReachOn(bool threads, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
+	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
+{
 	const CUnit* unit = &u;
 
 	if (unit->moveDef == nullptr)
@@ -412,23 +461,27 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 
 	ReachableFillBuffers& fb = reachableFill;
 	const std::uint32_t gen = fb.Next(size_t(W) * H);
+	fb.tiles.Begin(W, H, gen);
 
 	// whether the move class can go on this square's ground, and whether something there may block it, computed once a call: footprints
 	// next to each other share most squares, and most of a map has no structure near
 	using KT1::Core::Move::ReachSquare;
 	constexpr std::uint32_t VALUES = ReachableFillBuffers::VALUES;
+	// (atomic: tiles next to each other share squares, and any thread writes the same value)
 	const auto square = [&](int x, int z) {
 		const size_t i = size_t(z) * W + x;
-		std::uint32_t& s = fb.squares[i];
+		const std::atomic_ref<std::uint32_t> known(fb.squares[i]);
+		std::uint32_t s = known.load(std::memory_order_relaxed);
 		if (s / VALUES != gen) {
 			const ReachSquare v = CMoveMath::GetPosSpeedMod(md, x, z) <= 0.0f ? ReachSquare::Closed
 				: (probe == nullptr && CMoveMath::SquareMayHoldStructure(int(i), &collisionQuery)) ? ReachSquare::Ask : ReachSquare::Open;
 			s = gen * VALUES + std::uint32_t(v);
+			known.store(s, std::memory_order_relaxed);
 		}
 		return ReachSquare(s % VALUES);
 	};
 	// a square the unit can stand on: every square of its footprint passable, no structure there
-	const auto standableUncached = [&](int sx, int sz) {
+	const auto standableBy = [&](int sx, int sz, MoveTypes::CheckCollisionQuery& query, int thread) {
 		if (oriented && (!grid.x.Fits(sx, W, SQUARE_SIZE) || !grid.z.Fits(sz, H, SQUARE_SIZE)))
 			return false;
 		const int x0 = sx - (fx >> 1);
@@ -437,9 +490,23 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 			return false;
 
 		return KT1::Core::Move::FootprintStands(W, H, x0, z0, fx, fz, square, [&] {
-			collisionQuery.UpdateElevationForPos(int2{sx, sz});
-			return ((CMoveMath::RangeIsBlocked(x0, x0 + fx - 1, z0, z0 + fz - 1, &collisionQuery, 0) & CMoveMath::BLOCK_STRUCTURE) == 0);
+			query.UpdateElevationForPos(int2{sx, sz});
+			return ((CMoveMath::RangeIsBlocked(x0, x0 + fx - 1, z0, z0 + fz - 1, &query, thread) & CMoveMath::BLOCK_STRUCTURE) == 0);
 		});
+	};
+	const auto standableUncached = [&](int sx, int sz) { return standableBy(sx, sz, collisionQuery, 0); };
+	// a square of a long fill is not known yet: its tile and those round it, on all threads. They only read, and each writes its own tiles
+	const auto lookAhead = [&](int sx, int sz) {
+		fb.tiles.Take(sx, sz, ThreadPool::GetNumThreads() * KT1::Core::Move::ReachTiles::PER_THREAD, fb.now);
+		for_mt_chunk(0, static_cast<int>(fb.now.size()), [&](const int i) {
+			MoveTypes::CheckCollisionQuery query(unit);
+			const int thread = ThreadPool::GetThreadNum();
+			fb.tiles.Squares(fb.now[i], W, H, [&](int x, int z) {
+				std::uint32_t& s = fb.memo[size_t(z) * W + x];
+				if (s / VALUES != gen)
+					s = gen * VALUES + std::uint32_t(standableBy(x, z, query, thread));
+			});
+		}, 1, 1);
 	};
 	// the same answer, computed once per square and call (the diagonal test asks for a square's neighbours again)
 	const auto standable = [&](int sx, int sz) {
@@ -448,6 +515,8 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 
 		std::uint32_t& s = fb.memo[size_t(sz) * W + sx];
 
+		if (s / VALUES != gen && threads && fb.tiles.Due())
+			lookAhead(sx, sz);
 		if (s / VALUES != gen)
 			s = gen * VALUES + std::uint32_t(standableUncached(sx, sz));
 		return (s % VALUES != 0);
