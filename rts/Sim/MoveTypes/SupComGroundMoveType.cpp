@@ -4882,7 +4882,10 @@ int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 			const float alongMid = KT1::Core::Move::GapMiddle(at.dot(ax), w * 2.0f, [&](float d) {
 				return FootprintBlocked(at + ax * d + lat * w) && FootprintBlocked(at + ax * d - lat * w); });
 			float3 mid = at + ax * (alongMid - at.dot(ax));
-			const float acrossMid = KT1::Core::Move::GapMiddle(at.dot(lat), w, [&](float d) { return !FootprintBlocked(mid + lat * d); });
+			const auto play = KT1::Core::Move::PlayInGap(w, [&](float d) { return !FootprintBlocked(mid + lat * d); });
+			if (KT1::Core::Move::FitsTwoAbreast(play, w))
+				continue;
+			const float acrossMid = KT1::Core::Move::GapMiddle(at.dot(lat), play);
 			mid += lat * (acrossMid - at.dot(lat));
 			if (!FootprintBlocked(mid))
 				at = mid;
