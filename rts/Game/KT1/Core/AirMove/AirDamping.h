@@ -10,6 +10,9 @@
 #ifndef KT1_CORE_AIRMOVE_AIR_DAMPING_H
 #define KT1_CORE_AIRMOVE_AIR_DAMPING_H
 
+#include <algorithm>
+#include <cmath>
+
 namespace KT1::Core::AirMove {
 
 // the denominator's floor, elmos per second (near the original's 1)
@@ -32,6 +35,13 @@ inline float DampingFactor(float desiredLen, float formationTop, float kMove, fl
 	if (formationTop <= denom) return kMove;
 	const float ratio = formationTop / denom;
 	return (ratio < kMoveDamping) ? ratio : kMoveDamping;
+}
+
+// How a winged aircraft in the air gains speed: each tick of 0.1 s the original closes KMove tenths of the gap to its top speed
+// (CUnitMotion.cpp:2928-2962, 3548-3550). Measured 2026-12-25: UEA0102 (KMove 1.5) closes 0.150 and UEA0103 (1) 0.100 a tick.
+// Returns that share of the gap closed in 0.1 s; the caller makes it a rate a step with the synced math::log.
+inline float LevelGainShare(float kMove, bool targetChaser) {
+	return std::clamp((targetChaser ? 1.0f : kMove) * 0.1f, 0.0f, 0.95f);
 }
 
 } // namespace KT1::Core::AirMove

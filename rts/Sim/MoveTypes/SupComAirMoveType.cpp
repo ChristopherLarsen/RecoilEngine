@@ -55,6 +55,12 @@ static float RiseRate(float rise90)
 	return (math::log(10.0f) / std::max(1.0f / GAME_SPEED, rise90) / GAME_SPEED);
 }
 
+// the per-frame approach rate that closes this share of the gap in the original's tick of 0.1 s
+static float ShareRate(float share)
+{
+	return (-math::log(1.0f - share) * 10.0f / GAME_SPEED);
+}
+
 CR_BIND_DERIVED(CSupComAirMoveType, CHoverAirMoveType, (nullptr))
 CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(winged),
@@ -90,6 +96,8 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(takeoffOvershoot),
 	CR_MEMBER(takeoffPeak),
 	CR_MEMBER(liftPhase),
+	CR_MEMBER(takeoffRun),
+	CR_MEMBER(gainsByKMove),
 	CR_MEMBER(passRun),
 	CR_MEMBER(passRandomMult),
 	CR_MEMBER(landDescent),
@@ -267,6 +275,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 
 	// MOV-012 v7: the blueprint's air damping, and the TARGETCHASER category that bypasses it
 	kMove = std::max(0.0f, CustomParam(ud, "supcom_air_kmove", KT1::Core::AirMove::DEFAULT_KMOVE));
+	gainsByKMove = winged && CustomParam(ud, "supcom_air_kmove", 0.0f) > 0.0f;
 	kMoveDamping = std::max(0.0f, CustomParam(ud, "supcom_air_kmove_damping", KT1::Core::AirMove::DEFAULT_KMOVE_DAMPING));
 	// N49: the blueprint's turning spring
 	kTurn = winged? 0.0f: std::max(0.0f, CustomParam(ud, "supcom_air_kturn", 0.0f));
@@ -589,6 +598,8 @@ bool CSupComAirMoveType::Update()
 			takeoffPeak = (!winged && takeoffOvershoot > 0.0f);
 			// An order interrupting a descent can also enter TAKEOFF while airborne.
 			liftPhase = winged && owner->pos.y <= ReferenceHeight(owner->pos.x, owner->pos.z) + LAND_HEIGHT ? 0.0f : -1.0f;
+			if (liftPhase == 0.0f)
+				takeoffRun = GetRise90() * GAME_SPEED;
 			SetState(AIRCRAFT_FLYING);
 			SupComMoveTimers::Section st(SupComMoveTimers::AFlight);
 			UpdateIdle();
@@ -840,6 +851,9 @@ void CSupComAirMoveType::UpdateFlight()
 		} else if (!combat && !passOut && aimDist > 1.0f)
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
+		// MOV-012 R4 is the curve of a take-off; once in the air it gains speed by its KMove (measured 2026-12-25: UEA0102, UEA0103)
+		const float gainRate = (takeoffRun > 0.0f || !gainsByKMove)? riseRate: ShareRate(KT1::Core::AirMove::LevelGainShare(kMove, targetChaser));
+		takeoffRun = std::max(0.0f, takeoffRun - 1.0f);
 		dir = GetVectorFromHeading(owner->heading);
 		if (settles) {
 			const float3 way = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
@@ -854,11 +868,11 @@ void CSupComAirMoveType::UpdateFlight()
 				horSpeed = fly.Length2D();
 				dir = (horSpeed > 0.0f)? (fly / horSpeed): ZeroVector;
 			} else {
-				// speeding up keeps its measured rate (MOV-012 R4), slowing down goes at the damping's
-				horSpeed = aim.speed - (aim.speed - horSpeed) * math::exp(-((horSpeed < aim.speed)? riseRate: aim.rate));
+				// slowing down goes at the damping's rate
+				horSpeed = aim.speed - (aim.speed - horSpeed) * math::exp(-((horSpeed < aim.speed)? gainRate: aim.rate));
 			}
 		} else {
-			horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-riseRate);
+			horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-gainRate);
 		}
 
 		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
@@ -903,8 +917,12 @@ void CSupComAirMoveType::UpdateFlight()
 			// KT1 hook: MO8c. Circling, the point runs ahead of it all the time, and it is drawn there as any aircraft is: no faster than
 			// the way left a second, and it swings wide by the way it already has. Turned at once and at its top speed, as ours flew, a
 			// transport went round at twice the speed and well inside its ring (PARITY: CUnitMotion.cpp:3323-3383, 2928-2962, 3548-3550)
-			if (!idle && luaAttackGoal && attackFaceX >= 0.0f) {
-				const auto aim = KT1::Core::AirMove::ApproachPoint(goalDist, topSpeed, 1.0f, false, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
+			// SP5b: a builder drone on an order nears its point by the same law. It comes in at some speed and swings back a little; held to the
+			// way left a second it crept in and began its work 2.6 s late (measured 2026-12-25: 10.7 map units in 4.0 s, UEA0001)
+			const bool drone = owner->unitDef->IsMobileBuilderUnit() && !toSpot && !owner->commandAI->commandQue.empty();
+			const bool through = drone && !luaAttackGoal && KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue, KT1::Core::Move::Ferrying(owner->id));
+			if (!idle && ((luaAttackGoal && attackFaceX >= 0.0f) || drone)) {
+				const auto aim = KT1::Core::AirMove::ApproachPoint(goalDist, topSpeed, 1.0f, through, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
 				const float3 want = dir * aim.speed;
 				const float3 fly = want + (owner->speed * XZVector - want) * math::exp(-aim.rate);
 				horSpeed = fly.Length2D();

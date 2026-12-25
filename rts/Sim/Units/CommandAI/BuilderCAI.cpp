@@ -169,6 +169,7 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(kt1Stand),
 	CR_MEMBER(kt1StandState),
 	CR_MEMBER(kt1StandFrame),
+	CR_MEMBER(kt1StandFrom),
 	CR_MEMBER(kt1StandTries),
 	CR_MEMBER(kt1StandUnit),
 	CR_MEMBER(kt1WorkTag),
@@ -1142,8 +1143,15 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 
 	if (kt1StandState == 1) {
 		const AMoveType* mt = owner->moveType;
-		const float gap = owner->pos.SqDistance2D(kt1Stand);
-		// a walk the move type ended (arrived, failed or stopped), or one a crowd keeps from its spot for 10 s
+		// a flier passes its spot at some speed between two looks; the original looks every tick
+		const float gap = flies? KT1::Core::Placement::SqGapPassed(kt1StandFrom.x, kt1StandFrom.z, owner->pos.x, owner->pos.z, kt1Stand.x, kt1Stand.z): owner->pos.SqDistance2D(kt1Stand);
+		const bool getsOn = KT1::Core::Placement::GetsOn(owner->pos.SqDistance2D(kt1StandFrom));
+		if (getsOn)
+			kt1StandFrame = gs->frameNum;
+		if (getsOn || flies)
+			kt1StandFrom = owner->pos;
+		// a walk the move type ended (arrived, failed or stopped), or one a crowd keeps in its place for 10 s: a long walk
+		// goes on to its end (measured 2026-12-25: a commander 32 map units off stops 6.4 from the site's middle; ours stopped after 10 s, at 14)
 		const bool ended = mt->progressState != AMoveType::Active || mt->goalPos.SqDistance2D(kt1Stand) > 1.0f;
 		const bool there = KT1::Core::Placement::AtStand(gap, flies, ended);
 		const bool late = gs->frameNum - kt1StandFrame > 10 * GAME_SPEED;
@@ -1224,6 +1232,7 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 	kt1Stand = float3(sx, CGround::GetHeightReal(sx, sz), sz);
 	kt1StandState = 1;
 	kt1StandFrame = gs->frameNum;
+	kt1StandFrom = owner->pos;
 	SetGoal(kt1Stand, owner->pos, SQUARE_SIZE * (flies ? 0.25f : 0.5f));
 	return true;
 }

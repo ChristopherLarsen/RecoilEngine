@@ -1178,6 +1178,25 @@ KT1_CASE("STAND-SPOT", "BLD-005 R7: the builder stands in the first free ring ro
 	KT1_CHECK(!StandSpot(skirt, 8, unit, 100, 100, 100, 100, 8, 60, none, x, z));
 }
 
+KT1_CASE("STAND-LONG-WALK", "a walk to the spot ends only when the builder no longer gets on: 26 map units at 1.7 a second take 15 s, looked at twice a second") {
+	const auto walk = [](float speed) {   // elmos walked before 10 s without getting on
+		float x = 0, from = 0;
+		int since = 0;
+		for (int f = 15; f <= 30 * 30 && x < 208; f += 15) {
+			x += speed * 8 / 2;
+			if (GetsOn((x - from) * (x - from))) { from = x; since = f; }
+			if (f - since > 300) break;
+		}
+		return x;
+	};
+	KT1_CHECK(walk(1.7f) >= 208);
+	KT1_CHECK(walk(0.0f) == 0 && walk(0.1f) < 16);   // stuck in a crowd: given up
+}
+KT1_CASE("STAND-PASSED", "a flier that crossed its spot between two looks was there; one that passed beside it was not") {
+	KT1_CHECK(AtStand(SqGapPassed(-10, 0, 10, 1, 0, 0), true, false));
+	KT1_CHECK(!AtStand(SqGapPassed(-10, 5, 10, 5, 0, 0), true, false));
+	KT1_CHECK(SqGapPassed(3, 4, 3, 4, 0, 0) == 25);
+}
 KT1_CASE("STAND-REACHED", "a walker has reached its spot within a square, a flier within a quarter of a map unit, or where its flight ended near it (CUnitMotion.cpp:50, 1708)") {
 	KT1_CHECK(AtStand(8 * 8, false, false) && !AtStand(9 * 9, false, true));
 	KT1_CHECK(AtStand(2 * 2, true, false) && !AtStand(3 * 3, true, false));
