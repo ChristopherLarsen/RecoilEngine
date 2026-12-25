@@ -218,7 +218,17 @@ void StartTask(Walker& w, UnitId unit, uint32_t tag, const Goal& goal) {
 void RunWalk(Walker& w, std::span<const UnitId> withOwnStep) {
 	w.state.BeginStep();
 	w.state.TakeDue(w.now, withOwnStep, w.scratch.due);
+	std::vector<AheadAsk>& asks = w.scratch.asks;
+	asks.clear();
+	for (const UnitId unit : w.scratch.due) {
+		const Slot slot = w.state.SlotOf(unit);
+		if (slot == DenseIndex::NONE) continue;
+		const bool fights = ModeOf(w, slot) == Mode::Fight && (w.state.flags[slot] & STEPPING) == 0;
+		asks.push_back({unit, fights ? w.state.target[slot] : Orders::NO_UNIT, (w.state.flags[slot] & PRIMARY) != 0 ? 1 : 0});
+	}
+	w.port.LookAhead(asks);
 	for (const UnitId unit : w.scratch.due) Visit(w, unit);
+	w.port.LookAhead({});
 }
 
 void EndTask(Walker& w, UnitId unit) {

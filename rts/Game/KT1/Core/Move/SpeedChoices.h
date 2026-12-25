@@ -22,6 +22,7 @@ struct SpeedChoices {
 	// 16 a line test reads each square once, down the middle and at the sides (LineSquares.h), and a crowd look tests its lines only with a standing unit on the way,
 	// 32 the ground step looks for a deck only near a unit that may carry one, and keeps no water line record of a unit under way
 	int crowdFast = 59;
+	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	bool field = true;      // compact movement and path occupancy broad phase
@@ -45,6 +46,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 63);
+	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;

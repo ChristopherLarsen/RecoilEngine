@@ -26,6 +26,11 @@ TargetingRule* OnFor(int32_t unit) {
 
 bool Active() { return On() != nullptr; }
 
+bool EngageReadsOnly() {
+	const TargetingRule* r = On();
+	return r != nullptr && !r->Context().params.lineFriends;
+}
+
 int32_t Target(int32_t unit, int32_t weapon) { return On() ? SupComTargeting::TargetOf(unit, weapon - 1) : TG::NONE; }
 
 TG::Engagement Engage(int32_t unit, int32_t target, bool noLine, int32_t only, bool held) {

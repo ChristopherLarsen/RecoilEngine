@@ -13,13 +13,13 @@ using Options = std::unordered_map<std::string, std::string>;
 
 KT1_CASE("MOVE-SPEED-DEFAULTS", "a match without options takes the built-in paths") {
 	const SpeedChoices c = ReadSpeedChoices(Options{});
-	KT1_CHECK(c.pathProbe == 79 && c.crowdFast == 59 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
+	KT1_CHECK(c.amoveAhead == 1 && c.pathProbe == 79 && c.crowdFast == 59 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
 }
 
 KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
 	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1pathprobe", "128"}, {"kt1crowdfast", "15"}, {"kt1patrolprobe", "1"},
-		{"supcompathfast", "2"}, {"kt1fieldprobe", "0"}, {"pathearlystop", "0"}});
-	KT1_CHECK(c.pathProbe == 128 && c.crowdFast == 15 && c.patrol == 1 && c.pathFast == 2 && !c.field && !c.earlyStop);
+		{"supcompathfast", "2"}, {"kt1fieldprobe", "0"}, {"pathearlystop", "0"}, {"kt1amoveahead", "2"}});
+	KT1_CHECK(c.amoveAhead == 2 && c.pathProbe == 128 && c.crowdFast == 15 && c.patrol == 1 && c.pathFast == 2 && !c.field && !c.earlyStop);
 }
 
 KT1_CASE("MOVE-SPEED-NEXT-MATCH", "a later match does not keep an earlier match's choices") {
