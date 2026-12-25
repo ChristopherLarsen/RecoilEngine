@@ -25,7 +25,7 @@ struct SpeedChoices {
 	// 64 a look for a gap in the terrain along the way leaves out open ground (OpenGround.h),
 	// 128 the give-way look works out on its copies where the lines meet (CrossField.h, with 8),
 	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h)
-	int crowdFast = 507;
+	int crowdFast = 251;
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
