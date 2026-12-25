@@ -3,11 +3,32 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Profile.h"
 #include "Game/KT1/Core/HudSelect/BandBox.h"
+#include "Game/KT1/Core/HudSelect/CarriedMarks.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 
 using namespace KT1::Core::HudSelect;
+
+KT1_CASE("HUD-CARRIED-MARKS", "UI20 the marked units of the whole selection go down at one click, carrier by carrier, and the rest stay aboard") {
+	using namespace KT1::Core::HudSelect;
+	const std::vector<Aboard> list{{1, 10}, {1, 11}, {1, 12}, {2, 20}, {3, 30}};
+	CarriedMarks m;
+	KT1_CHECK(m.Empty() && m.Orders(list, false).empty());
+	for (const int u: {12, 10, 20}) m.Toggle(u);
+	auto o = m.Orders(list, false);
+	KT1_CHECK_EQ(o.size(), size_t{3});
+	KT1_CHECK(o[0].carrier == 1 && o[0].unit == 10 && !o[0].queued);     // a carrier's first replaces its orders
+	KT1_CHECK(o[1].carrier == 1 && o[1].unit == 12 && o[1].queued);
+	KT1_CHECK(o[2].carrier == 2 && o[2].unit == 20 && !o[2].queued);
+	for (const auto& q: m.Orders(list, true)) KT1_CHECK(q.queued);
+	m.Toggle(10);                                                         // a second click takes the mark away
+	KT1_CHECK(!m.Has(10) && m.Has(12));
+	m.Keep({{1, 10}, {1, 12}});                                           // 20 is aboard no more
+	KT1_CHECK(!m.Has(20) && m.Orders(list, false).size() == 1);
+	m.Toggle(12);
+	KT1_CHECK(m.Empty());
+}
 
 KT1_CASE("HUD-SELECT-QUIET", "a scripted change suppresses only the matching callback and keeps the next new unit audible") {
 	SelectionCue cue;

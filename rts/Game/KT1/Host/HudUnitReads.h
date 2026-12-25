@@ -83,6 +83,7 @@ std::vector<Known> KnownOfTeam(lua_State* L, int team);     // its finished unit
 std::optional<int> Transporter(int unit);                   // of a unit of mine
 std::vector<int> Carried(lua_State* L, int unit);            // the kinds an allied transport carries
 std::vector<int> CarriedIds(lua_State* L, int unit);         // the units, in the same order
+std::vector<int> Aboard(lua_State* L, int unit);             // those, and the aircraft stored in a carrier
 struct Lift { int transport = 0, rider = 0; };
 std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units);
 // port 11-118 smart load: the selection's riders spread over its empty flying transports, or, with none selected, over the

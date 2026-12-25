@@ -54,7 +54,6 @@ protected:
 			{"callin", "UnitLeftLos", "leftlos"},
 			{"callin", "UnitDestroyed", "died"},
 			{"callin", "DrawScreen", "screen"},
-			{"callin", "MousePress", "press"},
 			{"api", "hudInfo.Shown", "shown"},
 		}};
 	}
@@ -84,10 +83,6 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "screen") Screen();
-		else if (name == "press") {
-			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));   // DESIGN: x, y, button
-			return 1;
-		}
 		else if (name == "leftlos") {              // the call-in: the unit, its team, the ally team that lost it, the kind it saw
 			enum Place { UNIT, TEAM, ALLY, KIND }; // DESIGN: argument places
 			if (static_cast<int>(ArgNumber(ALLY)) == M::MyAllyTeam()) seen[static_cast<int>(ArgNumber(UNIT))] = {M::Frame(), static_cast<int>(ArgNumber(KIND))};
@@ -105,28 +100,14 @@ protected:
 private:
 	void Screen() {                       // the plates
 		const float s = Scale();
-		cargo.clear();
 		if (!hidden) {
 			const auto* def = single && HudPlates::Ours(*single) ? U::Of(L, *single) : nullptr;
-			if (def != nullptr && HudPlates::Slots(*def)) HudPlates::Cargo(L, *single, *def, !shown.empty(), s, cargo);
+			if (def != nullptr && HudPlates::Slots(*def)) HudPlates::Cargo(*single, *def, !shown.empty(), s);
 			if (def != nullptr && def->params.contains("spc_silo_kind")) HudPlates::Silo(L, *single, *def, !shown.empty(), s);
 			notes.Draw(L, s);
 			queue.Draw(s);
 		}
 		HudDraw::End();
-	}
-	// a left click on a carried unit's picture: the transport puts that one down where it is (Shift: after its orders)
-	bool Press(float x, float y, int button) {
-		if (button != 1 || hidden || M::Spectating()) return false;
-		for (const auto& c: cargo) {
-			if (x < c.box.x0 || x > c.box.x1 || y < c.box.y0 || y > c.box.y1) continue;
-			if (!U::Selected(c.transport) || U::Transporter(c.unit) != c.transport) return false;
-			const auto at = HudSites::Place(L, c.transport);
-			if (!at) return false;
-			U::Give(L, {c.transport}, CMD_UNLOAD_UNIT, {at->x, at->y, at->z, static_cast<float>(c.unit)}, U::Keys().shift ? U::SHIFT : U::NONE);
-			return true;
-		}
-		return false;
 	}
 	// What the card says changes with the simulation, so between two steps the last text stands. Orders also reach the units
 	// of a paused match, and names come with messages: hence the time as well.
@@ -339,7 +320,6 @@ private:
 	float composedAt = 0.0f;
 	std::optional<bool> shownOn;
 	std::optional<int> id, single;        // single: the one selected unit
-	std::vector<HudPlates::CargoCell> cargo;
 	HudPlates::Notes notes;
 	HudPlates::Queue queue;
 	std::string kind, shown;              // shown: "unit", "contact", "unknown", "feature:<id>", empty

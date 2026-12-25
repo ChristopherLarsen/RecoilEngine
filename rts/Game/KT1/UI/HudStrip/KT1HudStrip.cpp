@@ -1,18 +1,23 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Mixed selection: one compact portrait and count per type, including idle/busy and low fuel groups.
 // Left click keeps the type, right click removes all or part of it.
+// Below them the units the selection carries: a click marks one for the unload that the next ground click gives.
 // Replaces:   code/LuaUI/Widgets/hud_strip.lua
 // Switch:     mod option kt1_hudstrip. Unsynced
 // Reads:      the selection, the units' health and shield rules parameters, unit definitions, the icon lexicon's markup
 // Lua:        WG.hudStrip { Click, Left, Narrow, MaxTiles }
 
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudSelect/CarriedMarks.h"
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
@@ -31,6 +36,7 @@ using HudKit::Class;
 constexpr float LEFT_MIN = 320.0f, WIDTH = 640.0f;   // DESIGN: dp, the strip's least left edge and its width (tools/ui/hudstyle/gen_hud_skin.py)
 constexpr int TILES = 12;                 // DESIGN: first row
 constexpr int FACE_PX = 27;               // DESIGN: strategic fallback for defs without a portrait
+constexpr int PICTURE = 39;               // DESIGN: dp of a tile's picture (skin/hud_glass.rcss)
 constexpr float EVERY = 0.25f;            // DESIGN: seconds
 constexpr float HEALTHY = 0.75f, CRITICAL = 0.25f;     // PARITY ui/game/unitview.lua:529-531 (green above 0.75, red at 0.25 or below), as the info card
 constexpr const char* SHIELD_DIM = "0.4"; // DESIGN (2026-10-30, shields-review): a shield bar whose shields are all down
@@ -49,6 +55,7 @@ protected:
 			{"on", "selection", "refresh"},
 			{"on", "layout", "layout"},
 			{"callin", "ViewResize", "layout"},
+			{"callin", "CommandNotify", "order", {"~3"}},
 			{"api", "hudStrip.Click", "click"},
 			{"api", "hudStrip.Left", "left"},
 			{"api", "hudStrip.Narrow", "narrow"},
@@ -62,6 +69,7 @@ protected:
 		Place();
 	}
 	void Update(float dt) override {
+		if (!marks.Empty()) Watch();
 		since += dt;
 		if (since < EVERY) return;
 		since = 0.0f;
@@ -71,6 +79,10 @@ protected:
 		if (key != now) {
 			key = now;
 			tiles.clear();
+			carried = Carried();
+			const bool marked = !marks.Empty();
+			marks.Keep(carried);
+			if (marked && marks.Empty()) Input::Disarm();   // else the click would set everything down
 			canSave = false;
 			Show("selstrip", !units.empty());
 			if (!units.empty()) {
@@ -94,7 +106,10 @@ protected:
 			Render();
 			Bars();
 		} else if (name == "click") Click(static_cast<size_t>(ArgNumber(0)) - 1, static_cast<int>(ArgNumber(1)));
-		else if (name == "left") lua_pushnumber(L, Left());
+		else if (name == "order") {
+			lua_pushboolean(L, Order());
+			return 1;
+		} else if (name == "left") lua_pushnumber(L, Left());
 		else if (name == "most") lua_pushinteger(L, TILES);
 		else if (name == "narrow") lua_pushboolean(L, narrow.value_or(false));
 		else return 0;
@@ -118,6 +133,8 @@ private:
 		for (const int u: units) if (const int def = U::Seen(u).def) kinds.emplace(def, Sub(u));
 		out = ProfileIs("idlebusysplit", true) ? "split:" : "g:";
 		for (const auto& [def, sub]: kinds) out += std::to_string(def) + ":" + std::to_string(sub) + ",";
+		out += ProfileChoice("buildstrategic") + ",";
+		for (const auto& a: Carried()) out += "c" + std::to_string(a.unit);
 		return out;
 	}
 	// port 17-090: option idlebusysplit: engineers (builders that move, not factories) are grouped by idle or busy
@@ -179,14 +196,63 @@ private:
 			CountText(i, tiles[i].units.size());
 		}
 	}
-	static std::string Face(const Tile& t) {
-		if (const auto* def = U::Find(t.def)) {
+	std::string Face(int kind) const {
+		if (const auto* def = U::Find(kind)) {
 			const auto file = "unitpics/" + def->name + ".png";
-			if (U::FileExists(file)) return "<img class=\"face\" src=\"../../" + Esc(file) + "\"/>";
+			if (U::FileExists(file)) return "<img class=\"face\" src=\"../../" + Esc(file) + "\"/>"
+				+ HudIcons::Corner(kind, PICTURE, Core::Front::StrategicLevel(ProfileChoice("buildstrategic")));   // PARITY:UI20
 		}
-		std::string rml = HudIcons::Lexicon(t.def, FACE_PX);
-		if (rml.empty() && t.def != 0) rml = HudIcons::Image(t.def, "class=\"face\"");
+		std::string rml = HudIcons::Lexicon(kind, FACE_PX);
+		if (rml.empty() && kind != 0) rml = HudIcons::Image(kind, "class=\"face\"");
 		return rml;
+	}
+
+	// PARITY:UI20 construction.lua:2437-2444: the mobile units aboard the whole selection, carrier by carrier
+	std::vector<Core::HudSelect::Aboard> Carried() const {
+		std::vector<Core::HudSelect::Aboard> out;
+		for (const int carrier: M::Selection())
+			for (const int unit: U::Aboard(L, carrier))
+				if (const auto* d = U::Of(L, unit); d != nullptr && d->canMove) out.push_back({carrier, unit});
+		return out;
+	}
+	void PaintMarks() const {
+		for (size_t i = 0; i < carried.size(); ++i) Class(Id("ss-c", i), "marked", marks.Has(carried[i].unit));
+	}
+	// the marks last as long as the order they armed and the selection they were made in
+	void Watch() {
+		const bool armed = U::ActiveId() == CMD_UNLOAD_UNITS, same = M::Selection() == markedIn;
+		if (armed && same) return;
+		marks.Clear();
+		if (armed) Input::Disarm();
+		PaintMarks();
+	}
+	void ClickCarried(size_t i, int button) {
+		if (i >= carried.size() || button != 0 || M::Spectating()) return;
+		marks.Toggle(carried[i].unit);
+		markedIn = M::Selection();
+		if (marks.Empty()) Input::Disarm();
+		else if (U::ActiveId() != CMD_UNLOAD_UNITS) {
+			const auto buttons = U::ActiveButtons();
+			const auto unload = std::find_if(buttons.begin(), buttons.end(), [](const U::Button& b) { return b.id == CMD_UNLOAD_UNITS && !b.disabled; });
+			if (unload == buttons.end()) marks.Clear();
+			else U::Arm(unload->index);
+		}
+		PaintMarks();
+	}
+	// the armed unload's click; arguments: the order, its place and radius, its coded options last. True: the marked units' orders took it
+	bool Order() {
+		constexpr int PLACE = 3;             // DESIGN: x, y, z after the order's id
+		if (marks.Empty() || static_cast<int>(ArgNumber(0)) != CMD_UNLOAD_UNITS || ArgNil(PLACE + 1)) return false;
+		const int last = lua_gettop(L) - FIRST;
+		const bool queue = (static_cast<int>(ArgNumber(last)) & Input::SHIFT) != 0;
+		marks.Keep(Carried());
+		const auto orders = marks.Orders(Carried(), queue);
+		for (const auto& o: orders)
+			U::Give(L, {o.carrier}, CMD_UNLOAD_UNIT, {ArgNumber(1), ArgNumber(2), ArgNumber(PLACE), static_cast<float>(o.unit)}, o.queued ? U::SHIFT : U::NONE);   // DESIGN: argument places
+		marks.Clear();
+		Input::Disarm();                     // with Shift the engine would keep the plain unload armed
+		PaintMarks();
+		return true;
 	}
 	void Render() {
 		auto* strip = HudKit::El("selstrip");
@@ -202,11 +268,19 @@ private:
 			if (t.low) title += " (low fuel)";
 			else if (t.split) title += t.busy ? " (busy)" : " (idle)";
 			const int n = static_cast<int>(i) + 1;
-			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + Face(t)
+			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + Face(t.def)
 				+ Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span><span class=\"ss-bdg\" id=\"ss-b%d\"></span>", n, static_cast<int>(t.units.size()), n)
 				+ Fmt("<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp%d\"></div></div><div class=\"ss-bar sh\" id=\"ss-shw%d\">"
 					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div></div>", n, n, n);
 		}
+		if (!carried.empty()) rml += "<div class=\"ss-cargo\">";
+		for (size_t i = 0; i < carried.size(); ++i) {
+			const int kind = U::Seen(carried[i].unit).def;
+			const auto* def = U::Find(kind);
+			rml += "<div class=\"ss-tile\" id=\"" + Id("ss-c", i) + "\" tip=\"" + (def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title))
+				+ "\" tipdesc=\"Aboard. Click, then click the ground to set it down there.\">" + Face(kind) + "</div>";
+		}
+		if (!carried.empty()) rml += "</div>";
 		rml += "</div>";
 		if (canSave) rml += "<div class=\"ss-tplrow\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
 		strip->SetInnerRML(rml);
@@ -217,6 +291,9 @@ private:
 				const auto found = event.find("button");
 				Click(i, found == event.end() ? 0 : found->second.Get<int>(0));
 			});
+		for (size_t i = 0; i < carried.size(); ++i)
+			On(Id("ss-c", i), "mousedown", [this, i](const Rml::Dictionary& event) { ClickCarried(i, Rml::Get<int>(event, "button", 0)); });
+		PaintMarks();
 	}
 	void Click(size_t i, int button) {
 		if (i >= tiles.size()) return;
@@ -323,6 +400,9 @@ private:
 	}
 
 	std::vector<Tile> tiles;
+	std::vector<Core::HudSelect::Aboard> carried;   // as shown
+	Core::HudSelect::CarriedMarks marks;
+	std::vector<int> markedIn;            // the selection they were made in
 	std::optional<std::string> key;
 	std::optional<bool> narrow;
 	float since = EVERY;

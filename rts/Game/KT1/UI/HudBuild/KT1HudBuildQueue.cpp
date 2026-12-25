@@ -21,7 +21,7 @@ namespace {
 constexpr float STALL_HOLD = 1.0f;        // REQ UI-GAP-008 v2 R5 (proposed): seconds
 constexpr float EMPTY = 0.5f, MARGIN = 0.01f;   // REQ UI-GAP-008 v2 R3, R6: an empty store, a pull above the expense
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
-constexpr int ICON = 36;                  // DESIGN: the strip's icon size, dp
+constexpr int ICON = 36;                  // DESIGN: the strip's icon and picture size, dp
 constexpr int ASSIST_ORDERS = 3;          // DESIGN: a guard's own assist step stands in front of it
 
 std::string CellId(int i) { return "bq-" + std::to_string(i); }
@@ -112,7 +112,7 @@ std::string HudBuild::FactoryQueue(int f) {
 		}
 		const auto* def = U::Find(run.def);
 		std::string body = Esc(def == nullptr ? std::string() : def->title);
-		if (const auto lex = HudIcons::Lexicon(run.def, ICON); !lex.empty()) body = "<div class=\"bicon\">" + lex + "</div>";
+		if (const auto picture = Image(def, ICON, true); !picture.empty()) body = Corner(def, ICON) + picture;
 		rml += "<div class=\"bcell\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
 		if (ahead) *ahead -= n;
 		queue.push_back(QueueCell::Production(f, i, run));
