@@ -33,11 +33,20 @@ class Field {
 	};
 	int width=0, height=0;
 	Bits objects, horizontal, vertical;
+	// the walls again, a word per tile of 8 x 8 squares: a look round a unit reads a few neighbouring words (match option kt1crowdfast 256)
+	static constexpr int TILE = 8;
+	int tilesX=0;
+	std::unique_ptr<Word[]> tiles;
+	static std::uint64_t TileBit(int x, int z) { return std::uint64_t(1) << ((x%TILE) + (z%TILE)*TILE); }
 public:
 	bool Active() const { return width != 0; }
 	void Reset(int w=0, int h=0) {
 		width=w; height=h;
 		objects.Reset(w*h); horizontal.Reset(w*h); vertical.Reset(w*h);
+		tilesX=(w+TILE-1)/TILE;
+		const int n=tilesX*((h+TILE-1)/TILE);
+		tiles.reset(n ? new Word[n] : nullptr);
+		for (int i=0; i<n; ++i) tiles[i].store(0, std::memory_order_relaxed);
 	}
 	void Insert(unsigned i, bool wall) {
 		if (!Active()) return;
@@ -45,6 +54,8 @@ public:
 		if (!wall) return;
 		horizontal.Set(i);
 		vertical.Set((i % width)*height + i/width);
+		const int x=i%width, z=i/width;
+		tiles[z/TILE*tilesX + x/TILE].fetch_or(TileBit(x,z), std::memory_order_relaxed);
 	}
 	void Vacated(unsigned i) { if (Active()) objects.Clear(i); }
 
@@ -53,6 +64,26 @@ public:
 		const int end = column ? height : width;
 		const int base = (column ? x : z)*end;
 		return (column ? vertical : horizontal).Any(base+std::max(0,middle-distance), base+std::min(end-1,middle+distance));
+	}
+	// for a square on the map
+	bool MayBeWall(int x, int z) const { return (tiles[z/TILE*tilesX + x/TILE].load(std::memory_order_relaxed) & TileBit(x,z)) != 0; }
+	// no wall on any square of the box, both ends included; the part beyond the map holds none
+	bool NoWallIn(int x0, int z0, int x1, int z1) const {
+		x0=std::max(x0,0); z0=std::max(z0,0);
+		x1=std::min(x1,width-1); z1=std::min(z1,height-1);
+		if (x0>x1 || z0>z1) return true;
+		for (int tz=z0/TILE; tz<=z1/TILE; ++tz) {
+			const int top=std::max(z0-tz*TILE,0), bottom=std::min(z1-tz*TILE,TILE-1);
+			const std::uint64_t rows=(~std::uint64_t(0) >> ((TILE-1-(bottom-top))*TILE)) << (top*TILE);
+			for (int tx=x0/TILE; tx<=x1/TILE; ++tx) {
+				const std::uint64_t word=tiles[tz*tilesX+tx].load(std::memory_order_relaxed) & rows;
+				if (word==0) continue;
+				const int left=std::max(x0-tx*TILE,0), right=std::min(x1-tx*TILE,TILE-1);
+				const std::uint64_t row=(std::uint64_t(0xff) >> (TILE-1-(right-left))) << left;
+				if (word & (row*0x0101010101010101ull)) return false;
+			}
+		}
+		return true;
 	}
 	bool Empty(unsigned i) const { return !objects.Any(i,i); }
 

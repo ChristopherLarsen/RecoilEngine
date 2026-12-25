@@ -1,17 +1,24 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 crowd step cost (KT1CrowdFast 2): the remembered gap test answers as a fresh one, while units move and turn, change
 // footprint and class, and the terrain and the path bounds change. The functions are SupComGroundMoveType.cpp's own, cut from
-// it at build time; the terrain is a made-up one. The look along the way (kt1crowdfast 64) is asked at the same places. Not covered: that the engine counts terrainVersion at every terrain change.
+// it at build time; the terrain is a made-up one. The look along the way (kt1crowdfast 64) is asked at the same places.
+// The look for a gap between structures (kt1crowdfast 256) answers as the plain one while structures come and go. Not covered: that the engine counts terrainVersion at every terrain change.
 
 #include "CrowdShim.h"
 
+#include "Game/KT1/Core/Move/Arrival.h"
+#include "Game/KT1/Core/Move/Field.h"
 #include "Game/KT1/Core/Move/LineSquares.h"
 #include "Game/KT1/Core/Move/OpenGround.h"
+#include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/ShipDepth.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
 #include <catch_amalgamated.hpp>
+
+namespace KT1 { static Core::Move::Field field; }
 
 namespace {
 
@@ -27,11 +34,31 @@ struct MoveDef {
 	float maxSlope;
 	unsigned pathType = 0;
 };
-struct CUnit {
-	float3 pos;
-	const MoveDef* moveDef;
-	int id;
+struct UnitDef { int xsize = 2, zsize = 2; };
+struct CSolidObject {
+	bool immobile = false;
+	bool ignored = false;   // a structure that the move class ignores
 };
+struct CUnit: CSolidObject {
+	CUnit() = default;
+	CUnit(const float3& pos, const MoveDef* md, int id): pos(pos), moveDef(md), id(id) {}
+	float3 pos;
+	const MoveDef* moveDef = nullptr;
+	int id = 0;
+	const UnitDef* unitDef = nullptr;
+};
+struct {
+	std::vector<std::vector<const CSolidObject*>> cells = std::vector<std::vector<const CSolidObject*>>(MAP * MAP);
+	const std::vector<const CSolidObject*>& GetCellUnsafeConst(int i) const { return cells[i]; }
+	void Insert(int i, const CSolidObject* o) { KT1::field.Insert(i, o->immobile); cells[i].push_back(o); }
+	void Erase(int i, const CSolidObject* o) {
+		std::erase(cells[i], o);
+		if (cells[i].empty())
+			KT1::field.Vacated(i);
+	}
+} groundBlockingObjectMap;
+float StructGapWidth(const CUnit* u) { return std::max(u->unitDef->xsize, u->unitDef->zsize) * SQUARE_SIZE; }
+constexpr int SGAP_MAX_LENGTH = 24;
 
 std::vector<float> slope(MAP * MAP);
 
@@ -39,6 +66,7 @@ struct CMoveMath {
 	static float GetPosSpeedMod(const MoveDef& md, unsigned x, unsigned z) {
 		return (x < MAP && z < MAP && slope[x + z * MAP] <= md.maxSlope) ? 1.0f : 0.0f;
 	}
+	static bool IgnoresStructure(const MoveDef&, const CSolidObject* o) { return o->ignored; }
 };
 
 struct {
@@ -48,7 +76,8 @@ struct {
 
 bool YieldLog() { return false; }
 constexpr bool yieldLogSquares = false;
-int CrowdFast() { return 2 + 64; }
+int crowdFast = 2 + 64;
+int CrowdFast() { return crowdFast; }
 bool GapRouteOn() { return true; }
 
 struct CSupComGroundMoveType {
@@ -63,6 +92,9 @@ struct CSupComGroundMoveType {
 	int RememberedGap(const float3& wp, float3& at) const;
 	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
 	bool NoWallNear(const float3& p, float within) const;
+	int StructGapOpen() const;
+	bool NoStructureNear(const float3& p, float within) const;
+	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 #include "CrowdGapMemo.inc"
 	mutable std::array<GapMemo, 2> gapMemo;
 	mutable unsigned char gapMemoNext = 0;
@@ -199,4 +231,114 @@ TEST_CASE("KT1 crowd: the comparison sees a terrain change that was not counted"
 	const Tally tally = Run(1, false);
 	CHECK(tally.different > 50);
 	CHECK(tally.passingDifferent > 0);
+}
+
+namespace {
+
+struct StructureTally {
+	long asked = 0, gaps = 0, different = 0;
+	long none = 0, missed = 0;   // looks round a unit without a structure, and gaps found on such a look
+};
+
+// counted false: the field is not told of the structures that come
+StructureTally RunStructures(unsigned seed, bool counted)
+{
+	constexpr float LOOK = SQUARE_SIZE * 15.0f;
+	static const MoveDef defs[2] = {{2, 2, 0.5f, 0}, {4, 4, 0.5f, 1}};
+	static const UnitDef sizes[2] = {{2, 3}, {4, 5}};
+	Dice dice(seed);
+	StructureTally tally;
+	const int pathProbe = KT1::Core::Move::matchSpeed.pathProbe;
+	KT1::field.Reset(MAP, MAP);
+	for (auto& cell: groundBlockingObjectMap.cells)
+		cell.clear();
+	for (float& s: slope)
+		s = dice.Roll(400) == 0 ? 0.9f : 0.1f;
+
+	struct Body: CSolidObject { int x, z, side; bool there = false; };
+	std::vector<Body> bodies(1500);
+	const auto put = [&](Body& b, bool there) {
+		for (int z = b.z; z < b.z + b.side; ++z) {
+			for (int x = b.x; x < b.x + b.side; ++x) {
+				if (there && !counted)
+					groundBlockingObjectMap.cells[z * MAP + x].push_back(&b);
+				else if (there)
+					groundBlockingObjectMap.Insert(z * MAP + x, &b);
+				else
+					groundBlockingObjectMap.Erase(z * MAP + x, &b);
+			}
+		}
+		b.there = there;
+	};
+	// structures in rows with openings of 1 to 6 squares in a corner of the map, some at its edge; mobile units all over
+	const auto place = [&](Body& b, int i) {
+		b.immobile = i % 3 != 0;
+		b.ignored = b.immobile && dice.Roll(8) == 0;
+		b.side = b.immobile ? 3 + dice.Roll(3) : 2;
+		const int span = b.immobile ? MAP / 2 : MAP;
+		b.x = b.immobile ? dice.Roll(span / 8) * 8 + dice.Roll(2) : dice.Roll(span - 8);
+		b.z = b.immobile ? dice.Roll(span / 8) * 8 : dice.Roll(span - 8);
+		put(b, true);
+	};
+	for (int i = 0; i < int(bodies.size()); ++i)
+		place(bodies[i], i);
+
+	for (int step = 0; step < 40; ++step) {
+		for (int n = 0; n < 60; ++n) {
+			const int i = dice.Roll(int(bodies.size()));
+			if (bodies[i].there)
+				put(bodies[i], false);
+			else
+				place(bodies[i], i);
+		}
+		for (int n = 0; n < 1500; ++n) {
+			const bool big = dice.Roll(4) == 0;
+			CUnit unit({dice.In(-20.0f, MAP * 8 + 20.0f), 0.0f, dice.In(-20.0f, MAP * 8 + 20.0f)}, &defs[big], n);
+			unit.unitDef = &sizes[big];
+			CSupComGroundMoveType move;
+			move.owner = &unit;
+			crowdFast = 256;
+			const bool none = move.NoStructureNear(unit.pos, LOOK);
+			tally.none += none;
+			const float angle = dice.In(0.0f, 6.28f);
+			for (float d = SQUARE_SIZE; d <= LOOK; d += SQUARE_SIZE) {
+				const float3 p = unit.pos + float3(std::cos(angle), 0.0f, std::sin(angle)) * d;
+				float3 at, dir, plainAt, plainDir;
+				float depth = 0.0f, plainDepth = 0.0f;
+				crowdFast = 256;
+				const bool found = move.StructureGapAt(p, at, dir, depth);
+				crowdFast = 0;
+				KT1::Core::Move::matchSpeed.pathProbe = 0;   // every square read, the field not asked
+				const bool plain = move.StructureGapAt(p, plainAt, plainDir, plainDepth);
+				KT1::Core::Move::matchSpeed.pathProbe = pathProbe;
+				++tally.asked;
+				tally.gaps += plain;
+				tally.missed += none && plain;
+				tally.different += found != plain || (plain && (at.x != plainAt.x || at.z != plainAt.z || dir.x != plainDir.x || dir.z != plainDir.z || depth != plainDepth));
+			}
+		}
+	}
+	crowdFast = 2 + 64;
+	KT1::field.Reset();
+	return tally;
+}
+
+}
+
+TEST_CASE("KT1 crowd: the look for a gap between structures by the field's squares finds what the plain one finds")
+{
+	for (const unsigned seed: {1u, 2u, 3u}) {
+		const StructureTally tally = RunStructures(seed, true);
+		CAPTURE(tally.asked, tally.gaps, tally.none);
+		CHECK(tally.different == 0);
+		CHECK(tally.missed == 0);
+		CHECK(tally.gaps > 5000);
+		CHECK(tally.none > 10000);
+	}
+}
+
+TEST_CASE("KT1 crowd: the comparison sees structures the field was not told of")
+{
+	const StructureTally tally = RunStructures(1, false);
+	CHECK(tally.missed > 1000);
 }

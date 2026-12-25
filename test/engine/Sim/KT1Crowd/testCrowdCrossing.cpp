@@ -383,6 +383,11 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CHECK(field.fieldLooks > field.looks / 10);
 			CHECK(plain.fieldLooks == 0);
 			CHECK(field.kept < plain.listed / 3);
+
+			const Tally exact = Run(crowd, seed, 8 + 128);
+			CAPTURE(exact.kept);
+			CHECK(plain.steps == exact.steps);
+			CHECK(exact.kept < field.kept / 2);
 		}
 	}
 }
@@ -397,6 +402,7 @@ TEST_CASE("KT1 crowd: a skid into other units and orders to other units are seen
 				const Tally field = Run(crowd, seed, 8, NONE, event);
 				CAPTURE(event, crowd, seed, field.touched, field.fieldLooks);
 				CHECK(plain.steps == field.steps);
+				CHECK(plain.steps == Run(crowd, seed, 8 + 128, NONE, event).steps);
 				CHECK(plain.touched == 0);
 				CHECK(field.touched > 20);
 				CHECK(field.fieldLooks > field.looks / 10);
