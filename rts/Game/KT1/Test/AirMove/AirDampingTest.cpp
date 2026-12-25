@@ -242,9 +242,10 @@ KT1_RATE_CASE("AIRMOVE-LEVEL-GAIN", "MOV-012: in the air a T1 fighter and a T1 b
 	// KMove, top speed, the speed at the start, then 0.5, 1 and 2 s later (map units a second; the original, 2026-12-25)
 	const float craft[][6] = {{1.5f, 15, 7.54f, 11.69f, 13.53f, 14.70f}, {1, 10, 4.14f, 6.54f, 7.96f, 9.29f}};
 	for (const auto& c : craft) {
+		const float rate = -std::log(1.0f - AM::LevelGainShare(c[0], false)) * 10.0f / sps;
 		float speed = c[2];
 		for (int i = 1; i <= 2 * sps; ++i) {
-			speed = c[1] - (c[1] - speed) * std::exp(-AM::LevelGainRate(c[0], false, sps));
+			speed = c[1] - (c[1] - speed) * std::exp(-rate);
 			if (i * 2 == sps) KT1_CHECK(std::fabs(speed - c[3]) < 0.05f);
 			if (i == sps) KT1_CHECK(std::fabs(speed - c[4]) < 0.05f);
 		}

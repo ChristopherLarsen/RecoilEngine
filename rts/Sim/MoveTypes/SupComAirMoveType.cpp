@@ -55,6 +55,12 @@ static float RiseRate(float rise90)
 	return (math::log(10.0f) / std::max(1.0f / GAME_SPEED, rise90) / GAME_SPEED);
 }
 
+// the per-frame approach rate that closes this share of the gap in the original's tick of 0.1 s
+static float ShareRate(float share)
+{
+	return (-math::log(1.0f - share) * 10.0f / GAME_SPEED);
+}
+
 CR_BIND_DERIVED(CSupComAirMoveType, CHoverAirMoveType, (nullptr))
 CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(winged),
@@ -846,7 +852,7 @@ void CSupComAirMoveType::UpdateFlight()
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
 		// MOV-012 R4 is the curve of a take-off; once in the air it gains speed by its KMove (measured 2026-12-25: UEA0102, UEA0103)
-		const float gainRate = (takeoffRun > 0.0f || !gainsByKMove)? riseRate: KT1::Core::AirMove::LevelGainRate(kMove, targetChaser, GAME_SPEED);
+		const float gainRate = (takeoffRun > 0.0f || !gainsByKMove)? riseRate: ShareRate(KT1::Core::AirMove::LevelGainShare(kMove, targetChaser));
 		takeoffRun = std::max(0.0f, takeoffRun - 1.0f);
 		dir = GetVectorFromHeading(owner->heading);
 		if (settles) {

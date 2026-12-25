@@ -39,10 +39,9 @@ inline float DampingFactor(float desiredLen, float formationTop, float kMove, fl
 
 // How a winged aircraft in the air gains speed: each tick of 0.1 s the original closes KMove tenths of the gap to its top speed
 // (CUnitMotion.cpp:2928-2962, 3548-3550). Measured 2026-12-25: UEA0102 (KMove 1.5) closes 0.150 and UEA0103 (1) 0.100 a tick.
-// Returns r, the share closed in a step is 1 - exp(-r).
-inline float LevelGainRate(float kMove, bool targetChaser, float stepsPerSecond) {
-	const float share = std::clamp((targetChaser ? 1.0f : kMove) * 0.1f, 0.0f, 0.95f);
-	return -std::log(1.0f - share) * 10.0f / stepsPerSecond;
+// Returns that share of the gap closed in 0.1 s; the caller makes it a rate a step with the synced math::log.
+inline float LevelGainShare(float kMove, bool targetChaser) {
+	return std::clamp((targetChaser ? 1.0f : kMove) * 0.1f, 0.0f, 0.95f);
 }
 
 } // namespace KT1::Core::AirMove
