@@ -82,10 +82,15 @@ KT1_CASE("PATHAHEAD-CELLS", "a line past a wall: squares that touch the wall are
 		}
 	}
 
-	KT1_CHECK_EQ(FootCell(166.0f, 4.0f, 0.01f), 164);
-	KT1_CHECK_EQ(FootCell(165.995f, 4.0f, 0.01f), 164);   // short of the edge by rounding only
-	KT1_CHECK_EQ(FootCell(165.5f, 4.0f, 0.01f), 163);
-	KT1_CHECK_EQ(FootCell(166.9f, 4.0f, 0.01f), 164);
+	// PARITY: faf-re CAiPathNavigator.cpp:229-234 (lrintf), unit/core/Unit.cpp:360-372 (fistp): to the nearest, halfway to the even one
+	KT1_CHECK_EQ(FootCell(166.0f, 4.0f), 164);
+	KT1_CHECK_EQ(FootCell(165.995f, 4.0f), 164);
+	KT1_CHECK_EQ(FootCell(165.4f, 4.0f), 163);
+	KT1_CHECK_EQ(FootCell(165.5f, 4.0f), 164);
+	KT1_CHECK_EQ(FootCell(166.5f, 4.0f), 164);
+	KT1_CHECK_EQ(FootCell(166.9f, 4.0f), 165);
+	KT1_CHECK_EQ(FootCell(0.4f, 1.0f), 0);
+	KT1_CHECK_EQ(FootCell(0.5f, 4.0f), -2);
 }
 
 KT1_CASE("PATHAHEAD-DRIVEN", "the way looked along is the line driven, then the path from its end on: who stands beside the line is not on it, who stands on it is") {
