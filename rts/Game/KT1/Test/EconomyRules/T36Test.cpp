@@ -94,7 +94,7 @@ KT1_RATE_CASE("ECOR-T36-DEPLOY", "a still scout deploys after the idle time, and
 	seen = Run(s, w, 4 * period, 5 * period, v);
 	KT1_CHECK(seen.size() == 1 && !seen[0].deployed && seen[0].still == 0 && seen[0].until == -1);
 	Run(s, w, 5 * period, 8 * period, v);
-	KT1_CHECK(w.did == std::vector<std::string>{"deployed 20 0", "deployed 20 1", "deployed 20 0"});
+	KT1_CHECK((w.did == std::vector<std::string>{"deployed 20 0", "deployed 20 1", "deployed 20 0"}));
 	KT1_CHECK(s.Packs().empty());
 }
 
