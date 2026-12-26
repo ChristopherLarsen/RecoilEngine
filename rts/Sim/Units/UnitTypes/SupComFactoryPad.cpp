@@ -11,6 +11,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
