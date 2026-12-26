@@ -75,3 +75,13 @@ float3 SupComFactoryPad::Berth(const CFactory* factory, const UnitDef* buildeeDe
 	const auto o = KT1::Core::Placement::TurnBerth(KT1::Core::Placement::BerthSide(*side, edge, beam), ahead, factory->buildFacing);
 	return {o.x, 0.0f, o.z};
 }
+
+bool SupComFactoryPad::Inside(const CUnit* factory, const CUnit* unit)
+{
+	float hx = factory->xsize * (SQUARE_SIZE >> 1), hz = factory->zsize * (SQUARE_SIZE >> 1);
+	if (unit->moveDef != nullptr && KT1::DefParams::Has(*factory->unitDef, "eco_berth_x")) {
+		hx += unit->moveDef->xsizeh * SQUARE_SIZE;
+		hz += unit->moveDef->zsizeh * SQUARE_SIZE;
+	}
+	return math::fabs(unit->pos.x - factory->pos.x) < hx && math::fabs(unit->pos.z - factory->pos.z) < hz;
+}

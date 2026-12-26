@@ -25,6 +25,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h" // KT1 hook: march cost
+#include "Sim/Units/UnitTypes/SupComFactoryPad.h" // supcom
 #include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
 #include "System/Platform/Threading.h"
 #include "System/SpringMath.h"
@@ -422,9 +423,8 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 	if (collider->unit != nullptr && collider->moveDef != nullptr) {
 		const CUnit* u = static_cast<const CUnit*>(collider->unit);   // a mover with a move def is a unit
 		// Features have an independent id space. A matching rock is still an obstacle.
-		if (u->exitFactoryId == collidee->id && collidee->id >= 0 && dynamic_cast<const CUnit*>(collidee) != nullptr) {
-			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
-			if (math::fabs(u->pos.x - collidee->pos.x) < hx && math::fabs(u->pos.z - collidee->pos.z) < hz)
+		if (u->exitFactoryId == collidee->id && collidee->id >= 0) {
+			if (const CUnit* f = dynamic_cast<const CUnit*>(collidee); f != nullptr && SupComFactoryPad::Inside(f, u))
 				return true;
 		}
 		// raised platforms (03-056): the deck the mover stands on does not block it while any
