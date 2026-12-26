@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -33,6 +34,7 @@ using Core::HudKit::Fmt;
 
 constexpr char NAME[] = "HudPings";
 constexpr float PICK = 120.0f;            // PLACEHOLDER: elmos: the marker key over one of my markers edits it
+constexpr char RING[] = "LuaUI/skin/img/ping_ring.png";
 constexpr float GRAB = 24.0f;             // DESIGN (2026-12-11): pixels around a marker's foot
 
 S::Rgba Colour(const std::string& kind, float alpha) {   // PARITY: C::PingColour
@@ -122,7 +124,7 @@ protected:
 		}
 		else if (name == "screen") {
 			markersShown = ArgBool(0);
-			if (!hidden) { ScreenPings(); Names(); }
+			if (!hidden) { ScreenPings(); Named(); }
 		}
 		else if (name == "press") {
 			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
@@ -332,10 +334,6 @@ private:
 		return target != cam.state.end() && low != cam.state.end() && high != cam.state.end()
 			&& C::ScreenPing(target->second, low->second, high->second);
 	}
-	static void Octagon(const S::Rgba& colour, float x, float y, float r) {
-		const float a = r * 0.41421356f;   // DESIGN: octagon tangent
-		S::Loop(colour, 2.0f, {{x-a,y-r,0}, {x+a,y-r,0}, {x+r,y-a,0}, {x+r,y+a,0}, {x+a,y+r,0}, {x-a,y+r,0}, {x-r,y+a,0}, {x-r,y-a,0}});
-	}
 	void ScreenPings() const {
 		if (!FarPing()) return;
 		const float now = HudKit::Now();
@@ -345,54 +343,52 @@ private:
 			if (depth >= 1.0f) continue;
 			const float age = now - p.at;
 			if (reduced) {
-				const float r = 12.0f * Scale();   // DESIGN: screen pixels, a still mark
-				Octagon(Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life())), x, y, r);
+				S::Sprite(RING, Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life())), x, y, 16.0f * Scale());   // DESIGN: pixels, a still ring
 				continue;
 			}
-			// UI17 (PNG-005): the rings grow to a quarter of the view height and fade; PLACEHOLDER: an outline until the ring art
+			// UI17 (PNG-005): the rings grow to a quarter of the view height across and fade
 			for (const auto& ring: C::PingRings(age, p.Life())) {
-				const float r = std::max(2.0f, ring.reach * HudKit::ViewSize().height);
-				Octagon(Colour(p.kind, ring.alpha), x, y, r);
+				S::Sprite(RING, Colour(p.kind, ring.alpha), x, y, ring.reach * HudKit::ViewSize().height * 0.5f);   // DESIGN: half its width
 			}
 		}
 		S::End();
 	}
-	void World() const {
-		if (pings.empty() && markers.empty()) return;
+	void World() const {                           // UI17 (PNG-007): the signs lie at the spots, seen through anything, at every zoom
+		if (pings.empty()) return;
 		const float now = HudKit::Now();
+		const bool still = ProfileIs("reducemotion", true);
+		constexpr float UNIT = Core::Input::ELMOS_A_UNIT;
 		S::DepthTest(false);
-		if (!FarPing()) for (const auto& p: pings) {
+		for (const auto& p: pings) {
 			const float age = now - p.at;
-			const auto c = Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life()));
-			S::GroundCircle(c, 3.0f, p.place, 40.0f + std::fmod(age, 1.0f) * 80.0f, 32);   // PLACEHOLDER: ring size and pulse
-			const auto [x, y, z] = p.place;
-			const float top = y + 140.0f + std::sin(age * 6.0f) * 20.0f;                    // PLACEHOLDER: the arrow above the spot
-			constexpr float TIP = 20.0f, BARB = 50.0f;                                      // PLACEHOLDER
-			S::Lines(c, 3.0f, {{x, top, z}, {x, y + TIP, z}, {x - TIP, y + BARB, z}, {x, y + TIP, z}, {x + TIP, y + BARB, z}, {x, y + TIP, z}});   // PLACEHOLDER
+			const std::string sign = C::PingSign(p.kind, age);
+			if (sign.empty()) continue;
+			S::GroundSprite(sign, Colour(p.kind, 1.0f), {p.place.x, p.place.y + C::SIGN_OVER * UNIT, p.place.z}, C::SignHalf(age, still) * UNIT);
 		}
-		if (markersShown) for (const auto& [team, list]: markers) {
+		S::End();
+	}
+	void Named() const {                           // UI17: the named markers, sized in pixels
+		if (!markersShown) return;
+		const float s = Scale();
+		for (const auto& [team, list]: markers) {
 			const auto army = list.empty() ? std::nullopt : M::Army(team);
 			if (!army) continue;
-			constexpr float FULL = 255.0f, ALPHA = 0.9f, RADIUS = 24.0f, POLE = 90.0f, WIDTH = 2.0f;   // DESIGN
-			constexpr int PARTS = 16;                                                        // DESIGN
-			const auto part = [&](int i) { return static_cast<float>(army->rgb[i]) / FULL; };
-			const S::Rgba c{part(0), part(1), part(2), ALPHA};   // DESIGN: red, green, blue
+			const auto part = [&](int i) { return static_cast<float>(army->rgb[i]) / 255.0f; };   // DESIGN: bytes
+			const HudDraw::Rgba colour{part(0), part(1), part(2), 1.0f};
 			for (const auto& [id, m]: list) {
-				S::GroundCircle(c, WIDTH, m.place, RADIUS, PARTS);
-				S::Lines(c, WIDTH, {m.place, {m.place.x, m.place.y + POLE, m.place.z}});
+				const auto at = S::OnScreen(m.place);
+				if (at.z >= 1.0f) continue;
+				const float fill = C::MARKER_FILL * s * 0.5f, under = at.y - C::MARKER_NAME_UNDER * s, size = C::MARKER_NAME * s;
+				if (!m.name.empty()) {
+					const float half = HudDraw::TextWidth(m.name) * size * 0.5f + 6.0f * s, tall = size * 0.5f + 2.0f * s;   // DESIGN: the plate's margins
+					HudDraw::Rect({0.03f, 0.05f, 0.07f, 0.7f}, {at.x - half, under - tall, at.x + half, under + tall});   // DESIGN
+				}
+				HudDraw::Rect(colour, {at.x - fill, at.y - fill, at.x + fill, at.y + fill});
+				S::Sprite("LuaUI/skin/img/ping_marker.png", {1.0f, 1.0f, 1.0f, 1.0f}, at.x, at.y, C::MARKER_FRAME * s * 0.5f);
+				if (!m.name.empty()) HudDraw::Text(m.name, at.x, under, size, {C::MARKER_GREEN[0], C::MARKER_GREEN[1], C::MARKER_GREEN[2], 1.0f}, HudDraw::Align::Middle);
 			}
 		}
-		S::End();
-	}
-	void Names() const {
-		if (!markersShown) return;
-		for (const auto& [team, list]: markers)
-			for (const auto& [id, m]: list) {
-				if (m.name.empty()) continue;
-				const auto at = S::OnScreen({m.place.x, m.place.y + 100.0f, m.place.z});   // DESIGN: above the pole
-				if (at.z >= 1.0f) continue;
-				HudDraw::Text(m.name, at.x, at.y, 13.0f, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);   // DESIGN: size
-			}
+		HudDraw::End();
 	}
 
 	// ---- for the Lua ----

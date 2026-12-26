@@ -46,6 +46,9 @@ inline float ReclaimFont(float metal, float option) {
 	const float px = RECLAIM_GROWTH * std::sqrt(over) * RECLAIM_SCALE_STEP * option + RECLAIM_FONT_LEAST;
 	return std::floor(std::clamp(px, RECLAIM_FONT_LEAST, RECLAIM_FONT_MOST));
 }
+// the icon left of the number: 14 px whatever the font, at the left of a 25 px label centred on the place; the number starts 16 px in,
+// both 1 px down (PARITY: reclaim.lua WorldLabel, UI16, PNG-058)
+constexpr float RECLAIM_ICON = 14.0f, RECLAIM_LEFT = -12.5f, RECLAIM_TEXT = RECLAIM_LEFT + 16.0f, RECLAIM_DOWN = 1.0f;
 // merging reach in world units: none closer than the batching distance, or with merging off
 inline float ReclaimReach(float cameraDistance, float batchDistance, bool merge) {
 	return merge && cameraDistance >= batchDistance ? cameraDistance * RECLAIM_BATCH_REACH : 0.0f;
