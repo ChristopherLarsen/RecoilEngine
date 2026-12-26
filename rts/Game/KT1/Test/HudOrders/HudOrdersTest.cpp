@@ -59,11 +59,49 @@ KT1_CASE("HUD-ORDERS-BLUEPRINT", "17-136: only a unit that both offers and accep
 	BlueprintOrders orders;
 	orders.Offer("move,guard,patrol,stop", [](int id) { return id == GUARD || id == RECLAIM; });
 	KT1_CHECK(orders.Supports(GUARD) && !orders.Supports(RECLAIM) && !orders.Supports(PATROL));
-	KT1_CHECK(orders.Supports(MOVE) && orders.Supports(FERRY) && orders.Supports(FIRE_STATE));
+	KT1_CHECK(orders.Supports(MOVE) && orders.Supports(FERRY) && !orders.Supports(FIRE_STATE));
 	orders.Offer("", [](int id) { return id == RECLAIM; });
 	KT1_CHECK(orders.Supports(RECLAIM) && !orders.Supports(PATROL));
 	orders.Offer("patrol,fire_state", [](int) { return true; });
 	KT1_CHECK(orders.Supports(PATROL) && orders.Supports(FIRE_STATE));
+}
+
+// bug 22: each structure's tiles against the original's CommandCaps (UEB3101 radar [Pause], UEB1101 power none, UEB1103
+// mass extractor [Pause], UEB5101 wall none, UEB4202 shield [Pause, Stop], UEB2101 point defence [Attack, RetaliateToggle,
+// Stop], UEB0101 factory [Guard, Move, Patrol, Pause, RetaliateToggle, Stop]), as spc_accepts states them
+namespace {
+std::vector<int> TilesOf(std::initializer_list<BlueprintOrders::Def> defs) {
+	BlueprintOrders orders;
+	for (const auto& d: defs) orders.Offer(d, [](int) { return true; });   // the engine offers every order to every unit
+	std::vector<int> out;
+	for (int id: {MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE, PAUSE, REPEAT})
+		if (orders.Supports(id)) out.push_back(id);
+	if (!orders.AnyCaps()) out.push_back(-1);   // ring 1 not drawn
+	return out;
+}
+using V = std::vector<int>;
+}
+
+KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps; repeat is a factory's, pause a builder's") {
+	const BlueprintOrders::Def radar{true, "pause"}, power{}, wall{false}, mex{true, "pause"}, store{true, ""};
+	const BlueprintOrders::Def shield{true, "pause,stop"}, pd{true, "attack,fire_state,stop"};
+	const BlueprintOrders::Def factory{true, "guard,move,patrol,pause,fire_state,stop", false, true, true};
+	for (const auto& d: {radar, power, wall, mex, store}) KT1_CHECK(TilesOf({d}) == V{-1});   // the toggles and upgrade only
+	KT1_CHECK(TilesOf({shield}) == V{STOP});
+	KT1_CHECK(TilesOf({pd}) == (V{STOP, ATTACK, FIRE_STATE}));
+	KT1_CHECK(TilesOf({factory}) == (V{MOVE, STOP, PATROL, GUARD, FIRE_STATE, PAUSE, REPEAT}));
+	KT1_CHECK(TilesOf({radar, pd}) == (V{STOP, ATTACK, FIRE_STATE}));   // a mixed selection: the union (faf-re GetUnitCommandData)
+	const BlueprintOrders::Def engineer{true, "move,stop,guard,patrol,reclaim,repair,capture,pause", true, false, true};
+	KT1_CHECK(TilesOf({engineer}) == (V{MOVE, STOP, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, PAUSE}));   // no repeat
+	KT1_CHECK(TilesOf({BlueprintOrders::Def{false, "", true}}) == (V{MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE}));   // a development unit
+}
+
+KT1_CASE("HUD-ORDERS-NO-RING1", "bug 22: a selection that takes no ring-1 order draws no ring 1") {
+	auto in = Base();
+	in.ring1 = false;
+	const auto g = Build(in);
+	for (int i = 0; i < RING1; ++i) KT1_CHECK(!g.slots[i]);
+	KT1_CHECK(g.rml.find("data-name=\"Move\"") == std::string::npos);
 }
 
 KT1_CASE("HUD-ORDERS-TOOLTIPS", "18-118/119: state, toggle and unbound orders expose titles and applicable mouse hints") {
