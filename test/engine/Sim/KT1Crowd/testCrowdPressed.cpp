@@ -49,11 +49,25 @@ bool StructCornerOn() { return true; }
 int crowdFast = 59;
 int CrowdFast() { return crowdFast; }
 
+namespace SupComSimSwitch {
+	struct Switch {
+		const char* name;
+		bool value;
+		operator bool() const { return value; }
+	};
+}
+
 struct CSupComGroundMoveType {
 	CUnit* owner = nullptr;
 	float footprintX = 0.0f, footprintZ = 0.0f;
 	int scBlockedFrames = 1, scStructFrames = 0;
 	float3 flatFrontDir;
+	// the way in to a gap is asked by a unit whose steps are not refused; every one here is refused (scBlockedFrames 1)
+	enum { Done, Active, Failed } progressState = Active;
+	int gqKey = -1;
+	unsigned int pathID = 0, smoothPathID = 0;
+	float smoothReach = 0.0f;
+	float3 WayInTo(const float3& fit, bool) const { return fit; }
 	bool FootprintBlocked(const float3& pos) const;
 	bool FootprintBox(const float3& pos, KT1::Core::Move::SquareBox& box) const;
 	bool SquaresImpassable(const KT1::Core::Move::SquareBox& box) const;
