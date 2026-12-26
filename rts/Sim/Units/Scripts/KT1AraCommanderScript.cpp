@@ -373,8 +373,13 @@ void CKT1AraCommanderScript::ApplyAim(int weapon, float heading, float pitch)
 // unready for as long as the target crosses, since the drift asks for a new turn every frame.
 bool CKT1AraCommanderScript::AimReady(int weapon)
 {
-	return KT1::Core::UnitScript::OnAim(TurnedAngle(definition->turret, Y), aimYaw[weapon],
+	const bool ready = KT1::Core::UnitScript::OnAim(TurnedAngle(definition->turret, Y), aimYaw[weapon],
 		TurnedAngle(definition->barrel, X), aimPitch[weapon], definition->cfg.tolerance[weapon]);
+	if (ready) {   // it fires from where it was found on its target
+		TakeTurn(definition->turret, Y);
+		TakeTurn(definition->barrel, X);
+	}
+	return ready;
 }
 
 // The upgrades' weapons. The torpedo tube has no turret: it is ready at any bearing, under water only (PARITY: Seabed).

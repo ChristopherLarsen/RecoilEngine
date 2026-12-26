@@ -44,6 +44,7 @@ protected:
 		float accel = 0.0f;    // used for spinning, can be negative
 		bool done = false;
 		bool hasWaiting = false;
+		bool ahead = false;    // KT1 hook: this turn's step is taken already (TakeTurn)
 	};
 
 	using AnimContainerType = std::vector<AnimInfo>;
@@ -66,6 +67,7 @@ protected:
 
 	AnimContainerTypeIt FindAnim(AnimType type, int piece, int axis);
 	float TurnedAngle(int piece, int axis);   // KT1 hook: a piece's angle once this frame's animations have run
+	void TakeTurn(int piece, int axis);       // KT1 hook: turns it there now, once a frame, for the shot of this frame
 	void RemoveAnim(AnimType type, const AnimContainerTypeIt& animInfoIt);
 	void AddAnim(AnimType type, int piece, int axis, float speed, float dest, float accel);
 

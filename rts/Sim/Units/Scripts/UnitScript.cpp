@@ -84,7 +84,8 @@ CR_REG_METADATA_SUB(CUnitScript, AnimInfo,(
 	CR_MEMBER(dest),
 	CR_MEMBER(accel),
 	CR_MEMBER(done),
-	CR_MEMBER(hasWaiting)
+	CR_MEMBER(hasWaiting),
+	CR_MEMBER(ahead)
 ))
 
 
@@ -308,6 +309,10 @@ bool CUnitScript::TickTurnAnim(int tickRate, LocalModelPiece& lmp, AnimInfo& ai)
 {
 	float3 rot = lmp.GetRotation();
 	rot[ai.axis] = ClampRad(rot[ai.axis]);
+	if (ai.ahead) { // KT1 hook: TakeTurn took this step
+		ai.ahead = false;
+		return rot[ai.axis] == ai.dest;
+	}
 	const bool ret = TurnToward(rot[ai.axis], ai.dest, ai.speed / tickRate);
 	lmp.SetRotation(rot);
 	lmp.SetRotationNoInterpolation(false);
@@ -344,7 +349,25 @@ float CUnitScript::TurnedAngle(int piece, int axis)
 	if (p == nullptr) return 0.0f;
 	const float now = p->GetRotation()[axis];
 	const auto turn = FindAnim(ATurn, piece, axis);
-	return (turn == anims.end()) ? now : KT1::Core::UnitScript::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED));
+	return (turn == anims.end() || turn->ahead) ? now : KT1::Core::UnitScript::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED));
+}
+
+// KT1 hook: the piece takes this step's turn now, and TickTurnAnim leaves it out: a gun found on its target by TurnedAngle fires from
+// there. PARITY: faf-re ai/CAimManipulator.cpp:1348-1395, 1509-1518: the bone turns, then the gun fires, in one tick. Fired from where the
+// piece still stood, a shot left up to one step's turn off its target: 3 degrees at 30 steps a second, 10 at 10
+void CUnitScript::TakeTurn(int piece, int axis)
+{
+	auto* p = SafeGetPiece(piece);
+	if (p == nullptr) return;
+	const auto turn = FindAnim(ATurn, piece, axis);
+	if (turn == anims.end() || turn->ahead) return;
+	float3 rot = p->GetRotation();
+	rot[axis] = ClampRad(rot[axis]);
+	TurnToward(rot[axis], turn->dest, turn->speed / float(GAME_SPEED));
+	p->SetRotation(rot);
+	p->SetRotationNoInterpolation(false);
+	if (axis == 0) PitchUpdated(piece, rot.x);
+	turn->ahead = true;
 }
 
 CUnitScript::AnimContainerTypeIt CUnitScript::FindAnim(AnimType type, int piece, int axis)

@@ -172,7 +172,14 @@ int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float he
 		ok = ok && US::WithinTolerance(ey, US::SteepAim(pitch) ? ptol : w.tolerance);
 	}
 	if (w.pitch >= 0) { ep = math::fabs(Wrap((w.aft ? 1.0f : -1.0f) * TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::PitchOnTarget(ep, ptol, w.yawOnly); }
-	if (ok) return 0;
+	if (ok) {   // it fires from where it was found on its target
+		if (w.carrier >= 0) TakeTurn(w.carrier, 1);
+		if (w.yaw >= 0) TakeTurn(w.yaw, 1);
+		if (w.yaw2 >= 0) TakeTurn(w.yaw2, 1);
+		if (w.pitch >= 0) TakeTurn(w.pitch, 0);
+		if (w.barrelb >= 0) TakeTurn(w.barrelb, 0);
+		return 0;
+	}
 	if (packed || !definition->animated || w.carrier >= 0) return 1;   // a carrier turns at its own rate: look every frame
 	float bound = 0;
 	if (w.yaw >= 0) bound = std::max(bound, (ey - w.tolerance) / ((w.yawRate + (w.yaw2 >= 0 ? w.yaw2Rate : 0.0f)) / float(GAME_SPEED)));
