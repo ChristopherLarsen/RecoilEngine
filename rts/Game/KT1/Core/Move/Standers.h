@@ -60,6 +60,10 @@ inline constexpr int FarthestSeen(int count, const Sees& sees, const Near& near)
 inline constexpr int STUCK_TICKS = 30, TICKS_PER_SECOND = 10;
 inline constexpr bool StuckAtRest(int stillFrames, int framesPerSecond) { return stillFrames * TICKS_PER_SECOND > STUCK_TICKS * framesPerSecond; }
 
+// The same rule for the order's own clock (PTH-002-G): one pushed about by its neighbours at the start had no speed of its own and counted as
+// standing, so its order ended after 2.6 s, before they had let it out (L22879). Moved within the last tick: not standing.
+inline constexpr bool MovedLately(int stillFrames, int framesPerSecond) { return stillFrames * TICKS_PER_SECOND < framesPerSecond; }
+
 // A unit without headway that is not stuck, one only nudged, plans its path again in each look (a slow update) until the count is
 // full, and after that once in `wait` steps (pfRepathMaxRateInFrames, in steps of the running rate).
 constexpr bool NudgedPlansAgain(bool idling, bool counting, int frame, int lastPlan, int wait)

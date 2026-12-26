@@ -374,6 +374,10 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) 
 	if (u.f.stunned || u.f.carried || route.waitsAtGap || turnsOff)      // CMB-023 v2 R7
 		ForcedStop(m, u.f.x, u.f.z, w.now);
 	NoteSpeed(m, u.f.speed, w.now, w.p);
+	// PARITY: faf-re CAiPathNavigator.cpp:1833-1863: any change of place, a nudge too, starts the standing count again. One that is only nudged to
+	// and fro still gives up by its place (WaitedByPosition)
+	if (route.moved)
+		m.still = NO_STEP;
 	// PTH-008 v4 R4: standing beyond a covered goal with the order held is neither stuck nor without progress
 	if (route.holdsCross) {
 		Store(w.state, u, m);

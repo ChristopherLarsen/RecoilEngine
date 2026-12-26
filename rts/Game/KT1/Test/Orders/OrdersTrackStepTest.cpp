@@ -663,6 +663,16 @@ KT1_RATE_CASE("ORD-TRK-STEP-TURN", "a unit turning before it drives off is not s
 	KT1_CHECK(!stands.failed.empty() && stands.failed[0].step == static_cast<Step>(stands.run.params.stuckNoGain));
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-NUDGED", "PTH-002-G: a unit its neighbours push about is not standing; it gives up only by its place") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3, FOLLOWER).route.moved = true;
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	sim.Run(0, giveUp - 1);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(giveUp, giveUp * 2);
+	KT1_CHECK_EQ(sim.failed.size(), 1u);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-FRESH", "a ground mover's new move brings a pass forward one step, once") {
 	Sim sim(testCase.StepsPerSecond());
 	NoteFresh(*sim.s, 3, LAND, 7);
