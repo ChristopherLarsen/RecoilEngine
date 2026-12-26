@@ -75,7 +75,7 @@ KT1_CASE("MOVE-PLANS-AGAIN", "PTH-002-G: a unit held in the gap ahead is planned
 	KT1_CHECK(!PlansAgain(7, 7, 521, 500, 90));
 	KT1_CHECK(PlansAgain(7, 7, 590, 500, 90));
 	KT1_CHECK(PlansAgain(8, 7, 521, 500, 90));       // another one
-	KT1_CHECK(CrowdCounts(500, -1, 300));            // the crowd at its own goal: once, then as one stander
+	KT1_CHECK(!CrowdCounts(500, -1, 300));           // the crowd at its own goal: not when it is met, 10 s later
 	KT1_CHECK(!CrowdCounts(521, 500, 300));
 	KT1_CHECK(CrowdCounts(800, 500, 300));
 }

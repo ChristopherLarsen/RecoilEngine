@@ -54,10 +54,10 @@ inline constexpr bool PlansAgain(int stander, int lastStander, int frame, int la
 	return stander >= 0 && (stander != lastStander || frame >= lastFrame + again);
 }
 
-// DESIGN (MO3b): those who stand at this unit's own goal are one stander, whoever of them is in the way: planned round, they do not
-// count again for `again` frames. In a crowd that grows round the goal another one is ahead at every look: 400 tanks planned 46 times a second.
-// lastCrowd: when the crowd was last planned round, below 0: not yet
-inline constexpr bool CrowdCounts(int frame, int lastCrowd, int again) { return lastCrowd < 0 || frame >= lastCrowd + again; }
+// DESIGN (MO3b): those who stand at this unit's own goal are one stander, whoever of them is in the way, and count only `again` frames after
+// the unit met them (`since`; below 0: not yet) or last planned round them. Most have come to rest by then. In a crowd that grows round the
+// goal another one is ahead at every look: 400 tanks planned 46 times a second.
+inline constexpr bool CrowdCounts(int frame, int since, int again) { return since >= 0 && frame >= since + again; }
 
 // PARITY: faf-re CAiPathFinder.cpp:897-945, CAiPathNavigator.cpp:1684-1718. The first search does not look at units; on the way the unit looks
 // ahead 4 x the larger of its footprint and its top speed (map squares, squares a second) and plans round what stands there. So a

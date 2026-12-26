@@ -507,7 +507,7 @@ private:
 	float crossCap = -1.0f;
 	int standerPlanned = -1;     ///< MO2a: the standing unit last planned round on the way, and when
 	int standerPlannedFrame = 0;
-	int crowdPlannedFrame = -1;  ///< MO3b: when those who ended at its own goal were last planned round; -1: not on this order
+	int crowdSinceFrame = -1;    ///< MO3b: when it met the crowd at its own goal, or last planned round it; -1: not on this order
 	unsigned int smoothPathID = 0;
 	int smoothFrame = -1;
 	float3 smoothTarget;

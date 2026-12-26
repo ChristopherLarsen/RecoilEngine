@@ -248,7 +248,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(crossCap),
 	CR_MEMBER(standerPlanned),
 	CR_MEMBER(standerPlannedFrame),
-	CR_MEMBER(crowdPlannedFrame),
+	CR_MEMBER(crowdSinceFrame),
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
@@ -695,7 +695,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothFrame = -1;
 	smoothPts.clear();
 	standerPlanned = -1;
-	crowdPlannedFrame = -1;
+	crowdSinceFrame = -1;
 	crowdFrames = 0;
 	holdBestDist = -1.0f;
 	gqKey = -1;
@@ -6058,7 +6058,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
 	}
 
-	const bool crowdCounts = KT1::Core::Move::CrowdCounts(gs->frameNum, crowdPlannedFrame, GAME_SPEED * 10);
+	const bool crowdCounts = KT1::Core::Move::CrowdCounts(gs->frameNum, crowdSinceFrame, GAME_SPEED * 10);
 	int found = -1;
 	float3 from = owner->pos;
 	float gone = 0.0f;
@@ -6069,8 +6069,14 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			// DESIGN: three quarters of the half footprint: a unit that is only brushed is slid past
 			if (CMoveMath::SupComSegRectDistSq(from, to, u->pos.x, u->pos.z, hx, hz) >= Square(HalfSize() * 0.75f))
 				continue;
-			if ((found < 0 || u->id < found) && (crowdCounts || !StandsAtMyGoal(u)))
-				found = u->id;
+			if (found >= 0 && u->id >= found)
+				continue;
+			if (!crowdCounts && StandsAtMyGoal(u)) {
+				if (crowdSinceFrame < 0)
+					crowdSinceFrame = gs->frameNum;
+				continue;
+			}
+			found = u->id;
 		}
 		gone += from.distance2D(to);
 		from = to;
@@ -6083,7 +6089,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	standerPlanned = found;
 	standerPlannedFrame = gs->frameNum;
 	if (StandsAtMyGoal(unitHandler.GetUnit(found)))
-		crowdPlannedFrame = gs->frameNum;
+		crowdSinceFrame = gs->frameNum;
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d plans again round unit %d on its way", gs->frameNum, owner->id, found);
 	// the point steered at is chosen again: the line to it leads through them
