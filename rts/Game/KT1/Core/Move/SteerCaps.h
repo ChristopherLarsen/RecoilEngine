@@ -95,14 +95,6 @@ inline bool AlongSide(float dx, float dz, float& sx, float& sz, float reach) {
 	return true;
 }
 
-// A step along a parked unit's side that leads away from where the unit goes gets it past nothing: a tank before an engineer at work in the
-// only gap slid off its line, touched it askew and shoved it out, and the way back to its line was a slide as well (PROBE-MOVE2-WORKER-ONLY-WAY,
-// L23184). So the slide has to lead to where it is past. All along the side: step: the sideways step; to: the way to one of its next path points
-// or its goal; from: the mover's place seen from the parked unit; reach: the two half footprints together
-inline constexpr bool SlidesOn(float step, float to, float from, float reach) {
-	return step * to > 0.0f && (from + to >= reach || from + to <= -reach);
-}
-
 // MO14 (L22070): a unit a landed commander leans on is pushed at but held by its neighbours. It counts as moving and never gets
 // anywhere, so only one that drives for an order of its own is not standing in the way.
 inline bool StandsInTheWay(bool moving, bool driving) { return !moving || !driving; }
