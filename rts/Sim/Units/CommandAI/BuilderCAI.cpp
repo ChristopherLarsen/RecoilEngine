@@ -1123,6 +1123,20 @@ void CBuilderCAI::ExecuteStop(Command& c)
 }
 
 
+// PARITY:faf-re CUnitMobileBuildTask.cpp:512-516, Unit.cpp:15982-16040: the spot a builder walks to is its own from the order on. A walk that ended
+// any other way (a new order, a stop) holds nothing
+bool CBuilderCAI::KT1StandHeld(float& x, float& z, float& hx, float& hz) const
+{
+	const AMoveType* mt = owner->moveType;
+	if (kt1StandState != 1 || mt->progressState != AMoveType::Active || mt->goalPos.SqDistance2D(kt1Stand) > 1.0f)
+		return false;
+	x = kt1Stand.x;
+	z = kt1Stand.z;
+	hx = (owner->unitDef->canfly ? 1 : owner->unitDef->xsize) * SQUARE_SIZE * 0.5f;
+	hz = (owner->unitDef->canfly ? 1 : owner->unitDef->zsize) * SQUARE_SIZE * 0.5f;
+	return true;
+}
+
 // KT1 hook (BLD-005 R7), the original's mobile build task (Preparing, then the unit's PrepareMove): before it builds a
 // structure, a ground builder whose box touches the site's skirt, or that is out of range, walks once to the free spot
 // nearest it in the first square ring round the site with its box clear of the skirt grown by a square. It never stands
@@ -1191,8 +1205,17 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 	const auto onGrid = [](float v, int size) { return KT1::Core::Placement::SnapSquareLine(v, size); };
 	const CUnit* self = owner;
 	const int thread = ThreadPool::GetThreadNum();
-	// the original: the footprint fits, nothing parked there (COORDS_CanMoveAt)
+	// the spots other builders are on their way to (Unit::CanReserveOgridRect); asked as a set, so their order does not matter
+	std::vector<KT1::Core::Placement::Rect> held;
+	for (const auto& [id, cai]: unitHandler.GetBuilderCAIs()) {
+		float x = 0.0f, z = 0.0f, ox = 0.0f, oz = 0.0f;
+		if (cai != this && cai->KT1StandHeld(x, z, ox, oz))
+			held.push_back(KT1::Core::Placement::Around(x, z, KT1::Core::Placement::Half{ox, oz}));
+	}
+	// the original: the footprint fits, nothing parked there (COORDS_CanMoveAt), no other builder on its way there
 	const auto isFree = [&](float x, float z) {
+		if (KT1::Core::Placement::SpotHeld(x, z, KT1::Core::Placement::Half{hx, hz}, held))
+			return false;
 		if (flies) {   // DESIGN: the slope of the spot is not asked
 			if (x < 0.0f || z < 0.0f || x >= mapDims.mapx * SQUARE_SIZE || z >= mapDims.mapy * SQUARE_SIZE || CGround::GetHeightReal(x, z) < 0.0f)
 				return false;
