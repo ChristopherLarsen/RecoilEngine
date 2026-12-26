@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a group sets off row by row (MO2b)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
+#include "Game/KT1/Core/Move/Arrival.h"              // KT1 hook: InGoalCell (BLD-005 R7)
 #include "Game/KT1/Core/Placement/PlacementRules.h" // KT1 hook: AtStand (BLD-005 R7)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
 #include "Game/KT1/Core/Exp/ExpState.h"               // KT1 hook: a mobile factory's next product (SPC-015)
@@ -1167,7 +1168,7 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		// a walk the move type ended (arrived, failed or stopped), or one a crowd keeps in its place for 10 s: a long walk
 		// goes on to its end (measured 2026-12-25: a commander 32 map units off stops 6.4 from the site's middle; ours stopped after 10 s, at 14)
 		const bool ended = mt->progressState != AMoveType::Active || mt->goalPos.SqDistance2D(kt1Stand) > 1.0f;
-		const bool there = KT1::Core::Placement::AtStand(gap, flies, ended);
+		const bool there = KT1::Core::Placement::AtStand(gap, KT1::Core::Move::InGoalCell(kt1Stand.x - owner->pos.x, kt1Stand.z - owner->pos.z, SQUARE_SIZE), flies, ended);
 		const bool late = gs->frameNum - kt1StandFrame > 10 * GAME_SPEED;
 		if (!there && !ended && !late)
 			return true;
