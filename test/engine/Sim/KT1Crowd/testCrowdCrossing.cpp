@@ -49,7 +49,8 @@ bool RestAimOn() { return false; }   // off by default
 bool LaneAimOn() { return false; }   // off by default
 bool HeadOnLookOn() { return true; }
 bool BrakeBehindOn() { return true; }
-bool ShoveWayOn() { return true; }
+bool shovedDrives = true;
+bool ShovedDrivesOn() { return shovedDrives; }
 
 constexpr int CMD_MOVE = 10, CMD_GUARD = 25;
 struct Command { int id; int GetID() const { return id; } int GetNumParams() const { return 3; } };
@@ -200,7 +201,6 @@ public:
 	static bool CrossFieldReady();
 	void CrossingUnits(const float3& dir, float reach) const;
 	float BehindLook() const;
-	float3 CrossDir() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	void UpdateCrossing();
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
@@ -320,11 +320,11 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 			const float3 turn = float3(dice.In(-0.2f, 0.2f), 0.0f, dice.In(-0.2f, 0.2f));
 			u.frontdir = (u.frontdir + (m.goalPos - u.pos).SafeNormalize2D() * 0.2f + turn).SafeNormalize2D();
 			u.speed = u.frontdir * (dice.Roll(15) == 0 ? -m.scSpeed : m.scSpeed);
-			// a unit pushed aside moves along the push, not the way it faces
+			// one pushed aside: no speed of its own while the push lasts
 			m.scPushBack = dice.Roll(12) == 0 ? float3(dice.In(-1.0f, 1.0f), 0.0f, dice.In(-1.0f, 1.0f)) : ZeroVector;
 			if (m.scPushBack.SqLength2D() > 0.0f) {
-				u.speed = m.scPushBack;
-				CHECK(m.CrossDir().dot(u.frontdir) > 0.999f);
+				u.speed = ZeroVector;
+				u.pos = u.pos + m.scPushBack;
 			}
 			u.pos = u.pos + u.speed;
 
@@ -408,6 +408,44 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CHECK(exact.kept < field.kept / 2);
 		}
 	}
+}
+
+TEST_CASE("KT1 crowd: the one behind brakes for one that is pushed aside, not for one that stands")
+{
+	CUnit front, back;
+	CSupComGroundMoveType frontMove, backMove;
+	CommandAI orders;
+	orders.commandQue = {{CMD_MOVE}};
+	for (auto [u, m]: {std::pair{&front, &frontMove}, std::pair{&back, &backMove}}) {
+		u->moveType = m;
+		u->commandAI = &orders;
+		u->frontdir = float3(1, 0, 0);
+		m->owner = u;
+		m->footprintX = m->footprintZ = 8.0f;
+		m->maxSpeed = 0.9f;
+		m->accRate = m->decRate = 0.03f;
+		m->goalPos = float3(3000.0f, 0.0f, 1000.0f);
+	}
+	front.id = 1;   // the one behind does not outrank it
+	back.id = 2;
+	front.pos = float3(1012.0f, 0.0f, 1000.0f);
+	back.pos = float3(1000.0f, 0.0f, 1000.0f);
+	back.speed = float3(0.5f, 0, 0);
+	backMove.scSpeed = 0.5f;
+
+	const auto cap = [&](const float3& push, bool on) {
+		shovedDrives = on;
+		frontMove.scPushBack = push;
+		backMove.crossYieldTo = -1;
+		backMove.crossCap = -1.0f;
+		backMove.GiveWayAmong({&front, &back}, float3(1, 0, 0), -1);
+		shovedDrives = true;
+		return backMove.crossCap;
+	};
+	CHECK(cap(ZeroVector, true) < 0.0f);
+	CHECK(cap(float3(-0.3f, 0.0f, 0.4f), false) < 0.0f);
+	CHECK(cap(float3(-0.3f, 0.0f, 0.4f), true) >= 0.0f);
+	CHECK(cap(float3(-0.3f, 0.0f, 0.4f), true) < 0.9f);
 }
 
 TEST_CASE("KT1 crowd: a skid into other units and orders to other units are seen by the step's copy")
