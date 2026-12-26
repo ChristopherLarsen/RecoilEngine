@@ -400,7 +400,7 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_REACH && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r, version);
 	state.next.clear();
 	state.leads.clear();
@@ -410,7 +410,7 @@ bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
 	if (version == F::SAVE_VERSION_NO_NEXT) state.WalkNoNext(a);
 	else if (version == F::SAVE_VERSION_NO_LEAD) state.WalkNoLead(a);
 	else if (version == F::SAVE_VERSION_NO_AIM) state.WalkNoAim(a);
-	else if (version < F::SAVE_VERSION) state.WalkNoForms(a);
+	else if (version <= F::SAVE_VERSION_NO_FORMS) state.WalkNoForms(a);
 	else a(state);
 	state.guards.clear();
 	return a.Ok();

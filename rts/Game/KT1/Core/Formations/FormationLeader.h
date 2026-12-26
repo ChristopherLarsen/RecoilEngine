@@ -45,9 +45,12 @@ struct LeadState {                          // a formation move's leader, by gro
 	bool arrived = false;                   // the leader is at its slot: the others finish at their own (R3)
 	int32_t follows = 0;                    // an air group over a ground group: that group, whose leader it uses (R1); 0 none
 	bool formed = false;                    // every member has reached its slot: the leg is over (R10)
-	Num reach = 0;                          // elmos from its place that count as there, a ground group's (R9); worked out each leader step, not saved
+	Num reach = 0;                          // elmos from its place that count as there, a ground group's (R9); worked out each leader step
 	std::vector<int32_t> counted;           // members this leg no longer waits for: gone on, or aircraft that have been at their places
-	template<class A> void Walk(A& a) { a(form, priority, arrived, follows, formed, counted); }
+	template<class A> void Walk(A& a) {
+		a(form, priority, arrived, follows, formed, counted);
+		a.Since(11, reach);   // DESIGN: FormationState.h SAVE_VERSION
+	}
 	void NewLeg() {
 		arrived = formed = false;
 		counted.clear();

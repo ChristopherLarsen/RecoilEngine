@@ -245,12 +245,12 @@ bool Formations::LegReady(int32_t key, const F::Group& g, F::LeadState& lead, in
 
 void Formations::LeadPass(int32_t frame) {
 	if (!leaderOn) return;
-	over.clear();
+	formedUp.clear();
 	for (auto& [key, lead] : state.leads) {   // a ground group before the air group over it: its number is lower
 		const auto g = state.groups.find(key);
 		if (lead.form && g != state.groups.end()) LeadGroup(key, g->second, lead, frame);
 	}
-	for (const int32_t id : over) {   // all in the same step, not each at its next look
+	for (const int32_t id : formedUp) {   // all in the same step, not each at its next look
 		CUnit* u = Afoot(id);
 		if (u != nullptr && !u->IsStunned() && !u->beingBuilt && OrderOver(*u)) u->commandAI->SlowUpdate();
 	}
@@ -323,7 +323,7 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 	const bool counts = !ahead || std::any_of(led.begin(), led.end(), [](const Led& l) { return l.fly; });
 	if (lead.formed || !LegReady(key, g, lead, frame, counts)) return;
 	lead.formed = true;
-	for (const Led& l : led) if (!l.fly) over.push_back(l.unit->id);
+	for (const Led& l : led) if (!l.fly) formedUp.push_back(l.unit->id);
 }
 
 // R3: the member's place in the moving group, how far off it is, and its aim there

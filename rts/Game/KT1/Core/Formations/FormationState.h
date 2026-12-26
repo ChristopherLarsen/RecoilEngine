@@ -19,7 +19,8 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 10;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2)
+constexpr uint32_t SAVE_VERSION = 11;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2; 11: how far from its place counts as there, by group, R9)
+constexpr uint32_t SAVE_VERSION_NO_REACH = 10;  // still read: worked out again at the next leader step
 constexpr uint32_t SAVE_VERSION_NO_FORMS = 9;  // still read: the guard formations are laid anew at the next update
 constexpr uint32_t SAVE_VERSION_NO_ROWS = 8;   // still read: nobody waits for a turn
 constexpr uint32_t SAVE_VERSION_NO_AIM = 7;    // still read: the leader's point is chosen again at the next step

@@ -231,6 +231,30 @@ KT1_CASE("FRM-ROWS-SAVE", "MO2b: a wait under way goes through a save; a version
 	KT1_CHECK(oldIn.Ok() && oldBytes.AtEnd() && v8.x == 12 && v8.group == 7 && v8.slowest == 50 && !v8.start.Waits());
 }
 
+KT1_CASE("FRM-REACH-SAVE", "FRM-006 R9: a group's reach goes through a save, so its order ends at the same step; a version 10 save has none") {
+	LeadState lead;
+	lead.form = true;
+	lead.reach = 96;
+	lead.counted = {3};
+	Writer w;
+	WalkOut out(w);
+	out(lead);
+	Reader bytes(w.Bytes());
+	WalkIn in(bytes, SAVE_VERSION);
+	LeadState t;
+	in(t);
+	KT1_CHECK(in.Ok() && bytes.AtEnd() && t.form && t.reach == 96 && t.counted == lead.counted);
+
+	Writer old;   // the version 10 record, field by field
+	WalkOut before(old);
+	before(lead.form, lead.priority, lead.arrived, lead.follows, lead.formed, lead.counted);
+	Reader oldBytes(old.Bytes());
+	WalkIn oldIn(oldBytes, SAVE_VERSION_NO_REACH);
+	LeadState v10;
+	oldIn(v10);
+	KT1_CHECK(oldIn.Ok() && oldBytes.AtEnd() && v10.form && v10.reach == 0 && v10.counted == lead.counted);
+}
+
 KT1_CASE("FRM-GUARD-SAVE", "IN2: the guard formations go through a save; a version 9 save has none") {
 	State s;
 	GuardForm& form = s.forms[4];

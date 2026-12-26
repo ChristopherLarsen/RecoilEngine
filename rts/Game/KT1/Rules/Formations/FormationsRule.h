@@ -41,7 +41,7 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
-	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 9
+	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 11
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Formations* Find();   // the running rule, else nullptr
@@ -129,7 +129,7 @@ private:
 	std::string layout;
 	std::vector<Info> infos;                 // by def id
 	std::vector<uint8_t> restLook;           // RestAhead's, by unit id; kept between steps for its memory only
-	std::vector<int32_t> over;               // LeadPass's: the members of groups that have just formed up
+	std::vector<int32_t> formedUp;           // LeadPass's: the members of groups that have just formed up
 	std::vector<Led> led;                    // LeadGroup's, the same
 	bool leaderOn = true;                    // FRM-006's switch, read by Start
 	bool issuing = false;                    // inside its own orders; not kept between calls
