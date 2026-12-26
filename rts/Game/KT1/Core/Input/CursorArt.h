@@ -28,7 +28,7 @@ constexpr CursorFrames CURSOR_FRAMES[] = {
 	{"load", 14}, {"unload", 14},                      // RULEUCC_CallTransport, RULEUCC_Transport
 	{"sacrifice", 13}, {"ping", 11},                   // ping: the original's MESSAGE
 	{"shot", 8},                                       // the overcharge forecast: OVERCHARGE_ORANGE and OVERCHARGE_GREY
-	{"ferry", 1}};                                     // RULEUCC_Ferry: one still image
+	{"ferry", 1}, {"teleport", 1}};                    // RULEUCC_Ferry, RULEUCC_Teleport: one still image each
 constexpr std::string_view CURSOR_STILL[] = {"reclaim_unavailable"};   // RULEUCC_ReclaimDisabled: one still image
 
 // "sp_move_add_32" -> "move_add"; empty for a file that is not one of ours
@@ -53,8 +53,8 @@ inline CursorAnim CursorAnimOf(std::string_view file) {
 }
 
 // DESIGN (until the art): a slot whose own image has not come takes a stand-in's, at the same size: the sacrifice the ally repair's,
-// the ferry the ally guard's, as they had before they had slots of their own
-constexpr std::pair<std::string_view, std::string_view> CURSOR_STAND_INS[] = {{"sacrifice", "repair_ally"}, {"ferry", "guard_ally"}};
+// the ferry the ally guard's, as they had before they had slots of their own; the teleport the white reticle's (the launches have the red)
+constexpr std::pair<std::string_view, std::string_view> CURSOR_STAND_INS[] = {{"sacrifice", "repair_ally"}, {"ferry", "guard_ally"}, {"teleport", "reticle"}};
 // the file to read the frames from: the cursor's own when its first frame is there, else its stand-in's
 template <class Exists> std::string CursorFiles(const std::string& file, const Exists& exists) {
 	if (exists("anims/" + file + "_0.png")) return file;

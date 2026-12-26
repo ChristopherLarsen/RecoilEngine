@@ -53,9 +53,9 @@ constexpr Pair NAMES[] = {{"Normal", "normal"}, {"Move", "move"}, {"Attack", "at
 constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailable", "shot_kill", "shot_nokill", "shot_unknown", "reticle_red", "reticle_b_red", "buildline",
 	"buildline_bad", "guard_ally", "repair_ally", "grab", "waypoint_hover", "waypoint_drag", "draw", "erase", "ping", "busy", "notallowed", "scroll_n", "scroll_ne", "scroll_e",
 	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw",
-	"sacrifice", "ferry"};   // UI23: their own slots (CUR-022, CUR-023); a stand-in image until the art comes (Core/Input/CursorArt.h)
+	"sacrifice", "ferry", "teleport"};   // UI23: their own slots (CUR-014, CUR-022, CUR-023); a stand-in image until the art comes (Core/Input/CursorArt.h)
 // an armed order's action -> its cursor
-constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpSacrifice"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpFerry"}};   // UI-T6: the ferry order takes a friendly beacon target; UI23: sacrifice and ferry have their own
+constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpSacrifice"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpFerry"}, {"cmd_teleport", "SpTeleport"}};   // UI-T6: the ferry order takes a friendly beacon target; UI23: sacrifice, ferry and teleport have their own
 
 constexpr int DOTS = 6;                                  // DESIGN: the aid's dots, and half their size in pixels
 constexpr float DOT = 1.5f, END_DOT = 3.0f;
