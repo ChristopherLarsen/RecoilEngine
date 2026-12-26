@@ -637,7 +637,7 @@ void CPathFinder::FinishSearch(const MoveDef& moveDef, const CPathFinderDef& pfD
 
 		while (true) {
 			foundPath.squares.push_back(square);
-			foundPath.path.emplace_back(square.x * SQUARE_SIZE, CMoveMath::yLevel(moveDef, square.x, square.y), square.y * SQUARE_SIZE);
+			foundPath.path.push_back(PathPointAt(moveDef, square)); // KT1 hook
 
 			// try to cut corners
 			AdjustFoundPath(moveDef, foundPath, prvSquares[0], prvSquares[1], square);

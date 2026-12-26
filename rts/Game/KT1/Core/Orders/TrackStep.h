@@ -46,6 +46,7 @@ struct RouteFacts {
 	bool waitsAtGap = false;         // PTH-009 v2 R2: held for its turn at a gap, the queue ahead moving
 	bool turning = false;            // its body still turns toward its way
 	float fullTurn = 0;              // steps one whole turn takes it
+	bool moved = false;              // its place changed within the last tick, a push by others too
 	bool operator==(const RouteFacts&) const = default;
 };
 

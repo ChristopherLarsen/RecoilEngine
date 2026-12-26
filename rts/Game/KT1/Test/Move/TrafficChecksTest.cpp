@@ -228,6 +228,38 @@ KT1_CASE("MOVE-GAP-TURNS", "PTH-002-B: two groups at a gap one unit wide take tu
 	KT1_CHECK(!WaitsItsTurn(a, b, 500, 90) && WaitsItsTurn(b, a, 500, 90));
 }
 
+KT1_CASE("MOVE-GAP-ASIDE", "PTH-002-B: who waits for the other side at a gap stands beside the lane, and is not inside the gap for them") {
+	using namespace KT1::Core::Move;
+	const float w = 16.0f, hold = 40.0f, far = 1000.0f;
+	const GapStand first = StandBeside(40.0f, 1.0f, w, hold, far);       // on the lane, at the hold: straight aside
+	KT1_CHECK(first.along == 40.0f && first.across == 20.0f);
+	KT1_CHECK(StandBeside(40.0f, -1.0f, w, hold, far).across == -20.0f); // on the side it is on
+	const GapStand coming = StandBeside(200.0f, 0.0f, w, hold, far);
+	KT1_CHECK(coming.along == 160.0f && coming.across == 20.0f);         // from afar: aside on its way
+	const GapStand beside = StandBeside(100.0f, 25.0f, w, hold, far);
+	KT1_CHECK(beside.along == 40.0f && beside.across == 25.0f);          // off the lane: on to the hold
+	KT1_CHECK(StandBeside(100.0f, 25.0f, w, hold, 10.0f).along == 90.0f);   // no nearer than the queue lets it
+	KT1_CHECK(StandBeside(100.0f, 0.0f, w, hold, -5.0f).along == 100.0f);   // no room ahead: aside all the same
+	KT1_CHECK(StandBeside(24.0f, 0.0f, w, hold, far).along == 24.0f);       // past the hold: never back
+	KT1_CHECK(StandBeside(100.0f, 90.0f, w, hold, far).across == 32.0f);
+	// a unit beside a lane 16 wide leaves it free
+	KT1_CHECK(first.across - w * 0.5f > w * 0.5f);
+	KT1_CHECK(CountsInside(30.0f, w, 2.0f, false) && !CountsInside(30.0f, w, 2.0f, true) && CountsInside(20.0f, w, 2.0f, true));
+}
+
+KT1_CASE("MOVE-CORRIDOR-LANES", "PTH-002-E: two groups in a corridor two abreast take opposite walls") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(LanesFit(32.0f, 16.0f));       // three wide
+	KT1_CHECK(LanesFit(16.0f, 16.0f));       // two wide
+	KT1_CHECK(!LanesFit(12.0f, 16.0f));      // one at a time
+	KT1_CHECK(!LanesFit(36.0f, 16.0f));      // room for the wide step
+	// eastbound at z 170, westbound at z 175: right is +z for the first, -z for the second; both see the others 5 to the right
+	const float east = 170.0f, west = 175.0f;
+	const int e = LaneSide(west - east), o = LaneSide(-(east - west));
+	KT1_CHECK(e == -1 && o == -1);           // left of its own way each: north and south
+	KT1_CHECK(LaneSide(0.0f) == 1 && LaneSide(-5.0f) == 1);
+}
+
 KT1_CASE("MOVE-GAP-REACH", "PTH-004-A: the queue at a gap in the terrain starts eight widths before it, never under five squares nor over 32") {
 	using KT1::Core::Move::GapQueueReach;
 	KT1_CHECK(GapQueueReach(16.0f, 8.0f) == 128.0f);

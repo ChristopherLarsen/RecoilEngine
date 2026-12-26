@@ -17,6 +17,7 @@ KT1_CASE("PTH-002-I-STANDER", "PTH-002 R3a: one standing unit is gone round from
 
 KT1_CASE("PTH-002-I-STUCK", "PTH-002-I: a unit is stuck after more than 30 ticks in a row at rest; one that still moves never is") {
 	KT1_CHECK(!StuckAtRest(0, 30));
+	KT1_CHECK(KT1::Core::Move::MovedLately(2, 30) && !KT1::Core::Move::MovedLately(3, 30) && KT1::Core::Move::MovedLately(0, 10) && !KT1::Core::Move::MovedLately(1, 10));   // one tick
 	KT1_CHECK(!StuckAtRest(90, 30)); // 30 ticks: not more than 30
 	KT1_CHECK(StuckAtRest(91, 30));
 	KT1_CHECK(!StuckAtRest(30, 10)); // the same at 10 steps a second

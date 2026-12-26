@@ -133,6 +133,8 @@ public:
 	// waiting its turn at a gap (the orders tracker does not fail it)
 	bool WaitsAtGap() const;
 	bool WaitsForOpposed() const;
+	static bool NudgesCount();   ///< switch SupComNudgesCount
+	bool MovedLately() const;    ///< its place changed within the last tick
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
@@ -279,6 +281,8 @@ private:
 	bool GapHasStander(const float3& at, const float3& dir, float depth) const;
 	/// SupComGapQueue: the steering target while queued with the waypoint already past the gap
 	float3 GapQueueTarget(const float3& cwp, const float3& opos, const float3& target) const;
+	void StandAside(float s, float queueRoom);
+	void UpdateLane();
 	/// SupComGapQueue: the way from p to the gap's centre (by the mouth from off its line); negative beyond it
 	float GapDist(const float3& p) const;
 	float GapWayLeft(float along) const;   // what a queued unit makes headway by
@@ -501,6 +505,11 @@ private:
 	bool gqHeld = false;         ///< braking or at rest for the queue (set in the parallel update)
 	bool gqPlugged = false;      ///< an idle unit of the own ally team stands in the gap
 	bool gqOpposed = false;      ///< a gap in the terrain: a mover the other way is on its way through it (PTH-002-B)
+	bool gqAside = false;        ///< waits for the other side beside the lane, at gqStand (PTH-002-B)
+	float3 gqStand;
+	bool laneOn = false;         ///< meets another group in a corridor: keeps to the line through lanePt along laneDir (PTH-002-E)
+	float3 lanePt;
+	float3 laneDir;
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;

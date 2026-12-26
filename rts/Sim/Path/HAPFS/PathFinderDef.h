@@ -118,5 +118,8 @@ private:
 	SRectangle  goalBlockRect;
 };
 
+// KT1 hook: the point of a found path for this square (KT1::Core::Move::StandsAt). Synced mod option SupComCellCentre, default 1
+float3 PathPointAt(const MoveDef& moveDef, int2 square);
+
 #endif
 

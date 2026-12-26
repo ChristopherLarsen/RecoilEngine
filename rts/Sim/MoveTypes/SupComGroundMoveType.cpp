@@ -244,6 +244,11 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqHeld),
 	CR_MEMBER(gqPlugged),
 	CR_MEMBER(gqOpposed),
+	CR_MEMBER(gqAside),
+	CR_MEMBER(gqStand),
+	CR_MEMBER(laneOn),
+	CR_MEMBER(lanePt),
+	CR_MEMBER(laneDir),
 	CR_MEMBER(crossYieldTo),
 	CR_MEMBER(crossCap),
 	CR_MEMBER(standerPlanned),
@@ -512,6 +517,10 @@ static bool GapNearestOn() { static const SupComSimSwitch::Switch on{"SupComGapN
 static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRoute", true}; return on; }
 // two groups that meet at a gap in terrain take turns (KT1::Core::Move::WaitsItsTurn), the ones that wait GAPT_HOLD widths before it
 static bool GapTurnsOn() { static const SupComSimSwitch::Switch on{"SupComGapTurns", true}; return on; }
+// the ones that wait stand beside the lane (KT1::Core::Move::StandBeside)
+static bool GapAsideOn() { static const SupComSimSwitch::Switch on{"SupComGapAside", true}; return on; }
+// two groups that meet in a corridor take a side each (KT1::Core::Move::LaneSide)
+static bool CorridorLanesOn() { static const SupComSimSwitch::Switch on{"SupComCorridorLanes", true}; return on; }
 static constexpr float GAPT_HOLD = 2.5f;            // DESIGN: widths before the gap's middle
 static constexpr float GAPT_INSIDE = 2.0f;          // DESIGN: widths either side of the middle that count as inside
 static constexpr int GAPT_TURN = GAME_SPEED * 3;    // DESIGN: the longest the first of one side waits while the other side goes on
@@ -774,6 +783,10 @@ bool CSupComGroundMoveType::FootprintFitsAt(const float3& pos, KT1::Core::Move::
 }
 
 bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
+
+// PTH-002-G. Switch SupComNudgesCount, default 1 (0: only a unit's own speed counts as movement for the order's clock)
+bool CSupComGroundMoveType::NudgesCount() { static const SupComSimSwitch::Switch on{"SupComNudgesCount", true}; return on; }
+bool CSupComGroundMoveType::MovedLately() const { return KT1::Core::Move::MovedLately(stillFrames, GAME_SPEED); }
 
 void CSupComGroundMoveType::ExactGoalRadius()
 {
@@ -1740,6 +1753,8 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		// do, and as they see the offset with the same sign they take opposite sides. The one that keeps its line brakes (UpdateCrossing)
 		const float otherFp = (mt != nullptr)? mt->HalfSize() * 2.0f: std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE;
 		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < (fp + otherFp) * 0.5f) {
+			if (laneOn)
+				continue;   // it keeps to its wall already
 			if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
 			using KT1::Core::Move::HeadOn;
 			using KT1::Core::Move::HeadOnStep;
@@ -1782,7 +1797,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		const float away = (lat > 0.0f)? -1.0f: 1.0f;
 		const float3 p = opos + front * (fp * 2.0f) + right * (away * fp);
 
-		if (!FootprintBlocked(p))
+		if (!laneOn && !FootprintBlocked(p))
 			return p;
 
 		// recheck 03-020: fall in behind the leader at the spacing of both extents (+ 0.5 elmo, DESIGN) and only where the
@@ -1792,6 +1807,14 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 
 		if (!FootprintBlocked(behind))
 			return behind;
+	}
+
+	// PTH-002-E: along its wall
+	if (laneOn) {
+		float3 p = lanePt + laneDir * (((opos - lanePt) * XZVector).dot(laneDir) + fp * 2.5f);
+		p.y = opos.y;
+		if (!FootprintBlocked(p))
+			return p;
 	}
 
 	return aim;
@@ -2275,6 +2298,12 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		return;
 	}
 	// PTH-008 v4 R3, R4c: round a crowd of standing units on the way, short of the goal
+	// PTH-002-B: waiting beside the lane; once there, facing the way it goes on
+	if (gqAside && gqKey >= 0 && progressState == Active) {
+		CGroundMoveType::SetWaypointDir((gqStand.SqDistance2D(opos) > Square(SQUARE_SIZE * 0.5f))? gqStand: (opos + gqDir * HalfSize() * 2.0f), opos);
+		return;
+	}
+
 	{
 		float3 detourAim;
 		if (CrowdDetour(opos, detourAim)) {
@@ -5001,6 +5030,7 @@ bool CSupComGroundMoveType::Update()
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
 		UpdateCrossing();
+		UpdateLane();
 		ReplanRoundStander();
 		ReplanShutWay();
 	}
@@ -5352,6 +5382,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// 03-023: the held queue wait (gqHeld from the speed step, gqAhead from this call's last run) snapshotted
 	// before gqAhead is reset below; it beats a positive priority at the predecessor test further down
 	const bool gapHeld = gqHeld || gqAhead;
+	const bool wasAside = gqAside;
+
+	gqAside = false;
 
 	gqAhead = false;
 	gqPlugged = false;
@@ -5531,7 +5564,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// the two sides at a gap in terrain (KT1::Core::Move::WaitsItsTurn), each by its unit nearest the gap
 	const bool turns = GapTurnsOn() && gqWidth <= 0.0f;
 	const float turnW = HalfSize() * 2.0f;
-	KT1::Core::Move::GapSide mineSide = {s <= turnW * GAPT_INSIDE, true, gqFrame, owner->id};
+	KT1::Core::Move::GapSide mineSide = {KT1::Core::Move::CountsInside(s, turnW, GAPT_INSIDE, wasAside), true, gqFrame, owner->id};
 	KT1::Core::Move::GapSide otherSide;
 	float mineLeft = GapDist(pos);
 	float otherLeft = 0.0f;
@@ -5555,7 +5588,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			const float before = (gqPos - u->pos).dot(gqDir);
 			if (queued && mt->gqDir.dot(gqDir) > 0.0f) {
 				const float left = GapDist(u->pos);
-				mineSide.inside |= (before <= turnW * GAPT_INSIDE);
+				mineSide.inside |= KT1::Core::Move::CountsInside(before, turnW, GAPT_INSIDE, mt->gqAside);
 				if (KT1::Core::Move::NearerInQueue(left, u->id, mineLeft, mineSide.id)) {
 					mineLeft = left;
 					mineSide.since = mt->gqFrame;
@@ -5563,8 +5596,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 				}
 			} else if (queued) {
 				const float left = mt->GapDist(u->pos);
-				otherSide.inside |= (-before <= turnW * GAPT_INSIDE);
-				if (left <= turnW * (GAPT_HOLD + 1.0f) && (mt->gqHeld || (gs->frameNum - mt->gqBestFrame) <= GAPT_LOST) &&
+				otherSide.inside |= KT1::Core::Move::CountsInside(-before, turnW, GAPT_INSIDE, mt->gqAside);
+				if (left <= turnW * (GAPT_HOLD + (GapAsideOn()? 2.0f: 1.0f)) && (mt->gqHeld || (gs->frameNum - mt->gqBestFrame) <= GAPT_LOST) &&
 					(!otherSide.waits || KT1::Core::Move::NearerInQueue(left, u->id, otherLeft, otherSide.id))) {
 					otherLeft = left;
 					otherSide.waits = true;
@@ -5682,20 +5715,28 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	const float own = GapDist(pos);
 
 	// the other side's turn: no nearer than GAPT_HOLD widths. One already in the mouth goes on
-	if (turns && s > turnW * GAPT_INSIDE && KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN)) {
+	const bool waits = turns && s > turnW * (GapAsideOn()? KT1::Core::Move::GAPT_COMMITTED: GAPT_INSIDE) &&
+		KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN);
+	if (waits) {
 		gqRoom = own - turnW * GAPT_HOLD;
 		gqAhead = true;
 	}
 
-	if (ahead == nullptr)
+	if (ahead == nullptr) {
+		if (waits)
+			StandAside(s, std::numeric_limits<float>::max());
 		return;
+	}
 
 	const float aheadDist = GapDist(ahead->owner->pos);
 
 	// already nearer the gap than the unit queued before it (it got ahead of it): waiting cannot let that unit by in a
 	// gap one unit wide (units held inside the gap for seconds, PTH-002-A); it goes on
-	if (aheadDist > own)
+	if (aheadDist > own) {
+		if (waits)
+			StandAside(s, std::numeric_limits<float>::max());
 		return;
+	}
 
 	// the room left: this unit's way to the gap less the unit ahead's and a footprint, plus the distance the unit ahead
 	// needs to come to rest (it cannot stop sooner: a follower keeps moving while it does, instead of stopping a footprint
@@ -5705,9 +5746,104 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	gqRoom = (gqWidth > 0.0f)?
 		(own - aheadDist - (KT1::Core::Move::QueueSpacing(gqWidth, ahead->gqWidth) + SGAP_MARGIN)):
 		(own - aheadDist - (HalfSize() + ahead->HalfSize() + GAPQ_MARGIN) + ahead->StoppingDistance(ahead->scSpeed));
+	const float queueRoom = gqRoom;
 	if (gqAhead)   // its turn's room as well
 		gqRoom = std::min(gqRoom, turnRoom);
 	gqAhead = true;
+	if (waits)
+		StandAside(s, queueRoom);
+}
+
+// PTH-002-B: the place beside the lane, on the side the unit is on, or on the other when it stands on the lane and has no room there. None: it
+// waits where it is, as before. Serial, as UpdateGapQueue
+void CSupComGroundMoveType::StandAside(float s, float queueRoom)
+{
+	if (!GapAsideOn())
+		return;
+
+	const float width = HalfSize() * 2.0f;
+	const float3 opos = owner->pos * XZVector;
+	const float3 right = float3(gqDir.z, 0.0f, -gqDir.x);
+	const float across = (opos - gqPos).dot(right);
+	for (const float side: {1.0f, -1.0f}) {
+		if (side < 0.0f && math::fabs(across) >= width * KT1::Core::Move::GAPT_LANE * 0.5f)
+			break;
+		const KT1::Core::Move::GapStand at = KT1::Core::Move::StandBeside(s, across, width, width * GAPT_HOLD, queueRoom);
+		float3 p = gqPos - gqDir * at.along + right * (at.across * side);
+		p.y = owner->pos.y;
+		if (FootprintBlocked(p) || !LineFits(owner->pos, p, false))
+			continue;
+		const float dist = p.distance2D(owner->pos);
+		gqStand = p;
+		gqAside = true;
+		gqRoom = (dist > SQUARE_SIZE * 0.5f)? dist: 0.0f;
+		return;
+	}
+}
+
+// PTH-002-E: which wall this unit keeps to while another group comes the other way. Serial, as UpdateCrossing
+void CSupComGroundMoveType::UpdateLane()
+{
+	static constexpr int EVERY = KT1::Core::Rate::Of30(8, GAME_SPEED);   // DESIGN: frames between looks, spread over the units (cost)
+
+	if (!CorridorLanesOn() || progressState != Active || scYielding || gqKey >= 0 || owner->GetTransporter() != nullptr || Arriving()) {
+		laneOn = false;
+		return;
+	}
+	if (((gs->frameNum + owner->id) % EVERY) != 0)
+		return;
+	laneOn = false;
+
+	const float width = HalfSize() * 2.0f;
+	if (NoWallNear(owner->pos, width * 2.5f))
+		return;
+
+	const float3 dir = TravelDirOf(owner);
+	const float3 pos = owner->pos * XZVector;
+	const float3 side = float3(-dir.z, 0.0f, dir.x);
+	float3 ownWay = dir, ownAt = pos, otherWay = ZeroVector, otherAt = ZeroVector;
+	int own = 1, others = 0;
+
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, owner->pos, width * KT1::Core::Move::LANE_LOOK, false);
+	for (const CUnit* u: *q.units) {
+		if (u == owner || u->allyteam != owner->allyteam || !SupComMover(u, owner))
+			continue;
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+		if (mt == nullptr || mt->progressState != Active)
+			continue;
+		const float3 to = u->pos * XZVector - pos;
+		if (math::fabs(to.dot(side)) > width * 3.0f)
+			continue;
+		const float3 way = TravelDirOf(u);
+		const float facing = way.dot(dir);
+		if (facing > 0.7f) {
+			ownWay += way;
+			ownAt += u->pos * XZVector;
+			own++;
+		} else if (facing < -0.7f && to.dot(dir) > 0.0f) {
+			otherWay += way;
+			otherAt += u->pos * XZVector;
+			others++;
+		}
+	}
+	// one against one: the step aside of TrafficAim
+	if (others == 0 || own + others < 3)
+		return;
+
+	const float3 axis = (ownWay - otherWay).SafeNormalize2D();
+	const float3 right = float3(-axis.z, 0.0f, axis.x);
+	if (FootprintBlocked(owner->pos))
+		return;
+	const KT1::Core::Move::GapPlay play = KT1::Core::Move::PlayInGap(width * 2.25f + 1.0f, [&](float d) { return !FootprintBlocked(owner->pos + right * d); });
+	if (!KT1::Core::Move::LanesFit(play.hi - play.lo, width))
+		return;
+
+	const float diff = (otherAt * (1.0f / others) - ownAt * (1.0f / own)).dot(right);
+	lanePt = owner->pos + right * ((KT1::Core::Move::LaneSide(diff) > 0)? play.hi: play.lo);
+	laneDir = axis;
+	laneOn = true;
 }
 
 // The ground step's copy of the quad lists for UpdateCrossing. Built at the first looks of a step that has many, kept while only the

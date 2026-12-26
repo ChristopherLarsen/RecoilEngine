@@ -10,6 +10,11 @@
 // the way to it), 1651-1690 (the first stretch of the line looked at again each 7th tick)
 namespace KT1::Core::Move {
 
+// Where a unit whose footprint is `size` squares wide stands on square `at` of its path, in squares: an odd size stands on the square's middle, an
+// even one on its low edge, as the footprint tests count it (at - size / 2 on). Stock puts both on the edge.
+// PARITY: faf-re Entity.cpp:8125-8129 (the footprint's first cell plus half its size), used by CAiPathNavigator.cpp:1949
+constexpr float StandsAt(int at, int size) { return at + (size % 2) * 0.5f; }
+
 inline constexpr float AHEAD_AGAIN = 0.5f;          // PARITY: CAiPathNavigator.cpp:1851
 inline constexpr float AHEAD_PROBE = 4.0f;          // PARITY: CAiPathNavigator.cpp:1663-1669
 // DESIGN: the original looks at 10 path nodes, far apart on open ground (its clusters). Ours are 2 squares apart all the way, so

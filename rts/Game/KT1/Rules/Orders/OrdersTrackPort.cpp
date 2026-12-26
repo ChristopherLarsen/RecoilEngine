@@ -148,6 +148,7 @@ static CO::RouteFacts RouteOf(CO::UnitId unit) {
 		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
 		route.holdsCross = mt->CoverHolding();
 		route.waitsAtGap = mt->WaitsAtGap();
+		route.moved = CSupComGroundMoveType::NudgesCount() && mt->MovedLately();
 		route.turning = (u->heading != mt->GetWantedHeading());
 		route.fullTurn = (mt->GetTurnRate() > 0.0f)? SPRING_CIRCLE_DIVS / mt->GetTurnRate(): 0.0f;
 	}
@@ -161,6 +162,7 @@ const TrackAhead* EngineTrackPort::Known(CO::UnitId unit) const {
 void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, std::span<const CO::TrackFacts> facts, std::vector<TrackAhead>& out) {
 	out.assign(facts.size(), {});
 	if (facts.empty()) return;
+	CSupComGroundMoveType::NudgesCount();
 	CSupComGroundMoveType::ExactGoalEnabled();   // its first question reads the match option: not on several threads
 	for_mt_chunk(0, static_cast<int>(facts.size()), [&](const int i) {
 		const CO::TrackFacts& f = facts[i];

@@ -238,6 +238,42 @@ inline constexpr bool WaitsItsTurn(const GapSide& own, const GapSide& other, int
 	return other.since < own.since || (other.since == own.since && other.id < own.id);
 }
 
+// PTH-002-B. DESIGN: where a unit waits for the other side at a gap one unit wide: beside the lane that side comes out by, not on it. On it the first
+// two stood nose to nose with the last one out, for good (L22878). `along`: before the gap's middle, `across`: off its line, `hold`: how far
+// before it the first one waits, `room`: how far this one may close up, all in elmos.
+// PARITY: faf-re CAiSteeringImpl.cpp:690-735: of two that come at each other the lower one goes to a point beside the other's line, not on it.
+inline constexpr float GAPT_LANE = 1.25f;      // DESIGN: widths off the line: a quarter of one between the two
+inline constexpr float GAPT_FAR = 2.0f;        // DESIGN: widths off the line, no further
+inline constexpr float GAPT_COMMITTED = 1.25f; // DESIGN: widths before the middle from which a unit goes on whoever comes
+struct GapStand { float along = 0.0f, across = 0.0f; };
+inline constexpr GapStand StandBeside(float along, float across, float width, float hold, float room)
+{
+	const float side = (across < 0.0f)? -1.0f: 1.0f, off = across * side, lane = width * GAPT_LANE;
+	const bool onLane = off < lane - width * 0.05f;
+	float forward = (along - hold < room)? along - hold: room;
+	if (onLane && forward > lane * 2.0f)
+		forward = lane * 2.0f;                 // off the lane first
+	if (forward < 0.0f)
+		forward = 0.0f;
+	const float most = width * GAPT_FAR;
+	return {along - forward, side * (onLane? lane: (off < most? off: most))};
+}
+// Whether a unit counts as inside the gap for the other side: within `inside` widths, unless it waits beside the lane and is not committed yet
+inline constexpr bool CountsInside(float before, float width, float inside, bool aside)
+{
+	return before <= width * (aside? GAPT_COMMITTED: inside);
+}
+
+// PTH-002-E. DESIGN: two groups that meet in a corridor with room for two abreast and no more take a side each, chosen for the whole group before
+// they meet. Chosen by each unit against the nearest one, at five footprints, they stood in each other's lane for four seconds (L22878).
+// PARITY: faf-re CAiSteeringImpl.cpp:279-295, 420-520: the original looks for collisions along both planned ways, far ahead of a contact.
+// span: how far the unit's middle can go from wall to wall
+inline constexpr float LANE_LOOK = 12.0f;      // DESIGN: widths
+inline constexpr bool LanesFit(float span, float width) { return span >= width && span < width * 2.25f; }
+// The side, 1 right and -1 left of the group's way: away from the other group, right when they are in line. diff: how far the others' middle lies
+// to the right of this group's. Both groups find the same number, each seen along its own way, so they take opposite walls.
+inline constexpr int LaneSide(float diff) { return diff > 1.0f? -1: 1; }
+
 // PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
 // within the mover's own half width of its centre line. `along` and `across` are its offsets from the gap's centre
 inline bool StandsInGap(float along, float across, float depth, float half, float otherHalf)
