@@ -694,6 +694,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothFrame = -1;
 	smoothPts.clear();
 	standerPlanned = -1;
+	trialPlannedRound = false;
 	crowdFrames = 0;
 	holdBestDist = -1.0f;
 	gqKey = -1;
@@ -6053,8 +6054,19 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	// DESIGN (MO3b): the crowd standing on the goal is the arrival's however far out it reaches: 400 tanks sent to one point planned 46 times a
 	// second round those already there, half the Sim time. Measured when one is met
 	float crowd = -1.0f;
+	static const SupComSimSwitch::Switch trialOnce{"SupComTrialOnce", false}, trialSkip{"SupComTrialSkip", false};
+	const auto ended = [&](const CUnit* u) {   // trial: one that ended its move to this same goal (goals of one point lie up to a cell apart)
+		const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		return mt != nullptr && mt->progressState == Done && mt->coverFor.SqDistance2D(goalPos) <= Square(SQUARE_SIZE * 2.0f);
+	};
 	const auto atGoalCrowd = [&](const CUnit* u) {
 		if (!CrowdStillOn() || !PlainMoveTo(goalPos))
+			return false;
+		if (trialSkip)
+			return ended(u);
+		if (trialOnce)
+			return trialPlannedRound && ended(u);
+		if (true)
 			return false;
 		if (crowd < 0.0f)
 			crowd = GoalCrowdReach(owner->pos.distance2D(goalPos));
@@ -6084,6 +6096,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 		return;
 	standerPlanned = found;
 	standerPlannedFrame = gs->frameNum;
+	trialPlannedRound |= ended(unitHandler.GetUnit(found));
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d plans again round unit %d on its way", gs->frameNum, owner->id, found);
 	// the point steered at is chosen again: the line to it leads through them
