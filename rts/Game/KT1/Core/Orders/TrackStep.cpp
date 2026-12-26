@@ -394,6 +394,18 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) 
 		Store(w.state, u, m);
 		return;
 	}
+	// PARITY: faf-re CAiPathNavigator.cpp:1833-1863: the original has the one clock of a unit at rest, none by its place, and when that is full
+	// it first tries the way on. DESIGN: while a friend ahead moves the way is about to open, so the count starts again. The two clocks below
+	// ran on meanwhile, and ended the order of a unit held up by passing traffic just as the road came free (PTH-002-E)
+	if (route.endsAtRest) {
+		if (m.still != NO_STEP && AheadMoving(w, u, m))
+			m.still = w.now;
+		if (EndsAtRest(m, dist, w.now, w.p))
+			Fail(w, u, m, QueuedBehind(w, u, m) ? FailReason::NoProgress : FailReason::Unreachable);
+		else
+			Store(w.state, u, m);
+		return;
+	}
 	const bool engineEnds = Ends(w, u);
 	const bool stuck = !engineEnds && IsStuck(m, dist, w.now, w.p);
 	const bool waited = !engineEnds && WaitedByPosition(m, u.f.x, u.f.z, w.now, w.p) && !AheadMoving(w, u, m);

@@ -134,6 +134,7 @@ public:
 	bool WaitsAtGap() const;
 	bool WaitsForOpposed() const;
 	static bool NudgesCount();   ///< switch SupComNudgesCount
+	static bool GiveUpAtRest();  ///< switch SupComGiveUpAtRest
 	bool MovedLately() const;    ///< its place changed within the last tick
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }

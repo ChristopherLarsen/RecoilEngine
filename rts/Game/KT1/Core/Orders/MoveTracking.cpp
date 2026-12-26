@@ -11,6 +11,7 @@
 #include "OrdersConfig.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/Standers.h"
 
 namespace KT1::Core::Orders {
 
@@ -160,6 +161,11 @@ bool WaitedByPosition(MoveTrack& m, float x, float z, Step now, const TrackParam
 bool IsStuck(const MoveTrack& m, float dist, Step now, const TrackParams& p) {
 	return !m.skipped && m.still != NO_STEP && Passed(now, m.still, p.stuckStill)
 		&& Passed(now, m.bestAt, p.stuckNoGain) && dist > p.endSlack;
+}
+
+// PARITY: faf-re CAiPathNavigator.cpp:1833-1863
+bool EndsAtRest(const MoveTrack& m, float dist, Step now, const TrackParams& p) {
+	return m.still != NO_STEP && Move::StuckAtRest(now - m.still, Rate::StepsPerSecond()) && dist > p.endSlack;
 }
 
 // Lua: m.failOnEnd and m.still and f - m.still >= FPS and d <= ARRIVE + 8

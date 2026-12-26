@@ -673,6 +673,39 @@ KT1_RATE_CASE("ORD-TRK-STEP-NUDGED", "PTH-002-G: a unit its neighbours push abou
 	KT1_CHECK_EQ(sim.failed.size(), 1u);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-AT-REST", "PTH-002-E: held up by passing traffic an order lasts, also when the road comes free; at rest it ends after 30 ticks") {
+	const auto start = [&](Sim& sim, bool on) -> Unit& {
+		Unit& u = sim.Mover(3, FOLLOWER);
+		u.route.endsAtRest = on;
+		u.ahead = {{9, 5}};
+		sim.Run(0, static_cast<Step>(sim.run.params.giveUp) * 2);
+		KT1_CHECK(sim.failed.empty());
+		u.ahead.clear();                                          // the last of them has passed
+		return u;
+	};
+	const int sps = testCase.StepsPerSecond();
+	Sim sim(sps), old(sps);
+	const Step freed = static_cast<Step>(sim.run.params.giveUp) * 2 + 1;
+	Unit& u = start(sim, true);
+	sim.Run(freed, freed + 3 * sps - sim.run.params.period);
+	KT1_CHECK(sim.failed.empty());
+	// pushed about in one place: no end
+	u.route.moved = true;
+	sim.Run(freed + 3 * sps, freed + 20 * sps);
+	KT1_CHECK(sim.failed.empty());
+	// left at rest: it ends once more than 30 ticks have passed, and not before
+	u.route.moved = false;
+	const Step rest = freed + 20 * sps + 1;
+	sim.Run(rest, rest + 3 * sps - sim.run.params.period);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(rest + 3 * sps, rest + 4 * sps);
+	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].why == FailReason::Unreachable);
+	// switched off, the clocks that ran on meanwhile end it at once
+	start(old, false);
+	old.Run(freed, freed + old.run.params.period);
+	KT1_CHECK_EQ(old.failed.size(), 1u);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-FRESH", "a ground mover's new move brings a pass forward one step, once") {
 	Sim sim(testCase.StepsPerSecond());
 	NoteFresh(*sim.s, 3, LAND, 7);
