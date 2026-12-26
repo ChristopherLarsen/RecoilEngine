@@ -1261,7 +1261,7 @@ void CStrafeAirMoveType::SetState(AAirMoveType::AircraftState newState)
 		case AIRCRAFT_LANDED:
 			// FIXME already inform commandAI in AIRCRAFT_LANDING!
 			owner->commandAI->StopMove();
-			owner->Deactivate();
+			SwitchOffLanded(); // KT1 hook: IN1
 			// missing? not really
 			// owner->Block();
 			owner->ClearPhysicalStateBit(CSolidObject::PSTATE_BIT_FLYING);

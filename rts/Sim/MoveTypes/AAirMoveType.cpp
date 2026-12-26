@@ -18,6 +18,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "System/SpringMath.h"
+#include "System/SupComSimSwitch.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -165,6 +166,16 @@ bool AAirMoveType::Update() {
 
 	// prevent UnitMoved event spam
 	return false;
+}
+
+// The stock engine switches an aircraft off as it lands, and a unit that is off has no radar, sonar or omni.
+// PARITY:IN1 (AirUnit.lua:46-64; Unit.lua:4661-4709): landing halves the sight and leaves radar, sonar and omni alone; only death, a carrier's
+// hold, the switch or lost energy stops them. Switch SupComLandedOff, default 0; 1 is the stock rule
+void AAirMoveType::SwitchOffLanded()
+{
+	static const SupComSimSwitch::Switch landedOff{"SupComLandedOff", false};
+	if (landedOff)
+		owner->Deactivate();
 }
 
 void AAirMoveType::UpdateLanded()

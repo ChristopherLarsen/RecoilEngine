@@ -214,7 +214,7 @@ void CHoverAirMoveType::SetState(AircraftState newState)
 			// FIXME already inform commandAI in AIRCRAFT_LANDING!
 			owner->commandAI->StopMove();
 
-			owner->Deactivate();
+			SwitchOffLanded(); // KT1 hook: IN1
 			owner->Block();
 			owner->ClearPhysicalStateBit(CSolidObject::PSTATE_BIT_FLYING);
 			break;

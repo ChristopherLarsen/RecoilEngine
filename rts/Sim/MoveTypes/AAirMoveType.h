@@ -62,6 +62,7 @@ public:
 
 protected:
 	void CheckForCollision();
+	void SwitchOffLanded();
 
 public:
 	AircraftState aircraftState = AIRCRAFT_LANDED;
