@@ -325,7 +325,6 @@ struct Input {
 	std::optional<Mode> autoShot;         // the special shot's auto mode; nothing: no unit with such a shot selected
 	std::optional<Mode> autoSurface;      // nothing: no unit with auto-surface selected
 	std::vector<DroneTile> drones;
-	int selected = 0;                     // how many units
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; int drone = -1; };   // drone: its place in Input::drones
 // a tile that can glow: the pointer on it; lit: it pulses as ready; autoOn: it pulses as building or surfacing on its own
@@ -374,11 +373,11 @@ inline std::string AutoMark() {   // DESIGN: the mark's shape and colour
 	return out + "</div>";
 }
 
-// PARITY:lua.nx2 lua/ui/game/orders.lua (NukeBtnText, TacticalBtnText): the missiles on a launch tile. One unit: stored over
-// capacity, orange with none; more than one unit selected: a yellow question mark.
+// PARITY:lua.nx2 lua/ui/game/orders.lua (NukeBtnText, TacticalBtnText): the missiles on a launch tile, stored over capacity,
+// orange with none. DESIGN: several launchers show their total; the original shows a yellow question mark there (owner,
+// playtest 1257 bug 24: a number, never a question mark).
 struct Count { std::string text, colour; };
-inline Count LaunchCount(const Stock& stock, int selected) {   // DESIGN: the colours
-	if (selected > 1) return {"?", "#ffe63c"};
+inline Count LaunchCount(const Stock& stock) {   // DESIGN: the colours
 	return {std::to_string(stock.count) + "/" + std::to_string(stock.capacity), stock.count > 0 ? "#ffffff" : "#ff8a1e"};
 }
 
@@ -484,7 +483,7 @@ inline Grid Build(const Input& in) {
 			over += AutoMark();
 		}
 		if (c && IsLaunch(c->id) && in.launch) {
-			const auto count = LaunchCount(in.launch->For(c->id), in.selected);
+			const auto count = LaunchCount(in.launch->For(c->id));
 			const bool keyed = in.letter && !action.empty() && !in.letter(action).empty();   // the key letter is below
 			over += std::string("<div class=\"lcount\" style=\"display: block; position: absolute; left: 0dp; width: 100%; text-align: center; font-size: 12dp; line-height: 12dp; ")
 				+ (keyed ? "top: 0dp" : "bottom: 0dp") + "; color: " + count.colour + ";\">" + count.text + "</div>";

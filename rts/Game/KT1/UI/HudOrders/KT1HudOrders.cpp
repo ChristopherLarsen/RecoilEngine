@@ -341,7 +341,6 @@ private:
 				in.cmds.push_back({O::FIRE_STATE, O::TYPE_ICON, true, "Fire control", "firestate", {}});
 		}
 		droneTiles = in.drones;
-		in.selected = static_cast<int>(M::Selection().size());
 		if (popup && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& b) { return b.id == O::FIRE_STATE && !b.disabled; })) ClosePopup();
 		if (any) in.toggles = Toggles();
 		if (any) in.autoDeploy = AutoDeployOf();   // port 13-093
