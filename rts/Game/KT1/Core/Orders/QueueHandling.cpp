@@ -12,6 +12,7 @@
 #include "OrdersConfig.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/Arrival.h"
 
 namespace KT1::Core::Orders {
 
@@ -19,10 +20,15 @@ namespace {
 
 constexpr float CLOCK_EPS = 1e-6f;      // DESIGN (the Lua's - 1e-6 in every clock compare)
 constexpr int32_t HALF_DIV = 2;         // DESIGN: ASK_HALF is half of the engine's slow update
+constexpr float MAP_UNIT = 8;           // REQ OUT-0001: elmos of a map unit, the size of a goal cell
 
 float Sps() { return static_cast<float>(Rate::StepsPerSecond()); }
 float Sq(float x) { return x * x; }
 float Abs(float x) { return x < 0 ? -x : x; }
+
+// PARITY: faf-re CAiPathNavigator.cpp:1656-1661: in the goal's cell the move is over, wherever in it. The cell's corners lie outside a short
+// arrival radius: a tank that drove through one was sent back to the exact point, in reverse (L23269).
+bool InCommandCell(float ux, float uz, float x, float z) { return Move::InGoalCell(x - ux, z - uz, MAP_UNIT); }
 
 // Lua H.Every(s) = math.max(1, math.floor(s * H.FPS + 0.5))
 int32_t Every(float seconds) {
@@ -72,7 +78,7 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 	WaypointAnswer a;
 	const float R = f.radius;
 	const float d2 = Sq(f.ux - f.orderedX) + Sq(f.uz - f.orderedZ);
-	if (d2 <= R * R) {
+	if (d2 <= R * R || InCommandCell(f.ux, f.uz, f.x, f.z)) {
 		// A later visit to this point must issue a fresh goal with its own progress clock.
 		w = WaypointStep{};
 		a.finished = true;
@@ -122,6 +128,7 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 // Lua gadget:UnitCmdDone for a move (after the blocked-route return, which the adapter checks)
 bool PlanWaypointStep(const MoveDoneFacts& f, std::span<const GoalCellRecord> records, const WaypointParams& p, WaypointDue& due) {
 	if (f.internal || f.failed || (f.ownMove && !f.moreMoves)) return false;
+	if (InCommandCell(f.ux, f.uz, f.x, f.z)) return false;
 	const float R = f.radius;
 	float ox = f.x, oz = f.z, oy = f.y;
 	GoalCellRecord rec;
