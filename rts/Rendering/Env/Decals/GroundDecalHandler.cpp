@@ -260,7 +260,14 @@ void CGroundDecalHandler::AddBuildingDecalTextures()
 			if (decalDef.groundDecalTypeName.empty())
 				continue;
 			if (decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER) {
-				if (!pads) KT1::FxDecals::Plate::Populate<CBitmap>(*atlasTex);
+				if (!pads) {
+					KT1::FxDecals::Plate::Populate<CBitmap>(*atlasTex);
+					for (const char side: KT1::FxDecals::Plate::FACTIONS) { // KT1 hook: bug 3 faction tarmac tiles, when shipped
+						const std::string tile = KT1::FxDecals::Plate::TarmacName(side);
+						AddTexToAtlas(tile, tile, false, "KT1 tarmac tile", false);
+						AddTexToAtlas(GetExtraTextureName(tile), GetExtraTextureName(tile), false, "KT1 tarmac tile", false);
+					}
+				}
 				pads = true;
 				continue;
 			}
@@ -928,10 +935,29 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 	if (decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER && !configHandler->GetBool("KardashevTarmacs"))
 		return;
 
-	int sizex = decalDef.groundDecalSizeX * SQUARE_SIZE;
-	int sizey = decalDef.groundDecalSizeY * SQUARE_SIZE;
+	float sizex = decalDef.groundDecalSizeX * SQUARE_SIZE; // KT1 hook: float, bug 3 tarmac sizes are fractional
+	float sizey = decalDef.groundDecalSizeY * SQUARE_SIZE;
 
-	const float2 midPoint = float2(static_cast<int>(pos.x / SQUARE_SIZE), static_cast<int>(pos.z / SQUARE_SIZE)) * SQUARE_SIZE;
+	// KT1 hook: bug 3 faction tarmac. A placeholder plate of a unit whose faction tile is loaded draws the tile in world
+	// space, sized by customParams tarmac_w / tarmac_l (map units, full side; the original's Display.Tarmacs Width/Length)
+	// and centred on the structure itself.
+	const CUnit* kt1TarmacUnit = dynamic_cast<const CUnit*>(object);
+	std::string kt1Tarmac;
+	if (kt1TarmacUnit != nullptr && decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER) {
+		const auto& params = kt1TarmacUnit->unitDef->customParams;
+		const auto code = params.find("eco_code");
+		const std::string tile = KT1::FxDecals::Plate::TarmacName(KT1::FxDecals::Plate::Side(code == params.end() ? "" : code->second));
+		if (texFileNames.find(tile) != texFileNames.end()) {
+			kt1Tarmac = tile;
+			const auto w = params.find("tarmac_w"), l = params.find("tarmac_l");
+			if (w != params.end()) sizex = std::max(1.0f, std::strtof(w->second.c_str(), nullptr)) * SQUARE_SIZE * 0.5f;
+			if (l != params.end()) sizey = std::max(1.0f, std::strtof(l->second.c_str(), nullptr)) * SQUARE_SIZE * 0.5f;
+		}
+	}
+
+	const float2 midPoint = kt1Tarmac.empty()
+		? float2(static_cast<int>(pos.x / SQUARE_SIZE), static_cast<int>(pos.z / SQUARE_SIZE)) * SQUARE_SIZE
+		: float2(pos.x, pos.z);
 	const float midPointHeight = CGround::GetHeightReal(midPoint.x, midPoint.y);
 
 	auto posTL = midPoint + float2(-sizex, -sizey);
@@ -969,6 +995,7 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 		const auto& params = kt1Unit->unitDef->customParams;
 		const auto code = params.find("eco_code");
 		plateName = KT1::FxDecals::Plate::Name(code == params.end() ? "" : code->second);
+		if (!kt1Tarmac.empty()) plateName = kt1Tarmac; // KT1 hook: bug 3 faction tarmac
 	}
 
 	auto& decal = decals.emplace_back(GroundDecal{
@@ -1003,6 +1030,11 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 	if (kt1Unit != nullptr) // KT1 hook: RND-006 R5 plate cut-off by zoom
 		if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::plateCut, kt1Unit->unitDef->id); kt1Cut > 0.0f)
 			decal.userDefined[0] = float4(KT1::FxDecals::Plate::ReliefCut(kt1Cut), kt1Cut, 1.0f, 0.0f);
+	if (!kt1Tarmac.empty()) { // KT1 hook: bug 3, user data 1 = world tile period, mask core, roughness, shape
+		const auto t = KT1::FxDecals::Plate::TarmacOf(kt1Tarmac[11]);
+		decal.userDefined[1] = float4(t.period, t.core, t.rough, t.shape);
+		decal.rot = 0.0f; // the mask is symmetric and the tile is world-aligned
+	}
 
 	decalsUpdateList.EmplaceBackUpdate();
 	idToPos[decal.info.id] = decals.size() - 1;
