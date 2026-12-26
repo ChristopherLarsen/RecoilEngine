@@ -3181,6 +3181,30 @@ static bool KT1TakesPush(const CUnit* pushed, const CUnit* against)
 	return (mSum <= 0.0f || (other / mSum) > MIN_PUSH_SHARE);
 }
 
+// the farthest any ground unit's box stands out of its radius, taken again each step before the units are moved; 0 for most armies, and the
+// searches below are then the same as without it. Switch SupComContactReach, default 1
+static float contactOut = 0.0f;
+void CGroundMoveType::MeasureContactReach()
+{
+	static const SupComSimSwitch::Switch on{"SupComContactReach", true};
+	contactOut = 0.0f;
+	if (!on)
+		return;
+	for (const CUnit* u: unitHandler.GetActiveUnits()) {
+		const float3* half = KT1ContactHalfSize(u);
+		if (half != nullptr)
+			contactOut = std::max(contactOut, KT1::Core::Move::CornerOut(half->x, half->z, u->radius));
+	}
+}
+// what the wider search found and the unit's own box does not reach
+static bool OutOfContactReach(const float3& from, float reach, const CUnit* u)
+{
+	if (contactOut <= 0.0f)
+		return false;
+	const float3* half = KT1ContactHalfSize(u);
+	return !KT1::Core::Move::InContactReach(from.SqDistance2D(u->pos), reach, u->radius, (half == nullptr)? 0.0f: KT1::Core::Move::CornerOut(half->x, half->z, u->radius));
+}
+
 bool CGroundMoveType::PutBackByParked(const float3& step) const
 {
 	const float3* half = KT1ContactHalfSize(owner);
@@ -3192,8 +3216,11 @@ bool CGroundMoveType::PutBackByParked(const float3& step) const
 	next.z += step.z;
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum();
-	quadField.GetUnitsExact(q, owner->pos, half->x + half->z + step.Length2D(), false);
+	const float reach = half->x + half->z + step.Length2D();
+	quadField.GetUnitsExact(q, owner->pos, reach + contactOut, false);
 	for (const CUnit* u: *q.units) {
+		if (OutOfContactReach(owner->pos, reach, u))
+			continue;
 		const float3* other = (u == owner || u->IsFlying() || u->GetTransporter() != nullptr)? nullptr: KT1ContactHalfSize(u);
 		if (other == nullptr || u->IsMoving() || u->moveType->progressState == AMoveType::Active)
 			continue;
@@ -3258,7 +3285,8 @@ void CGroundMoveType::HandleUnitCollisions(
 	// copy on purpose, since the below can call Lua
 	QuadFieldQuery qfQuery;
 	qfQuery.threadOwner = curThread;
-	quadField.GetUnitsExact(qfQuery, collider->pos, searchRadius);
+	const float contactWider = (colliderHalf != nullptr)? contactOut: 0.0f;
+	quadField.GetUnitsExact(qfQuery, collider->pos, searchRadius + contactWider);
 
 	// unit jitter (owner 2026-12-19, KT1::Core::Move::SettleStep): a standing unit (not moving, not driving) that overlaps
 	// another standing unit settles as in the original: straight apart by its mass share of the overlap, the mean over its
@@ -3271,6 +3299,7 @@ void CGroundMoveType::HandleUnitCollisions(
 
 	for (CUnit* collidee: *qfQuery.units) {
 		if (collidee == collider) continue;
+		if (contactWider > 0.0f && OutOfContactReach(collider->pos, searchRadius, collidee)) continue;
 		if (collidee->IsSkidding()) continue;
 		if (collidee->IsFlying()) continue;
 
