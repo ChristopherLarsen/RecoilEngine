@@ -8,6 +8,7 @@
 #include <set>
 #include "Game/KT1/UI/HudHost/Handler.h"
 
+#include "Game/KT1/Core/HudKit/CardFacts.h"
 #include "Game/KT1/Core/HudKit/SplitPieces.h"
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
@@ -99,6 +100,7 @@ void WeaponFacts(const WeaponDef& def, Core::HudKit::Weapon& row) {
 	if (row.category == "none") row.category.clear();
 	if (num("kamikaze") != 0.0f) row.category = "kamikaze";
 	else if (row.category.empty() && def.type == "AircraftBomb") row.category = "bomb";
+	Core::HudKit::SetCardCategory(row, text("card_category"), text("card_total"));
 	row.upgrade = text("enhancement");
 	row.manualFire = def.manualfire;
 	row.splash = def.damages.damageAreaOfEffect;
