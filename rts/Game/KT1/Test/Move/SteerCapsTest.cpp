@@ -434,3 +434,23 @@ KT1_CASE("MOVE-BRAKE-BEHIND", "MO3: one that comes up behind a slower one drivin
 	KT1_CHECK(least > halves);
 	KT1_CHECK(std::fabs(vb - va) < 0.01f);
 }
+
+KT1_CASE("MOVE-SLIDE-OUT", "PTH-004-A (seed 6): one that clipped a parked one's corner drives on along its side") {
+	const float dx = 1858.35f - 1873.0f, dz = 1152.52f - 1139.0f;   // where it stood until its order ended
+	KT1_CHECK(!KeepsOff(dx, dz, -0.21f, -0.26f));                   // nearer to the centre, so refused
+	KT1_CHECK(NoDeeper(dx, dz, -0.21f, -0.26f, 16.0f));
+	KT1_CHECK(NoDeeper(dx, dz, -0.16f, -1.05f, 16.0f));             // the whole step, along the side and a little out
+	KT1_CHECK(!NoDeeper(dx, dz, 0.2f, -1.0f, 16.0f));               // along it and in
+	KT1_CHECK(!NoDeeper(dx, dz, 1.0f, 0.0f, 16.0f));                // in
+	KT1_CHECK(!NoDeeper(-16.5f, 3.0f, 0.6f, 0.0f, 16.0f));          // apart: not for this rule
+	// it comes free: by the steps it wants the overlap ends
+	float x = dx, z = dz;
+	int f = 0;
+	for (; f < 60 && std::fabs(x) < 16.0f && std::fabs(z) < 16.0f; f++) {
+		if (!NoDeeper(x, z, -0.16f, -1.05f, 16.0f))
+			break;
+		x -= 0.16f;
+		z -= 1.05f;
+	}
+	KT1_CHECK(std::fabs(x) >= 16.0f && f < 12);
+}
