@@ -6058,7 +6058,9 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
 	}
 
-	const bool crowdCounts = KT1::Core::Move::CrowdCounts(gs->frameNum, crowdPlannedFrame, GAME_SPEED * 10);
+	static const SupComSimSwitch::Switch trialMeet{"SupComTrialMeet", true}, trial5{"SupComTrial5", false}, trialNever{"SupComTrialNever", false};
+	const bool crowdCounts = !trialNever && KT1::Core::Move::CrowdCounts(gs->frameNum, crowdPlannedFrame, GAME_SPEED * (trial5? 5: 10)) && !(trialMeet && crowdPlannedFrame < 0);
+	bool met = false;
 	int found = -1;
 	float3 from = owner->pos;
 	float gone = 0.0f;
@@ -6069,7 +6071,11 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			// DESIGN: three quarters of the half footprint: a unit that is only brushed is slid past
 			if (CMoveMath::SupComSegRectDistSq(from, to, u->pos.x, u->pos.z, hx, hz) >= Square(HalfSize() * 0.75f))
 				continue;
-			if ((found < 0 || u->id < found) && (crowdCounts || !StandsAtMyGoal(u)))
+			if (found >= 0 && u->id >= found)
+				continue;
+			const bool crowd = !crowdCounts && StandsAtMyGoal(u);
+			met |= crowd;
+			if (!crowd)
 				found = u->id;
 		}
 		gone += from.distance2D(to);
@@ -6078,6 +6084,8 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			break;
 	}
 
+	if (met && crowdPlannedFrame < 0)
+		crowdPlannedFrame = gs->frameNum;
 	if (!KT1::Core::Move::PlansAgain(found, standerPlanned, gs->frameNum, standerPlannedFrame, GAME_SPEED * 3))
 		return;
 	standerPlanned = found;
