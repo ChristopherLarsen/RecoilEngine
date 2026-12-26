@@ -275,6 +275,37 @@ KT1_CASE("COMMANDER-SHIP-RAMP", "the commander walks from the bay down the ramp 
 	KT1_CHECK(wx == 5 && wz == 10);
 }
 
+KT1_CASE("COMMANDER-SHIP-SOUTH", "bug 4: each ship is turned so its door points the way the commander walks, south first") {
+	const auto out = [](float mx, float mz, float tx, float tz, float& wx, float& wz) {   // the door's world direction
+		float fx = 0, fz = 0;
+		CO::AimModel(mx, mz, tx, tz, fx, fz);
+		CO::ModelToWorld(mx, mz, fx, fz, -fz, fx, wx, wz);
+	};
+	float fx = 0, fz = 0, wx = 0, wz = 0;
+	CO::AimModel(0, 30, 0, 1, fx, fz);   // a nose ramp (X, Y, Z): the ship faces south
+	KT1_CHECK(fx == 0 && fz == 1);
+	CO::AimModel(4.5f, 0, 0, 1, fx, fz);   // a left side door (A): the ship faces west, its left side south
+	KT1_CHECK(fx == -1 && fz == 0);
+	out(4.5f, 0, 0, 1, wx, wz);
+	KT1_CHECK(std::fabs(wx) < 1e-6f && std::fabs(wz - 4.5f) < 1e-5f);
+	out(3, -4, 1, 0, wx, wz);   // any door, any way: it ends up pointing that way, its length kept
+	KT1_CHECK(std::fabs(wx - 5) < 1e-5f && std::fabs(wz) < 1e-5f);
+	out(-7, 2, -0.6f, -0.8f, wx, wz);
+	const float n = std::sqrt(53.0f);
+	KT1_CHECK(std::fabs(wx + 0.6f * n) < 1e-4f && std::fabs(wz + 0.8f * n) < 1e-4f);
+	const std::vector<int32_t> h = CO::WalkHeadings();
+	KT1_CHECK(h.size() == 16 && h[0] == 0 && h[1] == 4096 && h[2] == -4096 && h[15] == -32768);
+	KT1_CHECK(CO::PickWalk({0, 0}) == 0);           // south is clear: south
+	KT1_CHECK(CO::PickWalk({3, 1, 0, 0}) == 2);     // the first clear way
+	KT1_CHECK(CO::PickWalk({3, 2, 2, 5}) == 1);     // none clear: the least blocked, the nearer to south on a tie
+	KT1_CHECK(CO::WalkPart(0) == 0 && CO::WalkPart(0.75f) == 1 && CO::WalkPart(1) == 1);
+	KT1_CHECK(CO::TurnPart(0.75f) == 0 && CO::TurnPart(1) == 1);
+	KT1_CHECK(CO::TurnHeading(0, 16384, 0.5f) == 8192);
+	KT1_CHECK(CO::TurnHeading(30000, -30000, 0.5f) == -32768);   // through north (+-32768)
+	KT1_CHECK(CO::TurnHeading(30000, -30000, 1) == -30000);   // the short way, through north
+	KT1_CHECK(CO::TurnHeading(-100, 100, 0.5f) == 0);
+}
+
 KT1_CASE("CMD-005-DEPUTY-OVERCHARGE", "a deputy's overcharge takes its own weapon's numbers, and the Commander's for the rest") {
 	CO::Shot base;
 	base.weapon = 7;
