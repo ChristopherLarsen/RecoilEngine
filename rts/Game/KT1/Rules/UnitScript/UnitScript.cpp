@@ -164,8 +164,20 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait, Stowed());
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
+	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);
 	if (!s.aims.empty()) PollAims(f);
 	PollCharges(f);
+}
+
+// PARITY (torso-rest, Core/UnitScript/AimRest.h TorsoRestDue): a command unit on the plain combat script (m3_unit.lua had no rest
+// pose) turns its mounts home as the animated units do, each weapon after its own TargetCheckInterval, at its own turret rates
+void CKT1UnitScript::RestCommandTorso(int f) {
+	const KT1::UnitAnimConfig& cfg = Config();
+	Pose pose;
+	pose.restDelay = KT1::Core::Rate::Steps(cfg.restDelayS);
+	for (const CWeapon* gun : unit->weapons) pose.reaim = std::max(pose.reaim, gun->reaimTime);
+	pose.restRate = cfg.restRate;
+	pose.AimTick(state->unit, this, f, unit->IsStunned());
 }
 
 // PARITY:UAS0401_script.lua:134-152, UES0401_script.lua:92-110 (row MO6): the hull slides, with the guns and what it carries; the unit,
