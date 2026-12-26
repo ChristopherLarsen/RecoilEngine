@@ -200,13 +200,14 @@ inline bool FitsTwoAbreast(const GapPlay& play, float width) { return (play.hi -
 
 // PTH-002-A. The way to a point behind a wall's corner, for a unit that cannot drive at it in a straight line: straight on, along x (way 0) or z (1),
 // by the open line nearest the unit's own, m of `sides` over to the point's; and the last place on that line, k of `steps` back from beside the
-// point, that the unit can turn in at. Each keeps to its own side of the opening: all by the point's own line, 40 tanks came through a wide gap
+// point, that the unit can turn in at. `first`: the way looked at first, the longer one: across it a line short of the wall is open too. Each keeps to its own side of the opening: all by the point's own line, 40 tanks came through a wide gap
 // in single file and the last one late (PTH-004-B, 50060e2ca0 on the Mac). lineOpen(way, m), reached(way, k, m). True: way, k, m.
 // PARITY: faf-re ai/CAiPathNavigator.cpp:1684-1718: the way ahead is looked at for the unit's whole footprint. The place is DESIGN.
-template<typename Open, typename Reached> bool WayIn(int steps, int sides, const Open& lineOpen, const Reached& reached, int& way, int& k, int& m)
+template<typename Open, typename Reached> bool WayIn(int steps, int sides, int first, const Open& lineOpen, const Reached& reached, int& way, int& k, int& m)
 {
-	for (m = 1; m <= sides; m++) {
-		for (way = 0; way < 2; way++) {
+	for (int i = 0; i < 2; i++) {
+		way = (i == 0)? first: 1 - first;
+		for (m = 1; m <= sides; m++) {
 			if (!lineOpen(way, m))
 				continue;
 			for (k = 1; k <= steps; k++) {

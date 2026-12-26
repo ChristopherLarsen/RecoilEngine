@@ -292,11 +292,11 @@ KT1_CASE("MOVE-WAY-IN", "PTH-002-A: a tank beside a gap turns in to it before th
 	const auto x = [&](int w, int n, int o) { return px + (tx - px) * (w == 0? 1.0f - float(n) / float(steps): float(o) / float(sides)); };
 	const auto z = [&](int w, int n, int o) { return pz + (tz - pz) * (w == 0? float(o) / float(sides): 1.0f - float(n) / float(steps)); };
 	int way = -1, k = -1, m = -1;
-	KT1_CHECK(WayIn(steps, sides, [&](int w, int o) { return open(x(w, steps, o), z(w, steps, o), x(w, 0, o), z(w, 0, o)); },
+	KT1_CHECK(WayIn(steps, sides, 0, [&](int w, int o) { return open(x(w, steps, o), z(w, steps, o), x(w, 0, o), z(w, 0, o)) && open(x(w, 0, o), z(w, 0, o), tx, tz); },
 		[&](int w, int n, int o) { return open(px, pz, x(w, n, o), z(w, n, o)); }, way, k, m));
 	KT1_CHECK(way == 0 && x(way, k, m) > px + 0.5f && x(way, k, m) < tx);   // ahead of the tank
 	KT1_CHECK(m == 4 && z(way, k, m) >= 10.25f && z(way, k, m) < 10.5f);     // on its own side of the gap
-	KT1_CHECK(!WayIn(steps, sides, [](int, int) { return true; }, [](int, int, int) { return false; }, way, k, m));
+	KT1_CHECK(!WayIn(steps, sides, 0, [](int, int) { return true; }, [](int, int, int) { return false; }, way, k, m));
 }
 
 KT1_CASE("MOVE-CORRIDOR-LANES", "PTH-002-E: two groups in a corridor two abreast take opposite walls") {

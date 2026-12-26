@@ -2588,8 +2588,8 @@ float3 CSupComGroundMoveType::WayInTo(const float3& fit, bool structures) const
 		return (w == 0)? float3(pos.x + way.x * back, fit.y, pos.z + way.z * over): float3(pos.x + way.x * over, fit.y, pos.z + way.z * back);
 	};
 	int w = 0, k = 0, m = 0;
-	const bool found = KT1::Core::Move::WayIn(STEPS, WAY_IN_SIDE,
-		[&](int i, int o) { return LineFits(place(i, STEPS, o), place(i, 0, o), structures); },
+	const bool found = KT1::Core::Move::WayIn(STEPS, WAY_IN_SIDE, (math::fabs(way.x) >= math::fabs(way.z))? 0: 1,
+		[&](int i, int o) { return LineFits(place(i, STEPS, o), place(i, 0, o), structures) && LineFits(place(i, 0, o), fit, structures); },
 		[&](int i, int n, int o) { return place(i, n, o).SqDistance2D(pos) >= 1.0f && LineFits(pos, place(i, n, o), structures); }, w, k, m);
 	return found? place(w, k, m): RoundCorner(fit, structures);
 }
