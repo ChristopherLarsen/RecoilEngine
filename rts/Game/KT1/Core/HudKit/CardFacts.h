@@ -30,6 +30,14 @@ inline const char* CategoryName(const std::string& category) {
 	for (const auto& [id, name]: NAMES) if (category == id) return name;
 	return "";
 }
+// PARITY:lua ui/game/unitviewDetail.lua:561-566, 684: the card's kind is the weapon's own category, which the data gives where it is not
+// its range ring's (gamedata/range_category.lua, cards): "none" is not on the card, "other" is of no kind that has a total
+inline void SetCardCategory(Weapon& w, const std::string& card, const std::string& total) {
+	w.apart = total == "0";
+	if (card.empty()) return;
+	w.unlisted = card == "none";
+	w.category = card == "none" || card == "other" ? std::string() : card;
+}
 inline float Shots(const Weapon& w) { return static_cast<float>(w.salvo) * static_cast<float>(w.projectiles); }
 // what one projectile deals: each of its pulses, and the hit's extra once (CMB-006; Core/Damage/DamageState.cpp)
 inline float ShotDamage(const Weapon& w) { return w.damage * std::max(1.0f, w.pulses) + w.initialDamage; }
@@ -84,7 +92,7 @@ inline MissileFacts UnitSilo(const Def& d) {
 // without; a launcher with no such weapon gets a line of its own. Shields are not weapons here.
 inline std::vector<Weapon> CardWeapons(const Def& d) {
 	std::vector<Weapon> out;
-	for (const auto& w: d.weapons) if (w.shield <= 0.0f) out.push_back(w);
+	for (const auto& w: d.weapons) if (w.shield <= 0.0f && !w.unlisted) out.push_back(w);
 	const MissileFacts unit = UnitSilo(d);
 	if (!unit.set) return out;
 	for (auto& w: out) {
@@ -141,13 +149,14 @@ inline std::vector<std::string> WeaponCosts(const Weapon& w) {
 	return out;
 }
 
-// PARITY:lua ui/game/unitviewDetail.lua:683-693: totals by kind, only for a unit with more than one weapon
+// PARITY:lua ui/game/unitviewDetail.lua:560-579, 683-693: totals by kind, only for a unit with more than one weapon. Its death weapons and
+// those of its upgrades are counted for that, and add nothing
 struct Totals { float direct = 0, indirect = 0, naval = 0, air = 0; };
-inline Totals TotalsOf(const std::vector<Weapon>& weapons) {
+inline Totals TotalsOf(const std::vector<Weapon>& weapons, size_t deaths) {
 	Totals out;
-	if (std::count_if(weapons.begin(), weapons.end(), [](const Weapon& w) { return w.upgrade.empty(); }) < 2) return out;
+	if (weapons.size() + deaths < 2) return out;
 	for (const auto& w: weapons) {
-		if (!w.upgrade.empty()) continue;
+		if (!w.upgrade.empty() || w.apart) continue;
 		float* sum = w.category == "direct" ? &out.direct : w.category == "indirect" || w.category == "bomb" ? &out.indirect
 			: w.category == "antinaval" ? &out.naval : w.category == "antiair" ? &out.air : nullptr;
 		if (sum != nullptr) *sum += Dps(w);
@@ -186,7 +195,7 @@ inline std::vector<CardLine> WeaponLines(const Def& d) {
 		}
 	};
 	list(false);
-	const auto totals = TotalsOf(weapons);
+	const auto totals = TotalsOf(weapons, d.deaths.size());
 	const auto total = [&](const char* what, float v) { if (v > 0.0f) out.push_back({LineKind::Total, std::string(what) + " damage a second: " + CardNumber(v)}); };
 	total("Direct fire", totals.direct);
 	total("Indirect fire", totals.indirect);
