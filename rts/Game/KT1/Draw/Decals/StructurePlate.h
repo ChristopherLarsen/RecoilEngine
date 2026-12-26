@@ -48,6 +48,32 @@ inline Texel Sample(char side, int x, int y, bool normal) {
 	return {uint8_t(light + tone), uint8_t(light + 3), uint8_t(light + 5 - tone), uint8_t(232 * fade)};
 }
 
+// Playtest bug 3 (owner 2026-12-26; game repo docs/fx/CONCRETE.md): faction tarmac. When the game ships
+// unittextures/kt1_tarmac_<F>.png (+ _normal), a placeholder plate draws that faction's tile in WORLD space and keeps
+// only a soft mask of its own. Plates that overlap then read the same texel and lighting, so their union shows no seam,
+// no doubled pattern and no z-fight; only coverage adds. Without the files the procedural pads above stay.
+struct Tarmac {
+	float period; // elmos one tile covers (DESIGN: the tiles are 512 px for 128 elmos)
+	float core;   // mask: fully covered out to this fraction of the half-size, then a soft fade to the rim
+	float rough;  // mask: how far the world-space grunge (tile alpha) pushes the fade in and out
+	float shape;  // mask: superellipse exponent, 2 round .. 10 near square
+};
+inline char Side(std::string_view code) {
+	const char side = code.empty() ? 'A' : code.back();
+	return FACTIONS.find(side) == std::string_view::npos ? 'A' : side;
+}
+inline std::string TarmacName(char side) { return std::string("kt1_tarmac_") + side + ".png"; }
+// DESIGN (bug 3), per faction style sheet: Human rounded square, Arachnid ragged blob, Grey round, Hadean cut square.
+// The original fades its tarmac over about half its width (Tar6x alpha: solid to 24 %, gone by 52 % of the side).
+inline Tarmac TarmacOf(char side) {
+	switch (side) {
+		case 'X': return {128.0f, 0.40f, 0.34f,  2.6f};
+		case 'Y': return {128.0f, 0.50f, 0.10f,  2.2f};
+		case 'Z': return {128.0f, 0.56f, 0.07f, 10.0f};
+		default:  return {128.0f, 0.50f, 0.20f,  6.0f};
+	}
+}
+
 template<class Bitmap, class Atlas>
 void Populate(Atlas& atlas) {
 	Bitmap image;
