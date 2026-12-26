@@ -5,6 +5,7 @@
 #ifndef KT1_PLACEMENT_SITE_H
 #define KT1_PLACEMENT_SITE_H
 
+#include "Berth.h"
 #include "PlacementRules.h"
 
 #include <algorithm>
@@ -33,6 +34,7 @@ struct Kind {
 	float skirtX = 0, skirtZ = 0;      // elmos, facing 0; > 0: the slope is measured on it, see levels (0: on the footprint)
 	bool levels = true;                // the skirt is levelled at creation (UnitDef levelGround): the ring one square outside it counts, else its own area
 	float placeX = 0, placeZ = 0;      // elmos, facing 0; > 0: the placement skirt, which must lie on the map too (DS-000113)
+	float shiftX = 0, shiftZ = 0;      // elmos, facing 0: where the placement skirt's centre lies from the structure's (Berth.h TurnBerth)
 };
 
 struct SiteValues {
@@ -51,7 +53,8 @@ Reason CheckGround(const Kind& k, float x, float z, int facing, const SiteValues
 	const Rect r = Around(bx, bz, h);
 	if (outside(r)) return Reason::OUTSIDE_MAP;
 	// PARITY DS-000113: the original refuses a site whose skirt, not only its footprint, leaves the map
-	if (outside(Around(bx, bz, PlaceHalf(k.xsize, k.zsize, k.placeX > 0 && k.placeZ > 0, k.placeX, k.placeZ, facing)))) return Reason::OUTSIDE_MAP;
+	const BerthOffset to = TurnBerth(k.shiftX, k.shiftZ, facing);
+	if (outside(Around(bx + to.x, bz + to.z, PlaceHalf(k.xsize, k.zsize, k.placeX > 0 && k.placeZ > 0, k.placeX, k.placeZ, facing)))) return Reason::OUTSIDE_MAP;
 	// PARITY:FLATTEN-4 (BLD-002 v3 R3a, R3b): a kind that levels its skirt is tested on the ring one square outside it, any
 	// other kind on the skirt's own area (faf-re STIMap.cpp 3670 to 3674)
 	const bool skirt = k.skirtX > 0 && k.skirtZ > 0;
@@ -106,7 +109,8 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 		dhz = std::max(dhz, 0.5f * (turned ? sx : sz));
 	}
 	const bool any = k.deposit == DepositKind::NONE;
-	const bool onDeposit = onPoint(k.deposit, any ? bx : x, any ? bz : z, dhx, dhz, k.fine);
+	const BerthOffset to = TurnBerth(k.shiftX, k.shiftZ, facing);
+	const bool onDeposit = onPoint(k.deposit, any ? bx + to.x : x, any ? bz + to.z : z, dhx, dhz, k.fine);
 	if (k.deposit != DepositKind::NONE) return onDeposit ? Reason::NONE : Reason::NO_DEPOSIT;   // R7, last
 	if (onDeposit) return Reason::ON_DEPOSIT;                                  // other kinds may not sit on one
 	return Reason::NONE;

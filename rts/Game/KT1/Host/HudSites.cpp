@@ -139,9 +139,13 @@ P::SiteGrid QueuedSites(lua_State* L) {
 
 } // namespace
 
+static C::Rect SiteRect(int def, int facing, float x, float z) {
+	const auto at = SiteCentre(def, x, z, facing);
+	return C::Around(at.x, at.z, HalfOf(PlaceSize(def, facing)));
+}
 void AddSite(P::SiteGrid& grid, int def, int facing, float x, float z) {
 	if (Def(def) == nullptr) return;
-	grid.Add(C::Around(x, z, HalfOf(Footprint(def, facing))), C::Around(x, z, HalfOf(PlaceSize(def, facing))));
+	grid.Add(C::Around(x, z, HalfOf(Footprint(def, facing))), SiteRect(def, facing, x, z));
 }
 
 bool CanBuild(int builder, int def) {
@@ -168,6 +172,10 @@ static P::Size Sized(int def, int facing, P::Size (*fn)(const HudUnits::Def&, in
 }
 P::Size PlaceSize(int def, int facing) { return Sized(def, facing, P::Place); }
 P::Size SkirtSize(int def, int facing) { return Sized(def, facing, P::Skirt); }
+P::Point SiteCentre(int def, float x, float z, int facing) {
+	const auto* k = HudUnits::Find(def);
+	return k == nullptr ? P::Point{x, z} : P::SiteCentre(*k, x, z, facing);
+}
 P::Size Pitch(int def, int facing, float gap) {
 	const auto* d = Def(def);
 	const auto* k = HudUnits::Find(def);
@@ -223,7 +231,7 @@ void Reserve(std::vector<Site>& sites) {
 	for (Site& s : sites) {
 		if (!s.verdict.reason.empty()) continue;
 		const auto block = C::Around(s.x, s.z, HalfOf(Footprint(s.def, s.facing)));
-		const auto place = C::Around(s.x, s.z, HalfOf(PlaceSize(s.def, s.facing)));
+		const auto place = SiteRect(s.def, s.facing, s.x, s.z);
 		if (!kept.Keep(block, place)) s.verdict.reason = "overlaps structure";
 	}
 }
@@ -242,8 +250,7 @@ P::Verdict Check(lua_State* L, const Site& s, Selected& selected, CheckMode mode
 		}
 		f.listed = at->second;
 	}
-	const auto half = HalfOf(Footprint(s.def, s.facing)), wide = HalfOf(PlaceSize(s.def, s.facing));
-	const auto site = C::Around(s.x, s.z, half), place = C::Around(s.x, s.z, wide);
+	const auto site = C::Around(s.x, s.z, HalfOf(Footprint(s.def, s.facing))), place = SiteRect(s.def, s.facing, s.x, s.z);
 	f.outside = site.x1 < 0.0f || site.z1 < 0.0f || site.x2 > static_cast<float>(mapDims.mapx) * SQUARE || site.z2 > static_cast<float>(mapDims.mapy) * SQUARE;
 	if (f.listed && !f.outside) f.ground = Placement::GroundRefusal(s.def, s.x, s.z, s.facing);   // BLD-002 v3: the answer the order gets
 	if (!f.listed || f.outside || !f.ground.empty()) return P::Judge(f);
@@ -266,7 +273,7 @@ P::Verdict Check(lua_State* L, const Site& s, Selected& selected, CheckMode mode
 			const bool seen = LuaUtils::IsAllyUnit(L, unit) || LuaUtils::IsUnitInLos(L, unit);
 			const int facing = seen ? static_cast<int>(unit->buildFacing) : 0;
 			f.structure = f.structure || C::SiteClash(site, place, C::Around(at.x, at.z, HalfOf(Footprint(d->id, facing))),
-				C::Around(at.x, at.z, HalfOf(PlaceSize(d->id, facing))));
+				SiteRect(d->id, facing, at.x, at.z));
 		} else if (at.x > place.x1 && at.x < place.x2 && at.z > place.z1 && at.z < place.z2) (own ? f.unit : f.foe) = true;
 	}
 	f.prop = Props(L, {place.x1 + 1.0f, place.z1 + 1.0f, place.x2 - 1.0f, place.z2 - 1.0f});   // DESIGN: touching edges are outside

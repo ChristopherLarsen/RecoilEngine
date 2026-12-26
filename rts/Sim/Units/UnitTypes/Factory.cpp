@@ -117,12 +117,12 @@ void CFactory::PreInit(const UnitLoadParams& params)
 
 
 
-float3 CFactory::CalcBuildPos(int buildPiece)
+float3 CFactory::CalcBuildPos(int buildPiece, const UnitDef* buildeeDef)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 relBuildPos = script->GetPiecePos((buildPiece < 0)? script->QueryBuildInfo() : buildPiece);
 	const float3 absBuildPos = this->GetObjectSpacePos(relBuildPos);
-	return absBuildPos;
+	return absBuildPos + SupComFactoryPad::Berth(this, buildeeDef); // supcom: a shipyard builds beside its dock
 }
 
 
@@ -208,7 +208,7 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	if (SubmergedBuildBlockedFor(this))
 		return;
 
-	const float3& buildPos = CalcBuildPos(script->QueryBuildInfo());
+	const float3& buildPos = CalcBuildPos(script->QueryBuildInfo(), buildeeDef);
 
 	// wait until buildPos is no longer blocked (eg. by a previous buildee)
 	//
@@ -294,7 +294,7 @@ void CFactory::UpdateBuild(CUnit* buildee) {
 	// buildPiece is the rotating platform
 	const int buildPiece = script->QueryBuildInfo();
 
-	const float3& buildPos = CalcBuildPos(buildPiece);
+	const float3& buildPos = CalcBuildPos(buildPiece, buildee->unitDef);
 	const auto& buildPieceMat = script->GetPieceMatrix(buildPiece);
 
 	// note the code here works correctly with dae only because of rounding error

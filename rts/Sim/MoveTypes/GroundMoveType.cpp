@@ -49,6 +49,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/SupComFactoryPad.h" // supcom
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/creg/STL_Tuple.h"
@@ -923,7 +924,7 @@ bool CGroundMoveType::Update()
 	if (owner->exitFactoryId >= 0) {
 		const CUnit* f = unitHandler.GetUnit(owner->exitFactoryId);
 		const bool inside = f != nullptr && !owner->beingBuilt
-			? (math::fabs(owner->pos.x - f->pos.x) < f->xsize * (SQUARE_SIZE >> 1) && math::fabs(owner->pos.z - f->pos.z) < f->zsize * (SQUARE_SIZE >> 1))
+			? SupComFactoryPad::Inside(f, owner)
 			: (f != nullptr);
 		if (!inside)
 			owner->exitFactoryId = -1;
@@ -1188,8 +1189,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	// supcom (FAC-002 v7 R13): a unit still inside the footprint of the factory that built it moves straight to its goal without a
 	// path (the path search sees the footprint as blocked; coldet lets it through, HandleObjectCollisions); outside, as before
 	if (const CUnit* f = (owner->exitFactoryId >= 0)? unitHandler.GetUnit(owner->exitFactoryId): nullptr; f != nullptr && f->unitDef->IsFactoryUnit()) {
-		const float hx = f->xsize * (SQUARE_SIZE >> 1), hz = f->zsize * (SQUARE_SIZE >> 1);
-		if (math::fabs(owner->pos.x - f->pos.x) < hx && math::fabs(owner->pos.z - f->pos.z) < hz) {
+		if (SupComFactoryPad::Inside(f, owner)) {
 			StartMovingRaw(moveGoalPos, moveGoalRadius);
 			rawFromFactory = true;
 			return;
@@ -3481,8 +3481,7 @@ void CGroundMoveType::HandleUnitCollisions(
 		// supcom (FAC-002 v7 R13, G0-FACEXIT [footprint].own_unit_blocked false): a unit leaves the footprint of the factory that built it
 		// unstopped; only that factory, and only while the unit's centre is still inside its footprint (outside it, it blocks as for others)
 		if (isCollision && collider->exitFactoryId == collidee->id && collideeUD->IsFactoryUnit()) {
-			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
-			if (std::fabs(collider->pos.x - collidee->pos.x) < hx && std::fabs(collider->pos.z - collidee->pos.z) < hz)
+			if (SupComFactoryPad::Inside(collidee, collider))
 				continue;
 		}
 

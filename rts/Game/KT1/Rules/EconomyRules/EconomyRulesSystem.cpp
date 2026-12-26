@@ -10,10 +10,12 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
+#include "Game/KT1/Core/Placement/Berth.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/UnitScript/ChargedWeapon.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -264,7 +266,9 @@ void System::Add(int unit, int def, float gap) {
 	// UnitGiven also fires for incomplete sites. UnitFinished registers them later.
 	if (u == nullptr || u->beingBuilt || !u->unitDef->IsImmobileUnit()) return;
 	const bool turned = (static_cast<int>(u->buildFacing) % 2) != 0;
-	adjacency.Add(unit, def, u->team, u->pos.x, u->pos.z, gap,
+	const auto shift = [u](const char* key) { return DefParams::Num(*u->unitDef, key).value_or(0.0f); };
+	const auto to = Core::Placement::TurnBerth(shift("place_shift_x"), shift("place_shift_z"), u->buildFacing);   // sites touch, not docks
+	adjacency.Add(unit, def, u->team, u->pos.x + to.x, u->pos.z + to.z, gap,
 		[this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); }, turned);
 }
 

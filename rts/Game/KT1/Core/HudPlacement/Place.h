@@ -6,6 +6,7 @@
 #define KT1_CORE_HUD_PLACEMENT_PLACE_H
 
 #include "Game/KT1/Core/HudKit/UnitText.h"
+#include "Game/KT1/Core/Placement/Berth.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +51,11 @@ inline int SiteCount(float d, float pitch) {
 }
 
 struct Point { float x = 0, z = 0; };
+// the centre of a kind's site, the placement rectangle and its outline alike, for a structure at (x, z)
+inline Point SiteCentre(const HudKit::Def& d, float x, float z, int facing) {
+	const auto to = Placement::TurnBerth(d.Number("place_shift_x").value_or(0.0f), d.Number("place_shift_z").value_or(0.0f), facing);
+	return {x + to.x, z + to.z};
+}
 // 17-023, BP1c: only kinds marked DRAGBUILD follow a drag, any other stays one site (faf-re UiRuntimeTypes.cpp:8018-8034). Of what
 // our engineers build the original leaves out hydrocarbon plants, radar, sonar, omni, stealth generators and both optics
 // (units.nx2: UEB1102, UEB3101, UEB3102, UEB3104, UEB4203, XAB3301, XRB3301 and their kin)
@@ -64,15 +70,17 @@ inline Point TurnOffset(Point p, int turns) {
 	return p;
 }
 // the raw places of a gesture between two cells (each where a single site would snap): a row along the drag, or with rect the box.
-// REQ UI-GAP-003 v8 R1 (PARITY:faf-re moho/ui/UiRuntimeTypes.cpp:8517-8560, 8628-8653, 8736-8743): the row steps by the larger side of
-// the placement rectangle along the drag's longer axis and in proportion along the other; the caller snaps each place to its cell.
+// REQ UI-GAP-003 v8 R1 (PARITY:faf-re moho/ui/UiRuntimeTypes.cpp:8517-8560, 8628-8653): the row steps along the drag's longer axis and in
+// proportion along the other; the caller snaps each place to its cell. DESIGN (owner 2026-12-26, playtest bug 30: naval factories
+// dragged side by side touch): the step is the site's own side along that axis. The original takes the larger side on either axis
+// (8736-8743), which left a gap between oblong sites side by side; square sites, all but the naval factories, step the same.
 // A row is as long as its drag, and both ends of that are on the map: the original counts no sites (BP1c)
 inline std::vector<Point> Layout(Point first, Point last, bool rect, Size pitch, bool allowRow = true) {
 	if (!allowRow) return {first};
 	const float dx = last.x - first.x, dz = last.z - first.z;
 	std::vector<Point> out;
 	if (!rect) {
-		const float step = std::max(pitch.w, pitch.h), along = std::max(std::fabs(dx), std::fabs(dz));
+		const float step = std::fabs(dx) >= std::fabs(dz) ? pitch.w : pitch.h, along = std::max(std::fabs(dx), std::fabs(dz));
 		const int n = SiteCount(along, step);
 		for (int i = 0; i < n; ++i) {
 			const float t = i == 0 ? 0.0f : static_cast<float>(i) * step / along;

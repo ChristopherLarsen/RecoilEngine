@@ -36,7 +36,7 @@ public:
 	void CreateNanoParticle(bool highPriority = false);
 
 	/// supply the build piece to speed up
-	float3 CalcBuildPos(int buildPiece = -1);
+	float3 CalcBuildPos(int buildPiece = -1, const UnitDef* buildeeDef = nullptr);
 
 	void PreInit(const UnitLoadParams& params);
 	bool ChangeTeam(int newTeam, ChangeType type);

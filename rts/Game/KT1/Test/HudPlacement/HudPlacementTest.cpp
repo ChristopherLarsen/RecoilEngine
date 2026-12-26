@@ -76,7 +76,7 @@ KT1_CASE("HUD-PLACE-LONG-ROW", "UI-GAP-003 v9 Q, R, BP1c, BP1d: a drag along the
 	KT1_CHECK_EQ(orders(copies, 32), size_t(101));
 }
 
-KT1_CASE("HUD-PLACE-SLANT", "UI-GAP-003 v8 O, P, G, H: a slanting drag gives a slanting row, whole steps only, by the larger side whatever the direction") {
+KT1_CASE("HUD-PLACE-SLANT", "UI-GAP-003 v8 O, P, G, H: a slanting drag gives a slanting row, whole steps only") {
 	const Size cell{8, 8};
 	const auto slant = Layout({0, 0}, {32, -16}, false, cell);
 	KT1_CHECK(slant.size() == 5);
@@ -84,10 +84,10 @@ KT1_CASE("HUD-PLACE-SLANT", "UI-GAP-003 v8 O, P, G, H: a slanting drag gives a s
 	const Size two{16, 16};
 	KT1_CHECK(Layout({0, 0}, {24, 0}, false, two).size() == 2 && Layout({0, 0}, {32, 0}, false, two).size() == 3);
 	KT1_CHECK(Layout({0, 0}, {40, 0}, false, two).size() == 3 && Layout({0, 0}, {48, 0}, false, two).size() == 4);
-	// one cell by two: two cells a step along either axis
+	// one cell by two: a step is the side along the drag (owner 2026-12-26, bug 30)
 	const Size narrow{8, 16};
 	const auto east = Layout({0, 0}, {32, 0}, false, narrow), south = Layout({0, 0}, {0, 32}, false, narrow);
-	KT1_CHECK(east.size() == 3 && east[1].x == 16.0f && south.size() == 3 && south[1].z == 16.0f);
+	KT1_CHECK(east.size() == 5 && east[1].x == 8.0f && south.size() == 3 && south[1].z == 16.0f);
 	KT1_CHECK(Layout({0, 0}, {32, 0}, true, narrow).size() == 5);   // a filled rectangle keeps each axis's own side
 	KT1_CHECK(Layout({5, 7}, {5, 7}, false, cell).size() == 1);     // the pointer still in the press cell
 }
@@ -104,8 +104,23 @@ KT1_CASE("HUD-PLACE-SLANT-WALL", "BP1c: walls dragged 6 right and 4 down give 7 
 	const auto up = Layout({4, 4}, {4, -28}, false, wall);              // along z, no slant
 	KT1_CHECK(up.size() == 5 && up[4].x == 4.0f && up[4].z == -28.0f);
 	KT1_CHECK(Layout({4, 4}, {4, 4}, false, wall).size() == 1);
-	const auto oblong = Layout({0, 0}, {0, 100}, false, {80, 48});      // the longer side is the step on either axis (8736-8741)
-	KT1_CHECK(oblong.size() == 2 && oblong[1].z == 80.0f);
+	const auto oblong = Layout({0, 0}, {0, 100}, false, {80, 48});      // the side along the drag is the step
+	KT1_CHECK(oblong.size() == 3 && oblong[1].z == 48.0f);
+}
+
+KT1_CASE("HUD-PLACE-YARDS", "bug 30: naval factories (site 12 by 15 map units) dragged in a row or a column touch, and the site turns with the yard") {
+	Def d;
+	d.params["place_x"] = "96";
+	d.params["place_z"] = "120";
+	d.params["place_shift_x"] = "-24";
+	d.params["place_shift_z"] = "12";
+	const auto row = Layout({0, 0}, {200, 8}, false, Pitch(d, 4, 10, 0, 0.0f)), column = Layout({0, 0}, {0, 250}, false, Pitch(d, 4, 10, 0, 0.0f));
+	KT1_CHECK(row.size() == 3 && row[1].x == 96.0f && row[2].x == 192.0f);
+	KT1_CHECK(column.size() == 3 && column[1].z == 120.0f && column[2].z == 240.0f);
+	KT1_CHECK(Layout({0, 0}, {250, 0}, false, Pitch(d, 4, 10, 1, 0.0f)).size() == 3);   // turned a quarter: 120 along x
+	const auto south = SiteCentre(d, 100, 100, 0), east = SiteCentre(d, 100, 100, 1), north = SiteCentre(d, 100, 100, 2);
+	KT1_CHECK(south.x == 76 && south.z == 112 && east.x == 112 && east.z == 124 && north.x == 124 && north.z == 88);
+	KT1_CHECK(SiteCentre(Def{}, 5, 7, 1).x == 5 && SiteCentre(Def{}, 5, 7, 1).z == 7);
 }
 
 KT1_CASE("HUD-PLACE-TEMPLATE-COPIES", "BP1d: a dragged template is repeated whole, by its own size along the longer axis, and the rest stays empty") {
