@@ -642,12 +642,11 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	{
 		const bool hoverClass = (md->speedModClass == MoveDef::Hover);
 		hoverHeight = std::max(0.0f, CustomParam(ud, "supcom_hover_height", hoverClass? HOVER_HEIGHT_DEFAULT: 0.0f));
-		// hover lean + wobble (03-064): the banking slope and wobble factor/speed beside the hover height, the max
-		// acceleration from the def (ud->maxAcc); absent or 0 = off, as the original's defaults. The wobble LCG is
-		// seeded from the unit id so synced runs stay deterministic.
-		hoverLeanSlope = CustomParam(ud, "supcom_banking_slope", 0.0f);
-		hoverLeanWobbleFactor = CustomParam(ud, "supcom_wobble_factor", 0.0f);
-		hoverLeanWobbleSpeed = CustomParam(ud, "supcom_wobble_speed", 0.0f);
+		// hover lean + wobble (03-064) stay off, whatever the def's supcom_banking_slope and supcom_wobble_* say. Owner 2026-12-26,
+		// over the original: units that hover above the ground do not bob, sway or list; only the ground's slope tilts them.
+		hoverLeanSlope = 0.0f;
+		hoverLeanWobbleFactor = 0.0f;
+		hoverLeanWobbleSpeed = 0.0f;
 		hoverLeanMaxAccel = ud->maxAcc;
 		hoverLean.rng = 0x9E3779B9u + unsigned(owner->id) * 2654435761u;
 		// PARITY: CAiPathSpline.cpp:141-142 sideways grip of every surface unit, map units per second squared; none given: its acceleration

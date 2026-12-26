@@ -383,7 +383,7 @@ struct Pose {
 		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
 		const int effLoco = cycle.effective;
 		if (effLoco == L_HOVER) {
-			if (U.base >= 0) S->Move(U.base, 1, 6.0f, (float)(U.hoverH * (1 + 0.5f * math::sin(U.t * (moving ? 5.0f : 2.4f)))));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.base >= 0) S->Move(U.base, 1, 6.0f, U.hoverH);   // level and still (owner 2026-12-26); DESIGN: the speed it settles at
 			for (size_t i = 0; i < U.fans.size(); ++i)
 				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 		} else if (effLoco == L_WAKE) {

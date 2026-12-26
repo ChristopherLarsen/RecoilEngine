@@ -759,7 +759,7 @@ private:
 		}
 		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
 		if (U.loco == L_HOVER) {
-			if (U.base >= 0) S->Move(U.base, 1, 6.0f, (float)(U.hoverH * (1 + 0.5f * math::sin(U.t * (moving ? 5.0f : 2.4f)))));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.base >= 0) S->Move(U.base, 1, 6.0f, U.hoverH);   // level and still (owner 2026-12-26); DESIGN: the speed it settles at
 			for (size_t i = 0; i < U.fans.size(); ++i)
 				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 		} else if (U.loco == L_WAKE) {
@@ -935,7 +935,7 @@ private:
 		Pieces(L, 2, "fans", U.fans);   // DESIGN: Lua stack index
 		U.fanSpun.assign(U.fans.size(), 0); U.fanSet.assign(U.fans.size(), 0);
 		U.prop = (int)Num(L, 2, "prop", 0) - 1; U.wakeP = (int)Num(L, 2, "wake", 0) - 1;   // DESIGN: Lua stack index; Lua counts pieces from 1
-		U.rockAmp = Num(L, 2, "rock_amp", 0); U.hoverH = Num(L, 2, "hover_h", 0.5f);   // DESIGN: Lua stack index; PLACEHOLDER: loco.lua's hover_h default
+		U.rockAmp = Num(L, 2, "rock_amp", 0); U.hoverH = Core::UnitScript::HoverLift(Num(L, 2, "hover_h", 0.5f), u->moveDef != nullptr && u->moveDef->speedModClass == MoveDef::Hover);   // DESIGN: Lua stack index; PLACEHOLDER: loco.lua's hover_h default
 		lua_getfield(L, 2, "tilt");   // DESIGN: Lua stack index
 		U.tilt = lua_isnumber(L, -1) != 0; U.tiltWant = U.tilt ? lua_tonumber(L, -1) : 0.0f;
 		lua_pop(L, 1);
