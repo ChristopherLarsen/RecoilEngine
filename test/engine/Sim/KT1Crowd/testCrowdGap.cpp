@@ -197,7 +197,7 @@ Tally Run(unsigned seed, bool countTerrain) {
 				tally.gaps += found;
 				bool same = found == (fresh >= 0);
 				if (same && found)
-					same = at.x == freshAt.x && at.y == freshAt.y && at.z == freshAt.z && (fresh == 0 ? dir.x : dir.z) != 0.0f;
+					same = at.x == freshAt.x && at.y == freshAt.y && at.z == freshAt.z && ((fresh & 1) == 0 ? dir.x : dir.z) != 0.0f;   // the axis is the lowest bit
 				tally.different += !same;
 
 				float3 passAt, passDir;
