@@ -14,6 +14,7 @@
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Textures/Bitmap.h"
+#include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -29,6 +30,19 @@ namespace {
 void Use(const Rgba& c, float width) {
 	glColor4f(c.r, c.g, c.b, c.a);
 	glLineWidth(width);
+}
+bool Bound(const std::string& file, const Rgba& c) {
+	glEnable(GL_TEXTURE_2D);
+	if (!CNamedTextures::Bind(file)) {
+		glDisable(GL_TEXTURE_2D);
+		return false;
+	}
+	glColor4f(c.r, c.g, c.b, c.a);
+	return true;
+}
+void Unbind() {
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
 }
 
 } // namespace
@@ -59,6 +73,30 @@ void Triangle(const Rgba& c, float x, float y, float degrees, const Spot (&corne
 	for (const auto& p: corners) glVertex3f(p.x, p.y, 0.0f);
 	glEnd();
 	glPopMatrix();
+}
+void Sprite(const std::string& file, const Rgba& c, float x, float y, float half, float degrees) {
+	if (!Bound(file, c)) return;
+	glPushMatrix();
+	glTranslatef(x, y, 0.0f);
+	glRotatef(degrees, 0.0f, 0.0f, 1.0f);
+	glBegin(GL_QUADS);                       // the engine's images are stored flipped
+	glTexCoord2f(0.0f, 1.0f); glVertex2f(-half, -half);
+	glTexCoord2f(1.0f, 1.0f); glVertex2f(half, -half);
+	glTexCoord2f(1.0f, 0.0f); glVertex2f(half, half);
+	glTexCoord2f(0.0f, 0.0f); glVertex2f(-half, half);
+	glEnd();
+	glPopMatrix();
+	Unbind();
+}
+void GroundSprite(const std::string& file, const Rgba& c, const Spot& at, float half) {
+	if (!Bound(file, c)) return;
+	glBegin(GL_QUADS);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(at.x - half, at.y, at.z + half);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(at.x + half, at.y, at.z + half);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(at.x + half, at.y, at.z - half);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(at.x - half, at.y, at.z - half);
+	glEnd();
+	Unbind();
 }
 void MapRing(const Rgba& c, float x, float z, float radius, int parts) {
 	constexpr float TURN = 2.0f * std::numbers::pi_v<float>;   // DESIGN: a full turn

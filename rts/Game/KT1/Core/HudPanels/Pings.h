@@ -64,11 +64,11 @@ inline bool ScoreFlashOn(float age) {
 }
 
 // PARITY: lua.nx2:lua/ui/controls/worldview.lua:1073-1122 (UI17, PNG-005, PNG-012): a ping shows for its life in cycles of 1.2 s
-// (6 s: 7.2 s), and so does its edge arrow. Each cycle starts two rings 0.2 s apart; a ring grows from the spot to a quarter of
-// the view height in 1 s as it fades out.
+// (6 s: 7.2 s), and so does its edge arrow. Each cycle starts two rings 0.2 s apart; a ring's picture grows from nothing to a
+// quarter of the view height across in 1 s as it fades out.
 constexpr float RING_CYCLE = 1.2f, RING_GAP = 0.2f, RING_GROW = 1.0f, RING_REACH = 0.25f;
 inline float PingShown(std::string_view kind) { return PingLife(kind) * RING_CYCLE; }
-struct PingRing { float reach = 0, alpha = 0; };   // reach: a share of the view height
+struct PingRing { float reach = 0, alpha = 0; };   // reach: how wide the picture is, a share of the view height
 inline std::vector<PingRing> PingRings(float age, float shown) {
 	std::vector<PingRing> out;
 	if (age < 0.0f || age >= shown) return out;
@@ -81,6 +81,27 @@ inline std::vector<PingRing> PingRings(float age, float shown) {
 	}
 	return out;
 }
+
+// PARITY: lua.nx2:lua/SimPing.lua:13-31, 92-104 (UI17, PNG-007): a sign per kind lies 2 map units over the spot at every zoom for the
+// ping's own life, its scale 0.4 with a swing of 0.2 at 3 radians a second; a marker has none.
+constexpr float SIGN_OVER = 2.0f, SIGN_SCALE = 0.4f, SIGN_SWING = 0.2f, SIGN_RATE = 3.0f;
+constexpr float SIGN_REACH = 11.3f;   // PARITY: map units from the middle to the side at scale 1 (meshes.nx2:meshes/game/ping_nuke_lod0.scm)
+inline float SignHalf(float age, bool still) {   // map units
+	return SIGN_REACH * (SIGN_SCALE + (still ? 0.0f : SIGN_SWING * std::sin(age * SIGN_RATE)));
+}
+inline const char* PingSign(std::string_view kind, float age) {   // empty: none
+	if (kind == "marker" || age < 0.0f || age >= PingLife(kind)) return "";
+	if (kind == "move") return "LuaUI/skin/img/ping_move.png";
+	if (kind == "attack") return "LuaUI/skin/img/ping_attack.png";
+	if (kind == "launch") return "LuaUI/skin/img/ping_launch.png";
+	return "LuaUI/skin/img/ping_alert.png";
+}
+
+// PARITY: lua.nx2:lua/ui/controls/worldview.lua:1136-1207 (UI17): a named marker is a frame centred on the spot over a 12 px square of
+// its army's colour; its name is 14 px, green, on a dark plate centred 17 px below.
+constexpr float MARKER_FILL = 12.0f, MARKER_NAME = 14.0f, MARKER_NAME_UNDER = 17.0f;
+constexpr float MARKER_FRAME = 28.0f;   // DESIGN: our frame picture's side, px
+constexpr std::array<float, 3> MARKER_GREEN{0.0f, 0.8f, 0.0f};
 
 // The army whose pings and markers a viewer has: none in a spectator's full view. A change flushes and renews them.
 inline int PingFocus(int team, bool spectator, bool fullView) { return spectator && fullView ? -1 : team; }

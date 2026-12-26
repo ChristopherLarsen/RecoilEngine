@@ -338,6 +338,20 @@ KT1_CASE("HUD-PING-ORIGINAL", "UI17: rings in pairs every 1.2 s for the life in 
 	KT1_CHECK(MarkerDrags(1) && !MarkerDrags(3));
 }
 
+KT1_CASE("HUD-PING-SIGNS", "UI17, PNG-007: a sign per kind for the ping's own life, scale 0.2 to 0.6 at 3 rad/s, still with reduced motion, none for a marker (lua.nx2:lua/SimPing.lua:13-31, 92-104)") {
+	const auto about = [](float a, float b) { return a > b - 0.01f && a < b + 0.01f; };
+	KT1_CHECK(std::string(PingSign("alert", 5.9f)) != "" && std::string(PingSign("alert", 6.1f)).empty() && std::string(PingSign("launch", 9.9f)) != "");
+	KT1_CHECK(std::string(PingSign("marker", 1.0f)).empty() && std::string(PingSign("alert", -1.0f)).empty());
+	const std::string signs[] = {PingSign("alert", 1), PingSign("move", 1), PingSign("attack", 1), PingSign("launch", 1)};
+	for (int i = 0; i < 4; ++i) for (int j = 0; j < i; ++j) KT1_CHECK(signs[i] != signs[j]);
+	KT1_CHECK(about(SignHalf(0.0f, false), 4.52f) && about(SignHalf(0.5236f, false), 6.78f) && about(SignHalf(1.5708f, false), 2.26f));
+	KT1_CHECK(about(SignHalf(0.5236f, true), 4.52f));
+}
+
+KT1_CASE("HUD-RECLAIM-ICON", "UI16, PNG-058: the icon at the left of a 25 px label centred on the place, the number 16 px in (lua.nx2:lua/ui/game/reclaim.lua WorldLabel)") {
+	KT1_CHECK(RECLAIM_ICON == 14.0f && RECLAIM_LEFT == -12.5f && RECLAIM_TEXT == 3.5f && RECLAIM_DOWN == 1.0f);
+}
+
 KT1_CASE("HUD-RECLAIM-ORIGINAL", "UI16: the original's label size by the root of mass and the scale option, merging only past the batching distance within 0.02 of it at the weighted centre, green to red by value (lua.nx2:lua/ui/game/reclaim.lua)") {
 	KT1_CHECK(ReclaimFont(5, 10) == 10.0f && ReclaimFont(1010, 10) == 11.0f && ReclaimFont(10010, 10) == 15.0f && ReclaimFont(1e9f, 10) == 30.0f);
 	KT1_CHECK(ReclaimFont(10010, 0) == 10.0f && ReclaimFont(10010, 100) == 30.0f);

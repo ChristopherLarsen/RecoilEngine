@@ -211,10 +211,10 @@ private:
 			const auto text = std::to_string(static_cast<int>(std::floor(h->metal + 0.5f)));
 			const float px = C::TextPx(C::ReclaimFont(h->metal, option), scale, size);
 			const auto c = C::ReclaimColour(h->metal, h->largest);
-			HudDraw::Text(text, h->x, h->y, px, {c[0], c[1], c[2], c[3]}, HudDraw::Align::Middle);
-			// PLACEHOLDER: a plain square for the original's mass icon left of the number, until the icon art
-			const float left = h->x - HudDraw::TextWidth(text) * px * 0.5f - 2.0f * scale, side = px * 0.8f;
-			HudDraw::Rect({0.55f, 0.8f, 0.35f, c[3]}, {left - side, h->y - side * 0.5f, left, h->y + side * 0.5f});
+			const float left = h->x + C::RECLAIM_LEFT * scale, middle = h->y - C::RECLAIM_DOWN * scale, side = C::RECLAIM_ICON * scale;
+			HudDraw::Image("LuaUI/skin/img/reclaim_material.png", {left, middle - side * 0.5f, left + side, middle + side * 0.5f});
+			HudDraw::Text(text, h->x + C::RECLAIM_TEXT * scale + HudDraw::TextWidth(text) * px * 0.5f, middle, px,
+				{c[0], c[1], c[2], c[3]}, HudDraw::Align::Middle);
 		}
 		drawn = labels.size();
 		HudDraw::End();
@@ -351,7 +351,7 @@ private:
 	void Arrows() {
 		arrows.clear();
 		if (pings.empty()) return;
-		constexpr float MARGIN = 28.0f, TIP = 16.0f, BACK = -0.7f, SIDE = 0.6f, DEGREES = 180.0f / std::numbers::pi_v<float>;   // PLACEHOLDER
+		constexpr float MARGIN = 28.0f, TIP = 16.0f, DEGREES = 180.0f / std::numbers::pi_v<float>;   // PLACEHOLDER
 		constexpr float LOW = 0.6f, SWING = 0.4f, RATE = 4.0f;   // PLACEHOLDER: the pulse
 		const auto view = HudKit::ViewSize();
 		const float now = HudKit::Now();
@@ -372,7 +372,7 @@ private:
 			const float pulse = ProfileIs("reducemotion", true) ? 1.0f : LOW + SWING * std::fabs(std::sin((now - p->at) * RATE));
 			const float s = TIP * scale;
 			const auto hue = p->kind.empty() ? std::array<float, 3>{0.98f, 0.8f, 0.25f} : C::PingColour(p->kind);   // UI17 (PNG-010): by kind; PLACEHOLDER: an alert's
-			S::Triangle({hue[0], hue[1], hue[2], pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: the arrow art
+			S::Sprite("LuaUI/skin/img/ping_edge.png", {hue[0], hue[1], hue[2], pulse}, edge.x, edge.y, s, edge.angle * DEGREES);   // the picture points right
 			arrows.push_back({edge.x, edge.y, *p});
 		}
 		HudDraw::End();
