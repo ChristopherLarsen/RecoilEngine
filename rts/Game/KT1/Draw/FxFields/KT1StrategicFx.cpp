@@ -264,9 +264,16 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.prep = May(StrategicEffect::Prep);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);
+}
+
+void StrategicRule::WarnLaunch(Strategic& m, int step) {
+	if (m.warned) return;
 	const ViewerView who = view->Viewer();
-	Announce(LaunchWarning(look, ev, ViewerOf(ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
-		DrawSight::LeaderName(ev.team).c_str(), Core::Rate::StepSeconds(), enemyWarn), "nuclear_launch", ev.team);
+	Warning w = LaunchWarning(look, m.ev, ViewerOf(m.ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
+		DrawSight::LeaderName(m.ev.team).c_str(), Core::Rate::StepSeconds(), enemyWarn);
+	if (Time(step) < w.at) return;
+	m.warned = true;
+	Announce(std::move(w), "nuclear_launch", m.ev.team);
 }
 
 bool StrategicRule::SeesLaunch(const Core::Fx::StrategicLaunch& e) const {
@@ -391,6 +398,7 @@ void StrategicRule::StepStrategic(int step) {
 	const ViewerView who = view->Viewer();
 	for (auto it = missiles.begin(); it != missiles.end();) {
 		Strategic& m = it->second;
+		WarnLaunch(m, step);
 		StrategicPlume(m, step);
 		const FlightPoint p = MissileAt(look, m.ev, m.plan, t, Ground());
 		if (p.phase != FlightPhase::None) {

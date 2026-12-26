@@ -74,7 +74,7 @@ KT1_CASE("STW-WHO", "own: the target's ping; enemy: the voice alone, a row and t
 	const Warning spec = LaunchWarning(c, Ev(), Viewer::Spectator, "Red", STEP);
 	KT1_CHECK(spec.text == "Nuclear launch detected: Red" && spec.pingCount == 2);
 	KT1_CHECK(own.row && spec.row && !own.edge && !spec.edge && LaunchWarning(c, Ev(), Viewer::Own, "Red", STEP, false).row);
-	KT1_CHECK(Near(own.at, 10.0f) && Near(enemy.at, 10.0f));   // at the order
+	KT1_CHECK(Near(own.at, 13.7f) && Near(enemy.at, 13.7f));   // when the missile leaves (step 411), not at the order (300)
 	KT1_CHECK(ViewerOf(0, 0, false) == Viewer::Own && ViewerOf(0, 1, false) == Viewer::Enemy && ViewerOf(0, 0, true) == Viewer::Spectator);
 }
 
