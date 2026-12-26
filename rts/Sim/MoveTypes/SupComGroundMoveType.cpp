@@ -248,6 +248,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(crossCap),
 	CR_MEMBER(standerPlanned),
 	CR_MEMBER(standerPlannedFrame),
+	CR_MEMBER(crowdPlannedFrame),
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
@@ -694,6 +695,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothFrame = -1;
 	smoothPts.clear();
 	standerPlanned = -1;
+	crowdPlannedFrame = -1;
 	crowdFrames = 0;
 	holdBestDist = -1.0f;
 	gqKey = -1;
@@ -6003,6 +6005,17 @@ void CSupComGroundMoveType::ReplanShutWay()
 	ReRequestPath(true);
 }
 
+bool CSupComGroundMoveType::StandsAtMyGoal(const CUnit* u) const
+{
+	const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+	if (!CrowdStillOn() || mt == nullptr)
+		return false;
+	const bool ended = (mt->progressState == Done);
+	if ((ended? mt->coverFor: mt->goalPos).SqDistance2D(goalPos) > Square(SQUARE_SIZE * 2.0f))
+		return false;
+	return ended || u->pos.SqDistance2D(goalPos) <= Square(mt->CoverReach());
+}
+
 void CSupComGroundMoveType::ReplanRoundStander()
 {
 	// The first plan leaves out who stands far off (PathFinder StanderCounts). PARITY: faf-re CAiPathNavigator.cpp:1684-1718: on the way the
@@ -6045,6 +6058,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
 	}
 
+	const bool crowdCounts = KT1::Core::Move::CrowdCounts(gs->frameNum, crowdPlannedFrame, GAME_SPEED * 10);
 	int found = -1;
 	float3 from = owner->pos;
 	float gone = 0.0f;
@@ -6055,7 +6069,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			// DESIGN: three quarters of the half footprint: a unit that is only brushed is slid past
 			if (CMoveMath::SupComSegRectDistSq(from, to, u->pos.x, u->pos.z, hx, hz) >= Square(HalfSize() * 0.75f))
 				continue;
-			if (found < 0 || u->id < found)
+			if ((found < 0 || u->id < found) && (crowdCounts || !StandsAtMyGoal(u)))
 				found = u->id;
 		}
 		gone += from.distance2D(to);
@@ -6068,6 +6082,8 @@ void CSupComGroundMoveType::ReplanRoundStander()
 		return;
 	standerPlanned = found;
 	standerPlannedFrame = gs->frameNum;
+	if (StandsAtMyGoal(unitHandler.GetUnit(found)))
+		crowdPlannedFrame = gs->frameNum;
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d plans again round unit %d on its way", gs->frameNum, owner->id, found);
 	// the point steered at is chosen again: the line to it leads through them

@@ -69,12 +69,15 @@ KT1_CASE("MOVE-HEAD-ON-ROOM", "PTH-002-E: where the wide step beside the other d
 }
 
 KT1_CASE("MOVE-PLANS-AGAIN", "PTH-002-G: a unit held in the gap ahead is planned round when it comes near, not at every look") {
-	using KT1::Core::Move::PlansAgain;
+	using namespace KT1::Core::Move;
 	KT1_CHECK(!PlansAgain(-1, -1, 500, 0, 90));      // nothing stands on the way
 	KT1_CHECK(PlansAgain(7, -1, 500, 0, 90));
 	KT1_CHECK(!PlansAgain(7, 7, 521, 500, 90));
 	KT1_CHECK(PlansAgain(7, 7, 590, 500, 90));
 	KT1_CHECK(PlansAgain(8, 7, 521, 500, 90));       // another one
+	KT1_CHECK(CrowdCounts(500, -1, 300));            // the crowd at its own goal: once, then as one stander
+	KT1_CHECK(!CrowdCounts(521, 500, 300));
+	KT1_CHECK(CrowdCounts(800, 500, 300));
 }
 
 KT1_CASE("MOVE-OTHER-START", "PTH-002-G: a gap as wide as the unit is found from any square, though the search tests every second one") {

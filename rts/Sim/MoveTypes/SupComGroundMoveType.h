@@ -351,6 +351,7 @@ private:
 	bool PlainMoveTo(const float3& g) const; // MO3b: the front order is a move, attack-move or patrol to about this point
 	float CoverReach() const;
 	void GrowCoverReach();
+	bool StandsAtMyGoal(const CUnit* u) const; // MO3b: sent to this same goal (goals of one point lie up to a cell apart), it has ended there or is in its crowd
 	bool AtCoveredGoal() const; // KT1: near a goal that parked units cover
 	bool AtFullGoal() const override;
 	bool GoalCrowdIsObstacle() const override;
@@ -506,6 +507,7 @@ private:
 	float crossCap = -1.0f;
 	int standerPlanned = -1;     ///< MO2a: the standing unit last planned round on the way, and when
 	int standerPlannedFrame = 0;
+	int crowdPlannedFrame = -1;  ///< MO3b: when those who ended at its own goal were last planned round; -1: not on this order
 	unsigned int smoothPathID = 0;
 	int smoothFrame = -1;
 	float3 smoothTarget;
