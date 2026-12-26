@@ -133,7 +133,7 @@ void main() {
 	} else if (look == 2) {                                     // The Grey: glass
 		float spec = pow(max(dot(reflect(-V, face3), normalize(vec3(0.3, 1.0, 0.2))), 0.0), 24.0);
 		body = 0.30 + 1.2 * fres; line = spec * 0.8;
-	} else {                                                    // Hadean: rippling hot air
+	} else {                                                    // Hadean: rippling air
 		float h = noise(n * 5.0 + vec3(0.0, -now * 1.1, seed)) * 0.6 + noise(n * 11.0 + vec3(now * 0.4, -now * 2.0, 0.0)) * 0.4;
 		body = (0.25 + 0.75 * h) * (0.35 + 0.65 * fres); line = smoothstep(0.62, 0.8, h) * 0.5;
 	}
@@ -186,12 +186,11 @@ void main() {
 	else if (look == 0) hitLight = lit * (0.12 + 0.4 * edge);                                 // the panels round the hit light up
 	else if (look == 1) hitLight = lit * (0.03 + 0.7 * line);                                  // the strands glisten
 	else if (look == 2) hitLight = lit * 0.2;
-	else hitLight = lit * (0.1 + 0.5 * line);                                          // hot air glows brighter
+	else hitLight = lit * (0.1 + 0.5 * line);                                          // the ripples glow brighter
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3);
 	vec3 col = base + vec3(1.0) * min(hitLight * 0.5 + front * 0.5, 1.0);
-	if (look == 3) col = mix(col, vec3(1.0, 0.82, 0.45), clamp(hitLight * 0.6, 0.0, 1.0));
 	if (a <= 0.004) discard;
 	frag = vec4(col, min(a, 1.0));
 }
