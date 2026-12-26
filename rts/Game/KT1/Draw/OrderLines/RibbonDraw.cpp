@@ -43,6 +43,7 @@
 #include <string>
 
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
+#include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
@@ -138,6 +139,11 @@ public:
 		float bx = 0.0f, bz = 0.0f, single = 0.0f;
 		if (view.UnitRulesParam(m, "ferry_bx", bx) && view.UnitRulesParam(m, "ferry_bz", bz)) { out.sx = bx; out.sz = bz; }
 		out.single = view.UnitRulesParam(m, "ferry_single", single) && single > 0.0f;
+		// bug 26: a dragged point of the route is read at the pointer (0 the beacon, then the points, then the end)
+		const auto& drag = OG::TheDragPreview();
+		drag.Ferry(m, 0, out.sx, out.sz);
+		for (size_t i = 0; i < out.via.size(); ++i) drag.Ferry(m, static_cast<int>(i) + 1, out.via[i].x, out.via[i].z);
+		if (out.hasEnds) drag.Ferry(m, static_cast<int>(out.via.size()) + 1, out.ex, out.ez);
 		return true;
 	}
 	void EstimatedPath(int unit, OG::RibbonPath& path) const override {
@@ -205,6 +211,7 @@ public:
 		const bool visible = view.Status(unit, s);
 		if (visible && view.UnitCommands(unit, maxCmds, cmds) && port != nullptr)
 			port->pending.Apply(unit, maxCmds, cmds, Draw::FactoryRallyCommands(view, unit, maxCmds, cmds));
+		if (visible) OG::TheDragPreview().Apply(unit, cmds, INTERNAL_ORDER);   // bug 26: a dragged waypoint is read at the pointer
 		if (trace != nullptr) {
 			trace->Add("read=" + std::to_string(unit) + "," + std::to_string(maxCmds) + "," + std::to_string(visible));
 			if (visible) for (const CommandView& c : cmds) {

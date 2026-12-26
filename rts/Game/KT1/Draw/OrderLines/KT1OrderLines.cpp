@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "Game/KT1/Draw/OrderLines/FactoryRally.h"
+#include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/AckMark.h"
 #include "Game/KT1/Core/OrderGeom/ClassicLines.h"
@@ -437,21 +438,18 @@ private:
 	}
 
 	// hud_rally Orders + PointOf: the factory's rally orders with their points, from the rally gadget's rules params
+	// bug 26: a dragged rally point is read at the pointer
 	void Orders(const DrawView& view, int fac, std::vector<OG::RallyOrder>& out) {
 		out.clear();
-		float n = 0.0f;
-		if (!view.UnitRulesParam(fac, "rally_n", n)) n = 0.0f;
+		rallyCmds.clear();
+		Draw::RallyCommands(view, fac, -1, rallyCmds);
+		OG::TheDragPreview().Apply(fac, rallyCmds);
 		const int maxUnits = view.UnitCapacity();
-		for (int i = 1; i <= static_cast<int>(n); ++i) {
-			const std::string p = "rally_" + std::to_string(i) + "_";
-			float cmd = 0.0f;
-			if (!view.UnitRulesParam(fac, p + "cmd", cmd)) continue;
-			float t = 0.0f;
-			if (!view.UnitRulesParam(fac, p + "t", t)) t = 0.0f;
+		for (const CommandView& c : rallyCmds) {
 			OG::RallyOrder o;
-			o.cmd = static_cast<int>(cmd);
-			if (t != 0.0f) {
-				const int id = static_cast<int>(t);
+			o.cmd = c.id;
+			if (c.nParams == 1) {
+				const int id = static_cast<int>(c.params[0]);
 				if (id >= maxUnits) {
 					FeatureView fv;
 					if (view.Feature(id - maxUnits, fv)) { o.hasPoint = true; o.x = fv.pos.x; o.y = fv.pos.y; o.z = fv.pos.z; }
@@ -460,14 +458,12 @@ private:
 					if (view.Status(id, us)) { o.hasPoint = true; o.x = us.pos.x; o.y = us.pos.y; o.z = us.pos.z; }
 				}
 			} else {
-				float x = 0.0f, y = 0.0f, z = 0.0f;
-				if (view.UnitRulesParam(fac, p + "x", x) && view.UnitRulesParam(fac, p + "y", y) && view.UnitRulesParam(fac, p + "z", z)) {
-					o.hasPoint = true; o.x = x; o.y = y; o.z = z;
-				}
+				o.hasPoint = true; o.x = c.params[0]; o.y = c.params[1]; o.z = c.params[2];
 			}
 			out.push_back(o);
 		}
 	}
+	std::vector<CommandView> rallyCmds;
 
 	// not hot: at most 64 selected factories a frame (the Lua's cap)
 	void DrawRallies(const DrawContext& ctx) {
@@ -498,47 +494,13 @@ private:
 			drawn += 1;
 		}
 		if (stateSet) saved.Restore();
-		DrawRallyLines(ctx);
 		if (drawn != loggedRallies) {   // proof subject (lf_proof draw): rally decals drawn, on change only
 			loggedRallies = drawn;
 			LOG("[KT1ORD] rallies %d", drawn);
 		}
 	}
 
-	// OWNER CHOICE 2026-12-19 (beyond the original, which shows only the rally orders' own marks): a white line from each
-	// selected factory through its rally points to where new units go; with Shift held, every factory of our own team.
-	// Our team only (selection and TeamUnits), so an enemy factory never shows one.
-	void DrawRallyLines(const DrawContext& ctx) {
-		const DrawView& view = ctx.view;
-		lineFacs.assign(ctx.facts.Selected().begin(), ctx.facts.Selected().end());
-		if (ctx.facts.Pointer().shift) {
-			view.TeamUnits(view.Viewer().team, units);
-			for (const int u : units) if (std::find(lineFacs.begin(), lineFacs.end(), u) == lineFacs.end()) lineFacs.push_back(u);
-		}
-		bool stateSet = false;
-		int drawn = 0;
-		for (const int u : lineFacs) {
-			if (drawn >= look.maxFactories) break;
-			UnitStatus us;
-			if (!view.Status(u, us) || us.team != view.Viewer().team) continue;
-			Orders(view, u, orders);
-			if (std::none_of(orders.begin(), orders.end(), [](const OG::RallyOrder& o) { return o.hasPoint; })) continue;
-			if (!stateSet) {
-				saved.Save();
-				glDisable(GL_DEPTH_TEST);
-				glLineWidth(2.0f);   // DESIGN: as the order lines
-				glColor4f(1.0f, 1.0f, 1.0f, 0.8f);   // DESIGN: owner: white
-				stateSet = true;
-			}
-			glBegin(GL_LINE_STRIP);
-			glVertex3f(us.pos.x, us.pos.y + 4, us.pos.z);   // DESIGN: the order lines' lift
-			for (const OG::RallyOrder& o : orders) if (o.hasPoint) glVertex3f(o.x, std::max(view.GroundHeight(o.x, o.z), 0.0f) + 4, o.z);
-			glEnd();
-			drawn += 1;
-		}
-		if (stateSet) { glLineWidth(1.0f); saved.Restore(); }
-	}
-	std::vector<int> lineFacs;
+	// the white rally lines (OWNER CHOICE 2026-12-19) are ribbons since bug 27: RibbonPreviewDraw.cpp RallyFrame
 
 
 	// the Lua's state for the decals (LuaOpenGL::ResetGLState, then DepthTest(true), DepthMask(false), PolygonOffset(-2, -2),

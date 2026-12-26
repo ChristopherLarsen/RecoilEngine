@@ -210,6 +210,8 @@ void main() {
 			float al = a * outer * (1.0 + 1.3 * edge + 1.1 * pulse);              // DESIGN: edges and pulse more opaque
 			if (al < 0.004) discard;
 			vec3 mc = mix(c, vec3(1.0), 0.35 * edge + 0.45 * pulse);               // DESIGN: and lighter
+			// OWNER CHOICE 2026-12-26 (bug 27): a white ribbon (the factory rally; no family colour is this pale) has grey edges
+			if (min(c.r, min(c.g, c.b)) > 0.95) mc = mix(c, vec3(0.45), 0.85 * edge);   // DESIGN: the grey and its share
 			fragColor = vec4(mc, min(al, 1.0));
 			return;
 		}
@@ -513,6 +515,8 @@ void main() {
 			float al = a * outer * (1.0 + 1.3 * edge + 1.1 * pulse);              // DESIGN: edges and pulse more opaque
 			if (al < 0.004) discard;
 			vec3 mc = mix(c, vec3(1.0), 0.35 * edge + 0.45 * pulse);               // DESIGN: and lighter
+			// OWNER CHOICE 2026-12-26 (bug 27): a white ribbon (the factory rally; no family colour is this pale) has grey edges
+			if (min(c.r, min(c.g, c.b)) > 0.95) mc = mix(c, vec3(0.45), 0.85 * edge);   // DESIGN: the grey and its share
 			vec3 msc = vShadow.xyz / vShadow.w * 0.5 + 0.5;
 			float msl = (msc.x > 0.0 && msc.x < 1.0 && msc.y > 0.0 && msc.y < 1.0) ? texture(shadowTex, msc) : 1.0;
 			fragColor = vec4(mc * mix(SHADOW_DARK, 1.0, msl), min(al, 1.0));   // R10: it takes the ground's shadow
