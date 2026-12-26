@@ -114,8 +114,9 @@ public:
 				const int crosses = int(along >= low - slant) & int(along <= high + b.half[i] + slant);
 				const float off = std::fabs(dx * b.dirZ[i] - dz * b.dirX[i]);   // of its line
 				const int nearBy = int(along < ahead) & int(lat < lane + b.half[i]);
+				const float way = -(dx * b.dirX[i] + dz * b.dirZ[i]);   // along the other's line, as GiveWayAmong measures it: a turned one can have it behind
 				const int coming = int(along < l.farLook) & int(off < l.beside + lane + b.half[i]);
-				const int headOn = int(cos < -0.69f) & int(along > -WIDER) & (nearBy | coming);
+				const int headOn = int(cos < -0.69f) & ((int(along > -WIDER) & nearBy) | (int(way > -WIDER) & coming));
 				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & int(cos < cosine) & (crosses | headOn);
 			}
 			Pass(b, keep, found);
@@ -167,8 +168,9 @@ private:
 				const float along = dx * l.dirX + dz * l.dirZ;
 				const int crosses = int(cos > -0.71f) & int(a > need - WIDER) & int(a < need + l.look * size + WIDER) & int(theirs > -need - WIDER);
 				const int nearBy = int(along < ahead) & int(std::fabs(lat) < l.half + b.half[i] + WIDER);
+				const float way = -(dx * b.dirX[i] + dz * b.dirZ[i]);   // along the other's line, as GiveWayAmong measures it: a turned one can have it behind
 				const int coming = int(along < l.farLook) & int(std::fabs(mine) < l.beside + l.half + b.half[i] + WIDER);
-				const int headOn = int(cos < -0.69f) & int(along > -WIDER) & (nearBy | coming);
+				const int headOn = int(cos < -0.69f) & ((int(along > -WIDER) & nearBy) | (int(way > -WIDER) & coming));
 				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & int(cos < cosine) & (crosses | headOn);
 			}
 			Pass(b, keep, found);

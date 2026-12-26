@@ -220,7 +220,7 @@ public:
 	}
 
 	float footprintX = 8.0f, footprintZ = 12.0f, scSpeed = 0.0f, crossCap = -1.0f;
-	int crossYieldTo = -1, role = 0, group = 0;
+	int crossYieldTo = -1, headOnTo = -1, role = 0, group = 0;
 	bool scYielding = false;
 	// what the engine's order starts and stops write
 	enum { COVERED_NONE, COVERED_CROSS, PHASE_REST };
@@ -250,7 +250,7 @@ enum Fault { NONE, UNIT_NOT_NOTED, SCRIPT_NOT_COUNTED };
 enum Event { SCRIPT, SKID, ORDERS };
 
 struct Tally {
-	std::vector<std::pair<int, float>> steps;   // each unit's crossYieldTo and crossCap, each step
+	std::vector<std::tuple<int, float, int>> steps;   // each unit's crossYieldTo, crossCap and headOnTo, each step
 	long yields = 0, caps = 0, fieldLooks = 0, looks = 0, listed = 0, kept = 0, touched = 0;
 };
 
@@ -364,7 +364,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 		}
 		CSupComGroundMoveType::BeginCrossStep(false);
 		for (int i = 0; i < UNITS; ++i) {
-			tally.steps.emplace_back(moves[i].crossYieldTo, moves[i].crossCap);
+			tally.steps.emplace_back(moves[i].crossYieldTo, moves[i].crossCap, moves[i].headOnTo);
 			tally.yields += moves[i].crossYieldTo >= 0;
 			tally.caps += moves[i].crossCap >= 0.0f;
 			// the lists may lag the positions
