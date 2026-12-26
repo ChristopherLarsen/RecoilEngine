@@ -1186,12 +1186,17 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const KT1::StepCosts::Slice timeGoal(KT1::StepCosts::GVGoal);
-	// supcom (FAC-002 v7 R13): a unit still inside the footprint of the factory that built it moves straight to its goal without a
-	// path (the path search sees the footprint as blocked; coldet lets it through, HandleObjectCollisions); outside, as before
+	// supcom (FAC-002 v7 R13): a unit still inside the footprint of the factory that built it moves without a path to its goal
+	//  (the path search sees the footprint as blocked; coldet lets it through, HandleObjectCollisions); outside, as before
 	if (const CUnit* f = (owner->exitFactoryId >= 0)? unitHandler.GetUnit(owner->exitFactoryId): nullptr; f != nullptr && f->unitDef->IsFactoryUnit()) {
 		if (SupComFactoryPad::Inside(f, owner)) {
 			StartMovingRaw(moveGoalPos, moveGoalRadius);
 			rawFromFactory = true;
+			// playtest bug 32: off the platform by a ramp first, not through the building; the goal stays the order's
+			if (const auto way = SupComFactoryPad::WayOut(f, owner, goalPos); way.has_value()) {
+				earlyCurrWayPoint = currWayPoint = *way * XZVector;
+				earlyNextWayPoint = nextWayPoint = currWayPoint;
+			}
 			return;
 		}
 	}

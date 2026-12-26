@@ -6,6 +6,8 @@
 
 #include "System/float3.h"
 
+#include <optional>
+
 class CFactory;
 class CUnit;
 struct UnitDef;
@@ -18,7 +20,12 @@ namespace SupComFactoryPad {
 	// a shipyard (customParams eco_berth_x, eco_berth_z) holds the hull beside its dock (Core/Placement/Berth.h): the way from the
 	// build piece to there on the map; none for every other factory. The models' sizes are the same on every client.
 	float3 Berth(const CFactory* factory, const UnitDef* buildeeDef);
+	// the height a unit is built at: on the platform (playtest bug 32), where the model has one, not at a build piece on the ground under it
+	float OnDeck(const CFactory* factory, const float3& buildPos);
 	// supcom (FAC-002 v7 R13): the unit's centre is inside the footprint of the factory that built it. A hull beside its dock starts
 	// near the footprint's edge, so at a shipyard it is inside until its own footprint is clear too
 	bool Inside(const CUnit* factory, const CUnit* unit);
+	// playtest bug 32: where a unit still inside `factory` steers to be off its platform on the way to `goal`: past the ramp nearest the
+	// goal that nothing stands in front of. No value: straight to the goal (it lies inside, or right in front of that ramp)
+	std::optional<float3> WayOut(const CUnit* factory, const CUnit* unit, const float3& goal);
 }

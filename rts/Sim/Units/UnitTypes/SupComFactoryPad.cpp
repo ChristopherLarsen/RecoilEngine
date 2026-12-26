@@ -8,10 +8,13 @@
 #include "Game/KT1/Core/Placement/Berth.h"
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -77,12 +80,49 @@ float3 SupComFactoryPad::Berth(const CFactory* factory, const UnitDef* buildeeDe
 	return {o.x, 0.0f, o.z};
 }
 
+float SupComFactoryPad::OnDeck(const CFactory* factory, const float3& buildPos)
+{
+	return std::max(buildPos.y, factory->pos.y + KT1::FactoryDeck(factory, nullptr).Lift(buildPos.x, buildPos.z));
+}
+
 bool SupComFactoryPad::Inside(const CUnit* factory, const CUnit* unit)
 {
 	float hx = factory->xsize * (SQUARE_SIZE >> 1), hz = factory->zsize * (SQUARE_SIZE >> 1);
-	if (unit->moveDef != nullptr && KT1::DefParams::Has(*factory->unitDef, "eco_berth_x")) {
+	if (unit->moveDef != nullptr) {
 		hx += unit->moveDef->xsizeh * SQUARE_SIZE;
 		hz += unit->moveDef->zsizeh * SQUARE_SIZE;
 	}
 	return math::fabs(unit->pos.x - factory->pos.x) < hx && math::fabs(unit->pos.z - factory->pos.z) < hz;
+}
+
+std::optional<float3> SupComFactoryPad::WayOut(const CUnit* factory, const CUnit* unit, const float3& goal)
+{
+	const float hx = factory->xsize * (SQUARE_SIZE >> 1), hz = factory->zsize * (SQUARE_SIZE >> 1);
+	const float3 to = goal - factory->pos;
+	if (unit->moveDef == nullptr || (math::fabs(to.x) < hx && math::fabs(to.z) < hz))
+		return std::nullopt;
+
+	std::vector<KT1::Core::Rally::WayOut> ways;
+	KT1::Core::Rally::WaysOut(KT1::RallyApi::ExitPoints(*factory, *unit), factory->buildFacing, hx, hz, to.x, to.z, ways);
+
+	const auto open = [&](const KT1::Core::Rally::WayOut& way) {
+		MoveTypes::CheckCollisionQuery query(unit);
+		// from the first square past the edge to where the unit steers
+		for (float back = 0.0f; back < 16.0f; back += SQUARE_SIZE) {
+			const float3 at = factory->pos + float3(way.x - way.dirX * back, 0.0f, way.z - way.dirZ * back);
+			if (!at.IsInBounds())
+				return false;
+			const int x = int(at.x / SQUARE_SIZE), z = int(at.z / SQUARE_SIZE);
+			query.UpdateElevationForPos(int2(x, z));
+			if (CMoveMath::GetPosSpeedMod(*unit->moveDef, x, z) <= 0.0f || (CMoveMath::SquareIsBlocked(*unit->moveDef, x, z, &query) & CMoveMath::BLOCK_STRUCTURE) != 0)
+				return false;
+		}
+		return true;
+	};
+
+	const auto way = std::find_if(ways.begin(), ways.end(), open);
+	const auto& best = (way != ways.end())? way: ways.begin(); // walled in: over the nearest ramp all the same
+	if (ways.empty() || best->straight)
+		return std::nullopt;
+	return factory->pos + float3(best->x, 0.0f, best->z);
 }

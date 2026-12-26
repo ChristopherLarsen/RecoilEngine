@@ -60,6 +60,9 @@ public:
 	void AssistFrame(int32_t f);
 	int32_t Of(int32_t fac) const;   // the factory it assists, NO_UNIT: none
 
+	// where `leaving` leaves the factory: over the ramps of our model where the data lists them (a unit on the ground), else the original's
+	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac, const CUnit& leaving) const;
+
 	Core::Rally::State state;
 
 private:
@@ -79,13 +82,16 @@ private:
 	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);
 	void Look(int32_t id, int32_t f);
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);
-	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac) const;
+	const std::vector<Core::Rally::ExitPoint>* Ramps(const CUnit& fac, const CUnit& leaving) const;   // nullptr: none listed for it
+	static std::string CodeOf(const CUnit& u);
 	void Created(CUnit& u, bool guardOnly);
 	void Spin(const CUnit& u, CUnit& fac);                        // DS-000171: fac starts u: its turn on the build point
 	static Core::Rally::RallyOrder CoreOf(const Kept& k);
 	Core::Rally::Values config;
 	std::map<std::string, std::vector<Core::Rally::Point>> configPoints;   // by factory code
 	std::map<std::string, std::vector<Core::Rally::Num>> configSpins;      // by factory code, one per point, degrees
+	std::map<std::string, std::vector<Core::Rally::ExitPoint>> configRamps;   // by factory code: our model's ramps (playtest bug 32)
+	std::map<std::string, std::vector<Core::Rally::Num>> configRampSpins;
 	std::map<std::string, Core::Rally::Num> productSpins;                  // by product code: its own turn, degrees
 	void Order(CUnit& u, const Kept& k, int32_t options);
 };

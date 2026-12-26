@@ -87,7 +87,19 @@ RA::RallyOrder Rally::CoreOf(const Kept& k) {
 	return o;
 }
 
-std::vector<RA::ExitPoint> Rally::ExitPoints(const CUnit& fac) const {
+std::string Rally::CodeOf(const CUnit& u) {
+	const auto it = u.unitDef->customParams.find("eco_code");
+	return it != u.unitDef->customParams.end() ? it->second : std::string();
+}
+
+const std::vector<RA::ExitPoint>* Rally::Ramps(const CUnit& fac, const CUnit& leaving) const {
+	if (leaving.unitDef->canfly) return nullptr;
+	const auto it = configRamps.find(CodeOf(fac));
+	return it != configRamps.end() ? &it->second : nullptr;
+}
+
+std::vector<RA::ExitPoint> Rally::ExitPoints(const CUnit& fac, const CUnit& leaving) const {
+	if (const auto* ramps = Ramps(fac, leaving); ramps != nullptr) return *ramps;
 	std::vector<RA::ExitPoint> out;
 	const std::vector<RA::Point>* p = state.PointsOf(fac.unitDef->id);
 	if (p != nullptr) for (const RA::Point& x : *p) out.push_back({x.side, x.fwd});
