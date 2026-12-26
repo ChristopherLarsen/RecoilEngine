@@ -82,6 +82,15 @@ inline bool KeepsOff(float dx, float dz, float sx, float sz) {
 inline bool StaysClear(float dx, float dz, float sx, float sz, float reach) {
 	return std::fabs(dx + sx) >= reach || std::fabs(dz + sz) >= reach;
 }
+// PTH-004-A (seed 6): a tank that had clipped a parked one's corner while it turned, 1.4 elmos over its side, had every step refused until its
+// order ended: the one along that side too, which leads a little nearer to its centre. Two that overlap already: a step that makes the overlap
+// no deeper is taken. The depth is that of the shallower side, the way out. PARITY: in the original a mobile unit never refuses another's step
+inline bool NoDeeper(float dx, float dz, float sx, float sz, float reach) {
+	constexpr float GRID_LOSS = 0.01f; // DESIGN: the rounding of one step
+	const auto depth = [reach](float x, float z) { return std::fmin(reach - std::fabs(x), reach - std::fabs(z)); };
+	const float now = depth(dx, dz);
+	return now > 0.0f && depth(dx + sx, dz + sz) <= now + GRID_LOSS;
+}
 // The step (sx, sz) without its part into that unit: along the side it is at. false: they overlap already, so there is no side.
 inline bool AlongSide(float dx, float dz, float& sx, float& sz, float reach) {
 	if (StaysClear(dx, dz, sx, sz, reach))
