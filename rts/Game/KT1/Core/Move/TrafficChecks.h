@@ -198,6 +198,21 @@ template<typename Inside> float GapMiddle(float at, float most, const Inside& in
 // play is a whole number of squares, measured up to 2 elmos short.
 inline bool FitsTwoAbreast(const GapPlay& play, float width) { return (play.hi - play.lo) > width - 4.0f; }
 
+// PTH-002-A. The way to a point behind a wall's corner: the last place on the way in to it, straight along x or z, that is reached in a straight
+// line itself. The two ways in run from the point to beside the unit; `steps` places on each, k = 0 the point itself. fits(way, k): from the unit
+// to that place and on from it to the point. True: way and k. The one nearest the point, so that the unit turns in early and not by the wall
+// PARITY: faf-re ai/CAiPathNavigator.cpp:1684-1718: the way ahead is looked at for the unit's whole footprint. The place is DESIGN.
+template<typename Fits> bool WayIn(int steps, const Fits& fits, int& way, int& k)
+{
+	for (k = 1; k <= steps; k++) {
+		for (way = 0; way < 2; way++) {
+			if (fits(way, k))
+				return true;
+		}
+	}
+	return false;
+}
+
 // PTH-002-A. A path's point that lies further before the gap than the unit itself (both along the gap's axis) is behind it.
 inline constexpr bool LagsBehind(float pointBefore, float unitBefore) { return pointBefore > unitBefore; }
 
@@ -263,13 +278,17 @@ inline constexpr bool Committed(float before, float across, float width)
 {
 	return before <= width * GAPT_COMMITTED && across <= width * 0.5f && across >= width * -0.5f;
 }
-// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it waits beside the lane, once it is
-// committed. One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
-inline constexpr bool CountsInside(float before, float across, float width, float inside, bool aside)
+// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it `rests` (beside the lane, or held
+// behind another one), once it is committed. One held on the lane behind one beside it, whose turn was over, kept both sides waiting for good.
+// One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
+inline constexpr bool CountsInside(float before, float across, float width, float inside, bool rests)
 {
 	const float lane = width * GAPT_LANE * 0.95f;
-	return aside? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
+	return rests? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
 }
+// The way left to the gap's middle within its mouth: along to it and half as much again across. The straight distance put one flush with the wall
+// beside the gap before one on the lane, which it then could not pass
+inline constexpr float MouthWay(float before, float across) { return before + (across < 0.0f? -across: across) * 1.5f; }
 // Whether a unit waits for the other side. One on its way in, on the lane and not told to wait before, waits only while the other side is inside:
 // told to wait once its side's turn was over, it went on and stopped by turns
 inline constexpr bool WaitsBeside(const GapSide& own, const GapSide& other, bool committed, bool onItsWay, int frame, int turn)

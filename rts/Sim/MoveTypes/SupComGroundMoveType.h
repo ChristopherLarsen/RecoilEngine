@@ -321,6 +321,7 @@ private:
 	float3 FitWaypoint(const float3& wp) const;
 	float3 NearestFit(const float3& wp) const;
 	/// a point near the unit from which the footprint fits on to fit, or fit
+	float3 WayInTo(const float3& fit, bool structures) const;
 	float3 RoundCorner(const float3& fit, bool structures) const;
 	float3 PressedWaypoint(const float3& wp, bool structures) const;
 	/// SupComPathSmooth: the farthest point of the path reached in a straight line over open ground, or cwp
