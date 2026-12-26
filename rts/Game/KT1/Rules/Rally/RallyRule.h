@@ -60,6 +60,9 @@ public:
 	void AssistFrame(int32_t f);
 	int32_t Of(int32_t fac) const;   // the factory it assists, NO_UNIT: none
 
+	// where `leaving` leaves the factory: over the ramps of our model where the data lists them (a unit on the ground), else the original's
+	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac, const CUnit& leaving) const;
+
 	Core::Rally::State state;
 
 private:
@@ -79,8 +82,6 @@ private:
 	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);
 	void Look(int32_t id, int32_t f);
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);
-	// where `leaving` leaves the factory: over the ramps of our model where the data lists them (a unit on the ground), else the original's
-	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac, const CUnit& leaving) const;
 	const std::vector<Core::Rally::ExitPoint>* Ramps(const CUnit& fac, const CUnit& leaving) const;   // nullptr: none listed for it
 	static std::string CodeOf(const CUnit& u);
 	void Created(CUnit& u, bool guardOnly);
