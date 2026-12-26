@@ -64,7 +64,7 @@ private:
 		const FlightClass* look = nullptr;
 		MissileModel model;
 		TrailLine trail, interceptTrail;
-		bool prep = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
+		bool warned = false, prep = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
 		int ended = -1;
 		Vec3 pos, intercept;
 		std::vector<bool> phaseDone;
@@ -104,6 +104,7 @@ private:
 
 	template<class T> void Hear(void (StrategicRule::*fn)(const T&, int));
 	void OnLaunch(const Core::Fx::StrategicLaunch& m, int step);
+	void WarnLaunch(Strategic& m, int step);
 	void OnEnd(const Core::Fx::StrategicEnd& m, int step);
 	void OnTacticalHit(const Core::Fx::StrategicTactical& m, int step);
 	void OnInterceptor(const Core::Fx::StrategicInterceptor& m, int step);
