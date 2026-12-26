@@ -44,6 +44,7 @@
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -84,8 +85,9 @@ void SlideDoors(CUnitScript* S, bool open) {
 	for (int p = 0; p < static_cast<int>(S->pieces.size()); ++p) {
 		const LocalModelPiece* piece = S->pieces[p];
 		if (piece == nullptr || (piece->original->name != "door1" && piece->original->name != "lid1")) continue;
-		const float dest = open ? std::copysign(MISSILE_DOOR_SLIDE, piece->original->offset.x) : 0.0f;
-		if (piece->GetPosition().x - piece->original->offset.x != dest) S->Move(p, 0, MISSILE_DOOR_SPEED, dest);   // KT1 lint: allow direct-write the rule has no check mode
+		const float scale = S->GetUnit()->model->kt1Scale;   // the doors are the model's, loaded at the unit's size
+		const float dest = open ? std::copysign(MISSILE_DOOR_SLIDE * scale, piece->original->offset.x) : 0.0f;
+		if (piece->GetPosition().x - piece->original->offset.x != dest) S->Move(p, 0, MISSILE_DOOR_SPEED * scale, dest);   // KT1 lint: allow direct-write the rule has no check mode
 	}
 }
 

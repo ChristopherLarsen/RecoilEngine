@@ -8,6 +8,7 @@
 #include "ModelUtils.h"
 #include "s3o.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Data/ModelScale.h" // KT1 hook: a unit model at the original's size
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Textures/S3OTextureHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -22,7 +23,7 @@
 
 
 
-void CS3OParser::Init() { numPoolPieces = 0; }
+void CS3OParser::Init() { numPoolPieces = 0; KT1::Data::ModelScale::Reset(); /* KT1 hook */ }
 void CS3OParser::Kill() {
 	RECOIL_DETAILED_TRACY_ZONE;
 	LOG_L(L_INFO, "[S3OParser::%s] allocated %u pieces", __func__, numPoolPieces);
@@ -62,6 +63,7 @@ void CS3OParser::Load(S3DModel& model, const std::string& name)
 	model.name = name;
 	model.type = MODELTYPE_S3O;
 	model.numPieces = 0;
+	model.kt1Scale = KT1::Data::ModelScale::Of(name); // KT1 hook: every length of the file, here and in LoadPiece
 	model.texs[0] = (header.texture1 == 0)? "" : (char*) &fileBuf[header.texture1];
 	model.texs[1] = (header.texture2 == 0)? "" : (char*) &fileBuf[header.texture2];
 	model.mins = DEF_MIN_SIZE;
@@ -76,9 +78,9 @@ void CS3OParser::Load(S3DModel& model, const std::string& name)
 	model.FlattenPieceTree(LoadPiece(&model, nullptr, fileBuf, header.rootPiece));
 
 	// set after the extrema are known
-	model.radius = (header.radius <= 0.01f)? model.CalcDrawRadius(): header.radius;
-	model.height = (header.height <= 0.01f)? model.CalcDrawHeight(): header.height;
-	model.relMidPos = float3(header.midx, header.midy, header.midz);
+	model.radius = (header.radius <= 0.01f)? model.CalcDrawRadius(): header.radius * model.kt1Scale;
+	model.height = (header.height <= 0.01f)? model.CalcDrawHeight(): header.height * model.kt1Scale;
+	model.relMidPos = float3(header.midx, header.midy, header.midz) * model.kt1Scale;
 }
 
 
@@ -125,6 +127,7 @@ SS3OPiece* CS3OParser::LoadPiece(S3DModel* model, SS3OPiece* parent, std::vector
 	piece->offset.x = fp->xoffset;
 	piece->offset.y = fp->yoffset;
 	piece->offset.z = fp->zoffset;
+	piece->offset *= model->kt1Scale;
 	piece->primType = fp->primitiveType;
 	piece->name = (char*) &buf[fp->name];
 	piece->parent = parent;
@@ -137,7 +140,7 @@ SS3OPiece* CS3OParser::LoadPiece(S3DModel* model, SS3OPiece* parent, std::vector
 		v->swap();
 
 		SVertexData sv;
-		sv.pos = float3(v->xpos, v->ypos, v->zpos);
+		sv.pos = float3(v->xpos, v->ypos, v->zpos) * model->kt1Scale;
 		sv.normal = float3(v->xnormal, v->ynormal, v->znormal);
 
 		if (sv.normal.CheckNaNs()) {

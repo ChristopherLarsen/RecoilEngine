@@ -346,8 +346,8 @@ void CKT1UnitScript::ApplyFunc(const std::vector<UA::FuncCall>& calls) {
 			// DESIGN: nested landing shoes. Lift only the model so the extended
 			// pads rest on the original plane. Leave the flight controller alone.
 			const auto pose = US::RocketVtol::Gear(state->func.s.gearDown != 0);
-			Move(p, 1, US::RocketVtol::GEAR_RATE, pose.shoe);
-			if (c.piece == UA::FP_GEAR1) Move(definition->base, 1, US::RocketVtol::GEAR_RATE, pose.body);
+			Move(p, 1, US::RocketVtol::GEAR_RATE * definition->scale, pose.shoe * definition->scale);
+			if (c.piece == UA::FP_GEAR1) Move(definition->base, 1, US::RocketVtol::GEAR_RATE * definition->scale, pose.body * definition->scale);
 			continue;
 		}
 		switch (c.op) {
@@ -373,12 +373,13 @@ void CKT1UnitScript::LinkTick() {
 	}
 	std::vector<UA::LinkCall> calls;
 	UA::Link::Tick(s.link.s, want, calls);
+	const float scale = definition->scale;
 	for (const UA::LinkCall& lc : calls) {
 		const int p = s.link.pieces[lc.piece];
 		if (p < 0) continue;
 		switch (lc.op) {
-			case UA::LK_MOVE_NOW: MoveNow(p, lc.axis, lc.dest); break;
-			case UA::LK_MOVE: Move(p, lc.axis, lc.speed, lc.dest); break;
+			case UA::LK_MOVE_NOW: MoveNow(p, lc.axis, lc.dest * scale); break;
+			case UA::LK_MOVE: Move(p, lc.axis, lc.speed * scale, lc.dest * scale); break;
 			case UA::LK_SHOW: SetVisibility(p, true); break;
 			case UA::LK_HIDE: SetVisibility(p, false); break;
 		}
@@ -398,6 +399,7 @@ void CKT1UnitScript::RamFrame(int f) {
 	RamIssue(calls, f);
 }
 void CKT1UnitScript::RamIssue(const std::vector<UA::RamCall>& calls, int f) {
+	const float scale = definition->scale;
 	for (const UA::RamCall& c : calls) {
 		if (c.op == UA::RO_IMPACT) {
 			LuaRulesParams::Param& rp = unit->modParams["ram_impact_frame"];
@@ -411,8 +413,8 @@ void CKT1UnitScript::RamIssue(const std::vector<UA::RamCall>& calls, int f) {
 		switch (c.op) {
 			case UA::RO_SHOW: SetVisibility(p, true); break;
 			case UA::RO_HIDE: SetVisibility(p, false); break;
-			case UA::RO_MOVE_NOW: MoveNow(p, Y, c.dest); break;
-			case UA::RO_MOVE: Move(p, Y, c.speed, c.dest); break;
+			case UA::RO_MOVE_NOW: MoveNow(p, Y, c.dest * scale); break;
+			case UA::RO_MOVE: Move(p, Y, c.speed * scale, c.dest * scale); break;
 			default: break;
 		}
 	}
@@ -449,7 +451,7 @@ void CKT1UnitScript::RadarIssue(const std::vector<UA::RadarCall>& calls) {
 	for (const UA::RadarCall& c : calls) {
 		const int p = state->radar.pieces[c.slot];
 		switch (c.op) {
-			case UA::DO_MOVE: Move(p, c.axis, c.speed, c.a); break;
+			case UA::DO_MOVE: Move(p, c.axis, c.speed * definition->scale, c.a * definition->scale); break;
 			case UA::DO_TURN_NOW: TurnNow(p, c.axis, c.a); break;
 			case UA::DO_TURN: Turn(p, c.axis, c.speed, c.a); break;
 			case UA::DO_SPIN: Spin(p, c.axis, c.a, 0); break;

@@ -29,6 +29,7 @@ S3DModel& S3DModel::operator= (S3DModel&& m) noexcept {
 	mins = m.mins;
 	maxs = m.maxs;
 	relMidPos = m.relMidPos;
+	kt1Scale = m.kt1Scale;
 
 	indxStart = m.indxStart;
 	indxCount = m.indxCount;

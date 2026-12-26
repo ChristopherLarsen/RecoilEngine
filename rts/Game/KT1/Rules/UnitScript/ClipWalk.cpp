@@ -52,7 +52,7 @@ ClipWalk::Clip ReadClip(const LuaTable& root, const char* name, const S3DModel& 
 		ClipWalk::Track t{static_cast<int>(index), axis[0] - 'x', kind == "turn", {}};
 		for (int i = 1; i <= keys.GetLength(); ++i) {
 			const LuaTable key = keys.SubTable(i);
-			const Ara::Key k{key.GetFloat(1, 0), key.GetFloat(2, 0)};
+			const Ara::Key k{key.GetFloat(1, 0), key.GetFloat(2, 0) * (t.rotation ? 1.0f : model.kt1Scale)};
 			if (!std::isfinite(k.time) || !std::isfinite(k.value) || (!t.keys.empty() && k.time < t.keys.back().time))
 				throw content_error("walk clip: invalid key " + channel);
 			t.keys.push_back(k);
@@ -80,6 +80,7 @@ ClipWalk ReadClipWalk(const UnitDef& def, const S3DModel& model)
 	if (name == def.customParams.end()) return out;
 	const auto stride = def.customParams.find("kt1_walk_stride");
 	out.stride = (stride == def.customParams.end()) ? 0.0f : std::strtof(stride->second.c_str(), nullptr);
+	out.stride *= model.kt1Scale;
 	if (!(out.stride > 0)) throw content_error("walk clip: kt1_walk_stride is not a positive number");
 	LuaParser file("scripts/clips/" + name->second + ".lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
 	file.SetLowerKeys(false);

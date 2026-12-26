@@ -223,7 +223,7 @@ void CKT1UnitScript::FollowCheeks() {
 	const float angle = Deg(Wrap(next));
 	Turn(rig.otherYaw, 1, turn->speed, next);
 	const auto guide = [&](int feed, int slide, float outward) {
-		const float travel = US::RocketVtol::Guide(outward);
+		const float travel = US::RocketVtol::Guide(outward) * definition->scale;
 		// DESIGN: reach the sampled guide position in this step with interpolation.
 		constexpr int Z = 2;
 		Move(feed, Z, float(GAME_SPEED), travel);
@@ -356,10 +356,10 @@ void CKT1UnitScript::Crawlers() {
 	constexpr int Z = 2;   // DESIGN: the axis index
 	const UA::UnitState& U = state->unit;
 	if (definition->crawlers.empty() || U.rate == 0 || (U.loco != UA::L_TREADS && U.loco != UA::L_WHEELS)) return;
-	const float phase = US::CrawlerPhase(U.cycle * U.stride);
+	const float phase = US::CrawlerPhase(U.cycle * U.stride / definition->scale), way = phase * definition->scale;   // the belt is the model's
 	for (const US::CrawlerRun& run : definition->crawlers) {
-		MoveNow(run.lower, Z, -phase);
-		MoveNow(run.upper, Z, phase);
+		MoveNow(run.lower, Z, -way);
+		MoveNow(run.upper, Z, way);
 		TurnNow(run.front, 0, phase / US::CRAWLER_RADIUS);
 		TurnNow(run.back, 0, phase / US::CRAWLER_RADIUS);
 	}
@@ -399,7 +399,7 @@ void CKT1UnitScript::PitchUpdated(int piece, float angle) {
 		lift->SetRotationNoInterpolation(false);
 		for (const int slide : {arm.stage, arm.rod}) {
 			auto* p = pieces[slide];
-			p->SetPosition(p->original->offset + float3(0, stroke.y, stroke.z));
+			p->SetPosition(p->original->offset + float3(0, stroke.y, stroke.z) * definition->scale);
 			p->SetPositionNoInterpolation(false);
 		}
 	}

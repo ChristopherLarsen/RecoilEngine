@@ -10,6 +10,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/DefsBake.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/DefsBakeEngine.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/Json.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/ModelScale.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/Number.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/Reload.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/Schema.cpp"
