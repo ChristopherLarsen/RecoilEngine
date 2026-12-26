@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudBanner/Messages.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
@@ -80,7 +81,7 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 	std::snprintf(color, sizeof(color), "#%02x%02x%02x", row.color[0], row.color[1], row.color[2]);
 	std::string html = std::string("<div class=\"sb-row") + relation + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
 		+ "\">" + Score::RowMarks(row.dead, color, team, badge);
-	html += Cell("sb-name", team, Esc(row.name) + (row.dead ? " (defeated)" : ""));
+	html += Cell("sb-name", team, Esc(row.name));   // PARITY score.lua:661-670: a beaten army has the skull, no words
 	// Keep the hit targets alive while figures update, including hover-to-storage.
 	for (const char* id: {"sb-score", "sb-r1", "sb-r2", "sb-u"}) html += Cell(id, team, "");
 	if (look.observer) {
@@ -327,7 +328,9 @@ private:
 		Attribute("sb-units", "tip", "Unit count and unit cap for the viewed army");
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
 		const auto id = GameId();
-		const auto match = Score::MatchLine(fall, map, sizeX, sizeZ);
+		// PARITY: lua.nx2 lua/ui/game/score.lua:533-536, 750-764: the playable area's size, as it is now
+		const auto& play = Core::TerrainTypes::PathBounds();
+		const auto match = Score::MatchLine(fall, map, play.bounded ? play.x1 - play.x0 : sizeX, play.bounded ? play.z1 - play.z0 : sizeZ);
 		HudKit::Text("sb-match", Esc(match));
 		// The line may be cut short; the tooltip has it whole, with the other rules, ranking and the full replay id.
 		Attribute("sb-match", "tip", (match + "  " + Score::MatchDetail(gift, fall, ranked) + (id.empty() ? std::string() : "  replay id " + id)).c_str());

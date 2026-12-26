@@ -525,9 +525,9 @@ KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, follow th
 	RibbonBook b(PW);
 	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
 	b.hoverEvery = 1;
-	b.Hover(-1, true, 100, 50, 1, 1440, 1);
+	b.Hover(-1, true, 100, 50, 1, 1);
 	KT1_CHECK(b.HoverKey() != 0 && b.HoverLeg() == 1);
-	b.Hover(-1, true, 200, 0, 1, 1440, 1);
+	b.Hover(-1, true, 200, 0, 1, 1);
 	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
 	KT1_CHECK_EQ(b.pathLegs, 0);
 	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
@@ -568,17 +568,23 @@ KT1_CASE("RIBBON-HOVER", "UI-153-F: hover the third marker in a four-command sel
 	KT1_CHECK(b.Frame({0}, false, w));
 	const int key = b.GroupKeyOf(0);
 	KT1_CHECK(key > 0);
-	b.Hover(-1, true, 300, 0, 1, 1440, 1);
+	b.Hover(-1, true, 300, 0, 1, 1);
 	KT1_CHECK(b.HoverKey() == key && b.HoverLeg() == 3);
-	// The shader's half width is ~23 elmos at this scale, ~11 at half height.
-	b.Hover(-1, true, 300, 16, 1, 1440, 1);
+	// half the marker is one map unit, 8 elmos (CWldSession.cpp:4125-4146), whatever the screen's height
+	b.Hover(-1, true, 300, 7, 1, 1);
 	KT1_CHECK(b.HoverKey() == key && b.HoverLeg() == 3);
-	b.Hover(-1, true, 300, 16, 1, 720, 1);
+	b.Hover(-1, true, 300, 9, 1, 1);
 	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
-	b.Hover(0, false, 0, 0, 1, 1440, 1);
+	b.Hover(0, false, 0, 0, 1, 1);
 	KT1_CHECK(b.HoverKey() == key && b.HoverLeg() == 0);
-	b.Hover(-1, false, 0, 0, 1, 1440, 1);
+	b.Hover(-1, false, 0, 0, 1, 1);
 	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
+}
+
+KT1_CASE("RIBBON-MARK-SIZE", "UI26: half a marker is one map unit on the ground between its pixel limits (faf-re CWldSession.cpp:4125-4146)") {
+	KT1_CHECK(MarkHalf(0.2f) == 8 && MarkHalf(1.0f) == 8);   // 40 px, 8 px
+	KT1_CHECK(MarkHalf(2.0f) == 14 && MarkHalf(5.0f) == 35); // 7 px
+	KT1_CHECK(MarkHalf(0.05f) == 5);                         // 100 px
 }
 
 KT1_CASE("RIBBON-MARK-LIMITS", "a marker's half size stays within 7 and 100 pixels, seen by what the pointer finds") {
@@ -590,15 +596,15 @@ KT1_CASE("RIBBON-MARK-LIMITS", "a marker's half size stays within 7 and 100 pixe
 	b.hoverEvery = 1;
 	KT1_CHECK(b.Frame({0}, false, w));
 	KT1_CHECK(b.markPxLo == 7 && b.markPxHi == 100);
-	// far out (40 elmos a pixel) the fit gives 4.4 px: held at 7 px, 280 elmos
-	b.Hover(-1, true, 100, 270, 40, 1440, 1);
+	// far out (40 elmos a pixel) a map unit is 0.2 px: held at 7 px, 280 elmos
+	b.Hover(-1, true, 100, 270, 40, 1);
 	KT1_CHECK(b.HoverKey() != 0);
-	b.Hover(-1, true, 100, 290, 40, 1440, 1);
+	b.Hover(-1, true, 100, 290, 40, 1);
 	KT1_CHECK(b.HoverKey() == 0);
-	// close in (0.01 elmos a pixel) the fit gives 184 px: held at 100 px, 1 elmo
-	b.Hover(-1, true, 100, 0.9f, 0.01f, 1440, 1);
+	// close in (0.01 elmos a pixel) a map unit is 800 px: held at 100 px, 1 elmo
+	b.Hover(-1, true, 100, 0.9f, 0.01f, 1);
 	KT1_CHECK(b.HoverKey() != 0);
-	b.Hover(-1, true, 100, 1.1f, 0.01f, 1440, 1);
+	b.Hover(-1, true, 100, 1.1f, 0.01f, 1);
 	KT1_CHECK(b.HoverKey() == 0);
 }
 
@@ -608,7 +614,7 @@ KT1_CASE("RIBBON-ROSTER", "a change inside a fixed-size army drops the departing
 	RibbonBook b(PW);
 	b.hoverEvery = 1;
 	KT1_CHECK(b.Frame({1, 2, 4}, false, w));
-	b.Hover(2, false, 0, 0, 1, 1440, 1);
+	b.Hover(2, false, 0, 0, 1, 1);
 	KT1_CHECK(b.HoverKey() != 0);
 	const auto revision = b.waypointRevision;
 	KT1_CHECK(b.Frame({1, 3, 4}, false, w));

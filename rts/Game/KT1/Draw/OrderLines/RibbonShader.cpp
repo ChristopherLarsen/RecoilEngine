@@ -66,13 +66,8 @@ void main() {
 	if (abs(par.y - 1.0) < 0.5) {       // marker: a square of half side w round p0, flat on the ground, look.z to look.w px (UI-151)
 		uv = vec2(cn.x * 2.0 - 1.0, cn.y);
 		w = par.x * tune.x;              // item 8 / UI-153 R1: neither the state nor the unit count resizes a marker
-		// Reference measurement 2026-11-13 (UI-153 v7): the icon is about 160 x 126 px at near zoom, 90-100 at mid, a dot at strategic (4K, UI scale 2;
-		// half of that at UI scale 1), between a least and a most size. Our quad is about 1.8 x the visible art, so its half side in pixels at
-		// 1440 lines is 47 * (0.207 / elmos per pixel) ^ 0.45: 47 near, 33 mid, 25 far (the mid shot read 20 px visible at ^0.75, target 30), scaled by lines / 1440, clamped to MARK_PX. DESIGN fit.
-		if (look.y > 0.0) {
-			float hs = (zoom.z > 0.0 ? zoom.z : 1.0);
-			w = clamp(47.0 * hs * pow(0.207 / look.y, 0.45), look.z, look.w) * look.y;
-		}
+		// PARITY (UI26): half a side is one map unit, 8 elmos, held between look.z and look.w px (Core/OrderGeom/RibbonBook.h MarkHalf)
+		if (look.y > 0.0) w = clamp(8.0, look.z * look.y, look.w * look.y);
 		// owner 2026-11-15: reclaim target markers (shape 106) at half size; the queue-head reclaim marker riding the unit is
 		// not drawn (it showed as a yellow ring round the reclaimer and tinted the white reticle)
 		if (abs(ext.y - 106.0) < 0.5) { w *= 0.5; if (par.w > 0.5) w = 0.0; }
@@ -370,13 +365,8 @@ void main() {
 	if (abs(par.y - 1.0) < 0.5) {       // marker: a square of half side w round p0, flat on the ground, look.z to look.w px (UI-151)
 		uv = vec2(cn.x * 2.0 - 1.0, cn.y);
 		w = par.x * tune.x;              // item 8 / UI-153 R1: neither the state nor the unit count resizes a marker
-		// Reference measurement 2026-11-13 (UI-153 v7): the icon is about 160 x 126 px at near zoom, 90-100 at mid, a dot at strategic (4K, UI scale 2;
-		// half of that at UI scale 1), between a least and a most size. Our quad is about 1.8 x the visible art, so its half side in pixels at
-		// 1440 lines is 47 * (0.207 / elmos per pixel) ^ 0.45: 47 near, 33 mid, 25 far (the mid shot read 20 px visible at ^0.75, target 30), scaled by lines / 1440, clamped to MARK_PX. DESIGN fit.
-		if (look.y > 0.0) {
-			float hs = (zoom.z > 0.0 ? zoom.z : 1.0);
-			w = clamp(47.0 * hs * pow(0.207 / look.y, 0.45), look.z, look.w) * look.y;
-		}
+		// PARITY (UI26): half a side is one map unit, 8 elmos, held between look.z and look.w px (Core/OrderGeom/RibbonBook.h MarkHalf)
+		if (look.y > 0.0) w = clamp(8.0, look.z * look.y, look.w * look.y);
 		// owner 2026-11-15: reclaim target markers (shape 106) at half size; the queue-head reclaim marker riding the unit is
 		// not drawn (it showed as a yellow ring round the reclaimer and tinted the white reticle)
 		if (abs(ext.y - 106.0) < 0.5) { w *= 0.5; if (par.w > 0.5) w = 0.0; }

@@ -405,11 +405,11 @@ KT1_CASE("HUD-ORDERS-AUTO-TILES", "ORD-025, 026: the build and dive tiles mark a
 	KT1_CHECK(SILO_QUEUE_ONE == KT1::Core::Silo::BUILD_QUEUE_ONE);
 }
 
-KT1_CASE("HUD-ORDERS-FIRE-POPUP", "ORD-019: the popup lists return fire, hold fire, hold ground") {
+KT1_CASE("HUD-ORDERS-FIRE-POPUP", "ORD-019: the popup lists return fire, hold ground, hold fire (faf-re luaH_mainposition on orders.lua retaliateStateInfo)") {
 	const char* names[] = {"hold", "free", "ground"};
 	std::string order;
 	for (const int i: FIRE_POPUP) order += std::string(names[i]) + " ";
-	KT1_CHECK_EQ(order, std::string("free hold ground "));
+	KT1_CHECK_EQ(order, std::string("free ground hold "));
 }
 
 KT1_CASE("HUD-ORDERS-DRONES", "ORD-034: a tile for each of a lone station's two drones, one for several; selected drones lead to their stations") {
