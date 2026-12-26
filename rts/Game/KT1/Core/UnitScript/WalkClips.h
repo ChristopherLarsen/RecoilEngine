@@ -44,12 +44,10 @@ struct Set {
 		return true;
 	}
 	bool HasWater() const { return !joints.empty(); }
-	// One loop at top speed takes under FINE_LOOP_S: posed once a 0.1 s tick it gets under four poses, and the legs play a false, slower
-	// step while the feet slide (film L22018: a T1 tank's loop of 4.1 elmos showed as 10.3). Such a clip is posed every sim frame.
-	bool Fine(int which) const {
-		constexpr float FINE_LOOP_S = 0.4f;   // DESIGN: four ticks
-		return rate > 0 && which < COUNT && clips[which].seconds < FINE_LOOP_S * (which == WALK ? rate : TurnPace());
-	}
+	// A clip with a rate is posed every sim frame. Once a 0.1 s tick is too seldom: a short loop gets under four poses and plays a false,
+	// slower step (film L22018), and between the poses of a longer one the feet cut the corner through the ground (playtest bug 10: up to
+	// 0.8 elmos for loops of 0.45 to 1.6 s with every joint in step, under 0.1 at every frame).
+	bool Fine(int which) const { return rate > 0 && which < COUNT; }
 	// The clips do not all move the same pieces. What one leaves out has to go back to rest, so the poses are made over all of them.
 	void Join() {
 		joints.clear();
@@ -83,6 +81,16 @@ inline Which Pick(bool moving, bool turning, float turnRate) {
 // the walk follows the distance walked (phase 0..1, one clip a stride); a turn on the spot the clock, at the set's pace
 inline float TimeIn(const Clip& clip, Which which, float phase, float clock, float turnPace = 1.0f) {
 	return which == WALK ? phase * clip.seconds : std::fmod(clock * turnPace, clip.seconds);
+}
+
+// The way a turn goes from `now` to `to`, radians, 0 to pi. The script system keeps a piece's angle at 0 to 2 pi and turns it the short
+// way, so the plain difference of an angle below rest is a whole turn too much: that joint got there in one frame and the others of the
+// leg in three, which put a foot up to 4.8 elmos into the ground (playtest bug 10).
+inline float TurnWay(float to, float now) {
+	constexpr float TAU = 6.283185307179586f;
+	const float way = std::fabs(to - now);
+	const float rest = way - TAU * std::floor(way / TAU);
+	return rest > 0.5f * TAU ? TAU - rest : rest;
 }
 
 // the phase `s` seconds after a tick left it at `phase`, at `rate` strides a second (below 0 backwards)

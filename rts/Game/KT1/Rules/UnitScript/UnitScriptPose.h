@@ -234,7 +234,7 @@ struct Pose {
 			const LocalModelPiece& piece = u->localModel.pieces[tr.piece];
 			if (tr.turn) {
 				const float to = Rad(offset);
-				S->Turn(tr.piece, tr.axis, std::max(1.0f, math::fabs(to - piece.GetRotation()[tr.axis]) / dt * 1.2f), to);   // DESIGN: the leg swing's margin
+				S->Turn(tr.piece, tr.axis, std::max(1.0f, WC::TurnWay(to, piece.GetRotation()[tr.axis]) / dt * 1.2f), to);   // DESIGN: the leg swing's margin
 			} else {
 				const float now = piece.GetPosition()[tr.axis] - piece.original->offset[tr.axis];
 				S->Move(tr.piece, tr.axis, std::max(1.0f, math::fabs(offset - now) / dt * 1.2f), offset);   // DESIGN: the leg swing's margin
@@ -321,8 +321,8 @@ struct Pose {
 						S->Turn(U.legs[i], 0, (float)std::max(1.0f, math::fabs(dest - U.legAng[i]) / dt * 1.2f), (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						U.legAng[i] = dest;
 						if ((rate != 0 || cycle.stopped) && i < U.feet.size() && U.feet[i] >= 0) {
-							const float l = std::max(0.0f, math::cos(ph * 2.0f * PI)) * U.lift * cycle.gaitWeight;   // Gait.Lift: cos(ph * 2 * math.pi), two roundings; DESIGN: animation tuning of scripts/pm/loco.lua
-							S->Turn(U.feet[i], 0, (float)std::max(1.0f, math::fabs(l) / dt * 1.5f), (float)l);   // DESIGN: animation tuning of scripts/pm/loco.lua
+							const float l = !hasKnee ? Core::UnitScript::LevelFoot(dest) : std::max(0.0f, math::cos(ph * 2.0f * PI)) * U.lift * cycle.gaitWeight;   // Gait.Lift: cos(ph * 2 * math.pi), two roundings; DESIGN: animation tuning of scripts/pm/loco.lua
+							S->Turn(U.feet[i], 0, (float)std::max(1.0f, Core::UnitScript::WalkClips::TurnWay(l, u->localModel.pieces[U.feet[i]].GetRotation()[0]) / dt * 1.5f), (float)l);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						}
 					}
 					if (rate != 0) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul)) * cycle.gaitWeight;

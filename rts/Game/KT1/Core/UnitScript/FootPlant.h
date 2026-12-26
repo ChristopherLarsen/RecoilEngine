@@ -76,6 +76,10 @@ inline FootPlantDelta FootPlant(FootPoint hip, FootPoint knee, FootPoint foot, f
 	return out;
 }
 
+// The foot of a leg without a knee: it turns back by the leg's swing, so the sole stays level. Tipped up instead, as a leg that bends
+// lifts its foot, the straight leg would push the toe through the ground (playtest bug 10).
+inline float LevelFoot(float legSwing) { return -legSwing; }
+
 } // namespace KT1::Core::UnitScript
 
 #endif
