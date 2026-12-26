@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw system: SceneDress (version 1), WORLDDRAW family: what dresses the scene around the units. Port-missing-20.
-//   tarmacs:   a darkened pad under each seen structure, tinted by faction, sized by its footprint (REN-062)
+//   tarmacs:   none drawn here since playtest bug 3 (the ground decal plate is the concrete); structure sites still clear clutter
 //   clutter:   small stones and tufts on dry, gentle ground near where the camera looks, close zoom only (REN-001)
 //   glow:      an additive glow over the map overlay's lava and glow zones (REN-073)
 //   ring:      the strip outside a playable rectangle smaller than the map is darkened, and the units and props out there
@@ -49,8 +49,6 @@ constexpr const char* NAME = "SceneDress";
 constexpr float SQUARE = 8.0f;            // DESIGN: elmos per map square
 constexpr float HALF = 0.5f;              // DESIGN: halves
 constexpr float PAD_SCALE = 1.35f;        // DESIGN: tarmac half-size over the footprint's
-constexpr float PAD_ALPHA = 0.38f;        // DESIGN
-constexpr int PAD_CELLS = 4;              // DESIGN: tarmac mesh cells per side, so it follows the ground
 constexpr float LIFT = 0.8f;              // DESIGN: elmos above the ground
 constexpr float CLUTTER_CELL = 48.0f;     // DESIGN: one clutter spot per cell at most, elmos
 constexpr float CLUTTER_RADIUS = 900.0f;  // DESIGN: distance from the camera, in elmos
@@ -137,7 +135,7 @@ public:
 		if (ctx.phase == DrawPhase::WorldPreUnit) {
 			glEnable(GL_POLYGON_OFFSET_FILL);
 			glPolygonOffset(-2.0f, -2.0f);   // DESIGN: pulled over the ground
-			if (tarmacs || clutter) Tarmacs(ctx);
+			if (clutter) Tarmacs(ctx);
 			if (clutter) Clutter(ctx);
 			Glow(ctx);
 		} else if (ctx.phase == DrawPhase::World) {
@@ -192,20 +190,8 @@ private:
 			if (Wet(ctx.view, x, z) || !HudMarks::InView(x, unit.drawPos.y, z, std::max(pad.halfX, pad.halfZ))) continue;
 			// Clear clutter on plated sites too, without exposing hidden structures.
 			if (clutter) sites.push_back({x, z, pad.halfX, pad.halfZ});
-			if (!tarmacs || pad.plated) continue;
-			glColor4f(pad.tint.r, pad.tint.g, pad.tint.b, PAD_ALPHA);
-			const float dx = 2.0f * pad.halfX / PAD_CELLS, dz = 2.0f * pad.halfZ / PAD_CELLS;   // DESIGN: whole width
-			glBegin(GL_QUADS);
-			for (int i = 0; i < PAD_CELLS; ++i) {
-				for (int j = 0; j < PAD_CELLS; ++j) {
-					const float x0 = x - pad.halfX + i * dx, z0 = z - pad.halfZ + j * dz;
-					OnGround(ctx.view, x0, z0);
-					OnGround(ctx.view, x0 + dx, z0);
-					OnGround(ctx.view, x0 + dx, z0 + dz);
-					OnGround(ctx.view, x0, z0 + dz);
-				}
-			}
-			glEnd();
+			// Playtest bug 3: no pad of its own. The ground decal plate is the only concrete (the faction tarmac where its tile
+			// ships); a structure without a plate (walls, as the original) lays none.
 		}
 	}
 	static bool Wet(const DrawView& view, float x, float z) { return view.GroundHeight(x, z) < 0.0f; }
