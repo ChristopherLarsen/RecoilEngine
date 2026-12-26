@@ -156,6 +156,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldMover),
 	CR_MEMBER(yieldReturning),
 	CR_MEMBER(contactLift),
+	CR_MEMBER(onTerrain),
 
 	CR_MEMBER(directGoal),
 	CR_MEMBER(directCheckFrame),
@@ -4766,6 +4767,8 @@ void CSupComGroundMoveType::SnapToLayer()
 	if (owner->IsFlying())
 		return;
 
+	onTerrain = false; // set again below by the snap to the land's corners
+
 	if (submarine) {
 		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7).
 		// A giant's hull that follows the floor is its script's (UnitScript HullFrame): the unit stays (row MO6).
@@ -4867,6 +4870,7 @@ void CSupComGroundMoveType::SnapToLayer()
 		owner->frontdir = dirs[0];
 		owner->rightdir = dirs[1];
 		owner->updir = dirs[2];
+		onTerrain = !hover;
 		return;
 	}
 	const std::uint64_t stamp = SupComHeightStamp::Now();
@@ -4912,6 +4916,7 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
 {
 	contactLift = 0.0f;
+	onTerrain = false;
 	if (factory == nullptr || footprintX <= 0.0f || footprintZ <= 0.0f)
 		return;
 	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
@@ -4966,6 +4971,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	if (factory != nullptr && !supported)
 		return; // the scripted pose already follows terrain beyond the ramp
 
+	onTerrain = !hover && !(deck.platen > 0.0f && supported);
 	float height = hMean;
 
 	if (deck.platen > 0.0f && supported) {

@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
+#include "Game/KT1/Rules/UnitScript/GroundStance.h" // KT1 hook: feet on uneven ground
 #include "Game/KT1/Rules/Economy/EconomyApi.h" // KT1 hook: storage transfers
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h" // KT1 hook: a kept upgrade
 #include "System/RangesCompat.h"
@@ -284,7 +285,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	heading = static_cast<short>(KT1::Core::Lifecycle::SpawnHeading(params.facing, GetHeadingFromFacing(buildFacing),
 		params.builder != nullptr || params.beingBuilt, unitDef->IsFactoryUnit(), unitDef->customParams,
 		[](int range) { return gsRNG.NextInt(range); }));
-	upright  = unitDef->upright;
+	upright  = unitDef->upright && !KT1::GroundStance::LiesOnSlope(*this); // KT1 hook: a model without legs to set lies on the slope
 
 	SetVelocity(params.speed);
 	Move(params.pos.cClampInMap(), false);

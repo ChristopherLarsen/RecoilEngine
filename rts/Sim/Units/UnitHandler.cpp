@@ -22,6 +22,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
+#include "Game/KT1/Rules/UnitScript/GroundStance.h" // KT1 hook: feet on uneven ground
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: who may carry a deck
 #include "Sim/MoveTypes/Systems/GeneralMoveSystem.h"
 #include "Sim/MoveTypes/Systems/GroundMoveSystem.h"
@@ -498,6 +499,7 @@ void CUnitHandler::UpdatePostAnimation()
 	inUpdateCall = true;
 
 	for (auto* unit : activeUnits) {
+		KT1::GroundStance::Update(*unit); // KT1 hook: feet on uneven ground, before anything rides on a piece
 		unit->UpdateTransportees();
 	}
 

@@ -54,6 +54,7 @@ struct LocalModelPiece
 
 	Transform CalcPieceSpaceTransformOrig(const float3& p, const float3& r, float s) const;
 	Transform CalcPieceSpaceTransform(const float3& p, const float3& r, float s) const;
+	Transform CalcPieceSpaceTransformPosed(const float3& p, const float3& r, float s) const; // KT1: without the stance
 
 	// note: actually OBJECT_TO_WORLD but transform is the same
 	float3 GetAbsolutePos() const { return (GetModelSpaceTransform().t * WORLD_TO_OBJECT_SPACE); }
@@ -69,6 +70,11 @@ struct LocalModelPiece
 	void SetPosition(const float3& p) { SetFloat3(p, pos); } // anim-script only
 	void SetRotation(const float3& r) { SetFloat3(r, rot); } // anim-script only
 	void SetScaling(const float& s) { SetFloat(s, scale); }    // anim-script only
+
+	// KT1 hook: what uneven ground adds to the piece's scripted pose, in its parent's space: a turn about its own origin, and a shift
+	// (Game/KT1/Rules/UnitScript/GroundStance.h). False: it had it already
+	bool SetStance(const float3& lift, const CQuaternion& turn);
+	bool Stanced() const { return stanced; }
 
 	void SetRotationNoInterpolation(bool noInterpolate) { noInterpolation[0] = noInterpolate; }
 	void SetPositionNoInterpolation(bool noInterpolate) { noInterpolation[1] = noInterpolate; }
@@ -108,6 +114,10 @@ private:
 	float3 pos;      // translation relative to parent LMP, *INITIALLY* equal to original->offset
 	float3 rot;      // orientation relative to parent LMP, in radians (updated by scripts)
 	float scale;     // uniform scaling
+
+	float3 stanceLift;        // KT1 hook: SetStance (SYNCED)
+	CQuaternion stanceTurn;
+	bool stanced = false;
 
 	mutable std::array<bool, 3> noInterpolation; // rotate, move, scale
 	mutable bool dirty;

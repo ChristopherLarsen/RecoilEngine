@@ -84,6 +84,7 @@ public:
 	/// amphibious unit on the sea floor (MOV-009 R8): at the water line, or with a switch depth the kept layer
 	bool OnSeabed() const;
 	float GetContactLift() const override { return contactLift; }
+	bool OnTerrain() const { return onTerrain; } // KT1 hook: GroundStance
 	void SnapToFactoryDeck(const CUnit* factory); // KT1 hook: use the ground footprint during a scripted exit
 	bool HeadingLocked() const override;
 	void ClipCollisionForce(float3& force) const override;
@@ -547,6 +548,7 @@ private:
 	bool scBraking = false;      ///< braking committed for the current order
 	bool scStopNow = false;      ///< stop order: brake at once
 	bool scRestart = false;      ///< the last step was blocked
+	bool onTerrain = false;      ///< the last snap set it on the land itself: no water, hover height or raised platform (GroundStance)
 	float contactLift = 0.0f;    ///< elmos above the surface under the centre, set by AdjustPosToWaterLine
 	int scBlockedFrames = 0;     ///< consecutive frames with the wanted step refused
 	int scStructFrames = 0;      ///< consecutive frames with the wanted step refused by a structure (Q100)
