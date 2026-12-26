@@ -3930,7 +3930,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// contact counts from half a square off and points from centre to centre, so between two of them, or steered at a corner, it took
 			// the whole step. Less than a tenth left is head on, below. Switch SupComPassBeside, default 1
 			static const SupComSimSwitch::Switch passBesideOn{"SupComPassBeside", true};
-			// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads, a head-on slide as well)
+			// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads)
 			static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
 			const auto passesBeside = [&]() {
 				if (!passBesideOn || stop || progressState != Active || owner->moveDef == nullptr)
@@ -3993,14 +3993,45 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						const float3 alongB = float3(n.z, 0.0f, -n.x) * len;      // side sign +1
 						const float3 right = float3(-wanted.z, 0.0f, wanted.x);
 						const int rightSign = ((alongA.x * right.x + alongA.z * right.z) >= 0.0f)? -1: 1;
-						const int want = (scSlideSide != 0)? scSlideSide: rightSign;
+						int want = (scSlideSide != 0)? scSlideSide: rightSign;
+						// A slide gets the unit nowhere where a structure or terrain stands beside the one in its way: a tank before an engineer at
+						// work in the only gap slid off its line, came round to its corner and shoved it out (PROBE-MOVE2-WORKER-ONLY-WAY, L23277).
+						// The other side then, if none is chosen yet, else none. PARITY: in the original it stands there until its order ends
+						// (faf-re ai/CAiPathNavigator.cpp:1833-1875). Switch SupComSlideOpenSide, default 1
+						static const SupComSimSwitch::Switch openSideOn{"SupComSlideOpenSide", true};
+						const auto openSide = [&](int sign) {
+							QuadFieldQuery q;
+							q.threadOwner = ThreadPool::GetThreadNum();
+							quadField.GetUnitsExact(q, owner->pos, HalfSize() * 2.0f + 2.0f * SQUARE_SIZE, false);
+							const float3 dir = ((sign < 0)? alongA: alongB) * (1.0f / std::max(len, 1e-3f));
+							const CUnit* ahead = nullptr;   // the one most straight ahead, the lowest id of two alike
+							float least = 0.0f;
+							for (const CUnit* u: *q.units) {
+								if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
+									continue;
+								const float3 to = (u->pos - owner->pos) * XZVector;
+								if (to.dot(n) >= 0.0f)
+									continue;
+								const float off = math::fabs(to.dot(dir));
+								if (ahead == nullptr || off < least || (off == least && u->id < ahead->id)) {
+									ahead = u;
+									least = off;
+								}
+							}
+							if (ahead == nullptr)
+								return true;
+							const float reach = HalfSize() + std::max(ahead->moveDef->xsize, ahead->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+							const float3 beside = ahead->pos + dir * reach;
+							return !FootprintBlocked(beside) && !FootprintOnStructure(beside);
+						};
+						const bool noWay = openSideOn && !openSide(want) && (scSlideSide != 0 || !openSide(want = -want));
 						// wedged in the seam of two standing units, a step straight along the face runs into the second one: back out
 						// at 45 degrees, away from the contact and to the chosen side, so the next step touches one unit and slides on it
 						float3 slide = ((want < 0)? alongA: alongB) + n * len;
 						slide *= len / std::max(slide.Length2D(), 1e-3f);
 						slide.x = GridStep(owner->pos.x, slide.x);
 						slide.z = GridStep(owner->pos.z, slide.z);
-						if (slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
+						if (!noWay && slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
 							moveRequest = slide;
 							blocked = false;
 							headOnSlide = true;
@@ -4086,10 +4117,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				// a step that comes no closer to any standing unit there is taken; never onto a structure or into terrain. Switch
 				// SupComSlideOffSquares, default 1
 				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
-				// A head-on slide is a guess at a way round, a step askew and back: refused on shared squares, as before SupComPassBeside. Taken there,
-				// a tank before an engineer at work in the only gap got round to its corner and shoved it out (PROBE-MOVE2-WORKER-ONLY-WAY, L23243, L23245:
-				// green with either switch off). DESIGN
-				if (blocked && !(passTowardsOn && headOnSlide) && passesBeside()) {
+				if (blocked && passesBeside()) {
 					resultantMove = moveRequest;
 					blocked = false;
 				}
