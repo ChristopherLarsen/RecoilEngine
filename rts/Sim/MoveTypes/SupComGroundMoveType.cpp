@@ -1962,15 +1962,21 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 			passed();
 		return held;
 	}
-	if (nextPathId == 0)
-		smoothGoal = goalPos;
-
 	// read again each time: the engine re-plans a path under the same id
 	{
 		std::vector<int> starts;
 		pathManager->GetPathWayPoints(pathID, smoothPts, starts);
+		// the path is not answered yet: nothing is chosen, and it looks again in the first step that has one. Kept as a choice, it held
+		// for SMOOTH_RECHECK_FRAMES, 0.3 s at 10 steps a second, with the unit's own place as its point
+		if (smoothPts.empty()) {
+			smoothPathID = 0;
+			smoothReach = 0.0f;
+			return cwp;
+		}
 		smoothPathID = pathID;
 	}
+	if (nextPathId == 0)
+		smoothGoal = goalPos;
 	smoothReach = 0.0f;
 	smoothFrame = gs->frameNum + SMOOTH_RECHECK_FRAMES;
 

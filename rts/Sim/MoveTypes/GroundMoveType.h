@@ -277,6 +277,7 @@ private:
 	float3 waypointDir;
 	float3 flatFrontDir;
 	float3 lastAvoidanceDir;
+	float3 avoidanceFor;         ///< the wanted direction lastAvoidanceDir was worked out for (KT1 hook, FollowPath)
 	float3 mainHeadingPos;
 	float3 skidRotVector;                   /// vector orthogonal to skidDir
 
