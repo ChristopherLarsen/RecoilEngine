@@ -33,6 +33,7 @@ void Read() {
 		return;
 	}
 	for (size_t i = 0; i < root.keys.size(); ++i) {
+		if (root.keys[i].starts_with('_')) continue;   // the bake's notes
 		const Node* n = root.items[i].Find("scale");
 		float v = 0.0f;
 		if (n == nullptr || n->kind != Node::Kind::Number || ReadNumber(n->text, v) != NumberError::Ok || !MS::Valid(v)) {
