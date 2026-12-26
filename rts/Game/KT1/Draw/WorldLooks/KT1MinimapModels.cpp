@@ -30,6 +30,7 @@
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/Shaders/Shader.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
@@ -58,6 +59,17 @@ struct Item {
 class MinimapModelsRule;
 MinimapModelsRule* current = nullptr;
 bool hosted = false;
+
+// the texture onto the map, by a program of our own as the fog's: the fixed stage drew it nowhere (UI22, L22931 and L22990:
+// 19 models drawn, no pixel of the map changed, while Lua drew the same model into a texture of its own)
+constexpr const char* COPY = "MinimapModelsCopy";
+constexpr const char* COPY_FS = R"(
+uniform sampler2D modelTex;
+void main() { gl_FragColor = texture2D(modelTex, gl_TexCoord[0].st); }
+)";
+constexpr int CHANNELS = 4;        // DESIGN: RGBA
+constexpr int ALPHA = 3;           // DESIGN: RGBA's last
+constexpr int LATER_LOOK = 30;     // KT1 lint: allow frame-literal DESIGN: drawn copies, not sim steps: a redraw or two have been shown by then
 
 constexpr int MOST_UNITS = 8;      // DESIGN: texture units cleared before a plain draw (fixed function has 4 to 8)
 constexpr int CLIP_PLANES = 6;     // DESIGN: GL's own guaranteed count of user clip planes
@@ -161,6 +173,10 @@ public:
 		front.Kill();
 		back.Kill();
 		PlainGl::Release();
+		DrawGl::Release(COPY, copy);
+		copyTried = false;
+		if (query != 0) glDeleteQueries(1, &query);
+		query = 0;
 		props.clear();
 		view = nullptr;
 	}
@@ -185,13 +201,7 @@ public:
 		}
 		if (resting && ++restAge >= IDLE_RECHECK) resting = false;
 		Advance();
-		const PlainGl plain(false);
-		glEnable(GL_TEXTURE_2D);
-		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-		DrawGl::Texture(0, front.Texture());
-		// as the Lua drew it: gl.TexRect's default flips the texture, so the models stand mirrored north to south (port first)
-		DrawGl::TexRect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f, 1.0f, 0.0f);
-		DrawGl::Texture(0, 0);
+		Copy();
 	}
 	int Shown() const { return shown; }
 	// once for each change of what stops the drawing (nullptr: it draws), so a run's log tells why the map shows no model
@@ -199,6 +209,7 @@ public:
 		if (why == said || (why != nullptr && said != nullptr && std::strcmp(why, said) == 0)) return;
 		said = why;
 		LOG("[KT1] MinimapModels: %s (map %d x %d px)", why != nullptr ? why : "drawing", width, height);
+		if (why == nullptr) copies = 0;
 	}
 
 	bool resting = false, woken = false;
@@ -207,6 +218,56 @@ private:
 	float MapX() const { return float3::maxxpos + 1.0f; }
 	float MapZ() const { return float3::maxzpos + 1.0f; }
 	bool Big(float radius) const { return TWO * radius / MapX() * width >= MIN_PX; }
+
+	void Copy() {
+		if (!copyTried) {
+			copyTried = true;
+			copy = DrawGl::Program(COPY, "", COPY_FS);
+		}
+		const PlainGl plain(false);
+		++copies;
+		const bool look = copies == 1 || copies == LATER_LOOK;   // twice a drawing spell, the log says what reached the map
+		if (look) {
+			if (query == 0) glGenQueries(1, &query);
+			glBeginQuery(GL_SAMPLES_PASSED, query);
+		}
+		if (copy != nullptr) {
+			copy->Enable();
+			copy->SetUniform("modelTex", 0);
+		} else {
+			glEnable(GL_TEXTURE_2D);
+		}
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		DrawGl::Texture(0, front.Texture());
+		// as the Lua drew it: gl.TexRect's default flips the texture, so the models stand mirrored north to south (port first)
+		DrawGl::TexRect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f, 1.0f, 0.0f);
+		DrawGl::Texture(0, 0);
+		if (copy != nullptr) copy->Disable();
+		if (!look) return;
+		glEndQuery(GL_SAMPLES_PASSED);
+		GLuint samples = 0;
+		glGetQueryObjectuiv(query, GL_QUERY_RESULT, &samples);
+		GLint fbo = 0;
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &fbo);
+		const auto on = [](GLenum cap) { return glIsEnabled(cap) == GL_TRUE ? "on" : "off"; };
+		LOG("[KT1] MinimapModels: copy %d: %d of %d texels lit, %u samples passed (%s program, framebuffer %d, scissor %s, stencil %s, alpha test %s)",
+			copies, LitTexels(front), width * height, samples, copy != nullptr ? "own" : "no", fbo, on(GL_SCISSOR_TEST), on(GL_STENCIL_TEST), on(GL_ALPHA_TEST));
+	}
+	// texels of a target with any alpha: what the models left in it
+	static int LitTexels(const DrawTarget& target) {
+		std::vector<uint8_t> texels(static_cast<size_t>(target.Width()) * static_cast<size_t>(target.Height()) * CHANNELS);
+		GLint texWas = 0, packWas = 0;
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &texWas);
+		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packWas);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		glBindTexture(GL_TEXTURE_2D, target.Texture());
+		glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+		glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texWas));
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(packWas));
+		int lit = 0;
+		for (size_t i = ALPHA; i < texels.size(); i += CHANNELS) lit += texels[i] > 0 ? 1 : 0;
+		return lit;
+	}
 
 	// the redraw in progress goes on by one slice; a whole one is shown
 	void Advance() {
@@ -353,6 +414,10 @@ private:
 	bool running = false;
 	enum class Picked { Unknown, None, Some };
 	const char* said = "";
+	Shader::IProgramObject* copy = nullptr;
+	bool copyTried = false;
+	GLuint query = 0;
+	int copies = 0;
 	Picked picked = Picked::Unknown;
 };
 
