@@ -479,6 +479,8 @@ static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far b
 static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top speed, the slowest it is held to
 // a unit behind another one driving its way brakes for it (KT1::Core::Move::BehindCap)
 static bool BrakeBehindOn() { static const SupComSimSwitch::Switch on{"SupComBrakeBehind", true}; return on; }
+// one pushed aside drives the way it faces, not the way of the push (CSupComGroundMoveType::CrossDir)
+static bool ShoveWayOn() { static const SupComSimSwitch::Switch on{"SupComShoveWay", true}; return on; }
 static constexpr float HEAD_ON_KEEP = 0.25f;                // DESIGN: of top speed, what the one that keeps its line brakes to (faster than SupComMover's limit, so the other still sees a mover)
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
@@ -6061,6 +6063,16 @@ void CSupComGroundMoveType::UpdateLane()
 	laneOn = true;
 }
 
+// The line a unit drives along, for the give-way look. One pushed aside moves along the push and drives nowhere: by that way its follower took it
+// for one that crosses, sped up and pushed it again (PROBE-MOVE2-COLUMNS-CROSSING seed 8, L23385). DESIGN: ours tells the ones ahead by their way;
+// the original's list of units to yield to has no test of the way at all (faf-re CAiSteeringImpl.cpp:545-582)
+float3 CSupComGroundMoveType::CrossDir() const
+{
+	if (scPushBack.SqLength2D() > 0.0f && ShoveWayOn())
+		return (owner->frontdir * XZVector).SafeNormalize2D();
+	return TravelDirOf(owner);
+}
+
 // The ground step's copy of the quad lists for UpdateCrossing. Built at the first looks of a step that has many, kept while only the
 // units' own updates change anything, so nothing of it is saved
 static KT1::Core::Move::CrossField<CUnit> crossField;
@@ -6084,7 +6096,7 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 	const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 	if (mt == nullptr || mt->progressState != AMoveType::Active || mt->GetMaxSpeed() <= 0.0f)
 		return m;
-	const float3 dir = TravelDirOf(u);
+	const float3 dir = mt->CrossDir();
 	m.dirX = dir.x;
 	m.dirZ = dir.z;
 	m.half = mt->HalfSize();
@@ -6150,6 +6162,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	RestAimOn();   // their first question reads the match option: not on several threads
 	LaneAimOn();
 	BrakeBehindOn();
+	ShoveWayOn();
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
@@ -6159,7 +6172,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	if (owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetID() == CMD_GUARD)
 		return;
 
-	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
+	const float3 dir = CrossDir();   // recheck 03-019: along the velocity
 	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
 
 	QuadFieldQuery q;
@@ -6253,7 +6266,7 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 		if (u->speed.SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && mt->crossYieldTo < 0)
 			continue;
 
-		const float3 odir = TravelDirOf(u);
+		const float3 odir = mt->CrossDir();
 
 		// MO3, head-on: the one that keeps its line brakes until the lower one has swung out of it
 		// (PARITY: faf-re CAiSteeringImpl.cpp:376-398; ours to a quarter of its speed, so that two that find no room do not stand for ever)
