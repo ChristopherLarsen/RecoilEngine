@@ -306,7 +306,8 @@ private:
 				const auto* d = U::Of(L, u);
 				if (d == nullptr) continue;
 				if (checked.insert(d->id).second)
-					support.Offer({d->params.contains("spc_accepts"), d->Param("spc_accepts"), d->speed > 0.0f, d->factory, d->builder},
+					support.Offer({d->params.contains("spc_accepts"), d->Param("spc_accepts"), d->speed > 0.0f, d->factory, d->builder,
+						d->params.contains("spc_silo_kind")},
 						[&](int id) { return U::HasButton(L, u, id); });
 				if (!d->factory && d->speed > 0.0f && (d->builder || !d->weapons.empty())) in.mobile = true; // UI-124
 				if (d->params.contains("spc_silo_kind"))
