@@ -1726,8 +1726,8 @@ bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const fl
 	return !mt->FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 }
 
-// PTH-002-E. Switch SupComLaneAim, default 0 until it has run (0: a point of the lane that lies in the wall is given up). First read in the serial update
-static bool LaneAimOn() { static const SupComSimSwitch::Switch on{"SupComLaneAim", false}; return on; }
+// PTH-002-E. Switch SupComLaneAim, default 1 (0: a point of the lane that lies in the wall is given up). First read in the serial update
+static bool LaneAimOn() { static const SupComSimSwitch::Switch on{"SupComLaneAim", true}; return on; }
 // MO3. Switch SupComHeadOnLook, default 1 (0: one coming the other way is seen five footprints off, no further)
 static bool HeadOnLookOn() { static const SupComSimSwitch::Switch on{"SupComHeadOnLook", true}; return on; }
 // PTH-002-E. Switch SupComRestAim, default 0: a unit at rest judges the traffic by the way its body faces. 1: by its way on; that lengthened the
