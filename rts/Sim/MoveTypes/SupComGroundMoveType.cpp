@@ -2505,8 +2505,8 @@ float3 CSupComGroundMoveType::FitWaypoint(const float3& wp) const
 	if (scBlockedFrames == 0) {
 		// no point of the path can be driven at in a straight line (SmoothedWaypoint): the engine went on to one behind the corner while the unit
 		// was still beside the gap. It slid along the wall, no step was refused, and it stayed there until its order ended (PTH-002-A with a
-		// tank half as wide as the gap, L22929). Synced mod option SupComMendShut, default 1
-		static const SupComSimSwitch::Switch mendShut{"SupComMendShut", true};
+		// tank half as wide as the gap, L22929). Synced mod option SupComMendShut, default 0: with it a real tank arrives less often (7 10 10 8 3 of 10, seeds 1 to 5)
+		static const SupComSimSwitch::Switch mendShut{"SupComMendShut", false};
 		const float3 fit = NearestFit(wp);
 		if (!mendShut || gqKey >= 0 || progressState != Active || pathID == 0 || smoothPathID != pathID || smoothReach > 0.0f)
 			return fit;
