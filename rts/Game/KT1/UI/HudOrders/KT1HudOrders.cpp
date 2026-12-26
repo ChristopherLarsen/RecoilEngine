@@ -306,7 +306,8 @@ private:
 				const auto* d = U::Of(L, u);
 				if (d == nullptr) continue;
 				if (checked.insert(d->id).second)
-					support.Offer(d->Param("spc_accepts"), [&](int id) { return U::HasButton(L, u, id); });
+					support.Offer({d->params.contains("spc_accepts"), d->Param("spc_accepts"), d->speed > 0.0f, d->factory, d->builder},
+						[&](int id) { return U::HasButton(L, u, id); });
 				if (!d->factory && d->speed > 0.0f && (d->builder || !d->weapons.empty())) in.mobile = true; // UI-124
 				if (d->params.contains("spc_silo_kind"))
 					silos.push_back({d->Param("spc_silo_manual") == "true", d->Param("spc_silo_kind") == "missile interceptor",
@@ -337,7 +338,8 @@ private:
 					|| (special && cmd.id == O::AUTO_SHOT) || (dive && cmd.id == O::AUTO_SURFACE)
 					|| (cmd.id == O::ONOFF && locked && !native);
 			});
-			if (std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& c) { return c.id == O::FIRE_STATE; }))
+			in.ring1 = support.AnyCaps();
+			if (support.Supports(O::FIRE_STATE) && in.ring1 && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& c) { return c.id == O::FIRE_STATE; }))
 				in.cmds.push_back({O::FIRE_STATE, O::TYPE_ICON, true, "Fire control", "firestate", {}});
 		}
 		droneTiles = in.drones;

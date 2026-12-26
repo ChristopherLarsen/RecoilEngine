@@ -27,27 +27,57 @@ constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   //
 // shown elsewhere or not player orders: move state (the original has no movement stance), fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
 inline constexpr std::array<int, 8> SKIPPED{45, 65, 76, 6, 7, 8, 9, MOVE_STATE};   // DESIGN: ids
 
-// 17-136: filter the native orders checked against spc_accepts. The HUD
-// fire mode uses GameFireState, handled separately from native FireState.
+// 17-136, playtest 1257 bug 22: the orders a selection offers come from each unit's command caps (customParams spc_accepts, the
+// original's CommandCaps), the selection's union of them (faf-re CCommandLuaFunctionRegistrations.cpp:124, GetUnitCommandData).
+// A structure without a list has none (the original's power generators, walls and stores state no CommandCaps); a mobile unit
+// without one (development units) offers what the engine gives it. Repeat is a factory's: the original's endless build is on a
+// factory's build panel. Pause is a builder's: a structure's pause only holds its upgrade, which its upgrade tile shows.
+// The HUD fire mode uses GameFireState, handled separately from native FireState.
+constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
+constexpr int PAUSE = 5;      // DESIGN: the engine's wait order (UI-T7)
 struct BlueprintOrders {
-	static constexpr std::array IDS{ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE};
-	using Word = Orders::AcceptWord;
-	static constexpr std::array WORDS{Word::Attack, Word::Patrol, Word::Guard, Word::Reclaim, Word::Repair, Word::Capture};
-	uint32_t allowed = 0;
-	bool restricted = false;
-	template<class Has>
-	void Offer(std::string_view list, Has has) {
-		restricted |= !list.empty();
-		const uint32_t accepts = list.empty() ? ~uint32_t(0) : Orders::ParseAccepts(list);
-		for (size_t i = 0; i < IDS.size(); ++i) {
-			const auto bit = Orders::BitOf(WORDS[i]);
-			if ((accepts & bit) && !(allowed & bit) && has(IDS[i])) allowed |= bit;
+	struct Def {
+		bool listed = false;          // the def has spc_accepts, even an empty one
+		std::string_view list;
+		bool mobile = false, factory = false, builder = false;
+	};
+	static constexpr std::array<std::pair<int, std::string_view>, 10> CAPS{{{MOVE, "move"}, {STOP, "stop"}, {ATTACK, "attack"},
+		{PATROL, "patrol"}, {GUARD, "guard"}, {RECLAIM, "reclaim"}, {REPAIR, "repair"}, {CAPTURE, "capture"},
+		{FIRE_STATE, "fire_state"}, {PAUSE, "pause"}}};   // DESIGN: the spc_accepts words (tools/data spc_helpers.lua)
+	static constexpr uint32_t REPEAT_BIT = uint32_t(1) << CAPS.size();
+	uint32_t allowed = 0;                 // bits by CAPS place, and REPEAT_BIT
+	bool restricted = false;              // a selected unit states its caps
+	static bool Lists(std::string_view list, std::string_view word) {
+		while (!list.empty()) {
+			const size_t comma = list.find(',');
+			if (HudKit::Trim(list.substr(0, comma)) == word) return true;
+			if (comma == std::string_view::npos) break;
+			list.remove_prefix(comma + 1);
 		}
+		return false;
 	}
+	template<class Has>
+	void Offer(const Def& d, Has has) {
+		const bool open = !d.listed && d.mobile;
+		restricted |= !open;
+		for (size_t i = 0; i < CAPS.size(); ++i) {
+			const auto [id, word] = CAPS[i];
+			if (!open && !Lists(d.list, word)) continue;
+			if (id == PAUSE && !(d.builder || d.factory)) continue;
+			if (has(id)) allowed |= uint32_t(1) << i;
+		}
+		if (d.factory && has(REPEAT)) allowed |= REPEAT_BIT;
+	}
+	// the list alone, as a mobile unit's (an empty list: none stated)
+	template<class Has>
+	void Offer(std::string_view list, Has has) { Offer(Def{!list.empty(), list, true, false, true}, has); }
+	// bug 22: the original draws its common orders greyed for any selection; a selection of structures without caps
+	// (the original's radar, power, stores, walls) shows none of them, only its toggles and upgrade
+	bool AnyCaps() const { return !restricted || (allowed & ~REPEAT_BIT) != 0; }
 	bool Supports(int id) const {
-		if (!restricted) return true;
-		for (size_t i = 0; i < IDS.size(); ++i)
-			if (id == IDS[i]) return (allowed & Orders::BitOf(WORDS[i])) != 0;
+		if (id == REPEAT) return (allowed & REPEAT_BIT) != 0;
+		for (size_t i = 0; i < CAPS.size(); ++i)
+			if (id == CAPS[i].first) return (!restricted && id != PAUSE) || (allowed & (uint32_t(1) << i)) != 0;
 		return true;
 	}
 };
@@ -58,8 +88,6 @@ struct Spec {
 	int pos = 0;                          // 0: after the known ones, in order
 	bool state = false, custom = false;
 };
-constexpr int PAUSE = 5;      // DESIGN: the engine's wait order (UI-T7)
-constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 constexpr int LOAD = 75, UNLOAD = 80, FERRY = 39402;   // DESIGN: the engine's load and unload orders, the ferry order
 constexpr int FERRY_PLACE = 8;                        // DESIGN: A13 13-030/031/032 the transport sector place after the known ones
 inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
@@ -318,6 +346,7 @@ struct Input {
 	std::optional<Launch> launch;
 	std::optional<int> active;            // the armed order
 	bool mobile = false;                  // something selected moves and is no factory (UI-124)
+	bool ring1 = true;                    // bug 22: something selected takes a ring-1 order; else ring 1 is not drawn
 	bool accents = true;
 	std::function<std::string(const std::string&)> letter;   // UI-T5: an action's key as a short text; empty function: no key letters
 	std::vector<Toggle> toggles;          // UI-T1: one per kind among the selection, in order
@@ -389,7 +418,7 @@ inline Grid Build(const Input& in) {
 		for (const auto& c: in.cmds) if (c.id == id) found = c;
 		return found;
 	};
-	for (int i = 0; i < RING1; ++i) out.slots[i] = Slot{with(Basic()[i].id), Basic()[i], ""};
+	if (in.ring1) for (int i = 0; i < RING1; ++i) out.slots[i] = Slot{with(Basic()[i].id), Basic()[i], ""};
 	// ring 2: what the selection adds, in two sectors, known orders first in their own order
 	struct Ranked { Slot slot; int rank; };
 	std::vector<Ranked> unit, state;
