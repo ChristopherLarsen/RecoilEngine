@@ -6,7 +6,8 @@
 // Reads:      DrawView (Status, UnitCommands, UnitDefInfo, UnitDefModelRadius, GroundHeight, Visible, Feature), FrameFacts
 //             (pointer, selection), the style command, and DrawOrderReads::PlanRoute when the pathfinding option is on.
 // Draws:      the instances in the ribbons' buffer range MAX_INST - PREVIEW_MAX - MOVE_PV_MAX with the ribbons' shader; the
-//             factory rally ribbons (bug 27) in the top range MAX_INST - PREVIEW_MAX.
+//             factory rally ribbons and the builders' job lines (bug 27, Core/OrderGeom/WhiteLines.h) in the top range
+//             MAX_INST - PREVIEW_MAX.
 // Differs:    a flyer has no ground path, so its line stays straight with the pathfinding option on.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
@@ -14,6 +15,7 @@
 #include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
+#include "Game/KT1/Core/OrderGeom/WhiteLines.h"
 
 #include <algorithm>
 #include <cmath>
@@ -204,6 +206,15 @@ int Previews::RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		LuaNumber u0 = 0;
 		const std::vector<OG::FPt> f = OG::Follow(pts, H, u0, look.lift, look, PW);
 		OG::EmitRibbon(rally, look, f, RALLY_COL, 0, w, false, 0, false, 0);
+		drawn += 1;
+	}
+	// bug 27 (owner 2026-12-26): the lines other HUD systems once drew thin (a builder to its job) as white ribbons too
+	for (const auto& s : OG::TheWhiteLines().Frame()) {
+		if (static_cast<int>(rally.size()) >= RALLY_MAX) break;
+		pts.assign({OG::P3{s.ax, 0, s.az}, OG::P3{s.bx, 0, s.bz}});
+		LuaNumber u0 = 0;
+		const std::vector<OG::FPt> f = OG::Follow(pts, H, u0, look.lift, look, PW);
+		OG::EmitRibbon(rally, look, f, {1.0f, 1.0f, 1.0f, RALLY_COL[3] * s.alpha}, 0, w, false, 0, false, 0);
 		drawn += 1;
 	}
 	if (static_cast<int>(rally.size()) > RALLY_MAX) rally.resize(static_cast<size_t>(RALLY_MAX));

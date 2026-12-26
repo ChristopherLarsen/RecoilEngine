@@ -6,6 +6,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
+#include "Game/KT1/Core/OrderGeom/WhiteLines.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -25,11 +26,9 @@ constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's
 constexpr float MODEL = 0.45f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site (first-minute 2: hover is secondary)
 constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
 constexpr float ICON_SHARE = 0.5f, ICON_MIN = 12.0f, ICON_MAX = 40.0f, ICON_LIFT = 4.0f;   // DESIGN: of the smaller side; elmos
-constexpr float LINE_WIDTH = 1.5f, LINE_LIFT = 6.0f;      // PLACEHOLDER: the lines to the builders
-constexpr float PRIMARY_WIDTH = 2.5f;                     // DESIGN (first-minute 2): a builder's line to its next or current job
 constexpr float LABEL_LIFT = 24.0f, LABEL_SIZE = 11.0f, LABEL_ALPHA = 0.9f;   // DESIGN
-constexpr P::Colour BUILDER_LINE{0.92f, 0.86f, 0.7f, 0.45f};                 // PLACEHOLDER: construction family, hover (secondary)
-constexpr P::Colour PRIMARY_LINE{0.92f, 0.86f, 0.7f, 0.9f};                  // DESIGN (first-minute 2): the job the builder works on or goes to
+constexpr float BUILDER_ALPHA = 0.45f;    // DESIGN (first-minute 2): a hovered site's builders, secondary
+constexpr float PRIMARY_ALPHA = 0.9f;     // DESIGN (first-minute 2): the job the builder works on or goes to
 
 class HudBuildSites final: public HudKit::Panel {
 public:
@@ -180,6 +179,8 @@ private:
 	void World() {
 		if (hidden) return;
 		const bool active = Active();
+		auto& lines = Core::OrderGeom::TheWhiteLines();
+		lines.Begin();
 		std::vector<const std::pair<const Key, Queued>*> order;
 		for (const auto& entry: sites) if (!entry.second.cancelled && !entry.second.started) order.push_back(&entry);
 		std::stable_sort(order.begin(), order.end(), [](const auto* a, const auto* b) { return a->second.index < b->second.index; });
@@ -203,29 +204,25 @@ private:
 			}
 			if (!bright) continue;
 			for (const auto& [u, tag]: q.builders) {
-				auto at = H::Place(L, u);
-				if (!at) continue;
-				at->y += LINE_LIFT;
-				H::DrawLine(BUILDER_LINE, LINE_WIDTH, *at, {q.site.x, q.site.y + LINE_LIFT, q.site.z});
+				const auto at = H::Place(L, u);
+				if (at) lines.Add(at->x, at->z, q.site.x, q.site.z, BUILDER_ALPHA);   // bug 27: a white ribbon, not a thin line
 			}
 		}
-		Primary();
+		Primary(lines);
+		lines.End();
 		H::DrawEnd();
 	}
 	// first-minute 2: each selected builder's line follows its ordered work (Core/HudBuild/BuilderQueue.h): the next site before
 	// construction, the actual build target during it. Nothing here follows the pointer. Bug 29 (owner 2026-12-26): no outline
-	// round the site; its ghost model and wrench icon show it.
-	void Primary() {
+	// round the site; its ghost model and wrench icon show it. Bug 27 (owner 2026-12-26): the line is the white order ribbon.
+	void Primary(Core::OrderGeom::WhiteLines& lines) {
 		for (const int u: M::Selection()) {
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !d->builder || d->factory) continue;
 			const auto queue = HudBuilderQueue::Read(L, u);
 			const auto* t = queue.Primary();
-			auto at = t == nullptr ? std::nullopt : H::Place(L, u);
-			if (!at) continue;
-			const float y = U::Height(t->x, t->z);
-			at->y += LINE_LIFT;
-			H::DrawLine(PRIMARY_LINE, PRIMARY_WIDTH, *at, {t->x, y + LINE_LIFT, t->z});
+			const auto at = t == nullptr ? std::nullopt : H::Place(L, u);
+			if (at) lines.Add(at->x, at->z, t->x, t->z, PRIMARY_ALPHA);
 		}
 	}
 	void Labels() {
