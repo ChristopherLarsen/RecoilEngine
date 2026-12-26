@@ -7,10 +7,14 @@
 #include "System/float3.h"
 
 class CFactory;
+struct UnitDef;
 
 namespace SupComFactoryPad {
 	bool Blocked(const CFactory* factory, const float3& buildPos);
 	// FAC-002 v6 R11 (pathing fix 2026-11-25): the turn of the unit on the build point, in heading units, from the factory's unit rules
 	// param "supcom_build_spin" (degrees, set by the game when it chooses the exit point; synced); 0 without it
 	int BuildSpin(const CFactory* factory);
+	// a shipyard (customParams eco_berth_x, eco_berth_z) holds the hull beside its dock (Core/Placement/Berth.h): the way from the
+	// build piece to there on the map; none for every other factory. The models' sizes are the same on every client.
+	float3 Berth(const CFactory* factory, const UnitDef* buildeeDef);
 }

@@ -5,8 +5,11 @@
 #include <vector>
 
 #include "Factory.h"
+#include "Game/KT1/Core/Placement/Berth.h"
 #include "Game/KT1/Core/Placement/PlacementRules.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -14,6 +17,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
 
+#include <algorithm>
 #include <cmath>
 #include <variant>
 
@@ -54,4 +58,20 @@ int SupComFactoryPad::BuildSpin(const CFactory* factory)
 		return 0;
 	// degrees to heading units (SPRING_CIRCLE_DIVS per turn), rounded; the rules param is synced, so every client turns alike
 	return int(std::lround(double(*deg) * (SPRING_CIRCLE_DIVS / 360.0)));
+}
+
+float3 SupComFactoryPad::Berth(const CFactory* factory, const UnitDef* buildeeDef)
+{
+	const auto side = KT1::DefParams::Num(*factory->unitDef, "eco_berth_x");
+	if (!side.has_value())
+		return ZeroVector;
+
+	const S3DModel* dock = factory->model;
+	const S3DModel* hull = (buildeeDef != nullptr)? buildeeDef->LoadModel(): nullptr;
+	const float edge = (dock == nullptr)? 0.0f: std::max(0.0f, (*side < 0.0f)? -dock->mins.x: dock->maxs.x);
+	const float beam = (hull == nullptr)? 0.0f: std::max(std::fabs(hull->mins.x), std::fabs(hull->maxs.x)); // it may lie either way round
+	const float ahead = KT1::DefParams::Num(*factory->unitDef, "eco_berth_z").value_or(0.0f);
+
+	const auto o = KT1::Core::Placement::TurnBerth(KT1::Core::Placement::BerthSide(*side, edge, beam), ahead, factory->buildFacing);
+	return {o.x, 0.0f, o.z};
 }

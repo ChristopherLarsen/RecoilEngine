@@ -194,7 +194,7 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	}
 	f.fx = fac.pos.x; f.fz = fac.pos.z;
 	f.facing = fac.buildFacing;
-	f.turned = u.unitDef->canfly || Ship(u) || u.unitDef->minWaterDepth > 0;
+	f.turned = u.unitDef->canfly || Ship(u) || u.unitDef->minWaterDepth > 0 || Shipyard(fac);
 	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
 	f.points = points;
 	// a factory def with its own exit (eco_side_x) has no turns listed
@@ -210,8 +210,9 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	CUnit* u = Doors::Unit(id);
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
-	// REQ FAC-002 v10 R5: a ship leaves by the exit nearest its rally (SeaFactoryUnit.lua:17-72), below, not by the land path
-	const bool land = !u->unitDef->canfly && !Ship(*u) && u->unitDef->minWaterDepth <= 0;
+	// REQ FAC-002 v10 R5: a ship leaves by the exit nearest its rally (SeaFactoryUnit.lua:17-72), below, not by the land path;
+	// so does all else a yard builds beside its dock but aircraft (its hovering engineers): the land path starts at the centre
+	const bool land = !u->unitDef->canfly && !Ship(*u) && u->unitDef->minWaterDepth <= 0 && !Shipyard(*fac);
 	int32_t assisted = state.AssistRoot(facId, Of(facId));
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);

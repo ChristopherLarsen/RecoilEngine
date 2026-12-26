@@ -364,8 +364,10 @@ void Walk::Release(UnitId factory, UnitId target, int32_t now, World& world) {
 			const float share = Def(factoryDef).hasPad ? Def(factoryDef).padFree : values.padFree;
 			Watch w;
 			w.unit = target;
-			w.x = at.x;
-			w.z = at.z;
+			// R2: clear of the build point. The unit still stands on it here, which is not the factory's centre at a shipyard
+			const Place from = u.exists ? world.Where(target) : at;
+			w.x = from.x;
+			w.z = from.z;
 			w.radius = d.hasClear ? d.clearDistance * SQUARE : side * share;     // R3 (b)
 			w.extraS = ExtraFor(factoryDef, unitDef);
 			const auto ideal = idealClear.find(unitDef);
