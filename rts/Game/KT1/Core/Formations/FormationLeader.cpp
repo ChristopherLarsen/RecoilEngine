@@ -75,6 +75,10 @@ Flat ClampToMap(Flat p, Flat last) { return {std::clamp(p.x, Num(0), last.x), st
 
 Flat TurnOffset(Flat o, Num s, Num c) { return {o.x * c + o.z * s, o.z * c - o.x * s}; }
 
+bool FormedFacing(Flat unit, Flat formation) {
+	if (formation.x == 0 && formation.z == 0) return true;
+	return !(unit.x * formation.x + unit.z * formation.z < FORMED_FACING);
+}
 Num FormedRadius(Num size, Num speed) { return std::max(FORMED_SIZES * size, FORMED_SPEED_S * speed); }
 
 } // namespace KT1::Core::Formations

@@ -19,6 +19,10 @@ bool KeepsLeg(const CUnit* unit);
 // The unit is in its place at the end of a leg of its formation's patrol or attack-move, and mates are not in their places yet.
 bool WaitsForFormation(const CUnit* unit);
 
+// The unit's formation move is over: the whole group is within reach of its places, though the unit may be short of its own. True ends
+// the unit's part in the formation, so the caller must finish the order.
+bool EndsWithFormation(const CUnit* unit);
+
 // The unit's front order is a group's, and its row's turn to set off has not come (MO2b): the order is not begun. The move under way
 // is left alone, so a unit that drives goes on along its old way.
 bool WaitsForRow(const CUnit* unit);

@@ -117,6 +117,13 @@ Num Footprint(const UnitDef& def) {
 	const int32_t tech = tier ? std::clamp(*tier, 1, 3) : 0;
 	return F::AirFootprint(bomber, gunship, tech, excluded, fallback);
 }
+// a formation move's own: a ground unit or ship has the width of its path class
+// PARITY:faf-re RUnitBlueprint.cpp:595-600, RRuleGameRules.cpp:1240-1264: the nearest of lua/footprints.lua, which the path classes are
+// made after, stands in for the unit's own; categorizeUnits.lua:355 reads that one. A guard's ring keeps the own (formations.lua:757)
+Num MoveFootprint(const UnitDef& def) {
+	const MoveDef* path = def.IsGroundUnit() ? moveDefHandler.GetMoveDefByPathType(def.pathType) : nullptr;   // a building has no path class
+	return path != nullptr ? static_cast<Num>(path->xsize) : Footprint(def);
+}
 // what a slot can be given
 bool Positional(int32_t cmd) { return cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == Core::Orders::CUSTOM_AMOVE || cmd == Core::Orders::CUSTOM_GUARD_GROUND; }
 // player orders that end a member's hold (state toggles keep it). 11-049: a plain attack keeps it (FormAttack); only
@@ -368,7 +375,7 @@ void Formations::Start() {
 			i.member.antiAir = antiAir == "1";
 		}
 		i.member.intel = F::IntelByParams(Custom(*def, "frm_intel"), Custom(*def, "frm_backup"), def->canfly);
-		i.member.footprint = Footprint(*def);
+		i.member.footprint = MoveFootprint(*def);
 		i.member.speed = def->speed;
 		const std::string submarine = Custom(*def, "supcom_submarine");
 		i.member.sub = !submarine.empty() && submarine != "0";
@@ -393,7 +400,7 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_REACH && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r, version);
 	state.next.clear();
 	state.leads.clear();
@@ -403,7 +410,7 @@ bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
 	if (version == F::SAVE_VERSION_NO_NEXT) state.WalkNoNext(a);
 	else if (version == F::SAVE_VERSION_NO_LEAD) state.WalkNoLead(a);
 	else if (version == F::SAVE_VERSION_NO_AIM) state.WalkNoAim(a);
-	else if (version < F::SAVE_VERSION) state.WalkNoForms(a);
+	else if (version <= F::SAVE_VERSION_NO_FORMS) state.WalkNoForms(a);
 	else a(state);
 	state.guards.clear();
 	return a.Ok();

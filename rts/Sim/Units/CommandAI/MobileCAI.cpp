@@ -620,6 +620,13 @@ void CMobileCAI::ExecuteMove(Command& c)
 	// KT1 hook (FRM-006 R10): in its place at the end of a leg, it waits for its formation; the move under way goes on to its stop
 	if (KT1::FormationMoves::WaitsForFormation(owner))
 		return;
+	// KT1 hook (FRM-006 R9): its group is in formation at the goal: the move is over, also a little short of its own place
+	if (KT1::FormationMoves::EndsWithFormation(owner)) {
+		if (!HasMoreMoveCommands())
+			StopMove();
+		FinishCommand();
+		return;
+	}
 
 	// this check is important to process failed orders properly
 	// NB: only works if the *non-extended* goal radius is passed
