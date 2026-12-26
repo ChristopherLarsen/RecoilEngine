@@ -354,6 +354,8 @@ void CCamera::UpdateViewRange()
 
 	if (camType == CAMTYPE_PLAYER) wantedViewRange = std::max(wantedViewRange, SupComCamFar::minFar);   // supcom: CAM-001 R5 furthest view never clipped
 	frustum.scales.z = std::max(wantedViewRange * ZFAR_ZNEAR_FACTOR, globalRendering->minViewRange);
+	if (camType == CAMTYPE_PLAYER && SupComCamFar::maxNear > 0.0f)   // supcom: bug 36, the closest view's near plane stays at the eye
+		frustum.scales.z = std::max(std::min(frustum.scales.z, SupComCamFar::maxNear), CGlobalRendering::MIN_ZNEAR_DIST);
 	frustum.scales.w = std::min(wantedViewRange                    , globalRendering->maxViewRange);
 }
 
