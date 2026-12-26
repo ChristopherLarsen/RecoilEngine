@@ -264,6 +264,8 @@ KT1_CASE("MOV-DS29-GROUP-ORDER-NO-PUSH", "DS-000029: units whose head commands a
 	KT1_CHECK(SharedHeadOrder(ScriptIssueId(100, 0), 10, ScriptIssueId(100, 0), 10));
 	KT1_CHECK(ScriptIssueId(100, 0) != ScriptIssueId(100, 1) && ScriptIssueId(100, 0) != ScriptIssueId(101, 0));
 	KT1_CHECK(ScriptIssueId(100, 0) > IssueId(100, 0x3FFF) && ScriptIssueId(100, 0x3FFF) < BatchIssueId(100, 0));
+	// MO3a: mates of one formation, whatever order each is at; none for two that are in no formation
+	KT1_CHECK(FormationMates(7, 7) && !FormationMates(7, 8) && !FormationMates(7, 0) && !FormationMates(0, 0));
 }
 
 KT1_CASE("MOVE-SIDE-GRIP", "a surface unit grips sideways with its own steer force, else with its acceleration") {
