@@ -14,17 +14,18 @@ KT1_CASE("INPUT-CURSOR-FRAMES", "UI23: each cursor runs the original's frame cou
 	KT1_CHECK(frames("sp_fight_b_red_32") == 12 && frames("sp_reclaim_far_32") == 23 && frames("sp_repair_ally_32") == 7 && frames("sp_patrol_32") == 5);
 	KT1_CHECK(frames("sp_guard_ally_40") == 10 && frames("sp_capture_32") == 9 && frames("sp_load_32") == 14 && frames("sp_unload_32") == 14);
 	KT1_CHECK(frames("sp_sacrifice_32") == 13 && frames("sp_ping_32") == 11 && frames("sp_shot_kill_32") == 8 && frames("sp_shot_nokill_64") == 8);
-	KT1_CHECK(frames("sp_ferry_32") == 1 && frames("sp_reclaim_unavailable_32") == 1);
+	KT1_CHECK(frames("sp_ferry_32") == 1 && frames("sp_teleport_48") == 1 && frames("sp_reclaim_unavailable_32") == 1);
 	KT1_CHECK(frames("sp_busy_32") == 0 && frames("sp_normal_32") == 0 && frames("cursornormal") == 0);   // as the engine finds them
 	const float length = C::CursorAnimOf("sp_move_32").length;
 	KT1_CHECK(length > 0.0833f && length < 0.0834f);
 }
 
-KT1_CASE("INPUT-CURSOR-STAND-INS", "UI23: the sacrifice and ferry slots read their own image when it is there, else the ally repair's and the ally guard's at the same size; a frame not drawn yet is frame 0 shaded") {
+KT1_CASE("INPUT-CURSOR-STAND-INS", "UI23: the sacrifice, ferry and teleport slots read their own image when it is there, else the ally repair's, the ally guard's and the white reticle's at the same size; a frame not drawn yet is frame 0 shaded") {
 	const std::set<std::string> none;
 	const std::set<std::string> drawn{"anims/sp_sacrifice_32_0.png"};
 	const auto in = [](const std::set<std::string>& files) { return [&files](const std::string& f) { return files.count(f) > 0; }; };
 	KT1_CHECK(C::CursorFiles("sp_sacrifice_32", in(none)) == "sp_repair_ally_32" && C::CursorFiles("sp_ferry_64", in(none)) == "sp_guard_ally_64");
+	KT1_CHECK(C::CursorFiles("sp_teleport_48", in(none)) == "sp_reticle_48" && C::CursorFiles("sp_teleport_48", in({"anims/sp_teleport_48_0.png"})) == "sp_teleport_48");
 	KT1_CHECK(C::CursorFiles("sp_sacrifice_32", in(drawn)) == "sp_sacrifice_32" && C::CursorFiles("sp_move_32", in(none)) == "sp_move_32");
 	KT1_CHECK(C::StandInShade(0, 12) == 1.0f && C::StandInShade(0, 1) == 1.0f && C::StandInShade(6, 12) > 0.499f && C::StandInShade(6, 12) < 0.501f);
 	uint8_t px[8] = {200, 100, 40, 255, 0, 0, 0, 0};
