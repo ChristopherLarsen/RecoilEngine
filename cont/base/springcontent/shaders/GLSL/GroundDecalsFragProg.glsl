@@ -51,6 +51,7 @@ flat in vec4 vData2;
 flat in vec4 vData3;
 flat in vec4 vData4;
 flat in vec3 vTerrainMark; // map dressing, water-only, coverage threshold
+flat in vec4 vTarmac; // KT1: bug 3 faction tarmac (world tile period, mask core, roughness, shape); x = 0: none
 
 flat in mat3 vRotMat;
 
@@ -341,6 +342,21 @@ vec4 GetColorByRelUV(vec2 uvTL, vec2 uvBL, vec2 uvTR, vec2 uvBR, vec4 relUV) {
 #endif
 
 
+// KT1 (bug 3): one texel of an atlas entry tiled in world space. TL = (left, top), BR = (right, bottom) of the entry;
+// the gradients are those of the continuous tile coordinate, so the wrap at the tile edge picks no wrong mip level.
+vec4 SampleAtlasTile(vec2 TL, vec2 BR, vec2 tile, vec2 gx, vec2 gy) {
+	tile = clamp(tile, vec2(0.002), vec2(0.998)); // keep bilinear taps inside the entry
+#ifdef USE_TEXTURE_ARRAY
+	float layer = floor(TL.x);
+	TL.x = fract(TL.x);
+	vec2 span = BR - TL;
+	return textureGrad(atlasTex, vec3(TL + tile * span, layer), gx * span, gy * span);
+#else
+	vec2 span = BR - TL;
+	return textureGrad(atlasTex, TL + tile * span, gx * span, gy * span);
+#endif
+}
+
 bool IsInEllipsoid(vec3 xyz, vec3 abc) {
 #if 1
 	float A = xyz.x * abc.y * abc.z;
@@ -412,6 +428,23 @@ void main() {
 	vec4 mainCol = GetColorByRelUV(uvTL.xy, uvBL.xy, uvTR.xy, uvBR.xy, relUV);
 	vec4 normVal = GetColorByRelUV(uvTL.zw, uvBL.zw, uvTR.zw, uvBR.zw, relUV);
 
+	// KT1 (bug 3): a faction tarmac takes its colour and relief from the faction tile in WORLD space, so plates that
+	// overlap draw the same texel and the same light: their union shows no seam and no doubled pattern. The plate's own
+	// part is only coverage: a soft superellipse whose fade the tile's alpha (world-space grunge) breaks up.
+	vec2 tarmacW  = worldPos.xz / max(vTarmac.x, 1.0);
+	vec2 tarmacGx = dFdx(tarmacW);
+	vec2 tarmacGy = dFdy(tarmacW);
+	if (vTarmac.x > 0.0) {
+		vec2 tile = fract(tarmacW);
+		mainCol = SampleAtlasTile(uvTL.xy, uvBR.xy, tile, tarmacGx, tarmacGy);
+		normVal = SampleAtlasTile(uvTL.zw, uvBR.zw, tile, tarmacGx, tarmacGy);
+		vec2 q = abs(relUV.xy * 2.0 - 1.0);
+		float d = pow(pow(q.x, vTarmac.w) + pow(q.y, vTarmac.w), 1.0 / vTarmac.w);
+		float cover = 1.0 - smoothstep(vTarmac.y, 0.97, d + (mainCol.a - 0.5) * vTarmac.z);
+		cover *= 1.0 - smoothstep(0.92, 1.0, max(q.x, q.y)); // nothing reaches the quad's edge
+		mainCol.a = 0.96 * cover; // DESIGN: near opaque at the core, as the original's tarmac
+	}
+
 	// Authored glow masks cover the ground only at the opaque core. Test before tint
 	// quantization so that a solid texel at the default map alpha survives the cutoff.
 	bool cutout = vTerrainMark.z > 0.0;
@@ -431,12 +464,15 @@ void main() {
 	mainCol.rgb = mix(mainCol.rgb, mapDecalMix, float(vDecalType == DECAL_EXPLOSION)); //only apply mapDecalMix for explosions
 
 	vec3 N = GetFragmentNormal(worldPos.xz);
-	vec3 T = normalize(vRotMat[0] - N * dot(vRotMat[0],  N));
+	vec3 tanDir = vTarmac.x > 0.0 ? vec3(1.0, 0.0, 0.0) : vRotMat[0]; // KT1 (bug 3): tarmac relief is world-aligned
+	vec3 T = normalize(tanDir - N * dot(tanDir,  N));
 	vec3 B = normalize(cross(N, T)); // ex. (0,0,1)x(1,0,0)=(0,1,0) - righthanded coord system
 
 	mat3 TBN = mat3(T, B, N);
 
-	vec3 detail = mix(vec3(0.0, 0.0, 1.0), NORM2SNORM(normVal.xyz), vRelief);
+	vec3 detailTex = NORM2SNORM(normVal.xyz);
+	if (vTarmac.x > 0.0) detailTex.y = -detailTex.y; // KT1 (bug 3): the tile's green is world +z; B here is -z
+	vec3 detail = mix(vec3(0.0, 0.0, 1.0), detailTex, vRelief);
 	vec3 decalNormal = normalize(TBN * detail);
 	float NdotL = max(dot(sunDir, decalNormal), 0.0);
 	vec3 diffuseTerm = NdotL * groundDiffuseColor;
