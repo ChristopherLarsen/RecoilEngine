@@ -123,8 +123,12 @@ public:
 
 	template<typename MyTypeLike = TransformsMemStorage::MyType> // to force universal references
 	bool UpdateIfChanged(std::size_t offset, MyTypeLike&& newValue) {
+		// KT1 hook: exact compare (bug 6, still units vibrating). equals() allows 1e-4 of the value's size, about 0.2
+		// elmo at x = 2000: a unit creeping to a stop then left its prev and curr slots on two different stale values,
+		// and every draw frame mid-step showed it between them. Exact: a still object's slots converge to one value.
 		static const auto EqCmp = [](const TransformsMemStorage::MyType& lhs, const TransformsMemStorage::MyType& rhs) {
-			return lhs.equals(rhs);
+			return lhs.r.x == rhs.r.x && lhs.r.y == rhs.r.y && lhs.r.z == rhs.r.z && lhs.r.r == rhs.r.r &&
+				lhs.t.same(rhs.t) && lhs.s == rhs.s;
 		};
 
 		assert(firstElem != TransformsMemStorage::INVALID_INDEX);
