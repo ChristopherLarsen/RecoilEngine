@@ -6,6 +6,14 @@
 
 using namespace KT1::Core::Move;
 
+KT1_CASE("PATHAHEAD-STANDS-AT", "PTH-008-E2: a path point is where the footprint stands on its squares: it keeps clear of the squares beside them") {
+	for (int size = 1; size <= 6; ++size) {
+		const int first = 196 - size / 2;   // the squares the planner tests for square 196
+		KT1_CHECK_EQ(StandsAt(196, size) - size * 0.5f, float(first));
+		KT1_CHECK_EQ(StandsAt(196, size) + size * 0.5f, float(first + size));
+	}
+}
+
 KT1_CASE("PATHAHEAD-FARTHEST", "the farthest path point in reach is taken, a nearer one behind a wall, none when all are shut") {
 	const auto two = [](int) { return 2.0f; };
 	int asked = 0;
