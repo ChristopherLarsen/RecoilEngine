@@ -479,6 +479,8 @@ static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far b
 static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top speed, the slowest it is held to
 // a unit behind another one driving its way brakes for it (KT1::Core::Move::BehindCap)
 static bool BrakeBehindOn() { static const SupComSimSwitch::Switch on{"SupComBrakeBehind", true}; return on; }
+// a mover that is pushed aside still counts as one that drives (GiveWayAmong)
+static bool ShovedDrivesOn() { static const SupComSimSwitch::Switch on{"SupComShovedDrives", true}; return on; }
 static constexpr float HEAD_ON_KEEP = 0.25f;                // DESIGN: of top speed, what the one that keeps its line brakes to (faster than SupComMover's limit, so the other still sees a mover)
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
@@ -6152,6 +6154,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	RestAimOn();   // their first question reads the match option: not on several threads
 	LaneAimOn();
 	BrakeBehindOn();
+	ShovedDrivesOn();
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
@@ -6251,8 +6254,11 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 
 		if (mt == nullptr || mt->progressState != Active || mt->maxSpeed <= 0.0f || mt->crossYieldTo == owner->id)
 			continue;
-		// one standing for any other reason is an obstacle, not a crossing mover
-		if (u->speed.SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && mt->crossYieldTo < 0)
+		// one standing for any other reason is an obstacle, not a crossing mover. Not one that is pushed aside: its speed is zero while the push
+		// lasts, but it is on its way. Left out, its follower and the crossing column drove into it and pushed it again (PROBE-MOVE2-COLUMNS-CROSSING
+		// seed 8, L23385). PARITY: faf-re CAiSteeringImpl.cpp:545-582, whoever has a path is a unit to yield to, whatever its speed
+		if (u->speed.SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && mt->crossYieldTo < 0
+			&& !(mt->scPushBack.SqLength2D() > 0.0f && ShovedDrivesOn()))
 			continue;
 
 		const float3 odir = TravelDirOf(u);
