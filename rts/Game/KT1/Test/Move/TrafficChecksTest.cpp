@@ -264,12 +264,88 @@ KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lan
 	}
 	KT1_CHECK(!l.inside && !r.inside);
 	KT1_CHECK(!WaitsBeside(l, r, false, false, frame, turn) && WaitsBeside(r, l, false, false, frame, turn));
+	// 00a050c325 on the Mac, seed 1: one held on the lane behind one flush with the wall is not inside, and is nearer than that one
+	KT1_CHECK(!CountsInside(28.2f, 10.4f, w, 2.0f, true) && CountsInside(28.2f, 10.4f, w, 2.0f, false));
+	KT1_CHECK(MouthWay(28.2f, 10.4f) < MouthWay(16.0f, -22.1f));
 	// one on its way in goes on though the others have waited longer than a turn; those behind it do not
 	l.inside = true;
 	KT1_CHECK(!WaitsBeside(l, r, false, true, frame, turn) && WaitsBeside(l, r, false, false, frame, turn));
 	// it stops only for one that is inside, and not at all once committed
 	r.inside = true;
 	KT1_CHECK(WaitsBeside(l, r, false, true, frame, turn) && !WaitsBeside(l, r, true, true, frame, turn));
+}
+
+KT1_CASE("MOVE-TWO-WIDE", "PTH-002 R4: an opening for two side by side is one to take turns at while a group comes the other way") {
+	using namespace KT1::Core::Move;
+	// places for the middle of a unit 8 wide, from 0: 8 more elmos of room for each further unit beside it
+	const auto two = [](float at, float room, float w) { return FitsTwoOnly(PlayInGap(w * 2.0f, [&](float d) { return at + d > -0.01f && at + d < room + 0.01f; }), w); };
+	for (float x = 0.0f; x <= 8.0f; x += 1.0f)
+		KT1_CHECK(two(x, 8.0f, 8.0f));                          // t1_land_tank_a in PTH-002-B's gap, 16 wide, from any place in it
+	KT1_CHECK(!two(0.0f, 0.0f, 16.0f));                         // pth_m1 there: one at a time, as before
+	for (float x = 0.0f; x <= 16.0f; x += 1.0f)
+		KT1_CHECK(!two(x, 16.0f, 8.0f));                        // three fit
+	KT1_CHECK(!TurnsAbreast(10, 0) && !TurnsAbreast(1, 1));   // nobody comes, or one against one: beside each other
+	KT1_CHECK(TurnsAbreast(2, 1) && TurnsAbreast(1, 2) && TurnsAbreast(10, 10));
+}
+
+KT1_CASE("MOVE-MEETS-AHEAD", "MO3: two that come at each other see it two seconds of both ways off, unless one stops before they meet") {
+	using namespace KT1::Core::Move;
+	const float v = 27.2f;   // a T1 tank, elmos a second
+	KT1_CHECK(MeetsAhead(96.0f, v, v, 300.0f, 300.0f));      // five footprints were 40
+	KT1_CHECK(MeetsAhead(108.0f, v, v, 300.0f, 300.0f));
+	KT1_CHECK(!MeetsAhead(109.0f, v, v, 300.0f, 300.0f));
+	KT1_CHECK(!MeetsAhead(-1.0f, v, v, 300.0f, 300.0f));     // past each other
+	KT1_CHECK(!MeetsAhead(96.0f, v, v, 47.0f, 300.0f));      // this one arrives first
+	KT1_CHECK(!MeetsAhead(96.0f, v, v, 300.0f, 47.0f));      // the other does
+	KT1_CHECK(!MeetsAhead(60.0f, v, 0.0f, 300.0f, 1.0f));    // 2 s of its own way are 54
+}
+
+KT1_CASE("MOVE-LANE-POINT", "PTH-002-E: a lane a few degrees off the corridor keeps its point beside the wall, not in it") {
+	using namespace KT1::Core::Move;
+	// seed 6, u4 at f=8112: the lane at z 1176.6, its point 40 on along (0.99, -0.13) at 1171.4; the middle of the tank fits from 1176 to 1208
+	const auto free = [](float z) { return z >= 1176.0f && z <= 1208.0f; };
+	float off = 9.0f;
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1171.41f + d * 0.99f); }, off));
+	KT1_CHECK_EQ(off, 5.0f);
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1212.6f + d * 0.99f); }, off) && off == -5.0f);   // the other wall
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1180.0f + d); }, off) && off == 0.0f);            // free: as it was
+	off = 9.0f;
+	KT1_CHECK(!LanePoint(8.0f, [&](float d) { return free(1160.0f + d); }, off) && off == 9.0f);
+	KT1_CHECK(!LanePoint(0.0f, [&](float d) { return free(1171.41f + d); }, off));                         // the switch off
+}
+
+KT1_CASE("MOVE-REST-LINE", "PTH-002-E: a unit at rest judges oncoming traffic by its way, whichever way its body has turned") {
+	using namespace KT1::Core::Move;
+	float x = 9.0f, z = 9.0f;
+	KT1_CHECK(RestLine(false, 30.0f, 40.0f, x, z));
+	KT1_CHECK(x > 0.599f && x < 0.601f && z > 0.799f && z < 0.801f);
+	x = 9.0f, z = 9.0f;
+	KT1_CHECK(!RestLine(true, 30.0f, 40.0f, x, z) && x == 9.0f && z == 9.0f);   // one that moves: by its movement, as before
+	KT1_CHECK(!RestLine(false, 0.5f, 0.5f, x, z) && x == 9.0f && z == 9.0f);    // on its point: there is no way
+}
+
+KT1_CASE("MOVE-WAY-IN", "PTH-002-A: a tank beside a gap turns in to it before the wall, not at the point behind the wall (L22929)") {
+	using namespace KT1::Core::Move;
+	// L22929, tank 1 at f=636, in cells: the wall is x 30 to 31, the gap z 10 to 11, the tank half a cell wide
+	const float px = 28.56f, pz = 9.60f, tx = 31.25f, tz = 10.75f;
+	const auto stands = [](float x, float z) { return x + 0.25f <= 30.0f || x - 0.25f >= 31.0f || (z >= 10.25f && z <= 10.75f); };
+	const auto open = [&](float ax, float az, float bx, float bz) {
+		for (int i = 0; i <= 200; i++) {
+			if (!stands(ax + (bx - ax) * float(i) / 200.0f, az + (bz - az) * float(i) / 200.0f))
+				return false;
+		}
+		return true;
+	};
+	KT1_CHECK(!open(px, pz, tx, tz));
+	const int steps = 12, sides = 6;
+	const auto x = [&](int w, int n, int o) { return px + (tx - px) * (w == 0? 1.0f - float(n) / float(steps): float(o) / float(sides)); };
+	const auto z = [&](int w, int n, int o) { return pz + (tz - pz) * (w == 0? float(o) / float(sides): 1.0f - float(n) / float(steps)); };
+	int way = -1, k = -1, m = -1;
+	KT1_CHECK(WayIn(steps, sides, 0, [&](int w, int o) { return open(x(w, steps, o), z(w, steps, o), x(w, 0, o), z(w, 0, o)) && open(x(w, 0, o), z(w, 0, o), tx, tz); },
+		[&](int w, int n, int o) { return open(px, pz, x(w, n, o), z(w, n, o)); }, way, k, m));
+	KT1_CHECK(way == 0 && x(way, k, m) > px + 0.5f && x(way, k, m) < tx);   // ahead of the tank
+	KT1_CHECK(m == 4 && z(way, k, m) >= 10.25f && z(way, k, m) < 10.5f);     // on its own side of the gap
+	KT1_CHECK(!WayIn(steps, sides, 0, [](int, int) { return true; }, [](int, int, int) { return false; }, way, k, m));
 }
 
 KT1_CASE("MOVE-CORRIDOR-LANES", "PTH-002-E: two groups in a corridor two abreast take opposite walls") {

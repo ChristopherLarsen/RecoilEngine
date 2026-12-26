@@ -18,6 +18,7 @@
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Sim/Misc/GeometricObjects.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Sound/ISoundChannels.h"
 #include "System/float3.h"
@@ -66,7 +67,10 @@ void Play(const DisplayEvent& e) {
 
 } // namespace
 
-void Replay() { DisplayEvents::Replay(&Play); }
+void Replay() {
+	DisplayEvents::Replay(&Play);
+	projectileHandler.StepNewEffects();   // what was just made has missed the step's update
+}
 
 void ListenRaw(int32_t type, Listener listener) { Listeners().emplace_back(type, std::move(listener)); }
 void ResetListeners() { Listeners().clear(); }

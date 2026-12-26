@@ -48,6 +48,10 @@ private:
 // (it is off, or the viewer has no units of their own), so a box makes one sound.
 inline bool StockSelectSound(bool managed, bool spectating) { return !managed || spectating; }
 
+// PARITY: faf-re ui/SelectionDragger.cpp:399-419, lua.nx2:lua/ui/game/gamemain.lua:697: a box selects once, what it keeps. The
+// engine's own box has all in it selected by the time the button is up; the change is told after HudSelect has put its own in place.
+inline bool SelectionWaits(bool pressHeld, bool buttonDown) { return pressHeld && !buttonDown; }
+
 // The replay camera setting scales its own click tolerance. Both the engine
 // preview and HUD release use displacement from the press, never path length.
 inline float DragThreshold(float pixels, float scale, float multiplier = 1.0f) {

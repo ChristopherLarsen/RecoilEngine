@@ -8,6 +8,7 @@
 #include <set>
 #include "Game/KT1/UI/HudHost/Handler.h"
 
+#include "Game/KT1/Core/HudKit/CardFacts.h"
 #include "Game/KT1/Core/HudKit/SplitPieces.h"
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
@@ -99,6 +100,7 @@ void WeaponFacts(const WeaponDef& def, Core::HudKit::Weapon& row) {
 	if (row.category == "none") row.category.clear();
 	if (num("kamikaze") != 0.0f) row.category = "kamikaze";
 	else if (row.category.empty() && def.type == "AircraftBomb") row.category = "bomb";
+	Core::HudKit::SetCardCategory(row, text("card_category"), text("card_total"));
 	row.upgrade = text("enhancement");
 	row.manualFire = def.manualfire;
 	row.splash = def.damages.damageAreaOfEffect;
@@ -809,6 +811,9 @@ std::vector<int> boxPreview;
 void PickSquare(float half) { pickHalf = half; }
 void BoxPreview(std::vector<int> units) { boxPreview = std::move(units); }
 const std::vector<int>& BoxPreview() { return boxPreview; }
+static bool pressHeld = false;
+void HoldPress(bool held) { pressHeld = held; }
+bool PressHeld() { return pressHeld; }
 // Every army in sight, as the original's pick (faf-re ui/UiRuntimeTypes.cpp:20932-21110): a unit on a carrier, a dead one and one
 // still hidden while it goes up are left out; the nearest position on screen wins (Core/HudSelect/Select.h NearestPick).
 template <class Seen> static std::optional<int> NearIn(int x, int y, const Seen& seen) {

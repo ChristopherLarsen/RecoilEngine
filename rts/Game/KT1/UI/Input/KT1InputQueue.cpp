@@ -654,22 +654,29 @@ private:
 		const auto t = Input::TraceAt(x, y);
 		if (t.kind != Input::Hit::Feature) return false;
 		const bool shift = U::Keys().shift;
-		std::optional<int> lead;
+		std::vector<std::pair<int, Input::Rebuild>> builders;
 		std::vector<int> helpers;
 		for (const int u: M::Selection()) {
-			const auto r = Input::RebuildOf(L, t.id, u);
-			if (!r) {
-				const auto* d = U::Of(L, u);
-				if (d != nullptr && d->builder && !d->factory && CanHelp(u, d->id)) helpers.push_back(u);
+			if (const auto r = Input::RebuildOf(L, t.id, u)) {
+				builders.emplace_back(u, *r);
 				continue;
 			}
-			Input::Give(L, {u}, -r->def, {r->at.x, r->at.y, r->at.z, static_cast<float>(r->facing)}, shift ? Input::SHIFT : 0);
-			if (!lead) lead = u;
+			const auto* d = U::Of(L, u);
+			if (d != nullptr && d->builder && !d->factory && CanHelp(u, d->id)) helpers.push_back(u);
 		}
-		if (!lead) return false;
+		if (builders.empty()) return false;
+		// Without Shift the original's Rebuild callback clears the queues by script (lua.nx2 SimCallbacks.lua:195-205), past the
+		// gate that keeps an upgrading commander's (OR4c): Stop passes that gate, and the new orders then join the empty queue
+		if (!shift) {
+			std::vector<int> all = helpers;
+			for (const auto& [u, r]: builders) all.push_back(u);
+			Input::Give(L, all, Input::STOP, {});
+		}
+		for (const auto& [u, r]: builders)
+			Input::Give(L, {u}, -r.def, {r.at.x, r.at.y, r.at.z, static_cast<float>(r.facing)}, Input::SHIFT);
 		// Wreckage.Rebuild gives the remaining engineers the assist job.
 		// Guard the builder since the frame does not exist at issue time.
-		if (!helpers.empty()) Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
+		if (!helpers.empty()) Input::Give(L, helpers, Input::GUARD, {static_cast<float>(builders.front().first)}, Input::SHIFT);
 		if (!shift) Input::Disarm();
 		return true;
 	}

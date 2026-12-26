@@ -53,9 +53,9 @@ constexpr Pair NAMES[] = {{"Normal", "normal"}, {"Move", "move"}, {"Attack", "at
 constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailable", "shot_kill", "shot_nokill", "shot_unknown", "reticle_red", "reticle_b_red", "buildline",
 	"buildline_bad", "guard_ally", "repair_ally", "grab", "waypoint_hover", "waypoint_drag", "draw", "erase", "ping", "busy", "notallowed", "scroll_n", "scroll_ne", "scroll_e",
 	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw",
-	"sacrifice", "ferry"};   // UI23: their own slots (CUR-022, CUR-023); a stand-in image until the art comes (Core/Input/CursorArt.h)
+	"sacrifice", "ferry", "teleport"};   // UI23: their own slots (CUR-014, CUR-022, CUR-023); a stand-in image until the art comes (Core/Input/CursorArt.h)
 // an armed order's action -> its cursor
-constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpSacrifice"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpFerry"}};   // UI-T6: the ferry order takes a friendly beacon target; UI23: sacrifice and ferry have their own
+constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpSacrifice"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpFerry"}, {"cmd_teleport", "SpTeleport"}};   // UI-T6: the ferry order takes a friendly beacon target; UI23: sacrifice, ferry and teleport have their own
 
 constexpr int DOTS = 6;                                  // DESIGN: the aid's dots, and half their size in pixels
 constexpr float DOT = 1.5f, END_DOT = 3.0f;
@@ -405,13 +405,12 @@ private:
 		if (const auto r = I::TeleportReadout(jumps, onMap)) Lines(*r, m);
 	}
 	// UI23: the readout beside the pointer, the original's two lines: an energy icon and the energy in yellow, a clock and the time.
-	// The icons are plain stand-ins until the art comes.
+	// Our own icons: tools/ui/make_readout_icons.py in the game repository.
 	void Lines(const I::Readout& r, const Input::Pointer& m) const {
 		const float s = Scale(), icon = ICON * s, x = m.x + JUMP_X * s, top = m.y - JUMP_Y * s;
 		const float low = top - icon - ICON_GAP * s, text = x + icon + TEXT_GAP * s;
-		HudDraw::Rect(ENERGY, {x, top - icon, x + icon, top});
-		HudDraw::Rect(WHITE, {x, low - icon, x + icon, low});
-		HudDraw::Rect({0.0f, 0.0f, 0.0f, 1.0f}, {x + icon * 0.25f, low - icon * 0.75f, x + icon * 0.75f, low - icon * 0.25f});   // the clock's face
+		HudDraw::Image("LuaUI/skin/img/readout_energy.png", {x, top - icon, x + icon, top});
+		HudDraw::Image("LuaUI/skin/img/readout_clock.png", {x, low - icon, x + icon, low});
 		HudDraw::Text(r.energy, text, top - icon * 0.8f, JUMP_SIZE * s, ENERGY);
 		HudDraw::Text(r.time, text, low - icon * 0.8f, JUMP_SIZE * s, WHITE);
 		HudDraw::End();

@@ -253,6 +253,23 @@ KT1_CASE("ORDQ-CUT-POINT", "UnitCmdDone: a cut move gets a step, to the ordered 
 	KT1_CHECK(!PlanWaypointStep(f, recs, p, due) && !due.active);
 }
 
+// L23269: a tank passed its corner at (400, 0) in the goal's cell, 4.1 elmos from the point with an arrival radius of 4
+KT1_CASE("ORDQ-CELL-ENDS", "a move that ended in its goal's cell is not sent back to the point; one that ended outside is") {
+	const WaypointParams p = Wp();
+	MoveDoneFacts f;
+	f.ownMove = f.moreMoves = true;
+	f.x = 400; f.radius = 4;
+	f.ux = 398.9f; f.uz = 3.96f;
+	WaypointDue due;
+	KT1_CHECK(!PlanWaypointStep(f, {}, p, due) && !due.active);
+	f.uz = 4.5f;
+	KT1_CHECK(PlanWaypointStep(f, {}, p, due) && due.active);
+	WaypointStep w;
+	KT1_CHECK(!RunWaypoint(w, At(398.9f, 4.5f, 400, 0, 4, 10), p).finished);
+	KT1_CHECK(RunWaypoint(w, At(398.9f, 3.96f, 400, 0, 4, 11), p).finished);
+	KT1_CHECK(!w.active);
+}
+
 KT1_CASE("ORDQ-FAILED-MOVE", "a move counts as failed by its tag while it is finished, and an order finished inside that does not") {
 	KT1_CHECK(!FailedMove::Is(7));
 	{
@@ -943,12 +960,6 @@ std::vector<Queued> FromFactory(int exitSteps, OrderOrigin origin) {
 KT1_CASE("ORD-R16-RALLY-LOOP-LAND", "factory rally Move A + Shift-Patrol B, C behind two exit steps: patrol A, B, C (loops back to A)") {
 	const std::vector<float> want{1300, 1400, 1500};
 	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Player)) == want);
-}
-
-KT1_CASE("ORD-CANCEL-CUT-FOLLOWER", "DS-000004: the cancel-distance cut only before a plain Move (FAF: Guard/Attack/Reclaim wait for the goal)") {
-	KT1_CHECK(CancelDistanceCut(true, true));     // Move then Move: cut, the waypoint step corrects it
-	KT1_CHECK(!CancelDistanceCut(true, false));   // Move then Guard, Attack, Reclaim, Patrol: no cut
-	KT1_CHECK(!CancelDistanceCut(false, true));   // nothing move-like behind: no cut (stock)
 }
 
 KT1_CASE("ORD-R16-RALLY-LOOP-AIR", "factory rally for an aircraft (no queued exit step): patrol A, B, C") {

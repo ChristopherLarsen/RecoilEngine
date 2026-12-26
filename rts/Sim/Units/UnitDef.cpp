@@ -758,6 +758,12 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 			};
 			kt1ReachSide = KT1::Core::Reach::BodySide(xsize, zsize, !IsImmobileUnit(), squares("supcom_footprint_squares") != 0,
 				squares("pm_fp_x"), squares("pm_fp_z"));
+			const auto body = [&](const char* key) {
+				const auto it = customParams.find(key);
+				return it != customParams.end() ? static_cast<float>(std::atof(it->second.c_str())) : 0.0f;
+			};
+			kt1CellsX = KT1::Core::Reach::Cells(xsize, squares("pm_fp_x"), body("supcom_footprint_x"));
+			kt1CellsZ = KT1::Core::Reach::Cells(zsize, squares("pm_fp_z"), body("supcom_footprint_z"));
 		}
 
 		// raised platforms (03-056): customParams.supcom_raised_platforms, comma floats (elmos),

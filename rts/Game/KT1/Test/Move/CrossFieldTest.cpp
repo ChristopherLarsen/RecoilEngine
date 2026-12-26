@@ -21,7 +21,9 @@ bool Wanted(const CrossLook& l, const CrossMover& m) {
 	const float cos = l.dirX * m.dirX + l.dirZ * m.dirZ;
 	if (cos < -0.7f) {
 		const float along = dx * l.dirX + dz * l.dirZ;
-		return along > 0.0f && along < l.half * 10.0f && std::fabs(dx * -l.dirZ + dz * l.dirX) < l.half + m.half;
+		const float way = -(dx * m.dirX + dz * m.dirZ);   // the far one is measured along the other's line, and may lie behind this one's own heading
+		return (along > 0.0f && along < l.half * 10.0f && std::fabs(dx * -l.dirZ + dz * l.dirX) < l.half + m.half)
+			|| (way > 0.0f && along < l.farLook && std::fabs(dx * m.dirZ - dz * m.dirX) < l.half + m.half + l.beside);
 	}
 	if (std::fabs(cos) > l.maxCos)
 		return false;
@@ -65,6 +67,10 @@ KT1_CASE("MOVE-CROSS-FIELD", "the look on the copies keeps every unit the full t
 			const CrossMover me = mover();
 			const float half = std::fabs(me.half);
 			CrossLook look{me.x, me.z, 80.0f + half * 4.0f, me.dirX, me.dirZ, half, 0.71f, 2.0f, 16.0f};
+			if (n % 2 == 1) {   // with the long look at those that come the other way (SupComHeadOnLook)
+				look.farLook = look.reach * 2.0f;
+				look.beside = 4.0f;
+			}
 			std::vector<char> kept[2] = {std::vector<char>(N), std::vector<char>(N)};
 			for (const bool e: {false, true}) {
 				look.exact = e;

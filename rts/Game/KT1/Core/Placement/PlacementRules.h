@@ -171,11 +171,13 @@ template<class IsFree>
 bool StandSpot(const Rect& skirt, float grow, Half unit, float cx, float cz, float bx, float bz, float step, int maxTests,
 	IsFree&& isFree, float& outX, float& outZ);
 
-// it has reached that spot: a walker within a square; a flier within a quarter of a map unit (PARITY:faf-re CUnitMotion.cpp:50, 1708),
-// or where its flight ended within a square. sqGap: squared, elmos
-inline bool AtStand(float sqGap, bool flies, bool ended) {
+// it has reached that spot: a walker in the spot's own cell (PARITY:faf-re CAiPathNavigator.cpp:1656-1661, and only then does the task go on,
+// CUnitRepairTask.cpp:470-508); a flier within a quarter of a map unit (PARITY:faf-re CUnitMotion.cpp:50, 1708). DESIGN: either, where its
+// move ended by itself within a square. sqGap: squared, elmos; inCell: Move::InGoalCell
+inline bool AtStand(float sqGap, bool inCell, bool flies, bool ended) {
 	constexpr float SQUARE = 8.0f, CLOSE = 2.0f;   // elmos
-	return sqGap <= (flies && !ended ? CLOSE * CLOSE : SQUARE * SQUARE);
+	if (ended) return sqGap <= SQUARE * SQUARE;
+	return flies ? sqGap <= CLOSE * CLOSE : inCell;
 }
 
 // the nearest a straight step from a to b came to the spot s, squared, elmos
@@ -187,6 +189,15 @@ inline float SqGapPassed(float ax, float az, float bx, float bz, float sx, float
 }
 // DESIGN: a builder on its way to its spot gets on as long as it leaves two squares behind it; the original's move task has no time limit
 inline constexpr bool GetsOn(float sqMoved) { return sqMoved > 16.0f * 16.0f; }
+
+// PARITY:faf-re Unit.cpp:16018-16040: a spot another builder is on its way to is not free; edges may touch
+inline bool SpotHeld(float x, float z, Half unit, const std::vector<Rect>& held) {
+	const Rect at = Around(x, z, unit);
+	for (const Rect& r: held) {
+		if (Overlap(at, r)) return true;
+	}
+	return false;
+}
 
 // ---------------------------------------------------------------- props under a site (BLD-001 R3, R4; MAP-001 R5)
 struct Prop {

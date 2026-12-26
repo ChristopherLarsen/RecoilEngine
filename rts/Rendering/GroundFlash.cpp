@@ -326,7 +326,7 @@ void CSimpleGroundFlash::Draw()
 	const float age = this->age + agerate * KT1::Fx::Between();
 	const float size = this->size + sizeGrowth * KT1::Fx::Between();
 	if constexpr (!KT1::Fx::STOCK) {
-		if (age >= 1.0f) return;
+		if (age >= 1.0f || age < 0.0f) return;   // below 0: before its first step
 	}
 
 	UpdateRotation();

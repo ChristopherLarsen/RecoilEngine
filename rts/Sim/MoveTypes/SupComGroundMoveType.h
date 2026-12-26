@@ -185,6 +185,7 @@ public:
 protected:
 	bool IsAtGoal() const override;
 	bool BrakesAhead() const override;
+	bool DrivesThrough() const override;
 	bool PatrolLegWaits() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
@@ -247,7 +248,9 @@ private:
 	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
 	bool NoWallNear(const float3& p, float within) const;
 	// KT1 crowd step cost: the axis (0 x, 1 z, -1 none) a one-unit gap at or beside wp is crossed on, and where
-	int FindGap(const float3& wp, float3& at) const;
+	int FindGap(const float3& wp, float3& at) const;   ///< -1 none, else the axis; with TWO_WIDE when two units fit in it side by side
+	int FindTwoWide(const float3& p, float3& at) const;
+	bool GroupComesThrough(const float3& at, const float3& dir) const;
 	int RememberedGap(const float3& wp, float3& at) const;
 	// FindGap's answer and everything it was read from. Not saved: it is only ever what FindGap would return
 	struct GapMemo {
@@ -322,6 +325,7 @@ private:
 	float3 FitWaypoint(const float3& wp) const;
 	float3 NearestFit(const float3& wp) const;
 	/// a point near the unit from which the footprint fits on to fit, or fit
+	float3 WayInTo(const float3& fit, bool structures) const;
 	float3 RoundCorner(const float3& fit, bool structures) const;
 	float3 PressedWaypoint(const float3& wp, bool structures) const;
 	/// SupComPathSmooth: the farthest point of the path reached in a straight line over open ground, or cwp
@@ -353,6 +357,7 @@ private:
 	bool HoldsAgainstPush() const override;
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
+	int KT1FormationGroup() const override { return priorityGroup; }
 	bool PlainMoveTo(const float3& g) const; // MO3b: the front order is a move, attack-move or patrol to about this point
 	float CoverReach() const;
 	void GrowCoverReach();
@@ -514,6 +519,7 @@ private:
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;
+	int headOnTo = -1;           ///< MO3: the nearest unit that comes the other way and that this one steps aside for, seen from far off (-1: none)
 	int standerPlanned = -1;     ///< MO2a: the standing unit last planned round on the way, and when
 	int standerPlannedFrame = 0;
 	unsigned int smoothPathID = 0;

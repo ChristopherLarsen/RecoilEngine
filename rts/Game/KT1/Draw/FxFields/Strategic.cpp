@@ -44,7 +44,7 @@ Warning LaunchWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	w.on = true;
 	w.relation = viewer;
 	w.sound = c.alert_kind;
-	w.at = static_cast<float>(e.orderStep) * stepSeconds;
+	w.at = static_cast<float>(e.launchStep) * stepSeconds;
 	if (viewer == Viewer::Own) {
 		w.text = c.warn_own;
 		w.sound = c.alert_kind_own;

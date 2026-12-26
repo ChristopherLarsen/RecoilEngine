@@ -126,6 +126,32 @@ KT1_RATE_CASE("FXRATE-SEEN", "a particle of a few frames is drawn from its start
 	}
 }
 
+// A hit's effects are made after the step's update. Without a step of their own they were drawn at an age below 0 for one step, and a
+// colour below 0 comes out white (the X commander's upgrade beam at 10 steps a second, 2026-12-25).
+KT1_CASE("FXRATE-NEW", "an effect made after the update has its first step at once, and no effect has two in one step") {
+	std::vector<int32_t> steps(5, 1);   // five that the update has moved
+	std::size_t done = steps.size();
+	const auto size = [&] { return steps.size(); };
+	const auto step = [&](std::size_t from, std::size_t to) {
+		for (std::size_t i = from; i < to; ++i) {
+			++steps[i];
+			if (i == 6) steps.push_back(0);   // a spawner's child
+		}
+	};
+	ER::StepNew(done, size, step);
+	KT1_CHECK(done == 5 && steps == std::vector<int32_t>(5, 1));
+	steps.resize(8, 0);
+	ER::StepNew(done, size, step);
+	KT1_CHECK(done == 9 && steps == std::vector<int32_t>(9, 1));
+	ER::StepNew(done, size, step);   // the next drawn frame of the same step
+	KT1_CHECK(steps == std::vector<int32_t>(9, 1));
+	// one that makes another each time does not hold the frame up
+	std::vector<int32_t> endless(1, 0);
+	done = 0;
+	ER::StepNew(done, [&] { return endless.size(); }, [&](std::size_t, std::size_t) { endless.push_back(0); });
+	KT1_CHECK(done < endless.size() && endless.size() < 10);
+}
+
 KT1_RATE_CASE("FXRATE-FLAME", "a muzzle flame of 1 to 9 frames burns as long as stock's and is gone after") {
 	const int32_t S = testCase.StepsPerSecond();
 	constexpr int32_t DRAWS = 30;   // a step: whole parts of a frame at both rates

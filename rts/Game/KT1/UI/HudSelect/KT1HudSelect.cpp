@@ -169,8 +169,10 @@ protected:
 		barSince = BAR_REFRESH;
 		press.reset();
 		down = false;
+		U::HoldPress(false);
 	}
 	void Released() override {
+		U::HoldPress(false);
 		U::DragThresholds(0, 0);
 		U::PickSquare(0);
 		U::BoxPreview({});
@@ -422,6 +424,7 @@ private:
 			down = true;
 			if (noBand) return;
 			press = Press{m.pressX, m.pressY, M::Selection()};
+			U::HoldPress(true);            // the host tells no change from the release until it is answered below
 			bandApplied.reset();
 			return;
 		}
@@ -432,6 +435,7 @@ private:
 		}
 		if (!down) return;
 		down = false;
+		U::HoldPress(false);
 		U::BoxPreview({});
 		const auto p = std::exchange(press, std::nullopt);
 		if (!p) return;

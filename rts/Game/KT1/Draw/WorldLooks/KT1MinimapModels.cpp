@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw system: MinimapModels (version 1), WORLDDRAW family: unit and prop models on the overview map at reduced
-// detail: untextured, team-tinted shapes from straight above, under the fog and the icons.
+// detail, from straight above, under the fog and the icons. As the original's cartographic mesh pass (mesh.fx,
+// CartographicUnit and CartographicFeature): a unit in its team colour, see-through where it faces up; a prop in the map's
+// height ramp, shaded in four steps; nothing under the water surface.
 //
 // Replaces:   gfx_minimap_models.lua, LuaUI/lib/mm_models.lua. Stand-down (game side): the widget's DrawInMiniMap returns
 //             early while Spring.KT1.Enabled("MinimapModels") is true.
@@ -21,16 +23,21 @@
 #include "Game/KT1/Core/DrawHost/MinimapModel.h"
 #include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Game/KT1/Draw/Common/DrawTarget.h"
+#include "Game/KT1/Draw/FarView/FarViewConfig.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
+#include "Map/ReadMap.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/Shaders/Shader.h"
 #include "System/Log/ILog.h"
+#include "System/MathConstants.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -58,6 +65,56 @@ struct Item {
 class MinimapModelsRule;
 MinimapModelsRule* current = nullptr;
 bool hosted = false;
+
+// the texture onto the map, by a program of our own as the fog's: the fixed stage drew it nowhere (UI22, L22931 and L22990:
+// 19 models drawn, no pixel of the map changed, while Lua drew the same model into a texture of its own)
+constexpr const char* COPY = "MinimapModelsCopy";
+constexpr const char* COPY_FS = R"(
+uniform sampler2D modelTex;
+void main() { gl_FragColor = texture2D(modelTex, gl_TexCoord[0].st); }
+)";
+// the models into their texture as the original's cartographic mesh pass (community mesh.fx CartographicVS, CartographicPS,
+// techniques CartographicUnit and CartographicFeature). The modelview holds only a piece's own pose; the model's spot on the
+// texture comes in `place`
+constexpr const char* PAINT = "MinimapModelsPaint";
+constexpr const char* PAINT_VS = R"(#version 120
+uniform mat4 place;      // the model's spot, size and heading on the texture
+uniform vec2 turn;       // cosine and sine of its heading: model axes to the world's
+uniform float baseY;     // the model's height in the world, elmos
+varying vec3 normal;     // world axes
+varying float elevation; // elmos
+void main() {
+	vec4 p = gl_ModelViewMatrix * gl_Vertex;
+	vec3 n = mat3(gl_ModelViewMatrix) * gl_Normal;
+	normal = vec3(n.x * turn.x + n.z * turn.y, n.y, n.z * turn.x - n.x * turn.y);
+	elevation = p.y + baseY;
+	gl_FrontColor = gl_Color;
+	gl_Position = gl_ProjectionMatrix * place * p;
+}
+)";
+constexpr const char* PAINT_FS = R"(#version 120
+uniform int prop;        // 1: a prop, in the height ramp; 0: a unit, in its team colour
+uniform vec3 rampLow, rampHigh;
+uniform vec3 band;       // the water surface, the ramp's low and high heights, elmos
+varying vec3 normal;
+varying float elevation;
+void main() {
+	if (elevation < band.x) discard;   // under the water surface
+	vec3 n = normalize(normal);
+	if (n.y < 0.0) discard;            // turned down: from above, the faces the original culls
+	if (prop == 1) {
+		vec3 c = mix(rampLow, rampHigh, clamp((elevation - band.y) / max(band.z - band.y, 1.0), 0.0, 1.0));
+		float tone = dot(n, normalize(vec3(-1.0, 3.0, -1.0)));
+		float lit = 0.25 + (tone > 0.21 ? 0.25 : 0.0) + (tone > 0.66 ? 0.5 : 0.0);
+		gl_FragColor = vec4(c * lit + vec3(tone > 0.95 ? 0.1 : 0.0), 1.0);
+	} else {
+		gl_FragColor = vec4(gl_Color.rgb, clamp(1.0 - n.y, 0.5, 1.0));
+	}
+}
+)";
+constexpr int CHANNELS = 4;        // DESIGN: RGBA
+constexpr int ALPHA = 3;           // DESIGN: RGBA's last
+constexpr int LATER_LOOK = 30;     // KT1 lint: allow frame-literal DESIGN: drawn copies, not sim steps: a redraw or two have been shown by then
 
 constexpr int MOST_UNITS = 8;      // DESIGN: texture units cleared before a plain draw (fixed function has 4 to 8)
 constexpr int CLIP_PLANES = 6;     // DESIGN: GL's own guaranteed count of user clip planes
@@ -161,6 +218,12 @@ public:
 		front.Kill();
 		back.Kill();
 		PlainGl::Release();
+		DrawGl::Release(COPY, copy);
+		copyTried = false;
+		DrawGl::Release(PAINT, paint);
+		paintTried = false;
+		if (query != 0) glDeleteQueries(1, &query);
+		query = 0;
 		props.clear();
 		view = nullptr;
 	}
@@ -185,13 +248,7 @@ public:
 		}
 		if (resting && ++restAge >= IDLE_RECHECK) resting = false;
 		Advance();
-		const PlainGl plain(false);
-		glEnable(GL_TEXTURE_2D);
-		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-		DrawGl::Texture(0, front.Texture());
-		// as the Lua drew it: gl.TexRect's default flips the texture, so the models stand mirrored north to south (port first)
-		DrawGl::TexRect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f, 1.0f, 0.0f);
-		DrawGl::Texture(0, 0);
+		Copy();
 	}
 	int Shown() const { return shown; }
 	// once for each change of what stops the drawing (nullptr: it draws), so a run's log tells why the map shows no model
@@ -199,6 +256,7 @@ public:
 		if (why == said || (why != nullptr && said != nullptr && std::strcmp(why, said) == 0)) return;
 		said = why;
 		LOG("[KT1] MinimapModels: %s (map %d x %d px)", why != nullptr ? why : "drawing", width, height);
+		if (why == nullptr) copies = 0;
 	}
 
 	bool resting = false, woken = false;
@@ -207,6 +265,56 @@ private:
 	float MapX() const { return float3::maxxpos + 1.0f; }
 	float MapZ() const { return float3::maxzpos + 1.0f; }
 	bool Big(float radius) const { return TWO * radius / MapX() * width >= MIN_PX; }
+
+	void Copy() {
+		if (!copyTried) {
+			copyTried = true;
+			copy = DrawGl::Program(COPY, "", COPY_FS);
+		}
+		const PlainGl plain(false);
+		++copies;
+		const bool look = copies == 1 || copies == LATER_LOOK;   // twice a drawing spell, the log says what reached the map
+		if (look) {
+			if (query == 0) glGenQueries(1, &query);
+			glBeginQuery(GL_SAMPLES_PASSED, query);
+		}
+		if (copy != nullptr) {
+			copy->Enable();
+			copy->SetUniform("modelTex", 0);
+		} else {
+			glEnable(GL_TEXTURE_2D);
+		}
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		DrawGl::Texture(0, front.Texture());
+		// as the Lua drew it: gl.TexRect's default flips the texture, so the models stand mirrored north to south (port first)
+		DrawGl::TexRect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f, 1.0f, 0.0f);
+		DrawGl::Texture(0, 0);
+		if (copy != nullptr) copy->Disable();
+		if (!look) return;
+		glEndQuery(GL_SAMPLES_PASSED);
+		GLuint samples = 0;
+		glGetQueryObjectuiv(query, GL_QUERY_RESULT, &samples);
+		GLint fbo = 0;
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &fbo);
+		const auto on = [](GLenum cap) { return glIsEnabled(cap) == GL_TRUE ? "on" : "off"; };
+		LOG("[KT1] MinimapModels: copy %d: %d of %d texels lit, %u samples passed (%s program, framebuffer %d, scissor %s, stencil %s, alpha test %s)",
+			copies, LitTexels(front), width * height, samples, copy != nullptr ? "own" : "no", fbo, on(GL_SCISSOR_TEST), on(GL_STENCIL_TEST), on(GL_ALPHA_TEST));
+	}
+	// texels of a target with any alpha: what the models left in it
+	static int LitTexels(const DrawTarget& target) {
+		std::vector<uint8_t> texels(static_cast<size_t>(target.Width()) * static_cast<size_t>(target.Height()) * CHANNELS);
+		GLint texWas = 0, packWas = 0;
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &texWas);
+		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packWas);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		glBindTexture(GL_TEXTURE_2D, target.Texture());
+		glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+		glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texWas));
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(packWas));
+		int lit = 0;
+		for (size_t i = ALPHA; i < texels.size(); i += CHANNELS) lit += texels[i] > 0 ? 1 : 0;
+		return lit;
+	}
 
 	// the redraw in progress goes on by one slice; a whole one is shown
 	void Advance() {
@@ -283,17 +391,18 @@ private:
 	struct Place {
 		float x = 0.0f, z = 0.0f, degrees = 0.0f;
 		int team = 0;
+		float y = 0.0f;
 	};
 	bool PlaceOf(const Item& item, Place& p) const {
 		if (item.unit) {
 			UnitStatus s;
 			if (!view->Status(item.id, s)) return false;
-			p = {s.drawPos.x, s.drawPos.z, view->Heading(item.id), s.team};
+			p = {s.drawPos.x, s.drawPos.z, view->Heading(item.id), s.team, s.drawPos.y};
 			return true;
 		}
 		FeatureView f;
 		if (!view->Feature(item.id, f)) return false;
-		p = {f.pos.x, f.pos.z, f.heading, std::max(f.team, 0)};
+		p = {f.pos.x, f.pos.z, f.heading, std::max(f.team, 0), f.pos.y};
 		return true;
 	}
 
@@ -308,16 +417,38 @@ private:
 			}
 			glTranslatef(-1.0f, -1.0f, 0.0f);
 			glScalef(TWO / sx, TWO / sy, 1.0f);
+			const bool own = StartPaint();
 			const size_t last = std::min(list.size(), at + count);
 			for (; at < last; ++at) {
 				const Item& item = list[at];
 				Place p;
-				if (PlaceOf(item, p)) PaintOne(item, p, sx, sy);
+				if (PlaceOf(item, p)) PaintOne(item, p, sx, sy, own);
 			}
+			if (own) paint->Disable();
 		}
 		target.End();
 	}
-	void PaintOne(const Item& item, const Place& p, float sx, float sy) {
+	// the paint program on, with the map's ramp and heights; false: the plain fixed stage paints
+	bool StartPaint() {
+		if (!paintTried) {
+			paintTried = true;
+			paint = DrawGl::Program(PAINT, PAINT_VS, PAINT_FS);
+			LOG("[KT1] MinimapModels: paint %s", paint != nullptr ? "by the cartographic program" : "in flat colours (no program)");
+		}
+		if (paint == nullptr) return false;
+		// the original's land band: from the water surface (the lowest ground on a dry map) to the highest ground
+		const FarViewConfig fallback;
+		const MapOverlay::Row& map = MapOverlay::Current();
+		const float* low = map.ramp_dark[0] >= 0.0f ? map.ramp_dark : fallback.rampDark;
+		const float* high = map.ramp_light[0] >= 0.0f ? map.ramp_light : fallback.rampLight;
+		const float surface = readMap->HasVisibleWater() ? fallback.waterLevel : readMap->GetCurrMinHeight();
+		paint->Enable();
+		paint->SetUniform("rampLow", low[0], low[1], low[2]);
+		paint->SetUniform("rampHigh", high[0], high[1], high[2]);
+		paint->SetUniform("band", surface, surface, std::max(readMap->GetCurrMaxHeight(), surface));
+		return true;
+	}
+	void PaintOne(const Item& item, const Place& p, float sx, float sy, bool own) {
 		const float px = p.x / MapX() * sx, py = (1.0f - p.z / MapZ()) * sy;
 		Mix(static_cast<int>(px * TWO));
 		Mix(static_cast<int>(py * TWO));
@@ -332,6 +463,15 @@ private:
 		glRotatef(QUARTER_TURN, 1.0f, 0.0f, 0.0f);
 		glRotatef(p.degrees, 0.0f, 1.0f, 0.0f);
 		glColor4f(rgba[0], rgba[1], rgba[2], 1.0f);          // DESIGN: the channels
+		if (own) {   // the spot goes to the program; the modelview keeps only the pieces' poses
+			float place[16];   // DESIGN: a 4 x 4 matrix
+			glGetFloatv(GL_MODELVIEW_MATRIX, place);
+			paint->SetUniformMatrix4x4("place", false, place);
+			paint->SetUniform("turn", std::cos(p.degrees * math::DEG_TO_RAD), std::sin(p.degrees * math::DEG_TO_RAD));
+			paint->SetUniform("baseY", p.y);
+			paint->SetUniform("prop", item.unit ? 0 : 1);
+			glLoadIdentity();
+		}
 		if (item.unit) DrawShape::UnitDef(item.defId, p.team, true, true);
 		else DrawShape::FeatureDef(item.defId, p.team, true, true);
 		glPopMatrix();
@@ -353,6 +493,12 @@ private:
 	bool running = false;
 	enum class Picked { Unknown, None, Some };
 	const char* said = "";
+	Shader::IProgramObject* copy = nullptr;
+	bool copyTried = false;
+	Shader::IProgramObject* paint = nullptr;
+	bool paintTried = false;
+	GLuint query = 0;
+	int copies = 0;
 	Picked picked = Picked::Unknown;
 };
 

@@ -30,7 +30,9 @@ struct Weapon {
 	std::string name, description, damageType;
 	float damage = 0, shield = 0, reload = 0, range = 0;   // range in elmos
 	int salvo = 1, projectiles = 1;
-	std::string category;                 // customParams.range_category, or "bomb" / "kamikaze"; empty: none
+	std::string category;                 // customParams.card_category or range_category, or "bomb" / "kamikaze"; empty: none
+	bool unlisted = false;                // card_category "none": the card leaves it out
+	bool apart = false;                   // card_total "0": one of several modes of a gun, in no total
 	std::string upgrade;                  // customParams.enhancement: the upgrade that fits it
 	bool manualFire = false;
 	float splash = 0, minRange = 0;       // elmos

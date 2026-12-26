@@ -47,6 +47,18 @@ inline constexpr HeadOnStep HeadOnStepOf(HeadOn part, bool room)
 	return room? HeadOnStep::Wide: HeadOnStep::Short;
 }
 
+// Two that come at each other see it as early as the original does. PARITY: faf-re CAiSteeringImpl.cpp:279-295, 420-520: both paths are walked
+// tick by tick together, and a path is worked out 20 ticks ahead (CAiPathSpline.cpp:1184, 1287), 2 s of each one's way. Ours looked five footprints
+// ahead: two tanks were still a tenth of their width in each other's way when they met, and the push stopped both (PROBE-MOVE2-COLUMNS-OWN).
+// along: the way between them; own, other: their top speeds a second; ownWay, otherWay: what each has left. One that stops first is not met.
+inline constexpr float MEET_SECONDS = 2.0f;
+inline constexpr float MEET_BESIDE = 4.0f;   // DESIGN: elmos off the other's line beyond the two halves, so that they do not brush past
+inline constexpr bool MeetsAhead(float along, float own, float other, float ownWay, float otherWay)
+{
+	const float closing = own + other;
+	return along > 0.0f && closing > 0.0f && along < closing * MEET_SECONDS && ownWay * closing > along * own && otherWay * closing > along * other;
+}
+
 // When a standing unit on the way is planned round again: each unit once, then no sooner than `again` frames later, since a way with no other
 // route leads through it every time (DESIGN: the original plans again at each look, CAiPathNavigator.cpp:1705-1718)
 inline constexpr bool PlansAgain(int stander, int lastStander, int frame, int lastFrame, int again)
@@ -198,6 +210,48 @@ template<typename Inside> float GapMiddle(float at, float most, const Inside& in
 // play is a whole number of squares, measured up to 2 elmos short.
 inline bool FitsTwoAbreast(const GapPlay& play, float width) { return (play.hi - play.lo) > width - 4.0f; }
 
+// PTH-002 R4. An opening for two units of `width` side by side, not three. play: how far the unit's middle can go across it.
+inline bool FitsTwoOnly(const GapPlay& play, float width) { return FitsTwoAbreast(play, width) && (play.hi - play.lo) <= width * 2.0f - 4.0f; }
+// Such an opening is one to take turns at only while a group comes the other way: with nobody or one against one they pass beside each other.
+// Units of each side near it, the asking one among its own.
+inline constexpr bool TurnsAbreast(int own, int others) { return others > 0 && own + others >= 3; }
+
+// PTH-002-E. The line a unit judges the traffic by (x, z in, x, z out): one at rest by its way, not by its body. By its body, one that turned on
+// the spot to pass an oncoming unit no longer had that one before it, turned back to its way, had it before it again, and so stood turning to and
+// fro until its order ended (ca6e981220 on the Mac, seed 3). wayX, wayZ: to the point it steers at. False: it stands on that point, its body counts.
+// PARITY: faf-re ai/CAiSteeringImpl.cpp:403-470: a collision is looked for along the nodes of the unit's path.
+inline bool RestLine(bool moves, float wayX, float wayZ, float& x, float& z)
+{
+	const float sq = wayX * wayX + wayZ * wayZ;
+	if (moves || sq < 1.0f)
+		return false;
+	const float inv = 1.0f / std::sqrt(sq);
+	x = wayX * inv;
+	z = wayZ * inv;
+	return true;
+}
+
+// PTH-002-A. The way to a point behind a wall's corner, for a unit that cannot drive at it in a straight line: straight on, along x (way 0) or z (1),
+// by the open line nearest the unit's own, m of `sides` over to the point's; and the last place on that line, k of `steps` back from beside the
+// point, that the unit can turn in at. `first`: the way looked at first, the longer one: across it a line short of the wall is open too. Each keeps to its own side of the opening: all by the point's own line, 40 tanks came through a wide gap
+// in single file and the last one late (PTH-004-B, 50060e2ca0 on the Mac). lineOpen(way, m), reached(way, k, m). True: way, k, m.
+// PARITY: faf-re ai/CAiPathNavigator.cpp:1684-1718: the way ahead is looked at for the unit's whole footprint. The place is DESIGN.
+template<typename Open, typename Reached> bool WayIn(int steps, int sides, int first, const Open& lineOpen, const Reached& reached, int& way, int& k, int& m)
+{
+	for (int i = 0; i < 2; i++) {
+		way = (i == 0)? first: 1 - first;
+		for (m = 1; m <= sides; m++) {
+			if (!lineOpen(way, m))
+				continue;
+			for (k = 1; k <= steps; k++) {
+				if (reached(way, k, m))
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
 // PTH-002-A. A path's point that lies further before the gap than the unit itself (both along the gap's axis) is behind it.
 inline constexpr bool LagsBehind(float pointBefore, float unitBefore) { return pointBefore > unitBefore; }
 
@@ -263,13 +317,17 @@ inline constexpr bool Committed(float before, float across, float width)
 {
 	return before <= width * GAPT_COMMITTED && across <= width * 0.5f && across >= width * -0.5f;
 }
-// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it waits beside the lane, once it is
-// committed. One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
-inline constexpr bool CountsInside(float before, float across, float width, float inside, bool aside)
+// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it `rests` (beside the lane, or held
+// behind another one), once it is committed. One held on the lane behind one beside it, whose turn was over, kept both sides waiting for good.
+// One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
+inline constexpr bool CountsInside(float before, float across, float width, float inside, bool rests)
 {
 	const float lane = width * GAPT_LANE * 0.95f;
-	return aside? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
+	return rests? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
 }
+// The way left to the gap's middle within its mouth: along to it and half as much again across. The straight distance put one flush with the wall
+// beside the gap before one on the lane, which it then could not pass
+inline constexpr float MouthWay(float before, float across) { return before + (across < 0.0f? -across: across) * 1.5f; }
 // Whether a unit waits for the other side. One on its way in, on the lane and not told to wait before, waits only while the other side is inside:
 // told to wait once its side's turn was over, it went on and stopped by turns
 inline constexpr bool WaitsBeside(const GapSide& own, const GapSide& other, bool committed, bool onItsWay, int frame, int turn)
@@ -283,6 +341,25 @@ inline constexpr bool WaitsBeside(const GapSide& own, const GapSide& other, bool
 // span: how far the unit's middle can go from wall to wall
 inline constexpr float LANE_LOOK = 12.0f;      // DESIGN: widths
 inline constexpr bool LanesFit(float span, float width) { return span >= width && span < width * 2.25f; }
+// The point of its lane a unit steers at, moved off the wall: how far to the side of the lane, whole elmos up to `most`, the nearest free one to
+// either side. The lane runs along the middle of both groups' headings, a few degrees off the corridor, so that two widths ahead its point lay in
+// the wall; it was given up, and the unit drove straight on, half in the others' lane (PTH-002-E, KardashevMac's lines of 06aad79f12).
+template<typename Free> bool LanePoint(float most, const Free& free, float& off)
+{
+	// counted in whole numbers: with a float counter mingw g++ 13 at -O2 -frounding-math gave back 512 for 5 (case MOVE-LANE-POINT)
+	for (int i = 0; i <= static_cast<int>(most); i++) {
+		const float d = static_cast<float>(i);
+		if (free(d)) {
+			off = d;
+			return true;
+		}
+		if (free(-d)) {
+			off = -d;
+			return true;
+		}
+	}
+	return false;
+}
 // The side, 1 right and -1 left of the group's way: away from the other group, right when they are in line. diff: how far the others' middle lies
 // to the right of this group's. Both groups find the same number, each seen along its own way, so they take opposite walls.
 inline constexpr int LaneSide(float diff) { return diff > 1.0f? -1: 1; }

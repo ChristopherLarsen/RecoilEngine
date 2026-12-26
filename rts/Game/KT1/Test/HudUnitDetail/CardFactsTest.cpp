@@ -56,12 +56,51 @@ KT1_CASE("HUD-CARD-DPS", "UI14: totals by kind; manual-fire, defence, self-destr
 	upgrade.upgrade = "TORP";
 	d.weapons = {Gun("A", "direct", 10.0f, 1.0f), Gun("B", "indirect", 20.0f, 1.0f), Gun("C", "bomb", 30.0f, 1.0f), Gun("D", "antiair", 40.0f, 1.0f),
 		Gun("E", "defence", 60.0f, 1.0f), Gun("F", "kamikaze", 70.0f, 1.0f), manual, upgrade};
-	const auto t = HK::TotalsOf(HK::CardWeapons(d));
+	const auto t = HK::TotalsOf(HK::CardWeapons(d), 0);
 	KT1_CHECK(t.direct == 10.0f && t.indirect == 50.0f && t.air == 40.0f && t.naval == 0.0f);
 	const auto text = All(HK::WeaponLines(d));
 	KT1_CHECK(text.find("Launcher (Indirect fire, manual fire)\nDamage 100, range 20, every 1.0s\n") != std::string::npos);
 	KT1_CHECK(text.find("With upgrades:\nTube (Anti-naval)") != std::string::npos);
 	KT1_CHECK(text.find("Indirect fire damage a second: 50.0") < text.find("With upgrades:"));
+}
+
+KT1_CASE("HUD-CARD-TOTALS-COUNT", "UI14: one gun has a total when the unit has a death weapon or an upgrade's weapon as well") {
+	const auto totals = [](const HK::Def& d) { return All(HK::WeaponLines(d)).find("Direct fire damage a second: 10.0") != std::string::npos; };
+	HK::Def d;
+	d.weapons = {Gun("A", "direct", 20.0f, 2.0f)};
+	KT1_CHECK(!totals(d));
+	d.deaths = {{400.0f, 48.0f, 0.0f, 0.0f}};
+	KT1_CHECK(totals(d));
+	d.deaths.clear();
+	d.weapons.push_back(Gun("Tube", "antinaval", 50.0f, 1.0f));
+	d.weapons.back().upgrade = "TORP";
+	KT1_CHECK(totals(d));
+	KT1_CHECK(All(HK::WeaponLines(d)).find("Anti-naval damage a second") == std::string::npos);
+	d.weapons.back() = Gun("Shield", "", 0.0f, 1.0f);       // a shield is no weapon
+	d.weapons.back().shield = 100.0f;
+	KT1_CHECK(!totals(d));
+}
+
+KT1_CASE("HUD-CARD-CATEGORY", "UI14: the card's kind of a weapon is its own category; one without is not on the card, two modes of a gun have no total") {
+	HK::Def d;
+	auto tubes = Gun("Charges", "indirect", 30.0f, 1.0f), claw = Gun("Claw", "indirect", 40.0f, 1.0f), finder = Gun("Finder", "direct", 50.0f, 1.0f);
+	HK::SetCardCategory(tubes, "antinaval", "");
+	HK::SetCardCategory(claw, "other", "");
+	HK::SetCardCategory(finder, "none", "");
+	d.weapons = {Gun("A", "direct", 10.0f, 1.0f), tubes, claw, finder};
+	const auto text = All(HK::WeaponLines(d));
+	KT1_CHECK(text.find("Charges (Anti-naval)") != std::string::npos && text.find("Claw\n") != std::string::npos && text.find("Finder") == std::string::npos);
+	KT1_CHECK(text.find("Direct fire damage a second: 10.0\nAnti-naval damage a second: 30.0") != std::string::npos);
+	KT1_CHECK(text.find("Indirect fire damage a second") == std::string::npos);
+	d.weapons = {Gun("A", "direct", 10.0f, 1.0f), finder};       // the one it leaves out is not counted
+	KT1_CHECK(All(HK::WeaponLines(d)).find("damage a second") == std::string::npos);
+	auto rifle = Gun("Rifle", "direct", 10.0f, 1.0f), aimed = Gun("Rifle, aimed", "indirect", 40.0f, 4.0f), plain = Gun("Plain", "antiair", 5.0f, 1.0f);
+	HK::SetCardCategory(rifle, "", "0");
+	HK::SetCardCategory(aimed, "direct", "0");
+	HK::SetCardCategory(plain, "", "");
+	KT1_CHECK(rifle.category == "direct" && aimed.category == "direct" && plain.category == "antiair" && !plain.apart);
+	d.weapons = {rifle, aimed};
+	KT1_CHECK(All(HK::WeaponLines(d)).find("damage a second") == std::string::npos);
 }
 
 KT1_CASE("HUD-CARD-MISSILE", "UI14: a launcher states its rings, missile ranges and cost; a charged weapon its energy") {

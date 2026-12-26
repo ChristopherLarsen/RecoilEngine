@@ -62,6 +62,28 @@ KT1_CASE("SEL-BAND-BOX-EDGE", "DS-000173: a drag box takes a unit whose box it t
 	KT1_CHECK(!band.Takes({{25, 0, 100}, {Vec{1, 0, 0}, Vec{0, 1, 0}, Vec{0, 0, 1}}, {2, 2, half}}));
 }
 
+KT1_CASE("HUD-SELECT-BOX-ONCE", "a box tells one change, what it keeps: the engine's own box with an engineer in it is never told (faf-re ui/SelectionDragger.cpp:399-419, gamemain.lua:697)") {
+	// tanks 1 and 2 are selected, 3 is an engineer: a round is what the host sees each frame, then HudSelect answers the release
+	const auto told = [](Units before, bool waits) {
+		SelectionCue cue;
+		cue.Changed(before);
+		int sounds = 0;
+		Units selected{1, 2, 3}, last = before;     // the engine's box has taken all three, the button is up
+		for (int frame = 0; frame < 3; ++frame) {
+			const bool held = frame == 0;
+			if (!(waits && SelectionWaits(held, false)) && selected != last) {
+				last = selected;
+				sounds += cue.Changed(selected).has_value();
+			}
+			if (frame == 0) selected = {1, 2};      // HudSelect's own box, by rank
+		}
+		return sounds;
+	};
+	KT1_CHECK(told({1, 2}, true) == 0 && told({}, true) == 1 && told({1}, true) == 1);
+	KT1_CHECK(told({1, 2}, false) == 1);           // as it was: the engineer spoke
+	KT1_CHECK(!SelectionWaits(true, true) && !SelectionWaits(false, false));   // a change while the box is dragged, or without one, is told at once
+}
+
 KT1_CASE("HUD-SELECT-CUE-ADDED", "audit-ui-sounds-selection: only the first added unit speaks, once per change; a deselect or shrink is silent") {
 	SelectionCue cue;
 	KT1_CHECK(cue.Changed({4, 5, 6}) == 4);     // a new selection: its first unit only

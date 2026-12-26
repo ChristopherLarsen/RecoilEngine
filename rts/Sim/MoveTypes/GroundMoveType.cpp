@@ -3128,6 +3128,9 @@ bool CGroundMoveType::HandleStaticObjectCollision(
 
 static bool KT1SharedHeadOrder(const CUnit* a, const CUnit* b)
 {
+	// mates of one formation too: their orders differ on a patrol's legs and round a waypoint. Switch SupComMatesNoPush, default 1
+	static const SupComSimSwitch::Switch matesOn{"SupComMatesNoPush", true};
+	if (matesOn && KT1::Core::Move::FormationMates(a->moveType->KT1FormationGroup(), b->moveType->KT1FormationGroup())) return true;
 	if (a->commandAI == nullptr || b->commandAI == nullptr) return false;
 	const CCommandQueue& qa = a->commandAI->commandQue;
 	const CCommandQueue& qb = b->commandAI->commandQue;

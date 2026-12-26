@@ -166,6 +166,8 @@ bool Allowed(StrategicEffect effect, const EffectSwitches& switches);
 Viewer ViewerOf(int32_t allyTeam, int32_t viewerAllyTeam, bool spectatorFullView);
 // enemyRow: the option enemynukewarn. Off, an enemy hears the voice alone, with no row and no border, as the original
 // (lua.nx2:lua/ui/game/nukelaunchping.lua DoNukePing skips a launch that carries no location; ui-scan PNG-024)
+// PARITY: given when the missile leaves, not at the order: the original warns once the projectile exists
+// (lua.nx2:lua/sim/weapons/DefaultProjectileWeapon.lua:1094-1101), so a launcher that dies first gives none
 Warning LaunchWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer,
 	const char* teamName, float stepSeconds, bool enemyRow = false);
 Warning InterceptWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer,

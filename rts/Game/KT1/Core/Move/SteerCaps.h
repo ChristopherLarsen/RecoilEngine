@@ -95,6 +95,14 @@ inline bool AlongSide(float dx, float dz, float& sx, float& sz, float reach) {
 	return true;
 }
 
+// A step along a parked unit's side that leads away from where the unit goes gets it past nothing: a tank before an engineer at work in the
+// only gap slid off its line, touched it askew and shoved it out, and the way back to its line was a slide as well (PROBE-MOVE2-WORKER-ONLY-WAY,
+// L23184). So the slide has to lead to where it is past. All along the side: step: the sideways step; to: the way to one of its next path points
+// or its goal; from: the mover's place seen from the parked unit; reach: the two half footprints together
+inline constexpr bool SlidesOn(float step, float to, float from, float reach) {
+	return step * to > 0.0f && (from + to >= reach || from + to <= -reach);
+}
+
 // MO14 (L22070): a unit a landed commander leans on is pushed at but held by its neighbours. It counts as moving and never gets
 // anywhere, so only one that drives for an order of its own is not standing in the way.
 inline bool StandsInTheWay(bool moving, bool driving) { return !moving || !driving; }
@@ -226,6 +234,17 @@ inline void SideCarry(float lastX, float lastZ, float dirX, float dirZ, float gr
 	const float keep = (l > grip)? (l - grip) / l: 0.0f;
 	outX = x * keep;
 	outZ = z * keep;
+}
+
+// PARITY: CAiPathSpline.cpp:1500-1505 the whole step, forwards and sideways together, is at most the top speed. Without it a unit that slides
+// in a turn gains speed at every step: forwards at full speed and the slide on top (FRM-001-E: 2.5 grew to 13 round a place inside its turn).
+// limit: the top speed of the step, or the way forwards where that is more (a unit still braking down to a lower speed)
+inline void StepCap(float& x, float& z, float limit) {
+	const float sq = x * x + z * z;
+	if (limit <= 0.0f || sq <= limit * limit) return;
+	const float k = limit / std::sqrt(sq);
+	x *= k;
+	z *= k;
 }
 
 // Whether the last step's sideways part is the unit's own travel: not when it was a step onto the line of a gap (linedUp), which ends there.

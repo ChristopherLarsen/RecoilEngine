@@ -154,7 +154,7 @@ void CSimpleParticleSystem::Draw()
 			const Particle between = KT1::Fx::STOCK ? Particle() : Between(particles[i]);   // KT1
 			const Particle* p = KT1::Fx::STOCK ? &particles[i] : &between;
 
-			if (p->life >= 1.0f)
+			if (p->life >= 1.0f || p->life < 0.0f)   // KT1: below 0 before its first step
 				continue;
 
 			zdir = (p->pos - camera->GetPos()).SafeANormalize();
@@ -183,7 +183,7 @@ void CSimpleParticleSystem::Draw()
 		const Particle between = KT1::Fx::STOCK ? Particle() : Between(particles[i]);   // KT1
 		const Particle* p = KT1::Fx::STOCK ? &particles[i] : &between;
 
-		if (p->life >= 1.0f)
+		if (p->life >= 1.0f || p->life < 0.0f)
 			continue;
 
 		DoParticleDraw(xdir, ydir, zdir, p);
