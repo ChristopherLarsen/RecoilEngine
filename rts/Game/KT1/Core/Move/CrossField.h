@@ -28,6 +28,7 @@ struct CrossLook {
 	float dirX, dirZ, half;
 	float maxCos, margin, look;
 	bool exact = false;   // kt1crowdfast 128
+	float behindLook = -1.0f;   // how far ahead one driving the same way is looked at, less its half; negative: not at all (SupComBrakeBehind)
 	float farLook = 0.0f, beside = 0.0f;   // the long look at one coming the other way: how far, and how far off its line beyond the two halves
 };
 
@@ -117,7 +118,8 @@ public:
 				const float way = -(dx * b.dirX[i] + dz * b.dirZ[i]);   // along the other's line, as GiveWayAmong measures it: a turned one can have it behind
 				const int coming = int(along < l.farLook) & int(off < l.beside + lane + b.half[i]);
 				const int headOn = int(cos < -0.69f) & ((int(along > -WIDER) & nearBy) | (int(way > -WIDER) & coming));
-				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & int(cos < cosine) & (crosses | headOn);
+				const int behind = int(cos > l.maxCos - 0.001f) & int(along > -WIDER) & int(along < l.behindLook + b.half[i]) & int(lat < lane + b.half[i]);
+				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & ((int(cos < cosine) & (crosses | headOn)) | behind);
 			}
 			Pass(b, keep, found);
 		}
@@ -171,7 +173,8 @@ private:
 				const float way = -(dx * b.dirX[i] + dz * b.dirZ[i]);   // along the other's line, as GiveWayAmong measures it: a turned one can have it behind
 				const int coming = int(along < l.farLook) & int(std::fabs(mine) < l.beside + l.half + b.half[i] + WIDER);
 				const int headOn = int(cos < -0.69f) & ((int(along > -WIDER) & nearBy) | (int(way > -WIDER) & coming));
-				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & int(cos < cosine) & (crosses | headOn);
+				const int behind = int(cos > l.maxCos - 0.001f) & int(along > -WIDER) & int(along < l.behindLook + b.half[i]) & int(std::fabs(lat) < l.half + b.half[i] + WIDER);
+				keep[i] = int(dx * dx + dz * dz < reach * reach) & int(b.half[i] >= 0.0f) & ((int(cos < cosine) & (crosses | headOn)) | behind);
 			}
 			Pass(b, keep, found);
 		}
