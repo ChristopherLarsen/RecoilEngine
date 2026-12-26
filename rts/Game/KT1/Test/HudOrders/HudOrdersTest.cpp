@@ -83,8 +83,9 @@ using V = std::vector<int>;
 }
 
 KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps; repeat is a factory's, pause a builder's") {
-	const BlueprintOrders::Def radar{true, "pause"}, power{}, wall{false}, mex{true, "pause"}, store{true, ""};
-	const BlueprintOrders::Def shield{true, "pause,stop"}, pd{true, "attack,fire_state,stop"};
+	const BlueprintOrders::Def radar{true, "pause", false, false, false}, power{}, wall{false, "", false, false, false},
+		mex{true, "pause", false, false, false}, store{true, "", false, false, false};
+	const BlueprintOrders::Def shield{true, "pause,stop", false, false, false}, pd{true, "attack,fire_state,stop", false, false, false};
 	const BlueprintOrders::Def factory{true, "guard,move,patrol,pause,fire_state,stop", false, true, true};
 	for (const auto& d: {radar, power, wall, mex, store}) KT1_CHECK(TilesOf({d}) == V{-1});   // the toggles and upgrade only
 	KT1_CHECK(TilesOf({shield}) == V{STOP});
@@ -93,7 +94,7 @@ KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps;
 	KT1_CHECK(TilesOf({radar, pd}) == (V{STOP, ATTACK, FIRE_STATE}));   // a mixed selection: the union (faf-re GetUnitCommandData)
 	const BlueprintOrders::Def engineer{true, "move,stop,guard,patrol,reclaim,repair,capture,pause", true, false, true};
 	KT1_CHECK(TilesOf({engineer}) == (V{MOVE, STOP, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, PAUSE}));   // no repeat
-	KT1_CHECK(TilesOf({BlueprintOrders::Def{false, "", true}}) == (V{MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE}));   // a development unit
+	KT1_CHECK(TilesOf({BlueprintOrders::Def{false, "", true, false, false}}) == (V{MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE}));   // a development unit
 }
 
 KT1_CASE("HUD-ORDERS-NO-RING1", "bug 22: a selection that takes no ring-1 order draws no ring 1") {
