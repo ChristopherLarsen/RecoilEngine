@@ -46,6 +46,8 @@ int crowdFast = 0;
 int CrowdFast() { return crowdFast; }
 bool CrossYieldOn() { return true; }
 bool RestAimOn() { return false; }   // off by default
+bool LaneAimOn() { return false; }   // off by default
+bool HeadOnLookOn() { return true; }
 
 constexpr int CMD_MOVE = 10, CMD_GUARD = 25;
 struct Command { int id; int GetID() const { return id; } int GetNumParams() const { return 3; } };
