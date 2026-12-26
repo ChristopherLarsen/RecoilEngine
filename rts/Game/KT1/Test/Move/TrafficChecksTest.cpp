@@ -244,7 +244,32 @@ KT1_CASE("MOVE-GAP-ASIDE", "PTH-002-B: who waits for the other side at a gap sta
 	KT1_CHECK(StandBeside(100.0f, 90.0f, w, hold, far).across == 32.0f);
 	// a unit beside a lane 16 wide leaves it free
 	KT1_CHECK(first.across - w * 0.5f > w * 0.5f);
-	KT1_CHECK(CountsInside(30.0f, w, 2.0f, false) && !CountsInside(30.0f, w, 2.0f, true) && CountsInside(20.0f, w, 2.0f, true));
+	KT1_CHECK(CountsInside(30.0f, 0.0f, w, 2.0f, false) && !CountsInside(30.0f, 0.0f, w, 2.0f, true) && CountsInside(20.0f, 0.0f, w, 2.0f, true));
+	KT1_CHECK(Committed(20.0f, 8.0f, w) && Committed(-10.0f, -8.0f, w) && !Committed(20.0f, 9.0f, w) && !Committed(21.0f, 0.0f, w));
+	// against the wall beside the gap: not inside it, waiting or not
+	KT1_CHECK(!CountsInside(16.0f, -27.7f, w, 2.0f, true) && !CountsInside(16.0f, -27.7f, w, 2.0f, false) && !CountsInside(16.0f, 20.0f, w, 2.0f, false));
+}
+
+KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lane, one side goes and the other waits (L22903)") {
+	using namespace KT1::Core::Move;
+	const float w = 16.0f;
+	const int frame = 4000, turn = 90;
+	// the places at the end of L22903, before the gap's middle and off its line
+	const float left[5][2] = {{16.0f, -27.7f}, {40.3f, -17.0f}, {34.1f, -37.0f}, {23.8f, 20.6f}, {41.6f, 33.9f}};
+	const float right[5][2] = {{26.6f, 33.3f}, {44.8f, 17.1f}, {46.2f, -23.4f}, {65.1f, -23.5f}, {26.6f, -30.9f}};
+	GapSide l{false, true, 1000, 6}, r{false, true, 1100, 20};
+	for (int i = 0; i < 5; i++) {
+		l.inside |= CountsInside(left[i][0], left[i][1], w, 2.0f, true);
+		r.inside |= CountsInside(right[i][0], right[i][1], w, 2.0f, true);
+	}
+	KT1_CHECK(!l.inside && !r.inside);
+	KT1_CHECK(!WaitsBeside(l, r, false, false, frame, turn) && WaitsBeside(r, l, false, false, frame, turn));
+	// one on its way in goes on though the others have waited longer than a turn; those behind it do not
+	l.inside = true;
+	KT1_CHECK(!WaitsBeside(l, r, false, true, frame, turn) && WaitsBeside(l, r, false, false, frame, turn));
+	// it stops only for one that is inside, and not at all once committed
+	r.inside = true;
+	KT1_CHECK(WaitsBeside(l, r, false, true, frame, turn) && !WaitsBeside(l, r, true, true, frame, turn));
 }
 
 KT1_CASE("MOVE-CORRIDOR-LANES", "PTH-002-E: two groups in a corridor two abreast take opposite walls") {

@@ -5564,9 +5564,18 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// the two sides at a gap in terrain (KT1::Core::Move::WaitsItsTurn), each by its unit nearest the gap
 	const bool turns = GapTurnsOn() && gqWidth <= 0.0f;
 	const float turnW = HalfSize() * 2.0f;
-	KT1::Core::Move::GapSide mineSide = {KT1::Core::Move::CountsInside(s, turnW, GAPT_INSIDE, wasAside), true, gqFrame, owner->id};
+	const bool aside = GapAsideOn();
+	const float3 gapRight = float3(gqDir.z, 0.0f, -gqDir.x);
+	const auto countsInside = [&](const float3& p, float before, bool wasBeside) {
+		return aside? KT1::Core::Move::CountsInside(before, (p - gqPos).dot(gapRight), turnW, GAPT_INSIDE, wasBeside): (before <= turnW * GAPT_INSIDE);
+	};
+	const bool committed = aside && KT1::Core::Move::Committed(s, (pos - gqPos).dot(gapRight), turnW);
+	const bool mineInside = countsInside(pos, s, wasAside);
+	// one given up as lost (below) does not speak for its side, for either side alike
+	const auto lost = [&](const CSupComGroundMoveType* mt) { return !mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPT_LOST; };
+	KT1::Core::Move::GapSide mineSide = {mineInside, true, gqFrame, owner->id};
 	KT1::Core::Move::GapSide otherSide;
-	float mineLeft = GapDist(pos);
+	float mineLeft = (aside && lost(this))? std::numeric_limits<float>::max(): GapDist(pos);
 	float otherLeft = 0.0f;
 
 	for (const CUnit* u: *q.units) {
@@ -5588,16 +5597,16 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			const float before = (gqPos - u->pos).dot(gqDir);
 			if (queued && mt->gqDir.dot(gqDir) > 0.0f) {
 				const float left = GapDist(u->pos);
-				mineSide.inside |= KT1::Core::Move::CountsInside(before, turnW, GAPT_INSIDE, mt->gqAside);
-				if (KT1::Core::Move::NearerInQueue(left, u->id, mineLeft, mineSide.id)) {
+				mineSide.inside |= countsInside(u->pos, before, mt->gqAside);
+				if (!(aside && lost(mt)) && KT1::Core::Move::NearerInQueue(left, u->id, mineLeft, mineSide.id)) {
 					mineLeft = left;
 					mineSide.since = mt->gqFrame;
 					mineSide.id = u->id;
 				}
 			} else if (queued) {
 				const float left = mt->GapDist(u->pos);
-				otherSide.inside |= KT1::Core::Move::CountsInside(-before, turnW, GAPT_INSIDE, mt->gqAside);
-				if (left <= turnW * (GAPT_HOLD + (GapAsideOn()? 2.0f: 1.0f)) && (mt->gqHeld || (gs->frameNum - mt->gqBestFrame) <= GAPT_LOST) &&
+				otherSide.inside |= countsInside(u->pos, -before, mt->gqAside);
+				if (left <= turnW * (GAPT_HOLD + (GapAsideOn()? 2.0f: 1.0f)) && !lost(mt) &&
 					(!otherSide.waits || KT1::Core::Move::NearerInQueue(left, u->id, otherLeft, otherSide.id))) {
 					otherLeft = left;
 					otherSide.waits = true;
@@ -5610,6 +5619,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
+			continue;
+		if (committed && mt->gqAside)   // it waits beside the lane: not ahead of one that is on its way in
 			continue;
 
 		// 03-023: a unit this one outranks is not ahead of it; only an equal pair keeps the current arrangement.
@@ -5715,8 +5726,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	const float own = GapDist(pos);
 
 	// the other side's turn: no nearer than GAPT_HOLD widths. One already in the mouth goes on
-	const bool waits = turns && s > turnW * (GapAsideOn()? KT1::Core::Move::GAPT_COMMITTED: GAPT_INSIDE) &&
-		KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN);
+	const bool waits = turns && (aside?
+		KT1::Core::Move::WaitsBeside(mineSide, otherSide, committed, mineInside && !wasAside, gs->frameNum, GAPT_TURN):
+		(s > turnW * GAPT_INSIDE && KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN)));
 	if (waits) {
 		gqRoom = own - turnW * GAPT_HOLD;
 		gqAhead = true;

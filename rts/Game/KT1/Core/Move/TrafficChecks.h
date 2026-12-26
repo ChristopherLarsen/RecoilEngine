@@ -258,10 +258,23 @@ inline constexpr GapStand StandBeside(float along, float across, float width, fl
 	const float most = width * GAPT_FAR;
 	return {along - forward, side * (onLane? lane: (off < most? off: most))};
 }
-// Whether a unit counts as inside the gap for the other side: within `inside` widths, unless it waits beside the lane and is not committed yet
-inline constexpr bool CountsInside(float before, float width, float inside, bool aside)
+// A unit in the gap or lined up right before it: it goes on whoever comes. `across`: off the gap's line, either way
+inline constexpr bool Committed(float before, float across, float width)
 {
-	return before <= width * (aside? GAPT_COMMITTED: inside);
+	return before <= width * GAPT_COMMITTED && across <= width * 0.5f && across >= width * -0.5f;
+}
+// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it waits beside the lane, once it is
+// committed. One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
+inline constexpr bool CountsInside(float before, float across, float width, float inside, bool aside)
+{
+	const float lane = width * GAPT_LANE * 0.95f;
+	return aside? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
+}
+// Whether a unit waits for the other side. One on its way in, on the lane and not told to wait before, waits only while the other side is inside:
+// told to wait once its side's turn was over, it went on and stopped by turns
+inline constexpr bool WaitsBeside(const GapSide& own, const GapSide& other, bool committed, bool onItsWay, int frame, int turn)
+{
+	return !committed && (onItsWay? other.inside: WaitsItsTurn(own, other, frame, turn));
 }
 
 // PTH-002-E. DESIGN: two groups that meet in a corridor with room for two abreast and no more take a side each, chosen for the whole group before
