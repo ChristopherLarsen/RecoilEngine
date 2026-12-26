@@ -155,6 +155,13 @@ KT1_CASE("LIFE-SITE-SLOPE", "02-120: a single cell samples two edges and larger 
 	KT1_CHECK_EQ(plane.pitch, angle(-4, 4));
 }
 
+KT1_CASE("LIFE-TILT-WHO", "bug 34: a skirt levelled to the slope turns the structure; one levelled flat or unlevelled does not") {
+	KT1_CHECK(TiltsToSlope(true, false, false));    // a factory: StructureUnit.lua 117, flatten
+	KT1_CHECK(!TiltsToSlope(true, true, false));    // a missile launcher: HorizontalSkirt stays upright
+	KT1_CHECK(!TiltsToSlope(false, false, false));  // a hydrocarbon plant: no flatten, no align
+	KT1_CHECK(TiltsToSlope(false, false, true));    // a wall: AlwaysAlignToTerrain
+}
+
 KT1_CASE("LIFE-FAMILY", "02-069 #6: a code is of a family when it is it or continues it with '-'") {
 	KT1_CHECK(OfFamily("T1-PD", {"T1-PD"}) && OfFamily("T1-PD-X", {"T2-ABM", "T1-PD"}));
 	KT1_CHECK(!OfFamily("T1-PDX", {"T1-PD"}) && !OfFamily("T1", {"T1-PD"}) && !OfFamily("T1-PD", {}));

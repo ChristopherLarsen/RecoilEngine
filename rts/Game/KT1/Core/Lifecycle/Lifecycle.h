@@ -66,6 +66,14 @@ inline Knowledge KnownToOwner(bool visible, bool contact, bool previouslySeen, b
 	return previouslySeen && continuous ? Knowledge::Identified : Knowledge::Contact;
 }
 
+// PARITY: lua.nx2 lua/sim/units/StructureUnit.lua 112-137 (playtest bug 34): a structure turns to the slope of its site when it
+// flattens its skirt to the slope (not to one level, HorizontalSkirt) or is one of the families that always align
+// (AlwaysAlignToTerrain: walls, point defence, extractors). Left upright, a levelled factory kept the smoothed normal of the
+// ground before levelling, so an edge of its base sank into the plane the skirt was levelled to.
+inline bool TiltsToSlope(bool levelsSkirt, bool horizontalSkirt, bool alignFamily) {
+	return alignFamily || (levelsSkirt && !horizontalSkirt);
+}
+
 // 02-120: one-cell sites sample east and north. Wider sites average
 // edge angles on each axis, so a symmetric hollow has zero tilt.
 struct SlopeAngles { float roll, pitch; };
