@@ -288,6 +288,18 @@ KT1_CASE("MOVE-TWO-WIDE", "PTH-002 R4: an opening for two side by side is one to
 	KT1_CHECK(TurnsAbreast(2, 1) && TurnsAbreast(1, 2) && TurnsAbreast(10, 10));
 }
 
+KT1_CASE("MOVE-MEETS-AHEAD", "MO3: two that come at each other see it two seconds of both ways off, unless one stops before they meet") {
+	using namespace KT1::Core::Move;
+	const float v = 27.2f;   // a T1 tank, elmos a second
+	KT1_CHECK(MeetsAhead(96.0f, v, v, 300.0f, 300.0f));      // five footprints were 40
+	KT1_CHECK(MeetsAhead(108.0f, v, v, 300.0f, 300.0f));
+	KT1_CHECK(!MeetsAhead(109.0f, v, v, 300.0f, 300.0f));
+	KT1_CHECK(!MeetsAhead(-1.0f, v, v, 300.0f, 300.0f));     // past each other
+	KT1_CHECK(!MeetsAhead(96.0f, v, v, 47.0f, 300.0f));      // this one arrives first
+	KT1_CHECK(!MeetsAhead(96.0f, v, v, 300.0f, 47.0f));      // the other does
+	KT1_CHECK(!MeetsAhead(60.0f, v, 0.0f, 300.0f, 1.0f));    // 2 s of its own way are 54
+}
+
 KT1_CASE("MOVE-REST-LINE", "PTH-002-E: a unit at rest judges oncoming traffic by its way, whichever way its body has turned") {
 	using namespace KT1::Core::Move;
 	float x = 9.0f, z = 9.0f;
