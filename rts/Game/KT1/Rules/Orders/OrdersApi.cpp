@@ -10,7 +10,10 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
+#include "Game/KT1/Core/Orders/PatrolWork.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Core/Orders/FerryEdit.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
@@ -167,6 +170,24 @@ bool KeepsGuardSpot(const SimContext&, int unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (Internal::State() == nullptr || u == nullptr || static_cast<size_t>(u->unitDef->id) >= defs.size()) return false;
 	return CO::KeepsSpot(defs[u->unitDef->id]);
+}
+
+bool GuardHelps(const SimContext&, int unit) {
+	const auto& defs = Internal::Defs();
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (Internal::State() == nullptr || u == nullptr || static_cast<size_t>(u->unitDef->id) >= defs.size()) return false;
+	return CO::HelpsCharge(defs[u->unitDef->id]);
+}
+
+bool WalksToHelp(const SimContext& context, int unit, int guarded) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	const CUnit* g = unitHandler.GetUnit(guarded);
+	if (u == nullptr || g == nullptr || g->beingBuilt || g->health < g->maxHealth || !GuardHelps(context, unit)) return false;
+	if (!CO::StandsStill(g->speed.x, g->speed.z)) return false;
+	if (Core::Reach::Reaches(u->pos.x - g->pos.x, u->pos.z - g->pos.z, u->unitDef->kt1ReachSide, g->unitDef->kt1ReachSide,
+			u->unitDef->buildDistance)) return false;
+	float room = 0, max = 0, perWork = -1;
+	return Internal::WorksOnItself(guarded) || (ShieldsApi::Room(guarded, room, max, &perWork) && room > 0 && perWork != 0);
 }
 
 bool GuardWalksBack(const SimContext&, int unit, int guarded) {

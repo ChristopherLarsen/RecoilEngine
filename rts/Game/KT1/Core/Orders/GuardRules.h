@@ -102,6 +102,8 @@ struct GuardSpot { float x = 0, z = 0; };
 void SpotRing(float gx, float gz, float ux, float uz, float guardSide, int32_t ring, std::vector<GuardSpot>& out);
 // an engineer that keeps such a spot: no shield bubble to hold over the charge (17-216)
 bool KeepsSpot(const DefFacts& def);
+// its guard adds its build rate to its charge's missile, upgrade or shield: it takes the repair order, or its def has no list of orders
+bool HelpsCharge(const DefFacts& def);
 // two points are in the same map unit cell
 bool SameCell(float ax, float az, float bx, float bz, float cell);
 // a guard of a ferry marker (UI-GAP-024 v3 R6): within ferryFar it stays; farther, it walks to ferryNear on its own side

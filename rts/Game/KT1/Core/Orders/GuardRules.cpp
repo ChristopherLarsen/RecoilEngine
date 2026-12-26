@@ -128,6 +128,10 @@ bool GuardInPlace(const FollowFacts& f, const GuardParams& p) {
 
 bool KeepsSpot(const DefFacts& def) { return def.Has(DefFlag::Engineer) && def.coverRadius <= 0 && !def.Air(); }
 
+bool HelpsCharge(const DefFacts& def) {
+	return def.Has(DefFlag::Assists) && (!def.Has(DefFlag::HasSpecAccepts) || (def.specAccepts & BitOf(AcceptWord::Repair)) != 0);
+}
+
 bool SameCell(float ax, float az, float bx, float bz, float cell) {
 	return std::floor(ax / cell) == std::floor(bx / cell) && std::floor(az / cell) == std::floor(bz / cell);
 }

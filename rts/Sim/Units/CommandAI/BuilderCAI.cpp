@@ -1739,6 +1739,12 @@ void CBuilderCAI::ExecuteGuard(Command& c)
 	// KT1 hook: IN2, an engineer stands where the orders rule keeps it, within twice its build distance; its repairs come from there too
 	if (!guardee->beingBuilt && KT1::Orders::KeepsGuardSpot(KT1::Doors::Now(), owner->id)) {
 		StopSlowGuard();
+		// but it walks up to a missile, an upgrade or a shield it can help with: that work counts one build distance only
+		if (KT1::Orders::WalksToHelp(KT1::Doors::Now(), owner->id, guardee->id)) {
+			MoveInBuildRange(guardee->pos, KT1::Core::Reach::Radius(ownerBuilder->buildDistance, owner->unitDef->kt1ReachSide,
+				guardee->unitDef->kt1ReachSide, range3D ? owner->pos.y - guardee->pos.y : 0.0f, false));
+			return;
+		}
 		NonMoving();
 		return;
 	}

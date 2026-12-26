@@ -71,6 +71,7 @@ void StepTurn();                                       // one step's passes (Spr
 void SetRing(int unit, int guarded, float dx, float dz);   // a guard's slot, from the guarded unit (Formations)
 bool RingShared(int unit, int guarded);   // another guard has a slot there too
 void DropRing(int unit);
+bool WorksOnItself(int unit);   // it upgrades, takes an upgrade or makes a missile
 bool RingOf(int unit, int& guarded, float& dx, float& dz);   // false: none (tests)
 
 // the family's config (data/kt1/orders.json), read on first use by whichever system asks first (OrdersShared.cpp)

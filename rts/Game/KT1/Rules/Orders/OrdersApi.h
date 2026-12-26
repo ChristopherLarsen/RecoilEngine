@@ -104,6 +104,12 @@ bool HasGuardRing(const SimContext& context, int unit, int guarded);
 bool GuardsInGroup(const SimContext& context, int unit, int guarded);
 // IN2: the engineer keeps a spot of its own beside its charge (Core/Orders/TurnRun.cpp FollowSpot): the engine's guard does not walk it
 bool KeepsGuardSpot(const SimContext& context, int unit);
+// it takes the repair order, so its guard helps: engineers, commanders, stations. Not a submarine or carrier, whose build rate is
+// for its own missiles or deck (PARITY:faf-re CUnitGuardTask.cpp:1370-1374, category REPAIR)
+bool GuardHelps(const SimContext& context, int unit);
+// the guarded unit makes a missile, upgrades or has a damaged shield, and the guard stands out of its reach: it walks up
+// (PARITY:faf-re CUnitGuardTask.cpp:1377-1436, CUnitRepairTask.cpp:436-471)
+bool WalksToHelp(const SimContext& context, int unit, int guarded);
 // IN2: the guard, with no slot, is on its way back to its charge and takes no enemy before it is there (Core/Orders/GuardRules.h GuardInPlace)
 bool GuardWalksBack(const SimContext& context, int unit, int guarded);
 // UI-GAP-024 v6 R7: `transport`'s route has it at its wait spot beside the marker (within the wait standoff plus the
