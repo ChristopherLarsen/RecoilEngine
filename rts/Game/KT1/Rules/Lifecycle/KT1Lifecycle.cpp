@@ -363,9 +363,13 @@ private:
 	}
 
 	// 02-120: apply the footprint slope after facing, including during
-	// construction. A submerged extractor rests on the seabed.
+	// construction. A submerged extractor rests on the seabed. The event comes after creation, so a levelled skirt is
+	// already in the heights it reads.
 	void Tilt(const SimContext& c, CUnit& u) {
-		if (!u.unitDef->IsImmobileUnit() || !LC::OfFamily(CodeOf(*u.unitDef), config.slope_families)) return;
+		if (!u.unitDef->IsImmobileUnit()) return;
+		const auto horizontal = u.unitDef->customParams.find("horizontal_skirt");   // PARITY:FLATTEN-3, set by eco_unitdef.lua
+		const bool level = horizontal != u.unitDef->customParams.end() && (horizontal->second == "1" || horizontal->second == "true");
+		if (!LC::TiltsToSlope(u.unitDef->levelGround, level, LC::OfFamily(CodeOf(*u.unitDef), config.slope_families))) return;
 		const std::string_view layer = SupComLayer::StaticName(u);
 		if (layer != "land" && layer != "seabed") return;
 		const auto angles = LC::SiteSlope(u.xsize, u.zsize, SQUARE_SIZE,
