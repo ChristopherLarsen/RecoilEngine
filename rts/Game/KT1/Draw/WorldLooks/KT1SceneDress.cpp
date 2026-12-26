@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw system: SceneDress (version 1), WORLDDRAW family: what dresses the scene around the units. Port-missing-20.
 //   tarmacs:   a darkened pad under each seen structure, tinted by faction, sized by its footprint (REN-062)
-//   clutter:   small stones and tufts on dry, gentle ground near where the camera looks, close zoom only (REN-001)
+//   clutter:   small models of tufts and pebbles on dry, gentle ground near the camera, close zoom only (REN-001; ClutterDraw.h)
 //   glow:      an additive glow over the map overlay's lava and glow zones (REN-073)
 //   ring:      the strip outside a playable rectangle smaller than the map is darkened, and the units and props out there
 //              are not drawn (original parity)
@@ -24,6 +24,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "ClutterDraw.h"
 #include "LookConfig.h"
 
 #include "Game/KT1/Host/DrawPhases.h"
@@ -52,12 +53,10 @@ constexpr float PAD_SCALE = 1.35f;        // DESIGN: tarmac half-size over the f
 constexpr float PAD_ALPHA = 0.38f;        // DESIGN
 constexpr int PAD_CELLS = 4;              // DESIGN: tarmac mesh cells per side, so it follows the ground
 constexpr float LIFT = 0.8f;              // DESIGN: elmos above the ground
-constexpr float CLUTTER_CELL = 48.0f;     // DESIGN: one clutter spot per cell at most, elmos
-constexpr float CLUTTER_RADIUS = 900.0f;  // DESIGN: distance from the camera, in elmos
 constexpr float CLUTTER_ZOOM = 2200.0f;   // DESIGN: no clutter when zoomed farther than this
 constexpr float CLUTTER_STEEP = 6.0f;     // DESIGN: height change over CLUTTER_PROBE that reads as too steep
 constexpr float CLUTTER_PROBE = 8.0f;     // DESIGN
-constexpr float CLUTTER_SIZE = 3.0f;      // DESIGN: base size, elmos
+constexpr float CLUTTER_REACH = 5.0f;     // DESIGN: elmos an item is given at most, for the view and the sites
 constexpr float GLOW_ALPHA = 0.45f;       // DESIGN
 constexpr float GLOW_PULSE = 0.15f;       // DESIGN: share of the alpha that pulses
 constexpr float GLOW_RATE = 1.8f;         // DESIGN: radians per second
@@ -93,14 +92,6 @@ Tint FactionTint(std::string_view code) {
 	return {0.07f, 0.10f, 0.14f};                     // DESIGN: Human
 }
 
-uint32_t Hash(int x, int z) {
-	uint32_t h = static_cast<uint32_t>(x) * 73856093u ^ static_cast<uint32_t>(z) * 19349663u;   // DESIGN: spatial hash
-	h ^= h >> 13;                                                                              // DESIGN
-	h *= 1274126177u;                                                                          // DESIGN
-	return h ^ (h >> 16);                                                                      // DESIGN
-}
-float Unit01(uint32_t h, int shift) { return static_cast<float>((h >> shift) & 255u) / 255.0f; }   // DESIGN: a byte
-
 class SceneDressRule: public Rule, public DrawSystem {
 public:
 	SceneDressRule(): Rule({NAME, 1, false, "", true, true}) {}
@@ -108,6 +99,7 @@ public:
 	void Start() override {
 		tarmacs = Looks::SettingOn("KardashevTarmacs", true);
 		clutter = Looks::SettingOn("KardashevClutter", false);
+		biome = Looks::ReadMapLook().biome;
 		ghosts = Looks::SettingOn("KardashevSilhouettes", true);
 		if (!Looks::FrontEnd()) DrawPhases::Add(this);
 	}
@@ -149,7 +141,7 @@ public:
 		}
 		glPopAttrib();
 	}
-	void Kill() override { pads.clear(); sites.clear(); hiddenUnits.clear(); hiddenFeatures.clear(); }
+	void Kill() override { props.Kill(); pads.clear(); sites.clear(); hiddenUnits.clear(); hiddenFeatures.clear(); }
 
 private:
 	struct Pad { float halfX = 0, halfZ = 0; Tint tint{}; bool plated = false; };   // halfX 0: no structure
@@ -213,22 +205,21 @@ private:
 	void Clutter(const DrawContext& ctx) {
 		const float zoom = ctx.facts.ZoomDist();
 		const auto& cam = ctx.facts.Camera();
-		if (zoom <= 0.0f || zoom > CLUTTER_ZOOM) return;
+		if (zoom <= 0.0f || zoom > CLUTTER_ZOOM || !props.Ready(biome)) return;
 		const auto map = HudMarks::Map();
-		const auto xs = Core::TerrainView::Cells(cam.pos.x, CLUTTER_RADIUS, map.x, CLUTTER_CELL);
-		const auto zs = Core::TerrainView::Cells(cam.pos.z, CLUTTER_RADIUS, map.z, CLUTTER_CELL);
-		glDisable(GL_POLYGON_OFFSET_FILL);
-		glBegin(GL_TRIANGLES);
+		const auto xs = Core::TerrainView::Cells(cam.pos.x, Core::Clutter::RADIUS, map.x, Core::Clutter::CELL);
+		const auto zs = Core::TerrainView::Cells(cam.pos.z, Core::Clutter::RADIUS, map.z, Core::Clutter::CELL);
+		props.Begin();
+		int count = 0;
+		Core::Clutter::Item item;
 		for (int cx = xs.first; cx <= xs.last; ++cx) {
-			for (int cz = zs.first; cz <= zs.last; ++cz) {
-				const uint32_t h = Hash(cx, cz);
-				if ((h & 3u) != 0u) continue;   // DESIGN: one cell in four holds something
-				const float x = (cx + Unit01(h, 8)) * CLUTTER_CELL, z = (cz + Unit01(h, 16)) * CLUTTER_CELL;   // DESIGN: bytes
-				const float size = CLUTTER_SIZE * (HALF + Unit01(h, 24));   // DESIGN
+			for (int cz = zs.first; cz <= zs.last && count < Core::Clutter::MAX_ITEMS; ++cz) {
+				if (!Core::Clutter::ItemOf(cx, cz, item) || !props.Has(item.model)) continue;
+				const float x = item.x, z = item.z, size = CLUTTER_REACH;
 				if (x < size || z < size || x + size >= map.x || z + size >= map.z) continue;
 				const float y = ctx.view.GroundHeight(x, z);
-				if (y <= 0.0f || !Core::TerrainView::InRadius(x - cam.pos.x, y - cam.pos.y, z - cam.pos.z, CLUTTER_RADIUS)
-					|| !HudMarks::InView(x, y, z, size * 2.0f)) continue;
+				if (y <= 0.0f || !Core::TerrainView::InRadius(x - cam.pos.x, y - cam.pos.y, z - cam.pos.z, Core::Clutter::RADIUS)
+					|| !HudMarks::InView(x, y, z, size)) continue;
 				const auto gentle = [&](float dx, float dz) {
 					const float sampled = ctx.view.GroundHeight(x + dx, z + dz);
 					return sampled > 0.0f && std::fabs(sampled - y) <= CLUTTER_STEEP;
@@ -236,22 +227,11 @@ private:
 				if (!gentle(CLUTTER_PROBE, 0) || !gentle(-CLUTTER_PROBE, 0)
 					|| !gentle(0, CLUTTER_PROBE) || !gentle(0, -CLUTTER_PROBE)) continue;
 				if (std::any_of(sites.begin(), sites.end(), [&](const auto& site) { return site.Covers(x, z, size); })) continue;
-				const float shade = 0.18f + 0.12f * Unit01(h, 4);           // DESIGN
-				const bool tuft = (h & 4u) != 0u;                           // DESIGN: half tufts, half stones
-				const Tint base = tuft ? Tint{shade, shade * 1.35f, shade * 0.7f} : Tint{shade * 1.15f, shade * 1.1f, shade};   // DESIGN
-				const float top = y + size * (tuft ? 1.8f : 0.9f);          // DESIGN: tufts stand taller
-				for (int k = 0; k < 3; ++k) {                              // DESIGN: a three-sided pyramid
-					const float a = TAU * (k + Unit01(h, 12)) / 3.0f, b = a + TAU / 3.0f;   // DESIGN
-					const float light = 1.0f - 0.2f * k;                   // DESIGN: each side its own shade
-					glColor4f(base.r * light, base.g * light, base.b * light, 1.0f);
-					glVertex3f(x + std::cos(a) * size, y, z + std::sin(a) * size);
-					glVertex3f(x + std::cos(b) * size, y, z + std::sin(b) * size);
-					glVertex3f(x, top, z);
-				}
+				props.Add(item, y);
+				++count;
 			}
 		}
-		glEnd();
-		glEnable(GL_POLYGON_OFFSET_FILL);
+		props.Draw();
 	}
 
 	void Glow(const DrawContext& ctx) {
@@ -443,6 +423,8 @@ private:
 	std::unordered_map<int, Pad> pads;
 	std::vector<Core::TerrainView::Site> sites;
 	std::unordered_set<int> hiddenUnits, hiddenFeatures;
+	ClutterDraw props;
+	std::string biome;
 	bool tarmacs = true, clutter = true, ghosts = true, econ = false;
 	int econRead = -1;
 };
