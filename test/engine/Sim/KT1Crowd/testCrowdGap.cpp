@@ -79,6 +79,8 @@ constexpr bool yieldLogSquares = false;
 int crowdFast = 2 + 64;
 int CrowdFast() { return crowdFast; }
 bool GapRouteOn() { return true; }
+bool TwoWideOn() { return true; }   // the opening for two is looked for and remembered as the others
+constexpr int TWO_WIDE = 2;
 
 struct CSupComGroundMoveType {
 	CUnit* owner = nullptr;
@@ -89,6 +91,8 @@ struct CSupComGroundMoveType {
 	bool FootprintBox(const float3& pos, KT1::Core::Move::SquareBox& box) const;
 	bool SquaresImpassable(const KT1::Core::Move::SquareBox& box) const;
 	int FindGap(const float3& wp, float3& at) const;
+	int FindTwoWide(const float3& p, float3& at) const;
+	bool GroupComesThrough(const float3&, const float3&) const { return true; }   // the traffic is not tested here
 	int RememberedGap(const float3& wp, float3& at) const;
 	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
 	bool NoWallNear(const float3& p, float within) const;
