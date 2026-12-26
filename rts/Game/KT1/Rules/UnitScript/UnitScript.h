@@ -246,6 +246,7 @@ private:
 	static void ReadSpecialShot(Definition& out);
 	static void ReadAimWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void RestMounts(Definition& out);   // torso-rest: U.W from the weapons, for the rest pose
 	static void ReadRoleClips(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLayers(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);

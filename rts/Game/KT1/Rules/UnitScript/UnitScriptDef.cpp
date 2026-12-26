@@ -304,7 +304,10 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	}
 	if (d.kind == Base::Combat) ReadWeapons(def, in, d);
 	d.walk = KT1::UnitScripts::ReadClipWalk(def, *model);   // the plain scripts too: the Hadean commander's is m3_unit.lua (L21274)
-	if (!d.animated) return d;
+	if (!d.animated) {
+		if (d.commandUnit) RestMounts(d);   // torso-rest (L23715): the plain script's command unit rests its mounts too
+		return d;
+	}
 	// An older install may still have the rotor model. Bind only the named
 	// R6 joints, never the old rotor pieces or a whole pod.
 	const auto modelName = cp.find("art_model");
@@ -679,6 +682,12 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.slowIdle = (U.loco == UA::L_WAKE || U.loco == UA::L_HOVER) && body == "rock" && !link && work == "none" && !out.builder && !U.air;
 	out.landedOnly = air;
 	U.wakeAt = 0;
+	RestMounts(out);
+}
+
+// the rest pose's view of each weapon's pieces and rates (the animated units, and torso-rest's plain-script command units)
+void CKT1UnitScript::RestMounts(Definition& out) {
+	UA::UnitState& U = out.unit;
 	U.W.resize(out.weapons.size());
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
 		const WeaponDef& w = out.weapons[i];
