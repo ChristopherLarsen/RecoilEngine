@@ -156,6 +156,50 @@ inline void ModelToWorld(float mx, float mz, float fx, float fz, float rx, float
 	wx = fx * mz - rx * mx;
 	wz = fz * mz - rz * mx;
 }
+// The dropship's turn (playtest 1257 bug 4): the front (fx, fz) of a unit whose model direction (mx, mz) (x left, z forward)
+// points along the world direction (tx, tz); the unit's right is then (-fz, fx). Any lengths; the front has unit length.
+// The model's own door direction is turned, never the mesh: a side door (A) gets a ship side-on, a nose ramp a ship nose-on.
+inline void AimModel(float mx, float mz, float tx, float tz, float& fx, float& fz) {
+	const float m = std::sqrt(mx * mx + mz * mz), t = std::sqrt(tx * tx + tz * tz);
+	if (m <= 0 || t <= 0) { fx = tx; fz = t > 0 ? tz : 1; if (t > 0) { fx /= t; fz /= t; } return; }
+	mx /= m; mz /= m; tx /= t; tz /= t;
+	fz = tz * mz + tx * mx;   // (fz + i fx) = (tz + i tx) / (mz + i mx)
+	fx = tx * mz - tz * mx;
+}
+// The ways the commander may walk out of its dropship, best first (DESIGN, playtest 1257 bug 4: the ship lands just north
+// of the start point, its door south, and the commander walks south onto it): south, then away from south in 1/16 turns,
+// clockwise before anticlockwise, north last. Engine headings: 16 bits a turn, 0 = +z (south), 16384 = +x (east).
+constexpr int32_t WALK_STEPS = 16;   // DESIGN
+inline std::vector<int32_t> WalkHeadings() {
+	std::vector<int32_t> out{0};
+	const int32_t step = 65536 / WALK_STEPS;
+	for (int32_t k = 1; k < WALK_STEPS / 2; ++k) { out.push_back(k * step); out.push_back(-k * step); }
+	out.push_back(-32768);
+	return out;
+}
+// the first way with nothing in it, else the least blocked one, the earlier on a tie ("the nearest clear spot")
+inline size_t PickWalk(const std::vector<int32_t>& blocked) {
+	size_t best = 0;
+	for (size_t i = 0; i < blocked.size(); ++i) {
+		if (blocked[i] == 0) return i;
+		if (blocked[i] < blocked[best]) best = i;
+	}
+	return best;
+}
+// DESIGN (bug 4): the walk takes the first WALK_SHARE of the hold; the commander then turns on the start point to the
+// heading it is given at match start, and is there, facing that way, when the arrival ends.
+constexpr float WALK_SHARE = 0.75f;
+inline float WalkPart(float u) { return std::clamp(u / WALK_SHARE, 0.0f, 1.0f); }
+inline float TurnPart(float u) { return std::clamp((u - WALK_SHARE) / (1.0f - WALK_SHARE), 0.0f, 1.0f); }
+// a heading between `from` (u 0) and `to` (u 1) the short way round, in engine units
+inline int32_t TurnHeading(int32_t from, int32_t to, float u) {
+	int32_t d = (to - from) % 65536;
+	if (d > 32767) d -= 65536;
+	if (d < -32768) d += 65536;
+	int32_t h = from + static_cast<int32_t>(std::lround(static_cast<float>(d) * std::clamp(u, 0.0f, 1.0f)));
+	h = ((h + 32768) % 65536 + 65536) % 65536 - 32768;
+	return h;
+}
 
 struct Shell {
 	int32_t team = 0, target = NONE;

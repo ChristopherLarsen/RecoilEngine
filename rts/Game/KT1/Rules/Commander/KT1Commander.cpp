@@ -34,12 +34,14 @@
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
@@ -270,8 +272,64 @@ void Pose(CUnit& ship, const Commander::Clip& clip, float t) {
 }
 }
 
-// The faction dropship (DESIGN, dropship-arrival plan): lands beside the start point with its ramp foot towards it, opens,
-// the commander walks out of the bay, down the ramp and on to the start point, and the ship flies off.
+namespace {
+constexpr float SPOT_SHARE = 0.7f;   // DESIGN (bug 4): the share of the ship's radius it needs clear and level on the ground
+constexpr float SPOT_STEP = 16.0f;   // DESIGN: elmos between two ground samples under the ship
+constexpr float SPOT_RISE = 16.0f;   // DESIGN: the most the ground under the ship may stand above or below its centre
+float MapW() { return static_cast<float>(mapDims.mapx * SQUARE_SIZE); }
+float MapD() { return static_cast<float>(mapDims.mapy * SQUARE_SIZE); }
+// the ship's centre when its walk `r` (model frame) ends on `at` and the ship faces (fx, fz)
+void ShipAt(const float3& at, const CO::Ramp& r, float fx, float fz, float& sx, float& sz) {
+	float ox = 0, oz = 0;
+	CO::ModelToWorld(r.endX, r.endZ, fx, fz, -fz, fx, ox, oz);
+	sx = at.x - ox;
+	sz = at.z - oz;
+}
+// bug 4: how blocked a landing is: ground samples under the ship off the map, under something standing there (a building,
+// a feature) or too far above or below its centre, and squares of the walk off the map or under something; 0 is clear
+int32_t SpotBlocked(const CUnit& cmd, const float3& at, const CO::Ramp& r, float fx, float fz, float spot) {
+	float sx = 0, sz = 0;
+	ShipAt(at, r, fx, fz, sx, sz);
+	const float w = MapW(), d = MapD();
+	const auto off = [w, d](float x, float z) { return x < 0 || z < 0 || x >= w || z >= d; };
+	const auto under = [&cmd](float x, float z) { return groundBlockingObjectMap.GroundBlocked(float3(x, 0.0f, z), &cmd); };
+	const float base = CGround::GetHeightReal(sx, sz);
+	int32_t n = 0;
+	const int32_t k = static_cast<int32_t>(spot / SPOT_STEP);
+	for (int32_t i = -k; i <= k; ++i) {
+		for (int32_t j = -k; j <= k; ++j) {
+			const float dx = static_cast<float>(i) * SPOT_STEP, dz = static_cast<float>(j) * SPOT_STEP;
+			if (dx * dx + dz * dz > spot * spot) continue;
+			const float x = sx + dx, z = sz + dz;
+			if (off(x, z) || under(x, z) || std::fabs(CGround::GetHeightReal(x, z) - base) > SPOT_RISE) n = n + 1;
+		}
+	}
+	const float len = Core::DetMath::Dist2(r.footX - r.bayX, r.footZ - r.bayZ) + Core::DetMath::Dist2(r.endX - r.footX, r.endZ - r.footZ);
+	const int32_t steps = std::max<int32_t>(1, static_cast<int32_t>(len / static_cast<float>(SQUARE_SIZE)));
+	for (int32_t i = 0; i <= steps; ++i) {
+		float mx = 0, mz = 0, ox = 0, oz = 0;
+		r.At(static_cast<float>(i) / static_cast<float>(steps), mx, mz);
+		CO::ModelToWorld(mx, mz, fx, fz, -fz, fx, ox, oz);
+		if (off(sx + ox, sz + oz) || under(sx + ox, sz + oz)) n = n + 1;
+	}
+	return n;
+}
+// bug 4: the heading an arriving start commander ends its walk on: the one it was given at the start, towards the middle
+// of the map (MatchStart Spawn, DESIGN); any other faces the way it walked
+short FinalHeading(const CO::Unit& c, short walk) {
+	const float dx = MapW() / 2 - c.endX, dz = MapD() / 2 - c.endZ;
+	return c.atStart && dx * dx + dz * dz > 0 ? GetHeadingFromVector(dx, dz) : walk;
+}
+short WalkHeading(const CO::Unit& c) {
+	const float dx = c.endX - c.bayX, dz = c.endZ - c.bayZ;
+	return dx * dx + dz * dz > 0 ? GetHeadingFromVector(dx, dz) : 0;
+}
+}
+
+// The faction dropship (DESIGN, dropship-arrival plan; playtest 1257 bug 4): lands just north of the start point, turned
+// so that its door faces south, opens, the commander walks out of the bay, down the ramp and south on to the start point,
+// turns to its match-start heading there, and the ship flies off. North blocked (the map edge, a building, steep ground):
+// the nearest clear way round from south (CO::WalkHeadings).
 bool Commander::StartShip(int32_t id, CO::Unit& c) {
 	const int32_t def = state.DefOf(Doors::Unit(id) != nullptr ? Doors::Unit(id)->unitDef->id : -1) != nullptr
 		? state.DefOf(Doors::Unit(id)->unitDef->id)->ship : CO::NONE;
@@ -281,7 +339,7 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 	if (it == ships.end() || ud == nullptr || u == nullptr) return false;
 	const Ship& s = it->second;
 	const float3 at = u->pos;
-	CUnit* ship = Doors::Create(ud, at.x, at.y, at.z, u->buildFacing, c.team);
+	CUnit* ship = Doors::Create(ud, at.x, at.y, at.z, 0, c.team);
 	if (ship == nullptr) return false;
 	ship->SetNeutral(true);
 	ship->noSelect = true;
@@ -294,8 +352,25 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 	for (const LocalModelPiece& p : ship->localModel.pieces)
 		if (p.original != nullptr && p.original->name == s.bayPiece) { bayX = p.original->bposeTransform.t.x; bayZ = p.original->bposeTransform.t.z; break; }
 	const CO::Ramp ramp = CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away);
-	const auto world = [ship](float mx, float mz, float& wx, float& wz) {
-		CO::ModelToWorld(mx, mz, ship->frontdir.x, ship->frontdir.z, ship->rightdir.x, ship->rightdir.z, wx, wz);
+	// the ship's turn: the model's walk out (bay to end) points the way the commander walks, south when that is clear
+	const float spot = std::max(static_cast<float>(SQUARE_SIZE), ship->radius * SPOT_SHARE);
+	const std::vector<int32_t> ways = CO::WalkHeadings();
+	std::vector<int32_t> blocked;
+	std::vector<short> headings;
+	for (const int32_t way : ways) {
+		const float3 t = GetVectorFromHeading(static_cast<short>(way));
+		float fx = 0, fz = 0;
+		CO::AimModel(ramp.endX - ramp.bayX, ramp.endZ - ramp.bayZ, t.x, t.z, fx, fz);
+		const short h = GetHeadingFromVector(fx, fz);
+		const float3 f = GetVectorFromHeading(h);
+		headings.push_back(h);
+		blocked.push_back(SpotBlocked(*u, at, ramp, f.x, f.z, spot));
+	}
+	const size_t pick = CO::PickWalk(blocked);
+	const float3 front = GetVectorFromHeading(headings[pick]);
+	if (CScriptMoveType* m = ScriptMove(*ship)) m->SetHeading(headings[pick]);
+	const auto world = [front](float mx, float mz, float& wx, float& wz) {
+		CO::ModelToWorld(mx, mz, front.x, front.z, -front.z, front.x, wx, wz);
 	};
 	float ox = 0, oz = 0;
 	world(ramp.endX, ramp.endZ, ox, oz);   // the commander ends on the start point: the ship sits back from it
@@ -309,6 +384,9 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 	Pose(*ship, s.landing, 0.0f);
 	c.pod = ship->id;
 	c.ship = def;
+	Log("[M1] command unit %d dropship lands at %.1f,%.1f heading %d; walk %.1f,%.1f to %.1f,%.1f heading %d (way %d of %d, %d blocked)",
+		id, c.startX, c.startZ, static_cast<int>(headings[pick]), c.bayX, c.bayZ, c.endX, c.endZ, static_cast<int>(ways[pick]),
+		static_cast<int>(pick + 1), static_cast<int>(ways.size()), static_cast<int>(blocked[pick]));
 	return true;
 }
 
@@ -346,16 +424,18 @@ void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
 		u->noSelect = true;
 	}
 	if (um == nullptr) return;
-	// bay -> ramp foot -> start point, at an even pace over the hold; the commander faces the way it walks
+	// bay -> ramp foot -> start point, at an even pace over the first part of the hold, facing the way it walks (south);
+	// then on the start point it turns to its match-start heading (bug 4)
 	const float span = static_cast<float>(std::max<int32_t>(1, plan.release - plan.out));
+	const float now = static_cast<float>(age - plan.out) / span, next = static_cast<float>(age + 1 - plan.out) / span;
 	const CO::Ramp path{c.bayX, c.bayZ, c.rampX, c.rampZ, c.endX, c.endZ};
 	float x = 0, z = 0, nx = 0, nz = 0;
-	path.At(static_cast<float>(age - plan.out) / span, x, z);
-	path.At(static_cast<float>(age + 1 - plan.out) / span, nx, nz);
+	path.At(CO::WalkPart(now), x, z);
+	path.At(CO::WalkPart(next), nx, nz);
 	um->SetPosition(float3(x, CGround::GetHeightReal(x, z), z));
 	um->SetVelocity(float3(nx - x, 0.0f, nz - z));
-	if (std::fabs(nx - x) + std::fabs(nz - z) > 0.0f)
-		um->SetHeading(GetHeadingFromVector(nx - x, nz - z));
+	const short walk = WalkHeading(c);
+	um->SetHeading(CO::WalkPart(now) < 1.0f ? walk : static_cast<short>(CO::TurnHeading(walk, FinalHeading(c, walk), CO::TurnPart(next))));
 }
 
 void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
@@ -370,6 +450,7 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 		if (CScriptMoveType* um = ScriptMove(*u)) {
 			um->SetVelocity(float3(0.0f, 0.0f, 0.0f));
 			um->SetPosition(float3(c.endX, CGround::GetHeightReal(c.endX, c.endZ), c.endZ));
+			um->SetHeading(FinalHeading(c, WalkHeading(c)));   // ready on the start point, facing as at match start (bug 4)
 		}
 	}
 	if (u == nullptr) return;
