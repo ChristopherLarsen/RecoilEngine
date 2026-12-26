@@ -185,6 +185,7 @@ protected:
 	bool IsAtGoal() const override;
 	bool BrakesAhead() const override;
 	bool DrivesThrough() const override;
+	bool PressesAtTaken() const override;
 	bool PatrolLegWaits() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
