@@ -811,6 +811,9 @@ std::vector<int> boxPreview;
 void PickSquare(float half) { pickHalf = half; }
 void BoxPreview(std::vector<int> units) { boxPreview = std::move(units); }
 const std::vector<int>& BoxPreview() { return boxPreview; }
+static bool pressHeld = false;
+void HoldPress(bool held) { pressHeld = held; }
+bool PressHeld() { return pressHeld; }
 // Every army in sight, as the original's pick (faf-re ui/UiRuntimeTypes.cpp:20932-21110): a unit on a carrier, a dead one and one
 // still hidden while it goes up are left out; the nearest position on screen wins (Core/HudSelect/Select.h NearestPick).
 template <class Seen> static std::optional<int> NearIn(int x, int y, const Seen& seen) {
