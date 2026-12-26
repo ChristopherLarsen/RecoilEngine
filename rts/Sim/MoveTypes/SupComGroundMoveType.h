@@ -448,6 +448,7 @@ private:
 	// PTH-008 v4 (ClassifyCoveredGoal): 0 the goal is not covered by standing units, 1 covered with an open lane through it (R4),
 	// 2 covered with none (R4b, R4c: the move ends at first contact with the crowd); saved
 	int coveredGoal = 0;
+	bool coverTaken = false;     // MO2a: someone stood on the goal of this move: only its own cell ends it, also once the goal is free; saved
 	bool coverPresses = false;   // PTH-009-E: someone stands on the goal's own place: contact alone does not end the move; saved
 	// PTH-008 v4 R3, R4c (CrowdDetour): the goal a detour round a crowd belongs to, its side (1 right, -1 left of the way, 0 none),
 	// its near and far corner points, the way's direction when it was chosen, the stage (0 to the near corner, 1 to the far one)

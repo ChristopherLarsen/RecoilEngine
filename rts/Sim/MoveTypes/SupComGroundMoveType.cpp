@@ -209,6 +209,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(crowdFrames),
 	CR_MEMBER(coveredGoal),
 	CR_MEMBER(coverPresses),
+	CR_MEMBER(coverTaken),
 	CR_MEMBER(coverFor),
 	CR_MEMBER(coverCross),
 	CR_MEMBER(coverCrossOk),
@@ -707,6 +708,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothPts.clear();
 	standerPlanned = -1;
 	crowdFrames = 0;
+	coverTaken = (coveredGoal == COVERED_STOP && coverPresses);
 	holdBestDist = -1.0f;
 	gqKey = -1;
 	gqDoneKey = -1;
@@ -851,6 +853,7 @@ void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveG
 	ResetForNewOrder();
 	ClassifyCoveredGoal(goalPos);
 	coverCrossOk = false;   // a raw move is not taken through a covered goal
+	coverTaken = false;     // the reset above read the last order's goal
 	followOn = false;
 	followFinal = false;
 }
@@ -1036,6 +1039,8 @@ static bool SpeedThroughQueued(const CUnit* owner)
 
 bool CSupComGroundMoveType::ArrivalAllowed() const
 {
+	if (PressesAtTaken())
+		return false;
 	// the order is complete once the unit is at rest; queued waypoints are passed through
 	if (scSpeed <= 0.0f)
 		return true;
@@ -2698,7 +2703,7 @@ void CSupComGroundMoveType::UpdateTurnRate()
 bool CSupComGroundMoveType::PressesAtTaken() const
 {
 	static const SupComSimSwitch::Switch takenCell{"SupComTakenCell", true};
-	return takenCell && progressState == Active && coveredGoal == COVERED_STOP && coverPresses && crowdFrames < CROWD_MAX_FRAMES
+	return takenCell && progressState == Active && coverTaken && crowdFrames < CROWD_MAX_FRAMES && !KT1::Core::Move::StuckAtRest(stillFrames, GAME_SPEED)
 		&& !KT1::Core::Move::ThereWithin(true, true, owner->pos.x, owner->pos.z, goalPos.x, goalPos.z, SQUARE_SIZE) && PlainMoveTo(goalPos);
 }
 
@@ -2963,6 +2968,7 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 	if (recheck) {
 		coverRecheckFrame = gs->frameNum;
 		ClassifyCoveredGoal(goalPos);
+		coverTaken = coverTaken || (coveredGoal == COVERED_STOP && coverPresses);
 		if (coveredGoal != COVERED_STOP) {
 			coveredGoal = COVERED_NONE;
 			coverCrossOk = false;
@@ -3700,7 +3706,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		stopDist = goalPos.distance2D(owner->pos) - stopRadius;
 
 		// at rest well short of the stopping point (pushed away, or the path bent): go again
-		if (scBraking && scSpeed <= 0.0f && stopDist > ((goalRadiusParam >= 0.0f || goalRadius < SQUARE_SIZE)? std::max(goalRadius, 0.5f): std::max(goalRadius, float(SQUARE_SIZE))))
+		if (scBraking && KT1::Core::Move::DrivesAgain(scSpeed, stopDist, (goalRadiusParam >= 0.0f || goalRadius < SQUARE_SIZE)? std::max(goalRadius, 0.5f): std::max(goalRadius, float(SQUARE_SIZE)), PressesAtTaken()))
 			scBraking = false;
 	}
 
