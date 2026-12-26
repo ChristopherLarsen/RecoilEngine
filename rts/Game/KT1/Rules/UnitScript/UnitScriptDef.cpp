@@ -54,9 +54,9 @@ std::map<int, bool> selected;   // by unit def id: the def is this class's
 namespace CP = UA::ClipPlayer;
 
 // One clip of a model package's file (tools/art/model3d/convert.py); false: a track that does not fit the model. A clip the file
-// does not have is an empty one.
+// does not have is an empty one. `scale`: the size the model is loaded at, which its moves take too.
 template<class PieceOf>
-bool ReadClip(const LuaTable& clip, const std::string& name, const PieceOf& pieceOf, CP::Clip& out) {
+bool ReadClip(const LuaTable& clip, const std::string& name, float scale, const PieceOf& pieceOf, CP::Clip& out) {
 	const LuaTable tracks = clip.SubTable("pieces");
 	std::vector<std::string> names;
 	tracks.GetKeys(names);
@@ -74,7 +74,7 @@ bool ReadClip(const LuaTable& clip, const std::string& name, const PieceOf& piec
 		}
 		CP::Track track{piece, axis[0] - 'x', kind == "turn", {}};
 		for (int i = 1; i <= keys.GetLength(); ++i)
-			track.keys.push_back({keys.SubTable(i).GetFloat(1, 0), keys.SubTable(i).GetFloat(2, 0)});
+			track.keys.push_back({keys.SubTable(i).GetFloat(1, 0), keys.SubTable(i).GetFloat(2, 0) * (track.turn ? 1.0f : scale)});
 		out.tracks.push_back(std::move(track));
 	}
 	return true;
@@ -83,7 +83,7 @@ bool ReadClip(const LuaTable& clip, const std::string& name, const PieceOf& piec
 // The clips a file has, by name. A missing file, clip or piece gives an empty clip: the generic motion stays until the model that
 // carries it is in. `all`: one that does not fit empties the others too.
 template<size_t N, class PieceOf>
-void ReadClips(const std::string& name, const char* const (&clipNames)[N], bool all, const PieceOf& pieceOf, CP::Clip* out) {
+void ReadClips(const std::string& name, float scale, const char* const (&clipNames)[N], bool all, const PieceOf& pieceOf, CP::Clip* out) {
 	LuaParser file("scripts/clips/" + name, SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
 	file.SetLowerKeys(false);
 	file.SetLowerCppKeys(false);
@@ -92,7 +92,7 @@ void ReadClips(const std::string& name, const char* const (&clipNames)[N], bool 
 		return;
 	}
 	for (size_t c = 0; c < N; ++c) {
-		if (ReadClip(file.GetRoot().SubTable(clipNames[c]), name, pieceOf, out[c])) continue;
+		if (ReadClip(file.GetRoot().SubTable(clipNames[c]), name, scale, pieceOf, out[c])) continue;
 		if (all) {
 			for (size_t k = 0; k < N; ++k) out[k] = {};
 			return;
@@ -109,6 +109,7 @@ struct DefReader {
 	std::map<std::string, float> offsetX;   // a piece's own offset along x
 	std::vector<float> modelX;              // by piece number: its place across the model
 	US::Desc desc;
+	float scale = 1;                        // the size the model is loaded at (Data/ModelScale.h): lengths measured on its file take it
 	int P(const std::string& name) const {
 		const auto it = pieces.find(name);
 		return it != pieces.end() ? it->second : -1;
@@ -254,6 +255,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	const S3DModel* model = def.LoadModel();
 	if (model == nullptr) throw content_error("the model could not load");
 	DefReader in;
+	in.scale = model->kt1Scale;
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		const S3DModelPiece* piece = model->pieceObjects[i];
 		in.pieces[piece->name] = static_cast<int>(i);
@@ -261,6 +263,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		in.modelX.push_back(piece->goffset.x);
 	}
 	Definition d;
+	d.scale = in.scale;
 	d.animated = def.scriptName == "scripts/pm_unit.lua";
 	if (d.animated) d.kind = def.HasWeapons() ? Base::Combat : (def.IsFactoryUnit() ? Base::Factory : (def.canmove ? Base::Builder : Base::Static));
 	else if (def.scriptName == "scripts/m3_unit.lua") d.kind = Base::Combat;
@@ -434,7 +437,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		first.emplace(row.mount, static_cast<int>(i) + 1);
 		rows.push_back(std::move(row));
 	}
-	const float length = D.Num("l", 8);   // PLACEHOLDER: anim.lua's default length, elmos
+	const float length = D.Num("l", 8) * in.scale;   // PLACEHOLDER: anim.lua's default length, elmos
 	// a turret on another weapon's turret (T2-LAND-BOT-A's launcher on its waist)
 	const auto carrierOf = [&](const WeaponDef& gun) {
 		if (gun.yaw < 0 || gun.yaw2 >= 0) return -1;
@@ -509,7 +512,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
 		float travel = Band(t.recoil, RECOIL[0], RECOIL[1], RECOIL[2]) * std::max(SHORT, std::min(LONG, length / UNIT));
 		// DESIGN: the R6 internal rail has just 0.06 elmos behind its breech.
-		if (out.vtol.Active() && i == 1) travel = std::min(travel, US::RocketVtol::RECOIL);
+		if (out.vtol.Active() && i == 1) travel = std::min(travel, US::RocketVtol::RECOIL * in.scale);
 		w.kick = {travel, travel * FAST, travel / RETURN_S, 0, KICK_MS};
 		w.kicks = travel > 0;
 		w.gunKick = kickPiece;
@@ -536,7 +539,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			}
 			w.barrelCount = rack;
 			w.order = US::BarrelOrder::Alternate;
-			w.kick = {D.Num("kick_back", BACK), D.Num("kick_out", KICK_OUT), D.Num("kick_home", HOME), Rad(D.Num("kick_ang", 0)), HOLD_MS};
+			w.kick = {D.Num("kick_back", BACK) * in.scale, D.Num("kick_out", KICK_OUT) * in.scale, D.Num("kick_home", HOME) * in.scale, Rad(D.Num("kick_ang", 0)), HOLD_MS};
 			w.kicks = true;
 		} else if (kickPiece >= 0) {
 			w.kick = {BACK, KICK_OUT, HOME, 0, HOLD_MS};
@@ -571,9 +574,9 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end()) {
-		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
+		ReadClips(walk->second, in.scale, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 		if (out.clips.Active() && U.loco == UA::L_LEGS && U.locoWater != U.loco) {
-			ReadClips(walk->second, US::WalkClips::AFLOAT_NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.afloat);
+			ReadClips(walk->second, in.scale, US::WalkClips::AFLOAT_NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.afloat);
 			out.clips.Join();
 		}
 		// the pose goes over in the time the hull takes to change its height (SupComGroundMoveType.cpp)
@@ -635,7 +638,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.plantHip.assign(U.legs.size(), 0); U.kneeAng.assign(U.legs.size(), 0);
 	U.bobMul = GaitOf(legs).bob;
 	U.vmax = D.Num("vmax", 0);
-	U.wr = D.Num("wr", 1);
+	U.wr = D.Num("wr", 1) * in.scale;
 	const bool rolling = U.loco == UA::L_TREADS || U.loco == UA::L_WHEELS;
 	U.stride = D.Num("stride", rolling ? TAU * U.wr : std::max(MIN_STRIDE, U.vmax * D.Num("gait", 1)));
 	if (out.clips.Active() && out.clips.rate > 0 && def.speed > 0) {   // own clips at the original's walk rate, reached at the unit's own top speed
@@ -656,7 +659,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	const std::string band = D.Str("a_band", "none");
 	U.cap = D.Num("band_cap", Band(band, CAP[0], CAP[1], CAP[2]));
 	U.rockAmp = Band(band, ROCK[0], ROCK[1], ROCK[2]);
-	U.h = D.Num("h", 4);                                                 // PLACEHOLDER: anim.lua's default height, elmos
+	U.h = D.Num("h", 4) * in.scale;                                                 // PLACEHOLDER: anim.lua's default height, elmos
 	U.plantFall = D.Num("plant_fall", 0);                                // MaxFootFall, elmos (0: the foot)
 	U.hoverH = D.Num("hover_h", 0.5f);                                   // PLACEHOLDER: loco.lua's default
 	U.spin = D.Is1("a_spin");
@@ -694,7 +697,7 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 	const auto file = def.customParams.find("clips");
 	if (file == def.customParams.end()) return;
 	CP::Set& set = out.roleClips;
-	ReadClips(file->second, CP::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+	ReadClips(file->second, in.scale, CP::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
 	// a loop that does not start at rest needs a clip that brings the arms there, which no role plays: the generic arm motion stays
 	if (set.Has(CP::BUILD_LOOP) && !UA::LayerClips::EndsAtRest(set.clips[CP::BUILD_LOOP])) set.clips[CP::BUILD_LOOP] = {};
 	set.playS = std::max(0.0f, Param(def.customParams, "clip_seconds", 0.0f));
@@ -720,7 +723,7 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	LC::Set& set = out.layers;
 	const std::string cls = in.desc.Str("cls");
 	if (const auto file = def.customParams.find("clips"); file != def.customParams.end())
-		ReadClips(file->second, LC::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+		ReadClips(file->second, in.scale, LC::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
 	// an Open clip that is the unit's weapon unpacking or its arm folding out is the main clip of that job
 	CP::Clip& open = set.clips[LC::OPEN];
 	const bool unpacks = cls == "counter" || std::any_of(out.weapons.begin(), out.weapons.end(), [](const WeaponDef& w) { return w.shot.unpack; });

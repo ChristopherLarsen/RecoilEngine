@@ -135,6 +135,7 @@ private:
 	};
 	enum class Base { Combat, Factory, Builder, Static };
 	struct Definition {
+		float scale = 1;                 // the size the model is loaded at (Data/ModelScale.h); a fixed length of a rig is times this
 		Base kind = Base::Static;
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
