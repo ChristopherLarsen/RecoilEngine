@@ -47,6 +47,18 @@ inline constexpr HeadOnStep HeadOnStepOf(HeadOn part, bool room)
 	return room? HeadOnStep::Wide: HeadOnStep::Short;
 }
 
+// Two that come at each other see it as early as the original does. PARITY: faf-re CAiSteeringImpl.cpp:279-295, 420-520: both paths are walked
+// tick by tick together, and a path is worked out 20 ticks ahead (CAiPathSpline.cpp:1184, 1287), 2 s of each one's way. Ours looked five footprints
+// ahead: two tanks were still a tenth of their width in each other's way when they met, and the push stopped both (PROBE-MOVE2-COLUMNS-OWN).
+// along: the way between them; own, other: their top speeds a second; ownWay, otherWay: what each has left. One that stops first is not met.
+inline constexpr float MEET_SECONDS = 2.0f;
+inline constexpr float MEET_BESIDE = 4.0f;   // DESIGN: elmos off the other's line beyond the two halves, so that they do not brush past
+inline constexpr bool MeetsAhead(float along, float own, float other, float ownWay, float otherWay)
+{
+	const float closing = own + other;
+	return along > 0.0f && closing > 0.0f && along < closing * MEET_SECONDS && ownWay * closing > along * own && otherWay * closing > along * other;
+}
+
 // When a standing unit on the way is planned round again: each unit once, then no sooner than `again` frames later, since a way with no other
 // route leads through it every time (DESIGN: the original plans again at each look, CAiPathNavigator.cpp:1705-1718)
 inline constexpr bool PlansAgain(int stander, int lastStander, int frame, int lastFrame, int again)

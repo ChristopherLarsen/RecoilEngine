@@ -516,6 +516,7 @@ private:
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;
+	int headOnTo = -1;           ///< MO3: the nearest unit that comes the other way and that this one steps aside for, seen from far off (-1: none)
 	int standerPlanned = -1;     ///< MO2a: the standing unit last planned round on the way, and when
 	int standerPlannedFrame = 0;
 	unsigned int smoothPathID = 0;
