@@ -12,8 +12,10 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Path/IPathManager.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "System/ContainerUtil.h"
 #include "System/SpringHash.h"
+#include "System/SupComSimSwitch.h" // supcom
 
 #include "System/Misc/TracyDefs.h"
 
@@ -225,8 +227,15 @@ CGroundBlockingObjectMap::BlockingMapCell CGroundBlockingObjectMap::GetCellUnsaf
 void CGroundBlockingObjectMap::OpenBlockingYard(CSolidObject* object)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	RemoveGroundBlockingObject(object);
-	AddGroundBlockingObject(object, YARDMAP_YARDFREE);
+	// playtest bug 32: a working factory is as solid to other units as an idle one; the unit it makes is let off its platform by
+	// SupComFactoryPad::Inside. Stock let everyone drive through the open yard. Mod option SupComSolidYard, default 1 (0 = stock).
+	// Not a shipyard: its dock is water ships pass (Core/Placement/Berth.h)
+	static const SupComSimSwitch::Switch solidYard{"SupComSolidYard", true};
+	const CUnit* factory = dynamic_cast<const CUnit*>(object);
+	if (!solidYard || factory == nullptr || !factory->unitDef->IsFactoryUnit() || factory->FloatOnWater()) {
+		RemoveGroundBlockingObject(object);
+		AddGroundBlockingObject(object, YARDMAP_YARDFREE);
+	}
 
 	if (!object->yardOpen)
 		KT1::Orders::Track::NoteYard(*object); // KT1 hook: Orders (PTH-003 R2)

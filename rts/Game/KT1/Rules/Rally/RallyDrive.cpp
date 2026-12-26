@@ -138,42 +138,36 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	if (maxSpeed <= 0 || d.maxAcc <= 0 || d.maxDec <= 0) return false;
 	float f1 = 0, f2 = 1;
 	RA::Forward(fac.buildFacing, f1, f2);
-	// R8a: the default rally ahead; the exit side is the factory's map-axis side point nearest it, the first listed on a tie
-	const float rx = f1 * DEFAULT_RALLY_AHEAD * SQUARE_SIZE, rz = f2 * DEFAULT_RALLY_AHEAD * SQUARE_SIZE;
-	float side = 0;
-	bool has = false;
-	float best = 0;
-	for (const RA::ExitPoint& pt : ExitPoints(fac)) {
-		const float px = pt.side * SQUARE_SIZE, pz = pt.fwd * SQUARE_SIZE;
-		const float dd = (px - rx) * (px - rx) + (pz - rz) * (pz - rz);
-		if (!has || dd < best) { has = true; best = dd; side = pt.side; }
-	}
-	if (!has) return false;   // DESIGN: a factory without exit points (the synthetic fixtures of ECO-012 SF-ECO-12) keeps today's orders
-	if (side == 0) return false;
-	const float sx = side < 0 ? -1.0f : 1.0f;
+	// R8a: the default rally ahead; the unit leaves by the exit point nearest it (Core/Rally NearestExit). The points turn with the
+	// building, as its ramps do (playtest bug 32)
+	const float ahead = DEFAULT_RALLY_AHEAD * SQUARE_SIZE;
+	std::vector<RA::WayOut> ways;
+	RA::WaysOut(ExitPoints(fac), fac.buildFacing, fac.xsize * SQUARE_SIZE * 0.5f, fac.zsize * SQUARE_SIZE * 0.5f, f1 * ahead, f2 * ahead, ways);
+	if (ways.empty()) return false;   // DESIGN: a factory without exit points (the synthetic fixtures of ECO-012 SF-ECO-12) keeps today's orders
+	const RA::WayOut& way = ways.front();
 	RA::DriveFacts f;
 	f.fx = fac.pos.x; f.fz = fac.pos.z;
 	f.ux = u.pos.x; f.uz = u.pos.z;
 	f.heading = u.heading;
-	f.sideX = sx; f.sideZ = 0;
-	f.axisHeading = GetHeadingFromVector(sx, 0);
-	f.corner = fac.buildFacing % 2 == 0;   // R8a (c): a factory facing east or west faces its exit side, no corner
-	// R8a (d): the unit is built turned by the exit point's angle: towards the exit side at a factory facing south, away from it
-	// at one facing north (first_move_ticks_reversed)
-	if (f.corner) f.heading = static_cast<short>(fac.heading + f.axisHeading);
+	f.sideX = way.dirX; f.sideZ = way.dirZ;
+	f.axisHeading = GetHeadingFromVector(way.dirX, way.dirZ);
+	f.corner = way.dirX * f1 + way.dirZ * f2 == 0;   // R8a (c): a factory that faces its exit side has no corner
+	if (f.corner) f.heading = f.axisHeading;   // R8a (d): built turned towards the exit side (Spin)
 	const Kept* to = nullptr;   // R8e: a rally set by script: its first point after the default corner
 	if (rally != nullptr) {
-		if (rally->empty() || !rally->front().point || !f.corner) return false;   // DESIGN: a target order or a factory facing its exit side: today's orders
+		if (rally->empty() || !rally->front().point || !f.corner) return false;   // DESIGN: a target order or an exit straight ahead: today's orders
 		to = &rally->front();
 	}
 	f.cornerAlong = CORNER_ALONG * SQUARE_SIZE;
 	const bool eng = d.IsBuilderUnit();
-	if (fac.buildFacing == 2) { f.restX = sx * REST_NORTH_X * SQUARE_SIZE; f.restZ = REST_NORTH_Z * SQUARE_SIZE; }
-	else if (f.corner) { f.restX = sx * (eng ? REST_SOUTH_ENG_X : REST_SOUTH_X) * SQUARE_SIZE; f.restZ = (eng ? REST_SOUTH_ENG_Z : REST_SOUTH_Z) * SQUARE_SIZE; }
-	else { f.restX = sx * REST_SIDE * SQUARE_SIZE; f.restZ = 0; }
+	float along = REST_SIDE, front = 0;   // map units over the exit's edge and out of the factory's front
+	if (f.corner && fac.buildFacing == 2) { along = REST_NORTH_X; front = -REST_NORTH_Z; }
+	else if (f.corner) { along = eng ? REST_SOUTH_ENG_X : REST_SOUTH_X; front = eng ? REST_SOUTH_ENG_Z : REST_SOUTH_Z; }
+	f.restX = (way.dirX * along + f1 * front) * SQUARE_SIZE;
+	f.restZ = (way.dirZ * along + f2 * front) * SQUARE_SIZE;
 	if (to != nullptr) { f.restX = to->x - fac.pos.x; f.restZ = to->z - fac.pos.z; }
 	if (to == nullptr || rally->size() == 1) ShortRest(u, f);
-	f.edge = static_cast<float>(fac.xsize) * SQUARE_SIZE * 0.5f;   // R8b: the footprint edge on the exit side (move_off_end_offset)
+	f.edge = static_cast<float>(way.dirX != 0 ? fac.xsize : fac.zsize) * SQUARE_SIZE * 0.5f;   // R8b: the footprint edge on the exit side (move_off_end_offset)
 	f.firstMove = Frames(FIRST_MOVE_TICKS);
 	f.pivotStart = Frames(PIVOT_START_TICKS);
 	f.slowFrames = Frames(SlowTicks(d));

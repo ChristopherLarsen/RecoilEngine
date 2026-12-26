@@ -6,6 +6,8 @@
 
 #include "System/float3.h"
 
+#include <optional>
+
 class CFactory;
 class CUnit;
 struct UnitDef;
@@ -21,4 +23,7 @@ namespace SupComFactoryPad {
 	// supcom (FAC-002 v7 R13): the unit's centre is inside the footprint of the factory that built it. A hull beside its dock starts
 	// near the footprint's edge, so at a shipyard it is inside until its own footprint is clear too
 	bool Inside(const CUnit* factory, const CUnit* unit);
+	// playtest bug 32: where a unit still inside `factory` steers to be off its platform on the way to `goal`: past the ramp nearest the
+	// goal that nothing stands in front of. No value: straight to the goal (it lies inside, or right in front of that ramp)
+	std::optional<float3> WayOut(const CUnit* factory, const CUnit* unit, const float3& goal);
 }

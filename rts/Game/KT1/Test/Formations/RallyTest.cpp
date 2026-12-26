@@ -233,7 +233,7 @@ KT1_CASE("RALLY-DS84-PATROL-FIRST", "DS-000084: a rally that begins with Patrol 
 	KT1_CHECK(out.size() == 3 && !out[0].anchor && !out[1].anchor && !out[2].anchor);
 }
 
-KT1_CASE("RALLY-CORE-EXITRALLY-FACING", "DS-000003: with a rally, east/west-facing factories use the map-axis exit points (FAF CalculateRollOffPoint)") {
+KT1_CASE("RALLY-CORE-EXITRALLY-FACING", "playtest bug 32 (owner 2026-12-26): with a rally, the unit goes to the exit point at a ramp of the building, which turn with it; the nearest to the rally") {
 	GroundExitFacts f;
 	f.fx = 1000;
 	f.fz = 1000;
@@ -248,7 +248,7 @@ KT1_CASE("RALLY-CORE-EXITRALLY-FACING", "DS-000003: with a rally, east/west-faci
 	const std::vector<RallyOrder> west = {Point(Kind::Move, 500, 1000)};
 	f.points = land;
 	std::vector<ExitOrder> out;
-	for (int32_t facing = 0; facing < 4; ++facing) {
+	for (int32_t facing = 0; facing < 4; facing += 2) {   // facing south or north: the ramps lie east and west
 		f.facing = facing;
 		f.rally = east;
 		GroundExit(f, out);
@@ -256,6 +256,17 @@ KT1_CASE("RALLY-CORE-EXITRALLY-FACING", "DS-000003: with a rally, east/west-faci
 		f.rally = west;
 		GroundExit(f, out);
 		KT1_CHECK(out[0].internal && out[0].order.x == 976 && out[0].order.z == 1000);
+	}
+	const std::vector<RallyOrder> north = {Point(Kind::Move, 1200, 500)};
+	const std::vector<RallyOrder> south = {Point(Kind::Move, 1200, 1500)};
+	for (int32_t facing = 1; facing < 4; facing += 2) {   // facing east or west: north and south
+		f.facing = facing;
+		f.rally = north;
+		GroundExit(f, out);
+		KT1_CHECK(out[0].internal && out[0].order.x == 1000 && out[0].order.z == 976);
+		f.rally = south;
+		GroundExit(f, out);
+		KT1_CHECK(out[0].internal && out[0].order.x == 1000 && out[0].order.z == 1024);
 	}
 }
 

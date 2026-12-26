@@ -7,9 +7,13 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Rally/RallyCore.h"
 #include "Game/KT1/Core/Rally/RallyState.h"
 
+class CUnit;
+
 namespace KT1::RallyApi {
+std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& factory);   // none: empty
 int32_t AssistOf(int32_t factory);   // the factory it assists (FAC-002 R10), -1: none
 void GiveKept(int32_t unit, const std::vector<Core::Rally::KeptOrder>& orders);   // rally orders, behind the unit's own
 // SP5a: the player's rally of a mobile factory given to a unit it made; false: it has none. `queued`: behind the unit's orders

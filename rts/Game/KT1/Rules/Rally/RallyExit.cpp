@@ -109,6 +109,10 @@ bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued) {
 	}
 	return true;
 }
+std::vector<RA::ExitPoint> RallyApi::ExitPoints(const CUnit& factory) {
+	const Rally* r = Rally::Find();
+	return r != nullptr ? r->ExitPoints(factory) : std::vector<RA::ExitPoint>();
+}
 bool RallyApi::Give(int32_t unit, int32_t factory, bool queued) {
 	Rally* r = Rally::Find();
 	CUnit* u = Doors::Unit(unit);
@@ -194,7 +198,6 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	}
 	f.fx = fac.pos.x; f.fz = fac.pos.z;
 	f.facing = fac.buildFacing;
-	f.turned = u.unitDef->canfly || Ship(u) || u.unitDef->minWaterDepth > 0 || Shipyard(fac);
 	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
 	f.points = points;
 	// a factory def with its own exit (eco_side_x) has no turns listed
