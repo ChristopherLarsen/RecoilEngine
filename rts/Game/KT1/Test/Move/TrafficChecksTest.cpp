@@ -275,6 +275,16 @@ KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lan
 	KT1_CHECK(WaitsBeside(l, r, false, true, frame, turn) && !WaitsBeside(l, r, true, true, frame, turn));
 }
 
+KT1_CASE("MOVE-REST-LINE", "PTH-002-E: a unit at rest judges oncoming traffic by its way, whichever way its body has turned") {
+	using namespace KT1::Core::Move;
+	float x = 9.0f, z = 9.0f;
+	KT1_CHECK(RestLine(false, 30.0f, 40.0f, x, z));
+	KT1_CHECK(x > 0.599f && x < 0.601f && z > 0.799f && z < 0.801f);
+	x = 9.0f, z = 9.0f;
+	KT1_CHECK(!RestLine(true, 30.0f, 40.0f, x, z) && x == 9.0f && z == 9.0f);   // one that moves: by its movement, as before
+	KT1_CHECK(!RestLine(false, 0.5f, 0.5f, x, z) && x == 9.0f && z == 9.0f);    // on its point: there is no way
+}
+
 KT1_CASE("MOVE-WAY-IN", "PTH-002-A: a tank beside a gap turns in to it before the wall, not at the point behind the wall (L22929)") {
 	using namespace KT1::Core::Move;
 	// L22929, tank 1 at f=636, in cells: the wall is x 30 to 31, the gap z 10 to 11, the tank half a cell wide
