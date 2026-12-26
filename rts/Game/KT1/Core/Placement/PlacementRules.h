@@ -188,15 +188,6 @@ inline float SqGapPassed(float ax, float az, float bx, float bz, float sx, float
 // DESIGN: a builder on its way to its spot gets on as long as it leaves two squares behind it; the original's move task has no time limit
 inline constexpr bool GetsOn(float sqMoved) { return sqMoved > 16.0f * 16.0f; }
 
-// PARITY:faf-re Unit.cpp:16018-16040: a spot another builder is on its way to is not free; edges may touch
-inline bool SpotHeld(float x, float z, Half unit, const std::vector<Rect>& held) {
-	const Rect at = Around(x, z, unit);
-	for (const Rect& r: held) {
-		if (Overlap(at, r)) return true;
-	}
-	return false;
-}
-
 // ---------------------------------------------------------------- props under a site (BLD-001 R3, R4; MAP-001 R5)
 struct Prop {
 	int id = 0;

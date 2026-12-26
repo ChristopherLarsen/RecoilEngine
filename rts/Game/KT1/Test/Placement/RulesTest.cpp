@@ -1178,20 +1178,6 @@ KT1_CASE("STAND-SPOT", "BLD-005 R7: the builder stands in the first free ring ro
 	KT1_CHECK(!StandSpot(skirt, 8, unit, 100, 100, 100, 100, 8, 60, none, x, z));
 }
 
-KT1_CASE("STAND-HELD", "builders ordered to one site from one side each get a spot of their own") {
-	const Rect skirt{92, 92, 108, 108};
-	const Half unit{8, 8};
-	std::vector<Rect> held;
-	for (int n = 0; n < 10; ++n) {
-		float x = 0, z = 0;
-		const auto open = [&](float px, float pz) { return !SpotHeld(px, pz, unit, held); };
-		KT1_CHECK(StandSpot(skirt, 8, unit, 96, 96, 400, 100, 8, 900, open, x, z));
-		for (const Rect& r: held) KT1_CHECK(!Overlap(Around(x, z, unit), r));
-		held.push_back(Around(x, z, unit));
-	}
-	KT1_CHECK(SpotHeld(held[0].x1 + 8, held[0].z1 + 8, unit, held) && !SpotHeld(400, 400, unit, held));
-}
-
 KT1_CASE("STAND-NEAR-SIDE", "a commander, two squares wide, stands on the side of a factory it comes from, not at a corner (measured 2026-12-25: 6.4 from the middle)") {
 	const auto open = [](float, float) { return true; };
 	const Half unit{8, 8};

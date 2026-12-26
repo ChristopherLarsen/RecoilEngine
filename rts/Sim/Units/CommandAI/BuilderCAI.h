@@ -172,7 +172,6 @@ private:
 	int kt1StandFrame = 0;       ///< when it last got on: the walk's start, or its last two squares
 	float3 kt1StandFrom;         ///< where it was then; a flier: at the last look
 	int kt1StandTries = 0;
-	bool KT1StandHeld(float& x, float& z, float& hx, float& hz) const;   ///< the spot it is walking to, and half its size there
 	int kt1StandUnit = -1;   // the unit a repair order walks up to (its factory when that is guarded)
 	// KT1 OR9b: the player's repair, capture or reclaim of a unit under way (its tag), and where that unit was when the walk
 	// was aimed or the last work was done
