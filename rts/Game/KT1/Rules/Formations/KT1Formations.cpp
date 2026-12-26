@@ -121,7 +121,7 @@ Num Footprint(const UnitDef& def) {
 // PARITY:faf-re RUnitBlueprint.cpp:595-600, RRuleGameRules.cpp:1240-1264: the nearest of lua/footprints.lua, which the path classes are
 // made after, stands in for the unit's own; categorizeUnits.lua:355 reads that one. A guard's ring keeps the own (formations.lua:757)
 Num MoveFootprint(const UnitDef& def) {
-	const MoveDef* path = def.IsAirUnit() ? nullptr : moveDefHandler.GetMoveDefByPathType(def.pathType);
+	const MoveDef* path = def.IsGroundUnit() ? moveDefHandler.GetMoveDefByPathType(def.pathType) : nullptr;   // a building has no path class
 	return path != nullptr ? static_cast<Num>(path->xsize) : Footprint(def);
 }
 // what a slot can be given
