@@ -746,6 +746,25 @@ KT1_RATE_CASE("ORD-TRK-STEP-TRAFFIC", "PTH-002-E: held up by passing traffic an 
 	KT1_CHECK_EQ(old.failed.size(), 1u);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-TRAFFIC-GOAL", "PTH-002-J: in the crowd at its own goal the clocks run on with a friend driving ahead; a step farther off they start again") {
+	const auto endsAsItsClear = [&](float off) {
+		Sim sim(testCase.StepsPerSecond());
+		const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+		Unit& u = sim.Mover(3, FOLLOWER);
+		u.facts.x = 900 - (sim.run.params.ahead + sim.run.params.aheadRadius + off);
+		u.route.waitsForTraffic = true;
+		u.route.moved = true;
+		u.ahead = {{9, 5}};
+		sim.Run(0, giveUp * 2);
+		KT1_CHECK(sim.failed.empty());                            // no end while the friend drives, in both
+		u.ahead.clear();
+		sim.Run(giveUp * 2 + 1, giveUp * 2 + 1 + sim.run.params.period);
+		return !sim.failed.empty() && sim.failed[0].why == FailReason::NoProgress;
+	};
+	KT1_CHECK(endsAsItsClear(-1));
+	KT1_CHECK(!endsAsItsClear(1));
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-FRESH", "a ground mover's new move brings a pass forward one step, once") {
 	Sim sim(testCase.StepsPerSecond());
 	NoteFresh(*sim.s, 3, LAND, 7);

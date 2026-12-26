@@ -387,7 +387,9 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) 
 	// DESIGN (PTH-002-E): and so does traffic that passes just ahead. AheadMoving below only held the end off while the clocks ran on, and the
 	// order ended as the last one had passed and the way was free. The original has no clock by place at all (faf-re CAiPathNavigator.cpp:1833-1863:
 	// over 30 ticks in a row without any change of place, and then it first tries the way on); ours stays, for a unit jostled in a crowd at its goal
-	const bool traffic = route.waitsForTraffic && DrivesAhead(w, u, m);
+	// (PTH-002-J). So not once the goal lies in the circle that is searched: there it stands in line for its place, and has it when the clock ends
+	const bool atGoal = dist <= w.p.ahead + w.p.aheadRadius;
+	const bool traffic = route.waitsForTraffic && !atGoal && DrivesAhead(w, u, m);
 	if (u.f.stunned || u.f.carried || route.waitsAtGap || turnsOff || traffic)      // CMB-023 v2 R7
 		ForcedStop(m, u.f.x, u.f.z, w.now);
 	NoteSpeed(m, u.f.speed, w.now, w.p);
