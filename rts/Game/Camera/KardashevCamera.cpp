@@ -681,21 +681,27 @@ float CKardashevCamera::ClearElev(const float3& f, float d, float e) const
 float CKardashevCamera::EyeAboveObjects(const float3& f, const float3& d, float dist) const
 {
 	constexpr float EYE_FLOOR = 8.0f;
+	// bug 36: the ground is sampled round the eye out to EYE_FLOOR, so a slope or a cliff edge beside the eye lifts it too,
+	// and units within EYE_FLOOR of it count (the near plane, 1% of the distance, lies well inside that)
+	constexpr float REACH = EYE_FLOOR;   // DESIGN
 	if (d.y >= -0.01f)
 		return dist;
 	const int ally = gu->myAllyTeam;
 	for (int pass = 0; pass < 3; pass++) {
 		const float3 eye = f - d * dist;
 		float floor = CGround::GetHeightReal(eye.x, eye.z, false);
+		for (int i = -1; i <= 1; i++)
+			for (int j = -1; j <= 1; j++)
+				floor = std::max(floor, CGround::GetHeightReal(eye.x + i * REACH, eye.z + j * REACH, false));
 		QuadFieldQuery units;
-		quadField.GetUnitsExact(units, eye, 1.0f, false);
+		quadField.GetUnitsExact(units, eye, REACH, false);
 		for (const CUnit* u: *units.units) {
 			if (!gu->spectatingFullView && !teamHandler.Ally(ally, u->allyteam) && !(u->losStatus[ally] & LOS_INLOS))
 				continue;
 			floor = std::max(floor, u->pos.y + u->height);
 		}
 		QuadFieldQuery features;
-		quadField.GetFeaturesExact(features, eye, 1.0f, false);
+		quadField.GetFeaturesExact(features, eye, REACH, false);
 		for (const CFeature* o: *features.features) {
 			if (o->IsInLosForAllyTeam(ally) || gu->spectatingFullView)
 				floor = std::max(floor, o->pos.y + o->height);
@@ -788,6 +794,7 @@ void CKardashevCamera::Update()
 	rotX = math::HALFPI + ClearElev(pos, curDist, Elev());
 	dir = CCamera::GetFwdFromRot(GetRot());
 	curDist = EyeAboveObjects(pos, dir, curDist);
+	SupComCamFar::maxNear = std::max(curDist * 0.01f, 0.01f);   // PARITY: faf-re CameraImpl.cpp UpdateCoords (bug 36)
 
 	iconsHidden = feel.freeRotate || looking;
 }

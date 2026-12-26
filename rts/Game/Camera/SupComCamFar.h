@@ -8,6 +8,11 @@
 namespace SupComCamFar {
 	inline constexpr float FAR_FACTOR = 1.3f;
 	inline float minFar = 0.0f;
+	// bug 36 (owner 2026-12-26: the closest view cut into the ground and a commander): the player camera's near plane is at
+	// most this far (elmos); 0 = stock. Held at minFar the stock near plane (far x 0.001) stood 7 to 20 elmos ahead of an eye
+	// 8 above the ground. Set each frame by CKardashevCamera::Update to 1% of the eye's distance to its focus (PARITY: faf-re
+	// CameraImpl.cpp UpdateCoords, near clip max(eye distance x 0.01, 0.01)). Draw only.
+	inline float maxNear = 0.0f;
 }
 
 #endif
