@@ -43,11 +43,12 @@ inline std::string EconomyRow(CardFlow material, CardFlow power) {
 
 struct OrderName { int id; const char* key; const char* label; const char* glyph; };
 // DESIGN: the order ids the cards name: the engine's (static_assert in Host/HudUnitReads.cpp) and the game's own
-inline constexpr std::array<OrderName, 15> ORDER_NAMES{{
+inline constexpr std::array<OrderName, 16> ORDER_NAMES{{
 	{10, "move", "Move", "move"}, {16, "amove", "Attack-move", "fight"}, {20, "attack", "Attack", "attack"}, {15, "patrol", "Patrol", "patrol"},   // DESIGN: ids
 	{25, "guard", "Guard", "guard"}, {40, "repair", "Repair", "repair"}, {90, "reclaim", "Reclaim", "reclaim"}, {130, "capture", "Capture", "capture"},   // DESIGN: ids
 	{75, "load", "Load", "load"}, {80, "unload", "Unload", "unload"}, {39402, "ferry", "Ferry", "ferry"}, {39520, "sacrifice", "Sacrifice", "sacrifice"},   // DESIGN: ids
 	{39511, "nuke", "Nuke", "nuke"}, {39510, "tactical", "Tactical", "tactical"}, {39100, "special", "Special", "special"},   // DESIGN: ids
+	{39415, "guard", "Guard", "guard"},   // DESIGN: ids; the guard of a spot, Core/Orders/OrderTypes.h
 }};
 inline constexpr OrderName ASSIST{25, "assist", "Assist", "guard"};   // DESIGN: the guard id
 inline const OrderName* NamedOrder(int id, bool assist) {
