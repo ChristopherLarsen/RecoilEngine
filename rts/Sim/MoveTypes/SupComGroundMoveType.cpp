@@ -3930,6 +3930,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// contact counts from half a square off and points from centre to centre, so between two of them, or steered at a corner, it took
 			// the whole step. Less than a tenth left is head on, below. Switch SupComPassBeside, default 1
 			static const SupComSimSwitch::Switch passBesideOn{"SupComPassBeside", true};
+			// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads, a head-on slide as well)
+			static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
 			const auto passesBeside = [&]() {
 				if (!passBesideOn || stop || progressState != Active || owner->moveDef == nullptr)
 					return false;
@@ -3938,6 +3940,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
 				float3 step = moveRequest;
+				const float3 ways[3] = {currWayPoint - owner->pos, nextWayPoint - owner->pos, goalPos - owner->pos};
+				bool leadsOn = true;
 				for (const CUnit* u: *q.units) {   // a part once taken off stays off, so the order they come in does not matter
 					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
 						continue;
@@ -3947,7 +3951,16 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						return false;
 					if (along.x == 0.0f) step.x = 0.0f;
 					if (along.z == 0.0f) step.z = 0.0f;
+					const bool offX = (along.x != moveRequest.x), offZ = (along.z != moveRequest.z);
+					if (offX || offZ) {
+						leadsOn = leadsOn && std::any_of(std::begin(ways), std::end(ways), [&](const float3& way) {
+							return offX? KT1::Core::Move::SlidesOn(along.z, way.z, owner->pos.z - u->pos.z, reach)
+								: KT1::Core::Move::SlidesOn(along.x, way.x, owner->pos.x - u->pos.x, reach);
+						});
+					}
 				}
+				if (passTowardsOn && !leadsOn)
+					return false;
 				if (step.SqLength2D() < Square(0.1f * moveRequest.Length2D()) || FootprintBlocked(owner->pos + step) || EntersNewObstacle(owner, owner->pos, owner->pos + step))
 					return false;
 				moveRequest = step;
@@ -4074,9 +4087,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				// SupComSlideOffSquares, default 1
 				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
 				// A head-on slide is a guess at a way round, a step askew and back: refused on shared squares, as before SupComPassBeside. Taken there,
-				// a tank before an engineer at work in the only gap got round to its corner and shoved it out (PROBE-MOVE2-WORKER-ONLY-WAY, L23243: green
-				// with either switch off). DESIGN. Switch SupComPassTowards, default 1 (0: the slide is taken as well)
-				static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
+				// a tank before an engineer at work in the only gap got round to its corner and shoved it out (PROBE-MOVE2-WORKER-ONLY-WAY, L23243, L23245:
+				// green with either switch off). DESIGN
 				if (blocked && !(passTowardsOn && headOnSlide) && passesBeside()) {
 					resultantMove = moveRequest;
 					blocked = false;
