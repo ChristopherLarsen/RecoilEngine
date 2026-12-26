@@ -189,7 +189,7 @@ public:
 	void StartFollowing(const float3& goal, float radius) { StartMovingRaw(goal, radius); }
 	void ExactGoalRadius() {}
 	void ResetForNewOrder() {}
-	void ClassifyCoveredGoal(const float3&) {}
+	void ClassifyCoveredGoal(const float3&, std::vector<float3>* = nullptr) {}
 	static void CrossUnitDone(const CUnit* u);
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
@@ -226,7 +226,9 @@ public:
 	bool wpFromCoast = false, wpCoast = false, wpAdvance = false, wpThrough = false, coverCrossOk = false, coverHolding = false, coverStopped = false;
 	bool followOn = false, followFinal = false, followOwn = false, yieldInternal = false, yieldReturning = false, scStopNow = false;
 	float wpDip = 0.0f, dipCap = 0.0f;
-	float3 coverCross;
+	float3 coverCross, coverFor;
+	std::vector<float3> coverRoute;
+	int coverRouteAt = 0;
 };
 bool CornerLog() { return false; }
 

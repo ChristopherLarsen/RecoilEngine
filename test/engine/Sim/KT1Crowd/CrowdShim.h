@@ -35,6 +35,7 @@ struct float3 {
 	float3 operator * (const float3& o) const { return {x * o.x, y * o.y, z * o.z}; }
 	float3 operator - () const { return {-x, -y, -z}; }
 	float3& operator += (const float3& o) { return *this = *this + o; }
+	bool same(const float3& o) const { return x == o.x && y == o.y && z == o.z; }
 	float3& SafeNormalize() {
 		const float l = SqLength();
 		if (l > 1e-12f)
