@@ -4,6 +4,7 @@
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/HudMarks/ZoomCap.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/InputWorld.h"
@@ -70,7 +71,7 @@ protected:
 	}
 
 private:
-	struct Place { float x, z, base, half, stroke; };
+	struct Place { float x, z, base, half, stroke, share; };
 
 	void Draw() {
 		std::vector<Place> list;
@@ -84,7 +85,10 @@ private:
 			const float base = HudMarks::ReticleFloor(L, u);
 			const U::Spot ground{p->x, std::max(U::Height(p->x, p->z), base), p->z};
 			if (!Input::InView(ground, half * AROUND)) continue;
-			list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
+			// DESIGN (owner 2026-12-26): close up the lines and arms stop growing, as the unit's bars do
+			const float pixel = HudMarks::PixelWidth(ground);
+			const float share = Core::HudMarks::CapShare(pixel, static_cast<float>(HudKit::ViewSize().height));
+			list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, pixel) * share, share});
 			drawn.push_back(u);
 		}
 		if (list.empty()) return;
@@ -96,15 +100,15 @@ private:
 		constexpr Tone edge{0.0f, DARK}, out{0.0f, 0.0f}, white{1.0f, WHITE};
 		// all glows first, so a neighbour's glow never covers a stroke
 		for (const auto& p: list) for (const auto& s: SIGNS) {
-			const float h = p.stroke * 0.5f;
-			const auto b = I::ReticleBracket(p.half, s.x, s.z);
+			const float h = p.stroke * 0.5f, glow = GLOW * p.share;
+			const auto b = I::ReticleBracket(p.half, s.x, s.z, p.share);
 			Band(p.x, p.z, p.base, b, -h, h, edge, edge);
-			Band(p.x, p.z, p.base, b, h, h + GLOW, edge, out);
-			Band(p.x, p.z, p.base, b, -h, -h - GLOW, edge, out);
+			Band(p.x, p.z, p.base, b, h, h + glow, edge, out);
+			Band(p.x, p.z, p.base, b, -h, -h - glow, edge, out);
 		}
 		for (const auto& p: list) for (const auto& s: SIGNS) {
 			const float h = p.stroke * 0.5f;
-			Band(p.x, p.z, p.base, I::ReticleBracket(p.half, s.x, s.z), -h, h, white, white);
+			Band(p.x, p.z, p.base, I::ReticleBracket(p.half, s.x, s.z, p.share), -h, h, white, white);
 		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 		glDisable(GL_POLYGON_OFFSET_FILL);

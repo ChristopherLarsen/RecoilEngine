@@ -37,12 +37,16 @@ struct IconSizeConfig {
 	};
 	std::string unmeasured = "land_vehicle";   // DESIGN: the group of a shape with no measured size; its bar strip serves groups without extent
 	float steps[3] = {1.0f, 1.5f, 2.0f};       // REQ UI-424 v2 R4: the scale option's steps
+	// DESIGN (owner 2026-12-26: "Strategic icon sizes are still wrong... even at 200%, they're still half the size they should be...
+	// let's start at 200%... double the size of all strategic icons"): a world icon is this many times its group's size at 100 %
+	float world_base = 2.0f;
 	float selected_rim_px = 2.0f;              // PARITY (icons I-5): the selection ring, px each side (original: a 4 px larger box)
 	bool rotate = false;                       // REQ UI-424 R5: upright
 	template<class S> void Describe(S& s) {
 		s.List("groups", groups, [](auto& o, IconGroupSize& g) { g.Describe(o); });
 		s.Field("unmeasured", unmeasured);
 		s.Field("steps", steps);
+		s.Field("world_base", world_base);
 		s.Field("selected_rim_px", selected_rim_px);
 		s.Field("rotate", rotate);
 	}

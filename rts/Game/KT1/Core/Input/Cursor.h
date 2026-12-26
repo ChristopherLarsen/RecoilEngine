@@ -262,9 +262,10 @@ inline float ReticleStroke(float half, float pixel = 0.0f) {
 	return std::max(std::clamp(half * SHARE, LEAST, MOST), std::min(half * 0.25f, pixel * PIXELS));
 }
 using Bracket = std::array<Xz, 4>;
-inline Bracket ReticleBracket(float half, float sx, float sz) {
+// share: what the arms keep of their length close up (Core/HudMarks/ZoomCap.h); the square always goes round the unit
+inline Bracket ReticleBracket(float half, float sx, float sz, float share = 1.0f) {
 	constexpr float ARM = 0.5f, CHAMFER = 0.4f;                                  // DESIGN: shares
-	const float arm = half * ARM, c = arm * CHAMFER;
+	const float arm = half * ARM * share, c = arm * CHAMFER;
 	return {{{sx * (half - arm), sz * half}, {sx * (half - c), sz * half}, {sx * half, sz * (half - c)}, {sx * half, sz * (half - arm)}}};
 }
 // mitred offsets (a unit half-width) of a polyline's points

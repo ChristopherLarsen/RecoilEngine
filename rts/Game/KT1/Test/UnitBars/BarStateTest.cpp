@@ -119,6 +119,31 @@ KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height i
 	KT1_CHECK(Draw(u, o).empty());
 }
 
+KT1_CASE("BARS-ZOOM-CAP", "owner 2026-12-26: close up a bar stops growing; the same bar further out is untouched") {
+	BarUnitFacts u = Own();
+	u.viewHeight = 1080;
+	KT1_CHECK(RectIs(Draw(u)[0], 476, 298, 524, 302));   // 4 px an elmo, under the limit of 1080 / 180 = 6
+	const auto size = [&](float px, float view, int axis) {
+		u.pxPerElmo = px;
+		u.viewHeight = view;
+		const auto r = Draw(u);
+		return r[0].rect[axis + 2] - r[0].rect[axis];
+	};
+	KT1_CHECK(size(36, 1080, 0) == 72 && size(36, 1080, 1) == 6 && size(400, 1080, 0) == 72);
+	KT1_CHECK(size(97, 2880, 0) == 192 && size(97, 2880, 1) == 16);   // the owner's screenshot: 1160 x 97 px before
+	u.barSize = 160;    // the widest bar of the roster, 20 map units: held by the share of the view
+	u.barHeight = 8;
+	KT1_CHECK(std::fabs(size(36, 1080, 0) - 162.0f) < 1e-3f && std::fabs(size(36, 1080, 1) - 13.5f) < 1e-3f);
+}
+
+KT1_CASE("BARS-UNDER-ICON", "a bar whose unit shows its strategic icon starts below the icon's foot") {
+	BarUnitFacts u = Own();
+	u.iconFoot = 290;
+	KT1_CHECK(RectIs(Draw(u)[0], 476, 284, 524, 288));
+	u.iconFoot = 320;   // the bar hangs lower already
+	KT1_CHECK(RectIs(Draw(u)[0], 476, 298, 524, 302));
+}
+
 KT1_CASE("BARS-ALLY", "PARITY:BAR-VIS allied units always show, at full health and unselected too") {
 	BarUnitFacts u = Own();
 	u.mine = false;

@@ -153,6 +153,11 @@ KT1_CASE("ICOCLS-STEP", "a stored scale reads as its nearest step, a tie going u
 	KT1_CHECK_EQ(NearestStep(sizes, -3.0f), 1.0f);
 }
 
+KT1_CASE("ICOCLS-WORLD-SCALE", "owner 2026-12-26: a world icon at 100 % is as large as at 200 % before, and the option goes on from there") {
+	const IconSizeConfig sizes;
+	KT1_CHECK(WorldScale(sizes, 1.0f) == 2.0f && WorldScale(sizes, 1.5f) == 3.0f && WorldScale(sizes, 2.0f) == 4.0f);
+}
+
 KT1_CASE("ICOCLS-BODIES", "World and minimap use filled pixels before the outline and selection") {
 	const IconConfig config;
 	const struct { const char* outline; const char* glyph; const char* tier; bool walker; int w, h, bars; } rows[] = {

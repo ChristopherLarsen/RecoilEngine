@@ -30,6 +30,7 @@
 #include "Game/KT1/Core/IconLexicon/GhostBar.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/InstanceBatch.h"
+#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -406,6 +407,12 @@ private:
 			float side[3];
 			Project(cam, at + cam.right, side);   // one elmo along the view's x axis
 			u.pxPerElmo = std::hypot(side[0] - u.screen[0], side[1] - u.screen[1]);
+			u.viewHeight = static_cast<float>(cam.viewH);
+			if (const float below = Icons::Below(id); below > 0.0f) {
+				float centre[3];
+				Project(cam, st.drawPos, centre);
+				u.iconFoot = centre[1] - below;
+			}
 			CB::AddUnitBars(state, config, options, u);
 		});
 		if (!viewer.fullView) CollectGhosts(ctx, viewer.allyTeam, hovered, hoverOnly);
@@ -453,6 +460,7 @@ private:
 			float side[3];
 			Project(cam, at + cam.right, side);
 			u.pxPerElmo = std::hypot(side[0] - u.screen[0], side[1] - u.screen[1]);
+			u.viewHeight = static_cast<float>(cam.viewH);
 			// off screen (the live bars' units are culled by the visible quads): a bar's width as margin
 			const float margin = u.pxPerElmo * (d->size > 0.0f ? d->size : config.width);
 			if (u.screen[0] < -margin || u.screen[0] > cam.viewW + margin || u.screen[1] < -margin || u.screen[1] > cam.viewH + margin)
