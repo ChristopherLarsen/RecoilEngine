@@ -4160,6 +4160,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					q.threadOwner = ThreadPool::GetThreadNum();
 					const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 					quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+					// Switch SupComSlideOut, default 1
+					static const SupComSimSwitch::Switch slideOut{"SupComSlideOut", true};
 					bool keepsOff = true;
 					int touching = 0;
 					for (const CUnit* u: *q.units) {
@@ -4171,7 +4173,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						if (math::fabs(dx) >= reach || math::fabs(dz) >= reach)
 							continue;
 						touching++;
-						if (u->IsMoving() || !KT1::Core::Move::KeepsOff(dx, dz, moveRequest.x, moveRequest.z))
+						if (u->IsMoving() || !(KT1::Core::Move::KeepsOff(dx, dz, moveRequest.x, moveRequest.z)
+								|| (slideOut && KT1::Core::Move::NoDeeper(dx, dz, moveRequest.x, moveRequest.z, reach - SQUARE_SIZE))))
 							keepsOff = false;
 					}
 					if (keepsOff && touching > 0) {
