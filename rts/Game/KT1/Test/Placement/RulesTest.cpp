@@ -1213,6 +1213,20 @@ KT1_CASE("STAND-NEAR-SIDE", "a commander, two squares wide, stands on the side o
 	KT1_CHECK(SnapSquareLine(232.5f * 8, 2) == 233 * 8 && SnapSquareLine(233.5f * 8, 2) == 233 * 8);   // ties to the even low edge
 }
 
+KT1_CASE("STAND-MEND-NEAR", "an engineer of one cell that walks to a generator stands in front of it from every side, 3 from its middle, not at a corner") {
+	const auto open = [](float, float) { return true; };
+	const Half unit{4, 4};
+	const float c = 200.5f * 8, ring = SnapSquareLine(c, 1);   // a generator of one cell, its skirt 2 x 2 (UEB1101_unit.bp:93-96)
+	const Rect skirt{c - 8, c - 8, c + 8, c + 8};
+	KT1_CHECK_EQ(ring, c);
+	for (const auto& from: {Half{-112, 0}, Half{112, 0}, Half{0, -112}, Half{0, 112}}) {
+		float x = 0, z = 0;
+		KT1_CHECK(StandSpot(skirt, 8, unit, ring, ring, c + from.x, c + from.z, 8, 900, open, x, z));
+		KT1_CHECK_EQ(x - c, from.x * 24 / 112);
+		KT1_CHECK_EQ(z - c, from.z * 24 / 112);
+	}
+}
+
 KT1_CASE("STAND-LONG-WALK", "a walk to the spot ends only when the builder no longer gets on: 26 map units at 1.7 a second take 15 s, looked at twice a second") {
 	const auto walk = [](float speed) {   // elmos walked before 10 s without getting on
 		float x = 0, from = 0;

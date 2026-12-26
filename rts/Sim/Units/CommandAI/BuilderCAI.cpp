@@ -1132,8 +1132,8 @@ bool CBuilderCAI::KT1StandHeld(float& x, float& z, float& hx, float& hz) const
 		return false;
 	x = kt1Stand.x;
 	z = kt1Stand.z;
-	hx = (owner->unitDef->canfly ? 1 : owner->unitDef->xsize) * SQUARE_SIZE * 0.5f;
-	hz = (owner->unitDef->canfly ? 1 : owner->unitDef->zsize) * SQUARE_SIZE * 0.5f;
+	hx = (owner->unitDef->canfly ? 1 : owner->unitDef->kt1CellsX) * SQUARE_SIZE * 0.5f;
+	hz = (owner->unitDef->canfly ? 1 : owner->unitDef->kt1CellsZ) * SQUARE_SIZE * 0.5f;
 	return true;
 }
 
@@ -1188,8 +1188,8 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		return false;
 	}
 
-	const int sizeX = flies ? 1 : ud->xsize;   // PARITY: UEA0001_unit.bp:86-90, XEA3204_unit.bp: the builders that fly take one cell
-	const int sizeZ = flies ? 1 : ud->zsize;
+	const int sizeX = flies ? 1 : ud->kt1CellsX;   // an engineer takes one cell, not the two squares the engine stores. PARITY: UEA0001_unit.bp:86-90, XEA3204_unit.bp: the builders that fly take one cell
+	const int sizeZ = flies ? 1 : ud->kt1CellsZ;
 	const float hx = sizeX * SQUARE_SIZE * 0.5f;
 	const float hz = sizeZ * SQUARE_SIZE * 0.5f;
 	const float3& p = owner->pos;
@@ -1225,8 +1225,8 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		const MoveDef& md = *owner->moveDef;
 		const int sx0 = static_cast<int>(math::floor((x - hx) / SQUARE_SIZE + 0.5f));
 		const int sz0 = static_cast<int>(math::floor((z - hz) / SQUARE_SIZE + 0.5f));
-		for (int sz = sz0; sz < sz0 + ud->zsize; ++sz) {
-			for (int sx = sx0; sx < sx0 + ud->xsize; ++sx) {
+		for (int sz = sz0; sz < sz0 + sizeZ; ++sz) {
+			for (int sx = sx0; sx < sx0 + sizeX; ++sx) {
 				if (sx < 0 || sz < 0 || sx >= mapDims.mapx || sz >= mapDims.mapy)
 					return false;
 				if (CMoveMath::GetPosSpeedMod(md, sx, sz) <= 0.0f)
