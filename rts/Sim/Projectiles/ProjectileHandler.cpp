@@ -65,6 +65,8 @@ CR_REG_METADATA(CProjectileHandler, (
 	CR_MEMBER(projectiles),
 	CR_MEMBER_UN(flyingPieces),
 	CR_MEMBER_UN(groundFlashes),
+	CR_IGNORED(steppedEffects),
+	CR_IGNORED(steppedFlashes),
 	CR_MEMBER_UN(resortFlyingPieces),
 
 	CR_MEMBER(maxParticles),
@@ -90,6 +92,8 @@ void CProjectileHandler::Init()
 	frameCurrentParticles = 0;
 	frameProjectileCounts[false] = 0;
 	frameProjectileCounts[ true] = 0;
+	steppedEffects = 0;
+	steppedFlashes = 0;
 
 	resortFlyingPieces.fill(false);
 
@@ -224,16 +228,35 @@ void CProjectileHandler::UpdateProjectilesImpl()
 	}
 	else {
 		SCOPED_TIMER("Sim::Projectiles::UpdateUnsyncedMT");
-		for_mt_chunk(0, pc.size(), [&pc](int i) {
-			CProjectile* p = pc[i];
-			assert(p != nullptr);
-
-			MAPPOS_SANITY_CHECK(p->pos);
-			p->PreUpdate();
-			p->Update();
-			MAPPOS_SANITY_CHECK(p->pos);
-		});
+		steppedEffects = pc.size(); // KT1: one that a spawner adds meanwhile has its first step in StepNewEffects
+		StepEffects(0, steppedEffects);
 	}
+}
+
+void CProjectileHandler::StepEffects(size_t from, size_t to)
+{
+	auto& pc = projectiles[false];
+	for_mt_chunk(from, to, [&pc](int i) {
+		CProjectile* p = pc[i];
+		assert(p != nullptr);
+
+		MAPPOS_SANITY_CHECK(p->pos);
+		p->PreUpdate();
+		p->Update();
+		MAPPOS_SANITY_CHECK(p->pos);
+	});
+}
+
+// KT1 hook
+void CProjectileHandler::StepNewEffects()
+{
+	if constexpr (KT1::Fx::STOCK) return;   // drawn as its last step left it: nothing until its first
+	using KT1::Fx::Rate::StepNew;
+	StepNew(steppedEffects, [this] { return projectiles[false].size(); }, [this](size_t from, size_t to) { StepEffects(from, to); });
+	// one that ends in this step is still drawn in it; Update removes it
+	StepNew(steppedFlashes, [this] { return groundFlashes.size(); }, [this](size_t from, size_t to) {
+		for (size_t i = from; i < to; ++i) groundFlashes[i]->Update();
+	});
 }
 
 
@@ -314,6 +337,8 @@ void CProjectileHandler::RenderLoadedProjectiles()
 			eventHandler.RenderProjectileCreated(p);
 		});
 	}
+	steppedEffects = projectiles[false].size();
+	steppedFlashes = groundFlashes.size();
 }
 
 void CProjectileHandler::DestroyProjectile(CProjectile* p)
@@ -355,6 +380,7 @@ void CProjectileHandler::Update()
 		UpdateProjectiles();
 
 		UPDATE_PTR_CONTAINER(groundFlashes);
+		steppedFlashes = groundFlashes.size(); // KT1
 
 		// flying pieces; sort these every now and then
 		for (int modelType = 0; modelType < MODELTYPE_CNT; ++modelType) {
