@@ -338,6 +338,15 @@ KT1_CASE("MOVE-SHORT", "OR1A-SHORT: a point in the next cell is driven to, howev
 	KT1_CHECK(ShortMoveRadius(64, 1, true, 8) == 1);
 }
 
+KT1_CASE("MOVE-PASSES-GOAL", "a queued move ends in the goal's cell, not a turn before it (faf-re CAiPathNavigator.cpp:1656-1661)") {
+	KT1_CHECK(PassesGoal(4, -4, 8, 0, 8));
+	KT1_CHECK(!PassesGoal(4.1f, 0, 8, 0, 8));
+	KT1_CHECK(!PassesGoal(0, -7.9f, 8, 0, 8));   // within the plain radius, and still in the cell before
+	KT1_CHECK(!PassesGoal(-26, 0, 8, 0, 8));     // where the engine's cut ended it (L23034)
+	KT1_CHECK(PassesGoal(60, 0, 80, 0, 8));      // an order that only needs to come within reach
+	KT1_CHECK(PassesGoal(12, 0, 8, 6, 8));       // a goal its footprint does not fit on
+}
+
 KT1_CASE("MOVE-TURNS-TO-GOAL", "OR1A-SHORT: a turn on the spot towards a goal one map unit off is progress, an orbit is not") {
 	float best = 0.0f;   // the goal is at its side
 	int gains = 0;

@@ -142,6 +142,21 @@ inline constexpr float ShortMoveRadius(float distanceSq, float radius, bool leav
 	return radius < reach ? radius : reach;
 }
 
+// PARITY: faf-re ai/CAiPathNavigator.cpp:1656-1661: a move with another behind it ends in the goal's cell too, at whatever speed, and not
+// a braking distance or a turn before it. The cell reaches half its size to each side of its middle, here the ordered point.
+inline constexpr bool InGoalCell(float dx, float dz, float cell)
+{
+	const float half = 0.5f * cell;
+	return dx <= half && dx >= -half && dz <= half && dz >= -half;
+}
+
+// Whether a unit that drives on through its goal may take the next order now: a plain move's in the goal's cell; one with a wider reach
+// (a guard's, a goal its footprint does not fit on) as soon as it is within that.
+inline constexpr bool PassesGoal(float dx, float dz, float goalRadius, float extraRadius, float cell)
+{
+	return goalRadius > cell || extraRadius > 0.0f || InGoalCell(dx, dz, cell);
+}
+
 // A unit held on its last leg fails after a second without coming nearer. A turn on the spot towards the goal is progress too, one in
 // orbit round it is not: it keeps its goal at the same side. best, now: the cosine of the angle off the goal.
 inline constexpr float TURN_GAIN = 0.01f;   // DESIGN: well under a frame of the slowest turn, over float noise

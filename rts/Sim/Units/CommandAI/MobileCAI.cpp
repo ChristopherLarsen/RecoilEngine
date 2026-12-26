@@ -16,7 +16,6 @@
 #include "Game/KT1/Core/Orders/ReachFor.h" // KT1 hook: hover range by target layer (DS-000083)
 #include "Game/KT1/Rules/Orders/AttackReach.h" // KT1 hook: N45 the weapon that sets where an attack stops
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: a failed move gets no waypoint step (PTH-002 R11)
-#include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/AMove/AMoveApi.h" // KT1 hook: IN2 an attack-move's own target
@@ -629,7 +628,8 @@ void CMobileCAI::ExecuteMove(Command& c)
 
 	// compare against the moveType's own (possibly extended)
 	// goal radius to determine if we can finish the command
-	if (sqGoalDist < Square(moveType->GetGoalRadius(1.0f)) || moveType->IsAtGoal()) {
+	// (KT1 hook: one that drives on through its point says itself when it is there; this looks only every half second)
+	if ((sqGoalDist < Square(moveType->GetGoalRadius(1.0f)) && !moveType->DrivesThrough()) || moveType->IsAtGoal()) {
 		if (!HasMoreMoveCommands()) {
 			if (moveType->BrakesAhead())   // KT1 hook: MOV-003 R2, it comes to rest at the goal, not short of it
 				return;
@@ -646,25 +646,8 @@ void CMobileCAI::ExecuteMove(Command& c)
 		return;
 	}
 
-	// bypass cancel-distance check for internal (BUGGER_OFF) move commands
-	// (not for internal CMD_FIGHT's created by ExecutePatrol; these should
-	// get cancelled like regular user fight-commands)
-	if (sqGoalDist >= cancelDistance || (c.IsInternalOrder() && !c.IsAttackCommand()) || !HasMoreMoveCommands())
-		return;
-
-	// KT1 hook (FRM-006 R10): a formation's leg with more queued is not cut short while the group is on its way
-	if (KT1::FormationMoves::KeepsLeg(owner))
-		return;
-
-	// KT1 (DS-000004, FAF parity): no early cut before a Guard/Attack/Reclaim/Patrol..., only before a plain Move
-	{
-		const auto next = std::find_if(commandQue.begin() + 1, commandQue.end(), [](const Command& q) { return q.IsMoveCommand(); });
-		if (!KT1::Core::Orders::CancelDistanceCut(true, next != commandQue.end() && next->GetID() == CMD_MOVE))
-			return;
-	}
-
-	// fallback
-	FinishCommand();
+	// KT1 (DS-000004). PARITY: faf-re unit/tasks/CUnitMoveTask.cpp:496-546: only the navigator's arrival or failure ends a move, whatever is
+	// queued behind it. The engine ended one with more moves queued within cancelDistance (32 to 45 elmos) of its point
 }
 
 void CMobileCAI::ExecuteLoadOnto(Command& c) {
