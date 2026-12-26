@@ -543,6 +543,8 @@ static bool ParityReverseOn() { static const SupComSimSwitch::Switch on{"SupComP
 
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
 static bool DirectCostOn() { static const SupComSimSwitch::Switch on{"SupComDirectCost", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
+CONFIG(bool, SupComLaneLog).defaultValue(false).description("supcom: one [SupComLane] line per frame for each SupComGroundMoveType unit with a move under way: its wanted heading, the corridor lane it keeps, and whom it gives way to (diagnosis; no effect on the game).");
+static bool LaneLog() { static const bool on = configHandler->GetBool("SupComLaneLog"); return on; }
 static bool YieldLog() { static const bool on = configHandler->GetBool("SupComYieldLog"); return on; }
 // L20192 proof: one [SupComCover] line per frame for an active mover within COVER_CONTACT_REACH of its goal, and one per
 // classification (diagnosis; no effect on the game)
@@ -5068,6 +5070,10 @@ bool CSupComGroundMoveType::Update()
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
 		UpdateCrossing();
 		UpdateLane();
+		if (LaneLog() && progressState == Active)
+			LOG("[SupComLane] f=%d u=%d at (%.2f, %.2f) step %.3f of %.3f head %d want %d wall %d lane %d (%.1f, %.1f) dir (%.2f, %.2f) cap %.3f to %d push (%.2f, %.2f) blk %d brk %d", gs->frameNum, owner->id,
+				owner->pos.x, owner->pos.z, scSpeed, wantedSpeed, owner->heading / 182, GetWantedHeading() / 182, FootprintBlocked(owner->pos), laneOn, lanePt.x, lanePt.z, laneDir.x, laneDir.z,
+				crossCap, crossYieldTo, scPushBack.x, scPushBack.z, scBlockedFrames, scBraking);
 		ReplanRoundStander();
 		ReplanShutWay();
 	}
