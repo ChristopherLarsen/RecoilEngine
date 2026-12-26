@@ -116,8 +116,8 @@ std::vector<char> deadFlag;
 std::vector<int> todo;
 int stScans = 0, stCand = 0, stHolds = 0;
 
-constexpr int HOLD_CHECK = 3;   // as cmb_targeting.lua (DESIGN, T12)
-constexpr int HOLD_REST = 30;   // as cmb_targeting.lua
+constexpr int HOLD_CHECK = KT1::Core::Rate::Of30(3, GAME_SPEED);   // as cmb_targeting.lua (DESIGN, T12)
+constexpr int HOLD_REST = KT1::Core::Rate::Of30(30, GAME_SPEED);   // as cmb_targeting.lua
 constexpr int NOGROUND = 64;
 constexpr int STEPS_PER_TICK = GAME_SPEED / 10;   // the original's 0.1 s tick
 
@@ -692,7 +692,7 @@ bool ReadyTooLong(const CWeapon* wp, const Gun& g, int f) {
 	const int shotAt = wp->reloadStatus - US::LiveReload(wp->reloadTime, wp->owner->reloadSpeed, GAME_SPEED);
 	return KT1::Core::Targeting::ReadyTooLong(f, g.since, shotAt, period, WAIT);
 }
-constexpr int MODE_RECHECK = 15;   // DESIGN: maximum interval between visits to an inactive mode
+constexpr int MODE_RECHECK = KT1::Core::Rate::Of30(15, GAME_SPEED);   // DESIGN: maximum interval between visits to an inactive mode
 
 using AheadVisit = KT1::Core::Targeting::AheadVisit<Gun>;
 using WeaponCall = KT1::Core::Targeting::WeaponCall;
