@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Game/KT1/Host/PlacedAsk.h"
+#include "Game/KT1/Host/ScriptIssue.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaHandle.h"
@@ -45,6 +46,7 @@ int LMove(lua_State* L) {
 	o.travel = lua_isnoneornil(L, A7) || lua_toboolean(L, A7);
 	o.shift = lua_toboolean(L, A8);
 	o.order = luaL_optint(L, A9, 0);
+	const KT1ScriptIssue oneOrder;   // as a player's formation order (Formations::Serve): one command to all of them
 	const std::vector<Core::Formations::Slot> slots = r->Move(units, o);
 	lua_createtable(L, static_cast<int>(slots.size()), 0);
 	for (size_t i = 0; i < slots.size(); ++i) {

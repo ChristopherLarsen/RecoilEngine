@@ -33,6 +33,10 @@ inline bool SharedHeadOrder(uint64_t issueA, int32_t cmdA, uint64_t issueB, int3
 	return issueA != 0 && issueA == issueB && cmdA == cmdB;
 }
 
+// Two units travel in one formation: no push either, whatever leg of it each is at. A member that leaves to fight has no group (0).
+// PARITY: faf-re sim/Sim.cpp:26755, unit/core/Unit.cpp:15416-15427
+inline bool FormationMates(int groupA, int groupB) { return groupA != 0 && groupA == groupB; }
+
 } // namespace KT1::Core::Move
 
 #endif

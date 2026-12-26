@@ -356,6 +356,7 @@ private:
 	bool HoldsAgainstPush() const override;
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
+	int KT1FormationGroup() const override { return priorityGroup; }
 	bool PlainMoveTo(const float3& g) const; // MO3b: the front order is a move, attack-move or patrol to about this point
 	float CoverReach() const;
 	void GrowCoverReach();
