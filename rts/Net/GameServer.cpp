@@ -80,7 +80,7 @@ CONFIG(int, ServerSleepTime).defaultValue(5).description("Number of milliseconds
 CONFIG(int, SpeedControl).defaultValue(3).minimumValue(1).maximumValue(3)
 	.description("Sets how server adjusts speed according to player's load (CPU), 1: use average, 2: use highest, 3: KT1, slow only for a client that falls behind, to the rate it achieves");
 // KT1 pace rule (SpeedControl 3). Times in seconds.
-CONFIG(float, PaceLagLowS).defaultValue(0.25f).minimumValue(0.05f).description("KT1 pace: client lag above its network baseline, in seconds, at which the server starts to slow the game");
+CONFIG(float, PaceLagLowS).defaultValue(KT1::Core::HudSession::PaceLagLow(GAME_SPEED)).minimumValue(0.05f).description("KT1 pace: client lag above its network baseline, in seconds, at which the server starts to slow the game");
 CONFIG(float, PaceHeadroom).defaultValue(0.95f).minimumValue(0.5f).maximumValue(1.0f).description("KT1 pace: share of the slowest client's measured step rate that the server targets");
 CONFIG(bool, AllowSpectatorJoin).defaultValue(true).dedicatedValue(false).description("allow any unauthenticated clients to join as spectator with any name, name will be prefixed with ~");
 CONFIG(bool, WhiteListAdditionalPlayers).defaultValue(true);
