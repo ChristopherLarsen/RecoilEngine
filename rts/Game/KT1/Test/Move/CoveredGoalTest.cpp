@@ -377,3 +377,11 @@ KT1_CASE("COVER-TAKEN-CELL", "beside a goal another unit stands on a unit is not
 	KT1_CHECK(ThereWithin(true, true, 2193.0f, 2054.0f, gx, gz, 8.0f));
 	KT1_CHECK(!ThereWithin(false, false, 2180.0f, 2052.0f, gx, gz, 8.0f));
 }
+
+KT1_CASE("COVER-TAKEN-GOES-ON", "a unit that braked to rest beside a goal another unit stood on drives on to it; at a free goal it stays within the least distance") {
+	// L23335, PROBE-MOVE3-GOROUND-GOAL-FREED: at rest 6.9 elmos short, least distance 8: it stood for good, the goal free or not
+	KT1_CHECK(DrivesAgain(0.0f, 6.9f, 8.0f, true));
+	KT1_CHECK(!DrivesAgain(0.0f, 6.9f, 8.0f, false));
+	KT1_CHECK(DrivesAgain(0.0f, 9.0f, 8.0f, false));
+	KT1_CHECK(!DrivesAgain(0.5f, 9.0f, 8.0f, true));   // still braking
+}
