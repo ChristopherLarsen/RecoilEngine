@@ -341,6 +341,25 @@ inline constexpr bool WaitsBeside(const GapSide& own, const GapSide& other, bool
 // span: how far the unit's middle can go from wall to wall
 inline constexpr float LANE_LOOK = 12.0f;      // DESIGN: widths
 inline constexpr bool LanesFit(float span, float width) { return span >= width && span < width * 2.25f; }
+// The point of its lane a unit steers at, moved off the wall: how far to the side of the lane, whole elmos up to `most`, the nearest free one to
+// either side. The lane runs along the middle of both groups' headings, a few degrees off the corridor, so that two widths ahead its point lay in
+// the wall; it was given up, and the unit drove straight on, half in the others' lane (PTH-002-E, KardashevMac's lines of 06aad79f12).
+template<typename Free> bool LanePoint(float most, const Free& free, float& off)
+{
+	// counted in whole numbers: with a float counter mingw g++ 13 at -O2 -frounding-math gave back 512 for 5 (case MOVE-LANE-POINT)
+	for (int i = 0; i <= static_cast<int>(most); i++) {
+		const float d = static_cast<float>(i);
+		if (free(d)) {
+			off = d;
+			return true;
+		}
+		if (free(-d)) {
+			off = -d;
+			return true;
+		}
+	}
+	return false;
+}
 // The side, 1 right and -1 left of the group's way: away from the other group, right when they are in line. diff: how far the others' middle lies
 // to the right of this group's. Both groups find the same number, each seen along its own way, so they take opposite walls.
 inline constexpr int LaneSide(float diff) { return diff > 1.0f? -1: 1; }

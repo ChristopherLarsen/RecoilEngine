@@ -1718,6 +1718,8 @@ bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const fl
 	return !mt->FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 }
 
+// PTH-002-E. Switch SupComLaneAim, default 0 until it has run (0: a point of the lane that lies in the wall is given up). First read in the serial update
+static bool LaneAimOn() { static const SupComSimSwitch::Switch on{"SupComLaneAim", false}; return on; }
 // MO3. Switch SupComHeadOnLook, default 1 (0: one coming the other way is seen five footprints off, no further)
 static bool HeadOnLookOn() { static const SupComSimSwitch::Switch on{"SupComHeadOnLook", true}; return on; }
 // PTH-002-E. Switch SupComRestAim, default 0: a unit at rest judges the traffic by the way its body faces. 1: by its way on; that lengthened the
@@ -1841,8 +1843,10 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	if (laneOn) {
 		float3 p = lanePt + laneDir * (((opos - lanePt) * XZVector).dot(laneDir) + fp * 2.5f);
 		p.y = opos.y;
-		if (!FootprintBlocked(p))
-			return p;
+		const float3 laneRight = float3(-laneDir.z, 0.0f, laneDir.x);
+		float off = 0.0f;
+		if (KT1::Core::Move::LanePoint(LaneAimOn()? HalfSize(): 0.0f, [&](float d) { return !FootprintBlocked(p + laneRight * d); }, off))
+			return p + laneRight * off;
 	}
 
 	return aim;
@@ -6087,7 +6091,8 @@ void CSupComGroundMoveType::UpdateCrossing()
 	crossYieldTo = -1;
 	crossCap = -1.0f;
 	headOnTo = -1;
-	RestAimOn();   // its first question reads the match option: not on several threads
+	RestAimOn();   // their first question reads the match option: not on several threads
+	LaneAimOn();
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;

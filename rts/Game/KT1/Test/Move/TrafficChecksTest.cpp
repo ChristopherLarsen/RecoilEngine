@@ -300,6 +300,20 @@ KT1_CASE("MOVE-MEETS-AHEAD", "MO3: two that come at each other see it two second
 	KT1_CHECK(!MeetsAhead(60.0f, v, 0.0f, 300.0f, 1.0f));    // 2 s of its own way are 54
 }
 
+KT1_CASE("MOVE-LANE-POINT", "PTH-002-E: a lane a few degrees off the corridor keeps its point beside the wall, not in it") {
+	using namespace KT1::Core::Move;
+	// seed 6, u4 at f=8112: the lane at z 1176.6, its point 40 on along (0.99, -0.13) at 1171.4; the middle of the tank fits from 1176 to 1208
+	const auto free = [](float z) { return z >= 1176.0f && z <= 1208.0f; };
+	float off = 9.0f;
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1171.41f + d * 0.99f); }, off));
+	KT1_CHECK_EQ(off, 5.0f);
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1212.6f + d * 0.99f); }, off) && off == -5.0f);   // the other wall
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1180.0f + d); }, off) && off == 0.0f);            // free: as it was
+	off = 9.0f;
+	KT1_CHECK(!LanePoint(8.0f, [&](float d) { return free(1160.0f + d); }, off) && off == 9.0f);
+	KT1_CHECK(!LanePoint(0.0f, [&](float d) { return free(1171.41f + d); }, off));                         // the switch off
+}
+
 KT1_CASE("MOVE-REST-LINE", "PTH-002-E: a unit at rest judges oncoming traffic by its way, whichever way its body has turned") {
 	using namespace KT1::Core::Move;
 	float x = 9.0f, z = 9.0f;
