@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "Game/KT1/Core/UnitScript/Shots.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -217,7 +218,7 @@ void CKT1CommanderScript::Create() {
 
 void CKT1CommanderScript::NativeFrame(int f) {
 	if (deathFrame >= 0) {
-		if (f < deathFrame) return;
+		if (f < deathFrame - KT1::Core::Wrecks::Timing::HullLead(GAME_SPEED)) return;
 		deathFrame = -1;
 		unit->KilledScriptFinished(0);
 		return;
