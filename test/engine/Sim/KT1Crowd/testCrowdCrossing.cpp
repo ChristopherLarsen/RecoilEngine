@@ -226,7 +226,7 @@ public:
 	enum { COVERED_NONE, COVERED_CROSS, PHASE_REST };
 	static constexpr float COVER_CROSS_RADIUS = 8.0f;
 	int coveredGoal = COVERED_NONE, yieldMover = -1, wpDipUntil = 0, wpDipFrames = 0, scPhase = 0;
-	bool wpFromCoast = false, wpCoast = false, wpAdvance = false, wpThrough = false, coverCrossOk = false, coverHolding = false, coverStopped = false;
+	bool wpFromCoast = false, wpCoast = false, wpAdvance = false, wpThrough = false, coverCrossOk = false, coverHolding = false, coverStopped = false, coverTaken = false;
 	bool followOn = false, followFinal = false, followOwn = false, yieldInternal = false, yieldReturning = false, scStopNow = false;
 	float wpDip = 0.0f, dipCap = 0.0f;
 	float3 coverCross, coverFor;
