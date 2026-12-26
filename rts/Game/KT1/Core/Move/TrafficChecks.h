@@ -198,6 +198,12 @@ template<typename Inside> float GapMiddle(float at, float most, const Inside& in
 // play is a whole number of squares, measured up to 2 elmos short.
 inline bool FitsTwoAbreast(const GapPlay& play, float width) { return (play.hi - play.lo) > width - 4.0f; }
 
+// PTH-002 R4. An opening for two units of `width` side by side, not three. play: how far the unit's middle can go across it.
+inline bool FitsTwoOnly(const GapPlay& play, float width) { return FitsTwoAbreast(play, width) && (play.hi - play.lo) <= width * 2.0f - 4.0f; }
+// Such an opening is one to take turns at only while a group comes the other way: with nobody or one against one they pass beside each other.
+// Units of each side near it, the asking one among its own.
+inline constexpr bool TurnsAbreast(int own, int others) { return others > 0 && own + others >= 3; }
+
 // PTH-002-E. The line a unit judges the traffic by (x, z in, x, z out): one at rest by its way, not by its body. By its body, one that turned on
 // the spot to pass an oncoming unit no longer had that one before it, turned back to its way, had it before it again, and so stood turning to and
 // fro until its order ended (ca6e981220 on the Mac, seed 3). wayX, wayZ: to the point it steers at. False: it stands on that point, its body counts.

@@ -5093,6 +5093,12 @@ bool CSupComGroundMoveType::Update()
 	return moved;
 }
 
+// PTH-002 R4: a short opening for two units side by side is one to take turns at while a group comes the other way. With real tanks 23 of 400 came
+// through PTH-002-B, all in and before the gap at once (KardashevMac, seeds 6 to 25). DESIGN: the original takes no turns.
+// Switch SupComTwoWideTurns, default 1. Read in the serial update
+static bool TwoWideOn() { static const SupComSimSwitch::Switch on{"SupComTwoWideTurns", true}; return on && GapRouteOn() && GapTurnsOn() && GapAsideOn(); }
+static constexpr int TWO_WIDE = 2;
+
 int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 {
 	// the waypoint, or the nearest point to it where the footprint fits
@@ -5141,7 +5147,65 @@ int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 		return k;
 	}
 
+	return TwoWideOn()? FindTwoWide(at, at): -1;
+}
+
+// A short opening that two units fit in side by side, not three: its axis with TWO_WIDE, else -1. p: a place where the footprint fits, in either half
+int CSupComGroundMoveType::FindTwoWide(const float3& p, float3& at) const
+{
+	const float w = HalfSize() * 2.0f;
+	const float3 axes[2] = {float3(1.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)};
+	const float3 from = p;
+
+	for (int k = 0; k < 2; k++) {
+		const float3& ax = axes[k];
+		const float3& lat = axes[1 - k];
+
+		// one of its walls is within a unit's width of any place in it
+		if (!FootprintBlocked(from + lat * w) && !FootprintBlocked(from - lat * w))
+			continue;
+		const auto across = KT1::Core::Move::PlayInGap(w * 2.0f, [&](float d) { return !FootprintBlocked(from + lat * d); });
+		if (!KT1::Core::Move::FitsTwoOnly(across, w))
+			continue;
+		float3 mid = from + lat * (KT1::Core::Move::GapMiddle(from.dot(lat), across) - from.dot(lat));
+		// both its ends within four widths: a longer one is a corridor, with a lane for each side (UpdateLane)
+		const float most = w * 4.0f;
+		const auto along = KT1::Core::Move::PlayInGap(most, [&](float d) {
+			return FootprintBlocked(mid + ax * d + lat * w) && FootprintBlocked(mid + ax * d - lat * w); });
+		if (along.hi + 1.0f > most || along.lo - 1.0f < -most || !FootprintBlocked(mid + lat * w) || !FootprintBlocked(mid - lat * w))
+			continue;
+		mid += ax * (KT1::Core::Move::GapMiddle(mid.dot(ax), along) - mid.dot(ax));
+		if (FootprintBlocked(mid))
+			continue;
+		at = mid;
+		return k | TWO_WIDE;
+	}
 	return -1;
+}
+
+// PTH-002 R4: whether a group comes the other way through the opening at `at` that this unit goes through along `dir`. Serial, as UpdateGapQueue
+bool CSupComGroundMoveType::GroupComesThrough(const float3& at, const float3& dir) const
+{
+	int own = 1, others = 0;
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, at, std::max(GAPQ_REACH * 3.0f, HalfSize() * 2.0f * KT1::Core::Move::LANE_LOOK), false);
+	for (const CUnit* u: *q.units) {
+		if (u == owner || u->allyteam != owner->allyteam || !SupComMover(u, owner))
+			continue;
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+		if (mt == nullptr || mt->progressState != Active)
+			continue;
+		// one that waits its turn there may face anywhere
+		const bool queued = mt->gqKey >= 0 && mt->gqPos.SqDistance2D(at) < Square(HalfSize() * 2.0f);
+		const float facing = queued? mt->gqDir.dot(dir): TravelDirOf(u).dot(dir);
+		const float before = (at - u->pos).dot(dir);
+		if (facing > 0.7f && before > 0.0f)
+			own++;
+		else if (facing < -0.7f && before < HalfSize() * 2.0f && (mt->goalPos - at).dot(dir) < 0.0f)
+			others++;
+	}
+	return KT1::Core::Move::TurnsAbreast(own, others);
 }
 
 int CSupComGroundMoveType::RememberedGap(const float3& wp, float3& at) const
@@ -5211,9 +5275,9 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir, boo
 	if (axis < 0)
 		return false;
 
-	const float3 ax = (axis == 0)? float3(1.0f, 0.0f, 0.0f): float3(0.0f, 0.0f, 1.0f);
+	const float3 ax = ((axis & 1) == 0)? float3(1.0f, 0.0f, 0.0f): float3(0.0f, 0.0f, 1.0f);
 	dir = ax * (((at - owner->pos).dot(ax) >= 0.0f)? 1.0f: -1.0f);
-	return true;
+	return (axis & TWO_WIDE) == 0 || GroupComesThrough(at, dir);
 }
 
 int CSupComGroundMoveType::StructGapOpen() const

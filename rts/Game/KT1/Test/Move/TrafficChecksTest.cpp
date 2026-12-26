@@ -275,6 +275,19 @@ KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lan
 	KT1_CHECK(WaitsBeside(l, r, false, true, frame, turn) && !WaitsBeside(l, r, true, true, frame, turn));
 }
 
+KT1_CASE("MOVE-TWO-WIDE", "PTH-002 R4: an opening for two side by side is one to take turns at while a group comes the other way") {
+	using namespace KT1::Core::Move;
+	// places for the middle of a unit 8 wide, from 0: 8 more elmos of room for each further unit beside it
+	const auto two = [](float at, float room, float w) { return FitsTwoOnly(PlayInGap(w * 2.0f, [&](float d) { return at + d > -0.01f && at + d < room + 0.01f; }), w); };
+	for (float x = 0.0f; x <= 8.0f; x += 1.0f)
+		KT1_CHECK(two(x, 8.0f, 8.0f));                          // t1_land_tank_a in PTH-002-B's gap, 16 wide, from any place in it
+	KT1_CHECK(!two(0.0f, 0.0f, 16.0f));                         // pth_m1 there: one at a time, as before
+	for (float x = 0.0f; x <= 16.0f; x += 1.0f)
+		KT1_CHECK(!two(x, 16.0f, 8.0f));                        // three fit
+	KT1_CHECK(!TurnsAbreast(10, 0) && !TurnsAbreast(1, 1));   // nobody comes, or one against one: beside each other
+	KT1_CHECK(TurnsAbreast(2, 1) && TurnsAbreast(1, 2) && TurnsAbreast(10, 10));
+}
+
 KT1_CASE("MOVE-REST-LINE", "PTH-002-E: a unit at rest judges oncoming traffic by its way, whichever way its body has turned") {
 	using namespace KT1::Core::Move;
 	float x = 9.0f, z = 9.0f;
