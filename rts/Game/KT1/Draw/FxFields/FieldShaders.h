@@ -61,14 +61,12 @@ float noise(vec3 p) {
 	return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
 	           mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
-// hex grid: xy = offset from the cell centre, zw = cell id
-const vec2 HS = vec2(1.0, 1.7320508);
-vec4 hexCell(vec2 p) {
-	vec4 c = floor(vec4(p, p - vec2(0.5, 1.0)) / HS.xyxy) + 0.5;
-	vec4 h = vec4(p - c.xy * HS, p - (c.zw + 0.5) * HS);
-	return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + 0.5);
+// a soft, slowly drifting haze over the sphere: two octaves of smooth noise, no cells or lines (bug 18, owner 2026-12-26:
+// smooth shields, no hexes). DESIGN: the scales and speeds. Reference only: the original layers slowly shifting noise
+// maps under a faint alpha (effects/mesh.fx ShieldPS); this is our own formula, no texture
+float haze(vec3 n, float seed, float speed) {
+	return noise(n * 2.2 + vec3(seed, now * 0.05 * speed, 0.0)) * 0.65 + noise(n * 4.5 + vec3(0.0, -now * 0.08 * speed, seed)) * 0.35;
 }
-float hexEdge(vec2 h) { h = abs(h); return 0.5 - max(dot(h, HS * 0.5), h.x); }
 
 // Shields.cpp PackDirection undone
 vec3 direction(float p) {
@@ -104,65 +102,42 @@ void main() {
 	float facing = abs(dot(face3, V));
 	float fres = pow(1.0 - facing, 2.5);
 
-	// panels: hexagons on the six faces of a cube projected onto the sphere (few seams, flat-looking cells)
-	vec3 an = abs(n);
-	float face; vec2 uv;
-	if (an.x >= an.y && an.x >= an.z) { face = n.x > 0.0 ? 0.0 : 1.0; uv = n.zy / an.x; }
-	else if (an.y >= an.z)            { face = n.y > 0.0 ? 2.0 : 3.0; uv = n.xz / an.y; }
-	else                              { face = n.z > 0.0 ? 4.0 : 5.0; uv = n.xy / an.z; }
-	float cells = clamp(vR / 14.0, 2.5, 9.0);
-	// whole cells on each side of a face's edge: the row that meets it lies half on this face and half on the next, as one cell. The
-	// edge between the top and the east and west faces has the pattern turned, and stays a seam
-	vec4 hc = hexCell(uv * vec2(round(cells * 2.0) * 0.5, round(cells / 0.8660254) * 0.8660254));
-	vec3 cellId = vec3(hc.zw, face + seed * 7.0);
-	float cellRnd = hash(cellId);
-	float e = hexEdge(hc.xy);
-	float aa = fwidth(e) * 1.5;
-	float edge = 1.0 - smoothstep(0.02, 0.05 + aa, e);
+	// bug 18: every look is a smooth gradient with a gentle edge glow, in the race's colours; no panels, strands or cells
+	float drift = haze(n, seed, look == 3 ? 3.0 : 1.0);         // 0..1, smooth
 	float theta = 0.5 - n.y * 0.5;                              // 0 at the top, 1 at the bottom (by height, no acos)
 
-	float body = 0.0, line = 0.0;
-	if (look == 0) {                                            // Human: flat hex panels
-		body = 0.55 + 0.45 * fres; line = edge * 0.9;
-	} else if (look == 1) {                                     // Arachnid: silk web
-		float phi = atan(n.z, n.x) / 6.2831853;
-		float ds = 0.5 - abs(fract(phi * 14.0) - 0.5);                         // radial strands
-		float dr = 0.5 - abs(fract(theta * 18.0 + phi * 0.5) - 0.5);           // the spiral
-		float strand = max(1.0 - smoothstep(0.0, 0.03 + fwidth(phi * 14.0), ds), 1.0 - smoothstep(0.0, 0.04 + fwidth(theta * 18.0), dr));
-		body = 0.25 + 0.55 * fres; line = strand * 0.8;
-	} else if (look == 2) {                                     // The Grey: glass
+	float body = 0.0, line = 0.0;                              // DESIGN: the looks' strengths
+	if (look == 0) {                                            // Human: a clear field, brighter towards the crown, a soft rim
+		body = (0.45 + 0.15 * n.y) + 0.55 * fres + 0.12 * (drift - 0.5);
+		line = 0.25 * pow(fres, 2.0);
+	} else if (look == 1) {                                     // Arachnid: pearly silk, a soft sheen gathered at the crown
+		body = 0.28 + 0.55 * fres + 0.15 * smoothstep(0.2, 1.0, n.y) + 0.10 * (drift - 0.5);
+		line = 0.15 * pow(fres, 3.0);
+	} else if (look == 2) {                                     // The Grey: glass, a strong smooth edge and one soft highlight
 		float spec = pow(max(dot(reflect(-V, face3), normalize(vec3(0.3, 1.0, 0.2))), 0.0), 24.0);
 		body = 0.30 + 1.2 * fres; line = spec * 0.8;
-	} else {                                                    // Hadean: rippling air
-		float h = noise(n * 5.0 + vec3(0.0, -now * 1.1, seed)) * 0.6 + noise(n * 11.0 + vec3(now * 0.4, -now * 2.0, 0.0)) * 0.4;
-		body = (0.25 + 0.75 * h) * (0.35 + 0.65 * fres); line = smoothstep(0.62, 0.8, h) * 0.5;
+	} else {                                                    // Hadean: warm air, a slow soft shimmer
+		body = (0.35 + 0.65 * fres) * (0.6 + 0.4 * drift);
+		line = 0.2 * smoothstep(0.55, 0.9, drift) * (0.4 + 0.6 * fres);
 	}
 
 	// assemble
 	float k = 1.0, front = 0.0;
 	if (assemble < 1.0) {
-		if (look == 0) {                                        // panel by panel, each flickering as it comes in
-			float d = cellRnd * 0.75;
-			k = smoothstep(d, d + 0.12, assemble);
-			if (k > 0.0 && k < 1.0) k *= hash(cellId + floor(now * 28.0)) > 0.4 ? 1.0 : 0.25;
-			front = (k > 0.0 && k < 1.0) ? 0.6 : 0.0;
-		} else {
-			float lim, pos;
-			if (look == 1) { lim = assemble * (dome ? 0.52 : 1.02); pos = theta; }                          // spun from the top down
-			else if (look == 2) { lim = assemble * 1.05; pos = abs(n.y); }                                   // grows from the equator
-			else { lim = mix(dome ? 0.0 : -1.0, 1.05, assemble); pos = n.y + noise(n * 6.0 + now) * 0.12; }  // rises from the ground
-			k = step(pos, lim);
-			float q = (pos - lim) * 20.0;
-			front = exp(-q * q);
-		}
+		float lim, pos;
+		if (look == 1) { lim = assemble * (dome ? 0.52 : 1.02); pos = theta; }                          // spun from the top down
+		else if (look == 2) { lim = assemble * 1.05; pos = abs(n.y); }                                   // grows from the equator
+		else { lim = mix(dome ? 0.0 : -1.0, 1.05, assemble); pos = n.y + noise(n * 3.0 + now) * 0.08; }  // Human, Hadean: rises from the ground
+		k = 1.0 - smoothstep(lim - 0.03, lim + 0.03, pos);          // a soft front, no hard line
+		float q = (pos - lim) * 20.0;
+		front = exp(-q * q);
 	}
 
-
-	// flicker as health falls: whole-shield dropouts and single panels blinking
+	// flicker as health falls: whole-shield dropouts and soft patches fading in and out
 	if (flick > 0.0) {
 		float g = hash(vec3(floor(now * 18.0), seed, 1.0));
 		k *= 1.0 - flick * 0.6 * step(g, flick * 0.7);
-		k *= 1.0 - flick * step(hash(cellId + floor(now * 12.0)), flick * 0.5);
+		k *= 1.0 - flick * smoothstep(1.0 - flick * 0.5, 1.0, noise(n * 3.0 + vec3(floor(now * 12.0), seed, 0.0)));
 	}
 
 	// hits
@@ -175,7 +150,7 @@ void main() {
 		float d = chord(n, direction(hit.x)) / (hitReach[look] * (large ? LARGE_REACH : 1.0));
 		if (d > 1.6) continue;                                      // its light ends before
 		float fade = min((1.0 - age) / (1.0 - hitFull[look]), 1.0);
-		if (look == 1) lit += (1.0 - smoothstep(0.7, 1.0, d)) * (0.6 + 0.4 * ring(d, age)) * fade;   // the web round the hit, standing
+		if (look == 1) lit += (1.0 - smoothstep(0.7, 1.0, d)) * (0.6 + 0.4 * ring(d, age)) * fade;   // a soft patch round the hit, standing
 		else if (look != 2) lit += ring(d, age) * fade;
 		else for (int j = 1; j <= 3; j++) { float q = (d - age * (2.0 - age) * float(j) / 3.0) * 9.0; lit += exp(-q * q) * fade; }   // the glass rings: three rings
 	}
@@ -183,10 +158,10 @@ void main() {
 	// The strengths: within its reach a hit of the original adds 0.06 of light in the mean at its brightest, 0.03 on an Arachnid shield
 	// (its shader over its own mesh and textures); ours 0.09 and 0.04
 	if (count == 0) {}
-	else if (look == 0) hitLight = lit * (0.12 + 0.4 * edge);                                 // the panels round the hit light up
-	else if (look == 1) hitLight = lit * (0.03 + 0.7 * line);                                  // the strands glisten
+	else if (look == 0) hitLight = lit * 0.18;                 // DESIGN: a smooth glow round the hit, near the strengths above
+	else if (look == 1) hitLight = lit * 0.08;
 	else if (look == 2) hitLight = lit * 0.2;
-	else hitLight = lit * (0.1 + 0.5 * line);                                          // the ripples glow brighter
+	else hitLight = lit * (0.12 + 0.3 * line);                 // the shimmer glows brighter
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3);
