@@ -3565,6 +3565,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 	if (maxWantedSpeed > 0.0f)
 		topSpeed = std::min(topSpeed, maxWantedSpeed);
+	const float stepTop = topSpeed;   // the most a whole step may be (StepCap): not lowered for a corner or one that crosses
 
 	// MOV-020 R3: during the dip after moving on to a new point, no faster than the dip speed
 	if (gs->frameNum < wpDipUntil || wpCoast)
@@ -3811,7 +3812,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// Switch SupComStepCap, default 1 (0: the slide comes on top of the way forwards)
 		static const SupComSimSwitch::Switch stepCapOn{"SupComStepCap", true};
 		if (stepCapOn)
-			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(topSpeed, dist));
+			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(stepTop, dist));
 	}
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
