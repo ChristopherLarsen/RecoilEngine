@@ -48,6 +48,7 @@ bool CrossYieldOn() { return true; }
 bool RestAimOn() { return false; }   // off by default
 bool LaneAimOn() { return false; }   // off by default
 bool HeadOnLookOn() { return true; }
+bool BrakeBehindOn() { return true; }
 
 constexpr int CMD_MOVE = 10, CMD_GUARD = 25;
 struct Command { int id; int GetID() const { return id; } int GetNumParams() const { return 3; } };
@@ -85,7 +86,7 @@ struct AMoveType {
 	enum ProgressState { Done, Active, Failed };
 	CUnit* owner = nullptr;
 	ProgressState progressState = Active;
-	float maxSpeed = 1.0f, accRate = 0.1f;
+	float maxSpeed = 1.0f, accRate = 0.1f, decRate = 0.1f;
 	float3 goalPos;
 	float GetMaxSpeed() const { return maxSpeed; }
 };
@@ -197,6 +198,7 @@ public:
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
 	void CrossingUnits(const float3& dir, float reach) const;
+	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	void UpdateCrossing();
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
@@ -220,7 +222,7 @@ public:
 	}
 
 	float footprintX = 8.0f, footprintZ = 12.0f, scSpeed = 0.0f, crossCap = -1.0f;
-	int crossYieldTo = -1, headOnTo = -1, role = 0, group = 0;
+	int crossYieldTo = -1, headOnTo = -1, role = 0, group = 0, priorityGroup = 0;
 	bool scYielding = false;
 	// what the engine's order starts and stops write
 	enum { COVERED_NONE, COVERED_CROSS, PHASE_REST };
@@ -284,8 +286,9 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 		u.radius = m.HalfSize() * 1.4f;
 		m.maxSpeed = dice.In(1.0f, 2.4f);
 		m.accRate = dice.In(0.02f, 0.2f);
+		m.decRate = m.accRate * 2.0f;
 		m.role = dice.Roll(4);
-		m.group = dice.Roll(4);
+		m.group = m.priorityGroup = dice.Roll(4);
 		u.underWater = dice.Roll(40) == 0;
 		u.flying = dice.Roll(60) == 0;
 		u.carried = dice.Roll(60) == 0;

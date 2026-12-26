@@ -477,6 +477,8 @@ static constexpr float CROSS_MAX_COS = 0.71f;               // DESIGN: headings 
 static constexpr float CROSS_MARGIN = SQUARE_SIZE * 0.25f;  // DESIGN: elmos beyond the two half footprints
 static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far before the conflict the second one starts to give way
 static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top speed, the slowest it is held to
+// a unit behind another one driving its way brakes for it (KT1::Core::Move::BehindCap)
+static bool BrakeBehindOn() { static const SupComSimSwitch::Switch on{"SupComBrakeBehind", true}; return on; }
 static constexpr float HEAD_ON_KEEP = 0.25f;                // DESIGN: of top speed, what the one that keeps its line brakes to (faster than SupComMover's limit, so the other still sees a mover)
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
@@ -521,6 +523,8 @@ static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRou
 static bool GapTurnsOn() { static const SupComSimSwitch::Switch on{"SupComGapTurns", true}; return on; }
 // the ones that wait stand beside the lane (KT1::Core::Move::StandBeside)
 static bool GapAsideOn() { static const SupComSimSwitch::Switch on{"SupComGapAside", true}; return on; }
+// each in a place of its own there (KT1::Core::Move::FreeStand)
+static bool StandFreeOn() { static const SupComSimSwitch::Switch on{"SupComStandFree", true}; return on; }
 // two groups that meet in a corridor take a side each (KT1::Core::Move::LaneSide)
 static bool CorridorLanesOn() { static const SupComSimSwitch::Switch on{"SupComCorridorLanes", true}; return on; }
 static constexpr float GAPT_HOLD = 2.5f;            // DESIGN: widths before the gap's middle
@@ -5938,6 +5942,44 @@ void CSupComGroundMoveType::StandAside(float s, float queueRoom)
 	const float3 opos = owner->pos * XZVector;
 	const float3 right = float3(gqDir.z, 0.0f, -gqDir.x);
 	const float across = (opos - gqPos).dot(right);
+	if (StandFreeOn()) {
+		const KT1::Core::Move::GapStand first = KT1::Core::Move::StandBeside(s, across, width, width * GAPT_HOLD, queueRoom);
+		const auto place = [&](float along, float c) {
+			float3 p = gqPos - gqDir * along + right * c;
+			p.y = owner->pos.y;
+			return p;
+		};
+		QuadFieldQuery q;
+		q.threadOwner = ThreadPool::GetThreadNum();
+		quadField.GetUnitsExact(q, place(first.along, first.across), width * KT1::Core::Move::STAND_APART * (KT1::Core::Move::STAND_ROWS + 1) + SQUARE_SIZE * 4.0f, false);
+		// another one's place, or one that stands there
+		const auto taken = [&](float along, float c) {
+			for (const CUnit* u: *q.units) {
+				if (u == owner || u->IsFlying() || u->GetTransporter() != nullptr)
+					continue;
+				const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+				if (mt == nullptr || (!mt->gqAside && u->speed.SqLength2D() >= Square(mt->maxSpeed * CROSS_CREEP)))
+					continue;
+				const float3 at = ((mt->gqAside? mt->gqStand: static_cast<float3>(u->pos)) - gqPos) * XZVector;
+				const float apart = HalfSize() + mt->HalfSize();
+				if (math::fabs(-at.dot(gqDir) - along) < apart && math::fabs(at.dot(right) - c) < apart)
+					return true;
+			}
+			return false;
+		};
+		const auto fits = [&](float along, float c) {
+			const float3 p = place(along, c);
+			return !FootprintBlocked(p) && LineFits(owner->pos, p, false);
+		};
+		KT1::Core::Move::GapStand at;
+		if (!KT1::Core::Move::FreeStand(first, s, across, width, taken, fits, at))
+			return;
+		gqStand = place(at.along, at.across);
+		gqAside = true;
+		const float dist = gqStand.distance2D(owner->pos);
+		gqRoom = (dist > SQUARE_SIZE * 0.5f)? dist: 0.0f;
+		return;
+	}
 	for (const float side: {1.0f, -1.0f}) {
 		if (side < 0.0f && math::fabs(across) >= width * KT1::Core::Move::GAPT_LANE * 0.5f)
 			break;
@@ -6107,6 +6149,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	headOnTo = -1;
 	RestAimOn();   // their first question reads the match option: not on several threads
 	LaneAimOn();
+	BrakeBehindOn();
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
@@ -6166,7 +6209,7 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 	quadField.GetQuads(in, owner->pos, reach);
 	const int seen = gs->GetMtTempNum(thread);
 	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0,
-		HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
+		BehindLook(), HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
 
 	crossUnits.clear();
 	for (const int i: *in.quads) {
@@ -6177,6 +6220,12 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 			crossUnits.push_back(u);
 		});
 	}
+}
+
+// how far ahead one driving the same way can matter: from there it stops with room to spare. Negative: switched off
+float CSupComGroundMoveType::BehindLook() const
+{
+	return BrakeBehindOn()? (maxSpeed * maxSpeed / (2.0f * std::max(decRate, 0.001f)) + HalfSize() + CROSS_MARGIN + 0.1f): -1.0f;
 }
 
 void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
@@ -6234,6 +6283,20 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 			continue;
 		}
 
+		// MO3: it drives this one's way: not into its back. Without this one that braked for a crossing column was shoved into it by its own
+		// (PROBE-MOVE2-COLUMNS-CROSSING, L23360). Not for a mate of its formation, nor for one it outranks, as in the original
+		if (dir.dot(odir) > CROSS_MAX_COS) {
+			if (BrakeBehindOn() && (priorityGroup == 0 || priorityGroup != mt->priorityGroup)) {
+				const float3 to = (u->pos - owner->pos) * XZVector;
+				const float cap = KT1::Core::Move::BehindCap(to.dot(dir), to.dot(float3(-dir.z, 0.0f, dir.x)), HalfSize() + mt->HalfSize(), CROSS_MARGIN, mt->scSpeed, maxSpeed, decRate);
+				if (cap >= 0.0f && (crossCap < 0.0f || cap < crossCap)) {
+					if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+					if (u->team != owner->team || !KT1::Core::Move::HigherPriority(*ownFacts, PriorityFactsOf(u, mt)))
+						crossCap = cap;
+				}
+			}
+			continue;
+		}
 		if (math::fabs(dir.dot(odir)) > CROSS_MAX_COS)
 			continue;
 

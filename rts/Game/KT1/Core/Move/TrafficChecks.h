@@ -312,6 +312,38 @@ inline constexpr GapStand StandBeside(float along, float across, float width, fl
 	const float most = width * GAPT_FAR;
 	return {along - forward, side * (onLane? lane: (off < most? off: most))};
 }
+// PTH-002-B. DESIGN: that place, or the nearest free one further back or further out beside the lane, on either side, when another waits there.
+// Those who came later found the first places taken, stayed on the lane and shut in the ones that had come through (L23362, seed 6).
+// taken(along, across) and fits(along, across) ask for a unit's room there; false: no place, it waits where it is
+inline constexpr int STAND_ROWS = 6, STAND_LINES = 4;
+inline constexpr float STAND_APART = 1.15f;    // DESIGN: widths between two that wait
+template<class Taken, class Fits>
+inline bool FreeStand(const GapStand& first, float along, float across, float width, const Taken& taken, const Fits& fits, GapStand& found)
+{
+	const float side = (first.across < 0.0f)? -1.0f: 1.0f, off = first.across * side;
+	bool any = false;
+	float least = 0.0f;
+	for (int turn = 0; turn < 2; ++turn) {
+		// over the lane only from on it: one beside it would cross in front of those that come out
+		if (turn == 1 && across * side >= width * GAPT_LANE * 0.5f)
+			break;
+		for (int line = 0; line < STAND_LINES; ++line) {
+			for (int row = 0; row < STAND_ROWS; ++row) {
+				const float s = first.along + width * STAND_APART * float(row);
+				const float c = (turn == 0? side: -side) * (off + width * STAND_APART * float(line));
+				const float way = (s - along) * (s - along) + (c - across) * (c - across);
+				if ((any && way >= least) || taken(s, c) || !fits(s, c))
+					continue;
+				any = true;
+				least = way;
+				found = {s, c};
+				if (turn == 0 && line == 0 && row == 0)
+					return true;
+			}
+		}
+	}
+	return any;
+}
 // A unit in the gap or lined up right before it: it goes on whoever comes. `across`: off the gap's line, either way
 inline constexpr bool Committed(float before, float across, float width)
 {

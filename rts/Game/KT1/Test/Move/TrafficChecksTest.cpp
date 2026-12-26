@@ -409,3 +409,35 @@ KT1_CASE("MOVE-STEP-GAP", "a standing unit is met by the search from every start
 	}
 	KT1_CHECK(!PlansRound(193 - 179, 0, 1, 3.4f));
 }
+
+KT1_CASE("MOVE-GAP-OWN-STAND", "PTH-002-B: who waits beside the lane has a place of its own there, off the lane (L23362)") {
+	using namespace KT1::Core::Move;
+	const float w = 8.0f, hold = 20.0f, far = 1000.0f;
+	// ten come up the lane one after the other: each off the lane, and none on another's place
+	GapStand at[10];
+	for (int i = 0; i < 10; i++) {
+		const float s = 60.0f, across = (i % 3 - 1) * 1.0f;
+		const auto taken = [&](float along, float c) {
+			for (int k = 0; k < i; k++) {
+				if (std::fabs(at[k].along - along) < w && std::fabs(at[k].across - c) < w)
+					return true;
+			}
+			return false;
+		};
+		const auto fits = [](float, float) { return true; };
+		KT1_CHECK(FreeStand(StandBeside(s, across, w, hold, far), s, across, w, taken, fits, at[i]));
+		KT1_CHECK(!taken(at[i].along, at[i].across));
+		KT1_CHECK(std::fabs(at[i].across) >= w * GAPT_LANE - 0.01f);
+	}
+	const auto none = [](float, float) { return false; };
+	const auto all = [](float, float) { return true; };
+	GapStand p;
+	// free: the first place itself
+	const GapStand first = StandBeside(20.0f, 1.0f, w, hold, far);
+	KT1_CHECK(FreeStand(first, 20.0f, 1.0f, w, none, all, p) && p.along == first.along && p.across == first.across);
+	// a wall on its side: over the lane to the other; one beside the lane does not cross it
+	const auto left = [](float, float c) { return c < 0.0f; };
+	KT1_CHECK(FreeStand(first, 20.0f, 1.0f, w, none, left, p) && p.across == -first.across);
+	KT1_CHECK(!FreeStand(StandBeside(20.0f, 12.0f, w, hold, far), 20.0f, 12.0f, w, none, left, p));
+	KT1_CHECK(!FreeStand(first, 20.0f, 1.0f, w, all, all, p));
+}
