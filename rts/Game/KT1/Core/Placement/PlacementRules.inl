@@ -161,7 +161,9 @@ bool StandSpot(const Rect& skirt, float grow, Half unit, float cx, float cz, flo
 			for (int j = -ring; j <= ring; ++j) {
 				if (std::max(i < 0 ? -i : i, j < 0 ? -j : j) != ring) continue;   // the ring's edge only
 				const float x = cx + i * step, z = cz + j * step;
-				if (Overlap(Around(x, z, unit), keep)) continue;
+				const float lx = x - unit.x, lz = z - unit.z;   // the footprint's first cell
+				if (!(keep.x1 > lx + step || lx > keep.x2 || keep.z1 > lz + step || lz > keep.z2)) continue;
+				if (Overlap(Around(x, z, unit), skirt)) continue;
 				if (++tests > maxTests) break;
 				if (!isFree(x, z)) continue;
 				const float d = (x - bx) * (x - bx) + (z - bz) * (z - bz);

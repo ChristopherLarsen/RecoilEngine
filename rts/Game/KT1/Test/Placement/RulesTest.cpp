@@ -1178,6 +1178,27 @@ KT1_CASE("STAND-SPOT", "BLD-005 R7: the builder stands in the first free ring ro
 	KT1_CHECK(!StandSpot(skirt, 8, unit, 100, 100, 100, 100, 8, 60, none, x, z));
 }
 
+KT1_CASE("STAND-NEAR-SIDE", "a commander, two squares wide, stands on the side of a factory it comes from, not at a corner (measured 2026-12-25: 6.4 from the middle)") {
+	const auto open = [](float, float) { return true; };
+	const Half unit{8, 8};
+	for (const float mid: {232.5f, 233.5f}) {   // the original's site was on an even square (338.5, 828.5), as the first of these
+		const bool even = mid == 232.5f;
+		const float c = mid * 8, ring = SnapSquareLine(c, 2);
+		const Rect skirt{c - 32, c - 32, c + 32, c + 32};   // a land factory's 8 x 8 squares
+		for (const auto& from: {Half{-256, 0}, Half{256, 0}, Half{0, -256}, Half{0, 256}}) {
+			if (!even && from.x + from.z > 0)
+				continue;   // on an odd square the first ring is clear on its low sides only, in the original too
+			float x = 0, z = 0;
+			KT1_CHECK(StandSpot(skirt, 8, unit, ring, ring, c + from.x, c + from.z, 8, 900, open, x, z));
+			const float ahead = from.x != 0 ? (x - c) * from.x / 256 : (z - c) * from.z / 256;
+			const float beside = from.x != 0 ? z - c : x - c;
+			KT1_CHECK(ahead >= 5 * 8 && ahead <= 6.5f * 8 && beside * beside <= 16);
+			KT1_CHECK(!Overlap(Around(x, z, unit), skirt));
+		}
+	}
+	KT1_CHECK(SnapSquareLine(232.5f * 8, 2) == 233 * 8 && SnapSquareLine(233.5f * 8, 2) == 233 * 8);   // ties to the even low edge
+}
+
 KT1_CASE("STAND-LONG-WALK", "a walk to the spot ends only when the builder no longer gets on: 26 map units at 1.7 a second take 15 s, looked at twice a second") {
 	const auto walk = [](float speed) {   // elmos walked before 10 s without getting on
 		float x = 0, from = 0;

@@ -160,9 +160,12 @@ inline bool GivesUp(int frame, int since, int giveUp) { return frame - since >= 
 
 // ---------------------------------------------------------------- where a mobile builder stands (BLD-005 R7)
 // The original's mobile build task walks its builder, before each structure, to the free spot nearest it in the first square
-// ring round the site centre that holds one, with the builder's box wholly outside the site's skirt grown by `grow` (touching
-// allowed). So a builder never stands where the structure or its skirt goes and is never walled in by its own buildings.
-// (cx, cz): the ring centre on the builder's grid; step: the ring stride; unit: the builder's half box; isFree(x, z): the
+// ring round the site centre that holds one. Clear of the skirt grown by `grow` has to be the first cell of the builder's footprint, its
+// low corner, and touching is not clear (faf-re Unit.cpp:2015-2027, 15599-15644); the rest of a builder two cells wide may reach into the
+// grown edge. Asked of the whole box, no spot on the near side was left in the first ring for half the directions, and a commander walked
+// to the corner of the site. DESIGN: a wider builder's box stays off the skirt itself.
+// So a builder never stands where the structure or its skirt goes and is never walled in by its own buildings.
+// (cx, cz): the ring centre on the builder's grid (SnapSquareLine, as the original's fistp: a tie to the even line); step: the ring stride; unit: the builder's half box; isFree(x, z): the
 // caller's ground test. false: nothing free in maxTests tests
 template<class IsFree>
 bool StandSpot(const Rect& skirt, float grow, Half unit, float cx, float cz, float bx, float bz, float step, int maxTests,

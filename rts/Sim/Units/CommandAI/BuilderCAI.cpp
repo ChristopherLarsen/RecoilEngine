@@ -1187,10 +1187,8 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		return false;
 	}
 
-	// ring centre on the builder's grid: square centres for an odd size, square corners for an even one
-	const auto onGrid = [](float v, int size) {
-		return ((size & 1) != 0) ? (math::floor(v / SQUARE_SIZE) + 0.5f) * SQUARE_SIZE : math::floor(v / SQUARE_SIZE + 0.5f) * SQUARE_SIZE;
-	};
+	// ring centre on the builder's grid: its low edge on the nearest square line, a tie to the even one (Unit.cpp:15588-15597)
+	const auto onGrid = [](float v, int size) { return KT1::Core::Placement::SnapSquareLine(v, size); };
 	const CUnit* self = owner;
 	const int thread = ThreadPool::GetThreadNum();
 	// the original: the footprint fits, nothing parked there (COORDS_CanMoveAt)
