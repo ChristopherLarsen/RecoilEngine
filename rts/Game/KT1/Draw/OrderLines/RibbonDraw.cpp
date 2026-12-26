@@ -591,7 +591,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	}
 	const auto hover = [&] {
 		const PointerFacts& p = facts.Pointer();
-		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.lepp, in.viewH, in.width);
+		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.lepp, in.width);
 	};
 	if (any && in.replay.active && !in.replay.submit && !in.replay.frozen) hover();
 	if (in.replay.active && !in.replay.submit && Capture::DueDraw() == facts.Frame()) {

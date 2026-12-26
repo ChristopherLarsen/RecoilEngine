@@ -542,9 +542,11 @@ inline float NextFire(const Mode& m, int states = 3) {
 // is one, and each aircraft finds its own platform
 inline bool GivenAtOnce(const Cmd& c) { return c.type == TYPE_ICON || c.id == DOCK; }
 
-// PARITY:lua.nx2 lua/ui/game/orders.lua (retaliateStateInfo): the fire popup lists return fire, hold fire, hold ground; the
-// values are the button's (0 hold, 1 free, 2 ground)
-constexpr std::array<int, 3> FIRE_POPUP{1, 0, 2};
+// PARITY:lua.nx2 lua/ui/game/orders.lua (retaliateStateInfo, CreateFirestatePopup): the fire popup stacks its states upwards
+// as the walk over that table gives them. Its keys -1, 0, 1, 2 lie in the 8 hash nodes at 0, 4, 1, 3 (faf-re lua/LuaObject.cpp
+// luaH_mainposition: the bits of key + 1 as a float, modulo 7), so the walk is hold fire, hold ground, return fire, and from the
+// top it reads return fire, hold ground, hold fire. The values are the button's (0 hold, 1 free, 2 ground)
+constexpr std::array<int, 3> FIRE_POPUP{1, 2, 0};
 // ORD-025: a left click on the missile build tile queues one missile (Core/Silo BUILD_QUEUE_ONE); the right click is the auto switch
 constexpr float SILO_QUEUE_ONE = 2.0f;   // DESIGN: the order's third value
 

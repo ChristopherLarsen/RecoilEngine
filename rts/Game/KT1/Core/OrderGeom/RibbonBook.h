@@ -97,6 +97,12 @@ struct RibbonReplayTrace {
 // PARITY:lua.nx2 lua/ui/game/commandwaypoint.lua ui_MinWaypointSize, ui_MaxWaypointSize (faf-re CWldSession.cpp:821-822): a
 // waypoint marker's least and most half size in pixels
 constexpr float MARK_PX_LO = 7.0f, MARK_PX_HI = 100.0f;
+// PARITY:lua.nx2 lua/ui/game/commandgraphparams.lua waypoint_scale 1, faf-re moho/sim/CWldSession.cpp:4125-4146: half a marker's
+// side is one map unit (8 elmos) on the ground, whatever the screen's height, until the limits hold it. In the original a node's
+// size also has the root of the units on it, but commandwaypoint.lua ui_CommandGraphMaxNodeUnits counts one a command.
+constexpr float MARK_HALF = 8.0f;
+// that half side in elmos, at epp elmos a pixel
+inline float MarkHalf(float epp, float lo = MARK_PX_LO, float hi = MARK_PX_HI) { return std::clamp(MARK_HALF, lo * epp, hi * epp); }
 
 class RibbonBook {
 public:
@@ -235,7 +241,7 @@ public:
 
 	// HoverKey (UI-153 hovered intensity, R8): every HOVER_EVERY drawn frames, the slot key of the unit under the pointer, else
 	// of the waypoint marker under it (its drawn half size at epp elmos a pixel). hoverUnit -1: none.
-	void Hover(int hoverUnit, bool hasGround, LuaNumber gx, LuaNumber gz, LuaNumber epp, LuaNumber viewHeight, LuaNumber width) {
+	void Hover(int hoverUnit, bool hasGround, LuaNumber gx, LuaNumber gz, LuaNumber epp, LuaNumber width) {
 		hoverAt += 1;
 		if (hoverAt < hoverEvery) return;
 		hoverAt = 0;
@@ -244,10 +250,7 @@ public:
 		const RGroup* g = (hoverUnit >= 0 && e != grouper.entries.end() && e->second.group >= 0) ? &grouper.pool[e->second.group] : nullptr;
 		hoverKey = (g != nullptr && g->first >= 0 && g->nInst > 0) ? g->first + 1 : 0;
 		if (hoverKey != 0 || !hasGround) return;
-		// Match RibbonShader's marker quad at the centre scale, including the
-		// screen-height correction and its minimum and maximum pixel sizes.
-		const LuaNumber heightScale = viewHeight > 0 ? viewHeight / 1440.0f : 1.0f;
-		const LuaNumber radius = epp > 0 ? std::clamp(47.0f * heightScale * pw.pow(0.207f / epp, 0.45f), markPxLo, markPxHi) * epp : 0;
+		const LuaNumber radius = epp > 0 ? MarkHalf(epp, markPxLo, markPxHi) : 0;   // RibbonShader's marker quad at the centre scale
 		int bestKey = 0, bestLeg = 0;
 		LuaNumber bestD = 0;
 		bool found = false;
