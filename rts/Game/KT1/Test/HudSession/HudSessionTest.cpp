@@ -402,6 +402,15 @@ KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their si
 	KT1_CHECK_EQ(VoteDelay(read), 10.0f);
 }
 
+KT1_CASE("NET-PACE-LAG-MARK", "SIM-10HZ D11: 0.25 s behind at 30 steps a second, four steps at 10") {
+	KT1_CHECK_EQ(PaceLagLow(30), 0.25f);
+	KT1_CHECK_EQ(PaceLagLow(10), 0.4f);
+	// the hitch of the trial, 0.32 s: slows no match at 10
+	const std::vector<PaceClient> hitch{{0.32f, 0.9f, 0.5f}, {0.0f, 1.0f, 0.3f}};
+	KT1_CHECK_EQ(PaceTarget(hitch, 1.0f, 1.0f, PaceLagLow(10), 0.95f, 2.0f), 1.0f);
+	KT1_CHECK(PaceTarget(hitch, 1.0f, 1.0f, PaceLagLow(30), 0.95f, 2.0f) < 1.0f);
+}
+
 KT1_CASE("NET-PACE-KEEP-UP", "rr-044/045: a match slows only for a client that falls behind, to the rate it achieves") {
 	const auto at = [](std::vector<PaceClient> c, float current) { return PaceTarget(c, 1.0f, current, 0.25f, 0.95f, 2.0f); };
 	KT1_CHECK_EQ(at({{0.0f, 1.0f, 0.99f}}, 1.0f), 1.0f);                            // 99 % load and keeping up: no slowdown

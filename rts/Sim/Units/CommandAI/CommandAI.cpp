@@ -54,6 +54,7 @@
 #include <assert.h>
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: the parts of an order
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h" // KT1 item 7: the HUD redraws on an order
 
 // number of SlowUpdate calls that a target (unit) must
@@ -912,16 +913,23 @@ void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, b
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	{
+		const KT1::StepCosts::Slice ask(KT1::StepCosts::GVAsk);
 		const KT1::Core::OrderGeom::PlayersOrder answered(playerNum); // KT1 hook UI-156: an order given in its place stands for the click
 		if (!eventHandler.AllowCommand(owner, c, playerNum, fromSynced, fromLua))
 			return;
 	}
 
-	eventHandler.UnitCommand(owner, c, playerNum, fromSynced, fromLua);
+	{
+		const KT1::StepCosts::Slice tell(KT1::StepCosts::GVTell);
+		eventHandler.UnitCommand(owner, c, playerNum, fromSynced, fromLua);
+	}
 	const bool outer = kt1OrderFromLua;
 	kt1OrderFromLua = fromLua;
 	if (owner->unitDef->canfly && c.GetID() == CMD_ATTACK && c.GetNumParams() == 1 && int(c.GetParam(0)) == kt1PickedTarget) kt1PickedTarget = -1; // KT1 hook IN2
-	GiveCommandReal(c, fromSynced); // send to the sub-classes
+	{
+		const KT1::StepCosts::Slice queue(KT1::StepCosts::GVQueue);
+		GiveCommandReal(c, fromSynced); // send to the sub-classes
+	}
 	if (owner->isSelected) KT1::Core::HudUnitPanel::OrderGiven(); // KT1 item 7 (L20230): draw-side only, the local selection
 	kt1OrderFromLua = outer;
 }

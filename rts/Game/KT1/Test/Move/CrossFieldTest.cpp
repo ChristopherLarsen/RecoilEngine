@@ -25,6 +25,10 @@ bool Wanted(const CrossLook& l, const CrossMover& m) {
 		return (along > 0.0f && along < l.half * 10.0f && std::fabs(dx * -l.dirZ + dz * l.dirX) < l.half + m.half)
 			|| (way > 0.0f && along < l.farLook && std::fabs(dx * m.dirZ - dz * m.dirX) < l.half + m.half + l.beside);
 	}
+	if (cos > l.maxCos) {   // it drives this one's way (SupComBrakeBehind)
+		const float along = dx * l.dirX + dz * l.dirZ;
+		return along > 0.0f && along < l.behindLook + m.half && std::fabs(dx * -l.dirZ + dz * l.dirX) < l.half + m.half;
+	}
 	if (std::fabs(cos) > l.maxCos)
 		return false;
 	const float det = l.dirX * m.dirZ - l.dirZ * m.dirX;
@@ -71,6 +75,8 @@ KT1_CASE("MOVE-CROSS-FIELD", "the look on the copies keeps every unit the full t
 				look.farLook = look.reach * 2.0f;
 				look.beside = 4.0f;
 			}
+			if (n % 4 >= 2)
+				look.behindLook = in(10.0f, 60.0f);
 			std::vector<char> kept[2] = {std::vector<char>(N), std::vector<char>(N)};
 			for (const bool e: {false, true}) {
 				look.exact = e;

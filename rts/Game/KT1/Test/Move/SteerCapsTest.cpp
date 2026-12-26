@@ -412,3 +412,25 @@ KT1_CASE("MOVE-PASS-BESIDE", "a step past a parked unit is taken when the footpr
 	KT1_CHECK(!SlidesOn(0.13f, 0.0f, 0.0f, 8.0f));
 	KT1_CHECK(!SlidesOn(-0.13f, -4.0f, 4.0f, 8.0f));    // off its line, and back on it
 }
+
+KT1_CASE("MOVE-BRAKE-BEHIND", "MO3: one that comes up behind a slower one driving its way brakes in time and does not run into it (L23360)") {
+	using namespace KT1::Core::Move;
+	const float top = 0.9f, dec = 0.05f, halves = 8.0f, margin = 2.0f;   // the T1 tank, elmos a frame
+	KT1_CHECK(BehindCap(-1.0f, 0.0f, halves, margin, 0.1f, top, dec) < 0.0f);    // behind it
+	KT1_CHECK(BehindCap(12.0f, 8.0f, halves, margin, 0.1f, top, dec) < 0.0f);    // beside its line
+	KT1_CHECK(BehindCap(12.0f, 0.0f, halves, margin, top, top, dec) < 0.0f);     // as fast as it can go
+	KT1_CHECK(BehindCap(100.0f, 0.0f, halves, margin, 0.1f, top, dec) < 0.0f);   // far ahead
+	KT1_CHECK(std::fabs(BehindCap(10.0f, 0.0f, halves, margin, 0.1f, top, dec) - 0.1f) < 1e-5f);
+	// the one ahead brakes to a tenth, 24 elmos before the follower
+	float ahead = 24.0f, back = 0.0f, va = top, vb = top, least = 100.0f;
+	for (int f = 0; f < 200; f++) {
+		va = std::max(va - dec, top * 0.1f);
+		const float cap = BehindCap(ahead - back, 0.0f, halves, margin, va, top, dec);
+		vb = std::max(vb - dec, std::min(vb + dec, cap < 0.0f? top: cap));
+		ahead += va;
+		back += vb;
+		least = std::min(least, ahead - back);
+	}
+	KT1_CHECK(least > halves);
+	KT1_CHECK(std::fabs(vb - va) < 0.01f);
+}

@@ -139,6 +139,7 @@ struct World final : TrackPort {
 			facts.goalX = e.x;
 			facts.goalZ = e.z;
 			facts.internal = e.internal;
+			facts.nextTag = (it->second.queue.size() > 1) ? it->second.queue[1].tag : 0;
 		}
 		return true;
 	}

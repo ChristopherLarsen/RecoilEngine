@@ -102,6 +102,8 @@ public:
 	virtual bool BrakesAhead() const { return false; }
 	/// supcom: on its way through a goal with a further travel order behind it (KT1 hook): its own arrival ends the order
 	virtual bool DrivesThrough() const { return false; }
+	/// KT1: under way to a goal another unit stands on and not in its cell: within the goal radius it is not there yet
+	virtual bool PressesAtTaken() const { return false; }
 	// KT1 hook: M21P, it moves by a push alone, and does not look for contacts itself
 	virtual bool BeingPushed() const { return false; }
 	virtual int KT1FormationGroup() const { return 0; }   // KT1 hook MO3a: the formation it travels in, 0 none

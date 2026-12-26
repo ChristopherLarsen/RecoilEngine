@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Host/AllowChain.h" // KT1 hook: SimHost
 #include "Game/KT1/Host/CommandHooks.h" // KT1 hook: SimHost
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: step profile
 #include "Lua/LuaCallInCheck.h"
 #include "Lua/LuaOpenGL.h"  // FIXME -- should be moved
 #include "Sim/Features/Feature.h"
@@ -262,7 +263,11 @@ bool CEventHandler::AllowCommand(const CUnit* unit, const Command& cmd, int play
 {
 	ZoneScoped;
 	const KT1::AllowChain::Call kt1; // KT1 hook: SimHost
-	if (!KT1::AllowChain::AskCommand(unit, cmd, playerNum, fromSynced, fromLua)) return false; // KT1 hook: SimHost
+	{
+		const KT1::StepCosts::Slice rules(KT1::StepCosts::GVRules); // KT1 hook: step profile
+		if (!KT1::AllowChain::AskCommand(unit, cmd, playerNum, fromSynced, fromLua)) return false; // KT1 hook: SimHost
+	}
+	const KT1::StepCosts::Slice lua(KT1::StepCosts::GVLua); // KT1 hook: step profile
 	return ControlIterateDefTrue(listAllowCommand, &CEventClient::AllowCommand, unit, cmd, playerNum, fromSynced, fromLua);
 }
 

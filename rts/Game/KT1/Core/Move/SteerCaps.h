@@ -192,6 +192,17 @@ inline float BrakeAllow(float cap, float decRate, float dist) {
 	return std::sqrt(cap * cap + 2.0f * decRate * s);
 }
 
+// MO3: the speed of a unit that comes up behind another one driving its way: no more than it can brake to the other's before they touch.
+// along: how far ahead the other one is, lat: how far off this one's line, halves: both half widths. Below zero: no cap.
+// PARITY: faf-re CAiSteeringImpl.cpp:568-582, 667-674, Unit::IsHigherPriorityThan: the one behind sees a collision with the one ahead, whom it
+// does not outrank, and brakes until they no longer close
+inline float BehindCap(float along, float lat, float halves, float margin, float speed, float top, float decRate) {
+	if (along <= 0.0f || std::fabs(lat) >= halves || speed >= top)
+		return -1.0f;
+	const float cap = BrakeAllow(speed, decRate, along - halves - margin);
+	return cap < top? cap: -1.0f;
+}
+
 // the turn-circle speed cap for a target at (relX, relZ) from the unit travelling along the unit vector (fwdX, fwdZ);
 // none (returned as is) for a target on top of the unit or dead ahead or behind
 inline float CircleCap(float fwdX, float fwdZ, float relX, float relZ, float turnRate, float share, float none) {

@@ -46,6 +46,7 @@ enum class Reach : uint8_t { Undecided, Reachable, Unreachable };   // the fill'
 struct MoveTrack {
 	bool active = false;
 	uint32_t tag = 0;
+	uint32_t nextTag = 0;            // the order behind it at the last pass; 0: none. Read anew each pass, so not saved
 	float gx = 0, gz = 0;            // the goal
 	Step start = NO_STEP;
 	bool hasStartPos = false;        // false for a move the family gave itself

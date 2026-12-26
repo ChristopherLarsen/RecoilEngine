@@ -209,6 +209,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(crowdFrames),
 	CR_MEMBER(coveredGoal),
 	CR_MEMBER(coverPresses),
+	CR_MEMBER(coverTaken),
 	CR_MEMBER(coverFor),
 	CR_MEMBER(coverCross),
 	CR_MEMBER(coverCrossOk),
@@ -476,6 +477,8 @@ static constexpr float CROSS_MAX_COS = 0.71f;               // DESIGN: headings 
 static constexpr float CROSS_MARGIN = SQUARE_SIZE * 0.25f;  // DESIGN: elmos beyond the two half footprints
 static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far before the conflict the second one starts to give way
 static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top speed, the slowest it is held to
+// a unit behind another one driving its way brakes for it (KT1::Core::Move::BehindCap)
+static bool BrakeBehindOn() { static const SupComSimSwitch::Switch on{"SupComBrakeBehind", true}; return on; }
 static constexpr float HEAD_ON_KEEP = 0.25f;                // DESIGN: of top speed, what the one that keeps its line brakes to (faster than SupComMover's limit, so the other still sees a mover)
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
@@ -520,6 +523,8 @@ static bool GapRouteOn() { static const SupComSimSwitch::Switch on{"SupComGapRou
 static bool GapTurnsOn() { static const SupComSimSwitch::Switch on{"SupComGapTurns", true}; return on; }
 // the ones that wait stand beside the lane (KT1::Core::Move::StandBeside)
 static bool GapAsideOn() { static const SupComSimSwitch::Switch on{"SupComGapAside", true}; return on; }
+// each in a place of its own there (KT1::Core::Move::FreeStand)
+static bool StandFreeOn() { static const SupComSimSwitch::Switch on{"SupComStandFree", true}; return on; }
 // two groups that meet in a corridor take a side each (KT1::Core::Move::LaneSide)
 static bool CorridorLanesOn() { static const SupComSimSwitch::Switch on{"SupComCorridorLanes", true}; return on; }
 static constexpr float GAPT_HOLD = 2.5f;            // DESIGN: widths before the gap's middle
@@ -707,6 +712,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothPts.clear();
 	standerPlanned = -1;
 	crowdFrames = 0;
+	coverTaken = (coveredGoal == COVERED_STOP && coverPresses);
 	holdBestDist = -1.0f;
 	gqKey = -1;
 	gqDoneKey = -1;
@@ -853,6 +859,7 @@ void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveG
 	ResetForNewOrder();
 	ClassifyCoveredGoal(goalPos);
 	coverCrossOk = false;   // a raw move is not taken through a covered goal
+	coverTaken = false;     // the reset above read the last order's goal
 	followOn = false;
 	followFinal = false;
 }
@@ -1038,6 +1045,8 @@ static bool SpeedThroughQueued(const CUnit* owner)
 
 bool CSupComGroundMoveType::ArrivalAllowed() const
 {
+	if (PressesAtTaken())
+		return false;
 	// the order is complete once the unit is at rest; queued waypoints are passed through
 	if (scSpeed <= 0.0f)
 		return true;
@@ -2695,13 +2704,27 @@ void CSupComGroundMoveType::UpdateTurnRate()
 }
 
 
+// PROBE-MOVE3-GOROUND-GOAL-FREED (L23308): a tank ended its move 6.9 elmos off a goal another one stood on, in the next cell. Only for a move to
+// a point; HoldEarlyArrival and CoveredStopOnContact end it once it has not moved for more than 30 ticks. Switch SupComTakenCell, default 1
+bool CSupComGroundMoveType::PressesAtTaken() const
+{
+	static const SupComSimSwitch::Switch takenCell{"SupComTakenCell", true};
+	return takenCell && progressState == Active && coverTaken && crowdFrames < CROWD_MAX_FRAMES && !KT1::Core::Move::StuckAtRest(stillFrames, GAME_SPEED)
+		&& !KT1::Core::Move::ThereWithin(true, true, owner->pos.x, owner->pos.z, goalPos.x, goalPos.z, SQUARE_SIZE) && PlainMoveTo(goalPos);
+}
+
+bool CSupComGroundMoveType::ThereByRadius() const
+{
+	return owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius) && !PressesAtTaken();
+}
+
 void CSupComGroundMoveType::HoldEarlyArrival()
 {
 	// the engine ends a move in a crowd outside the goal radius: on touching a unit at or near the goal, or with the
 	// radius widened while the unit waits (PTH-004 A and B ended orders up to 6 squares short): the arrival waits
 	if (!CrowdArriveOn() || progressState != Active || !pathingArrived || pathingFailed || crowdFrames >= CROWD_MAX_FRAMES)
 		return;
-	if (owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius))
+	if (ThereByRadius())
 		return;
 
 	pathingArrived = false;
@@ -2951,6 +2974,7 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 	if (recheck) {
 		coverRecheckFrame = gs->frameNum;
 		ClassifyCoveredGoal(goalPos);
+		coverTaken = coverTaken || (coveredGoal == COVERED_STOP && coverPresses);
 		if (coveredGoal != COVERED_STOP) {
 			coveredGoal = COVERED_NONE;
 			coverCrossOk = false;
@@ -3157,7 +3181,7 @@ bool CSupComGroundMoveType::IsAtGoal() const
 
 	// the command AI finishes the order on this: a crowd arrival set by this frame's collisions waits as in HoldEarlyArrival
 	if (atGoal && CrowdArriveOn() && progressState == Active && crowdFrames < CROWD_MAX_FRAMES)
-		return (owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius));
+		return ThereByRadius();
 
 	return atGoal;
 }
@@ -3688,7 +3712,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		stopDist = goalPos.distance2D(owner->pos) - stopRadius;
 
 		// at rest well short of the stopping point (pushed away, or the path bent): go again
-		if (scBraking && scSpeed <= 0.0f && stopDist > ((goalRadiusParam >= 0.0f || goalRadius < SQUARE_SIZE)? std::max(goalRadius, 0.5f): std::max(goalRadius, float(SQUARE_SIZE))))
+		if (scBraking && KT1::Core::Move::DrivesAgain(scSpeed, stopDist, (goalRadiusParam >= 0.0f || goalRadius < SQUARE_SIZE)? std::max(goalRadius, 0.5f): std::max(goalRadius, float(SQUARE_SIZE)), PressesAtTaken()))
 			scBraking = false;
 	}
 
@@ -3937,7 +3961,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// contact counts from half a square off and points from centre to centre, so between two of them, or steered at a corner, it took
 			// the whole step. Less than a tenth left is head on, below. Switch SupComPassBeside, default 1
 			static const SupComSimSwitch::Switch passBesideOn{"SupComPassBeside", true};
-			// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads, a head-on slide as well)
+			// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads)
 			static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
 			const auto passesBeside = [&]() {
 				if (!passBesideOn || stop || progressState != Active || owner->moveDef == nullptr)
@@ -4000,14 +4024,45 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						const float3 alongB = float3(n.z, 0.0f, -n.x) * len;      // side sign +1
 						const float3 right = float3(-wanted.z, 0.0f, wanted.x);
 						const int rightSign = ((alongA.x * right.x + alongA.z * right.z) >= 0.0f)? -1: 1;
-						const int want = (scSlideSide != 0)? scSlideSide: rightSign;
+						int want = (scSlideSide != 0)? scSlideSide: rightSign;
+						// A slide gets the unit nowhere where a structure or terrain stands beside the one in its way: a tank before an engineer at
+						// work in the only gap slid off its line, came round to its corner and shoved it out (PROBE-MOVE2-WORKER-ONLY-WAY, L23277).
+						// The other side then, if none is chosen yet, else none. PARITY: in the original it stands there until its order ends
+						// (faf-re ai/CAiPathNavigator.cpp:1833-1875). Switch SupComSlideOpenSide, default 1
+						static const SupComSimSwitch::Switch openSideOn{"SupComSlideOpenSide", true};
+						const auto openSide = [&](int sign) {
+							QuadFieldQuery q;
+							q.threadOwner = ThreadPool::GetThreadNum();
+							quadField.GetUnitsExact(q, owner->pos, HalfSize() * 2.0f + 2.0f * SQUARE_SIZE, false);
+							const float3 dir = ((sign < 0)? alongA: alongB) * (1.0f / std::max(len, 1e-3f));
+							const CUnit* ahead = nullptr;   // the one most straight ahead, the lowest id of two alike
+							float least = 0.0f;
+							for (const CUnit* u: *q.units) {
+								if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
+									continue;
+								const float3 to = (u->pos - owner->pos) * XZVector;
+								if (to.dot(n) >= 0.0f)
+									continue;
+								const float off = math::fabs(to.dot(dir));
+								if (ahead == nullptr || off < least || (off == least && u->id < ahead->id)) {
+									ahead = u;
+									least = off;
+								}
+							}
+							if (ahead == nullptr)
+								return true;
+							const float reach = HalfSize() + std::max(ahead->moveDef->xsize, ahead->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+							const float3 beside = ahead->pos + dir * reach;
+							return !FootprintBlocked(beside) && !FootprintOnStructure(beside);
+						};
+						const bool noWay = openSideOn && !openSide(want) && (scSlideSide != 0 || !openSide(want = -want));
 						// wedged in the seam of two standing units, a step straight along the face runs into the second one: back out
 						// at 45 degrees, away from the contact and to the chosen side, so the next step touches one unit and slides on it
 						float3 slide = ((want < 0)? alongA: alongB) + n * len;
 						slide *= len / std::max(slide.Length2D(), 1e-3f);
 						slide.x = GridStep(owner->pos.x, slide.x);
 						slide.z = GridStep(owner->pos.z, slide.z);
-						if (slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
+						if (!noWay && slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
 							moveRequest = slide;
 							blocked = false;
 							headOnSlide = true;
@@ -4093,10 +4148,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				// a step that comes no closer to any standing unit there is taken; never onto a structure or into terrain. Switch
 				// SupComSlideOffSquares, default 1
 				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
-				// A head-on slide is a guess at a way round, a step askew and back: refused on shared squares, as before SupComPassBeside. Taken there,
-				// a tank before an engineer at work in the only gap got round to its corner and shoved it out (PROBE-MOVE2-WORKER-ONLY-WAY, L23243, L23245:
-				// green with either switch off). DESIGN
-				if (blocked && !(passTowardsOn && headOnSlide) && passesBeside()) {
+				if (blocked && passesBeside()) {
 					resultantMove = moveRequest;
 					blocked = false;
 				}
@@ -5892,6 +5944,44 @@ void CSupComGroundMoveType::StandAside(float s, float queueRoom)
 	const float3 opos = owner->pos * XZVector;
 	const float3 right = float3(gqDir.z, 0.0f, -gqDir.x);
 	const float across = (opos - gqPos).dot(right);
+	if (StandFreeOn()) {
+		const KT1::Core::Move::GapStand first = KT1::Core::Move::StandBeside(s, across, width, width * GAPT_HOLD, queueRoom);
+		const auto place = [&](float along, float c) {
+			float3 p = gqPos - gqDir * along + right * c;
+			p.y = owner->pos.y;
+			return p;
+		};
+		QuadFieldQuery q;
+		q.threadOwner = ThreadPool::GetThreadNum();
+		quadField.GetUnitsExact(q, place(first.along, first.across), width * KT1::Core::Move::STAND_APART * (KT1::Core::Move::STAND_ROWS + 1) + SQUARE_SIZE * 4.0f, false);
+		// another one's place, or one that stands there
+		const auto taken = [&](float along, float c) {
+			for (const CUnit* u: *q.units) {
+				if (u == owner || u->IsFlying() || u->GetTransporter() != nullptr)
+					continue;
+				const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+				if (mt == nullptr || (!mt->gqAside && u->speed.SqLength2D() >= Square(mt->maxSpeed * CROSS_CREEP)))
+					continue;
+				const float3 at = ((mt->gqAside? mt->gqStand: static_cast<float3>(u->pos)) - gqPos) * XZVector;
+				const float apart = HalfSize() + mt->HalfSize();
+				if (math::fabs(-at.dot(gqDir) - along) < apart && math::fabs(at.dot(right) - c) < apart)
+					return true;
+			}
+			return false;
+		};
+		const auto fits = [&](float along, float c) {
+			const float3 p = place(along, c);
+			return !FootprintBlocked(p) && LineFits(owner->pos, p, false);
+		};
+		KT1::Core::Move::GapStand at;
+		if (!KT1::Core::Move::FreeStand(first, s, across, width, taken, fits, at))
+			return;
+		gqStand = place(at.along, at.across);
+		gqAside = true;
+		const float dist = gqStand.distance2D(owner->pos);
+		gqRoom = (dist > SQUARE_SIZE * 0.5f)? dist: 0.0f;
+		return;
+	}
 	for (const float side: {1.0f, -1.0f}) {
 		if (side < 0.0f && math::fabs(across) >= width * KT1::Core::Move::GAPT_LANE * 0.5f)
 			break;
@@ -6061,6 +6151,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	headOnTo = -1;
 	RestAimOn();   // their first question reads the match option: not on several threads
 	LaneAimOn();
+	BrakeBehindOn();
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
@@ -6120,7 +6211,7 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 	quadField.GetQuads(in, owner->pos, reach);
 	const int seen = gs->GetMtTempNum(thread);
 	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0,
-		HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
+		BehindLook(), HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
 
 	crossUnits.clear();
 	for (const int i: *in.quads) {
@@ -6131,6 +6222,12 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 			crossUnits.push_back(u);
 		});
 	}
+}
+
+// how far ahead one driving the same way can matter: from there it stops with room to spare. Negative: switched off
+float CSupComGroundMoveType::BehindLook() const
+{
+	return BrakeBehindOn()? (maxSpeed * maxSpeed / (2.0f * std::max(decRate, 0.001f)) + HalfSize() + CROSS_MARGIN + 0.1f): -1.0f;
 }
 
 void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
@@ -6188,6 +6285,20 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 			continue;
 		}
 
+		// MO3: it drives this one's way: not into its back. Without this one that braked for a crossing column was shoved into it by its own
+		// (PROBE-MOVE2-COLUMNS-CROSSING, L23360). Not for a mate of its formation, nor for one it outranks, as in the original
+		if (dir.dot(odir) > CROSS_MAX_COS) {
+			if (BrakeBehindOn() && (priorityGroup == 0 || priorityGroup != mt->priorityGroup)) {
+				const float3 to = (u->pos - owner->pos) * XZVector;
+				const float cap = KT1::Core::Move::BehindCap(to.dot(dir), to.dot(float3(-dir.z, 0.0f, dir.x)), HalfSize() + mt->HalfSize(), CROSS_MARGIN, mt->scSpeed, maxSpeed, decRate);
+				if (cap >= 0.0f && (crossCap < 0.0f || cap < crossCap)) {
+					if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+					if (u->team != owner->team || !KT1::Core::Move::HigherPriority(*ownFacts, PriorityFactsOf(u, mt)))
+						crossCap = cap;
+				}
+			}
+			continue;
+		}
 		if (math::fabs(dir.dot(odir)) > CROSS_MAX_COS)
 			continue;
 

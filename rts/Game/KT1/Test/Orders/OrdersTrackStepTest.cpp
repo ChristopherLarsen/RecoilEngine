@@ -268,6 +268,45 @@ KT1_RATE_CASE("ORD-TRK-STEP-DEBT", "ten moves dropped at once leave a debt of on
 	KT1_CHECK_EQ(Fills(sim.w), std::string("20:order"));
 }
 
+// PROBE-MOVE3-GOROUND-NEXT-ORDER (L23304): the move into the box was dropped and never driven
+KT1_RATE_CASE("ORD-TRK-STEP-NEXT", "a move to a closed goal that the engine drops at once is redirected with an order behind it too, a player's new order is not") {
+	for (const bool replaced: {false, true}) {
+		for (const CommandKind next: {CommandKind::Move, CommandKind::Attack}) {
+			Sim sim(testCase.StepsPerSecond());
+			Unit& u = sim.Mover(1);
+			u.fill = Fill(Reach::Undecided, 400, 100);
+			const uint32_t behind = ++sim.w.nextTag;
+			u.queue.push_back({next, behind, 100, 900, false});
+			sim.Pass(0);
+			KT1_CHECK_EQ(Inserts(sim), 0);
+			u.fill = Fill(Reach::Unreachable, 400, 100);
+			if (replaced)
+				u.queue = {{next, ++sim.w.nextTag, 100, 900, false}};
+			else
+				u.queue.erase(u.queue.begin());                           // the engine's drop
+			sim.Pass(sim.run.params.period);
+			KT1_CHECK_EQ(Inserts(sim), replaced ? 0 : 1);
+			KT1_CHECK_EQ(static_cast<int>(u.queue.size()), replaced ? 1 : 2);
+			if (!replaced)
+				KT1_CHECK(u.queue.back().tag == behind);                  // carried out after it
+			sim.Pass(sim.run.params.period * 2);
+			KT1_CHECK_EQ(Inserts(sim), replaced ? 0 : 1);
+			KT1_CHECK(sim.failed.empty());
+		}
+	}
+	Sim sim(testCase.StepsPerSecond());                              // the redirect refused: the next order is not taken for it
+	Unit& u = sim.Mover(1);
+	u.fill = Fill(Reach::Undecided, 400, 100);
+	u.queue.push_back({CommandKind::Move, ++sim.w.nextTag, 100, 900, false});
+	sim.Pass(0);
+	u.queue.erase(u.queue.begin());
+	u.fill = Fill(Reach::Unreachable, 400, 100);
+	sim.w.dropInserts = true;
+	sim.Pass(sim.run.params.period);
+	KT1_CHECK_EQ(static_cast<int>(u.queue.size()), 1);
+	KT1_CHECK_EQ(static_cast<int>(sim.failed.size()), 1);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-LONGEST", "a first fill is run in its turn, though units of lower id ask for dear repeats without end") {
 	Sim sim(testCase.StepsPerSecond());
 	for (const UnitId id: {1, 2, 3, 4}) {

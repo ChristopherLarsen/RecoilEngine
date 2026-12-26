@@ -186,6 +186,7 @@ protected:
 	bool IsAtGoal() const override;
 	bool BrakesAhead() const override;
 	bool DrivesThrough() const override;
+	bool PressesAtTaken() const override;
 	bool PatrolLegWaits() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
@@ -220,6 +221,7 @@ private:
 	/// seen: the last place of a walk along a line, which fitted: what it stood on is not read again
 	bool FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen = nullptr) const;
 	void HoldEarlyArrival();
+	bool ThereByRadius() const;
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
 	void ClassifyCoveredGoal(const float3& g, std::vector<float3>* crossWay = nullptr);
 	bool CoverCrossAim(const float3& opos, float3& aim); // KT1: PTH-008 R4, in by the near end of the lane through a covered goal
@@ -233,6 +235,7 @@ private:
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
 	void CrossingUnits(const float3& dir, float reach) const;
+	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
@@ -447,6 +450,7 @@ private:
 	// PTH-008 v4 (ClassifyCoveredGoal): 0 the goal is not covered by standing units, 1 covered with an open lane through it (R4),
 	// 2 covered with none (R4b, R4c: the move ends at first contact with the crowd); saved
 	int coveredGoal = 0;
+	bool coverTaken = false;     // MO2a: someone stood on the goal of this move: only its own cell ends it, also once the goal is free; saved
 	bool coverPresses = false;   // PTH-009-E: someone stands on the goal's own place: contact alone does not end the move; saved
 	// PTH-008 v4 R3, R4c (CrowdDetour): the goal a detour round a crowd belongs to, its side (1 right, -1 left of the way, 0 none),
 	// its near and far corner points, the way's direction when it was chosen, the stage (0 to the near corner, 1 to the far one)
