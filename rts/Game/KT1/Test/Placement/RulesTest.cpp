@@ -1242,12 +1242,14 @@ KT1_CASE("STAND-LONG-WALK", "a walk to the spot ends only when the builder no lo
 	KT1_CHECK(walk(0.0f) == 0 && walk(0.1f) < 16);   // stuck in a crowd: given up
 }
 KT1_CASE("STAND-PASSED", "a flier that crossed its spot between two looks was there; one that passed beside it was not") {
-	KT1_CHECK(AtStand(SqGapPassed(-10, 0, 10, 1, 0, 0), true, false));
-	KT1_CHECK(!AtStand(SqGapPassed(-10, 5, 10, 5, 0, 0), true, false));
+	KT1_CHECK(AtStand(SqGapPassed(-10, 0, 10, 1, 0, 0), false, true, false));
+	KT1_CHECK(!AtStand(SqGapPassed(-10, 5, 10, 5, 0, 0), false, true, false));
 	KT1_CHECK(SqGapPassed(3, 4, 3, 4, 0, 0) == 25);
 }
-KT1_CASE("STAND-REACHED", "a walker has reached its spot within a square, a flier within a quarter of a map unit, or where its flight ended near it (CUnitMotion.cpp:50, 1708)") {
-	KT1_CHECK(AtStand(8 * 8, false, false) && !AtStand(9 * 9, false, true));
-	KT1_CHECK(AtStand(2 * 2, true, false) && !AtStand(3 * 3, true, false));
-	KT1_CHECK(AtStand(8 * 8, true, true) && !AtStand(9 * 9, true, true));
+KT1_CASE("STAND-REACHED", "a walker has reached its spot in its cell, a flier within a quarter of a map unit, or where its flight ended near it (CUnitMotion.cpp:50, 1708)") {
+	// a walker goes on until it is in the spot's cell: a square off it stopped 4.15 from a generator it mends, not 3.5 (L23166)
+	KT1_CHECK(AtStand(5 * 5, true, false, false) && !AtStand(5 * 5, false, false, false));
+	KT1_CHECK(AtStand(8 * 8, false, false, true) && !AtStand(9 * 9, false, false, true));
+	KT1_CHECK(AtStand(2 * 2, false, true, false) && !AtStand(3 * 3, true, true, false));
+	KT1_CHECK(AtStand(8 * 8, false, true, true) && !AtStand(9 * 9, false, true, true));
 }
