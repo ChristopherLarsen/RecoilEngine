@@ -1184,6 +1184,7 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 
 void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const KT1::StepCosts::Slice timeGoal(KT1::StepCosts::GVGoal);
 	// supcom (FAC-002 v7 R13): a unit still inside the footprint of the factory that built it moves straight to its goal without a
 	// path (the path search sees the footprint as blocked; coldet lets it through, HandleObjectCollisions); outside, as before
 	if (const CUnit* f = (owner->exitFactoryId >= 0)? unitHandler.GetUnit(owner->exitFactoryId): nullptr; f != nullptr && f->unitDef->IsFactoryUnit()) {
@@ -1260,10 +1261,14 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	// units passing intermediate waypoints will TYPICALLY not cause any
 	// script->{Start,Stop}Moving calls now (even when turnInPlace=true)
 	// unless they come to a full stop first
-	ReRequestPath(true);
+	{
+		const KT1::StepCosts::Slice timePath(KT1::StepCosts::GVPath);
+		ReRequestPath(true);
+	}
 
 	bestReattemptedLastWaypointDist = std::numeric_limits<decltype(bestReattemptedLastWaypointDist)>::infinity();
 
+	const KT1::StepCosts::Slice timeSound(KT1::StepCosts::GVSound);
 	if (owner->team == gu->myTeam)
 		Channels::General->PlayRandomSample(owner->unitDef->sounds.activate, owner);
 }
