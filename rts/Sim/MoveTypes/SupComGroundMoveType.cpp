@@ -543,6 +543,8 @@ static bool ParityReverseOn() { static const SupComSimSwitch::Switch on{"SupComP
 
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
 static bool DirectCostOn() { static const SupComSimSwitch::Switch on{"SupComDirectCost", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
+CONFIG(bool, SupComLaneLog).defaultValue(false).description("supcom: one [SupComLane] line per frame for each SupComGroundMoveType unit with a move under way: its wanted heading, the corridor lane it keeps, and whom it gives way to (diagnosis; no effect on the game).");
+static bool LaneLog() { static const bool on = configHandler->GetBool("SupComLaneLog"); return on; }
 static bool YieldLog() { static const bool on = configHandler->GetBool("SupComYieldLog"); return on; }
 // L20192 proof: one [SupComCover] line per frame for an active mover within COVER_CONTACT_REACH of its goal, and one per
 // classification (diagnosis; no effect on the game)
@@ -1715,6 +1717,9 @@ bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const fl
 	return !mt->FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 }
 
+// PTH-002-E. Switch SupComRestAim, default 1 (0: a unit at rest judges the traffic by the way its body faces). First read in the serial update
+static bool RestAimOn() { static const SupComSimSwitch::Switch on{"SupComRestAim", true}; return on; }
+
 float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
 {
 	const float fp = HalfSize() * 2.0f;
@@ -1726,7 +1731,10 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	const float3 flatFront = (flatFrontDir * XZVector).SafeNormalize2D();
 	const float3 ownVel = (owner->speed * XZVector).SafeNormalize2D();
 	// recheck 03-019: the own line of travel (see TravelDirOf)
-	const float3 front = (KT1::Core::Move::Moves(owner->speed.SqLength2D(), GAME_SPEED) && ownVel.dot(flatFront) < 0.7f)? ownVel: flatFront;
+	const bool moves = KT1::Core::Move::Moves(owner->speed.SqLength2D(), GAME_SPEED);
+	float3 front = (moves && ownVel.dot(flatFront) < 0.7f)? ownVel: flatFront;
+	if (RestAimOn())
+		KT1::Core::Move::RestLine(moves, aim.x - opos.x, aim.z - opos.z, front.x, front.z);
 	const float3 right = float3(-front.z, 0.0f, front.x);
 
 	QuadFieldQuery qfQuery;
@@ -5062,6 +5070,10 @@ bool CSupComGroundMoveType::Update()
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
 		UpdateCrossing();
 		UpdateLane();
+		if (LaneLog() && progressState == Active)
+			LOG("[SupComLane] f=%d u=%d at (%.2f, %.2f) step %.3f of %.3f head %d want %d wall %d lane %d (%.1f, %.1f) dir (%.2f, %.2f) cap %.3f to %d push (%.2f, %.2f) blk %d brk %d", gs->frameNum, owner->id,
+				owner->pos.x, owner->pos.z, scSpeed, wantedSpeed, owner->heading / 182, GetWantedHeading() / 182, FootprintBlocked(owner->pos), laneOn, lanePt.x, lanePt.z, laneDir.x, laneDir.z,
+				crossCap, crossYieldTo, scPushBack.x, scPushBack.z, scBlockedFrames, scBraking);
 		ReplanRoundStander();
 		ReplanShutWay();
 	}
@@ -5080,6 +5092,12 @@ bool CSupComGroundMoveType::Update()
 		UpdateYieldReturn();
 	return moved;
 }
+
+// PTH-002 R4: a short opening for two units side by side is one to take turns at while a group comes the other way. With real tanks 23 of 400 came
+// through PTH-002-B, all in and before the gap at once (KardashevMac, seeds 6 to 25). DESIGN: the original takes no turns.
+// Switch SupComTwoWideTurns, default 1. Read in the serial update
+static bool TwoWideOn() { static const SupComSimSwitch::Switch on{"SupComTwoWideTurns", true}; return on && GapRouteOn() && GapTurnsOn() && GapAsideOn(); }
+static constexpr int TWO_WIDE = 2;
 
 int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 {
@@ -5129,7 +5147,65 @@ int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 		return k;
 	}
 
+	return TwoWideOn()? FindTwoWide(at, at): -1;
+}
+
+// A short opening that two units fit in side by side, not three: its axis with TWO_WIDE, else -1. p: a place where the footprint fits, in either half
+int CSupComGroundMoveType::FindTwoWide(const float3& p, float3& at) const
+{
+	const float w = HalfSize() * 2.0f;
+	const float3 axes[2] = {float3(1.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)};
+	const float3 from = p;
+
+	for (int k = 0; k < 2; k++) {
+		const float3& ax = axes[k];
+		const float3& lat = axes[1 - k];
+
+		// one of its walls is within a unit's width of any place in it
+		if (!FootprintBlocked(from + lat * w) && !FootprintBlocked(from - lat * w))
+			continue;
+		const auto across = KT1::Core::Move::PlayInGap(w * 2.0f, [&](float d) { return !FootprintBlocked(from + lat * d); });
+		if (!KT1::Core::Move::FitsTwoOnly(across, w))
+			continue;
+		float3 mid = from + lat * (KT1::Core::Move::GapMiddle(from.dot(lat), across) - from.dot(lat));
+		// both its ends within four widths: a longer one is a corridor, with a lane for each side (UpdateLane)
+		const float most = w * 4.0f;
+		const auto along = KT1::Core::Move::PlayInGap(most, [&](float d) {
+			return FootprintBlocked(mid + ax * d + lat * w) && FootprintBlocked(mid + ax * d - lat * w); });
+		if (along.hi + 1.0f > most || along.lo - 1.0f < -most || !FootprintBlocked(mid + lat * w) || !FootprintBlocked(mid - lat * w))
+			continue;
+		mid += ax * (KT1::Core::Move::GapMiddle(mid.dot(ax), along) - mid.dot(ax));
+		if (FootprintBlocked(mid))
+			continue;
+		at = mid;
+		return k | TWO_WIDE;
+	}
 	return -1;
+}
+
+// PTH-002 R4: whether a group comes the other way through the opening at `at` that this unit goes through along `dir`. Serial, as UpdateGapQueue
+bool CSupComGroundMoveType::GroupComesThrough(const float3& at, const float3& dir) const
+{
+	int own = 1, others = 0;
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, at, std::max(GAPQ_REACH * 3.0f, HalfSize() * 2.0f * KT1::Core::Move::LANE_LOOK), false);
+	for (const CUnit* u: *q.units) {
+		if (u == owner || u->allyteam != owner->allyteam || !SupComMover(u, owner))
+			continue;
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+		if (mt == nullptr || mt->progressState != Active)
+			continue;
+		// one that waits its turn there may face anywhere
+		const bool queued = mt->gqKey >= 0 && mt->gqPos.SqDistance2D(at) < Square(HalfSize() * 2.0f);
+		const float facing = queued? mt->gqDir.dot(dir): TravelDirOf(u).dot(dir);
+		const float before = (at - u->pos).dot(dir);
+		if (facing > 0.7f && before > 0.0f)
+			own++;
+		else if (facing < -0.7f && before < HalfSize() * 2.0f && (mt->goalPos - at).dot(dir) < 0.0f)
+			others++;
+	}
+	return KT1::Core::Move::TurnsAbreast(own, others);
 }
 
 int CSupComGroundMoveType::RememberedGap(const float3& wp, float3& at) const
@@ -5199,9 +5275,9 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir, boo
 	if (axis < 0)
 		return false;
 
-	const float3 ax = (axis == 0)? float3(1.0f, 0.0f, 0.0f): float3(0.0f, 0.0f, 1.0f);
+	const float3 ax = ((axis & 1) == 0)? float3(1.0f, 0.0f, 0.0f): float3(0.0f, 0.0f, 1.0f);
 	dir = ax * (((at - owner->pos).dot(ax) >= 0.0f)? 1.0f: -1.0f);
-	return true;
+	return (axis & TWO_WIDE) == 0 || GroupComesThrough(at, dir);
 }
 
 int CSupComGroundMoveType::StructGapOpen() const
@@ -5983,6 +6059,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	const int held = crossYieldTo;
 	crossYieldTo = -1;
 	crossCap = -1.0f;
+	RestAimOn();   // its first question reads the match option: not on several threads
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
