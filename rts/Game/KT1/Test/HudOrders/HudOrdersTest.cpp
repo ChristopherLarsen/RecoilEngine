@@ -59,7 +59,7 @@ KT1_CASE("HUD-ORDERS-BLUEPRINT", "17-136: only a unit that both offers and accep
 	BlueprintOrders orders;
 	orders.Offer("move,guard,patrol,stop", [](int id) { return id == GUARD || id == RECLAIM; });
 	KT1_CHECK(orders.Supports(GUARD) && !orders.Supports(RECLAIM) && !orders.Supports(PATROL));
-	KT1_CHECK(orders.Supports(MOVE) && orders.Supports(FERRY) && !orders.Supports(FIRE_STATE));
+	KT1_CHECK(!orders.Supports(MOVE) && orders.Supports(FERRY) && !orders.Supports(FIRE_STATE));   // move: listed, not offered
 	orders.Offer("", [](int id) { return id == RECLAIM; });
 	KT1_CHECK(orders.Supports(RECLAIM) && !orders.Supports(PATROL));
 	orders.Offer("patrol,fire_state", [](int) { return true; });
