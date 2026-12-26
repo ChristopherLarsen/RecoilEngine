@@ -23,6 +23,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -91,6 +92,8 @@ void ReadTrackFacts(const CUnit& unit, const CO::OrderView* front, CO::TrackFact
 		out.kind = c.kind;
 		out.internal = c.internal;
 		out.tag = c.tag;
+		if (const CCommandAI* cai = u->commandAI; c.kind == CO::CommandKind::Move && cai != nullptr && cai->commandQue.size() > 1)
+			out.nextTag = cai->commandQue[1].GetTag();
 		out.goalX = (c.numParams > 0) ? c.params[0] : 0;
 		out.goalZ = (c.numParams > GOAL_Z) ? c.params[GOAL_Z] : 0;
 	}
