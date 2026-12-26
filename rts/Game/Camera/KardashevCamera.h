@@ -138,7 +138,7 @@ private:
 	void ResetView();
 	void Wide();
 	void ZoomPop(float scale);
-	void Frame(float x0, float z0, float x1, float z1);
+	void Frame(float x0, float z0, float x1, float z1, bool tight = false);
 	bool PointerGround(float3& g) const;
 
 	void StartTrack(std::vector<int> set, int mode);

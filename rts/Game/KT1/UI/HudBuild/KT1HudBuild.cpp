@@ -483,14 +483,35 @@ std::vector<char> HudBuild::Letters(const std::vector<Item>& items) const {
 	const auto* table = HudData::Table("gamedata/build_letters");
 	std::vector<char> fixed;
 	fixed.reserve(items.size());
+	const auto sel = M::Selection();
+	const auto* lead = sel.empty() ? nullptr : U::Of(L, sel.front());
+	const auto* next = lead == nullptr ? nullptr : U::Named(lead->Param("eco_upgrade_to"));
 	for (const auto& it: items) {
 		char c = it.kind == Item::Kind::Arrow ? B::NO_LETTER : 0;
 		const auto* row = table != nullptr && it.def != nullptr && it.kind == Item::Kind::Option ? table->Find(it.def->name) : nullptr;
 		const auto* letter = row == nullptr ? nullptr : row->Find("letter");
 		if (letter != nullptr && !letter->text.empty()) c = letter->text[0];
+		if (it.kind == Item::Kind::TierUp || (it.kind == Item::Kind::Step && it.def == next)) c = B::UPGRADE_LETTER;
 		fixed.push_back(c);
 	}
 	return B::OriginalLetters(fixed);
+}
+
+// PARITY: lua.nx2:lua/ui/game/buildmode.lua:88-95 (OR14): U orders the next step of the selected structures behind their orders
+bool HudBuild::UpgradeKey() {
+	std::vector<int> structures;
+	const U::Def* next = nullptr;
+	for (const int u: M::Selection()) {
+		const auto* source = U::Of(L, u);
+		if (source == nullptr || !Upgradable(u)) continue;
+		next = U::Named(source->Param("eco_upgrade_to"));
+		if (next == nullptr || TakenOut(*next)) return false;
+		structures.push_back(u);
+	}
+	if (structures.empty()) return false;
+	U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(next->id)}, U::SHIFT);
+	dirty = true;
+	return true;
 }
 
 void HudBuild::Grid(std::vector<Item> items) {
@@ -743,7 +764,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 		for (const auto& b: U::Buttons(u)) if (b.id == id) return button != 1 && b.disabled;
 		return true;
 	};
-	const auto targets = B::OptionTargets(Producers(), button != 1 && mods.alt, [&](int u) { return !unavailable(u); });
+	const auto targets = B::OptionTargets(Producers(), button != 1 && mods.alt && forced == 0, [&](int u) { return !unavailable(u); });
 	const auto& producers = targets.order;
 	if (button == 1) {                            // only the editable queue may lose a run
 		if (!B::SingleQueue(sel.size())) return;

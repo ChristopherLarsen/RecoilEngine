@@ -547,5 +547,7 @@ KT1_CASE("HUD-BUILD-ORIGINAL-LETTERS", "OR14: each item keeps its own letter fro
 	KT1_CHECK(got[1] == 'a' && got[4] == 'c');                        // free letters, skipping those held
 	const auto many = OriginalLetters({'A', 0, 0});
 	KT1_CHECK(many[0] == 'a' && many[1] == 'c' && many[2] == 'd');
+	const auto full = OriginalLetters(std::vector<char>(30, 0));       // U is the upgrade key (buildmode.lua:88-95), B leaves: neither is handed out
+	KT1_CHECK(full[23] == 'z' && full[24] == 0 && std::find(full.begin(), full.end(), 'u') == full.end() && std::find(full.begin(), full.end(), 'b') == full.end());
 	KT1_CHECK(OriginalLetters({'B', 'U'})[0] == 'a' && OriginalLetters({'B', 'U'})[1] == 'u');   // B leaves; U is kept as a letter
 }

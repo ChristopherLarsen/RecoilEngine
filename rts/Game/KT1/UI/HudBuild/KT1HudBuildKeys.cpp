@@ -84,7 +84,16 @@ void HudBuild::ScrollChoices(int delta) {
 	firstCell = std::clamp(firstCell + delta, 0, lastStart);
 	dirty = true;
 }
-bool HudBuild::OriginalKey(int key, bool shift) {
+// PARITY: lua.nx2:lua/ui/game/buildmode.lua:49-151 (OR14): 1 to 5 the tier, a letter the item, U the upgrade, Tab the repeat; the
+// mode stays open after a pick; B, Escape and a refused key leave it. many: Shift, Ctrl or Alt held, five of a factory's unit
+bool HudBuild::OriginalKey(int key, bool many) {
+	constexpr int ESCAPE = 27, TAB = 9;           // DESIGN: SDL key codes
+	if (key == ESCAPE || key == TAB) {
+		if (key == TAB) ToggleRepeat();
+		else keys = Keys::Off;
+		MarkKeys();
+		return true;
+	}
 	const bool digit = key >= '0' && key <= '9', letter = key >= 'a' && key <= 'z';
 	if (!digit && !letter) return false;
 	const auto got = B::Original(static_cast<char>(key));
@@ -93,23 +102,27 @@ bool HudBuild::OriginalKey(int key, bool shift) {
 		keys = Keys::Off;
 	} else if (got->tier > 0) {
 		if (OpenTier(got->tier - 1)) keys = Keys::Items;
-		else Denied();
+		else Refuse();
 	} else {
 		std::vector<const U::Def*> kinds;
 		for (const int u: M::Selection()) kinds.push_back(U::Of(L, u));
-		if (!B::OneKind(kinds)) {             // OR14: refused, the mode stays open
-			Denied();
+		if (!B::OneKind(kinds)) {
+			Refuse();
 			MarkKeys();
 			return true;
 		}
 		if (dirty) Rebuild();
+		if (key == B::UPGRADE_LETTER) {
+			if (!UpgradeKey()) Refuse();
+			MarkKeys();
+			return true;
+		}
 		keys = Keys::Items;
 		const auto letters = Letters(cells);   // OR14: the item's own letter, in the whole tier
 		const auto at = std::find(letters.begin(), letters.end(), static_cast<char>(key));
 		if (at != letters.end()) {
-			ClickItem(Item(cells[static_cast<size_t>(at - letters.begin())]), 0, 0);
-			if (!shift) keys = Keys::Off;
-		} else Denied();
+			ClickItem(Item(cells[static_cast<size_t>(at - letters.begin())]), 0, many ? B::StepOf(M::ModOption("hud_queue_step")) : 1);
+		} else Refuse();
 	}
 	MarkKeys();
 	return true;
@@ -121,6 +134,8 @@ bool HudBuild::Key(int key, bool ctrl, bool alt, bool shift, bool blocked) {
 		keys = Keys::Off;
 		return false;
 	}
+	const bool original = ProfileString("buildkeyscheme") != "ours";
+	if (original && key != '[' && key != ']') return OriginalKey(key, ctrl || alt || shift);
 	if (key == ESCAPE) {                          // an armed placement first, then one level up
 		if (U::ActiveCommand()) return false;
 		keys = keys == Keys::Items ? Keys::Tiers : keys == Keys::Tiers ? Keys::Types : Keys::Off;
@@ -132,7 +147,6 @@ bool HudBuild::Key(int key, bool ctrl, bool alt, bool shift, bool blocked) {
 		TurnPage(key == '[' ? -1 : 1);
 		return true;
 	}
-	if (ProfileString("buildkeyscheme") != "ours") return OriginalKey(key, shift);
 	const bool letter = key >= 'a' && key <= 'z';
 	if (key >= '0' && key <= '9' && !shift) {     // a digit never reaches the group keys while build keys are on
 		Number(key - '0', false);

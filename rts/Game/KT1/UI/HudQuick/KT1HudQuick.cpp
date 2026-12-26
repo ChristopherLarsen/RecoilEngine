@@ -28,6 +28,7 @@ namespace U = HudUnits;
 constexpr char NAME[] = "HudQuick";
 constexpr float REFRESH = 0.25f, GLIDE = 0.3f;   // DESIGN: seconds, as the Lua
 constexpr float FRAME_FIT = 2.2f;               // PLACEHOLDER: camera distance an elmo of the framed box's half diagonal, as HudSelect's FIT
+constexpr float CLOSEST = 300.0f;               // PLACEHOLDER: elmos, a camera without its own framing
 constexpr float DOUBLE = 0.35f;           // REQ UI-SPEC 11.2: the double click window, seconds
 constexpr float BLINK = 1.5f;             // PLACEHOLDER (UI-SPEC 5.5 "briefly"): the idle badge's blink, seconds
 constexpr float BLINK_RATE = 4.0f;        // DESIGN: half-cycles a second
@@ -47,6 +48,7 @@ protected:
 			{"callin", "UnitCreated", "created"},
 			{"callin", "UnitDestroyed", "destroyed"},
 			{"action", "idleb", "key", {"=builders", "=yes"}},
+			{"on", "selection", "selection"},
 			{"action", "goidleb", "goidle"},
 			{"action", "selidlet1", "tier1"},
 			{"action", "idlefac", "key", {"=factories"}},
@@ -120,8 +122,13 @@ protected:
 		else if (name == "domain") return Push(NearestFactory(false, ArgString(0)));   // PARITY:keyactions.lua:261-269 (OR6c)
 		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
 		else if (name == "nearestfac") return Push(NearestFactory(ArgBool(0), ArgString(1)));
-		else if (name == "goidle") {           // PARITY: lua.nx2:lua/keymap/keyactions.lua:208-211 (OR13): the idle engineer nearest the pointer, framed
-			if (const auto u = Nearest(false)) Frame(*u);
+		else if (name == "selection") focus.Selected(M::Selection());
+		else if (name == "goidle") {           // PARITY: lua.nx2:lua/keymap/keyactions.lua:208-211 (OR13): the idle engineer or commander nearest the pointer
+			if (const auto u = Nearest(false, true)) {
+				const auto look = focus.Press(*u);
+				if (look == Q::IdleFocus::Look::Move) Jump(*u, true);
+				else if (look == Q::IdleFocus::Look::Frame) Frame(*u, 0.0f);
+			}
 		} else if (name == "tier1") {
 			Scan();
 			// PARITY:keyactions.lua:217 (OR6c): the one nearest the pointer
@@ -190,26 +197,26 @@ private:
 	}
 	bool Ours() const { return ProfileString("idleclicks") == "ours" || ProfileIs("idledropdown", true); }   // UI-T16: the dropdown option implies the flyout model
 
-	void Jump(int unit) {
+	void Jump(int unit, bool snap = false) {
 		const auto at = M::Unit(L, unit);
-		if (at.valid) Call("Spring.SetCameraTarget", {at.x, at.y, at.z, Reduced() ? 0.0f : GLIDE});
+		if (at.valid) Call("Spring.SetCameraTarget", {at.x, at.y, at.z, snap || Reduced() ? 0.0f : GLIDE});
 	}
 	// PARITY: faf-re sim/CCommandLuaFunctionRegistrations.cpp:3470-3478, render/camera/CameraImpl.cpp:2560-2627 (OR13): an idle key snaps
 	// the camera to the unit and zooms to frame its box widened by cam_EntityBoxExpand each side
-	void Frame(int unit) {
+	void Frame(int unit, float expand = Q::FRAME_EXPAND) {
 		const auto at = M::Unit(L, unit);
 		if (!at.valid) return;
 		const auto camera = M::CameraState();
 		auto state = std::make_shared<HudKit::Table>();
 		state->fields = {{"px", at.x}, {"py", at.y}, {"pz", at.z}, {"ry", 0.0f}, {"track", 0.0f}};
-		const auto box = Q::FrameOf(at.x, at.z);
+		const auto box = Q::FrameOf(at.x, at.z, 0.0f, expand);
 		if (camera.name == "kardashev") {
-			state->fields["frameX0"] = box.x0;
-			state->fields["frameZ0"] = box.z0;
-			state->fields["frameX1"] = box.x1;
-			state->fields["frameZ1"] = box.z1;
+			// C-9: this camera adds the 20 map units itself
+			state->fields["frameX0"] = state->fields["frameX1"] = at.x;
+			state->fields["frameZ0"] = state->fields["frameZ1"] = at.z;
+			if (expand <= 0.0f) state->fields["frameTight"] = 1.0f;
 		} else {
-			const float fit = (box.x1 - at.x) * 1.41421356f * FRAME_FIT;   // DESIGN: the half diagonal of the square
+			const float fit = std::max(CLOSEST, (box.x1 - at.x) * 1.41421356f * FRAME_FIT);   // DESIGN: the half diagonal of the square
 			for (const char* key: {"dist", "height"}) if (camera.state.contains(key)) state->fields[key] = fit;
 		}
 		Call("Spring.SetCameraState", {state, 0.0f});   // a snap, not a glide
@@ -303,7 +310,7 @@ private:
 		return best.best;
 	}
 	// R7, R8: the nearest idle builder to the cursor's ground point, else to the view centre's
-	std::optional<int> Nearest(bool add) {
+	std::optional<int> Nearest(bool add, bool commander = false) {
 		Scan();
 		const auto at = Pointed();
 		if (!at) return std::nullopt;
@@ -315,6 +322,11 @@ private:
 			if (add && selected.contains(u)) continue;
 			const auto p = M::Unit(L, u);
 			if (p.valid) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
+		}
+		// PARITY: the category ENGINEER holds the commanders (units.nx2 UEL0001); only the not-commander key leaves them out
+		if (commander) for (const int u: lists["cmd"]) {
+			const auto p = M::Unit(L, u);
+			if (p.valid && Idle(u)) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
 		}
 		if (!best.best) return std::nullopt;
 		// restart with just this builder when the selection holds anything that is not an idle builder
@@ -549,6 +561,7 @@ private:
 	size_t factoryAt = 0;                  // the idle factory key's place in its list
 	std::map<std::string, Q::ClickState> clicks;
 	Q::CreationOrder order;
+	Q::IdleFocus focus;
 	int lastFrame = -1;
 	std::optional<std::string> lastMarkup;
 	std::optional<float> lastTop, lastRight, limit, band, idleSince;
