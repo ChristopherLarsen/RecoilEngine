@@ -371,7 +371,12 @@ void CKT1CommanderScript::AimWeapon(int weapon, float heading, float pitch) {
 bool CKT1CommanderScript::AimReady(int weapon) {
 	const Definition& d = *definition;
 	if (d.panels && openState != Open) return false;
-	return KT1::Core::UnitScript::OnAim(TurnedAngle(d.yaw, Y), aimYaw[weapon], TurnedAngle(d.pitch[0], X), aimPitch[weapon], d.cfg.tolerance[weapon]);
+	const bool ready = KT1::Core::UnitScript::OnAim(TurnedAngle(d.yaw, Y), aimYaw[weapon], TurnedAngle(d.pitch[0], X), aimPitch[weapon], d.cfg.tolerance[weapon]);
+	if (ready) {   // it fires from where it was found on its target
+		TakeTurn(d.yaw, Y);
+		for (const int barrel : d.pitch) TakeTurn(barrel, X);
+	}
+	return ready;
 }
 
 void CKT1CommanderScript::PollAims() {
