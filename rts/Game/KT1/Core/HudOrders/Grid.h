@@ -31,7 +31,7 @@ inline constexpr std::array<int, 8> SKIPPED{45, 65, 76, 6, 7, 8, 9, MOVE_STATE};
 // original's CommandCaps), the selection's union of them (faf-re CCommandLuaFunctionRegistrations.cpp:124, GetUnitCommandData).
 // A structure without a list has none (the original's power generators, walls and stores state no CommandCaps); a mobile unit
 // without one (development units) offers what the engine gives it. Repeat is a factory's: the original's endless build is on a
-// factory's build panel. Pause is a builder's: a structure's pause only holds its upgrade, which its upgrade tile shows.
+// factory's build panel. Pause is a builder's or a missile silo's: other structures' pause only holds an upgrade, which the upgrade tile shows.
 // The HUD fire mode uses GameFireState, handled separately from native FireState.
 constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 constexpr int PAUSE = 5;      // DESIGN: the engine's wait order (UI-T7)
@@ -40,6 +40,7 @@ struct BlueprintOrders {
 		bool listed = false;          // the def has spc_accepts, even an empty one
 		std::string_view list;
 		bool mobile = false, factory = false, builder = false;
+		bool silo = false;            // it builds missiles (spc_silo_kind): its pause holds the missile
 	};
 	static constexpr std::array<std::pair<int, std::string_view>, 10> CAPS{{{MOVE, "move"}, {STOP, "stop"}, {ATTACK, "attack"},
 		{PATROL, "patrol"}, {GUARD, "guard"}, {RECLAIM, "reclaim"}, {REPAIR, "repair"}, {CAPTURE, "capture"},
@@ -63,14 +64,14 @@ struct BlueprintOrders {
 		for (size_t i = 0; i < CAPS.size(); ++i) {
 			const auto [id, word] = CAPS[i];
 			if (!open && !Lists(d.list, word)) continue;
-			if (id == PAUSE && !(d.builder || d.factory)) continue;
+			if (id == PAUSE && !(d.builder || d.factory || d.silo)) continue;
 			if (has(id)) allowed |= uint32_t(1) << i;
 		}
 		if (d.factory && has(REPEAT)) allowed |= REPEAT_BIT;
 	}
 	// the list alone, as a mobile unit's (an empty list: none stated)
 	template<class Has>
-	void Offer(std::string_view list, Has has) { Offer(Def{!list.empty(), list, true, false, true}, has); }
+	void Offer(std::string_view list, Has has) { Offer(Def{!list.empty(), list, true, false, true, false}, has); }
 	// bug 22: the original draws its common orders greyed for any selection; a selection of structures without caps
 	// (the original's radar, power, stores, walls) shows none of them, only its toggles and upgrade
 	bool AnyCaps() const { return !restricted || (allowed & ~REPEAT_BIT) != 0; }

@@ -83,18 +83,23 @@ using V = std::vector<int>;
 }
 
 KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps; repeat is a factory's, pause a builder's") {
-	const BlueprintOrders::Def radar{true, "pause", false, false, false}, power{}, wall{false, "", false, false, false},
-		mex{true, "pause", false, false, false}, store{true, "", false, false, false};
-	const BlueprintOrders::Def shield{true, "pause,stop", false, false, false}, pd{true, "attack,fire_state,stop", false, false, false};
-	const BlueprintOrders::Def factory{true, "guard,move,patrol,pause,fire_state,stop", false, true, true};
+	const BlueprintOrders::Def radar{true, "pause", false, false, false, false}, power{}, wall{false, "", false, false, false, false},
+		mex{true, "pause", false, false, false, false}, store{true, "", false, false, false, false};
+	const BlueprintOrders::Def shield{true, "pause,stop", false, false, false, false}, pd{true, "attack,fire_state,stop", false, false, false, false};
+	const BlueprintOrders::Def factory{true, "guard,move,patrol,pause,fire_state,stop", false, true, true, false};
 	for (const auto& d: {radar, power, wall, mex, store}) KT1_CHECK(TilesOf({d}) == V{-1});   // the toggles and upgrade only
 	KT1_CHECK(TilesOf({shield}) == V{STOP});
 	KT1_CHECK(TilesOf({pd}) == (V{STOP, ATTACK, FIRE_STATE}));
 	KT1_CHECK(TilesOf({factory}) == (V{MOVE, STOP, PATROL, GUARD, FIRE_STATE, PAUSE, REPEAT}));
-	KT1_CHECK(TilesOf({radar, pd}) == (V{STOP, ATTACK, FIRE_STATE}));   // a mixed selection: the union (faf-re GetUnitCommandData)
-	const BlueprintOrders::Def engineer{true, "move,stop,guard,patrol,reclaim,repair,capture,pause", true, false, true};
+	KT1_CHECK(TilesOf({radar, pd}) == (V{STOP, ATTACK, FIRE_STATE}));
+	// bug 24 audit: a tactical launcher (UEB2108 [Pause, Stop, ...]) keeps pause, no repeat; t4_strike_z (XSB2401, no pause) has none
+	const BlueprintOrders::Def tml{true, "pause,fire_state,silo_build,stop,missile_launch", false, false, false, true};
+	const BlueprintOrders::Def strike4{true, "strategic_launch,fire_state,silo_build_strategic,stop", false, false, false, true};
+	KT1_CHECK(TilesOf({tml}) == (V{STOP, FIRE_STATE, PAUSE}));
+	KT1_CHECK(TilesOf({strike4}) == (V{STOP, FIRE_STATE}));   // a mixed selection: the union (faf-re GetUnitCommandData)
+	const BlueprintOrders::Def engineer{true, "move,stop,guard,patrol,reclaim,repair,capture,pause", true, false, true, false};
 	KT1_CHECK(TilesOf({engineer}) == (V{MOVE, STOP, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, PAUSE}));   // no repeat
-	KT1_CHECK(TilesOf({BlueprintOrders::Def{false, "", true, false, false}}) == (V{MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE}));   // a development unit
+	KT1_CHECK(TilesOf({BlueprintOrders::Def{false, "", true, false, false, false}}) == (V{MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE}));   // a development unit
 }
 
 KT1_CASE("HUD-ORDERS-NO-RING1", "bug 22: a selection that takes no ring-1 order draws no ring 1") {
