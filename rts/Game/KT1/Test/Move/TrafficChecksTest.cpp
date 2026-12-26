@@ -264,12 +264,39 @@ KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lan
 	}
 	KT1_CHECK(!l.inside && !r.inside);
 	KT1_CHECK(!WaitsBeside(l, r, false, false, frame, turn) && WaitsBeside(r, l, false, false, frame, turn));
+	// 00a050c325 on the Mac, seed 1: one held on the lane behind one flush with the wall is not inside, and is nearer than that one
+	KT1_CHECK(!CountsInside(28.2f, 10.4f, w, 2.0f, true) && CountsInside(28.2f, 10.4f, w, 2.0f, false));
+	KT1_CHECK(MouthWay(28.2f, 10.4f) < MouthWay(16.0f, -22.1f));
 	// one on its way in goes on though the others have waited longer than a turn; those behind it do not
 	l.inside = true;
 	KT1_CHECK(!WaitsBeside(l, r, false, true, frame, turn) && WaitsBeside(l, r, false, false, frame, turn));
 	// it stops only for one that is inside, and not at all once committed
 	r.inside = true;
 	KT1_CHECK(WaitsBeside(l, r, false, true, frame, turn) && !WaitsBeside(l, r, true, true, frame, turn));
+}
+
+KT1_CASE("MOVE-WAY-IN", "PTH-002-A: a tank beside a gap turns in to it before the wall, not at the point behind the wall (L22929)") {
+	using namespace KT1::Core::Move;
+	// L22929, tank 1 at f=636, in cells: the wall is x 30 to 31, the gap z 10 to 11, the tank half a cell wide
+	const float px = 28.56f, pz = 9.60f, tx = 31.25f, tz = 10.75f;
+	const auto stands = [](float x, float z) { return x + 0.25f <= 30.0f || x - 0.25f >= 31.0f || (z >= 10.25f && z <= 10.75f); };
+	const auto open = [&](float ax, float az, float bx, float bz) {
+		for (int i = 0; i <= 200; i++) {
+			if (!stands(ax + (bx - ax) * float(i) / 200.0f, az + (bz - az) * float(i) / 200.0f))
+				return false;
+		}
+		return true;
+	};
+	KT1_CHECK(!open(px, pz, tx, tz));
+	const int steps = 12, sides = 6;
+	const auto x = [&](int w, int n, int o) { return px + (tx - px) * (w == 0? 1.0f - float(n) / float(steps): float(o) / float(sides)); };
+	const auto z = [&](int w, int n, int o) { return pz + (tz - pz) * (w == 0? float(o) / float(sides): 1.0f - float(n) / float(steps)); };
+	int way = -1, k = -1, m = -1;
+	KT1_CHECK(WayIn(steps, sides, 0, [&](int w, int o) { return open(x(w, steps, o), z(w, steps, o), x(w, 0, o), z(w, 0, o)) && open(x(w, 0, o), z(w, 0, o), tx, tz); },
+		[&](int w, int n, int o) { return open(px, pz, x(w, n, o), z(w, n, o)); }, way, k, m));
+	KT1_CHECK(way == 0 && x(way, k, m) > px + 0.5f && x(way, k, m) < tx);   // ahead of the tank
+	KT1_CHECK(m == 4 && z(way, k, m) >= 10.25f && z(way, k, m) < 10.5f);     // on its own side of the gap
+	KT1_CHECK(!WayIn(steps, sides, 0, [](int, int) { return true; }, [](int, int, int) { return false; }, way, k, m));
 }
 
 KT1_CASE("MOVE-CORRIDOR-LANES", "PTH-002-E: two groups in a corridor two abreast take opposite walls") {
