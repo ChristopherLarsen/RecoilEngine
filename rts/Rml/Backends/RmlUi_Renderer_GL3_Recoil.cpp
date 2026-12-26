@@ -29,6 +29,7 @@
  */
 
 #include "Game/KT1/Core/DrawHost/PictureReuse.h" // KT1 hook: HUD picture reuse
+#include "Game/KT1/Core/HudKit/UnitPicture.h" // KT1 hook: unit pictures
 #include "Game/KT1/Host/UiLooks.h" // KT1 hook: kept GL state
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "RmlUi_Renderer_GL3_Recoil.h"
@@ -1216,6 +1217,13 @@ Rml::TextureHandle RenderInterface_GL3_Recoil::LoadTexture(Rml::Vector2i& textur
 	CBitmap bmp;
 	if (!bmp.Load(source)) {
 		return false;
+	}
+	// KT1 hook: a unit's picture gets its light and sharp detail levels here (Core/HudKit/UnitPicture.h)
+	namespace UnitPicture = KT1::Core::HudKit::UnitPicture;
+	if (UnitPicture::Is(source) && !bmp.compressed && bmp.channels == 4 && bmp.GetDataTypeSize() == 1) {
+		const auto lit = UnitPicture::WithGlow(bmp.GetRawMem(), bmp.xsize, bmp.ysize);
+		texture_dimensions = {lit.width, lit.height};
+		return CBitmap(lit.rgba.data(), lit.width, lit.height).CreateMipMapTexture(0.0f, UnitPicture::SHARPEN);
 	}
 	texture_dimensions.x = bmp.xsize;
 	texture_dimensions.y = bmp.ysize;
