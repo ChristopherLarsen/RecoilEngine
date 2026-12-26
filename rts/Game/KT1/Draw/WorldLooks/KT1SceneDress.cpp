@@ -11,7 +11,7 @@
 //   economy:   what each of your own and allied units in view makes and uses, as a label over it (UI-454)
 //
 // Switch:     mod option kt1_scenedress, family kt1_fam_worlddraw. Unsynced, look only.
-// Player:     config KardashevClutter, KardashevTarmacs, KardashevSilhouettes (each default 1),
+// Player:     config KardashevClutter (default 0 until the clutter has models), KardashevTarmacs, KardashevSilhouettes (each default 1),
 //             KardashevEconOverlay (default 0, read live).
 // Draws:      WorldPreUnit (glow, tarmacs, clutter), World (ghosts), WorldAlpha (ring), Screen (economy)
 
@@ -107,7 +107,7 @@ public:
 
 	void Start() override {
 		tarmacs = Looks::SettingOn("KardashevTarmacs", true);
-		clutter = Looks::SettingOn("KardashevClutter", true);
+		clutter = Looks::SettingOn("KardashevClutter", false);
 		ghosts = Looks::SettingOn("KardashevSilhouettes", true);
 		if (!Looks::FrontEnd()) DrawPhases::Add(this);
 	}
