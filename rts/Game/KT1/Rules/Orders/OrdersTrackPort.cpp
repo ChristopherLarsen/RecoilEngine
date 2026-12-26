@@ -152,6 +152,7 @@ static CO::RouteFacts RouteOf(CO::UnitId unit) {
 		route.holdsCross = mt->CoverHolding();
 		route.waitsAtGap = mt->WaitsAtGap();
 		route.moved = CSupComGroundMoveType::NudgesCount() && mt->MovedLately();
+		route.waitsForTraffic = CSupComGroundMoveType::TrafficWaits();
 		route.turning = (u->heading != mt->GetWantedHeading());
 		route.fullTurn = (mt->GetTurnRate() > 0.0f)? SPRING_CIRCLE_DIVS / mt->GetTurnRate(): 0.0f;
 	}
@@ -166,6 +167,7 @@ void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, std::
 	out.assign(facts.size(), {});
 	if (facts.empty()) return;
 	CSupComGroundMoveType::NudgesCount();
+	CSupComGroundMoveType::TrafficWaits();
 	CSupComGroundMoveType::ExactGoalEnabled();   // its first question reads the match option: not on several threads
 	for_mt_chunk(0, static_cast<int>(facts.size()), [&](const int i) {
 		const CO::TrackFacts& f = facts[i];

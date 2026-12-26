@@ -119,6 +119,19 @@ bool AheadMoving(Pass& w, const Mover& u, const MoveTrack& m) {
 	return false;
 }
 
+// one of them drives now. A tracked move that moved recently does not count here: two that wait for each other would keep each other waiting
+bool DrivesAhead(Pass& w, const Mover& u, const MoveTrack& m) {
+	float px = 0;
+	float pz = 0;
+	if (!AheadPoint(u.f.x, u.f.z, m.gx, m.gz, w.p, px, pz))
+		return false;
+	for (const AheadUnit& v: w.port.Ahead(u.f.unit, px, pz, w.p.aheadRadius)) {
+		if (v.unit != u.f.unit && CountsAsProgressing(v.speed, nullptr, w.now, w.p))
+			return true;
+	}
+	return false;
+}
+
 // ---- the redirect --------------------------------------------------------------------------------------------------
 
 void Charge(Pass& w, const FillAnswer& a) {
@@ -371,7 +384,11 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) 
 	// so does the turn a slow turner makes before it drives off: a giant creeps round at under moving_speed and gains nothing for
 	// seconds (pr-roster-39, L21351). Bounded by one whole turn from the order, so a unit that spins in a corner still gives up.
 	const bool turnsOff = route.turning && static_cast<float>(w.now - m.start) <= route.fullTurn;
-	if (u.f.stunned || u.f.carried || route.waitsAtGap || turnsOff)      // CMB-023 v2 R7
+	// DESIGN (PTH-002-E): and so does traffic that passes just ahead. AheadMoving below only held the end off while the clocks ran on, and the
+	// order ended as the last one had passed and the way was free. The original has no clock by place at all (faf-re CAiPathNavigator.cpp:1833-1863:
+	// over 30 ticks in a row without any change of place, and then it first tries the way on); ours stays, for a unit jostled in a crowd at its goal
+	const bool traffic = route.waitsForTraffic && DrivesAhead(w, u, m);
+	if (u.f.stunned || u.f.carried || route.waitsAtGap || turnsOff || traffic)      // CMB-023 v2 R7
 		ForcedStop(m, u.f.x, u.f.z, w.now);
 	NoteSpeed(m, u.f.speed, w.now, w.p);
 	// PARITY: faf-re CAiPathNavigator.cpp:1833-1863: any change of place, a nudge too, starts the standing count again. One that is only nudged to
