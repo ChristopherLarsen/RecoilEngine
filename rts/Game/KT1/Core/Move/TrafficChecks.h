@@ -334,12 +334,15 @@ inline constexpr bool LanesFit(float span, float width) { return span >= width &
 // the wall; it was given up, and the unit drove straight on, half in the others' lane (PTH-002-E, KardashevMac's lines of 06aad79f12).
 template<typename Free> bool LanePoint(float most, const Free& free, float& off)
 {
+	// (not `for (float side: {d, -d})`: mingw g++ -O3 gave back 512 for 5 there, case MOVE-LANE-POINT)
 	for (float d = 0.0f; d <= most; d += 1.0f) {
-		for (const float side: {d, -d}) {
-			if (free(side)) {
-				off = side;
-				return true;
-			}
+		if (free(d)) {
+			off = d;
+			return true;
+		}
+		if (free(-d)) {
+			off = -d;
+			return true;
 		}
 	}
 	return false;
