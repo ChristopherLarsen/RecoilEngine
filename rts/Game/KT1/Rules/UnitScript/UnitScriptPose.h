@@ -354,7 +354,7 @@ struct Pose {
 		}
 		// the body (R8)
 		float tp = 0, tr = 0;
-		if (U.body == B_TERRAIN && U.land) GroundTilt(U, tp, tr);
+		if (U.body == B_TERRAIN && U.land && u->upright) GroundTilt(U, tp, tr);   // any other unit's own axes lie on the slope already (AdjustCornersToWaterLine)
 		else if (Core::UnitScript::RockBody(U)) {                  // gentle rock (R5, R7): ROCK[band], more while moving
 			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
