@@ -3938,6 +3938,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
 				float3 step = moveRequest;
+				// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads)
+				static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
+				const float3 ways[3] = {currWayPoint - owner->pos, nextWayPoint - owner->pos, goalPos - owner->pos};
+				bool leadsOn = true;
 				for (const CUnit* u: *q.units) {   // a part once taken off stays off, so the order they come in does not matter
 					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
 						continue;
@@ -3947,14 +3951,16 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						return false;
 					if (along.x == 0.0f) step.x = 0.0f;
 					if (along.z == 0.0f) step.z = 0.0f;
+					const bool offX = (along.x != moveRequest.x), offZ = (along.z != moveRequest.z);
+					if (offX || offZ) {
+						leadsOn = leadsOn && std::any_of(std::begin(ways), std::end(ways), [&](const float3& way) {
+							return offX? KT1::Core::Move::SlidesOn(along.z, way.z, owner->pos.z - u->pos.z, reach)
+								: KT1::Core::Move::SlidesOn(along.x, way.x, owner->pos.x - u->pos.x, reach);
+						});
+					}
 				}
-				// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads)
-				static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
-				if (passTowardsOn && (step.x == 0.0f) != (step.z == 0.0f) && !step.same(moveRequest)) {
-					const float3 toPoint = currWayPoint - owner->pos, toGoal = goalPos - owner->pos;
-					if (!((step.x != 0.0f)? KT1::Core::Move::SlidesOn(step.x, toPoint.x, toGoal.x): KT1::Core::Move::SlidesOn(step.z, toPoint.z, toGoal.z)))
-						return false;
-				}
+				if (passTowardsOn && !leadsOn)
+					return false;
 				if (step.SqLength2D() < Square(0.1f * moveRequest.Length2D()) || FootprintBlocked(owner->pos + step) || EntersNewObstacle(owner, owner->pos, owner->pos + step))
 					return false;
 				moveRequest = step;
