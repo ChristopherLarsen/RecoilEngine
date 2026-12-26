@@ -19,7 +19,7 @@
 
 // for amtMemBuffer: a fixed size, so that the move type headers stay out of Unit.h. Must equal
 // MOVETYPE_BUFFER_BYTES/ALIGN in Sim/MoveTypes/MoveTypeStorage.h (MoveTypeFactory.cpp static_asserts it).
-constexpr size_t UNIT_AMT_BUFFER_BYTES = 2048;
+constexpr size_t UNIT_AMT_BUFFER_BYTES = 2304;
 constexpr size_t UNIT_AMT_BUFFER_ALIGN = 16;
 
 // smtMemBuffer, caiMemBuffer and usMemBuffer use fixed sizes so that ScriptMoveType.h,
