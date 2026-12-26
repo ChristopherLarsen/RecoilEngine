@@ -67,6 +67,7 @@ public:
 	// This is should be MT safe.
 	void UpdateCollisionDetections();
 	static void TakeOverlapTurns(); // KT1 hook: M21P, serial, after the collision pass: who pushes whom (PushCap::TakeTurns)
+	static void MeasureContactReach(); // KT1 hook: how far a box stands out of a unit's radius, before the parallel steps
 
 
 	void UpdateObstacleAvoidance();

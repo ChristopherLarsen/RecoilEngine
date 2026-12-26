@@ -29,6 +29,19 @@ inline bool BoxesFar(float dx, float dz, float hxA, float hzA, float hxB, float 
 	return dx * dx + dz * dz > reach * reach;
 }
 
+// How far a box's corner stands out of the unit's own radius, 0 when the radius holds the box. A search that goes by the radius alone misses a
+// neighbour at such a corner: found and lost by turns, it rocks the unit beside it (PTH-002-J, pth_m1 seed 17). PARITY: Sim::DoCollisionsFor
+// goes by the collision box
+inline float CornerOut(float hx, float hz, float radius) {
+	const float out = std::sqrt(hx * hx + hz * hz) - radius;
+	return (out > 0.0f)? out: 0.0f;
+}
+// Whether a search of this reach finds a neighbour at the squared distance: by its radius, or by its box where that stands out
+inline bool InContactReach(float distSq, float reach, float radius, float cornerOut) {
+	const float r = reach + radius + cornerOut;
+	return distSq < r * r;
+}
+
 // The overlap on the axis where it is smallest (separating axes: the two headings, their normals and up). Negative: a gap.
 inline float BoxOverlap(const ContactBox& a, const ContactBox& b) {
 	const float dx = a.x - b.x, dz = a.z - b.z;

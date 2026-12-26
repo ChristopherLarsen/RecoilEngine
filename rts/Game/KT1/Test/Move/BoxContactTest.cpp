@@ -259,3 +259,28 @@ KT1_CASE("MOVE-FULL-GOAL-REST", "a step into a parked unit is put back, along it
 	KT1_CHECK(!putBack(0.0f, 6.5f, 0.0f, 0.5f));     // out of it
 	KT1_CHECK(putBack(0.0f, 6.5f, 0.0f, -0.1f));
 }
+
+KT1_CASE("MOVE-CONTACT-REACH", "PTH-002-J (pth_m1 seed 17): a neighbour whose box still overlaps is found, though its centre is past its radius") {
+	// pth_m1: 8 by 8 half, search 8 + 8 + 4; pth_m2: 16 by 16 half, radius 6.93. Corner to corner, turned an eighth
+	const float reach = 20.0f, radius = 6.93f, out = CornerOut(16.0f, 16.0f, radius);
+	const auto turned = [](float x, float h) { return ContactBox{x, 0.0f, 0.0f, 0.70710678f, 0.70710678f, h, 5.0f, h}; };
+	KT1_CHECK(BoxOverlap(turned(0.0f, 8.0f), turned(27.5f, 16.0f)) > 2.8f);
+	KT1_CHECK(!InContactReach(27.5f * 27.5f, reach, radius, 0.0f));   // by the radius alone it was lost there
+	KT1_CHECK(InContactReach(27.5f * 27.5f, reach, radius, out));
+	// wherever two such boxes touch, the search finds the other
+	for (int d = 0; d < 400; d++) {
+		const float x = float(d) * 0.1f;
+		for (int k = 0; k < 8; k++) {
+			const float c[8] = {1.0f, 0.9238795f, 0.7071068f, 0.3826834f, 0.0f, -0.3826834f, -0.7071068f, -0.9238795f};
+			const float s[8] = {0.0f, 0.3826834f, 0.7071068f, 0.9238795f, 1.0f, 0.9238795f, 0.7071068f, 0.3826834f};
+			const ContactBox a{0.0f, 0.0f, 0.0f, c[k], s[k], 8.0f, 5.0f, 8.0f};
+			for (int m = 0; m < 8; m++) {
+				const ContactBox b{x, 0.0f, 0.0f, c[m], s[m], 16.0f, 5.0f, 16.0f};
+				if (BoxOverlap(a, b) >= BOX_CONTACT_MIN_PEN)
+					KT1_CHECK(InContactReach(x * x, reach, radius, out));
+			}
+		}
+	}
+	KT1_CHECK_EQ(CornerOut(3.0f, 4.0f, 5.0f), 0.0f);    // a radius that holds the box: the search as it was
+	KT1_CHECK_EQ(CornerOut(3.0f, 4.0f, 9.0f), 0.0f);
+}

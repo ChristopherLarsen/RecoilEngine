@@ -162,6 +162,7 @@ void GroundMoveSystem::Update() {
         auto view = Sim::registry.view<GroundMoveType>();
 		{
 		KT1::StepCosts::Mark(KT1::StepCosts::Heading);
+		CGroundMoveType::MeasureContactReach(); // KT1 hook: PTH-002-J, for the contact searches of this step
 		SCOPED_TIMER("Sim::Unit::MoveType::2b::UnitPosition");
         MovementJobs(int(view.size()), [&view](const int i){
             auto entity = (*view.storage<GroundMoveType>())[i];
