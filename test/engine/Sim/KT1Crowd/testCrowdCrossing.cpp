@@ -49,6 +49,7 @@ bool RestAimOn() { return false; }   // off by default
 bool LaneAimOn() { return false; }   // off by default
 bool HeadOnLookOn() { return true; }
 bool BrakeBehindOn() { return true; }
+bool ShoveWayOn() { return true; }
 
 constexpr int CMD_MOVE = 10, CMD_GUARD = 25;
 struct Command { int id; int GetID() const { return id; } int GetNumParams() const { return 3; } };
@@ -199,6 +200,7 @@ public:
 	static bool CrossFieldReady();
 	void CrossingUnits(const float3& dir, float reach) const;
 	float BehindLook() const;
+	float3 CrossDir() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	void UpdateCrossing();
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
@@ -224,6 +226,7 @@ public:
 	float footprintX = 8.0f, footprintZ = 12.0f, scSpeed = 0.0f, crossCap = -1.0f;
 	int crossYieldTo = -1, headOnTo = -1, role = 0, group = 0, priorityGroup = 0;
 	bool scYielding = false;
+	float3 scPushBack;
 	// what the engine's order starts and stops write
 	enum { COVERED_NONE, COVERED_CROSS, PHASE_REST };
 	static constexpr float COVER_CROSS_RADIUS = 8.0f;
@@ -317,6 +320,12 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 			const float3 turn = float3(dice.In(-0.2f, 0.2f), 0.0f, dice.In(-0.2f, 0.2f));
 			u.frontdir = (u.frontdir + (m.goalPos - u.pos).SafeNormalize2D() * 0.2f + turn).SafeNormalize2D();
 			u.speed = u.frontdir * (dice.Roll(15) == 0 ? -m.scSpeed : m.scSpeed);
+			// a unit pushed aside moves along the push, not the way it faces
+			m.scPushBack = dice.Roll(12) == 0 ? float3(dice.In(-1.0f, 1.0f), 0.0f, dice.In(-1.0f, 1.0f)) : ZeroVector;
+			if (m.scPushBack.SqLength2D() > 0.0f) {
+				u.speed = m.scPushBack;
+				CHECK(m.CrossDir().dot(u.frontdir) > 0.999f);
+			}
 			u.pos = u.pos + u.speed;
 
 			const long listed = quadField.listed;

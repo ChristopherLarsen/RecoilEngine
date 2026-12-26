@@ -556,6 +556,7 @@ endif()
 		"|void CSupComGroundMoveType::StartMoving(|void CSupComGroundMoveType::StopMoving("
 		"|void CSupComGroundMoveType::CrossUnitDone(|bool CSupComGroundMoveType::CrossFieldReady("
 		"|void CSupComGroundMoveType::UpdateCrossing(|void CSupComGroundMoveType::CrossingUnits(|float CSupComGroundMoveType::BehindLook("
+		"|float3 CSupComGroundMoveType::CrossDir("
 		"|void CSupComGroundMoveType::GiveWayAmong(")
 	string(CONCAT crowd_line_starts
 		"static std::pair<float, float> TerrainBox(|static bool AnyObjectOn("
