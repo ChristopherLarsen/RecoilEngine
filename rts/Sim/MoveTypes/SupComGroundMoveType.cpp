@@ -786,8 +786,8 @@ bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
 
 // PTH-002-G. Switch SupComNudgesCount, default 1 (0: only a unit's own speed counts as movement for the order's clock)
 bool CSupComGroundMoveType::NudgesCount() { static const SupComSimSwitch::Switch on{"SupComNudgesCount", true}; return on; }
-// PTH-002-E. Switch SupComGiveUpAtRest, default 0 (1: the orders tracker ends a move only by the original's clock of a unit at rest)
-bool CSupComGroundMoveType::GiveUpAtRest() { static const SupComSimSwitch::Switch on{"SupComGiveUpAtRest", false}; return on; }
+// PTH-002-E. Switch SupComTrafficWaits, default 0 (1: a friend driving just ahead stops the clocks that end a unit's order)
+bool CSupComGroundMoveType::TrafficWaits() { static const SupComSimSwitch::Switch on{"SupComTrafficWaits", false}; return on; }
 bool CSupComGroundMoveType::MovedLately() const { return KT1::Core::Move::MovedLately(stillFrames, GAME_SPEED); }
 
 void CSupComGroundMoveType::ExactGoalRadius()

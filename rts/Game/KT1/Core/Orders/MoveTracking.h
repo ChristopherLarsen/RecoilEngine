@@ -70,8 +70,6 @@ bool IsStuck(const MoveTrack& m, float dist, Step now, const TrackParams& p);   
 bool EndsAtRedirectStop(const MoveTrack& m, float dist, Step now, const TrackParams& p);
 bool ShortOfGoal(float x, float z, float gx, float gz, const TrackParams& p);   // farther than arrival radius plus slack
 // the trace columns stale_due and giveup_due: the first step the timer can end the move; NO_STEP while it cannot
-// the original's one clock: at rest, not even pushed, for more than 30 ticks of 0.1 s in a row, away from the goal
-bool EndsAtRest(const MoveTrack& m, float dist, Step now, const TrackParams& p);
 Step StaleDue(const MoveTrack& m, const TrackParams& p);
 Step GiveUpDue(const MoveTrack& m, const TrackParams& p);
 

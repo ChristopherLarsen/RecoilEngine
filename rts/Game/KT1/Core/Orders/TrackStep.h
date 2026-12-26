@@ -47,7 +47,7 @@ struct RouteFacts {
 	bool turning = false;            // its body still turns toward its way
 	float fullTurn = 0;              // steps one whole turn takes it
 	bool moved = false;              // its place changed within the last tick, a push by others too
-	bool endsAtRest = false;         // its order ends only by the original's rule: at rest for over 30 ticks in a row (EndsAtRest)
+	bool waitsForTraffic = false;    // a friend driving just ahead stops its clocks (switch SupComTrafficWaits)
 	bool operator==(const RouteFacts&) const = default;
 };
 

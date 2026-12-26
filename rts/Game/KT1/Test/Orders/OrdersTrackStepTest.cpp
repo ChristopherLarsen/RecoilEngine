@@ -673,35 +673,36 @@ KT1_RATE_CASE("ORD-TRK-STEP-NUDGED", "PTH-002-G: a unit its neighbours push abou
 	KT1_CHECK_EQ(sim.failed.size(), 1u);
 }
 
-KT1_RATE_CASE("ORD-TRK-STEP-AT-REST", "PTH-002-E: held up by passing traffic an order lasts, also when the road comes free; at rest it ends after 30 ticks") {
-	const auto start = [&](Sim& sim, bool on) -> Unit& {
+KT1_RATE_CASE("ORD-TRK-STEP-TRAFFIC", "PTH-002-E: held up by passing traffic an order lasts, also as the way comes free; then its clocks run anew") {
+	const auto held = [&](Sim& sim, bool on) -> Unit& {
 		Unit& u = sim.Mover(3, FOLLOWER);
-		u.route.endsAtRest = on;
+		u.route.waitsForTraffic = on;
+		u.route.moved = true;                                     // jostled: only the clock by its place runs
 		u.ahead = {{9, 5}};
 		sim.Run(0, static_cast<Step>(sim.run.params.giveUp) * 2);
 		KT1_CHECK(sim.failed.empty());
 		u.ahead.clear();                                          // the last of them has passed
 		return u;
 	};
-	const int sps = testCase.StepsPerSecond();
-	Sim sim(sps), old(sps);
-	const Step freed = static_cast<Step>(sim.run.params.giveUp) * 2 + 1;
-	Unit& u = start(sim, true);
-	sim.Run(freed, freed + 3 * sps - sim.run.params.period);
+	Sim sim(testCase.StepsPerSecond());
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	const Step freed = giveUp * 2 + 1;
+	held(sim, true);
+	sim.Run(freed, freed + giveUp - sim.run.params.period - 1);
 	KT1_CHECK(sim.failed.empty());
-	// pushed about in one place: no end
+	sim.Run(freed + giveUp - sim.run.params.period, freed + giveUp + sim.run.params.period);
+	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].why == FailReason::NoProgress);
+	// a friend that only stands ahead stops nothing
+	Sim stands(testCase.StepsPerSecond());
+	Unit& u = stands.Mover(3, FOLLOWER);
+	u.route.waitsForTraffic = true;
 	u.route.moved = true;
-	sim.Run(freed + 3 * sps, freed + 20 * sps);
-	KT1_CHECK(sim.failed.empty());
-	// left at rest: it ends once more than 30 ticks have passed, and not before
-	u.route.moved = false;
-	const Step rest = freed + 20 * sps + 1;
-	sim.Run(rest, rest + 3 * sps - sim.run.params.period);
-	KT1_CHECK(sim.failed.empty());
-	sim.Run(rest + 3 * sps, rest + 4 * sps);
-	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].why == FailReason::Unreachable);
-	// switched off, the clocks that ran on meanwhile end it at once
-	start(old, false);
+	u.ahead = {{9, 0}};
+	stands.Run(0, giveUp);
+	KT1_CHECK_EQ(stands.failed.size(), 1u);
+	// switched off, the clock that ran on meanwhile ends the order at once
+	Sim old(testCase.StepsPerSecond());
+	held(old, false);
 	old.Run(freed, freed + old.run.params.period);
 	KT1_CHECK_EQ(old.failed.size(), 1u);
 }
