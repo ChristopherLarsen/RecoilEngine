@@ -56,6 +56,8 @@ public:
 	bool Follows(const CUnit& u, Num x, Num z) const;
 	bool KeepsLeg(const CUnit& u) const;
 	bool Waits(const CUnit& u) const;
+	bool OrderOver(const CUnit& u) const;
+	void EndOrder(const CUnit& u);                         // its move order is over with the group's
 	bool WaitsForRow(const CUnit& u) const;                 // MO2b (KT1Formations.cpp)
 
 	Core::Formations::State state;
@@ -116,7 +118,7 @@ private:
 	void SteerMember(const Led& l, const LeadNow& now);
 	// `counts`: a member may be one the leg counts once (an aircraft), so all are looked at
 	bool LegReady(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame, bool counts) const;
-	bool InPlace(const CUnit& u, const Core::Formations::HoldRecord& m) const;
+	bool InPlace(const CUnit& u, const Core::Formations::HoldRecord& m, Num reach) const;
 	static bool Engaged(const CUnit& u, const Core::Formations::HoldRecord& m);
 	static bool OnOwnPath(const CUnit& u);   // a ground member that is no follower now
 	void ReleaseFollower(int32_t unit);
@@ -127,6 +129,7 @@ private:
 	std::string layout;
 	std::vector<Info> infos;                 // by def id
 	std::vector<uint8_t> restLook;           // RestAhead's, by unit id; kept between steps for its memory only
+	std::vector<int32_t> over;               // LeadPass's: the members of groups that have just formed up
 	std::vector<Led> led;                    // LeadGroup's, the same
 	bool leaderOn = true;                    // FRM-006's switch, read by Start
 	bool issuing = false;                    // inside its own orders; not kept between calls

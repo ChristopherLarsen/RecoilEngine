@@ -35,6 +35,7 @@ constexpr Num ROAM_MOVED = 5;               // DESIGN: map units; a member that 
 constexpr Num ROAM_GIVE_UP_S = 30;          // DESIGN: seconds; a leg does not wait for one that got nowhere this long, the original does   KT1 lint: allow frame-literal seconds
 constexpr Num FORMED_SIZES = 2;             // PARITY: in formation within this many of the unit's size (R9)
 constexpr Num FORMED_SPEED_S = 0.25f;       // PARITY: or this many seconds at its top speed (R9)
+constexpr Num FORMED_FACING = 0.95f;         // PARITY:faf-re CAiFormationInstance.cpp:4021: the least cosine between the unit and the formation's facing
 
 struct Flat { Num x = 0, z = 0; };
 
@@ -44,6 +45,7 @@ struct LeadState {                          // a formation move's leader, by gro
 	bool arrived = false;                   // the leader is at its slot: the others finish at their own (R3)
 	int32_t follows = 0;                    // an air group over a ground group: that group, whose leader it uses (R1); 0 none
 	bool formed = false;                    // every member has reached its slot: the leg is over (R10)
+	Num reach = 0;                          // elmos from its place that count as there, a ground group's (R9); worked out each leader step, not saved
 	std::vector<int32_t> counted;           // members this leg no longer waits for: gone on, or aircraft that have been at their places
 	template<class A> void Walk(A& a) { a(form, priority, arrived, follows, formed, counted); }
 	void NewLeg() {
@@ -127,6 +129,8 @@ template<class L> int32_t NextLeader(const std::map<int32_t, int32_t>& priority,
 }
 // R9: how near its slot a unit is in formation; `size` and the result in elmos, `speed` elmos a second
 Num FormedRadius(Num size, Num speed);
+// R9: turned the formation's way (both flat and of length 1); a formation without a facing asks for none
+bool FormedFacing(Flat unit, Flat formation);
 // R4: this unit's turn to look ahead; `step` counts the leader steps
 inline bool ProbeDue(int32_t unit, int32_t step) { return unit % PROBE_STEPS == step % PROBE_STEPS; }
 

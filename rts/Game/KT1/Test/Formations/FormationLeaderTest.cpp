@@ -186,6 +186,10 @@ KT1_CASE("FRM-006-AIM-MAP", "R3: a place beside a leader at the map's edge is br
 KT1_CASE("FRM-006-FORMED", "R9: in formation within twice the size, or a quarter second at top speed when that is more") {
 	KT1_CHECK(Near(FormedRadius(8, 40), 16));
 	KT1_CHECK(Near(FormedRadius(8, 200), 50));
+	KT1_CHECK(Near(FormedRadius(48, 16), 96));   // four URL0401 end 9.1 to 11.9 map units short: within 2 x 6 (SITTING.md, 2026-12-26)
+	KT1_CHECK(FormedFacing({0, 1}, {0, 1}) && FormedFacing({0.31f, 0.9507f}, {0, 1}));   // 18 degrees
+	KT1_CHECK(!FormedFacing({0.32f, 0.9474f}, {0, 1}) && !FormedFacing({0, -1}, {0, 1}));
+	KT1_CHECK(FormedFacing({0, -1}, {0, 0}));
 }
 
 KT1_CASE("FRM-006-PATROL-LEG", "R10: a new patrol leg takes the queued hold and queues the old one again") {

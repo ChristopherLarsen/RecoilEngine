@@ -8,7 +8,7 @@
 //
 // Differences from the original: a follower starts at once and does not stand until the leader has its path (its place stays beside the
 // leader meanwhile, and it asks for no path of its own); an air leader's look-ahead is the
-// straight line to its goal; mates on the move do not block a follower's line; a leg asks for the members' places, not their facing;
+// straight line to its goal; mates on the move do not block a follower's line; a leg with an order behind it asks for the members' places, not their facing;
 // a member that has not moved for WAIT_GIVE_UP_S, or has moved but stayed on one spot for ROAM_GIVE_UP_S, no longer holds a leg up (the
 // original has no limit there: one member that jitters short of its place stops a patrol for good); an aircraft counts once it has been at its place.
 #pragma GCC optimize("fp-contract=off")
@@ -163,7 +163,25 @@ bool Formations::KeepsLeg(const CUnit& u) const {
 bool Formations::Waits(const CUnit& u) const {
 	if (!KeepsLeg(u)) return false;
 	const F::HoldRecord& m = state.held.find(u.id)->second;
-	return InPlace(u, m);
+	return InPlace(u, m, state.FormOf(m.group)->reach);
+}
+
+// R9, PARITY:faf-re CAiFormationInstance.cpp:3969-4034, CUnitFormAndMoveTask.cpp:359-370: a ground group's move is over for all its members
+// at once, wherever they are within reach of their places; seen 2026-12-26: four URL0401 stop 9 to 12 map units short (card MO4)
+bool Formations::OrderOver(const CUnit& u) const {
+	const auto h = state.held.find(u.id);
+	if (h == state.held.end() || !leaderOn) return false;
+	const F::HoldRecord& m = h->second;
+	const F::LeadState* lead = state.FormOf(m.group);
+	if (m.order != CMD_MOVE || lead == nullptr || !lead->formed || InfoOf(u).fly) return false;
+	const CCommandQueue& q = Doors::Queue(u);
+	if (q.empty()) return false;
+	const Command& c = q.front();
+	return c.GetID() == CMD_MOVE && c.GetNumParams() >= 3 && F::RunsSlot(true, c.GetParam(0), c.GetParam(2), m, MU) && InPlace(u, m, lead->reach);   // DESIGN: x, y, z
+}
+// it stays where it stops: no more is asked of its slot. With an order behind it the hold goes on to the next as after any leg
+void Formations::EndOrder(const CUnit& u) {
+	if (Doors::Queue(u).size() < 2) EndHold(u.id);
 }
 
 namespace FormationMoves {
@@ -180,6 +198,12 @@ bool WaitsForFormation(const CUnit* unit) {
 	const Formations* rule = Formations::Find();
 	return rule != nullptr && unit != nullptr && rule->Waits(*unit);
 }
+bool EndsWithFormation(const CUnit* unit) {
+	Formations* rule = Formations::Find();
+	if (rule == nullptr || unit == nullptr || !rule->OrderOver(*unit)) return false;
+	rule->EndOrder(*unit);
+	return true;
+}
 bool WaitsForRow(const CUnit* unit) {
 	const Formations* rule = Formations::Find();
 	return rule != nullptr && unit != nullptr && rule->WaitsForRow(*unit);
@@ -189,10 +213,11 @@ bool WaitsForRow(const CUnit* unit) {
 
 // ------------------------------------------------------------------ the places
 
-// R9, without the facing: near enough to its slot. An aircraft also where its own move would end.
-bool Formations::InPlace(const CUnit& u, const F::HoldRecord& m) const {
+// R9, without the facing: near enough to its slot, `reach` for a ground group (0: not worked out yet, by its own size). An aircraft also
+// where its own move would end.
+bool Formations::InPlace(const CUnit& u, const F::HoldRecord& m, Num reach) const {
 	const Info& info = InfoOf(u);
-	const Num near = F::FormedRadius(info.member.footprint * MU, info.member.speed);
+	const Num near = reach > 0 ? reach : F::FormedRadius(info.member.footprint * MU, info.member.speed);
 	const F::Flat slot = {m.x, m.z};
 	if (F::Dist(At(u), slot) <= near) return true;
 	if (!info.fly) return false;
@@ -211,7 +236,8 @@ bool Formations::LegReady(int32_t key, const F::Group& g, F::LeadState& lead, in
 		const auto f = state.follow.find(id);
 		if (f != state.follow.end() && f->second.GivenUp(frame)) continue;
 		const auto h = state.held.find(id);
-		if (h == state.held.end() || &h->second != m || !InPlace(*u, *m)) ready = false;
+		if (h == state.held.end() || &h->second != m || !InPlace(*u, *m, lead.reach)) ready = false;
+		else if (!InfoOf(*u).fly && Doors::Queue(*u).size() < 2 && !F::FormedFacing({u->frontdir.x, u->frontdir.z}, {m->fx, m->fz})) ready = false;
 		else if (InfoOf(*u).fly) lead.Count(id);   // an aircraft does not stand at its place: once is enough
 	}
 	return ready;
@@ -219,9 +245,14 @@ bool Formations::LegReady(int32_t key, const F::Group& g, F::LeadState& lead, in
 
 void Formations::LeadPass(int32_t frame) {
 	if (!leaderOn) return;
+	over.clear();
 	for (auto& [key, lead] : state.leads) {   // a ground group before the air group over it: its number is lower
 		const auto g = state.groups.find(key);
 		if (lead.form && g != state.groups.end()) LeadGroup(key, g->second, lead, frame);
+	}
+	for (const int32_t id : over) {   // all in the same step, not each at its next look
+		CUnit* u = Afoot(id);
+		if (u != nullptr && !u->IsStunned() && !u->beingBuilt && OrderOver(*u)) u->commandAI->SlowUpdate();
 	}
 }
 
@@ -250,6 +281,14 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 		state.aims.erase(key);
 		return;
 	}
+	Num largest = 0, slowest = 0;   // PARITY:faf-re CAiFormationInstance.cpp:3183, 3971: by the largest, and the group's speed
+	for (const Led& l : led) {
+		if (l.fly) continue;
+		const F::Member& member = InfoOf(*l.unit).member;
+		largest = std::max(largest, member.footprint);
+		if (member.speed > 0 && (slowest == 0 || member.speed < slowest)) slowest = member.speed;
+	}
+	lead.reach = largest > 0 ? F::FormedRadius(largest * MU, slowest) : 0;
 	LeadNow now;
 	now.frame = frame;
 	now.leader = Afoot(state.LeaderNow(key, Living));
@@ -282,7 +321,9 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 		}
 	}
 	const bool counts = !ahead || std::any_of(led.begin(), led.end(), [](const Led& l) { return l.fly; });
-	if (!lead.formed) lead.formed = LegReady(key, g, lead, frame, counts);
+	if (lead.formed || !LegReady(key, g, lead, frame, counts)) return;
+	lead.formed = true;
+	for (const Led& l : led) if (!l.fly) over.push_back(l.unit->id);
 }
 
 // R3: the member's place in the moving group, how far off it is, and its aim there
