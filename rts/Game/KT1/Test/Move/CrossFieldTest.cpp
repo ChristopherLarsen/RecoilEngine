@@ -21,8 +21,9 @@ bool Wanted(const CrossLook& l, const CrossMover& m) {
 	const float cos = l.dirX * m.dirX + l.dirZ * m.dirZ;
 	if (cos < -0.7f) {
 		const float along = dx * l.dirX + dz * l.dirZ;
-		return along > 0.0f && ((along < l.half * 10.0f && std::fabs(dx * -l.dirZ + dz * l.dirX) < l.half + m.half)
-			|| (along < l.farLook && std::fabs(dx * m.dirZ - dz * m.dirX) < l.half + m.half + l.beside));
+		const float way = -(dx * m.dirX + dz * m.dirZ);   // the far one is measured along the other's line, and may lie behind this one's own heading
+		return (along > 0.0f && along < l.half * 10.0f && std::fabs(dx * -l.dirZ + dz * l.dirX) < l.half + m.half)
+			|| (way > 0.0f && along < l.farLook && std::fabs(dx * m.dirZ - dz * m.dirX) < l.half + m.half + l.beside);
 	}
 	if (std::fabs(cos) > l.maxCos)
 		return false;
