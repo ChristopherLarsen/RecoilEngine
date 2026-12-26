@@ -237,6 +237,7 @@ private:
 	/// MOV-PAR M-1, customParams supcom_air_start_turn_distance (elmos; default 3 x the footprint depth): an idle aircraft
 	/// starts its landing only within this distance of its idle point (a winged one circles back to it until then)
 	float startTurnDist = 0.0f;
+	short pointHeading = 0;      ///< the way to the last point ordered from further than startTurnDist; near its point the nose turns there
 	/// MOV-PAR M-5, M-6 combat values (customParams; defaults near the original's, by role: fighter = every weapon air-only):
 	/// supcom_air_min_speed_share (fighter 0.66, else 1): the speed in the combat turn phases, share of the top speed
 	float minSpeedShare = 1.0f;
