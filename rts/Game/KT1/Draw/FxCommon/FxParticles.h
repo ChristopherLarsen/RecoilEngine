@@ -64,6 +64,8 @@ struct ParticlePoolConfig {
 	float elong = 0.0f;               // DESIGN: elmos each way along the motion a glow is drawn longer
 	float grow = 0.5f;                // DATA: size over life goes with age to this power; 0.5: fast at first (as always), 1: even
 	std::vector<GradeKey> grade;      // DATA: empty, or edge, middle and hot: colour by texel brightness
+	bool heading = false;             // DATA: a textured flat square turned along its velocity, the image's top forward
+	bool variants = false;            // DATA: the atlas cells are variants, one per particle, not frames
 	template<class S> void Describe(S& s) {
 		s.Field("max", max);
 		s.Field("look", look);
@@ -84,6 +86,8 @@ struct ParticlePoolConfig {
 		s.Field("elong", elong);
 		s.Field("grow", grow);
 		s.List("grade", grade, [](auto& o, GradeKey& k) { k.Describe(o); });
+		s.Field("heading", heading);
+		s.Field("variants", variants);
 	}
 };
 

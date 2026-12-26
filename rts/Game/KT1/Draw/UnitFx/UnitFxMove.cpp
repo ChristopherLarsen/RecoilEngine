@@ -1,0 +1,124 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// KT1 UnitFx: what moving units leave behind: a ship's bow crest and foam trail, its ripples at rest, a submarine's
+// bubbles, a hover craft's spray or dust, a ground vehicle's dust. The pools are fixed, so many units cost no more than
+// the nearest max_units of them.
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
+
+namespace KT1::UnitFx {
+namespace {
+
+using Core::Fx::Locomotion;
+namespace DefFlag = Core::Fx::UnitDefFlag;
+
+enum Wading : uint8_t { WadingNone, WadingSurface, WadingUnder, WadingLand };
+
+constexpr float DEEP = -4.0f;          // DESIGN: ground below this is water a unit floats on or under
+constexpr float SUBMERGED = -8.0f;     // DESIGN: a unit this far below the water is under it
+constexpr float WATER_LIFT = 0.8f;     // DESIGN: elmos over the water a flat square lies
+constexpr float LAND_LIFT = 1.5f;      // DESIGN
+constexpr float HEADING_SPEED = 0.01f; // DESIGN: elmos a second: only tells the square which way is forward
+constexpr float SPRAY_UP = 14.0f;      // DESIGN: elmos a second
+constexpr float SPRAY_FALL = -30.0f;   // DESIGN
+constexpr float DUST_UP = 4.0f;        // DESIGN
+constexpr int SPLASH = 4;              // DESIGN: sprays of a dive or a surfacing
+
+// the steps between two of one unit's, 0: none
+bool Due(const MoveLook& look, int32_t step, int32_t unit) {
+	if (look.every_s <= 0.0f) return false;
+	const int32_t every = std::max(1, Core::Rate::Every(look.every_s));
+	return (step + unit) % every == 0;
+}
+
+void Put(UnitFxState& s, const Frame& f, Pool pool, const MoveLook& look, const Vec3& at, const Vec3& vel, float scale,
+		const Rgb& tint, float gravity = 0.0f) {
+	if (!Made(s, pool)) return;
+	ParticleAdd p;
+	p.pos = at;
+	p.vel = vel;
+	p.birth = f.time.now;
+	p.life = look.life;
+	p.size0 = look.size0 * scale;
+	p.size1 = look.size1 * scale;
+	p.gravity = gravity;
+	p.color = {look.rgb[0] * tint.r, look.rgb[1] * tint.g, look.rgb[2] * tint.b, look.alpha};
+	KT1::FxDraw::AddParticle(PoolIn(s, pool), p);
+}
+
+}  // namespace
+
+void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen) {
+	const MoveRules& rules = f.config.move;
+	s.movers.clear();
+	for (int32_t i = 0; i < static_cast<int32_t>(seen.size()); ++i) {
+		const SeenUnit& u = seen[i];
+		if (u.icon || !u.visible || u.dist > rules.near_dist) continue;
+		if ((u.def->flags & (DefFlag::Building | DefFlag::Immobile | DefFlag::CanFly)) != 0 || u.sample->build < 1.0f) continue;
+		s.movers.push_back(i);
+	}
+	const int32_t most = std::max(rules.max_units, 0);
+	if (static_cast<int32_t>(s.movers.size()) > most) {
+		std::nth_element(s.movers.begin(), s.movers.begin() + most, s.movers.end(),
+			[&](int32_t a, int32_t b) { return seen[a].dist != seen[b].dist ? seen[a].dist < seen[b].dist : a < b; });
+		s.movers.resize(most);
+	}
+	const Rgb white{1.0f, 1.0f, 1.0f};
+	for (const int32_t i : s.movers) {
+		const SeenUnit& u = seen[i];
+		const Core::Fx::UnitDefFx& def = *u.def;
+		const Vec3& v = u.sample->vel;
+		const bool moving = v.x * v.x + v.z * v.z > rules.min_speed * rules.min_speed;
+		const float flat = std::hypot(u.sample->front.x, u.sample->front.z);
+		const float fx = flat > 0.0f ? u.sample->front.x / flat : 0.0f, fz = flat > 0.0f ? u.sample->front.z / flat : 1.0f;
+		const Vec3 forward{fx * HEADING_SPEED, 0.0f, fz * HEADING_SPEED};
+		const float scale = std::clamp(u.radius / std::max(rules.ref_radius, 1.0f), 0.4f, 3.0f);
+		const bool water = u.groundY < DEEP;
+		const bool under = water && u.pos.y < SUBMERGED;
+		const uint8_t now = under ? WadingUnder : (water && u.pos.y < -DEEP ? WadingSurface : WadingLand);
+		if (u.unit >= 0 && u.unit < static_cast<int32_t>(s.wading.size())) {
+			const uint8_t before = s.wading[u.unit];
+			s.wading[u.unit] = now;
+			// a dive or a surfacing: a burst of spray and a ring
+			if ((before == WadingSurface && now == WadingUnder) || (before == WadingUnder && now == WadingSurface)) {
+				const Vec3 at{u.pos.x, WATER_LIFT, u.pos.z};
+				for (int k = 0; k < SPLASH; ++k) {
+					const float side = (k % 2 == 0 ? 1.0f : -1.0f) * u.radius * 0.4f, along = (k < 2 ? 0.5f : -0.5f) * u.radius;
+					Put(s, f, Pool::MoveSpray, rules.spray, {at.x + fx * along - fz * side, at.y, at.z + fz * along + fx * side},
+						{0.0f, SPRAY_UP, 0.0f}, scale * 1.5f, white, SPRAY_FALL);
+				}
+				Put(s, f, Pool::MoveRipple, rules.ripple, at, forward, scale, white);
+			}
+		}
+		const Vec3 bow{u.pos.x + fx * u.radius, 0.0f, u.pos.z + fz * u.radius};
+		const Vec3 stern{u.pos.x - fx * u.radius, 0.0f, u.pos.z - fz * u.radius};
+		const bool hover = def.loco == Locomotion::Hover;
+		if (under) {
+			if (Due(rules.bubble, f.time.step, moving ? u.unit : u.unit * 5))
+				Put(s, f, Pool::MoveBubble, rules.bubble, {stern.x, u.pos.y, stern.z}, {0.0f, 3.0f, 0.0f}, scale, white);
+		} else if (water && now == WadingSurface) {
+			if (moving) {
+				if (hover) {
+					if (Due(rules.spray, f.time.step, u.unit))
+						Put(s, f, Pool::MoveSpray, rules.spray, {stern.x, WATER_LIFT, stern.z}, {-fx * 6.0f, SPRAY_UP, -fz * 6.0f},
+							scale, white, SPRAY_FALL);
+				} else if (Due(rules.bow, f.time.step, u.unit)) {
+					Put(s, f, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
+				}
+				if (Due(rules.foam, f.time.step, u.unit))
+					Put(s, f, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
+			} else if (Due(rules.ripple, f.time.step, u.unit)) {
+				Put(s, f, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
+			}
+		} else if (moving && !water && (hover || def.loco == Locomotion::Treads || def.loco == Locomotion::Wheels)
+				&& Due(rules.dust, f.time.step, u.unit)) {
+			const Vec3 at{stern.x, u.groundY + LAND_LIFT, stern.z};
+			Put(s, f, Pool::MoveDust, rules.dust, at, {-fx * 3.0f, DUST_UP, -fz * 3.0f}, scale, DustColour(f, e.biome));
+		}
+	}
+}
+
+} // namespace KT1::UnitFx

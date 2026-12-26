@@ -53,6 +53,8 @@ void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits) {
 	s.size.Init(s.damaged, 1.0f);
 	s.pos.Init(s.damaged);
 	s.nextPoll = s.nextAmbientPoll = 0.0f;
+	s.wading.assign(static_cast<size_t>(std::max(maxUnits, 0)), 0);
+	s.movers.clear();
 	s.ambient.clear();
 	s.lingering.clear();
 	s.charging.clear();

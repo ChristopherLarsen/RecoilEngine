@@ -107,6 +107,8 @@ DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def);
 void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
+// wakes, ripples, bubbles, spray and dust of the seen units that move on or under water or over land (UnitFxMove.cpp)
+void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen);
 // a unit died
 void UnitGone(UnitFxState& s, int32_t unit);     // its smoke ends; the wreck has its own (SmokeWreck)
 void EmitLingering(UnitFxState& s, const Frame& f, const Env& e);

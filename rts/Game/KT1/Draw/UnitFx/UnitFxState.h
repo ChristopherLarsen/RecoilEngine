@@ -27,7 +27,8 @@ namespace KT1::UnitFx {
 
 using Core::Fx::Vec3;
 
-enum class Pool : uint8_t { Smoke, Spark, Glow, Wreck, SpriteSmoke, SpriteFire, SpriteSpark, SpriteDust, SpriteFlash, Count };
+enum class Pool : uint8_t { Smoke, Spark, Glow, Wreck, SpriteSmoke, SpriteFire, SpriteSpark, SpriteDust, SpriteFlash,
+	MoveFoam, MoveBow, MoveRipple, MoveBubble, MoveSpray, MoveDust, Count };
 
 // a unit as the caller sees it this frame
 struct SeenUnit {
@@ -78,6 +79,9 @@ struct UnitFxState {
 	Core::Column<int32_t> plays;                       // the effect's copies, by footprint volume
 	Core::Column<Vec3> pos;
 	float nextPoll = 0.0f, nextAmbientPoll = 0.0f;
+
+	std::vector<uint8_t> wading;                 // by unit id: the medium it last moved in (UnitFxMove.cpp)
+	std::vector<int32_t> movers;                 // scratch: the units of this step, nearest first
 
 	std::vector<int32_t> ambient;                // structures showing an ambient effect, nearest first
 	std::vector<Lingering> lingering;
