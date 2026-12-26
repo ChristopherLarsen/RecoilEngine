@@ -11,8 +11,10 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -103,8 +105,52 @@ inline std::vector<ViewChoice> ViewChoices(const std::vector<std::pair<int, std:
 	return out;
 }
 inline std::vector<std::string> ViewCommands(int target) {   // an observer's
-	if (target < 0) return {"specfullview 1"};
-	return {"specfullview 0", "specteam " + std::to_string(target)};
+	// 3: sees everything; 2: sees as one army does. Both may select any army's units (owner 2026-12-26)
+	if (target < 0) return {"specfullview 3"};
+	return {"specfullview 2", "specteam " + std::to_string(target)};
+}
+
+// DESIGN (owner 2026-12-26: "Whenever a building or unit from either side is selected, I want to only see that side's viewpoint in the
+// game"): an observer's view follows the selection. The original's observer turns the view by the score rows and the army list only;
+// those stay. An emptied selection gives back the full view, unless the army was picked by hand.
+struct SelectionView {
+	std::optional<int> followed;          // the army in view because of the selection
+	struct Unit { int id = 0; int team = -1; int ally = -1; };
+	struct Turn {
+		std::optional<int> view;          // the army to look through; -1: the full view
+		std::optional<std::vector<int>> keep;   // the units that stay selected: one side's
+	};
+	void Picked() { followed.reset(); }   // a view chosen by hand
+	// team, ally: the view now; full: it sees everything. Units of no side (ally -1) turn nothing
+	Turn Step(const std::vector<Unit>& selected, int team, int ally, bool full) {
+		Turn out;
+		if (selected.empty()) {
+			if (followed && !full && *followed == team) out.view = -1;
+			followed.reset();
+			return out;
+		}
+		std::map<int, int> counts;
+		for (const auto& u: selected) if (u.ally >= 0) ++counts[u.ally];
+		if (counts.empty()) return out;
+		int side = -1;
+		if (!full && counts.count(ally) != 0) side = ally;   // a box over both sides keeps the side in view
+		else for (const auto& [a, n]: counts) if (side < 0 || n > counts[side]) side = a;
+		if (counts.size() > 1) {
+			out.keep.emplace();
+			for (const auto& u: selected) if (u.ally == side) out.keep->push_back(u.id);
+		}
+		if (!full && side == ally) return out;
+		for (const auto& u: selected) {
+			if (u.ally != side) continue;
+			out.view = followed = u.team;
+			break;
+		}
+		return out;
+	}
+};
+inline SelectionView& ObserverView() {   // the bar follows the selection; the score panel tells it of a view picked there
+	static SelectionView view;
+	return view;
 }
 
 struct Mark { int t = 0; std::string kind; int team = 0; };

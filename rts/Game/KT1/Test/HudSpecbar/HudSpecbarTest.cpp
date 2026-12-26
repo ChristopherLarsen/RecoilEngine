@@ -98,6 +98,24 @@ KT1_CASE("HUD-SPECBAR-VIEW", "the picker's ring starts at the observer and wraps
 	KT1_CHECK(NextView({4, 7}, 4, false, 1) == 7 && NextView({4, 7}, 7, false, 1) == -1 && NextView({4, 7}, 4, true, -1) == 7);
 	KT1_CHECK(ViewCommands(-1).size() == 1 && ViewCommands(7)[1] == "specteam 7");
 }
+KT1_CASE("HUD-SPECBAR-FOLLOW", "owner 2026-12-26: an observer's view follows the selected unit's side; an empty selection gives the full view back") {
+	using Units = std::vector<SelectionView::Unit>;
+	SelectionView v;
+	KT1_CHECK(ViewCommands(-1)[0] == "specfullview 3" && ViewCommands(7)[0] == "specfullview 2");   // any unit stays selectable in both
+	KT1_CHECK(!v.Step({}, 0, 0, true).view);
+	KT1_CHECK(v.Step(Units{{11, 4, 1}}, 0, 0, true).view == 4);
+	KT1_CHECK(!v.Step(Units{{11, 4, 1}}, 4, 1, false).view);            // in view already
+	KT1_CHECK(v.Step(Units{{12, 0, 0}}, 4, 1, false).view == 0);        // the other side's unit turns it
+	KT1_CHECK(v.Step({}, 0, 0, false).view == -1 && !v.Step({}, 0, 0, true).view);
+	const auto box = v.Step(Units{{11, 4, 1}, {12, 0, 0}, {13, 4, 1}}, 0, 0, true);   // over both sides: the one with more units
+	KT1_CHECK(box.view == 4 && box.keep == std::vector<int>({11, 13}));
+	const auto kept = v.Step(Units{{11, 4, 1}, {12, 0, 0}, {13, 4, 1}}, 0, 0, false);   // and the side in view first
+	KT1_CHECK(!kept.view && kept.keep == std::vector<int>{12});
+	v.Step(Units{{11, 4, 1}}, 0, 0, true);
+	v.Picked();                                                         // an army picked by hand stays in view
+	KT1_CHECK(!v.Step(Units{{11, 4, 1}}, 4, 1, false).view && !v.Step({}, 4, 1, false).view);
+	KT1_CHECK(!v.Step(Units{{20, 9, -1}}, 0, 0, true).view);            // a unit of no side
+}
 KT1_CASE("HUD-SPECBAR-MARKS", "marks sort, do not repeat, keep by demo file and catch the mouse") {
 	Marks m;
 	KT1_CHECK(m.Add(90.4f, "army", 2) && !m.Add(95.0f, "army", 2) && m.Add(30.9f, "commander", 1) && !m.Add(30.2f, "commander", 1));
@@ -116,6 +134,6 @@ KT1_CASE("HUD-SPECBAR-PICKER", "OBS-13: the picker lists every army in order, th
 	KT1_CHECK(list.size() == 3 && list[0].target == 4 && list[0].label == "Alpha" && !list[0].current);
 	KT1_CHECK(list[1].current && list[2].target == -1 && list[2].label == "Observer" && !list[2].current);
 	const auto full = ViewChoices({{4, "Alpha"}}, 4, true);
-	KT1_CHECK(!full[0].current && full[1].current && ViewCommands(full[1].target) == std::vector<std::string>{"specfullview 1"});
+	KT1_CHECK(!full[0].current && full[1].current && ViewCommands(full[1].target) == std::vector<std::string>{"specfullview 3"});
 	KT1_CHECK(ViewChoices({}, 0, true).size() == 1);
 }

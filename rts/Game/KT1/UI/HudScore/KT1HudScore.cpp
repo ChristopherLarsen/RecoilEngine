@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudBanner/Messages.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
+#include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
@@ -147,7 +148,7 @@ protected:
 	void Attach() override {
 		OnClick("sb-spec", [this] {
 			if (!M::Spectating()) return;
-			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
+			Watch(M::FullView() ? M::MyTeam() : -1);
 			M::ClearSelection();
 			since = REFRESH;
 		});
@@ -157,7 +158,7 @@ protected:
 		});
 		OnClick("sb-obs-head", [this] {
 			if (!M::Spectating()) return;
-			Command("specfullview 1");
+			Watch(-1);
 			M::ClearSelection();
 			since = REFRESH;
 		});
@@ -459,6 +460,10 @@ private:
 		}
 	}
 	// observers: a click on a row views that army; a live player only with cheats (UI-371), or an ally's they command
+	static void Watch(int target) {        // an observer's view picked by hand (Core/HudSpecbar/Replay.h)
+		Core::HudSpecbar::ObserverView().Picked();
+		for (const auto& command: Core::HudSpecbar::ViewCommands(target)) Command(command);
+	}
 	void View(int team) {
 		const auto keys = HudUnits::Keys();
 		if (std::exchange(figureClick, false) || keys.ctrl || keys.shift) return;
@@ -469,10 +474,8 @@ private:
 		}
 		const bool spectating = M::Spectating();
 		if (!spectating && !M::Cheating()) return;
-		if (spectating) {
-			Command("specfullview 0");
-			Command("specteam " + std::to_string(team));
-		} else Command("team " + std::to_string(team));
+		if (spectating) Watch(team);
+		else Command("team " + std::to_string(team));
 		M::ClearSelection();
 		since = REFRESH;
 	}
