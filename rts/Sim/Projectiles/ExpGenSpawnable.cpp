@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <limits>
 
 #include "ExpGenSpawnableMemberInfo.h"
@@ -248,6 +250,18 @@ CExpGenSpawnable* CExpGenSpawnable::CreateSpawnable(int spawnableID)
 	return std::get<2>(spawnables[spawnableID])();
 }
 
+// KT1: the view draws the particles below the water, then the surface, then those above it, parted at the water's level, so a sprite standing on the
+// surface was cut in two by a straight line, its lower half dimmed (a missile's splash, L22918). One whose middle is at the surface or above belongs
+// above it, whole. The mark is a whole number on the animation's progress, of which both shaders read the fraction only (ProjFXVertProg.glsl).
+// DESIGN: a map unit of room under the surface; a sprite that reaches deeper than eight (a beam into deep water) is parted as before
+static constexpr float WHOLE_ABOVE_WATER = 8.0f;
+static float WaterSide(const VA_TYPE_TC& tl, const VA_TYPE_TC& tr, const VA_TYPE_TC& br, const VA_TYPE_TC& bl)
+{
+	const float low = std::min(std::min(tl.pos.y, tr.pos.y), std::min(br.pos.y, bl.pos.y));
+	const float middle = (tl.pos.y + tr.pos.y + br.pos.y + bl.pos.y) * 0.25f;
+	return (low < 0.0f && low > -64.0f && middle >= -8.0f)? WHOLE_ABOVE_WATER: 0.0f;
+}
+
 void CExpGenSpawnable::AddEffectsQuadImpl(uint32_t pageNum, const VA_TYPE_TC& tl, const VA_TYPE_TC& tr, const VA_TYPE_TC& br, const VA_TYPE_TC& bl, const float3& ap, const float& p)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -263,7 +277,7 @@ void CExpGenSpawnable::AddEffectsQuadImpl(uint32_t pageNum, const VA_TYPE_TC& tl
 	auto& rb = GetPrimaryRenderBuffer();
 
 	const auto uvInfo = float4{ minS, minT, maxS - minS, maxT - minT };
-	const auto animInfo = float3{ ap.x, ap.y, p };
+	const auto animInfo = float3{ ap.x, ap.y, (p - std::floor(p)) + WaterSide(tl, tr, br, bl) };
 	const auto pn = static_cast<float>(pageNum);
 
 	//pos, uvw, uvmm, col
@@ -290,7 +304,7 @@ void CExpGenSpawnable::AddEffectsQuadImpl(uint32_t pageNum, const VA_TYPE_TC& tl
 	auto& rb = GetPrimaryRenderBuffer();
 
 	const auto uvInfo = float4{ minS, minT, maxS - minS, maxT - minT };
-	static constexpr auto animInfo = float3{ 1.0f, 1.0f , 0.0f };
+	const auto animInfo = float3{ 1.0f, 1.0f, WaterSide(tl, tr, br, bl) };
 	const auto pn = static_cast<float>(pageNum);
 
 	//pos, uvw, uvmm, col

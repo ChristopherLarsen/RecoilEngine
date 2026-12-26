@@ -57,7 +57,8 @@ void main() {
 	fogFactor = (fogParams.y - fogDist) / (fogParams.y - fogParams.x);
 	fogFactor = clamp(fogFactor, 0.0, 1.0);
 
-	gl_ClipDistance[0] = dot(vec4(pos, 1.0), clipPlane); //water clip plane
+	// water clip plane. KT1: 8 and more: a sprite standing on the surface, drawn whole with what is above it (ExpGenSpawnable.cpp WaterSide)
+	gl_ClipDistance[0] = (aparams.z >= 8.0)? (clipPlane.y + clipPlane.w): dot(vec4(pos, 1.0), clipPlane);
 
 	// viewport relative UV [0.0, 1.0]
 	vsPos = gl_ModelViewMatrix * vec4(pos, 1.0);
