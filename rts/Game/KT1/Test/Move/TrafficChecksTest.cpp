@@ -264,6 +264,9 @@ KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lan
 	}
 	KT1_CHECK(!l.inside && !r.inside);
 	KT1_CHECK(!WaitsBeside(l, r, false, false, frame, turn) && WaitsBeside(r, l, false, false, frame, turn));
+	// 00a050c325 on the Mac, seed 1: one held on the lane behind one flush with the wall is not inside, and is nearer than that one
+	KT1_CHECK(!CountsInside(28.2f, 10.4f, w, 2.0f, true) && CountsInside(28.2f, 10.4f, w, 2.0f, false));
+	KT1_CHECK(MouthWay(28.2f, 10.4f) < MouthWay(16.0f, -22.1f));
 	// one on its way in goes on though the others have waited longer than a turn; those behind it do not
 	l.inside = true;
 	KT1_CHECK(!WaitsBeside(l, r, false, true, frame, turn) && WaitsBeside(l, r, false, false, frame, turn));

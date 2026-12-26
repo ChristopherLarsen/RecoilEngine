@@ -278,13 +278,17 @@ inline constexpr bool Committed(float before, float across, float width)
 {
 	return before <= width * GAPT_COMMITTED && across <= width * 0.5f && across >= width * -0.5f;
 }
-// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it waits beside the lane, once it is
-// committed. One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
-inline constexpr bool CountsInside(float before, float across, float width, float inside, bool aside)
+// Whether a unit counts as inside the gap for the other side: on the lane and within `inside` widths, or, if it `rests` (beside the lane, or held
+// behind another one), once it is committed. One held on the lane behind one beside it, whose turn was over, kept both sides waiting for good.
+// One against the wall beside the gap counted as inside it: the other side waited for it, and it for its own side, for good (L22903)
+inline constexpr bool CountsInside(float before, float across, float width, float inside, bool rests)
 {
 	const float lane = width * GAPT_LANE * 0.95f;
-	return aside? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
+	return rests? Committed(before, across, width): (before <= width * inside && across < lane && across > -lane);
 }
+// The way left to the gap's middle within its mouth: along to it and half as much again across. The straight distance put one flush with the wall
+// beside the gap before one on the lane, which it then could not pass
+inline constexpr float MouthWay(float before, float across) { return before + (across < 0.0f? -across: across) * 1.5f; }
 // Whether a unit waits for the other side. One on its way in, on the lane and not told to wait before, waits only while the other side is inside:
 // told to wait once its side's turn was over, it went on and stopped by turns
 inline constexpr bool WaitsBeside(const GapSide& own, const GapSide& other, bool committed, bool onItsWay, int frame, int turn)
