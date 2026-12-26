@@ -117,6 +117,12 @@ KT1_CASE("WRK-DEATH-LAYER", "a hull sinks from the water and sub layers alone an
 	KT1_CHECK_EQ(HullSeconds(false, 0.3f, 21.0f, 4.0f), LandSeconds(0.3f, 4.0f));
 }
 
+KT1_CASE("WRK-HULL-TICK", "the engine takes the hull away one tick after its wreck comes, at 10 steps a second too; at 30 as it was") {
+	constexpr int TAKEN = 2;   // steps the engine needs once it is told
+	KT1_CHECK_EQ(HullLead(30), 0);
+	KT1_CHECK_EQ(static_cast<float>(TAKEN - HullLead(10)) / 10.0f, 0.1f);
+}
+
 KT1_CASE("WRK-DEATH-FLOATS", "a hover and a floating-amphibious unit sink over water as a ship does; a walker, a tracked unit and an aircraft do not") {
 	KT1_CHECK(Floats("hover") && Floats("floating amphibious"));
 	for (const char* mode : {"land", "amphibious", "surface ship", "submarine", "aircraft", ""}) KT1_CHECK(!Floats(mode));

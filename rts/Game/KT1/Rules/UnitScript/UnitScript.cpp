@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
@@ -125,10 +126,10 @@ void CKT1UnitScript::NativeFrame(int f) {
 	State& s = *state;
 	if (definition->hasRoleClips) ClipFrame();   // every frame, asleep or not; a death clip goes on while the hull is held
 	if (s.deathFrame >= 0) {
+		if (f >= s.deathFrame - KT1::Core::Wrecks::Timing::HullLead(GAME_SPEED)) unit->KilledScriptFinished(0);   // it goes one tick after its wreck comes
 		if (f < s.deathFrame) return;
 		s.deathFrame = -1;
 		KeepWreckPose(*unit, WreckPose());   // a wreck that comes later this frame, or after it
-		unit->KilledScriptFinished(0);
 		return;
 	}
 	if (!s.homes.empty()) {
