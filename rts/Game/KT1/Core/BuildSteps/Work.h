@@ -40,7 +40,7 @@ public:
 		WorkKey key;
 		int32_t now = 0;
 		int32_t settleSteps = 1;
-		bool moving = false;       // faster than the stand-still speed: the clock restarts
+		bool moving = false;       // faster than the stand-still speed: the clock restarts, until the work has begun
 		bool anySpeed = false;     // a factory's work does not ask whether it stands
 		bool immediate = false;    // a command unit, factory, carrier, factory assistant or guard repair waits for nothing
 		float latencySteps = 0;    // the kind's own latency

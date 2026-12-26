@@ -50,8 +50,12 @@ bool Latency::Engaged(UnitId builder, int32_t now, int32_t settleSteps) const {
 
 bool Latency::Done(UnitId builder, const Call& call) {
 	State& w = work[static_cast<size_t>(builder)];
-	const bool moving = !call.anySpeed && call.moving;
 	const bool gap = w.last < call.now - call.settleSteps - 1;
+	// PARITY:faf-re CUnitMobileBuildTask.cpp:631-700, CUnitRepairTask.cpp:480-560: a standstill is asked for before the start only. Work that
+	// has begun goes on when the builder is moved, as by others that come to the same site (ECO-006 R6: the rate never falls)
+	const bool begun = w.key.kind != WorkKind::None && w.key == call.key && !gap && !w.waiting && w.last >= w.since
+		&& (call.immediate || static_cast<float>(w.last - w.since) >= call.latencySteps);
+	const bool moving = !call.anySpeed && call.moving && !begun;
 	if (call.armGated) {
 		// a build's arm folds when the build ends or the builder idles; an idle arm turns back ahead
 		if (gap) w.angle = 0;
@@ -68,9 +72,7 @@ bool Latency::Done(UnitId builder, const Call& call) {
 	if (call.armGated) {
 		// PARITY:faf-re CUnitMobileBuildTask.cpp:631 against 681-690, CUnitRepairTask.cpp:545 against 565, CUnitReclaimTask.cpp:645
 		// against 685: the arm gates only the start. Once the work goes on, an arm off its target neither stops nor restarts it
-		const bool begun = !fresh && !w.waiting && w.unfolded && w.last >= w.since
-			&& (call.immediate || static_cast<float>(w.last - w.since) >= call.latencySteps);
-		if (!ArmReady(w, call) && !begun) {
+		if (!ArmReady(w, call) && !(begun && !fresh && w.unfolded)) {
 			w.waiting = true;
 			w.last = call.now;
 			return false;

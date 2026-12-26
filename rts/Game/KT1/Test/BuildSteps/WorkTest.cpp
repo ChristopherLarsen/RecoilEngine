@@ -47,6 +47,26 @@ KT1_CASE("ECOB-LATENCY", "work starts a latency after the builder stands at it; 
 	KT1_CHECK(l.Done(1, factory));
 }
 
+KT1_CASE("ECOB-SHOVED", "work that has begun goes on while others push the builder; one still setting up starts over") {
+	for (const bool arm: {false, true}) {
+		Latency l;
+		l.Init(8);
+		const auto at = [arm](int32_t now, bool moving) { Latency::Call c = At(now, 5, moving); c.armGated = arm; c.buildKind = true; return c; };
+		KT1_CHECK(!l.Done(1, at(0, false)));
+		KT1_CHECK(!l.Done(1, at(3, true)));     // pushed before the start: over again
+		KT1_CHECK(!l.Done(1, at(6, false)));
+		KT1_CHECK(!l.Done(1, at(9, false)));
+		KT1_CHECK(l.Done(1, at(12, false)));
+		KT1_CHECK(l.Done(1, at(15, true)));     // pushed at work: goes on
+		KT1_CHECK(l.Done(1, at(18, true)));
+		KT1_CHECK(l.Done(1, at(21, false)));
+		KT1_CHECK(!l.Done(1, at(30, true)));    // away for longer than a settle: new work
+		Latency::Call other = at(33, true);
+		other.key.target = 6;
+		KT1_CHECK(!l.Done(1, other));           // and so is another site
+	}
+}
+
 KT1_CASE("ECOB-BUILD", "a build adds rate over build time a settle; health grows with it and damage is kept") {
 	const float part = BuildPart(10, 100, 10);
 	KT1_CHECK(Near(part, 0.01f, 1e-6f));
