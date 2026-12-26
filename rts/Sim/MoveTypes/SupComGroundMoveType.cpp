@@ -694,7 +694,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothFrame = -1;
 	smoothPts.clear();
 	standerPlanned = -1;
-	trialPlannedRound = false;
+	trialPlannedUntil = 0;
 	crowdFrames = 0;
 	holdBestDist = -1.0f;
 	gqKey = -1;
@@ -6065,7 +6065,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 		if (trialSkip)
 			return ended(u);
 		if (trialOnce)
-			return trialPlannedRound && ended(u);
+			return gs->frameNum < trialPlannedUntil && ended(u);
 		if (true)
 			return false;
 		if (crowd < 0.0f)
@@ -6096,7 +6096,9 @@ void CSupComGroundMoveType::ReplanRoundStander()
 		return;
 	standerPlanned = found;
 	standerPlannedFrame = gs->frameNum;
-	trialPlannedRound |= ended(unitHandler.GetUnit(found));
+	static const SupComSimSwitch::Switch trial5{"SupComTrial5", false}, trial10{"SupComTrial10", false};
+	if (ended(unitHandler.GetUnit(found)))
+		trialPlannedUntil = trial5? gs->frameNum + GAME_SPEED * 5: trial10? gs->frameNum + GAME_SPEED * 10: 1 << 30;
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d plans again round unit %d on its way", gs->frameNum, owner->id, found);
 	// the point steered at is chosen again: the line to it leads through them

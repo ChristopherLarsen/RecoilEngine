@@ -507,7 +507,7 @@ private:
 	float crossCap = -1.0f;
 	int standerPlanned = -1;     ///< MO2a: the standing unit last planned round on the way, and when
 	int standerPlannedFrame = 0;
-	bool trialPlannedRound = false;
+	int trialPlannedUntil = 0;
 	unsigned int smoothPathID = 0;
 	int smoothFrame = -1;
 	float3 smoothTarget;
