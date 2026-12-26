@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Marks around units and on the ground, drawn in the widgets' own call-ins: adjacency links (gfx_adjacency_links.lua, REQ ECO-014),
-// hover and selection corner brackets (gfx_hover_brackets.lua, REQ UI-GAP-028 v2), the assist target (gfx_assist_target.lua,
+// hover corner brackets (gfx_hover_brackets.lua, REQ UI-GAP-028 v2; a selected unit has the white reticle only), the assist target (gfx_assist_target.lua,
 // REQ UI-153 v9 R17) and the combat cells (gfx_combat_markers.lua, owner decision D-Z3).
 
 #include "Game/Camera.h"
@@ -15,6 +15,7 @@
 #include "System/SpringMath.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <array>
 
 #include "System/StringUtil.h"
@@ -49,7 +50,6 @@ constexpr float CORNERS[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};   // DESIG
 struct Look {
 	Rgb hover{120, 150, 190}, selected{40, 220, 230}, enemy{255, 120, 110}, neutral{240, 220, 40};   // DESIGN
 	float scale = 0.8f, fallback = 2.0f, lift = 0.125f, thickness = 0.2f, least = 2.0f;              // DESIGN; lift in map units
-	float selectedSets = 1.0f;   // DESIGN: 0 = no brackets on selected units (owner 2026-12-09: the white reticle marks them)
 };
 Look ReadLook() {
 	Look out;
@@ -75,7 +75,6 @@ Look ReadLook() {
 	out.lift = C::BracketLift(out.lift);
 	number("thickness_fraction", out.thickness);
 	number("thickness_min_px", out.least);
-	number("selected_sets", out.selectedSets);
 	return out;
 }
 
@@ -404,25 +403,19 @@ private:
 		glDepthFunc(GL_ALWAYS);
 		const auto mouse = U::Mouse();
 		const auto over = U::UnitNear(L, static_cast<int>(mouse.x), static_cast<int>(mouse.y));   // OR11: the pick square
-		bool hoveringSelected = false;
+		// DESIGN (owner 2026-12-26: "There should be one type of selection reticle only"): InputReticle marks the selected units, whoever
+		// owns them (an observer's selection is never his own), so no bracket is drawn on one
+		const auto selection = M::Selection();
+		const auto selected = [&](int u) { return std::find(selection.begin(), selection.end(), u) != selection.end(); };
 		for (const int u: U::BoxPreview()) {      // OR11: what the box being dragged would take (faf-re ui/SelectionDragger.cpp:508-531)
-			if (!HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
+			if (selected(u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
 			Set(u, look.selected);
 			++last.sets;
 		}
-		for (const int u: M::Selection()) {        // R5: the selected own units' brighter set
-			if (look.selectedSets <= 0.0f && over != u) continue;
-			if (HudMarks::RelationOf(L, u) != Relation::Own || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
-			hoveringSelected |= over == u;
-			if (look.selectedSets <= 0.0f) continue;
-			const auto r = Set(u, look.selected);
-			++last.sets;
-			if (last.unit < 0 || over == u) last = {u, last.sets, "selected", r, Relation::Own};
-		}
-		if (over && hoveringSelected) {
+		if (over && selected(*over)) {
 			last.unit = *over;
 			last.mode = "selected";
-			last.relation = Relation::Own;
+			last.relation = HudMarks::RelationOf(L, *over);
 		// any unselected unit in sight, whichever side (20-017). The original's hover pass asks for no class of unit; its
 		// capture without brackets on a tank (UI-GAP-028 R2) is a model that covers them
 		} else if (over) {

@@ -624,75 +624,8 @@ void CSelectedUnitsHandler::Draw()
 	glDisable(GL_DEPTH_TEST);
 	glEnable(GL_BLEND); // for line smoothing
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glLineWidth(cmdColors.UnitBoxLineWidth());
-
-	SColor color1(cmdColors.unitBox);
-	SColor color2(cmdColors.unitBox);
-	color2.r = 255 - color2.r;
-	color2.g = 255 - color2.g;
-	color2.b = 255 - color2.b;
-
-	if (color1.a > 0) {
-		const auto* unitSet = &selectedUnits;
-
-		// note: units in this set are not necessarily all selected themselves,
-		// so we check IsUnitSelected for each
-		if (selectedGroup != -1) {
-			const CGroupHandler* gh = &uiGroupHandlers[gu->myTeam];
-			const CGroup* g = gh->GetGroup(selectedGroup);
-
-			unitSet = &g->units;
-		}
-
-		static auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
-
-		for (const int unitID : *unitSet) {
-			const CUnit* unit = unitHandler.GetUnit(unitID);
-			const MoveDef* moveDef = unit->moveDef;
-
-			if (unit->GetIsIcon())
-				continue;
-			if (!IsUnitSelected(unit))
-				continue;
-
-			const int
-				uhxsize = (unit->xsize * SQUARE_SIZE) >> 1,
-				uhzsize = (unit->zsize * SQUARE_SIZE) >> 1,
-				mhxsize = (moveDef == nullptr) ? uhxsize : ((moveDef->xsize * SQUARE_SIZE) >> 1),
-				mhzsize = (moveDef == nullptr) ? uhzsize : ((moveDef->zsize * SQUARE_SIZE) >> 1);
-
-			// UnitDef footprint corners
-			rb.AddQuadLines(
-				{ float3(unit->drawPos.x + uhxsize, unit->drawPos.y, unit->drawPos.z + uhzsize), color1 },
-				{ float3(unit->drawPos.x - uhxsize, unit->drawPos.y, unit->drawPos.z + uhzsize), color1 },
-				{ float3(unit->drawPos.x - uhxsize, unit->drawPos.y, unit->drawPos.z - uhzsize), color1 },
-				{ float3(unit->drawPos.x + uhxsize, unit->drawPos.y, unit->drawPos.z - uhzsize), color1 }
-			);
-
-			if (globalRendering->drawDebug && (mhxsize != uhxsize || mhzsize != uhzsize)) {
-				// MoveDef footprint corners
-				rb.AddQuadLines(
-					{ float3(unit->drawPos.x + mhxsize, unit->drawPos.y, unit->drawPos.z + mhzsize), color2 },
-					{ float3(unit->drawPos.x - mhxsize, unit->drawPos.y, unit->drawPos.z + mhzsize), color2 },
-					{ float3(unit->drawPos.x - mhxsize, unit->drawPos.y, unit->drawPos.z - mhzsize), color2 },
-					{ float3(unit->drawPos.x + mhxsize, unit->drawPos.y, unit->drawPos.z - mhzsize), color2 }
-				);
-			}
-		}
-
-		auto& shader = rb.GetShader();
-		shader.Enable();
-		//shader.SetUniformMatrix4x4("transformMatrix", false, camera->GetViewProjectionMatrix().m);
-		//glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadMatrixf(camera->GetViewMatrix());
-		//glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadMatrixf(camera->GetProjectionMatrix());
-
-		rb.DrawElements(GL_LINES);
-
-		///*glMatrixMode(GL_PROJECTION);*/ glPopMatrix();
-		//glMatrixMode(GL_MODELVIEW);      glPopMatrix();
-
-		shader.Disable();
-	}
+	// KT1: the engine's own box round selected units is gone; InputReticle draws the one selection marker (owner 2026-12-26).
+	// It was only hidden by its colour, and any reload of the stock cmdcolors.txt brought it back. The GL state stays as callers expect.
 
 	glLineWidth(1.0f);
 	glDisable(GL_BLEND);

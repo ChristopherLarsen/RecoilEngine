@@ -60,19 +60,21 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		if (SwitchMode() != Mode::On) return {};
-		return {0, {{"step", "", ""}, {"callin", "DrawWorldPreUnit", "draw"}}};
+		return {0, {{"step", "", ""}, {"callin", "DrawWorldPreUnit", "draw"}, {"api", "selectionReticle.Units", "units"}}};
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
 		if (name == "draw") Draw();
+		else if (name == "units") return PushList(drawn);   // checks: the units marked in the last frame, one entry a reticle
 		return 0;
 	}
 
 private:
 	struct Place { float x, z, base, half, stroke; };
 
-	void Draw() const {
+	void Draw() {
 		std::vector<Place> list;
+		drawn.clear();
 		for (const int u: M::Selection()) {
 			if (list.size() >= MOST) break;
 			const auto p = HudMarks::BracketPlace(L, u);
@@ -81,7 +83,9 @@ private:
 			const float half = std::max(I::ReticleHalf(size.x, size.z, Input::RadiusOf(u)), HudMarks::SelectionSize(u) * SELECTION_SHARE);
 			const float base = HudMarks::ReticleFloor(L, u);
 			const U::Spot ground{p->x, std::max(U::Height(p->x, p->z), base), p->z};
-			if (Input::InView(ground, half * AROUND)) list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
+			if (!Input::InView(ground, half * AROUND)) continue;
+			list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
+			drawn.push_back(u);
 		}
 		if (list.empty()) return;
 		glEnable(GL_DEPTH_TEST);
@@ -106,6 +110,8 @@ private:
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glDisable(GL_DEPTH_TEST);
 	}
+
+	std::vector<int> drawn;
 };
 
 } // namespace
