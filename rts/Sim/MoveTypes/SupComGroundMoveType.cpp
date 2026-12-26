@@ -2502,8 +2502,16 @@ float3 CSupComGroundMoveType::FitWaypoint(const float3& wp) const
 	// squares. Switch SupComStructCorner, default 1
 	const bool structures = StructCornerOn() && scStructFrames > 0;
 
-	if (scBlockedFrames == 0)
-		return NearestFit(wp);
+	if (scBlockedFrames == 0) {
+		// no point of the path can be driven at in a straight line (SmoothedWaypoint): the engine went on to one behind the corner while the unit
+		// was still beside the gap. It slid along the wall, no step was refused, and it stayed there until its order ended (PTH-002-A with a
+		// tank half as wide as the gap, L22929). Synced mod option SupComMendShut, default 1
+		static const SupComSimSwitch::Switch mendShut{"SupComMendShut", true};
+		const float3 fit = NearestFit(wp);
+		if (!mendShut || gqKey >= 0 || progressState != Active || pathID == 0 || smoothPathID != pathID || smoothReach > 0.0f)
+			return fit;
+		return WayInTo(fit, structures);
+	}
 
 	const int fast = CrowdFast();
 	if ((fast & 2) == 0) {
@@ -2561,6 +2569,29 @@ float3 CSupComGroundMoveType::PressedWaypoint(const float3& wp, bool structures)
 		m.searched = true;
 	}
 	return m.aim;
+}
+
+// the point itself where the line to it is open, else the place to turn in to it from (KT1::Core::Move::WayIn)
+float3 CSupComGroundMoveType::WayInTo(const float3& fit, bool structures) const
+{
+	static constexpr int WAY_IN_SIDE = 6;   // DESIGN: lines looked at to the side of the unit, the last one through the point
+	static constexpr int STEPS = 12;   // DESIGN: places looked at on each way, at most a square apart (cost); a point further off is the path's
+
+	const float3& pos = owner->pos;
+	const float3 way = (fit - pos) * XZVector;
+	const float len = std::max(math::fabs(way.x), math::fabs(way.z));
+	if (len > SQUARE_SIZE * STEPS || LineFits(pos, fit, structures))
+		return fit;
+
+	const auto place = [&](int w, int k, int m) {
+		const float back = 1.0f - float(k) / STEPS, over = float(m) / WAY_IN_SIDE;
+		return (w == 0)? float3(pos.x + way.x * back, fit.y, pos.z + way.z * over): float3(pos.x + way.x * over, fit.y, pos.z + way.z * back);
+	};
+	int w = 0, k = 0, m = 0;
+	const bool found = KT1::Core::Move::WayIn(STEPS, WAY_IN_SIDE, (math::fabs(way.x) >= math::fabs(way.z))? 0: 1,
+		[&](int i, int o) { return LineFits(place(i, STEPS, o), place(i, 0, o), structures) && LineFits(place(i, 0, o), fit, structures); },
+		[&](int i, int n, int o) { return place(i, n, o).SqDistance2D(pos) >= 1.0f && LineFits(pos, place(i, n, o), structures); }, w, k, m);
+	return found? place(w, k, m): RoundCorner(fit, structures);
 }
 
 // not reachable in a straight line from here (round a corner): first a point near the unit from which it is
@@ -5383,6 +5414,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// before gqAhead is reset below; it beats a positive priority at the predecessor test further down
 	const bool gapHeld = gqHeld || gqAhead;
 	const bool wasAside = gqAside;
+	const bool wasOpposed = gqOpposed;
 
 	gqAside = false;
 
@@ -5570,7 +5602,15 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		return aside? KT1::Core::Move::CountsInside(before, (p - gqPos).dot(gapRight), turnW, GAPT_INSIDE, wasBeside): (before <= turnW * GAPT_INSIDE);
 	};
 	const bool committed = aside && KT1::Core::Move::Committed(s, (pos - gqPos).dot(gapRight), turnW);
-	const bool mineInside = countsInside(pos, s, wasAside);
+	// the order within the mouth while others come the other way: one flush with the wall lets those on the lane go first
+	const bool byLane = aside && turns && wasOpposed;
+	const auto wayLeft = [&](const float3& p) {
+		const float before = (gqPos - p).dot(gqDir);
+		if (!byLane || before <= 0.0f || before > turnW * GAPQ_MOUTH)
+			return GapDist(p);
+		return KT1::Core::Move::MouthWay(before, (p - gqPos).dot(gapRight));
+	};
+	const bool mineInside = countsInside(pos, s, wasAside || gqHeld);
 	// one given up as lost (below) does not speak for its side, for either side alike
 	const auto lost = [&](const CSupComGroundMoveType* mt) { return !mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPT_LOST; };
 	KT1::Core::Move::GapSide mineSide = {mineInside, true, gqFrame, owner->id};
@@ -5597,7 +5637,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			const float before = (gqPos - u->pos).dot(gqDir);
 			if (queued && mt->gqDir.dot(gqDir) > 0.0f) {
 				const float left = GapDist(u->pos);
-				mineSide.inside |= countsInside(u->pos, before, mt->gqAside);
+				mineSide.inside |= countsInside(u->pos, before, mt->gqAside || mt->gqHeld);
 				if (!(aside && lost(mt)) && KT1::Core::Move::NearerInQueue(left, u->id, mineLeft, mineSide.id)) {
 					mineLeft = left;
 					mineSide.since = mt->gqFrame;
@@ -5605,7 +5645,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 				}
 			} else if (queued) {
 				const float left = mt->GapDist(u->pos);
-				otherSide.inside |= countsInside(u->pos, -before, mt->gqAside);
+				otherSide.inside |= countsInside(u->pos, -before, mt->gqAside || mt->gqHeld);
 				if (left <= turnW * (GAPT_HOLD + (GapAsideOn()? 2.0f: 1.0f)) && !lost(mt) &&
 					(!otherSide.waits || KT1::Core::Move::NearerInQueue(left, u->id, otherLeft, otherSide.id))) {
 					otherLeft = left;
@@ -5662,12 +5702,12 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		// by the way left here too (KT1::Core::Move::NearerInQueue): two that drove straight at the gap along either wall each went on, the one
 		// queued first and the one nearer, and wedged each other in its mouth (PTH-002-A, B, PTH-004-A, B; L22137, L22140)
 		if (priority == 0 && GapNearestOn()) {
-			const float theirs = GapDist(u->pos);
+			const float theirs = wayLeft(u->pos);
 
-			if (!KT1::Core::Move::NearerInQueue(theirs, u->id, GapDist(pos), owner->id) || (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES))
+			if (!KT1::Core::Move::NearerInQueue(theirs, u->id, wayLeft(pos), owner->id) || (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES))
 				continue;
 			// the last of those ahead
-			if (aheadEqual == nullptr || KT1::Core::Move::NearerInQueue(GapDist(aheadEqual->owner->pos), aheadEqual->owner->id, theirs, u->id))
+			if (aheadEqual == nullptr || KT1::Core::Move::NearerInQueue(wayLeft(aheadEqual->owner->pos), aheadEqual->owner->id, theirs, u->id))
 				aheadEqual = mt;
 			continue;
 		}
@@ -5723,11 +5763,11 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 	}
 
-	const float own = GapDist(pos);
+	const float own = wayLeft(pos);
 
 	// the other side's turn: no nearer than GAPT_HOLD widths. One already in the mouth goes on
 	const bool waits = turns && (aside?
-		KT1::Core::Move::WaitsBeside(mineSide, otherSide, committed, mineInside && !wasAside, gs->frameNum, GAPT_TURN):
+		KT1::Core::Move::WaitsBeside(mineSide, otherSide, committed, mineInside && !wasAside && !gqHeld, gs->frameNum, GAPT_TURN):
 		(s > turnW * GAPT_INSIDE && KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN)));
 	if (waits) {
 		gqRoom = own - turnW * GAPT_HOLD;
@@ -5740,7 +5780,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		return;
 	}
 
-	const float aheadDist = GapDist(ahead->owner->pos);
+	const float aheadDist = wayLeft(ahead->owner->pos);
 
 	// already nearer the gap than the unit queued before it (it got ahead of it): waiting cannot let that unit by in a
 	// gap one unit wide (units held inside the gap for seconds, PTH-002-A); it goes on
