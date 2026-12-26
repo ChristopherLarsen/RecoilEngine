@@ -198,6 +198,21 @@ template<typename Inside> float GapMiddle(float at, float most, const Inside& in
 // play is a whole number of squares, measured up to 2 elmos short.
 inline bool FitsTwoAbreast(const GapPlay& play, float width) { return (play.hi - play.lo) > width - 4.0f; }
 
+// PTH-002-A. The way to a point behind a wall's corner: the last place on the way in to it, straight along x or z, that is reached in a straight
+// line itself. The two ways in run from the point to beside the unit; `steps` places on each, k = 0 the point itself. fits(way, k): from the unit
+// to that place and on from it to the point. True: way and k. The one nearest the point, so that the unit turns in early and not by the wall
+// PARITY: faf-re ai/CAiPathNavigator.cpp:1684-1718: the way ahead is looked at for the unit's whole footprint. The place is DESIGN.
+template<typename Fits> bool WayIn(int steps, const Fits& fits, int& way, int& k)
+{
+	for (k = 1; k <= steps; k++) {
+		for (way = 0; way < 2; way++) {
+			if (fits(way, k))
+				return true;
+		}
+	}
+	return false;
+}
+
 // PTH-002-A. A path's point that lies further before the gap than the unit itself (both along the gap's axis) is behind it.
 inline constexpr bool LagsBehind(float pointBefore, float unitBefore) { return pointBefore > unitBefore; }
 

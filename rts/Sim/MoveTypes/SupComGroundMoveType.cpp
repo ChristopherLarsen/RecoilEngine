@@ -2502,8 +2502,16 @@ float3 CSupComGroundMoveType::FitWaypoint(const float3& wp) const
 	// squares. Switch SupComStructCorner, default 1
 	const bool structures = StructCornerOn() && scStructFrames > 0;
 
-	if (scBlockedFrames == 0)
-		return NearestFit(wp);
+	if (scBlockedFrames == 0) {
+		// no point of the path can be driven at in a straight line (SmoothedWaypoint): the engine went on to one behind the corner while the unit
+		// was still beside the gap. It slid along the wall, no step was refused, and it stayed there until its order ended (PTH-002-A with a
+		// tank half as wide as the gap, L22929). Synced mod option SupComMendShut, default 1
+		static const SupComSimSwitch::Switch mendShut{"SupComMendShut", true};
+		const float3 fit = NearestFit(wp);
+		if (!mendShut || gqKey >= 0 || progressState != Active || pathID == 0 || smoothPathID != pathID || smoothReach > 0.0f)
+			return fit;
+		return WayInTo(fit, structures);
+	}
 
 	const int fast = CrowdFast();
 	if ((fast & 2) == 0) {
@@ -2561,6 +2569,27 @@ float3 CSupComGroundMoveType::PressedWaypoint(const float3& wp, bool structures)
 		m.searched = true;
 	}
 	return m.aim;
+}
+
+// the point itself where the line to it is open, else the place to turn in to it from (KT1::Core::Move::WayIn)
+float3 CSupComGroundMoveType::WayInTo(const float3& fit, bool structures) const
+{
+	static constexpr int STEPS = 12;   // DESIGN: places looked at on each way, at most a square apart (cost); a point further off is the path's
+
+	const float3& pos = owner->pos;
+	const float3 way = (fit - pos) * XZVector;
+	const float len = std::max(math::fabs(way.x), math::fabs(way.z));
+	if (len > SQUARE_SIZE * STEPS || LineFits(pos, fit, structures))
+		return fit;
+
+	const float3 beside[2] = {{pos.x, fit.y, fit.z}, {fit.x, fit.y, pos.z}};
+	const auto place = [&](int w, int k) { return fit + (beside[w] - fit) * (float(k) / STEPS); };
+	int w = 0, k = 0;
+	const bool found = KT1::Core::Move::WayIn(STEPS, [&](int i, int n) {
+		const float3 p = place(i, n);
+		return p.SqDistance2D(pos) >= 1.0f && LineFits(p, fit, structures) && LineFits(pos, p, structures);
+	}, w, k);
+	return found? place(w, k): RoundCorner(fit, structures);
 }
 
 // not reachable in a straight line from here (round a corner): first a point near the unit from which it is
