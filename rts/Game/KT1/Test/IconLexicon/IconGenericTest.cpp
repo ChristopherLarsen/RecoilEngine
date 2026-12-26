@@ -73,7 +73,7 @@ KT1_CASE("ICON-RIM-HOVERED", "UI-424: selected and hovered together, both parts 
 	KT1_CHECK(fs.find("vec3 rgb = vcol.rgb;") < fs.find("vec3 ring ="));
 }
 
-KT1_CASE("ICONOVL-FLAGS", "19-052: selected, hovered, paused and stunned set their own bits; an enemy's pause shows nothing") {
+KT1_CASE("ICONOVL-FLAGS", "19-052: selected, hovered and stunned set their own bits") {
 	const IconConfig config;
 	IconParams params;
 	params.force = true;
@@ -86,17 +86,14 @@ KT1_CASE("ICONOVL-FLAGS", "19-052: selected, hovered, paused and stunned set the
 	IconInstance out;
 	KT1_CHECK(MakeInstance(config, params, &cls, unit, paint, IconKind::Full, out));
 	KT1_CHECK_EQ(out.flags, 0.0f);
-	unit.selected = unit.paused = unit.stunned = true;
+	unit.selected = unit.stunned = true;
 	params.hovered = 5;
 	KT1_CHECK(MakeInstance(config, params, &cls, unit, paint, IconKind::Full, out));
-	const int all = SHADE_SELECTED | SHADE_HOVERED | SHADE_PAUSED | SHADE_STUNNED;
+	const int all = SHADE_SELECTED | SHADE_HOVERED | SHADE_STUNNED;
 	KT1_CHECK_EQ(static_cast<int>(out.flags) & all, all);
-	unit.relation = Relation::Enemy;
-	KT1_CHECK(MakeInstance(config, params, &cls, unit, paint, IconKind::Full, out));
-	KT1_CHECK_EQ(static_cast<int>(out.flags) & SHADE_PAUSED, 0);
 }
 
-KT1_CASE("ICONOVL-BADGE", "19-052: below the switch a paused own unit shows its badge alone, a stunned one nothing") {
+KT1_CASE("ICONOVL-BADGE", "19-052: below the switch a stunned own unit shows no badge") {
 	const IconConfig config;
 	IconParams params;
 	params.zoom = 0.0f;
@@ -107,11 +104,6 @@ KT1_CASE("ICONOVL-BADGE", "19-052: below the switch a paused own unit shows its 
 	unit.inLos = true;
 	unit.stunned = true;
 	KT1_CHECK(KindOf(&cls, unit, params) == IconKind::None);
-	unit.paused = true;
-	KT1_CHECK(KindOf(&cls, unit, params) == IconKind::Badge);
-	IconInstance out;
-	KT1_CHECK(MakeInstance(config, params, &cls, unit, Paint{}, IconKind::Badge, out));
-	KT1_CHECK_EQ(static_cast<int>(out.flags), SHADE_NO_BASE | SHADE_PAUSED);
 }
 
 KT1_CASE("ICONFORCE-ALWAYS", "19-053: below the switch zoom no icon; the always option or the far view forces icons; the toggle flips it") {

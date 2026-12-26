@@ -70,7 +70,7 @@ std::string VertexSource(const IL::IconConfig& config) {
 	Replace(vertex, "@UNITS@", units);
 	Replace(vertex, "@HALO@", Literal(config.style.halo_px));
 	// room above the box for a badge: its top less half the box, rounded up, plus 1 px
-	const float badgeTop = config.style.badge_rise + 0.5f * std::max(config.style.badge_px[1], config.style.stun_px[1]);
+	const float badgeTop = config.style.badge_rise + 0.5f * config.style.stun_px[1];
 	Replace(vertex, "@BADGE_PAD@", Literal(std::ceil(std::max(0.0f, badgeTop - 6.0f)) + 1.0f));
 	// room outside the box for an underlay ring: its farthest edge past the box at scale one, rounded up, plus 1 px
 	float underlayPad = 0.0f;
@@ -102,12 +102,8 @@ std::string FragmentSource(const IL::IconConfig& config, const std::string& decl
 	Replace(source, "@BAR_HALF_W@", Literal(style.bar_size[0] * HALF));
 	Replace(source, "@BAR_HALF_H@", Literal(style.bar_size[1] * HALF));
 	Replace(source, "@RISE@", Literal(style.badge_rise));
-	Replace(source, "@PAUSE_W@", Literal(style.badge_px[0]));
-	Replace(source, "@PAUSE_H@", Literal(style.badge_px[1]));
 	Replace(source, "@STUN_W@", Literal(style.stun_px[0]));
 	Replace(source, "@STUN_H@", Literal(style.stun_px[1]));
-	Replace(source, "@PAUSE_RGB@", "vec3(" + Literal(style.pause_colour[0]) + ", " + Literal(style.pause_colour[1]) + ", "
-	                                   + Literal(style.pause_colour[2]) + ")");
 	Replace(source, "@STUN_RGB@", "vec3(" + Literal(style.stun_colour[0]) + ", " + Literal(style.stun_colour[1]) + ", "
 	                                  + Literal(style.stun_colour[2]) + ")");
 	Replace(source, "@UNDERLAY_EXPAND@", Literal(style.underlay_expand));

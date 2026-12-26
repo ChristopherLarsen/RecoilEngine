@@ -26,7 +26,7 @@
 namespace KT1::Core::IconLexicon {
 
 enum class Relation : uint8_t { Self, Ally, Enemy, Neutral };
-enum class IconKind : uint8_t { None, Full, Contact, Badge };   // Badge: only the pause or stun badge (PARITY icons I-7)
+enum class IconKind : uint8_t { None, Full, Contact };
 enum class ContactLayer : uint8_t { Land, Air, Naval, Sub };
 
 struct Rgb {
@@ -59,7 +59,6 @@ struct IconUnitFacts {
 	// PARITY (icons I-7, I-8)
 	bool beingBuilt = false;           // under construction: no icon at any zoom
 	bool carried = false;              // aboard a transport or carrier: no icon
-	bool paused = false;               // own or allied, held or switched off: the pause badge at every zoom
 	bool stunned = false;              // the stun badge
 	uint8_t underlay = 0;              // script-set strategic underlay kind (UnderlayKindFor); 0: none
 };

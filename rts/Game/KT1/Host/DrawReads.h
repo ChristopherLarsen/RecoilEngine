@@ -61,7 +61,6 @@ struct UnitStatus {
 	int buildTarget = -1;      // that unit
 	int commandCount = 0;      // the queue's size (a factory: the orders for its new units)
 	bool idle = false;         // finished, and the queue is empty (whether the type can move is the def's)
-	bool paused = false;       // held by the economy (rules param hold_reason 2) or switched off (PARITY icons I-7)
 	// in sight
 	bool stunned = false;      // IsStunned: paralysed (PARITY icons I-7)
 };

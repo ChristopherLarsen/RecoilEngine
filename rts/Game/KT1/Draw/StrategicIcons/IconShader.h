@@ -31,7 +31,7 @@ void main() {
 	vec2 corner = vec2(0.5 - 0.5 * quad.x, 0.5 + 0.5 * quad.y);
 	int fl = int(uvr.z + 0.5);
 	float pad = ((fl & 1) != 0) ? HALO + uvr.w + 1.0 : 0.0;         // selected: outline beyond the body and pixel snapping
-	if ((fl & 24) != 0) pad = max(pad, BADGE_PAD * uvr.w);          // a pause or stun badge sits above the icon
+	if ((fl & 16) != 0) pad = max(pad, BADGE_PAD * uvr.w);          // a stun badge sits above the icon
 	if ((fl & 64) != 0) pad = max(pad, UNDERLAY_PAD * uvr.w);       // the underlay ring sits outside the body
 	vec2 l = (corner - 0.5) * (rect.zw + 2.0 * pad);
 	lp = l; vshape = uvr; vbox = rect.zw; vcol = col; vfade = par.y; vunder = par.z;
@@ -90,11 +90,10 @@ void main() {
 	vec3 rgb = vcol.rgb;
 	bool hovered = (fl & 2) != 0;
 	if (hovered) rgb = mix(rgb, vec3(1.0), @HOVER@);              // hovered: lighter body (0: off)
-	bool base = (fl & 32) == 0;                                   // PARITY (icons I-7): 32: the badge alone
-	float aIn = base && body(p, sh, bsz) < 0.0 ? 1.0 : 0.0;
-	float aShape = base && body(edgeP, sh, outline) < 0.0 ? 1.0 : 0.0;
+	float aIn = body(p, sh, bsz) < 0.0 ? 1.0 : 0.0;
+	float aShape = body(edgeP, sh, outline) < 0.0 ? 1.0 : 0.0;
 	vec4 col = vec4(0.0);
-	if (base && (fl & 64) != 0) {                                 // DESIGN: the script-set underlay, first and untinted
+	if ((fl & 64) != 0) {                                 // DESIGN: the script-set underlay, first and untinted
 		int uk = int(vunder + 0.5);
 		if (uk >= 1 && uk <= 3) {
 			vec3 urg = uk == 1 ? @UNDERLAY_PRIMARY_RGB@ : uk == 2 ? @UNDERLAY_SECONDARY_RGB@ : @UNDERLAY_BONUS_RGB@;
@@ -107,18 +106,18 @@ void main() {
 	vec3 edge = (hovered || selected) ? rgb : vec3(0.0);          // PARITY (icons I-5): hovered or selected, the outline takes the fill
 	col = mix(col, vec4(edge, 1.0), aShape);                      // the outline (and under the fill)
 	col = mix(col, vec4(rgb * vcol.a, vcol.a), aIn);              // the team colour body (faded when cloaked)
-	if (base && (fl & 4) != 0) {                                  // the role mark: a small black dot
+	if ((fl & 4) != 0) {                                  // the role mark: a small black dot
 		float m = clamp(0.5 - (length(p) - @MARK@), 0.0, 1.0);
 		col = mix(col, vec4(hovered ? vec3(1.0) : vec3(0.0), 1.0), m * aIn);   // PARITY: the original's over art has a white mark
 	}
 	vec3 ring = hovered ? rgb : vec3(1.0);                        // PARITY (UI-424): the selection rim is white; hovered too, it takes the body colour
 	// A wider copy of the outline gives pointed shapes the same outside dimensions as rectangles.
 	float band = sh == 3 ? 0.5 * rim : rim;
-	if (base && selected && aShape == 0.0 && body(edgeP, sh, outline + 2.0 * band) < 0.0)
+	if (selected && aShape == 0.0 && body(edgeP, sh, outline + 2.0 * band) < 0.0)
 		col = vec4(ring, 1.0);
 
 	// One row of tier marks below the outline, so tier count cannot make the icon taller.
-	if (base && tier > 0) {
+	if (tier > 0) {
 		float below = -edgeP.y - outline.y * 0.5;
 		float depth = sh == 0 && tier == 2 ? 2.0 : 3.0;
 		float halfWidth = @BAR_HALF_W@;
@@ -134,22 +133,10 @@ void main() {
 			}
 		}
 	}
-	// PARITY (icons I-7): the pause badge (our own red with two white strokes) and the stun badge (our own yellow) above
-	// the icon, each in a 1 px black frame; side by side when both show
-	bool paused = (fl & 8) != 0, stunned = (fl & 16) != 0;
-	float shift = (paused && stunned) ? @STUN_W@ * 0.5 + 1.0 : 0.0;
-	if (paused) {
-		vec2 q = lp - (c + vec2(-shift * sc, @RISE@ * sc));
-		vec2 e = abs(q) - vec2(@PAUSE_W@, @PAUSE_H@) * 0.5 * sc;
-		float frame = clamp(0.5 - max(e.x, e.y), 0.0, 1.0);
-		float inner = clamp(0.5 - (max(e.x, e.y) + sc), 0.0, 1.0);
-		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), frame);
-		col = mix(col, vec4(@PAUSE_RGB@, 1.0), inner);
-		vec2 s = abs(vec2(abs(q.x) - 1.5 * sc, q.y)) - vec2(0.5, 2.0) * sc;
-		col = mix(col, vec4(1.0), clamp(0.5 - max(s.x, s.y), 0.0, 1.0) * inner);
-	}
+	// PARITY (icons I-7): the stun badge (our own yellow) above the icon, in a 1 px black frame. No pause badge (owner)
+	bool stunned = (fl & 16) != 0;
 	if (stunned) {
-		vec2 q = lp - (c + vec2(shift * sc, @RISE@ * sc));
+		vec2 q = lp - (c + vec2(0.0, @RISE@ * sc));
 		vec2 e = abs(q) - vec2(@STUN_W@, @STUN_H@) * 0.5 * sc;
 		float frame = clamp(0.5 - max(e.x, e.y), 0.0, 1.0);
 		float inner = clamp(0.5 - (max(e.x, e.y) + sc), 0.0, 1.0);
