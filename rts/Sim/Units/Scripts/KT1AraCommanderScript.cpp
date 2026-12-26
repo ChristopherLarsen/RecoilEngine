@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRules.h"
@@ -298,7 +299,7 @@ void CKT1AraCommanderScript::NativeFrame(int frame)
 	PollLaser();
 	if (std::erase_if(flashFrames, [frame](int due) { return due <= frame; }) > 0)
 		SetVisibility(definition->flash, false);
-	if (deathFrame >= 0 && frame >= deathFrame) {
+	if (deathFrame >= 0 && frame >= deathFrame - KT1::Core::Wrecks::Timing::HullLead(GAME_SPEED)) {
 		deathFrame = -1;
 		unit->KilledScriptFinished(0);
 	}
