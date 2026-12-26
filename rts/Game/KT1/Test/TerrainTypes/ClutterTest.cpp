@@ -25,9 +25,10 @@ KT1_CASE("TT-CLUTTER-ITEMS", "a cell always gives the same item, inside the cell
 	for (const int n: by) KT1_CHECK(n > held / 6 && n < held / 3);
 }
 
-KT1_CASE("TT-CLUTTER-FILES", "four models, one texture for each map setting, no grass on the moon") {
+KT1_CASE("TT-CLUTTER-FILES", "four models, one texture for each map setting, no grass on the moon or by lava") {
 	KT1_CHECK(CL::ModelFile(0) == "clutter/tuft_1.s3o" && CL::ModelFile(1) == "clutter/tuft_2.s3o");
 	KT1_CHECK(CL::ModelFile(2) == "clutter/pebble_1.s3o" && CL::ModelFile(3) == "clutter/pebble_2.s3o");
 	KT1_CHECK(CL::TextureFile("meadow") == "unittextures/ta_meadow_clutter_tex1.dds");
-	KT1_CHECK(CL::Grows("meadow") && !CL::Grows("lunar"));
+	KT1_CHECK(CL::Grows("meadow") && CL::Grows("tundra") && CL::Grows("dunes") && CL::Grows("badlands")
+		&& !CL::Grows("lunar") && !CL::Grows("ember") && !CL::Grows("vesuv"));
 }

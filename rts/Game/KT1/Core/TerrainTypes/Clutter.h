@@ -55,7 +55,7 @@ inline std::string ModelFile(int model) {
 }
 inline std::string TextureFile(std::string_view biome) { return "unittextures/ta_" + std::string(biome) + "_clutter_tex1.dds"; }
 
-// DESIGN: no grass where nothing grows
-inline bool Grows(std::string_view biome) { return biome != "lunar"; }
+// DESIGN (owner 2026-12-26: pebbles only where grass makes no sense): the moon and the two lava settings
+inline bool Grows(std::string_view biome) { return biome != "lunar" && biome != "ember" && biome != "vesuv"; }
 
 } // namespace KT1::Core::Clutter
