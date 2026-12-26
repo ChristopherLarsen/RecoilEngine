@@ -115,6 +115,8 @@ private:
 	void MarkKeys();
 	bool Key(int key, bool ctrl, bool alt, bool shift, bool blocked);
 	bool OriginalKey(int key, bool shift);
+	bool UpgradeKey();                              // OR14: U upgrades the selected structures one step
+	void Refuse() { Denied(); keys = Keys::Off; }   // PARITY: lua.nx2:lua/ui/game/buildmode.lua:29-33 PlayErrorSound leaves the mode
 	std::vector<char> Letters(const std::vector<Item>& items) const;   // OR14: the original scheme's letter a cell
 	void Number(int digit, bool shift);
 	bool PickItem(int n, bool shift);

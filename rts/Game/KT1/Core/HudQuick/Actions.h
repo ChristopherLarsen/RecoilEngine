@@ -141,9 +141,35 @@ inline Placement FreeBand(float height, float scale, float bottom, int kinds, Ob
 // frames the unit's box widened by cam_EntityBoxExpand, 20 map units, each side
 inline constexpr float FRAME_EXPAND = 20.0f * 8.0f;   // PARITY: cam_EntityBoxExpand 20; DESIGN: 8 elmos a map unit
 struct FrameBox { float x0 = 0.0f, z0 = 0.0f, x1 = 0.0f, z1 = 0.0f; };
-inline FrameBox FrameOf(float x, float z, float radius = 0.0f) {
-	const float r = std::max(radius, 0.0f) + FRAME_EXPAND;
+inline FrameBox FrameOf(float x, float z, float radius = 0.0f, float expand = FRAME_EXPAND) {
+	const float r = std::max(radius, 0.0f) + expand;
 	return {x - r, z - r, x + r, z + r};
 }
+
+// PARITY: faf-re sim/IdleUnitSelector.cpp:129-173, 0x00865540 (OR13): the key that goes to the nearest idle engineer moves the camera
+// in steps. The first press only selects; the next brings the camera there at its zoom, the next frames the unit, and so in turn.
+// A selection that is not the unit first taken starts again.
+class IdleFocus {
+public:
+	enum class Look { None, Move, Frame };
+	Look Press(int unit) {
+		if (step == 0) {
+			held = {unit};
+			step = 1;
+			return Look::None;
+		}
+		const bool move = step == 1;
+		step = move ? 2 : 1;
+		return move ? Look::Move : Look::Frame;
+	}
+	void Selected(const std::vector<int>& now) {
+		if (now == held) return;             // it holds one unit or none
+		held.clear();
+		step = 0;
+	}
+private:
+	std::vector<int> held;
+	int step = 0;
+};
 
 } // namespace KT1::Core::HudQuick

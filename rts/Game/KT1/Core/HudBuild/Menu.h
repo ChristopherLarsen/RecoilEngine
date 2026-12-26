@@ -101,8 +101,8 @@ inline std::optional<OrigKey> Original(char ch) {
 // PARITY: lua.nx2:lua/ui/game/buildmodedata.lua (OR14, KEY-046, CUR-045): with the original scheme each item has its own letter
 // (gamedata/build_letters), the same under every builder. An item without one takes the first letter of ORIG_LETTERS, in place
 // order, that no item of the tier holds (DESIGN); of two items with one letter the first keeps it. NO_LETTER: a divider. Lower
-// case out, 0: none.
-inline constexpr char NO_LETTER = '-';
+// case out, 0: none. U is the upgrade's (lua.nx2:lua/ui/game/buildmode.lua:88-95): never given to an item without a letter.
+inline constexpr char NO_LETTER = '-', UPGRADE_LETTER = 'u';
 inline std::vector<char> OriginalLetters(const std::vector<char>& fixed) {
 	std::vector<char> out(fixed.size(), 0);
 	std::string used;
@@ -115,7 +115,7 @@ inline std::vector<char> OriginalLetters(const std::vector<char>& fixed) {
 	size_t next = 0;
 	for (size_t i = 0; i < fixed.size(); ++i) {
 		if (out[i] != 0 || fixed[i] == NO_LETTER) continue;
-		while (next < ORIG_LETTERS.size() && used.find(ORIG_LETTERS[next]) != std::string::npos) ++next;
+		while (next < ORIG_LETTERS.size() && (ORIG_LETTERS[next] == UPGRADE_LETTER || used.find(ORIG_LETTERS[next]) != std::string::npos)) ++next;
 		if (next == ORIG_LETTERS.size()) break;
 		out[i] = ORIG_LETTERS[next];
 		used += ORIG_LETTERS[next++];
@@ -124,7 +124,7 @@ inline std::vector<char> OriginalLetters(const std::vector<char>& fixed) {
 }
 
 // PARITY: lua.nx2:lua/ui/game/buildmode.lua:49-69 (OR14, CUR-046): an item key with no selection, or units of more than one type,
-// plays the error sound and leaves the build mode open
+// is refused. A refused key plays the error sound and leaves the build mode (buildmode.lua:29-33)
 template <typename Kind>
 inline bool OneKind(const std::vector<Kind>& kinds) {
 	return !kinds.empty() && std::all_of(kinds.begin(), kinds.end(), [&](const Kind& k) { return k == kinds.front(); });

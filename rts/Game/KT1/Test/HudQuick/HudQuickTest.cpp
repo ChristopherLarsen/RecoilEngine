@@ -274,6 +274,23 @@ KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and
 	KT1_CHECK(HealthBar(0.299f, false).find("critical") != std::string::npos);
 }
 
+KT1_CASE("HUD-QUICK-IDLE-FOCUS", "OR13: the nearest-idle key selects, then moves the camera, then frames, in turn; another selection starts again (faf-re sim/IdleUnitSelector.cpp:129-173)") {
+	using Look = IdleFocus::Look;
+	IdleFocus f;
+	KT1_CHECK(f.Press(7) == Look::None);
+	f.Selected({7});
+	KT1_CHECK(f.Press(7) == Look::Move && f.Press(7) == Look::Frame && f.Press(7) == Look::Move);
+	f.Selected({9});
+	KT1_CHECK(f.Press(7) == Look::None);
+	f.Selected({7});
+	KT1_CHECK(f.Press(8) == Look::Move);             // another engineer is nearest: the camera goes there at once
+	f.Selected({8});
+	KT1_CHECK(f.Press(8) == Look::None);
+	f.Selected({8, 9});
+	KT1_CHECK(f.Press(8) == Look::None);
+	const auto box = FrameOf(1000.0f, 2000.0f, 0.0f, 0.0f);
+	KT1_CHECK(box.x0 == 1000.0f && box.z1 == 2000.0f);   // the engine's camera adds its own margin
+}
 KT1_CASE("HUD-QUICK-FRAME", "OR13: an idle key frames the unit's box widened by cam_EntityBoxExpand, 20 map units each side (faf-re render/camera/CameraImpl.cpp:2560-2627)") {
 	KT1_CHECK(FRAME_EXPAND == 160.0f);
 	const auto box = FrameOf(1000.0f, 2000.0f);

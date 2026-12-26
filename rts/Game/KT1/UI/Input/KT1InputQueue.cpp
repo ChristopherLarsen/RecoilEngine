@@ -1104,8 +1104,9 @@ private:
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
 		if (t.kind != Input::Hit::Unit) return Echo("[HUD] Copy orders: point at the unit whose orders to copy");
-		auto targets = M::Selection();
-		std::erase(targets, t.id);
+		// PARITY: lua.nx2:lua/SimCallbacks.lua CopyOrders: only from a unit of one's own; it may be in the selection itself
+		if (!U::Commands(U::TeamOf(t.id))) return Echo("[HUD] Copy orders: point at a unit of your own");
+		const auto targets = M::Selection();
 		if (targets.empty()) return Echo("[HUD] Copy orders: select the units that should get the orders");
 		if (CopyRally(t.id, targets, append)) return;
 		const auto queue = I::Reissued(Copyable(L, t.id));
@@ -1139,6 +1140,7 @@ private:
 		const auto at = Ground(m.x, m.y);
 		const auto under = Input::TraceAt(m.x, m.y);   // port 17-145: a unit under the pointer is the source of the orders
 		if (context && under.kind != Input::Hit::Unit) return Echo("[HUD] Distribute orders: point at the unit whose orders to spread");
+		if (context && !U::Commands(U::TeamOf(under.id))) return Echo("[HUD] Distribute orders: point at a unit of your own");   // PARITY: SimCallbacks.lua DistributeOrders
 		if (!at && under.kind != Input::Hit::Unit) return Echo("[HUD] Distribute orders: point at the ground");
 		std::vector<int> units;
 		std::optional<std::pair<float, int>> source;
