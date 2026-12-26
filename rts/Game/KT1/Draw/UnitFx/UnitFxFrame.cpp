@@ -177,7 +177,10 @@ void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 		Tint(w);
 		if (!wrecksKnown) continue;
 		DecalOut out;
-		OnUnitWreck(state, f, e, features->Current(w.feature)->pos, w.radius, out);
+		const Core::Fx::FeatureFxSample& made = *features->Current(w.feature);
+		const Core::Fx::FeatureDefFx* def = defs->Current(made.defId);
+		SmokeWreck(state, f, e, w.feature, made.pos, w.radius, def != nullptr ? def->height : 0.0f, Core::Fx::Faction::Human);
+		OnUnitWreck(state, f, e, made.pos, w.radius, out);
 		Apply(out);
 	}
 	for (const Wreck& w : wrecks)

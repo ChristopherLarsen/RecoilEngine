@@ -107,8 +107,8 @@ DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def);
 void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
-// a unit died at `pos`: lingering smoke if it burned
-void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height, bool quiet = false);   // quiet: no smoke stays
+// a unit died
+void UnitGone(UnitFxState& s, int32_t unit);     // its smoke ends; the wreck has its own (SmokeWreck)
 void EmitLingering(UnitFxState& s, const Frame& f, const Env& e);
 void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures);
 // `structures`: ascending unit id, as the last PollAmbient saw them
@@ -148,6 +148,8 @@ void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, st
 	DecalOut& out);
 void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);
 void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out);
+void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, const Vec3& pos, float radius, float height,
+	Core::Fx::Faction faction);     // a new unit wreck starts to smoke
 void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out);
 void FeatureGone(UnitFxState& s, int32_t feature);
 float IgniteReach(const UnitFxConfig& c, Core::Fx::BlastClass cls);   // plants this near a blast catch fire; 0: none

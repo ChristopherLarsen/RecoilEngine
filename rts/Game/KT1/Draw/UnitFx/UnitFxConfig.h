@@ -348,7 +348,14 @@ struct UnitFxConfig {
 	std::vector<CapPoint> crater_caps = {{0.0f, 0}, {0.5f, 0}, {1.0f, 40}, {2.0f, 90}};      // DESIGN
 	std::vector<CapPoint> tree_caps = {{0.0f, 0}, {0.5f, 0}, {1.0f, 24}, {2.0f, 60}};        // DESIGN
 	int lingering_max = 64;           // DESIGN: smoke left by units that died burning
-	float lingering_s = 20.0f;        // DESIGN
+	// PARITY: lua/defaultexplosions.lua CreateWreckageEffects: a new wreck smokes from 1 + 0.2 x (its three sizes in U) places,
+	// each for 40 to 115 ticks of 0.1 s, the longer the larger (0.5 to 1.25)
+	float lingering_min_s = 4.0f;     // PARITY
+	float lingering_s = 11.5f;        // PARITY
+	float lingering_size_min = 0.5f;  // PARITY
+	float lingering_size_max = 1.25f; // PARITY
+	float lingering_per_u = 0.2f;     // PARITY
+	int lingering_spots = 5;          // DESIGN: at most this many places on one wreck
 	float lingering_every_s = 0.267f; // DESIGN
 	int dot_area_points = 3;          // DESIGN: points of an area tick
 	int dot_ticks_a_frame = 24;       // DESIGN
@@ -402,7 +409,12 @@ struct UnitFxConfig {
 		s.List("crater_caps", crater_caps, cap);
 		s.List("tree_caps", tree_caps, cap);
 		s.Field("lingering_max", lingering_max);
+		s.Field("lingering_min_s", lingering_min_s);
 		s.Field("lingering_s", lingering_s);
+		s.Field("lingering_size_min", lingering_size_min);
+		s.Field("lingering_size_max", lingering_size_max);
+		s.Field("lingering_per_u", lingering_per_u);
+		s.Field("lingering_spots", lingering_spots);
 		s.Field("lingering_every_s", lingering_every_s);
 		s.Field("dot_area_points", dot_area_points);
 		s.Field("dot_ticks_a_frame", dot_ticks_a_frame);

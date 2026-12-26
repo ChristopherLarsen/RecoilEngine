@@ -65,6 +65,7 @@ void Take(const UnitFxConfig& c, const std::string& name, Recipe& out, std::vect
 	for (const RecipeRow& row : c.recipes) {
 		if (row.name != name) continue;
 		out.period = Core::Rate::Every(row.period_s);
+		out.given = true;
 		for (const EffectPart& p : row.parts) out.parts.push_back(PartOf(p));
 		break;
 	}
@@ -109,6 +110,16 @@ Book MakeBook(const UnitFxConfig& c) {
 	Take(c, "ambient.extract", book.ambient[1], missing);
 	Take(c, "ambient.jammer", book.ambient[2], missing);
 	Take(c, "ambient.stealth", book.ambient[3], missing);
+	Take(c, "damage.structure.3", book.structure[2], missing, 0);
+	Take(c, "wreck_smoke", book.wreckSmoke, missing, 0);
+	constexpr const char* TIER_NAMES[AMBIENT_TIERS] = {"t1", "t2", "t3", "hydro"};
+	for (int32_t f = 0; f < FACTIONS; f++) {
+		for (int32_t t = 0; t < AMBIENT_TIERS; t++) {     // optional: "ambient.power.gry.t2"
+			const std::string who = std::string(FACTION_NAMES[f]) + "." + TIER_NAMES[t];
+			Take(c, "ambient.power." + who, book.power[f][t], missing, 0);
+			Take(c, "ambient.extract." + who, book.extract[f][t], missing, 0);
+		}
+	}
 	return book;
 }
 

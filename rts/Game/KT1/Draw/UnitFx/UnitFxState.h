@@ -50,7 +50,7 @@ struct Frame {                        // what every call needs
 	bool fullView = false;
 };
 
-struct Lingering { Vec3 pos; float size = 0.0f, until = 0.0f, next = 0.0f; Core::Fx::Faction faction{}; };
+struct Lingering { Vec3 pos; float size = 0.0f, until = 0.0f, next = 0.0f, from = 0.0f; Core::Fx::Faction faction{}; };
 struct Charging { int32_t unit = -1, weapon = 0; float progress = 0.0f, last = 0.0f, stopped = -1.0f; Vec3 muzzle; };
 struct Teleporting { int32_t unit = -1; Vec3 from, to; float start = 0.0f, seconds = 0.0f, next = 0.0f; bool seeTo = false; float nextTo = 0.0f; };
 struct Flow { Vec3 from, to; float start = 0.0f; };          // sacrifice and remnant runs
