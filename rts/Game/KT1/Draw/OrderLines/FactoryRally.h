@@ -14,14 +14,11 @@
 namespace KT1 {
 namespace Draw {
 
-// A mobile factory's list is its own orders, even when it has none; DrawRallyLines draws its rally.
-// Appends the factory's published rally to an empty list; true when the list is the rally (pending clicks then settle on it)
-inline bool FactoryRallyCommands(const DrawView& view, int unit, int max, std::vector<CommandView>& out) {
+// Appends any unit's published rally (a factory's, a mobile factory's) to out, at most max orders (-1: all); true when it has one
+inline bool RallyCommands(const DrawView& view, int unit, int max, std::vector<CommandView>& out) {
 	float n = 0.0f;
-	if (!out.empty() || !view.UnitRulesParam(unit, "rally_n", n) || n < 1.0f) return false;
-	UnitStatus status;
-	UnitDefView def;
-	if (!view.Status(unit, status) || !view.UnitDefInfo(status.defId, def) || !def.isFactory) return false;
+	if (!view.UnitRulesParam(unit, "rally_n", n) || n < 1.0f) return false;
+	const size_t had = out.size();
 	for (int i = 1; i <= static_cast<int>(n); ++i) {
 		if (max >= 0 && static_cast<int>(out.size()) >= max) break;
 		const std::string p = "rally_" + std::to_string(i) + "_";
@@ -39,7 +36,18 @@ inline bool FactoryRallyCommands(const DrawView& view, int unit, int max, std::v
 		}
 		out.push_back(c);
 	}
-	return !out.empty();
+	return out.size() > had;
+}
+
+// A mobile factory's list is its own orders, even when it has none; the rally ribbon (RibbonPreviewDraw.cpp) draws its rally.
+// Appends the factory's published rally to an empty list; true when the list is the rally (pending clicks then settle on it)
+inline bool FactoryRallyCommands(const DrawView& view, int unit, int max, std::vector<CommandView>& out) {
+	float n = 0.0f;
+	if (!out.empty() || !view.UnitRulesParam(unit, "rally_n", n) || n < 1.0f) return false;
+	UnitStatus status;
+	UnitDefView def;
+	if (!view.Status(unit, status) || !view.UnitDefInfo(status.defId, def) || !def.isFactory) return false;
+	return RallyCommands(view, unit, max, out);
 }
 
 } // namespace Draw

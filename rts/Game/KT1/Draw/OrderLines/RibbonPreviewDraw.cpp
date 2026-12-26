@@ -5,14 +5,17 @@
 //             UI/Input/KT1InputFormation.cpp's.
 // Reads:      DrawView (Status, UnitCommands, UnitDefInfo, UnitDefModelRadius, GroundHeight, Visible, Feature), FrameFacts
 //             (pointer, selection), the style command, and DrawOrderReads::PlanRoute when the pathfinding option is on.
-// Draws:      the instances in the ribbons' buffer range MAX_INST - PREVIEW_MAX - MOVE_PV_MAX with the ribbons' shader.
+// Draws:      the instances in the ribbons' buffer range MAX_INST - PREVIEW_MAX - MOVE_PV_MAX with the ribbons' shader; the
+//             factory rally ribbons (bug 27) in the top range MAX_INST - PREVIEW_MAX.
 // Differs:    a flyer has no ground path, so its line stays straight with the pathfinding option on.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
+#include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
@@ -45,6 +48,12 @@ constexpr float ROUTE_STEP = 32.0f;   // DESIGN (MOVE_PV_STEP): elmos the ends m
 constexpr float ROUTE_RADIUS = 16.0f; // DESIGN: the route request's goal radius (the widget's RequestPath(..., 16))
 constexpr float GLOW_W = 2.6f;        // DESIGN (GEOM.GLOW_W)
 constexpr float ICON_LINES = 1440.0f; // DESIGN: zoom.z is the view's height over 1440 lines
+constexpr int RALLY_FIRST = MAX_INST - PREVIEW_MAX;   // DESIGN (bug 27): the rally ribbons take the free top range
+constexpr int RALLY_MAX = PREVIEW_MAX;
+constexpr int RALLY_FACTORIES = 64;   // DESIGN: hud_rally's 64 factories a frame (the white lines' cap before)
+constexpr LuaNumber RALLY_RADIUS = 16;   // DESIGN: ThinHalf(nil), the thin line of one unit
+// OWNER CHOICE 2026-12-26 (bug 27): white, its edges grey (RibbonShader.cpp: a pale ribbon's edge darkens)
+constexpr std::array<float, 4> RALLY_COL{1.0f, 1.0f, 1.0f, 0.85f};
 
 // hud_orderribbons Target: a queued order's place
 bool Target(const DrawView& view, const CommandView& c, LuaNumber& x, LuaNumber& z) {
@@ -105,6 +114,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		std::vector<CommandView> cmds;                                  // from the subject's last queued place
 		if (view.UnitCommands(subject, -1, cmds)) {
 			if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(subject, -1, cmds, Draw::FactoryRallyCommands(view, subject, -1, cmds));
+			OG::TheDragPreview().Apply(subject, cmds);                   // bug 26: a dragged last waypoint is read at the pointer
 		}
 		OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
 		const bool routing = in.pathPreview && !ld.canFly;               // DESIGN: a flyer has no ground path, its line is straight
@@ -159,6 +169,58 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 	u.tune = {in.width, in.opacity, in.anim, 0.0f};
 	u.look = {0.0f, in.lepp, OG::MARK_PX_LO, OG::MARK_PX_HI};
 	r.DrawRange(MOVE_FIRST, n, u, in.shadows);
+}
+
+// OWNER CHOICE 2026-12-19 (beyond the original, which shows only the rally orders' own marks), restyled 2026-12-26 (bug 27): from
+// each own selected factory through its rally points to where new units go, as the order ribbons are drawn; with Shift held,
+// every factory of our own team. Our team only, so an enemy factory never shows one. A dragged rally point is read at the
+// pointer (bug 26).
+int Previews::RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in) {
+	const int team = view.Viewer().team;
+	rallyFacs.assign(facts.Selected().begin(), facts.Selected().end());
+	if (facts.Pointer().shift) {
+		view.TeamUnits(team, rallyTeam);
+		for (const int u : rallyTeam) if (std::find(rallyFacs.begin(), rallyFacs.end(), u) == rallyFacs.end()) rallyFacs.push_back(u);
+	}
+	rally.clear();
+	int drawn = 0;
+	auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
+	const LuaNumber w = OG::LineHalf(OG::ThinHalf(RALLY_RADIUS, look), 1, look);
+	std::vector<CommandView> cmds;
+	std::vector<OG::P3> pts;
+	for (const int u : rallyFacs) {
+		if (drawn >= RALLY_FACTORIES || static_cast<int>(rally.size()) >= RALLY_MAX) break;
+		UnitStatus us;
+		if (!view.Status(u, us) || us.team != team) continue;
+		cmds.clear();
+		if (!Draw::RallyCommands(view, u, -1, cmds)) continue;
+		OG::TheDragPreview().Apply(u, cmds);
+		pts.assign(1, OG::P3{us.pos.x, 0, us.pos.z});
+		for (const CommandView& c : cmds) {
+			LuaNumber x = 0, z = 0;
+			if (Target(view, c, x, z)) pts.push_back(OG::P3{x, 0, z});
+		}
+		if (pts.size() < 2) continue;
+		LuaNumber u0 = 0;
+		const std::vector<OG::FPt> f = OG::Follow(pts, H, u0, look.lift, look, PW);
+		OG::EmitRibbon(rally, look, f, RALLY_COL, 0, w, false, 0, false, 0);
+		drawn += 1;
+	}
+	if (static_cast<int>(rally.size()) > RALLY_MAX) rally.resize(static_cast<size_t>(RALLY_MAX));
+	const int n = static_cast<int>(rally.size());
+	if (n != loggedRally) {   // proof subject: the rally ribbons drawn, on change only
+		loggedRally = n;
+		LOG("[KT1ORD] rally ribbons %d instances %d", drawn, n);
+	}
+	if (n == 0 || !r.Ready(in.shadows)) return 0;
+	r.WriteRange(RALLY_FIRST, rally);
+	RangeUniforms ru;
+	ru.params = {in.time, in.pathLook ? 0.0f : 1.0f, GLOW_W, 0.0f};   // the queue's look, no hovered leg
+	ru.zoom = {1.5f * in.epp, OG::ThinHalf(16, look), in.viewH / ICON_LINES, 0.0f};   // DESIGN: as the move preview
+	ru.tune = {in.width, in.opacity, in.anim, 0.0f};
+	ru.look = {0.0f, in.lepp, OG::MARK_PX_LO, OG::MARK_PX_HI};
+	r.DrawRange(RALLY_FIRST, n, ru, in.shadows);
+	return drawn;
 }
 
 } // namespace OrderLinesRibbons

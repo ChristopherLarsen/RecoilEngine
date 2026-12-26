@@ -212,8 +212,9 @@ private:
 		Primary();
 		H::DrawEnd();
 	}
-	// first-minute 2: each selected builder's line and outline follow its ordered work (Core/HudBuild/BuilderQueue.h):
-	// the next site before construction, the actual build target during it. Nothing here follows the pointer.
+	// first-minute 2: each selected builder's line follows its ordered work (Core/HudBuild/BuilderQueue.h): the next site before
+	// construction, the actual build target during it. Nothing here follows the pointer. Bug 29 (owner 2026-12-26): no outline
+	// round the site; its ghost model and wrench icon show it.
 	void Primary() {
 		for (const int u: M::Selection()) {
 			const auto* d = U::Of(L, u);
@@ -225,10 +226,6 @@ private:
 			const float y = U::Height(t->x, t->z);
 			at->y += LINE_LIFT;
 			H::DrawLine(PRIMARY_LINE, PRIMARY_WIDTH, *at, {t->x, y + LINE_LIFT, t->z});
-			if (t->state == Core::HudBuild::TargetState::Next) {
-				const auto key = std::find_if(sites.begin(), sites.end(), [&](const auto& e) { return e.first.def == t->def && Contains(e.second.site, t->x, t->z); });
-				if (key != sites.end()) H::DrawOutline(t->x, t->z, H::SkirtSize(t->def, key->second.site.facing), P::Look::QUEUED);
-			}
 		}
 	}
 	void Labels() {

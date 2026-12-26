@@ -715,15 +715,7 @@ private:
 			const size_t pieces = tmp.size();
 			EmitRibbon(tmp, look, f, lcol, static_cast<LuaNumber>(li), wl, false, 0, i == 0, 0);
 			if (leg.id == CMD_MOVE) for (size_t k = pieces; k < tmp.size(); ++k) tmp[k][17] = SHAPE_MOVE_LINE;   // UI-153 v10 R18: ext.y marks the move line
-			if (leg.build && !leg.closing) {                          // UI-153 v6 R13: the site's footprint outlined
-				LuaNumber hx = 0, hz = 0;
-				rd.Footprint(-leg.id, hx, hz);
-				for (const auto& side : FootprintSides(leg.x, leg.z, hx, hz)) {
-					LuaNumber u0 = 0;
-					const std::vector<FPt> sf = Follow({side[0], side[1]}, H, u0, look.lift, look, pw);
-					EmitRibbon(tmp, look, sf, col, static_cast<LuaNumber>(li), w * look.footW, false, 0, false, 0);
-				}
-			}
+			// bug 29 (owner 2026-12-26): no outline round a build site; the ghost model shows it (HudBuildSites)
 			LuaNumber hx = leg.x - (i > 0 ? g.legs[i - 1].x : headX), hz = leg.z - (i > 0 ? g.legs[i - 1].z : headZ);
 			const LuaNumber hl = std::sqrt(hx * hx + hz * hz);
 			if (hl > look.headingMin) { hx = hx / hl; hz = hz / hl; }

@@ -5,6 +5,7 @@
 
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
+#include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/PlayersOrder.h"
@@ -46,7 +47,7 @@ using OG::LuaNumber;
 constexpr int MAX_UNITS = 300;          // PLACEHOLDER: units whose queues the labels read
 constexpr int MAX_UNITS_SITES = 1000;   // PLACEHOLDER: units whose queued sites show
 constexpr int MAX_SITES = 32;           // PLACEHOLDER
-constexpr float SITE_ALPHA = 0.45f, SITE_LIFT = 4.0f, SITE_LINE = 3.0f;   // DESIGN
+constexpr float SITE_ALPHA = 0.45f;   // DESIGN
 constexpr float SQUARE = 8.0f, HALF = 2.0f;        // DESIGN: elmos a footprint square
 constexpr int ETA_EVERY = 15, ETA_MAX = 64;        // DESIGN: frames between two reads of the labels; labels
 constexpr float ETA_LIFT = 28.0f, ETA_SIZE = 12.0f, ETA_ALPHA = 0.8f;   // DESIGN: elmos, pixels
@@ -173,8 +174,10 @@ protected:
 		}};
 	}
 	void Update(float dt) override {
-		if (auto* port = OrderLinesPort::Get())
+		if (auto* port = OrderLinesPort::Get()) {
 			port->pending.Age(dt, [port](int unit) { port->Ribbon().Event(unit, false); });
+			DragLines(*port, dt);
+		}
 		if (hidden || ArgBool(OFF) || !ArgBool(HELD)) {
 			labels.clear();
 			etaRefresh.remaining = 0;
@@ -246,7 +249,8 @@ private:
 		else if (name == "drawn") {
 			lua_pushinteger(L, lines);
 			lua_pushinteger(L, rallies);
-			return 2;                             // DESIGN: results
+			lua_pushinteger(L, port.Ribbon().Preview().RallyCount());   // bug 27: the rally ribbons' instances
+			return 3;                             // DESIGN: results
 		} else if (name == "legs") {          // UI-153 dev readback: one row per live instance, the 20 floats named
 			static const char* const NAMES[20] = {"x0", "y0", "z0", "u0", "x1", "y1", "z1", "u1", "r", "g", "b", "a",
 				"width", "kind", "anim", "follow", "leg", "shape", "style", "key"};   // RibbonGeom.h's instance layout
@@ -418,6 +422,18 @@ private:
 		port.Queue().Command(unit, shift, cmd < 0, has, {at.x, at.y, at.z}, queued, static_cast<float>(M::Frame()) / M::FramesPerSecond());
 	}
 
+	// bug 26: while a waypoint is dragged (and while its drop reads back) the lines of every list holding it are read again
+	// whenever the point moves, so the legs into and out of it follow the pointer
+	void DragLines(OrderLinesPort& port, float dt) {
+		auto& drag = Core::OrderGeom::TheDragPreview();
+		drag.Age(dt);
+		if (drag.Revision() == dragRevision) return;
+		dragRevision = drag.Revision();
+		for (const int u: drag.Units()) port.Ribbon().Event(u, false);
+		for (const int u: drag.LastUnits()) port.Ribbon().Event(u, false);
+		if (drag.Ferries()) port.Ribbon().BeaconCreated();
+	}
+
 	// ---- drawing, in the widgets' call-ins ----
 	void World(OrderLinesPort& port, const In& in) {
 		lines = rallies = 0;
@@ -429,6 +445,7 @@ private:
 		}
 		if (in.style == "classic") fresh = true;
 		else Ribbons(port, in);
+		port.Ribbon().Preview().RallyFrame(port.Ribbon(), *port.View(), DrawPhases::Facts(), RibbonInputs(in));   // bug 27
 		Labels(port, in);
 		glDisable(GL_DEPTH_TEST);
 		glLineWidth(2.0f);                        // DESIGN: the widget's
@@ -438,6 +455,14 @@ private:
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 	void Ribbons(OrderLinesPort& port, const In& in) {
+		const OrderLinesRibbons::Inputs r = RibbonInputs(in);
+		fresh = port.Ribbon().Draw(*port.View(), DrawPhases::Facts(), r) < 0;
+		if (fresh) return;
+		port.Ribbon().Preview().MoveFrame(port.Ribbon(), *port.View(), DrawPhases::Facts(), r);
+		lines = port.Ribbon().Lines();
+		rallies = port.Ribbon().Rallies();
+	}
+	OrderLinesRibbons::Inputs RibbonInputs(const In& in) {
 		OrderLinesRibbons::Inputs r;
 		r.pathLook = in.style == "path";
 		r.oldHues = OldHues();
@@ -463,13 +488,9 @@ private:
 			const auto sel = M::Selection();
 			r.previewSelection.assign(sel.begin(), sel.end());
 		}
-		fresh = port.Ribbon().Draw(*port.View(), DrawPhases::Facts(), r) < 0;
-		if (fresh) return;
-		port.Ribbon().Preview().MoveFrame(port.Ribbon(), *port.View(), DrawPhases::Facts(), r);
-		lines = port.Ribbon().Lines();
-		rallies = port.Ribbon().Rallies();
+		return r;
 	}
-	// UI-153 v6 R13: a queued build order shows the structure at its site, translucent, with its footprint
+	// UI-153 v6 R13: a queued build order shows the structure at its site, translucent; bug 29 (owner 2026-12-26): no footprint box
 	void Sites(OrderLinesPort& port) {
 		// The site panel already draws snapped, oriented models and
 		// footprints once per shared queue site, excluding work in progress.
@@ -477,27 +498,12 @@ private:
 		if (sites != nullptr && sites->Enabled() && sites->SwitchMode() == Rule::Mode::On) return;
 		const auto& view = *port.View();
 		port.Entries(view, Army(view, MAX_UNITS_SITES), entries);
-		const auto& c = OldHues() ? OG::PaletteOld(OG::Fam::Construction) : OG::PaletteNew(OG::Fam::Construction);
 		int drawn = 0;
 		for (const auto& e: entries) {
 			for (const auto& l: e.legs) {
 				UnitDefView def;
 				if (l.id >= 0 || !view.UnitDefInfo(-l.id, def)) continue;
 				if (drawn++ >= MAX_SITES) return;
-				const auto half = [&](const char* key, int squares) {   // the placement rectangle, else the footprint
-					std::string_view text;
-					float v = static_cast<float>(squares) * SQUARE;
-					if (view.UnitDefParam(-l.id, key, text)) v = std::strtof(std::string(text).c_str(), nullptr);
-					return v / HALF;
-				};
-				const float hx = half("place_x", def.xsize), hz = half("place_z", def.zsize);
-				const float y = Core::HudMarks::MarkHeight(view.GroundHeight(l.x, l.z)) + SITE_LIFT;
-				glColor4f(c[0], c[1], c[2], 1.0f);
-				glLineWidth(SITE_LINE);
-				glBegin(GL_LINE_LOOP);
-				glVertex3f(l.x - hx, y, l.z - hz); glVertex3f(l.x + hx, y, l.z - hz); glVertex3f(l.x + hx, y, l.z + hz); glVertex3f(l.x - hx, y, l.z + hz);
-				glEnd();
-				glLineWidth(2.0f);                // DESIGN: the widget's
 				glColor4f(1.0f, 1.0f, 1.0f, SITE_ALPHA);
 				Shape(-l.id, M::MyTeam(), l.x, HudSites::DrawHeight(-l.id, l.x, l.z), l.z);
 			}
@@ -626,6 +632,7 @@ private:
 	std::vector<Label> labels;
 	bool fresh = true, queueOn = false;
 	int lines = 0, rallies = 0;
+	unsigned dragRevision = 0;            // bug 26: the drag preview's revision last seen
 	OG::EtaRefresh etaRefresh;
 	unsigned etaRevision = 0;
 	bool etaClassic = false;

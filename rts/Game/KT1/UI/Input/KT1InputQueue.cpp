@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputWorld.h"
+#include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
@@ -26,6 +27,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <map>
 
@@ -42,7 +44,7 @@ constexpr char NAME[] = "InputQueue";
 constexpr float GRAB = 10.0f;             // PLACEHOLDER: pixels to grab a waypoint
 constexpr SColor AREA(0.95f, 0.3f, 0.2f, 0.85f);                                // PLACEHOLDER: the attack family
 constexpr HudSites::P::Colour HANDLE{0.95f, 0.9f, 0.6f, 0.9f};                  // PLACEHOLDER: the formation slots' sand
-constexpr float LIFT = 4.0f, HANDLE_R = 12.0f, LINE = 2.0f;                     // DESIGN: elmos, pixels
+constexpr float HANDLE_R = 12.0f, LINE = 2.0f;                                   // DESIGN: elmos, pixels
 constexpr int AREA_SIDES = 48, HANDLE_SIDES = 16;                               // DESIGN
 constexpr char PATROL_TEXT[] = "Patrol Initiated to location!";                // PARITY: the original's cursor text (Engine0012)
 constexpr float PATROL_S = 3.0f;                                                 // PARITY: the original's cursor text seconds
@@ -121,6 +123,7 @@ protected:
 	}
 	void Taken() override {
 		drag.reset();
+		Core::OrderGeom::TheDragPreview().Clear();
 		area.reset();
 		convert.reset();
 		patrolText.reset();
@@ -525,6 +528,7 @@ private:
 			const auto queue = QueueOf(L, w->unit);
 			if (w->index < queue.size()) drag->facing = I::FacingOf(queue[w->index]);
 		}
+		if (w) BeginPreview(*w);
 		return w.has_value();
 	}
 	// the marker a left press takes. R1: without the key none can be grabbed
@@ -688,6 +692,10 @@ private:
 			const auto p = Ground(x, y);
 			if (p) drag->to = p;                                          // off the map the last point on it stands
 			if (I::IsBuildDrag(drag->w.cmd)) drag->hidden = I::NodeHidden(drag->hidden, p, [&](const I::Point& g) { return DragSiteAt(*drag, g); });
+			if (drag->to) {                                               // bug 26: the lines follow the point the release would give
+				const I::Point at = I::IsBuildDrag(drag->w.cmd) ? DragSiteAt(*drag, *drag->to).at : I::Inside(*drag->to, Playable());
+				Core::OrderGeom::TheDragPreview().To(at.x, at.y, at.z);
+			}
 		}
 		if (area) area->radius = Radius(*area, x, y);
 	}
@@ -711,21 +719,62 @@ private:
 		}
 		const auto d = std::exchange(drag, std::nullopt);
 		if (!d) return;
+		// bug 26: a moved point stays drawn where it was dropped until its order reads back changed
+		Core::OrderGeom::TheDragPreview().Release(DropDragged(*d, x, y));
+	}
+	// the dragged point's one order change at the release; false: nothing was given
+	bool DropDragged(const Drag& dragged, float x, float y) {
+		const std::optional<Drag> d = dragged;
 		// OR17: a building's order goes to the site the placement test allows, snapped, or stays
 		if (I::IsBuildDrag(d->w.cmd)) {
-			if (const auto to = I::BuildDrop(Ground(x, y), [&](const I::Point& g) { return DragSiteAt(*d, g); })) MoveWaypoint(d->w, to, std::nullopt, to);
-			return;
+			const auto to = I::BuildDrop(Ground(x, y), [&](const I::Point& g) { return DragSiteAt(*d, g); });
+			if (to) MoveWaypoint(d->w, to, std::nullopt, to);
+			return to.has_value();
 		}
 		auto hit = HitAt(x, y);
-		if (d->w.ferry) return DropFerryPoint(d->w, hit, d->to);
-		if (d->w.rally) return DropRally(d->w, hit, d->to);
+		const bool ground = (hit && hit->kind == I::Drop::Kind::Ground) || d->to;
+		if (d->w.ferry) { DropFerryPoint(d->w, hit, d->to); return ground; }
+		if (d->w.rally) { DropRally(d->w, hit, d->to); return ground; }
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
 		// off the map the waypoint stays
-		if (I::WaypointDragEnd(hit || d->to) == I::DragEnd::Kept) return;
+		if (I::WaypointDragEnd(hit || d->to) == I::DragEnd::Kept) return false;
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit, d->to);
+		return d->to.has_value();
+	}
+	// bug 26: the press on a waypoint tells the order lines which lists hold it (as MoveWaypoint, DropRally and OnFerries find
+	// them at the release), so they draw it at the pointer while it is dragged
+	void BeginPreview(const Waypoint& w) const {
+		namespace OG = Core::OrderGeom;
+		const OG::DragPreview::Grab grab{w.cmd, w.pos.x, w.pos.z, w.target ? *w.target : -1.0f};
+		std::vector<OG::DragPreview::Holder> holders;
+		std::vector<OG::DragPreview::FerryPlace> ferries;
+		if (w.ferry) {
+			for (const int u: OwnUnits()) {
+				const auto points = FerryPointsOf(u);
+				if (u == w.unit || (w.index < points.size() && points[w.index].x == w.pos.x && points[w.index].z == w.pos.z))
+					ferries.push_back({u, static_cast<int>(w.index)});
+			}
+		} else {
+			const auto holds = [&](const I::Queue& q) {
+				return std::any_of(q.begin(), q.end(), [&](const I::Order& c) {
+					if (c.id != w.cmd) return false;
+					if (w.target) return c.params.size() == 1 && c.params[0] == *w.target;
+					return c.params.size() >= 3 && std::fabs(c.params[0] - w.pos.x) <= OG::DragPreview::SAME && std::fabs(c.params[2] - w.pos.z) <= OG::DragPreview::SAME;
+				});
+			};
+			const auto grabbed = w.target || w.rally ? I::Queue{} : Grabbed(w);
+			for (const int u: OwnUnits()) {
+				const auto queue = QueueOf(L, u);
+				std::optional<size_t> at;
+				if (!w.target && !w.rally) at = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
+				if (at) holders.push_back({u, static_cast<int>(*at)});
+				else if (holds(queue) || holds(RallyOf(u))) holders.push_back({u, -1});
+			}
+		}
+		OG::TheDragPreview().Begin(grab, std::move(holders), std::move(ferries));
 	}
 	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a clicked move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
@@ -1191,10 +1240,9 @@ private:
 		}
 		if (!drag || !drag->to || drag->hidden) return;
 		const auto& to = *drag->to;
-		const auto& from = drag->w.pos;
 		glLineWidth(LINE);
 		glSurfaceCircleLua(float3(to.x, to.y, to.z), HANDLE_R, SColor(HANDLE.r, HANDLE.g, HANDLE.b, HANDLE.a), HANDLE_SIDES);
-		HudSites::DrawLine(HANDLE, LINE, {from.x, from.y + LIFT, from.z}, {to.x, to.y + LIFT, to.z});
+		// bug 26: no line from the old point: the order lines themselves follow the point (Core/OrderGeom/DragPreview.h)
 		glLineWidth(1.0f);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 	}

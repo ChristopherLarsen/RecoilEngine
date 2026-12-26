@@ -28,6 +28,10 @@ public:
 	// rebuilt only when its key changes
 	void MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in);
 	int MoveCount() const { return static_cast<int>(move.size()); }
+	// bug 27 (owner 2026-12-26): each own selected factory's rally (with Shift, every own factory's) as a white ribbon with grey
+	// edges from the factory through its rally points, drawn every frame; the factories drawn
+	int RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in);
+	int RallyCount() const { return static_cast<int>(rally.size()); }
 
 private:
 	void MoveNone() { move.clear(); hasKey = false; drewRoute = false; }
@@ -45,6 +49,9 @@ private:
 	int pvAt = 0;
 	int moveEpoch = -1;
 	int loggedMove = -1;
+	std::vector<Core::OrderGeom::Instance> rally;
+	std::vector<int> rallyFacs, rallyTeam;
+	int loggedRally = -1;
 	bool loggedRoute = false;
 };
 
