@@ -73,6 +73,7 @@ public:
 	void SetMaxNanoParticles(int value) { maxNanoParticles = std::max(0, value); }
 
 	void Update();
+	void StepNewEffects(); // KT1: the first step of the effects made since Update, at another rate than 30 (EffectRate.h StepNew)
 	// 01-039: after a load, tell the drawers about the loaded projectiles (their createMe is saved false)
 	void RenderLoadedProjectiles();
 
@@ -119,6 +120,8 @@ public:
 
 	// unsynced
 	GroundFlashContainer groundFlashes;
+	size_t steppedEffects = 0; // KT1: of projectiles[false] and of groundFlashes, how many have had a step
+	size_t steppedFlashes = 0;
 
 private:
 	// event-notifiers
@@ -134,6 +137,7 @@ private:
 		UpdateProjectilesImpl< true>();
 		UpdateProjectilesImpl<false>();
 	}
+	void StepEffects(size_t from, size_t to); // KT1: of projectiles[false]
 
 private:
 	// [0] contains only projectiles that can not change simulation state

@@ -12,6 +12,7 @@
 #define KT1_CORE_PROJECTILES_EFFECT_RATE_H
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 
 #include "Game/KT1/Core/Common/PerStep.h"
@@ -86,6 +87,18 @@ constexpr Growth GrowthOf(float mod, int32_t stepsPerSecond) {
 // Ahead: a value that stock draws ahead of its last step. Between: one that stock draws as the last step left it.
 constexpr float Ahead(float offset, int32_t stepsPerSecond) { return AtSet(stepsPerSecond) ? offset : offset - 1.0f; }
 constexpr float Between(float offset, int32_t stepsPerSecond) { return AtSet(stepsPerSecond) ? 0.0f : offset - 1.0f; }
+
+// An effect made after a step's effects have moved (a hit's is made when the frame is drawn) has had no step yet, and between its last
+// two steps it would have an age below 0: such an effect gets its first step at once. `done`: how many of the list have had theirs;
+// new ones stand at its end. step(from, to) may add more (a spawner's); a chain that never ends is left to the next steps.
+template<class Size, class Step> constexpr void StepNew(std::size_t& done, Size size, Step step) {
+	constexpr int32_t ROUNDS = 4;   // DESIGN
+	for (int32_t i = 0; i < ROUNDS && done < size(); ++i) {
+		const std::size_t from = done, to = size();
+		done = to;
+		step(from, to);
+	}
+}
 
 // what a particle had a step before: undoes one step
 constexpr float SpeedBefore(float speed, float gravity, float keep) { return keep != 0.0f ? speed / keep - gravity : 0.0f; }
