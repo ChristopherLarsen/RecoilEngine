@@ -273,6 +273,7 @@ private:
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch);   // frames to wait; 0: ready
 	void PollAims(int frame);
 	void PollCharges(int frame);
+	void RestCommandTorso(int frame);   // torso-rest: an m3 command unit's mounts go home
 	void MuzzleEffect(const WeaponDef& w, int piece);
 	void FireSpins();
 	void Kick(const WeaponDef& w, int piece, float reload);

@@ -79,7 +79,7 @@ CR_REG_METADATA(CKT1AraCommanderScript, (
 	CR_IGNORED(gait), CR_IGNORED(charge), CR_IGNORED(laser),
 	CR_MEMBER(laserHeading), CR_MEMBER(laserPitch), CR_MEMBER(laserAsked),
 	CR_MEMBER(aimWait), CR_MEMBER(aimYaw), CR_MEMBER(aimPitch), CR_MEMBER(moving), CR_MEMBER(secondNano),
-	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(flashFrames),
+	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(lastAim), CR_MEMBER(flashFrames),
 	CR_SERIALIZER(Serialize),
 	CR_POSTLOAD(RestoreModel),
 	CR_PREALLOC(GetUnit)
@@ -297,6 +297,7 @@ void CKT1AraCommanderScript::NativeFrame(int frame)
 	}
 	PollAims();
 	PollLaser();
+	RestTorso(frame);
 	if (std::erase_if(flashFrames, [frame](int due) { return due <= frame; }) > 0)
 		SetVisibility(definition->flash, false);
 	if (deathFrame >= 0 && frame >= deathFrame - KT1::Core::Wrecks::Timing::HullLead(GAME_SPEED)) {
@@ -337,6 +338,7 @@ CKT1AraCommanderScript::ShotInput CKT1AraCommanderScript::ReadShot() const
 void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 {
 	if (!HasBlockShot(weapon)) { AimUpgrade(weapon, heading, pitch); return; }
+	lastAim = gs->GetLuaSimFrame();
 	aimWait[weapon] = 0;
 	if (weapon == 0) {
 		const auto aim = Ara::AimGun(ReadGun());
@@ -367,6 +369,17 @@ void CKT1AraCommanderScript::ApplyAim(int weapon, float heading, float pitch)
 	aimPitch[weapon] = Ara::BarrelPitch(pitch);
 	aimWait[weapon] = AimReady(weapon) ? 0 : 1;
 	if (aimWait[weapon] == 0) unit->weapons[weapon]->AimScriptFinished(true);
+}
+
+// PARITY (torso-rest, AimRest.h TorsoRestDue): once neither gun has aimed for the main gun's reset time and the unit is not
+// building, the torso and the barrel go back to straight ahead at their aim rates; nothing is asked once they rest
+void CKT1AraCommanderScript::RestTorso(int frame)
+{
+	const Definition& d = *definition;
+	if (!KT1::Core::UnitScript::TorsoRestDue(frame, lastAim, KT1::UnitScripts::TorsoRestSteps(*unit), unit->inBuildStance, unit->IsStunned()))
+		return;
+	if (TurnedAngle(d.turret, Y) != 0.0f) Turn(d.turret, Y, d.cfg.yaw, 0.0f);
+	if (TurnedAngle(d.barrel, X) != 0.0f) Turn(d.barrel, X, d.cfg.gunPitch, 0.0f);
 }
 
 // Ready within the firing tolerance. Waiting for the turn to end instead leaves the gun

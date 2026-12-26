@@ -84,6 +84,7 @@ private:
 	void ApplyAim(int weapon, float heading, float pitch);
 	bool AimReady(int weapon);
 	void PollAims();
+	void RestTorso(int frame);
 	void AimUpgrade(int weapon, float heading, float pitch);
 	void PollLaser();
 	bool Param(const char* name) const;
@@ -103,6 +104,7 @@ private:
 	bool secondNano = false;
 	int poseFrame = -1;
 	int deathFrame = -1;
+	int lastAim = -1000000000; // DESIGN: no aim yet, as CommanderScript.h
 	std::vector<int> flashFrames;
 };
 

@@ -85,6 +85,7 @@ private:
 	void PanelRun(bool open, int frame);
 	bool AimReady(int weapon);
 	void PollAims();
+	void RestTorso(int f);
 	void TurnGuns(float pitch, float rate);
 	bool Param(const char* name) const;
 	bool Working() const;

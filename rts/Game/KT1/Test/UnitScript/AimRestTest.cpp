@@ -81,3 +81,14 @@ KT1_CASE("AIMREST-08", "aim rest: a gun switched off does not turn home the moun
 	const std::vector<Gun> apart{{4, 5, 100, 19}, {6, 7, 190, 23}, {-1, -1, 195, 23}};
 	KT1_CHECK(!MountInUse(apart, 0, 200, delayOf) && !MountInUse(apart, 2, 200, delayOf));   // mounts of their own, or none
 }
+
+KT1_CASE("AIMREST-09", "torso rest: a command unit's torso goes home after the main gun's reset time, not while it builds or is stunned") {
+	const int delay = RestDelayFor(5, 30, 3);   // PARITY: 0.5 s at 10 steps a second (CAimManipulator.cpp:898-909); reaim 3
+	KT1_CHECK_EQ(delay, 5);
+	KT1_CHECK(!TorsoRestDue(105, 100, delay, false, false));   // still within the reset time
+	KT1_CHECK(TorsoRestDue(106, 100, delay, false, false));    // the first step after it
+	KT1_CHECK(!TorsoRestDue(300, 100, delay, true, false));    // building: the arm has the torso
+	KT1_CHECK(TorsoRestDue(301, 100, delay, false, false));    // the build ended long after the last aim: home at once
+	KT1_CHECK(!TorsoRestDue(300, 100, delay, false, true));    // stunned: it holds
+	KT1_CHECK(TorsoRestDue(0, -1000000000, delay, false, false));   // never aimed: at rest, a no-op turn
+}

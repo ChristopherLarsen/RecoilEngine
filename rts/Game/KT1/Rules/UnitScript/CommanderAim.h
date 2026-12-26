@@ -6,7 +6,9 @@
 
 #include <cstdlib>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/FiringSpread.h"
+#include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
@@ -25,6 +27,18 @@ inline void HoldToTolerance(CUnit& unit) {
 	for (CWeapon* w : unit.weapons) {
 		if (w->kt1ReaimStepSq <= 0.0f) w->kt1ReaimStepSq = KT1::Core::Projectiles::ReaimStepSq(ToleranceDegrees(w->weaponDef), true);
 	}
+}
+
+// PARITY (torso-rest, Core/UnitScript/AimRest.h TorsoRestDue): the steps a command unit's torso waits after the last aim
+// before it turns home. The main gun's TargetCheckInterval (customParams scan_interval), never shorter than the engine's gap
+// between two asks of a gun that holds its target (CWeapon::reaimTime). Asked at the frame: the sim rate is set by then
+inline int TorsoRestSteps(const CUnit& unit) {
+	if (unit.weapons.empty()) return 0;
+	const CWeapon* gun = unit.weapons[0];
+	constexpr float BLUEPRINT_S = 3.0f;   // PARITY: faf-re RUnitBlueprint.cpp:950, TargetCheckInterval when a weapon states none
+	const auto it = gun->weaponDef->customParams.find("scan_interval");
+	const float s = it == gun->weaponDef->customParams.end() ? BLUEPRINT_S : static_cast<float>(std::atof(it->second.c_str()));
+	return KT1::Core::UnitScript::RestDelayFor(KT1::Core::Rate::Steps(s), KT1::Core::Rate::Steps(BLUEPRINT_S), gun->reaimTime);
 }
 
 } // namespace KT1::UnitScripts
