@@ -351,6 +351,7 @@ private:
 	bool PlainMoveTo(const float3& g) const; // MO3b: the front order is a move, attack-move or patrol to about this point
 	float CoverReach() const;
 	void GrowCoverReach();
+	float GoalCrowdReach(float dist) const;
 	bool AtCoveredGoal() const; // KT1: near a goal that parked units cover
 	bool AtFullGoal() const override;
 	bool GoalCrowdIsObstacle() const override;

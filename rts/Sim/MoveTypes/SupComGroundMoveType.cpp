@@ -2818,11 +2818,16 @@ void CSupComGroundMoveType::GrowCoverReach()
 	if (coverReach <= COVER_CONTACT_REACH && owner->speed.w > maxSpeed * 0.5f)
 		return;
 	coverRecheckFrame = gs->frameNum;
+	coverReach = GoalCrowdReach(dist);
+}
+
+float CSupComGroundMoveType::GoalCrowdReach(float dist) const
+{
 	const float width = 2.0f * CoverHalf(owner, HalfSize());
 	for (float r = COVER_CONTACT_REACH; ; r *= 2.0f) {
-		coverReach = KT1::Core::Move::CrowdRadius(goalPos.x, goalPos.z, owner->pos.x, owner->pos.z, StandingRound(owner, goalPos, r), width) + width;
-		if (coverReach < r || r >= dist)
-			return;
+		const float reach = KT1::Core::Move::CrowdRadius(goalPos.x, goalPos.z, owner->pos.x, owner->pos.z, StandingRound(owner, goalPos, r), width) + width;
+		if (reach < r || r >= dist)
+			return reach;
 	}
 }
 
@@ -6045,6 +6050,17 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
 	}
 
+	// DESIGN (MO3b): the crowd standing on the goal is the arrival's however far out it reaches: 400 tanks sent to one point planned 46 times a
+	// second round those already there, half the Sim time. Measured when one is met
+	float crowd = -1.0f;
+	const auto atGoalCrowd = [&](const CUnit* u) {
+		if (!CrowdStillOn() || !PlainMoveTo(goalPos))
+			return false;
+		if (crowd < 0.0f)
+			crowd = GoalCrowdReach(owner->pos.distance2D(goalPos));
+		return u->pos.SqDistance2D(goalPos) <= Square(crowd);
+	};
+
 	int found = -1;
 	float3 from = owner->pos;
 	float gone = 0.0f;
@@ -6055,7 +6071,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 			// DESIGN: three quarters of the half footprint: a unit that is only brushed is slid past
 			if (CMoveMath::SupComSegRectDistSq(from, to, u->pos.x, u->pos.z, hx, hz) >= Square(HalfSize() * 0.75f))
 				continue;
-			if (found < 0 || u->id < found)
+			if ((found < 0 || u->id < found) && !atGoalCrowd(u))
 				found = u->id;
 		}
 		gone += from.distance2D(to);
