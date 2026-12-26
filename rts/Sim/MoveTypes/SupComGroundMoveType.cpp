@@ -3808,6 +3808,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		KT1::Core::Move::SideCarry(owner->speed.x, owner->speed.z, motionDir.x, motionDir.z, steerForce, sideX, sideZ);
 		moveRequest.x += sideX;
 		moveRequest.z += sideZ;
+		// Switch SupComStepCap, default 1 (0: the slide comes on top of the way forwards)
+		static const SupComSimSwitch::Switch stepCapOn{"SupComStepCap", true};
+		if (stepCapOn)
+			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(topSpeed, dist));
 	}
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);

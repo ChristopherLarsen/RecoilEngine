@@ -236,6 +236,17 @@ inline void SideCarry(float lastX, float lastZ, float dirX, float dirZ, float gr
 	outZ = z * keep;
 }
 
+// PARITY: CAiPathSpline.cpp:1500-1505 the whole step, forwards and sideways together, is at most the top speed. Without it a unit that slides
+// in a turn gains speed at every step: forwards at full speed and the slide on top (FRM-001-E: 2.5 grew to 13 round a place inside its turn).
+// limit: the top speed of the step, or the way forwards where that is more (a unit still braking down to a lower speed)
+inline void StepCap(float& x, float& z, float limit) {
+	const float sq = x * x + z * z;
+	if (limit <= 0.0f || sq <= limit * limit) return;
+	const float k = limit / std::sqrt(sq);
+	x *= k;
+	z *= k;
+}
+
 // Whether the last step's sideways part is the unit's own travel: not when it was a step onto the line of a gap (linedUp), which ends there.
 inline constexpr bool CarriesSide(bool linedUp) { return !linedUp; }
 
