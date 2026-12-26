@@ -115,7 +115,7 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 	// while the unit is driven, or lift a unit after its factory was destroyed.
 	if (auto* ground = dynamic_cast<CSupComGroundMoveType*>(u.prevMoveType)) {
 		const CUnit* fac = Doors::Living(u.exitFactoryId);
-		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && FactoryDeck(fac, &u).platen > 0.0f;
+		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && !FactoryDeck(fac, &u).quads.empty();
 		ground->SnapToFactoryDeck(onDeck ? fac : nullptr);
 	}
 	u.SetVelocityAndSpeed(u.pos - old);
@@ -142,7 +142,7 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	// building, as its ramps do (playtest bug 32)
 	const float ahead = DEFAULT_RALLY_AHEAD * SQUARE_SIZE;
 	std::vector<RA::WayOut> ways;
-	RA::WaysOut(ExitPoints(fac), fac.buildFacing, fac.xsize * SQUARE_SIZE * 0.5f, fac.zsize * SQUARE_SIZE * 0.5f, f1 * ahead, f2 * ahead, ways);
+	RA::WaysOut(ExitPoints(fac, u), fac.buildFacing, fac.xsize * SQUARE_SIZE * 0.5f, fac.zsize * SQUARE_SIZE * 0.5f, f1 * ahead, f2 * ahead, ways);
 	if (ways.empty()) return false;   // DESIGN: a factory without exit points (the synthetic fixtures of ECO-012 SF-ECO-12) keeps today's orders
 	const RA::WayOut& way = ways.front();
 	RA::DriveFacts f;

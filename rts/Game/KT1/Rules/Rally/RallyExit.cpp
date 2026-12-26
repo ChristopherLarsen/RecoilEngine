@@ -109,9 +109,9 @@ bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued) {
 	}
 	return true;
 }
-std::vector<RA::ExitPoint> RallyApi::ExitPoints(const CUnit& factory) {
+std::vector<RA::ExitPoint> RallyApi::ExitPoints(const CUnit& factory, const CUnit& leaving) {
 	const Rally* r = Rally::Find();
-	return r != nullptr ? r->ExitPoints(factory) : std::vector<RA::ExitPoint>();
+	return r != nullptr ? r->ExitPoints(factory, leaving) : std::vector<RA::ExitPoint>();
 }
 bool RallyApi::Give(int32_t unit, int32_t factory, bool queued) {
 	Rally* r = Rally::Find();
@@ -137,7 +137,7 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 	if (!EngineOnly(u, fac)) return;   // an AI's or another gadget's order is left as it is
 	// a ship keeps its dock exit: no side point (before R3d kept points inside the front step none reached it; FAC-002 C, D)
 	const bool ship = Ship(u);
-	const std::vector<RA::ExitPoint> points = ship ? std::vector<RA::ExitPoint>() : ExitPoints(fac);
+	const std::vector<RA::ExitPoint> points = ship ? std::vector<RA::ExitPoint>() : ExitPoints(fac, u);
 	std::vector<RA::RallyOrder> orders;
 	const size_t n = list != nullptr ? list->size() : 0;
 	for (size_t i = 0; i < n; ++i) orders.push_back(CoreOf((*list)[i]));
@@ -181,10 +181,6 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 // chosen once, as the build starts, and kept for it (SupComFactoryPad::BuildSpin reads it): the exit point GroundExit or
 // SidePoint will pick with the rally as it is now
 void Rally::Spin(const CUnit& u, CUnit& fac) {
-	const auto codeOf = [](const CUnit& of) {
-		const auto it = of.unitDef->customParams.find("eco_code");
-		return it != of.unitDef->customParams.end() ? it->second : std::string();
-	};
 	const int32_t assisted = state.AssistRoot(fac.id, Of(fac.id));
 	const auto rally = state.rally.find(assisted != Doors::NO_UNIT ? assisted : fac.id);
 	RA::RallyOrder first;
@@ -198,12 +194,14 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	}
 	f.fx = fac.pos.x; f.fz = fac.pos.z;
 	f.facing = fac.buildFacing;
-	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
+	const std::vector<RA::ExitPoint> points = ExitPoints(fac, u);
 	f.points = points;
 	// a factory def with its own exit (eco_side_x) has no turns listed
-	const auto spins = configSpins.find(codeOf(fac));
-	if (spins != configSpins.end() && !fac.unitDef->customParams.contains("eco_side_x")) f.spins = spins->second;
-	const auto own = productSpins.find(codeOf(u));
+	const bool ramps = Ramps(fac, u) != nullptr;
+	const auto& table = ramps ? configRampSpins : configSpins;
+	const auto spins = table.find(CodeOf(fac));
+	if (spins != table.end() && (ramps || !fac.unitDef->customParams.contains("eco_side_x"))) f.spins = spins->second;
+	const auto own = productSpins.find(CodeOf(u));
 	if (own != productSpins.end()) f.own = &own->second;
 	Doors::Param(fac, "supcom_build_spin", static_cast<float>(RA::BuildSpin(f)));
 }
@@ -271,7 +269,7 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	p.fx = fac->pos.x; p.fz = fac->pos.z;
 	// ECO-012 v10 R3d: first to the exit point nearest the rally. A naval factory's point takes the build point's lateral
 	// (u->pos is still the build point here) and grows its forward with the built unit's length (SeaFactoryUnit.lua)
-	const std::vector<RA::ExitPoint> points = ExitPoints(*fac);
+	const std::vector<RA::ExitPoint> points = ExitPoints(*fac, *u);
 	RA::ExitCorrection roll;
 	roll.sizeZ = u->unitDef->zsize;
 	roll.fly = u->unitDef->canfly;

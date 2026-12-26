@@ -62,6 +62,13 @@ void Rally::LoadConfig(const LuaTable& t) {
 		configPoints[code].push_back({one.GetFloat("side", 0), one.GetFloat("fwd", 0)});
 		configSpins[code].push_back(one.GetFloat("spin", 0));
 	}
+	const LuaTable ramps = t.SubTable("ramps");
+	for (int i = 1; i <= ramps.GetLength(); ++i) {
+		const LuaTable one = ramps.SubTable(i);
+		const std::string code = one.GetString("code", "");
+		configRamps[code].push_back({one.GetFloat("side", 0), one.GetFloat("fwd", 0)});
+		configRampSpins[code].push_back(one.GetFloat("spin", 0));
+	}
 	const LuaTable own = t.SubTable("product_spins");
 	for (int i = 1; i <= own.GetLength(); ++i) {
 		const LuaTable one = own.SubTable(i);

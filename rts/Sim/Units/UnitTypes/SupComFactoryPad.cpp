@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Placement/Berth.h"
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -79,6 +80,11 @@ float3 SupComFactoryPad::Berth(const CFactory* factory, const UnitDef* buildeeDe
 	return {o.x, 0.0f, o.z};
 }
 
+float SupComFactoryPad::OnDeck(const CFactory* factory, const float3& buildPos)
+{
+	return std::max(buildPos.y, factory->pos.y + KT1::FactoryDeck(factory, nullptr).Lift(buildPos.x, buildPos.z));
+}
+
 bool SupComFactoryPad::Inside(const CUnit* factory, const CUnit* unit)
 {
 	float hx = factory->xsize * (SQUARE_SIZE >> 1), hz = factory->zsize * (SQUARE_SIZE >> 1);
@@ -97,7 +103,7 @@ std::optional<float3> SupComFactoryPad::WayOut(const CUnit* factory, const CUnit
 		return std::nullopt;
 
 	std::vector<KT1::Core::Rally::WayOut> ways;
-	KT1::Core::Rally::WaysOut(KT1::RallyApi::ExitPoints(*factory), factory->buildFacing, hx, hz, to.x, to.z, ways);
+	KT1::Core::Rally::WaysOut(KT1::RallyApi::ExitPoints(*factory, *unit), factory->buildFacing, hx, hz, to.x, to.z, ways);
 
 	const auto open = [&](const KT1::Core::Rally::WayOut& way) {
 		MoveTypes::CheckCollisionQuery query(unit);
