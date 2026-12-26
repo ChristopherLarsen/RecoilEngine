@@ -251,6 +251,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(laneDir),
 	CR_MEMBER(crossYieldTo),
 	CR_MEMBER(crossCap),
+	CR_MEMBER(headOnTo),
 	CR_MEMBER(standerPlanned),
 	CR_MEMBER(standerPlannedFrame),
 	CR_MEMBER(yieldSettleFrames),
@@ -1725,6 +1726,10 @@ bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const fl
 	return !mt->FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 }
 
+// PTH-002-E. Switch SupComLaneAim, default 0 until it has run (0: a point of the lane that lies in the wall is given up). First read in the serial update
+static bool LaneAimOn() { static const SupComSimSwitch::Switch on{"SupComLaneAim", false}; return on; }
+// MO3. Switch SupComHeadOnLook, default 1 (0: one coming the other way is seen five footprints off, no further)
+static bool HeadOnLookOn() { static const SupComSimSwitch::Switch on{"SupComHeadOnLook", true}; return on; }
 // PTH-002-E. Switch SupComRestAim, default 0: a unit at rest judges the traffic by the way its body faces. 1: by its way on; that lengthened the
 // stops of real tanks on seeds 14, 21 and 24 (KardashevMac, engine 06aad79f12). First read in the serial update
 static bool RestAimOn() { static const SupComSimSwitch::Switch on{"SupComRestAim", false}; return on; }
@@ -1826,12 +1831,30 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 			return behind;
 	}
 
+	// MO3: beside the line of one that comes from further off (GiveWayAmong found it), where nothing nearer asks for a step
+	const CUnit* comer = (headOnTo >= 0 && !laneOn && !arriving)? unitHandler.GetUnit(headOnTo): nullptr;
+	if (comer != nullptr && comer->moveDef != nullptr) {
+		const float3 line = (comer->speed * XZVector).SafeNormalize2D() * -1.0f;   // the other's way, seen from here
+		const float3 to = (comer->pos - opos) * XZVector;
+		if (to.dot(line) > 0.0f && line.dot(front) > 0.7f) {
+			const float3 lineRight = float3(-line.z, 0.0f, line.x);
+			const float otherFp = std::max(comer->moveDef->xsize, comer->moveDef->zsize) * SQUARE_SIZE;
+			// PARITY: faf-re CAiSteeringImpl.cpp:327-335, 700-735, as the wide step above
+			float3 p = opos + to + lineRight * (KT1::Core::Move::HeadOnSide(to.dot(lineRight), fp, otherFp) * (fp + otherFp + 0.5f * SQUARE_SIZE));
+			p.y = opos.y;
+			if (!FootprintBlocked(p))
+				return p;
+		}
+	}
+
 	// PTH-002-E: along its wall
 	if (laneOn) {
 		float3 p = lanePt + laneDir * (((opos - lanePt) * XZVector).dot(laneDir) + fp * 2.5f);
 		p.y = opos.y;
-		if (!FootprintBlocked(p))
-			return p;
+		const float3 laneRight = float3(-laneDir.z, 0.0f, laneDir.x);
+		float off = 0.0f;
+		if (KT1::Core::Move::LanePoint(LaneAimOn()? HalfSize(): 0.0f, [&](float d) { return !FootprintBlocked(p + laneRight * d); }, off))
+			return p + laneRight * off;
 	}
 
 	return aim;
@@ -3925,6 +3948,13 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					if (along.x == 0.0f) step.x = 0.0f;
 					if (along.z == 0.0f) step.z = 0.0f;
 				}
+				// Switch SupComPassTowards, default 1 (0: a step along the parked one's side is taken wherever it leads)
+				static const SupComSimSwitch::Switch passTowardsOn{"SupComPassTowards", true};
+				if (passTowardsOn && (step.x == 0.0f) != (step.z == 0.0f) && !step.same(moveRequest)) {
+					const float3 toPoint = currWayPoint - owner->pos, toGoal = goalPos - owner->pos;
+					if (!((step.x != 0.0f)? KT1::Core::Move::SlidesOn(step.x, toPoint.x, toGoal.x): KT1::Core::Move::SlidesOn(step.z, toPoint.z, toGoal.z)))
+						return false;
+				}
 				if (step.SqLength2D() < Square(0.1f * moveRequest.Length2D()) || FootprintBlocked(owner->pos + step) || EntersNewObstacle(owner, owner->pos, owner->pos + step))
 					return false;
 				moveRequest = step;
@@ -6012,7 +6042,9 @@ void CSupComGroundMoveType::UpdateCrossing()
 	const int held = crossYieldTo;
 	crossYieldTo = -1;
 	crossCap = -1.0f;
-	RestAimOn();   // its first question reads the match option: not on several threads
+	headOnTo = -1;
+	RestAimOn();   // their first question reads the match option: not on several threads
+	LaneAimOn();
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
@@ -6046,8 +6078,9 @@ void CSupComGroundMoveType::UpdateCrossing()
 		GiveWayAmong(*plain.units, dir, held);
 		const int plainTo = std::exchange(crossYieldTo, -1);
 		const float plainCap = std::exchange(crossCap, -1.0f);
+		const int plainHeadOn = std::exchange(headOnTo, -1);
 		GiveWayAmong(crossUnits, dir, held);
-		if (plainTo != crossYieldTo || plainCap != crossCap)
+		if (plainTo != crossYieldTo || plainCap != crossCap || plainHeadOn != headOnTo)
 			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH crossing f=%d unit=%d to=%d plain=%d cap=%f plain=%f", gs->frameNum, owner->id, crossYieldTo, plainTo, crossCap, plainCap);
 		return;
 	}
@@ -6070,7 +6103,8 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 	in.threadOwner = thread;
 	quadField.GetQuads(in, owner->pos, reach);
 	const int seen = gs->GetMtTempNum(thread);
-	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0};
+	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0,
+		HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
 
 	crossUnits.clear();
 	for (const int i: *in.quads) {
@@ -6086,6 +6120,7 @@ void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
 {
 	const float3 pos = owner->pos * XZVector;
+	float headOnAlong = 0.0f;   // the way to headOnTo
 
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
@@ -6121,6 +6156,18 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 				if ((crossCap < 0.0f || slow < crossCap) && HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Brake
 					&& HeadOnRoom(mt, odir, owner->pos))   // no room for its wide step: both take the short one (PTH-002-E)
 					crossCap = slow;
+			}
+			// the same from further off, by the other's line: this one's own turns while it steps aside
+			const float way = -to.dot(odir);
+			if (HeadOnLookOn() && (headOnTo < 0 || way < headOnAlong)
+				&& math::fabs(to.dot(float3(-odir.z, 0.0f, odir.x))) < HalfSize() + mt->HalfSize() + KT1::Core::Move::MEET_BESIDE
+				&& KT1::Core::Move::MeetsAhead(way, maxSpeed * GAME_SPEED, mt->maxSpeed * GAME_SPEED,
+					((goalPos - owner->pos) * XZVector).Length2D(), ((mt->goalPos - u->pos) * XZVector).Length2D())) {
+				if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+				if (HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Aside) {
+					headOnTo = u->id;
+					headOnAlong = way;
+				}
 			}
 			continue;
 		}

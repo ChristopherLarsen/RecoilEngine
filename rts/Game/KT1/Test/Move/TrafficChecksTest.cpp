@@ -288,6 +288,32 @@ KT1_CASE("MOVE-TWO-WIDE", "PTH-002 R4: an opening for two side by side is one to
 	KT1_CHECK(TurnsAbreast(2, 1) && TurnsAbreast(1, 2) && TurnsAbreast(10, 10));
 }
 
+KT1_CASE("MOVE-MEETS-AHEAD", "MO3: two that come at each other see it two seconds of both ways off, unless one stops before they meet") {
+	using namespace KT1::Core::Move;
+	const float v = 27.2f;   // a T1 tank, elmos a second
+	KT1_CHECK(MeetsAhead(96.0f, v, v, 300.0f, 300.0f));      // five footprints were 40
+	KT1_CHECK(MeetsAhead(108.0f, v, v, 300.0f, 300.0f));
+	KT1_CHECK(!MeetsAhead(109.0f, v, v, 300.0f, 300.0f));
+	KT1_CHECK(!MeetsAhead(-1.0f, v, v, 300.0f, 300.0f));     // past each other
+	KT1_CHECK(!MeetsAhead(96.0f, v, v, 47.0f, 300.0f));      // this one arrives first
+	KT1_CHECK(!MeetsAhead(96.0f, v, v, 300.0f, 47.0f));      // the other does
+	KT1_CHECK(!MeetsAhead(60.0f, v, 0.0f, 300.0f, 1.0f));    // 2 s of its own way are 54
+}
+
+KT1_CASE("MOVE-LANE-POINT", "PTH-002-E: a lane a few degrees off the corridor keeps its point beside the wall, not in it") {
+	using namespace KT1::Core::Move;
+	// seed 6, u4 at f=8112: the lane at z 1176.6, its point 40 on along (0.99, -0.13) at 1171.4; the middle of the tank fits from 1176 to 1208
+	const auto free = [](float z) { return z >= 1176.0f && z <= 1208.0f; };
+	float off = 9.0f;
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1171.41f + d * 0.99f); }, off));
+	KT1_CHECK_EQ(off, 5.0f);
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1212.6f + d * 0.99f); }, off) && off == -5.0f);   // the other wall
+	KT1_CHECK(LanePoint(8.0f, [&](float d) { return free(1180.0f + d); }, off) && off == 0.0f);            // free: as it was
+	off = 9.0f;
+	KT1_CHECK(!LanePoint(8.0f, [&](float d) { return free(1160.0f + d); }, off) && off == 9.0f);
+	KT1_CHECK(!LanePoint(0.0f, [&](float d) { return free(1171.41f + d); }, off));                         // the switch off
+}
+
 KT1_CASE("MOVE-REST-LINE", "PTH-002-E: a unit at rest judges oncoming traffic by its way, whichever way its body has turned") {
 	using namespace KT1::Core::Move;
 	float x = 9.0f, z = 9.0f;

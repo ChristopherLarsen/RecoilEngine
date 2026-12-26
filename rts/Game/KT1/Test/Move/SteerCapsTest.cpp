@@ -366,4 +366,9 @@ KT1_CASE("MOVE-PASS-BESIDE", "a step past a parked unit is taken when the footpr
 	KT1_CHECK(along(-5.9f, -18.6f, 0.2f, 0.6f) == std::make_tuple(true, 0.2f, 0.6f));   // not there yet
 	KT1_CHECK(along(16.1f, 3.0f, -0.6f, 0.2f) == std::make_tuple(true, 0.0f, 0.2f));
 	KT1_CHECK(!std::get<0>(along(-5.9f, -12.0f, 0.2f, 0.6f)));     // on top of each other: no side
+	// SupComPassTowards: that slide leads to the point behind it; PROBE-MOVE2-WORKER-ONLY-WAY: a tank on its line, the point and the goal straight on
+	KT1_CHECK(SlidesOn(0.2f, 5.9f, 5.9f));
+	KT1_CHECK(SlidesOn(0.2f, 9.0f, -3.0f));    // round it by the path's next point, though the goal lies the other way
+	KT1_CHECK(!SlidesOn(0.13f, -0.6f, -0.6f));
+	KT1_CHECK(!SlidesOn(0.13f, 0.0f, 0.0f));
 }
