@@ -264,6 +264,8 @@ KT1_CASE("MOV-DS29-GROUP-ORDER-NO-PUSH", "DS-000029: units whose head commands a
 	KT1_CHECK(SharedHeadOrder(ScriptIssueId(100, 0), 10, ScriptIssueId(100, 0), 10));
 	KT1_CHECK(ScriptIssueId(100, 0) != ScriptIssueId(100, 1) && ScriptIssueId(100, 0) != ScriptIssueId(101, 0));
 	KT1_CHECK(ScriptIssueId(100, 0) > IssueId(100, 0x3FFF) && ScriptIssueId(100, 0x3FFF) < BatchIssueId(100, 0));
+	// MO3a: mates of one formation, whatever order each is at; none for two that are in no formation
+	KT1_CHECK(FormationMates(7, 7) && !FormationMates(7, 8) && !FormationMates(7, 0) && !FormationMates(0, 0));
 }
 
 KT1_CASE("MOVE-SIDE-GRIP", "a surface unit grips sideways with its own steer force, else with its acceleration") {
@@ -280,6 +282,42 @@ KT1_CASE("MOVE-SIDE-GRIP", "a surface unit grips sideways with its own steer for
 	SideCarry(0.0f, -0.8f, 0.0f, 1.0f, 0.03f, x, z);
 	KT1_CHECK_EQ(x, 0.0f);
 	KT1_CHECK_EQ(z, 0.0f);
+}
+
+KT1_CASE("MOVE-STEP-CAP", "a unit that slides in a turn never goes faster than its top speed, and gets to a place beside it") {
+	using namespace KT1::Core::Move;
+	float cx = 0.3f, cz = 0.4f;
+	StepCap(cx, cz, 0.5f);   // at the limit: as it was
+	KT1_CHECK(cx == 0.3f && cz == 0.4f);
+	StepCap(cx, cz, 0.25f);
+	KT1_CHECK(std::fabs(cx - 0.15f) < 1e-6f && std::fabs(cz - 0.2f) < 1e-6f);
+	// the unit of FRM-001-E, map units and seconds: top speed 2.5, turn 120 degrees, grip 2; the place is 3 to its side and 3 behind
+	const auto drive = [](bool capped, float& fastest) {
+		const float dt = 1.0f / 30.0f, speed = 2.5f, turn = 2.0944f;
+		float x = 0.0f, z = 0.0f, h = 0.0f, vx = 0.0f, vz = speed;
+		fastest = 0.0f;
+		for (int f = 0; f < 600; f++) {
+			const float dx = -3.0f - x, dz = -3.0f - z;
+			if (dx * dx + dz * dz < 1.0f) return f;
+			const float off = std::remainder(std::atan2(dx, dz) - h, 6.2831853f);
+			h += std::fmax(-turn * dt, std::fmin(turn * dt, off));
+			const float ux = std::sin(h), uz = std::cos(h);
+			float sx, sz;
+			SideCarry(vx, vz, ux, uz, 2.0f * dt, sx, sz);
+			vx = ux * speed + sx;
+			vz = uz * speed + sz;
+			if (capped) StepCap(vx, vz, speed);
+			fastest = std::fmax(fastest, std::sqrt(vx * vx + vz * vz));
+			x += vx * dt;
+			z += vz * dt;
+		}
+		return -1;
+	};
+	float fastest = 0.0f;
+	KT1_CHECK(drive(false, fastest) < 0 && fastest > 10.0f);   // as it was: never there, ever faster
+	const int there = drive(true, fastest);
+	KT1_CHECK(there > 0 && there < 150);
+	KT1_CHECK(fastest <= 2.5f + 1e-4f);
 }
 
 namespace {
