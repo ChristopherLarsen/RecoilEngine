@@ -28,6 +28,7 @@
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Exceptions.h"
@@ -658,7 +659,9 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.rockAmp = Band(band, ROCK[0], ROCK[1], ROCK[2]);
 	U.h = D.Num("h", 4);                                                 // PLACEHOLDER: anim.lua's default height, elmos
 	U.plantFall = D.Num("plant_fall", 0);                                // MaxFootFall, elmos (0: the foot)
-	U.hoverH = D.Num("hover_h", 0.5f);                                   // PLACEHOLDER: loco.lua's default
+	// the hover move class holds its height itself (SupComGroundMoveType, supcom_hover_height)
+	U.hoverH = US::HoverLift(D.Num("hover_h", 0.5f), def.pathType != -1U   // PLACEHOLDER: loco.lua's default
+		&& moveDefHandler.GetMoveDefByPathType(def.pathType)->speedModClass == MoveDef::Hover);
 	U.spin = D.Is1("a_spin");
 	U.pfwd = D.Is1("a_pfwd");
 	U.air = def.canfly;

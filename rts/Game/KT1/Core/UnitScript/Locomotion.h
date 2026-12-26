@@ -21,15 +21,20 @@ inline bool HasLandCycle(int loco) {
 	return loco == UnitAnim::L_LEGS || loco == UnitAnim::L_WHEELS || loco == UnitAnim::L_TREADS;
 }
 
-// 03-086: a hull rocks at the surface, even when idle. Preserve hover bob on dry land.
+// 03-086: a hull rocks at the surface, even when idle. A hovering body never does (owner 2026-12-26: units that float above the
+// ground do not bob, sway or list).
 inline bool RockBody(const UnitAnim::UnitState& u) {
-	return u.body == UnitAnim::B_ROCK && (u.layer == UnitAnim::Y_SURFACE ||
+	return u.body == UnitAnim::B_ROCK && u.loco != UnitAnim::L_HOVER && u.locoWater != UnitAnim::L_HOVER && (u.layer == UnitAnim::Y_SURFACE ||
 		(u.loco != UnitAnim::L_WAKE && u.locoWater != UnitAnim::L_WAKE));
 }
 
 inline bool ShowWake(const UnitAnim::UnitState& u, bool moving) {
 	return moving && u.layer == UnitAnim::Y_SURFACE;
 }
+
+// How far the model stands above the unit's own position. A mover that holds the hover height itself adds nothing; a model with
+// fans on a mover that stays on the ground gets its art's height. A fixed offset in both cases, with no bob.
+inline float HoverLift(float hoverH, bool moverHovers) { return moverHovers ? 0.0f : hoverH; }
 
 // The ship's turn bank belongs to its rocking surface pose. A submarine also uses L_WAKE.
 inline bool SurfaceTurn(const UnitAnim::UnitState& u, bool submarine) {

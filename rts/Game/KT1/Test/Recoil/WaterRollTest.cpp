@@ -56,8 +56,16 @@ KT1_CASE("WATER-ROCK-WAKE", "03-086 idle ships rock without a wake and submerged
 	KT1_CHECK(!RockBody(u) && !ShowWake(u, true));
 	u.layer = Y_LAND; u.loco = L_LEGS; u.locoWater = L_WAKE;
 	KT1_CHECK(!RockBody(u) && !ShowWake(u, true));
-	u.loco = u.locoWater = L_HOVER;
-	KT1_CHECK(RockBody(u));
+	u.loco = u.locoWater = L_HOVER;   // owner 2026-12-26: a hovering body does not rock, on land or over water
+	KT1_CHECK(!RockBody(u));
+	u.layer = Y_SURFACE;
+	KT1_CHECK(!RockBody(u));
+}
+
+KT1_CASE("HOVER-LIFT-ONCE", "the mover's hover height is not raised again by the model's; a hovering model on a ground mover keeps its own") {
+	using KT1::Core::UnitScript::HoverLift;
+	KT1_CHECK_EQ(HoverLift(0.5f, true), 0.0f);
+	KT1_CHECK_EQ(HoverLift(1.02f, false), 1.02f);
 }
 
 KT1_CASE("WATER-ROLL-SURFACE", "03-089 turn banking is for a rocking surface ship, excluding submarines and hovercraft") {
