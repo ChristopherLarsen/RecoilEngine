@@ -27,6 +27,13 @@ inline int Steps(float seconds, int stepsPerSecond) {
 	constexpr float HALF = 0.5f;   // DESIGN: rounds to the nearest
 	return std::max(1, static_cast<int>(std::floor(seconds * static_cast<float>(stepsPerSecond) + HALF)));
 }
+// how many steps before its wreck is due a hull tells the engine that it may go. PARITY: lua/sim/Unit.lua DestroyUnit: the hull goes one tick (0.1 s) after
+// its wreck comes. The engine takes a unit away TAKEN steps after it was told, 0.07 s at 30 steps a second, but 0.2 s at 10
+inline int HullLead(int stepsPerSecond) {
+	constexpr int TAKEN = 2;       // DESIGN: CUnitHandler::Update queues the unit in the next step and deletes it in the one after
+	constexpr float TICK = 0.1f;   // PARITY: one tick
+	return std::max(0, TAKEN - Steps(TICK, stepsPerSecond));
+}
 // the original's scale: the mean of the blueprint's SizeX and SizeZ, from the engine footprint (xsize, zsize in squares)
 inline float SinkScale(int xsize, int zsize) {
 	return (static_cast<float>(xsize) + static_cast<float>(zsize)) * 0.5f / SQUARES_PER_SCALE;
