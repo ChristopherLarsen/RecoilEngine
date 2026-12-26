@@ -195,7 +195,8 @@ private:
 					const float size = std::clamp(ICON_SHARE * std::min(skirt.w, skirt.h), ICON_MIN, ICON_MAX);
 					H::DrawSiteIcon(q.site.x, q.site.y + ICON_LIFT + size * 0.5f, q.site.z, size);
 				} else {
-					H::DrawOutline(q.site.x, q.site.z, skirt, P::Look::BLOCKED);
+					const auto at = H::SiteCentre(q.site.def, q.site.x, q.site.z, q.site.facing);
+					H::DrawOutline(at.x, at.z, skirt, P::Look::BLOCKED);
 				}
 			} else {
 				c.a = IDLE;
@@ -227,7 +228,10 @@ private:
 			H::DrawLine(PRIMARY_LINE, PRIMARY_WIDTH, *at, {t->x, y + LINE_LIFT, t->z});
 			if (t->state == Core::HudBuild::TargetState::Next) {
 				const auto key = std::find_if(sites.begin(), sites.end(), [&](const auto& e) { return e.first.def == t->def && Contains(e.second.site, t->x, t->z); });
-				if (key != sites.end()) H::DrawOutline(t->x, t->z, H::SkirtSize(t->def, key->second.site.facing), P::Look::QUEUED);
+				if (key == sites.end()) continue;
+				const int facing = key->second.site.facing;
+				const auto centre = H::SiteCentre(t->def, t->x, t->z, facing);
+				H::DrawOutline(centre.x, centre.z, H::SkirtSize(t->def, facing), P::Look::QUEUED);
 			}
 		}
 	}

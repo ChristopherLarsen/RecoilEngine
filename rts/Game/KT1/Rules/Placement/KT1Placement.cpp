@@ -277,6 +277,7 @@ void PlacementRule::ReadDefs() {
 		d.placeX = px;
 		if (d.hasPlace) { d.kind.placeX = px; d.kind.placeZ = pz; }   // DS-000113
 		d.placeZ = pz;
+		if (float ox = 0, oz = 0; d.hasPlace && ParseFloat(Param(*ud, "place_shift_x"), ox) && ParseFloat(Param(*ud, "place_shift_z"), oz)) { d.kind.shiftX = ox; d.kind.shiftZ = oz; }
 		d.buildDistance = ud->buildDistance;
 		if (const std::string to = Param(*ud, "eco_upgrade_to"); !to.empty()) {
 			if (const UnitDef* t = unitDefHandler->GetUnitDefByName(to); t != nullptr) d.upgradeTo = t->id;
@@ -323,7 +324,8 @@ P::Rect PlacementRule::Rect(int def, float x, float z, int facing) const {
 // BLD-006 v2 R5: sites, props and units on a site use it; the snap, terrain and the engine use Rect
 P::Rect PlacementRule::PlaceRect(int def, float x, float z, int facing) const {
 	const DefRow& d = defs[def];
-	return P::Around(x, z, P::PlaceHalf(d.kind.xsize, d.kind.zsize, d.hasPlace, d.placeX, d.placeZ, facing));
+	const P::BerthOffset to = P::TurnBerth(d.kind.shiftX, d.kind.shiftZ, facing);
+	return P::Around(x + to.x, z + to.z, P::PlaceHalf(d.kind.xsize, d.kind.zsize, d.hasPlace, d.placeX, d.placeZ, facing));
 }
 
 P::Rect PlacementRule::UnitRect(const CUnit& u) const { return Rect(u.unitDef->id, u.pos.x, u.pos.z, u.buildFacing); }

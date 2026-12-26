@@ -27,6 +27,7 @@ bool HasBuildingPlate(int def);
 P::Size Footprint(int def, int facing);
 P::Size PlaceSize(int def, int facing);
 P::Size SkirtSize(int def, int facing);
+P::Point SiteCentre(int def, float x, float z, int facing);      // of both, for a structure at (x, z)
 P::Size Pitch(int def, int facing, float gap);
 const std::vector<Core::Placement::Deposit>& Points();          // the map's deposits
 float Cell();                                                   // the build grid (gamedata/place_values), 16 without

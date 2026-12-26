@@ -491,11 +491,12 @@ private:
 					return v / HALF;
 				};
 				const float hx = half("place_x", def.xsize), hz = half("place_z", def.zsize);
+				const auto at = HudSites::SiteCentre(-l.id, l.x, l.z, 0);
 				const float y = Core::HudMarks::MarkHeight(view.GroundHeight(l.x, l.z)) + SITE_LIFT;
 				glColor4f(c[0], c[1], c[2], 1.0f);
 				glLineWidth(SITE_LINE);
 				glBegin(GL_LINE_LOOP);
-				glVertex3f(l.x - hx, y, l.z - hz); glVertex3f(l.x + hx, y, l.z - hz); glVertex3f(l.x + hx, y, l.z + hz); glVertex3f(l.x - hx, y, l.z + hz);
+				glVertex3f(at.x - hx, y, at.z - hz); glVertex3f(at.x + hx, y, at.z - hz); glVertex3f(at.x + hx, y, at.z + hz); glVertex3f(at.x - hx, y, at.z + hz);
 				glEnd();
 				glLineWidth(2.0f);                // DESIGN: the widget's
 				glColor4f(1.0f, 1.0f, 1.0f, SITE_ALPHA);

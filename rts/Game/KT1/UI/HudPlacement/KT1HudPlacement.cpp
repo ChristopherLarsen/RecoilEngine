@@ -362,8 +362,10 @@ private:
 			return;
 		}
 		if (ArgBool(0)) return;
-		for (const auto& s: entries)
-			outlined.push_back({s.x, s.z, H::SkirtSize(s.def, s.facing), s.verdict.reason.empty() ? P::Look::VALID : P::Look::BLOCKED});
+		for (const auto& s: entries) {
+			const auto at = H::SiteCentre(s.def, s.x, s.z, s.facing);
+			outlined.push_back({at.x, at.z, H::SkirtSize(s.def, s.facing), s.verdict.reason.empty() ? P::Look::VALID : P::Look::BLOCKED});
+		}
 		if (outlined.empty()) return;
 		gridShown = true;
 		const float now = HudKit::Now();
@@ -372,10 +374,11 @@ private:
 			existing.clear();
 			for (const auto& u: H::OwnInView(L)) {
 				const auto size = H::SkirtSize(u.def, u.facing);
+				const auto at = H::SiteCentre(u.def, u.x, u.z, u.facing);
 				if (u.mobile && std::none_of(outlined.begin(), outlined.end(), [&](const Outline& s) {
-					return P::NearbySkirt({s.x, s.z}, s.size, {u.x, u.z}, size);
+					return P::NearbySkirt({s.x, s.z}, s.size, at, size);
 				})) continue;
-				existing.push_back({u.x, u.z, size, P::Look::EXISTING, u.unit, u.mobile});
+				existing.push_back({at.x, at.z, size, P::Look::EXISTING, u.unit, u.mobile});
 			}
 		}
 		for (auto& unit: existing) {

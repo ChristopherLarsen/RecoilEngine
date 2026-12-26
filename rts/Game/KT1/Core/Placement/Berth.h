@@ -21,7 +21,9 @@ inline float BerthSide(float berth, float dockEdge, float halfBeam) {
 }
 
 // The yard's side and ahead as map axes, by build facing (0 south, 1 east, 2 north, 3 west), as the exit points turn
-// (Core/Rally SidePoint).
+// (Core/Rally SidePoint). A site's own centre turns the same way: the original's skirt starts at Physics.SkirtOffset from the
+// footprint's low corner (RUnitBlueprint.cpp GetSkirtRect), so a yard's dock stands to one side of its site and the berth is
+// inside it. Ours gives the way between the two centres: customParams place_shift_x and place_shift_z, elmos.
 struct BerthOffset { float x = 0.0f, z = 0.0f; };
 inline BerthOffset TurnBerth(float side, float ahead, int32_t facing) {
 	const float fx = float((facing == 1) - (facing == 3));

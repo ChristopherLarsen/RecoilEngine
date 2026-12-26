@@ -252,7 +252,8 @@ private:
 		const int facing = HudSites::Facing();
 		const auto snap = HudSites::Snap(-*id, at->x, at->z, facing);
 		const auto site = HudMarks::BuildPos(-*id, snap.x, snap.y, snap.z, facing);
-		C::Structure out{GHOST, M::MyTeam(), site.x / MU, site.z / MU, AdjacentOf(-*id)};
+		const auto centre = HudSites::SiteCentre(-*id, site.x, site.z, facing);   // a naval factory stands to one side of its site
+		C::Structure out{GHOST, M::MyTeam(), centre.x / MU, centre.z / MU, AdjacentOf(-*id)};
 		if (facing % 2 == 1) std::swap(out.info.width, out.info.depth);   // DESIGN: turned a quarter
 		return out;
 	}
@@ -268,8 +269,10 @@ private:
 			for (const auto& u: HudMarks::Units(L, Joins)) {
 				if (!u.allied || !u.built) continue;
 				auto info = AdjacentOf(u.def);
-				if (U::Facing(L, u.unit) % 2 != 0) std::swap(info.width, info.depth);
-				structs.push_back({u.unit, u.team, u.x / MU, u.z / MU, info});
+				const int facing = U::Facing(L, u.unit);
+				if (facing % 2 != 0) std::swap(info.width, info.depth);
+				const auto centre = HudSites::SiteCentre(u.def, u.x, u.z, facing);
+				structs.push_back({u.unit, u.team, centre.x / MU, centre.z / MU, info});
 			}
 			places.clear();
 			for (const auto& s: structs) places[s.id] = {s.x * MU, s.z * MU};
