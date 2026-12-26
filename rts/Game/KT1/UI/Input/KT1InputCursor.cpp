@@ -405,13 +405,12 @@ private:
 		if (const auto r = I::TeleportReadout(jumps, onMap)) Lines(*r, m);
 	}
 	// UI23: the readout beside the pointer, the original's two lines: an energy icon and the energy in yellow, a clock and the time.
-	// The icons are plain stand-ins until the art comes.
+	// Our own icons: tools/ui/make_readout_icons.py in the game repository.
 	void Lines(const I::Readout& r, const Input::Pointer& m) const {
 		const float s = Scale(), icon = ICON * s, x = m.x + JUMP_X * s, top = m.y - JUMP_Y * s;
 		const float low = top - icon - ICON_GAP * s, text = x + icon + TEXT_GAP * s;
-		HudDraw::Rect(ENERGY, {x, top - icon, x + icon, top});
-		HudDraw::Rect(WHITE, {x, low - icon, x + icon, low});
-		HudDraw::Rect({0.0f, 0.0f, 0.0f, 1.0f}, {x + icon * 0.25f, low - icon * 0.75f, x + icon * 0.75f, low - icon * 0.25f});   // the clock's face
+		HudDraw::Image("LuaUI/skin/img/readout_energy.png", {x, top - icon, x + icon, top});
+		HudDraw::Image("LuaUI/skin/img/readout_clock.png", {x, low - icon, x + icon, low});
 		HudDraw::Text(r.energy, text, top - icon * 0.8f, JUMP_SIZE * s, ENERGY);
 		HudDraw::Text(r.time, text, low - icon * 0.8f, JUMP_SIZE * s, WHITE);
 		HudDraw::End();
