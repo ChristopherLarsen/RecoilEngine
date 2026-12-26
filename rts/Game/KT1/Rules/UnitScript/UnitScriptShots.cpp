@@ -145,7 +145,7 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 			if (w->carrier < 0) return;   // a carried gun waits: its carrier may still turn the arc onto the target
 		}
 	} else {
-		if (definition->commandUnit) s.unit.W[weapon].aimFrame = f;   // torso-rest: RestCommandTorso reads it
+		if (definition->commandUnit && weapon < static_cast<int>(s.unit.W.size())) s.unit.W[weapon].aimFrame = f;   // torso-rest: RestCommandTorso reads it
 		if (!reach) { unit->weapons[weapon]->AimScriptFinished(false); return; }
 		drop();
 		TurnYaw(*w, yaw);
