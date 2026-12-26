@@ -10,7 +10,10 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/MatchStart/Seats.h"
 #include "Game/KT1/Core/MatchStart/Showcase.h"
+#include "Game/KT1/Core/Placement/TerrainHeights.h"
+#include "Map/MapDamage.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Game/KT1/Rules/Commander/CommanderApi.h"
@@ -137,6 +140,15 @@ bool OfTheSea(const UnitDef& d) {
 	const auto* move = d.IsGroundUnit() ? moveDefHandler.GetMoveDefByPathType(d.pathType) : nullptr;
 	return d.minWaterDepth > 0 || (move && move->speedModClass == MoveDef::Ship);
 }
+// the ground the land exhibits stand on, made flat before the first is placed
+void LevelField() {
+	const Core::Placement::Foundation field{0, 0, mapDims.mapx, mapDims.mapy - MS::FIELD_END / SQUARE_SIZE};
+	const float* heights = readMap->GetCornerHeightMapSynced();
+	if (field.Level(true, [heights](int x, int z) { return heights[z * mapDims.mapxp1 + x]; },
+			[](int x, int z, float h) { readMap->SetHeight(z * mapDims.mapxp1 + x, h); }))
+		IMapDamage::RefreshTerrain(field.x0, field.x1, field.z0, field.z1);
+}
+
 void Showcase(int team) {
 	std::vector<MS::Exhibit> units;
 	for (const auto& d : unitDefHandler->GetUnitDefsVec()) {
@@ -152,8 +164,15 @@ void Showcase(int team) {
 			std::replace(key.begin(), key.end(), '-', '_');
 			if (key != d.name) continue;
 		}
-		units.push_back({code->second, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d)});
+		MS::Exhibit e{code->second, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d)};
+		// on land the model counts too: a large aircraft reaches far past its footprint
+		if (const S3DModel* m = e.naval ? nullptr : d.LoadModel(); m != nullptr) {
+			e.width = std::max(e.width, int(2 * std::max(m->maxs.x, -m->mins.x)));
+			e.depth = std::max(e.depth, int(2 * std::max(m->maxs.z, -m->mins.z)));
+		}
+		units.push_back(std::move(e));
 	}
+	LevelField();
 	MS::Arrange(units, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE);
 	int placed = 0;
 	for (const auto& e : units) {

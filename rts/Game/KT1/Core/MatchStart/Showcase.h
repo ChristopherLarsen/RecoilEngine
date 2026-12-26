@@ -16,10 +16,14 @@ struct Exhibit {
 	int x = -1, z = -1;
 };
 
+// DESIGN (owner 2026-12-26, playtest bug 37): the field the land exhibits stand on ends this far from the southern edge, before the
+// ground falls to the channel. It is made flat: a structure stands upright, so on rolling ground one side of a low base is buried.
+constexpr int FIELD_END = 880;
+
 // DESIGN: Showcase Tundra has four land sections and a southern channel
 // centred 336 elmos from the edge. Pack the largest docks first across it.
 inline void Arrange(std::vector<Exhibit>& units, int width, int depth) {
-	constexpr int CELL = 16, SHORE = 336, HALF_CHANNEL = 272, LAND_STEP = 160;
+	constexpr int CELL = 16, SHORE = 336, HALF_CHANNEL = 272, LAND_STEP = 160, LAND_GAP = 8;
 	std::sort(units.begin(), units.end(), [](const Exhibit& a, const Exhibit& b) {
 		if (a.naval != b.naval) return !a.naval;
 		if (a.naval && a.depth != b.depth) return a.depth > b.depth;
@@ -30,16 +34,28 @@ inline void Arrange(std::vector<Exhibit>& units, int width, int depth) {
 	constexpr std::string_view factions = "AXYZ";
 	const int section = width / int(factions.size());
 	const int columns = section / LAND_STEP;
-	int counts[factions.size()] = {};
+	std::vector<std::vector<bool>> taken(factions.size());   // each section's places, row by row
 	for (auto& u : units) {
 		if (!u.naval) {
 			const auto i = factions.find(u.code.back());
 			const int group = i == factions.npos ? 0 : int(i);
-			const int index = counts[group]++;
 			if (columns == 0) continue;
-			const int z = LAND_STEP * (1 + index / columns);
-			if (z + LAND_STEP / 2 > depth - SHORE - HALF_CHANNEL) continue;
-			u.x = group * section + section / 2 + (2 * (index % columns) + 1 - columns) * LAND_STEP / 2;
+			// a model wider than one place takes a square of them
+			const int side = std::clamp((std::max(u.width, u.depth) + LAND_GAP + LAND_STEP - 1) / LAND_STEP, 1, columns);
+			auto& places = taken[group];
+			const auto free = [&](int column, int row) {
+				if (places.size() < size_t((row + side) * columns)) places.resize((row + side) * columns);
+				for (int r = row; r < row + side; ++r)
+					for (int c = column; c < column + side; ++c) if (places[r * columns + c]) return false;
+				return true;
+			};
+			int column = 0, row = 0;
+			while (!free(column, row)) if (++column + side > columns) { column = 0; ++row; }
+			for (int r = row; r < row + side; ++r)
+				for (int c = column; c < column + side; ++c) places[r * columns + c] = true;
+			const int z = LAND_STEP * (1 + row) + (side - 1) * LAND_STEP / 2;
+			if (z + side * LAND_STEP / 2 > depth - FIELD_END) continue;
+			u.x = group * section + section / 2 + (2 * column + side - columns) * LAND_STEP / 2;
 			u.z = z;
 			continue;
 		}
