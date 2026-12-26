@@ -217,7 +217,8 @@ private:
 	bool FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen = nullptr) const;
 	void HoldEarlyArrival();
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
-	void ClassifyCoveredGoal(const float3& g);
+	void ClassifyCoveredGoal(const float3& g, std::vector<float3>* crossWay = nullptr);
+	bool CoverCrossAim(const float3& opos, float3& aim); // KT1: PTH-008 R4, in by the near end of the lane through a covered goal
 	bool CoverRouteAim(const float3& opos, float3& aim);   ///< PTH-008 v5 R4e: round a crowd to the open way to its clear goal
 	void CoveredStopOnContact();
 	void CoverCrossHold();
@@ -347,6 +348,9 @@ private:
 	bool HoldsAgainstPush() const override;
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
+	bool PlainMoveTo(const float3& g) const; // MO3b: the front order is a move, attack-move or patrol to about this point
+	float CoverReach() const;
+	void GrowCoverReach();
 	bool AtCoveredGoal() const; // KT1: near a goal that parked units cover
 	bool AtFullGoal() const override;
 	bool GoalCrowdIsObstacle() const override;
@@ -450,6 +454,7 @@ private:
 	bool coverHolding = false;
 	long long coverStopTag = -1;  // L20192: the tag of the command the R4b stop ended
 	bool coverStopped = false;  // L20192: the R4b stop ended the move to coverFor (the command finishes on it, no re-send)
+	float coverReach = 0.0f;      // MO3b: how near its goal a unit counts as at the crowd there, if further out than COVER_CONTACT_REACH
 	int coverRecheckFrame = -1;   // L20180: the last frame a goal not covered at the order was looked at again
 	float3 scDetourGoal;
 	int scDetourSide = 0;
