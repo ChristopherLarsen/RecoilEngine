@@ -2695,11 +2695,16 @@ void CSupComGroundMoveType::UpdateTurnRate()
 
 // PROBE-MOVE3-GOROUND-GOAL-FREED (L23308): a tank ended its move 6.9 elmos off a goal another one stood on, in the next cell. Only for a move to
 // a point; HoldEarlyArrival and CoveredStopOnContact end it once it has not moved for more than 30 ticks. Switch SupComTakenCell, default 1
-bool CSupComGroundMoveType::ThereByRadius() const
+bool CSupComGroundMoveType::PressesAtTaken() const
 {
 	static const SupComSimSwitch::Switch takenCell{"SupComTakenCell", true};
-	const bool taken = takenCell && coveredGoal == COVERED_STOP && coverPresses && PlainMoveTo(goalPos);
-	return KT1::Core::Move::ThereWithin(owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius), taken, owner->pos.x, owner->pos.z, goalPos.x, goalPos.z, SQUARE_SIZE);
+	return takenCell && progressState == Active && coveredGoal == COVERED_STOP && coverPresses && crowdFrames < CROWD_MAX_FRAMES
+		&& !KT1::Core::Move::ThereWithin(true, true, owner->pos.x, owner->pos.z, goalPos.x, goalPos.z, SQUARE_SIZE) && PlainMoveTo(goalPos);
+}
+
+bool CSupComGroundMoveType::ThereByRadius() const
+{
+	return owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius) && !PressesAtTaken();
 }
 
 void CSupComGroundMoveType::HoldEarlyArrival()

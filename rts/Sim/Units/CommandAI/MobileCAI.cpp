@@ -629,7 +629,8 @@ void CMobileCAI::ExecuteMove(Command& c)
 	// compare against the moveType's own (possibly extended)
 	// goal radius to determine if we can finish the command
 	// (KT1 hook: one that drives on through its point says itself when it is there; this looks only every half second)
-	if ((sqGoalDist < Square(moveType->GetGoalRadius(1.0f)) && !moveType->DrivesThrough()) || moveType->IsAtGoal()) {
+	// (KT1 hook: beside a goal another unit stands on it goes on steering for it, MO2a)
+	if ((sqGoalDist < Square(moveType->GetGoalRadius(1.0f)) && !moveType->DrivesThrough() && !moveType->PressesAtTaken()) || moveType->IsAtGoal()) {
 		if (!HasMoreMoveCommands()) {
 			if (moveType->BrakesAhead())   // KT1 hook: MOV-003 R2, it comes to rest at the goal, not short of it
 				return;
