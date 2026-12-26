@@ -41,6 +41,7 @@
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
