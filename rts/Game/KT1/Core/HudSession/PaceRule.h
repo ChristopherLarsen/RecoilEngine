@@ -10,6 +10,11 @@
 
 namespace KT1::Core::HudSession {
 
+// DESIGN: how far behind its network baseline a client may be, in game seconds, before the match slows for it. A client's
+// place is counted in whole steps: at 30 steps a second 0.25 s is over seven of them, at 10 only two and a half, which an
+// ordinary hitch of 0.32 s passed (trial of 2026-12-25). There it is four steps (the coordinator, 2026-12-26).
+constexpr float PaceLagLow(int stepsPerSecond) { return stepsPerSecond <= 10 ? 0.4f : 0.25f; }
+
 struct PaceClient {
 	float excessLagS = 0.0f; // behind the server, less its network baseline
 	float rate = -1.0f;      // speed it achieved over the last interval; below 0: not measured

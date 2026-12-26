@@ -40,7 +40,12 @@ namespace KT1::StepCosts {
 		// The formations' pass: orders served, the leaders, the members' lag, each member's hold
 		FOServe, FOLead, FOLags, FORest,
 		// Shots against what they may hit, once a shot (calls: shots): who is near, ground and water, shields, units, wrecks and trees, the strike
-		PHGather, PHGround, PHShields, PHUnits, PHWrecks, PHStrike, Parts };
+		PHGather, PHGround, PHShields, PHUnits, PHWrecks, PHStrike,
+		// An order given to one unit (calls: orders): the rules asked whether it may, all who are told, the queue with the unit's
+		// first look at it; inside that a new move goal, its path request and its sound.
+		// Inside GVAsk: our own rules (AllowChain), and the Lua test gadgets that no player's match has. A rule that gives an order
+		// itself is asked again inside its own time, so GVRules counts that order twice
+		GVAsk, GVTell, GVQueue, GVGoal, GVPath, GVSound, GVRules, GVLua, Parts };
 	inline constexpr int SubFirst = OPre;
 	inline constexpr int SliceParts = Passes + 1;
 	inline std::array<long long, Parts> times{};
