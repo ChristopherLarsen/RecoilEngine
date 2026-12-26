@@ -369,6 +369,10 @@ void CWeapon::UpdateWeaponVectors()
 	weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);
 	weaponDir = owner->GetObjectSpaceVec(weaponDir).SafeNormalize();
 
+	// KT1 hook: MO7b, a bolt starts at the original's muzzle height where our model's muzzle is under water (Core/Projectiles/WaterGun.h)
+	if (weaponDef->kt1WaterGunHeight > 0.0f && (weaponDef->projectileType & (WEAPON_BEAMLASER_PROJECTILE | WEAPON_LARGEBEAMLASER_PROJECTILE)) == 0)
+		weaponMuzzlePos.y = KT1::Core::Projectiles::ShotHeight(weaponMuzzlePos.y, owner->pos.y, weaponDef->kt1WaterGunHeight);
+
 	// KT1 hook: RR-22, a gun whose pivot is under the ground (a slope) aims from its muzzle (PARITY: faf-re
 	// ai/CAimManipulator.cpp:991-1010); with the muzzle down there too it is a popup weapon that comes up later
 	if (aimFromPos.y < CGround::GetHeightReal(aimFromPos.x, aimFromPos.z)) {
