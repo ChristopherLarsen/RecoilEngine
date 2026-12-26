@@ -67,7 +67,7 @@ uint32_t Offered(uint32_t runtime, bool upgrading, uint32_t taken);
 
 bool Inverted(Cap cap);                    // working on is the bit clear
 bool Working(uint32_t bits, Cap cap);
-bool PausedLook(uint32_t runtime, uint32_t bits);         // the icon's pause badge: a switch the unit has is off
+bool PausedLook(uint32_t runtime, uint32_t bits);         // a switch the unit has is off: its working sound stops
 bool Wanted(bool hasParam, float param, bool current);   // 1 on, 0 off, absent flip
 
 } // namespace KT1::Core::Toggles

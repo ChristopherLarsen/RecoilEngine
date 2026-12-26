@@ -89,18 +89,17 @@ KT1_CASE("HUD-ORDERS-RING2", "abilities, then states, known orders first, the re
 	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-12\" data-name=\"Build missiles (auto)\"") != std::string::npos);
 }
 
-KT1_CASE("HUD-ORDERS-LAUNCH", "ORD-024: the launch tile shows stored over capacity, a question mark for several units, orange at none") {
+KT1_CASE("HUD-ORDERS-LAUNCH", "ORD-024: the launch tile shows stored over capacity, the total of several launchers, orange at none") {
 	auto in = Base();
 	in.cmds = {Of(STRATEGIC)};
 	in.launch = LaunchOf({{true, false, 7.0f, STRATEGIC, 8}, {true, true, 3.0f}, {false, false, 2.0f}});
 	KT1_CHECK(in.launch && in.launch->count == 7);
-	in.selected = 1;
 	auto g = Build(in);
 	KT1_CHECK(g.rml.find("color: #ffffff;\">7/8</div>") != std::string::npos && g.rml.find("Launch \xC2\xB7 7") != std::string::npos);
-	in.selected = 2;
+	// owner, playtest 1257 bug 24: a number for several launchers too (the original's orders.lua:906-931 shows '?')
+	in.launch = LaunchOf({{true, false, 2.0f, STRATEGIC, 8}, {true, false, 0.0f, STRATEGIC, 8}, {true, false, 3.0f, STRATEGIC, 8}});
 	g = Build(in);
-	KT1_CHECK(g.rml.find("color: #ffe63c;\">?</div>") != std::string::npos && g.rml.find(">7/8</div>") == std::string::npos);
-	in.selected = 1;
+	KT1_CHECK(g.rml.find("color: #ffffff;\">5/24</div>") != std::string::npos && g.rml.find(">?</div>") == std::string::npos);
 	in.launch = LaunchOf({{true, false, 0.0f, STRATEGIC, 8}});
 	g = Build(in);
 	KT1_CHECK(g.rml.find("obtn r2t sec-unit disabled") != std::string::npos);

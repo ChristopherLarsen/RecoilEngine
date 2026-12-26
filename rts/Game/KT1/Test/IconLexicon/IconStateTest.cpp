@@ -206,7 +206,7 @@ KT1_CASE("RND-006-I3", "RND-006 v5: an enemy known only by radar shows its conta
 	}
 }
 
-KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carried; a paused friendly shows its badge alone") {
+KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carried, no badge below the switch") {
 	World w;
 	const IconClass* tank = &w.classes[0];
 	IconParams past, below;
@@ -217,27 +217,18 @@ KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carrie
 	IconUnitFacts carried = w.Own(2);
 	carried.carried = true;
 	KT1_CHECK(KindOf(tank, carried, past) == IconKind::None);
-	IconUnitFacts paused = w.Own(3);
-	paused.paused = true;
-	KT1_CHECK(KindOf(tank, paused, past) == IconKind::Full);
-	KT1_CHECK(KindOf(tank, paused, below) == IconKind::Badge);
-	IconUnitFacts enemyPaused = w.Enemy(4, true, true);
-	enemyPaused.paused = true;
-	KT1_CHECK(KindOf(tank, enemyPaused, below) == IconKind::None);
+	KT1_CHECK(KindOf(tank, w.Own(3), past) == IconKind::Full);
+	KT1_CHECK(KindOf(tank, w.Own(3), below) == IconKind::None);
 	IconUnitFacts stunned = w.Own(5);
 	stunned.stunned = true;
 	KT1_CHECK(KindOf(tank, stunned, below) == IconKind::None);
 	IconParams off = past;
 	off.iconsOff = true;
 	KT1_CHECK(KindOf(tank, w.Own(6), off) == IconKind::None);
-	KT1_CHECK(KindOf(tank, paused, off) == IconKind::Badge);
 	KT1_CHECK(KindOf(tank, w.Enemy(7, false, true), off) == IconKind::None);
 	IconInstance out;
-	KT1_CHECK(MakeInstance(w.config, below, tank, paused, w.paints[0], IconKind::Badge, out));
-	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_NO_BASE | SHADE_PAUSED));
-	stunned.paused = true;
 	KT1_CHECK(MakeInstance(w.config, past, tank, stunned, w.paints[0], IconKind::Full, out));
-	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_PAUSED | SHADE_STUNNED));
+	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_STUNNED));
 }
 
 KT1_CASE("ICOSET-LAYER", "a contact's layer from its height over ground and water") {
@@ -413,15 +404,13 @@ KT1_CASE("ICOSET-STATUS", "script markers, pause, stun and transport refresh wit
 		change();
 		KT1_CHECK_EQ(w.At(0).unused[0], static_cast<float>(kind));
 	}
-	unit.paused = true;
-	change();
 	unit.stunned = true;
 	change();
-	KT1_CHECK_EQ(static_cast<int>(w.At(0).flags), SHADE_PAUSED | SHADE_STUNNED);
+	KT1_CHECK_EQ(static_cast<int>(w.At(0).flags), SHADE_STUNNED);
 	unit.carried = true;
 	change();
 	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::None));
-	unit.carried = unit.paused = unit.stunned = false;
+	unit.carried = unit.stunned = false;
 	change();
 	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::Full));
 }
@@ -533,11 +522,6 @@ KT1_CASE("ICOSET-UNDERLAY-KIND", "a full icon carries flag 64 and its kind in th
 	blip.underlay = 2;
 	KT1_CHECK(MakeInstance(w.config, w.params, nullptr, blip, w.paints[1], IconKind::Contact, out));
 	KT1_CHECK_EQ(out.flags, 0.0f);
-	KT1_CHECK_EQ(out.unused[0], 0.0f);
-	IconUnitFacts badge = w.Own(3, 0, 2);
-	badge.paused = true;
-	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], badge, w.paints[0], IconKind::Badge, out));
-	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_NO_BASE | SHADE_PAUSED));
 	KT1_CHECK_EQ(out.unused[0], 0.0f);
 }
 

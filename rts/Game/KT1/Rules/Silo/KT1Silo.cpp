@@ -25,6 +25,7 @@
 #include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Core/Silo/Hatch.h"
 #include "Game/KT1/Core/Silo/Mandibles.h"
 #include "Game/KT1/Data/Config.h"
@@ -35,7 +36,9 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
@@ -487,6 +490,8 @@ std::map<int32_t, Helpers> Assisting(const SI::State& state) {
 		const int32_t id = static_cast<int32_t>(c.GetParam(0));
 		const CUnit* u = state.silos.count(id) != 0 ? Unit(id) : nullptr;
 		if (u == nullptr || !teamHandler.Ally(b->allyteam, u->allyteam)) continue;
+		// PARITY:faf-re CUnitGuardTask.cpp:1370-1382: only units that repair help, and none while the launcher drives
+		if (!Orders::GuardHelps(Doors::Now(), b->id) || !Core::Orders::StandsStill(u->speed.x, u->speed.z)) continue;
 		if (!Core::Reach::Helps(b->pos.x - u->pos.x, b->pos.z - u->pos.z, b->unitDef->kt1ReachSide, u->unitDef->kt1ReachSide,
 				b->unitDef->buildDistance, u->immobile ? u->buildeeRadius : u->buildeeRadius * 0.8f)) continue;   // as ExecuteGuard
 		Join(id, *b);

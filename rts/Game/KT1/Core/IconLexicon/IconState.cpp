@@ -68,9 +68,9 @@ void SetContact(IconState& state, int32_t place, bool contact) {
 
 // Private status bits above ICON_OWN and below QUEUED. The two underlay
 // bits distinguish a change of objective type as well as addition/removal.
-constexpr uint16_t STATUS_MASK = 0x0fc0;
+constexpr uint16_t STATUS_MASK = 0x0f80;
 uint16_t StatusBits(const IconUnitFacts& unit) {
-	return (unit.paused ? 0x40 : 0) | (unit.stunned ? 0x80 : 0)
+	return (unit.stunned ? 0x80 : 0)
 		| (unit.carried ? 0x100 : 0) | (unit.beingBuilt ? 0x200 : 0)
 		| ((unit.underlay & 3u) << 10);
 }
@@ -147,7 +147,6 @@ int32_t MoveEntry(IconState& state, int32_t at, int32_t before) {
 	return to;
 }
 
-bool Friendly(const IconUnitFacts& unit) { return unit.relation == Relation::Self || unit.relation == Relation::Ally; }
 
 } // namespace
 
@@ -188,7 +187,8 @@ Run RunOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& par
 }
 
 // PARITY (icons I-2, I-7, I-8): past its switch zoom a unit the viewer may see is an icon, unless it is under
-// construction or carried; below it (or with icons off) an own or allied paused unit shows its pause badge alone
+// construction or carried; below it (or with icons off) it shows none. DESIGN: a paused or switched-off unit has no
+// badge, unlike the original (owner, playtest 1257 bug 28: "No red icons.")
 IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params) {
 	if (cls != nullptr && cls->fake) return IconKind::None;
 	const bool other = unit.relation == Relation::Enemy || unit.relation == Relation::Neutral;
@@ -197,8 +197,7 @@ IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParam
 	const bool contact = unseenEnemy && !ghost;
 	if (contact) return (unit.inRadar && !params.iconsOff) ? IconKind::Contact : IconKind::None;
 	if (cls == nullptr || unit.beingBuilt || unit.carried) return IconKind::None;
-	if (!params.iconsOff && PastSwitch(cls, params)) return IconKind::Full;
-	return (unit.paused && Friendly(unit)) ? IconKind::Badge : IconKind::None;
+	return (!params.iconsOff && PastSwitch(cls, params)) ? IconKind::Full : IconKind::None;
 }
 
 // the script-set underlay names (SimObjectives' objective types); "" and any other name: no underlay
@@ -245,14 +244,9 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 		return true;
 	}
 	out.bars = static_cast<float>(cls->bars);
-	const int paused = (unit.paused && Friendly(unit)) ? SHADE_PAUSED : 0;
-	if (kind == IconKind::Badge) {
-		out.flags = static_cast<float>(SHADE_NO_BASE | paused);
-		return true;
-	}
-	const bool underlay = unit.underlay >= 1 && unit.underlay <= 3;   // Full only: Badge returned above, Contact earlier
+	const bool underlay = unit.underlay >= 1 && unit.underlay <= 3;   // Full only: Contact returned above
 	out.flags = static_cast<float>((unit.selected ? SHADE_SELECTED : 0) | (unit.id == params.hovered ? SHADE_HOVERED : 0)
-	                               | (cls->mark ? SHADE_MARK : 0) | paused | (unit.stunned ? SHADE_STUNNED : 0)
+	                               | (cls->mark ? SHADE_MARK : 0) | (unit.stunned ? SHADE_STUNNED : 0)
 	                               | (underlay ? SHADE_UNDERLAY : 0));
 	if (underlay) out.unused[0] = static_cast<float>(unit.underlay);   // spare slot: the shader's par.z
 	out.colour[0] = paint.colour.r;

@@ -1312,6 +1312,35 @@ KT1_RATE_CASE("ORD-ACT-ASSIST", "a guard of a builder takes its work through a c
 	KT1_CHECK(rig.Own(1).kind == OwnKind::None);
 }
 
+// playtest bug 14; PARITY:faf-re CUnitGuardTask.cpp:1404-1433, 1370-1374
+KT1_RATE_CASE("ORD-ACT-ASSIST-SILO", "a guard of a builder that helps with a missile helps with it too, until it is made") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_BUILDER, 0, 120, 100);
+	rig.Put(4, DEF_TANK, 0, 160, 100);   // it makes missiles
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.world.queues[2] = {Order(CommandKind::Guard, 8, 4)};
+	Actor a = rig.At(0);
+	KT1_CHECK(!CheckAssist(a, 1, 2));
+	rig.world.enhancing = 4;
+	KT1_CHECK(!CheckAssist(a, 2, 4));   // its own guard order is the help
+	KT1_CHECK(CheckAssist(a, 1, 2));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 guard 4"));
+	KT1_CHECK(CheckAssist(a, 1, 2));
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	rig.world.enhancing = NO_UNIT;
+	KT1_CHECK(!CheckAssist(a, 1, 2));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("remove 1 100"));
+	DefFacts sub;   // a missile submarine: a builder that takes no repair order
+	sub.Set(DefFlag::Assists, true);
+	KT1_CHECK(HelpsCharge(sub));
+	sub.Set(DefFlag::HasSpecAccepts, true);
+	sub.specAccepts = BitOf(AcceptWord::Guard);
+	KT1_CHECK(!HelpsCharge(sub));
+	sub.specAccepts |= BitOf(AcceptWord::Repair);
+	KT1_CHECK(HelpsCharge(sub));
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-TRANSFER", "11-075 a command chain ends when its leader changes sides") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);

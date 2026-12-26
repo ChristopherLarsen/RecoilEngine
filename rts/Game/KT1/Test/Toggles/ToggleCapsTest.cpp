@@ -154,7 +154,7 @@ KT1_CASE("TOGGLES-WORKING", "on, off and absent flips; shield set is on while ge
 	KT1_CHECK_EQ(Set(1u, Cap::Shield, false), 0u);
 }
 
-KT1_CASE("TOGGLES-PAUSED-LOOK", "DS-000068: a unit whose shield, radar or other switch is off shows the pause badge") {
+KT1_CASE("TOGGLES-PAUSED-LOOK", "DS-000068: a unit whose shield, radar or other switch is off counts as switched off") {
 	const uint32_t shield = Value(Cap::Shield), intel = Value(Cap::Intel), weapon = Value(Cap::Weapon), special = Value(Cap::Special);
 	KT1_CHECK(!PausedLook(shield, shield) && PausedLook(shield, 0));
 	KT1_CHECK(!PausedLook(intel, 0) && PausedLook(intel, intel));

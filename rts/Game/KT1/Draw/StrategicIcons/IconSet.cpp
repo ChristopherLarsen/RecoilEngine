@@ -128,7 +128,6 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	if (!s.inLos) out.groundHeight = from.GroundHeight(s.pos.x, s.pos.z);
 	out.beingBuilt = s.hasBuild && s.beingBuilt;   // PARITY (icons I-8)
 	out.carried = from.Carried(id);
-	out.paused = s.paused;                          // PARITY (icons I-7)
 	out.stunned = s.stunned;
 	std::string underlay;
 	static const std::string key = "kt1_icon_underlay";

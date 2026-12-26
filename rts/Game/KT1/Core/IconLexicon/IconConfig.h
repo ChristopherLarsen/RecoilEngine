@@ -65,10 +65,8 @@ struct IconStyleConfig {
 	float halo_px = 0.0f;                  // PARITY (icons I-5): extra room around a selected icon beyond its ring
 	float alt_min_px = 0.0f;               // PARITY (icons I-12): 0 = off (the original has no Alt enlarge); > 0: with Alt every icon is at least this large
 	float wall_px = 5.0f;                  // PARITY (icons I-8): a wall's icon, px at scale one (the original shows walls small, never hides them)
-	float badge_px[2] = {9.0f, 9.0f};      // PARITY (icons I-7): the pause badge, px at scale one
 	float stun_px[2] = {7.0f, 9.0f};       // PARITY (icons I-7): the stun badge
 	float badge_rise = 6.0f;               // PARITY (icons I-7): px from the icon centre up to the badge centre
-	float pause_colour[3] = {0.86f, 0.12f, 0.10f};   // DESIGN: our own red
 	float stun_colour[3] = {0.98f, 0.84f, 0.16f};    // DESIGN: our own yellow
 	float underlay_scale = 1.04f;        // DESIGN: the script-set underlay's extra scale over the icon scale
 	float underlay_expand = 1.52f;       // DESIGN: the underlay ring's size, x the body box
@@ -98,10 +96,8 @@ struct IconStyleConfig {
 		s.Field("halo_px", halo_px);
 		s.Field("alt_min_px", alt_min_px);
 		s.Field("wall_px", wall_px);
-		s.Field("badge_px", badge_px);
 		s.Field("stun_px", stun_px);
 		s.Field("badge_rise", badge_rise);
-		s.Field("pause_colour", pause_colour);
 		s.Field("stun_colour", stun_colour);
 		s.Field("underlay_scale", underlay_scale);
 		s.Field("underlay_expand", underlay_expand);

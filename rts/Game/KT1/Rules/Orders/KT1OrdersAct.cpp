@@ -313,7 +313,8 @@ bool EngineActPort::SiteOrUpgrade(CO::UnitId unit) {
 	return u->beingBuilt || (EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit));
 }
 
-bool EngineActPort::WorksOnItself(CO::UnitId unit) {
+bool EngineActPort::WorksOnItself(CO::UnitId unit) { return Internal::WorksOnItself(unit); }
+bool Internal::WorksOnItself(int unit) {
 	return U(unit) != nullptr && ((EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit)) || AbilitiesApi::Enhancing(unit) || (SiloApi::Active() && SiloApi::Loading(unit)));
 }
 

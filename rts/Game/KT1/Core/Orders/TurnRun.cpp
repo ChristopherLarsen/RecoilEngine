@@ -695,6 +695,11 @@ Task GuardTask(Actor& a, UnitId unit) {
 		const DefFacts* def = a.state.Def(v.defId);
 		if (def != nullptr && def->Has(DefFlag::FactoryOrPlant))
 			return {WorkKind::Factory, g, false, g};
+		// PARITY:faf-re CUnitGuardTask.cpp:1404-1433: what the guarded builder helps with, a missile or an upgrade, its guard helps too
+		if (seen.size() > 1 && a.port.WorksOnItself(g)) {
+			const DefFacts* lead = a.state.DefOf(none.lead);
+			if (lead != nullptr && HelpsCharge(*lead)) return {WorkKind::Factory, g, false, g};
+		}
 		if (def == nullptr || !def->Has(DefFlag::Assists))
 			return none;
 		seen.push_back(g);
@@ -985,7 +990,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 				return;
 			}
 		}
-		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
+		const bool shield = standing && WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
 		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);
 	}
 	if (CheckAssist(a, unit, guarded)) {
