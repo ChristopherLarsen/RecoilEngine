@@ -105,6 +105,8 @@ void PickSquare(float half);                              // the pick square's h
 std::optional<int> UnitNear(lua_State* L, int x, int y);  // the unit hovered and clicked at a window point from the top left (OR11)
 void BoxPreview(std::vector<int> units);                  // what a box being dragged would take, for its brackets (OR11)
 const std::vector<int>& BoxPreview();
+void HoldPress(bool held);                                // HudSelect has a press whose release it has not answered yet
+bool PressHeld();
 struct MouseAt { float x = 0, y = 0; bool left = false, right = false; float pressX = 0, pressY = 0; };   // x, y from the view's top left
 MouseAt Mouse();
 bool FileExists(const std::string& path);               // VFS.FileExists

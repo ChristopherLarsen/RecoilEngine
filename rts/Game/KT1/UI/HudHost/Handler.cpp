@@ -4,6 +4,7 @@
 
 #include "../Front/FrontData.h"
 #include "Glue.h"
+#include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/LuaGate.h"
@@ -240,6 +241,7 @@ void Selection(lua_State* L) {
 	std::erase_if(now, [](int id) { return !HudUnits::Valid(id) || HudUnits::KnownFake(id); });
 	lua_settop(L, top);
 	if (now.size() != all) HudUnits::Select(L, now);
+	if (Core::HudSelect::SelectionWaits(HudUnits::PressHeld(), HudUnits::Mouse().left)) return;   // told next frame, as HudSelect left it
 	auto sorted = now;
 	std::sort(sorted.begin(), sorted.end());
 	if (sorted == state.selected) return;
