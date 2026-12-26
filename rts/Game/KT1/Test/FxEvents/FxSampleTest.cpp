@@ -152,6 +152,8 @@ KT1_CASE("FXSM-AMBIENT", "a jammer, else a power plant or an extractor by the co
 	KT1_CHECK(AmbientKindOf("T1-LAND-TANK-A", false) == AmbientKind::None);
 	KT1_CHECK(AmbientKindOf("T-MEX-X", false) == AmbientKind::None);
 	KT1_CHECK(AmbientKindOf("", false) == AmbientKind::None);
+	KT1_CHECK(AmbientTierOf("T1-PGEN-A") == 1 && AmbientTierOf("T2-MEX-X") == 2 && AmbientTierOf("T3-PGEN-Y") == 3);
+	KT1_CHECK(AmbientTierOf("T1-HYDRO-A") == 4 && AmbientTierOf("T1-LAND-TANK-A") == 0 && AmbientTierOf("") == 0);
 	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, true) == AmbientKind::Stealth);   // a stealth field shows the field ambient
 	KT1_CHECK(AmbientKindOf("T2-COUNTER-Y", true, true) == AmbientKind::Jammer);         // a jammer stays a jammer
 	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, false) == AmbientKind::None);

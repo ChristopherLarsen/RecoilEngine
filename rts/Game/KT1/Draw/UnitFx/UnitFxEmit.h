@@ -25,6 +25,7 @@ constexpr float PI = 3.14159265358979323846f, TAU = PI + PI;
 constexpr float SPREAD_MIN = 0.4f, SPREAD_VAR = 0.6f, LIFE_MIN = 0.8f, LIFE_VAR = 0.4f, RISE_MIN = 0.7f, RISE_VAR = 0.6f;
 // where a unit's part comes from: on the body (radius share, height from, height random), else near the top
 constexpr float BODY_SPREAD = 0.45f, BODY_LOW = 0.25f, BODY_RANGE = 0.5f, TOP_SPREAD = 0.2f, TOP_HEIGHT = 0.8f;
+constexpr float WRECK_SIDE = 0.7f;                       // DESIGN: half a square footprint's side, of the radius round it
 constexpr float LINGER_HEIGHT = 0.4f, LINGER_FADE_MIN = 0.3f, LINGER_FADE_VAR = 0.7f;
 constexpr float AMBIENT_TOP = 0.9f, AMBIENT_BASE = 0.2f, AMBIENT_LIFT = 1.0f, AMBIENT_SPREAD = 0.25f, RIPPLE_RADIUS = 6.0f;
 constexpr int32_t AMBIENT_STAGGER = 7;                   // steps between two unit ids' pulses

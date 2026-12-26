@@ -182,6 +182,8 @@ float NearestStep(const IconSizeConfig& sizes, float value) {
 	return best;
 }
 
+float WorldScale(const IconSizeConfig& sizes, float value) { return NearestStep(sizes, value) * sizes.world_base; }
+
 void BodyOf(Shape shape, const IconConfig& config, float (&body)[2]) {
 	if (shape == Shape::Wall && config.style.wall_px > 0.0f) {
 		body[0] = body[1] = config.style.wall_px;

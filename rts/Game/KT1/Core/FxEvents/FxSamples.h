@@ -95,6 +95,7 @@ struct UnitDefFx {
 	Faction faction = Faction::Human;
 	DeathKind deathKind = DeathKind::Mobile;
 	AmbientKind ambient = AmbientKind::None;
+	uint8_t ambientTier = 0;                   // of a generator or extractor: 1 to 3, 4 a hydrocarbon plant; 0: none
 	uint8_t buildSlot = 0;                     // WVFX-BLD slot of the faction letter; 0: none
 	// the movement descriptor (customParams pm_desc), for tracks
 	Locomotion loco = Locomotion::Fixed;

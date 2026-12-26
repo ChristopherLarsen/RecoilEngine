@@ -131,6 +131,8 @@ struct BarUnitFacts {
 	float reload = 1.0f;               // 0..1 of its reload done
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the anchor: the unit dropped by its offset along the camera's up axis; view px x, y (up), depth
 	float pxPerElmo = 0.0f;            // view px one elmo spans at the unit's depth (the original's 1 / viewport row 2)
+	float viewHeight = 0.0f;           // view px; 0: the bar has no size limit
+	float iconFoot = 0.0f;             // the lower edge of the unit's drawn strategic icon, view px y (up); 0: none drawn
 	float barSize = 0.0f;              // elmos, the def's hud_bar_size; 0: the config's width
 	float barHeight = 0.0f;            // elmos, the def's hud_bar_height; 0: the config's height
 };

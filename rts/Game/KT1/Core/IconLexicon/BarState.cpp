@@ -4,6 +4,8 @@
 
 #include "BarState.h"
 
+#include "Game/KT1/Core/HudMarks/ZoomCap.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -134,10 +136,17 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	if (!ShowsBars(o, u) || !(u.screen[2] < 1.0f) || !(u.pxPerElmo > 0.0f)) return;
 	const float a = 1.0f;   // PARITY:BAR-COLOUR opaque, no fade
 	// PARITY:BAR-SIZE world size at the unit's depth; the anchor snapped to whole px (y down in the original: floor there)
-	const float W = (u.barSize > 0.0f ? u.barSize : c.width) * u.pxPerElmo;
-	const float H = (u.barHeight > 0.0f ? u.barHeight : c.height) * u.pxPerElmo;
+	// DESIGN (owner 2026-12-26): close up it stops growing (ZoomCap.h)
+	const float scale = HudMarks::CapScale(u.pxPerElmo, u.viewHeight);
+	float W = (u.barSize > 0.0f ? u.barSize : c.width) * scale;
+	float H = (u.barHeight > 0.0f ? u.barHeight : c.height) * scale;
+	if (u.viewHeight > 0.0f) {
+		W = std::min(W, HudMarks::WIDEST * u.viewHeight);
+		H = std::min(H, HudMarks::DEEPEST * u.viewHeight);
+	}
 	const float left = std::floor(u.screen[0]) - W * HALF;
-	const float top = std::ceil(u.screen[1]) + H * HALF;   // y up: the top edge of the health row
+	float top = std::ceil(u.screen[1]) + H * HALF;   // y up: the top edge of the health row
+	if (u.iconFoot > 0.0f) top = std::min(top, std::floor(u.iconFoot) - c.gap);   // DESIGN: below the unit's icon, never on it
 	Row rows[MAX_ROWS - 1];
 	const int extra = ExtraRows(c, u, rows);
 	const float pitch = H + c.gap;

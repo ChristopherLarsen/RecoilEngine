@@ -4,6 +4,7 @@
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/HudMarks/ZoomCap.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/InputWorld.h"
@@ -60,19 +61,21 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		if (SwitchMode() != Mode::On) return {};
-		return {0, {{"step", "", ""}, {"callin", "DrawWorldPreUnit", "draw"}}};
+		return {0, {{"step", "", ""}, {"callin", "DrawWorldPreUnit", "draw"}, {"api", "selectionReticle.Units", "units"}}};
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
 		if (name == "draw") Draw();
+		else if (name == "units") return PushList(drawn);   // checks: the units marked in the last frame, one entry a reticle
 		return 0;
 	}
 
 private:
-	struct Place { float x, z, base, half, stroke; };
+	struct Place { float x, z, base, half, stroke, share; };
 
-	void Draw() const {
+	void Draw() {
 		std::vector<Place> list;
+		drawn.clear();
 		for (const int u: M::Selection()) {
 			if (list.size() >= MOST) break;
 			const auto p = HudMarks::BracketPlace(L, u);
@@ -81,7 +84,12 @@ private:
 			const float half = std::max(I::ReticleHalf(size.x, size.z, Input::RadiusOf(u)), HudMarks::SelectionSize(u) * SELECTION_SHARE);
 			const float base = HudMarks::ReticleFloor(L, u);
 			const U::Spot ground{p->x, std::max(U::Height(p->x, p->z), base), p->z};
-			if (Input::InView(ground, half * AROUND)) list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
+			if (!Input::InView(ground, half * AROUND)) continue;
+			// DESIGN (owner 2026-12-26): close up the lines and arms stop growing, as the unit's bars do
+			const float pixel = HudMarks::PixelWidth(ground);
+			const float share = Core::HudMarks::CapShare(pixel, static_cast<float>(HudKit::ViewSize().height));
+			list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, pixel) * share, share});
+			drawn.push_back(u);
 		}
 		if (list.empty()) return;
 		glEnable(GL_DEPTH_TEST);
@@ -92,20 +100,22 @@ private:
 		constexpr Tone edge{0.0f, DARK}, out{0.0f, 0.0f}, white{1.0f, WHITE};
 		// all glows first, so a neighbour's glow never covers a stroke
 		for (const auto& p: list) for (const auto& s: SIGNS) {
-			const float h = p.stroke * 0.5f;
-			const auto b = I::ReticleBracket(p.half, s.x, s.z);
+			const float h = p.stroke * 0.5f, glow = GLOW * p.share;
+			const auto b = I::ReticleBracket(p.half, s.x, s.z, p.share);
 			Band(p.x, p.z, p.base, b, -h, h, edge, edge);
-			Band(p.x, p.z, p.base, b, h, h + GLOW, edge, out);
-			Band(p.x, p.z, p.base, b, -h, -h - GLOW, edge, out);
+			Band(p.x, p.z, p.base, b, h, h + glow, edge, out);
+			Band(p.x, p.z, p.base, b, -h, -h - glow, edge, out);
 		}
 		for (const auto& p: list) for (const auto& s: SIGNS) {
 			const float h = p.stroke * 0.5f;
-			Band(p.x, p.z, p.base, I::ReticleBracket(p.half, s.x, s.z), -h, h, white, white);
+			Band(p.x, p.z, p.base, I::ReticleBracket(p.half, s.x, s.z, p.share), -h, h, white, white);
 		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glDisable(GL_DEPTH_TEST);
 	}
+
+	std::vector<int> drawn;
 };
 
 } // namespace

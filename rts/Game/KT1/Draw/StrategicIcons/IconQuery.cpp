@@ -98,6 +98,19 @@ std::span<const IL::IconRect> Rects() {
 }
 
 int HitAt(int x, int y) { return IL::HitRect(Rects(), static_cast<float>(x), static_cast<float>(y)); }
+float Below(int unitId) {
+	if (current == nullptr || current->paused || (current->options.hidden && current->options.iconsHideWithUi)) return 0.0f;
+	const IL::IconState& state = current->state;
+	if (!state.units.Has(unitId)) return 0.0f;
+	const int32_t slot = state.units.SlotOf(unitId);
+	const IL::IconClass* cls = nullptr;
+	UnitStatus s;
+	if (state.kind[slot] != static_cast<uint8_t>(IL::IconKind::Full) || !current->view.Status(unitId, s)) return 0.0f;
+	cls = current->Class(s.defId);
+	if (cls == nullptr) return 0.0f;
+	const IL::IconBox box = IL::BoxFor(cls->shape, current->params.scale, current->config);
+	return box.lift + 0.5f * box.h;
+}
 int Hovered() { return current != nullptr ? current->params.hovered : -1; }
 
 void SetPaused(bool paused) {

@@ -100,7 +100,7 @@ int LEngineIconType(lua_State* L) {
 }
 
 int LScale(lua_State* L) {
-	lua_pushnumber(L, IL::NearestStep(Icons::Config().sizes, Icons::Options().iconScale));
+	lua_pushnumber(L, IL::WorldScale(Icons::Config().sizes, Icons::Options().iconScale));
 	return 1;
 }
 

@@ -57,7 +57,7 @@ KT1_CASE("UFXD-PLACE", "a puff starts near the unit's top in its faction's colou
 	KT1_CHECK(p.velLife[1] >= 22.0f * 0.7f * std::sqrt(2.0f) - 1e-3f && p.velLife[1] <= 22.0f * 1.3f * std::sqrt(2.0f) + 1e-3f);
 }
 
-KT1_CASE("UFXD-BONES", "each damage puff asks the model for a random bone, so a unit smokes from more than one spot") {
+KT1_CASE("UFXD-BONES", "each step burns from one bone of the model and stays there, so its puffs join into a plume; another unit burns elsewhere") {
 	Rig rig(testCase, 30);
 	std::vector<Seen> units{Seen(1, 20)};
 	static std::set<int32_t> picks;
@@ -65,7 +65,11 @@ KT1_CASE("UFXD-BONES", "each damage puff asks the model for a random bone, so a 
 	Env e = rig.Ask();
 	e.world.bone = [](void*, int32_t, int32_t pick, Vec3& out) { picks.insert(pick); out = {1.0f, 2.0f, 3.0f}; return true; };
 	Burn(rig, e, units, 2.0f);
-	KT1_CHECK(picks.size() > 3);
+	KT1_CHECK_EQ(picks.size(), size_t(2));     // the human recipe's two steps
+	const std::set<int32_t> first = picks;
+	std::vector<Seen> other{Seen(2, 20)};
+	Burn(rig, e, other, 2.0f);
+	KT1_CHECK(picks.size() > first.size());
 	const auto& p = rig.P(Pool::Smoke).slots[0];
 	KT1_CHECK(Near(p.posBirth[0], 1.0f) && Near(p.posBirth[1], 2.0f) && Near(p.posBirth[2], 3.0f));
 }
@@ -143,7 +147,9 @@ KT1_CASE("UFXD-RECHECK", "attachments recheck sight and zoom even between emitte
 	EmitDamage(rig.s, rig.At(24), e);
 	KT1_CHECK_EQ(rig.Total(), 1u);
 	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
-	UnitGone(rig.s, rig.At(25), e, 0, now.pos, now.height);
+	UnitGone(rig.s, 0);
+	SmokeWreck(rig.s, rig.At(25), e, 9, now.pos, now.radius, now.height, Faction::Human);
+	KT1_CHECK_EQ(rig.s.lingering.empty(), false);
 	rig.scene.sees = false;
 	EmitLingering(rig.s, rig.At(25), e);
 	KT1_CHECK_EQ(rig.counters.wreck, 0u);
@@ -178,25 +184,66 @@ KT1_CASE("UFXD-BUDGET", "a refused request emits nothing and counts as skipped")
 	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Budget)], 1u);
 }
 
-KT1_RATE_CASE("UFXD-LINGER", "a unit that died burning leaves fading smoke for 20 s; a lightly damaged one none") {
+KT1_RATE_CASE("UFXD-LINGER", "a new wreck smokes for 4 to 11.5 s, fading, from more places the bigger it was; an unseen one not at all") {
 	Rig rig(testCase, testCase.StepsPerSecond());
-	std::vector<Seen> units{Seen(1, 20), Seen(2, 50)};
 	const Env e = rig.Ask();
-	PollDamage(rig.s, rig.At(0), e, Views(units));
-	UnitGone(rig.s, rig.At(0), e, 1, {10, 20, 30}, 25.0f);
-	UnitGone(rig.s, rig.At(0), e, 2, {10, 20, 30}, 25.0f);
+	SmokeWreck(rig.s, rig.At(0), e, 7, {10, 20, 30}, 10.0f, 10.0f, Faction::Human);     // 4.75 U in all: one place
 	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(1));
-	KT1_CHECK_EQ(rig.s.damaged.Size(), 0);
-	const int32_t whole = KT1::Core::Rate::Steps(20.0f), every = KT1::Core::Rate::Every(0.26666666f);
+	const Lingering one = rig.s.lingering.at(0);
+	KT1_CHECK(one.until >= 3.9f && one.until <= 11.6f);
+	KT1_CHECK(one.size >= 0.5f && one.size <= 1.25f);
+	KT1_CHECK(Near(one.pos.y, 20.0f + 10.0f * 0.4f));
+	const int32_t whole = StepOfTime(one.until), every = KT1::Core::Rate::Every(0.26666666f);
 	for (int32_t step = 0; step <= whole; step++) EmitLingering(rig.s, rig.At(step), e);
 	KT1_CHECK_EQ(rig.counters.wreck, uint32_t((whole - 1) / every + 1));
-	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(0));
+	KT1_CHECK(rig.s.lingering.empty());
 	const auto& first = rig.P(Pool::Smoke).slots[0];
-	KT1_CHECK(Near(first.posBirth[0], 10.0f) && Near(first.posBirth[1], 20.0f + 25.0f * 0.4f));
 	KT1_CHECK(Near(first.color[3], 0.28f));
 	KT1_CHECK(Coloured(first, 0.36f, 0.35f, 0.34f));     // no grey mix
-	const auto& last = rig.P(Pool::Smoke).slots[rig.counters.wreck - 1];
-	KT1_CHECK(last.color[3] < 0.28f * 0.32f);
+	KT1_CHECK(rig.P(Pool::Smoke).slots[rig.counters.wreck - 1].color[3] < 0.28f * 0.4f);
+	SmokeWreck(rig.s, rig.At(0), e, 8, {10, 20, 30}, 40.0f, 40.0f, Faction::Human);     // 19 U: four places
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(4));
+	rig.scene.sees = false;
+	SmokeWreck(rig.s, rig.At(0), e, 9, {10, 20, 30}, 40.0f, 40.0f, Faction::Human);
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(4));
+}
+
+KT1_RATE_CASE("UFXD-BUILDING-FIRE", "a building smokes below 75 %, burns below 50 % and burns more below 25 %, each step added to the last") {
+	uint32_t smoke[3] = {}, fire[3] = {};
+	const float health[3] = {60, 40, 20};
+	for (int i = 0; i < 3; i++) {
+		Rig rig(testCase, testCase.StepsPerSecond());
+		rig.book.structure[0].parts = {rig.book.damage[0][1].parts.at(0)};
+		rig.book.structure[1].parts = rig.book.structure[2].parts = {rig.book.damage[0][1].parts.at(1)};
+		std::vector<Seen> units{Seen(1, health[i], 100, Faction::Grey)};
+		units[0].def.flags = Fx::UnitDefFlag::Building;
+		Burn(rig, rig.Ask(), units, 2.0f);
+		smoke[i] = rig.Added(Pool::Smoke);
+		fire[i] = rig.Added(Pool::SpriteFire);
+	}
+	KT1_CHECK(smoke[0] > 0u && smoke[1] == smoke[0] && smoke[2] == smoke[0]);
+	KT1_CHECK(fire[0] == 0u && fire[1] > 0u && fire[2] == 2u * fire[1]);
+}
+
+KT1_CASE("UFXD-IDLE-TIER", "a plant shows its faction's and tier's idle look; an empty row shows none; without a row the kind's") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(0, 100)};
+	units[0].def.flags = Fx::UnitDefFlag::Building;
+	units[0].def.ambient = Fx::AmbientKind::Power;
+	units[0].def.ambientTier = 2;
+	const Env e = rig.Ask();
+	rig.scene.units[0] = Now(units[0]);
+	PollAmbient(rig.s, rig.At(0), e, Views(units));
+	Recipe& own = rig.book.power[0][1];
+	own.given = true;
+	EmitAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	own.parts = {rig.book.ambient[0].parts.at(0)};
+	EmitAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK_EQ(rig.Total(), 1u);
+	units[0].def.ambientTier = 3;
+	EmitAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK_EQ(rig.Total(), 4u);
 }
 
 KT1_RATE_CASE("UFXD-AMBIENT", "structures pulse on their beat: a human plant glows and steams, smoke dropped at half detail") {

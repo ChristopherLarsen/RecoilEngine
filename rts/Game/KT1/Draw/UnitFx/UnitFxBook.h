@@ -14,6 +14,8 @@
 namespace KT1::UnitFx {
 
 constexpr int32_t FACTIONS = static_cast<int32_t>(Core::Fx::Faction::Count);
+constexpr int32_t DAMAGE_STEPS = 3;       // PARITY: below 75, 50 and 25 % health
+constexpr int32_t AMBIENT_TIERS = 4;      // tier 1 to 3, then the hydrocarbon plant (UnitDefFx::ambientTier - 1)
 constexpr int32_t AMBIENT_KINDS = 4;      // DESIGN: power, extract, jammer, stealth field
 
 enum class Place : uint8_t { Body, Top, Base, Ground };
@@ -33,16 +35,19 @@ struct Part {
 
 struct Recipe {
 	int32_t period = 1;               // steps; a pulsing recipe's
+	bool given = false;               // the config has a row of this name, perhaps without parts
 	std::vector<Part> parts;
 };
 
 struct Book {
-	Recipe damage[FACTIONS][3];       // light, medium, heavy; each step adds to the ones above it
+	Recipe damage[FACTIONS][DAMAGE_STEPS];       // light, medium, heavy; each step adds to the ones above it
 	Recipe burst[FACTIONS];
-	Recipe structure[2];              // light, heavy: the buildings' own; empty: the faction recipe
+	Recipe structure[DAMAGE_STEPS];   // the buildings' own, each adding to the ones above it; all empty: the faction's
+	Recipe wreckSmoke;                // a new unit wreck's; empty: the human light smoke
 	Recipe dotTick, crashTrail, footDust, footRing, footSpray, footSilt, treeFire, treeSmoulder, pieceTrail, wreckTrail,
 		contrail, exhaust, arriveSpark;
 	Recipe ambient[AMBIENT_KINDS];    // by AmbientKind - 1
+	Recipe power[FACTIONS][AMBIENT_TIERS], extract[FACTIONS][AMBIENT_TIERS];   // not given: ambient's
 	std::vector<std::string> missing; // recipe names the config lacks or left without parts
 };
 

@@ -213,6 +213,14 @@ AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField
 	return cls == "MEX" ? AmbientKind::Extract : AmbientKind::None;
 }
 
+uint8_t AmbientTierOf(std::string_view ecoCode) {
+	constexpr uint8_t HYDRO = 4, TOP = 3;
+	const AmbientKind kind = AmbientKindOf(ecoCode, false);
+	if (kind == AmbientKind::None) return 0;
+	if (ecoCode.find("-HYDRO") != std::string_view::npos) return HYDRO;
+	return static_cast<uint8_t>(std::clamp(ecoCode[1] - '0', 1, static_cast<int>(TOP)));
+}
+
 void ReadMoveDesc(std::string_view desc, UnitDefFx& out) {
 	bool found = false;
 	out.loco = LocomotionOf(DescValue(desc, "a_loco", found));
@@ -310,6 +318,7 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.deathKind = synced.deathKind;
 	const bool stealthField = Number(Find(p, "int_stealth_radar")).value_or(0.0f) > 0.0f || Number(Find(p, "int_stealth_sonar")).value_or(0.0f) > 0.0f;   // INT-002 field radius (map units); self stealth has none
 	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr && Find(p, "spc_jam_enhancement") == nullptr, stealthField);
+	out.ambientTier = AmbientTierOf(Value(p, "eco_code"));
 	out.buildSlot = synced.buildSlot;
 	ReadMoveDesc(Value(p, "pm_desc"), out);
 	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);

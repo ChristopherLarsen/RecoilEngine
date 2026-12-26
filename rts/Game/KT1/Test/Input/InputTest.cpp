@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudKit/Strings.h"
+#include "Game/KT1/Core/HudMarks/ZoomCap.h"
 #include "Game/KT1/Core/IconLexicon/IconConfig.h"
 #include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
@@ -226,6 +227,13 @@ KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space flo
 	KT1_CHECK(ReticleStroke(10.0f, 0.1f) == 0.6f && ReticleStroke(100.0f, 0.1f) == 3.5f);
 	KT1_CHECK(ReticleStroke(20.0f, 1.0f) == 1.5f && ReticleStroke(20.0f, 2.0f) == 3.0f);
 	KT1_CHECK(ReticleStroke(6.0f, 10.0f) == 1.5f);
+}
+
+KT1_CASE("INPUT-RETICLE-CAP", "owner 2026-12-26: close up the reticle's arms and lines stop growing; its square still goes round the unit") {
+	using KT1::Core::HudMarks::CapShare;
+	KT1_CHECK(CapShare(0.5f, 1080) == 1.0f && std::abs(CapShare(1.0f / 36.0f, 1080) - 6.0f / 36.0f) < 1e-5f && CapShare(0.0f, 1080) == 1.0f);
+	const auto far = ReticleBracket(10, 1, 1), close = ReticleBracket(10, 1, 1, 0.5f);
+	KT1_CHECK(far[0].x == 5 && close[0].x == 7.5f && far[1].z == 10 && close[1].z == 10 && close[2].x == 10);
 }
 
 KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a right-click would give") {

@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
 
@@ -72,8 +73,7 @@ protected:
 		listDrawn.clear();
 		on("sv-full", [] {
 			if (!M::Spectating()) return;
-			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
-			M::ClearSelection();
+			Look(M::FullView() ? M::MyTeam() : -1);
 		});
 		on("sv-slower", [] { SetSpeed(B::StepSpeed(B::StepIndex(M::WantedSpeed()) - 1)); });
 		on("sv-faster", [] { SetSpeed(B::StepSpeed(B::StepIndex(M::WantedSpeed()) + 1)); });
@@ -113,6 +113,7 @@ protected:
 			lastFrame = M::Frame();
 			stalled = 0.0f;
 		} else stalled += dt;
+		FollowSelection();
 		since += dt;
 		if (since < REFRESH) return;
 		since = 0.0f;
@@ -161,11 +162,33 @@ private:
 		return M::Replay() && (demoEnded || (length && stalled >= B::STALL && M::Seconds() >= *length - DEMO_END));
 	}
 
+	static void Look(int target) {        // a view picked by hand
+		B::ObserverView().Picked();
+		for (const auto& command: B::ViewCommands(target)) Command(command);
+		M::ClearSelection();
+	}
+	// local only: the view and the selection of this machine; an observer's selection gives no orders and is not sent as one
+	void FollowSelection() {
+		if (!M::Spectating()) return;
+		const auto selection = M::Selection();
+		if (selection.empty() && !B::ObserverView().followed) return;
+		std::vector<B::SelectionView::Unit> units;
+		const auto armies = M::Armies();
+		for (const int id: selection) {
+			B::SelectionView::Unit unit{id, HudUnits::TeamOf(id), -1};
+			for (const auto& army: armies) if (army.team == unit.team && !army.gaia) unit.ally = army.allyTeam;
+			units.push_back(unit);
+		}
+		const auto turn = B::ObserverView().Step(units, M::MyTeam(), M::MyAllyTeam(), M::FullView());
+		if (turn.keep) HudUnits::Select(L, *turn.keep);
+		if (!turn.view) return;
+		for (const auto& command: B::ViewCommands(*turn.view)) Command(command);
+		since = REFRESH;
+	}
 	void Pick(int target) {
 		listOpen = false;
 		if (!M::Spectating()) return;
-		for (const auto& command: B::ViewCommands(target)) Command(command);
-		M::ClearSelection();
+		Look(target);
 		since = REFRESH;
 	}
 	void DrawList() {
@@ -195,8 +218,7 @@ private:
 		if (!M::Spectating()) return;
 		std::vector<int> armies;
 		for (const auto& army: M::Armies()) if (!army.gaia) armies.push_back(army.team);
-		for (const auto& command: B::ViewCommands(B::NextView(armies, M::MyTeam(), M::FullView(), d))) Command(command);
-		M::ClearSelection();
+		Look(B::NextView(armies, M::MyTeam(), M::FullView(), d));
 		since = REFRESH;
 	}
 

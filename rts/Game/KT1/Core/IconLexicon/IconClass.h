@@ -67,6 +67,7 @@ IconClass ClassFor(const IconDefFacts& def, const IconConfig& config);
 std::string MapKey(const IconDefFacts& def);   // the atlas key of a def without a usable icon_key
 Shape ShapeFor(std::string_view outline, std::string_view glyph, int tier, bool command);
 int Lod(float px, const IconStyleConfig& style);                      // detail level 0..4
+float WorldScale(const IconSizeConfig& sizes, float value);           // the scale world icons are drawn at: that step of the option times world_base
 float NearestStep(const IconSizeConfig& sizes, float value);          // the scale option's step; a tie goes up
 
 void BodyOf(Shape shape, const IconConfig& config, float (&body)[2]);   // the filled shape at scale one
