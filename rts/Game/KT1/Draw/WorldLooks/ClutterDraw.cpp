@@ -11,6 +11,7 @@
 #include "Rendering/Env/SkyLight.h"
 #include "Rendering/Env/SunLighting.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/IModelParser.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
