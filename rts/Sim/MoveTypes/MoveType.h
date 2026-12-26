@@ -100,6 +100,8 @@ public:
 	virtual bool HoversInPlace() const { return false; }
 	/// supcom: driving to its goal and not yet where it has to brake for it (KT1 hook, MOV-003 R2)
 	virtual bool BrakesAhead() const { return false; }
+	/// supcom: on its way through a goal with a further travel order behind it (KT1 hook): its own arrival ends the order
+	virtual bool DrivesThrough() const { return false; }
 	// KT1 hook: M21P, it moves by a push alone, and does not look for contacts itself
 	virtual bool BeingPushed() const { return false; }
 	// KT1 hook: M27P, it reached a patrol point, and the next leg starts a tick of the original later

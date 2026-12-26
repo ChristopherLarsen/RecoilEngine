@@ -1034,7 +1034,15 @@ static bool SpeedThroughQueued(const CUnit* owner)
 bool CSupComGroundMoveType::ArrivalAllowed() const
 {
 	// the order is complete once the unit is at rest; queued waypoints are passed through
-	return (scSpeed <= 0.0f || SpeedThroughQueued(owner));
+	if (scSpeed <= 0.0f)
+		return true;
+	return SpeedThroughQueued(owner) && (FollowingLeader()
+		|| KT1::Core::Move::PassesGoal(goalPos.x - owner->pos.x, goalPos.z - owner->pos.z, goalRadius, extraRadius, SQUARE_SIZE));
+}
+
+bool CSupComGroundMoveType::DrivesThrough() const
+{
+	return progressState == Active && scSpeed > 0.0f && !FollowingLeader() && SpeedThroughQueued(owner);
 }
 
 
@@ -3530,75 +3538,27 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	if (gs->frameNum < wpDipUntil || wpCoast)
 		topSpeed = std::min(topSpeed, dipCap * maxSpeed);
 
-	// corner speed (owner pathing courses 2026-11-15): before a queued move point whose next leg turns away, the unit
-	// slows so that the turn at its turn rate stays within the arrival radius of the point: the arc tangent to both legs
-	// passes the point at r * (1 / cos(d / 2) - 1) for a deflection d, so r <= arrival / that, and the speed cap is
-	// turnRate (rad/frame) * r; braking at decRate reaches the cap at the point. Straight on (d under 10 deg): no cap.
+	// corner speed. PARITY: faf-re ai/CAiPathSpline.cpp:1431-1475 with unit/core/Unit.cpp:14798-14848: with a further travel order queued a unit
+	// drives at its top speed through the goal, slowed only by the turn circle to the point it drives to. It does not know the next leg:
+	// no braking for the turn after the goal
 	if (MakeWayOn() && !stop && owner->commandAI != nullptr) {
-		const CCommandQueue& q = owner->commandAI->commandQue;
-		if (CornerLog() && (gs->frameNum + owner->id) % GAME_SPEED == 0)
+		if (CornerLog() && (gs->frameNum + owner->id) % GAME_SPEED == 0) {
+			const CCommandQueue& q = owner->commandAI->commandQue;
 			LOG("[SupComCorner] f=%d u=%d q=%d ids %d %d goal (%.0f,%.0f) top %.3f turnRate %.1f", gs->frameNum, owner->id, int(q.size()), q.empty()? 0: q[0].GetID(), (q.size() < 2)? 0: q[1].GetID(), goalPos.x, goalPos.z, topSpeed, turnRate);
+		}
 
-		// the point being driven to is the goal; the next leg runs to the first later queued command with a position
-		// more than a square from it (a game's own waypoint-step command may stand in front of the move it serves)
 		const float3 p0 = SteerGoal() * XZVector;
-		float3 p1;
-		bool haveNext = false;
-		bool seenGoal = false;
-
-		// (a follower's place is no point of its orders: no next leg)
-		for (size_t k = 0; k < q.size() && k < 8 && !haveNext && !FollowingLeader(); k++) {
-			if (!KT1::Core::Move::TravelOrder(q[k].GetID()) || q[k].GetNumParams() < 3)
-				break;
-			const float3 pk(q[k].GetParam(0), 0.0f, q[k].GetParam(2));
-			if (!seenGoal) {
-				seenGoal = (pk.distance2D(p0) < SQUARE_SIZE);
-				continue;
-			}
-			if (pk.distance2D(p0) > SQUARE_SIZE) {
-				p1 = pk;
-				haveNext = true;
-			}
-		}
-
-		float cornerFloor = 0.0f; // the corner arc speed below which the turn-circle cap must not go while a further point is queued
-		if (haveNext) {
-			const float3 here = owner->pos * XZVector;
-			const float3 in = (p0 - here).SafeNormalize2D();
-			const float3 out = (p1 - p0).SafeNormalize2D();
-			const float d = math::acos(std::clamp(in.dot(out), -1.0f, 1.0f));
-			const float toPoint = (p0 - here).Length2D();
-
-			if (d > 10.0f * math::DEG_TO_RAD) {
-				constexpr float MIN_CORNER_RADIUS = 1.0f;
-				const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
-				const float sec1 = 1.0f / std::max(math::cos(d * 0.5f), 0.05f) - 1.0f;
-				const float r = std::max(arrival / std::max(sec1, 1e-3f), MIN_CORNER_RADIUS);
-				// PARITY: CAiPathSpline caps from the travel turn rate (mTurnRate), not the hover facing rate (recheck 03-102 #1)
-				const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
-				const float cap = w * r;
-				const float allow = math::sqrt(cap * cap + 2.0f * decRate * std::max(toPoint - arrival, 0.0f));
-
-				if (CornerLog() && (gs->frameNum + owner->id) % 5 == 0)
-					LOG("[SupComCorner] f=%d u=%d defl %.0f to point %.1f cap %.3f allow %.3f top %.3f speed %.3f", gs->frameNum, owner->id, d * math::RAD_TO_DEG, toPoint, cap, allow, topSpeed, scSpeed);
-				// MOV-020 R4 (courses L5937 commander course 3, 150 deg): a unit with the waypoint dip slows into a corner no
-				// further than the dip speed and makes the turn while moving after it
-				const float dipFloor = (wpDip > 0.0f && wpDipFrames > 0)? wpDip * maxSpeed: 0.0f;
-				topSpeed = std::min(topSpeed, std::max({allow, cap, dipFloor}));
-				cornerFloor = std::max(cap, dipFloor);
-			}
-		}
 
 		// path corner (recheck 03-100 #2): the unit steers at the engine's path waypoint, so a bend in the path short of the
 		// goal is a corner as well, with no queued point to key it to. PARITY: the original makes each path waypoint the
 		// destination of its steering spline and caps the speed by the turn circle and the stop toward that destination on
 		// every step; here, while steering at a path waypoint more than a square short of the goal, that waypoint gets the
-		// queued corner's arc cap and braking shape (turning onto the leg to the next path waypoint) and the turn-circle cap.
+		// corner arc's cap and braking shape (turning onto the leg to the next path waypoint) and the turn-circle cap.
 		bool steerAtPathWp = false;
 		float3 w0, pathNext = -OnesVector;
 		float pathFloor = 0.0f; // the path corner arc speed below which the turn-circle cap to w0 must not go
 		if (earlyCurrWayPoint.y != -1.0f && scDetourSide == 0 && !GetDirectSteer() && !(RouteFollowOn() && rfActive && rfAimIdx >= 0)) {
-			// steering at a point further along the path: that one is the corner; the last one is the goal, capped above
+			// steering at a point further along the path: that one is the corner; the last one is the goal, capped below
 			const bool ahead = SteersAhead();
 			w0 = (ahead? smoothTarget: earlyCurrWayPoint) * XZVector;
 			pathNext = ahead? smoothNext: earlyNextWayPoint;
@@ -3611,12 +3571,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float3 in = (w0 - here).SafeNormalize2D();
 				const float3 out = (w1 - w0).SafeNormalize2D();
 				const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
-				// PARITY: capped from the travel turn rate, as the queued corner (CAiPathSpline mTurnRate, recheck 03-102 #1)
+				// PARITY: capped from the travel turn rate, as the turn circle (CAiPathSpline mTurnRate, recheck 03-102 #1)
 				const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
 				const float cap = KT1::Core::Move::PathCornerCap(in.x, in.z, out.x, out.z, arrival, w);
 				if (cap > 0.0f) {
 					const float allow = KT1::Core::Move::BrakeAllow(cap, decRate, (w0 - here).Length2D() - arrival);
-					// MOV-020 R4: as at a queued corner, no slower than the waypoint dip speed
+					// MOV-020 R4: no slower than the waypoint dip speed
 					const float dipFloor = (wpDip > 0.0f && wpDipFrames > 0)? wpDip * maxSpeed: 0.0f;
 					if (CornerLog() && (gs->frameNum + owner->id) % 5 == 0)
 						LOG("[SupComCorner] f=%d u=%d path corner (%.0f,%.0f) cap %.3f allow %.3f top %.3f speed %.3f", gs->frameNum, owner->id, w0.x, w0.z, cap, allow, topSpeed, scSpeed);
@@ -3629,8 +3589,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// turn circle (courses trace L5070: a tank arriving on the heading its last turn left it with, 16 deg against a 60 deg
 		// leg, had the next point inside its turn circle and looped round it at full speed): a target at distance D and angle
 		// phi off the heading lies inside the circle of radius R tangent to the heading when D < 2 R sin(phi), so the speed
-		// is capped at TURN_CIRCLE_SHARE x turnRate x D / (2 sin phi) for the goal, and near the goal (within 3 arrival radii)
-		// for the next queued point too. MOV-PAR M-3 (parity plan 3): about half the speed the turn rate allows on that circle
+		// is capped at TURN_CIRCLE_SHARE x turnRate x D / (2 sin phi) for the goal.
+		// MOV-PAR M-3 (parity plan 3): about half the speed the turn rate allows on that circle
 		// (was 0.9), with no floor (was a tenth of the top speed) and no dead zone ahead (was 15 deg; a target nearly ahead
 		// has a huge circle, so no cap in effect).
 		{
@@ -3639,7 +3599,6 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// a hover's body facing rate applies only to the body afterwards (recheck 03-102 #1)
 			const float3 fwd = (MotionDir() * XZVector).SafeNormalize2D();
 			const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
-			const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
 			const auto CircleCap = [&](const float3& target) {
 				const float3 rel = (target * XZVector) - here;
 				const float D = rel.Length2D();
@@ -3652,13 +3611,6 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			};
 
 			float circ = CircleCap(p0);
-			if (haveNext && (p0 - here).Length2D() <= 3.0f * arrival)
-				circ = std::min(circ, CircleCap(p1));
-			// courses trace L5115 lane 12 (MOV-020 R2: no stop at an intermediate point): with a further point queued the cap
-			// keeps at least the corner arc speed (an arc passing within the arrival radius), so the unit rounds the
-			// corner instead of slowing to under 3 elmos/s and turning on the spot.
-			if (haveNext)
-				circ = std::max(circ, std::min(cornerFloor, topSpeed));
 			// recheck 03-100 #2: the path waypoint being steered at is a destination too, kept above its corner arc speed
 			if (steerAtPathWp)
 				circ = std::min(circ, std::max(CircleCap(w0), std::min(pathFloor, topSpeed)));
