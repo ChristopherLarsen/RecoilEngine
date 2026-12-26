@@ -5,6 +5,9 @@
 #include "PathFinderDef.h"
 #include "PathConstants.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Game/KT1/Core/Move/PathAhead.h" // KT1 hook: StandsAt
+#include "System/SupComSimSwitch.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -165,3 +168,11 @@ CRectangularSearchConstraint::CRectangularSearchConstraint(
 	goalBlockRect.z2 = goalBlockZ + blockSize;
 }
 
+float3 PathPointAt(const MoveDef& moveDef, int2 square)
+{
+	static const SupComSimSwitch::Switch centre{"SupComCellCentre", true};
+	const float y = CMoveMath::yLevel(moveDef, square.x, square.y);
+	if (!centre)
+		return float3(square.x * SQUARE_SIZE, y, square.y * SQUARE_SIZE);
+	return float3(KT1::Core::Move::StandsAt(square.x, moveDef.xsize) * SQUARE_SIZE, y, KT1::Core::Move::StandsAt(square.y, moveDef.zsize) * SQUARE_SIZE);
+}

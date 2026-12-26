@@ -614,7 +614,7 @@ void CPathEstimator::FinishSearch(const MoveDef& moveDef, const CPathFinderDef& 
 			const int2 square = (*psBlockStates).peNodeOffsets[moveDef.pathType][blockIdx];
 
 			// foundPath.squares.push_back(square);
-			foundPath.path.emplace_back(square.x * SQUARE_SIZE, CMoveMath::yLevel(moveDef, square.x, square.y), square.y * SQUARE_SIZE);
+			foundPath.path.push_back(PathPointAt(moveDef, square)); // KT1 hook
 
 			if (blockIdx == mStartBlockIdx)
 				break;
