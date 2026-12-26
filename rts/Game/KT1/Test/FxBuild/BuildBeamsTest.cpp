@@ -64,6 +64,24 @@ KT1_CASE("FXB-WELD", "building a unit welds it: a halo and a core to one point o
 	KT1_CHECK(core.endPhase[1] <= 22.0f && std::fabs(core.endPhase[1] - 5) <= 3.5f);
 }
 
+KT1_CASE("FXB-TEXTURED", "a textured form draws a beam, a glow at both ends and its sparks, and no weld") {
+	Rig rig;
+	BeamForm& human = rig.c.forms[0];
+	human.textured = true;
+	human.sparks = 3;
+	const Fx::BuildSample w = Work(Fx::BuildWork::Build);
+	rig.Step({Builder(3, w)}, 10.0f);
+	KT1_CHECK_EQ(rig.s.stats.beams, 1u);
+	KT1_CHECK_EQ(rig.s.stats.sparks, 3u);
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(1 + 2 + 3));
+	KT1_CHECK(Near(rig.s.beams.items[0].params[2], 5.0f) && Near(rig.s.beams.items[0].startW[3], human.beam_width));
+	// the hit point holds, then moves on from where it was
+	const float x = rig.s.beams.items[0].endPhase[0];
+	rig.Step({Builder(3, w)}, 10.0f + human.hold);
+	KT1_CHECK(Near(rig.s.beams.items[0].endPhase[0], x));
+	KT1_CHECK_EQ(rig.s.stats.welds, 2u);
+}
+
 KT1_CASE("FXB-NANO-BONES", "a builder with three nano pieces welds and streams from each of them") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Repair);

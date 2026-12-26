@@ -6,6 +6,7 @@
 #ifndef KT1_FX_RENDER_H
 #define KT1_FX_RENDER_H
 
+#include <array>
 #include <memory>
 #include <string>
 
@@ -58,11 +59,15 @@ class BeamRenderer {
 public:
 	BeamRenderer();
 	~BeamRenderer();
+	static constexpr int TEXTURES = 8;   // the shader's tex0 .. tex7 (FxBeamShaders.h)
 	bool Init(const char* name, int32_t max);
+	// the textured forms' textures, after Init; false: one cannot be loaded, and the textured forms must not be drawn
+	bool SetTextures(const std::array<std::string, TEXTURES>& paths);
 	void Draw(const InstanceList<BeamInstance>& list, const FrameFacts& facts, float now);
 	void Kill();
 private:
 	std::unique_ptr<FxGl> gl;
+	std::array<std::string, TEXTURES> textures;
 };
 
 class GroundQuadRenderer {

@@ -125,6 +125,12 @@ bool System::Prepare() {
 	}
 	beamsDrawable = beamRenderer.Init("FxBuild.beams", beams.beams.max);
 	if (!beamsDrawable) LOG_L(L_WARNING, "[KT1] FxBuild: build beams off (no beam renderer)");
+	const BeamsConfig& b = config.beams;
+	if (beamsDrawable && !beamRenderer.SetTextures({b.tex_beam_human, b.tex_beam_arachnid, b.tex_beam_grey, b.tex_beam_hadean,
+			b.tex_spark, b.tex_glow, b.tex_ring, b.tex_plasma})) {
+		LOG_L(L_WARNING, "[KT1] FxBuild: the textured construction look is off (a texture is missing)");
+		for (BeamForm& form : config.beams.forms) form.textured = false;
+	}
 	if (config.criteria.chunks.on) LoadChunkModels();
 	prepared = true;
 	return true;

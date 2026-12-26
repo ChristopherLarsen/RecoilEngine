@@ -45,6 +45,19 @@ struct BeamForm {                     // a faction's beam shape (1 lattice, 2 sp
 	float wave = 0.0f;                // DESIGN
 	float segment = 12.0f;            // DESIGN
 	float start_s = 0.0f;             // PARITY:AUD-BUILD-FX: seconds from the start of work on a target to its first beam
+	// the textured construction look (build and repair on a unit): a textured beam in place of the welding arc
+	bool textured = false;            // DESIGN
+	float rgb[3] = {1.0f, 1.0f, 1.0f};    // DESIGN: beam, glow and sparks
+	float beam_width = 3.0f;          // DESIGN: half width, elmos
+	float scroll = 1.0f;              // DESIGN: texture tiles a second along the beam
+	float hold = 0.5f;                // DESIGN: seconds from one hit point to the next
+	bool slide = true;                // DESIGN: the hit point travels to the next one, else it jumps
+	int sparks = 0;                   // DESIGN: sparks each spark_every
+	float spark_every = 0.1f;         // DESIGN
+	float spark_size = 1.4f;          // DESIGN: half width, elmos
+	float glow = 7.0f;                // DESIGN: half size of the glow at the hit point
+	float ring = 0.0f;                // DESIGN: half size a ring grows to at the hit point; 0: none
+	float plasma = 0.0f;              // DESIGN: half size of the licks at the muzzle and hit point; 0: none
 	template<class S> void Describe(S& s) {
 		s.Field("id", id);
 		s.Field("width", width);
@@ -53,6 +66,18 @@ struct BeamForm {                     // a faction's beam shape (1 lattice, 2 sp
 		s.Field("wave", wave);
 		s.Field("segment", segment);
 		s.Field("start_s", start_s);
+		s.Field("textured", textured);
+		s.Field("rgb", rgb);
+		s.Field("beam_width", beam_width);
+		s.Field("scroll", scroll);
+		s.Field("hold", hold);
+		s.Field("slide", slide);
+		s.Field("sparks", sparks);
+		s.Field("spark_every", spark_every);
+		s.Field("spark_size", spark_size);
+		s.Field("glow", glow);
+		s.Field("ring", ring);
+		s.Field("plasma", plasma);
 	}
 };
 
@@ -117,6 +142,15 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 	BeamForm forms[static_cast<int>(Core::Fx::Faction::Count)] = {{1, 1.7f, 2, 1.0f, 0.0f, 12.0f}, {3, 1.9f, 3, 1.0f, 0.15f, 0.0f, 0.2f},
 		{2, 1.0f, 0, 2.8f, 0.0f, 0.0f}, {4, 1.5f, 1, 1.3f, 0.3f, 30.0f}};   // KT1 lint: allow frame-literal DESIGN: a segment length in elmos
 	WeldLook weld;
+	// the textures of the textured look, in the shader's order (FxBeamShaders.h): the beam of each faction, then
+	std::string tex_beam_human = "bitmaps/fx_world/build_beam_human.png";         // DESIGN
+	std::string tex_beam_arachnid = "bitmaps/fx_world/build_beam_arachnid.png";   // DESIGN
+	std::string tex_beam_grey = "bitmaps/fx_world/build_beam_grey.png";           // DESIGN
+	std::string tex_beam_hadean = "bitmaps/fx_world/build_beam_hadean.png";       // DESIGN
+	std::string tex_spark = "bitmaps/fx_world/build_spark.png";                   // DESIGN: 2x2 variants
+	std::string tex_glow = "bitmaps/fx_world/build_glow.png";                     // DESIGN
+	std::string tex_ring = "bitmaps/fx_world/build_ring.png";                     // DESIGN
+	std::string tex_plasma = "bitmaps/fx_world/build_plasma.png";                 // DESIGN: 2x2 variants
 	template<class S> void Describe(S& s) {
 		s.Field("max_beams", max_beams);
 		s.Field("max_frames", max_frames);
@@ -131,6 +165,14 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i)
 			s.Object(FORM_KEYS[i], [&](auto& o) { forms[i].Describe(o); });
 		s.Object("weld", [&](auto& o) { weld.Describe(o); });
+		s.Field("tex_beam_human", tex_beam_human);
+		s.Field("tex_beam_arachnid", tex_beam_arachnid);
+		s.Field("tex_beam_grey", tex_beam_grey);
+		s.Field("tex_beam_hadean", tex_beam_hadean);
+		s.Field("tex_spark", tex_spark);
+		s.Field("tex_glow", tex_glow);
+		s.Field("tex_ring", tex_ring);
+		s.Field("tex_plasma", tex_plasma);
 	}
 };
 
@@ -142,8 +184,9 @@ struct BeamLook {
 	BeamForm form;
 };
 
-struct Spark { Vec3 pos, vel; float born = 0.0f; };
-struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; };
+struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; };   // size 0: a plain streak
+// a welding arc, or in the textured look the hit point's travel from one place to the next
+struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; float life = 0.0f; float sparked = 0.0f; };   // life 0: the weld's
 struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
 
 struct BuilderIn {                    // one working builder, as seen this frame

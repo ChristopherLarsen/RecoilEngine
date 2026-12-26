@@ -13,6 +13,7 @@
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Shaders/Shader.h"
+#include "Rendering/Textures/NamedTextures.h"
 
 namespace KT1::FxDraw {
 
@@ -24,6 +25,20 @@ bool BeamRenderer::Init(const char* name, int32_t max) {
 	gl = MakeFxGl(name, BEAM_VS, BEAM_FS, max, sizeof(BeamInstance), FX_STRIP);
 	if (gl == nullptr) return false;
 	gl->additive = true;
+	textures = {};
+	gl->shader->Enable();
+	for (int i = 0; i < TEXTURES; ++i)
+		gl->shader->SetUniform(("tex" + std::to_string(i)).c_str(), i);
+	gl->shader->Disable();
+	return true;
+}
+
+bool BeamRenderer::SetTextures(const std::array<std::string, TEXTURES>& paths) {
+	textures = {};
+	if (gl == nullptr) return false;
+	for (const std::string& path : paths)
+		if (path.empty() || !FxTextureReady("FxBuild.beams", path)) return false;
+	textures = paths;
 	return true;
 }
 
@@ -40,7 +55,20 @@ void BeamRenderer::Draw(const InstanceList<BeamInstance>& list, const FrameFacts
 	sh.SetUniformMatrix4x4("viewProj", false, &cam.viewProj.m[0]);
 	sh.SetUniform("camPos", cam.pos.x, cam.pos.y, cam.pos.z);
 	sh.SetUniform("now", now);
+	sh.SetUniform("camRight", cam.right.x, cam.right.y, cam.right.z);
+	sh.SetUniform("camUp", cam.up.x, cam.up.y, cam.up.z);
+	for (int i = 0; i < TEXTURES; ++i) {
+		if (textures[i].empty()) continue;
+		glActiveTexture(GL_TEXTURE0 + i);
+		CNamedTextures::Bind(textures[i]);
+	}
 	DrawFx(*gl, count);
+	for (int i = TEXTURES - 1; i >= 0; --i) {
+		if (textures[i].empty()) continue;
+		glActiveTexture(GL_TEXTURE0 + i);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	glActiveTexture(GL_TEXTURE0);
 	sh.Disable();
 }
 
