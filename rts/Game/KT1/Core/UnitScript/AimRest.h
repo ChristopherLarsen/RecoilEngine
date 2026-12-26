@@ -37,6 +37,17 @@ inline AimRestStep AimRestTick(int f, int& aimFrame, bool rested, int restDelay,
 // reaimFrames (CWeapon::reaimTime): a shorter interval would turn the gun home between two asks and back at the next one.
 inline int RestDelayFor(int weaponSteps, int fallback, int reaimFrames = 0) { return std::max(weaponSteps > 0 ? weaponSteps : fallback, reaimFrames); }
 
+// PARITY (torso-rest): a command unit's torso, turned for its guns or for its work, goes home once nothing asks it.
+// The gun's aim manipulator counts its reset time only on ticks with no target and then tracks straight ahead at the
+// weapon's TurretYawSpeed (faf-re CAimManipulator.cpp:892-934: ceil(TargetCheckInterval * 10) ticks, at least one; the
+// commanders' main guns 0.5 s, lua/system/blueprints-weapons.lua:55-73 from RateOfFire 1 and MaxRadius 22). A build hands
+// the arm's heading back to that gun (lua/sim/units/CommandUnit.lua ResetRightArm on OnStopBuild), which then rests the
+// same way. While stunned the manipulator holds (the mStunTicks branch). lastAim: the frame of the last aim call of a
+// weapon on the torso; restDelay: RestDelayFor of the main gun; working: between StartBuilding and StopBuilding.
+inline bool TorsoRestDue(int f, int lastAim, int restDelay, bool working, bool stunned) {
+	return !working && !stunned && f - lastAim > restDelay;
+}
+
 // N45: whether another weapon on the same mount (one turret or barrel piece) still aims, its last aim within its own rest delay. The
 // mount is that one's then: a gun switched off beside it (T3-LAND-ASSAULT-Z's two modes) must not turn it home.
 // delayOf(w): the steps of RestDelayFor for that weapon

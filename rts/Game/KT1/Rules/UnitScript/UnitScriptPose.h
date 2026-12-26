@@ -482,9 +482,12 @@ struct Pose {
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				if (KT1::Core::UnitScript::MountInUse(U.W, i, f, delayOf)) continue;   // N45: the other gun has the mount
 				w.rested = true;
-				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);
-				if (w.barrel >= 0) S->Turn(w.barrel, 0, restRate, 0.0f);
-				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, restRate, 0.0f);
+				// PARITY (torso-rest): the original tracks straight ahead at the weapon's own turret rates (faf-re
+				// CAimManipulator.cpp:927-929, Track); restRate only for a weapon that states none, as KT1UnitAnim
+				const float yr = w.yawRate > 0 ? w.yawRate : restRate, pr = w.pitchRate > 0 ? w.pitchRate : restRate;
+				if (w.turret >= 0) S->Turn(w.turret, 1, yr, 0.0f);
+				if (w.barrel >= 0) S->Turn(w.barrel, 0, pr, 0.0f);
+				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, pr, 0.0f);
 			} else if (step == KT1::Core::UnitScript::AimRestStep::Clear) w.rested = false;
 		}
 	}

@@ -227,7 +227,18 @@ void CKT1CommanderScript::NativeFrame(int f) {
 	if (definition->panels) Panels(f);
 	else Walk();
 	PollAims();
+	RestTorso(f);
 	poseFrame = f + 1;
+}
+
+// PARITY (torso-rest, AimRest.h TorsoRestDue): once no gun has aimed for the main gun's reset time and the unit is not building,
+// the torso and the guns go back to straight ahead at their aim rates. Each frame until they are there, so a turn begun by an
+// aim or a build that ended in between is replaced, and nothing is asked once they rest
+void CKT1CommanderScript::RestTorso(int f) {
+	const Definition& d = *definition;
+	if (!KT1::Core::UnitScript::TorsoRestDue(f, lastAim, US::TorsoRestSteps(*unit), building, unit->IsStunned())) return;
+	if (TurnedAngle(d.yaw, Y) != 0.0f) Turn(d.yaw, Y, d.cfg.yaw, 0.0f);
+	if (TurnedAngle(d.pitch[0], X) != 0.0f || TurnedAngle(d.pitch[1], X) != 0.0f) TurnGuns(0.0f, d.cfg.gunPitch);
 }
 
 // the phase follows the distance walked; start and stop blend
