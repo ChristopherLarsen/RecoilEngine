@@ -284,6 +284,8 @@ private:
 	bool falling = false;
 	bool fallLanded = false;     ///< the fall touched the ground: no further movement (recheck 03-026)
 	bool takeoffPeak = false;    ///< climbing to the take-off overshoot height
+	float takeoffRun = 0.0f;     ///< frames left of the take-off curve (MOV-012 R4); after them, and in the air, the speed grows by KMove
+	bool gainsByKMove = false;   ///< its definition states its KMove; without it the take-off's rate holds all the time
 	float liftPhase = -1.0f;     ///< MOV-013 v4: winged takeoff reference tick, negative outside lift-off
 	bool passOut = false;        ///< past the target, running out before turning back
 	bool passLeg = false;           ///< flying an internal (game-inserted) move leg: supcom_air_pass_speed_factor applies, then passTurn
