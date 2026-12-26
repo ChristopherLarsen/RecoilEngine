@@ -35,6 +35,7 @@ struct TrackFacts {
 	float goalX = 0, goalZ = 0;      // parameters 1 and 3
 	float x = 0, z = 0;              // Spring.GetUnitPosition(u): the base position
 	float speed = 0;                 // GetUnitVelocity's fourth result, elmos per step
+	uint32_t nextTag = 0;            // the order behind the first; 0: none. Not in the trace
 };
 
 // from Spring.GetUnitMoveTypeData(u)

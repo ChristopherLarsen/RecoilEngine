@@ -150,6 +150,13 @@ inline constexpr bool InGoalCell(float dx, float dz, float cell)
 	return dx <= half && dx >= -half && dz <= half && dz >= -half;
 }
 
+// Whether a unit within its arrival radius is there. PARITY: faf-re ai/CAiPathNavigator.cpp:1656-1661, 1878-1890: in the goal's cell alone; at a
+// goal another unit stands on (`taken`) it goes on steering for it. A free goal keeps the radius, as the unit gets into the cell from there
+inline constexpr bool ThereWithin(bool inRadius, bool taken, float x, float z, float gx, float gz, float cell)
+{
+	return inRadius && !(taken && LeavesCell(x, z, gx, gz, cell));
+}
+
 // Whether a unit that drives on through its goal may take the next order now: a plain move's in the goal's cell; one with a wider reach
 // (a guard's, a goal its footprint does not fit on) as soon as it is within that.
 inline constexpr bool PassesGoal(float dx, float dz, float goalRadius, float extraRadius, float cell)

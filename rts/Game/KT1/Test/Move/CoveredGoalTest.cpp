@@ -6,6 +6,7 @@
 #include <cmath>
 #include <vector>
 
+#include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/CoveredGoal.h"
 
 using namespace KT1::Core::Move;
@@ -366,4 +367,13 @@ KT1_CASE("COVER-CROSS-LANE", "PTH-008 R4: in by the lane's near end the crossing
 	KT1_CHECK(passes(-306.4f, -257.1f, 36.0f, 0.0f) > 8.0f);
 	// from within half a cell of the near end on to the lane's point it does not
 	KT1_CHECK(passes(entry.x, entry.z + 4.0f, 36.0f, 0.0f) < 8.0f);
+}
+
+KT1_CASE("COVER-TAKEN-CELL", "beside a goal another unit stands on a unit is not there by the arrival radius, in the goal's own cell it is") {
+	// L23308, PROBE-MOVE3-GOROUND-GOAL-FREED: at rest 6.9 elmos short, arrival radius 8, cells of 8
+	const float gx = 2193.92f, gz = 2052.0f;
+	KT1_CHECK(!ThereWithin(true, true, 2187.02f, 2052.0f, gx, gz, 8.0f));
+	KT1_CHECK(ThereWithin(true, false, 2187.02f, 2052.0f, gx, gz, 8.0f));   // a free goal: as before
+	KT1_CHECK(ThereWithin(true, true, 2193.0f, 2054.0f, gx, gz, 8.0f));
+	KT1_CHECK(!ThereWithin(false, false, 2180.0f, 2052.0f, gx, gz, 8.0f));
 }

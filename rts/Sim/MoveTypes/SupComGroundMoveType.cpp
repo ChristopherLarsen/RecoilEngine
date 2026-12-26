@@ -2693,13 +2693,22 @@ void CSupComGroundMoveType::UpdateTurnRate()
 }
 
 
+// PROBE-MOVE3-GOROUND-GOAL-FREED (L23308): a tank ended its move 6.9 elmos off a goal another one stood on, in the next cell. Only for a move to
+// a point; HoldEarlyArrival and CoveredStopOnContact end it once it has not moved for more than 30 ticks. Switch SupComTakenCell, default 1
+bool CSupComGroundMoveType::ThereByRadius() const
+{
+	static const SupComSimSwitch::Switch takenCell{"SupComTakenCell", true};
+	const bool taken = takenCell && coveredGoal == COVERED_STOP && coverPresses && PlainMoveTo(goalPos);
+	return KT1::Core::Move::ThereWithin(owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius), taken, owner->pos.x, owner->pos.z, goalPos.x, goalPos.z, SQUARE_SIZE);
+}
+
 void CSupComGroundMoveType::HoldEarlyArrival()
 {
 	// the engine ends a move in a crowd outside the goal radius: on touching a unit at or near the goal, or with the
 	// radius widened while the unit waits (PTH-004 A and B ended orders up to 6 squares short): the arrival waits
 	if (!CrowdArriveOn() || progressState != Active || !pathingArrived || pathingFailed || crowdFrames >= CROWD_MAX_FRAMES)
 		return;
-	if (owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius))
+	if (ThereByRadius())
 		return;
 
 	pathingArrived = false;
@@ -3155,7 +3164,7 @@ bool CSupComGroundMoveType::IsAtGoal() const
 
 	// the command AI finishes the order on this: a crowd arrival set by this frame's collisions waits as in HoldEarlyArrival
 	if (atGoal && CrowdArriveOn() && progressState == Active && crowdFrames < CROWD_MAX_FRAMES)
-		return (owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius));
+		return ThereByRadius();
 
 	return atGoal;
 }

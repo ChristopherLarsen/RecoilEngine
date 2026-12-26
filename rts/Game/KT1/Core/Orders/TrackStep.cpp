@@ -195,7 +195,7 @@ void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer
 	InsertMove(w, u.f.unit, tx, tz);
 	uint32_t tag = 0;
 	// Read before removing the original. Afterwards a queued waypoint could be mistaken for the redirect.
-	if (!w.port.FrontTag(u.f.unit, tag) || tag == m.tag) {
+	if (!w.port.FrontTag(u.f.unit, tag) || tag == m.tag || tag == u.f.tag) {
 		Fail(w, u, m, FailReason::Unreachable);
 		return;
 	}
@@ -419,6 +419,7 @@ void FollowMove(Pass& w, const Mover& u) {
 			return;
 		}
 	}
+	m.nextTag = u.f.nextTag;
 	const float dist = DetMath::Dist2(u.f.x - m.gx, u.f.z - m.gz);
 	NoteGain(m, dist, w.now, w.p);
 	const bool here = !w.port.InsideStructure(u.f);          // BLD-001 R5: not inside a new footprint
@@ -494,6 +495,17 @@ void GoneUnit(Pass& w, UnitId unit) {
 	Drop(w.state, unit);
 }
 
+// The engine dropped the move at once and the order queued behind it is in front (a new order of the player's has another tag). PARITY: faf-re
+// ai/CAiPathNavigator.cpp:1113-1121, ai/IAiCommandDispatchImpl.cpp:1005-1021: a move to a closed goal is driven to the nearest cell whether
+// or not more is queued, and the next order starts when it ends
+bool DroppedBeforeNext(Pass& w, const Mover& u) {
+	const MoveTrack* held = Held(w.state, u.f.unit);
+	if (held == nullptr || held->failOnEnd || !u.f.hasCommand || held->nextTag == 0 || u.f.tag != held->nextTag)
+		return false;
+	const MoveTrack m = *held;
+	return RedirectDropped(w, u, m);
+}
+
 // Lua: a ground mover, not carried; its front a MOVE without OPT_INTERNAL, else the end of a tracked move
 void VisitMover(Pass& w, UnitId unit) {
 	TrackFacts f;
@@ -506,6 +518,8 @@ void VisitMover(Pass& w, UnitId unit) {
 	if (def == nullptr || !def->GroundMover() || f.carried)
 		return;
 	const Mover u{f, *def};
+	if (DroppedBeforeNext(w, u))
+		return;
 	if (f.hasCommand && f.kind == CommandKind::Move && !f.internal)
 		FollowMove(w, u);
 	else
