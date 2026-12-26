@@ -263,6 +263,10 @@ public:
 	///< KT1 hook: the larger side of the body as a builder's reach counts it, elmos (Core/Common/Reach.h BodySide)
 	float kt1ReachSide = 0.0f;
 
+	///< KT1 hook: the original's cells the body takes where a builder stands to work (Core/Common/Reach.h Cells)
+	int kt1CellsX = 0;
+	int kt1CellsZ = 0;
+
 	///< buildingMask used to disallow construction on certain map squares
 	std::uint16_t buildingMask;
 

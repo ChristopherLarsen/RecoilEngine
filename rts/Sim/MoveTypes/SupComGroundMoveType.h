@@ -184,6 +184,7 @@ public:
 protected:
 	bool IsAtGoal() const override;
 	bool BrakesAhead() const override;
+	bool DrivesThrough() const override;
 	bool PatrolLegWaits() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
@@ -246,7 +247,9 @@ private:
 	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
 	bool NoWallNear(const float3& p, float within) const;
 	// KT1 crowd step cost: the axis (0 x, 1 z, -1 none) a one-unit gap at or beside wp is crossed on, and where
-	int FindGap(const float3& wp, float3& at) const;
+	int FindGap(const float3& wp, float3& at) const;   ///< -1 none, else the axis; with TWO_WIDE when two units fit in it side by side
+	int FindTwoWide(const float3& p, float3& at) const;
+	bool GroupComesThrough(const float3& at, const float3& dir) const;
 	int RememberedGap(const float3& wp, float3& at) const;
 	// FindGap's answer and everything it was read from. Not saved: it is only ever what FindGap would return
 	struct GapMemo {

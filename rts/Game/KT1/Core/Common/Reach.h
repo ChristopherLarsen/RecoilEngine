@@ -35,6 +35,15 @@ inline float BodySide(int32_t xsize, int32_t zsize, bool mobile, bool countsSqua
 	return countsSquares ? Side(xsize, zsize) : Side(xsize / 2, zsize / 2);
 }
 
+// How many cells a mobile builder takes along one side when it looks for a place to stand: its body, rounded up to whole cells
+// (PARITY:faf-re REntityBlueprint.cpp:119-122, 167-172). stored: squares in the engine, twice the original's for a unit of one cell; exact: the
+// squares its def names (pm_fp_x, pm_fp_z), 0 for none; body: the body's length, elmos (supcom_footprint_x, _z). A def that names no squares
+// (a commander: 1.2 map units, two cells, UEL0001_unit.bp) keeps its stored size
+inline int32_t Cells(int32_t stored, int32_t exact, float body) {
+	if (exact <= 0) return stored;
+	return std::max(exact, static_cast<int32_t>(std::ceil(body / SQUARE)));
+}
+
 // the gap between the two bodies, elmos; dx, dz from the target to the builder
 inline float Gap(float dx, float dz, float builderSide, float targetSide) {
 	return std::sqrt(dx * dx + dz * dz) - builderSide - targetSide;

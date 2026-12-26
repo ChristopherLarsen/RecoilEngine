@@ -43,6 +43,15 @@ KT1_CASE("COMMON-REACH-BODY", "a mobile unit counts the original's footprint, a 
 	KT1_CHECK_EQ(BUILD + 2 * Reach::BodySide(2, 2, true, false, 1, 1), 56.0f);
 }
 
+KT1_CASE("COMMON-REACH-CELLS", "where it stands a builder takes the original's cells: an engineer one, a commander and a deputy two") {
+	KT1_CHECK_EQ(Reach::Cells(2, 1, 5.6f), 1);    // PARITY: UEL0105_unit.bp:195-197, 0.7 x 0.9
+	KT1_CHECK_EQ(Reach::Cells(2, 1, 7.2f), 1);
+	KT1_CHECK_EQ(Reach::Cells(2, 1, 8.8f), 2);    // PARITY: UEL0301_unit.bp, 1.1 x 1.1
+	KT1_CHECK_EQ(Reach::Cells(2, 0, 8.0f), 2);    // PARITY: UEL0001_unit.bp, 1.2 x 1.2: its def names no squares
+	KT1_CHECK_EQ(Reach::Cells(6, 5, 41.6f), 6);   // PARITY: UEL0401_unit.bp, 5.2 wide
+	KT1_CHECK_EQ(Reach::Cells(2, 1, 0.0f), 1);    // no body named
+}
+
 KT1_CASE("COMMON-REACH-LEASH", "work under way goes on up to 2 x build distance; a new start does not") {
 	const float builder = Reach::Side(1, 1);
 	const float factory = Reach::Side(5, 5);

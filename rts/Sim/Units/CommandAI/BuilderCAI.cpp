@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a group sets off row by row (MO2b)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
+#include "Game/KT1/Core/Move/Arrival.h"              // KT1 hook: InGoalCell (BLD-005 R7)
 #include "Game/KT1/Core/Placement/PlacementRules.h" // KT1 hook: AtStand (BLD-005 R7)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
 #include "Game/KT1/Core/Exp/ExpState.h"               // KT1 hook: a mobile factory's next product (SPC-015)
@@ -1132,8 +1133,8 @@ bool CBuilderCAI::KT1StandHeld(float& x, float& z, float& hx, float& hz) const
 		return false;
 	x = kt1Stand.x;
 	z = kt1Stand.z;
-	hx = (owner->unitDef->canfly ? 1 : owner->unitDef->xsize) * SQUARE_SIZE * 0.5f;
-	hz = (owner->unitDef->canfly ? 1 : owner->unitDef->zsize) * SQUARE_SIZE * 0.5f;
+	hx = (owner->unitDef->canfly ? 1 : owner->unitDef->kt1CellsX) * SQUARE_SIZE * 0.5f;
+	hz = (owner->unitDef->canfly ? 1 : owner->unitDef->kt1CellsZ) * SQUARE_SIZE * 0.5f;
 	return true;
 }
 
@@ -1167,7 +1168,7 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		// a walk the move type ended (arrived, failed or stopped), or one a crowd keeps in its place for 10 s: a long walk
 		// goes on to its end (measured 2026-12-25: a commander 32 map units off stops 6.4 from the site's middle; ours stopped after 10 s, at 14)
 		const bool ended = mt->progressState != AMoveType::Active || mt->goalPos.SqDistance2D(kt1Stand) > 1.0f;
-		const bool there = KT1::Core::Placement::AtStand(gap, flies, ended);
+		const bool there = KT1::Core::Placement::AtStand(gap, KT1::Core::Move::InGoalCell(kt1Stand.x - owner->pos.x, kt1Stand.z - owner->pos.z, SQUARE_SIZE), flies, ended);
 		const bool late = gs->frameNum - kt1StandFrame > 10 * GAME_SPEED;
 		if (!there && !ended && !late)
 			return true;
@@ -1188,8 +1189,8 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		return false;
 	}
 
-	const int sizeX = flies ? 1 : ud->xsize;   // PARITY: UEA0001_unit.bp:86-90, XEA3204_unit.bp: the builders that fly take one cell
-	const int sizeZ = flies ? 1 : ud->zsize;
+	const int sizeX = flies ? 1 : ud->kt1CellsX;   // an engineer takes one cell, not the two squares the engine stores. PARITY: UEA0001_unit.bp:86-90, XEA3204_unit.bp: the builders that fly take one cell
+	const int sizeZ = flies ? 1 : ud->kt1CellsZ;
 	const float hx = sizeX * SQUARE_SIZE * 0.5f;
 	const float hz = sizeZ * SQUARE_SIZE * 0.5f;
 	const float3& p = owner->pos;
@@ -1225,8 +1226,8 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		const MoveDef& md = *owner->moveDef;
 		const int sx0 = static_cast<int>(math::floor((x - hx) / SQUARE_SIZE + 0.5f));
 		const int sz0 = static_cast<int>(math::floor((z - hz) / SQUARE_SIZE + 0.5f));
-		for (int sz = sz0; sz < sz0 + ud->zsize; ++sz) {
-			for (int sx = sx0; sx < sx0 + ud->xsize; ++sx) {
+		for (int sz = sz0; sz < sz0 + sizeZ; ++sz) {
+			for (int sx = sx0; sx < sx0 + sizeX; ++sx) {
 				if (sx < 0 || sz < 0 || sx >= mapDims.mapx || sz >= mapDims.mapy)
 					return false;
 				if (CMoveMath::GetPosSpeedMod(md, sx, sz) <= 0.0f)

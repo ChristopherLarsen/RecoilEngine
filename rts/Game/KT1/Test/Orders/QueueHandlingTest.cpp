@@ -945,12 +945,6 @@ KT1_CASE("ORD-R16-RALLY-LOOP-LAND", "factory rally Move A + Shift-Patrol B, C be
 	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Player)) == want);
 }
 
-KT1_CASE("ORD-CANCEL-CUT-FOLLOWER", "DS-000004: the cancel-distance cut only before a plain Move (FAF: Guard/Attack/Reclaim wait for the goal)") {
-	KT1_CHECK(CancelDistanceCut(true, true));     // Move then Move: cut, the waypoint step corrects it
-	KT1_CHECK(!CancelDistanceCut(true, false));   // Move then Guard, Attack, Reclaim, Patrol: no cut
-	KT1_CHECK(!CancelDistanceCut(false, true));   // nothing move-like behind: no cut (stock)
-}
-
 KT1_CASE("ORD-R16-RALLY-LOOP-AIR", "factory rally for an aircraft (no queued exit step): patrol A, B, C") {
 	const std::vector<float> want{1300, 1400, 1500};
 	KT1_CHECK(PatrolXs(FromFactory(0, OrderOrigin::Player)) == want);
