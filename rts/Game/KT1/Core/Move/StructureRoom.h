@@ -95,8 +95,13 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 		if (way >= best) { best = way; bx = sx; bz = sz; }
 		return way >= ENOUGH;
 	};
-	if (!ask(room))
-		ask([least](float, float) { return least; });
+	if (!ask(room)) {
+		// a wall square ahead is no gap: the narrower room only brings it nearer
+		constexpr float SQUARE_AHEAD = 0.98f;   // DESIGN: the cosine
+		const RoomShort ahead = ShortOfRoom(x + dx, z + dz, most, square, room, blocked);
+		if (ahead.nx * dx + ahead.nz * dz > -SQUARE_AHEAD * len)
+			ask([least](float, float) { return least; });
+	}
 	if ((bx == 0.0f && bz == 0.0f) || std::fabs(bx - dx) + std::fabs(bz - dz) < 1e-4f)
 		return false;
 	dx = bx; dz = bz;
