@@ -67,6 +67,21 @@ template<class Gap> float ToGround(Gap&& gap, float near) {
 	return t;
 }
 
+// Stance operates in the unscaled model. Terrain and deck heights are world distances.
+// Scale the contact location and convert the distance back, including the sideways travel on banks.
+template<class Gap> float ModelGround(float x, float z, float scale, bool upright, float tolerance, Gap&& gap) {
+	const auto sample = [&](float t) { return gap(x * scale, z * scale, t); };
+	return (upright ? sample(0.0f) : ToGround(sample, tolerance)) / scale;
+}
+
+// A rigid tread cannot bend into a hollow. Support the whole chassis at the highest contact
+// along its existing normal, without tilting twice or pulling it down into a dip.
+template<class Points, class Ground> float CrawlerRise(const Points& points, const Ground& ground, float tolerance) {
+	float lift = 0.0f;
+	for (const V3& p : points) lift = std::max(lift, ground(p.x, p.z) - p.y);
+	return lift > tolerance ? lift : 0.0f;
+}
+
 // a body that comes down for a foot out of reach stops where a knee would go into the ground; the foot hangs. need(shift): how far the
 // deepest knee is in it then
 template<class Need> float KeepKnees(float shift, Need&& need, float near) {

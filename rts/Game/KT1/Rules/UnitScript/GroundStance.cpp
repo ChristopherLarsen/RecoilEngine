@@ -175,6 +175,21 @@ void BellyPoints(Rig& r, const Shape& s) {
 	}
 }
 
+// The three rigid tread runs bridge multiple heightmap cells. The corners alone miss the middle
+// crawler on a crest. Sample the contact patches, never the empty space between tread runs.
+void CrawlerPoints(Rig& r, const Shape& s, const LocalModel& lm) {
+	constexpr float SPACING = SQUARE_SIZE * 0.5f;   // DESIGN: half a terrain cell
+	for (const int t : s.touch) {
+		if (!Starts(lm.pieces[t].original->name, "crawler_")) continue;
+		const Box& b = s.p[t].low;
+		const int nx = std::max(1, int(std::ceil((b.hi.x - b.lo.x) / SPACING)));
+		const int nz = std::max(1, int(std::ceil((b.hi.z - b.lo.z) / SPACING)));
+		for (int i = 0; i <= nx; ++i) for (int j = 0; j <= nz; ++j) {
+			r.under.push_back({b.lo.x + (b.hi.x - b.lo.x) * i / nx, b.lo.y, b.lo.z + (b.hi.z - b.lo.z) * j / nz});
+		}
+	}
+}
+
 Rig Make(const CUnit& u) {
 	Rig r;
 	const LocalModel& lm = u.localModel;
@@ -191,6 +206,8 @@ Rig Make(const CUnit& u) {
 		for (size_t i = 0; i < s.p.size(); ++i)
 			if (std::any_of(feet.begin(), feet.end(), [&](int f) { return s.Under(int(i), f); })) r.bones.push_back(int(i));   // the model lists a parent before its children
 		BellyPoints(r, s);
+	} else if (const auto it = d.customParams.find("art_model"); it != d.customParams.end() && it->second == "t4_land_mega_a") {
+		CrawlerPoints(r, s, lm);
 	}
 	for (const int t : s.touch) for (const float x : {s.p[t].low.lo.x, s.p[t].low.hi.x}) for (const float z : {s.p[t].low.lo.z, s.p[t].low.hi.z})
 		r.reach = std::max(r.reach, std::sqrt(x * x + z * z));
@@ -218,12 +235,11 @@ struct Level {
 	const CUnit& u;
 	KT1::FactoryDeck deck;                // the raised platform it stands on, else none
 	float operator()(float x, float z) const {
-		const float3 foot = u.pos - u.rightdir * x + u.frontdir * z;
-		const auto gap = [&](float t) {
-			const float3 at = foot + u.updir * t;
+		// UnitDef caches the same whole-model scale the renderer applies to the commander.
+		return SC::ModelGround(x, z, u.unitDef->kt1MuzzleScale, u.upright, LEVEL * HALF, [&](float sx, float sz, float t) {
+			const float3 at = u.pos - u.rightdir * sx + u.frontdir * sz + u.updir * t;
 			return (CGround::GetHeightReal(at.x, at.z) + deck.Lift(at.x, at.z) - at.y) * u.updir.y;
-		};
-		return u.upright ? gap(0.0f) : SC::ToGround(gap, LEVEL * HALF);   // straight up is exact at once
+		});
 	}
 };
 
@@ -368,11 +384,11 @@ void Update(CUnit& u) {
 	if (u.isDead || u.moveDef == nullptr) return;
 	const Rig& r = RigOf(u);
 	LocalModel& lm = u.localModel;
-	if (r.kind != Rig::LEGS || r.pieces != lm.pieces.size()) return;
+	if ((r.kind != Rig::LEGS && r.under.empty()) || r.pieces != lm.pieces.size()) return;
 	if (size_t(u.id) >= memos.size()) memos.resize(u.id + 1);
 	Memo& m = memos[u.id];
 	const auto [on, deck] = Beneath(u);
-	const float reach = r.reach * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
+	const float reach = r.reach * std::max(1.0f, u.unitDef->kt1MuzzleScale) * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
 	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && m.deck == deck && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
 		&& m.right.same(u.rightdir) && m.up.same(u.updir) && SupComHeightStamp::Latest(u.pos.x - reach, u.pos.z - reach, u.pos.x + reach, u.pos.z + reach) <= m.stamp;
 	if (hit && !SupComExactVerify::On()) return;
@@ -380,7 +396,11 @@ void Update(CUnit& u) {
 
 	static Pose pose;
 	pose.set.assign(r.pieces, {});
-	if (on) Solve(r, u, deck, pose);
+	if (on && r.kind == Rig::LEGS) Solve(r, u, deck, pose);
+	if (on && r.kind == Rig::HULL && deck < 0) {
+		const Level ground{u, KT1::FactoryDeck(nullptr, &u)};
+		pose.set[0].lift.y = SC::CrawlerRise(r.under, ground, LEVEL);
+	}
 	bool changed = false;
 	for (size_t i = 0; i < r.pieces; ++i) changed |= lm.pieces[i].SetStance(pose.set[i].lift, pose.set[i].turn);
 	if (hit) SupComExactVerify::Check(SupComExactVerify::STANCE, !changed, u.id);
