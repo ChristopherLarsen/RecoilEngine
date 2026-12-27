@@ -107,6 +107,29 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 	});
 }
 
+// DESIGN: scan across the near face of a rising Human build. The builder's bearing
+// sets the sweep axis. Other forms and repairs still seek sampled pieces.
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random) {
+	Vec3 point = WeldPoint(c, w, random);
+	const float radius = RadiusOf(w);
+	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
+	if (faction == static_cast<int32_t>(Core::Fx::Faction::Human) && w.kind == BuildWork::Build) {
+		const float dx = w.source.x - w.targetMid.x, dz = w.source.z - w.targetMid.z;
+		const float length = std::hypot(dx, dz);
+		if (length > Shape::SHORT_BEAM) {
+			const float nx = dx / length, nz = dz / length;
+			const float last = previous == nullptr ? random.Signed() :
+				(previous->to.z - w.targetMid.z) * nx - (previous->to.x - w.targetMid.x) * nz;
+			const float along = (last < 0.0f ? 0.38f : -0.38f) * radius;   // DESIGN: opposite end of the seam
+			const float nearSide = 0.32f * radius;   // DESIGN: seam offset towards the builder
+			point = {w.targetMid.x + nx * nearSide - nz * along, top, w.targetMid.z + nz * nearSide + nx * along};
+		}
+	}
+	// A low piece plus jitter can put the whole shower under the floor.
+	point.y = std::clamp(point.y, w.targetBase, std::max(w.targetBase, top + c.weld.over));
+	return point;
+}
+
 // the faction's textured construction beam: to a hit point that travels over the built part, with its glow, ring, licks and sparks
 void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const BeamForm& form, int32_t faction,
 		BeamsMemory* memory, float now) {
@@ -117,7 +140,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	if (!same || now < zap->born || now - zap->born >= hold) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
-		const Vec3 next = WeldPoint(c, w, s.random);
+		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random);
 		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
@@ -130,28 +153,35 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	}
 	Vec3 at = zap->to;
 	if (form.slide) {
-		const float k = std::clamp((now - zap->born) / hold, 0.0f, 1.0f);
+		const float t = std::clamp((now - zap->born) / hold, 0.0f, 1.0f);
+		const float k = t * t * (3.0f - 2.0f * t);  // DESIGN: ease into the turn
 		at = {zap->from.x + (zap->to.x - zap->from.x) * k, zap->from.y + (zap->to.y - zap->from.y) * k,
 			zap->from.z + (zap->to.z - zap->from.z) * k};
 	}
 	const Rgb colour{form.rgb[0], form.rgb[1], form.rgb[2]};   // DESIGN: red, green, blue
-	const Rgba tint{colour.r, colour.g, colour.b, c.beam_alpha};
-	if (form.sparks > 0 && now - zap->sparked >= form.spark_every) {
+	// DESIGN: the luminous contact is brighter than the feeder. Split the light
+	// between sources on multi-bone models, without multiplying the hit flash.
+	const float share = 1.0f / std::sqrt(1.0f + static_cast<float>(w.moreSources));
+	const Rgba tint{colour.r, colour.g, colour.b, c.beam_alpha * share};
+	const Rgba muzzle{colour.r, colour.g, colour.b, tint.a * 0.46f};   // DESIGN: barrel light
+	const Rgba hit{colour.r, colour.g, colour.b, c.beam_alpha * 0.78f};   // DESIGN: contact light
+	if (form.sparks > 0 && c.weld.max_sparks > 0 && (!same || now - zap->sparked >= form.spark_every)) {
 		zap->sparked = now;
 		ThrowSparks(s, c.weld, at, now, form.sparks, form.spark_size, colour);
+		s.stats.showers[faction]++;
 	}
 	const float phase = static_cast<float>(b.builder % Shape::PHASE_STEPS) / static_cast<float>(Shape::PHASE_STEPS);
 	// the licks change their cell several times a second
 	const float cell = static_cast<float>((static_cast<int32_t>(now * Shape::LICK_RATE) + b.builder) % Shape::CELLS);
 	ForEachSource(w, [&](const Vec3& from) {
-		KT1::FxDraw::AddBeam(s.beams, from, at, form.beam_width, tint, form.scroll, static_cast<float>(faction), phase,
-			Shape::FORM_TEX_BEAM);
-		Sprite(s, from, form.glow * Shape::MUZZLE_GLOW, tint, Shape::SPRITE_GLOW, 0.0f);
-		if (form.plasma > 0.0f) Sprite(s, from, form.plasma, tint, Shape::SPRITE_PLASMA, cell);
+		if (KT1::FxDraw::AddBeam(s.beams, from, at, form.beam_width, tint, form.scroll, static_cast<float>(faction), phase,
+			Shape::FORM_TEX_BEAM)) s.stats.textured[faction]++;
+		Sprite(s, from, form.glow * Shape::MUZZLE_GLOW, muzzle, Shape::SPRITE_GLOW, 0.0f);
+		if (form.plasma > 0.0f) Sprite(s, from, form.plasma * Shape::MUZZLE_GLOW, muzzle, Shape::SPRITE_PLASMA, cell);
 		s.stats.beams++;
 	});
-	if (form.glow > 0.0f) Sprite(s, at, form.glow, tint, Shape::SPRITE_GLOW, 0.0f);
-	if (form.plasma > 0.0f) Sprite(s, at, form.plasma, tint, Shape::SPRITE_PLASMA, cell);
+	if (form.glow > 0.0f) Sprite(s, at, form.glow, hit, Shape::SPRITE_GLOW, 0.0f);
+	if (form.plasma > 0.0f) Sprite(s, at, form.plasma, hit, Shape::SPRITE_PLASMA, cell);
 	if (form.ring > 0.0f) {
 		float grown = now / Shape::RING_S + phase;
 		grown -= std::floor(grown);
@@ -221,12 +251,17 @@ void DrawSparks(BeamsState& s, const BeamsConfig& c, float now) {
 		const float t = now - spark.born;
 		if (t < 0.0f) continue;
 		const float alpha = 1.0f - Shape::SPARK_FADE * t / weld.spark_life;
-		if (spark.size > 0.0f)
+		if (spark.size > 0.0f) {
+			// DESIGN: incandescent at release, then narrow and cool to the faction hue.
+			const float heat = 1.0f - t / weld.spark_life;
+			const auto hot = [heat](float channel) { return channel + (1.0f - channel) * 0.48f * heat; };   // DESIGN: tip heat
+			const float width = spark.size * (0.5f + 0.5f * heat);   // DESIGN: shrink to half
+			const float intensity = heat * (2.0f - heat);   // DESIGN: quadratic fade to zero
 			KT1::FxDraw::AddBeam(s.beams, SparkAt(c, spark, std::max(0.0f, t - weld.spark_trail * Shape::TEX_SPARK_TRAIL)),
-				SparkAt(c, spark, t), spark.size, {spark.colour.r, spark.colour.g, spark.colour.b, alpha}, 0.0f, 0.0f,
+				SparkAt(c, spark, t), width, {hot(spark.colour.r), hot(spark.colour.g), hot(spark.colour.b), intensity}, 0.0f, 0.0f,
 				static_cast<float>(static_cast<uint32_t>(spark.born * 1000.0f + spark.vel.x * 7.0f + spark.vel.z * 7.0f + 4096.0f)
 					% Shape::CELLS) / static_cast<float>(Shape::CELLS), Shape::FORM_TEX_SPARK);
-		else
+		} else
 			Line(s, SparkAt(c, spark, std::max(0.0f, t - weld.spark_trail)), SparkAt(c, spark, t), weld.spark_width,
 				Colour(weld.spark_rgb, alpha));
 		s.stats.sparks++;

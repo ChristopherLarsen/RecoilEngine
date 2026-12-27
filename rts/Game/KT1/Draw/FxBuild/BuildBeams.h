@@ -197,7 +197,12 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	bool visible = false;
 };
 
-struct BuildStats { uint32_t beams = 0, bands = 0, welds = 0, sparks = 0, orbs = 0; float costMs = 0.0f; };
+struct BuildStats {
+	uint32_t beams = 0, bands = 0, welds = 0, sparks = 0, orbs = 0;
+	float costMs = 0.0f;
+	uint32_t textured[static_cast<int>(Core::Fx::Faction::Count)] = {};  // submitted ribbons by builder faction
+	uint32_t showers[static_cast<int>(Core::Fx::Faction::Count)] = {};  // textured spark bursts
+};
 
 struct BeamsState {
 	KT1::FxDraw::InstanceList<KT1::FxDraw::BeamInstance> beams;

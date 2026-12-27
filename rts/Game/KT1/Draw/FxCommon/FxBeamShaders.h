@@ -81,12 +81,29 @@ void main() {
 	int form = int(vParams.w + 0.5);
 	if (form >= 5) {
 		int which = form == 5 ? int(vParams.y + 0.5) : (form == 6 ? 4 : 5 + int(vParams.y + 0.5));
-		float t0 = texture(tex0, vTex).a, t1 = texture(tex1, vTex).a, t2 = texture(tex2, vTex).a, t3 = texture(tex3, vTex).a;
-		float t4 = texture(tex4, vTex).a, t5 = texture(tex5, vTex).a, t6 = texture(tex6, vTex).a, t7 = texture(tex7, vTex).a;
-		float m = which == 0 ? t0 : which == 1 ? t1 : which == 2 ? t2 : which == 3 ? t3 : which == 4 ? t4
-			: which == 5 ? t5 : which == 6 ? t6 : t7;
-		if (form == 5) m *= smoothstep(0.0, 0.03, x);
-		vec3 lit = mix(vColor.rgb, vec3(1.0), 0.6 * smoothstep(0.6, 1.0, m));   // the brightest runs toward white
+		// One mask per fragment. Each primitive has a flat texture selector.
+		float m;
+		if      (which == 0) m = texture(tex0, vTex).a;
+		else if (which == 1) m = texture(tex1, vTex).a;
+		else if (which == 2) m = texture(tex2, vTex).a;
+		else if (which == 3) m = texture(tex3, vTex).a;
+		else if (which == 4) m = texture(tex4, vTex).a;
+		else if (which == 5) m = texture(tex5, vTex).a;
+		else if (which == 6) m = texture(tex6, vTex).a;
+		else                 m = texture(tex7, vTex).a;
+		// DESIGN: preserve the faction mask. A travelling concentration of
+		// energy runs along it, with a fine continuous filament for Human welds.
+		float white = 0.18;
+		if (form == 5) {
+			float wave = fract(vTex.x);
+			float packet = 1.0 - smoothstep(0.0, 0.21, abs(wave - 0.5));
+			float thread = which == 0 ? line(v, 0.0, 75.0) : 0.0;
+			m = (m * (0.60 + 0.21 * packet) + 0.12 * thread) * smoothstep(0.0, 0.03, x);
+			white = 0.10 + 0.18 * packet;
+		} else if (form == 6) {
+			m *= mix(0.35, 1.0, x);   // tip brighter than the trailing end
+		}
+		vec3 lit = mix(vColor.rgb, vec3(1.0), white * smoothstep(0.6, 1.0, m));
 		frag = vec4(lit * m * vColor.a, m * vColor.a);
 		return;
 	}
