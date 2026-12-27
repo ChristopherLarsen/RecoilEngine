@@ -72,6 +72,23 @@ KT1_CASE("ROOM-GRAZE", "a line that passes right beside a corner is no wall ahea
 	KT1_CHECK(n < 120 + 1 && x > 40);
 }
 
+KT1_CASE("ROOM-LANE", "with the narrow room it takes a lane one square wide beside a wall, never over the lane's other side (PTH-008-E2, L24095)") {
+	const auto wall = [](int x, int z) { return x == 0 && z >= 1 && z < 9; };   // the lane is z 0..8, a parked unit's side is z 0
+	for (const float start : {4.0f, 4.8f, 7.5f}) {
+		float x = -12, z = start;
+		int n = 0;
+		for (; n < 60 && x < 16; n++) {
+			float dx = 40 - x, dz = 4 - z;
+			const float l = std::sqrt(dx * dx + dz * dz);
+			dx *= 0.9f / l; dz *= 0.9f / l;
+			StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, [](float, float) { return LEAST; }, wall);
+			x += dx; z += dz;
+			KT1_CHECK(z > 3.9f);
+		}
+		KT1_CHECK(n < 40);
+	}
+}
+
 KT1_CASE("ROOM-PUSH", "a push takes a unit no nearer to a building than its room, along the wall it goes on; one away is whole") {
 	const auto four = [](float, float) { return 4.0f; };
 	float fx = 1, fz = 1;
