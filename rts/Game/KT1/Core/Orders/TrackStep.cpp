@@ -580,6 +580,8 @@ OrderIssue ToIssue(const TrackOrder& order, const TrackOrderIds& ids) {
 	return issue;
 }
 
+void NoteStopped(State& state, UnitId unit) { Drop(state, unit); }
+
 void NoteFresh(State& state, UnitId unit, int32_t defID, Step now) {
 	const DefFacts* def = state.Def(defID);
 	if (def == nullptr || !def->GroundMover())

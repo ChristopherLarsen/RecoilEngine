@@ -41,7 +41,9 @@ void SetTimes(TrackParams& p, const OrdersConfig& c) {
 	const TrackConfig& t = c.track;
 	p.period = Rate::Every(t.period_s);                      // Lua: H.Every(0.1)
 	p.refill = Rate::Every(t.refill_s);                      // Lua: FPS
-	p.retryWindow = static_cast<float>(Rate::Every(t.retry_window_s));   // Lua: H.Every(0.5)
+	// the engine ends such a move at the unit's own turn of its half second round, and the pass sees that up to a period later: without the
+	// period, a move given on two of the round's 15 steps was taken for one that had ended (PROBE-MOVE3-GOROUND-NEXT-ORDER-ANY-STEP)
+	p.retryWindow = static_cast<float>(Rate::Every(t.retry_window_s) + p.period);
 	p.giveUp = t.give_up_s * sps;                            // Lua: OV.ord.give_up_time * FPS
 	p.aheadRecent = t.ahead_recent_s * sps;
 	p.stuckStill = t.stuck_still_s * sps;

@@ -80,6 +80,7 @@ void ApplyTrackEvent(State& state, const TrackEvent& event) {
 		case TrackEventKind::Leave: state.Forget(event.unit); break;
 		case TrackEventKind::Fresh: NoteFresh(state, event.unit, event.defId, event.step); break;
 		case TrackEventKind::Mark: state.changes.Mark(event.x, event.z, event.radius, event.step); break;
+		case TrackEventKind::Stopped: NoteStopped(state, event.unit); break;
 		case TrackEventKind::Count: break;
 	}
 }

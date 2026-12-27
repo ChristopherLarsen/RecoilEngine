@@ -111,7 +111,7 @@ struct TrackConfig {
 	float redirect_near_elmo = 128.0f;   // DESIGN: a land verdict this near the goal is acted on at once
 	int redirect_small_fill = 16;        // DESIGN: squares; a fill this small in a boxed unit is its own box
 	float trust_still_s = 1.0f;          // DESIGN: standing this long, a far verdict is acted on
-	float retry_window_s = 0.5f;         // DESIGN: a move gone this soon was dropped by the engine
+	float retry_window_s = 0.5f;         // DESIGN: a move gone this soon was dropped by the engine: its round over the units, half a second
 	int retry_max = 3;                   // DESIGN: times a dropped redirect is given again
 	float tie_tolerance_elmo = 1.0f;     // DESIGN: float slack on "as near the goal"
 	int tie_points = 16;                 // DESIGN: points tried round the goal for the tie

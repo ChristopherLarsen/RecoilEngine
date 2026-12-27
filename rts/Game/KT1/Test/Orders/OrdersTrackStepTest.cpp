@@ -630,6 +630,24 @@ KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is r
 	KT1_CHECK(late.w.fills.empty() && late.orders.empty() && late.failed.empty() && late.s->moveUnits.Empty());
 }
 
+// PROBE-MOVE3-GOROUND-STOP: the stopped tank drove off again
+KT1_RATE_CASE("ORD-TRK-STEP-STOPPED", "a move to a closed goal that the player stops is not given again, redirected already or not") {
+	for (const bool redirected: {false, true}) {
+		Sim sim(testCase.StepsPerSecond());
+		if (redirected)
+			ClosedGoal(sim);
+		else
+			sim.Mover(3);
+		sim.Pass(0);
+		KT1_CHECK_EQ(TrackOf(*sim.s, 3)->failOnEnd, redirected);
+		sim.w.units[3].queue.clear();
+		sim.w.units[3].fill = Fill(Reach::Unreachable, 400, 100, SQUARES);
+		ApplyTrackEvent(*sim.s, {TrackEventKind::Stopped, 3});
+		sim.Pass(sim.run.params.period);
+		KT1_CHECK(sim.w.units[3].queue.empty() && sim.failed.empty() && TrackOf(*sim.s, 3) == nullptr);
+	}
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-RETRY", "a redirect gone at once is given again three times, then failed") {
 	Sim sim(testCase.StepsPerSecond());
 	ClosedGoal(sim);
