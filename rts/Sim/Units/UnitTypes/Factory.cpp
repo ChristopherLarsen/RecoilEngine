@@ -122,7 +122,8 @@ float3 CFactory::CalcBuildPos(int buildPiece, const UnitDef* buildeeDef)
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 relBuildPos = script->GetPiecePos((buildPiece < 0)? script->QueryBuildInfo() : buildPiece);
 	const float3 absBuildPos = this->GetObjectSpacePos(relBuildPos);
-	return absBuildPos + SupComFactoryPad::Berth(this, buildeeDef); // supcom: a shipyard builds beside its dock
+	// supcom: on the platform; a shipyard builds beside its dock
+	return float3(absBuildPos.x, SupComFactoryPad::OnDeck(this, absBuildPos), absBuildPos.z) + SupComFactoryPad::Berth(this, buildeeDef);
 }
 
 

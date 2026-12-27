@@ -80,11 +80,10 @@ const std::vector<Num> LAND_SPINS = {90, -90};
 const std::vector<ExitPoint> AIR = {{0, 3}, {-3, 0}};
 const std::vector<Num> AIR_SPINS = {0, -90};
 
-BuildSpinFacts Spun(const std::vector<ExitPoint>& points, const std::vector<Num>& spins, int32_t facing, bool turned) {
+BuildSpinFacts Spun(const std::vector<ExitPoint>& points, const std::vector<Num>& spins, int32_t facing) {
 	BuildSpinFacts f;
 	f.fx = 1000; f.fz = 1000;
 	f.facing = facing;
-	f.turned = turned;
 	f.points = points;
 	f.spins = spins;
 	return f;
@@ -94,15 +93,21 @@ BuildSpinFacts Spun(const std::vector<ExitPoint>& points, const std::vector<Num>
 
 KT1_CASE("ROLLOFF-SPIN", "DS-000171: FactoryUnit.lua CalculateRollOffPoint: a product is built turned by the exit point nearest the rally") {
 	const RallyOrder east = At(3000, 1000), west = At(-1000, 1000);
-	BuildSpinFacts f = Spun(LAND, LAND_SPINS, 0, false);
+	BuildSpinFacts f = Spun(LAND, LAND_SPINS, 0);
 	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));      // the default rally ahead: a tie keeps the first
 	f.first = &east;
 	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));
 	f.first = &west;
 	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(-90));
-	f.facing = 2;                                          // land points lie on the map's axes at every facing
+	// owner 2026-12-26 (playtest bug 32): units leave by the building's ramps, which turn with it. Facing north the west side is
+	// the first point's, a quarter turn from the front (north) to the west; before, the product stood with its back to its exit
+	f.facing = 2;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));
+	f.first = &east;
 	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(-90));
-	BuildSpinFacts a = Spun(AIR, AIR_SPINS, 0, true);
+	f.first = nullptr;                                     // the default rally ahead: a tie takes the east side, as facing south
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(-90));
+	BuildSpinFacts a = Spun(AIR, AIR_SPINS, 0);
 	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(0));       // the default rally ahead takes the point ahead
 	a.first = &west;
 	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(-90));
@@ -114,7 +119,7 @@ KT1_CASE("ROLLOFF-SPIN", "DS-000171: FactoryUnit.lua CalculateRollOffPoint: a pr
 
 KT1_CASE("ROLLOFF-SPIN-OWN", "DS-000171: a product's own turn (ForcedBuildSpin) wins, 0 too; without exit points or data nothing turns") {
 	const Num side = 90, none = 0;
-	BuildSpinFacts f = Spun(AIR, AIR_SPINS, 0, true);
+	BuildSpinFacts f = Spun(AIR, AIR_SPINS, 0);
 	f.own = &side;
 	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));
 	const RallyOrder west = At(-1000, 1000);
@@ -130,13 +135,33 @@ KT1_CASE("ROLLOFF-SPIN-OWN", "DS-000171: a product's own turn (ForcedBuildSpin) 
 	RallyOrder guard;
 	guard.kind = Kind::Guard;
 	guard.point = false;
-	BuildSpinFacts g = Spun(LAND, LAND_SPINS, 0, false);
+	BuildSpinFacts g = Spun(LAND, LAND_SPINS, 0);
 	g.first = &guard;
 	KT1_CHECK_EQ(BuildSpin(g), static_cast<Num>(0));       // a rally on a unit picks no exit point
 }
 
 namespace {
 const std::vector<ExitPoint> PAD = {{-3, 4}, {3, 4}};
+const std::vector<ExitPoint> RAMPS = {{0, 3}, {0, -3}};   // a factory with its ramps at the front and the back
+}
+
+KT1_CASE("ROLLOFF-WAY", "playtest bug 32: a unit on the platform steers straight over the edge of the ramp nearest its goal, at every facing") {
+	// a 5 x 5 building: its edge 20 elmos from the centre, the unit steered 16 past it
+	std::vector<WayOut> ways;
+	WaysOut(RAMPS, 0, 20, 20, 500, 90, ways);              // a goal to the east, a little south: the front (south) ramp, not the wall
+	KT1_CHECK_EQ(ways.size(), size_t(2));
+	KT1_CHECK(ways[0].x == 0 && ways[0].z == 36 && ways[0].dirX == 0 && ways[0].dirZ == 1 && !ways[0].straight);
+	KT1_CHECK(ways[1].z == -36 && ways[1].dirZ == -1);     // the other one, if a building stands at the first
+	WaysOut(RAMPS, 1, 20, 20, 500, 90, ways);              // facing east: the front ramp is the east one
+	KT1_CHECK(ways[0].x == 36 && ways[0].z == 0 && ways[0].dirX == 1);
+	WaysOut(RAMPS, 0, 20, 20, 2, -200, ways);              // right in front of the back ramp: straight there
+	KT1_CHECK(ways[0].straight && ways[0].dirZ == -1);
+	WaysOut(LAND, 0, 20, 20, -90, 500, ways);              // side ramps
+	KT1_CHECK(ways[0].x == -36 && ways[0].z == 0 && !ways[0].straight);
+	WaysOut(LAND, 1, 20, 20, -90, 500, ways);              // facing east its side ramps lie north and south
+	KT1_CHECK(ways[0].x == 0 && ways[0].z == 36);
+	WaysOut({}, 0, 20, 20, 5, 5, ways);
+	KT1_CHECK(ways.empty());
 }
 
 KT1_CASE("ROLLOFF-AIR-NO-SIDE", "#5: an aircraft gets no R3d side point at any facing, near rally or far; its exit is the T36 launch leg") {

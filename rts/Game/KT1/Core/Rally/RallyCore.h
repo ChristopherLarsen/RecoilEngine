@@ -114,6 +114,21 @@ void Forward(int32_t facing, Num& fx, Num& fz);
 struct ExitPoint {
 	Num side = 0, fwd = 0;
 };
+// the point turned with the factory, map units on the map's axes (playtest bug 32: a model's ramps turn with it)
+ExitPoint TurnExit(const ExitPoint& pt, int32_t facing);
+// the exit point nearest the place (dx, dz) from the factory's centre, elmos; -1: it has none
+int32_t NearestExit(std::span<const ExitPoint> points, int32_t facing, Num dx, Num dz);
+
+// the ways off a factory's platform for a unit that is to go to (gx, gz), elmos from the factory's centre; the best first. Each leaves
+// straight over the edge its exit point lies at. halfX, halfZ: the footprint's half sides on the map
+struct WayOut {
+	Num x = 0, z = 0;          // where to steer, just past the edge, elmos from the centre
+	Num dirX = 0, dirZ = 0;    // the way over the edge
+	bool straight = false;     // the goal itself lies on this way, outside
+	Num dist = 0;              // squared, from there to the goal
+};
+void WaysOut(std::span<const ExitPoint> points, int32_t facing, Num halfX, Num halfZ, Num gx, Num gz, std::vector<WayOut>& out);
+
 // customParams eco_side_x / eco_side_z: two points, mirrored
 void MirroredPoints(Num sideX, Num sideZ, std::vector<ExitPoint>& out);
 
@@ -180,7 +195,6 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 struct BuildSpinFacts {
 	Num fx = 0, fz = 0;
 	int32_t facing = 0;
-	bool turned = false;                   // the points turn with the factory (air and naval: SidePoint); land: map axes (GroundExit)
 	std::span<const ExitPoint> points;     // empty: no turn
 	std::span<const Num> spins;            // one per point; none for a point: no turn
 	const RallyOrder* first = nullptr;     // the first rally order; none: the default rally ahead

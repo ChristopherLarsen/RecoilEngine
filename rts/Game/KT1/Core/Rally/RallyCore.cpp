@@ -19,6 +19,7 @@ constexpr Num LAUNCH_NEAR = 160;             // DESIGN (ord_rally.lua LAUNCH_NEA
 constexpr Num EXIT_CLEAR = 4;                // PLACEHOLDER (ord_rally.lua EXIT_CLEAR, elmos past the factory's front edge)
 constexpr Num DEFAULT_RALLY_AHEAD = static_cast<Num>(5.0);   // PARITY G0-FACEXIT [default_rally].offset_ahead (map units, FAC-002 v7 R8a)
 constexpr Num SHIPYARD_RALLY_AHEAD = 10;       // PARITY:units.nx2 UEB0103 Economy.InitialRallyZ, and every other naval factory (map units)
+constexpr Num WAY_PAST = 16;                  // DESIGN: elmos past the footprint's edge a unit is steered to: beyond it before its next slow update, short of the next building's skirt
 constexpr Num MOVE_OFF_END = static_cast<Num>(2.5);         // PARITY G0-FACEXIT [exit_leg].move_off_end_offset (map units from the centre, FAC-002 v7 R8b)
 constexpr Num NAVAL_BASE = static_cast<Num>(1.01);    // DESIGN: our value near the original's 1.0 (SeaFactoryUnit.lua modz)
 constexpr Num NAVAL_STEP = static_cast<Num>(0.105);   // DESIGN: our value near the original's 0.1 per SizeZ (modz = 1.0 + 0.1 * SizeZ)
@@ -69,6 +70,43 @@ void Forward(int32_t facing, Num& fx, Num& fz) {
 	}
 }
 
+ExitPoint TurnExit(const ExitPoint& pt, int32_t facing) {
+	Num f1 = 0, f2 = 1;
+	Forward(facing, f1, f2);
+	return {f2 * pt.side + f1 * pt.fwd, -f1 * pt.side + f2 * pt.fwd};
+}
+
+int32_t NearestExit(std::span<const ExitPoint> points, int32_t facing, Num dx, Num dz) {
+	int32_t nearest = -1;
+	Num best = 0;
+	for (size_t i = 0; i < points.size(); ++i) {
+		const ExitPoint at = TurnExit(points[i], facing);
+		const Num d = Sq(at.side * SQUARE - dx) + Sq(at.fwd * SQUARE - dz);
+		// a tie keeps the first listed; facing north the last, which is the east side again (FAC-002 R8a (b), G0-FACEXIT [facing])
+		if (nearest < 0 || d < best || (d == best && facing == 2)) { nearest = static_cast<int32_t>(i); best = d; }   // DESIGN: 2 = north
+	}
+	return nearest;
+}
+
+void WaysOut(std::span<const ExitPoint> points, int32_t facing, Num halfX, Num halfZ, Num gx, Num gz, std::vector<WayOut>& out) {
+	out.clear();
+	for (const ExitPoint& pt : points) {
+		const ExitPoint at = TurnExit(pt, facing);
+		const bool alongX = std::abs(at.side) > std::abs(at.fwd);
+		WayOut w;
+		w.dirX = alongX ? (at.side < 0 ? -1.0f : 1.0f) : 0.0f;
+		w.dirZ = alongX ? 0.0f : (at.fwd < 0 ? -1.0f : 1.0f);
+		const Num edge = alongX ? halfX : halfZ, across = (alongX ? at.fwd : at.side) * SQUARE;
+		w.x = alongX ? w.dirX * (edge + WAY_PAST) : across;
+		w.z = alongX ? across : w.dirZ * (edge + WAY_PAST);
+		const Num along = gx * w.dirX + gz * w.dirZ, beside = std::abs((alongX ? gz : gx) - across);
+		w.straight = along > edge && beside <= HALF_SQUARE;
+		w.dist = Sq(w.x - gx) + Sq(w.z - gz);
+		out.push_back(w);
+	}
+	std::stable_sort(out.begin(), out.end(), [](const WayOut& a, const WayOut& b) { return a.dist < b.dist; });
+}
+
 RallyOrder OwnRally(Num fx, Num fz, int32_t facing, bool shipyard) {
 	Num f1 = 0, f2 = 1;
 	Forward(facing, f1, f2);
@@ -110,20 +148,10 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 	if (!f.rally.empty()) {
 		const RallyOrder& r1 = f.rally[0];
 		if (!f.points.empty() && r1.point) {   // ECO-012 v10 R3d: the exit point nearest the first rally point
-			bool has = false;
-			Num best = 0;
-			RallyOrder bp;
-			for (const ExitPoint& pt: f.points) {
-				// PARITY (DS-000003; FAF FactoryUnit CalculateRollOffPoint): the exit points are added to the factory position on the
-				// map axes, unrotated for every facing, as in the no-rally branch below
-				const RallyOrder p = MoveTo(f.fx + pt.side * SQUARE, f.fz + pt.fwd * SQUARE);
-				const Num d = Sq(p.x - r1.x) + Sq(p.z - r1.z);
-				if (!has || d < best) {
-					has = true;
-					best = d;
-					bp = p;
-				}
-			}
+			// DESIGN (playtest bug 32, owner 2026-12-26: down the ramp, not through the building): the exit points turn with the
+			// building, as its ramps do. The original adds them unturned (FactoryUnit.lua CalculateRollOffPoint)
+			const ExitPoint turned = TurnExit(f.points[static_cast<size_t>(NearestExit(f.points, f.facing, r1.x - f.fx, r1.z - f.fz))], f.facing);
+			const RallyOrder bp = MoveTo(f.fx + turned.side * SQUARE, f.fz + turned.fwd * SQUARE);
 			// R3d: the unit is ordered to the nearer side point whenever the player has set a rally (ECO-012 case O: points at the
 			// side axis, inside the front step, were dropped before)
 			// PARITY (F1, FAF 3840 run P1-1797609653321339200): with a player rally the released unit goes to the side point and
@@ -154,16 +182,14 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 		// then straight to the rally, where the unit rests (R8c: the corner is no stop). Then R10's assisted factory's rest point.
 		const Num rx = f.fx + f1 * DEFAULT_RALLY_AHEAD * SQUARE;
 		const Num rz = f.fz + f2 * DEFAULT_RALLY_AHEAD * SQUARE;
-		// the factory's own exit points, added to its position unrotated ([exit_points].rotate_with_facing false); the move-off goes to the
-		// nearest to the rally and completes as the centre passes the footprint edge on the way (MOVE_OFF_END): the order's goal radius
-		bool has = false;
-		Num best = 0, ex = 0, ez = 0;
-		for (const ExitPoint& pt: f.points) {
-			const Num px = f.fx + pt.side * SQUARE, pz = f.fz + pt.fwd * SQUARE;
-			const Num d = Sq(px - rx) + Sq(pz - rz);
-			if (!has || d < best) { has = true; best = d; ex = px; ez = pz; }   // strict: a tie keeps the first listed
+		// the factory's own exit points, turned with it as its ramps are (playtest bug 32); the move-off goes to the nearest to the
+		// rally and completes as the centre passes the footprint edge on the way (MOVE_OFF_END): the order's goal radius
+		Num ex = f.fx + ((rx < f.fx) ? -1 : 1) * MOVE_OFF_END * SQUARE, ez = f.fz;   // DESIGN: a factory without exit points
+		if (const int32_t i = NearestExit(f.points, f.facing, rx - f.fx, rz - f.fz); i >= 0) {
+			const ExitPoint turned = TurnExit(f.points[static_cast<size_t>(i)], f.facing);
+			ex = f.fx + turned.side * SQUARE;
+			ez = f.fz + turned.fwd * SQUARE;
 		}
-		if (!has) { ex = f.fx + ((rx < f.fx) ? -1 : 1) * MOVE_OFF_END * SQUARE; ez = f.fz; }   // DESIGN: a factory without exit points
 		orders.push_back(MoveTo(ex, ez));
 		orders.push_back(MoveTo(rx, rz));
 		if (f.rest) {
@@ -213,15 +239,7 @@ Num BuildSpin(const BuildSpinFacts& f) {
 	Forward(f.facing, f1, f2);
 	const Num rx = f.first != nullptr ? f.first->x : f.fx + f1 * DEFAULT_RALLY_AHEAD * SQUARE;
 	const Num rz = f.first != nullptr ? f.first->z : f.fz + f2 * DEFAULT_RALLY_AHEAD * SQUARE;
-	size_t nearest = 0;
-	Num best = 0;
-	for (size_t i = 0; i < f.points.size(); ++i) {
-		const ExitPoint& pt = f.points[i];
-		const Num ox = f.turned ? f2 * pt.side + f1 * pt.fwd : pt.side;
-		const Num oz = f.turned ? -f1 * pt.side + f2 * pt.fwd : pt.fwd;
-		const Num d = Sq(f.fx + ox * SQUARE - rx) + Sq(f.fz + oz * SQUARE - rz);
-		if (i == 0 || d < best) { best = d; nearest = i; }   // strict: a tie keeps the first listed
-	}
+	const size_t nearest = static_cast<size_t>(NearestExit(f.points, f.facing, rx - f.fx, rz - f.fz));
 	return nearest < f.spins.size() ? f.spins[nearest] : 0;
 }
 

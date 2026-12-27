@@ -427,42 +427,6 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 			if (const CUnit* f = dynamic_cast<const CUnit*>(collidee); f != nullptr && SupComFactoryPad::Inside(f, u))
 				return true;
 		}
-		// raised platforms (03-056): the deck the mover stands on does not block it while any
-		// footprint corner at the test position lifts off the ground; other units still block.
-		// Only a mover whose snap adds the lift counts (the AdjustCornersToWaterLine path: a
-		// SupCom mover, not a submarine, not FloatOnWater non-hover, with a footprint), and the
-		// corners are that mover's snap footprint, as in EntersNewObstacle
-		const CUnit* platformUnit = dynamic_cast<const CUnit*>(collidee);
-		const CSupComGroundMoveType* smt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
-		const bool hover = (collider->moveDef->speedModClass == MoveDef::Hover && smt != nullptr && smt->GetHoverHeight() > 0.0f);
-		float fx = float(collider->moveDef->xsize) * SQUARE_SIZE;
-		float fz = float(collider->moveDef->zsize) * SQUARE_SIZE;
-
-		if (smt != nullptr) {
-			fx = smt->GetFootprintX();
-			fz = smt->GetFootprintZ();
-		}
-
-		const KT1::FactoryDeck deck(platformUnit, u);
-		if (!deck.quads.empty() && smt != nullptr && !smt->IsSubmarine() && !(u->FloatOnWater() && !hover)
-		    && fx > 0.0f && fz > 0.0f
-		    && platformUnit->immobile && !platformUnit->isDead) {
-			const float reach = 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f;
-
-			if (SupComRaisedPlatformAt(u, collider->pos, reach) == platformUnit) {
-				const float3 fDir = GetVectorFromHeading(u->heading);
-				const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
-				const float3 fOff = fDir * (fz * 0.5f);
-				const float3 rOff = rDir * (fx * 0.5f);
-				const float3& cp = collider->pos;
-				const float3 corners[4] = {cp + fOff + rOff, cp + fOff - rOff, cp - fOff + rOff, cp - fOff - rOff};
-
-				for (const float3& c : corners) {
-					if (deck.Lift(c.x, c.z) > 0.0f)
-						return true;
-				}
-			}
-		}
 	}
 
 	// remaining conditions under which obstacle does NOT block unit
