@@ -245,8 +245,8 @@ void System::PlaceTerrain() {
 		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
-	LOG("[KT1] FxDecals: terrain decals %u of %u on %s (scale %.2f)", dressing.created, dressing.wanted,
-		biome.empty() ? BIOMES[0] : biome.c_str(), in.scale);
+	LOG("[KT1] FxDecals: terrain decals %u of %u on %s (scale %.2f, alpha %.2f)", dressing.created, dressing.wanted,
+		biome.empty() ? BIOMES[0] : biome.c_str(), in.scale, dressingAlpha);
 }
 
 void System::ReadTextures() {
