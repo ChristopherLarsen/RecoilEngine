@@ -99,6 +99,15 @@ KT1_CASE("RELATIONS-BOOKS", "R4: record exact overflow on the first settlement a
 	KT1_CHECK(b.wasted[1] == 4.0f && b.delivered[1] == 0.0f);
 }
 
+KT1_CASE("RELATIONS-PING-KINDS", "a player sends alert, move, attack and need; the rules' own kinds and anything unknown are refused") {
+	for (const char* kind: {"alert", "move", "attack", "need"}) KT1_CHECK_MSG(PingKind(kind), kind);
+	for (const char* kind: {"launch", "marker", "dance", "Need", ""}) KT1_CHECK_MSG(!PingKind(kind), kind);
+	State s;
+	s.values.pingRate = 30;
+	// need counts as any other: one a second
+	KT1_CHECK(PingKind("alert") && s.Ping(1, 10) && PingKind("need") && !s.Ping(1, 11));
+}
+
 KT1_CASE("RELATIONS-PINGS", "one ping a second; launches close in time and place are one; markers up to the cap, names cleaned") {
 	State s;
 	s.values.pingRate = 30;

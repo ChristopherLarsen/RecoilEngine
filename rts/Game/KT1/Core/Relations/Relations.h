@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::Relations {
@@ -116,6 +117,9 @@ inline bool EligibleRecipient(const std::string& mode, bool allied, bool neutral
 	if (mode == "defect") return !allied && !neutral;
 	return allied;
 }
+
+// the pings a player may send (png:<kind>:<x>:<z>); both looks receive all of them, "need" has its button in the Bulkhead look
+inline bool PingKind(std::string_view kind) { return kind == "alert" || kind == "move" || kind == "attack" || kind == "need"; }
 
 struct Values {
 	float giftShare = 0, shareDelay = 0, mergeElmos = 0;   // shareDelay: steps
