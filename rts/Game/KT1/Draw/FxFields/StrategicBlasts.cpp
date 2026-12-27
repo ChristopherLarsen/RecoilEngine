@@ -117,10 +117,15 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 		b.plan.effect = nullptr;
 		if (!hidden) PlayEffect(s.unitHit && !own->unitHit.empty() ? own->unitHit : own->hit, struck);
 	}
+	const float grade = variant == "lch_dz" && !s.water ? LauncherRingGrade(base, Ground()) : 0.0f;
 	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
-		[&](const NukeLayer& l, const KT1::FxDraw::ParticleAdd& p) {
-			if (Pool* pool = PoolOf(l.pool); pool != nullptr) births.Add(pool->pool, p, base, l.cutoff, now + l.t0 + l.dur);
+		[&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
+			if (Pool* pool = PoolOf(l.pool); pool != nullptr) {
+				if (grade > 0.0f && l.pool == "fx8_ring")
+					p.vel.y += LauncherRingSpeed(grade, pool->pool.config.lift, p.size1, p.life);
+				births.Add(pool->pool, p, base, l.cutoff, now + l.t0 + l.dur);
+			}
 			if (KT1::FxDraw::LogOn()) log[&l].Add(p, base, now);
 		});
 	if (KT1::FxDraw::LogOn()) {
