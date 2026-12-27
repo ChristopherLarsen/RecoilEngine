@@ -2707,18 +2707,22 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step) const
 	if (!close)
 		return;
 
-	// the parts of the model that are drawn, at its drawn size
-	float body = 0.0f;
+	// the box round the parts of the model that are drawn, at its drawn size
+	float halfWidth = footprintX * 0.5f, halfLength = footprintZ * 0.5f;
 	for (const S3DModelPiece* piece: owner->model->pieceObjects) {
-		if (piece->HasGeometryData())
-			body = std::max({body, -(piece->goffset.x + piece->mins.x), piece->goffset.x + piece->maxs.x});
+		if (!piece->HasGeometryData())
+			continue;
+		halfWidth = std::max({halfWidth, -(piece->goffset.x + piece->mins.x), piece->goffset.x + piece->maxs.x});
+		halfLength = std::max({halfLength, -(piece->goffset.z + piece->mins.z), piece->goffset.z + piece->maxs.z});
 	}
-	const float room = std::min(std::max({footprintX * 0.5f, footprintZ * 0.5f, body}), MOST);
+	const float width = std::min(halfWidth, MOST);
 	// a goal beside a building is driven to
-	if (goalPos.SqDistance2D(owner->pos) < Square(room + SQUARE_SIZE))
+	if (goalPos.SqDistance2D(owner->pos) < Square(width + SQUARE_SIZE))
 		return;
 
-	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, room, std::min(room, LEAST), float(SQUARE_SIZE), structure);
+	const float3 front = GetVectorFromHeading(owner->heading);
+	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, std::min(width, LEAST), float(SQUARE_SIZE),
+		[&](float nx, float nz) { return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST); }, structure);
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)
@@ -5028,7 +5032,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	onTerrain = !hover && !supported;   // on any raised platform the feet stand on it, not on the land under it (GroundStance)
 	float height = hMean;
 
-	if (deck.platen > 0.0f && supported) {
+	// playtest bug 32: on every deck, not the Hatchery's alone; the mean of the corners sank a unit into the edge between platform and ramp
+	if (supported) {
 		height = KT1::Core::Move::DeckSupport(centreHeight, corners[0].y, corners[1].y, corners[2].y, corners[3].y, owner->upright);
 		if (hover) height += hoverHeight;
 	} else if (hover) {

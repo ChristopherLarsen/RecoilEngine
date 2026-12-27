@@ -10,6 +10,7 @@ using namespace KT1::Core::Move;
 
 namespace {
 constexpr float SQ = 8, ROOM = 4.8f, LEAST = 3.9f;
+const auto Round = [](float, float) { return ROOM; };
 bool House(int x, int z) { return x >= 0 && x < 5 && z >= 0 && z < 5; }   // 0..40 both ways
 float Off(float x, float z) {
 	const float dx = std::fmax(std::fmax(-x, x - 40), 0.0f), dz = std::fmax(std::fmax(-z, z - 40), 0.0f);
@@ -24,7 +25,7 @@ KT1_CASE("ROOM-CORNER", "a way that touches a building's corner is led round it 
 		float dx = 20 - x, dz = -20 - z;
 		const float l = std::sqrt(dx * dx + dz * dz);
 		dx *= 0.5f / l; dz *= 0.5f / l;
-		StepWithRoom(x, z, dx, dz, ROOM, LEAST, SQ, House);
+		StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, Round, House);
 		KT1_CHECK(std::sqrt(dx * dx + dz * dz) <= 0.501f);
 		x += dx; z += dz;
 		KT1_CHECK(Off(x, z) >= ROOM - 0.05f);
@@ -35,23 +36,59 @@ KT1_CASE("ROOM-CORNER", "a way that touches a building's corner is led round it 
 KT1_CASE("ROOM-GAP", "a gap one square wide is passed in its middle; open ground leaves the step alone") {
 	const auto walls = [](int x, int) { return x == -1 || x == 1; };   // free: 0..8
 	float dx = 0, dz = 1;
-	KT1_CHECK(StepWithRoom(3, 0, dx, dz, ROOM, LEAST, SQ, walls));
+	KT1_CHECK(StepWithRoom(3, 0, dx, dz, 8, LEAST, SQ, Round, walls));
 	KT1_CHECK(dx > 0 && dz > 0);
 	float x = 3, z = 0;
 	for (int i = 0; i < 20; i++) {
 		dx = 0; dz = 1;
-		StepWithRoom(x, z, dx, dz, ROOM, LEAST, SQ, walls);
+		StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, Round, walls);
 		x += dx; z += dz;
 	}
 	KT1_CHECK(x >= 3.85f && x <= 4.15f && z > 18);
 	dx = 0; dz = 1;
-	KT1_CHECK(!StepWithRoom(100, 100, dx, dz, ROOM, LEAST, SQ, House));
+	KT1_CHECK(!StepWithRoom(100, 100, dx, dz, 8, LEAST, SQ, Round, House));
 	KT1_CHECK(dx == 0 && dz == 1);
 }
 
 KT1_CASE("ROOM-HEAD-ON", "a step straight at a wall is left to the step rules, and one from inside a building too") {
 	float dx = 1, dz = 0;
-	KT1_CHECK(!StepWithRoom(-4.8f, 20, dx, dz, ROOM, LEAST, SQ, House));
+	KT1_CHECK(!StepWithRoom(-4.8f, 20, dx, dz, 8, LEAST, SQ, Round, House));
 	KT1_CHECK(dx == 1 && dz == 0);
-	KT1_CHECK(!StepWithRoom(20, 20, dx, dz, ROOM, LEAST, SQ, House));
+	KT1_CHECK(!StepWithRoom(20, 20, dx, dz, 8, LEAST, SQ, Round, House));
+}
+
+KT1_CASE("ROOM-WORKS-OUT", "one that stands too near a wall it drives along comes away from it as it goes on, a little each step") {
+	float x = -1, z = 5, before = 1;
+	for (int i = 0; i < 25; i++) {
+		float dx = 0, dz = 1;
+		KT1_CHECK(StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, Round, House) == (before < ROOM - 0.01f));
+		KT1_CHECK(dz > 0.8f && std::sqrt(dx * dx + dz * dz) <= 1.001f);
+		x += dx; z += dz;
+		KT1_CHECK(-x >= before - 1e-3f);
+		before = -x;
+	}
+	KT1_CHECK(before > ROOM - 0.05f);
+}
+
+KT1_CASE("ROOM-MOUTH", "one that comes straight at the middle of a gap narrower than its room goes in, from either side of the middle too") {
+	const auto walls = [](int x, int z) { return x != 0 && x > -6 && x < 6 && z >= 0 && z < 5; };   // free: 0..8 across, 40 long
+	for (const float start : {1.0f, 4.0f, 7.5f}) {
+		float x = start, z = -20;
+		int n = 0;
+		for (; n < 200 && z < 45; n++) {
+			float dx = 4 - x, dz = 50 - z;   // to a point beyond, in line with the gap
+			const float l = std::sqrt(dx * dx + dz * dz);
+			dx /= l; dz /= l;
+			StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, [](float nx, float nz) { return BoxRoom(5, 7, 0, 1, nx, nz, 8); }, walls);
+			x += dx; z += dz;
+		}
+		KT1_CHECK(n < 90);
+	}
+}
+
+KT1_CASE("ROOM-BOX", "a box needs its half width beside a wall, its half length before one, and more than either at a corner it turns past") {
+	const auto Near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+	KT1_CHECK(Near(BoxRoom(3, 5, 0, 1, 1, 0, 8), 3) && Near(BoxRoom(3, 5, 0, 1, 0, -1, 8), 5));
+	KT1_CHECK(Near(BoxRoom(3, 5, 0, 1, 0.70710678f, 0.70710678f, 8), 5.656854f));
+	KT1_CHECK(BoxRoom(9, 9, 0, 1, 1, 0, 8) == 8);
 }
