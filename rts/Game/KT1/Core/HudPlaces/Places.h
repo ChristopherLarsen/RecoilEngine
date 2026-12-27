@@ -60,6 +60,7 @@ public:
 	float Width() const { return W; }
 	float Height() const { return H; }
 	bool Replay() const { return replay; }
+	bool Classic() const { return classic; }
 
 	bool Has(Id id) const {
 		switch (id) {

@@ -90,7 +90,7 @@ private:
 			{"reducemotion", K::Bool}, {"captions", K::Bool}, {"udenhanced", K::Bool}, {"udmore", K::Bool}, {"udformat", K::String}, {"tooltips", K::Bool},
 			{"keylabels", K::Bool}, {"snd_master", K::Number}, {"snd_effects", K::Number}, {"snd_voice", K::Number}, {"snd_music", K::Number},
 			{"snd_ui", K::Number}, {"snd_ambience", K::Number}, {"snd_density", K::String}, {"snd_debug", K::Bool},
-			{"hudlook", K::String}, {"places", K::Table}};
+			{"hudlook", K::String}, {"ecolook", K::String}, {"places", K::Table}};
 		for (const auto& [key, kind]: TYPES) if (const auto* v = t.Find(key); v != nullptr && v->kind != kind) t.Set(key, Value());
 	}
 	static void IconSteps(Value& t) {   // the nearest of 100, 150 and 200 %, a tie going up

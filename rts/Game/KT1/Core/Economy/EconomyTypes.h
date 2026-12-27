@@ -29,6 +29,7 @@ struct Amounts {
 // Per-second HUD values. Demand includes the upkeep discount even when the unit is idle.
 struct UnitRates {
 	Amounts made, used;
+	Amounts upkeep;                // of used, what standing upkeep took
 	float powerDemand = 0;
 	bool running = false;
 	bool converter = false;
