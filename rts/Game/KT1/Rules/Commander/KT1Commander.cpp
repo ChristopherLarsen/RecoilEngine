@@ -275,6 +275,8 @@ void Pose(CUnit& ship, const Commander::Clip& clip, float t) {
 namespace {
 constexpr float SPOT_SHARE = 0.7f;   // DESIGN (bug 4): the share of the ship's radius it needs clear and level on the ground
 constexpr float SPOT_STEP = 16.0f;   // DESIGN: elmos between two ground samples under the ship
+constexpr float SPOT_MIN = 40.0f;    // DESIGN (bug 4): the least radius tested clear under a ship; its unit radius can be far
+                                     // smaller than the hull, and a test of the centre alone lands it on a building
 constexpr float SPOT_RISE = 16.0f;   // DESIGN: the most the ground under the ship may stand above or below its centre
 float MapW() { return static_cast<float>(mapDims.mapx * SQUARE_SIZE); }
 float MapD() { return static_cast<float>(mapDims.mapy * SQUARE_SIZE); }
@@ -295,10 +297,11 @@ int32_t SpotBlocked(const CUnit& cmd, const float3& at, const CO::Ramp& r, float
 	const auto under = [&cmd](float x, float z) { return groundBlockingObjectMap.GroundBlocked(float3(x, 0.0f, z), &cmd); };
 	const float base = CGround::GetHeightReal(sx, sz);
 	int32_t n = 0;
-	const int32_t k = static_cast<int32_t>(spot / SPOT_STEP);
+	const float step = std::min(SPOT_STEP, spot / 2.0f);   // at least two rings of samples round the centre
+	const int32_t k = static_cast<int32_t>(spot / step);
 	for (int32_t i = -k; i <= k; ++i) {
 		for (int32_t j = -k; j <= k; ++j) {
-			const float dx = static_cast<float>(i) * SPOT_STEP, dz = static_cast<float>(j) * SPOT_STEP;
+			const float dx = static_cast<float>(i) * step, dz = static_cast<float>(j) * step;
 			if (dx * dx + dz * dz > spot * spot) continue;
 			const float x = sx + dx, z = sz + dz;
 			if (off(x, z) || under(x, z) || std::fabs(CGround::GetHeightReal(x, z) - base) > SPOT_RISE) n = n + 1;
@@ -353,7 +356,7 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 		if (p.original != nullptr && p.original->name == s.bayPiece) { bayX = p.original->bposeTransform.t.x; bayZ = p.original->bposeTransform.t.z; break; }
 	const CO::Ramp ramp = CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away);
 	// the ship's turn: the model's walk out (bay to end) points the way the commander walks, south when that is clear
-	const float spot = std::max(static_cast<float>(SQUARE_SIZE), ship->radius * SPOT_SHARE);
+	const float spot = std::max(SPOT_MIN, ship->radius * SPOT_SHARE);
 	const std::vector<int32_t> ways = CO::WalkHeadings();
 	std::vector<int32_t> blocked;
 	std::vector<short> headings;
@@ -457,6 +460,7 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	Hide(*u, false);
 	Doors::Param(*u, "cmd_arriving", 0.0f);
 	DisplayEvents::Send(Core::Fx::CommanderWarp{id, u->unitDef->id, u->team, u->allyteam, {u->pos.x, u->pos.y, u->pos.z}});   // the warp-in look
+	Cues::Raise("commander_warp", id);   // its sound (event commander_warp; silent until a route names one)
 	const CCommandQueue& q = Doors::Queue(*u);   // R5: given again, so that they start with the standard latency
 	const std::vector<Command> queue(q.begin(), q.end());
 	u->DisableScriptMoveType();
