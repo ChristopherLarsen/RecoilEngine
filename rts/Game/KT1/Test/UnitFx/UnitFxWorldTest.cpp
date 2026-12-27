@@ -19,6 +19,74 @@ BlastIn At(Fx::BlastClass cls, float x, float groundY, float above = 0.0f) {
 
 } // namespace
 
+KT1_CASE("UFXW-MOVE-GAP", "a half-second draw stall spaces the local dust along the path, never across a cut") {
+	Rig rig(testCase, 30);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 64;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveDust), cfg);
+	auto& dust = rig.config.move.dust_types.emplace_back();
+	dust.biome = "tundra";
+	dust.look.every_s = 0.1f;
+	dust.look.rgb[0] = 0.75f;
+	Env e = rig.Ask();
+	e.world.biomeAt = [](void*, const Vec3&) -> std::string_view { return "tundra"; };
+	std::vector<Seen> units{Seen(0, 100)};
+	units[0].def.loco = Fx::Locomotion::Treads;
+	units[0].sample.vel = {1, 0, 0};
+	units[0].sample.front = {1, 0, 0};
+	auto views = Views(units);
+	views[0].radius = 8;
+	EmitMovement(rig.s, rig.At(0), e, views, 0);
+	views[0].pos.x = 15;
+	for (int step = 1; step <= 15; ++step) EmitMovement(rig.s, rig.At(step), e, views, 15);
+	KT1_CHECK_EQ(rig.counters.moveCatchup, 14u);
+	KT1_CHECK_EQ(rig.counters.moveDust, 6u);
+	for (int i = 0; i < 6; ++i) {
+		const auto& p = rig.P(Pool::MoveDust).slots[i];
+		KT1_CHECK(Near(p.posBirth[0], 3.0f * i - 8.0f) && Coloured(p, 0.75f, 1, 1));
+	}
+	views[0].pos.x = 500;
+	for (int step = 16; step <= 21; ++step) EmitMovement(rig.s, rig.At(step), e, views, 21);
+	views[0].visible = false;
+	EmitMovement(rig.s, rig.At(22), e, views, 22);
+	views[0].visible = true;
+	for (int step = 23; step <= 27; ++step) EmitMovement(rig.s, rig.At(step), e, views, 27);
+	KT1_CHECK_EQ(rig.counters.moveCatchup, 14u);
+	KT1_CHECK_EQ(rig.counters.moveDust, 8u);
+}
+
+KT1_CASE("UFXW-MOVE-WATER", "ship, shallow hover, idle hull and submarine get distinct movement layers") {
+	Rig rig(testCase, 30);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 8;
+	for (Pool p : {Pool::MoveFoam, Pool::MoveBow, Pool::MoveBubble, Pool::MoveRipple, Pool::MoveSpray, Pool::MoveDust})
+		KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+	auto& m = rig.config.move;
+	m.foam.every_s = m.bow.every_s = m.bubble.every_s = m.ripple.every_s = m.spray.every_s = 0.01f;
+	Env e = rig.Ask();
+	std::vector<Seen> units;
+	for (int i = 0; i < 5; ++i) {
+		auto& u = units.emplace_back(i, 100);
+		u.view.groundY = i == 1 ? -2.0f : -30.0f;
+		u.view.pos.y = i == 3 ? -12.0f : (i == 1 ? 6.0f : 0.0f);
+		u.view.radius = 16;
+		u.sample.vel = {i == 2 ? 0.0f : 1.0f, 0, 0};
+		u.sample.front = {1, 0, 0};
+	}
+	units[1].def.loco = Fx::Locomotion::Hover;
+	units[4].sample.flags |= Fx::UnitFlag::Carried;
+	auto views = Views(units);
+	EmitMovement(rig.s, rig.At(0), e, views, 0);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 2u);
+	KT1_CHECK_EQ(rig.counters.moveBow, 1u);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 1u);
+	KT1_CHECK_EQ(rig.counters.moveBubble, 1u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
+	KT1_CHECK_EQ(rig.counters.moveDust, 0u);
+	KT1_CHECK(Near(rig.P(Pool::MoveBow).slots[0].posBirth[0], 16));
+	KT1_CHECK(Near(rig.P(Pool::MoveFoam).slots[0].posBirth[0], -16));
+}
+
 KT1_CASE("UFXW-FOOT", "dust in the biome's colour on the ground, a ring for large walkers, spray and silt in water") {
 	Rig rig(testCase, 30);
 	Env e = rig.Ask();

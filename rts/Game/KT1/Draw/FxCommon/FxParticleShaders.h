@@ -129,7 +129,9 @@ void main() {
 	float f1 = min(f0 + 1.0, frames - 1.0);
 	if (variants == 1) { f0 = floor(vSeed * grid.x * grid.y); f1 = f0; }
 	vec4 s = mix(frameAt(uv, f0), frameAt(uv, f1), fract(fa));
-	float fade = (frames > 1.0 || rampOnly == 1) ? min(vAge * 12.0, 1.0) : min(vAge * 12.0, 1.0) * pow(1.0 - vAge, 1.2);
+	// A sheet of independent variants has no animated final frame to fade it out.
+	float fade = min(vAge * 12.0, 1.0);
+	if (rampOnly == 0 && (frames <= 1.0 || variants == 1)) fade *= pow(1.0 - vAge, 1.2);
 	vec4 rk = useRamp == 1 ? rampAt(vAge) : vec4(1.0);
 	if (soft > 0.0) {                     // soft edge and noise: coverage falls off towards the rim and is eroded in drifting lumps
 		float r = length(q);
