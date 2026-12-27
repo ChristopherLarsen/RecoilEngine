@@ -160,9 +160,15 @@ struct TrackOutput {
 // ord_orders.lua gadget:UnitCommand: a ground mover given a move is looked at on the next step
 void NoteFresh(State& state, UnitId unit, int32_t defID, Step now);
 // a stop ends the unit's move: without this, one to a closed goal stopped within the retry window was taken for one the engine dropped, and
-// given again (PROBE-MOVE3-GOROUND-STOP). PARITY: a stop replaces the path by a plain brake to rest, and nothing drives the unit on (faf-re
-// ai/CAiSteeringImpl.cpp:1176-1187, card MO1)
+// given again (PROBE-MOVE3-GOROUND-STOP). PARITY: faf-re src/moho/: an order that is not queued
+// clears the queue (sim/Sim.cpp:3409-3412); the move task looks at the next command as it ends, and a stop, an instant one, aborts the move
+// (unit/tasks/CUnitMoveTask.cpp:330-346, 201-207); the navigator forgets its path and goal and passes on an empty path
+// (ai/CAiNavigatorImpl.cpp:1456-1471, ai/CAiNavigatorLand.cpp:533-556), on which the unit brakes (ai/CAiSteeringImpl.cpp:1176-1187)
 void NoteStopped(State& state, UnitId unit);
+// A remove command names the unit's tracked move, by its tag or by its kind, as CCommandAI::ExecuteRemove reads it: that move is over too. Asked when
+// the command arrives and not of the queue: the engine may have dropped the order already, and the next pass would give it again
+// (PROBE-MOVE3-GOROUND-REMOVED)
+bool RemovesTracked(const State& state, UnitId unit, std::span<const float> named, bool byKind, int32_t moveKind);
 // after a pass: moves given before this step have been seen
 void DropStaleFresh(State& state, Step now);
 // ord_orders.lua GG.Ord.EngineEndsBlocked: the fork's route follower ends this unit's blocked moves. Whether the engine
