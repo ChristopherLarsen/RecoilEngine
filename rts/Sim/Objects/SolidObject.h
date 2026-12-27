@@ -255,7 +255,7 @@ public:
 
 
 	int2 GetMapPos() const { return (GetMapPos(pos)); }
-	int2 GetMapPos(const float3& position) const { return GetMapPosStatic(pos, xsize, zsize); }
+	int2 GetMapPos(const float3& position) const { return GetMapPosStatic(position, xsize, zsize); } // KT1 hook: the squares at the position asked about, not at its own
 	static int2 GetMapPosStatic(const float3& position, int xsize, int zsize);
 
 	float2 GetFootPrint(float scale) const { return {xsize * scale, zsize * scale}; }
