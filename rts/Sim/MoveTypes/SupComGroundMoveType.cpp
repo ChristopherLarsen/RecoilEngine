@@ -2729,9 +2729,24 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 	if (goalPos.SqDistance2D(owner->pos) < Square(width + SQUARE_SIZE))
 		return;
 
+	// a unit that stands beside the building leaves a lane one square wide: more room would lead into it, a step the standing rules
+	// refuse, again and again (PTH-008-E2 on the grid, L24095)
+	bool lane = false;
+	QuadFieldQuery q;
+	q.threadOwner = thread;
+	const float half = std::max(md->xsize, md->zsize) * SQUARE_SIZE * 0.5f;
+	quadField.GetUnitsExact(q, to, half * 2.0f + 2.0f * MOST, false);
+	for (const CUnit* u: *q.units) {
+		if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr
+				|| !KT1::Core::Move::StandsInTheWay(u->IsMoving(), u->moveType->progressState == AMoveType::Active))
+			continue;
+		const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f + MOST;
+		lane = lane || (math::fabs(to.x - u->pos.x) < reach && math::fabs(to.z - u->pos.z) < reach);
+	}
+
 	const float3 front = GetVectorFromHeading(owner->heading);
 	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, least, float(SQUARE_SIZE),
-		[&](float nx, float nz) { return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST); }, structure);
+		[&](float nx, float nz) { return lane? least: KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST); }, structure);
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)
