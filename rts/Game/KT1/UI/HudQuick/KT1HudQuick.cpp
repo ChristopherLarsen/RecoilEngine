@@ -33,7 +33,7 @@ constexpr float CLOSEST = 300.0f;               // PLACEHOLDER: elmos, a camera 
 constexpr float DOUBLE = 0.35f;           // REQ UI-SPEC 11.2: the double click window, seconds
 constexpr float BLINK = 1.5f;             // PLACEHOLDER (UI-SPEC 5.5 "briefly"): the idle badge's blink, seconds
 constexpr float BLINK_RATE = 4.0f;        // DESIGN: half-cycles a second
-constexpr int ICON = 32;                  // DESIGN: dp inside the 44 dp button
+constexpr int ICON = 32, SMALL_ICON = 20; // DESIGN: dp inside the 44 dp button, and in the Bulkhead look's 46 x 30
 constexpr int LEFT = 0, RIGHT = 1, MIDDLE = 2;   // DESIGN: RmlUi's buttons
 
 struct Press { int button = LEFT; bool known = false, shift = false, ctrl = false; };
@@ -386,8 +386,9 @@ private:
 	std::string Face(int unit) {
 		const auto* d = U::Of(L, unit);
 		if (d == nullptr) return {};
-		const auto lex = HudIcons::Lexicon(d->id, ICON);
-		return lex.empty() ? HudIcons::Image(d->id, Core::HudKit::Fmt("style=\"width: %ddp; height: %ddp;\"", ICON, ICON)) : lex;
+		const int size = Bulkhead() ? SMALL_ICON : ICON;
+		const auto lex = HudIcons::Lexicon(d->id, size);
+		return lex.empty() ? HudIcons::Image(d->id, Core::HudKit::Fmt("style=\"width: %ddp; height: %ddp;\"", size, size)) : lex;
 	}
 	int Shown(const std::string& kind) {  // the unit whose icon the button shows
 		const auto& list = lists[kind];
