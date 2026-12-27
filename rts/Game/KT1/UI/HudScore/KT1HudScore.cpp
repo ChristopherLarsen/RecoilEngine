@@ -1,21 +1,24 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U02: the score board (code/LuaUI/Widgets/hud_score.lua). Step argument: the mode ("income", "net", "stored"), none when
 // the panel keeps it. Event "setup": score shown, its five values, the sharing rule, the map's name and size, ranked, the
-// observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
+// observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "races", (side, name)...; "winners", teams "1,2".
 
 #include "Game/Game.h"
 #include "Game/KT1/Core/HudBanner/Messages.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/HudScore/Line.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScoreReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Log/ILog.h"
@@ -74,14 +77,14 @@ std::string Cell(std::string_view id, const std::string& team, const std::string
 	return "<div class=\"" + std::string(id) + "\" id=\"" + std::string(id) + "-" + team + "\">" + value + "</div>";
 }
 
+std::string Colour(const HudScoreRow& row) { return Core::HudKit::Fmt("#%02x%02x%02x", row.color[0], row.color[1], row.color[2]); }
+
 struct Look { int player = 0; Score::ScoreValues values{}; Score::Mode mode = Score::Mode::Income; bool score = false, observer = false, draw = false; std::optional<std::set<int>> winners; };
 std::string Row(const HudScoreRow& row, const Look& look, const std::string& badge) {
 	const auto team = std::to_string(row.team);
 	const char* relation = row.team == look.player ? " me" : (row.ally ? " ally" : "");
-	char color[8]; // '#rrggbb' and terminator
-	std::snprintf(color, sizeof(color), "#%02x%02x%02x", row.color[0], row.color[1], row.color[2]);
 	std::string html = std::string("<div class=\"sb-row") + relation + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
-		+ "\">" + Score::RowMarks(row.dead, color, team, badge);
+		+ "\">" + Score::RowMarks(row.dead, Colour(row), team, badge);
 	html += Cell("sb-name", team, Esc(row.name));   // PARITY score.lua:661-670: a beaten army has the skull, no words
 	// Keep the hit targets alive while figures update, including hover-to-storage.
 	for (const char* id: {"sb-score", "sb-r1", "sb-r2", "sb-u"}) html += Cell(id, team, "");
@@ -96,9 +99,21 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 	return html + "</div>";
 }
 
+// the Bulkhead look's list: the same cells, with the race after the name
+std::string ListRow(const HudScoreRow& row, const Look& look, const std::string& race) {
+	const auto team = std::to_string(row.team);
+	std::string html = std::string("<div class=\"sb-row") + (row.team == look.player ? " me" : "") + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
+		+ "\"><div class=\"sb-swatch\" style=\"background-color: " + Colour(row) + ";\"></div>";
+	html += Cell("sb-name", team, Esc(row.name) + "<span class=\"sb-race\">" + Esc(race) + "</span>");
+	for (const char* id: {"sb-score", "sb-r1", "sb-r2", "sb-u"}) html += Cell(id, team, "");
+	return html + "</div>";
+}
+
 void Figures(const HudScoreRow& row, const Look& look) {
 	const auto team = std::to_string(row.team);
-	HudKit::Text("sb-score-" + team, Format(Score::Score(row.stats, row.totals, look.values)));
+	const auto score = Score::Score(row.stats, row.totals, look.values);
+	if (!Bulkhead() || look.observer) HudKit::Text("sb-score-" + team, Format(score));
+	else HudKit::Text("sb-score-" + team, row.dead ? Esc(HudData::T("hud.score.defeated")) : score ? Score::InThousands(*score) : std::string());
 	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode)));
 	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode)));
 	char count[64] = {};
@@ -166,6 +181,7 @@ protected:
 	}
 	void Taken() override {
 		lastMarkup.reset();
+		board.reset();
 		since = REFRESH;
 		if (auto* rows = HudKit::El("sb-rows")) rows->SetAttribute(OWNER, true);
 	}
@@ -175,6 +191,7 @@ protected:
 
 	void Update(float dt) override {
 		Flashes();
+		if (Bulkhead()) Board();
 		const bool relationArg = std::holds_alternative<bool>(Arg(0));
 		originalColours = relationArg && ArgBool(0) && ProfileIs("relcol_score", false);
 		PortLeavesTest();
@@ -186,7 +203,7 @@ protected:
 		look.mode = now;
 		modeText = text;
 		if (since < REFRESH) return;
-		if (Visible()) return Refresh();
+		if (Visible() || Bulkhead()) return Refresh();
 		// Match alerts stay active when the board is closed.
 		since = 0.0f;
 		if (const auto clock = ReadHudClockbar(L, false)) NoRush(clock->frozenSeconds.value_or(clock->seconds));
@@ -221,6 +238,8 @@ protected:
 		if (name == "setup") Setup();
 		else if (name == "badges") {
 			for (int at = 0; !ArgNil(at); at += 2) badges[ArgString(at)] = ArgString(at + 1);   // DESIGN: pairs
+		} else if (name == "races") {
+			for (int at = 0; !ArgNil(at); at += 2) races[ArgString(at)] = ArgString(at + 1);   // DESIGN: pairs
 		} else if (name == "winners") Winners(ArgString(0));
 		else if (name == "viewchanged") since = REFRESH;
 		else if (name == "departed") {
@@ -242,7 +261,8 @@ protected:
 		}
 		else if (name == "options" || name == "start") {
 			if (name == "start") Command("clock 0");   // the score board's clock replaces the engine clock
-			Show("score", M::Replay() || !ProfileIs("scoreopen", false));
+			if (Bulkhead()) board.reset();
+			else Show("score", M::Replay() || !ProfileIs("scoreopen", false));
 		} else if (name == "ended") {              // the winning allied teams
 			look.winners.emplace();
 			for (int i = 0; !ArgNil(i); ++i)
@@ -264,6 +284,7 @@ private:
 		for (auto it = flashes.begin(); it != flashes.end();) {
 			const float age = now - it->second;
 			if (auto* row = HudKit::El("sb-t" + std::to_string(it->first))) row->SetClass("ping", Core::HudPanels::ScoreFlashOn(age));
+			if (auto* mark = HudKit::El("sm-" + std::to_string(it->first))) mark->SetClass("away", Core::HudPanels::ScoreFlashOn(age));
 			it = age >= Core::HudPanels::SCORE_FLASH_S ? flashes.erase(it) : std::next(it);
 		}
 	}
@@ -274,13 +295,68 @@ private:
 	}
 	void Toggle() {
 		if (hidden) return;
-		Open(!Visible());
+		Open(Bulkhead() ? !Kept() : !Visible());
 	}
+	// The Bulkhead look: the line is always there. The list opens while the mouse is on it, and the Score button keeps it open; one who
+	// watches has the board, open as in the other look.
+	static bool Watching() { return M::Spectating() || M::Replay(); }
+	static const char* KeptKey() { return Bulkhead() && !Watching() ? "scorekept" : "scoreopen"; }
+	bool Kept() const { return Watching() ? M::Replay() || !ProfileIs("scoreopen", false) : ProfileIs("scorekept", true); }
+	bool Hovers() const {
+		if (hidden) return false;
+		for (auto* e = HudKit::Hover(); e != nullptr; e = e->GetParentNode())
+			if (e->GetId() == "sc-line" || (e->GetId() == "score" && board.value_or(false))) return true;
+		return false;
+	}
+	void Board() {
+		const bool kept = Kept(), on = kept || (!Watching() && Hovers());
+		Class("score", "list", !Watching());
+		Class("score", "full", kept && !Watching());
+		Class("sc-score", "on", kept);
+		Class("pan-score", "open", on);
+		if (board == on) return;
+		board = on;
+		since = REFRESH;
+		Class("score", "hidden", !on);
+	}
+	void Line(const HudScoreView& view) {
+		std::vector<Score::Mark> marks;
+		std::map<int, std::string> colours;
+		const int side = [&] { for (const auto& row: view.rows) if (row.team == look.player) return row.allyTeam; return -1; }();
+		for (const auto& row: view.rows) {
+			marks.push_back({row.team, row.allyTeam, row.dead, Score::Score(row.stats, row.totals, look.values)});
+			colours[row.team] = Colour(row);
+		}
+		std::sort(marks.begin(), marks.end(), [&](const auto& a, const auto& b) { return Score::MarkBefore(a, b, look.player, side); });
+		const auto starts = Score::TeamStarts(marks);
+		const int teams = 1 + static_cast<int>(std::count(starts.begin(), starts.end(), true));
+
+		std::string place;
+		if (const auto at = Score::PlaceOf(marks, look.player)) {
+			constexpr int NAMED = 3;             // DESIGN: 1st, 2nd and 3rd have endings of their own
+			place = *at <= NAMED ? HudData::T("hud.score.place" + std::to_string(*at)) : HudData::T("hud.score.place", {{"n", std::to_string(*at)}});
+		}
+		for (const auto& m: marks) if (m.team == look.player && m.dead && !look.observer) place = HudData::T("hud.score.out");
+		HudKit::Text("sc-place", Esc(place));
+
+		constexpr float SMALL = 1500.0f, WIDE = 308.0f, SLIM = 244.0f, ROUND = 30.0f, PLACE = 50.0f, CLOCK = 76.0f;   // DESIGN (the mock-up), dp
+		const bool small = HudKit::ViewSize().width < SMALL * HudKit::DpRatio();
+		const auto size = Score::FitMarks(static_cast<int>(marks.size()), teams, (small ? SLIM : WIDE) - ROUND - (place.empty() ? 0.0f : PLACE) - (truceClock.left > 0 ? CLOCK : 0.0f), small);
+		std::string rml;
+		for (size_t i = 0; i < marks.size(); ++i) {
+			const int before = i == 0 ? 0 : size.gap + (starts[i] ? size.apart : 0);
+			const auto& colour = colours[marks[i].team];
+			rml += Core::HudKit::Fmt("<div class=\"sm%s\" id=\"sm-%d\" style=\"width: %ddp; margin-left: %ddp; %s: %s;\"></div>", marks[i].dead ? " out" : "", marks[i].team, size.width, before,
+				marks[i].dead ? "border-color" : "background-color", colour.c_str());
+		}
+		HudKit::Text("sc-marks", rml);
+	}
+	std::optional<bool> board;            // the list as last shown
 	void Open(bool on) {
 		since = REFRESH;
-		SetProfile("scoreopen", on);
+		SetProfile(KeptKey(), on);
 		Call("WG.hud.SaveProfile");
-		Show("score", on);
+		if (!Bulkhead()) Show("score", on);
 	}
 
 	void Cycle() {
@@ -337,7 +413,9 @@ private:
 		Attribute("sb-match", "tip", (match + "  " + Score::MatchDetail(gift, fall, ranked) + (id.empty() ? std::string() : "  replay id " + id)).c_str());
 		ObserverRow();
 		std::string markup;
-		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);
+		if (Bulkhead()) Line(*view);
+		if (Bulkhead() && !look.observer) markup = List(*view);
+		else for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);
 		if (lastMarkup != markup) {
 			if (auto* rows = HudKit::El("sb-rows")) rows->SetInnerRML(markup);
 			lastMarkup = std::move(markup);
@@ -347,6 +425,23 @@ private:
 		Class("sb-spec", "hidden", !M::Spectating());
 		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
 		HudKit::Text("sb-mode", "Material / Power: " + (look.mode == Score::Mode::Stored ? std::string("stored") : modeText));
+	}
+
+	std::string List(const HudScoreView& view) {   // in the order of the marks, a line between two teams
+		auto rows = view.rows;
+		const auto mark = [](const HudScoreRow& row) { return Score::Mark{row.team, row.allyTeam, row.dead, {}}; };
+		int side = -1;
+		for (const auto& row: rows) if (row.team == look.player) side = row.allyTeam;
+		std::sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b) { return Score::MarkBefore(mark(a), mark(b), look.player, side); });
+		std::vector<Score::Mark> marks;
+		for (const auto& row: rows) marks.push_back(mark(row));
+		const auto starts = Score::TeamStarts(marks);
+		std::string out;
+		for (size_t i = 0; i < rows.size(); ++i) {
+			if (starts[i]) out += "<div class=\"sb-apart\"></div>";
+			out += ListRow(rows[i], look, races[rows[i].side]);
+		}
+		return out;
 	}
 
 	// leaf 18-101: an army that falls is announced once; armies already down when the board opens are not
@@ -529,7 +624,7 @@ private:
 	std::string modeText = "income", gift = "all", map;
 	float sizeX = 0.0f, sizeZ = 0.0f, rowLive = 0.0f, rowReplay = 0.0f, inset = 0.0f;
 	bool ranked = false, own = false, obsSeen = false, figureClick = false;
-	std::map<std::string, std::string> badges;
+	std::map<std::string, std::string> badges, races;
 	bool originalColours = false;
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;

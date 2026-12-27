@@ -171,12 +171,8 @@ std::string Badge(const F::Catalog& catalog, const std::string& side, const std:
 	struct Look { const char* race; const char* tag; const char* colour; };
 	static constexpr Look LOOKS[] = {{"human", "HU", "#3f6f9e"}, {"arachnid", "AR", "#6f8f3a"}, {"grey", "GR", "#7a7f86"}, {"hadean", "HA", "#a4482c"}};   // DESIGN: placeholder colours
 	Look look{"", "?", "#4a4f55"};             // DESIGN: a side the table does not name
-	const auto s = F::Lower(side);
-	for (const auto& r: catalog.races) {
-		if (s.empty() || (s != F::Lower(r.side) && s != F::Lower(r.display) && s != r.key && std::find(r.aliases.begin(), r.aliases.end(), s) == r.aliases.end())) continue;
-		for (const auto& l: LOOKS) if (r.key == l.race) look = l;
-		break;
-	}
+	if (const auto* race = F::RaceOf(catalog.races, side))
+		for (const auto& l: LOOKS) if (race->key == l.race) look = l;
 	return "<div class=\"faction-badge\" title=\"" + Esc(side) + "\" style=\"display: inline-block; width: 18dp; height: 13dp; margin: 1dp 6dp 0dp 0dp; font-size: 10dp; "
 		"text-align: center; color: #ffffff; background-color: " + look.colour + "; " + style + "\">" + look.tag + "</div>";
 }

@@ -16,6 +16,7 @@ struct HudScoreRow {
 	int team;
 	bool ally;
 	bool dead;
+	int allyTeam;
 	std::array<unsigned, 3> color;
 	std::string side;
 	std::string name;
