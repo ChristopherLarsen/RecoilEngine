@@ -93,6 +93,25 @@ template<class Need> float KeepKnees(float shift, Need&& need, float near) {
 	return shift;
 }
 
+// A ridge between knee and ankle can intersect the bent shin even if both ends clear.
+// Try lifting this ankle target only, re-solving the leg at each trial. A folded leg can
+// move the wrong way, so keep only an improvement and never chase a ridge indefinitely.
+template<class Depth> float ShinLift(float length, Depth&& depth, float tolerance) {
+	constexpr float LIMIT = 0.25f;   // DESIGN: at most one quarter of the shin in additional target height
+	constexpr int TRIES = 3;         // DESIGN: bounded even if the foot cannot reach
+	float lift = 0.0f;
+	float in = depth(lift);
+	for (int i = 0; i < TRIES && in > tolerance; ++i) {
+		const float next = std::min(length * LIMIT, lift + in);
+		if (next <= lift) break;
+		const float after = depth(next);
+		if (after >= in) break;
+		lift = next;
+		in = after;
+	}
+	return lift;
+}
+
 // how far a flat sole goes into ground of normal n when its middle lies on it; across and along: half its width and half its length, as it is turned
 inline float SoleIn(V3 across, V3 along, V3 n) { return (std::fabs(Dot(across, n)) + std::fabs(Dot(along, n))) / n.y; }
 

@@ -113,3 +113,31 @@ KT1_CASE("STANCE-KNEES", "a body on its way down for a foot out of reach stops b
 	KT1_CHECK(KeepKnees(-1.0f, [](float) { return 5.0f; }, 0.02f) == 0.0f);
 	KT1_CHECK(KeepKnees(1.5f, [](float) { return 5.0f; }, 0.02f) == 1.5f);
 }
+
+KT1_CASE("STANCE-SHIN-CREST", "a ridge between the knee and the ankle clears the shin after a local re-bend") {
+	// T4 Arachnid B, shin2 at 47/81 of its Walk clip. Synthetic 0.4 crest under a posed mesh vertex.
+	const V3 hip{-3.825f, 10.002f, 5.054f}, knee{-8.660f, 10.464f, 12.149f}, ankle{-14.383f, 1.204f, 20.515f};
+	const V3 vertex{-2.517f, -4.621f, 2.720f};   // from the knee before the ground adjustment
+	const auto cross = [](V3 a, V3 b) { return V3{a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x}; };
+	const auto posed = [&](float lift) { return Bend(hip, knee, ankle, {ankle.x, -2.423f + lift, ankle.z}); };
+	const auto depth = [&](float lift) {
+		const Leg to = posed(lift);
+		const Turn t = Between(ankle - knee, to.foot - to.knee);
+		const V3 axis{t.x, t.y, t.z};
+		const V3 at = to.knee + vertex + cross(axis, vertex * t.r + cross(axis, vertex)) * 2.0f;
+		const float beyond = -0.5f * at.x + 0.8660254f * at.z - 18.0f;
+		const float len = std::sqrt(1.16f);
+		return std::min((3.0f - at.y) * len, ((3.0f - at.y) * 0.84f - 0.8f * beyond) / len);
+	};
+	const float lift = ShinLift(Length(ankle - knee), depth, 0.02f);
+	KT1_CHECK(depth(0.0f) > 1.4f && depth(lift) < 0.3f);
+	KT1_CHECK(Near(Length(posed(lift).knee - hip), Length(knee - hip)));
+	KT1_CHECK(Near(Length(posed(lift).foot - posed(lift).knee), Length(ankle - knee)));
+}
+
+KT1_CASE("STANCE-SHIN-LIMIT", "an ankle stays put when clear or when a lift makes contact worse, and the correction is bounded") {
+	KT1_CHECK(ShinLift(12, [](float) { return 0.01f; }, 0.02f) == 0.0f);
+	KT1_CHECK(ShinLift(12, [](float y) { return 1.0f + y; }, 0.02f) == 0.0f);
+	KT1_CHECK(ShinLift(12, [](float y) { return 5.0f - y; }, 0.02f) == 3.0f);
+	KT1_CHECK(ShinLift(12, [](float y) { return std::fabs(1.0f - y) + 0.5f; }, 0.02f) == 1.5f);
+}
