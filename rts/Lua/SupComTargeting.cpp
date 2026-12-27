@@ -163,6 +163,14 @@ int Rank(const Gun& g, const CUnit* t) {
 	return std::min(r0 + SNIPE_ROWS, 255);
 }
 
+// where a gun points. A new unit's guns have no direction before their first update, and it may look for a target before that:
+// its turret stands at rest then, along the body (the original reads the bone, UnitWeapon::GetForwardVector)
+float3 GunForward(const CWeapon* wp) {
+	if (wp == nullptr)
+		return float3(0.0f, 0.0f, 0.0f);
+	return (wp->weaponDir.SqLength() > 0.0f)? wp->weaponDir: float3(wp->owner->frontdir);
+}
+
 double HDist(const CUnit* a, const CUnit* b) {
 	if (a == nullptr || b == nullptr)
 		return HUGE_VAL;
@@ -433,7 +441,7 @@ int ScanQuick(const CUnit* u, Gun& g, const WDef& w, double range, int f, int av
 	else def.maxHeightGap = 1.0e30, def.arcRange = 180.0;
 	const bool facing = wp != nullptr && (def.slaved || wp->weaponDef->turret);
 	const bool mobile = Mobile(u);
-	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
+	const float3 fwd = GunForward(wp);
 	const bool arced = def.arcRange < 180.0;   // GunSolution asks the heading only then
 	const double unitHeading = arced? math::atan2(u->frontdir.x, u->frontdir.z): 0.0;
 	const auto noRush = KT1::MatchStartApi::NoRushOf(u->team);
@@ -511,7 +519,7 @@ int ScanFull(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avo
 	const bool facing = wp != nullptr && (slaved || wp->weaponDef->turret);
 	const bool mobile = Mobile(u);
 	double falseRadius = -1.0;   // read at the first false contact
-	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
+	const float3 fwd = GunForward(wp);
 	// PARITY TargetSolutionStatusGun: max_height_diff, heading_arc_center / heading_arc_range (degrees; 180: no arc); and
 	// the unit's need_unpack (customParams, the original's AI.NeedUnpack)
 	const double maxHeightGap = (wp != nullptr)? WNum(wp, "max_height_diff", 1.0e30): 1.0e30;
