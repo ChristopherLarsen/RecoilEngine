@@ -340,6 +340,15 @@ struct MoveLook {
 };
 
 // wakes, ripples, bubbles, spray and dust of moving units
+struct DustLook {
+	std::string biome;
+	MoveLook look;
+	template<class S> void Describe(S& s) {
+		s.Field("biome", biome);
+		look.Describe(s);
+	}
+};
+
 struct MoveRules {
 	float near_dist = 4000.0f;    // DESIGN: elmos from the camera
 	int max_units = 96;           // DESIGN: units emitting a step, nearest first
@@ -351,6 +360,7 @@ struct MoveRules {
 	MoveLook bubble{0.3f, 2.5f, 1.5f, 2.5f, {0.85f, 0.95f, 1.0f}, 0.6f};
 	MoveLook spray{0.2f, 0.9f, 4.0f, 10.0f, {0.95f, 0.98f, 1.0f}, 0.55f};
 	MoveLook dust{0.3f, 3.0f, 3.0f, 11.0f, {1.0f, 1.0f, 1.0f}, 0.5f};     // its colour is times the map's dust colour
+	std::vector<DustLook> dust_types;    // optional local surface overrides (absolute tint)
 	template<class S> void Describe(S& s) {
 		s.Field("near_dist", near_dist);
 		s.Field("max_units", max_units);
@@ -362,6 +372,7 @@ struct MoveRules {
 		s.Object("bubble", [&](auto& o) { bubble.Describe(o); });
 		s.Object("spray", [&](auto& o) { spray.Describe(o); });
 		s.Object("dust", [&](auto& o) { dust.Describe(o); });
+		s.List("dust_types", dust_types, [](auto& o, DustLook& r) { r.Describe(o); });
 	}
 };
 

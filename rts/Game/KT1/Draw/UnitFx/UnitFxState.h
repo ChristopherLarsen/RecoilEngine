@@ -69,6 +69,12 @@ struct ContrailTail {
 	float time = 0.0f;
 };
 
+struct MoveHistory {
+	Vec3 pos;
+	int32_t step = -1, defId = -1;
+	uint8_t medium = 0;
+};
+
 struct UnitFxState {
 	KT1::FxDraw::ParticlePool pools[static_cast<int>(Pool::Count)];   // spec column emitters
 	KT1::FxDraw::Random random;
@@ -81,7 +87,7 @@ struct UnitFxState {
 	Core::Column<Vec3> pos;
 	float nextPoll = 0.0f, nextAmbientPoll = 0.0f;
 
-	std::vector<uint8_t> wading;                 // by unit id: the medium it last moved in (UnitFxMove.cpp)
+	std::vector<MoveHistory> motion;             // last visible step, position and medium by unit id
 	std::vector<int32_t> movers;                 // scratch: the units of this step, nearest first
 
 	std::vector<int32_t> ambient;                // structures showing an ambient effect, nearest first

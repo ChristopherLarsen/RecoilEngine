@@ -34,7 +34,7 @@ bool Due(const MoveLook& look, int32_t step, int32_t unit) {
 	return (step + unit) % every == 0;
 }
 
-void Put(UnitFxState& s, const Frame& f, Pool pool, const MoveLook& look, const Vec3& at, const Vec3& vel, float scale,
+void Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook& look, const Vec3& at, const Vec3& vel, float scale,
 		const Rgb& tint, float gravity = 0.0f) {
 	if (!Made(s, pool)) return;
 	ParticleAdd p;
@@ -46,18 +46,52 @@ void Put(UnitFxState& s, const Frame& f, Pool pool, const MoveLook& look, const 
 	p.size1 = look.size1 * scale;
 	p.gravity = gravity;
 	p.color = {look.rgb[0] * tint.r, look.rgb[1] * tint.g, look.rgb[2] * tint.b, look.alpha};
-	KT1::FxDraw::AddParticle(PoolIn(s, pool), p);
+	if (KT1::FxDraw::AddParticle(PoolIn(s, pool), p) < 0) return;
+	switch (pool) {
+		case Pool::MoveDust: Count(e, &Counters::moveDust); break;
+		case Pool::MoveSpray: Count(e, &Counters::moveSpray); break;
+		case Pool::MoveBow: Count(e, &Counters::moveBow); break;
+		case Pool::MoveFoam: Count(e, &Counters::moveFoam); break;
+		case Pool::MoveRipple: Count(e, &Counters::moveRipple); break;
+		case Pool::MoveBubble: Count(e, &Counters::moveBubble); break;
+		default: break;
+	}
 }
 
-}  // namespace
+// A long draw frame replays multiple simulation steps against one Gather.
+// Space their births along the visible path. Never backfill through a cut,
+// a new unit, a gap in LOS, or an implausible jump.
+bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t drawnStep) {
+	const Vec3& v = u.sample->vel;
+	const float n = static_cast<float>(drawnStep - step + 1);
+	const float reach = u.radius + 2.0f * n * std::hypot(v.x, v.z);   // DESIGN: allow a turn and draw interpolation
+	const bool continuous = h.medium != WadingNone && h.step == step - 1 && h.defId == u.defId &&
+		std::hypot(u.pos.x - h.pos.x, u.pos.z - h.pos.z) <= reach;
+	if (!continuous) h.medium = WadingNone;
+	if (step < drawnStep) {
+		if (!continuous) return false;
+		u.pos.x = h.pos.x + (u.pos.x - h.pos.x) / n;
+		u.pos.y = h.pos.y + (u.pos.y - h.pos.y) / n;
+		u.pos.z = h.pos.z + (u.pos.z - h.pos.z) / n;
+		if (e.world.ground != nullptr) u.groundY = GroundAt(e, u.pos.x, u.pos.z);
+		Count(e, &Counters::moveCatchup);
+	}
+	h.step = step;
+	h.defId = u.defId;
+	h.pos = u.pos;
+	return true;
+}
 
-void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen) {
-	const MoveRules& rules = f.config.move;
+void SelectMovers(UnitFxState& s, const MoveRules& rules, std::span<const SeenUnit> seen, float threshold) {
 	s.movers.clear();
 	for (int32_t i = 0; i < static_cast<int32_t>(seen.size()); ++i) {
 		const SeenUnit& u = seen[i];
-		if (u.icon || !u.visible || u.dist > rules.near_dist) continue;
+		if (u.icon || !u.visible || u.dist > rules.near_dist || u.def == nullptr || u.sample == nullptr) continue;
+		if ((u.sample->flags & Core::Fx::UnitFlag::Carried) != 0) continue;
 		if ((u.def->flags & (DefFlag::Building | DefFlag::Immobile | DefFlag::CanFly)) != 0 || u.sample->build < 1.0f) continue;
+		// Idle land units have no movement look and must not crowd movers out of the cap.
+		const auto& v = u.sample->vel;
+		if (u.groundY >= DEEP && v.x * v.x + v.z * v.z <= threshold * threshold) continue;
 		s.movers.push_back(i);
 	}
 	const int32_t most = std::max(rules.max_units, 0);
@@ -66,57 +100,75 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 			[&](int32_t a, int32_t b) { return seen[a].dist != seen[b].dist ? seen[a].dist < seen[b].dist : a < b; });
 		s.movers.resize(most);
 	}
+}
+
+}  // namespace
+
+void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, int32_t drawnStep) {
+	const MoveRules& rules = f.config.move;
+	const float threshold = Core::Rate::Speed30(rules.min_speed);
+	SelectMovers(s, rules, seen, threshold);
 	const Rgb white{1.0f, 1.0f, 1.0f};
 	for (const int32_t i : s.movers) {
-		const SeenUnit& u = seen[i];
+		SeenUnit u = seen[i];
+		if (u.unit < 0 || u.unit >= static_cast<int32_t>(s.motion.size())) continue;
+		MoveHistory& history = s.motion[u.unit];
+		if (!Advance(u, history, e, f.time.step, drawnStep)) continue;
 		const Core::Fx::UnitDefFx& def = *u.def;
 		const Vec3& v = u.sample->vel;
-		const bool moving = v.x * v.x + v.z * v.z > rules.min_speed * rules.min_speed;
+		const bool moving = v.x * v.x + v.z * v.z > threshold * threshold;
 		const float flat = std::hypot(u.sample->front.x, u.sample->front.z);
 		const float fx = flat > 0.0f ? u.sample->front.x / flat : 0.0f, fz = flat > 0.0f ? u.sample->front.z / flat : 1.0f;
 		const Vec3 forward{fx * HEADING_SPEED, 0.0f, fz * HEADING_SPEED};
 		const float scale = std::clamp(u.radius / std::max(rules.ref_radius, 1.0f), 0.4f, 3.0f);
-		const bool water = u.groundY < DEEP;
+		const bool hover = def.loco == Locomotion::Hover;
+		const bool water = u.groundY < (hover ? 0.0f : DEEP);
 		const bool under = water && u.pos.y < SUBMERGED;
-		const uint8_t now = under ? WadingUnder : (water && u.pos.y < -DEEP ? WadingSurface : WadingLand);
-		if (u.unit >= 0 && u.unit < static_cast<int32_t>(s.wading.size())) {
-			const uint8_t before = s.wading[u.unit];
-			s.wading[u.unit] = now;
+		const uint8_t now = under ? WadingUnder : (water && (hover || u.pos.y < -DEEP) ? WadingSurface : WadingLand);
+		{
+			const uint8_t before = history.medium;
+			history.medium = now;
 			// a dive or a surfacing: a burst of spray and a ring
 			if ((before == WadingSurface && now == WadingUnder) || (before == WadingUnder && now == WadingSurface)) {
 				const Vec3 at{u.pos.x, WATER_LIFT, u.pos.z};
 				for (int k = 0; k < SPLASH; ++k) {
 					const float side = (k % 2 == 0 ? 1.0f : -1.0f) * u.radius * 0.4f, along = (k < 2 ? 0.5f : -0.5f) * u.radius;
-					Put(s, f, Pool::MoveSpray, rules.spray, {at.x + fx * along - fz * side, at.y, at.z + fz * along + fx * side},
+					Put(s, f, e, Pool::MoveSpray, rules.spray, {at.x + fx * along - fz * side, at.y, at.z + fz * along + fx * side},
 						{0.0f, SPRAY_UP, 0.0f}, scale * 1.5f, white, SPRAY_FALL);
 				}
-				Put(s, f, Pool::MoveRipple, rules.ripple, at, forward, scale, white);
+				Put(s, f, e, Pool::MoveRipple, rules.ripple, at, forward, scale, white);
 			}
 		}
 		const Vec3 bow{u.pos.x + fx * u.radius, 0.0f, u.pos.z + fz * u.radius};
 		const Vec3 stern{u.pos.x - fx * u.radius, 0.0f, u.pos.z - fz * u.radius};
-		const bool hover = def.loco == Locomotion::Hover;
 		if (under) {
 			if (Due(rules.bubble, f.time.step, moving ? u.unit : u.unit * 5))
-				Put(s, f, Pool::MoveBubble, rules.bubble, {stern.x, u.pos.y, stern.z}, {0.0f, 3.0f, 0.0f}, scale, white);
+				Put(s, f, e, Pool::MoveBubble, rules.bubble, {stern.x, u.pos.y, stern.z}, {0.0f, 3.0f, 0.0f}, scale, white);
 		} else if (water && now == WadingSurface) {
 			if (moving) {
 				if (hover) {
 					if (Due(rules.spray, f.time.step, u.unit))
-						Put(s, f, Pool::MoveSpray, rules.spray, {stern.x, WATER_LIFT, stern.z}, {-fx * 6.0f, SPRAY_UP, -fz * 6.0f},
+						Put(s, f, e, Pool::MoveSpray, rules.spray, {stern.x, WATER_LIFT, stern.z}, {-fx * 6.0f, SPRAY_UP, -fz * 6.0f},
 							scale, white, SPRAY_FALL);
 				} else if (Due(rules.bow, f.time.step, u.unit)) {
-					Put(s, f, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
+					Put(s, f, e, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
 				}
 				if (Due(rules.foam, f.time.step, u.unit))
-					Put(s, f, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
+					Put(s, f, e, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
 			} else if (Due(rules.ripple, f.time.step, u.unit)) {
-				Put(s, f, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
+				Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
 			}
-		} else if (moving && !water && (hover || def.loco == Locomotion::Treads || def.loco == Locomotion::Wheels)
-				&& Due(rules.dust, f.time.step, u.unit)) {
-			const Vec3 at{stern.x, u.groundY + LAND_LIFT, stern.z};
-			Put(s, f, Pool::MoveDust, rules.dust, at, {-fx * 3.0f, DUST_UP, -fz * 3.0f}, scale, DustColour(f, e.biome));
+		} else if (moving && !water && (hover || def.loco == Locomotion::Treads || def.loco == Locomotion::Wheels)) {
+			const auto biome = e.world.biomeAt != nullptr ? e.world.biomeAt(e.world.ctx, stern) : e.biome;
+			const MoveLook* dust = &rules.dust;
+			for (const DustLook& row : rules.dust_types)
+				if (row.biome == biome) { dust = &row.look; break; }
+			if (!Due(*dust, f.time.step, u.unit)) continue;
+			const float y = e.world.ground != nullptr ? GroundAt(e, stern.x, stern.z) : u.groundY;
+			if (y < 0.0f) continue;
+			const Vec3 at{stern.x, y + LAND_LIFT, stern.z};
+			const Rgb tint = dust == &rules.dust ? DustColour(f, biome) : white;
+			Put(s, f, e, Pool::MoveDust, *dust, at, {-fx * 3.0f, DUST_UP, -fz * 3.0f}, scale, tint);   // DESIGN: drift
 		}
 	}
 }

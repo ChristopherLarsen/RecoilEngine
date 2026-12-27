@@ -43,6 +43,7 @@ struct Counters {
 		chargeFires = 0, dotTicks = 0, chargedHits = 0, xlBeamHits = 0, pieceTrail = 0, wreckTrail = 0, contrail = 0, exhaust = 0,
 		treesLit = 0, treeFire = 0, charred = 0;
 	std::array<uint32_t, static_cast<size_t>(Skip::Count)> skipped{};
+	uint32_t moveDust = 0, moveSpray = 0, moveFoam = 0, moveBow = 0, moveRipple = 0, moveBubble = 0, moveCatchup = 0;
 };
 
 // ---------------------------------------------------------------- what is asked of the caller
@@ -76,6 +77,7 @@ struct World {                            // every pointer may be null: the defa
 	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view
 	float (*ground)(void* ctx, float x, float z) = nullptr;                              // 0
 	bool (*plant)(void* ctx, int32_t feature, PlantNow& out) = nullptr;                  // the stored place
+	std::string_view (*biomeAt)(void* ctx, const Vec3& at) = nullptr;                    // the map's biome
 };
 
 struct Env {
@@ -110,7 +112,7 @@ void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
 // wakes, ripples, bubbles, spray and dust of the seen units that move on or under water or over land (UnitFxMove.cpp)
-void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen);
+void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, int32_t drawnStep);
 // a unit died
 void UnitGone(UnitFxState& s, int32_t unit);     // its smoke ends; the wreck has its own (SmokeWreck)
 void EmitLingering(UnitFxState& s, const Frame& f, const Env& e);

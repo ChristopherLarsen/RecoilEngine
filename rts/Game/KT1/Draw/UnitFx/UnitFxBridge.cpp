@@ -29,6 +29,8 @@ int LStats(lua_State* L) {
 	lua_newtable(L);
 	const struct { const char* name; uint32_t value; } rows[] = {
 		{"units", c.units}, {"smoke", c.smoke}, {"fire", c.fire}, {"sparks", c.sparks}, {"glows", c.glows}, {"bursts", c.bursts},
+		{"moveDust", c.moveDust}, {"moveSpray", c.moveSpray}, {"moveFoam", c.moveFoam}, {"moveBow", c.moveBow},
+		{"moveRipple", c.moveRipple}, {"moveBubble", c.moveBubble}, {"moveCatchup", c.moveCatchup},
 		{"wreck", c.wreck}, {"foot", c.foot}, {"footUnits", c.footUnits}, {"charges", c.charges}, {"chargeMotes", c.chargeMotes},
 		{"departs", c.departs}, {"arrivals", c.arrivals}, {"lines", c.lines}, {"sacrifices", c.sacrifices},
 		{"remnants", c.remnants}, {"ambUnits", c.ambUnits}, {"ambient", c.ambient}, {"craters", c.craters}, {"crashes", c.crashes},
