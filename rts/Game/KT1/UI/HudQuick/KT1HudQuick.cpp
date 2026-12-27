@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "System/Log/ILog.h"
 
@@ -524,6 +525,7 @@ private:
 	void Place() {
 		auto* strip = HudKit::El("quick");
 		if (strip == nullptr || strip->IsClassSet("hidden") || strip->GetOffsetWidth() <= 0.0f) return;
+		if (Bulkhead()) return;           // it stands in the groups' panel, with every kind
 		// Always try the skin's original edge first, including after a panel moves away.
 		const float width = HudKit::ViewSize().width, dp = HudKit::DpRatio(), edge = width - 4.0f * dp;
 		// The expand arrows project about 22dp to the left of the buttons.

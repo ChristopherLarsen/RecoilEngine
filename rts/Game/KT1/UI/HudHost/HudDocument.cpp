@@ -11,20 +11,14 @@ namespace KT1 {
 namespace {
 
 constexpr const char* HUD = "hud";
-constexpr const char* PATH = "LuaUI/hud/hud.rml";
 constexpr const char* OWNER = "data-kt1-hud-document";
 
 Rml::ObserverPtr<Rml::Element> document;
+Core::HudHost::Look look = Core::HudHost::Look::Glass;
 
-} // namespace
-
-bool OpenHudDocument(lua_State* L, int widgetIndex) {
-	auto* context = RmlGui::GetContext(HUD);
-	if (context == nullptr) return false;
-	if (auto* existing = context->GetDocument(HUD)) return existing == document.get();
-
+bool Open(Rml::Context& context, Core::HudHost::Look wanted, lua_State* L, int widgetIndex) {
 	// Register with the Lua binding lifecycle as the Lua panels attach listeners to this document.
-	auto* opened = RmlGui::LoadLuaTrackedDocument(*context, PATH, L, widgetIndex);
+	auto* opened = RmlGui::LoadLuaTrackedDocument(context, Core::HudHost::DocumentPath(wanted), L, widgetIndex);
 	if (opened == nullptr) return false;
 	if (opened->GetId() != HUD || opened->GetElementById("status") == nullptr) {
 		opened->Close();
@@ -35,6 +29,21 @@ bool OpenHudDocument(lua_State* L, int widgetIndex) {
 	opened->Show();
 	return true;
 }
+
+} // namespace
+
+bool OpenHudDocument(lua_State* L, int widgetIndex, Core::HudHost::Look wanted) {
+	auto* context = RmlGui::GetContext(HUD);
+	if (context == nullptr) return false;
+	if (auto* existing = context->GetDocument(HUD)) return existing == document.get();
+	const auto opened = Core::HudHost::OpenLook(wanted, [&](Core::HudHost::Look one) { return Open(*context, one, L, widgetIndex); });
+	if (!opened) return false;
+	look = *opened;
+	return true;
+}
+
+Core::HudHost::Look HudLook() { return look; }
+bool Bulkhead() { return look == Core::HudHost::Look::Bulkhead; }
 
 Rml::ElementDocument* OwnedHudDocument() {
 	auto* context = RmlGui::GetContext(HUD);
@@ -47,6 +56,7 @@ bool HudHidesMinimapButton() { return document.get() != nullptr || HudMatch::Mod
 bool CloseHudDocument() {
 	auto* opened = OwnedHudDocument();
 	document.reset();
+	look = Core::HudHost::Look::Glass;
 	if (opened == nullptr) return false;
 
 	ClearHudStatus();

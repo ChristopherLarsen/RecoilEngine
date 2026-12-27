@@ -26,6 +26,7 @@ const Part PARTS[] = {
 	{"lcol", {"eco", "status"}}, {"minimap", {"minimap"}}, {"rcol", {"session"}}, {"clockbar", {"clockbar"}}, {"groups", {"groups"}},
 	{"selstrip", {"selstrip"}}, {"build-grid", {"build"}}, {"build-foot", {"build"}}, {"build-tabs", {"build"}},
 	{"build-tierbar", {"build"}}, {"build-pager", {"build"}},
+	{"pan-eco", {"eco"}}, {"pan-map", {"minimap"}}, {"pan-clk", {"clockbar"}}, {"pan-groups", {"groups"}},   // the Bulkhead look's boxes
 };
 
 class HudQuiet final: public HudKit::Panel {
