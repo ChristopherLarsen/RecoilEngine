@@ -19,6 +19,8 @@ KT1_CASE("HUD-PANELS-PING-CUE", "each ping kind has its own cue and a renewed pi
 	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
 	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
 	KT1_CHECK(std::string(PingCue("move", true)).empty() && std::string(PingCue("marker", true)).empty());
+	KT1_CHECK(std::string(PingCue("need")) == "ui_ping" && std::string(PingSign("need", 1.0f)) != "" && PingLife("need") == PingLife("alert") && ScoreFlash("need"));
+	KT1_CHECK(PingColour("need") != PingColour("alert") && PingColour("need") != PingColour("move"));
 }
 
 KT1_CASE("HUD-PANELS-FPS", "the graph's top, the newest bar on the right, the least and the mean") {

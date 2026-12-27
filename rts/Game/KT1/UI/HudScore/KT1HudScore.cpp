@@ -339,7 +339,7 @@ private:
 		for (const auto& m: marks) if (m.team == look.player && m.dead && !look.observer) place = HudData::T("hud.score.out");
 		HudKit::Text("sc-place", Esc(place));
 
-		constexpr float SMALL = 1500.0f, WIDE = 308.0f, SLIM = 244.0f, ROUND = 30.0f, PLACE = 50.0f, CLOCK = 76.0f;   // DESIGN (the mock-up), dp
+		constexpr float SMALL = 1500.0f, WIDE = 308.0f, SLIM = 244.0f, ROUND = 2.0f * 15.0f, PLACE = 50.0f, CLOCK = 76.0f;   // DESIGN (the mock-up), dp
 		const bool small = HudKit::ViewSize().width < SMALL * HudKit::DpRatio();
 		const auto size = Score::FitMarks(static_cast<int>(marks.size()), teams, (small ? SLIM : WIDE) - ROUND - (place.empty() ? 0.0f : PLACE) - (truceClock.left > 0 ? CLOCK : 0.0f), small);
 		std::string rml;

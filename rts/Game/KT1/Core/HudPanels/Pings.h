@@ -43,6 +43,7 @@ inline bool ScreenPing(float target, float minimum, float maximum) {
 inline std::array<float, 3> PingColour(std::string_view kind) {
 	if (kind == "move") return {0.2f, 0.45f, 1.0f};
 	if (kind == "attack" || kind == "launch") return {1.0f, 0.15f, 0.1f};
+	if (kind == "need") return {0.55f, 0.75f, 1.0f};   // DESIGN: the Bulkhead look's fifth ping, "Need resources": the colour of Material
 	return {1.0f, 0.9f, 0.1f};
 }
 
@@ -94,6 +95,7 @@ inline const char* PingSign(std::string_view kind, float age) {   // empty: none
 	if (kind == "move") return "LuaUI/skin/img/ping_move.png";
 	if (kind == "attack") return "LuaUI/skin/img/ping_attack.png";
 	if (kind == "launch") return "LuaUI/skin/img/ping_launch.png";
+	if (kind == "need") return "LuaUI/skin/img/reclaim_material.png";
 	return "LuaUI/skin/img/ping_alert.png";
 }
 
