@@ -35,7 +35,7 @@ struct Held {    // ECO-012 v4 R3 (b): at rest until
 struct Leaving {   // an aircraft or ship with a rally, watched for the engine's own step
 	int32_t fac = 0, at = 0, till = 0, given = 0;
 	float fx = 0, fz = 0;
-	Num spot = 0;   // how far out the engine looks for an empty spot, elmos (RebuildDrops)
+	float spot = 0;   // how far out the engine looks for an empty spot, elmos (RebuildDrops)
 	bool hasSide = false, sideGiven = false;
 	float x = 0, y = 0, z = 0;   // the side point
 	std::optional<int32_t> sideTag;
