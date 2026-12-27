@@ -2752,8 +2752,13 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 	}
 
 	const float3 front = GetVectorFromHeading(owner->heading);
+	const float turn = KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE));
 	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, least, float(SQUARE_SIZE),
-		[&](float nx, float nz) { return lane? least: KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST); }, structure);
+		[&](float nx, float nz) {
+			if (lane) return least;
+			if (turn > 0.0f) return turn;
+			return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST);
+		}, structure);
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)

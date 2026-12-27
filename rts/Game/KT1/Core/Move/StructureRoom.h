@@ -20,6 +20,16 @@ inline float BoxRoom(float halfWidth, float halfLength, float fx, float fz, floa
 	return std::min(most, halfWidth * std::fabs(fz * nx - fx * nz) + halfLength * std::fabs(fx * nx + fz * nz));
 }
 
+// A body that fits in one path square facing either way can still brush the wall as it turns
+// (L24172, engineers coming back around the factory). Keep its turning circle clear in open space.
+// Longer bodies still follow the wall lengthwise. StepWithRoom keeps the narrow passage fallback.
+inline float TurnRoom(float halfWidth, float halfLength, float square)
+{
+	if (std::max(halfWidth, halfLength) > square * 0.5f)
+		return 0.0f;
+	return std::sqrt(halfWidth * halfWidth + halfLength * halfLength);
+}
+
 // the blocked square (x, z) stands most too near to: by how much, and the way out of it. room(nx, nz): the distance it wants to a wall with
 // that normal, never over `most`
 struct RoomShort {
@@ -173,8 +183,25 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 				if (aside) { bx = ax; bz = az; }
 			}
 		}
-		if (!aside && into > -SQUARE_AHEAD)
-			ask([least](float, float) { return least; });
+		if (!aside && into > -SQUARE_AHEAD) {
+			// Coming almost head on, the forward part left along a wall can be tiny even when
+			// there is room to pass (L24172, T3 artillery). Try the step's length along the
+			// wall before giving up clearance. A closed lane still takes the narrower room.
+			if (best > LEAST_WAY && ahead.by > 0.0f && !ahead.inside && into < 0.0f) {
+				const float along = ux * ahead.nz - uz * ahead.nx;
+				if (std::fabs(along) >= ENOUGH) {
+					const float side = along > 0.0f ? len : -len;
+					const float ax = side * ahead.nz, az = -side * ahead.nx;
+					const RoomShort there = ShortOfRoom(x + ax, z + az, most, square, room, blocked);
+					if (!there.inside && there.by <= 0.01f) {
+						bx = ax; bz = az;
+						aside = true;
+					}
+				}
+			}
+			if (!aside)
+				ask([least](float, float) { return least; });
+		}
 	}
 	if ((bx == 0.0f && bz == 0.0f) || std::fabs(bx - dx) + std::fabs(bz - dz) < 1e-4f)
 		return false;
