@@ -16,6 +16,12 @@
 
 namespace KT1::FxFields {
 
+struct GroundAt;
+
+// The Hadean launcher's expanding, horizontal ring. Sample the grade once per blast.
+float LauncherRingGrade(const Core::Fx::Vec3& base, const GroundAt& ground);
+float LauncherRingSpeed(float grade, float lift, float endRadius, float life);
+
 struct Range {                        // least, most; not given: 0, and no random number is drawn for it
 	bool given = false;
 	float lo = 0.0f, hi = 0.0f;

@@ -3,6 +3,7 @@
 // KT1 FxFields: the large blast's player (LuaUI/fx/nuke_blast.lua).
 
 #include "Game/KT1/Draw/FxFields/NukeBlast.h"
+#include "Game/KT1/Draw/FxFields/Strategic.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +34,26 @@ template<class T> const T* ByName(const std::vector<T>& list, const std::string&
 }
 
 } // namespace
+
+float LauncherRingGrade(const Core::Fx::Vec3& base, const GroundAt& ground) {
+	if (ground.height == nullptr) return 0.0f;
+	// DESIGN: sample eight directions at 16 map units, near the middle of the ring's travel.
+	// Limit rise to 1 in 10 so a cliff cannot haul the whole sprite into the air.
+	constexpr float RADIUS = 128.0f, MAX_GRADE = 0.1f;
+	constexpr int SAMPLES = 8;
+	float rise = 0.0f;
+	for (int i = 0; i < SAMPLES; ++i) {
+		const float angle = TAU * i / SAMPLES;
+		const float h = ground.height(ground.ctx, base.x + RADIUS * std::cos(angle), base.z + RADIUS * std::sin(angle));
+		rise = std::max(rise, h - base.y);
+	}
+	return std::min(MAX_GRADE, rise / RADIUS);
+}
+
+float LauncherRingSpeed(float grade, float lift, float endRadius, float life) {
+	// fx8_ring grows linearly. Keep its initial lift and add only the missing clearance by the end.
+	return life > 0.0f ? std::max(0.0f, grade * endRadius - lift) / life : 0.0f;
+}
 
 LuaRandom::LuaRandom(float seed): s(LuaMod(std::floor(seed), 2147483646.0f) + 1.0f) {}   // DESIGN: Park and Miller's generator
 
