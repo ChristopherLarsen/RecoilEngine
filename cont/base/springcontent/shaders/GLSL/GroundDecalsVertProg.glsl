@@ -250,7 +250,8 @@ void main() {
 	bool paired = vTarmac.x > 0.0 && forceHeightMode == -1.0;
 	vec3 vPriorMask = vec3(0.0);
 	if (paired && cutZoom >= 0.0) {
-		vPriorMask.xy = 2.0 * forcedHeight.xy / (posBR - posTL);
+		// relUV.x runs along the map z, relUV.y along x (GetColorByRelUV)
+		vPriorMask.xy = 2.0 * forcedHeight.yx / (posBR - posTL).yx;
 		vPriorMask.z = max(0.0, maxHeight - (curAdjustedFrame - uvTraveledDistance) * uvWrapDistance);
 	}
 
