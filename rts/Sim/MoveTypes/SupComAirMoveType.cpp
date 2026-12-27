@@ -29,12 +29,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <vector>
 
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Map/SupComHeightBlocks.h" // supcom
 #include "Sim/Misc/CategoryHandler.h"
-#include "Sim/Misc/QuadField.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/SupComSimSwitch.h"
@@ -266,8 +266,22 @@ bool CSupComAirMoveType::IsWantedBy(const UnitDef* ud)
 // PARITY:G0-MOVE [air] (MOV-014) 4.9 map units/s^2 x REQ OUT-0001 8 elmos per map unit = 39.2 elmos/s^2
 static constexpr float FALL_GRAVITY_DEFAULT = 4.9f * 8.0f;
 
+// Every aircraft there is, for the landing spots they hold. Not saved: each registers itself, a loaded one too; its order never matters
+static std::vector<const CSupComAirMoveType*> allAircraft;
+
+CSupComAirMoveType::~CSupComAirMoveType()
+{
+	const auto it = std::find(allAircraft.begin(), allAircraft.end(), this);
+	if (it == allAircraft.end())
+		return;
+	*it = allAircraft.back();
+	allAircraft.pop_back();
+}
+
 CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 {
+	allAircraft.push_back(this);
+
 	// creg
 	if (owner == nullptr)
 		return;
@@ -559,15 +573,12 @@ bool CSupComAirMoveType::LandingSpotFree(const float3& p) const
 
 	const float hx = owner->xsize * SQUARE_SIZE * 0.5f, hz = owner->zsize * SQUARE_SIZE * 0.5f;
 
-	// an aircraft starts lowering within its start-turn distance of its spot, so its claim is found from there; one missed
-	// (a much larger aircraft, further off) is caught by the footprint check at touchdown
-	QuadFieldQuery qfQuery;
-	quadField.GetUnitsExact(qfQuery, p, startTurnDist + 2.0f * std::max(hx, hz), false);
-	for (const CUnit* u: *qfQuery.units) {
-		if (u == owner)
+	// PARITY: CUnitMotion.cpp:3925-3933: the spot is reserved as soon as it is chosen, however far off the aircraft still is
+	for (const CSupComAirMoveType* air: allAircraft) {
+		if (air == this || !(air->idleStage >= IDLE_LOWER || (air->idleStage == IDLE_WAIT && air->landAtSpot)))
 			continue;
-		const auto* air = dynamic_cast<const CSupComAirMoveType*>(u->moveType);
-		if (air == nullptr || air->aircraftState == AIRCRAFT_LANDED || !(air->idleStage >= IDLE_LOWER || (air->idleStage == IDLE_WAIT && air->landAtSpot)))
+		const CUnit* u = air->owner;
+		if (u == nullptr || u->isDead || u->moveType != air || air->aircraftState == AIRCRAFT_LANDED || air->aircraftState == AIRCRAFT_CRASHING)
 			continue;
 		if (KT1::Core::AirMove::SpotsOverlap(p.x, p.z, hx, hz, air->landSpot.x, air->landSpot.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f))
 			return false;

@@ -54,6 +54,7 @@ class CSupComAirMoveType : public CHoverAirMoveType
 
 public:
 	CSupComAirMoveType(CUnit* owner);
+	~CSupComAirMoveType() override;
 
 	static bool IsWantedBy(const UnitDef* ud);
 	// MOV-016 R10/R11: flying units cross aircraft and ground objects. A parked hull still blocks touchdown.
@@ -132,7 +133,7 @@ private:
 	};
 
 	void UpdateIdle();
-	/// DS-000210: the aircraft can land at p and no other aircraft is already lowering onto it
+	/// DS-000210: the aircraft can land at p and no other aircraft, however far off, is on its way down to it
 	bool LandingSpotFree(const float3& p) const;
 	/// DS-000210: p, or when it is taken the nearest free spot around it, becomes the spot to land on; false: nowhere
 	bool ChooseLandingSpot(const float3& p);
