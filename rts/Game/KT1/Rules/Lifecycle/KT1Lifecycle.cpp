@@ -7,7 +7,7 @@
 // Hooks:      UnitDestroyed (who was repairing it, asked while the orders still stand)
 // Allow:      AllowCommand: an activating unit takes no order from a player
 // State:      rebuild orders due next step; the step each activating unit is released (both saved)
-// Rule:       02-069 a finished weapon structure turns toward the highest-value enemy it knows of in reach, else the map
+// Rule:       02-069 a new weapon structure is built facing the greatest threat it knows of in reach, else the map
 //             centre; long artillery faces the centre in quarter turns; an oblong one only turns half round.
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
 //             02-098 a ground unit on a listed terrain type gains or loses health; 05-036 reads the terrain type's
@@ -37,6 +37,7 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -82,6 +83,11 @@ constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when the saved fields cha
 std::string CodeOf(const UnitDef& def) {
 	const auto it = def.customParams.find("eco_code");
 	return it != def.customParams.end() ? it->second : def.name;
+}
+
+// PARITY: StructureUnit.lua:196: an anti-air gun looks for everything of the air, air factories too; the others for the rest.
+bool OfInterest(const UnitDef& def, bool air) {
+	return air ? def.canfly || DefParams::Num(def, "kt1_air_place").value_or(0.0f) > 0.0f : !def.canfly;
 }
 
 class Lifecycle : public Rule {
@@ -309,7 +315,7 @@ private:
 			if (e.type == EventType::UnitCreated && e.flags && u->unitDef->id == e.def && u->team == e.team) {
 				for (auto& [_, w] : watches) w.Created(e.id, e.team, e.def, c.frame);
 			}
-			Face(c, *u);   // port 02-069: the original faces a structure as it is created, not only when finished
+			if (e.type == EventType::UnitCreated) Face(c, *u);   // PARITY: StructureUnit.lua:139-142 once, as building starts; it never turns later
 			Tilt(c, *u);
 			if (e.type != EventType::UnitFinished) return;
 			Lock(c, *u);
@@ -330,31 +336,29 @@ private:
 		if (!centre) {
 			const bool air = LC::OfFamily(code, config.air_families);
 			const float radius = std::max(config.aim_min_radius, u.maxRange * config.aim_range_factor);
-			float best = 0.0f;
-			const auto consider = [&](const float3& p, float value) {
-				if (p.SqDistance2D(u.pos) > radius * radius || value < best) return;
-				best = value;
-				at = p;
+			LC::FacePick pick;
+			const auto consider = [&](const float3& p, const UnitDef& known, LC::Knowledge knowledge) {
+				if (p.SqDistance2D(u.pos) > radius * radius) return;
+				if (pick.Take(LC::ThreatOf(knowledge, DefParams::Num(known, "kt1_surface_threat")))) at = p;
 			};
 			// A remembered building stays where it was seen, even if it has since
 			// disappeared in fog. Never consult its live owner, position or health.
-			if (const auto* memory = IntelMemoryApi::Records(u.allyteam); memory && !air) {
+			if (const auto* memory = IntelMemoryApi::Records(u.allyteam); memory) {
 				for (const auto& [_, record] : *memory) {
 					if (!record.snapshot || !teamHandler.IsValidTeam(record.team) ||
 						record.team == teamHandler.GaiaTeamID() || teamHandler.AlliedTeams(u.team, record.team)) continue;
 					const UnitDef* known = unitDefHandler->GetUnitDefByID(record.def);
-					if (known && known->IsImmobileUnit())
-						consider(float3(record.x, u.pos.y, record.z), std::max(1.0f, known->cost.metal));
+					if (known && known->IsImmobileUnit() && OfInterest(*known, air))
+						consider(float3(record.x, u.pos.y, record.z), *known, LC::Knowledge::Identified);
 				}
 			}
 			for (const CUnit* e : unitHandler.GetActiveUnits()) {
-				if (e->isDead || e->unitDef->canfly != air || teamHandler.Ally(u.allyteam, e->allyteam)) continue;
+				if (e->isDead || !OfInterest(*e->unitDef, air) || teamHandler.Ally(u.allyteam, e->allyteam)) continue;
 				if (e->team == teamHandler.GaiaTeamID()) continue;
 				const auto seen = e->losStatus[u.allyteam];
 				const auto knowledge = LC::KnownToOwner(seen & LOS_INLOS, seen & LOS_INRADAR, seen & LOS_PREVLOS, seen & LOS_CONTRADAR);
 				if (knowledge == LC::Knowledge::Hidden) continue;
-				const float worth = knowledge == LC::Knowledge::Identified ? std::max(1.0f, e->unitDef->cost.metal) : 1.0f;
-				consider(e->pos + e->GetErrorVector(u.allyteam), worth);
+				consider(e->pos + e->GetErrorVector(u.allyteam), *e->unitDef, knowledge);
 			}
 		}
 		const int step = def.xsize != def.zsize ? HALF_TURN : (centre ? QUARTER_TURN : 0);
