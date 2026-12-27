@@ -140,7 +140,8 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 			float ax = ahead.nx - into * ux, az = ahead.nz - into * uz;
 			if (const float a = std::sqrt(ax * ax + az * az); a > 1e-4f) {
 				ax *= len / a; az *= len / a;
-				const RoomShort here = ShortOfRoom(x, z, most, square, room, blocked), there = ShortOfRoom(x + ax, z + az, most, square, room, blocked);
+				const auto whole = [most](float, float) { return most; };   // no nearer to anything: a box needs more at a corner than before a wall
+				const RoomShort here = ShortOfRoom(x, z, most, square, whole, blocked), there = ShortOfRoom(x + ax, z + az, most, square, whole, blocked);
 				if (!there.inside && there.by <= here.by + 0.01f) { bx = ax; bz = az; }
 			}
 		}
