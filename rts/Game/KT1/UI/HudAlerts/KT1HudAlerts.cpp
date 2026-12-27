@@ -151,6 +151,7 @@ private:
 		dockAnswers.clear();
 		transfersRefused.clear();
 		hudAlertFeed.clear();
+		hudNews.clear();
 		since = 0.0f;
 		prime = true;   // existing completions, refusals and a full army are not new events
 		dirty = true;
@@ -195,6 +196,9 @@ private:
 		if (message != nullptr && ToAllies(message) && CanShare()) Command("say a:" + text);   // 18-072: allies hear it as chat
 		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them
 		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({message ? A::DefaultText(message) : text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f});
+		constexpr size_t NEWS = 3;   // DESIGN: the lines the clock's box shows
+		hudNews.insert(hudNews.begin(), text);
+		if (hudNews.size() > NEWS) hudNews.pop_back();
 		dirty = true;
 	}
 	std::optional<A::Pos> Place(int unit) const {

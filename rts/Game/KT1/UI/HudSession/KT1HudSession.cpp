@@ -3,11 +3,13 @@
 // game-over panel's texts are asked for by key (i18n.lua is not native yet).
 
 #include "Game/KT1/Core/HudSession/Controls.h"
+#include "Game/KT1/Core/HudSession/Menu.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 
 #include "lib/lua/include/LuaInclude.h"
 
@@ -43,27 +45,39 @@ protected:
 		}};
 	}
 	void Attach() override {
-		menuOpen = false;
+		menu = {};
 		paused = M::Paused();
 		PaintControls();
-		OnClick("sc-menu", [this] { SetMenu(!menuOpen); });
+		OnClick("sc-menu", [this] {
+			if (Bulkhead()) SetRow(!menu.row);
+			else SetMenu(!menu.list);
+		});
 		OnClick("gm-resume", [this] { SetMenu(false); });
 		// menu items run only once the drop-down has closed (RE UI-516)
 		OnClick("gm-options", [this] { Item("options"); });
 		OnClick("gm-keys", [this] { Item("keyeditor"); });
 		OnClick("gm-notify", [this] { Item("notify"); });
 		OnClick("gm-quit", [] { Command("quitforce"); });
+		if (Bulkhead()) {
+			OnClick("mn-game", [this] { SetMenu(!menu.list); });
+			OnClick("mn-edit", [this] {
+				SetRow(false);
+				Call("WG.actions.Run", {std::string("hud_edit")});
+			});
+			for (const char* id: {"sc-shot", "sc-fps", "sc-eye", "png-economy"}) OnClick(id, [this] { SetMenu(false); });   // their own panels act on them
+		}
 		OnClick("go-quit", [] { Command("quitforce"); });
 	}
 	void Taken() override {
-		if (const auto* e = HudKit::El("sc-menu")) menuOpen = e->IsClassSet("on");   // as the Lua left it
+		if (const auto* e = HudKit::El("sc-menu")) menu.list = !Bulkhead() && e->IsClassSet("on");   // as the Lua left it
 		paused = M::Paused();
 		if (paused && !pausedAt) pausedAt = HudKit::Now();
-		SetMenu(menuOpen);
+		PaintMenu();
 		ShowPaused();
 		ShowPauseControl();
 	}
 	void Update(float) override {
+		if (menu.row) Unfold();
 		if (bannerAt && !paused && HudKit::Now() - *bannerAt >= RESUMED_S) {
 			bannerAt.reset();
 			ShowPaused();
@@ -73,9 +87,9 @@ protected:
 		if (name == "tabs") ToggleControls(S::Group::Tabs);
 		else if (name == "maptools") ToggleControls(S::Group::Map);
 		else if (name == "reveal") Reveal(ArgBool(0));
-		else if (name == "menu") SetMenu(ArgNil(0) ? !menuOpen : ArgBool(0));
+		else if (name == "menu") SetMenu(ArgNil(0) ? !menu.list : ArgBool(0));
 		else if (name == "menuopen") {
-			lua_pushboolean(L, menuOpen);
+			lua_pushboolean(L, menu.list);
 			return 1;
 		} else if (name == "allowance") {
 			few = ArgNumber(0, few);
@@ -83,7 +97,7 @@ protected:
 		} else if (name == "pause") TogglePause();
 		else if (name == "hidden") {
 			PaintControls();
-			SetMenu(menuOpen);
+			PaintMenu();
 			ShowPaused();
 		} else if (name == "gamepaused") GamePaused(static_cast<int>(ArgNumber(0, -1)), ArgBool(1));
 		else if (name == "paused") {
@@ -102,6 +116,7 @@ protected:
 private:
 	void PaintControls() {
 		controls.Paint(hidden, [](const char* id, bool show) {
+			if (Bulkhead() && std::string_view(id) != "pingbar") return;   // the others are in the menu
 			if (auto* e = HudKit::El(id)) {
 				e->SetClass("hidden", !show);
 				// Layout C specifies display on the ping strip and session buttons more strongly than .hidden.
@@ -116,6 +131,10 @@ private:
 		PaintControls();
 	}
 	void ToggleControls(S::Group group) {
+		if (Bulkhead() && group == S::Group::Tabs) {
+			if (!hidden) SetRow(!menu.row);
+			return;
+		}
 		if (!controls.Toggle(group, hidden)) return;
 		if (group == S::Group::Tabs && !controls.tabs) {
 			SetMenu(false);
@@ -145,15 +164,32 @@ private:
 		Call("WG.hudNative.Ask", {std::string(NAME), std::string(id), std::string("text"), key});
 	}
 	void SetMenu(bool open) {
-		if (open && !menuOpen) {
+		if (open && !menu.list) {
 			if (hidden) return;
 			Reveal(false);
 			Call("WG.hudRelations.Close");
 			Call("WG.hudTools.SetOpen", {false});
 		}
-		menuOpen = open;
-		Class("gamemenu", "hidden", !open || hidden);
-		Class("sc-menu", "on", open);
+		menu.List(open);
+		PaintMenu();
+	}
+	void SetRow(bool open) {
+		menu.Row(open);
+		PaintMenu();
+	}
+	void PaintMenu() {
+		Class("gamemenu", "hidden", !menu.list || hidden);
+		Class("sc-menu", "on", Bulkhead() ? menu.row : menu.list);
+		if (!Bulkhead()) return;
+		Class("pan-clk", "menu", menu.row);
+		Class("mn-game", "on", menu.list);
+		if (menu.row) Unfold();
+	}
+	void Unfold() {                       // to the side with room; the panel can be moved meanwhile
+		auto* pan = HudKit::El("pan-clk");
+		const float dp = HudKit::DpRatio();
+		if (pan != nullptr && dp > 0.0f)
+			Class("pan-clk", "flip", S::UnfoldsLeft(pan->GetAbsoluteLeft() / dp, pan->GetOffsetWidth() / dp, HudKit::ViewSize().width / dp));
 	}
 	void Item(const char* action) {
 		SetMenu(false);
@@ -224,7 +260,8 @@ private:
 	}
 
 	S::Controls controls;
-	bool menuOpen = false, paused = false, gameOver = false, attributed = false;
+	S::Menu menu;
+	bool paused = false, gameOver = false, attributed = false;
 	float used = 0.0f, few = 0.0f;
 	int pausedBy = -1;
 	std::optional<float> pausedAt, bannerAt;

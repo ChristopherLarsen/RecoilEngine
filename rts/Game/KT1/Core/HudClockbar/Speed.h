@@ -29,6 +29,8 @@ constexpr int RATE_MIN = -10, RATE_MAX = 10;
 constexpr float TOLERANCE = 0.01f;        // DESIGN: a speed this near counts as the same
 inline float SpeedOfRate(int rate) { return std::pow(10.0f, static_cast<float>(rate) / 10.0f); }
 inline int RateOf(float speed) { return static_cast<int>(std::lround(10.0f * std::log10(std::max(speed, 1e-3f)))); }
+// "1.3×", and two places below 1: "0.79×"
+inline std::string Times(float speed) { return HudKit::Fmt(speed < 1.0f ? "%.2f\u00d7" : "%.1f\u00d7", speed); }
 inline std::optional<float> NextStep(float now, int dir) {
 	const int rate = RateOf(now) + (dir > 0 ? 1 : -1);
 	if (rate < RATE_MIN || rate > RATE_MAX) return std::nullopt;
