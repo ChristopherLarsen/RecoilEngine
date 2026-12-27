@@ -102,6 +102,20 @@ std::optional<float3> SupComFactoryPad::WayOut(const CUnit* factory, const CUnit
 	if (unit->moveDef == nullptr || (math::fabs(to.x) < hx && math::fabs(to.z) < hz))
 		return std::nullopt;
 
+	// a ship beside its dock (playtest bug 20): along its own berth. The exit points of the original's yards lie up to 10 elmos to the side
+	// of where our hulls lie, and one that steered at them swung its stern into the dock, then turned on the spot there (L23891)
+	if (KT1::DefParams::Num(*factory->unitDef, "eco_berth_x").has_value() && !unit->unitDef->canfly) {
+		const float3 at = unit->pos - factory->pos;
+		const auto half = [](const S3DModel* m) { return (m == nullptr)? 0.0f: std::max(std::fabs(m->mins.z), std::fabs(m->maxs.z)); };
+		// out of the footprint as Inside() counts it, and the stern past the dock
+		const float yard = std::max(hx, hz) + (std::max(unit->moveDef->xsizeh, unit->moveDef->zsizeh) + 2) * SQUARE_SIZE;
+		const float past = std::max(yard, half(factory->model) + half(unit->model) + SQUARE_SIZE);
+		const auto way = KT1::Core::Placement::BerthWay({at.x, at.z}, {unit->frontdir.x, unit->frontdir.z}, {to.x, to.z}, factory->buildFacing, past);
+		if (!way.has_value())
+			return std::nullopt;
+		return factory->pos + float3(way->x, 0.0f, way->z);
+	}
+
 	std::vector<KT1::Core::Rally::WayOut> ways;
 	KT1::Core::Rally::WaysOut(KT1::RallyApi::ExitPoints(*factory, *unit), factory->buildFacing, hx, hz, to.x, to.z, ways);
 

@@ -213,10 +213,10 @@ struct QueueEntry {
 };
 // `rallyCmds`: the rally orders' command ids in order; `given`: how many were given. Each patrol that does not follow a
 // patrol has its loop's start in front of it (DS-000244). False: the queue's tail is not the rally any more (leave the unit
-// alone for good).
+// alone for good). `spot`: how far out the engine looks for its empty spot (CFactory::SendToEmptySpot), elmos; 0: not given
 constexpr int32_t PATROL_CMD = 15;   // DESIGN: CMD_PATROL
 bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> rallyCmds, int32_t given, bool fly, bool side,
-                  bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop);
+                  bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop, Num spot = 0);
 
 // gamedata/fac_exit.lua (REQ FAC-002 v2 R2, R4, R5, R7)
 bool PadFree(Num dist, Num sideA, Num sideB, Num fraction, bool destroyed);

@@ -15,6 +15,15 @@ KT1_CASE("PLC-BERTH-SIDE", "a hull lies on the bone's place, farther out where i
 		for (const float bone : {-14.0f, -24.0f, 42.0f}) KT1_CHECK(std::fabs(BerthSide(bone, 9.5f, float(beam))) - beam >= 9.5f + BERTH_GAP - 0.001f);
 }
 
+KT1_CASE("PLC-BERTH-WAY", "a hull beside the dock goes straight on along its berth until it is past, whatever the goal; no detour when the goal lies ahead") {
+	const auto is = [](std::optional<BerthOffset> o, float x, float z) { return o.has_value() && o->x == x && o->z == z; };
+	KT1_CHECK(is(BerthWay({-34, -6}, {0, 1}, {90, 261}, 0, 100), -34, 100));      // rally on the dock's far side
+	KT1_CHECK(is(BerthWay({-34, -6}, {0, -1}, {90, -261}, 0, 100), -34, -100));   // it lies facing the back
+	KT1_CHECK(is(BerthWay({-34, -6}, {0, 1}, {-34, 80}, 0, 100), -34, 100));      // a goal still beside the dock
+	KT1_CHECK(!BerthWay({-34, -6}, {0, 1}, {-34, 169}, 0, 100).has_value());
+	KT1_CHECK(is(BerthWay({6, 34}, {1, 0}, {261, -90}, 1, 100), 100, 34));        // the yard faces east
+}
+
 KT1_CASE("PLC-BERTH-TURN", "the berth turns with the yard as its exit points do") {
 	const auto is = [](BerthOffset o, float x, float z) { return o.x == x && o.z == z; };
 	KT1_CHECK(is(TurnBerth(-14, 6, 0), -14, 6));

@@ -244,7 +244,7 @@ Num BuildSpin(const BuildSpinFacts& f) {
 }
 
 bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> rallyCmds, int32_t given, bool fly, bool side,
-                  bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop) {
+                  bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop, Num spot) {
 	drop.clear();
 	const int32_t q = static_cast<int32_t>(queue.size());
 	if (given <= 0 || rallyCmds.size() != static_cast<size_t>(given)) return false;
@@ -269,7 +269,9 @@ bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> ra
 		}
 		bool keep = i == 0 && !fly && !side;
 		const Num d = c.point ? Sq(c.x - fx) + Sq(c.z - fz) : 0;
-		if (c.point && d > ENGINE_NEAR * ENGINE_NEAR && c.cmd != WAYPOINT_CMD) keep = true;   // someone's order far off
+		// the engine's own empty spot, farther out for a big product: a battleship sailed there first, 380 off (L23891). DESIGN: within an elmo
+		const bool engines = spot > 0 && d > Sq(spot - 1) && d < Sq(spot + 1);
+		if (c.point && d > ENGINE_NEAR * ENGINE_NEAR && c.cmd != WAYPOINT_CMD && !engines) keep = true;   // someone's order far off
 		if (fly && c.move && c.point && d < LAUNCH_NEAR * LAUNCH_NEAR) keep = true;           // an aircraft's launch
 		if (hasSideTag && c.tag == sideTag) keep = true;                                        // R3d's side-point move
 		if (!keep) drop.push_back(c.tag);
