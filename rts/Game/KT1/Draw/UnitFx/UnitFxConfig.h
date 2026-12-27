@@ -321,6 +321,50 @@ struct CraterRow {
 	}
 };
 
+// one kind of movement particle (UnitFxMove.cpp); sizes are half sizes in elmos
+struct MoveLook {
+	float every_s = 0.3f;         // DESIGN: seconds between two of one unit; 0: none
+	float life = 3.0f;            // DESIGN
+	float size0 = 6.0f;           // DESIGN
+	float size1 = 10.0f;          // DESIGN
+	float rgb[3] = {1.0f, 1.0f, 1.0f};    // DESIGN
+	float alpha = 0.6f;           // DESIGN
+	template<class S> void Describe(S& s) {
+		s.Field("every_s", every_s);
+		s.Field("life", life);
+		s.Field("size0", size0);
+		s.Field("size1", size1);
+		s.Field("rgb", rgb);
+		s.Field("alpha", alpha);
+	}
+};
+
+// wakes, ripples, bubbles, spray and dust of moving units
+struct MoveRules {
+	float near_dist = 4000.0f;    // DESIGN: elmos from the camera
+	int max_units = 96;           // DESIGN: units emitting a step, nearest first
+	float min_speed = 0.3f;       // DESIGN: elmos a frame above which a unit counts as moving
+	float ref_radius = 24.0f;     // DESIGN: a unit of this radius has the sizes as written
+	MoveLook foam{0.2f, 4.0f, 4.0f, 8.0f, {0.92f, 0.96f, 1.0f}, 0.65f};
+	MoveLook bow{0.4f, 3.0f, 4.0f, 18.0f, {0.92f, 0.96f, 1.0f}, 0.55f};
+	MoveLook ripple{2.0f, 6.0f, 6.0f, 14.0f, {0.85f, 0.92f, 1.0f}, 0.35f};
+	MoveLook bubble{0.3f, 2.5f, 1.5f, 2.5f, {0.85f, 0.95f, 1.0f}, 0.6f};
+	MoveLook spray{0.2f, 0.9f, 4.0f, 10.0f, {0.95f, 0.98f, 1.0f}, 0.55f};
+	MoveLook dust{0.3f, 3.0f, 3.0f, 11.0f, {1.0f, 1.0f, 1.0f}, 0.5f};     // its colour is times the map's dust colour
+	template<class S> void Describe(S& s) {
+		s.Field("near_dist", near_dist);
+		s.Field("max_units", max_units);
+		s.Field("min_speed", min_speed);
+		s.Field("ref_radius", ref_radius);
+		s.Object("foam", [&](auto& o) { foam.Describe(o); });
+		s.Object("bow", [&](auto& o) { bow.Describe(o); });
+		s.Object("ripple", [&](auto& o) { ripple.Describe(o); });
+		s.Object("bubble", [&](auto& o) { bubble.Describe(o); });
+		s.Object("spray", [&](auto& o) { spray.Describe(o); });
+		s.Object("dust", [&](auto& o) { dust.Describe(o); });
+	}
+};
+
 struct UnitFxConfig {
 	float near_dist = 1400.0f;        // DESIGN: full detail within this camera distance
 	float mid_dist = 3200.0f;         // DESIGN: half within this; beyond it the icon band
@@ -377,6 +421,7 @@ struct UnitFxConfig {
 	ChargeGlowLook charge;
 	HeavyShotLook heavy;
 	TrailRules trails;
+	MoveRules move;
 	std::vector<CraterRow> craters;       // DATA
 	std::vector<BiomeColour> biome_dust;  // DATA
 	std::vector<NamedPool> pools;         // DATA
@@ -436,6 +481,7 @@ struct UnitFxConfig {
 		s.Object("charge", [&](auto& o) { charge.Describe(o); });
 		s.Object("heavy", [&](auto& o) { heavy.Describe(o); });
 		s.Object("trails", [&](auto& o) { trails.Describe(o); });
+		s.Object("move", [&](auto& o) { move.Describe(o); });
 		s.List("craters", craters, [](auto& o, CraterRow& r) { r.Describe(o); });
 		s.List("biome_dust", biome_dust, [](auto& o, BiomeColour& r) { r.Describe(o); });
 		s.List("pools", pools, [](auto& o, NamedPool& p) { p.Describe(o); });

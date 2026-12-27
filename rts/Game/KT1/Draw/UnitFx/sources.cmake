@@ -10,6 +10,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxDamage.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxEmit.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxFrame.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/UnitFxMove.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxTimed.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxTrails.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxState.cpp"

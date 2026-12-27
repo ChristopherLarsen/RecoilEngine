@@ -12,9 +12,13 @@ layout (location = 0) in vec2 corner;    // x: 0..1 along, y: -1..1 across
 layout (location = 1) in vec4 startW;    // start xyz, width
 layout (location = 2) in vec4 endPhase;  // end xyz, phase
 layout (location = 3) in vec4 color;
-layout (location = 4) in vec4 params;    // flow, orbs, form, unused
+layout (location = 4) in vec4 params;    // flow, orbs (textured: which texture), form, unused
 uniform mat4 viewProj;
 uniform vec3 camPos;
+uniform vec3 camRight;
+uniform vec3 camUp;
+uniform float now;
+out vec2 vTex;
 out vec2 vUV;
 flat out vec4 vColor;
 flat out vec4 vParams;
@@ -29,7 +33,19 @@ void main() {
 	float w = startW.w;
 	int form = int(params.z + 0.5);
 	if (form == 2) w *= mix(0.35, 2.8, corner.x);                     // grey spray: a cone from the build arm
-	gl_Position = viewProj * vec4(p + side * corner.y * w, 1.0);
+	vec3 at = p + side * corner.y * w;
+	float across = corner.y * 0.5 + 0.5;
+	float cell = floor(endPhase.w * 4.0 + 0.5);
+	vec2 slot = vec2(mod(cell, 2.0), floor(cell / 2.0));
+	vTex = vec2(corner.x, across);
+	if (form == 5) vTex.x = corner.x * length(axis) / (16.0 * max(w, 0.01)) - now * params.x + endPhase.w;   // tiles of 8 to 1
+	if (form == 6) vTex = (slot + vec2(corner.x, across)) * 0.5;
+	if (form == 7) {                                                   // a square facing the camera, a little toward it
+		at = s + camRight * (corner.x * 2.0 - 1.0) * w + camUp * corner.y * w + normalize(camPos - s) * w * 0.5;
+		vTex = vec2(corner.x, 1.0 - across);
+		if (params.y > 1.5) vTex = (slot + vTex) * 0.5;                  // the plasma sheet
+	}
+	gl_Position = viewProj * vec4(at, 1.0);
 	vUV = corner;
 	vColor = color;
 	vParams = vec4(params.x, params.y, max(length(axis), 1.0), params.z);
@@ -39,12 +55,23 @@ void main() {
 
 // Forms (params.z): 0 plain line (the rising band), 1 lattice (Human), 2 spray (The Grey), 3 silk (Arachnid), 4 flow
 // (Hadean); gamedata/fx_build_logic.lua L.FORMS. The colour, the flow direction and the orbs are the task's in every form.
+// Textured (the textures are white with their brightness in alpha): 5 a faction's construction beam, 6 a spark, 7 a sprite
+// (params.y: 0 glow, 1 ring, 2 plasma).
 inline constexpr const char* BEAM_FS = R"(#version 330
 in vec2 vUV;
 flat in vec4 vColor;
 flat in vec4 vParams;
 flat in float vPhase;
 uniform float now;
+uniform sampler2D tex0;
+uniform sampler2D tex1;
+uniform sampler2D tex2;
+uniform sampler2D tex3;
+uniform sampler2D tex4;
+uniform sampler2D tex5;
+uniform sampler2D tex6;
+uniform sampler2D tex7;
+in vec2 vTex;
 out vec4 frag;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float line(float v, float at, float k) { float d = v - at; return exp(-d * d * k); }
@@ -52,6 +79,17 @@ void main() {
 	float x = vUV.x, v = vUV.y;
 	float flow = vParams.x, len = vParams.z;
 	int form = int(vParams.w + 0.5);
+	if (form >= 5) {
+		int which = form == 5 ? int(vParams.y + 0.5) : (form == 6 ? 4 : 5 + int(vParams.y + 0.5));
+		float t0 = texture(tex0, vTex).a, t1 = texture(tex1, vTex).a, t2 = texture(tex2, vTex).a, t3 = texture(tex3, vTex).a;
+		float t4 = texture(tex4, vTex).a, t5 = texture(tex5, vTex).a, t6 = texture(tex6, vTex).a, t7 = texture(tex7, vTex).a;
+		float m = which == 0 ? t0 : which == 1 ? t1 : which == 2 ? t2 : which == 3 ? t3 : which == 4 ? t4
+			: which == 5 ? t5 : which == 6 ? t6 : t7;
+		if (form == 5) m *= smoothstep(0.0, 0.03, x);
+		vec3 lit = mix(vColor.rgb, vec3(1.0), 0.6 * smoothstep(0.6, 1.0, m));   // the brightest runs toward white
+		frag = vec4(lit * m * vColor.a, m * vColor.a);
+		return;
+	}
 	float along = x * len;                                              // elmos from the start
 	float t = now * flow;
 	float core, a;

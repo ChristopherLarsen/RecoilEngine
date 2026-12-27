@@ -23,6 +23,7 @@ uniform float pull;       // pull the quad towards the camera by pull x its size
 uniform float lift;       // raise the quad by this many elmos (flat squares on the ground)
 uniform float grow;       // size over life: age to this power; 0.5 or not above 0: the square root (GrowthAt)
 uniform float elong;      // > 0: a camera-facing glow drawn this many elmos longer each way along its motion (a trail's glows join up)
+uniform int heading;      // 1: a flat square turned along its velocity (xz); corner.y = -1, the image's top, forward
 out vec2 vUV;
 out vec4 vColor;
 out float vAge;
@@ -45,7 +46,10 @@ void main() {
 	vec3 p = posBirth.xyz + velLife.xyz * disp + vec3(0.0, 0.5 * shape.z * t * t, 0.0);
 	float size = mix(shape.x, shape.y, grow == 0.5 || !(grow > 0.0) ? sqrt(age) : pow(age, grow));
 	vec3 off;
-	if (stretch == 1) {
+	if (heading == 1) {
+		vec2 d = length(velLife.xz) > 0.0001 ? normalize(velLife.xz) : vec2(0.0, 1.0);
+		off = (vec3(-d.y, 0.0, d.x) * corner.x - vec3(d.x, 0.0, d.y) * corner.y) * size;
+	} else if (stretch == 1) {
 		vec3 v = velLife.xyz * exp(-k * t) + vec3(0.0, shape.z * t, 0.0);
 		float sp = length(v);
 		vec3 dir = sp > 0.01 ? v / sp : camUp;
@@ -93,6 +97,8 @@ uniform int rampOnly;     // 1: the ramp alone fades a one-frame sprite (pack la
 uniform vec4 ramp0; uniform vec4 ramp1; uniform vec4 ramp2; uniform vec4 ramp3; uniform vec4 ramp4;
 uniform float soft;       // 0..1: a soft radial edge and noise eroding the texture's coverage (smoke that reads as volume, not a cut-out)
 uniform float spin;       // turns per life, signed per particle (billowing)
+uniform int heading;      // the square is turned by the vertex shader: no turn and no round cut here
+uniform int variants;     // the atlas cells are variants: one per particle
 uniform int grade;        // 1: colour from the texture's whiteness: edge -> mid -> hot (a white-hot core, orange-red edges)
 uniform vec3 gradeEdge; uniform vec3 gradeMid; uniform vec3 gradeHot;
 out vec4 frag;
@@ -116,11 +122,12 @@ void main() {
 	if (vAge >= 1.0) discard;
 	vec2 q = vUV;
 	if (stretch == 1) { q = vec2(vUV.y, vUV.x); }
-	else { float ang = vSeed * 6.2832 + spin * vAge * 6.2832 * (vSeed < 0.5 ? -1.0 : 1.0); q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * vUV; if (length(q) >= 1.0) discard; }
+	else if (heading == 0) { float ang = vSeed * 6.2832 + spin * vAge * 6.2832 * (vSeed < 0.5 ? -1.0 : 1.0); q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * vUV; if (length(q) >= 1.0) discard; }
 	vec2 uv = clamp(q * 0.5 + 0.5, 0.001, 0.999);
 	float fa = vAge * frames;
 	float f0 = min(floor(fa), frames - 1.0);
 	float f1 = min(f0 + 1.0, frames - 1.0);
+	if (variants == 1) { f0 = floor(vSeed * grid.x * grid.y); f1 = f0; }
 	vec4 s = mix(frameAt(uv, f0), frameAt(uv, f1), fract(fa));
 	float fade = (frames > 1.0 || rampOnly == 1) ? min(vAge * 12.0, 1.0) : min(vAge * 12.0, 1.0) * pow(1.0 - vAge, 1.2);
 	vec4 rk = useRamp == 1 ? rampAt(vAge) : vec4(1.0);

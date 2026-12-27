@@ -35,6 +35,18 @@ constexpr int32_t PHASE_STEPS = 17;          // DESIGN: Draw, a beam's phase is 
 constexpr float ELMOS_PER_HALF_SQUARE = 4.0f;    // DESIGN: Draw, a footprint's half side per def square
 constexpr int32_t DEFAULT_SQUARES = 2;       // DESIGN: Draw, a def without a footprint
 constexpr int32_t BAND_EDGES = 4;            // DESIGN: the band runs round the footprint
+// the textured look; the form and sprite numbers are the shader's (FxBeamShaders.h)
+constexpr float FORM_TEX_BEAM = 5.0f;
+constexpr float FORM_TEX_SPARK = 6.0f;
+constexpr float FORM_SPRITE = 7.0f;
+constexpr float SPRITE_GLOW = 0.0f;
+constexpr float SPRITE_RING = 1.0f;
+constexpr float SPRITE_PLASMA = 2.0f;
+constexpr int32_t CELLS = 4;                 // DESIGN: the variants of a 2x2 sheet
+constexpr float LICK_RATE = 8.0f;            // DESIGN: cells a second of the plasma licks
+constexpr float RING_S = 0.6f;               // DESIGN: seconds a ring takes to grow
+constexpr float MUZZLE_GLOW = 0.5f;          // DESIGN: the muzzle's glow, of the hit point's
+constexpr float TEX_SPARK_TRAIL = 2.0f;      // DESIGN: a textured spark's streak, of the plain one
 }
 
 struct ZapTarget { int32_t builder = -1, target = -1; };

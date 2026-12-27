@@ -77,6 +77,8 @@ void SetUniforms(Shader::IProgramObject& sh, const FxGl& gl, const ParticlePoolC
 	sh.SetUniform("stretch", static_cast<int>(look == ParticleLook::Spark));
 	sh.SetUniform("elong", c.elong);
 	sh.SetUniform("grow", c.grow);
+	sh.SetUniform("heading", static_cast<int>(c.flat && c.heading));
+	sh.SetUniform("variants", static_cast<int>(c.variants));
 	if (!gl.texture.empty()) TextureUniforms(sh, c, look);
 }
 
