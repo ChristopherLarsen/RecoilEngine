@@ -5,7 +5,8 @@
 // the script move type: its pose each frame is Core::Rally::PoseAt of a plan made at the release, so no pathfinder and no
 // crowd avoidance touch it and every build at a clear exit takes one track (R8d). It replaces, for that case, the move-off
 // order and the default-rally order of GroundExit.
-// A rally set by script keeps the default first leg and corner, then goes straight to the rally (R8e). Left on today's
+// A rally set by script keeps the default first leg and corner, then goes straight to the rally (R8e); one beside the factory or behind it
+// is under normal movement from the corner on, which goes round the building (playtest bug 32). Left on today's
 // behaviour: a rally set by the player (ECO-012 v11 R3d until OPEN-FAC2-1 is settled) and the assisting factory's units (R10).
 // R14 / FAC-002-U: when another unit or a wall stands on the path just ahead, the drive ends and the unit is ordered
 // under normal movement to the rest point, or the nearest spot round it no unit stands on; it goes round. Only where
@@ -47,6 +48,8 @@ constexpr float TICKS_PER_S = 10;                         // PARITY G0-FACEXIT h
 constexpr float FRAMES_PER_TICK = GAME_SPEED / TICKS_PER_S;
 constexpr float DEFAULT_RALLY_AHEAD = 5.0f;               // PARITY G0-FACEXIT [default_rally].offset_ahead (m MR-44)
 constexpr float CORNER_ALONG = 3.405f;                    // PARITY G0-FACEXIT [exit_leg].farthest_offset [3.33, 3.48] (m MR-44): the middle
+constexpr float CORNER_FARTHEST = 8.0f;                   // DESIGN: the farthest corner tried for a leg clear of the building (playtest bug 32)
+constexpr float BESIDE = 0.5f;                            // DESIGN: elmos between a unit's side and the building it leaves
 constexpr int32_t FIRST_MOVE_TICKS = 5;                   // PARITY G0-FACEXIT [exit_leg].first_move_ticks [5, 6] (m MR-44): the first
 constexpr int32_t PIVOT_START_TICKS = 2;                  // DESIGN: fitted so the reversed first move is first_move_ticks_reversed 22 (m MR-44) for the first-tier tank (180 degrees at 90 per second, 20 ticks)
 constexpr float SLOW_SPEED = 0.5f;                        // PARITY G0-FACEXIT [corner].slow_speed_threshold (map units per second)
@@ -78,6 +81,13 @@ float HalfMin(const CUnit& u) { return static_cast<float>(std::min(u.xsize, u.zs
 float HalfBox(const CUnit& u) {
 	const auto* ground = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
 	const float side = ground != nullptr ? std::max(ground->GetFootprintX(), ground->GetFootprintZ()) : 0.0f;
+	return side > 0.0f ? side * 0.5f : HalfMin(u);
+}
+
+// half its shorter side
+float HalfWidth(const CUnit& u) {
+	const auto* ground = dynamic_cast<const CSupComGroundMoveType*>(u.UsingScriptMoveType() ? u.prevMoveType : u.moveType);
+	const float side = ground != nullptr ? std::min(ground->GetFootprintX(), ground->GetFootprintZ()) : 0.0f;
 	return side > 0.0f ? side * 0.5f : HalfMin(u);
 }
 
@@ -166,8 +176,19 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	f.restX = (way.dirX * along + f1 * front) * SQUARE_SIZE;
 	f.restZ = (way.dirZ * along + f2 * front) * SQUARE_SIZE;
 	if (to != nullptr) { f.restX = to->x - fac.pos.x; f.restZ = to->z - fac.pos.z; }
-	if (to == nullptr || rally->size() == 1) ShortRest(u, f);
 	f.edge = static_cast<float>(way.dirX != 0 ? fac.xsize : fac.zsize) * SQUARE_SIZE * 0.5f;   // R8b: the footprint edge on the exit side (move_off_end_offset)
+	// DESIGN: owner 2026-12-26, playtest bug 32, over the measured corner: "They should drive around the buildings and not directly through them"
+	if (f.corner) {
+		const float past = RA::CornerPast(f.restX * way.dirX + f.restZ * way.dirZ, f.restX * way.dirZ + f.restZ * way.dirX, f.edge,
+			static_cast<float>(way.dirX != 0 ? fac.zsize : fac.xsize) * SQUARE_SIZE * 0.5f, HalfWidth(u) + BESIDE, f.cornerAlong, CORNER_FARTHEST * SQUARE_SIZE);
+		if (past > 0) f.cornerAlong = past;
+		else if (to != nullptr) {   // no leg goes there: the drive ends past the edge, the whole rally after it (RallyAfter)
+			f.corner = false;
+			f.restX = way.dirX * f.cornerAlong;
+			f.restZ = way.dirZ * f.cornerAlong;
+		}
+	}
+	if (f.corner && (to == nullptr || rally->size() == 1)) ShortRest(u, f);
 	f.firstMove = Frames(FIRST_MOVE_TICKS);
 	f.pivotStart = Frames(PIVOT_START_TICKS);
 	f.slowFrames = Frames(SlowTicks(d));
@@ -271,14 +292,14 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 		if (round) Doors::Order(u, CMD_MOVE, {wx, CGround::GetHeightReal(wx, wz), wz}, INTERNAL_ORDER);
 		Doors::Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z}, round ? SHIFT_KEY : 0);
 	}
-	if (rallyFac >= 0) RallyAfter(u, rallyFac, toRest);
+	if (rallyFac >= 0) RallyAfter(u, rallyFac, p.corner ? 1 : 0, toRest);   // without a corner the drive ended past the edge, short of the rally
 }
 
-// R8e: the orders of the factory's rally after its first point, which the drive went to
-void Rally::RallyAfter(CUnit& u, int32_t fac, bool queued) {
+// R8e: the orders of the factory's rally from `first` on: the drive went to the first point, or only out of the factory
+void Rally::RallyAfter(CUnit& u, int32_t fac, size_t first, bool queued) {
 	const auto it = state.rally.find(fac);
 	if (it == state.rally.end()) return;
-	for (size_t i = 1; i < it->second.size(); ++i) Order(u, it->second[i], (queued || i > 1) ? SHIFT_KEY : 0);
+	for (size_t i = first; i < it->second.size(); ++i) Order(u, it->second[i], (queued || i > first) ? SHIFT_KEY : 0);
 }
 
 // FAC-002-U, R8e: a unit stands on the rest point: the last leg ends short of it. Another in that place too: the rest point is kept, and

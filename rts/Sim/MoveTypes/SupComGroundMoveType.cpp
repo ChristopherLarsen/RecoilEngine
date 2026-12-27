@@ -2333,6 +2333,13 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		return;
 	}
 
+	// playtest bug 32: off the platform by the ramp (StartMoving). Its own factory does not count as a wall while the unit is inside, so the
+	// straight line to the goal below would lead through it
+	if (rawFromFactory && useRawMovement && progressState == Active && !earlyCurrWayPoint.same(goalPos)) {
+		CGroundMoveType::SetWaypointDir(cwp, opos);
+		return;
+	}
+
 	// PTH-008 v5 R4e: round a crowd to the way in to its clear goal
 	if (float3 routeAim; CoverRouteAim(opos, routeAim)) {
 		// waypoints left behind on the way round are skipped, as in CrowdDetour's
