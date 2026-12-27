@@ -301,6 +301,26 @@ KT1_RATE_CASE("AIRMOVE-WINGED-SETTLES", "MO3, MO8d: a winged aircraft comes to r
 	}
 }
 
+KT1_RATE_CASE("AIRMOVE-NOSE-TO-POINT", "playtest bug 12: a plane held to a slow group's speed turns its nose to its point and does not fly there tail first") {
+	const int sps = testCase.StepsPerSecond();
+	// a scout (UEA0101) held to a tank's 27 elmos a second, its point 600 behind it: under StartTurnDistance a second it flies straight there
+	float z = 0, nose = 3.1415927f, speed = 0, tailFirst = 0;
+	for (int i = 0; i < 20 * sps; ++i) {
+		const float dist = 600 - z;
+		const auto a = AM::ApproachPoint(dist, 27.0f / sps, std::cos(nose), false, 40, 1, 1, false, sps);
+		KT1_CHECK(a.straight);
+		KT1_CHECK(AM::NoseToPoint(dist, 40));
+		const float most = 0.8f / sps;
+		if (AM::NoseToPoint(dist, 40)) nose += std::clamp(-nose, -most, most);
+		speed = a.speed - (a.speed - speed) * std::exp(-a.rate);
+		z += speed;
+		if (std::cos(nose) < 0) tailFirst += 1.0f / sps;
+	}
+	KT1_CHECK(tailFirst < 2.1f);
+	KT1_CHECK(std::fabs(nose) < 0.01f);
+	KT1_CHECK(!AM::NoseToPoint(39, 40));
+}
+
 KT1_RATE_CASE("AIRMOVE-CIRCLE-FLIGHT", "MO8c: an armed transport goes round its target at the ring drawn and at about half its top speed, a gunship drifts") {
 	const int sps = testCase.StepsPerSecond();
 	// ring, ahead, top speed (map units), KMove; the speed the original's own steps come to

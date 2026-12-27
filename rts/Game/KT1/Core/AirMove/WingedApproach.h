@@ -19,7 +19,7 @@ inline constexpr float LEAST_TURN_SHARE = 0.5f;   // PARITY: CUnitMotion.cpp:308
 struct WingedAim {
 	float speed = 0;       // wanted, elmos a step
 	float rate = 0;        // the share of the gap closed a step is 1 - exp(-rate)
-	bool straight = false; // onto the point, whichever way the nose is
+	bool straight = false; // onto the point, whichever way the nose is: a point near by, or a top speed under StartTurnDistance
 };
 
 // dist: elmos to the point. topPerStep: elmos a step. align: the cosine between the nose and the way there. through: a further travel
@@ -35,6 +35,11 @@ inline WingedAim ApproachPoint(float dist, float topPerStep, float align, bool t
 	a.rate = factor / stepsPerSecond;
 	return a;
 }
+
+// Which way the nose turns while it flies straight onto its point, and for a hovering aircraft always: to the point, and within
+// StartTurnDistance of it to the way it set out on (PARITY: CUnitMotion.cpp:3113, 3943-3971 near, 4003 far; stored by an order to a point
+// further than that, 1232-1247). The nose left as it was, a plane held to a slow group's speed flew its whole way tail first.
+inline bool NoseToPoint(float dist, float startTurn) { return dist > startTurn; }
 
 } // namespace KT1::Core::AirMove
 

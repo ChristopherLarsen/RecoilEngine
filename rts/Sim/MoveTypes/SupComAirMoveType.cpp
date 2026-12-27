@@ -102,6 +102,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(passRandomMult),
 	CR_MEMBER(landDescent),
 	CR_MEMBER(startTurnDist),
+	CR_MEMBER(pointHeading),
 	CR_MEMBER(passFactor),
 	CR_MEMBER(minSpeedShare),
 	CR_MEMBER(breakOffTrigger),
@@ -298,6 +299,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	landHoldHeight = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_height", 0.0f));
 	landHoldFrames = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_time", 0.0f)) * GAME_SPEED;
 	landDescent = std::max(0.0f, CustomParam(ud, "supcom_air_land_descent", LAND_DESCENT_FLOOR)) / GAME_SPEED;
+	pointHeading = wantedHeading;
 	startTurnDist = CustomParam(ud, "supcom_air_start_turn_distance", -1.0f);
 	if (startTurnDist < 0.0f)
 		// the def's footprint depth (footprintz; zsize is in heightmap squares, SPRING_FOOTPRINT_SCALE per footprint unit)
@@ -412,6 +414,10 @@ void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 	followOn = KT1::FormationMoves::FollowsLeader(owner, pos);
 	followFinal = false;
 	followAim = pos * XZVector;
+
+	// KT1 hook: the way it sets out on (Core/AirMove/WingedApproach.h)
+	if (const float3 way = (pos - owner->pos) * XZVector; KT1::Core::AirMove::NoseToPoint(way.Length2D(), startTurnDist))
+		pointHeading = GetHeadingFromVector(way.x, way.z);
 
 	// an order in the queue cancels waiting, lowering and holding (UpdateIdle); the command AI also re-issues
 	// the finished goal once after its stop, which must not cancel the idle wait
@@ -861,8 +867,7 @@ void CSupComAirMoveType::UpdateFlight()
 			const auto aim = KT1::Core::AirMove::ApproachPoint(aimDist, topSpeed, dir.dot(way), through, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
 
 			if (aim.straight) {
-				// the nose stays as it is
-				wantedHeading = owner->heading;
+				wantedHeading = KT1::Core::AirMove::NoseToPoint(aimDist, startTurnDist)? GetHeadingFromVector(toAim.x, toAim.z): pointHeading;
 				const float3 want = way * aim.speed;
 				const float3 fly = want + (owner->speed * XZVector - want) * math::exp(-aim.rate);
 				horSpeed = fly.Length2D();
@@ -911,8 +916,8 @@ void CSupComAirMoveType::UpdateFlight()
 			// PARITY: faf-re CUnitMotion.cpp:3385: circling, the nose stays on the target, not on the way
 			if (luaAttackGoal && attackFaceX >= 0.0f && (Square(attackFaceX - pos.x) + Square(attackFaceZ - pos.z)) > 1.0f)
 				wantedHeading = GetHeadingFromVector(attackFaceX - pos.x, attackFaceZ - pos.z);
-			else if (goalDist > 1.0f)
-				wantedHeading = GetHeadingFromVector(dir.x, dir.z);
+			else
+				wantedHeading = KT1::Core::AirMove::NoseToPoint(goalDist, startTurnDist)? GetHeadingFromVector(dir.x, dir.z): pointHeading;
 
 			// KT1 hook: MO8c. Circling, the point runs ahead of it all the time, and it is drawn there as any aircraft is: no faster than
 			// the way left a second, and it swings wide by the way it already has. Turned at once and at its top speed, as ours flew, a
