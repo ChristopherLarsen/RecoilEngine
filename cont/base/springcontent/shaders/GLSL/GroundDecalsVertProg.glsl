@@ -1,4 +1,4 @@
-#version 130
+#version 400 compatibility
 
 in vec4 forcedHeight;
 in vec4 posT; //posTL, posTR
@@ -12,6 +12,12 @@ in vec4 createParams4;
 in uvec4 createParams5; // { type:8; id:24; }
 in vec4 userDefined0; // supcom: x > 0.5 marks a Lua decal for the distance fade
 in vec4 userDefined1;
+
+// KT1: reuse the same vertex and fragment projections for the coverage pass.
+uniform int tarmacPass; // 0 ordinary, 1 choose, 2 draw
+uniform int tarmacCount;
+uniform vec4 tarmacUV0, tarmacUV1, tarmacUV2, tarmacUV3;
+flat out ivec2 vTarmacPick; // atlas slot, instance
 
 uniform sampler2D heightTex;
 uniform sampler2D groundNormalTex;
@@ -221,6 +227,17 @@ float CutRamp(float cutoff, float fadeFrac, float dist) {
 
 // uv ==> L, T, R, B
 void main() {
+	vTarmacPick = ivec2(-1, gl_InstanceID);
+	if (tarmacPass != 0 && decalType == 1u && userDefined1.x > 0.0) {
+		if (uvMain == tarmacUV0) vTarmacPick.x = 0;
+		else if (tarmacCount > 1 && uvMain == tarmacUV1) vTarmacPick.x = 1;
+		else if (tarmacCount > 2 && uvMain == tarmacUV2) vTarmacPick.x = 2;
+		else if (tarmacCount > 3 && uvMain == tarmacUV3) vTarmacPick.x = 3;
+	}
+	if (tarmacPass == 1 && vTarmacPick.x < 0) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		return;
+	}
 	vec3 relPos = CUBE_VERT[gl_VertexID];
 
 	// alpha

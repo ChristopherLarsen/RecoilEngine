@@ -1,8 +1,13 @@
 #version 400 compatibility
 
+uniform int tarmacPass;
+uniform ivec2 tarmacOrigin;
+flat in ivec2 vTarmacPick;
 #ifdef HIGH_QUALITY
+	uniform sampler2DMS tarmacWinners;
 	uniform sampler2DMS depthTex;
 #else
+	uniform sampler2D   tarmacWinners;
 	uniform sampler2D   depthTex;
 #endif
 
@@ -248,13 +253,15 @@ vec3 GetWorldPos(vec2 texCoord, float sampledDepth) {
 }
 
 vec3 GetFragmentWorldPos() {
+	vec2 pixel = gl_FragCoord.xy;
+	if (tarmacPass == 1) pixel += vec2(tarmacOrigin);
 	#ifdef HIGH_QUALITY
-		float depthZO = texelFetch(depthTex, ivec2(gl_FragCoord.xy), gl_SampleID).x;
+		float depthZO = texelFetch(depthTex, ivec2(pixel), gl_SampleID).x;
 	#else
-		float depthZO = texelFetch(depthTex, ivec2(gl_FragCoord.xy),           0).x;
+		float depthZO = texelFetch(depthTex, ivec2(pixel),           0).x;
 	#endif
 
-	return GetWorldPos(gl_FragCoord.xy * screenSizeInverse, depthZO);
+	return GetWorldPos(pixel * screenSizeInverse, depthZO);
 }
 
 vec3 RotateByNormalVector(vec3 p, vec3 newUpDir, vec3 rotAxis) {
@@ -443,6 +450,26 @@ void main() {
 		float cover = 1.0 - smoothstep(vTarmac.y, 0.97, d + (mainCol.a - 0.5) * vTarmac.z);
 		cover *= 1.0 - smoothstep(0.92, 1.0, max(q.x, q.y)); // nothing reaches the quad's edge
 		mainCol.a = 0.96 * cover; // DESIGN: near opaque at the core, as the original's tarmac
+		if (vTarmacPick.x >= 0) {
+			// GL_MAX on positive normal floats compares coverage first, then draw order.
+			// Only the decision uses 12-bit opacity. Shade with the original unrounded alpha.
+			uint instance = uint(vTarmacPick.y);
+			if (tarmacPass == 1) {
+				uint strength = uint(round(mainCol.a * alpha * 4095.0));
+				uint rank = 0x10000000u + (strength << 17u) + instance;
+				fragColor = vec4(0.0);
+				fragColor[vTarmacPick.x] = mainCol.a > 0.0 ? uintBitsToFloat(rank) : 0.0;
+				return;
+			}
+			ivec2 at = ivec2(gl_FragCoord.xy) - tarmacOrigin;
+			#ifdef HIGH_QUALITY
+				vec4 winners = texelFetch(tarmacWinners, at, gl_SampleID);
+			#else
+				vec4 winners = texelFetch(tarmacWinners, at, 0);
+			#endif
+			uint winner = floatBitsToUint(winners[vTarmacPick.x]);
+			if (winner != 0u && (winner & 0x1ffffu) != instance) mainCol.a = 0.0;
+		}
 	}
 
 	// Authored glow masks cover the ground only at the opaque core. Test before tint

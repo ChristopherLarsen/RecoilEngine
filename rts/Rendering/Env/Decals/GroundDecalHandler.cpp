@@ -486,6 +486,7 @@ bool CGroundDecalHandler::ReloadDecalShaders() {
 	decalShader->SetUniform("shadowTex"      , 6);
 	decalShader->SetUniform("shadowColorTex" , 7);
 	decalShader->SetUniform("infoTex"        , 8);
+	decalShader->SetUniform("tarmacWinners"  , 10); // KT1 hook: tarmac coverage
 	decalShader->SetUniform("fogMaskTex"     , 9); // supcom
 
 	decalShader->SetUniform("waterMinColor"   , 0.0f, 0.0f, 0.0f);
@@ -889,7 +890,7 @@ void CGroundDecalHandler::Draw()
 	}
 
 	vao.Bind();
-	glDrawArraysInstanced(GL_TRIANGLES, 0, 36, decals.size());
+	tarmacResolve.Draw(*decalShader, decals, highQuality ? globalRendering->msaaLevel : 0); // KT1 hook: tarmac coverage
 	vao.Unbind();
 
 	decalShader->Disable();

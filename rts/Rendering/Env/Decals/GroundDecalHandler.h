@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/Decals/TarmacResolve.h" // KT1 hook: tarmac coverage
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/GL/VBO.h"
@@ -224,6 +225,8 @@ private:
 	uint32_t GetNextId();
 
 	static constexpr uint32_t TRACKS_UPDATE_RATE = KT1::Core::Rate::Of30(4, GAME_SPEED);
+
+	KT1::FxDecals::TarmacResolve tarmacResolve; // KT1 hook: draw-only, not serialized
 
 	// supcom: camera-distance fade (near, far, tracks on/off, unused); not saved, Lua sets it again after a load
 	float4 distanceFade = { 0.0f, 0.0f, 0.0f, 0.0f };
