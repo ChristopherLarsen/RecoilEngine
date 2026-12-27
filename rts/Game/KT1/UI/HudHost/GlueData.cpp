@@ -326,6 +326,12 @@ void Score(lua_State* L) {
 		Push(L, Front::Badge(races, a.side, "float: left;"));
 	}
 	Send(L, "HudScore", "badges", static_cast<int>(armies.size()) * 2);      // DESIGN: the side and its badge
+	for (const auto& a: armies) {
+		const auto* race = Core::Front::RaceOf(races.races, a.side);
+		Push(L, a.side);
+		Push(L, race != nullptr ? race->display : a.side);
+	}
+	Send(L, "HudScore", "races", static_cast<int>(armies.size()) * 2);       // DESIGN: the side and its name
 	const auto shown = M::ModOption("score"), gift = M::ModOption("gift_units");
 	const auto replay = ReplayValues();
 	const int base = lua_gettop(L);

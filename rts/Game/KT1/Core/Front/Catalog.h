@@ -65,6 +65,13 @@ inline std::string Lower(std::string s) {
 	for (char& c: s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	return s;
 }
+// the race a side's name stands for; null: none
+inline const Race* RaceOf(const std::vector<Race>& races, const std::string& side) {
+	const auto s = Lower(side);
+	for (const auto& r: races)
+		if (!s.empty() && (s == Lower(r.side) || s == Lower(r.display) || s == r.key || std::find(r.aliases.begin(), r.aliases.end(), s) != r.aliases.end())) return &r;
+	return nullptr;
+}
 
 // the map's own label, else a size id (Small, Medium, Large, unknown)
 inline std::string SizeClass(const Map* m) {
