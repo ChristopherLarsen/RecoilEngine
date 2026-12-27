@@ -35,7 +35,7 @@ public:
 		const auto& style = element->GetComputedValues();
 		const float opacity = style.opacity();
 		const auto colour = [&](const Rml::Colourb& c) {
-			constexpr float MOST = 255.0f;
+			constexpr float MOST = 255.0f;   // DESIGN: of a byte
 			return Straight(c.red / MOST, c.green / MOST, c.blue / MOST, c.alpha / MOST * opacity);
 		};
 		// whole pixels, so that every band and the edge look the same all the way
@@ -48,7 +48,7 @@ public:
 		Rml::Mesh mesh;
 		mesh.vertices.reserve(built.vertices.size());
 		for (const auto& v: built.vertices) {
-			const auto byte = [](float part) { return static_cast<Rml::byte>(std::lround(std::clamp(part, 0.0f, 1.0f) * 255.0f)); };
+			const auto byte = [](float part) { return static_cast<Rml::byte>(std::lround(std::clamp(part, 0.0f, 1.0f) * 255.0f)); };   // DESIGN: of a byte
 			Rml::Vertex out;
 			out.position = Rml::Vector2f(v.x, v.y) + offset;
 			out.colour = Rml::ColourbPremultiplied(byte(v.colour.r), byte(v.colour.g), byte(v.colour.b), byte(v.colour.a));
