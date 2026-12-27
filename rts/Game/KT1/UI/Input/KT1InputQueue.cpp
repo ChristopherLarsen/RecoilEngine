@@ -435,7 +435,10 @@ private:
 			const auto queue = QueueOf(L, u);
 			for (size_t i = 0; i < queue.size(); ++i) {
 				const auto& c = queue[i];
-				const auto p = I::Draggable(c.id) ? PointOf(c) : std::nullopt;
+				// bug 26: an order the engine adds itself (a patrol's leading fight at its current goal) is not grabbed: the patrol
+				// point under it is, and the draw moves the internal order with it (DragPreview::Apply)
+				const bool own = (c.options & INTERNAL_ORDER) == 0;
+				const auto p = own && I::Draggable(c.id) ? PointOf(c) : std::nullopt;
 				if (!p) continue;
 				const auto at = HudSites::OnScreen(p->x, p->y, p->z);
 				float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
