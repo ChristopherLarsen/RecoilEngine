@@ -15,6 +15,56 @@ using namespace KT1::Test::ShotTrackFixture;
 using KT1::Core::Rate;
 using KT1::Core::Fx::WeaponFx;
 
+KT1_RATE_CASE("SHOTT-LIT-PATH", "body trails light at the rendered crossing and cover a skipped sample within budget") {
+	for (const char* name : {"art_f.gry.s", "pls_m.had.s.t2", "other"}) {
+		Rig rig(testCase.StepsPerSecond());
+		auto& r = rig.config.recipes[0];
+		r.name = name;
+		rig.config.plan.pathPuffMaxGapS = 0.25f;   // test two steps even at the lower rate
+		const bool control = r.name == "other";
+		r.puffs.pool = "glow";
+		r.puffs.body = true;
+		r.puffs.layer_cutoff = true;
+		r.puffs.every_s = 1.0f / 30.0f;
+		r.puffs.rate = r.name == "pls_m.had.s.t2" ? 329.0f : 130.0f;
+		r.puffs.rgba[3] = 0.75f;
+		r.puffs.s0 = 2.0f;
+		auto& shot = rig.Shot(0);
+		shot.pos.x = shot.vel.x;
+		rig.Step();
+		const auto& pool = rig.state.puffs[1];
+		const int first = pool.used;
+		KT1_CHECK(first > 1);
+		if (control) {
+			KT1_CHECK(pool.slots[0].color[3] == 0.75f && pool.slots[0].posBirth[0] < 0.0f);
+			continue;
+		}
+		KT1_CHECK(Near(pool.slots[0].posBirth[0], 0.0f));
+		// Miss one follow pass. The new interval covers the prior end to the current draw endpoint.
+		++rig.step;
+		shot.pos.x += shot.vel.x;
+		rig.Step();
+		KT1_CHECK(pool.used > first + 1 && pool.used - first <= rig.config.plan.pathPuffMax);
+		const float step = Rate::StepSeconds();
+		const float spacing = 2.0f * step / static_cast<float>(pool.used - first);
+		for (int i = first; i < pool.used; ++i) {
+			const auto& puff = pool.slots[i];
+			const float birth = step + static_cast<float>(i - first) * spacing;
+			KT1_CHECK(Near(puff.posBirth[3], birth, 0.0001f));
+			KT1_CHECK(Near(puff.posBirth[0], birth * 300.0f));
+			KT1_CHECK(puff.posBirth[3] < 3.0f * step);
+			KT1_CHECK(puff.color[3] == -0.75f && puff.shape[0] == 2.0f);
+		}
+		const int used = pool.used;
+		rig.Heads(0.25f);
+		rig.Heads(0.75f);
+		KT1_CHECK(pool.used == used);
+		rig.drawn = false;
+		rig.Step();
+		KT1_CHECK(pool.used == used);
+	}
+}
+
 KT1_RATE_CASE("SHOTT-COMMANDER", "use the visible arm's launch point once, never a backtracked position on a late sighting") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.config.recipes[1].name = "cmdbolt.gry.s";

@@ -76,7 +76,7 @@ NamedRibbons* RibbonsOf(FollowerState& s, std::string_view look);
 // ShotTrackEmit.cpp
 // one puff of a stream at `pos`, made `stepsAgo` steps before this one; `vel` is the shot's, elmos per step; lifeK scales its life
 void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, KT1::FxDraw::Random& random,
-	float stepsAgo = 0.0f);
+	float stepsAgo = 0.0f, bool litTrail = false);
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r);
 void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r);
 // a pooled look's muzzle or impact layers, along `dir`

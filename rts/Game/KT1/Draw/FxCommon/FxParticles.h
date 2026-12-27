@@ -27,7 +27,7 @@ struct ParticleInstance {
 	float posBirth[4];          // x, y, z (elmos), birth (s of FxTime::now)
 	float velLife[4];           // vx, vy, vz (elmos per s), life (s)
 	float shape[4];             // size at birth, size at death (elmos), gravity (y per s squared), drag (per s)
-	float color[4];             // r, g, b, a
+	float color[4];             // r, g, b, a (negative alpha marks an already luminous glow)
 };
 static_assert(sizeof(ParticleInstance) == 64);
 
@@ -98,6 +98,7 @@ struct ParticleAdd {
 	float gravity = 0.0f, drag = 0.0f;
 	Rgba color;
 	float lead = 0.0f;                        // seconds it is written ahead of its birth
+	bool litAtBirth = false;                  // analytic glow only, no initial fade-in
 };
 
 struct ParticlePool {

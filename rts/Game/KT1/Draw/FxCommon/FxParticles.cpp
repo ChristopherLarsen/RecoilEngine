@@ -70,7 +70,7 @@ int32_t AddParticle(ParticlePool& pool, const ParticleAdd& p) {
 	}
 	pool.full = false;
 	pool.slots[slot] = {{p.pos.x, p.pos.y, p.pos.z, p.birth}, {p.vel.x, p.vel.y, p.vel.z, p.life},
-		{p.size0, p.size1, p.gravity, p.drag}, {p.color.r, p.color.g, p.color.b, p.color.a}};
+		{p.size0, p.size1, p.gravity, p.drag}, {p.color.r, p.color.g, p.color.b, p.litAtBirth ? -p.color.a : p.color.a}};
 	MarkDirty(pool, slot);
 	pool.next = (slot + 1) % size;
 	pool.used = std::min(pool.used + 1, size);
