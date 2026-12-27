@@ -96,8 +96,9 @@ KT1_RATE_CASE("ECOS-DISPLAY-RATES", "HUD uses charged upkeep, income and accepte
 	e.Close(0, game);
 	const auto a = units.Rates(7, 2, false);
 	KT1_CHECK(a.running && Near(a.powerDemand, 30) && Near(a.used.e, 30) && Near(a.made.m, 2.5f));
+	KT1_CHECK(Near(a.upkeep.e, 30));
 	const auto b = units.Rates(8, 1, false);
-	KT1_CHECK(Near(b.used.m, 30) && Near(b.used.e, 30));
+	KT1_CHECK(Near(b.used.m, 30) && Near(b.used.e, 30) && Near(b.upkeep.m, 0) && Near(b.upkeep.e, 0));   // work is not upkeep
 	KT1_CHECK(Near(units.Rates(7, 1, true).used.e, 0));
 	game.off.insert(7);
 	Settle(e, game, speed.stepsPerSettle);

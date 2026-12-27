@@ -15,6 +15,10 @@ enum class Look { Glass, Bulkhead };
 
 inline constexpr const char* LOOK_KEY = "hudlook";   // the profile's field
 
+// The resources' panel of Bulkhead: `new` has the figures and a panel of levels, `classic` all figures in one panel
+inline constexpr const char* RESOURCES_KEY = "ecolook";
+inline bool ClassicResources(std::string_view saved) { return saved == "classic"; }
+
 // anything but the one word is the glass look: an old, a damaged and a missing setting alike
 inline Look LookOf(std::string_view saved) { return saved == "bulkhead" ? Look::Bulkhead : Look::Glass; }
 

@@ -8,6 +8,7 @@
 // Reads:      which panels show, the view size and scale, the mouse on the grips
 // Lua:        WG.hudPlaces { Edit }; the action hud_edit
 
+#include "Game/KT1/Core/HudHost/HudLook.h"
 #include "Game/KT1/Core/HudPlaces/Places.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -96,12 +97,12 @@ private:
 	bool Fit() {
 		const auto now = HudKit::ViewSize();
 		const float ratio = HudKit::DpRatio();
-		const bool replay = HudMatch::Replay();
-		if (now.width <= 0 || ratio <= 0 || (now.width == view.width && now.height == view.height && ratio == dp && replay == layout.Replay())) return false;
+		const bool replay = HudMatch::Replay(), classic = Core::HudHost::ClassicResources(ProfileString(Core::HudHost::RESOURCES_KEY));
+		if (now.width <= 0 || ratio <= 0 || (now.width == view.width && now.height == view.height && ratio == dp && replay == layout.Replay() && classic == layout.Classic())) return false;
 		view = now;
 		dp = ratio;
 		drag.reset();
-		layout = P::Layout(view.width / dp, view.height / dp, replay, false);
+		layout = P::Layout(view.width / dp, view.height / dp, replay, classic);
 		const auto saved = ProfileField(TABLE, layout.Key().c_str());
 		if (const auto* text = std::get_if<std::string>(&saved)) layout.Load(*text);
 		return true;

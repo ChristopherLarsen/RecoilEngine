@@ -4,6 +4,7 @@
 #include "Game/KT1/Host/HudConverterReads.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
@@ -75,6 +76,7 @@ private:
 		const auto view = ReadHudConverters(L);
 		if (!view) return;
 		counts = view->counts;
+		if (Bulkhead()) return;           // its figures are in the box over the resources (HudEconomy)
 		Show("converter", counts.Visible(collapsed, view->spectating));
 		if (!counts.Any()) return;
 		if (HudKit::El("cv-on") == nullptr) if (auto* e = HudKit::El("converter")) e->SetInnerRML(ROWS);
