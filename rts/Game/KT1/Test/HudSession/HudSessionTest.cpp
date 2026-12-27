@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudSession/Controls.h"
+#include "Game/KT1/Core/HudSession/Menu.h"
 #include "Game/KT1/Core/HudSession/LineKeeper.h"
 #include "Game/KT1/Core/HudSession/PaceRule.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
@@ -54,6 +55,32 @@ KT1_CASE("HUD-SESSION-CONTROLS", "18-040: the tab row and map controls retain th
 	KT1_CHECK(visible(true) == none && visible(false) == map);
 	KT1_CHECK(controls.Toggle(Group::Map, false) && visible(false) == none);
 	KT1_CHECK(controls.Toggle(Group::Map, false) && visible(false) == initial);
+}
+
+KT1_CASE("HUD-SESSION-MENU", "Bulkhead: the menu's button unfolds the row, the key opens the list with its row and takes both away again") {
+	Menu menu;
+	menu.List(true);
+	KT1_CHECK(menu.row && menu.list);
+	menu.List(false);
+	KT1_CHECK(!menu.row && !menu.list);
+	menu.Row(true);
+	menu.List(true);
+	menu.List(false);                     // the player opened the row: it stays
+	KT1_CHECK(menu.row && !menu.list);
+	menu.List(true);
+	menu.Row(false);
+	KT1_CHECK(!menu.row && !menu.list);
+	menu.List(false);
+	KT1_CHECK(!menu.row && !menu.list);
+}
+
+KT1_CASE("HUD-SESSION-UNFOLD", "Bulkhead: the row goes right, or left where the right has no room; the hover box stays on the screen") {
+	KT1_CHECK(!UnfoldsLeft(886, 148, 1920) && !UnfoldsLeft(1628, 148, 1920));
+	KT1_CHECK(UnfoldsLeft(1629, 148, 1920) && UnfoldsLeft(1772, 148, 1920));
+	KT1_CHECK(!UnfoldsLeft(100, 148, 300));
+	KT1_CHECK_EQ(Centred(960, 300, 1920), 810.0f);
+	KT1_CHECK_EQ(Centred(74, 300, 1920), 0.0f);
+	KT1_CHECK_EQ(Centred(1846, 300, 1920), 1620.0f);
 }
 
 KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {

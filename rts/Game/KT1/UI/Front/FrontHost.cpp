@@ -107,11 +107,13 @@ void Host::Open(Dialog d) {
 	if (!d.text.empty()) markup += "<div class=\"fe-dlg-text\">" + Esc(d.text) + "</div>";
 	markup += d.html;
 	if (!d.menu) markup += "<div class=\"dlg-buttons\">";
+	constexpr size_t ROOM = 14;            // DESIGN: the rows of full height a 1080 dp screen has room for
+	const char* small = d.buttons.size() > ROOM ? " small" : "";
 	for (size_t i = 0; i < d.buttons.size(); ++i) {
 		const auto& b = d.buttons[i];
 		const auto id = std::string(ids.dialog) + "-b" + std::to_string(i + 1);
 		const std::string cls = b.primary ? "primary" : "";
-		markup += d.menu ? MenuButton(id, b.label, cls + (b.disabled ? " disabled" : "")) : Button(id, b.label, cls);
+		markup += d.menu ? MenuButton(id, b.label, cls + small + (b.disabled ? " disabled" : "")) : Button(id, b.label, cls);
 		if (!b.disabled) box.On(id, [this, b] { Press(b); });
 	}
 	if (!d.menu) markup += "</div>";

@@ -47,6 +47,14 @@ inline std::string Esc(std::string_view text) {
 // the game clock of the score board, the chat stamps and the replay bar: mm:ss of whole seconds
 inline std::string Clock(int seconds) { return Fmt("%02d:%02d", seconds / 60, seconds % 60); }   // DESIGN: minutes and seconds
 
+// 1000 -> "1,000"
+inline std::string Thousands(int value) {
+	std::string out = std::to_string(value);
+	constexpr int GROUP = 3;             // DESIGN: digits
+	for (int at = static_cast<int>(out.size()) - GROUP; at > (value < 0 ? 1 : 0); at -= GROUP) out.insert(at, ",");
+	return out;
+}
+
 inline bool Space(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
 inline std::string Trim(std::string_view s) {
 	while (!s.empty() && Space(s.front())) s.remove_prefix(1);

@@ -229,6 +229,8 @@ private:
 			LoadOutside();
 			menu->OutsideRead();
 		} else if (ask.what == "rules") RulesMsg(arg.Str());
+		else if (ask.what == "shot") Call("WG.hudCapture.ShotClick");   // once the menu is off the screen
+		else if (ask.what == "rate") Call("WG.hudFps.Toggle");
 		else if (ask.what == "command") Command(arg.Str());
 		else return false;
 		return true;

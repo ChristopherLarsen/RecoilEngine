@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "GameMenu.h"
 
@@ -252,6 +253,12 @@ void GameMenu::Open(int recallVote) {
 	items.push_back({"game.key_bindings", action("keyeditor")});
 	items.push_back({"game.notifications", action("notify")});
 	items.push_back({"game.match_info", [this] { Info(); }});
+	if (Bulkhead()) {                         // the buttons the other look has beside the score and the pings
+		items.push_back({"game.screenshot", [this] { host.Ask("shot"); }});
+		items.push_back({"game.frame_rate", [this] { host.Ask("rate"); }});
+		items.push_back({"game.ranges", action("vispanel")});
+		items.push_back({"game.economy_overlay", action("ecooverlay")});
+	}
 	if (!replay && M::Cheating()) items.push_back({"game.cheats", [this] { OpenCheats(host, cheats); }});
 	AddMatch(items, replay, several, recallVote);
 	AddLeave(items, replay, several);

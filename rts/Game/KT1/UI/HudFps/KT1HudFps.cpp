@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
@@ -35,6 +36,7 @@ protected:
 		return {-38, {   // DESIGN: the widget's layer
 			{"api", "hudFps.Open", "isopen"},
 			{"api", "hudFps.SetOpen", "open"},
+			{"api", "hudFps.Toggle", "graph"},
 			{"api", "hudFps.Refresh", "refresh"},
 			{"api", "hudFps.Bars", "bars"},
 			{"on", "hidden", "hide"},
@@ -87,7 +89,8 @@ protected:
 			return 1;
 		}
 		if (name == "enabled" || name == "rate" || name == "steps" || name == "texts" || name == "text") return Check(name);
-		if (name == "toggle") {
+		if (name == "graph" || (name == "toggle" && Bulkhead())) SetOpen(!open);   // Bulkhead has no button to show or hide
+		else if (name == "toggle") {
 			SetProfile("showfps", !On());
 			Call("WG.hud.SaveProfile");
 			Show();
@@ -118,7 +121,7 @@ private:
 		} else lua_pushinteger(L, name == "steps" ? steps : 0);
 		return 1;
 	}
-	bool On() const { return !ProfileIs("showfps", false); }
+	bool On() const { return Bulkhead() || !ProfileIs("showfps", false); }
 	void Cue(const char* name) { Call("WG.sound.UI", {std::string(name)}); }   // docs/audio/MANIFEST.md
 	void Show() {
 		Class("sc-fps", "hidden", !On() || hidden);
