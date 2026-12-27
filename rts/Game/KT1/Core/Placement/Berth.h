@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 namespace KT1::Core::Placement {
 
@@ -29,6 +30,17 @@ inline BerthOffset TurnBerth(float side, float ahead, int32_t facing) {
 	const float fx = float((facing == 1) - (facing == 3));
 	const float fz = float((facing == 0) - (facing == 2));
 	return {fz * side + fx * ahead, fz * ahead - fx * side};
+}
+
+// The way out for a hull still beside the dock: straight on along its own berth, the way it faces, until it is `past` elmos ahead of
+// or behind the yard's centre; the original moves it to such a point before any other order (SeaFactoryUnit.lua CalculateRollOffPoint).
+// All on the map's axes from the yard's centre: the hull (x, z), its front (dx, dz), its goal. No value: the goal lies on that way.
+inline std::optional<BerthOffset> BerthWay(BerthOffset hull, BerthOffset front, BerthOffset goal, int32_t facing, float past) {
+	const BerthOffset fwd = TurnBerth(0, 1, facing), side = TurnBerth(1, 0, facing);
+	const auto dot = [](BerthOffset a, BerthOffset b) { return a.x * b.x + a.z * b.z; };
+	const float way = dot(front, fwd) < 0.0f ? -1.0f : 1.0f, lateral = dot(hull, side);
+	if (dot(goal, fwd) * way >= past && std::fabs(dot(goal, side) - lateral) <= 4.0f) return std::nullopt;   // DESIGN: half a square
+	return TurnBerth(lateral, past * way, facing);
 }
 
 } // namespace KT1::Core::Placement

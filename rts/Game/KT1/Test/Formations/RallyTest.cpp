@@ -339,6 +339,15 @@ KT1_CASE("RALLY-CORE-REBUILD", "ord_rally.lua Rebuild: drop the engine's steps b
 	KT1_CHECK(!RebuildDrops(q, cmds, 4, false, false, false, 0, 1000, 1000, drop));
 }
 
+KT1_CASE("RALLY-FAR-SPOT", "the engine's empty spot is dropped where a big product's lies farther out than 256; an order given elsewhere stays") {
+	const std::vector<QueueEntry> q = {{10, true, false, true, 1003, 1098, 1}, {10, true, false, true, 1000, 1400, 2}, {10, true, false, true, 3000, 3000, 3}};
+	const std::vector<int32_t> cmds = {10};
+	std::vector<int32_t> drop;
+	KT1_CHECK(RebuildDrops(q, cmds, 1, false, true, false, 0, 1000, 1000, drop, 400) && drop == std::vector<int32_t>({1, 2}));
+	KT1_CHECK(RebuildDrops(q, cmds, 1, false, true, false, 0, 1000, 1000, drop, 380) && drop == std::vector<int32_t>{1});
+	KT1_CHECK(RebuildDrops(q, cmds, 1, false, true, false, 0, 1000, 1000, drop) && drop == std::vector<int32_t>{1});
+}
+
 KT1_CASE("RALLY-OWN-POINT", "RR-254: with no rally set, aircraft and ships go to the factory's own point, not to an empty spot") {
 	const RallyOrder air = OwnRally(1000, 1000, 0, false), east = OwnRally(1000, 1000, 1, false), ship = OwnRally(1000, 1000, 2, true);
 	KT1_CHECK(air.kind == Kind::Move && air.point && air.x == 1000 && air.z == 1040);   // 5 map units ahead

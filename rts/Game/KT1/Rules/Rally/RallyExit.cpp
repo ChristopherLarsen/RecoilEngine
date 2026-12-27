@@ -269,6 +269,7 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	p.at = gs->GetLuaSimFrame() + REBUILD_F;
 	p.till = gs->GetLuaSimFrame() + Core::Rate::Steps(WATCH_S);
 	p.fx = fac->pos.x; p.fz = fac->pos.z;
+	p.spot = fac->radius * 4.0f + u->radius * 4.0f;   // CFactory::SendToEmptySpot searchRadius
 	// ECO-012 v10 R3d: first to the exit point nearest the rally. A naval factory's point takes the build point's lateral
 	// (u->pos is still the build point here) and grows its forward with the built unit's length (SeaFactoryUnit.lua)
 	const std::vector<RA::ExitPoint> points = ExitPoints(*fac, *u);
@@ -290,6 +291,8 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	p.hasSide = RA::SidePoint(p.fx, p.fz, fac->buildFacing, points, CoreOf(list[0]), roll, p.x, p.z);
 	if (p.hasSide) p.y = CGround::GetHeightReal(p.x, p.z);
 	state.leaving[id] = p;
+	// a ship turns in its berth at once: two frames towards the engine's own first point were enough to touch the dock (L23891)
+	if (roll.naval && p.hasSide) Look(id, gs->GetLuaSimFrame());
 }
 
 // the engine's free-spot step (and the waypoint made of it) is taken out; false: the queue's tail is not the rally any more
@@ -314,7 +317,7 @@ bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
 		view.push_back(e);
 	}
 	const bool launch = RA::KeepsLaunch(u.unitDef->canfly, ownRally);
-	if (!RA::RebuildDrops(view, cmds, p.given, launch, p.hasSide || (u.unitDef->canfly && !launch), p.sideTag.has_value(), p.sideTag.value_or(0), p.fx, p.fz, drop)) return false;
+	if (!RA::RebuildDrops(view, cmds, p.given, launch, p.hasSide || (u.unitDef->canfly && !launch), p.sideTag.has_value(), p.sideTag.value_or(0), p.fx, p.fz, drop, p.spot)) return false;
 	if (!drop.empty()) Doors::Order(u, CMD_REMOVE, std::vector<float>(drop.begin(), drop.end()));
 	return true;
 }
