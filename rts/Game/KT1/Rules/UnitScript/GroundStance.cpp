@@ -52,6 +52,7 @@ struct Leg {
 struct Rig {
 	enum Kind { NONE, HULL, LEGS } kind = NONE;
 	size_t pieces = 0;
+	bool fitStride = false;              // upright commanders with a measured walk or blend contact error
 	std::vector<Leg> legs;
 	std::vector<std::vector<float3>> shins;   // only the long-shinned Arachnid giant, in knee-piece space
 	std::vector<int> bones;              // every piece from the root to the feet, a parent before its children
@@ -222,8 +223,11 @@ Rig Make(const CUnit& u) {
 		for (size_t i = 0; i < s.p.size(); ++i)
 			if (std::any_of(feet.begin(), feet.end(), [&](int f) { return s.Under(int(i), f); })) r.bones.push_back(int(i));   // the model lists a parent before its children
 		BellyPoints(r, s);
-		if (const auto it = d.customParams.find("art_model"); it != d.customParams.end() && it->second == "t4_land_mega_b_x")
-			ShinPoints(r, lm);
+		if (const auto it = d.customParams.find("art_model"); it != d.customParams.end()) {
+			if (it->second == "t4_land_mega_b_x") ShinPoints(r, lm);
+			r.fitStride = (it->second == "t0_land_cmd_a" || it->second == "t0_land_cmd_y") && d.upright && r.legs.size() == 2   // DESIGN: a biped
+				&& !r.legs[0].tip && !r.legs[1].tip;
+		}
 	} else if (const auto it = d.customParams.find("art_model"); it != d.customParams.end() && it->second == "t4_land_mega_a") {
 		CrawlerPoints(r, s, lm);
 	}
@@ -369,6 +373,18 @@ void ClearShin(const Leg& leg, const std::vector<float3>& points, const CUnit& u
 	s.target.y += SC::ShinLift(SC::Length(s.end - s.knee), depth, LEVEL);
 }
 
+// L24375: the Human stride lifts both feet and the Grey walk blend dips below the floor.
+// Measure the posed mesh before stance, including heel/toe roll. Project onto the same plane
+// as Plant, with no extra terrain queries. The existing solver still limits reach and folding.
+float FootGap(const Leg& leg, const LocalModel& lm, const Pose& pose, const Step& s) {
+	const Transform& foot = pose.at[leg.foot];
+	const float3 up = foot.r.InverseNormalized().Rotate(float3{0.0f, foot.s, 0.0f});
+	float low = 1e9f;   // DESIGN: above any foot
+	for (const SVertexData& v : lm.pieces[leg.foot].original->GetVerticesVec())
+		low = std::min(low, up.dot(v.pos));
+	return SC::PlantedGap(foot.t.y + up.dot(leg.sole), foot.t.y + low, s.normal.y);
+}
+
 void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 	const Level ground{u, KT1::FactoryDeck(deck >= 0 ? unitHandler.GetUnit(deck) : nullptr, &u)};
 	ReadPose(r, u.localModel, pose);
@@ -377,14 +393,21 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 	steps.resize(r.legs.size());
 	ranges.clear();
 	bool uneven = false;
+	for (size_t i = 0; i < r.legs.size(); ++i)
+		uneven |= Plant(r.legs[i], pose, ground, steps[i]);
+	if (r.fitStride && deck < 0) {
+		const float lift = SC::StrideLift(FootGap(r.legs[0], u.localModel, pose, steps[0]),
+			FootGap(r.legs[1], u.localModel, pose, steps[1]), LEVEL);
+		for (Step& s : steps) s.target.y += lift;
+		uneven |= lift != 0.0f;
+	}
+	if (!uneven) return;
 	for (size_t i = 0; i < r.legs.size(); ++i) {
-		Step& s = steps[i];
-		uneven |= Plant(r.legs[i], pose, ground, s);
+		const Step& s = steps[i];
 		const float dx = s.target.x - s.hip.x, dz = s.target.z - s.hip.z, rise = s.hip.y - s.end.y, lift = s.target.y - s.end.y;
 		ranges.push_back(r.legs[i].knee < 0 ? SC::SlidingLeg(rise, lift)
 			: SC::BentLeg(SC::Length(s.knee - s.hip), SC::Length(s.end - s.knee), rise, std::sqrt(dx * dx + dz * dz), lift));
 	}
-	if (!uneven) return;
 	const float shift = SC::KeepKnees(SC::BodyShift(ranges.data(), int(ranges.size()), HighestUnder(r, ground)), [&](float down) {
 		float in = 0.0f;
 		for (size_t i = 0; i < r.legs.size(); ++i) {

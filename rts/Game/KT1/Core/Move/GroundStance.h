@@ -115,6 +115,20 @@ template<class Depth> float ShinLift(float length, Depth&& depth, float toleranc
 // how far a flat sole goes into ground of normal n when its middle lies on it; across and along: half its width and half its length, as it is turned
 inline float SoleIn(V3 across, V3 along, V3 n) { return (std::fabs(Dot(across, n)) + std::fabs(Dot(along, n))) / n.y; }
 
+// Plant tilts the foot around the middle of its sole. The height difference to the low
+// vertex then lies along the terrain normal, so divide by its up component for a vertical gap.
+inline float PlantedGap(float middle, float low, float normalY) {
+	return middle + (low - middle) / normalY;
+}
+
+// Fix the support foot and give the swinging one the same change. Retain the stance
+// tolerance smoothly at the start and end of a step. No stored phase or contact history.
+inline float StrideLift(float left, float right, float tolerance) {
+	constexpr float LIMIT = 0.6f;   // DESIGN: model elmos, bounds the correction to a small part of an ankle's height
+	const float gap = std::min(left, right);
+	return std::clamp(std::clamp(gap, -tolerance, tolerance) - gap, -LIMIT, LIMIT);
+}
+
 struct Leg { V3 knee, foot; };
 
 // the leg from `hip` bends to bring its foot to `target`, with the knee on the side it is on now (a straight leg: forward)

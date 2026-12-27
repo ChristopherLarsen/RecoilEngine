@@ -25,6 +25,23 @@ KT1_CASE("STANCE-MODEL-SCALE", "the drawn foot samples the bank where it appears
 	}
 }
 
+KT1_CASE("STANCE-STRIDE", "the lower commander foot supports a step, with the other still in swing") {
+	// L24375 Human walk and Grey start blend. Convert observed world depth to model height.
+	const float gap = 0.418f / 0.80f, sink = -0.344f / 0.73f;
+	const float swing = 1.2f;
+	const float down = StrideLift(gap, swing, 0.02f), up = StrideLift(swing, sink, 0.02f);
+	KT1_CHECK(Near(gap + down, 0.02f) && Near(sink + up, -0.02f));
+	KT1_CHECK(Near((swing + down) - (gap + down), swing - gap));
+	KT1_CHECK(StrideLift(0.014f, 0.014f, 0.02f) == 0.0f);
+	KT1_CHECK(StrideLift(5.0f, 6.0f, 0.02f) == -0.6f && StrideLift(-5.0f, 0.0f, 0.02f) == 0.6f);
+}
+
+KT1_CASE("STANCE-STRIDE-BANK", "the lowest heel projects along the bank normal after the sole turns") {
+	KT1_CHECK(Near(PlantedGap(0.2f, -0.2f, 1.0f), -0.2f));
+	// Normal (0, .8, -.6). The heel drops .32 and moves forward .24 on a bank rising .75.
+	KT1_CHECK(Near(PlantedGap(0.2f, -0.2f, 0.8f), 0.2f - 0.32f - 0.75f * 0.24f));
+}
+
 KT1_CASE("STANCE-CRAWLER", "support on a central crest, no extra lift over a plane or a hollow") {
 	const V3 soles[] = {{0, 0, -20}, {0, 0.1f, 0}, {0, 0, 20}};
 	const auto plane = [](float, float) { return 0.01f; };
