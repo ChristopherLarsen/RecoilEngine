@@ -82,6 +82,31 @@ inline bool KeepsOff(float dx, float dz, float sx, float sz) {
 inline bool StaysClear(float dx, float dz, float sx, float sz, float reach) {
 	return std::fabs(dx + sx) >= reach || std::fabs(dz + sz) >= reach;
 }
+// PTH-004-A (seed 6): a tank that had clipped a parked one's corner while it turned, 1.4 elmos over its side, had every step refused until its
+// order ended: the one along that side too, which leads a little nearer to its centre. Two that overlap already: a step that makes the overlap
+// no deeper is taken. The depth is that of the shallower side, the way out. PARITY: in the original a mobile unit never refuses another's step
+inline bool NoDeeper(float dx, float dz, float sx, float sz, float reach) {
+	constexpr float GRID_LOSS = 0.01f; // DESIGN: the rounding of one step
+	const auto depth = [reach](float x, float z) { return std::fmin(reach - std::fabs(x), reach - std::fabs(z)); };
+	const float now = depth(dx, dz);
+	return now > 0.0f && depth(dx + sx, dz + sz) <= now + GRID_LOSS;
+}
+// PTH-004-A (seed 6): how far two footprints are into each other as they really stand, on the shallower side; 0 when they are apart. A step leads
+// out of the parked units when it takes at least one such overlap back and makes none deeper, that of a unit not yet touched among them.
+// PARITY: in the original no step is refused for a mobile unit (ai/CAiSteeringImpl.cpp:906-910); which step ours takes is DESIGN
+inline float OverlapDepth(float dx, float dz, float reach) {
+	return std::fmax(0.0f, std::fmin(reach - std::fabs(dx), reach - std::fabs(dz)));
+}
+struct WayOut {
+	static constexpr float ROUNDING = 0.002f; // DESIGN: the rounding of a place on a map of 32 km
+	bool shrinks = false, deepens = false;
+	void Look(float dx, float dz, float sx, float sz, float reach) {
+		const float now = OverlapDepth(dx, dz, reach), next = OverlapDepth(dx + sx, dz + sz, reach);
+		shrinks = shrinks || next < now - ROUNDING;
+		deepens = deepens || next > now + ROUNDING;
+	}
+	bool Leads() const { return shrinks && !deepens; }
+};
 // The step (sx, sz) without its part into that unit: along the side it is at. false: they overlap already, so there is no side.
 inline bool AlongSide(float dx, float dz, float& sx, float& sz, float reach) {
 	if (StaysClear(dx, dz, sx, sz, reach))

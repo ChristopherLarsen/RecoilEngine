@@ -359,6 +359,7 @@ private:
 	/// whether an idle unit of this move type may be asked to make way
 	bool CanYield() const;
 	bool HoldsAgainstPush() const override;
+	bool DrivesClosedIn() const override { return closedInStep && progressState == Active; }
 	int RestSince() const override { return scRestSince; }
 	bool BeingPushed() const override { return scPushStep >= 0; }
 	int KT1FormationGroup() const override { return priorityGroup; }
@@ -495,6 +496,7 @@ private:
 	/// MOV-PAR M-11, customParams supcom_max_steer_force (map units per second squared; default the def's acceleration): each frame
 	/// the sideways part of the last step shrinks by at most this (elmos per frame per frame here), so the unit slides in turns
 	float steerForce = 0.0f;
+	bool closedInStep = false; ///< it drives out from between standing units all round it (Core::Move::ClosedIn), until it is off them
 	bool linedUp = false;   ///< the last step went sideways onto the line of a gap (CarriesSide)
 	/// MOV-PAR M-11, customParams supcom_turn_facing_rate (deg/s, hover units; 0 off): the body yaws at this rate (heading units
 	/// per frame here) while the path direction (travelHeading) turns at the def's turn rate

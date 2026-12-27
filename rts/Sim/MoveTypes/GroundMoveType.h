@@ -15,6 +15,9 @@
 struct UnitDef;
 struct MoveDef;
 class CSolidObject;
+class CUnit;
+
+bool KT1TooLightToPush(const CUnit* pushed, const CUnit* against); // KT1 hook: MO14
 
 class CGroundMoveType : public AMoveType
 {
