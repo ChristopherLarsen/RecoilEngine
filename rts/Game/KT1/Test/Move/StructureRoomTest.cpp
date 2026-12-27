@@ -83,6 +83,9 @@ KT1_CASE("ROOM-PUSH", "a push takes a unit no nearer to a building than its room
 	fx = -1; fz = 0;
 	PushWithRoom(-2, 20, fx, fz, 8, SQ, four, House);
 	KT1_CHECK(fx == -1 && fz == 0);
+	fx = 1; fz = 0.5f;
+	PushWithRoom(20, 20, fx, fz, 8, SQ, four, House);   // inside: whole, or it never comes off (FAC-002-X, L24091)
+	KT1_CHECK(fx == 1 && fz == 0.5f);
 }
 
 KT1_CASE("ROOM-WORKS-OUT", "one that stands too near a wall it drives along comes away from it as it goes on, a little each step") {
