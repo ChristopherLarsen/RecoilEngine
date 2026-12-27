@@ -11,6 +11,9 @@ CR_REG_METADATA(LocalModelPiece, (
 	CR_MEMBER(rot),
 	CR_MEMBER(scale),
 	CR_MEMBER(dir),
+	CR_MEMBER(stanceLift),
+	CR_MEMBER(stanceTurn),
+	CR_MEMBER(stanced),
 
 	CR_MEMBER(prevModelSpaceTra),
 	CR_MEMBER(pieceSpaceTra),
@@ -252,10 +255,35 @@ Transform LocalModelPiece::CalcPieceSpaceTransformOrig(const float3& p, const fl
 
 Transform LocalModelPiece::CalcPieceSpaceTransform(const float3& p, const float3& r, float s) const
 {
+	Transform tra = CalcPieceSpaceTransformPosed(p, r, s);
+	if (stanced && !blockScriptAnims) {
+		tra.t += stanceLift;
+		tra.r = stanceTurn * tra.r;
+	}
+	return tra;
+}
+
+Transform LocalModelPiece::CalcPieceSpaceTransformPosed(const float3& p, const float3& r, float s) const
+{
 	if (blockScriptAnims)
 		return pieceSpaceTra;
 
 	return CalcPieceSpaceTransformOrig(p, r, s);
+}
+
+bool LocalModelPiece::SetStance(const float3& lift, const CQuaternion& turn)
+{
+	const CQuaternion& was = stanceTurn;
+	if (stanceLift.same(lift) && was.x == turn.x && was.y == turn.y && was.z == turn.z && was.r == turn.r)
+		return false;
+
+	stanceLift = lift;
+	stanceTurn = turn;
+	stanced = !lift.same(ZeroVector) || turn.x != 0.0f || turn.y != 0.0f || turn.z != 0.0f || turn.r != 1.0f;
+	if (!dirty)
+		SetDirty();
+	localModel->SetBoundariesNeedsRecalc();
+	return true;
 }
 
 void LocalModelPiece::Draw() const

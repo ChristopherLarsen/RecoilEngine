@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/UnitScript/Burster.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
+#include "Game/KT1/Rules/UnitScript/GroundStance.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
@@ -126,21 +127,6 @@ struct Pose {
 		U.layer = U.inAir ? Y_AIR : (U.land ? Y_LAND : (y < -2.5f ? (U.agl < 3 ? Y_FLOOR : Y_UNDER) : Y_SURFACE));
 		if (known && U.layer != was) LayerChange(U, was);
 		else if (!known) { U.transP = 0; U.transWant = Transform::WantForLayer(U.layer); }   // first sense (built in water): the pose starts unfolded, wanted from the starting layer
-	}
-
-	void GroundTilt(UnitState& U, float& p, float& r) {
-		if (U.tiltSet && U.tiltX == U.px && U.tiltZ == U.pz && U.tiltH == U.hd) { p = U.tiltP; r = U.tiltR; return; }
-		const float3 n = CGround::GetSmoothNormal((float)U.px, (float)U.pz, true);
-		const float nx = n.x, ny = n.y, nz = n.z;
-		if (ny < 0.01f) { p = 0; r = 0; }   // DESIGN: animation tuning of scripts/pm/loco.lua
-		else {
-			const float fx = math::sin(U.hd), fz = math::cos(U.hd);
-			const float rx = -math::cos(U.hd), rz = math::sin(U.hd);
-			const float up = -(nx * fx + nz * fz) / ny;
-			const float right = -(nx * rx + nz * rz) / ny;
-			p = Deg(math::atan(up)); r = Deg(math::atan(-right));
-		}
-		U.tiltSet = true; U.tiltX = U.px; U.tiltZ = U.pz; U.tiltH = U.hd; U.tiltP = p; U.tiltR = r;
 	}
 
 	// loco.lua SpinTo: a Spin only when the target moved by SPIN_EPS (0.5 rad/s), or to stop
@@ -297,7 +283,7 @@ struct Pose {
 						// StraightLegs is effectively always true in the original.
 						const bool hasKnee = i < U.knees.size() && U.knees[i] >= 0 && i < U.feet.size() && U.feet[i] >= 0;
 						bool planted = false;
-						if (rate != 0 && U.land && hasKnee) {
+						if (rate != 0 && U.land && hasKnee && !GroundStance::SetsFeet(*u)) {   // GroundStance sets the feet itself
 							Core::UnitScript::FootPoint hip, knee, foot;
 							if (PiecePos(u, U.legs[i], hip) && PiecePos(u, U.knees[i], knee) && PiecePos(u, U.feet[i], foot)) {
 								const float groundY = (float)CGround::GetHeightReal(foot.x, foot.z, true);
@@ -354,8 +340,9 @@ struct Pose {
 		}
 		// the body (R8)
 		float tp = 0, tr = 0;
-		if (U.body == B_TERRAIN && U.land && u->upright) GroundTilt(U, tp, tr);   // any other unit's own axes lie on the slope already (AdjustCornersToWaterLine)
-		else if (Core::UnitScript::RockBody(U)) {                  // gentle rock (R5, R7): ROCK[band], more while moving
+		// a body that follows the terrain (B_TERRAIN) takes no tilt here: the unit's own axes lie on the slope already (AdjustCornersToWaterLine),
+		// and one that stands upright stays so, on legs that reach for the ground (GroundStance.h)
+		if (Core::UnitScript::RockBody(U)) {                  // gentle rock (R5, R7): ROCK[band], more while moving
 			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (Core::UnitScript::SurfaceTurn(U, submarine))

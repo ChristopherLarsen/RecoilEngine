@@ -1,0 +1,65 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Move/GroundStance.h, engine-free (owner 2026-12-26: a unit's feet stay on the ground, not in it).
+
+#include "../KT1Test.h"
+
+#include <cmath>
+
+#include "Game/KT1/Core/Move/GroundStance.h"
+
+using namespace KT1::Core::Move::Stance;
+
+namespace {
+	bool Near(float a, float b, float by = 0.001f) { return std::fabs(a - b) <= by; }
+	bool Near(V3 a, V3 b, float by = 0.001f) { return Near(a.x, b.x, by) && Near(a.y, b.y, by) && Near(a.z, b.z, by); }
+}
+
+KT1_CASE("STANCE-NORMAL", "level ground gives straight up to the bit, a slope its normal, and nothing leans past the steepest ground") {
+	const V3 flat = SlopeNormal(2.0f, 3.0f, {5.0f, 5.0f, 5.0f, 5.0f});
+	KT1_CHECK(flat.x == 0.0f && flat.y == 1.0f && flat.z == 0.0f);
+	const V3 up = SlopeNormal(2.0f, 3.0f, {1.2f, 1.2f, -1.2f, -1.2f});   // rises 0.4 along z
+	KT1_CHECK(Near(up.x, 0.0f) && Near(up.z / up.y, -0.4f));
+	const V3 wall = SlopeNormal(1.0f, 1.0f, {50.0f, -50.0f, 50.0f, -50.0f});
+	KT1_CHECK(Near(-wall.x / wall.y, STEEPEST));
+}
+
+KT1_CASE("STANCE-LEG-REST", "a leg whose foot is where it belongs keeps its knee") {
+	const V3 hip{2, 10, 0}, knee{3, 6, 2}, foot{4, 2, -1};
+	const Leg l = Bend(hip, knee, foot, foot);
+	KT1_CHECK(Near(l.knee, knee) && Near(l.foot, foot));
+}
+
+KT1_CASE("STANCE-LEG-BENDS", "the foot reaches its place, both bones keep their length, and the knee stays on its side") {
+	const V3 hip{2, 10, 0}, knee{3, 6, 2}, foot{4, 2, -1};
+	for (const V3 to : {V3{4, 5, -1}, V3{4, 1.6f, -1}, V3{3, 4, 2}}) {
+		const Leg l = Bend(hip, knee, foot, to);
+		KT1_CHECK(Near(l.foot, to, 0.002f));
+		KT1_CHECK(Near(Length(l.knee - hip), Length(knee - hip), 0.002f) && Near(Length(l.foot - l.knee), Length(foot - knee), 0.002f));
+		KT1_CHECK(l.knee.z > 0.0f);
+	}
+	const Leg straight = Bend({0, 10, 0}, {0, 5, 0}, {0, 0, 0}, {0, 3, 0});
+	KT1_CHECK(Near(straight.foot, {0, 3, 0}) && straight.knee.z > 1.0f);
+	const Leg far = Bend(hip, knee, foot, {4, -40, -1});   // out of reach: as far as it goes
+	KT1_CHECK(Length(far.foot - hip) <= Length(knee - hip) + Length(foot - knee));
+}
+
+KT1_CASE("STANCE-BODY", "the body stays while every leg reaches, comes down for the lowest foot, and rises when a leg cannot fold further or the ground comes up to it") {
+	const Range level[2] = {BentLeg(5, 5, 9, 1, 0), BentLeg(5, 5, 9, 1, 0)};
+	KT1_CHECK(BodyShift(level, 2) == 0.0f);
+	const Range slope[2] = {BentLeg(5, 5, 9, 1, 2), BentLeg(5, 5, 9, 1, -3)};
+	KT1_CHECK(Near(BodyShift(slope, 2), std::sqrt(9.95f * 9.95f - 1) - 12, 0.01f));
+	const Range both[2] = {BentLeg(5, 5, 9, 1, 6), BentLeg(5, 5, 9, 1, 6)};
+	KT1_CHECK(BodyShift(both, 2) > 1.0f);
+	const Range slide[1] = {SlidingLeg(4, -1)};
+	KT1_CHECK(Near(BodyShift(slide, 1), -0.4f));
+	KT1_CHECK(Near(BodyShift(level, 2, 1.5f), 1.5f));
+	const Range apart[2] = {SlidingLeg(1, 3), SlidingLeg(1, -3)};   // too steep for both: the uphill foot stays out of the ground
+	KT1_CHECK(Near(BodyShift(apart, 2), 2.4f));
+}
+
+KT1_CASE("STANCE-TURN", "the shortest turn from one direction to another is a unit quaternion about their common normal") {
+	const Turn t = Between({0, 2, 0}, {0, 0, 3});
+	KT1_CHECK(Near(t.x, std::sqrt(0.5f)) && Near(t.y, 0) && Near(t.z, 0) && Near(t.r, std::sqrt(0.5f)));
+	const Turn same = Between({1, 2, 3}, {1, 2, 3});
+	KT1_CHECK(same.x == 0.0f && same.y == 0.0f && same.z == 0.0f && Near(same.r, 1.0f));
+}
