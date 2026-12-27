@@ -53,6 +53,7 @@ struct Rig {
 	enum Kind { NONE, HULL, LEGS } kind = NONE;
 	size_t pieces = 0;
 	std::vector<Leg> legs;
+	std::vector<std::vector<float3>> shins;   // only the long-shinned Arachnid giant, in knee-piece space
 	std::vector<int> bones;              // every piece from the root to the feet, a parent before its children
 	std::vector<V3> under;               // the underside of its body
 	float reach = 0.0f;                  // elmos from the unit's centre to its farthest foot
@@ -190,6 +191,21 @@ void CrawlerPoints(Rig& r, const Shape& s, const LocalModel& lm) {
 	}
 }
 
+// L24333: the crest cut through the middle of the shin, away from the knee and sole.
+// Keep actual mesh points, once per rig. The same position occurs at several texture seams.
+void ShinPoints(Rig& r, const LocalModel& lm) {
+	r.shins.resize(r.legs.size());
+	for (size_t i = 0; i < r.legs.size(); ++i) {
+		const Leg& leg = r.legs[i];
+		if (leg.knee < 0 || leg.tip) continue;
+		auto& points = r.shins[i];
+		for (const SVertexData& v : lm.pieces[leg.knee].original->GetVerticesVec()) {
+			if (std::none_of(points.begin(), points.end(), [&](const float3& p) { return p.same(v.pos); }))
+				points.push_back(v.pos);
+		}
+	}
+}
+
 Rig Make(const CUnit& u) {
 	Rig r;
 	const LocalModel& lm = u.localModel;
@@ -206,6 +222,8 @@ Rig Make(const CUnit& u) {
 		for (size_t i = 0; i < s.p.size(); ++i)
 			if (std::any_of(feet.begin(), feet.end(), [&](int f) { return s.Under(int(i), f); })) r.bones.push_back(int(i));   // the model lists a parent before its children
 		BellyPoints(r, s);
+		if (const auto it = d.customParams.find("art_model"); it != d.customParams.end() && it->second == "t4_land_mega_b_x")
+			ShinPoints(r, lm);
 	} else if (const auto it = d.customParams.find("art_model"); it != d.customParams.end() && it->second == "t4_land_mega_a") {
 		CrawlerPoints(r, s, lm);
 	}
@@ -330,6 +348,27 @@ void ReadPose(const Rig& r, const LocalModel& lm, Pose& pose) {
 	}
 }
 
+// Apply the same knee turn as SetLeg. Check the world height at the posed point directly:
+// only a trial target needs adjustment, not the model's origin or its other planted feet.
+void ClearShin(const Leg& leg, const std::vector<float3>& points, const CUnit& u, const Pose& pose, float shift, Step& s) {
+	if (points.empty()) return;
+	const Transform& bone = pose.at[leg.knee];
+	const auto depth = [&](float lift) {
+		Step trial = s;
+		trial.target.y += lift;
+		const SC::Leg to = Reach(trial, {0.0f, shift, 0.0f});
+		const Transform shin{ShinTurn(trial, to) * bone.r, From(to.knee), bone.s};
+		float in = 0.0f;
+		for (const float3& point : points) {
+			const float3 p = shin * point;
+			const float3 at = u.pos - u.rightdir * p.x + u.updir * p.y + u.frontdir * p.z;
+			in = std::max(in, CGround::GetHeightReal(at.x, at.z) - at.y);
+		}
+		return in;
+	};
+	s.target.y += SC::ShinLift(SC::Length(s.end - s.knee), depth, LEVEL);
+}
+
 void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 	const Level ground{u, KT1::FactoryDeck(deck >= 0 ? unitHandler.GetUnit(deck) : nullptr, &u)};
 	ReadPose(r, u.localModel, pose);
@@ -356,6 +395,10 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 		return in;
 	}, LEVEL);
 	pose.set[0].lift.y = shift;
+	if (deck < 0) {
+		for (size_t i = 0; i < r.shins.size(); ++i)
+			ClearShin(r.legs[i], r.shins[i], u, pose, shift, steps[i]);
+	}
 	for (size_t i = 0; i < r.legs.size(); ++i) SetLeg(r.legs[i], u.localModel, steps[i], shift, pose);
 }
 
