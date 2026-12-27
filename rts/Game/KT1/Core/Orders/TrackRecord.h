@@ -56,7 +56,7 @@ enum class TrackEventKind : uint8_t {   // Count ends it: the trace refuses a va
 	Leave,             // UnitDestroyed: nothing is kept of the unit
 	Fresh,             // UnitCommand: a ground mover was given a move
 	Mark,              // a blocking change: an immobile unit or blocking feature appeared or went (RS.Mark)
-	Stopped,           // UnitCommand: a stop, not queued: its move is over, not dropped by the engine
+	Stopped,           // UnitCommand: a stop, not queued, or the removal of its move: that move is over, not dropped by the engine
 	Count
 };
 

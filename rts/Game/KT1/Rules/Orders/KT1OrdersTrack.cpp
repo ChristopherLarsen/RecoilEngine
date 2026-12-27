@@ -145,8 +145,9 @@ public:
 		Note(e);
 	}
 	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override {
-		const bool stops = c.GetID() == CMD_STOP && (c.GetOpts() & SHIFT_KEY) == 0;
-		if (!track.active || Fakes::Is(u) || (c.GetID() != CMD_MOVE && !stops)) return;
+		if (!track.active || Fakes::Is(u)) return;
+		const bool stops = (c.GetID() == CMD_STOP && (c.GetOpts() & SHIFT_KEY) == 0) || (c.GetID() == CMD_REMOVE && Removes(u, c));
+		if (c.GetID() != CMD_MOVE && !stops) return;
 		CO::TrackEvent e;
 		e.kind = stops ? CO::TrackEventKind::Stopped : CO::TrackEventKind::Fresh;
 		e.unit = u->id;
@@ -158,6 +159,15 @@ public:
 	void FeatureDestroyed(const CFeature* f) override { Blocking(f); }
 
 private:
+	// The pass's own removals come here too: it has read what it needs of the track, and writes the new one after them (TrackStep Fail, ApplyRedirect).
+	// During the Lua's walk its events wait until after it, so those are left out
+	static bool Removes(const CUnit* u, const Command& c) {
+		if (track.walking || track.state == nullptr) return false;
+		std::vector<float> named;
+		for (unsigned int i = 0; i < c.GetNumParams(); ++i) named.push_back(c.GetParam(i));
+		return CO::RemovesTracked(*track.state, u->id, named, (c.GetOpts() & ALT_KEY) != 0, CMD_MOVE);
+	}
+
 	// the ferry order (UI-GAP-024): dragged from the pickup point to the set-down point
 	static void FerryButton(CUnit& transport) {
 		if (transport.commandAI == nullptr || !Check::MayWrite()) return;

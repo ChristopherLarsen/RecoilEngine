@@ -165,6 +165,10 @@ void NoteFresh(State& state, UnitId unit, int32_t defID, Step now);
 // (unit/tasks/CUnitMoveTask.cpp:330-346, 201-207); the navigator forgets its path and goal and passes on an empty path
 // (ai/CAiNavigatorImpl.cpp:1456-1471, ai/CAiNavigatorLand.cpp:533-556), on which the unit brakes (ai/CAiSteeringImpl.cpp:1176-1187)
 void NoteStopped(State& state, UnitId unit);
+// A remove command names the unit's tracked move, by its tag or by its kind, as CCommandAI::ExecuteRemove reads it: that move is over too. Asked when
+// the command arrives and not of the queue: the engine may have dropped the order already, and the next pass would give it again
+// (PROBE-MOVE3-GOROUND-REMOVED)
+bool RemovesTracked(const State& state, UnitId unit, std::span<const float> named, bool byKind, int32_t moveKind);
 // after a pass: moves given before this step have been seen
 void DropStaleFresh(State& state, Step now);
 // ord_orders.lua GG.Ord.EngineEndsBlocked: the fork's route follower ends this unit's blocked moves. Whether the engine

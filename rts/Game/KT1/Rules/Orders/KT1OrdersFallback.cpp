@@ -23,7 +23,6 @@
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 
 #include "Game/KT1/Core/Orders/QueueHandling.h"
-#include "Game/KT1/Core/Orders/TrackStep.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/CommandHooks.h"
 #include "Game/KT1/Host/Phases.h"
@@ -108,14 +107,6 @@ bool MoreMoves(const CUnit* u, uint32_t tag) {
 	return false;
 }
 
-// the tracked move was taken off the queue (an order put in front of it leaves it there): it is over, not dropped by the engine, and is not given
-// again. The tracking's own removal is told so too: it has read what it needs, and writes its new track after it (TrackStep Fail, ApplyRedirect)
-void NoteRemoved(CO::State& s, Core::DenseIndex::Slot slot, const CUnit* u, uint32_t tag) {
-	const CO::MoveTrack& m = s.move[slot];
-	const CCommandQueue& q = u->commandAI->commandQue;
-	if (m.active && m.tag == tag && (q.empty() || q.front().GetTag() != tag)) CO::NoteStopped(s, u->id);
-}
-
 // Lua gadget:UnitCmdDone
 void OnCmdDone(const CUnit* u, const Command& c) {
 	CO::State* s = Internal::State();
@@ -126,7 +117,6 @@ void OnCmdDone(const CUnit* u, const Command& c) {
 	const bool interrupted = CO::InterruptedOrder<Command>::Is(c);
 	if (interrupted && c.GetID() == CO::CUSTOM_WAYPOINT && !Check::InCheck(SYSTEM))
 		s->waypointStep[slot] = CO::WaypointStep{};
-	if (interrupted && c.GetID() == CMD_MOVE && !Check::InCheck(SYSTEM)) NoteRemoved(*s, slot, u, c.GetTag());
 	if (c.GetID() == CMD_MOVE && c.GetNumParams() >= POINT_PARAMS && !interrupted) {
 		const CO::DefFacts* d = s->DefOf(u->id);
 		CO::MoveDoneFacts f;
