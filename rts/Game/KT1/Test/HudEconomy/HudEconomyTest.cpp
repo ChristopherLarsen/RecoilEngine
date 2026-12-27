@@ -248,9 +248,10 @@ KT1_CASE("HUD-ECO-LEVELS-QUIET", "no flash for the first figures after a reset a
 }
 
 KT1_CASE("HUD-ECO-SOURCES", "the lines of the box add up to the panel's income and spending; work is what upkeep leaves of the grant") {
-	KT1_CHECK(KindOf("T1-MEX-A", false, false) == Kind::Extractor && KindOf("T2-MFAB-X", true, false) == Kind::Converter);
-	KT1_CHECK(KindOf("T1-HYDRO-Y", false, false) == Kind::Generator && KindOf("T4-PGEN-Y", false, false) == Kind::Generator);
-	KT1_CHECK(KindOf("T1-RADAR-A", false, true) == Kind::Sensor && KindOf("T3-LAND-DEPUTY-A", false, false) == Kind::Other);
+	KT1_CHECK(KindOf("T1-MEX-A", false, false, false) == Kind::Extractor && KindOf("T2-MFAB-X", true, false, false) == Kind::Converter);
+	KT1_CHECK(KindOf("T1-HYDRO-Y", false, false, false) == Kind::Generator && KindOf("T4-PGEN-Y", false, false, false) == Kind::Generator);
+	KT1_CHECK(KindOf("T1-RADAR-A", false, true, false) == Kind::Sensor && KindOf("T2-SHIELD-A", false, true, false) == Kind::Sensor);
+	KT1_CHECK(KindOf("T3-LAND-DEPUTY-A", false, true, false) == Kind::Other && KindOf("", false, true, true) == Kind::Other);   // both with a shield
 	const auto unit = [](KT1::Core::Economy::Amounts made, KT1::Core::Economy::Amounts upkeep, bool running = true) {
 		KT1::Core::Economy::UnitRates out;
 		out.made = made;
@@ -290,4 +291,9 @@ KT1_CASE("HUD-ECO-SOURCES", "the lines of the box add up to the panel's income a
 	material.granted = 40.0f;
 	lines = Lines(from, true, material);
 	KT1_CHECK(lines.size() == 5 && sum(lines, true) == 138.0f && lines.back().amount == -40.0f);
+	Sources idle;                             // converters that are all off still have their line, on both sides
+	idle.Add(Kind::Converter, unit({}, {}, false));
+	KT1_CHECK(Lines(idle, true, Resource()).front().text == std::string_view("converters") && Lines(idle, true, Resource()).size() == 2);
+	lines = Lines(idle, false, Resource());
+	KT1_CHECK(lines.size() == 2 && lines.front().text == std::string_view("converters") && lines.front().amount == 0.0f);
 }

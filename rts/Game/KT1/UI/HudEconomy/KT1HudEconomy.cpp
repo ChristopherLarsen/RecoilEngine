@@ -125,9 +125,12 @@ void Role(Rml::Element* element, const char* prefix, const char* const (&names)[
 
 std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Readout& row,
 		bool bulkhead, bool efficiency, bool warningsOff, const char* flash, const char* forcedEta, const char* maxText, float maxValue) {
-	const bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= (bulkhead ? 2e6f : 1e4f);   // DESIGN: what still fits the line
+	bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= 10000.0f;
+	if (bulkhead) {                          // the top line's place is fixed: smaller figures when it holds more than this
+		constexpr size_t FITS = 23;          // DESIGN: characters, as in 885,600 / 1,152,000 +10,350
+		dense = Amount(row.store, false).size() + Amount(row.capacity, false).size() + Amount(std::abs(row.net), false).size() + 1 > FITS;
+	}
 	el.card->SetClass("dense", dense);
-	Width(el.fill, row.fill);
 	if (bulkhead) {
 		Text(el.store, Amount(std::clamp(row.store, 0.0f, FACE_MAX), false));
 		Text(el.capacity, Amount(std::clamp(row.capacity, 0.0f, FACE_MAX), false));
@@ -265,7 +268,7 @@ std::string SourcesBox(size_t resource, const E::Resource& raw, const E::Readout
 		if (std::string_view(one.text) == "converters")
 			label = HudData::T(from->convertersOff > 0 ? "hud.eco.converters_off" : "hud.eco.converters",
 				{{"n", std::to_string(from->convertersOn)}, {"off", std::to_string(from->convertersOff)}});
-		line(label, one.amount > 0.0f ? Signed(one.amount) : Spent(-one.amount));
+		line(label, one.amount > 0.0f || (material && one.amount == 0.0f && std::string_view(one.text) == "converters") ? Signed(one.amount) : Spent(-one.amount));
 	}
 	if (!material && from->convertersOff > 0)
 		out += "<div class=\"eco-detail-note\">" + HudData::T("hud.eco.converters_need", {{"n", Amount(from->convertersNeed, false)}}) + "</div>";
