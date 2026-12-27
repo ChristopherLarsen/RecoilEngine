@@ -753,6 +753,59 @@ KT1_RATE_CASE("ORD-TRK-STEP-NUDGED", "PTH-002-G: a unit its neighbours push abou
 	KT1_CHECK_EQ(sim.failed.size(), 1u);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-TRAFFIC", "PTH-002-E: held up by passing traffic an order lasts, also as the way comes free; then its clocks run anew") {
+	const auto held = [&](Sim& sim, bool on) -> Unit& {
+		Unit& u = sim.Mover(3, FOLLOWER);
+		u.route.waitsForTraffic = on;
+		u.route.moved = true;                                     // jostled: only the clock by its place runs
+		u.ahead = {{9, 5}};
+		sim.Run(0, static_cast<Step>(sim.run.params.giveUp) * 2);
+		KT1_CHECK(sim.failed.empty());
+		u.ahead.clear();                                          // the last of them has passed
+		return u;
+	};
+	Sim sim(testCase.StepsPerSecond());
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	const Step freed = giveUp * 2 + 1;
+	held(sim, true);
+	sim.Run(freed, freed + giveUp - sim.run.params.period - 1);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(freed + giveUp - sim.run.params.period, freed + giveUp + sim.run.params.period);
+	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].why == FailReason::NoProgress);
+	// a friend that only stands ahead stops nothing
+	Sim stands(testCase.StepsPerSecond());
+	Unit& u = stands.Mover(3, FOLLOWER);
+	u.route.waitsForTraffic = true;
+	u.route.moved = true;
+	u.ahead = {{9, 0}};
+	stands.Run(0, giveUp);
+	KT1_CHECK_EQ(stands.failed.size(), 1u);
+	// switched off, the clock that ran on meanwhile ends the order at once
+	Sim old(testCase.StepsPerSecond());
+	held(old, false);
+	old.Run(freed, freed + old.run.params.period);
+	KT1_CHECK_EQ(old.failed.size(), 1u);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-TRAFFIC-GOAL", "PTH-002-J: in the crowd at its own goal the clocks run on with a friend driving ahead; a step farther off they start again") {
+	const auto endsAsItsClear = [&](float off) {
+		Sim sim(testCase.StepsPerSecond());
+		const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+		Unit& u = sim.Mover(3, FOLLOWER);
+		u.facts.x = 900 - (sim.run.params.ahead + sim.run.params.aheadRadius + off);
+		u.route.waitsForTraffic = true;
+		u.route.moved = true;
+		u.ahead = {{9, 5}};
+		sim.Run(0, giveUp * 2);
+		KT1_CHECK(sim.failed.empty());                            // no end while the friend drives, in both
+		u.ahead.clear();
+		sim.Run(giveUp * 2 + 1, giveUp * 2 + 1 + sim.run.params.period);
+		return !sim.failed.empty() && sim.failed[0].why == FailReason::NoProgress;
+	};
+	KT1_CHECK(endsAsItsClear(-1));
+	KT1_CHECK(!endsAsItsClear(1));
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-FRESH", "a ground mover's new move brings a pass forward one step, once") {
 	Sim sim(testCase.StepsPerSecond());
 	NoteFresh(*sim.s, 3, LAND, 7);
