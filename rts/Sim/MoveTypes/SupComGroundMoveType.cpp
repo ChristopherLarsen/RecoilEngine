@@ -4971,7 +4971,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	if (factory != nullptr && !supported)
 		return; // the scripted pose already follows terrain beyond the ramp
 
-	onTerrain = !hover && !(deck.platen > 0.0f && supported);
+	onTerrain = !hover && !supported;   // on any raised platform the feet stand on it, not on the land under it (GroundStance)
 	float height = hMean;
 
 	if (deck.platen > 0.0f && supported) {
