@@ -883,6 +883,9 @@ void CSupComAirMoveType::UpdateFlight()
 
 		// MOV-016 v10: a fighter-bomber lining up on a ground or naval target flies the pass at the bomber share of the top speed
 		topSpeed = KT1::Core::AirAttack::BomberScale(topSpeed, bomberSpeedShare, BomberActive());
+		// PARITY: faf-re CUnitMotion.cpp:3601, 3783: the share is of its top speed, never of its least
+		if (orbitRadius <= 0.0f)
+			topSpeed = std::max(topSpeed, LeastSpeed());
 
 		// always forwards along the heading, turning towards the goal (round it when idle)
 		if (orbitRadius > 0.0f && AttackTarget() == nullptr && aimDist > 1.0f) {
