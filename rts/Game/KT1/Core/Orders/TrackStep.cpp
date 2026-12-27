@@ -582,6 +582,14 @@ OrderIssue ToIssue(const TrackOrder& order, const TrackOrderIds& ids) {
 
 void NoteStopped(State& state, UnitId unit) { Drop(state, unit); }
 
+bool RemovesTracked(const State& state, UnitId unit, std::span<const float> named, bool byKind, int32_t moveKind) {
+	const MoveTrack* held = Held(state, unit);
+	if (held == nullptr)
+		return false;
+	const int32_t value = byKind ? moveKind : static_cast<int32_t>(held->tag);
+	return std::any_of(named.begin(), named.end(), [value](float v) { return static_cast<int32_t>(v) == value; });
+}
+
 void NoteFresh(State& state, UnitId unit, int32_t defID, Step now) {
 	const DefFacts* def = state.Def(defID);
 	if (def == nullptr || !def->GroundMover())

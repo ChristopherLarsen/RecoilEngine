@@ -648,6 +648,29 @@ KT1_RATE_CASE("ORD-TRK-STEP-STOPPED", "a move to a closed goal that the player s
 	}
 }
 
+// PROBE-MOVE3-GOROUND-REMOVED: the engine had dropped the order already when the player's removal came, and the tank drove off after all
+KT1_RATE_CASE("ORD-TRK-STEP-REMOVED", "a removal names the tracked move by its tag or by its kind, in the queue still or dropped already") {
+	constexpr int32_t MOVE = 10, FIGHT = 16;   // CMD_MOVE, CMD_FIGHT
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3);
+	const auto names = [&sim](float value, bool byKind) {
+		const float other = 9999;
+		return RemovesTracked(*sim.s, 3, std::vector<float>{other, value}, byKind, MOVE);
+	};
+	KT1_CHECK(!names(MOVE, true));                         // nothing tracked yet
+	sim.Pass(0);
+	const float tag = static_cast<float>(TrackOf(*sim.s, 3)->tag);
+	KT1_CHECK(names(tag, false) && names(MOVE, true));
+	KT1_CHECK(!names(tag + 1, false) && !names(FIGHT, true));
+	KT1_CHECK(!RemovesTracked(*sim.s, 3, {}, false, MOVE) && !RemovesTracked(*sim.s, 4, std::vector<float>{tag}, false, MOVE));
+	sim.w.units[3].queue.clear();                          // dropped by the engine, no pass yet
+	sim.w.units[3].fill = Fill(Reach::Unreachable, 400, 100, SQUARES);
+	KT1_CHECK(names(tag, false));
+	ApplyTrackEvent(*sim.s, {TrackEventKind::Stopped, 3});
+	sim.Pass(sim.run.params.period);
+	KT1_CHECK(sim.w.units[3].queue.empty() && sim.failed.empty() && TrackOf(*sim.s, 3) == nullptr);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-RETRY", "a redirect gone at once is given again three times, then failed") {
 	Sim sim(testCase.StepsPerSecond());
 	ClosedGoal(sim);
