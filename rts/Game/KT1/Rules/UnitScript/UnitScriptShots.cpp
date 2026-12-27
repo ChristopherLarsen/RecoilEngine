@@ -109,7 +109,10 @@ void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
 		Turn(w.yaw2, 1, w.yaw2Rate, upper);
 		yaw = US::WrapAngle(yaw - upper);
 	}
-	if (w.yaw >= 0) Turn(w.yaw, 1, w.yawRate, w.aft ? US::WrapAngle(yaw - float(math::PI)) : yaw);
+	if (w.yaw < 0) return;
+	const float heading = w.aft ? US::WrapAngle(yaw - float(math::PI)) : yaw;
+	Turn(w.yaw, 1, w.yawRate, heading);
+	if (definition->pairedYaw >= 0) Turn(definition->pairedYaw, 1, w.yawRate, heading);
 }
 
 void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
@@ -367,10 +370,9 @@ void CKT1UnitScript::ShowReloaded() {
 void CKT1UnitScript::Kick(const WeaponDef& w, int piece, float reload) {
 	if (piece < 0) return;
 	const KickDef& k = w.kick;
-	// DESIGN: the internal rail moves in its yaw parent's frame. Resolve
-	// the recoil along its current elevation instead of sliding horizontally.
-	const bool rail = definition->vtol.Active() && w.mount == 2;   // DESIGN: rail mount
-	const float angle = rail ? -SafeGetPiece(piece)->GetRotation().x : k.angle;
+	// These barrels slide in the yaw parent's frame. Follow the current elevation.
+	const bool elevated = definition->pairedYaw >= 0 || (definition->vtol.Active() && w.mount == 2);
+	const float angle = elevated ? -SafeGetPiece(piece)->GetRotation().x : k.angle;
 	const float c = math::cos(angle), sn = math::sin(angle);
 	Move(piece, 2, k.out * c, -k.back * c);   // DESIGN: the z axis
 	if (angle != 0) Move(piece, 1, k.out * sn, -k.back * sn);
