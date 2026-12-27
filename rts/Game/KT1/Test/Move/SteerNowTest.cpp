@@ -13,8 +13,16 @@ namespace {
 struct Dir { float x, z; };
 Dir Way(float degrees) { return {std::sin(degrees * 0.0174532925f), std::cos(degrees * 0.0174532925f)}; }
 short Of(const Dir& d) { return short(int(std::lround(std::atan2(d.x, d.z) * 10430.378f))); }
-float Steer(const Dir& asked, const Dir& answer, const Dir& now, const Dir& nose) { return SteerHeading(asked, answer, now, nose, Of) / 182.044f; }
+float Steer(const Dir& asked, const Dir& answer, const Dir& now, const Dir& nose) { return SteerHeading(asked, answer, now, nose, Of, false) / 182.044f; }
 bool Near(float a, float b) { return std::fabs(a - b) < 0.05f; }
+}
+
+KT1_CASE("MOVE-STEER-FACTORY", "factory rollout uses the cached answer until a normal order takes over") {
+	const Dir asked = Way(45), answer = Way(60), now = Way(-20), nose = Way(5);
+	KT1_CHECK(SteerHeading(asked, answer, now, nose, Of, true) == Of(answer));
+	KT1_CHECK(SteerHeading(asked, answer, Dir{0, 0}, nose, Of, true) == Of(answer));
+	KT1_CHECK(Near(Steer(asked, answer, now, nose), -5));
+	KT1_CHECK(Near(Steer(asked, answer, Dir{0, 0}, nose), 5));
 }
 
 KT1_CASE("MOVE-STEER-NEW-ORDER", "the first step of an order steers for its own point, not for the last order's direction and not for none") {
