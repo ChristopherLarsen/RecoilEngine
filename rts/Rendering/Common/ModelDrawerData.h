@@ -173,7 +173,7 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 	ScopedTransformMemAlloc& stma = GetObjectTransformMemAlloc(o);
 
 	auto tmPrev = o->preFrameTra;
-	auto tmCurr = Transform::FromMatrix(o->GetTransformMatrix(true)); //synced transform
+	auto tmCurr = KT1::UnitArtShade::CurrentWorld(o); // KT1 hook: same convention as preFrameTra
 	KT1::UnitArtShade::ScaleWorld(o, tmPrev, tmCurr); // KT1 hook: visual model scale
 
 	// conditionally update new and prev synced positions
