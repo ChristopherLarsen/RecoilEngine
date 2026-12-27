@@ -13,7 +13,8 @@ namespace KT1::Front {
 
 // the HUD's parts that hiding the HUD leaves drawn (hudparts.lua)
 inline constexpr const char* HUD_PARTS[] = {"lcol", "rcol", "chatfeed", "chatline", "minimap", "cmdblock", "selstrip", "clockbar", "alerts", "caption", "ucard", "bands", "offer",
-	"paused", "gameover", "connection"};
+	"paused", "gameover", "connection",
+	"pan-res", "pan-clk", "pan-eco", "pan-bars", "pan-score", "pan-map", "pan-chat", "pan-unit", "pan-tape", "pan-ord", "pan-ping", "pan-right", "pan-groups", "edit"};   // the Bulkhead look's
 
 class FrontPanel: public HudKit::Panel {
 protected:

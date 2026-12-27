@@ -3,6 +3,7 @@
 
 #include "HudStore.h"
 #include "HudCoreState.h"
+#include "HudDocument.h"
 #include "HudProfile.h"
 
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -73,7 +74,7 @@ void MapClear(lua_State* L) {
 			if (!r) return std::nullopt;
 			return H::PanelRect{r->x, r->y, r->width, r->height};
 		},
-		[](float value, char* buffer) { spring_lua_format(value, "%.0f", buffer); }, view.width, view.height);
+		[](float value, char* buffer) { spring_lua_format(value, "%.0f", buffer); }, view.width, view.height, Bulkhead());
 	lua_createtable(L, static_cast<int>(clear.count), 0);
 	for (size_t i = 0; i < clear.count; ++i) {
 		lua_newtable(L);

@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "System/Log/ILog.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Input/KeyInput.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -51,6 +52,8 @@ protected:
 	}
 	void Attach() override {
 		moving = nullptr;
+		pendingPicker = false;
+		if (Bulkhead()) return;           // HudPlaces moves its panels
 		for (auto& w: windows) {
 			w.applied.reset();
 			Load(w);
@@ -63,6 +66,7 @@ protected:
 		if (!pendingPicker) Handle("relpanel", windows.front());
 	}
 	void Update(float) override {
+		if (Bulkhead()) return;
 		if (pendingPicker && HudKit::El("relpanel")) {
 			Handle("relpanel", windows.front());
 			pendingPicker = false;
@@ -99,6 +103,7 @@ protected:
 	bool testDone = false;
 	int Event(const std::string& name) override {
 		enum { X, Y, BUTTON };            // DESIGN: argument places
+		if (Bulkhead()) return 0;
 		if (name == "reset") {
 			for (auto& w: windows) Reset(w);
 			return 0;

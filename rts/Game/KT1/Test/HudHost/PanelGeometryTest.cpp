@@ -34,6 +34,13 @@ KT1_CASE("HUDHOST-PANEL-CLEAR", "the camera retains panel order, excludes missin
 		return std::nullopt;
 	}, marker, 1280.0f, 720.0f);
 	KT1_CHECK_EQ(observed, std::string("eco minimap rcol clockbar orders"));
+	observed.clear();
+	const PanelClearance bulkhead = CollectPanelClearance([&](std::string_view id) -> std::optional<PanelRect> {
+		observed += std::string(id) + ' ';
+		return PanelRect{1, 2, 3, 4};
+	}, marker, 1280.0f, 720.0f, true);
+	KT1_CHECK_EQ(observed, std::string("eco bars minimap score clockbar ucard orders build "));
+	KT1_CHECK_EQ(bulkhead.count, std::size_t(8));
 	const PanelClearance empty = CollectPanelClearance([](const char*) -> std::optional<PanelRect> {
 		return std::nullopt;
 	}, marker, 1280.0f, 720.0f);

@@ -3,13 +3,19 @@
 #ifndef KT1_UI_HUDHOST_DOCUMENT_H
 #define KT1_UI_HUDHOST_DOCUMENT_H
 
+#include "Game/KT1/Core/HudHost/HudLook.h"
+
 struct lua_State;
 namespace Rml { class ElementDocument; }
 
 namespace KT1 {
 
 // Lua panels share the existing HUD context. The native host owns only the document it opened.
-bool OpenHudDocument(lua_State* L, int widgetIndex);
+// The wanted look's document, or the glass one when that does not open.
+bool OpenHudDocument(lua_State* L, int widgetIndex, Core::HudHost::Look wanted);
+// The look that is on screen. Panels branch on this, never on the profile: that is the next match's.
+Core::HudHost::Look HudLook();
+bool Bulkhead();
 Rml::ElementDocument* OwnedHudDocument();
 bool CloseHudDocument();
 
