@@ -77,6 +77,21 @@ struct Foundation {
 	}
 };
 
+struct SlopeNormal { float x, y, z; };
+
+// PARITY: a structure that levels its skirt (and not to one height) is turned to the ground under it, by the mean slope over its
+// footprint; one of a single map unit reads one side of each axis (lua.nx2 lua/sim/units/StructureUnit.lua 112 to 131,
+// lua/sim/TerrainUtils.lua GetTerrainSlopeAngles). height(x, z) is the ground; mapUnit is one map unit in world units.
+template<typename Height>
+SlopeNormal StructureUp(float x, float z, float width, float depth, float mapUnit, Height height) {
+	const float y = height(x, z), hw = width * 0.5f, hd = depth * 0.5f;
+	const float east = (height(x + hw, z) - y) / hw, north = (height(x, z - hd) - y) / hd;
+	const float risingX = width >= 2.0f * mapUnit ? (east - (height(x - hw, z) - y) / hw) * 0.5f : east;
+	const float risingZ = depth >= 2.0f * mapUnit ? ((height(x, z + hd) - y) / hd - north) * 0.5f : -north;
+	const float inverse = 1.0f / std::sqrt(risingX * risingX + 1.0f + risingZ * risingZ);
+	return { -risingX * inverse, inverse, -risingZ * inverse };
+}
+
 } // namespace KT1::Core::Placement
 
 #endif
