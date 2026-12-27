@@ -23,6 +23,8 @@
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Sim/Misc/TeamHandler.h"    // KT1 lint: allow draw-sim-include validate the local viewing army
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
+#include "Map/Ground.h"
+#include "ScorchBox.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/FileSystem/VFSHandler.h"
 
@@ -70,6 +72,12 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 		GroundDecal* d = groundDecals->GetDecalById(id);
 		if (d == nullptr) return false;
 		Place(*d, r.x, r.z, r.halfX, r.halfZ);
+		if (r.kind == MarkKind::Scorch || r.kind == MarkKind::Crater || r.kind == MarkKind::Death) {
+			// bug 23: a blast mark lies straight down on the ground under it, as the original's (ScorchBox.h)
+			const float reach = std::sqrt(r.halfX * r.halfX + r.halfZ * r.halfZ);     // any rotation stays inside it
+			d->height = BoxHalfHeight([](float x, float z) { return CGround::GetHeightReal(x, z, false); }, r.x, r.z, reach, reach);
+			d->forcedNormal = float3(0.0f, 1.0f, 0.0f);
+		}
 		if (r.mapDressing)
 			d->userDefined[1] = float4(MAP_DRESSING_TAG, WaterOnly(terrainType) ? 1.0f : 0.0f, r.minAlpha, TerrainMaskThreshold(terrainType));
 		d->rot = r.rotation;

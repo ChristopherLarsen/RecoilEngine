@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
 #include "Game/KT1/Draw/Decals/Dressing.h"
+#include "Game/KT1/Draw/Decals/ScorchBox.h"
 #include "Game/KT1/Draw/Decals/ScorchTextures.h"
 #include "Game/KT1/Draw/Decals/TrackMarks.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h"
@@ -984,4 +985,13 @@ KT1_CASE("DEC-SCORCH-BIOMES", "each of the six biomes has its own four scorch ma
 	known.resize(173);                                          // a package from before lunar's marks
 	KT1_CHECK(ScorchTextures("lunar", known) == four(1));
 	KT1_CHECK(ScorchTextures("lunar", {}).empty());
+}
+
+KT1_CASE("DEC-SCORCH-BOX", "a blast mark's box takes every height of the ground under it; on flat ground it keeps the stock half diagonal") {
+	auto flat = [](float, float) { return 50.0f; };
+	KT1_CHECK(Near(BoxHalfHeight(flat, 100.0f, 100.0f, 30.0f, 40.0f), 50.0f));                 // sqrt(30^2 + 40^2)
+	auto slope = [](float x, float) { return 0.5f * x; };                                       // 1 in 2: 30 up at +60
+	KT1_CHECK(BoxHalfHeight(slope, 0.0f, 0.0f, 60.0f, 60.0f) >= 30.0f + BOX_MARGIN - 0.01f);
+	auto pit = [](float x, float z) { return (std::fabs(x) > 20.0f || std::fabs(z) > 20.0f) ? 0.0f : -120.0f; };  // mark in a crater
+	KT1_CHECK(BoxHalfHeight(pit, 0.0f, 0.0f, 40.0f, 40.0f) >= 120.0f);
 }
