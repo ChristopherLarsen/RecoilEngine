@@ -1,4 +1,4 @@
-#version 400 compatibility
+#version 130
 
 in vec4 forcedHeight;
 in vec4 posT; //posTL, posTR
@@ -12,12 +12,6 @@ in vec4 createParams4;
 in uvec4 createParams5; // { type:8; id:24; }
 in vec4 userDefined0; // supcom: x > 0.5 marks a Lua decal for the distance fade
 in vec4 userDefined1;
-
-// KT1: reuse the same vertex and fragment projections for the coverage pass.
-uniform int tarmacPass; // 0 ordinary, 1 choose, 2 draw
-uniform int tarmacCount;
-uniform vec4 tarmacUV0, tarmacUV1, tarmacUV2, tarmacUV3;
-flat out ivec2 vTarmacPick; // atlas slot, instance
 
 uniform sampler2D heightTex;
 uniform sampler2D groundNormalTex;
@@ -37,7 +31,7 @@ flat out vec4 vuvNorm;
 flat out vec4 vData2;
 flat out vec4 vData3;
 flat out vec4 vData4;
-flat out vec3 vTerrainMark; // map dressing, water-only, coverage threshold
+flat out vec3 vMarkOrMask; // KT1: map dressing flags or preceding tarmac mask, mutually exclusive
 flat out vec4 vTarmac; // KT1: bug 3 faction tarmac (period, core, rough, shape); x = 0: none
 
 flat out mat3 vRotMat;
@@ -227,17 +221,6 @@ float CutRamp(float cutoff, float fadeFrac, float dist) {
 
 // uv ==> L, T, R, B
 void main() {
-	vTarmacPick = ivec2(-1, gl_InstanceID);
-	if (tarmacPass != 0 && decalType == 1u && userDefined1.x > 0.0) {
-		if (uvMain == tarmacUV0) vTarmacPick.x = 0;
-		else if (tarmacCount > 1 && uvMain == tarmacUV1) vTarmacPick.x = 1;
-		else if (tarmacCount > 2 && uvMain == tarmacUV2) vTarmacPick.x = 2;
-		else if (tarmacCount > 3 && uvMain == tarmacUV3) vTarmacPick.x = 3;
-	}
-	if (tarmacPass == 1 && vTarmacPick.x < 0) {
-		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-		return;
-	}
 	vec3 relPos = CUBE_VERT[gl_VertexID];
 
 	// alpha
@@ -260,8 +243,16 @@ void main() {
 
 	// KT1 map dressing tag in DecalEngine.cpp, vector 1.y selects water-only marks.
 	bool mapDressing = decalType == 4u && userDefined1.x == -20009.0;
-	vTerrainMark = mapDressing ? vec3(1.0, userDefined1.y, userDefined1.w) : vec3(0.0);
+	vMarkOrMask = mapDressing ? vec3(1.0, userDefined1.y, userDefined1.w) : vec3(0.0);
 	vTarmac = (decalType == 1u && userDefined1.x > 0.0) ? userDefined1 : vec4(0.0); // KT1: bug 3
+
+	// Mode -1 is private to the native tarmac upload copy (TarmacPair.h).
+	bool paired = vTarmac.x > 0.0 && forceHeightMode == -1.0;
+	vec3 vPriorMask = vec3(0.0);
+	if (paired && cutZoom >= 0.0) {
+		vPriorMask.xy = 2.0 * forcedHeight.xy / (posBR - posTL);
+		vPriorMask.z = max(0.0, maxHeight - (curAdjustedFrame - uvTraveledDistance) * uvWrapDistance);
+	}
 
 	// supcom (TER-008 v2 R5, case G): a Lua decal with userDefined0.y > 0 is cut off at that camera distance (elmos), over a
 	// 10 % band so it does not pop; y = 0 (the default) changes nothing. Render-only.
@@ -287,6 +278,7 @@ void main() {
 			vRelief = CutRamp(userDefined0.x, fadeFrac, cutDist);
 		alphaMax *= cut;
 		vAlpha   *= cut;
+		vPriorMask.z *= cut;
 	}
 
 	vDecalType = float(decalType); //copy type only, don't care about ID
@@ -316,9 +308,11 @@ void main() {
 	midPoint.y = HeightAtWorldPos(midPoint.xz);
 
 	// conditionally force relative height
-	midPoint.y = mix(midPoint.y, refHeight + clamp(midPoint.y - refHeight, minHeight, maxHeight), float(forceHeightMode == 1.0));
-	// conditionally force absolute height
-	midPoint.y = mix(midPoint.y, clamp(midPoint.y, minHeight, maxHeight), float(forceHeightMode == 2.0));
+	if (!paired) {
+		midPoint.y = mix(midPoint.y, refHeight + clamp(midPoint.y - refHeight, minHeight, maxHeight), float(forceHeightMode == 1.0));
+		// conditionally force absolute height
+		midPoint.y = mix(midPoint.y, clamp(midPoint.y, minHeight, maxHeight), float(forceHeightMode == 2.0));
+	}
 
 	float sa = sin(rot);
 	float ca = cos(rot);
@@ -338,6 +332,18 @@ void main() {
 	} else {
 		groundNormal = forcedNormal.xyz; //expected to be normalized by the CPU code
 	}
+
+	// The local translation is exact on level terrain. Leave sloped pads on
+	// their original projection instead of subtracting an unrelated mask.
+	if (vPriorMask.z > 0.0) {
+		vec2 other = midPoint.xz - forcedHeight.xy;
+		if (groundNormal.y < 0.9999 || GetFragmentNormal(other).y < 0.9999 ||
+		    abs(HeightAtWorldPos(other) - midPoint.y) > 0.05)
+			vPriorMask.z = 0.0;
+	}
+
+	if (paired)
+		vMarkOrMask = vPriorMask;
 
 	// get 2D orthonormal system
 	vec3 xDir = vec3(ca, 0.0, sa);
@@ -400,7 +406,7 @@ void main() {
 	vHeight = height;
 
 	// store uvWrapDistance
-	vUVWrapDist = uvWrapDistance;
+	vUVWrapDist = paired ? 0.0 : uvWrapDistance;
 
 	// store traveled distance
 	vUVOffset = uvTraveledDistance;

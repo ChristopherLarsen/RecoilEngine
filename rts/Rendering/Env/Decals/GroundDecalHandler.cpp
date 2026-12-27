@@ -33,6 +33,7 @@
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
+#include "Game/KT1/Draw/Decals/TarmacPair.h" // KT1 hook: incremental tarmac coverage
 #include "Game/KT1/Draw/Decals/StructurePlate.h" // KT1 hook: structure pads
 #include "Game/KT1/Core/TerrainTypes/SeabedTreads.h" // KT1 hook: no treads on the seabed
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: explosion scars stay in the scorch range
@@ -486,7 +487,6 @@ bool CGroundDecalHandler::ReloadDecalShaders() {
 	decalShader->SetUniform("shadowTex"      , 6);
 	decalShader->SetUniform("shadowColorTex" , 7);
 	decalShader->SetUniform("infoTex"        , 8);
-	decalShader->SetUniform("tarmacWinners"  , 10); // KT1 hook: tarmac coverage
 	decalShader->SetUniform("fogMaskTex"     , 9); // supcom
 
 	decalShader->SetUniform("waterMinColor"   , 0.0f, 0.0f, 0.0f);
@@ -813,9 +813,7 @@ void CGroundDecalHandler::Draw()
 
 		for (auto itPair = decalsUpdateList.GetNext(); itPair.has_value(); itPair = decalsUpdateList.GetNext(itPair)) {
 			auto offSize = decalsUpdateList.GetOffsetAndSize(itPair.value());
-			GLintptr byteOffset = offSize.first  * sizeof(GroundDecal);
-			GLintptr byteSize   = offSize.second * sizeof(GroundDecal);
-			instVBO.SetBufferSubData(byteOffset, byteSize, decals.data() + offSize.first/* in elements */);
+			KT1::FxDecals::Plate::Upload(instVBO, decals, offSize.first, offSize.second); // KT1 hook: adjacent tarmacs
 		}
 
 		instVBO.Unbind();
@@ -890,7 +888,7 @@ void CGroundDecalHandler::Draw()
 	}
 
 	vao.Bind();
-	tarmacResolve.Draw(*decalShader, decals, highQuality ? globalRendering->msaaLevel : 0); // KT1 hook: tarmac coverage
+	glDrawArraysInstanced(GL_TRIANGLES, 0, 36, decals.size());
 	vao.Unbind();
 
 	decalShader->Disable();

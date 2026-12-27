@@ -1,13 +1,8 @@
 #version 400 compatibility
 
-uniform int tarmacPass;
-uniform ivec2 tarmacOrigin;
-flat in ivec2 vTarmacPick;
 #ifdef HIGH_QUALITY
-	uniform sampler2DMS tarmacWinners;
 	uniform sampler2DMS depthTex;
 #else
-	uniform sampler2D   tarmacWinners;
 	uniform sampler2D   depthTex;
 #endif
 
@@ -55,7 +50,7 @@ flat in vec4 vuvNorm;
 flat in vec4 vData2;
 flat in vec4 vData3;
 flat in vec4 vData4;
-flat in vec3 vTerrainMark; // map dressing, water-only, coverage threshold
+flat in vec3 vMarkOrMask; // KT1: map dressing flags or preceding tarmac mask, mutually exclusive
 flat in vec4 vTarmac; // KT1: bug 3 faction tarmac (world tile period, mask core, roughness, shape); x = 0: none
 
 flat in mat3 vRotMat;
@@ -253,15 +248,13 @@ vec3 GetWorldPos(vec2 texCoord, float sampledDepth) {
 }
 
 vec3 GetFragmentWorldPos() {
-	vec2 pixel = gl_FragCoord.xy;
-	if (tarmacPass == 1) pixel += vec2(tarmacOrigin);
 	#ifdef HIGH_QUALITY
-		float depthZO = texelFetch(depthTex, ivec2(pixel), gl_SampleID).x;
+		float depthZO = texelFetch(depthTex, ivec2(gl_FragCoord.xy), gl_SampleID).x;
 	#else
-		float depthZO = texelFetch(depthTex, ivec2(pixel),           0).x;
+		float depthZO = texelFetch(depthTex, ivec2(gl_FragCoord.xy),           0).x;
 	#endif
 
-	return GetWorldPos(pixel * screenSizeInverse, depthZO);
+	return GetWorldPos(gl_FragCoord.xy * screenSizeInverse, depthZO);
 }
 
 vec3 RotateByNormalVector(vec3 p, vec3 newUpDir, vec3 rotAxis) {
@@ -402,8 +395,17 @@ float SupComFogMul(vec2 xz) {
 	return mix(fogMaskFactor, 1.0, clamp(0.5 + v / max(px, 0.02), 0.0, 1.0));
 }
 
+// Same world-space grunge sample for both masks. The prior plate's albedo
+// and normal are already on screen, so only the missing coverage is needed.
+float TarmacCoverage(vec2 q, float grunge) {
+	float d = pow(pow(q.x, vTarmac.w) + pow(q.y, vTarmac.w), 1.0 / vTarmac.w);
+	float cover = 1.0 - smoothstep(vTarmac.y, 0.97, d + grunge);
+	return 0.96 * cover * (1.0 - smoothstep(0.92, 1.0, max(q.x, q.y)));
+}
+
 void main() {
 	vec3 worldPos = GetFragmentWorldPos();
+	vec3 vTerrainMark = vTarmac.x > 0.0 ? vec3(0.0) : vMarkOrMask;
 	if (vTerrainMark.y > 0.5 && worldPos.y > 0.0) {
 		fragColor = vec4(0.0);
 		return;
@@ -432,8 +434,7 @@ void main() {
 	float alpha = clamp(vAlpha, 0.0, 1.0);
 	float glow  = clamp(vGlow , 0.0, 1.0);
 
-	vec4 mainCol = GetColorByRelUV(uvTL.xy, uvBL.xy, uvTR.xy, uvBR.xy, relUV);
-	vec4 normVal = GetColorByRelUV(uvTL.zw, uvBL.zw, uvTR.zw, uvBR.zw, relUV);
+	vec4 mainCol, normVal;
 
 	// KT1 (bug 3): a faction tarmac takes its colour and relief from the faction tile in WORLD space, so plates that
 	// overlap draw the same texel and the same light: their union shows no seam and no doubled pattern. The plate's own
@@ -445,31 +446,22 @@ void main() {
 		vec2 tile = fract(tarmacW);
 		mainCol = SampleAtlasTile(uvTL.xy, uvBR.xy, tile, tarmacGx, tarmacGy);
 		normVal = SampleAtlasTile(uvTL.zw, uvBR.zw, tile, tarmacGx, tarmacGy);
-		vec2 q = abs(relUV.xy * 2.0 - 1.0);
-		float d = pow(pow(q.x, vTarmac.w) + pow(q.y, vTarmac.w), 1.0 / vTarmac.w);
-		float cover = 1.0 - smoothstep(vTarmac.y, 0.97, d + (mainCol.a - 0.5) * vTarmac.z);
-		cover *= 1.0 - smoothstep(0.92, 1.0, max(q.x, q.y)); // nothing reaches the quad's edge
-		mainCol.a = 0.96 * cover; // DESIGN: near opaque at the core, as the original's tarmac
-		if (vTarmacPick.x >= 0) {
-			// GL_MAX on positive normal floats compares coverage first, then draw order.
-			// Only the decision uses 12-bit opacity. Shade with the original unrounded alpha.
-			uint instance = uint(vTarmacPick.y);
-			if (tarmacPass == 1) {
-				uint strength = uint(round(mainCol.a * alpha * 4095.0));
-				uint rank = 0x10000000u + (strength << 17u) + instance;
-				fragColor = vec4(0.0);
-				fragColor[vTarmacPick.x] = mainCol.a > 0.0 ? uintBitsToFloat(rank) : 0.0;
-				return;
-			}
-			ivec2 at = ivec2(gl_FragCoord.xy) - tarmacOrigin;
-			#ifdef HIGH_QUALITY
-				vec4 winners = texelFetch(tarmacWinners, at, gl_SampleID);
-			#else
-				vec4 winners = texelFetch(tarmacWinners, at, 0);
-			#endif
-			uint winner = floatBitsToUint(winners[vTarmacPick.x]);
-			if (winner != 0u && (winner & 0x1ffffu) != instance) mainCol.a = 0.0;
+		vec2 q = relUV.xy * 2.0 - 1.0;
+		float grunge = (mainCol.a - 0.5) * vTarmac.z;
+		mainCol.a = TarmacCoverage(abs(q), grunge);
+		vec3 vPriorMask = vMarkOrMask;
+		vec2 prior = abs(q + vPriorMask.xy);
+		if (vPriorMask.z > 0.0 && max(prior.x, prior.y) < 1.0) {
+			// For identical colours, p + (1-p) * extra = max(p, a).
+			// Include the shader's existing alpha tint before solving for extra.
+			float tint = 2.0 * vTintColor.a;
+			float p = TarmacCoverage(prior, grunge) * vPriorMask.z * tint;
+			float a = mainCol.a * alpha * tint;
+			alpha *= max(0.0, a - p) / max(1e-7, a * (1.0 - p));
 		}
+	} else {
+		mainCol = GetColorByRelUV(uvTL.xy, uvBL.xy, uvTR.xy, uvBR.xy, relUV);
+		normVal = GetColorByRelUV(uvTL.zw, uvBL.zw, uvTR.zw, uvBR.zw, relUV);
 	}
 
 	// Authored glow masks cover the ground only at the opaque core. Test before tint
