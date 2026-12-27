@@ -13,6 +13,11 @@
 namespace KT1 {
 namespace TerrainStack {
 
+// SceneDress requests its border before the ground pass. Keep its mesh fallback unless the
+// player's terrain shader actually applied the inset in this frame.
+void RequestRing();
+bool DrewRing();
+
 constexpr int MAX_LAYERS = 9;     // PARITY:G0-RND strata.middle_strata_max 8, plus the base layer (REQ RND-001 R3)
 constexpr int MAX_MASKS = 2;      // PARITY:G0-RND strata.mask_count 2
 

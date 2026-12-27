@@ -13,7 +13,8 @@
 // Switch:     mod option kt1_scenedress, family kt1_fam_worlddraw. Unsynced, look only.
 // Player:     config KardashevClutter, KardashevTarmacs, KardashevSilhouettes (each default 1; no clutter without its model files),
 //             KardashevEconOverlay (default 0, read live).
-// Draws:      WorldPreUnit (glow, tarmacs, clutter), World (ghosts), WorldAlpha (ring), Screen (economy)
+// Draws:      Genesis (request terrain ring), WorldPreUnit (glow, tarmacs, clutter), World (ghosts),
+//             WorldAlpha (ring fallback), Screen (economy)
 
 #include <algorithm>
 #include <cmath>
@@ -37,6 +38,7 @@
 #include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainView.h"
+#include "Game/KT1/Draw/TerrainStack/TerrainStack.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Features/Feature.h"          // KT1 lint: allow draw-sim-include hides the prop itself
 #include "Sim/Features/FeatureHandler.h"   // KT1 lint: allow draw-sim-include the props by id
@@ -102,12 +104,16 @@ public:
 		if (!Looks::FrontEnd()) DrawPhases::Add(this);
 	}
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::Update) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::WorldAlpha) | PhaseBit(DrawPhase::Screen); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::Update) | PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::WorldAlpha) | PhaseBit(DrawPhase::Screen); }
 	int Order() const override { return 7460; }   // DESIGN: WORLDDRAW, after MapEdge
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
 	bool ReadsVisibleUnits() const override { return true; }   // silhouettes, storage, upgrades and the economy overlay
 
 	void Draw(const DrawContext& ctx) override {
+		if (ctx.phase == DrawPhase::Genesis) {
+			if (Core::TerrainTypes::PathBounds().bounded) TerrainStack::RequestRing();
+			return;
+		}
 		if (ctx.phase == DrawPhase::Update) {
 			HideOutside();
 			return;
@@ -356,7 +362,7 @@ private:
 	// The original's border look: the strip between the playable rectangle and the terrain edge is darkened.
 	void Ring(const DrawContext& ctx) {
 		const auto& bounds = Core::TerrainTypes::PathBounds();
-		if (!bounds.bounded) return;
+		if (!bounds.bounded || TerrainStack::DrewRing()) return;
 		const auto map = HudMarks::Map();
 		Core::TerrainView::Band band[4];
 		const int n = Core::TerrainView::RingBands(bounds.x0, bounds.z0, bounds.x1, bounds.z1, map.x, map.z, band);

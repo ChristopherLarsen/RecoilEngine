@@ -28,6 +28,8 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -43,6 +45,7 @@
 #include "Rendering/Env/WaterRendering.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/SupComFogMask.h"
@@ -108,6 +111,8 @@ std::string MapStem() {
 
 class System;
 System* installed = nullptr;     // the system whose program is the ground's map shader
+unsigned ringRequested = 0;
+unsigned ringDrawn = 0;
 
 class System : public Rule, public DrawSystem {
 public:
@@ -132,6 +137,7 @@ public:
 		Install();
 	}
 	void Kill() override {
+		ringRequested = ringDrawn = 0;
 		if (installed == this) {
 			SupComLuaMapShadows::SetExtra(nullptr);
 			installed = nullptr;
@@ -152,7 +158,7 @@ public:
 private:
 	struct Loc { GLint lightDir = -1, ambient = -1, diffuse = -1, density = -1, cameraPos = -1, shadowsOn = -1, mapSize = -1,
 	             shadowTex = -1, shadowMat = -1, waterBase = -1, waterMin = -1, waterAbsorb = -1, infoTex = -1, infoGen = -1,
-	             infoMul = -1, infoOn = -1, fidelity = -1; bool mapSizeVec4 = false; };
+	             infoMul = -1, infoOn = -1, fidelity = -1, playableRect = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
 
@@ -236,6 +242,7 @@ private:
 		uniforms.cameraPos = loc("cameraPos");
 		uniforms.shadowsOn = loc("shadowsOn");
 		uniforms.mapSize = loc("mapSize");
+		uniforms.playableRect = loc("playableRect");
 		uniforms.shadowTex = loc("shadowTex");
 		uniforms.shadowMat = loc("shadowMat");
 		uniforms.waterBase = loc("waterBaseColor");     // the SMF shader's water absorption inputs (SMFRenderState names)
@@ -285,9 +292,20 @@ private:
 		if (u.cameraPos >= 0) glUniform3fv(u.cameraPos, 1, &camera->GetPos()[0]);
 		if (u.shadowsOn >= 0) glUniform1f(u.shadowsOn, shadows ? 1.0f : 0.0f);
 		// the fog of war look (KT1 VisionFog), as SMFRenderState: the player camera only, not reflection or refraction
-		const bool fog = CCameraHandler::GetActiveCamera()->GetCamType() == CCamera::CAMTYPE_PLAYER && SupComFogMask::Bind(UNIT_FOG);
+		const bool player = CCameraHandler::GetActiveCamera()->GetCamType() == CCamera::CAMTYPE_PLAYER;
+		const bool fog = player && SupComFogMask::Bind(UNIT_FOG);
 		SupComFogMask::SetUniforms(prog, fog);
 		const float sx = static_cast<float>(mapDims.mapx * SQUARE_SIZE), sz = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
+		if (u.playableRect >= 0) {
+			const auto& b = Core::TerrainTypes::PathBounds();
+			if (player && ringRequested != 0 && ringRequested == globalRendering->drawFrame && b.bounded &&
+			    Core::TerrainView::Inset(b.x0, b.z0, b.x1, b.z1, sx, sz)) {
+				glUniform4f(u.playableRect, b.x0, b.z0, b.x1, b.z1);
+				ringDrawn = globalRendering->drawFrame;
+			} else {
+				glUniform4f(u.playableRect, 0, 0, 0, 0);
+			}
+		}
 		if (u.mapSize >= 0) {
 			if (u.mapSizeVec4) glUniform4f(u.mapSize, sx, sz, 1.0f / sx, 1.0f / sz);
 			else glUniform2f(u.mapSize, sx, sz);
@@ -372,6 +390,10 @@ int System::LInfo(lua_State* L) {
 }
 
 } // namespace
+
+void RequestRing() { ringRequested = globalRendering->drawFrame; }
+bool DrewRing() { return ringDrawn != 0 && ringDrawn == globalRendering->drawFrame; }
+
 } // namespace TerrainStack
 
 KT1_REGISTER_SYSTEM(TerrainStack, 6150, TerrainStack::System)   // DESIGN: draw range, before GroundShade (6200)
