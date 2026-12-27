@@ -144,7 +144,7 @@ struct RoomWait {
 // where the first gets it nowhere. One that is too near already works its way out as it goes on.
 // No longer than asked. False: the step stays as it was (nothing near, no room, or it leads straight at the wall, which the step rules settle)
 template<typename Room, typename Blocked>
-bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float least, float square, Room&& room, Blocked&& blocked)
+bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float least, float square, Room&& room, Blocked&& blocked, bool glance = true)
 {
 	const float len = std::sqrt(dx * dx + dz * dz);
 	if (len <= 0.0f || most <= 0.0f)
@@ -187,7 +187,7 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 			// Coming almost head on, the forward part left along a wall can be tiny even when
 			// there is room to pass (L24172, T3 artillery). Try the step's length along the
 			// wall before giving up clearance. A closed lane still takes the narrower room.
-			if (best > LEAST_WAY && ahead.by > 0.0f && !ahead.inside && into < 0.0f) {
+			if (glance && best > LEAST_WAY && ahead.by > 0.0f && !ahead.inside && into < 0.0f) {
 				const float along = ux * ahead.nz - uz * ahead.nx;
 				if (std::fabs(along) >= ENOUGH) {
 					const float side = along > 0.0f ? len : -len;

@@ -2752,13 +2752,16 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 	}
 
 	const float3 front = GetVectorFromHeading(owner->heading);
-	const float turn = KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE));
+	// playtest bug 32, held for isolation (crossings of layouts 1 and 7 lost arrivals with it). Switch SupComCornerRoom, default 0
+	static const SupComSimSwitch::Switch cornerRoom{"SupComCornerRoom", false};
+	const bool corner = cornerRoom;
+	const float turn = corner ? KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE)) : 0.0f;
 	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, least, float(SQUARE_SIZE),
 		[&](float nx, float nz) {
 			if (lane) return least;
 			if (turn > 0.0f) return turn;
 			return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST);
-		}, structure);
+		}, structure, corner);
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)
