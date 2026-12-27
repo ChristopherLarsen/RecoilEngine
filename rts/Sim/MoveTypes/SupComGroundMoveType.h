@@ -377,7 +377,7 @@ private:
 	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way
 
 	/// a step rounded to the float grid around position p
-	void KeepOffStructures(float3& step) const;   // KT1 hook: playtest bug 32
+	void KeepOffStructures(float3& step, bool pushed = false) const;   // KT1 hook: playtest bug 32
 	static float GridStep(float p, float d);
 
 	void StartDive(bool submerge);

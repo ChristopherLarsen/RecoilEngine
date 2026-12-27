@@ -69,6 +69,39 @@ RoomPlace KeepRoom(float x, float z, float most, float slack, float square, Room
 	return {x, z, false};
 }
 
+// the line from (x, z) along the unit vector (ux, uz) meets no blocked square for `reach`
+template<typename Blocked>
+bool LineFree(float x, float z, float ux, float uz, float reach, float square, Blocked&& blocked)
+{
+	const float by = square * 0.125f;
+	for (float d = by; d <= reach; d += by) {
+		if (blocked(int(std::floor((x + ux * d) / square)), int(std::floor((z + uz * d) / square))))
+			return false;
+	}
+	return true;
+}
+
+// a push (fx, fz) on a unit at (x, z): the part that takes it nearer to a blocked square than its room is taken off
+template<typename Room, typename Blocked>
+void PushWithRoom(float x, float z, float& fx, float& fz, float most, float square, Room&& room, Blocked&& blocked)
+{
+	constexpr float EPS = 0.01f;
+	const float had = ShortOfRoom(x, z, most, square, room, blocked).by;
+	for (int t = 0; t < 2; t++) {   // a wall and the one across a corner
+		const RoomShort s = ShortOfRoom(x + fx, z + fz, most, square, room, blocked);
+		if (s.inside)
+			break;
+		const float in = fx * s.nx + fz * s.nz;
+		if (s.by <= had + EPS || in >= 0.0f)
+			return;
+		const float off = std::max(in, had - s.by);   // no more than it lost
+		fx -= off * s.nx;
+		fz -= off * s.nz;
+	}
+	if (const RoomShort s = ShortOfRoom(x + fx, z + fz, most, square, room, blocked); s.inside || s.by > had + EPS)
+		fx = fz = 0.0f;
+}
+
 // The step (dx, dz) from (x, z) led round blocked squares: the room it wants, or `least` on every side (what a gap one square wide leaves)
 // where the first gets it nowhere. One that is too near already works its way out as it goes on.
 // No longer than asked. False: the step stays as it was (nothing near, no room, or it leads straight at the wall, which the step rules settle)
@@ -99,8 +132,18 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 		// a wall square ahead is no gap: the narrower room only brings it nearer
 		constexpr float SQUARE_AHEAD = 0.98f;   // DESIGN: the cosine
 		const RoomShort ahead = ShortOfRoom(x + dx, z + dz, most, square, room, blocked);
-		if (ahead.nx * dx + ahead.nz * dz > -SQUARE_AHEAD * len)
+		const float ux = dx / len, uz = dz / len, into = ahead.nx * ux + ahead.nz * uz;
+		if (into > -SQUARE_AHEAD) {
 			ask([least](float, float) { return least; });
+		} else if (LineFree(x, z, ux, uz, 2.0f * most, square, blocked)) {
+			// its line passes right beside the corner, which only looks like a wall ahead: aside first
+			float ax = ahead.nx - into * ux, az = ahead.nz - into * uz;
+			if (const float a = std::sqrt(ax * ax + az * az); a > 1e-4f) {
+				ax *= len / a; az *= len / a;
+				const RoomShort here = ShortOfRoom(x, z, most, square, room, blocked), there = ShortOfRoom(x + ax, z + az, most, square, room, blocked);
+				if (!there.inside && there.by <= here.by + 0.01f) { bx = ax; bz = az; }
+			}
+		}
 	}
 	if ((bx == 0.0f && bz == 0.0f) || std::fabs(bx - dx) + std::fabs(bz - dz) < 1e-4f)
 		return false;

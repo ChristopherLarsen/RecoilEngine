@@ -57,6 +57,34 @@ KT1_CASE("ROOM-HEAD-ON", "a step straight at a wall is left to the step rules, a
 	KT1_CHECK(!StepWithRoom(20, 20, dx, dz, 8, LEAST, SQ, Round, House));
 }
 
+KT1_CASE("ROOM-GRAZE", "a line that passes right beside a corner is no wall ahead: the unit goes aside and on (L24031, t2_eng_y at -21.4:20.2)") {
+	const auto room = [](float nx, float nz) { return BoxRoom(4, 5, 1, 0, nx, nz, 8); };
+	float x = -12, z = 40.2f;   // the building's lower edge is z = 40
+	int n = 0;
+	for (; n < 120 && x < 45; n++) {
+		float dx = 60 - x, dz = 40.2f - z;
+		const float l = std::sqrt(dx * dx + dz * dz);
+		dx *= 0.5f / l; dz *= 0.5f / l;
+		StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, room, House);
+		x += dx; z += dz;
+		if (x > -4 && x < 40) KT1_CHECK(z > 43.4f);
+	}
+	KT1_CHECK(n < 120 + 1 && x > 40);
+}
+
+KT1_CASE("ROOM-PUSH", "a push takes a unit no nearer to a building than its room, along the wall it goes on; one away is whole") {
+	const auto four = [](float, float) { return 4.0f; };
+	float fx = 1, fz = 1;
+	PushWithRoom(-4.5f, 20, fx, fz, 8, SQ, four, House);
+	KT1_CHECK(std::fabs(fx - 0.5f) < 0.02f && fz == 1);
+	fx = 1; fz = 1;
+	PushWithRoom(-2, 20, fx, fz, 8, SQ, four, House);   // too near already: no nearer
+	KT1_CHECK(std::fabs(fx) < 0.02f && fz == 1);
+	fx = -1; fz = 0;
+	PushWithRoom(-2, 20, fx, fz, 8, SQ, four, House);
+	KT1_CHECK(fx == -1 && fz == 0);
+}
+
 KT1_CASE("ROOM-WORKS-OUT", "one that stands too near a wall it drives along comes away from it as it goes on, a little each step") {
 	float x = -1, z = 5, before = 1;
 	for (int i = 0; i < 25; i++) {
