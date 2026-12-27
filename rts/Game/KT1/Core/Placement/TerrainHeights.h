@@ -53,10 +53,21 @@ struct Foundation {
 
 	// 05-030: read all four corners before changing any height. Return false on an unchanged site.
 	template<typename Read, typename Write>
-	bool Level(bool horizontal, Read read, Write write) const {
+	bool Level(bool horizontal, Read read, Write write, int rigidX = 0, int rigidZ = 0) const {
 		if (x0 >= x1 || z0 >= z1) return false;
 		const float a = read(x0, z0), b = read(x1, z0), c = read(x0, z1), d = read(x1, z1);
 		const float mean = (a + b + c + d) * 0.25f;
+		// DESIGN: Bug 34. Four non-coplanar corners leave a saddle under a rigid factory.
+		// Bound its mixed term at the footprint rim, keeping both centre slopes, mean and
+		// the entire outer skirt edge. Only use it with a spare ring for the transition.
+		const int nx = x1 - x0, nz = z1 - z0;
+		constexpr float rim = 0.40f; // elmos, leaving room for tilt under the 0.50 sink limit
+		float excess = 0.0f;
+		if (!horizontal && rigidX > 0 && rigidZ > 0 && nx >= rigidX + 2 && nz >= rigidZ + 2) {
+			const float twist = ((a - b) + (d - c)) * 0.25f;
+			const float limit = rim * nx * nz / (rigidX * rigidZ);
+			excess = twist - std::clamp(twist, -limit, limit);
+		}
 		// Keep authored vertices exact at both ends and use the same arithmetic on each sync platform.
 		const auto interpolate = [](float start, float end, float fraction) {
 			return fraction == 1.0f ? end : start + (end - start) * fraction;
@@ -67,7 +78,12 @@ struct Foundation {
 			const float left = interpolate(a, c, t), right = interpolate(b, d, t);
 			for (int x = x0; x <= x1; ++x) {
 				const float u = static_cast<float>(x - x0) / static_cast<float>(x1 - x0);
-				const float h = horizontal ? mean : interpolate(left, right, u);
+				float h = horizontal ? mean : interpolate(left, right, u);
+				if (excess != 0.0f && x > x0 && x < x1 && z > z0 && z < z1) {
+					const float wx = std::min(1.0f, 2.0f * std::min(x - x0, x1 - x) / (nx - rigidX));
+					const float wz = std::min(1.0f, 2.0f * std::min(z - z0, z1 - z) / (nz - rigidZ));
+					h -= excess * (2 * u - 1) * (2 * t - 1) * wx * wz;
+				}
 				if (h == read(x, z)) continue;
 				write(x, z, h);
 				changed = true;
