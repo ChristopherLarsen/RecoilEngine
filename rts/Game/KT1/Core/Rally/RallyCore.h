@@ -165,7 +165,8 @@ inline bool KeepsLaunch(bool fly, bool ownRally) { return fly && !ownRally; }
 struct ExitCorrection {
 	bool naval = false;
 	Num lateral = 0;   // map units: the build point's offset along the factory's side axis
-	int32_t sizeZ = 0; // the built unit's footprint depth, squares
+	Num sizeZ = 0;     // the built unit's length, map units (the original's SizeZ is the hull's box, not its footprint)
+	Num clear = 0;     // map units ahead at the least: the whole hull past the dock before it turns. DESIGN: our docks are not the original's
 	bool fly = false;  // the built unit flies: no side point (T36 launch leg is its exit; R3d side hop made a redundant loop)
 };
 

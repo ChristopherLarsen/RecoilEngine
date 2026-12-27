@@ -45,6 +45,21 @@ KT1_CASE("ROLLOFF-PLAIN", "FactoryUnit.lua CalculateRollOffPoint: without the na
 	KT1_CHECK_EQ(z, static_cast<Num>(936));
 }
 
+KT1_CASE("ROLLOFF-CLEAR", "a long hull goes ahead until its stern is past the dock, either way out; a short one keeps the original's point") {
+	ExitCorrection c;
+	c.naval = true;
+	c.sizeZ = 6;
+	c.clear = 16;   // over 8 * 1.64 = 13.12
+	Num x = 0, z = 0;
+	KT1_CHECK(SidePoint(1000, 1000, 0, NAVAL, At(1000, 3000), c, x, z));
+	KT1_CHECK_EQ(z, static_cast<Num>(1128));
+	KT1_CHECK(SidePoint(1000, 1000, 0, NAVAL, At(1000, -3000), c, x, z));
+	KT1_CHECK_EQ(z, static_cast<Num>(872));
+	c.clear = 10;
+	KT1_CHECK(SidePoint(1000, 1000, 0, NAVAL, At(1000, -3000), c, x, z));
+	KT1_CHECK_EQ(z, static_cast<Num>(895.04));
+}
+
 KT1_CASE("ROLLOFF-SIZE", "SeaFactoryUnit.lua CalculateRollOffPoint: SizeZ 3 grows the forward by 1.325; lateral 0 lies on the build point's axis") {
 	// a rally at (1000, 3000) takes the point 8 ahead: (980, 1064) uncorrected; corrected (lateral 0, SizeZ 3 -> 1.325) it is
 	// (1000 + 0 * 8, 1000 + 8 * 1.325 * 8) = (1000, 1084.8)

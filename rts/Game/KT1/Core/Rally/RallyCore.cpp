@@ -186,12 +186,13 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 	Num f1 = 0, f2 = 1;
 	Forward(facing, f1, f2);
 	const Num sx = f2, sz = -f1;
-	const Num scale = correction.naval ? NAVAL_BASE + NAVAL_STEP * static_cast<Num>(correction.sizeZ) : static_cast<Num>(1);
+	const Num scale = correction.naval ? NAVAL_BASE + NAVAL_STEP * correction.sizeZ : static_cast<Num>(1);
 	bool has = false;
 	Num best = 0;
 	for (const ExitPoint& pt: points) {
 		const Num side = correction.naval ? correction.lateral : pt.side;
-		const Num fwd = correction.naval ? pt.fwd * scale : pt.fwd;
+		Num fwd = correction.naval ? pt.fwd * scale : pt.fwd;
+		if (correction.naval && std::fabs(fwd) < correction.clear) fwd = fwd < 0 ? -correction.clear : correction.clear;
 		const Num wx = fx + (sx * side + f1 * fwd) * SQUARE;
 		const Num wz = fz + (sz * side + f2 * fwd) * SQUARE;
 		const Num d = Sq(wx - first.x) + Sq(wz - first.z);
