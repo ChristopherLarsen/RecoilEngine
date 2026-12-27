@@ -63,3 +63,11 @@ KT1_CASE("STANCE-TURN", "the shortest turn from one direction to another is a un
 	const Turn same = Between({1, 2, 3}, {1, 2, 3});
 	KT1_CHECK(same.x == 0.0f && same.y == 0.0f && same.z == 0.0f && Near(same.r, 1.0f));
 }
+
+KT1_CASE("STANCE-SOLE", "a sole along the slope is not in the ground; a level one goes in by the slope's rise under half its length and width") {
+	const V3 n = SlopeNormal(1.0f, 1.0f, {0.4f, 0.4f, -0.4f, -0.4f});   // rises 0.4 along z
+	KT1_CHECK(Near(SoleIn({2, 0, 0}, {0, 1.2f, 3}, n), 0.0f));
+	KT1_CHECK(Near(SoleIn({2, 0, 0}, {0, 0, 3}, n), 1.2f));
+	const V3 both = SlopeNormal(1.0f, 1.0f, {0.6f, 0.2f, -0.2f, -0.6f});   // 0.2 along x, 0.4 along z
+	KT1_CHECK(Near(SoleIn({2, 0, 0}, {0, 0, 3}, both), 1.6f));
+}

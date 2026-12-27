@@ -54,6 +54,9 @@ inline float BodyShift(const Range* legs, int n, float clear = -1.0e6f) {   // D
 	return std::max(std::min(0.0f, hi), lo);
 }
 
+// how far a flat sole goes into ground of normal n when its middle lies on it; across and along: half its width and half its length, as it is turned
+inline float SoleIn(V3 across, V3 along, V3 n) { return (std::fabs(Dot(across, n)) + std::fabs(Dot(along, n))) / n.y; }
+
 struct Leg { V3 knee, foot; };
 
 // the leg from `hip` bends to bring its foot to `target`, with the knee on the side it is on now (a straight leg: forward)
