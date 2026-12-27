@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Platform/Misc.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -629,8 +630,8 @@ private:
 	}
 
 	static std::string Face(int def) {    // a group tile: the lexicon's icon, the engine's image, the name
-		constexpr int ICON = 32;          // DESIGN: dp
-		const auto lex = HudIcons::Lexicon(def, ICON);
+		constexpr int ICON = 32, SMALL_ICON = 28;   // DESIGN: dp, and in the Bulkhead look's 41 x 38 tile
+		const auto lex = HudIcons::Lexicon(def, Bulkhead() ? SMALL_ICON : ICON);
 		if (!lex.empty()) return "<div class=\"gicon\">" + lex + "</div>";
 		const auto image = HudIcons::Image(def, "class=\"gicon\"");
 		return image.empty() ? Core::HudKit::Esc(U::Find(def)->title) : image;
