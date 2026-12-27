@@ -145,9 +145,10 @@ public:
 		Note(e);
 	}
 	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override {
-		if (!track.active || Fakes::Is(u) || c.GetID() != CMD_MOVE) return;
+		const bool stops = c.GetID() == CMD_STOP && (c.GetOpts() & SHIFT_KEY) == 0;
+		if (!track.active || Fakes::Is(u) || (c.GetID() != CMD_MOVE && !stops)) return;
 		CO::TrackEvent e;
-		e.kind = CO::TrackEventKind::Fresh;
+		e.kind = stops ? CO::TrackEventKind::Stopped : CO::TrackEventKind::Fresh;
 		e.unit = u->id;
 		e.defId = u->unitDef->id;
 		e.step = gs->frameNum;

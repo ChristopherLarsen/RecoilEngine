@@ -56,12 +56,13 @@ enum class TrackEventKind : uint8_t {   // Count ends it: the trace refuses a va
 	Leave,             // UnitDestroyed: nothing is kept of the unit
 	Fresh,             // UnitCommand: a ground mover was given a move
 	Mark,              // a blocking change: an immobile unit or blocking feature appeared or went (RS.Mark)
+	Stopped,           // UnitCommand: a stop, not queued: its move is over, not dropped by the engine
 	Count
 };
 
 struct TrackEvent {
 	TrackEventKind kind = TrackEventKind::Leave;
-	UnitId unit = NO_UNIT;           // Leave, Fresh
+	UnitId unit = NO_UNIT;           // Leave, Fresh, Stopped
 	int32_t defId = 0;               // Fresh
 	float x = 0, z = 0;              // Mark
 	float radius = 0;                // Mark: BlockRadius

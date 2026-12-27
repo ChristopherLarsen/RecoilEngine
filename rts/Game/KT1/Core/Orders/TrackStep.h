@@ -159,6 +159,9 @@ struct TrackOutput {
 
 // ord_orders.lua gadget:UnitCommand: a ground mover given a move is looked at on the next step
 void NoteFresh(State& state, UnitId unit, int32_t defID, Step now);
+// a stop ends the unit's move: without this, one to a closed goal stopped within the retry window was taken for one the engine dropped, and
+// given again (PROBE-MOVE3-GOROUND-STOP)
+void NoteStopped(State& state, UnitId unit);
 // after a pass: moves given before this step have been seen
 void DropStaleFresh(State& state, Step now);
 // ord_orders.lua GG.Ord.EngineEndsBlocked: the fork's route follower ends this unit's blocked moves. Whether the engine
