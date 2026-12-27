@@ -113,6 +113,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(backUpDist),
 	CR_MEMBER(turnsWide),
 	CR_MEMBER(steerForce),
+	CR_MEMBER(closedInStep),
 	CR_MEMBER(linedUp),
 	CR_MEMBER(facingRate),
 	CR_MEMBER(travelHeading),
@@ -701,6 +702,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
+	closedInStep = false;
 	coverRecheckFrame = -1;
 	coverReach = 0.0f;
 	coverRoute.clear();
@@ -3361,6 +3363,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	else if (scRestSince == KT1::Core::Move::NOT_RESTED)
 		scRestSince = gs->frameNum;
 
+	if (progressState != Active)
+		closedInStep = false;
+
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
 		scPushStep = -1;   // no push moves it
@@ -3987,6 +3992,14 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// asked: the whole step it wanted; margin: 0 for footprints that overlap, a square for those that only share map squares, which
 			// the engine refuses as well (L22118: the commander stood 8.1 and 7.9 between four tanks, one of them overlapped)
 			const float3 asked = moveRequest;
+			// Only the check below starts it (ClosedIn). It goes on until the unit is off every one too light to push it, or its order is over: past
+			// the first it stood on that tank alone, no longer closed in, and every step but the one back was refused (full-goal ESCAPE, seed 3).
+			// PARITY: a unit with less than a tenth of the pair's weight against it takes no push and keeps its speed and line (faf-re Sim
+			// DoCollisionsFor, sim/Sim.cpp:26805, 26823-26830, kMinPushFactor), and no step is refused for a mobile unit
+			// (ai/CAiSteeringImpl.cpp:906-910). DESIGN: that it ends once off them, and that the parked one stays where it is (the original
+			// shoves it aside). Switch SupComClosedInNoShove, default 1
+			static const SupComSimSwitch::Switch untilOff{"SupComClosedInNoShove", true};
+			const bool wasClosedIn = std::exchange(closedInStep, false);
 			const auto closedIn = [&](float margin) {
 				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr || AtFullGoal())
 					return false;
@@ -4003,12 +4016,18 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				};
 				std::array<float3, 16> places;   // DESIGN: more than fit round one unit
 				int count = 0;
+				bool allLight = true;
 				for (const CUnit* u: *q.units) {
-					if (count < static_cast<int>(places.size()) && shares(u))
+					if (!shares(u))
+						continue;
+					allLight = allLight && KT1TooLightToPush(owner, u);
+					if (count < static_cast<int>(places.size()))
 						places[count++] = owner->pos - u->pos;
 				}
-				return KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; })
+				const bool goesOn = untilOff && wasClosedIn && count > 0 && allLight && !entersTerrain(asked);
+				closedInStep = (goesOn || KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; }))
 					&& !EntersNewObstacle(owner, owner->pos, owner->pos + asked);
+				return closedInStep;
 			};
 			// KT1::Core::Move::StaysClear, AlongSide: past parked units, the part of the step that keeps the footprints as they stand apart. A
 			// contact counts from half a square off and points from centre to centre, so between two of them, or steered at a corner, it took
