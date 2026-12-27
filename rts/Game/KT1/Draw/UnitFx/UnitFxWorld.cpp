@@ -86,6 +86,7 @@ Env System::MakeEnv(const DrawContext& ctx) {
 	e.world.seen = &SeenPlace;
 	e.world.ground = &System::GroundOf;
 	e.world.plant = &System::PlantAt;
+	e.world.biomeAt = [](void* self, const Vec3& at) { return static_cast<System*>(self)->BiomeAt(at); };
 	e.gates = ReadGates();
 	e.counters = &counters;
 	const auto& facts = ctx.facts.Camera();

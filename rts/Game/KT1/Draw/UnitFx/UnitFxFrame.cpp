@@ -47,6 +47,7 @@ void System::Genesis(const DrawContext& ctx) {
 		state.lingering.clear();
 		state.burning.clear();
 		state.burnt.clear();
+		std::fill(state.motion.begin(), state.motion.end(), MoveHistory{});
 		walkers = {};
 		pulsing.clear();
 		lastStep = -1;
@@ -82,7 +83,7 @@ void System::RunStep(const DrawContext& ctx, int32_t step) {
 	Pulse(ctx, f, e);
 	Plants(ctx, f, e);
 	Gather(ctx);
-	EmitMovement(state, f, e, seen);
+	EmitMovement(state, f, e, seen, ctx.facts.Step());
 }
 
 // the units in view that are drawn as models (GetVisibleUnits without icons), once per drawn frame
