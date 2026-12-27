@@ -106,6 +106,38 @@ KT1_RATE_CASE("ANM-CLIP-LOOP", "a factory's loop lasts its seconds a round, stan
 	}
 }
 
+KT1_RATE_CASE("ANM-CLIP-BERTH", "idle naval arms park at the nearest loop end and new work resumes from the current pose") {
+	const float fps = testCase.StepsPerSecond();
+	const float dt = 1.0f / fps;
+	for (const float seconds : {3.0f, 3.2f, 3.6f, 6.667f}) {
+		const Clip clip = Make(seconds);
+		for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+			Head h;
+			Start(h, BUILD_LOOP);
+			h.time = seconds * fraction;
+			const float stopped = h.time;
+			StepLoop(h, clip, dt, false);
+			KT1_CHECK(h.time == stopped);
+			h.held = true;
+			ParkLoop(h, clip, dt, dt);
+			KT1_CHECK(h.time == stopped);
+			h.held = false;
+			ParkLoop(h, clip, dt, dt);
+			KT1_CHECK(fraction < 0.5f ? h.time < stopped : h.time > stopped);
+			const float resume = h.time;
+			StepLoop(h, clip, dt, true);
+			KT1_CHECK(Near(h.time, resume + dt));
+			for (int i = 0; i < static_cast<int>(std::ceil(1.5f * fps)); ++i)
+				ParkLoop(h, clip, dt, dt);
+			KT1_CHECK(h.time == 0.0f);
+			ParkLoop(h, clip, dt, dt);
+			KT1_CHECK(h.time == 0.0f);
+			StepLoop(h, clip, dt, true);
+			KT1_CHECK(Near(h.time, dt));
+		}
+	}
+}
+
 KT1_CASE("ANM-CLIP-PACE", "a play length in the unit's data stretches the clip; none plays it as authored") {
 	const Clip clip = Make(4.0f);
 	KT1_CHECK(Pace(clip, 0.0f) == 1.0f);

@@ -6,7 +6,7 @@
 // PARITY of the build roles (lua/sim/units/ConstructionUnit.lua, cybran/CLandFactoryUnit.lua, CAirFactoryUnit.lua,
 // CSeaFactoryUnit.lua, EffectUtilitiesAeon.lua, UEL0401_script.lua): a fold-out clip plays forward when work starts, holds its end,
 // and plays backward from where it is when work ends; a factory's loop freezes when a build stops or is paused and goes on from
-// there; a clip that follows a build stands at the unit's own fraction complete.
+// there, except idle naval cranes (ParkLoop below). A clip that follows a build stands at the unit's own fraction complete.
 
 #ifndef KT1_CORE_UNITANIM_CLIP_PLAYER_H
 #define KT1_CORE_UNITANIM_CLIP_PLAYER_H
@@ -150,6 +150,19 @@ inline void StepLoop(Head& h, const Clip& clip, float step, bool run) {
 	if (!run || h.held) return;
 	h.time += step;
 	while (h.time >= clip.seconds) h.time -= clip.seconds;
+}
+// DESIGN: after release, return a naval crane along its authored stroke to the
+// nearer rest key. Do not sweep through another work cycle over the departing hull.
+// Allow at most 1.5 s for the half-cycle, including the long T1 loop. The saved
+// clock is sufficient to resume a build or continue parking after a load.
+// Report forward travel even on the final wrap to zero for the animation probe.
+inline bool ParkLoop(Head& h, const Clip& clip, float step, float dt) {
+	constexpr float HALF = 0.5f, RETURN_S = 1.5f;
+	if (h.held || h.time <= 0.0f) return false;
+	const bool forward = h.time >= clip.seconds * HALF;
+	StepOnce(h, clip, std::max(step, clip.seconds * HALF * dt / RETURN_S), forward);
+	if (h.time == clip.seconds) h.time = 0.0f;
+	return forward;
 }
 // driven from outside, 0 to 1
 inline void Follow(Head& h, const Clip& clip, float share) { h.time = std::clamp(share, 0.0f, 1.0f) * clip.seconds; }

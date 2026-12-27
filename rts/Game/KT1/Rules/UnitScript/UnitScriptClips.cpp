@@ -57,6 +57,7 @@ void CKT1UnitScript::ClipFrame() {
 	if (!set.Has(role)) return;
 	const CP::Clip& clip = set.clips[role];
 	const float before = h.time;
+	bool forwardLoop = false;
 	const float step = CP::Pace(clip, set.playS) / GAME_SPEED;
 	const bool building = s.building && !unit->beingBuilt && !Upgraded();   // the Upgrade clip has the arms
 	switch (role) {
@@ -68,7 +69,13 @@ void CKT1UnitScript::ClipFrame() {
 			else if (h.time > 0.0f && (!set.aims || ArmsAreHome())) CP::StepOnce(h, clip, step, false);
 			break;
 		case CP::BUILD_LOOP:   // a pause stops it, a stall does not; an upgrade does not play it
-			CP::StepLoop(h, clip, step, building && !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id));
+			if (building) {
+				forwardLoop = !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id);
+				CP::StepLoop(h, clip, step, forwardLoop);
+			} else if (definition->parkBerthLoop && h.time > 0.0f && !s.building && !unit->beingBuilt &&
+			           !Upgraded() && !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id)) {
+				forwardLoop = CP::ParkLoop(h, clip, step, 1.0f / GAME_SPEED);
+			}
 			break;
 		case CP::BUILD_PROGRESS: CP::Follow(h, clip, unit->buildProgress); break;
 		case CP::UNPACK: {   // PARITY: DefaultProjectileWeapon.lua WeaponUnpackingState and WeaponPackingState play the one clip on and back
@@ -87,7 +94,7 @@ void CKT1UnitScript::ClipFrame() {
 		default: break;
 	}
 	if (h.posed && h.time == before) return;
-	if (h.time != before) probe.clipDir = (role == CP::BUILD_LOOP || h.time > before) ? 1 : -1;
+	if (h.time != before) probe.clipDir = (forwardLoop || h.time > before) ? 1 : -1;
 	PoseClip(clip, h.time);
 	h.posed = true;
 }

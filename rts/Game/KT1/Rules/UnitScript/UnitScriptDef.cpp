@@ -732,6 +732,7 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 		}
 	}
 	out.hasRoleClips = set.Any();
+	out.parkBerthLoop = set.Has(CP::BUILD_LOOP) && def.customParams.find("eco_berth_x") != def.customParams.end();
 	// spc_unit_builder: a mobile factory (Rules/Exp); the build arms of an engineer open over nothing
 	const auto maker = def.customParams.find("spc_unit_builder");
 	if (set.Has(CP::BUILD_OPEN) && maker != def.customParams.end() && (maker->second == "1" || maker->second == "true")) out.productPad = in.P("pad");

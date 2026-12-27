@@ -169,6 +169,7 @@ private:
 		KT1::Core::UnitScript::WalkClips::Set clips;   // the model's own walk and turns, for the generic leg cycle
 		KT1::Core::UnitAnim::ClipPlayer::Set roleClips;   // the model's own clips for a job (construction, death)
 		bool hasRoleClips = false;
+		bool parkBerthLoop = false;       // return idle naval cranes to rest after the hull leaves
 		KT1::Core::UnitAnim::LayerClips::Set layers;   // the clips that run beside it
 		bool hasLayers = false;
 		bool foldsWhenPaused = false;     // an Arachnid engineering station closes slowly while its work is paused
