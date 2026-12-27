@@ -25,6 +25,16 @@ KT1_CASE("STANCE-MODEL-SCALE", "the drawn foot samples the bank where it appears
 	}
 }
 
+KT1_CASE("STANCE-CRAWLER", "support on a central crest, no extra lift over a plane or a hollow") {
+	const V3 soles[] = {{0, 0, -20}, {0, 0.1f, 0}, {0, 0, 20}};
+	const auto plane = [](float, float) { return 0.01f; };
+	const auto crest = [](float, float z) { return 5.2f - 0.26f * std::fabs(z); };
+	const auto hollow = [](float, float z) { return -5.2f + 0.26f * std::fabs(z); };
+	KT1_CHECK(Near(CrawlerRise(soles, crest, 0.02f), 5.1f));
+	KT1_CHECK(CrawlerRise(soles, plane, 0.02f) == 0.0f);
+	KT1_CHECK(CrawlerRise(soles, hollow, 0.02f) == 0.0f);
+}
+
 KT1_CASE("STANCE-NORMAL", "level ground gives straight up to the bit, a slope its normal, and nothing leans past the steepest ground") {
 	const V3 flat = SlopeNormal(2.0f, 3.0f, {5.0f, 5.0f, 5.0f, 5.0f});
 	KT1_CHECK(flat.x == 0.0f && flat.y == 1.0f && flat.z == 0.0f);
