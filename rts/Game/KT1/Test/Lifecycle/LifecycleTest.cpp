@@ -114,6 +114,17 @@ KT1_CASE("LIFE-OWNER-SIGHT", "02-069: losing contact hides current positions and
 	KT1_CHECK(KnownToOwner(false, true, false, true) == Knowledge::Contact);
 }
 
+KT1_CASE("LIFE-FACE-THREAT", "02-069: a new gun faces the greatest threat; a contact goes before a known unit without a gun") {
+	FacePick pick;
+	KT1_CHECK(pick.Take(ThreatOf(Knowledge::Identified, 0.0f)));      // an extractor goes before the map's centre
+	KT1_CHECK(pick.Take(ThreatOf(Knowledge::Contact, 50.0f)));        // a contact counts as one, whatever it is
+	KT1_CHECK(!pick.Take(ThreatOf(Knowledge::Identified, 0.5f)));
+	KT1_CHECK(pick.Take(ThreatOf(Knowledge::Identified, std::nullopt)));   // of equals the last
+	KT1_CHECK(pick.Take(ThreatOf(Knowledge::Identified, 12.0f)));
+	KT1_CHECK(!pick.Take(ThreatOf(Knowledge::Contact, 50.0f)));
+	KT1_CHECK_EQ(pick.best, 12.0f);
+}
+
 KT1_CASE("LIFE-REGEN", "02-095: per-second rates persist until reverted and commanders never heal twice") {
 	struct Param { std::variant<bool, float> value; };
 	std::map<std::string, Param> params;

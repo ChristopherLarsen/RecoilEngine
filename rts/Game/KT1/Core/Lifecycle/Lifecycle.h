@@ -5,6 +5,7 @@
 #define KT1_CORE_LIFECYCLE_H
 
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,23 @@ inline Knowledge KnownToOwner(bool visible, bool contact, bool previouslySeen, b
 inline bool TiltsToSlope(bool levelsSkirt, bool horizontalSkirt, bool alignFamily) {
 	return alignFamily || (levelsSkirt && !horizontalSkirt);
 }
+
+// 02-069. A new gun faces the enemy that threatens land and sea most; of equals the last one looked at. A unit that is only
+// a contact counts as one, and so does a known one whose definition gives no number. A known unit without a gun counts as
+// nothing, so any contact goes before it, yet it still goes before the map's centre.
+// PARITY: lua/sim/units/StructureUnit.lua:177-216.
+constexpr float CONTACT_THREAT = 1.0f;
+inline float ThreatOf(Knowledge knowledge, std::optional<float> stated) {
+	return knowledge == Knowledge::Identified ? stated.value_or(CONTACT_THREAT) : CONTACT_THREAT;
+}
+struct FacePick {
+	float best = -1.0f;   // under every threat there is
+	bool Take(float threat) {
+		if (threat < best) return false;
+		best = threat;
+		return true;
+	}
+};
 
 // 02-120: one-cell sites sample east and north. Wider sites average
 // edge angles on each axis, so a symmetric hollow has zero tilt.
