@@ -145,6 +145,8 @@ KT1_CASE("ROLLOFF-WAY", "playtest bug 32: a unit on the platform steers straight
 	KT1_CHECK(ways[0].x == -36 && ways[0].z == 0 && !ways[0].straight);
 	WaysOut(LAND, 1, 20, 20, -90, 500, ways);              // facing east its side ramps lie north and south
 	KT1_CHECK(ways[0].x == 0 && ways[0].z == 36);
+	WaysOut(LAND, 2, 20, 20, 0, -40, ways);                // facing north, as near to both: by the east side (FAC-002 R8a (b), measured)
+	KT1_CHECK(ways[0].dirX == 1 && ways[1].dirX == -1);
 	WaysOut({}, 0, 20, 20, 5, 5, ways);
 	KT1_CHECK(ways.empty());
 }

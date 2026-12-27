@@ -104,6 +104,8 @@ void WaysOut(std::span<const ExitPoint> points, int32_t facing, Num halfX, Num h
 		w.dist = Sq(w.x - gx) + Sq(w.z - gz);
 		out.push_back(w);
 	}
+	// of two as near the one NearestExit picks, the first listed; facing north the last, which is the east side again (FAC-002 R8a (b))
+	if (facing == 2) std::reverse(out.begin(), out.end());   // DESIGN: 2 = north
 	std::stable_sort(out.begin(), out.end(), [](const WayOut& a, const WayOut& b) { return a.dist < b.dist; });
 }
 
