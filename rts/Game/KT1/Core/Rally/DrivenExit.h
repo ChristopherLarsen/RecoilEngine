@@ -81,6 +81,11 @@ int32_t PlanFrames(const DrivePlan& p);
 // the pose `n` frames after the release (n >= 0)
 DrivePose PoseAt(const DrivePlan& p, int32_t n);
 
+// playtest bug 32: how far out of the exit's edge the corner lies so that the leg from there to the rest point keeps `clear` off the building.
+// Elmos from its centre, along the exit's axis and across it: the rest point (along, across), the building's half sides, the nearest and the
+// farthest corner. Negative: no such corner, the rest point lies beside the building or behind it
+float CornerPast(float restAlong, float restAcross, float halfAlong, float halfAcross, float clear, float least, float most);
+
 // a rest point (rx, rz) that a standing unit at (sx, sz) covers, their places meeting within `touch` on both axes: the last leg, from
 // (cx, cz), then ends where the unit is `gap` from it on one axis. True: (rx, rz) moved back along the leg; false: free, or no room on the leg
 bool StopShort(float cx, float cz, float sx, float sz, float touch, float gap, float& rx, float& rz);

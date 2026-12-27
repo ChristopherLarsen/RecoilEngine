@@ -63,6 +63,19 @@ bool SidePoint(float ux, float uz, float gx, float gz, float sx, float sz, float
 	return true;
 }
 
+float CornerPast(float restAlong, float restAcross, float halfAlong, float halfAcross, float clear, float least, float most) {
+	const float first = std::max(least, halfAlong + clear);
+	if (restAlong >= halfAlong + clear) return first;   // the whole leg lies past the edge
+	const float across = std::fabs(restAcross);
+	if (across < halfAcross + clear) return -1;
+	for (float out = first; out <= most; out += 1.0f) {   // DESIGN: to the elmo
+		// how far the building's corner lies inside the leg's line
+		const float back = out - restAlong;
+		if (((out - halfAlong) * across - halfAcross * back) >= clear * std::sqrt(back * back + across * across)) return out;
+	}
+	return -1;
+}
+
 bool StopShort(float cx, float cz, float sx, float sz, float touch, float gap, float& rx, float& rz) {
 	if (std::fabs(rx - sx) >= touch || std::fabs(rz - sz) >= touch) return false;
 	const float bx = cx - rx, bz = cz - rz;

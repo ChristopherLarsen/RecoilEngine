@@ -63,6 +63,21 @@ KT1_CASE("RALLY-DRIVE-3", "FAC-002 v8 R8d: the pose is a function of the plan an
 	}
 }
 
+KT1_CASE("RALLY-DRIVE-CORNER", "playtest bug 32: the last leg clears the building, so the corner lies farther out; beside or behind the building there is none") {
+	constexpr float HALF = 20, ROOM = 3.3f, LEAST = 27.24f, MOST = 64;
+	const float out = CornerPast(2.24f, 45.84f, HALF, HALF, ROOM, LEAST, MOST);
+	KT1_CHECK(out > LEAST && out < 48);
+	KT1_CHECK_EQ(CornerPast(2.24f, -45.84f, HALF, HALF, ROOM, LEAST, MOST), out);
+	for (float t = 0; t <= 1; t += 0.01f) {   // every point of the leg keeps the room
+		const float x = out + (2.24f - out) * t, z = 45.84f * t;
+		const float dx = std::fmax(0.0f, x - HALF), dz = std::fmax(0.0f, z - HALF);
+		KT1_CHECK(std::sqrt(dx * dx + dz * dz) >= ROOM - 0.01f);
+	}
+	KT1_CHECK_EQ(CornerPast(100, 5, HALF, HALF, ROOM, LEAST, MOST), LEAST);   // straight on from the exit: the measured corner
+	KT1_CHECK(CornerPast(-48, 16, HALF, HALF, ROOM, LEAST, MOST) < 0);        // across the building
+	KT1_CHECK(CornerPast(-300, 40, HALF, HALF, ROOM, LEAST, MOST) < 0);
+}
+
 KT1_CASE("RALLY-DRIVE-SHORT", "FAC-002 U: the second unit stops 2 map units short of the one on its rest point, on the same way") {
 	// PARITY G0-FACEXIT [script_rally] first_rest (-0.01, 15.81), second_rest (-0.02, 13.76): a rally 15 ahead, the corner 3.405 east
 	float x = -0.01f * 8, z = 15.81f * 8;

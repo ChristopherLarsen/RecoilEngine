@@ -134,6 +134,14 @@ std::optional<float3> SupComFactoryPad::WayOut(const CUnit* factory, const CUnit
 		return true;
 	};
 
+	// the ramp ahead first: there is no room between the walls to turn round on the platform
+	// PARITY: FactoryUnit.lua:306-357, the unit is turned to the roll-off point nearest the rally and moved off there before any other order
+	const auto ahead = [&](const KT1::Core::Rally::WayOut& way) {
+		constexpr float FACES = 0.7f; // DESIGN: within 45 degrees
+		return way.dirX * unit->frontdir.x + way.dirZ * unit->frontdir.z > FACES;
+	};
+	std::stable_partition(ways.begin(), ways.end(), ahead);
+
 	const auto way = std::find_if(ways.begin(), ways.end(), open);
 	const auto& best = (way != ways.end())? way: ways.begin(); // walled in: over the nearest ramp all the same
 	if (ways.empty() || best->straight)

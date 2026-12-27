@@ -45,9 +45,11 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Units/Unit.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
+#include "Game/KT1/Core/Move/StructureRoom.h" // KT1 hook: playtest bug 32
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
@@ -2332,6 +2334,13 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		return;
 	}
 
+	// playtest bug 32: off the platform by the ramp (StartMoving). Its own factory does not count as a wall while the unit is inside, so the
+	// straight line to the goal below would lead through it
+	if (rawFromFactory && useRawMovement && progressState == Active && !earlyCurrWayPoint.same(goalPos)) {
+		CGroundMoveType::SetWaypointDir(cwp, opos);
+		return;
+	}
+
 	// PTH-008 v5 R4e: round a crowd to the way in to its clear goal
 	if (float3 routeAim; CoverRouteAim(opos, routeAim)) {
 		// waypoints left behind on the way round are skipped, as in CrowdDetour's
@@ -2667,6 +2676,48 @@ float3 CSupComGroundMoveType::RoundCorner(const float3& fit, bool structures) co
 	}
 
 	return fit;
+}
+
+// playtest bug 32 (owner 2026-12-26: "They should drive around the buildings and not directly through them"): a unit planned one square wide
+// is led round a building's corner with half its body's width, where there is that much room. Switch SupComStructureRoom, default 1
+void CSupComGroundMoveType::KeepOffStructures(float3& step) const
+{
+	static const SupComSimSwitch::Switch on{"SupComStructureRoom", true};
+	const MoveDef* md = owner->moveDef;
+	if (!on || md == nullptr || progressState != Active || md->xsize != 1 || md->zsize != 1 || owner->model == nullptr)
+		return;
+	// on its own factory's platform the ramp's walls are nearer than that
+	if (rawFromFactory && useRawMovement)
+		return;
+
+	constexpr float MOST = 1.0f * SQUARE_SIZE;             // DESIGN: no more, however wide the model
+	constexpr float LEAST = 0.5f * SQUARE_SIZE - 0.1f;     // what a gap one square wide leaves
+	const int thread = ThreadPool::GetThreadNum();
+	const auto structure = [&](int x, int z) {
+		if (x < 0 || z < 0 || x >= mapDims.mapx || z >= mapDims.mapy || groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).empty())
+			return false;
+		return CMoveMath::IsBlockedStructure(*md, x, z, owner, thread) != 0;
+	};
+	const float3 to = owner->pos + step;
+	bool close = false;
+	for (int z = int((to.z - MOST) / SQUARE_SIZE), z1 = int((to.z + MOST) / SQUARE_SIZE); z <= z1 && !close; z++)
+		for (int x = int((to.x - MOST) / SQUARE_SIZE), x1 = int((to.x + MOST) / SQUARE_SIZE); x <= x1 && !close; x++)
+			close = structure(x, z);
+	if (!close)
+		return;
+
+	// the model's own bounds count its empty pieces (emit points) too
+	float body = 0.0f;
+	for (const S3DModelPiece* piece: owner->model->pieceObjects) {
+		if (piece->HasGeometryData())
+			body = std::max({body, -(piece->goffset.x + piece->mins.x), piece->goffset.x + piece->maxs.x});
+	}
+	const float room = std::min(std::max({footprintX * 0.5f, footprintZ * 0.5f, body}), MOST);
+	// a goal beside a building is driven to
+	if (goalPos.SqDistance2D(owner->pos) < Square(room + SQUARE_SIZE))
+		return;
+
+	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, room, std::min(room, LEAST), float(SQUARE_SIZE), structure);
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)
@@ -3839,6 +3890,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		if (stepCapOn)
 			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(stepTop, dist));
 	}
+
+	if (!stop && dist > 0.0f)
+		KeepOffStructures(moveRequest);
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 	moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
