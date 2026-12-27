@@ -242,6 +242,7 @@ bool CornerLog() { return false; }
 
 }
 namespace KT1::FormationMoves { static bool FollowsLeader(const CUnit*, const float3&) { return false; } }
+namespace SupComFactoryPad { static void LetOut(CUnit*) {} }   // no factories here
 namespace {
 
 #include "CrowdMove.inc"
