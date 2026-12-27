@@ -11,24 +11,38 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+
+#include "Game/KT1/Draw/Decals/DecalRequest.h"
 
 namespace KT1::FxDecals {
 
-constexpr int BOX_SAMPLES = 5;          // DESIGN: 5 x 5 heights over the mark: one per heightmap square for a 64-elmo mark
+constexpr int BOX_SAMPLES = 5;          // DESIGN: 5 x 5 heights over the rotated mark
 constexpr float BOX_MARGIN = 8.0f;      // DESIGN: elmos past the highest and lowest sample, for ground between the samples
 
 // Half the box's height from the ground at the mark's middle: the stock half diagonal, or more where the ground under the
 // mark rises or falls further. ground(x, z) is the terrain height.
-template<class Ground> float BoxHalfHeight(Ground&& ground, float x, float z, float halfX, float halfZ) {
+template<class Ground> float BoxHalfHeight(Ground&& ground, float x, float z, float halfX, float halfZ, float rotation = 0.0f) {
 	const float mid = ground(x, z);
+	const float ca = std::cos(rotation), sa = std::sin(rotation);
 	float reach = 0.0f;
 	for (int i = 0; i < BOX_SAMPLES; ++i) {
 		for (int j = 0; j < BOX_SAMPLES; ++j) {
 			const float u = -1.0f + 2.0f * i / (BOX_SAMPLES - 1), v = -1.0f + 2.0f * j / (BOX_SAMPLES - 1);
-			reach = std::max(reach, std::fabs(ground(x + u * halfX, z + v * halfZ) - mid));
+			// GroundDecalsVertProg.glsl: for a vertical box the local axes are (ca, sa) and (-sa, ca).
+			const float dx = u * halfX, dz = v * halfZ;
+			reach = std::max(reach, std::fabs(ground(x + ca * dx - sa * dz, z + sa * dx + ca * dz) - mid));
 		}
 	}
 	return std::max(std::sqrt(halfX * halfX + halfZ * halfZ), reach + BOX_MARGIN);
+}
+
+// Generic impacts arrive as Weapon. Named and scripted scorches arrive as Scorch.
+// Leave the engine's normal and height intact for all other ground decoration.
+template<class Ground> std::optional<float> BlastBoxHeight(const DecalRequest& r, Ground&& ground) {
+	if (r.kind != MarkKind::Weapon && r.kind != MarkKind::Scorch && r.kind != MarkKind::Death && r.kind != MarkKind::Crater)
+		return std::nullopt;
+	return BoxHalfHeight(ground, r.x, r.z, r.halfX, r.halfZ, r.rotation);
 }
 
 } // namespace KT1::FxDecals
