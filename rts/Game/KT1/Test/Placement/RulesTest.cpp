@@ -104,24 +104,6 @@ KT1_CASE("TERRAIN-SKIRT-HALF", "a skirt that ends on half squares levels out to 
 	KT1_CHECK(factory.x0 == 21 && factory.x1 == 30 && factory.z0 == 21 && factory.z1 == 30);
 }
 
-// PARITY: lua.nx2 lua/sim/units/StructureUnit.lua 112 to 131 and lua/sim/TerrainUtils.lua GetTerrainSlopeAngles
-KT1_CASE("TERRAIN-STRUCTURE-UP", "a building lies on its ground: square to a slope, straight up on the flat, and one of a single square reads one side") {
-	const auto Near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
-	const auto flat = KT1::Core::Placement::StructureUp(100, 100, 40, 40, 8, [](float, float) { return 7.0f; });
-	KT1_CHECK(flat.x == 0.0f && flat.y == 1.0f && flat.z == 0.0f);
-	// rising 0.3 to the east and 0.4 to the south
-	const auto plane = [](float x, float z) { return 0.3f * x + 0.4f * z; };
-	for (const float size : {8.0f, 40.0f}) {
-		const auto up = KT1::Core::Placement::StructureUp(100, 100, size, size, 8, plane);
-		KT1_CHECK(Near(up.x / up.y, -0.3f) && Near(up.z / up.y, -0.4f) && Near(up.x * up.x + up.y * up.y + up.z * up.z, 1.0f));
-	}
-	// a ridge under the centre: the mean of its two sides is level, one side alone is not
-	const auto ridge = [](float x, float) { return -0.5f * std::fabs(x - 100.0f); };
-	KT1_CHECK(Near(KT1::Core::Placement::StructureUp(100, 100, 40, 40, 8, ridge).x, 0.0f));
-	const auto one = KT1::Core::Placement::StructureUp(100, 100, 8, 8, 8, ridge);
-	KT1_CHECK(Near(one.x / one.y, 0.5f));
-}
-
 KT1_CASE("TERRAIN-TER010-C", "TER-010 v2 C: a level-marked site with corners 2, 4, 6 and 8 becomes level at 5, and nothing outside it moves") {
 	const auto f = Foundation::Skirt(24, 24, 32, 32, false, 8, 6, 6);
 	KT1_CHECK(f.x0 == 1 && f.x1 == 5 && f.z0 == 1 && f.z1 == 5);

@@ -1419,6 +1419,8 @@ bool CSupComGroundMoveType::HasFurtherPoint() const
 // SupComCollisionNoDeeper, default 1 (DESIGN: no released value names it)
 void CSupComGroundMoveType::ClipCollisionForce(float3& force) const
 {
+	if (force.SqLength2D() > 0.0f)
+		KeepOffStructures(force, true);
 	// SupComNoDeeper (default 1 since 2026-12-03, AL-1 matrix: PTH-004-E passes, no other verdict changes; 0: stock) gates every no-deeper clip of fixes 20 and 21;
 	// the per-clip switches below (default 1) only narrow it down when it is on
 	static const SupComSimSwitch::Switch on{"SupComNoDeeper", true};
@@ -2682,14 +2684,16 @@ float3 CSupComGroundMoveType::RoundCorner(const float3& fit, bool structures) co
 
 // playtest bug 32 (owner 2026-12-26: "They should drive around the buildings and not directly through them"): a unit planned one square wide
 // is led round a building's corner with half its body's width, where there is that much room. Switch SupComStructureRoom, default 1
-void CSupComGroundMoveType::KeepOffStructures(float3& step) const
+void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 {
 	static const SupComSimSwitch::Switch on{"SupComStructureRoom", true};
 	const MoveDef* md = owner->moveDef;
-	if (!on || md == nullptr || progressState != Active || md->xsize != 1 || md->zsize != 1 || owner->model == nullptr)
+	if (!on || md == nullptr || md->xsize != 1 || md->zsize != 1 || owner->model == nullptr)
+		return;
+	if (!pushed && progressState != Active)
 		return;
 	// on its own factory's platform the ramp's walls are nearer than that
-	if (rawFromFactory && useRawMovement)
+	if (owner->exitFactoryId >= 0)
 		return;
 
 	constexpr float MOST = 1.0f * SQUARE_SIZE;             // DESIGN: no more, however wide the model
@@ -2716,13 +2720,18 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step) const
 		halfWidth = std::max({halfWidth, -(piece->goffset.x + piece->mins.x), piece->goffset.x + piece->maxs.x});
 		halfLength = std::max({halfLength, -(piece->goffset.z + piece->mins.z), piece->goffset.z + piece->maxs.z});
 	}
-	const float width = std::min(halfWidth, MOST);
+	const float width = std::min(halfWidth, MOST), least = std::min(width, LEAST);
+	if (pushed) {
+		// other units push it no nearer to a building than a gap one square wide leaves
+		KT1::Core::Move::PushWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, float(SQUARE_SIZE), [&](float, float) { return least; }, structure);
+		return;
+	}
 	// a goal beside a building is driven to
 	if (goalPos.SqDistance2D(owner->pos) < Square(width + SQUARE_SIZE))
 		return;
 
 	const float3 front = GetVectorFromHeading(owner->heading);
-	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, std::min(width, LEAST), float(SQUARE_SIZE),
+	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, least, float(SQUARE_SIZE),
 		[&](float nx, float nz) { return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST); }, structure);
 }
 
@@ -3285,10 +3294,13 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	const CUnit* platform = nullptr;
 	bool onDeck = false;
 
+	// playtest bug 32: a factory's deck carries the unit it built; to every other it is a building (a crowd's slide led one up the ramp
+	// and to the middle, L24031 cross2)
+	const auto carries = [owner](const CUnit* u) { return u != nullptr && (!u->unitDef->IsFactoryUnit() || owner->exitFactoryId == u->id); };
 	if (smt != nullptr && !smt->IsSubmarine() && !(smt != nullptr && KT1::Core::Move::LayerTransition::UsesShipSnap(owner->FloatOnWater(), md->speedModClass == MoveDef::Hover, smt->GetHoverHeight(), CGround::GetHeightReal(to.x, to.z), smt->GetLayerChangeOffset())) && fx > 0.0f && fz > 0.0f)
 		platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
 
-	if (const KT1::FactoryDeck deck(platform, owner); !deck.quads.empty()) {
+	if (const KT1::FactoryDeck deck(carries(platform)? platform: nullptr, owner); !deck.quads.empty()) {
 		const float3 fDir = GetVectorFromHeading(owner->heading);
 		const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
 		const float3 fOff = fDir * (fz * 0.5f);
