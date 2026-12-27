@@ -45,6 +45,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Units/Unit.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
@@ -2692,18 +2693,32 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step) const
 
 	constexpr float MOST = 1.0f * SQUARE_SIZE;             // DESIGN: no more, however wide the model
 	constexpr float LEAST = 0.5f * SQUARE_SIZE - 0.1f;     // what a gap one square wide leaves
-	const float body = (owner->model->maxs.x - owner->model->mins.x) * 0.5f;
+	const int thread = ThreadPool::GetThreadNum();
+	const auto structure = [&](int x, int z) {
+		if (x < 0 || z < 0 || x >= mapDims.mapx || z >= mapDims.mapy || groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).empty())
+			return false;
+		return CMoveMath::IsBlockedStructure(*md, x, z, owner, thread) != 0;
+	};
+	const float3 to = owner->pos + step;
+	bool close = false;
+	for (int z = int((to.z - MOST) / SQUARE_SIZE), z1 = int((to.z + MOST) / SQUARE_SIZE); z <= z1 && !close; z++)
+		for (int x = int((to.x - MOST) / SQUARE_SIZE), x1 = int((to.x + MOST) / SQUARE_SIZE); x <= x1 && !close; x++)
+			close = structure(x, z);
+	if (!close)
+		return;
+
+	// the model's own bounds count its empty pieces (emit points) too
+	float body = 0.0f;
+	for (const S3DModelPiece* piece: owner->model->pieceObjects) {
+		if (piece->HasGeometryData())
+			body = std::max({body, -(piece->goffset.x + piece->mins.x), piece->goffset.x + piece->maxs.x});
+	}
 	const float room = std::min(std::max({footprintX * 0.5f, footprintZ * 0.5f, body}), MOST);
 	// a goal beside a building is driven to
 	if (goalPos.SqDistance2D(owner->pos) < Square(room + SQUARE_SIZE))
 		return;
 
-	const int thread = ThreadPool::GetThreadNum();
-	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, room, std::min(room, LEAST), float(SQUARE_SIZE), [&](int x, int z) {
-		if (x < 0 || z < 0 || x >= mapDims.mapx || z >= mapDims.mapy || groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).empty())
-			return false;
-		return CMoveMath::IsBlockedStructure(*md, x, z, owner, thread) != 0;
-	});
+	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, room, std::min(room, LEAST), float(SQUARE_SIZE), structure);
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)
