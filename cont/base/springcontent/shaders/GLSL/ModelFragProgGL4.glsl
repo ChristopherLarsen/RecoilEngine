@@ -67,6 +67,7 @@ in vec4 kt1ModelPlace; // KT1 hook: wreck look
 flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
 in vec2 kt1Build;
 flat in float kt1InWorld; // KT1 hook: underwater tint (ModelVertProgGL4.glsl)
+in vec3 kt1ShadowNrm; // KT1 hook: bug 11 normal offset (ModelVertProgGL4.glsl)
 uniform vec4 nanoColor = vec4(0.0);
 
 bool AlphaDiscard(float a) {
@@ -78,7 +79,18 @@ bool AlphaDiscard(float a) {
 
 vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
 	#if (USE_SHADOWS == 1)
-		float sh = min(texture(shadowTex, shadowCoord).r, smoothstep(0.0, 0.35, NdotL));
+		// KT1 hook (bug 11, shadow acne on models; docs/fx/SHADOWS.md): the receiver moves out along its normal by 1 to 2.5
+		// shadow texels (more as the surface turns from the sun), so a face never compares against its own rasterised depth,
+		// and four bilinear compares half a texel apart (a 3x3 tent) give soft edges in place of stair steps. One compare
+		// with only polygon offset 1,1 on the casters put a dark diamond on every triangle and hard texel steps on edges.
+		vec2 kt1Tx = 1.0 / vec2(textureSize(shadowTex, 0));
+		float kt1Off = (1.0 + 1.5 * (1.0 - clamp(NdotL, 0.0, 1.0))) * kt1Tx.x;
+		vec3 kt1C = shadowCoord + kt1ShadowNrm * kt1Off;
+		float kt1Sh = 0.25 * (texture(shadowTex, kt1C + vec3(-0.5, -0.5, 0.0) * kt1Tx.xyx).r
+		                    + texture(shadowTex, kt1C + vec3( 0.5, -0.5, 0.0) * kt1Tx.xyx).r
+		                    + texture(shadowTex, kt1C + vec3(-0.5,  0.5, 0.0) * kt1Tx.xyx).r
+		                    + texture(shadowTex, kt1C + vec3( 0.5,  0.5, 0.0) * kt1Tx.xyx).r);
+		float sh = min(kt1Sh, smoothstep(0.0, 0.35, NdotL));
 		vec3 shColor = texture(shadowColorTex, shadowCoord.xy).rgb;
 		return mix(1.0, sh, shadowDensity.y) * shColor;
 	#else
@@ -155,7 +167,8 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 
 	float ndl = max(dot(N, L), 0.0);
 	// Match the model pass for coloured shadows as well as the depth comparison.
-	vec3 shadow = GetShadowMult(shadowVertexPos.xyz / shadowVertexPos.w, ndl);
+	// KT1 hook (bug 11): the terminator fade from the face, not the normal map (ndl already shades the bumps once)
+	vec3 shadow = GetShadowMult(shadowVertexPos.xyz / shadowVertexPos.w, max(dot(Ng, L), 0.0));
 	float facing = smoothstep(0.0, 0.25, dot(Ng, L));
 
 	vec3 diffuseColor = albedo * (1.0 - metal);

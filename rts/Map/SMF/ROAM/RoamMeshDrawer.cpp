@@ -183,10 +183,11 @@ CRoamMeshDrawer::~CRoamMeshDrawer()
 //  - this would also add a 'magic'
 //  TODO: lastCamPos[shadowPass] = cam->GetPos(); // is update a frame too late
 //  CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER) // gets the actual camera! lets hope its updated before shadow pass.
-void CRoamMeshDrawer::Update()
+void CRoamMeshDrawer::Update() { UpdateFor(CCameraHandler::GetActiveCamera()); }
+
+void CRoamMeshDrawer::UpdateFor(CCamera* cam) // KT1 hook: the camera to tessellate for (bug 31)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	CCamera* cam = CCameraHandler::GetActiveCamera();
 
 	bool shadowPass = (cam->GetCamType() == CCamera::CAMTYPE_SHADOW);
 #if TESSELATION_DEBUG
@@ -472,7 +473,17 @@ void CRoamMeshDrawer::DrawMesh(const DrawPass::e& drawPass)
 
 		switch (drawPass) {
 			case DrawPass::Normal: { Update(); } break;
-			case DrawPass::Shadow: { Update(); } break;
+			case DrawPass::Shadow: {
+				Update();
+				// KT1 hook (bug 31, light squares on the ground): the ground the player sees casts into the shadow map with
+				// the player's own tessellation, so the shadow map holds the very surface that is drawn. The shadow mesh
+				// was tessellated apart (other patch visibility, other update timing), its triangles sat up to a few elmos
+				// off the drawn ones, and whole ROAM triangles flipped between lit and self-shadowed as the zoom moved.
+				// The player mesh is brought up to date first (the normal pass then finds nothing to redo); patches the
+				// player cannot see still cast from the shadow mesh.
+				UpdateFor(CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER));
+				Patch::UpdateVisibility(CCameraHandler::GetActiveCamera(), patchMeshGrid[MESH_NORMAL], numPatchesX);
+			} break;
 			default: {
 				Patch::UpdateVisibility(CCameraHandler::GetActiveCamera(), patchMeshGrid[MESH_NORMAL], numPatchesX);
 			} break;
@@ -484,7 +495,11 @@ void CRoamMeshDrawer::DrawMesh(const DrawPass::e& drawPass)
 		SCOPED_GL_DEBUGGROUP("Draw::World::Terrain::ROAM::Draw");
 		const bool kt1Count = (drawPass == DrawPass::Normal); // KT1 hook: RND-006 R12 mesh reads
 		if (kt1Count) SupComMeshStats::Begin(numPatchesX, numPatchesY, PATCH_SIZE * SQUARE_SIZE);
-		for (Patch& p: patchMeshGrid[drawPass == DrawPass::Shadow]) {
+		const CCamera* kt1Player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+		for (size_t i = 0; i < patchMeshGrid[MESH_NORMAL].size(); ++i) {
+			// KT1 hook (bug 31): the shadow pass takes the player's patch wherever the player sees it
+			Patch& p = (drawPass == DrawPass::Shadow && !patchMeshGrid[MESH_NORMAL][i].IsVisible(kt1Player))?
+				patchMeshGrid[MESH_SHADOW][i]: patchMeshGrid[MESH_NORMAL][i];
 			if (!p.IsVisible(CCameraHandler::GetActiveCamera()))
 				continue;
 

@@ -49,6 +49,7 @@ public:
 	~CRoamMeshDrawer();
 
 	void Update();
+	void UpdateFor(CCamera* cam); // KT1 hook: tessellate for this camera (bug 31)
 
 	void DrawMesh(const DrawPass::e& drawPass);
 	void DrawBorderMesh(const DrawPass::e& drawPass);
