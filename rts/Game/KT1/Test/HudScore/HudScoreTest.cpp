@@ -204,11 +204,12 @@ KT1_CASE("HUD-SCORE-MARKS", "the line's marks fit beside the place on every scre
 	KT1_CHECK(wide(FitMarks(16, 16, 164, true), 16, 16) <= 164);
 }
 
-KT1_CASE("HUD-SCORE-PLACE", "one's place among all armies: ties share it, the beaten count, and a withheld score hides it") {
+KT1_CASE("HUD-SCORE-PLACE", "one's place among all armies: ties share it, the beaten do not count, and a withheld score hides it") {
 	std::vector<Mark> marks{{0, 0, false, 100.0f}, {1, 0, false, 300.0f}, {2, 1, false, 100.0f}, {3, 1, true, 200.0f}};
 	KT1_CHECK_EQ(PlaceOf(marks, 1).value_or(0), 1);
-	KT1_CHECK_EQ(PlaceOf(marks, 0).value_or(0), 3);
-	KT1_CHECK_EQ(PlaceOf(marks, 2).value_or(0), 3);
+	KT1_CHECK_EQ(PlaceOf(marks, 0).value_or(0), 2);     // 200 of the beaten one does not push it down
+	KT1_CHECK_EQ(PlaceOf(marks, 2).value_or(0), 2);
+	KT1_CHECK(!PlaceOf(marks, 3));
 	KT1_CHECK(!PlaceOf(marks, 9));                    // one who watches all has none
 	marks[3].score.reset();                           // a beaten army without a score changes nothing
 	KT1_CHECK_EQ(PlaceOf(marks, 0).value_or(0), 2);
