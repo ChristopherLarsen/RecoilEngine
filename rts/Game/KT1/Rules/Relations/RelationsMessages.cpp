@@ -46,7 +46,7 @@ std::string Join(const std::string& op, const std::string& name) { return op + "
 } // namespace
 
 bool Relations::Ping(int32_t team, const std::string& kind, float x, float z, int32_t frame) {
-	if (kind != "alert" && kind != "move" && kind != "attack") return false;
+	if (kind != "alert" && kind != "move" && kind != "attack" && kind != "need") return false;
 	const float t = static_cast<float>(team);
 	if (!state.Ping(team, frame)) {
 		Tell({"refused", {t}, "one ping per second"});

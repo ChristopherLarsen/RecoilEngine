@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -62,7 +63,7 @@ protected:
 	void Attach() override {
 		armed.clear();
 		Refresh();
-		for (const char* kind: {"alert", "move", "attack", "marker"})
+		for (const char* kind: {"alert", "move", "attack", "marker", "need"})
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
 		OnClick("png-fold", [this] {         // UI24: the ping and overlay bar's collapse arrow
 			Call("WG.sound.UI", {std::string(fold.Toggle())});
@@ -302,8 +303,10 @@ private:
 		if (!Allied(team, kind == "launch")) return;
 		const U::Spot at{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
+		const bool need = kind == "need";
+		if (need) Call("WG.hudChat.Marker", {static_cast<float>(team), HudData::T("hud.chat.need"), at.x, at.y, at.z});   // every ally's chat has the words, with a link to the place
 		if (C::ScoreFlash(kind)) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row, own pings too
-		Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team), kind});   // port 18-078, UI17: an arrow a ping
+		Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + (need ? "need resources" : kind), static_cast<float>(team), kind});   // port 18-078, UI17: an arrow a ping
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string(C::PingCue(kind)), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
