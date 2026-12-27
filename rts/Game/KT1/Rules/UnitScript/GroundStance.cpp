@@ -203,9 +203,22 @@ struct Level {
 };
 
 struct Step {                             // one leg, from the pose to the ground
-	V3 hip, knee, end, target;
+	V3 hip, knee, end, target, normal;
 	SC::Turn tilt;
+	float low = 0.0f;                     // the target's height with the middle of the sole on the ground
 };
+
+SC::Leg Reach(const Step& s, V3 down) { return SC::Bend(s.hip + down, s.knee + down, s.end + down, s.target); }
+CQuaternion ShinTurn(const Step& s, const SC::Leg& to) { return From(SC::Between(s.end - s.knee, to.foot - to.knee)); }
+
+// a shin that ends in its own sole cannot lay it along the slope: it stands on the sole's highest edge
+void OnEdge(const Leg& leg, Step& s, V3 down) {
+	if (!leg.tip || leg.knee < 0) return;
+	for (int i = 0; i < 2; ++i) {   // DESIGN: the turn changes with the height; twice settles it
+		const CQuaternion turn = ShinTurn(s, Reach(s, down));
+		s.target.y = s.low + SC::SoleIn(To(turn.Rotate(float3{leg.hx, 0.0f, 0.0f})), To(turn.Rotate(float3{0.0f, 0.0f, leg.hz})), s.normal);
+	}
+}
 
 struct Pose {
 	struct Set { float3 lift; CQuaternion turn = CQuaternion(); };
@@ -236,6 +249,9 @@ bool Plant(const Leg& leg, const Pose& pose, const Level& ground, Step& s) {
 	s.tilt = SC::Between({0.0f, 1.0f, 0.0f}, n);
 	const V3 on{sole.x, sole.y + lift, sole.z};
 	s.target = leg.tip ? on : on + To(From(s.tilt).Rotate(From(s.end - sole)));
+	s.normal = n;
+	s.low = s.target.y;
+	OnEdge(leg, s, {});
 	return std::max({std::fabs(lift), std::fabs(gx), std::fabs(gz)}) >= LEVEL;
 }
 
@@ -244,7 +260,7 @@ CQuaternion InParent(const CQuaternion& parent, const CQuaternion& before, const
 	return parent.InverseNormalized() * before.InverseNormalized() * turn * parent;
 }
 
-void SetLeg(const Leg& leg, const LocalModel& lm, const Step& s, float shift, Pose& pose) {
+void SetLeg(const Leg& leg, const LocalModel& lm, Step& s, float shift, Pose& pose) {
 	const auto ParentOf = [&](int i) { return pose.at[lm.pieces[i].parent->GetLModelPieceIndex()]; };   // no leg piece is the root
 	const V3 down{0.0f, shift, 0.0f};
 	CQuaternion last;                     // the turn of the leg over the foot
@@ -252,9 +268,10 @@ void SetLeg(const Leg& leg, const LocalModel& lm, const Step& s, float shift, Po
 		const Transform p = ParentOf(leg.hip);
 		pose.set[leg.hip].lift = p.r.InverseNormalized().Rotate(From(s.target - s.end - down)) / p.s;
 	} else {
-		const SC::Leg to = SC::Bend(s.hip + down, s.knee + down, s.end + down, s.target);
+		OnEdge(leg, s, down);
+		const SC::Leg to = Reach(s, down);
 		const CQuaternion thigh = From(SC::Between(s.knee - s.hip, to.knee - s.hip - down));
-		last = From(SC::Between(s.end - s.knee, to.foot - to.knee));
+		last = ShinTurn(s, to);
 		pose.set[leg.hip].turn = InParent(ParentOf(leg.hip).r, CQuaternion{}, thigh);
 		pose.set[leg.knee].turn = InParent(ParentOf(leg.knee).r, thigh, last);
 	}
