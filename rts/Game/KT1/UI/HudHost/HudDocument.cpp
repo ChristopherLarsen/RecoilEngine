@@ -15,6 +15,7 @@ constexpr const char* OWNER = "data-kt1-hud-document";
 
 Rml::ObserverPtr<Rml::Element> document;
 Core::HudHost::Look look = Core::HudHost::Look::Glass;
+Core::HudPlaces::MapFace mapFace;
 
 bool Open(Rml::Context& context, Core::HudHost::Look wanted, lua_State* L, int widgetIndex) {
 	// Register with the Lua binding lifecycle as the Lua panels attach listeners to this document.
@@ -51,12 +52,16 @@ Rml::ElementDocument* OwnedHudDocument() {
 	return opened == document.get() ? opened : nullptr;
 }
 
+const Core::HudPlaces::MapFace& HudMapFace() { return mapFace; }
+void SetHudMapFace(const Core::HudPlaces::MapFace& face) { mapFace = face; }
+
 bool HudHidesMinimapButton() { return document.get() != nullptr || HudMatch::ModOption("frontend") == "1"; }
 
 bool CloseHudDocument() {
 	auto* opened = OwnedHudDocument();
 	document.reset();
 	look = Core::HudHost::Look::Glass;
+	mapFace = {};
 	if (opened == nullptr) return false;
 
 	ClearHudStatus();

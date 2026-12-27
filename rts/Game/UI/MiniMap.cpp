@@ -523,7 +523,7 @@ void CMiniMap::UpdateGeometry()
 		curDim.x = std::clamp(curDim.x, 1, globalRendering->viewSizeX);
 		curDim.y = std::clamp(curDim.y, 1, globalRendering->viewSizeY);
 
-		curPos.y = std::max(slaveDrawMode ? 0 : buttonSize, curPos.y);
+		curPos.y = std::max(slaveDrawMode || KT1::HudHidesMinimapButton() ? 0 : buttonSize, curPos.y); // KT1 hook: HudHost, no room for a button that is not there
 		curPos.y = std::min(globalRendering->viewSizeY - curDim.y, curPos.y);
 		curPos.x = std::clamp(curPos.x, 0, globalRendering->viewSizeX - curDim.x);
 	}
@@ -1289,7 +1289,7 @@ void CMiniMap::Draw()
 		}
 
 		// draw the frameborder
-		if (!globalRendering->dualScreenMode) {
+		if (!globalRendering->dualScreenMode && !KT1::Bulkhead()) { // KT1 hook: HudHost, that look has a frame, and grips of its own
 			DrawFrame();
 			DrawButtons();
 		}
@@ -1841,11 +1841,12 @@ bool CMiniMap::RenderCachedTexture(bool useNormalizedCoors)
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_2DT>();
 	rb.AssertSubmission();
 
+	for (const auto& q: KT1::HudMapFace().Strips(curDim.x, curDim.y)) // KT1 hook: HudHost, without the corners its frame cuts off
 	rb.AddQuadTriangles(
-		{ 0.0f, 0.0f, 0.0, 0.0 },
-		{ 1.0f, 0.0f, 1.0, 0.0 },
-		{ 1.0f, 1.0f, 1.0, 1.0 },
-		{ 0.0f, 1.0f, 0.0, 1.0 }
+		{ q[0][0], q[0][1], q[0][0], q[0][1] },
+		{ q[1][0], q[1][1], q[1][0], q[1][1] },
+		{ q[2][0], q[2][1], q[2][0], q[2][1] },
+		{ q[3][0], q[3][1], q[3][0], q[3][1] }
 	);
 
 	auto& sh = rb.GetShader();

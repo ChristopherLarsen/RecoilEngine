@@ -115,8 +115,11 @@ protected:
 
 private:
 	void PaintControls() {
-		controls.Paint(hidden, [](const char* id, bool show) {
-			if (Bulkhead() && std::string_view(id) != "pingbar") return;   // the others are in the menu
+		controls.Paint(hidden, [this](const char* id, bool show) {
+			if (Bulkhead()) {              // the others are in the menu, and the pings always stay
+				if (std::string_view(id) == "pingbar") HudKit::Class(id, "hidden", hidden);
+				return;
+			}
 			if (auto* e = HudKit::El(id)) {
 				e->SetClass("hidden", !show);
 				// Layout C specifies display on the ping strip and session buttons more strongly than .hidden.
