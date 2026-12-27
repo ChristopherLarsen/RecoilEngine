@@ -4050,6 +4050,27 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				moveRequest = step;
 				return true;
 			};
+			// KT1::Core::Move::WayOut: the step leads out of the parked units it overlaps. The two refusals below judge a step by the goal and by the
+			// side of an earlier slide; a tank that had clipped a corner stood there until its order ended, because its way out led a little away
+			// from the goal (PTH-004-A, seed 6). DESIGN; PARITY: in the original no step is refused for a mobile unit
+			// (faf-re ai/CAiSteeringImpl.cpp:906-910). Switch SupComSlideOutKept, default 1
+			static const SupComSimSwitch::Switch slideOutKept{"SupComSlideOutKept", true};
+			const auto leadsOut = [&](const float3& step) {
+				if (!slideOutKept || stop || progressState != Active || owner->moveDef == nullptr)
+					return false;
+				QuadFieldQuery q;
+				q.threadOwner = ThreadPool::GetThreadNum();
+				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+				KT1::Core::Move::WayOut way;
+				for (const CUnit* u: *q.units) {
+					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
+						continue;
+					way.Look(owner->pos.x - u->pos.x, owner->pos.z - u->pos.z, step.x, step.z,
+						half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f);
+				}
+				return way.Leads();
+			};
 			// asked only where a step loses something: at a contact here, at a refusal below
 			const bool drivesOut = !blocked && supcomStandingContact.SqLength2D() > 0.0f && closedIn(0.0f);
 			if (!blocked && !drivesOut && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f && !passesBeside()) {
@@ -4129,9 +4150,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// length) is refused; a slide across the goal line (PTH-002-I round an idle unit) is kept
 					const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 					const float goalLen = toGoal.Length2D();
+					bool ledOut = false;   // such a step is no slide round a unit: its side is not kept
 					if (!blocked && !headOnSlide && StandingKeepHalfOn() && goalLen > 0.0f
-							&& (moveRequest.x * toGoal.x + moveRequest.z * toGoal.z) / goalLen < -0.1f * moveRequest.Length2D())
-						blocked = true;
+							&& (moveRequest.x * toGoal.x + moveRequest.z * toGoal.z) / goalLen < -0.1f * moveRequest.Length2D()) {
+						ledOut = leadsOut(moveRequest);
+						blocked = !ledOut;
+					}
 					// pathing fix 15 (L11764 PTH-006-E seed 3: the mover slid along the wall face to one side of the unit in the gap, the
 					// line-up brought it back across the path line and it slid out to the other side, about every 400 frames): the side of
 					// the slide round a standing unit is kept for the goal; a slide to the other side is refused. Switch
@@ -4143,8 +4167,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						const int sideSign = (side > 0.1f * moveRequest.Length2D())? 1: ((side < -0.1f * moveRequest.Length2D())? -1: 0);
 						if (sideSign != 0) {
 							if (scSlideSide != 0 && sideSign != scSlideSide)
-								blocked = true;
-							else
+								blocked = !ledOut && !leadsOut(moveRequest);
+							else if (!ledOut)
 								scSlideSide = sideSign;
 						}
 					}

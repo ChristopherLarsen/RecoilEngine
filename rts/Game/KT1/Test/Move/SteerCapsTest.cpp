@@ -454,3 +454,19 @@ KT1_CASE("MOVE-SLIDE-OUT", "PTH-004-A (seed 6): one that clipped a parked one's 
 	}
 	KT1_CHECK(std::fabs(x) >= 16.0f && f < 12);
 }
+
+KT1_CASE("MOVE-WAY-OUT", "PTH-004-A (seed 6): a step leads out when it takes an overlap back and makes none deeper") {
+	const float dx = 1858.393f - 1873.0f, dz = 1152.761f - 1139.0f;   // the tank in the corner of the parked one
+	const auto leads = [](std::initializer_list<std::pair<float, float>> at, float sx, float sz) {
+		WayOut way;
+		for (const auto& [x, z]: at)
+			way.Look(x, z, sx, sz, 16.0f);
+		return way.Leads();
+	};
+	KT1_CHECK(leads({{dx, dz}}, -0.214f, -0.260f));                       // the step refused at f 1111
+	KT1_CHECK(!leads({{dx, dz}}, 0.0f, -0.260f));                         // along the side: no overlap taken back
+	KT1_CHECK(!leads({{dx, dz}}, 0.3f, -0.260f));                         // further in
+	KT1_CHECK(!leads({{-16.2f, 0.0f}}, -0.3f, 0.0f));                     // within the contact's margin, but apart
+	KT1_CHECK(!leads({{dx, dz}, {16.1f, 0.0f}}, -0.214f, -0.260f));       // into another one
+	KT1_CHECK(leads({{dx, dz}, {17.0f, 0.0f}}, -0.214f, -0.260f));        // that one stays clear
+}
