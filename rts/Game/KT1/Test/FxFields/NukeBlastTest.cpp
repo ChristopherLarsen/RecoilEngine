@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
 #include "Game/KT1/Draw/FxFields/NukeBlast.h"
+#include "Game/KT1/Draw/FxFields/Strategic.h"
 
 #include <cmath>
 #include <vector>
@@ -85,6 +86,28 @@ const NukeBodyNow* FindBody(const std::vector<NukeBodyNow>& list, const char* na
 }
 
 } // namespace
+
+KT1_CASE("NUKE-LAUNCHER-RING", "the launcher ring clears a rising bank without changing its height on level ground") {
+	const KT1::Core::Fx::Vec3 base{2750.0f, 42.0f, 1500.0f};
+	const GroundAt slope{nullptr, [](void*, float x, float z) {
+		return 42.0f + 0.04f * (x - 2750.0f) - 0.06f * (z - 1500.0f);
+	}};
+	const float grade = LauncherRingGrade(base, slope);
+	KT1_CHECK(Near(grade, 0.07071f));
+	// The NE arc at 6.5s after death, 2.2s into the first of the five-second rings.
+	for (float endRadius: {228.0f, 308.0f}) {
+		const float radius = 9.0f + (endRadius - 9.0f) * 2.2f / 5.0f;
+		const float rise = grade * radius;
+		KT1_CHECK(rise > 3.0f);
+		KT1_CHECK(3.0f + 2.2f * LauncherRingSpeed(grade, 3.0f, endRadius, 5.0f) > rise);
+	}
+	const GroundAt flat{nullptr, [](void*, float, float) { return 42.0f; }};
+	const GroundAt cliff{nullptr, [](void*, float, float) { return 142.0f; }};
+	KT1_CHECK(LauncherRingGrade(base, flat) == 0.0f);
+	KT1_CHECK(Near(LauncherRingGrade(base, cliff), 0.1f));
+	KT1_CHECK(LauncherRingSpeed(0.009f, 3.0f, 308.0f, 5.0f) == 0.0f);
+	KT1_CHECK(LauncherRingSpeed(grade, 3.0f, 308.0f, 0.0f) == 0.0f);
+}
 
 KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced and fog each keep their layers") {
 	const NukeConfig c = Set();
