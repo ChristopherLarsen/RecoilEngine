@@ -457,6 +457,7 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	Hide(*u, false);
 	Doors::Param(*u, "cmd_arriving", 0.0f);
 	DisplayEvents::Send(Core::Fx::CommanderWarp{id, u->unitDef->id, u->team, u->allyteam, {u->pos.x, u->pos.y, u->pos.z}});   // the warp-in look
+	Cues::Raise("commander_warp", id);   // its sound (event commander_warp; silent until a route names one)
 	const CCommandQueue& q = Doors::Queue(*u);   // R5: given again, so that they start with the standard latency
 	const std::vector<Command> queue(q.begin(), q.end());
 	u->DisableScriptMoveType();
