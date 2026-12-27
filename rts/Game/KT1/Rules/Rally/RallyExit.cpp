@@ -3,6 +3,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
@@ -10,6 +11,7 @@
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
@@ -271,7 +273,6 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	// (u->pos is still the build point here) and grows its forward with the built unit's length (SeaFactoryUnit.lua)
 	const std::vector<RA::ExitPoint> points = ExitPoints(*fac, *u);
 	RA::ExitCorrection roll;
-	roll.sizeZ = u->unitDef->zsize;
 	roll.fly = u->unitDef->canfly;
 	roll.naval = Shipyard(*fac) && !u->unitDef->canfly;
 	if (roll.naval) {
@@ -279,6 +280,12 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 		RA::Forward(fac->buildFacing, f1, f2);
 		const RA::Num dx = u->pos.x - fac->pos.x, dz = u->pos.z - fac->pos.z;
 		roll.lateral = (dx * f2 + dz * (-f1)) / static_cast<RA::Num>(SQUARE_SIZE);   // map units
+		// PARITY: SeaFactoryUnit.lua:47 the exit grows with the hull's own length (units.nx2 UES0103 SizeZ 6, URS0303 17). The
+		// footprint, once counted in single squares, is half of it: a long ship turned into the dock with its stern still beside it
+		const float hull = u->model != nullptr ? u->model->maxs.z - u->model->mins.z : u->unitDef->zsize * float(SQUARE_SIZE);
+		const float dock = fac->model != nullptr ? std::max(std::fabs(fac->model->mins.z), std::fabs(fac->model->maxs.z)) : 0.0f;
+		roll.sizeZ = hull / SQUARE_SIZE;
+		roll.clear = (dock + hull * 0.5f) / SQUARE_SIZE + 1;   // DESIGN: a map unit of open water behind the stern
 	}
 	p.hasSide = RA::SidePoint(p.fx, p.fz, fac->buildFacing, points, CoreOf(list[0]), roll, p.x, p.z);
 	if (p.hasSide) p.y = CGround::GetHeightReal(p.x, p.z);
