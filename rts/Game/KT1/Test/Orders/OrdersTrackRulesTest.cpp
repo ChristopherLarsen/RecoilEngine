@@ -45,7 +45,7 @@ KT1_RATE_CASE("ORD-TRK-PARAMS", "the thresholds in steps, as H.Every and seconds
 	const TrackParams p = NewRun(testCase.StepsPerSecond()).params;
 	KT1_CHECK_EQ(p.period, fast ? 3 : 1);
 	KT1_CHECK_EQ(p.refill, fast ? 30 : 10);
-	KT1_CHECK_EQ(p.retryWindow, fast ? 15.0f : 5.0f);
+	KT1_CHECK_EQ(p.retryWindow, fast ? 18.0f : 6.0f);   // the round and a pass
 	KT1_CHECK_EQ(p.giveUp, fast ? 150.0f : 50.0f);
 	KT1_CHECK_EQ(p.aheadRecent, fast ? 120.0f : 40.0f);
 	KT1_CHECK_EQ(p.stuckStill, fast ? 60.0f : 20.0f);
