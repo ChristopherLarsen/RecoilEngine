@@ -44,7 +44,7 @@ struct Sizes {
 	float wideOver = 1920, gap = 32;     // a screen over 16:9 has this gap round its floating panels
 	float roomy = 1526;                  // from this width the groups stand beside the deck
 	float unit = 250, orders = 368, right = 502, deck = 104;
-	float groupsPitch = 45, groupsLine = 42, groupsRest = 30;
+	float groupsPitch = 45, groupsLine = 42, groupsRest = 30;   // KT1 lint: allow frame-literal DESIGN: dp, the mock-up's
 	float mapSide = 204, mapLeast = 160, mapMost = 420, mapFrame = 12, mapStep = 40;
 	float tape = 868, tapeHeight = 56;
 	float barsWidth = 44, barsHeight = 464, barsLeast = 300;

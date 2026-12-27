@@ -149,8 +149,8 @@ private:
 			const auto cut = P::CutCorners(box, others, W, H, id == Id::Bars);
 			for (std::size_t c = 0; c < cut.size(); ++c) HudKit::Class(name, CUTS[c], cut[c]);
 			HudKit::Class(name, "join", P::SharesLeft(box, others));
-			HudKit::Class(name, "low", box.y + box.h / 2 > H / 2);
-			HudKit::Class(name, "far", box.x + box.w / 2 > W / 2);
+			HudKit::Class(name, "low", box.y + box.h / 2 > H / 2);   // DESIGN: the middle
+			HudKit::Class(name, "far", box.x + box.w / 2 > W / 2);   // DESIGN: the middle
 			if (id == Id::Map && (box.x != map.x || box.y != map.y || box.w != map.w || dp != mapDp)) {   // the engine's map follows its frame
 				map = box;
 				mapDp = dp;
@@ -166,7 +166,7 @@ private:
 		const std::string name = Named("ed-", id);
 		if (auto* e = HudKit::El(name)) Put(*e, box);
 		HudKit::Class(name, "ghost", !Shows(id));
-		HudKit::Class(name, "low", box.y + box.h / 2 > layout.Height() / 2);
+		HudKit::Class(name, "low", box.y + box.h / 2 > layout.Height() / 2);   // DESIGN: the middle
 		HudKit::Class(name, "held", drag && drag->moved && drag->id == id);
 		if (id != Id::Map) return;
 		const auto [right, top] = layout.HandleAt();
@@ -192,8 +192,8 @@ private:
 			rml += "<div id=\"ed-" + name + "\" class=\"edbox\"><span class=\"edname\">" + HudData::T("hud.places." + name) + "</span>"
 				+ (static_cast<Id>(i) == Id::Map ? "<div id=\"map-size\"></div>" : "") + "<div id=\"hold-" + name + "\" class=\"hold\"></div></div>";
 		}
-		rml += "<div id=\"land\" class=\"hidden\"></div><div id=\"editbar\"><span id=\"edit-text\"></span><span id=\"edit-done\" class=\"ebtn fin\">"
-			+ HudData::T("hud.places.done") + "</span><span id=\"edit-reset\" class=\"ebtn\"></span></div>";
+		rml += "<div id=\"land\" class=\"hidden\"></div><div id=\"editbar\"><span id=\"edit-text\"></span><span id=\"edit-reset\" class=\"ebtn\"></span>"
+			"<span id=\"edit-done\" class=\"ebtn fin\">" + HudData::T("hud.places.done") + "</span></div>";
 		HudKit::Text("edit", rml);
 		for (std::size_t i = 0; i < P::COUNT; ++i) {
 			const Id id = static_cast<Id>(i);

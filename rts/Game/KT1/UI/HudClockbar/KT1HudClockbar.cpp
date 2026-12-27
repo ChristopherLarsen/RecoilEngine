@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -203,6 +204,7 @@ private:
 	// Only reposition the buttons. The fixed-height readouts use line-height for centering.
 	// A replaced text node can report an unset baseline until the next layout pass.
 	void Centre() {
+		if (Bulkhead()) return;           // the sheet centres them, and the speed has a line of its own
 		auto* bar = HudKit::El("clockbar");
 		if (bar == nullptr || bar->GetOffsetHeight() <= 0.0f) return;
 		const float middle = bar->GetAbsoluteTop() + bar->GetOffsetHeight() / 2.0f;   // DESIGN: the middle
