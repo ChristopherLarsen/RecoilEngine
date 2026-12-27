@@ -67,7 +67,7 @@ KT1_CASE("ROOM-GRAZE", "a line that passes right beside a corner is no wall ahea
 		dx *= 0.5f / l; dz *= 0.5f / l;
 		StepWithRoom(x, z, dx, dz, 8, LEAST, SQ, room, House);
 		x += dx; z += dz;
-		if (x > -4 && x < 40) KT1_CHECK(z > 43.4f);
+		if (x > -5 && x < 45) KT1_CHECK(z - 4 > 39.9f || x + 5 < 0.1f);   // its box clears the corner
 	}
 	KT1_CHECK(n < 120 + 1 && x > 40);
 }
