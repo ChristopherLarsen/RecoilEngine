@@ -27,7 +27,7 @@ using P::Id;
 
 constexpr const char* TABLE = "places";  // of the profile
 // each panel's plate: the panel shows while this element does. None yet: a part that has no element of its own shows nothing
-constexpr std::array<const char*, P::COUNT> PLATES{"replayhead", "clockbar", "eco", "bars", "score", "minimap", "chatfeed", "ucard", "tape", "orders",
+constexpr std::array<const char*, P::COUNT> PLATES{"replayhead", "clockbar", "eco", "bars", "score", "minimap", "chat-chip", "ucard", "tape", "orders",
 	"pingbar", "build", "groups"};
 constexpr std::array CUTS{"cut-tl", "cut-tr", "cut-br", "cut-bl"};
 constexpr float LIFT = 4.0f;             // DESIGN (the mock-up): dp the mouse moves before a panel follows, so that a click moves nothing

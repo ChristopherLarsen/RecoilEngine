@@ -8,14 +8,17 @@
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Core/HudChat/Said.h"
 #include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
 #include "System/Log/ILog.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Sim/Misc/GlobalSynced.h"
 
@@ -40,6 +43,8 @@ constexpr int WHEEL_LINES = 3;                      // DESIGN (2026-12-11): line
 constexpr int KEY_LINES = 10;                       // PARITY: lua.nx2 lua/keymap/keyactions.lua:1870, 1874 (chat_page_up, chat_page_down)
 constexpr float NO_WIDTH = 400.0f;            // DESIGN: a feed without a size
 constexpr float WINDOW_ALPHA = 0.6f, FEED_ALPHA = 0.35f;   // PLACEHOLDER
+constexpr float PLAIN_FONT = 3.0f;            // DESIGN: dp the Bulkhead look adds to the chosen size: 17 for the usual one, as its mock-up
+constexpr float PRESS = 0.5f;                 // DESIGN: seconds; a press on the chat button and its click
 constexpr int ROW_PADDING = 5;                // DESIGN: dp added to the font's size
 constexpr unsigned OBSERVER_RGB[] = {140, 153, 163};   // PLACEHOLDER: the observer square
 
@@ -80,6 +85,8 @@ protected:
 		}};
 	}
 	void Attach() override {
+		plain.clear();
+		hovers = false;
 		// a single-line text field reports Enter as a change with a line break
 		On("chat-input", "change", [this](const Rml::Dictionary& d) {
 			if (!open) return;
@@ -114,6 +121,9 @@ protected:
 			ShowCamera();
 			Focus();
 		});
+		if (Bulkhead()) OnClick("chat-chip", [this] {
+			if (HudKit::Now() - closed > PRESS) Open(false, std::nullopt);   // else the press took the caret out of the open line, which closed it
+		});
 		On("chat-to", "mousedown", [this](const Rml::Dictionary&) {
 			if (prompt) return;
 			target = C::NextTarget(target, Players(), Observing());
@@ -139,11 +149,16 @@ protected:
 			copyMode = copy;
 			dirty = true;
 		}
+		if (const bool now = Bulkhead() && Hovers(); now != hovers) {
+			hovers = now;
+			dirty = true;
+		}
 		since += dt;
 		if (!dirty && since < REDRAW) return;
 		since = 0.0f;
 		dirty = false;
-		Render();
+		if (Bulkhead()) RenderPlain();
+		else Render();
 	}
 	int Event(const std::string& name) override {
 		RefreshGiftView();
@@ -158,14 +173,14 @@ protected:
 		else if (name == "settext") SetTyped(ArgString(0));
 		else if (name == "hide") {
 			if (hidden && open) Close();
-			HudKit::Class("chatfeed", "hidden", hidden);
+			for (const char* id: {"chatfeed", "chat-chip"}) HudKit::Class(id, "hidden", hidden);
 		} else if (name == "camera") {            // R7
 			camera = !camera;
 			ShowCamera();
 			Call("Spring.Echo", {std::string("Chat camera view ") + (camera ? "on" : "off")});
 		} else if (name == "console") Console(ArgString(0));
 		else if (name == "wheel") {               // over the open window the wheel scrolls it, not the camera
-			const bool over = open && OverFeed();
+			const bool over = (open || hovers) && OverFeed();
 			if (over) Scroll(ArgBool(0) ? WHEEL_LINES : -WHEEL_LINES);
 			lua_pushboolean(L, over);
 			return 1;
@@ -191,6 +206,11 @@ private:
 		const auto r = HudKit::PanelRect("chatfeed");
 		const auto m = HudUnits::Mouse();
 		return r && m.x >= r->x && m.x <= r->x + r->width && m.y >= r->y && m.y <= r->y + r->height;
+	}
+	bool Hovers() const {                 // the lines show while the mouse is on the button, and stay while it is on them
+		if (hidden) return false;
+		for (auto* e = HudKit::Hover(); e != nullptr; e = e->GetParentNode()) if (e->GetId() == "chat-chip") return true;
+		return hovers && OverFeed();
 	}
 	void Scroll(int older) {                      // lines back from the newest
 		back = std::max(0, back + older);
@@ -336,6 +356,7 @@ private:
 	}
 	void Close() {
 		open = false;
+		closed = HudKit::Now();
 		prompt.reset();
 		Call("WG.hudChatData.Focus", {false});
 		if (auto* e = HudKit::El("chat-input")) {
@@ -628,6 +649,95 @@ private:
 		return " color: " + v + ";";
 	}
 
+	bool Passes(const Line& l, bool all) const {   // the player's own choice of lines; all: the log lines too
+		return C::ShowLine(l.diagnostic, all, ProfileIs("showlog", true)) && C::Shown(l.link, !ProfileIs("chatlinks", false))
+			&& !ProfileIs(("chatshow_" + l.kind).c_str(), false);
+	}
+	// The Bulkhead look: a button with the number of lines; the newest line beside it for the fade time, the last ones on hover, and
+	// the page with the line to write in when open
+	void RenderPlain() {
+		auto* feed = HudKit::El("chatfeed");
+		auto* chip = HudKit::El("chat-chip");
+		if (feed == nullptr || chip == nullptr) return;
+		HudKit::Text("chat-n", std::to_string(std::count_if(lines.begin(), lines.end(), [this](const Line& l) { return Passes(l, false); })));
+		HudKit::Class("chat-chip", "on", open);
+		const float dp = HudKit::DpRatio(), now = HudKit::Now(), fade = Option("chatfade", C::FADE_MIN, C::FADE_MAX, C::FADE_DEFAULT);
+		const float font = Option("chatfont", C::FONT_MIN, C::FONT_MAX, C::FONT_DEFAULT) + PLAIN_FONT;
+		constexpr float WIDTH = 510.0f, GAPS = 10.0f, WRITE = 38.0f;   // DESIGN (the mock-up), dp: a line's words, the room round a line, the line to write in
+		const int cols = static_cast<int>(WIDTH / (font * CHARACTER)), rowHeight = static_cast<int>(font) + ROW_PADDING;
+		columns = Fmt("%d (width %.1f, dp %.3f)", cols, WIDTH * dp, dp);
+		const float top = chip->GetAbsoluteTop() / dp, height = HudKit::ViewSize().height / dp;
+		const float taken = open ? WRITE + static_cast<float>(std::min<size_t>(hints.size(), C::HINT_ROWS) * rowHeight) : 0.0f;
+		pageRows = C::RoomRows(top, top + chip->GetOffsetHeight() / dp, height, top > height / 2, taken, static_cast<float>(rowHeight) + GAPS,   // DESIGN: the middle
+			open ? C::WINDOW_LINES : C::FEED_LINES);
+		const bool page = open || hovers;
+		if (!page) back = 0;
+
+		struct Shown { const Line* line; C::Said said; };
+		std::vector<Shown> window;               // the newest first
+		int count = 0;
+		for (auto it = lines.rbegin(); it != lines.rend() && count < back + pageRows; ++it) {
+			if (!Passes(*it, open)) continue;
+			if (!page && now - it->at >= fade) break;
+			window.push_back({&*it, C::InParts(it->text, it->sender, cols)});
+			count += static_cast<int>(window.back().said.rows.size());
+			if (!page) break;                    // one new line
+		}
+		back = std::min(back, std::max(0, count - pageRows));
+		int skip = std::max(0, count - back - pageRows), remaining = pageRows;
+		std::string rml;
+		std::vector<int> shown;
+		for (auto it = window.rbegin(); it != window.rend() && remaining > 0; ++it) {
+			const auto& l = *it->line;
+			if (skip >= static_cast<int>(it->said.rows.size())) {
+				skip -= static_cast<int>(it->said.rows.size());
+				continue;
+			}
+			const bool linked = l.link.kind != C::Link::Kind::None;
+			rml += Fmt("<div class=\"cm\"><div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp;%s%s%s\">", l.kind.c_str(), linked ? " link" : "", l.id,
+				static_cast<int>(font), page || linked || copyMode ? "" : " pointer-events: none;", KindColour(l.kind).c_str(),
+				page ? "" : Fmt(" opacity: %.2f;", C::FeedOpacity(now - l.at, fade)).c_str());
+			for (size_t i = 0; i < it->said.rows.size(); ++i) {
+				if (skip > 0) { --skip; continue; }
+				if (remaining == 0) break;
+				--remaining;
+				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp; line-height: %ddp;\">", rowHeight, rowHeight);
+				if (i == 0) rml += Heading(l, it->said, linked);
+				rml += Esc(it->said.rows[i]) + "</div>";
+			}
+			rml += "</div></div>";
+			shown.push_back(l.id);
+		}
+		if (hovers && !open) rml += "<div class=\"cm\"><div class=\"chatmsg how\">" + Esc(HudData::T("hud.chat.how")) + "</div></div>";
+		if (rml == plain) return;
+		plain = rml;
+		feed->SetInnerRML(rml);
+		Wire(shown);
+	}
+	std::string Heading(const Line& l, const C::Said& said, bool linked) const {   // who said it to whom
+		std::string out;
+		if (open) out += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
+		if (!said.to.empty()) out += "<span class=\"cm-to\">" + Esc(HudData::T("hud.chat." + said.to)) + "</span> ";
+		if (!said.name.empty()) {
+			const auto army = l.team && !l.observer ? M::Army(*l.team) : std::nullopt;
+			out += Fmt("<span class=\"cm-name\" id=\"chatname%d\"%s>", l.id, army ? (" style=\"color: " + Core::HudKit::Hex(army->rgb) + ";\"").c_str() : "") + Esc(said.name) + "</span> ";
+		}
+		if (linked) out += Fmt("<span class=\"chatcam\" id=\"chatcam%d\">cam</span> ", l.id);
+		return out;
+	}
+	void Wire(const std::vector<int>& shown) {     // the clicks on a drawn page
+		onIcon = onName = 0;
+		for (const int id: shown) {
+			OnClick("chatname" + std::to_string(id), [this, id] { onName = id; });
+			OnClick("chatcam" + std::to_string(id), [this, id] { onIcon = id; });   // R3: the icon always goes to the target
+			OnClick("chatln" + std::to_string(id), [this, id] {
+				const bool icon = std::exchange(onIcon, 0) == id;
+				if (std::exchange(onName, 0) == id && WhisperTo(id)) return;
+				if (const auto* l = Find(id)) Click(Line(*l), U::Keys().ctrl && !icon);
+			});
+		}
+	}
+
 	void Render() {
 		auto* feed = HudKit::El("chatfeed");
 		const float now = HudKit::Now();
@@ -686,16 +796,7 @@ private:
 		}
 		if (feed == nullptr) return;
 		feed->SetInnerRML(rml);
-		onIcon = onName = 0;
-		for (const int id: shown) {
-			OnClick("chatname" + std::to_string(id), [this, id] { onName = id; });
-			OnClick("chatcam" + std::to_string(id), [this, id] { onIcon = id; });   // R3: the icon always goes to the target
-			OnClick("chatln" + std::to_string(id), [this, id] {
-				const bool icon = std::exchange(onIcon, 0) == id;
-				if (std::exchange(onName, 0) == id && WhisperTo(id)) return;
-				if (const auto* l = Find(id)) Click(Line(*l), U::Keys().ctrl && !icon);
-			});
-		}
+		Wire(shown);
 		const float alpha = open ? Option("chatopacity", 0.0f, 1.0f, WINDOW_ALPHA) : ProfileIs("chatfeedbg", true) ? FEED_ALPHA : 0.0f;
 		constexpr float BYTE = 255.0f;             // DESIGN: byte range
 		// 18-002 (ChatConfigModel window position): "chatlift" raises the feed, the hint rows and the line together, in dp
@@ -782,6 +883,9 @@ private:
 	std::optional<bool> devLog;
 	std::string columns;
 	float since = 0.0f;
+	bool hovers = false;                           // the Bulkhead look: the mouse is on the button or on the lines it opened
+	float closed = 0.0f;                           // when the line to write in closed
+	std::string plain;                             // the lines as drawn
 };
 
 } // namespace

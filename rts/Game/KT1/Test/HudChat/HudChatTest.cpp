@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Core/HudChat/Said.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 
 using namespace KT1::Core::HudChat;
@@ -268,4 +269,34 @@ KT1_CASE("HUD-CHAT-CONSOLE-SHARED", "with other people in the match console mode
 	ctx.multiplayer = true;
 	for (const char* line: {"fps", "/FPS", "screenshot png", "vsync 1"}) KT1_CHECK(Parse(line, ctx).kind == K::Engine);
 	KT1_CHECK(Parse("console", ctx).kind == K::Console && Parse("help", ctx).kind == K::Help);
+}
+
+KT1_CASE("HUD-CHAT-PARTS", "a line in its parts: for whom, by whom, and the words, wrapped with room for the first two") {
+	const auto ally = InParts(Head("<Ann> Allies: second shield is up, push the crossing").line, "Ann", 31);
+	KT1_CHECK_EQ(ally.to, std::string("allies"));
+	KT1_CHECK_EQ(ally.name, std::string("Ann"));
+	KT1_CHECK_EQ(ally.rows.size(), size_t{2});
+	KT1_CHECK_EQ(ally.rows[0], std::string("second shield is up,"));   // 10 for "allies Ann", then at most 31 in all
+	KT1_CHECK_EQ(ally.rows[1], std::string("push the crossing"));
+	for (const auto& [raw, to]: {std::pair{"<Ann> hi", "all"}, {"<Ann> Spectators: hi", "observers"}, {"<Ann> Private: hi", "you"}}) {
+		const auto said = InParts(Head(raw).line, "Ann", 60);
+		KT1_CHECK_EQ(said.to, std::string(to));
+		KT1_CHECK_EQ(said.rows.front(), std::string("hi"));
+	}
+	const auto note = InParts("Ann paused the match", std::nullopt, 60);
+	KT1_CHECK(note.to.empty() && note.name.empty());
+	KT1_CHECK_EQ(note.rows.front(), std::string("Ann paused the match"));
+	const auto marker = InParts(MarkerLine("Ann", "ridge"), "Ann", 60);
+	KT1_CHECK(marker.to == "allies" && marker.name == "Ann" && !marker.rows.front().starts_with("x"));
+	const auto longName = InParts("Abcdefghijklmnopqrstuvwxyz to all: hello there", "Abcdefghijklmnopqrstuvwxyz", 20);
+	KT1_CHECK(longName.rows.back() == "hello there");
+}
+
+KT1_CASE("HUD-CHAT-ROOM", "the lines keep clear of the panels at the screen's edge, on every screen, with the map at its largest") {
+	KT1_CHECK_EQ(RoomRows(790, 818, 1080, true, 0, 32, FEED_LINES), FEED_LINES);
+	KT1_CHECK_EQ(RoomRows(790, 818, 1080, true, 38, 32, WINDOW_LINES), 19);
+	const int small = RoomRows(214, 242, 720, true, 38, 32, WINDOW_LINES);   // 1280 x 720, the map at 420
+	KT1_CHECK(small >= 1 && 214 - 38 - small * 32 >= 0);
+	KT1_CHECK_EQ(RoomRows(40, 68, 1080, false, 0, 32, WINDOW_LINES), WINDOW_LINES);
+	KT1_CHECK_EQ(RoomRows(10, 38, 720, true, 0, 32, WINDOW_LINES), 1);
 }
