@@ -159,6 +159,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldReturning),
 	CR_MEMBER(contactLift),
 	CR_MEMBER(onTerrain),
+	CR_MEMBER(onDeck),
 
 	CR_MEMBER(directGoal),
 	CR_MEMBER(directCheckFrame),
@@ -4822,6 +4823,7 @@ void CSupComGroundMoveType::SnapToLayer()
 		return;
 
 	onTerrain = false; // set again below by the snap to the land's corners
+	onDeck = -1;
 
 	if (submarine) {
 		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7).
@@ -4971,6 +4973,7 @@ void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
 {
 	contactLift = 0.0f;
 	onTerrain = false;
+	onDeck = -1;
 	if (factory == nullptr || footprintX <= 0.0f || footprintZ <= 0.0f)
 		return;
 	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
@@ -5025,7 +5028,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	if (factory != nullptr && !supported)
 		return; // the scripted pose already follows terrain beyond the ramp
 
-	onTerrain = !hover && !supported;   // on any raised platform the feet stand on it, not on the land under it (GroundStance)
+	onTerrain = !hover && !(deck.platen > 0.0f && supported);
+	onDeck = (onTerrain && supported)? deck.owner->id: -1;   // the feet stand on it, not on the land under it (GroundStance)
 	float height = hMean;
 
 	if (deck.platen > 0.0f && supported) {
@@ -5047,6 +5051,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	contactLift = KT1::Core::Move::ContactLift(owner->pos.y, centreGround, hover);
 
 	if (onGate) {
+		onTerrain = false;   // its own fit already set the soles
 		owner->UpdateDirVectors(gateNormal);
 		owner->UpdateMidAndAimPos();
 		return;

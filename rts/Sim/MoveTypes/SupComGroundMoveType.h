@@ -85,6 +85,7 @@ public:
 	bool OnSeabed() const;
 	float GetContactLift() const override { return contactLift; }
 	bool OnTerrain() const { return onTerrain; } // KT1 hook: GroundStance
+	int OnDeck() const { return onDeck; } // KT1 hook: GroundStance, the unit whose raised platform it stands on, or -1
 	void SnapToFactoryDeck(const CUnit* factory); // KT1 hook: use the ground footprint during a scripted exit
 	bool HeadingLocked() const override;
 	void ClipCollisionForce(float3& force) const override;
@@ -550,6 +551,7 @@ private:
 	bool scStopNow = false;      ///< stop order: brake at once
 	bool scRestart = false;      ///< the last step was blocked
 	bool onTerrain = false;      ///< the last snap set it on the land itself: no water, hover height or raised platform (GroundStance)
+	int onDeck = -1;             ///< the last snap found a raised platform of this unit under it
 	float contactLift = 0.0f;    ///< elmos above the surface under the centre, set by AdjustPosToWaterLine
 	int scBlockedFrames = 0;     ///< consecutive frames with the wanted step refused
 	int scStructFrames = 0;      ///< consecutive frames with the wanted step refused by a structure (Q100)
