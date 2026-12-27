@@ -17,6 +17,21 @@ float Steer(const Dir& asked, const Dir& answer, const Dir& now, const Dir& nose
 bool Near(float a, float b) { return std::fabs(a - b) < 0.05f; }
 }
 
+KT1_CASE("MOVE-STEER-RAMP", "a path cannot turn a rolling unit back while its tail is still in the door") {
+	const auto hold = [](float remaining, float speed, bool temporary = true, bool ship = false) {
+		return FinishingRamp(temporary, ship, 0, -remaining, 0, -speed, 8);
+	};
+	KT1_CHECK(hold(36 - 20.52f, 0.5f)); // L24519, order 0
+	KT1_CHECK(hold(36 - 22.04f, 0.5f)); // L24519, order 3
+	KT1_CHECK(FinishingRamp(true, false, 13, 0, 0.5f, 0, 8));
+	KT1_CHECK(!hold(8, 0.5f));
+	KT1_CHECK(!hold(15, 0));
+	KT1_CHECK(!hold(15, -0.5f));
+	KT1_CHECK(!hold(100, 0.5f));
+	KT1_CHECK(!hold(15, 0.5f, false));
+	KT1_CHECK(!hold(15, 0.5f, true, true));
+}
+
 KT1_CASE("MOVE-STEER-FACTORY", "factory rollout uses the cached answer until a normal order takes over") {
 	const Dir asked = Way(45), answer = Way(60), now = Way(-20), nose = Way(5);
 	KT1_CHECK(SteerHeading(asked, answer, now, nose, Of, true) == Of(answer));

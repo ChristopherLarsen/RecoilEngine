@@ -6,6 +6,16 @@
 
 namespace KT1::Core::Move {
 
+// The temporary ramp target is two map squares beyond the wall (Rally::WaysOut).
+// A slow update can arrive just as the centre crosses the wall. Let a moving
+// product clear one more square before a path can turn it back. Never keep
+// a stopped unit, a ship, or a direct goal on raw movement for this.
+inline bool FinishingRamp(bool temporary, bool ship, float dx, float dz, float vx, float vz, float square) {
+	const float rem = dx * dx + dz * dz;
+	// DESIGN: bound the approach to the last three squares including lateral drift.
+	return temporary && !ship && rem > square * square && rem <= 9.0f * square * square && dx * vx + dz * vz > 0.0f;
+}
+
 // answer: the avoidance's direction, worked out for `asked`, the wanted direction it was given, a step or part of one ago. now: the wanted
 // direction of this step. nose: where it faces. The avoidance's turn off its question is kept; without a direction it keeps its nose
 template<typename Dir, typename ToHeading>

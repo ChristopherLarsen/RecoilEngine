@@ -1020,8 +1020,14 @@ void CGroundMoveType::SlowUpdate()
 		// supcom (AI-005-F, L17073): a unit that left the building factory on the raw exit move drove straight at a goal across the map (no
 		// path, so no way round terrain: stuck on a ridge for the rest of the order); out of the factory it takes a path
 		if (rawFromFactory && useRawMovement && progressState == Active && owner->exitFactoryId < 0) {
-			rawFromFactory = false;
-			StartMoving(goalPos, goalRadius);
+			// KT1 hook: bug 32. Collision blocking is already restored. Delay only the turn off the ramp.
+			static const SupComSimSwitch::Switch clearRamp{"SupComClearRamp", true};
+			const float3 remaining = currWayPoint - owner->pos;
+			if (!clearRamp || !KT1::Core::Move::FinishingRamp(currWayPoint.SqDistance2D(goalPos) > 0.0f,
+					owner->moveDef->speedModClass == MoveDef::Ship, remaining.x, remaining.z, owner->speed.x, owner->speed.z, SQUARE_SIZE)) {
+				rawFromFactory = false;
+				StartMoving(goalPos, goalRadius);
+			}
 		}
 		if (progressState == Active) {
 			if (pathID != 0) {
