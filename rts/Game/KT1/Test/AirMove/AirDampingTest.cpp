@@ -268,7 +268,7 @@ KT1_RATE_CASE("AIRMOVE-DRONE-NEARS", "SP5b: a commander's drone (top 4, KMove 1,
 	KT1_CHECK(past < 8 && std::fabs(x) < 0.5f);
 }
 
-KT1_RATE_CASE("AIRMOVE-WINGED-SETTLES", "MO3, MO8d: a winged aircraft comes to rest on a point inside its turning circle, from any side, at both rates") {
+KT1_RATE_CASE("AIRMOVE-WINGED-SETTLES", "MO3, MO8d: drawn straight onto it an aircraft comes to rest on a point inside its turning circle, from any side, at both rates") {
 	const int sps = testCase.StepsPerSecond();
 	// top speed and turn (elmos, radians a second), start-turn distance, damping cap: UEA0101, UEA0103, UEA0304, XSA0402
 	const float craft[][4] = {{152, 0.8f, 40, 1}, {80, 1.5f, 11.2f, 2}, {136, 1.2f, 40, 2}, {144, 0.9f, 8, 2}};
