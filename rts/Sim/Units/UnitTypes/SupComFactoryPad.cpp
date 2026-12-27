@@ -13,6 +13,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -20,6 +21,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
+#include "System/Threading/ThreadPool.h"
 
 #include <algorithm>
 #include <cmath>
@@ -93,6 +95,24 @@ bool SupComFactoryPad::Inside(const CUnit* factory, const CUnit* unit)
 		hz += unit->moveDef->zsizeh * SQUARE_SIZE;
 	}
 	return math::fabs(unit->pos.x - factory->pos.x) < hx && math::fabs(unit->pos.z - factory->pos.z) < hz;
+}
+
+void SupComFactoryPad::LetOut(CUnit* unit)
+{
+	if (unit->exitFactoryId >= 0 || unit->moveDef == nullptr || unit->moveDef->speedModClass == MoveDef::Ship || unit->beingBuilt || unit->GetTransporter() != nullptr)
+		return;
+
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, unit->pos, SQUARE_SIZE * 1.0f, false);
+	for (const CUnit* f: *q.units) {
+		if (f == unit || !f->immobile || f->isDead || f->beingBuilt || !f->unitDef->IsFactoryUnit() || f->FloatOnWater())
+			continue;
+		if (!KT1::Core::Placement::StandsIn(unit->pos.x - f->pos.x, unit->pos.z - f->pos.z, f->xsize * (SQUARE_SIZE >> 1), f->zsize * (SQUARE_SIZE >> 1), SQUARE_SIZE))
+			continue;
+		unit->exitFactoryId = f->id;   // footprints do not overlap: there is only one
+		return;
+	}
 }
 
 std::optional<float3> SupComFactoryPad::WayOut(const CUnit* factory, const CUnit* unit, const float3& goal)

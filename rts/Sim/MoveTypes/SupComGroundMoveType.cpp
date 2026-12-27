@@ -49,6 +49,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitTypes/SupComFactoryPad.h"
 #include "Game/KT1/Core/Move/StructureRoom.h" // KT1 hook: playtest bug 32
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
@@ -942,6 +943,7 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
+	SupComFactoryPad::LetOut(owner); // KT1 hook: playtest bug 32
 	// KT1 hook (FRM-006): in a formation move only the leader finds a path
 	if (!followOwn && !yieldInternal && KT1::FormationMoves::FollowsLeader(owner, moveGoalPos)) {
 		StartFollowing(moveGoalPos, moveGoalRadius);
