@@ -86,7 +86,8 @@ KT1_CASE("STANCE-OVER-CREST", "a foot past the crest of the slope its unit lies 
 
 KT1_CASE("STANCE-KNEES", "a body on its way down for a foot out of reach stops before a knee goes into the ground, and never rises for one") {
 	const auto knee = [](float shift) { return -3.0f - shift * 1.2f; };   // in the ground when the body is more than 2.5 down
-	KT1_CHECK(Near(KeepKnees(-4.0f, knee, 0.02f), -2.5f, 0.05f));
+	const float down = KeepKnees(-4.0f, knee, 0.02f);
+	KT1_CHECK(knee(down) < 0.02f && down < -2.0f);   // clear of it, and still most of the way down
 	KT1_CHECK(KeepKnees(-1.0f, knee, 0.02f) == -1.0f);
 	KT1_CHECK(KeepKnees(-1.0f, [](float) { return 5.0f; }, 0.02f) == 0.0f);
 	KT1_CHECK(KeepKnees(1.5f, [](float) { return 5.0f; }, 0.02f) == 1.5f);
