@@ -274,7 +274,8 @@ void Pose(CUnit& ship, const Commander::Clip& clip, float t) {
 
 namespace {
 constexpr float SPOT_SHARE = 0.7f;   // DESIGN (bug 4): the share of the ship's radius it needs clear and level on the ground
-constexpr float SPOT_STEP = 16.0f;   // DESIGN: elmos between two ground samples under the ship
+constexpr float SPOT_STEP = 8.0f;    // DESIGN: elmos between two ground samples under the ship: one map square, so a building
+                                     // of one square cannot fall between two samples
 constexpr float SPOT_MIN = 40.0f;    // DESIGN (bug 4): the least radius tested clear under a ship; its unit radius can be far
                                      // smaller than the hull, and a test of the centre alone lands it on a building
 constexpr float SPOT_RISE = 16.0f;   // DESIGN: the most the ground under the ship may stand above or below its centre
@@ -297,7 +298,7 @@ int32_t SpotBlocked(const CUnit& cmd, const float3& at, const CO::Ramp& r, float
 	const auto under = [&cmd](float x, float z) { return groundBlockingObjectMap.GroundBlocked(float3(x, 0.0f, z), &cmd); };
 	const float base = CGround::GetHeightReal(sx, sz);
 	int32_t n = 0;
-	const float step = std::min(SPOT_STEP, spot / 2.0f);   // at least two rings of samples round the centre
+	const float step = SPOT_STEP;
 	const int32_t k = static_cast<int32_t>(spot / step);
 	for (int32_t i = -k; i <= k; ++i) {
 		for (int32_t j = -k; j <= k; ++j) {
