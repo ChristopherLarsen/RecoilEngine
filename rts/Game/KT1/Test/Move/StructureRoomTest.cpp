@@ -153,3 +153,18 @@ KT1_CASE("ROOM-BOX", "a box needs its half width beside a wall, its half length 
 	KT1_CHECK(Near(BoxRoom(3, 5, 0, 1, 0.70710678f, 0.70710678f, 8), 5.656854f));
 	KT1_CHECK(BoxRoom(9, 9, 0, 1, 1, 0, 8) == 8);
 }
+
+KT1_CASE("ROOM-TURN", "a compact unit coming back beside its factory leaves room to swing its corners past the wall") {
+	const float radius = TurnRoom(3.4f, 3.6f, SQ);
+	KT1_CHECK(radius > 4.95f && radius < 4.96f);
+	KT1_CHECK(TurnRoom(3.4f, 7.5f, SQ) == 0.0f);
+	const auto room = [radius](float, float) { return radius; };
+	float x = 45.0f, z = 20.0f;
+	for (int i = 0; i < 24; ++i) {
+		float dx = -0.13f, dz = -0.48f;
+		StepWithRoom(x, z, dx, dz, SQ, 3.4f, SQ, room, House);
+		x += dx; z += dz;
+		KT1_CHECK(x >= 40.0f + radius - 0.01f);
+	}
+	KT1_CHECK(z < 9.0f);
+}

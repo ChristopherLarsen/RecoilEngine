@@ -20,6 +20,16 @@ inline float BoxRoom(float halfWidth, float halfLength, float fx, float fz, floa
 	return std::min(most, halfWidth * std::fabs(fz * nx - fx * nz) + halfLength * std::fabs(fx * nx + fz * nz));
 }
 
+// A body that fits in one path square facing either way can still brush the wall as it turns
+// (L24172, engineers coming back around the factory). Keep its turning circle clear in open space.
+// Longer bodies still follow the wall lengthwise. StepWithRoom keeps the narrow passage fallback.
+inline float TurnRoom(float halfWidth, float halfLength, float square)
+{
+	if (std::max(halfWidth, halfLength) > square * 0.5f)
+		return 0.0f;
+	return std::sqrt(halfWidth * halfWidth + halfLength * halfLength);
+}
+
 // the blocked square (x, z) stands most too near to: by how much, and the way out of it. room(nx, nz): the distance it wants to a wall with
 // that normal, never over `most`
 struct RoomShort {
