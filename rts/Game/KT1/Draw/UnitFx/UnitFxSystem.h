@@ -134,6 +134,7 @@ private:
 	int zoomFull = -1, zoomAny = -1;
 	int32_t lastStep = -1;
 	bool gathered = false;                    // `seen` is of this drawn frame
+	Gates lastPollGates;                      // refresh the nearest sets immediately when the frame guard changes
 	bool prepared = false, failed = false, warned = false, criteriaDeaths = true, wrecksKnown = false, oldWreckPass = false;
 };
 
