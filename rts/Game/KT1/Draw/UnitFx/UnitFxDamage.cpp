@@ -20,8 +20,11 @@ struct Candidate { float dist = 0.0f; int32_t unit = -1; int32_t at = 0; };
 
 // DESIGN (bug 25): keep the nearest eight indicators of each kind at their normal cadence.
 // A lower quality cap, explicit switch, visibility and per-step admission still win.
-int32_t IndicatorCap(const Env& e, Gate gate, int32_t cap) {
-	return e.gates.Of(gate) == Why::Guard ? std::min(cap, 8) : cap;
+int32_t IndicatorCap(const Frame& f, const Env& e, Gate gate, const std::vector<CapPoint>& points) {
+	if (e.gates.Of(gate) != Why::Guard || f.scale <= 0.0f) return CapAt(points, f.scale);
+	// The guard overlays 0.5, which has zero slots. Only the indicator count uses the
+	// saved player value. Admission still runs against the reduced shared budget.
+	return std::min(CapAt(points, f.playerScale >= 0.0f ? f.playerScale : f.scale), 8);
 }
 
 // the nearest `cap`, ties by unit id (U.Nearest)
@@ -100,7 +103,8 @@ void CountDamage(const Env& e, const Part& p) {
 		Count(e, &Counters::sparks, n);
 	} else if (p.pool == Pool::Glow) {
 		Count(e, &Counters::glows, n);
-		if (p.role == static_cast<int8_t>(PaletteRole::Main)) Count(e, &Counters::fire, n);
+		if (p.sprite == Pool::SpriteFire || (p.sprite == Pool::Count && p.role == static_cast<int8_t>(PaletteRole::Main)))
+			Count(e, &Counters::fire, n);
 	} else {
 		Count(e, &Counters::smoke, n);
 	}
@@ -286,10 +290,11 @@ DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
 }
 
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units) {
-	const int32_t cap = IndicatorCap(e, Gate::Damage, CapAt(f.config.damage_caps, f.scale));
+	const int32_t cap = IndicatorCap(f, e, Gate::Damage, f.config.damage_caps);
 	if (!e.gates.Indicators(Gate::Damage) || cap <= 0) {
 		CountClosed(e, Gate::Damage);
 		ClearDamaged(s);
+		if (e.counters != nullptr) e.counters->units = 0;
 		return;
 	}
 	std::vector<Candidate> found;
@@ -375,7 +380,7 @@ void EmitLingering(UnitFxState& s, const Frame& f, const Env& e) {
 }
 
 void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures) {
-	const int32_t cap = IndicatorCap(e, Gate::Ambient, CapAt(f.config.ambient_caps, f.scale));
+	const int32_t cap = IndicatorCap(f, e, Gate::Ambient, f.config.ambient_caps);
 	s.ambient.clear();
 	if (e.counters != nullptr) e.counters->ambUnits = 0;
 	if (!e.gates.Indicators(Gate::Ambient) || cap <= 0) {

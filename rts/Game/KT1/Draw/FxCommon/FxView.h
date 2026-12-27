@@ -54,6 +54,7 @@ public:
 	SwitchState State(Switch s) const;
 	bool Admit(Core::Fx::Priority priority);            // the local budget
 	float Scale() const;
+	float PlayerScale() const { return playerScale; }    // before the frame-rate overlay, for bounded indicators only
 	bool Sees(Core::Fx::SeenMask seen) const;           // the local ally team, or a full view
 	bool SeesAlly(int32_t allyTeam) const;              // own or allied, or a full view
 	bool FullView() const;
@@ -64,6 +65,7 @@ public:
 private:
 	FxViewConfig config;
 	Core::Fx::Budget budget;
+	float playerScale = 1.0f;
 	SwitchState states[static_cast<int>(Switch::Count)];
 	float nextPoll = 0.0f;
 	uint32_t lastFrame = 0;

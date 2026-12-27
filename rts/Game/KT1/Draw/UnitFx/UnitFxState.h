@@ -49,6 +49,7 @@ struct Frame {                        // what every call needs
 	KT1::FxDraw::FxTime time;
 	float scale = 1.0f;               // the effect option
 	bool fullView = false;
+	float playerScale = -1.0f;        // before the guard overlay, negative if unavailable
 };
 
 struct Lingering { Vec3 pos; float size = 0.0f, until = 0.0f, next = 0.0f, from = 0.0f; Core::Fx::Faction faction{}; };

@@ -55,7 +55,7 @@ Frame System::MakeFrame(const DrawContext& ctx, int32_t step) const {
 	t.frame = ctx.facts.Frame();
 	t.now = t.simNow = static_cast<float>(step) * Core::Rate::StepSeconds();
 	const KT1::FxDraw::FxView& view = KT1::FxDraw::View();
-	return {config, roster, t, view.Scale(), view.FullView()};
+	return {config, roster, t, view.Scale(), view.FullView(), view.PlayerScale()};
 }
 
 Gates System::ReadGates() const {

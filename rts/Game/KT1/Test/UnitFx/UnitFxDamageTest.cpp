@@ -41,6 +41,15 @@ KT1_RATE_CASE("UFXD-COUNTS", "a heavy human unit near: every step it reached add
 	KT1_CHECK_EQ(rig.counters.units, 1u);
 }
 
+KT1_CASE("UFXD-FIRE-SPRITE", "a textured flame with no palette role counts once as fire") {
+	Rig rig(testCase, 30);
+	rig.book.damage[static_cast<int>(Faction::Human)][1].parts[1].role = -1;
+	std::vector<Seen> units{Seen(1, 20)};
+	Burn(rig, rig.Ask(), units, 1.0f);
+	KT1_CHECK(rig.counters.fire > 0);
+	KT1_CHECK_EQ(rig.counters.fire, rig.Added(Pool::SpriteFire));
+}
+
 KT1_CASE("UFXD-PLACE", "a puff starts near the unit's top in its faction's colour at the unit's size") {
 	Rig rig(testCase, 30);
 	std::vector<Seen> units{Seen(2, 60)};
@@ -185,6 +194,34 @@ KT1_CASE("UFXD-GUARD-CAP", "the guard keeps the nearest eight per kind and respe
 	}
 	rig.scale = 0.5f;
 	poll(Why::Guard);
+	KT1_CHECK(rig.s.damaged.Size() == 0 && rig.s.ambient.empty());
+}
+
+KT1_CASE("UFXD-GUARD-OVERLAY", "only automatic half scale keeps both cues and closing clears the reported count") {
+	Rig rig(testCase, 30);
+	// Unit zero's staggered power pulse is due on the first step.
+	std::vector<Seen> units{Seen(0, 100), Seen(1, 20)};
+	units[0].def.flags = Fx::UnitDefFlag::Building;
+	units[0].def.ambient = Fx::AmbientKind::Power;
+	for (const Seen& u : units) rig.scene.units[u.view.unit] = Now(u);
+	const auto views = Views(units);
+	Env e = rig.Ask();
+	e.gates.why[size_t(Gate::Damage)] = e.gates.why[size_t(Gate::Ambient)] = Why::Guard;
+	Frame f = rig.At(0);
+	f.scale = 0.5f;
+	f.playerScale = 1.0f;
+	PollDamage(rig.s, f, e, views);
+	PollAmbient(rig.s, f, e, views);
+	KT1_CHECK_EQ(rig.counters.units, 1u);
+	KT1_CHECK_EQ(rig.counters.ambUnits, 1u);
+	EmitDamage(rig.s, f, e);
+	EmitAmbient(rig.s, f, e, views);
+	KT1_CHECK(rig.counters.smoke > 0 && rig.counters.ambient > 0);
+	f.playerScale = 0.5f;
+	PollDamage(rig.s, f, e, views);
+	PollAmbient(rig.s, f, e, views);
+	KT1_CHECK_EQ(rig.counters.units, 0u);
+	KT1_CHECK_EQ(rig.counters.ambUnits, 0u);
 	KT1_CHECK(rig.s.damaged.Size() == 0 && rig.s.ambient.empty());
 }
 
