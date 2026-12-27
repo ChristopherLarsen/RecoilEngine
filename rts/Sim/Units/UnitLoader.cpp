@@ -387,7 +387,8 @@ void LevelSite(const CUnit& unit)
 	const float* heights = readMap->GetCornerHeightMapSynced();
 	const bool changed = site.Level(level,
 		[heights](int x, int z) { return heights[z * mapDims.mapxp1 + x]; },
-		[](int x, int z, float h) { readMap->SetHeight(z * mapDims.mapxp1 + x, h); });
+		[](int x, int z, float h) { readMap->SetHeight(z * mapDims.mapxp1 + x, h); },
+		unit.unitDef->IsFactoryUnit() ? unit.xsize : 0, unit.unitDef->IsFactoryUnit() ? unit.zsize : 0);
 	if (changed)
 		IMapDamage::RefreshTerrain(site.x0, site.x1, site.z0, site.z1);
 	// The requested build elevation came from the old surface. Seat the structure before its first draw.
