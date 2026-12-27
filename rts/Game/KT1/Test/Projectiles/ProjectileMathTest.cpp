@@ -79,6 +79,15 @@ KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows
 	KT1_CHECK(ArcReaches(ShortShotSpeed(V, 60, REDUCE), -G, 60, 0));
 }
 
+KT1_CASE("PRJ-NO-ARC", "PARITY:BAL-ARC: up a slope a shell at full speed can lack an arc inside the gun's range; on the flat and up a gentle slope it has one") {
+	constexpr float G = -4.9f;                                          // map units (8 elmos) and seconds
+	KT1_CHECK(ShortShotSpeed(25, 93.75f, 90) == 25);                    // t4_land_mega_a (UEL0401), a target 750 elmos off: not slowed
+	KT1_CHECK(ArcReaches(25, G, 93.75f, 0) && ArcReaches(25, G, 93.75f, 0.3f * 93.75f - 2));
+	KT1_CHECK(!ArcReaches(25, G, 93.75f, 0.4f * 93.75f - 2));           // up 21.8 degrees, the muzzle 2 above the ground
+	KT1_CHECK(ArcReaches(12.8f, G, 25, 0) && ArcReaches(12.8f, G, 25, 0.15f * 25));   // t2_land_bot_a's second gun (DEL0204), 200 elmos
+	KT1_CHECK(!ArcReaches(12.8f, G, 25, 0.4f * 25));
+}
+
 KT1_CASE("PRJ-SHELL-LEAD", "PARITY:BAL-LEAD: the flight time and the led place are found in turn, height too; a still target is aimed at") {
 	const V3 tv{0, 0.2f, 1};
 	const ShellAim a = AimHighShell(T, V3{}, V3{25, 0, 0}, tv, 14, 0, 4.9f, 0.1f);

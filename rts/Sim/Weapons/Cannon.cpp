@@ -17,6 +17,7 @@
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Unit.h"
 #include "System/SpringMath.h"
+#include "System/SupComSimSwitch.h"
 #include "System/FastMath.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -133,9 +134,12 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 
 	const float xzTargetDist = targetVec.LengthNormalize();
 
-	// KT1 BAL-MV: a near target gets a slower shot; where that has no arc to it (a steep slope) there is no shot
+	// PARITY:BAL-ARC: where no arc reaches the target there is no shot, for a near target's slower shell (BAL-MV) and at full speed. The
+	// wanted direction is level then, and a gun that follows an order does not ask about the ground: it fired into the slope before it.
+	// Synced mod option SupComNoArcNoShot, default 1; 0 asks only about a slowed shell, as before 2026-12-27
+	static const SupComSimSwitch::Switch always{"SupComNoArcNoShot", true};
 	const float shotSpeed = ShotSpeed(xzTargetDist);
-	if (shotSpeed < projectileSpeed && !KT1::Core::Projectiles::ArcReaches(shotSpeed, gravity, xzTargetDist, tgtPos.y - srcPos.y))
+	if ((always || shotSpeed < projectileSpeed) && !KT1::Core::Projectiles::ArcReaches(shotSpeed, gravity, xzTargetDist, tgtPos.y - srcPos.y))
 		return false;
 
 	// linear parabolic coefficient is the ratio of vertical velocity to horizontal velocity, KT1 mean-move: no adjustment for discrete steps, they lie on the parabola
