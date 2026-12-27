@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/GroundStance.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Map/Ground.h"
 #include "Map/SupComHeightStamp.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -20,6 +21,7 @@
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/SupComExactVerify.h"
 #include "System/SupComMatch.h"
 
@@ -196,9 +198,10 @@ CQuaternion From(SC::Turn t) { return CQuaternion(t.x, t.y, t.z, t.r); }
 // how far the ground at a point of the unit's own level lies over that level, along the unit's up. A model's +x is the unit's left (CollisionVolume.h)
 struct Level {
 	const CUnit& u;
+	KT1::FactoryDeck deck;                // the raised platform it stands on, else none
 	float operator()(float x, float z) const {
 		const float3 at = u.pos - u.rightdir * x + u.frontdir * z;
-		return (CGround::GetHeightReal(at.x, at.z) - at.y) * u.updir.y;
+		return (CGround::GetHeightReal(at.x, at.z) + deck.Lift(at.x, at.z) - at.y) * u.updir.y;
 	}
 };
 
@@ -289,8 +292,8 @@ void ReadPose(const Rig& r, const LocalModel& lm, Pose& pose) {
 	}
 }
 
-void Solve(const Rig& r, const CUnit& u, Pose& pose) {
-	const Level ground{u};
+void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
+	const Level ground{u, KT1::FactoryDeck(deck >= 0 ? unitHandler.GetUnit(deck) : nullptr, &u)};
 	ReadPose(r, u.localModel, pose);
 	static std::vector<Step> steps;
 	static std::vector<SC::Range> ranges;
@@ -310,14 +313,17 @@ void Solve(const Rig& r, const CUnit& u, Pose& pose) {
 	for (size_t i = 0; i < r.legs.size(); ++i) SetLeg(r.legs[i], u.localModel, steps[i], shift, pose);
 }
 
-bool OnGround(const CUnit& u) {
-	if (u.UsingScriptMoveType() || u.GetTransporter() != nullptr || u.IsFlying() || u.IsFalling()) return false;
+struct Under { bool on = false; int deck = -1; };   // on the land, or on the raised platform of unit `deck`
+
+Under Beneath(const CUnit& u) {
+	if (u.UsingScriptMoveType() || u.GetTransporter() != nullptr || u.IsFlying() || u.IsFalling()) return {};
 	const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
-	return mover != nullptr && mover->OnTerrain();
+	if (mover == nullptr || !mover->OnTerrain()) return {};
+	return {true, mover->OnDeck()};
 }
 
 // Exact reuse (SupComExactVerify.h): the stance is a function of the unit's place and axes, its pose and the heights under it
-struct Memo { float3 pos, front, right, up; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false, on = false; };
+struct Memo { float3 pos, front, right, up; std::uint64_t stamp = 0; unsigned match = 0; int deck = -1; bool valid = false, on = false; };
 std::vector<Memo> memos;   // by unit id; not saved, free to differ between clients. An entry of an earlier unit is harmless: a new unit's pieces are stirred
 
 } // namespace
@@ -335,21 +341,21 @@ void Update(CUnit& u) {
 	if (r.kind != Rig::LEGS || r.pieces != lm.pieces.size()) return;
 	if (size_t(u.id) >= memos.size()) memos.resize(u.id + 1);
 	Memo& m = memos[u.id];
-	const bool on = OnGround(u);
+	const auto [on, deck] = Beneath(u);
 	const float reach = r.reach * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
-	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
+	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && m.deck == deck && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
 		&& m.right.same(u.rightdir) && m.up.same(u.updir) && SupComHeightStamp::Latest(u.pos.x - reach, u.pos.z - reach, u.pos.x + reach, u.pos.z + reach) <= m.stamp;
 	if (hit && !SupComExactVerify::On()) return;
 	const std::uint64_t stamp = SupComHeightStamp::Now();
 
 	static Pose pose;
 	pose.set.assign(r.pieces, {});
-	if (on) Solve(r, u, pose);
+	if (on) Solve(r, u, deck, pose);
 	bool changed = false;
 	for (size_t i = 0; i < r.pieces; ++i) changed |= lm.pieces[i].SetStance(pose.set[i].lift, pose.set[i].turn);
 	if (hit) SupComExactVerify::Check(SupComExactVerify::STANCE, !changed, u.id);
 	if (changed) lm.pieces[0].UpdateChildTransformRec(false);
-	m = {u.pos, u.frontdir, u.rightdir, u.updir, stamp, SupComMatch::Number(), true, on};
+	m = {u.pos, u.frontdir, u.rightdir, u.updir, stamp, SupComMatch::Number(), deck, true, on};
 }
 
 } // namespace KT1::GroundStance
