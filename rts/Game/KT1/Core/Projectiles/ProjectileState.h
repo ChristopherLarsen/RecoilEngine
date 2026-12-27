@@ -23,6 +23,9 @@ namespace KT1::Core::Projectiles {
 
 constexpr int32_t NONE = -1;
 
+// GroundPoint takes a box by its bottom; the engine keeps its centre
+constexpr float BoxBottom(float centre, float height) { return centre - 0.5f * height; }
+
 // per weapon def (the Lua's WD, LOW, STRAIGHT and DIRECT)
 // PARITY: a few missiles' own scripts change top speed, acceleration and turn rate a while after launch. -1: unchanged.
 struct Stage {
@@ -234,7 +237,7 @@ public:
 	virtual int32_t AllyTeam(int32_t unit) = 0;
 	virtual float Radius(int32_t unit) = 0;
 	virtual float Heading(int32_t unit) = 0;
-	virtual void UnitBox(int32_t unit, float& sx, float& sy, float& sz, float& cy, float& cz) = 0;   // full scales; centre offsets Y/Z from pos
+	virtual void UnitBox(int32_t unit, float& sx, float& sy, float& sz, float& cy, float& cz) = 0;   // full scales; the bottom (Y) and centre (Z) from pos
 	virtual bool Passable(int32_t unit) = 0;                  // mobile and not a wall
 	virtual void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) = 0;
 	virtual bool Collides(int32_t unit) = 0;                  // the projectile bit of its collidable state

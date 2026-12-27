@@ -1008,6 +1008,24 @@ KT1_CASE("PRJ-GROUND-OFFSET-HEADING", "port 07-021: the offset widens the box, a
 	KT1_CHECK(w.drawn == 3 && std::fabs(s.flights[10].aim->x - 400) < 1e-4f && s.flights[10].aim->y == 14 && std::fabs(s.flights[10].aim->z + 11.3f) < 1e-4f);
 }
 
+KT1_CASE("PRJ-GROUND-BOX-CENTRE", "a box known by its centre: every ground point lies between the origin or the bottom and the top") {
+	struct Box { float centre, height, low, mid, high; };
+	// the T3 battleship afloat (L24409), a box on the ground, a raised one, and one wholly below its origin (the original's own rule: half of its top)
+	for (const Box& b : {Box{3.0f, 28.8f, 0, 8.7f, 17.4f}, Box{6, 12, 0, 6, 12}, Box{16, 12, 10, 16, 22}, Box{-20, 12, -14, -7, 0}}) {
+		for (const float draw : {0.0f, 0.5f, 1.0f}) {
+			ProjectileState s = Make();
+			Field w;
+			w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};
+			w.units[2].sy = b.height; w.units[2].cy = BoxBottom(b.centre, b.height);
+			w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+			w.draws = {0.5f, draw, 0.5f};
+			s.Created(10, 1, POINT, 1, w);
+			const float y = s.flights[10].aim->y;
+			KT1_CHECK(y >= b.low - 1e-3f && y <= b.high + 1e-3f && (draw != 0.5f || std::fabs(y - b.mid) < 1e-3f));
+		}
+	}
+}
+
 KT1_CASE("PRJ-GROUND-POINT-GROUND", "port 07-021: a ground aim is jittered in X and Z and put on the surface at the jittered place") {
 	ProjectileState s = Make();
 	s.specs[POINT].groundSpread = 0.52f;

@@ -17,6 +17,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
+#include "System/SupComSimSwitch.h"
 
 namespace KT1::ProjectilesSide {
 
@@ -132,7 +133,10 @@ void EngineWorld::UnitBox(int32_t unit, float& sx, float& sy, float& sz, float& 
 	sx = s.x;
 	sy = s.y;
 	sz = s.z;
-	cy = u->relMidPos.y + o.y;   // centre offset from pos: mid position plus volume offset
+	cy = u->relMidPos.y + o.y;   // the centre from pos: mid position plus volume offset
+	// PARITY:Projectile.lua OnTrackTargetGround: CollisionOffsetY is the box's bottom. The centre put half the aims above the target.
+	static const SupComSimSwitch::Switch fromBottom{"SupComAimBoxBottom", true};
+	if (fromBottom) cy = Core::Projectiles::BoxBottom(cy, sy);
 	cz = u->relMidPos.z + o.z;
 }
 bool EngineWorld::Passable(int32_t unit) {
