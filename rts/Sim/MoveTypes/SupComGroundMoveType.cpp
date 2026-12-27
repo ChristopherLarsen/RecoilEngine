@@ -2706,7 +2706,7 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step) const
 	if (!close)
 		return;
 
-	// the model's own bounds count its empty pieces (emit points) too
+	// the parts of the model that are drawn, at its drawn size
 	float body = 0.0f;
 	for (const S3DModelPiece* piece: owner->model->pieceObjects) {
 		if (piece->HasGeometryData())

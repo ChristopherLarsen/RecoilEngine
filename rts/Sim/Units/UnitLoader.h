@@ -43,7 +43,7 @@ public:
 
 	void ParseAndExecuteGiveUnitsCommand(const std::vector<std::string>& args, int team);
 
-	void FlattenGround(const CUnit* unit);
+	void FlattenGround(CUnit* unit);
 	void RestoreGround(const CUnit* unit);
 private:
 	void GiveUnits(const std::string& objectName, float3 pos, int amount, int team, int allyTeamFeatures, int facing);

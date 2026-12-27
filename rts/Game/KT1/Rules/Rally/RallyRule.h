@@ -75,7 +75,7 @@ private:
 	void RallyAfter(CUnit& u, int32_t fac, size_t first, bool queued);       // R8e: the rally's later orders after the drive
 	void ShortRest(const CUnit& u, Core::Rally::DriveFacts& f) const;   // FAC-002 U: stops short of a unit on its rest point
 	bool RoundStander(const CUnit& u, float x, float z, float& wx, float& wz) const;   // FAC-002 U: a point beside a unit that stands on the way
-	bool FreeSpot(const CUnit& u, float& x, float& z) const;      // FAC-002 U: a rest point no other unit stands on
+	bool FreeSpot(const CUnit& u, float& x, float& z, float laneX, float laneZ) const;      // FAC-002 U: a rest point no other unit stands on
 	bool Clear(const CUnit& u, const Core::Rally::DrivePlan& p, int32_t n, bool* fixed = nullptr) const;
 	void EndDrive(CUnit& u, bool toRest);
 	void DriveFrame(int32_t f);

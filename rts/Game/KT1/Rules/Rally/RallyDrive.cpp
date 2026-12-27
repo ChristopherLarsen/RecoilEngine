@@ -284,7 +284,9 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 	}
 	if (toRest) {
 		float x = p.rx, z = p.rz;
-		FreeSpot(u, x, z);
+		// straight out of the front the rest point lies on the way of the units after it: none of them stops short on that way
+		const float lx = p.corner ? 0.0f : x - p.x0, lz = p.corner ? 0.0f : z - p.z0, way = std::sqrt(lx * lx + lz * lz);
+		FreeSpot(u, x, z, way > 0 ? lx / way : 0.0f, way > 0 ? lz / way : 0.0f);
 		float wx = 0, wz = 0;
 		const bool round = RoundStander(u, x, z, wx, wz);
 		// internal: a plain move with another behind it counts as done 32 elmos short of its point (CMobileCAI::ExecuteMove, cancelDistance), and
@@ -330,12 +332,13 @@ void Rally::ShortRest(const CUnit& u, RA::DriveFacts& f) const {
 }
 
 // FAC-002-U, R8e: the spot nearest (x, z) on a square grid of rings that is clear of every other unit, of two as near the one nearer to the
-// unit; false: none, (x, z) kept
-bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
+// unit; false: none, (x, z) kept. The point itself is taken only by a unit that would touch this one there (FAC-002-X: a tank on the first leg
+// leaves the rest point free). (laneX, laneZ): the unit vector of the way to it that is kept free, 0: none
+bool Rally::FreeSpot(const CUnit& u, float& x, float& z, float laneX, float laneZ) const {
 	const float mine = HalfMin(u);
 	const float step = std::max(static_cast<float>(SQUARE_SIZE), 2.0f * mine);
 	const auto near = Doors::InCylinder(x, z, NEAR_REST + FREE_RINGS * step * 1.5f);   // DESIGN: past the corners of the last ring
-	const auto freeAt = [&](float cx, float cz) {
+	const auto freeAt = [&](float cx, float cz, float standOff) {
 		for (const int32_t id : near) {
 			if (id == u.id) continue;
 			const CUnit* o = Doors::Unit(id);
@@ -345,11 +348,14 @@ bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 				if (std::abs(dx) < o->xsize * SQUARE_SIZE * 0.5f + mine && std::abs(dz) < o->zsize * SQUARE_SIZE * 0.5f + mine) return false;
 				continue;
 			}
-			if (std::max(std::abs(dx), std::abs(dz)) < std::max(STAND_OFF, mine + HalfMin(*o))) return false;
+			if (std::max(std::abs(dx), std::abs(dz)) < std::max(standOff, mine + HalfMin(*o))) return false;
 		}
 		return true;
 	};
-	if (freeAt(x, z)) return true;
+	if (freeAt(x, z, 0.0f)) return true;
+	const auto inLane = [&](float dx, float dz) {
+		return dx * laneX + dz * laneZ < 0 && std::abs(dx * laneZ - dz * laneX) < STAND_OFF;
+	};
 	for (int32_t ring = 1; ring <= FREE_RINGS; ++ring) {
 		bool found = false;
 		float bx = x, bz = z, best = 0, bestWay = 0;
@@ -358,7 +364,7 @@ bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 				if (std::max(std::abs(i), std::abs(j)) != ring) continue;
 				const float cx = x + i * step, cz = z + j * step;
 				const float d = static_cast<float>(i * i + j * j), way = u.pos.SqDistance2D(float3(cx, 0.0f, cz));
-				if ((found && (d > best || (d == best && way >= bestWay))) || !freeAt(cx, cz)) continue;
+				if ((found && (d > best || (d == best && way >= bestWay))) || inLane(cx - x, cz - z) || !freeAt(cx, cz, STAND_OFF)) continue;
 				found = true; best = d; bestWay = way; bx = cx; bz = cz;
 			}
 		}

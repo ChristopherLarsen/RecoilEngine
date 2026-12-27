@@ -364,7 +364,7 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 
 
 namespace {
-void LevelSite(const CUnit& unit)
+void LevelSite(CUnit& unit)
 {
 	// KT1 fine-grid structures use the placement skirt, which may exceed the blocking footprint.
 	const auto& params = unit.unitDef->customParams;
@@ -393,10 +393,20 @@ void LevelSite(const CUnit& unit)
 	// The requested build elevation came from the old surface. Seat the structure before its first draw.
 	if (unit.moveType != nullptr)
 		unit.moveType->SlowUpdate();
+	// PARITY:FLATTEN-5: it lies on that ground, not upright over it. UnitDef sets upright for all that has no move def, so the
+	// unit's own flag is cleared: finishing it and turning it keep the slope
+	if (!level) {
+		const auto up = KT1::Core::Placement::StructureUp(unit.pos.x, unit.pos.z,
+			static_cast<float>(unit.xsize * SQUARE_SIZE), static_cast<float>(unit.zsize * SQUARE_SIZE), static_cast<float>(SQUARE_SIZE),
+			[](float x, float z) { return CGround::GetHeightReal(x, z); });
+		unit.upright = false;
+		unit.UpdateDirVectors(float3{up.x, up.y, up.z});
+		unit.UpdateMidAndAimPos();
+	}
 }
 }
 
-void CUnitLoader::FlattenGround(const CUnit* unit)
+void CUnitLoader::FlattenGround(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const UnitDef* unitDef = unit->unitDef;
