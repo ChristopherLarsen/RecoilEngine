@@ -3175,15 +3175,21 @@ static KT1::Core::Move::ContactBox KT1ContactBox(const CUnit* u, const float3& h
 	};
 }
 
+// its share of the pair's weight is too small to push the other (SupComPushGate)
+bool KT1TooLightToPush(const CUnit* pushed, const CUnit* against)
+{
+	constexpr float MIN_PUSH_SHARE = 0.1f; // PARITY: kMinPushFactor
+	const float other = PushWeight(against), mSum = PushWeight(pushed) + other;
+	return (mSum > 0.0f && (other / mSum) <= MIN_PUSH_SHARE);
+}
+
 // whether a unit takes a push from another: its footprint's flags and its share of the weight (SupComPushGate, HandleUnitCollisions)
 static bool KT1TakesPush(const CUnit* pushed, const CUnit* against)
 {
-	constexpr float MIN_PUSH_SHARE = 0.1f; // PARITY: kMinPushFactor
 	const auto ignores = [](const CUnit* u) { return (u->moveDef != nullptr && u->moveDef->supcomIgnoreStructures); };
 	if (ignores(pushed) && !ignores(against))
 		return false;
-	const float other = PushWeight(against), mSum = PushWeight(pushed) + other;
-	return (mSum <= 0.0f || (other / mSum) > MIN_PUSH_SHARE);
+	return !KT1TooLightToPush(pushed, against);
 }
 
 // the farthest any ground unit's box stands out of its radius, taken again each step before the units are moved; 0 for most armies, and the
@@ -3518,6 +3524,13 @@ void CGroundMoveType::HandleUnitCollisions(
 			if (SupComFactoryPad::Inside(collidee, collider))
 				continue;
 		}
+
+		// KT1 hook: MO14 (seed 3): a commander closed in by four idle tanks drove out between them, and each tank, too light to push it, shoved it
+		// back as a wall does. PARITY: such a unit takes no push and keeps its speed and line (sim/Sim.cpp:26805, 26823-26830). Only the
+		// weight takes the response away. Switch SupComClosedInNoShove, default 1
+		static const SupComSimSwitch::Switch noShove{"SupComClosedInNoShove", true};
+		if (noShove && isStatic && boxPair && DrivesClosedIn() && KT1TooLightToPush(collider, collidee))
+			continue;
 
 		if (isCollision && isStatic) {
 			// building (always axis-aligned, possibly has a yardmap)

@@ -113,6 +113,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(backUpDist),
 	CR_MEMBER(turnsWide),
 	CR_MEMBER(steerForce),
+	CR_MEMBER(closedInStep),
 	CR_MEMBER(linedUp),
 	CR_MEMBER(facingRate),
 	CR_MEMBER(travelHeading),
@@ -707,6 +708,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
+	closedInStep = false;
 	coverRecheckFrame = -1;
 	coverReach = 0.0f;
 	coverRoute.clear();
@@ -3398,6 +3400,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	else if (scRestSince == KT1::Core::Move::NOT_RESTED)
 		scRestSince = gs->frameNum;
 
+	if (progressState != Active)
+		closedInStep = false;
+
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
 		scPushStep = -1;   // no push moves it
@@ -4030,6 +4035,14 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// asked: the whole step it wanted; margin: 0 for footprints that overlap, a square for those that only share map squares, which
 			// the engine refuses as well (L22118: the commander stood 8.1 and 7.9 between four tanks, one of them overlapped)
 			const float3 asked = moveRequest;
+			// Only the check below starts it (ClosedIn). It goes on until the unit is off every one too light to push it, or its order is over: past
+			// the first it stood on that tank alone, no longer closed in, and every step but the one back was refused (full-goal ESCAPE, seed 3).
+			// PARITY: a unit with less than a tenth of the pair's weight against it takes no push and keeps its speed and line (faf-re Sim
+			// DoCollisionsFor, sim/Sim.cpp:26805, 26823-26830, kMinPushFactor), and no step is refused for a mobile unit
+			// (ai/CAiSteeringImpl.cpp:906-910). DESIGN: that it ends once off them, and that the parked one stays where it is (the original
+			// shoves it aside). Switch SupComClosedInNoShove, default 1
+			static const SupComSimSwitch::Switch untilOff{"SupComClosedInNoShove", true};
+			const bool wasClosedIn = std::exchange(closedInStep, false);
 			const auto closedIn = [&](float margin) {
 				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr || AtFullGoal())
 					return false;
@@ -4046,12 +4059,18 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				};
 				std::array<float3, 16> places;   // DESIGN: more than fit round one unit
 				int count = 0;
+				bool allLight = true;
 				for (const CUnit* u: *q.units) {
-					if (count < static_cast<int>(places.size()) && shares(u))
+					if (!shares(u))
+						continue;
+					allLight = allLight && KT1TooLightToPush(owner, u);
+					if (count < static_cast<int>(places.size()))
 						places[count++] = owner->pos - u->pos;
 				}
-				return KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; })
+				const bool goesOn = untilOff && wasClosedIn && count > 0 && allLight && !entersTerrain(asked);
+				closedInStep = (goesOn || KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; }))
 					&& !EntersNewObstacle(owner, owner->pos, owner->pos + asked);
+				return closedInStep;
 			};
 			// KT1::Core::Move::StaysClear, AlongSide: past parked units, the part of the step that keeps the footprints as they stand apart. A
 			// contact counts from half a square off and points from centre to centre, so between two of them, or steered at a corner, it took
@@ -4092,6 +4111,27 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					return false;
 				moveRequest = step;
 				return true;
+			};
+			// KT1::Core::Move::WayOut: the step leads out of the parked units it overlaps. The two refusals below judge a step by the goal and by the
+			// side of an earlier slide; a tank that had clipped a corner stood there until its order ended, because its way out led a little away
+			// from the goal (PTH-004-A, seed 6). DESIGN; PARITY: in the original no step is refused for a mobile unit
+			// (faf-re ai/CAiSteeringImpl.cpp:906-910). Switch SupComSlideOutKept, default 1
+			static const SupComSimSwitch::Switch slideOutKept{"SupComSlideOutKept", true};
+			const auto leadsOut = [&](const float3& step) {
+				if (!slideOutKept || stop || progressState != Active || owner->moveDef == nullptr)
+					return false;
+				QuadFieldQuery q;
+				q.threadOwner = ThreadPool::GetThreadNum();
+				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+				KT1::Core::Move::WayOut way;
+				for (const CUnit* u: *q.units) {
+					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr)
+						continue;
+					way.Look(owner->pos.x - u->pos.x, owner->pos.z - u->pos.z, step.x, step.z,
+						half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f);
+				}
+				return way.Leads();
 			};
 			// asked only where a step loses something: at a contact here, at a refusal below
 			const bool drivesOut = !blocked && supcomStandingContact.SqLength2D() > 0.0f && closedIn(0.0f);
@@ -4172,9 +4212,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// length) is refused; a slide across the goal line (PTH-002-I round an idle unit) is kept
 					const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 					const float goalLen = toGoal.Length2D();
+					bool ledOut = false;   // such a step is no slide round a unit: its side is not kept
 					if (!blocked && !headOnSlide && StandingKeepHalfOn() && goalLen > 0.0f
-							&& (moveRequest.x * toGoal.x + moveRequest.z * toGoal.z) / goalLen < -0.1f * moveRequest.Length2D())
-						blocked = true;
+							&& (moveRequest.x * toGoal.x + moveRequest.z * toGoal.z) / goalLen < -0.1f * moveRequest.Length2D()) {
+						ledOut = leadsOut(moveRequest);
+						blocked = !ledOut;
+					}
 					// pathing fix 15 (L11764 PTH-006-E seed 3: the mover slid along the wall face to one side of the unit in the gap, the
 					// line-up brought it back across the path line and it slid out to the other side, about every 400 frames): the side of
 					// the slide round a standing unit is kept for the goal; a slide to the other side is refused. Switch
@@ -4186,8 +4229,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						const int sideSign = (side > 0.1f * moveRequest.Length2D())? 1: ((side < -0.1f * moveRequest.Length2D())? -1: 0);
 						if (sideSign != 0) {
 							if (scSlideSide != 0 && sideSign != scSlideSide)
-								blocked = true;
-							else
+								blocked = !ledOut && !leadsOut(moveRequest);
+							else if (!ledOut)
 								scSlideSide = sideSign;
 						}
 					}
@@ -4254,6 +4297,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					q.threadOwner = ThreadPool::GetThreadNum();
 					const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 					quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+					// Switch SupComSlideOut, default 1
+					static const SupComSimSwitch::Switch slideOut{"SupComSlideOut", true};
 					bool keepsOff = true;
 					int touching = 0;
 					for (const CUnit* u: *q.units) {
@@ -4265,7 +4310,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						if (math::fabs(dx) >= reach || math::fabs(dz) >= reach)
 							continue;
 						touching++;
-						if (u->IsMoving() || !KT1::Core::Move::KeepsOff(dx, dz, moveRequest.x, moveRequest.z))
+						if (u->IsMoving() || !(KT1::Core::Move::KeepsOff(dx, dz, moveRequest.x, moveRequest.z)
+								|| (slideOut && KT1::Core::Move::NoDeeper(dx, dz, moveRequest.x, moveRequest.z, reach - SQUARE_SIZE))))
 							keepsOff = false;
 					}
 					if (keepsOff && touching > 0) {
