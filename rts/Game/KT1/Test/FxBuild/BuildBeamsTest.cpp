@@ -82,6 +82,54 @@ KT1_CASE("FXB-TEXTURED", "a textured form draws a beam, a glow at both ends and 
 	KT1_CHECK_EQ(rig.s.stats.welds, 2u);
 }
 
+KT1_CASE("FXB-SEAM", "Human welds traverse the visible construction seam and change targets without a fly-through") {
+	Rig rig;
+	BeamForm& form = rig.c.forms[0];
+	form.textured = true;
+	form.hold = 0.5f;
+	Fx::BuildSample w = Work(Fx::BuildWork::Build);
+	w.source = {0, 12, 0};
+	rig.Step({Builder(1, w)}, 0.0f);
+	const auto a = rig.s.beams.items.front();
+	KT1_CHECK(Near3(a.startW, 0, 12, 0));
+	KT1_CHECK(a.endPhase[0] < w.targetMid.x && Near(a.endPhase[1], 20));
+	rig.Step({Builder(1, w)}, 0.5f);
+	rig.Step({Builder(1, w)}, 0.75f);
+	KT1_CHECK(Near(rig.s.beams.items.front().endPhase[2], 0));
+	rig.Step({Builder(1, w)}, 1.0f);
+	KT1_CHECK(a.endPhase[2] * rig.s.beams.items.front().endPhase[2] < 0);
+	w.target++;
+	w.targetMid.x = 200;
+	rig.Step({Builder(1, w)}, 1.1f);
+	KT1_CHECK(rig.s.beams.items.front().endPhase[0] > 180);
+}
+
+KT1_CASE("FXB-HEAT", "all textured forms register separately and the spark thins and cools after work stops") {
+	for (int i = 0; i < static_cast<int>(Fx::Faction::Count); ++i) {
+		Rig rig;
+		BeamForm& form = rig.c.forms[i];
+		form.textured = true;
+		form.sparks = 1;
+		form.rgb[0] = 0.2f;
+		const Fx::BuildSample w = Work(Fx::BuildWork::Build);
+		const BuilderIn b = Builder(1, w, 1.0f, static_cast<Fx::Faction>(i));
+		rig.Step({b}, 0.0f);
+		if (form.start_s > 0.0f) rig.Step({b}, form.start_s);
+		KT1_CHECK_EQ(rig.s.stats.textured[i], 1u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], 1u);
+		const auto& beam = rig.s.beams.items.front();
+		KT1_CHECK(Near(beam.params[1], static_cast<float>(i)));
+		KT1_CHECK(rig.s.beams.items[1].color[3] < beam.color[3]);
+		const auto spark = rig.s.beams.items.back();
+		rig.Step({}, form.start_s + rig.c.weld.spark_life * 0.75f);
+		KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(1));
+		const auto& tail = rig.s.beams.items.front();
+		KT1_CHECK(tail.startW[3] < spark.startW[3] && tail.color[3] < spark.color[3] && tail.color[0] < spark.color[0]);
+		rig.Step({}, form.start_s + 1.0f);
+		KT1_CHECK(rig.s.beams.items.empty());
+	}
+}
+
 KT1_CASE("FXB-NANO-BONES", "a builder with three nano pieces welds and streams from each of them") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Repair);

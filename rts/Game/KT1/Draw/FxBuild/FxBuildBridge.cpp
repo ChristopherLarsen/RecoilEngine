@@ -58,6 +58,8 @@ int LStats(lua_State* L) {
 	if (s == nullptr) return 0;
 	const BuildStats& b = s->Beams();
 	const Row rows[] = {{"beams", F(b.beams)}, {"bands", F(b.bands)}, {"welds", F(b.welds)}, {"sparks", F(b.sparks)},
+		{"build_a", F(b.textured[0])}, {"build_x", F(b.textured[1])}, {"build_y", F(b.textured[2])}, {"build_z", F(b.textured[3])},
+		{"shower_a", F(b.showers[0])}, {"shower_x", F(b.showers[1])}, {"shower_y", F(b.showers[2])}, {"shower_z", F(b.showers[3])},
 		{"orbs", F(b.orbs)}, {"cost", b.costMs}, {"zaps", F(b.welds)}, {"reclaim", F(s->Reclaimers())}, {"frames", F(b.bands)},
 		{"ghosts", F(s->Ghosts())}, {"wire", 0.0f}};
 	return PushRows(L, rows);
