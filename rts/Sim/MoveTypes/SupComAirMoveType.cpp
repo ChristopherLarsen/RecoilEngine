@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
+#include "Game/KT1/Core/AirMove/KeepFlying.h" // KT1 hook: AirMove (playtest bug 39, a plane never stands still in the air)
 #include "Game/KT1/Core/AirMove/TurnSpring.h" // KT1 hook: AirMove (N49, a hovering aircraft's turn)
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/AirMove/TargetLead.h" // KT1 hook: AirMove (MOV-016 R2, aim ahead of a moving target)
@@ -103,6 +104,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(landDescent),
 	CR_MEMBER(startTurnDist),
 	CR_MEMBER(pointHeading),
+	CR_MEMBER(glideFrom),
 	CR_MEMBER(passFactor),
 	CR_MEMBER(minSpeedShare),
 	CR_MEMBER(breakOffTrigger),
@@ -492,6 +494,7 @@ void CSupComAirMoveType::UpdateIdle()
 			SetState(AIRCRAFT_FLYING);
 
 		hoverHold = false;
+		if (winged) landAtSpot = false;
 		ruleGoal = ruleGoal && queueIdle;
 		idleStage = queueIdle ? IDLE_WAIT : IDLE_NONE;
 		if (queueIdle) idleFrame = gs->frameNum;
@@ -512,8 +515,41 @@ void CSupComAirMoveType::UpdateIdle()
 	passOut = false;
 	passTurn = false;
 	// the waypoint step still steers to its point
-	if (owner->commandAI->commandQue.empty() && !ruleGoal)
+	// a plane that has just come to its point circles that point (Core/AirMove/KeepFlying.h)
+	if (owner->commandAI->commandQue.empty() && !ruleGoal && !(winged && owner->pos.distance2D(goalPos) <= LeastSpeed() * GAME_SPEED))
 		goalPos = owner->pos * XZVector;
+}
+
+/// winged: the least speed it flies at in the air, elmos a step
+float CSupComAirMoveType::LeastSpeed() const
+{
+	return maxSpeed * minSpeedShare;
+}
+
+/// winged: on to its spot, once it may land. True on the step it starts down
+bool CSupComAirMoveType::StartsGlide(float goalDist)
+{
+	namespace AM = KT1::Core::AirMove;
+	if ((gs->frameNum - idleFrame) < idleLandDelay)
+		return false;
+
+	const auto again = [&] {   // no room anywhere near, or water it cannot float on: it circles on and looks again after the delay (a second at least)
+		landAtSpot = false;
+		idleFrame = gs->frameNum + std::max(0, GAME_SPEED - int(idleLandDelay));
+		return false;
+	};
+	if (!landAtSpot) {
+		if (!ChooseLandingSpot(goalPos))
+			return again();
+		landAtSpot = true;
+		return false;       // it flies there from the next step
+	}
+	const float3 way = (landSpot - owner->pos) * XZVector;
+	if (!AM::GlideStarts(goalDist, (goalDist > 0.0f)? GetVectorFromHeading(owner->heading).dot(way) / goalDist: 1.0f, LeastSpeed() * GAME_SPEED * AM::GLIDE_SECONDS))
+		return false;
+	if (!LandingSpotFree(landSpot))
+		return again();
+	return true;
 }
 
 bool CSupComAirMoveType::LandingSpotFree(const float3& p) const
@@ -763,6 +799,10 @@ void CSupComAirMoveType::UpdateFlight()
 	if (maxWantedSpeed > 0.0f)
 		topSpeed = std::min(topSpeed, maxWantedSpeed);
 
+	// a group's pace never takes a plane below its least speed (Core/AirMove/KeepFlying.h)
+	if (winged)
+		topSpeed = std::max(topSpeed, LeastSpeed());
+
 	// DS-000210: the free spot found for this landing, whatever point the command AI re-issues meanwhile
 	const bool toSpot = idle && landAtSpot;
 	if (toSpot)
@@ -812,7 +852,7 @@ void CSupComAirMoveType::UpdateFlight()
 		}
 
 		// passes: overshoot the aim point, run straight out to the swing distance, then turn back (never while idle: MOV-PAR M-1)
-		if (passSwing > 0.0f && !idle && !combat && !settles) {
+		if (passSwing > 0.0f && !idle && !combat && !settles && !follows) {
 			if (passOut) {
 				passOut = (aimDist < ((passRun > 0.0f)? passRun: passSwing) * passFactor);
 				passTurn = !passOut;
@@ -843,6 +883,9 @@ void CSupComAirMoveType::UpdateFlight()
 
 		// MOV-016 v10: a fighter-bomber lining up on a ground or naval target flies the pass at the bomber share of the top speed
 		topSpeed = KT1::Core::AirAttack::BomberScale(topSpeed, bomberSpeedShare, BomberActive());
+		// PARITY: faf-re CUnitMotion.cpp:3601, 3783: the share is of its top speed, never of its least
+		if (orbitRadius <= 0.0f)
+			topSpeed = std::max(topSpeed, LeastSpeed());
 
 		// always forwards along the heading, turning towards the goal (round it when idle)
 		if (orbitRadius > 0.0f && AttackTarget() == nullptr && aimDist > 1.0f) {
@@ -857,6 +900,20 @@ void CSupComAirMoveType::UpdateFlight()
 		} else if (!combat && !passOut && aimDist > 1.0f)
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
+		// KT1 hook: it circles its point, lines up on its landing spot, or comes round again to a point inside its turning circle
+		// (Core/AirMove/KeepFlying.h)
+		namespace AM = KT1::Core::AirMove;
+		const float turnStepMax = turnRate * (math::TWOPI / SPRING_CIRCLE_DIVS);
+		if ((settles || follows) && idleStage < IDLE_LOWER) {
+			const float3 nose = GetVectorFromHeading(owner->heading);
+			const AM::FlatWay to{toAim.x, toAim.z}, fwd{nose.x, nose.z};
+			const float least = LeastSpeed();
+			const AM::FlatWay want = (idle && !toSpot)
+				? AM::LoiterWay(to, aimDist, fwd, AM::LoiterRadius(least, turnStepMax))
+				: AM::PointWay(to, fwd, AM::TightestTurn(std::max(least, horSpeed), turnStepMax), toSpot? least * GAME_SPEED * AM::GLIDE_SECONDS: 0.0f);
+			wantedHeading = GetHeadingFromVector(want.x, want.z);
+		}
+
 		// MOV-012 R4 is the curve of a take-off; once in the air it gains speed by its KMove (measured 2026-12-25: UEA0102, UEA0103)
 		const float gainRate = (takeoffRun > 0.0f || !gainsByKMove)? riseRate: ShareRate(KT1::Core::AirMove::LevelGainShare(kMove, targetChaser));
 		takeoffRun = std::max(0.0f, takeoffRun - 1.0f);
@@ -866,24 +923,18 @@ void CSupComAirMoveType::UpdateFlight()
 			const bool through = !idle && KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue, KT1::Core::Move::Ferrying(owner->id));
 			const auto aim = KT1::Core::AirMove::ApproachPoint(aimDist, topSpeed, dir.dot(way), through, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
 
-			if (aim.straight) {
-				wantedHeading = KT1::Core::AirMove::NoseToPoint(aimDist, startTurnDist)? GetHeadingFromVector(toAim.x, toAim.z): pointHeading;
-				const float3 want = way * aim.speed;
-				const float3 fly = want + (owner->speed * XZVector - want) * math::exp(-aim.rate);
-				horSpeed = fly.Length2D();
-				dir = (horSpeed > 0.0f)? (fly / horSpeed): ZeroVector;
-			} else {
-				// slowing down goes at the damping's rate
-				horSpeed = aim.speed - (aim.speed - horSpeed) * math::exp(-((horSpeed < aim.speed)? gainRate: aim.rate));
-			}
+			// it slows onto its last point to its least speed and flies on along its nose; slowing down goes at the damping's rate
+			const float want = idle? LeastSpeed(): std::max(LeastSpeed(), aim.speed);
+			horSpeed = want - (want - horSpeed) * math::exp(-((horSpeed < want)? gainRate: aim.rate));
 		} else {
 			horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-gainRate);
 		}
 
-		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
+		// lowering to land it glides onto its spot, its nose forward, its speed falling with its height
 		if (idleStage >= IDLE_LOWER) {
-			horSpeed = KT1::Core::AirMove::LandingSpeed(prevHorSpeed, topSpeed, aimDist, toSpot, GAME_SPEED);
-			dir = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
+			const float cosine = (aimDist > 0.0f)? dir.dot(toAim) / aimDist: 1.0f;
+			const float sine = (cosine > 0.0f)? math::sqrt(std::max(0.0f, 1.0f - cosine * cosine)): 1.0f;
+			horSpeed = std::min(prevHorSpeed, AM::GlideSpeed(LeastSpeed(), AM::GlideShare(aimDist, glideFrom), aimDist, sine, turnStepMax));
 		}
 	} else {
 		// MOV-012 v7: the damping factor scales the response and the braking cap (near the goal a larger factor slows
@@ -947,9 +998,17 @@ void CSupComAirMoveType::UpdateFlight()
 
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand, transportHoverHeight > 0.0f) && QueueIdle(owner)) {
-		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
-		    KT1::Core::AirMove::AtIdlePoint(winged || toSpot, owner->commandAI->commandQue.empty() && !ruleGoal, goalDist, startTurnDist)) {
-			if (!ChooseLandingSpot((winged || toSpot)? goalPos: pos)) {
+		if (winged) {
+			if (StartsGlide(goalDist)) {
+				idleStage = IDLE_LOWER;
+				idleFrame = gs->frameNum;
+				idleHeight = std::max(0.0f, pos.y - ref);
+				glideFrom = goalDist;
+				SetState(AIRCRAFT_LANDING);
+			}
+		} else if ((gs->frameNum - idleFrame) >= idleLandDelay &&
+		    KT1::Core::AirMove::AtIdlePoint(toSpot, owner->commandAI->commandQue.empty() && !ruleGoal, goalDist, startTurnDist)) {
+			if (!ChooseLandingSpot(toSpot? goalPos: pos)) {
 				// MOV-PAR M-1: no room anywhere near (or water it cannot float on): wait the delay again, then retry
 				// (a second at least: the search is not run every frame)
 				landAtSpot = false;
@@ -966,7 +1025,8 @@ void CSupComAirMoveType::UpdateFlight()
 	}
 
 	if (idleStage >= IDLE_LOWER) {
-		float h = UpdateIdleHeight();
+		// a plane comes down with the way left to its spot, from the height it began at
+		float h = winged? std::min(std::max(0.0f, pos.y - ref), idleHeight * KT1::Core::AirMove::GlideShare(goalDist, glideFrom)): UpdateIdleHeight();
 
 		// MOV-015 v5: a loading or loaded transport holds its hover height instead of touching down; once that clears,
 		// the lowering resumes from the height it held, not from the descent clock the hover froze
@@ -996,11 +1056,8 @@ void CSupComAirMoveType::UpdateFlight()
 		}
 
 		if (touchdown == Touchdown::Retry) {
-			// DS-000210: a winged aircraft that stopped short beside its point flies the next landing onto the point itself
-			if (winged && !landAtSpot) {
-				landAtSpot = true;
-				landSpot = goalPos;
-			}
+			if (winged)
+				landAtSpot = false;   // it looks for another spot
 			idleStage = IDLE_WAIT;
 			idleFrame = gs->frameNum;
 			SetState(AIRCRAFT_FLYING);
@@ -1554,8 +1611,11 @@ bool CSupComAirMoveType::AirPassThrough(const CUnit* owner, const CUnit* other)
 bool CSupComAirMoveType::IsAtGoal() const
 {
 	const CCommandAI* cai = owner->commandAI;
-	if (cai == nullptr || !KT1::Core::Move::SpeedThrough(cai->commandQue, KT1::Core::Move::Ferrying(owner->id)))
+	if (cai == nullptr)
 		return false;
 	const float dist = owner->pos.distance2D(goalPos);
+	// a plane does not stop at its last point: it is there within a second of its flight, and circles it from then on
+	if (!KT1::Core::Move::SpeedThrough(cai->commandQue, KT1::Core::Move::Ferrying(owner->id)))
+		return winged && InTravelOrder() && KT1::Core::AirMove::PassedPoint(dist, GetGoalRadius(), true, true, LeastSpeed() * GAME_SPEED);
 	return KT1::Core::AirMove::PassedPoint(dist, GetGoalRadius(), true, winged, maxSpeed * GAME_SPEED);
 }

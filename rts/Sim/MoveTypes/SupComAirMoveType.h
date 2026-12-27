@@ -140,6 +140,8 @@ private:
 	/// MOV-PAR M-5, M-6: steer by the combat states towards tpos (target: the attacked unit, or null for a ground point);
 	/// sets the wanted heading and lowers topSpeed; false when the states do not apply (beyond the engage distance)
 	bool UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed);
+	float LeastSpeed() const;
+	bool StartsGlide(float goalDist);
 	void ResetCombat();
 	void UpdateFall();
 	void UpdateSpin();
@@ -238,6 +240,7 @@ private:
 	/// starts its landing only within this distance of its idle point (a winged one circles back to it until then)
 	float startTurnDist = 0.0f;
 	short pointHeading = 0;      ///< the way to the last point ordered from further than startTurnDist; near its point the nose turns there
+	float glideFrom = 0.0f;      ///< winged: the way to the landing spot when the glide began (elmos)
 	/// MOV-PAR M-5, M-6 combat values (customParams; defaults near the original's, by role: fighter = every weapon air-only):
 	/// supcom_air_min_speed_share (fighter 0.66, else 1): the speed in the combat turn phases, share of the top speed
 	float minSpeedShare = 1.0f;
