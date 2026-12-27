@@ -35,7 +35,8 @@ Core::HudEconomy::Kind KindOf(const UnitDef& def, bool converter) {
 	};
 	const auto code = def.customParams.find("eco_code");
 	return Core::HudEconomy::KindOf(code == def.customParams.end() ? std::string_view{} : std::string_view(code->second), converter,
-		def.customParams.count("shd_kind") != 0 || has("eco_radar") || has("eco_sonar") || has("spc_jam_blips") || has("int_stealth_radar") || has("int_stealth_sonar"));
+		def.customParams.count("shd_kind") != 0 || has("eco_radar") || has("eco_sonar") || has("spc_jam_blips") || has("int_stealth_radar") || has("int_stealth_sonar"),
+		has("command_unit"));
 }
 
 } // namespace
