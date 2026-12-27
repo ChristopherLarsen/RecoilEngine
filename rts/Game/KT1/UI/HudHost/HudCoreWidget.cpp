@@ -284,7 +284,12 @@ void UpdateMinimap(lua_State* L) {
 	}
 	Panel::RunCommand("minimap minimize 0");
 	const auto whole = [](float v) { return static_cast<int>(std::floor(v)); };
-	const int w = whole(view->GetOffsetWidth()), h = whole(view->GetOffsetHeight());
+	int w = whole(view->GetOffsetWidth()), h = whole(view->GetOffsetHeight());
+	if (Bulkhead()) {                    // it lies under its frame: a part of a pixel goes under it, never beside it
+		const auto far = [&whole](float from, float size) { return static_cast<int>(std::ceil(from + size)) - whole(from); };
+		w = far(view->GetAbsoluteLeft(), view->GetOffsetWidth());
+		h = far(view->GetAbsoluteTop(), view->GetOffsetHeight());
+	}
 	constexpr int LEAST = 8;             // DESIGN: pixels
 	if (w <= LEAST || h <= LEAST) return;
 	Panel::RunCommand("minimap geometry " + std::to_string(whole(view->GetAbsoluteLeft())) + " " + std::to_string(whole(view->GetAbsoluteTop()))

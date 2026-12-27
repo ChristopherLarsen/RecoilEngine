@@ -47,16 +47,17 @@ inline MarkSize FitMarks(int marks, int teams, float room, bool small) {
 	return SIZES.back();
 }
 
-// The place of an army among all, equal scores sharing one. Nothing while a living army's score or its own is withheld.
+// The place of an army among those still in the match, equal scores sharing one: the list shows no score for a beaten one.
+// Nothing while a living army's score is withheld, or for one that is beaten itself.
 inline std::optional<int> PlaceOf(const std::vector<Mark>& marks, int team) {
 	const Mark* own = nullptr;
 	for (const auto& m: marks) {
 		if (!m.dead && !m.score) return std::nullopt;
 		if (m.team == team) own = &m;
 	}
-	if (own == nullptr || !own->score) return std::nullopt;
+	if (own == nullptr || own->dead) return std::nullopt;
 	int place = 1;
-	for (const auto& m: marks) if (m.score && *m.score > *own->score) ++place;
+	for (const auto& m: marks) if (!m.dead && *m.score > *own->score) ++place;
 	return place;
 }
 

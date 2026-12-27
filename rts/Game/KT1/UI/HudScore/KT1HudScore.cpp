@@ -240,6 +240,7 @@ private:
 	}
 	void Board() {
 		const bool kept = Kept(), on = kept || (!Watching() && Hovers());
+		Class("pan-score", "hidden", hidden);     // the line and the list go with the rest
 		Class("score", "list", !Watching());
 		Class("score", "full", kept && !Watching());
 		Class("sc-score", "on", kept);

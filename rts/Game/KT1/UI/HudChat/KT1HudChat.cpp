@@ -202,15 +202,15 @@ private:
 		bool observer = false, diagnostic = false;
 	};
 
-	static bool OverFeed() {
-		const auto r = HudKit::PanelRect("chatfeed");
+	static bool OverFeed(const char* part = "chatfeed") {
+		const auto r = HudKit::PanelRect(part);
 		const auto m = HudUnits::Mouse();
 		return r && m.x >= r->x && m.x <= r->x + r->width && m.y >= r->y && m.y <= r->y + r->height;
 	}
 	bool Hovers() const {                 // the lines show while the mouse is on the button, and stay while it is on them
 		if (hidden) return false;
 		for (auto* e = HudKit::Hover(); e != nullptr; e = e->GetParentNode()) if (e->GetId() == "chat-chip") return true;
-		return hovers && OverFeed();
+		return hovers && OverFeed("chat-stack");   // with the gap between the two
 	}
 	void Scroll(int older) {                      // lines back from the newest
 		back = std::max(0, back + older);
