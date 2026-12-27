@@ -130,6 +130,7 @@ out vec4 kt1ModelPlace; // KT1 hook: wreck look: xyz place in model space, w: y 
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
 flat out float kt1InWorld; // KT1 hook: underwater tint: 0 for previews and build icons, which stand nowhere
 out vec2 kt1Build; // remaining fraction, height above the foundation in model space
+out vec3 kt1ShadowNrm; // KT1 hook: bug 11, the unit normal in shadow-map space, one elmo of xy = 1 (docs/fx/SHADOWS.md)
 // KT1 hook: D06b uses worldNormal, worldCameraDir and shadowVertexPos from the shared model pass.
 
 #line 1122
@@ -397,6 +398,8 @@ void main(void)
 
 	shadowVertexPos = shadowView * worldPos;
 	shadowVertexPos.xy += vec2(0.5);  //no need for shadowParams anymore
+	// KT1 hook (bug 11): the normal for the receiver's normal offset, scaled so its xy reads in elmos of the shadow map
+	kt1ShadowNrm = mat3(shadowView) * normalize(worldNormal) / max(length(vec3(shadowView[0][0], shadowView[1][0], shadowView[2][0])), 1e-9);
 
 	vec4 cameraPos = cameraViewInv * vec4(0, 0, 0, 1);
 	worldCameraDir = cameraPos.xyz - worldPos.xyz; //from fragment to camera, world space, not normalized(!)
