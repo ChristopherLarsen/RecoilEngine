@@ -139,8 +139,8 @@ KT1_RATE_CASE("UFXD-GUARD", "a limited frame keeps nearby damage and economy cue
 	Env e = rig.Ask();
 	e.gates.why[size_t(Gate::Damage)] = e.gates.why[size_t(Gate::Ambient)] = Why::Guard;
 	Burn(rig, e, units, 2.0f);
-	KT1_CHECK_EQ(rig.s.damaged.Size(), 2);
-	KT1_CHECK(rig.s.damaged.Has(1) && rig.s.damaged.Has(2));
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 3);
+	KT1_CHECK(rig.s.damaged.Has(1) && rig.s.damaged.Has(2) && rig.s.damaged.Has(3));
 	KT1_CHECK(rig.Added(Pool::Smoke) > 0 && rig.Added(Pool::SpriteFire) > 0);
 	const auto views = Views(units);
 	PollAmbient(rig.s, rig.At(0), e, views);
@@ -186,6 +186,27 @@ KT1_CASE("UFXD-GUARD-CAP", "the guard keeps the nearest eight per kind and respe
 	rig.scale = 0.5f;
 	poll(Why::Guard);
 	KT1_CHECK(rig.s.damaged.Size() == 0 && rig.s.ambient.empty());
+}
+
+KT1_CASE("UFXD-GUARD-WIDE", "pulling back under load stops both cues immediately, even between nearest-set polls") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(0, 45, 520)};
+	units[0].def.flags = Fx::UnitDefFlag::Building;
+	units[0].def.ambient = Fx::AmbientKind::Power;
+	Env e = rig.Ask();
+	e.gates.why[size_t(Gate::Damage)] = e.gates.why[size_t(Gate::Ambient)] = Why::Guard;
+	PollDamage(rig.s, rig.At(0), e, Views(units));
+	PollAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK(rig.s.damaged.Has(0) && rig.s.ambient.size() == 1);
+	units[0].view.dist = rig.config.mid_dist + 1.0f;
+	rig.scene.units[0] = Now(units[0]);
+	EmitDamage(rig.s, rig.At(0), e);
+	EmitAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	PollDamage(rig.s, rig.At(15), e, Views(units));
+	PollAmbient(rig.s, rig.At(15), e, Views(units));
+	KT1_CHECK(rig.s.damaged.Size() == 0 && rig.s.ambient.empty());
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Guard)], 2u);
 }
 
 KT1_CASE("UFXD-RECHECK", "attachments recheck sight and zoom even between emitter polls") {

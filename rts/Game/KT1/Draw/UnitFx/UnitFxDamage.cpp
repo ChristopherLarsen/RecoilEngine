@@ -146,7 +146,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	if (!f.fullView && e.world.unit != nullptr && !now.visible) return;
 	if (!e.gates.Indicators(Gate::Damage)) return;
 	const DetailBand detail = e.world.unit != nullptr ? DetailOf(f.config, now.dist, now.icon, e.fullOpen, e.anyOpen) : key.detail;
-	if (e.gates.Of(Gate::Damage) == Why::Guard && detail != DetailBand::Full) return;
+	if (e.gates.Of(Gate::Damage) == Why::Guard && detail == DetailBand::None) return;
 	s.pos[slot] = now.pos;
 	const Part* plume = nullptr;   // at icon detail only the top step's plume shows
 	if (n > 0)
@@ -185,7 +185,7 @@ AmbientKind AmbientOf(const Core::Fx::UnitDefFx& def) {
 }
 
 bool EconomyIndicator(AmbientKind kind, DetailBand detail) {
-	return detail == DetailBand::Full && (kind == AmbientKind::Power || kind == AmbientKind::Extract);
+	return detail != DetailBand::None && (kind == AmbientKind::Power || kind == AmbientKind::Extract);
 }
 
 // a generator's or extractor's own idle look by faction and tier, else its kind's
@@ -297,11 +297,12 @@ void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const Se
 		const SeenUnit& u = units[i];
 		if (u.sample == nullptr) continue;
 		if (HealthBandOf(f.config, u.sample->health, u.sample->maxHealth, u.sample->build) == HealthBand::None) continue;
-		if (e.gates.Of(Gate::Damage) == Why::Guard && DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) != DetailBand::Full) continue;
+		if (e.gates.Of(Gate::Damage) == Why::Guard && DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
 		if ((u.sample->flags & UnitFlag::Cloaked) != 0 && !u.allied && !f.fullView) CountSkip(e, Skip::Cloak);
 		else if (f.fullView || u.visible) found.push_back({u.dist, u.unit, static_cast<int32_t>(i)});
 		else CountSkip(e, Skip::Los);
 	}
+	if (found.empty() && e.gates.Of(Gate::Damage) == Why::Guard) CountClosed(e, Gate::Damage);
 	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);
 	KeepNearest(found, cap);
 	std::vector<int32_t> kept;
@@ -390,6 +391,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		}
 		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
 	}
+	if (found.empty() && e.gates.Of(Gate::Ambient) == Why::Guard) CountClosed(e, Gate::Ambient);
 	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);
 	KeepNearest(found, cap);
 	for (const Candidate& c : found) s.ambient.push_back(c.unit);
