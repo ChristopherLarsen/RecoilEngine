@@ -28,6 +28,8 @@ struct Gates {
 	std::array<Why, static_cast<size_t>(Gate::Count)> why{};              // default: all open
 	Why Of(Gate g) const { return why[static_cast<size_t>(g)]; }
 	bool Open(Gate g) const { return Of(g) == Why::Open; }
+	// Only near damage and economy indicators have a reduced mode under the frame guard.
+	bool Indicators(Gate g) const { return Open(g) || (Of(g) == Why::Guard && (g == Gate::Damage || g == Gate::Ambient)); }
 };
 Why WhyNot(const KT1::FxDraw::SwitchState& state);
 

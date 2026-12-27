@@ -18,6 +18,12 @@ namespace UnitFlag = Core::Fx::UnitFlag;
 
 struct Candidate { float dist = 0.0f; int32_t unit = -1; int32_t at = 0; };
 
+// DESIGN (bug 25): keep the nearest eight indicators of each kind at their normal cadence.
+// A lower quality cap, explicit switch, visibility and per-step admission still win.
+int32_t IndicatorCap(const Env& e, Gate gate, int32_t cap) {
+	return e.gates.Of(gate) == Why::Guard ? std::min(cap, 8) : cap;
+}
+
 // the nearest `cap`, ties by unit id (U.Nearest)
 void KeepNearest(std::vector<Candidate>& list, int32_t cap) {
 	std::sort(list.begin(), list.end(), [](const Candidate& a, const Candidate& b) {
@@ -138,8 +144,9 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	now.pos = s.pos[slot];
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, unit, now)) return;
 	if (!f.fullView && e.world.unit != nullptr && !now.visible) return;
-	if (!e.gates.Open(Gate::Damage)) return;
+	if (!e.gates.Indicators(Gate::Damage)) return;
 	const DetailBand detail = e.world.unit != nullptr ? DetailOf(f.config, now.dist, now.icon, e.fullOpen, e.anyOpen) : key.detail;
+	if (e.gates.Of(Gate::Damage) == Why::Guard && detail != DetailBand::Full) return;
 	s.pos[slot] = now.pos;
 	const Part* plume = nullptr;   // at icon detail only the top step's plume shows
 	if (n > 0)
@@ -161,7 +168,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 			}
 			CountDamage(e, p);
 		}
-	if (!burst || detail == DetailBand::None || key.submarine) return;
+	if (!burst || detail == DetailBand::None || key.submarine || !e.gates.Open(Gate::Damage)) return;
 	for (const Part& b : e.book->burst[static_cast<int>(key.faction)].parts) {
 		const Rgb colour = PartColour(f, key.faction, b);
 		for (int32_t i = 0; i < b.count; i++) {
@@ -175,6 +182,10 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 // the ambient effect a structure shows; a mobile jammer or stealth field shows it too (the Lua's Info)
 AmbientKind AmbientOf(const Core::Fx::UnitDefFx& def) {
 	return (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth || IsStructure(def)) ? def.ambient : AmbientKind::None;
+}
+
+bool EconomyIndicator(AmbientKind kind, DetailBand detail) {
+	return detail == DetailBand::Full && (kind == AmbientKind::Power || kind == AmbientKind::Extract);
 }
 
 // a generator's or extractor's own idle look by faction and tier, else its kind's
@@ -225,6 +236,7 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	if (recipe.parts.empty() || recipe.period <= 0) return;   // a book without this recipe (older game data)
 	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
 	const DetailBand detail = DetailOf(f.config, seen.dist, seen.icon, e.fullOpen, e.anyOpen);
+	if (e.gates.Of(Gate::Ambient) == Why::Guard && !EconomyIndicator(kind, detail)) return;
 	if ((seen.sample->flags & UnitFlag::Active) == 0 || detail == DetailBand::None) return;
 	const Faction faction = seen.def->faction;
 	const bool smoky = faction == Faction::Human || faction == Faction::Arachnid;     // DESIGN: U.AmbientParts' factions
@@ -274,8 +286,8 @@ DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
 }
 
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units) {
-	const int32_t cap = CapAt(f.config.damage_caps, f.scale);
-	if (!e.gates.Open(Gate::Damage) || cap <= 0) {
+	const int32_t cap = IndicatorCap(e, Gate::Damage, CapAt(f.config.damage_caps, f.scale));
+	if (!e.gates.Indicators(Gate::Damage) || cap <= 0) {
 		CountClosed(e, Gate::Damage);
 		ClearDamaged(s);
 		return;
@@ -285,6 +297,7 @@ void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const Se
 		const SeenUnit& u = units[i];
 		if (u.sample == nullptr) continue;
 		if (HealthBandOf(f.config, u.sample->health, u.sample->maxHealth, u.sample->build) == HealthBand::None) continue;
+		if (e.gates.Of(Gate::Damage) == Why::Guard && DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) != DetailBand::Full) continue;
 		if ((u.sample->flags & UnitFlag::Cloaked) != 0 && !u.allied && !f.fullView) CountSkip(e, Skip::Cloak);
 		else if (f.fullView || u.visible) found.push_back({u.dist, u.unit, static_cast<int32_t>(i)});
 		else CountSkip(e, Skip::Los);
@@ -361,16 +374,20 @@ void EmitLingering(UnitFxState& s, const Frame& f, const Env& e) {
 }
 
 void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures) {
-	const int32_t cap = CapAt(f.config.ambient_caps, f.scale);
+	const int32_t cap = IndicatorCap(e, Gate::Ambient, CapAt(f.config.ambient_caps, f.scale));
 	s.ambient.clear();
 	if (e.counters != nullptr) e.counters->ambUnits = 0;
-	if (!e.gates.Open(Gate::Ambient) || cap <= 0) {
+	if (!e.gates.Indicators(Gate::Ambient) || cap <= 0) {
 		CountClosed(e, Gate::Ambient);
 		return;
 	}
 	std::vector<Candidate> found;
 	for (const SeenUnit& u : structures) {
 		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;   // an icon takes no place
+		if (e.gates.Of(Gate::Ambient) == Why::Guard) {
+			if ((u.sample->flags & UnitFlag::Active) == 0 || (!f.fullView && !u.allied && (u.sample->flags & UnitFlag::Cloaked) != 0)) continue;
+			if (!EconomyIndicator(AmbientOf(*u.def), DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen))) continue;
+		}
 		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
 	}
 	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);
@@ -380,7 +397,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 }
 
 void EmitAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures) {
-	if (!e.gates.Open(Gate::Ambient)) return;
+	if (!e.gates.Indicators(Gate::Ambient)) return;
 	for (const int32_t unit : s.ambient) {
 		const auto it = std::lower_bound(structures.begin(), structures.end(), unit,
 			[](const SeenUnit& u, int32_t id) { return u.unit < id; });

@@ -119,12 +119,13 @@ void System::Gather(const DrawContext& ctx) {
 }
 
 void System::Polls(const DrawContext& ctx, const Frame& f, const Env& e) {
-	if (Due(f.time.step, config.poll_s)) {
+	if (Due(f.time.step, config.poll_s) || lastPollGates.Of(Gate::Damage) != e.gates.Of(Gate::Damage)) {
 		Gather(ctx);
 		PollDamage(state, f, e, seen);
 		CountWalkers(walkers, f, &counters);
 	}
-	if (Due(f.time.step, config.ambient_poll_s)) PollPulsing(ctx, f, e);
+	if (Due(f.time.step, config.ambient_poll_s) || lastPollGates.Of(Gate::Ambient) != e.gates.Of(Gate::Ambient)) PollPulsing(ctx, f, e);
+	lastPollGates = e.gates;
 	ScanWrecks(ctx, f, e);
 }
 
@@ -137,7 +138,7 @@ void System::PollPulsing(const DrawContext& ctx, const Frame& f, const Env& e) {
 
 // the structures of the last ambient poll, where they are now (a mobile jammer moves)
 void System::Pulse(const DrawContext& ctx, const Frame& f, const Env& e) {
-	if (pulsing.empty() || !e.gates.Open(Gate::Ambient)) return;
+	if (pulsing.empty() || !e.gates.Indicators(Gate::Ambient)) return;
 	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
 	if (samples == nullptr || defs == nullptr) return;

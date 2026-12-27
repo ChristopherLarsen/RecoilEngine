@@ -128,6 +128,66 @@ KT1_CASE("UFXD-POLL", "who burns: damaged, seen, not a hidden cloak; the nearest
 	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Switch)], 1u);
 }
 
+KT1_RATE_CASE("UFXD-GUARD", "a limited frame keeps nearby damage and economy cues, without opening the wreck gate") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	std::vector<Seen> units{Seen(0, 100), Seen(1, 70), Seen(2, 45), Seen(3, 20, 2000), Seen(4, 20), Seen(5, 100), Seen(6, 100)};
+	units[0].def.flags = units[5].def.flags = Fx::UnitDefFlag::Building;
+	units[0].def.ambient = Fx::AmbientKind::Power;
+	units[4].view.icon = true;
+	units[5].def.ambient = Fx::AmbientKind::Extract;
+	units[6].def.ambient = Fx::AmbientKind::Jammer;
+	Env e = rig.Ask();
+	e.gates.why[size_t(Gate::Damage)] = e.gates.why[size_t(Gate::Ambient)] = Why::Guard;
+	Burn(rig, e, units, 2.0f);
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 2);
+	KT1_CHECK(rig.s.damaged.Has(1) && rig.s.damaged.Has(2));
+	KT1_CHECK(rig.Added(Pool::Smoke) > 0 && rig.Added(Pool::SpriteFire) > 0);
+	const auto views = Views(units);
+	PollAmbient(rig.s, rig.At(0), e, views);
+	KT1_CHECK((rig.s.ambient == std::vector<int32_t>{0, 5}));
+	EmitAmbient(rig.s, rig.At(0), e, views);
+	KT1_CHECK(rig.counters.ambient > 0);
+	SmokeWreck(rig.s, rig.At(1), e, 9, units[2].view.pos, 18.0f, 20.0f, Faction::Human);
+	KT1_CHECK(rig.s.lingering.empty());
+}
+
+KT1_CASE("UFXD-GUARD-CAP", "the guard keeps the nearest eight per kind and respects lower caps, switches and the step budget") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units;
+	for (int32_t id = 0; id < 10; ++id) {
+		Seen& u = units.emplace_back(id, 45, 110.0f - static_cast<float>(id));
+		u.def.flags = Fx::UnitDefFlag::Building;
+		u.def.ambient = Fx::AmbientKind::Power;
+		rig.scene.units[id] = Now(u);
+	}
+	const auto views = Views(units);
+	Env e = rig.Ask();
+	const auto poll = [&](Why why) {
+		e.gates.why[size_t(Gate::Damage)] = e.gates.why[size_t(Gate::Ambient)] = why;
+		PollDamage(rig.s, rig.At(0), e, views);
+		PollAmbient(rig.s, rig.At(0), e, views);
+	};
+	poll(Why::Open);
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 10);
+	poll(Why::Guard);
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 8);
+	KT1_CHECK(!rig.s.damaged.Has(1) && rig.s.damaged.Has(2));
+	KT1_CHECK((rig.s.ambient == std::vector<int32_t>{9, 8, 7, 6, 5, 4, 3, 2}));
+	rig.scene.admits = false;
+	for (int32_t step = 0; step < 60; ++step) {
+		EmitDamage(rig.s, rig.At(step), e);
+		EmitAmbient(rig.s, rig.At(step), e, views);
+	}
+	KT1_CHECK(rig.scene.asked > 0 && rig.Total() == 0u);
+	for (Why why : {Why::Switch, Why::EffectsOff}) {
+		poll(why);
+		KT1_CHECK(rig.s.damaged.Size() == 0 && rig.s.ambient.empty());
+	}
+	rig.scale = 0.5f;
+	poll(Why::Guard);
+	KT1_CHECK(rig.s.damaged.Size() == 0 && rig.s.ambient.empty());
+}
+
 KT1_CASE("UFXD-RECHECK", "attachments recheck sight and zoom even between emitter polls") {
 	Rig rig(testCase, 30);
 	std::vector<Seen> units{Seen(0, 20)};
