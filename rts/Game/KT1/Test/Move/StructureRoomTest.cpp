@@ -89,6 +89,19 @@ KT1_CASE("ROOM-LANE", "with the narrow room it takes a lane one square wide besi
 	}
 }
 
+KT1_CASE("ROOM-WAIT", "a unit that gets nowhere for a second drops the room, and keeps it again three squares on (L24133)") {
+	RoomWait w;
+	KT1_CHECK(w.Keeps(100, 100, 5000, 30, SQ));        // the first step after standing: no old count
+	KT1_CHECK(w.Keeps(103, 100, 5029, 30, SQ));
+	KT1_CHECK(!w.Keeps(97, 100, 5030, 30, SQ));        // to and fro inside one square
+	KT1_CHECK(!w.Keeps(100, 120, 5050, 30, SQ));
+	KT1_CHECK(w.Keeps(100, 124, 5055, 30, SQ));
+	KT1_CHECK(w.Keeps(100, 125, 5084, 30, SQ));
+	KT1_CHECK(w.Keeps(100, 125, 5200, 30, SQ));        // it stood in between
+	RoomWait slow;                                     // a slow one that gets on keeps it
+	for (int f = 0; f < 300; f++) KT1_CHECK(slow.Keeps(f * 0.4f, 0, f, 30, SQ));
+}
+
 KT1_CASE("ROOM-PUSH", "a push takes a unit no nearer to a building than its room, along the wall it goes on; one away is whole") {
 	const auto four = [](float, float) { return 4.0f; };
 	float fx = 1, fz = 1;
