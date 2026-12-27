@@ -1520,7 +1520,7 @@ bool CGroundMoveType::FollowPath(int thread)
 		// reads as a heading of its own, and the first step turned the wrong way (3 degrees at 30 steps a second, 9 at 10). The turn it
 		// asks for is kept, from this step's direction. PARITY: faf-re CAiPathSpline.cpp:1395-1430 steers by the same tick's target
 		const float3 steer = mix(ffd, waypointDir * Sign(int(!wantReverse)), !atGoal);
-		event.deltaHeading = KT1::Core::Move::SteerHeading(avoidanceFor, modWantedDir, steer, ffd, [](const float3& d) { return GetHeadingFromVector(d.x, d.z); });
+		event.deltaHeading = KT1::Core::Move::SteerHeading(avoidanceFor, modWantedDir, steer, ffd, [](const float3& d) { return GetHeadingFromVector(d.x, d.z); }, rawFromFactory && useRawMovement);
 		event.changed = true;
 		// setHeadingDir = GetHeadingFromVector(modWantedDir.x, modWantedDir.z);
 
