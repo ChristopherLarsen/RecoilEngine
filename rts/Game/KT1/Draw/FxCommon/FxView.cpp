@@ -10,6 +10,7 @@
 
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/FxGuard/Guard.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Misc/SpringTime.h"
@@ -52,7 +53,8 @@ float ScaleSetting(const FxViewConfig& c) {
 void FxView::Init(const FxViewConfig& c) {
 	config = c;
 	Reset();
-	budget.Init(config.budget, ScaleSetting(config));
+	playerScale = ScaleSetting(config);
+	budget.Init(config.budget, playerScale);
 }
 
 void FxView::Frame(const FrameFacts& facts) {
@@ -66,6 +68,11 @@ void FxView::Frame(const FrameFacts& facts) {
 		budget.SetScale(scale);
 		const bool limiting = Text(config.limiting_key) == "1";
 		const bool guard = On(config.guard_key);
+		playerScale = scale;
+		if (limiting && guard && scale > 0.0f) {
+			const std::string key = config.scale_key + Core::FxGuard::PLAYER_SUFFIX;
+			if (!Text(key).empty()) playerScale = configHandler->GetFloatSafe(key, scale);
+		}
 		for (int i = 0; i < static_cast<int>(Switch::Count); i++)
 			states[i] = {scale > 0.0f, On(SWITCH_KEYS[i]), limiting, guard};
 	}
