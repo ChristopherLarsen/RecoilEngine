@@ -4254,8 +4254,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					q.threadOwner = ThreadPool::GetThreadNum();
 					const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 					quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
-					// Switch SupComSlideOut, default 1
-					static const SupComSimSwitch::Switch slideOut{"SupComSlideOut", true};
+					// Switch SupComSlideOut, default 0: no case needs it beside SupComSlideOutKept
+					static const SupComSimSwitch::Switch slideOut{"SupComSlideOut", false};
 					bool keepsOff = true;
 					int touching = 0;
 					for (const CUnit* u: *q.units) {
