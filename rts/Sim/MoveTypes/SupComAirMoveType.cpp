@@ -1041,7 +1041,7 @@ void CSupComAirMoveType::UpdateFlight()
 		}
 
 		using KT1::Core::AirMove::Touchdown;
-		const auto touchdown = KT1::Core::AirMove::CheckTouchdown(hoverHold || (toSpot && goalDist > GetGoalRadius()), h, LAND_HEIGHT, [&] { return CanLandAt(pos); });
+		const auto touchdown = KT1::Core::AirMove::CheckTouchdown(hoverHold || (toSpot && goalDist > GetGoalRadius()), h, LAND_HEIGHT, [&] { return CanLandAt((winged && toSpot)? landSpot: pos); });
 		if (touchdown == Touchdown::Land) {
 			// Touchdown discards horizontal motion. Settle on the ground at pos, not the projected next step.
 			step.y = ReferenceHeight(pos.x, pos.z) - pos.y;
