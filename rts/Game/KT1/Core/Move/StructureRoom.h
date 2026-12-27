@@ -86,7 +86,10 @@ template<typename Room, typename Blocked>
 void PushWithRoom(float x, float z, float& fx, float& fz, float most, float square, Room&& room, Blocked&& blocked)
 {
 	constexpr float EPS = 0.01f;
-	const float had = ShortOfRoom(x, z, most, square, room, blocked).by;
+	const RoomShort here = ShortOfRoom(x, z, most, square, room, blocked);
+	if (here.inside)
+		return;   // on a building's squares already (an idle unit on a factory's deck): the push is what gets it off
+	const float had = here.by;
 	for (int t = 0; t < 2; t++) {   // a wall and the one across a corner
 		const RoomShort s = ShortOfRoom(x + fx, z + fz, most, square, room, blocked);
 		if (s.inside)
