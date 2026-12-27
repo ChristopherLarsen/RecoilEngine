@@ -72,10 +72,8 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 		GroundDecal* d = groundDecals->GetDecalById(id);
 		if (d == nullptr) return false;
 		Place(*d, r.x, r.z, r.halfX, r.halfZ);
-		if (r.kind == MarkKind::Scorch || r.kind == MarkKind::Crater || r.kind == MarkKind::Death) {
-			// bug 23: a blast mark lies straight down on the ground under it, as the original's (ScorchBox.h)
-			const float reach = std::sqrt(r.halfX * r.halfX + r.halfZ * r.halfZ);     // any rotation stays inside it
-			d->height = BoxHalfHeight([](float x, float z) { return CGround::GetHeightReal(x, z, false); }, r.x, r.z, reach, reach);
+		if (const auto height = BlastBoxHeight(r, [](float x, float z) { return CGround::GetHeightReal(x, z, false); })) {
+			d->height = *height;
 			d->forcedNormal = float3(0.0f, 1.0f, 0.0f);
 		}
 		if (r.mapDressing)

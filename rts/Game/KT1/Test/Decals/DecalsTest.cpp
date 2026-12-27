@@ -995,3 +995,25 @@ KT1_CASE("DEC-SCORCH-BOX", "a blast mark's box takes every height of the ground 
 	auto pit = [](float x, float z) { return (std::fabs(x) > 20.0f || std::fabs(z) > 20.0f) ? 0.0f : -120.0f; };  // mark in a crater
 	KT1_CHECK(BoxHalfHeight(pit, 0.0f, 0.0f, 40.0f, 40.0f) >= 120.0f);
 }
+
+KT1_CASE("DEC-SCORCH-WEAPON-BOX", "an ordinary impact uses the upright blast box at its actual size and rotation") {
+	ScorchRig rig;
+	rig.Hit(0, 1000.0f, 1000.0f, 1);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), 1);
+	DecalRequest r = rig.out.requests.front();
+	KT1_CHECK(r.kind == MarkKind::Weapon);
+	auto flat = [](float, float) { return 50.0f; };
+	KT1_CHECK(Near(BlastBoxHeight(r, flat).value_or(0.0f), std::sqrt(r.halfX * r.halfX + r.halfZ * r.halfZ)));
+	// A 45-degree turn puts one corner on a ridge beyond the unrotated square.
+	r.halfX = r.halfZ = 40.0f;
+	r.rotation = 0.78539816f;
+	auto ridge = [](float x, float) { return x > 1050.0f ? 150.0f : 50.0f; };
+	for (MarkKind kind: {MarkKind::Weapon, MarkKind::Scorch, MarkKind::Death, MarkKind::Crater}) {
+		r.kind = kind;
+		KT1_CHECK(Near(BlastBoxHeight(r, ridge).value_or(0.0f), 100.0f + BOX_MARGIN));
+	}
+	for (MarkKind kind: {MarkKind::Print, MarkKind::Wash, MarkKind::Scuff, MarkKind::Dressing}) {
+		r.kind = kind;
+		KT1_CHECK(!BlastBoxHeight(r, ridge).has_value());
+	}
+}
