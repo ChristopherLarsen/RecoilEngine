@@ -183,8 +183,25 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 				if (aside) { bx = ax; bz = az; }
 			}
 		}
-		if (!aside && into > -SQUARE_AHEAD)
-			ask([least](float, float) { return least; });
+		if (!aside && into > -SQUARE_AHEAD) {
+			// Coming almost head on, the forward part left along a wall can be tiny even when
+			// there is room to pass (L24172, T3 artillery). Try the step's length along the
+			// wall before giving up clearance. A closed lane still takes the narrower room.
+			if (best > LEAST_WAY && ahead.by > 0.0f && !ahead.inside && into < 0.0f) {
+				const float along = ux * ahead.nz - uz * ahead.nx;
+				if (std::fabs(along) >= ENOUGH) {
+					const float side = along > 0.0f ? len : -len;
+					const float ax = side * ahead.nz, az = -side * ahead.nx;
+					const RoomShort there = ShortOfRoom(x + ax, z + az, most, square, room, blocked);
+					if (!there.inside && there.by <= 0.01f) {
+						bx = ax; bz = az;
+						aside = true;
+					}
+				}
+			}
+			if (!aside)
+				ask([least](float, float) { return least; });
+		}
 	}
 	if ((bx == 0.0f && bz == 0.0f) || std::fabs(bx - dx) + std::fabs(bz - dz) < 1e-4f)
 		return false;

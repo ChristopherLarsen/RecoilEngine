@@ -168,3 +168,21 @@ KT1_CASE("ROOM-TURN", "a compact unit coming back beside its factory leaves room
 	}
 	KT1_CHECK(z < 9.0f);
 }
+
+KT1_CASE("ROOM-GLANCE", "a long unit steered hard into a wall can pass its end without dropping to one lane") {
+	const auto wall = [](int x, int z) { return x == 0 && z == 0; };
+	for (const float side : {-1.0f, 1.0f}) {
+		const float fx = side * 0.26f, fz = std::sqrt(1.0f - fx * fx);
+		const auto room = [=](float nx, float nz) { return BoxRoom(4.12f, 6.26f, fx, fz, nx, nz, SQ); };
+		const float start = 4.0f - 2.0f * side;
+		float x = start, z = -room(0, -1);
+		for (int i = 0; i < 7; ++i) {
+			float dx = 0.55f * fx, dz = 0.55f * fz;
+			StepWithRoom(x, z, dx, dz, SQ, LEAST, SQ, room, wall);
+			KT1_CHECK(dx * dx + dz * dz <= 0.303f);
+			x += dx; z += dz;
+			KT1_CHECK(z <= -room(0, -1) + 0.01f);
+		}
+		KT1_CHECK((x - start) * side > 3.8f);
+	}
+}
