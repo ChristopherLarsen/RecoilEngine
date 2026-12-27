@@ -48,6 +48,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
+#include "Game/KT1/Core/Move/StructureRoom.h" // KT1 hook: playtest bug 32
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
@@ -2677,6 +2678,34 @@ float3 CSupComGroundMoveType::RoundCorner(const float3& fit, bool structures) co
 	return fit;
 }
 
+// playtest bug 32 (owner 2026-12-26: "They should drive around the buildings and not directly through them"): a unit planned one square wide
+// is led round a building's corner with half its body's width, where there is that much room. Switch SupComStructureRoom, default 1
+void CSupComGroundMoveType::KeepOffStructures(float3& step) const
+{
+	static const SupComSimSwitch::Switch on{"SupComStructureRoom", true};
+	const MoveDef* md = owner->moveDef;
+	if (!on || md == nullptr || progressState != Active || md->xsize != 1 || md->zsize != 1 || owner->model == nullptr)
+		return;
+	// on its own factory's platform the ramp's walls are nearer than that
+	if (rawFromFactory && useRawMovement)
+		return;
+
+	constexpr float MOST = 1.0f * SQUARE_SIZE;             // DESIGN: no more, however wide the model
+	constexpr float LEAST = 0.5f * SQUARE_SIZE - 0.1f;     // what a gap one square wide leaves
+	const float body = (owner->model->maxs.x - owner->model->mins.x) * 0.5f;
+	const float room = std::min(std::max({footprintX * 0.5f, footprintZ * 0.5f, body}), MOST);
+	// a goal beside a building is driven to
+	if (goalPos.SqDistance2D(owner->pos) < Square(room + SQUARE_SIZE))
+		return;
+
+	const int thread = ThreadPool::GetThreadNum();
+	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, room, std::min(room, LEAST), float(SQUARE_SIZE), [&](int x, int z) {
+		if (x < 0 || z < 0 || x >= mapDims.mapx || z >= mapDims.mapy || groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).empty())
+			return false;
+		return CMoveMath::IsBlockedStructure(*md, x, z, owner, thread) != 0;
+	});
+}
+
 float CSupComGroundMoveType::GridStep(float p, float d)
 {
 	// round a step to the float spacing at its start and end, so that the new position is exact and steps of
@@ -3847,6 +3876,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		if (stepCapOn)
 			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(stepTop, dist));
 	}
+
+	if (!stop && dist > 0.0f)
+		KeepOffStructures(moveRequest);
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 	moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
