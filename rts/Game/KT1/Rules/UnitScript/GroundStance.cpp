@@ -218,12 +218,11 @@ struct Level {
 	const CUnit& u;
 	KT1::FactoryDeck deck;                // the raised platform it stands on, else none
 	float operator()(float x, float z) const {
-		const float3 foot = u.pos - u.rightdir * x + u.frontdir * z;
-		const auto gap = [&](float t) {
-			const float3 at = foot + u.updir * t;
+		// UnitDef caches the same whole-model scale the renderer applies to the commander.
+		return SC::ModelGround(x, z, u.unitDef->kt1MuzzleScale, u.upright, LEVEL * HALF, [&](float sx, float sz, float t) {
+			const float3 at = u.pos - u.rightdir * sx + u.frontdir * sz + u.updir * t;
 			return (CGround::GetHeightReal(at.x, at.z) + deck.Lift(at.x, at.z) - at.y) * u.updir.y;
-		};
-		return u.upright ? gap(0.0f) : SC::ToGround(gap, LEVEL * HALF);   // straight up is exact at once
+		});
 	}
 };
 
@@ -372,7 +371,7 @@ void Update(CUnit& u) {
 	if (size_t(u.id) >= memos.size()) memos.resize(u.id + 1);
 	Memo& m = memos[u.id];
 	const auto [on, deck] = Beneath(u);
-	const float reach = r.reach * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
+	const float reach = r.reach * std::max(1.0f, u.unitDef->kt1MuzzleScale) * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
 	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && m.deck == deck && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
 		&& m.right.same(u.rightdir) && m.up.same(u.updir) && SupComHeightStamp::Latest(u.pos.x - reach, u.pos.z - reach, u.pos.x + reach, u.pos.z + reach) <= m.stamp;
 	if (hit && !SupComExactVerify::On()) return;

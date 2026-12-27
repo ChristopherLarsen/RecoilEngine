@@ -67,6 +67,13 @@ template<class Gap> float ToGround(Gap&& gap, float near) {
 	return t;
 }
 
+// Stance operates in the unscaled model. Terrain and deck heights are world distances.
+// Scale the contact location and convert the distance back, including the sideways travel on banks.
+template<class Gap> float ModelGround(float x, float z, float scale, bool upright, float tolerance, Gap&& gap) {
+	const auto sample = [&](float t) { return gap(x * scale, z * scale, t); };
+	return (upright ? sample(0.0f) : ToGround(sample, tolerance)) / scale;
+}
+
 // a body that comes down for a foot out of reach stops where a knee would go into the ground; the foot hangs. need(shift): how far the
 // deepest knee is in it then
 template<class Need> float KeepKnees(float shift, Need&& need, float near) {

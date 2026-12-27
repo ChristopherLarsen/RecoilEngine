@@ -14,6 +14,17 @@ namespace {
 	bool Near(V3 a, V3 b, float by = 0.001f) { return Near(a.x, b.x, by) && Near(a.y, b.y, by) && Near(a.z, b.z, by); }
 }
 
+KT1_CASE("STANCE-MODEL-SCALE", "the drawn foot samples the bank where it appears, and a uniform plane keeps its slope") {
+	for (const float scale : {0.80f, 1.95f, 0.73f, 0.90f, 1.0f}) {
+		const auto plane = [](float x, float z, float t) { return x * 0.2f - z * 0.4f - t; };
+		KT1_CHECK(Near(ModelGround(5, -5, scale, true, 0.01f, plane), 3.0f));
+		const auto bank = [](float x, float, float t) { return std::max(0.0f, x - 4.0f) * 0.5f - t; };
+		const float height = ModelGround(5, 0, scale, true, 0.01f, bank);
+		KT1_CHECK(Near(height * scale, std::max(0.0f, 5 * scale - 4.0f) * 0.5f));
+		KT1_CHECK(Near(ModelGround(5, 0, scale, false, 0.01f, bank), height));
+	}
+}
+
 KT1_CASE("STANCE-NORMAL", "level ground gives straight up to the bit, a slope its normal, and nothing leans past the steepest ground") {
 	const V3 flat = SlopeNormal(2.0f, 3.0f, {5.0f, 5.0f, 5.0f, 5.0f});
 	KT1_CHECK(flat.x == 0.0f && flat.y == 1.0f && flat.z == 0.0f);
