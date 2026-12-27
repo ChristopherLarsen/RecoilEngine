@@ -432,11 +432,18 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		out.crane = US::CraneBattery::Bind([&](const char* name) { return in.P(name); });
 		if (!out.crane.Active()) throw content_error("incomplete Crane Battery lift or paired launcher pieces");
 	}
+	const auto deputy = US::FindDeputyCannons(def.name, out.weapons.size(), [&](const char* name) { return in.P(name); });
+	out.pairedYaw = deputy.yaw;
 	std::vector<US::TurretRow> rows;
 	std::map<int, int> first;   // the first weapon of each mount
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
 		const auto it = D.turrets.find(static_cast<int>(i) + 1);
 		US::TurretRow row = it != D.turrets.end() ? it->second : US::TurretRow{};
+		if (deputy.Active()) {
+			// One reload clock. ShotSlot and Kicked share the saved count, left first.
+			row.dual = true;
+			row.order = "alternate";
+		}
 		if (row.mount == 0) row.mount = static_cast<int>(i) + 1;
 		first.emplace(row.mount, static_cast<int>(i) + 1);
 		rows.push_back(std::move(row));
@@ -465,7 +472,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		else if (aim == "hull_fixed" && in.P("traversing_pods" + p) >= 0) aim = "traverse_elevate";
 		w.turret = aim != "hull_fixed" ? in.P("turret" + p) : -1;
 		w.barrel = in.P("barrel" + p);
-		w.barrelb = in.P("barrel" + p + "b");
+		w.barrelb = deputy.Active() ? deputy.barrel : in.P("barrel" + p + "b");
 		w.lid = in.P("lid" + p);
 		w.glow = in.P("glow" + p);
 		w.yaw = (aim == "traverse_only" || aim == "traverse_elevate") ? w.turret : -1;
@@ -487,7 +494,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		w.order = t.order == "together" ? US::BarrelOrder::Together : (t.order == "alternate" ? US::BarrelOrder::Alternate : US::BarrelOrder::Single);
 		const bool ordered = w.order != US::BarrelOrder::Single || def.GetWeapon(i).def->projectilespershot > 1;   // several in one step: a barrel each
 		if (t.dual)
-			w.muzzles = US::DualMuzzles(ordered, w.barrelCount, w.muzzle, in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
+			w.muzzles = US::DualMuzzles(ordered, w.barrelCount, w.muzzle, deputy.Active() ? deputy.muzzle : in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
 		else   // DS-000193: as many as the row's barrels; a model may have the muzzles without gun<n>_<k> pieces to kick
 			w.muzzles = US::MountMuzzles(ordered, t.barrels, in.P("muzzle" + n), [&](int k) { return in.P("muzzle" + n + "_" + std::to_string(k)); });
 		const auto& shots = *def.GetWeapon(i).def;
@@ -517,6 +524,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		float travel = Band(t.recoil, RECOIL[0], RECOIL[1], RECOIL[2]) * std::max(SHORT, std::min(LONG, length / UNIT));
 		// DESIGN: the R6 internal rail has just 0.06 elmos behind its breech.
 		if (out.vtol.Active() && i == 1) travel = std::min(travel, US::RocketVtol::RECOIL * in.scale);
+		// DESIGN: R4 trunnion clearance is 0.01725 m at 3 elmos/m; it grows with the drawn size as the rail's does.
+		if (deputy.Active()) travel = std::min(travel, 0.05f * in.scale);
 		w.kick = {travel, travel * FAST, travel / RETURN_S, 0, KICK_MS};
 		w.kicks = travel > 0;
 		w.gunKick = kickPiece;

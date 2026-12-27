@@ -10,12 +10,28 @@
 #include <cstddef>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::UnitScript {
 
 constexpr float BAY_DOOR_ANGLE = 1.5707964f;   // DESIGN: doors swing 90 degrees open
 constexpr float BAY_DOOR_SPEED = 3.1415927f;   // DESIGN: 180 degrees a second
+
+// The Wolf's second shoulder belongs to weapon 1. Older Deputies have no pair.
+struct DeputyCannons {
+	int yaw = -1, barrel = -1, muzzle = -1;
+	bool Active() const { return yaw >= 0; }
+};
+
+template<class Find>
+DeputyCannons FindDeputyCannons(std::string_view unit, std::size_t weapons, Find find) {
+	if (unit != "t3_land_deputy_a" || weapons != 1) return {};
+	if (find("turret1") < 0 || find("barrel1") < 0 || find("muzzle1") < 0) return {};
+	const DeputyCannons other{find("turret2"), find("barrel2"), find("muzzle2")};
+	if (other.yaw < 0 || other.barrel < 0 || other.muzzle < 0) return {};
+	return other;
+}
 
 struct BayPair { int left = -1, right = -1; float angle = BAY_DOOR_ANGLE; };
 

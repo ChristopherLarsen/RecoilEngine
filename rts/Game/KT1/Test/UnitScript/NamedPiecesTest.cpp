@@ -3,6 +3,7 @@
 #include <map>
 
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::UnitScript;
@@ -12,6 +13,43 @@ KT1_CASE("UNITSCRIPT-13", "names are 1-based and two digits") {
 	KT1_CHECK(AttachPointName(28) == "attach_point_28");
 	KT1_CHECK(DockName(4) == "dock_04");
 	KT1_CHECK(IsPlaceholder("placeholder_cargo") && !IsPlaceholder("bay_door_l"));
+}
+
+KT1_CASE("UNITSCRIPT-DEPUTY-BIND", "only the complete two-shoulder Deputy shares a single weapon") {
+	std::map<std::string, int> parts{{"turret1", 1}, {"barrel1", 2}, {"muzzle1", 3}, {"turret2", 4}, {"barrel2", 5}, {"muzzle2", 6}};
+	const auto find = [&](const char* name) { return parts.at(name); };
+	const auto rig = FindDeputyCannons("t3_land_deputy_a", 1, find);
+	KT1_CHECK(rig.yaw == 4 && rig.barrel == 5 && rig.muzzle == 6);
+	KT1_CHECK(!FindDeputyCannons("t3_land_deputy_y", 1, find).Active());
+	KT1_CHECK(!FindDeputyCannons("t3_land_deputy_a", 2, find).Active());
+	for (auto& [name, piece] : parts) {
+		const int saved = piece;
+		piece = -1;
+		KT1_CHECK(!FindDeputyCannons("t3_land_deputy_a", 1, find).Active());
+		piece = saved;
+	}
+}
+
+KT1_RATE_CASE("UNITSCRIPT-DEPUTY-FIRE", "one shot per period, left first, with one matching flash and kick even after a pause") {
+	const int fps = testCase.StepsPerSecond();
+	const int period = ClockFrames(1.0f, fps, 1.0f);   // T3-LAND-DEPUTY-A weapon 1
+	const auto tips = DualMuzzles(true, 2, 3, 6, -1, -1);
+	ShotState s;
+	std::vector<int> kicks;
+	const auto query = [&](int f) { return EmissionPiece(3, tips, ShotSlot(s, f)); };
+	for (int i = 0; i < 6; ++i) {
+		const int f = (i + 1) * period + (i >= 3 ? 2 * fps : 0);
+		const int tip = i % 2 == 0 ? 3 : 6;
+		KT1_CHECK_EQ(query(f - 1), tip);
+		KT1_CHECK_EQ(query(f), tip);
+		KT1_CHECK(CountShot(s, f));
+		KT1_CHECK(Flashes(tips.size(), s) && query(f) == tip);
+		Kicked(BarrelOrder::Alternate, 2, s.shots, kicks);
+		KT1_CHECK(kicks.size() == 1 && kicks.front() == i % 2);
+		KT1_CHECK_EQ(query(f), tip);
+	}
+	KT1_CHECK_EQ(s.shots, 6);
+	KT1_CHECK_EQ(s.shotFrame, 8 * fps);
 }
 
 KT1_CASE("UNITSCRIPT-CARGO-BAY", "22-005 pair hinges by model, opening opposite-handed doors outward") {

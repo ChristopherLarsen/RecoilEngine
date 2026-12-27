@@ -162,6 +162,7 @@ private:
 		KT1::Core::UnitScript::RocketVtol::Rig vtol;
 		std::vector<WeaponDef> weapons;
 		KT1::Core::UnitScript::CraneBattery::Rig crane;
+		int pairedYaw = -1;              // second shoulder of a single dual-barrel weapon
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
 		KT1::Core::UnitScript::Burster::Rig burster;

@@ -460,7 +460,7 @@ struct Pose {
 	}
 
 	// pm/aim.lua Tick: the rest pose (R9)
-	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned) {
+	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned, int pairedYaw) {
 		const auto delayOf = [this](const Weapon& w) { return KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay, reaim); };
 		for (size_t i = 0; i < U.W.size(); ++i) {
 			Weapon& w = U.W[i];
@@ -473,6 +473,7 @@ struct Pose {
 				// CAimManipulator.cpp:927-929, Track); restRate only for a weapon that states none, as KT1UnitAnim
 				const float yr = w.yawRate > 0 ? w.yawRate : restRate, pr = w.pitchRate > 0 ? w.pitchRate : restRate;
 				if (w.turret >= 0) S->Turn(w.turret, 1, yr, 0.0f);
+				if (pairedYaw >= 0) S->Turn(pairedYaw, 1, yr, 0.0f);
 				if (w.barrel >= 0) S->Turn(w.barrel, 0, pr, 0.0f);
 				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, pr, 0.0f);
 			} else if (step == KT1::Core::UnitScript::AimRestStep::Clear) w.rested = false;
