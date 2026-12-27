@@ -177,7 +177,7 @@ void CKT1UnitScript::RestCommandTorso(int f) {
 	pose.restDelay = KT1::Core::Rate::Steps(cfg.restDelayS);
 	for (const CWeapon* gun : unit->weapons) pose.reaim = std::max(pose.reaim, gun->reaimTime);
 	pose.restRate = cfg.restRate;
-	pose.AimTick(state->unit, this, f, unit->IsStunned());
+	pose.AimTick(state->unit, this, f, unit->IsStunned(), definition->pairedYaw);
 }
 
 // PARITY:UAS0401_script.lua:134-152, UES0401_script.lua:92-110 (row MO6): the hull slides, with the guns and what it carries; the unit,
