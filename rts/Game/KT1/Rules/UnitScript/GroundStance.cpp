@@ -37,6 +37,7 @@ constexpr float TOUCH_SHARE = 0.03f;    // DESIGN: or this share of its height
 constexpr float SOLE = 0.25f;           // DESIGN: half the least width a sole is taken to have
 constexpr float TIP = 0.35f;            // DESIGN: a last piece longer than this share of the leg is its shin; a shorter one is a foot
 constexpr float JOINT = 0.15f;          // DESIGN: a joint nearer to either end than this share of the leg is no knee
+constexpr float NEAR_KNEE = 0.125f;     // DESIGN: the share of the shin that counts as its knee
 constexpr float HALF = 0.5f;            // DESIGN: the middle of two
 constexpr size_t FEW_LEGS = 2;          // DESIGN: a model that lies on the slope sets its feet only with more legs than this
 constexpr int BELLY = 3;                // DESIGN: points along each side of a walker's body that stay out of the ground
@@ -46,6 +47,7 @@ struct Leg {
 	bool tip = false;                    // the foot piece is the shin itself, down to its tip
 	float3 sole;                         // the middle of the sole, in the foot piece's space
 	float hx = 0.0f, hz = 0.0f;          // half its size
+	float knob = 0.0f;                   // how thick the shin is at the knee
 };
 struct Rig {
 	enum Kind { NONE, HULL, LEGS } kind = NONE;
@@ -116,13 +118,28 @@ std::vector<int> Feet(const Shape& s) {
 	return feet;
 }
 
+// how far the shin's mesh reaches from the line knee to foot, near the knee
+float Knob(const S3DModelPiece& shin, const float3& knee, const float3& end) {
+	float wide = 0.0f;
+	const float3 line = end - knee;
+	const float len2 = line.dot(line);
+	if (len2 <= 0.0f || !shin.HasGeometryData()) return wide;
+	for (const SVertexData& v : shin.GetVerticesVec()) {
+		const float3 at = shin.bposeTransform * v.pos - knee;
+		const float along = at.dot(line) / len2;
+		if (along <= NEAR_KNEE) wide = std::max(wide, (at - line * along).Length());
+	}
+	return wide;
+}
+
 Leg MakeLeg(const LocalModel& lm, const Shape& s, const std::vector<int>& feet, int foot) {
 	Leg leg;
 	leg.hip = leg.foot = foot;
 	const auto Alone = [&](int i) { return std::none_of(feet.begin(), feet.end(), [&](int o) { return o != foot && s.Under(i, o); }); };
 	std::vector<int> joints;
 	for (int i = foot; i > 0 && Alone(i); i = s.p[i].parent) { leg.hip = i; joints.push_back(i); }
-	const Box& b = s.p[foot].low;
+	Box b = s.p[foot].low;
+	for (const int t : s.touch) if (t != foot && s.Under(foot, t)) { b.Add(s.p[t].low.lo); b.Add(s.p[t].low.hi); }   // its toes
 	const float3 tip{(b.lo.x + b.hi.x) * HALF, b.lo.y, (b.lo.z + b.hi.z) * HALF};
 	const auto At = [&](int i) { return lm.pieces[i].original->bposeTransform.t; };
 	leg.sole = lm.pieces[foot].original->bposeTransform.InvertAffine() * tip;
@@ -136,6 +153,7 @@ Leg MakeLeg(const LocalModel& lm, const Shape& s, const std::vector<int>& feet, 
 		const float off = std::min(hip.distance(At(i)), end.distance(At(i)));
 		if (off > best) { best = off; leg.knee = i; }
 	}
+	if (leg.knee >= 0) leg.knob = Knob(*lm.pieces[leg.knee].original, At(leg.knee), end);
 	return leg;
 }
 
@@ -200,8 +218,12 @@ struct Level {
 	const CUnit& u;
 	KT1::FactoryDeck deck;                // the raised platform it stands on, else none
 	float operator()(float x, float z) const {
-		const float3 at = u.pos - u.rightdir * x + u.frontdir * z;
-		return (CGround::GetHeightReal(at.x, at.z) + deck.Lift(at.x, at.z) - at.y) * u.updir.y;
+		const float3 foot = u.pos - u.rightdir * x + u.frontdir * z;
+		const auto gap = [&](float t) {
+			const float3 at = foot + u.updir * t;
+			return (CGround::GetHeightReal(at.x, at.z) + deck.Lift(at.x, at.z) - at.y) * u.updir.y;
+		};
+		return u.upright ? gap(0.0f) : SC::ToGround(gap, LEVEL * HALF);   // straight up is exact at once
 	}
 };
 
@@ -308,7 +330,15 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 			: SC::BentLeg(SC::Length(s.knee - s.hip), SC::Length(s.end - s.knee), rise, std::sqrt(dx * dx + dz * dz), lift));
 	}
 	if (!uneven) return;
-	const float shift = SC::BodyShift(ranges.data(), int(ranges.size()), HighestUnder(r, ground));
+	const float shift = SC::KeepKnees(SC::BodyShift(ranges.data(), int(ranges.size()), HighestUnder(r, ground)), [&](float down) {
+		float in = 0.0f;
+		for (size_t i = 0; i < r.legs.size(); ++i) {
+			if (r.legs[i].knee < 0) continue;
+			const V3 knee = Reach(steps[i], {0.0f, down, 0.0f}).knee;
+			in = std::max(in, ground(knee.x, knee.z) + r.legs[i].knob - knee.y);
+		}
+		return in;
+	}, LEVEL);
 	pose.set[0].lift.y = shift;
 	for (size_t i = 0; i < r.legs.size(); ++i) SetLeg(r.legs[i], u.localModel, steps[i], shift, pose);
 }
