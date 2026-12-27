@@ -9,6 +9,8 @@
 #ifndef KT1_DRAW_UNIT_ART_SHADE_H
 #define KT1_DRAW_UNIT_ART_SHADE_H
 
+#include "Game/KT1/Core/UnitMaterial/WorldPose.h"
+
 class CUnit;
 
 namespace Shader { struct IProgramObject; }
@@ -29,6 +31,11 @@ void Reset();
 void InitModelScales();
 float ModelScale(const CUnit* unit);
 void DrawLocalModel(const CUnit* unit);
+
+template<typename T>
+inline auto CurrentWorld(const T* object) {
+	return Core::UnitMaterial::CurrentWorldPose<CUnit>(object);
+}
 
 template<typename T, typename Pose>
 inline void ScaleWorld(const T*, Pose&, Pose&) {} // features
