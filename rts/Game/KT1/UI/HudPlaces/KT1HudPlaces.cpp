@@ -149,6 +149,7 @@ private:
 			Put(*pan, box);
 			const auto cut = P::CutCorners(box, others, W, H, id == Id::Bars);
 			for (std::size_t c = 0; c < cut.size(); ++c) HudKit::Class(name, CUTS[c], cut[c]);
+			if (id == Id::Map) SetHudMapFace({cut, P::MAP_CUT * dp});
 			HudKit::Class(name, "join", P::SharesLeft(box, others));
 			HudKit::Class(name, "low", box.y + box.h / 2 > H / 2);   // DESIGN: the middle
 			HudKit::Class(name, "far", box.x + box.w / 2 > W / 2);   // DESIGN: the middle

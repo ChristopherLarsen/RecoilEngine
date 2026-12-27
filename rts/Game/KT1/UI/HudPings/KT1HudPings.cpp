@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <cmath>
@@ -73,11 +74,20 @@ protected:
 	Core::HudPanels::Fold fold;
 	bool Animate() const { return !ProfileIs("uianim", false); }
 	void FoldShown() {
+		if (Bulkhead()) return;           // no arrow there: the pings always stay
 		HudKit::Class("pingbar", "folded", fold.Gone());
 		HudKit::Text("png-fold", fold.Arrow(false));
 		HudKit::Slide("pingbar", "png-fold", fold.Px(false));
 	}
+	void Lit(bool on) {                   // the armed button
+		auto* e = armed.empty() ? nullptr : HudKit::El("png-" + armed);
+		if (e == nullptr) return;
+		if (Bulkhead()) e->SetClass("armed", on);
+		else if (on) e->SetProperty("background-color", "#364f61");
+		else e->RemoveProperty("background-color");
+	}
 	void SlideBar(float dt) {             // UI24: the bar slides to the left edge and back
+		if (Bulkhead()) return;
 		if (auto* bar = HudKit::El("pingbar")) fold.Measure(bar->GetOffsetWidth());
 		if (fold.Step(dt, Animate())) FoldShown();
 	}
@@ -101,9 +111,9 @@ protected:
 		SlideBar(dt);
 		Refresh();
 		if (pingButton.Kind() != armed) {
-			if (auto* old = armed.empty() ? nullptr : HudKit::El("png-" + armed)) old->RemoveProperty("background-color");
+			Lit(false);
 			armed = pingButton.Kind();
-			if (auto* now = armed.empty() ? nullptr : HudKit::El("png-" + armed)) now->SetProperty("background-color", "#364f61");
+			Lit(true);
 		}
 		for (const auto& n: PingInbox::Take()) {
 			if (n.recipient >= 0 && n.recipient != M::OwnTeam()) continue;

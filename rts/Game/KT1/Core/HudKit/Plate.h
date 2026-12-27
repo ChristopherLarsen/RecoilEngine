@@ -31,6 +31,7 @@ struct PlateStyle {                      // sizes in pixels
 	PlateColour edge;
 	float band = 0;                      // 0: no bands
 	float line = 0;                      // the edge's width; 0: no edge
+	float hole = 0, holeCut = 0;         // the plate is a frame this wide round something the engine draws; the length off the hole's cut corners
 };
 
 struct PlateVertex { float x, y; PlateColour colour; };
@@ -71,7 +72,13 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 		return Over(style.cover, colour);
 	};
 
+	const float in = std::min(style.hole, most);
+	const auto holeCut = [&](int i) { return cut[i] > 0.0f ? std::clamp(style.holeCut, 0.0f, std::max(0.0f, height * 0.5f - in)) : 0.0f; };
+	const auto holeLeft = [&](float y) { return x0 + in + std::max({0.0f, holeCut(0) - (y - in), holeCut(3) - (height - in - y)}); };
+	const auto holeRight = [&](float y) { return w - in - std::max({0.0f, holeCut(1) - (y - in), holeCut(2) - (height - in - y)}); };
+
 	std::vector<float> rows{0.0f, height, solid[0], solid[1], height - solid[2], height - solid[3]};
+	if (in > 0.0f) for (const float y: {in, in + holeCut(0), in + holeCut(1), height - in, height - in - holeCut(2), height - in - holeCut(3)}) rows.push_back(y);
 	if (style.band > 0.0f) for (float y = style.band; y < height; y += style.band) rows.push_back(y);
 	std::sort(rows.begin(), rows.end());
 	constexpr float LEAST = 1e-3f;       // DESIGN: pixels; a thinner row shows nothing
@@ -80,7 +87,10 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 		if (to - from < LEAST) continue;
 		const bool light = style.band <= 0.0f || static_cast<int>((from + to) * 0.5f / style.band) % 2 == 0;
 		const auto a = fill(from, light), b = fill(to, light);
-		out.Quad({left(from), from, a}, {right(from), from, a}, {right(to), to, b}, {left(to), to, b});
+		if (in > 0.0f && from > in - LEAST && to < height - in + LEAST) {
+			out.Quad({left(from), from, a}, {holeLeft(from), from, a}, {holeLeft(to), to, b}, {left(to), to, b});
+			out.Quad({holeRight(from), from, a}, {right(from), from, a}, {right(to), to, b}, {holeRight(to), to, b});
+		} else out.Quad({left(from), from, a}, {right(from), from, a}, {right(to), to, b}, {left(to), to, b});
 		from = to;
 	}
 

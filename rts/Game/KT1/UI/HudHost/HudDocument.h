@@ -4,6 +4,7 @@
 #define KT1_UI_HUDHOST_DOCUMENT_H
 
 #include "Game/KT1/Core/HudHost/HudLook.h"
+#include "Game/KT1/Core/HudPlaces/MapFace.h"
 
 struct lua_State;
 namespace Rml { class ElementDocument; }
@@ -21,6 +22,9 @@ bool CloseHudDocument();
 
 // the native HUD or the front end has the minimap's window: the engine's button of a minimised minimap is neither drawn nor pressed
 bool HudHidesMinimapButton();
+// the map's shape in its Bulkhead frame; HudPlaces sets it. Without a cut corner in the other looks
+const Core::HudPlaces::MapFace& HudMapFace();
+void SetHudMapFace(const Core::HudPlaces::MapFace& face);
 
 } // namespace KT1
 

@@ -91,3 +91,19 @@ KT1_CASE("HUDKIT-PLATE-PLAIN", "one colour, no bands and no edge draws a cut til
 	KT1_CHECK(BuildPlate(0, 20, {}, tile).indices.empty());
 	for (const auto& v: BuildPlate(20, 10, {90, 90, 90, 90}, Hull(1.0f)).vertices) KT1_CHECK(v.x >= -0.01f && v.x <= 20.01f && v.y >= -0.01f && v.y <= 10.01f);
 }
+
+KT1_CASE("HUDKIT-PLATE-HOLE", "a frame round the engine's map: nothing over the map, plate all round it, also behind a cut corner") {
+	for (const float dp: {1.0f, 2.0f}) {
+		const float side = 216 * dp, c = 18 * dp;
+		auto style = Hull(dp);
+		style.hole = 6 * dp;
+		style.holeCut = 12.5f * dp;
+		const auto mesh = BuildPlate(side, side, {0, c, 0, 0}, style);
+		const auto a = [&](float x, float y) { return At(mesh, x * dp + 0.3f, y * dp + 0.3f).a; };
+		KT1_CHECK(a(7, 7) == 0.0f && a(108, 108) == 0.0f && a(208, 208) == 0.0f && a(7, 208) == 0.0f);
+		KT1_CHECK(a(4, 100) > 0.5f && a(211, 100) > 0.5f && a(100, 4) > 0.5f && a(100, 211) > 0.5f);
+		KT1_CHECK(a(206, 12) > 0.5f);     // between the plate's cut and the map's
+		KT1_CHECK(a(194, 16) == 0.0f);    // the map
+		KT1_CHECK(a(214, 2) == 0.0f);     // outside
+	}
+}

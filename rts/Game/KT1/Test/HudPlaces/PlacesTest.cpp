@@ -5,6 +5,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/HudPlaces/MapFace.h"
 #include "Game/KT1/Core/HudPlaces/Places.h"
 
 using namespace KT1::Core::HudPlaces;
@@ -272,4 +273,22 @@ KT1_CASE("HUDPLACES-EDITBAR", "the bar that ends edit mode is on the screen and 
 		KT1_CHECK(bar.x >= 0 && bar.y >= 0 && bar.x + bar.w <= s.w && bar.y + bar.h <= s.h);
 		layout.Each([&](Id id) { KT1_CHECK(!Meet(layout.BoxOf(id), bar)); });
 	}
+}
+
+KT1_CASE("HUDPLACES-MAPFACE", "the engine's map covers its whole frame but the corners cut off it, at every size") {
+	const auto covered = [](const MapFace& face, float side) {
+		float out = 0;
+		for (const auto& q: face.Strips(side, side)) for (std::size_t i = 0; i < q.size(); ++i) {
+			const auto &a = q[i], &b = q[(i + 1) % q.size()];
+			out += (a[0] * b[1] - b[0] * a[1]) / 2;
+		}
+		return out * side * side;
+	};
+	for (const float side: {160.0f, 204.0f, 420.0f}) {
+		KT1_CHECK(std::abs(covered({}, side) - (side * side)) < 1.0f);
+		KT1_CHECK(std::abs(covered({{false, true, false, false}, MAP_CUT}, side) - (side * side - MAP_CUT * MAP_CUT / 2)) < 1.0f);
+		KT1_CHECK(std::abs(covered({{true, false, true, false}, MAP_CUT}, side) - (side * side - MAP_CUT * MAP_CUT)) < 1.0f);
+	}
+	const auto top = MapFace{{false, true, false, false}, 10}.Strips(100, 200)[2];   // y goes up: the last strip is the top one
+	KT1_CHECK(top[2][1] == 1.0f && top[2][0] == 0.9f && top[3][0] == 0.0f && top[1][1] == 0.95f);
 }

@@ -3,6 +3,7 @@
 #include "PlateDecorator.h"
 
 #include "Game/KT1/Core/HudKit/Plate.h"
+#include "Game/KT1/Core/HudPlaces/MapFace.h"
 
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/Element.h>
@@ -18,10 +19,11 @@ namespace KT1 {
 namespace {
 
 using namespace Core::HudKit;
+using Core::HudPlaces::MAP_CUT;
 
 constexpr float BAND = 2.0f;             // DESIGN (the mock-up's hull): dp, each band's height
 
-struct Parts { Rml::Colourb top, bottom, light, dark, cover, edge; Rml::NumericValue line, reach; };
+struct Parts { Rml::Colourb top, bottom, light, dark, cover, edge; Rml::NumericValue line, reach, hole; };
 
 class Plate final: public Rml::Decorator {
 public:
@@ -41,7 +43,8 @@ public:
 		// whole pixels, so that every band and the edge look the same all the way
 		const auto whole = [](float px) { return px > 0.0f ? std::max(1.0f, std::round(px)) : 0.0f; };
 		PlateStyle look{colour(parts.top), colour(parts.bottom), colour(parts.light), colour(parts.dark), colour(parts.cover), colour(parts.edge),
-			parts.light.alpha > 0 || parts.dark.alpha > 0 ? whole(BAND * Density(*element)) : 0.0f, whole(element->ResolveLength(parts.line))};
+			parts.light.alpha > 0 || parts.dark.alpha > 0 ? whole(BAND * Density(*element)) : 0.0f, whole(element->ResolveLength(parts.line)),
+			whole(element->ResolveLength(parts.hole)), MAP_CUT * Density(*element)};
 		const auto cut = box.GetBorderRadius();
 		const auto built = BuildPlate(size.x, size.y, {cut[0], cut[1], cut[2], cut[3]}, look, whole(element->ResolveLength(parts.reach)));
 
@@ -82,16 +85,17 @@ public:
 		edge = colour("edge");
 		line = length("line");
 		reach = length("reach");
-		RegisterShorthand("decorator", "top, bottom, light, dark, cover, edge, line, reach", Rml::ShorthandType::FallThrough);
+		hole = length("hole");
+		RegisterShorthand("decorator", "top, bottom, light, dark, cover, edge, line, reach, hole", Rml::ShorthandType::FallThrough);
 	}
 	Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String&, const Rml::PropertyDictionary& given, const Rml::DecoratorInstancerInterface&) override {
 		const auto colour = [&](Rml::PropertyId id) { return given.GetProperty(id)->Get<Rml::Colourb>(); };
 		const auto length = [&](Rml::PropertyId id) { return given.GetProperty(id)->GetNumericValue(); };
-		return Rml::MakeShared<Plate>(Parts{colour(top), colour(bottom), colour(light), colour(dark), colour(cover), colour(edge), length(line), length(reach)});
+		return Rml::MakeShared<Plate>(Parts{colour(top), colour(bottom), colour(light), colour(dark), colour(cover), colour(edge), length(line), length(reach), length(hole)});
 	}
 
 private:
-	Rml::PropertyId top, bottom, light, dark, cover, edge, line, reach;
+	Rml::PropertyId top, bottom, light, dark, cover, edge, line, reach, hole;
 };
 
 } // namespace
