@@ -6,7 +6,7 @@
 
 // Playtest bug 32 (owner 2026-12-26: "They should drive around the buildings and not directly through them"). A route is one square wide, so
 // its line and a unit's turns may touch a building's corner with the unit's middle, half its body inside. A step near blocked squares is
-// led out sideways until the middle keeps the unit's half width from them. All in elmos, square: the side of a map square.
+// led out sideways until the unit's box, as it faces, is clear of them. All in elmos, square: the side of a map square.
 namespace KT1::Core::Move {
 
 struct RoomPlace {
@@ -14,60 +14,92 @@ struct RoomPlace {
 	bool clear = false;   // the room is kept there
 };
 
-// the place nearest (x, z) that keeps `room` from every square blocked(squareX, squareZ) is true for
-template<typename Blocked>
-RoomPlace KeepRoom(float x, float z, float room, float square, Blocked&& blocked)
+// what the middle of a box facing (fx, fz) needs towards a wall whose normal is (nx, nz), `most` at the most
+inline float BoxRoom(float halfWidth, float halfLength, float fx, float fz, float nx, float nz, float most)
+{
+	return std::min(most, halfWidth * std::fabs(fz * nx - fx * nz) + halfLength * std::fabs(fx * nx + fz * nz));
+}
+
+// the blocked square (x, z) stands most too near to: by how much, and the way out of it. room(nx, nz): the distance it wants to a wall with
+// that normal, never over `most`
+struct RoomShort {
+	float by = 0.0f, nx = 0.0f, nz = 0.0f;
+	bool inside = false;   // the middle is on a blocked square: no way out is known from here
+};
+
+template<typename Room, typename Blocked>
+RoomShort ShortOfRoom(float x, float z, float most, float square, Room&& room, Blocked&& blocked)
+{
+	RoomShort worst;
+	const int x0 = int(std::floor((x - most) / square)), x1 = int(std::floor((x + most) / square));
+	const int z0 = int(std::floor((z - most) / square)), z1 = int(std::floor((z + most) / square));
+	for (int sz = z0; sz <= z1; sz++) {
+		for (int sx = x0; sx <= x1; sx++) {
+			const float dx = x - std::clamp(x, sx * square, (sx + 1) * square);
+			const float dz = z - std::clamp(z, sz * square, (sz + 1) * square);
+			const float d = std::sqrt(dx * dx + dz * dz);
+			if (d >= most || !blocked(sx, sz))
+				continue;
+			if (d < 1e-3f) {
+				worst.inside = true;
+				return worst;
+			}
+			if (const float by = room(dx / d, dz / d) - d; by > worst.by)
+				worst = {by, dx / d, dz / d, false};
+		}
+	}
+	return worst;
+}
+
+// the place near (x, z) that is short of its room by no more than `slack`
+template<typename Room, typename Blocked>
+RoomPlace KeepRoom(float x, float z, float most, float slack, float square, Room&& room, Blocked&& blocked)
 {
 	constexpr int TRIES = 6;          // DESIGN: a wall, a corner and what stands opposite, twice
 	constexpr float EPS = 0.01f;
 	for (int t = 0; t < TRIES; t++) {
-		float least = room - EPS, nx = 0.0f, nz = 0.0f;
-		bool found = false;
-		const int x0 = int(std::floor((x - room) / square)), x1 = int(std::floor((x + room) / square));
-		const int z0 = int(std::floor((z - room) / square)), z1 = int(std::floor((z + room) / square));
-		for (int sz = z0; sz <= z1; sz++) {
-			for (int sx = x0; sx <= x1; sx++) {
-				const float dx = x - std::clamp(x, sx * square, (sx + 1) * square);
-				const float dz = z - std::clamp(z, sz * square, (sz + 1) * square);
-				const float d = std::sqrt(dx * dx + dz * dz);
-				if (d >= least || !blocked(sx, sz))
-					continue;
-				least = d; nx = dx; nz = dz;
-				found = true;
-			}
-		}
-		if (!found)
+		const RoomShort s = ShortOfRoom(x, z, most, square, room, blocked);
+		if (s.inside)
+			return {x, z, false};
+		if (s.by <= slack + EPS)
 			return {x, z, true};
-		if (least < 1e-3f)
-			return {x, z, false};   // the middle is on a blocked square: no way out is known from here
-		x += nx / least * (room - least);
-		z += nz / least * (room - least);
+		x += s.nx * (s.by - slack);
+		z += s.nz * (s.by - slack);
 	}
 	return {x, z, false};
 }
 
-// The step (dx, dz) from (x, z) led round blocked squares: `room` if there is that much, else `least` (what a gap one square wide leaves).
+// The step (dx, dz) from (x, z) led round blocked squares: the room it wants, or `least` on every side (what a gap one square wide leaves)
+// where the first gets it nowhere. One that is too near already works its way out as it goes on.
 // No longer than asked. False: the step stays as it was (nothing near, no room, or it leads straight at the wall, which the step rules settle)
-template<typename Blocked>
-bool StepWithRoom(float x, float z, float& dx, float& dz, float room, float least, float square, Blocked&& blocked)
+template<typename Room, typename Blocked>
+bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float least, float square, Room&& room, Blocked&& blocked)
 {
 	const float len = std::sqrt(dx * dx + dz * dz);
-	if (len <= 0.0f || room <= 0.0f)
+	if (len <= 0.0f || most <= 0.0f)
 		return false;
-	RoomPlace to = KeepRoom(x + dx, z + dz, room, square, blocked);
-	if (!to.clear && least < room)
-		to = KeepRoom(x + dx, z + dz, least, square, blocked);
-	if (!to.clear)
+	constexpr float OUT = 0.5f;          // DESIGN: of the step, sideways out of a place too near
+	constexpr float ENOUGH = 0.25f;      // DESIGN: of the step, kept on its way; less and the narrower room is asked too
+	constexpr float LEAST_WAY = 0.02f;   // DESIGN: less is straight at the wall
+	float best = LEAST_WAY, bx = 0.0f, bz = 0.0f;
+	const auto ask = [&](auto&& want) {
+		const RoomShort here = ShortOfRoom(x, z, most, square, want, blocked);
+		if (here.inside)
+			return false;
+		const RoomPlace to = KeepRoom(x + dx, z + dz, most, std::max(0.0f, here.by - OUT * len), square, want, blocked);
+		if (!to.clear)
+			return false;
+		float sx = to.x - x, sz = to.z - z;
+		if (const float got = std::sqrt(sx * sx + sz * sz); got > len) { sx *= len / got; sz *= len / got; }
+		const float way = (sx * dx + sz * dz) / (len * len);
+		if (way >= best) { best = way; bx = sx; bz = sz; }
+		return way >= ENOUGH;
+	};
+	if (!ask(room))
+		ask([least](float, float) { return least; });
+	if ((bx == 0.0f && bz == 0.0f) || std::fabs(bx - dx) + std::fabs(bz - dz) < 1e-4f)
 		return false;
-	float sx = to.x - x, sz = to.z - z;
-	if (std::fabs(sx - dx) + std::fabs(sz - dz) < 1e-4f)
-		return false;
-	const float got = std::sqrt(sx * sx + sz * sz);
-	if (got > len) { sx *= len / got; sz *= len / got; }
-	constexpr float LEAST_WAY = 0.02f;   // DESIGN: of the step asked for
-	if (sx * dx + sz * dz < LEAST_WAY * len * len)
-		return false;
-	dx = sx; dz = sz;
+	dx = bx; dz = bz;
 	return true;
 }
 
