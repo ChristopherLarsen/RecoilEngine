@@ -2743,11 +2743,17 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 	// a unit that stands beside the building leaves a lane one square wide: more room would lead into it, a step the standing rules
 	// refuse, again and again (PTH-008-E2 on the grid, L24095)
 	bool lane = false;
+	// KT1 hook: L24518. Compact products turning back along a factory can sweep its wall.
+	static const SupComSimSwitch::Switch sideRoom{"SupComFactorySideRoom", true};
+	KT1::Core::Move::FactorySide side;
+	const float sideTurn = sideRoom ? KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE)) : 0.0f;
 	QuadFieldQuery q;
 	q.threadOwner = thread;
 	const float half = std::max(md->xsize, md->zsize) * SQUARE_SIZE * 0.5f;
 	quadField.GetUnitsExact(q, to, half * 2.0f + 2.0f * MOST, false);
 	for (const CUnit* u: *q.units) {
+		if (sideTurn > 0.0f && u->unitDef != nullptr && u->unitDef->IsFactoryUnit() && !u->beingBuilt && !u->isDead)
+			side.Add(to.x - u->pos.x, to.z - u->pos.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f, float(SQUARE_SIZE));
 		if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr
 				|| !KT1::Core::Move::StandsInTheWay(u->IsMoving(), u->moveType->progressState == AMoveType::Active))
 			continue;
@@ -2764,6 +2770,7 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		[&](float nx, float nz) {
 			if (lane) return least;
 			if (turn > 0.0f) return turn;
+			if (sideTurn > 0.0f && side.Faces(nx, nz)) return sideTurn;
 			return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST);
 		}, structure, corner);
 }

@@ -154,6 +154,20 @@ KT1_CASE("ROOM-BOX", "a box needs its half width beside a wall, its half length 
 	KT1_CHECK(BoxRoom(9, 9, 0, 1, 1, 0, 8) == 8);
 }
 
+KT1_CASE("ROOM-FACTORY-SIDE", "allow a compact unit its turning radius only along the nearby straight wall") {
+	FactorySide s;
+	s.Add(24.19f, -8.14f, 20, 20, SQ); // L24518 support engineer
+	KT1_CHECK(s.Faces(1, 0) && !s.Faces(-1, 0) && !s.Faces(0, 1));
+	KT1_CHECK(!s.Faces(0.8f, 0.6f));
+	s.Add(0, -17, 20, 12, SQ);
+	KT1_CHECK(s.Faces(0, -1) && s.Faces(1, 0));
+	FactorySide clear;
+	clear.Add(19, 0, 20, 20, SQ);  // on the platform
+	clear.Add(-24, 18, 20, 20, SQ); // corner
+	clear.Add(0, 28, 20, 20, SQ);   // a full square away
+	KT1_CHECK(!clear.Faces(1, 0) && !clear.Faces(-1, 0) && !clear.Faces(0, 1));
+}
+
 KT1_CASE("ROOM-TURN", "a compact unit coming back beside its factory leaves room to swing its corners past the wall") {
 	const float radius = TurnRoom(3.4f, 3.6f, SQ);
 	KT1_CHECK(radius > 4.95f && radius < 4.96f);

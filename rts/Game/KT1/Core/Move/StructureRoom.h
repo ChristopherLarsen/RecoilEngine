@@ -30,6 +30,28 @@ inline float TurnRoom(float halfWidth, float halfLength, float square)
 	return std::sqrt(halfWidth * halfWidth + halfLength * halfLength);
 }
 
+// A straight factory side, excluding the doorway approach from inside and the
+// corners. Record the outward normal so the opposite side of a lane is unaffected.
+struct FactorySide {
+	bool positiveX = false, negativeX = false, positiveZ = false, negativeZ = false;
+
+	void Add(float dx, float dz, float hx, float hz, float square) {
+		const float x = std::fabs(dx) - hx, z = std::fabs(dz) - hz;
+		// DESIGN: leave half a square at each end to the ordinary corner rules.
+		if (x >= 0 && x < square && z <= -square * 0.5f) {
+			if (dx > 0) positiveX = true; else negativeX = true;
+		}
+		if (z >= 0 && z < square && x <= -square * 0.5f) {
+			if (dz > 0) positiveZ = true; else negativeZ = true;
+		}
+	}
+
+	bool Faces(float nx, float nz) const {
+		return (nz == 0 && (nx > 0 ? positiveX : nx < 0 && negativeX))
+		    || (nx == 0 && (nz > 0 ? positiveZ : nz < 0 && negativeZ));
+	}
+};
+
 // the blocked square (x, z) stands most too near to: by how much, and the way out of it. room(nx, nz): the distance it wants to a wall with
 // that normal, never over `most`
 struct RoomShort {
