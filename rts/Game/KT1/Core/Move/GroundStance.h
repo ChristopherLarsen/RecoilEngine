@@ -54,6 +54,30 @@ inline float BodyShift(const Range* legs, int n, float clear = -1.0e6f) {   // D
 	return std::max(std::min(0.0f, hi), lo);
 }
 
+// how far along the unit's own up the ground lies from a point: gap(t) is how much is left once the point has moved by t. A unit that lies
+// on a slope moves the point sideways too, to other ground where the slope ends (a crest, a dip), so one look is not enough
+template<class Gap> float ToGround(Gap&& gap, float near) {
+	float t = gap(0.0f);
+	if (std::fabs(t) < near) return t;
+	for (int i = 0; i < 8; ++i) {   // DESIGN: settles by two thirds a look on the steepest crest
+		const float left = gap(t);
+		if (std::fabs(left) < near) break;
+		t += left;
+	}
+	return t;
+}
+
+// a body that comes down for a foot out of reach stops where a knee would go into the ground; the foot hangs. need(shift): how far the
+// deepest knee is in it then
+template<class Need> float KeepKnees(float shift, Need&& need, float near) {
+	for (int i = 0; i < 3 && shift < 0.0f; ++i) {   // DESIGN: the knee rises a little more or less than the body does; three looks settle it
+		const float in = need(shift);
+		if (in < near) break;
+		shift = std::min(0.0f, shift + in);
+	}
+	return shift;
+}
+
 // how far a flat sole goes into ground of normal n when its middle lies on it; across and along: half its width and half its length, as it is turned
 inline float SoleIn(V3 across, V3 along, V3 n) { return (std::fabs(Dot(across, n)) + std::fabs(Dot(along, n))) / n.y; }
 
