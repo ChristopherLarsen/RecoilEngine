@@ -218,8 +218,11 @@ void main() {
 	float r = length(vUV);
 	if (r >= 1.0) discard;
 	float core = pow(1.0 - r, 2.0);
-	float fade = smoothstep(0.0, 0.06, vAge) * pow(1.0 - vAge, 1.3);
-	float a = core * vColor.a * fade;
+	// Analytic trail lights are already burning when the shot passes. The sign carries
+	// that flag without widening the instance. Ordinary glow particles still fade in.
+	float rise = vColor.a < 0.0 ? 1.0 : smoothstep(0.0, 0.06, vAge);
+	float fade = rise * pow(1.0 - vAge, 1.3);
+	float a = core * abs(vColor.a) * fade;
 	vec3 c = mix(vColor.rgb, vec3(1.0, 0.97, 0.9), pow(1.0 - r, 4.0) * (1.0 - vAge));
 	frag = vec4(c * a, a);
 }

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
@@ -19,6 +20,7 @@ using KT1::FxDraw::ParticleAdd;
 using KT1::FxDraw::ParticlePool;
 using KT1::FxDraw::Random;
 
+const std::string NO_TEXTURE;
 constexpr float PUFF_DRAG = 0.8f;             // DESIGN (gfx_shots.lua Puff)
 constexpr float ENTER_DRAG = 0.9f;            // DESIGN (gfx_shots.lua enter-water burst)
 constexpr float ENTER_HEIGHT = 0.5f;          // DESIGN: elmos above the surface the burst starts
@@ -59,11 +61,27 @@ void TimedPuffs(Ctx& c, Slot slot, const PuffStream& p, Plan::Band band, Random&
 }
 
 // a trail laid along the path at its emission rate: this period's share, spread evenly over the stretch flown
-void PathPuffs(Ctx& c, Slot slot, const PuffStream& p, int32_t every, Random& random) {
+void PathPuffs(Ctx& c, Slot slot, const ShotRecipe& r, int32_t every, Random& random) {
+	const PuffStream& p = r.puffs;
 	ShotTracks& t = c.s.tracks;
 	const Vec3 pos = t.pos[slot], vel = t.vel[slot];
 	const Plan::PathPuffs laid = Plan::PathPuffsFor(c.in.config.plan, t.path[slot], c.in.step, p.rate, Length(vel),
 		p.pack_speed, every);
+	// DESIGN: these two trails are the luminous body itself. Sample the same swept interval
+	// as the mesh. A delayed draw spreads its bounded share across the missed steps too.
+	// Keep the primary smoke, other recipes, timed streams and pooled layers on their own clocks.
+	if (p.body && p.pool == "glow" && p.pfx.empty() && !p.made_unseen
+		&& (r.name == "art_f.gry.s" || r.name == "pls_m.had.s.t2")) {
+		const Vec3 delta = Sub(t.drawTo[slot], t.drawFrom[slot]);
+		const float span = std::max(1.0f, laid.stepsBack);
+		for (int32_t i = 0; i < laid.count; ++i) {
+			// Include the interval start exactly. The next step owns its far endpoint.
+			const float phase = static_cast<float>(i) * span / static_cast<float>(laid.count) - (span - 1.0f);
+			const Vec3 at = Add(t.drawFrom[slot], Mul(phase < 0.0f ? vel : delta, phase));
+			Puff(c, p, at, vel, laid.lifeK, random, -phase, true);
+		}
+		return;
+	}
 	for (int32_t i = 1; i <= laid.count; ++i) {
 		const float back = (static_cast<float>(i) - 0.5f) / static_cast<float>(laid.slots) * laid.stepsBack;     // DESIGN: mid share
 		Puff(c, p, Sub(pos, Mul(vel, back)), vel, laid.lifeK, random);
@@ -163,7 +181,7 @@ void Arc(Ctx& c, Slot slot, const ArcPart& arc) {
 } // namespace
 
 // KT1 hot
-void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, Random& random, float stepsAgo) {
+void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, Random& random, float stepsAgo, bool litTrail) {
 	const bool pooled = !p.pfx.empty();
 	ParticlePool* pool = pooled ? LayerPoolOf(c.s, p.pfx.front().code) : PuffPoolOf(c.s, p.pool);
 	if (pool == nullptr || pool->slots.empty()) return;
@@ -183,6 +201,11 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 	const float birth = c.in.simNow - stepsAgo * Core::Rate::StepSeconds();
 	ParticleAdd add = Particle(pos, {vx, vy, vz}, birth, life, p.s0, p.s1, p.rgba);
 	if (pooled) add.color = {gain, gain, gain, 1.0f};     // a textured pool: its ramp gives the colour
+	// Reserve future births at the actual upload time. A future birth must not evict a live slot.
+	if (litTrail) {
+		add.lead = std::max(0.0f, birth - c.in.simNow);
+		add.litAtBirth = true;
+	}
 	add.gravity = p.gravity;
 	add.drag = PUFF_DRAG;
 	KT1::FxDraw::AddParticle(*pool, add);
@@ -192,7 +215,7 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 		KT1::FxDraw::LogLayer log;
 		log.Add(add, pos, c.in.simNow);
 		const PoolLayer* l = pooled ? &p.pfx.front() : nullptr;
-		log.Write("shot", c.logLook, "trail", l != nullptr ? l->code.c_str() : p.pool.c_str(), l != nullptr ? l->file : std::string(),
+		log.Write("shot", c.logLook, "trail", l != nullptr ? l->code.c_str() : p.pool.c_str(), l != nullptr ? l->file : NO_TEXTURE,
 			l == nullptr ? "-" : l->dark != 0.0f ? "dark" : l->straight ? "straight" : "premul", p.cutoff, pos, c.in.simNow, l == nullptr ? -1 : l->blend_code);
 	}
 }
@@ -212,7 +235,7 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 		if (p.rate > 0.0f) {
 			const int32_t base = p.every_s > 0.0f ? Core::Rate::Every(p.every_s) : Plan::EveryFromRate(p.rate);
 			const int32_t every = Plan::StreamEverySteps(base, band, p.layer_cutoff);
-			if (Plan::DueAt(c.in.step, id, every)) PathPuffs(c, slot, p, every, random);
+			if (Plan::DueAt(c.in.step, id, every)) PathPuffs(c, slot, r, every, random);
 		} else if (p.medium != "under" || t.pos[slot].y < c.in.config.track.under_depth) {
 			TimedPuffs(c, slot, p, band, random);
 		}
