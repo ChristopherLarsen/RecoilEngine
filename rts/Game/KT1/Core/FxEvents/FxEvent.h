@@ -240,6 +240,14 @@ struct CommanderBlast {                 // [cmd_blast, cmd_noblast] a command un
 	uint8_t noBlast = 0;                // 1: removed by a script without dying
 };
 
+// PARITY:lua/sim/units/CommandUnit.lua PlayCommanderWarpInEffect (UnitTeleport01_script.lua): the original's commander arrives in a
+// blue gate flash. Ours lands by ship and walks to the start point (bug 4); the gate look plays where it becomes active.
+struct CommanderWarp {                  // a command unit's arrival ends: it stands on its start point, ready
+	static constexpr int32_t TYPE = EVENT_BASE + 35;
+	int32_t unit = -1, defId = -1, team = -1, allyTeam = -1;
+	Vec3 pos;
+};
+
 // ---------------------------------------------------------------- strategic and tactical missiles (fx_strategic)
 // Coordinates are ground coordinates; steps are sim step numbers; ids are the relay's, not unit ids.
 
@@ -377,6 +385,7 @@ static_assert(sizeof(TacticalLaunch) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(TacticalPos) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(TacticalEnd) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(MissileRedirected) <= SimHost::DISPLAY_TEXT);
+static_assert(sizeof(CommanderWarp) <= SimHost::DISPLAY_TEXT);
 
 } // namespace KT1::Core::Fx
 

@@ -47,6 +47,7 @@ public:
 
 	// Lua
 	void Commander(const Core::Fx::CommanderBlast& m);
+	void Warp(const Core::Fx::CommanderWarp& m);                 // the commander's warp-in (bug 4 add-on)
 	bool NoBlast(int unit) const { return removed.contains(unit); }
 	void DrawModels() const;                                     // MissileModels.cpp
 	void Script(const std::string& variant, const Vec3& at, int allyTeam = -1);      // a script tree at an explosion

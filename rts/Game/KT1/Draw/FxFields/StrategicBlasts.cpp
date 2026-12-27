@@ -196,6 +196,18 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 	}});
 }
 
+// PARITY:lua/sim/units/CommandUnit.lua WarpInEffectThread, effects/Entities/UnitTeleport01/UnitTeleport01_script.lua: the commander
+// arrives in a blue gate flash with rising energy, a ring and mist, a scorch under it and steam off the unit. Ours is the data tree
+// "commander_warp" (gamedata/fx_nuke.lua) drawn with our own sprites where the commander becomes active. Seen as any effect: by its
+// own side, or where the viewer sees the place; its sound is the arrival cue's, not the blast's.
+void StrategicRule::Warp(const Core::Fx::CommanderWarp& m) {
+	constexpr const char* WARP = "commander_warp";
+	if (!Enabled() || large.nuke.Find(WARP) == nullptr) return;
+	if (!DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam) return;
+	PlayBlast(WARP, m.pos, false, {}, -1, m.team, m.allyTeam);
+	LOG("[KT1FX] commander warp unit %d at %.0f %.0f", m.unit, m.pos.x, m.pos.z);
+}
+
 int StrategicRule::ViewerKey() const {
 	const ViewerView who = view->Viewer();
 	return who.spectating && who.fullView ? FULL_VIEW : who.allyTeam;

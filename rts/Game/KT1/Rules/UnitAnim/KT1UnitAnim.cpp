@@ -100,6 +100,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -602,7 +603,7 @@ private:
 		++ticks;
 		U.sleeping = false;   // anim.lua Loop: every pass starts awake; only this pass's idle test sleeps it again
 		Sense(U, u, f);
-		Loco(U, S);
+		Loco(U, S, u->upright);
 		if (U.gear) Gear(U, S);   // anim.lua Loop: Loco.Tick, Work.Tick (only its gear part reaches an engine unit), Aim.Tick
 		AimTick(U, S, f, u->IsStunned());   // DS-000044: a stun holds the mount
 		// sleep (anim.lua Loop tail)
@@ -682,7 +683,7 @@ private:
 
 	// pm/loco.lua Tick, the parts an engine unit has (Turn(p, axis, dest, speed) in Lua is S->Turn(p, axis, speed, dest))
 	// KT1 lint: allow function-size one ported block, scripts/pm/loco.lua Tick
-	void Loco(Unit& U, CUnitScript* S) {
+	void Loco(Unit& U, CUnitScript* S, bool upright) {
 		const float dt = U.dt;
 		U.t += dt;
 		const bool moving = math::fabs(U.vs) > 0.3f;   // DESIGN: animation tuning of scripts/pm/loco.lua
@@ -733,7 +734,7 @@ private:
 		}
 		// the body (R8)
 		float tp = 0, tr = 0;
-		if (U.body == B_TERRAIN && U.land) GroundTilt(U, tp, tr);
+		if (U.body == B_TERRAIN && U.land && upright) GroundTilt(U, tp, tr);   // any other unit's own axes lie on the slope already
 		else if (Core::UnitScript::RockBody(U)) {                  // gentle rock (R5, R7): ROCK[band], more while moving
 			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
