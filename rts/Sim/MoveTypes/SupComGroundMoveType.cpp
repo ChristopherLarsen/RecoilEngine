@@ -149,6 +149,10 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scSlideSide),
 	CR_MEMBER(scSlideAt),
 	CR_MEMBER(scSlideHalf),
+	CR_MEMBER(roomPos),
+	CR_MEMBER(roomSince),
+	CR_MEMBER(roomSeen),
+	CR_MEMBER(roomOff),
 	CR_MEMBER(scBlockPos),
 	CR_MEMBER(scHandoverFrom),
 	CR_MEMBER(scYieldFrames),
@@ -3923,8 +3927,14 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(stepTop, dist));
 	}
 
-	if (!stop && dist > 0.0f)
-		KeepOffStructures(moveRequest);
+	if (!stop && dist > 0.0f) {
+		KT1::Core::Move::RoomWait wait{roomPos.x, roomPos.z, roomSince, roomSeen, roomOff};
+		const bool keeps = wait.Keeps(owner->pos.x, owner->pos.z, gs->frameNum, GAME_SPEED, float(SQUARE_SIZE));
+		roomPos = float3(wait.x, 0.0f, wait.z);
+		roomSince = wait.since; roomSeen = wait.seen; roomOff = wait.off;
+		if (keeps)
+			KeepOffStructures(moveRequest);
+	}
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 	moveRequest.z = GridStep(owner->pos.z, moveRequest.z);

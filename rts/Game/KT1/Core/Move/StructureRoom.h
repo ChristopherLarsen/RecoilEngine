@@ -105,6 +105,31 @@ void PushWithRoom(float x, float z, float& fx, float& fz, float most, float squa
 		fx = fz = 0.0f;
 }
 
+// A unit the room gets nowhere (met head on beside a wall, turned back at a corner) goes on without it: seven more of 833 stood until their
+// order ended (L24120 to L24145). Asked at every step it wants to make
+struct RoomWait {
+	float x = 0.0f, z = 0.0f;   // where it was counted from
+	int since = -1, seen = -1;  // frames: counted from, last asked
+	bool off = false;
+
+	bool Keeps(float px, float pz, int frame, int second, float square)
+	{
+		constexpr float ON_AGAIN = 3.0f;   // DESIGN: squares it goes without the room
+		const float d2 = (px - x) * (px - x) + (pz - z) * (pz - z);
+		const bool fresh = seen < 0 || frame - seen > second;   // it stood or had no order
+		const float far2 = off ? ON_AGAIN * square * ON_AGAIN * square : square * square;
+		if (fresh || d2 >= far2) {
+			x = px; z = pz;
+			since = frame;
+			off = false;
+		} else if (frame - since >= second) {   // DESIGN: a second within one square
+			off = true;
+		}
+		seen = frame;
+		return !off;
+	}
+};
+
 // The step (dx, dz) from (x, z) led round blocked squares: the room it wants, or `least` on every side (what a gap one square wide leaves)
 // where the first gets it nowhere. One that is too near already works its way out as it goes on.
 // No longer than asked. False: the step stays as it was (nothing near, no room, or it leads straight at the wall, which the step rules settle)
