@@ -417,6 +417,13 @@ KT1_CASE("BLD-PAD-LEAVING", "a unit on its way off the pad stops holding it at t
 	KT1_CHECK(HoldsPad(false, 0, 1.5f) && HoldsPad(false, 7.0f * 7.0f, 1.5f));
 }
 
+KT1_CASE("BLD-PAD-STANDS-IN", "a unit on a factory's pad stands in it, one pressed against its wall does not (RR13-OWN, L24249)") {
+	KT1_CHECK(StandsIn(0, 0, 20, 20, 8) && StandsIn(-11.5f, 11.5f, 20, 20, 8));
+	KT1_CHECK(!StandsIn(12, 0, 20, 20, 8) && !StandsIn(0, -12, 20, 20, 8));
+	KT1_CHECK(!StandsIn(19, 0, 20, 20, 8) && !StandsIn(24, 0, 20, 20, 8));
+	KT1_CHECK(StandsIn(0, 20, 20, 32, 8) && !StandsIn(20, 0, 20, 32, 8));
+}
+
 KT1_CASE("BLD-PAD-HELD", "an idle unit holds the pad until its box is off the footprint of the unit to come; a leaving one does not") {
 	const Rect pad = Around(1200, 1600, Half{8, 8});
 	// the scout of probe 1235: 0.8 elmos off the pad's middle it had left the middle's map square

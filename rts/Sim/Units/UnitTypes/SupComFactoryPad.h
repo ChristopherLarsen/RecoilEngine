@@ -25,6 +25,9 @@ namespace SupComFactoryPad {
 	// supcom (FAC-002 v7 R13): the unit's centre is inside the footprint of the factory that built it. A hull beside its dock starts
 	// near the footprint's edge, so at a shipyard it is inside until its own footprint is clear too
 	bool Inside(const CUnit* factory, const CUnit* unit);
+	// a ground unit asked to move that stands in a finished land or air factory it was not built in leaves it as that factory's own units do:
+	// a working factory is solid to every other one, and it stayed on the pad (RR13-OWN, L24249). Sets exitFactoryId, which ends once it is out
+	void LetOut(CUnit* unit);
 	// playtest bug 32: where a unit still inside `factory` steers to be off its platform on the way to `goal`: past the ramp it was built
 	// facing (the one nearest the rally, BuildSpin), else past the one nearest the goal, that nothing stands in front of. No value:
 	// straight to the goal (it lies inside, or right in front of that ramp)
