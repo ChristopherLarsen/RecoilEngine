@@ -289,7 +289,7 @@ KT1_CASE("HUD-CHAT-PARTS", "a line in its parts: for whom, by whom, and the word
 	const auto marker = InParts(MarkerLine("Ann", "ridge"), "Ann", 60);
 	KT1_CHECK(marker.to == "allies" && marker.name == "Ann" && !marker.rows.front().starts_with("x"));
 	const auto longName = InParts("Abcdefghijklmnopqrstuvwxyz to all: hello there", "Abcdefghijklmnopqrstuvwxyz", 20);
-	KT1_CHECK(longName.rows.back() == "hello there");
+	KT1_CHECK(longName.rows == (std::vector<std::string>{"hello", "there"}));   // the name takes half a row at most
 }
 
 KT1_CASE("HUD-CHAT-ROOM", "the lines keep clear of the panels at the screen's edge, on every screen, with the map at its largest") {
