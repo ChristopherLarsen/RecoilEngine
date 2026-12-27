@@ -10,6 +10,7 @@
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/SkyLight.h"
 #include "Rendering/Env/SunLighting.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/IModelParser.h"
@@ -99,11 +100,14 @@ void ClutterDraw::Load(const std::string& biome) {
 			LOG_L(L_WARNING, "[KT1] SceneDress: %s has %d corners, at most %d: not drawn", name.c_str(), static_cast<int>(order.size()), most);
 			continue;
 		}
-		if (i / CL::SHAPES == 0 && !CL::Grows(biome)) continue;
+		const bool tuft = i / CL::SHAPES == 0;
+		if (tuft && !CL::Grows(biome)) continue;
 		parts[i] = {static_cast<int>(vertices.size()), static_cast<int>(order.size())};
 		for (const uint32_t k: order) {
 			const SVertexData& v = from[k];
-			vertices.push_back({{v.pos.x, v.pos.y, v.pos.z}, {v.normal.x, v.normal.y, v.normal.z}, {v.texCoords[0].x, v.texCoords[0].y}});
+			// a tuft is lit as the ground it stands in: a leaf that faces the sun glowed on the grass
+			const float3 up = tuft ? float3(0.0f, 1.0f, 0.0f) : v.normal;
+			vertices.push_back({{v.pos.x, v.pos.y, v.pos.z}, {up.x, up.y, up.z}, {v.texCoords[0].x, v.texCoords[0].y}});
 		}
 	}
 	if (vertices.empty()) return;   // not shipped yet, or none for this map setting
@@ -155,8 +159,9 @@ void ClutterDraw::Draw() {
 	DrawGl::Texture(0, texture);
 
 	const float4& sun = ISky::GetSky()->GetLight()->GetLightDir();
-	const float4& ambient = sunLighting->modelAmbientColor;
-	const float4& diffuse = sunLighting->modelDiffuseColor;
+	// the ground's own light and strength, as the terrain shader takes them
+	const float4 ambient = sunLighting->groundAmbientColor * CGlobalRendering::SMF_INTENSITY_MULT;
+	const float4 diffuse = sunLighting->groundDiffuseColor * CGlobalRendering::SMF_INTENSITY_MULT;
 	shader->Enable();
 	shader->SetUniform("sun", sun.x, sun.y, sun.z, 0.0f);
 	shader->SetUniform("ambient", ambient.x, ambient.y, ambient.z, 0.0f);
