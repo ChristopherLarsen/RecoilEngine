@@ -10,6 +10,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
+#include "Game/KT1/UI/HudHost/HudStore.h"
 
 #include "lib/lua/include/LuaInclude.h"
 
@@ -38,6 +39,7 @@ protected:
 			{"action", "multifunction", "maptools"},
 			{"action", "pausegame", "pause"},
 			{"on", "hidden", "hidden"},
+			{"on", "modalopen", "modalopen"},
 			{"callin", "GamePaused", "gamepaused"},
 			{"callin", "GameOver", "ended"},
 			{"take", "session"},
@@ -88,6 +90,7 @@ protected:
 		else if (name == "maptools") ToggleControls(S::Group::Map);
 		else if (name == "reveal") Reveal(ArgBool(0));
 		else if (name == "menu") SetMenu(ArgNil(0) ? !menu.list : ArgBool(0));
+		else if (name == "modalopen") SetRow(false);   // also clears a pending game menu request
 		else if (name == "menuopen") {
 			lua_pushboolean(L, menu.list);
 			return 1;
@@ -167,6 +170,7 @@ private:
 		Call("WG.hudNative.Ask", {std::string(NAME), std::string(id), std::string("text"), key});
 	}
 	void SetMenu(bool open) {
+		if (open && HudCore::BlocksGameMenu(L)) return;
 		if (open && !menu.list) {
 			if (hidden) return;
 			Reveal(false);
@@ -177,6 +181,7 @@ private:
 		PaintMenu();
 	}
 	void SetRow(bool open) {
+		if (open && HudCore::BlocksGameMenu(L)) return;
 		menu.Row(open);
 		PaintMenu();
 	}

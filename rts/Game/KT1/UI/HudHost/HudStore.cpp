@@ -263,6 +263,9 @@ int LModalOpen(lua_State* L) {           // the dialog, its close function
 	state->modal = id;
 	if (state->modalClose != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, state->modalClose);
 	state->modalClose = luaL_ref(L, LUA_REGISTRYINDEX);
+	// The next key can arrive before Update. Lower the in-game menu now,
+	// including a request from the clock waiting for the next step.
+	if (Bulkhead()) Emit(L, "modalopen", 0);
 	HudKit::Class("backdrop", "hidden", false);
 	HudKit::Class(id, "hidden", false);
 	return 0;
@@ -293,6 +296,15 @@ int LStatusRefresh(lua_State* L) {
 }
 
 } // namespace
+
+bool BlocksGameMenu(lua_State* L, bool fieldFocused) {
+	if (!Bulkhead()) return false;
+	if (fieldFocused || !state || !state->modal.empty()) return true;
+	PushWg(L, {"textFocus"});
+	const bool focused = lua_toboolean(L, -1) != 0;
+	lua_pop(L, 1);
+	return focused;
+}
 
 void ApplyScale(lua_State* L) {
 	constexpr float SETTLE = 2.0f;       // DESIGN: updates until a new layout is measured

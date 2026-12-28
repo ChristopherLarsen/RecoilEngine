@@ -12,6 +12,7 @@ struct lua_State;
 namespace KT1::HudCore {
 
 int LCore(lua_State* L);
+bool BlocksGameMenu(lua_State* L, bool fieldFocused = false);   // the foreground Bulkhead menu yields to modal and text input
 
 } // namespace KT1::HudCore
 

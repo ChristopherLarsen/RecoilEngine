@@ -17,6 +17,7 @@
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudStore.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/FileSystem/FileHandler.h"
@@ -46,6 +47,7 @@ protected:
 		if (SwitchMode() != Mode::On || M::ModOption("frontend") == "1" || M::ModOption("setup_menu") == "1") return {};
 		return {-1100, {   // DESIGN: the widget's layer
 			{"step", "", "", {"hudSession.MenuOpen", "actions"}},
+			{"on", "modalopen", "modalopen"},
 			{"callin", "GameOver", "over"},
 			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus", "keyMods.shift"}},
 			{"api", "feGame.OpenMenu", "openmenu"},
@@ -92,6 +94,10 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (!menu) return 0;
+		if (name == "modalopen") {
+			host->CloseMenu();              // no queued actions, no simulated Escape
+			return 0;
+		}
 		Drain();                           // a click this frame comes before what is asked now
 		const int results = Handle(name);
 		Drain();
@@ -172,7 +178,7 @@ private:
 	}
 	void OpenMenu() {
 		// FrontGlue owns F10 once the full menu is available. Match the session button's drop-down rules.
-		if (host->DialogOpen() || menu->Page()) return;
+		if (host->DialogOpen() || menu->Page() || HudCore::BlocksGameMenu(L)) return;
 		Call("WG.hudSession.Reveal", {false});
 		Call("WG.hudRelations.Close");
 		Call("WG.hudTools.SetOpen", {false});
@@ -180,8 +186,8 @@ private:
 		menu->Open(static_cast<int>(M::Float(M::TeamParam(L, M::OwnTeam(), "mch_recall_vote"), 0.0f)));
 	}
 	void MenuAction() {
-		if (host->DialogCancels()) host->DialogKey(Front::Key::ESC);
-		else OpenMenu();
+		if (!host->DialogCancels()) return OpenMenu();
+		if (!HudCore::BlocksGameMenu(L, host->TextFocused())) host->DialogKey(Front::Key::ESC);
 	}
 	void QuickSave() {
 		if (menu->CanSave()) menu->files.Save(Core::Front::QUICK_SAVE);
