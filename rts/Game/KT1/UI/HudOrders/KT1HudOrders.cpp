@@ -474,6 +474,8 @@ private:
 		for (int i = 0; i < tile.GetNumChildren(); ++i) {
 			auto* count = tile.GetChild(i);
 			if (!count->IsClassSet("lcount")) continue;
+			// A drawn armed outline keeps the full badge width for both layouts.
+			tile.SetClass("count-slot", true);
 			// A footer change can resize the same tile without rebuilding the grid.
 			auto original = count->GetAttribute<Rml::String>("data-full-count", "");
 			if (original.empty()) {
