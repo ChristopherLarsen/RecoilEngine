@@ -23,7 +23,7 @@ Input Base() {
 
 KT1_CASE("HUD-ORDERS-DECK", "two rows preserve every input index, including switches, disabled orders and unknowns") {
 	namespace P = KT1::Core::HudUnitPanel;
-	for (int n: {0, 1, 7, 14, 15, 16, 17, 23, 40}) {
+	for (int n: {0, 1, 7, 14, 15, 16, 17, 23, 25, 29, 40}) {
 		std::vector<std::string> actions;
 		for (int i = 0; i < n; ++i) actions.push_back(i % 2 ? "toggle_shield" : "move");
 		const auto deck = P::ArrangeDeck(actions);
@@ -33,6 +33,7 @@ KT1_CASE("HUD-ORDERS-DECK", "two rows preserve every input index, including swit
 			const auto& tile = deck[i];
 			KT1_CHECK(tile.special == (i % 2 != 0));
 			KT1_CHECK(tile.left >= 0 && tile.width > 0 && tile.left + tile.width <= 352);
+			KT1_CHECK_EQ(tile.GlyphSize(), tile.width < 26 ? tile.width : 26);
 			KT1_CHECK((tile.top == 0 || tile.top == 48) && occupied.insert(tile.cell).second);
 		}
 		if (n > 1) KT1_CHECK(deck[0].left == 0 && deck[1].left + deck[1].width == 352);

@@ -504,6 +504,7 @@ private:
 				HudKit::Style(tile, "left", std::to_string(deck[i].left) + "dp");
 				HudKit::Style(tile, "top", std::to_string(deck[i].top) + "dp");
 				HudKit::Style(tile, "width", std::to_string(deck[i].width) + "dp");
+				HudKit::Style(tile, "font-size", std::to_string(deck[i].GlyphSize()) + "dp");
 			}
 			expanded = false;
 			Class("orders-more", "hidden", true);

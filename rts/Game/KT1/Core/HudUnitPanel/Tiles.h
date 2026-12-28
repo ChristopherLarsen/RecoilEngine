@@ -66,6 +66,7 @@ struct DeckTile {
 	int cell;
 	bool special;
 	int left, top, width;
+	int GlyphSize() const { return std::min(26, width); }   // DESIGN: square art, at most 26dp
 };
 inline std::vector<DeckTile> ArrangeDeck(const std::vector<std::string>& actions) {
 	constexpr int WIDTH = 352, STEP = 48, GAP = 2;   // DESIGN: inner grid in dp
