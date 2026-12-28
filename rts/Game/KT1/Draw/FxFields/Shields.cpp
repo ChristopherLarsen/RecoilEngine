@@ -42,7 +42,7 @@ void InitShields(ShieldState& s, const ShieldConfig& c, int32_t maxUnits) {
 	s.instances.items.reserve(static_cast<size_t>(std::max(c.max, 0)));
 }
 
-ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx::ShieldState& e, float now) {
+ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx::ShieldState& e, float now, bool named) {
 	if (e.up < 0) {
 		s.shields.Apply(s.units.Remove(e.unit));
 		return ShieldChange::None;
@@ -63,6 +63,8 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	sh.up = up;
 	if (fresh) {
 		sh.faction = e.faction;
+		sh.checkPersonal = !named && e.kind == ShieldKind::Personal && e.faction == Faction::Human;
+		sh.greyCommander = false;
 		sh.seed = static_cast<float>(e.unit % SEED_STEPS) / static_cast<float>(SEED_STEPS);
 		if (up) sh.upSince = now;
 		return ShieldChange::None;
@@ -169,7 +171,7 @@ float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark
 }
 
 float HitAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now) {
-	const float a = (now - hit.time) / std::max(StyleOf(c, shield.faction).hit_gone_s, TINY);
+	const float a = (now - hit.time) / std::max(StyleOf(c, shield.StyleFaction()).hit_gone_s, TINY);
 	return (a < 0.0f || a >= 1.0f || RippleAge(c, shield, hit, now) < 0.0f) ? -1.0f : a;
 }
 
@@ -226,8 +228,9 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 	const Vec3 at = ShieldCentre(sh, place.pos, place.mid, place.axes);
 	const ShieldAxes u = sh.Hull() ? place.axes : ShieldAxes{};
 	const Vec3 h = sh.Hull() ? Vec3{sh.hullHalf.x / r, sh.hullHalf.y / r, sh.hullHalf.z / r} : Vec3{1.0f, 1.0f, 1.0f};   // DESIGN: x, y, z
-	const ShieldStyle& st = StyleOf(c, sh.faction);
-	const Rgb fill = ShieldTint(c, sh.faction, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
+	const Faction style = sh.StyleFaction();
+	const ShieldStyle& st = StyleOf(c, style);
+	const Rgb fill = ShieldTint(c, style, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
 	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * std::max(ShieldOpacity(c, sh.fraction), detail ? ShownGlow(c, sh, now) : 0.0f)},
 		{rim.r, rim.g, rim.b, static_cast<float>(st.look)},
 		{detail ? Assemble(c, sh, now) : 1.0f, 0.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
