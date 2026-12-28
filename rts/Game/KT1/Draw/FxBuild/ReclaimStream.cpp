@@ -289,6 +289,7 @@ void VortexLines(const ReclaimConfig& c, int32_t version, std::span<const Reclai
 	const size_t n = std::min(pairs.size(), static_cast<size_t>(std::max(c.max_emitters, 0)));
 	const float* rgb = Stream::RIBBON_RGB;
 	for (const ReclaimPair& w : pairs.first(n)) {
+		if (w.moving) continue;   // Same capped pairs and movement gate as Emit. Existing particles still fly.
 		lines.push_back({{w.target.x, w.target.y + w.targetRadius * Stream::CONE_LIFT, w.target.z},
 			{rgb[0], rgb[1], rgb[2], Stream::RIBBON_ALPHA_FAR}});   // DESIGN: rgb
 		lines.push_back({{w.nozzle.x, w.nozzle.y, w.nozzle.z},

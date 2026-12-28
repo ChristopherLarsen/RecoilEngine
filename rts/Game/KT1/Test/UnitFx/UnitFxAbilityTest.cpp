@@ -2,6 +2,10 @@
 // KT1 UnitFx Core tests: teleport, sacrifice, remnant, falling aircraft, charge glows and damage over time ticks
 // (LUA-FREE D03).
 
+#include <algorithm>
+#include <string_view>
+
+#include "Game/KT1/Draw/FxCommon/CommanderFx.h"
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
 using namespace UnitFxTest;
@@ -30,6 +34,66 @@ UnitNow At(float x, float y, float z, Faction faction = Faction::Human) {
 }
 
 } // namespace
+
+KT1_RATE_CASE("UFXA-COMMANDER-TELE", "both visible charges, jump ends and allied line take only the TELE palette") {
+	struct Row { std::string_view name; float r, g, b; };
+	constexpr Row rows[] = {
+		{"hum_cmd_01", 0.5f, 0.83f, 1}, {"ara_cmd_01", 0.62f, 0.95f, 0.2f},
+		{"y_cmd_01", 0.55f, 0.5f, 1}, {"z_cmd_01", 0.31f, 0.816f, 0.961f}
+	};
+	for (const auto& row : rows) {
+		const int rate = testCase.StepsPerSecond();
+		Rig rig(testCase, rate);
+		// The small rig's Hadean main differs from the shipped palette.
+		auto& had = rig.roster.factions.at(static_cast<size_t>(Faction::Hadean));
+		had.main[0] = 0.31f;
+		had.main[1] = 0.816f;
+		had.main[2] = 0.961f;
+		Fx::UnitDefFx def;
+		def.flags = Fx::UnitDefFlag::Command;
+		std::copy(row.name.begin(), row.name.end(), def.name);
+		auto& u = rig.scene.units[7];
+		u = At(100, 5, 100);
+		u.commander = KT1::FxDraw::CommanderFaction(def);
+		const Env e = rig.Ask();
+		OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Start, 10), u.TeleportFaction(), true);
+		EmitTeleports(rig.s, rig.At(5 * rate), e);
+		KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u);
+		OnTeleport(rig.s, rig.At(6 * rate), e, Jump(Fx::TeleportKind::Jump, 120), u.TeleportFaction(), true);
+		KT1_CHECK(rig.s.teleports.empty() && u.faction == Faction::Human);
+		KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u + 45u + 49u + 18u);
+		KT1_CHECK_EQ(rig.Added(Pool::Spark), 20u);
+		for (const Pool pool : {Pool::Glow, Pool::Spark})
+			for (uint32_t i = 0; i < rig.Added(pool); ++i)
+				KT1_CHECK(Coloured(rig.P(pool).slots[i], row.r, row.g, row.b));
+	}
+}
+
+KT1_RATE_CASE("UFXA-COMMANDER-FOG", "an enemy destination alone never gains a hidden commander colour") {
+	const int rate = testCase.StepsPerSecond();
+	Rig rig(testCase, rate);
+	const Env e = rig.Ask();
+	auto& u = rig.scene.units[7];
+	u = At(100, 5, 100);
+	u.commander = Faction::Grey;
+	auto m = Jump(Fx::TeleportKind::Start, 10);
+	m.seenTo = 1;
+	OnTeleport(rig.s, rig.At(0), e, m, u.TeleportFaction(), false);
+	u.visible = false;
+	EmitTeleports(rig.s, rig.At(5 * rate), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 6u);
+	m.kind = Fx::TeleportKind::Jump;
+	m.seenFrom = 0;
+	m.value = 120;
+	OnTeleport(rig.s, rig.At(6 * rate), e, m, u.TeleportFaction(), false);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 6u + 49u);
+	KT1_CHECK_EQ(rig.counters.lines + rig.counters.departs, 0u);
+	for (uint32_t i = 0; i < rig.Added(Pool::Glow); ++i)
+		KT1_CHECK(Coloured(rig.P(Pool::Glow).slots[i], 0.5f, 0.83f, 1.0f));
+	u.visible = true;
+	u.faction = Faction::Hadean;
+	KT1_CHECK(u.TeleportFaction() == Faction::Hadean);
+}
 
 KT1_CASE("UFXA-JUMP-VIEWS", "an enemy sees the end it sees: the departure only, 36 motes and a column of 9") {
 	Rig rig(testCase, 30);

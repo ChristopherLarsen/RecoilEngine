@@ -251,7 +251,7 @@ void System::GatherBuilders(const DrawContext& ctx) {
 		}
 		b.builder = id;
 		b.work = &w;
-		if (const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) b.faction = def->faction;
+		if (const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) b.faction = BeamFaction(*def, w);
 		b.dist = SquaredFrom(eye, w.source);
 		b.visible = true;
 		builders.push_back(b);

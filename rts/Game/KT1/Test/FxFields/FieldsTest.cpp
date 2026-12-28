@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Shields/ShieldState.h"
@@ -44,6 +45,44 @@ KT1_CASE("FXF-SHIELD", "up assembles, one that breaks or is switched off is gone
 	KT1_CHECK(Near(ShownGlow(c, sh, 31.0f), 1.0f) && Near(ShownGlow(c, sh, 34.5f), 0.5f) && ShownGlow(c, sh, 37.5f) == 0.0f);
 	OnShieldState(s, c, State(-1, 0.0f), 26.0f);
 	KT1_CHECK_EQ(s.units.Size(), 0);
+}
+
+KT1_CASE("FXF-GREY-PERSONAL", "resolve a visible Grey personal shield once, honour the first scene override and retain hit state") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	const ShieldPlace place{{1, 2, 3}, {1, 9, 3}, 20.0f, {}, {}};
+	constexpr std::string_view names[] = {"hum_cmd_01", "ara_cmd_01", "y_cmd_01", "z_cmd_01", "y_cmd"};
+	for (const auto name : names) {
+		Fx::UnitDefFx def;
+		def.flags = Fx::UnitDefFlag::Command;
+		std::copy(name.begin(), name.end(), def.name);
+		for (const bool named : {false, true}) {
+			auto e = State(1, 1.0f);
+			e.kind = Fx::ShieldKind::Personal;
+			OnShieldState(s, c, e, 0, named);
+			Shield& sh = s.shields[s.units.SlotOf(5)];
+			KT1_CHECK(sh.StyleFaction() == Fx::Faction::Human);
+			OnShieldState(s, c, e, 0.1f);   // no change to the first override
+			sh.ResolvePersonal(def);
+			const bool grey = !named && name == "y_cmd_01";
+			const auto before = PackShield(c, sh, place, 0.25f, true);
+			KT1_CHECK(Near(before.rim[3], grey ? 2 : 0));
+			KT1_CHECK(Near(before.fill[0], grey ? 0.784f : 0.498f) && Near(before.fill[1], grey ? 0.722f : 0.827f));
+			KT1_CHECK(Near(before.fill[2], 1) && Near(before.fill[3], grey ? 0.24f : 0.30f));
+			KT1_CHECK(OnShieldHit(s, c, 5, 0.3f));
+			AddPatch(s, c, 5, {100, 50, 0}, {}, 0.3f);
+			OnShieldState(s, c, e, 0.4f);
+			auto after = PackShield(c, sh, place, 0.4f, true);
+			PackHits(c, sh, 0.4f, s.texels, after);
+			KT1_CHECK(Near(after.hits[1], 1) && Near(after.rim[3], before.rim[3]) && Near(after.fill[3], before.fill[3]));
+			KT1_CHECK(Near(PackShield(c, sh, place, 0.4f, false).rim[3], before.rim[3]));
+			e.kind = Fx::ShieldKind::Bubble;
+			OnShieldState(s, c, e, 0.5f);
+			KT1_CHECK(sh.StyleFaction() == Fx::Faction::Human);
+			OnShieldState(s, c, State(-1, 0), 0.6f);
+		}
+	}
 }
 
 KT1_CASE("FXF-HIT", "a hit counts for 2 s; a dome's stays above the ground; a hit makes the fall a collapse") {

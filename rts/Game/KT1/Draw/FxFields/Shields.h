@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Common/Column.h"
 #include "Game/KT1/Core/Common/DenseIndex.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Draw/FxCommon/CommanderFx.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
 
@@ -122,6 +123,7 @@ struct ShieldHitMark { Vec3 dir; float time = 0.0f; int32_t ripples = 1; bool la
 
 struct Shield {
 	bool up = false;
+	bool checkPersonal = false, greyCommander = false;
 	float fraction = 1.0f;
 	Core::Fx::ShieldKind kind = Core::Fx::ShieldKind::Bubble;
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
@@ -131,6 +133,16 @@ struct Shield {
 	float patchLife = 0.0f;              // seconds; 0: ShieldConfig::ripple_life_s
 	float upSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
 	std::vector<ShieldHitMark> hits;     // the live ones, and the ended ones since the last hit
+
+	// A shield may first register outside LOS. Resolve once its unit and def are visible.
+	void ResolvePersonal(const Core::Fx::UnitDefFx& def) {
+		if (!checkPersonal || kind != Core::Fx::ShieldKind::Personal) return;
+		checkPersonal = false;
+		greyCommander = def.faction == Core::Fx::Faction::Human && KT1::FxDraw::CommanderFaction(def) == Core::Fx::Faction::Grey;
+	}
+	Core::Fx::Faction StyleFaction() const {
+		return greyCommander && kind == Core::Fx::ShieldKind::Personal ? Core::Fx::Faction::Grey : faction;
+	}
 
 	void ClearHits() {
 		lastHit = Shield{}.lastHit;
@@ -163,7 +175,7 @@ Vec3 ShieldCentre(const Shield& shield, const Vec3& pos, const Vec3& mid, const 
 
 void InitShields(ShieldState& s, const ShieldConfig& c, int32_t maxUnits);
 // ShieldState event; up -1 removes the shield. Returns what changed
-ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx::ShieldState& e, float now);
+ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx::ShieldState& e, float now, bool named = false);
 // PARITY: lua/shield.lua ApplyDamage: with `live` patches up, a hit whose roll (1 .. size, both ends) is this makes none.
 // size: the shield's diameter in map units
 bool Thinned(int32_t live, float size, int32_t roll);

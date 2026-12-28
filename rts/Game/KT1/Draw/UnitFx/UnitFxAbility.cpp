@@ -101,7 +101,7 @@ void ChargePulse(UnitFxState& s, const Frame& f, const Env& e, const UnitNow& u,
 	const float p = std::clamp(progress, 0.0f, 1.0f);
 	const float radius = c.charge_radius0 + (c.charge_radius1 - c.charge_radius0) * p;
 	const float k = Shape::CHARGE_LOW + Shape::CHARGE_GAIN * p;
-	const Rgb colour = Energy(f, u.faction);
+	const Rgb colour = Energy(f, u.TeleportFaction());
 	for (int32_t i = 0; i < c.charge_motes; i++) {
 		const float a = s.random.Unit() * Shape::TAU;
 		const float speed = radius / c.charge_life;
