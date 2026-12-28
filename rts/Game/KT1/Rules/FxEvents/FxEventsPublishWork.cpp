@@ -183,6 +183,7 @@ void Publisher::Muzzle(const CUnit& u) {
 
 // KT1 hot
 void Publisher::Contrail(const CUnit& u) {
+	constexpr uint8_t WINGTIPS = 2; // DESIGN: one left and one right socket, or a single hull fallback
 	UnitPieces& known = pieces[u.unitDef->id];
 	if (!known.contrailKnown) {
 		PieceNames(u);
@@ -190,7 +191,7 @@ void Publisher::Contrail(const CUnit& u) {
 		if (known.contrails == 0) {
 			const auto* def = unitDefs.Current(u.unitDef->id);
 			known.wingPair = def != nullptr && CoreFx::FighterWingPair(*def, pieceNames, known.contrail);
-			if (known.wingPair) known.contrails = 2;
+			if (known.wingPair) known.contrails = WINGTIPS;
 		}
 		known.contrailKnown = true;
 	}
@@ -199,7 +200,7 @@ void Publisher::Contrail(const CUnit& u) {
 	for (int32_t i = 0; i < known.contrails; ++i)
 		if (PiecePos(u, known.contrail[i], s.point[s.count])) ++s.count;
 	// An incomplete pair falls back to the single hull trail. Keep authored contrails independent.
-	if (known.wingPair && s.count != 2) return;
+	if (known.wingPair && s.count != WINGTIPS) return;
 	if (s.count > 0) contrails.Put(u.id, unitSerial[u.id], s);
 }
 
