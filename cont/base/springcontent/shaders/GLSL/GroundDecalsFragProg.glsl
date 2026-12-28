@@ -398,10 +398,11 @@ float SupComFogMul(vec2 xz) {
 
 // Same world-space grunge sample for both masks. The prior plate's albedo
 // and normal are already on screen, so only the missing coverage is needed.
+const float TARMAC_CORE_ALPHA = 0.96;
 float TarmacCoverage(vec2 q, float grunge) {
 	float d = pow(pow(q.x, vTarmac.w) + pow(q.y, vTarmac.w), 1.0 / vTarmac.w);
 	float cover = 1.0 - smoothstep(vTarmac.y, 0.97, d + grunge);
-	return 0.96 * cover * (1.0 - smoothstep(0.92, 1.0, max(q.x, q.y)));
+	return TARMAC_CORE_ALPHA * cover * (1.0 - smoothstep(0.92, 1.0, max(q.x, q.y)));
 }
 
 void main() {
@@ -452,13 +453,33 @@ void main() {
 		mainCol.a = TarmacCoverage(abs(q), grunge);
 		vec3 vPriorMask = vMarkOrMask;
 		vec2 prior = abs(q + vPriorMask.xy);
-		if (vPriorMask.z > 0.0 && max(prior.x, prior.y) < 1.0) {
-			// For identical colours, p + (1-p) * extra = max(p, a).
-			// Include the shader's existing alpha tint before solving for extra.
+		bool fadingMiddle = vUVWrapDist == -1.0;
+		if ((vPriorMask.z > 0.0 || fadingMiddle) && max(prior.x, prior.y) < 1.0) {
 			float tint = 2.0 * vTintColor.a;
 			float p = TarmacCoverage(prior, grunge) * vPriorMask.z * tint;
+			float outer = p;
+			vec2 stepUV = abs(vPriorMask.xy);
+			// A and C overlap only inside B. B is half a step from A
+			// and uses the close-pair maximum, even on its last frame.
+			if (fadingMiddle) {
+				stepUV *= 2.0;
+				vec2 first = abs(q + 2.0 * vPriorMask.xy);
+				outer = max(first.x, first.y) < 1.0 ? TarmacCoverage(first, grunge) * alpha * tint : 0.0;
+				p = max(p, outer);
+			}
 			float a = mainCol.a * alpha * tint;
-			alpha *= max(0.0, a - p) / max(1e-7, a * (1.0 - p));
+			float target = a;
+			// When centres are more than a half-side apart, two soft rims
+			// can leave a grass stripe. Blend towards their ordinary union
+			// by 5/8 spacing. Keep a solid core and its zoom fade unchanged.
+			float spacing = max(stepUV.x, stepUV.y);
+			if (spacing > 1.0) {
+				float scale = fadingMiddle ? alpha : max(alpha, vPriorMask.z);
+				float joined = min(TARMAC_CORE_ALPHA * tint * scale, a + outer * (1.0 - a / max(scale, 1e-7)));
+				target = mix(a, joined, smoothstep(1.0, 1.25, spacing));
+			}
+			// p + (1-p) * extra = max(p, target). Only emit missing coverage.
+			alpha *= max(0.0, target - p) / max(1e-7, a * (1.0 - p));
 		}
 	} else {
 		mainCol = GetColorByRelUV(uvTL.xy, uvBL.xy, uvTR.xy, uvBR.xy, relUV);
