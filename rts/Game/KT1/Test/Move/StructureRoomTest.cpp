@@ -154,6 +154,44 @@ KT1_CASE("ROOM-BOX", "a box needs its half width beside a wall, its half length 
 	KT1_CHECK(BoxRoom(9, 9, 0, 1, 1, 0, 8) == 8);
 }
 
+KT1_CASE("ROOM-REAR-PAD", "reserve a turn only beside the pad crossed by this rear order") {
+	KT1_CHECK(AcrossPad(0, 36, 0, -94, 20, 20));
+	KT1_CHECK(AcrossPad(-36, 0, 102, 0, 20, 20));
+	KT1_CHECK(!AcrossPad(0, 36, 0, 94, 20, 20));
+	KT1_CHECK(!AcrossPad(0, 36, 94, 0, 20, 20));
+	KT1_CHECK(!AcrossPad(0, 36, 0, -18, 20, 20));
+	KT1_CHECK(!AcrossPad(0, 36, 24, -94, 20, 20));
+	const auto side = ReturningAlong(24.19f, -8.14f, 0, -102, 20, 20, SQ);
+	KT1_CHECK(side.Faces(1, 0) && !side.Faces(-1, 0) && !side.Faces(0.8f, 0.6f));
+	KT1_CHECK(ReturningAlong(6, -24, 94, 0, 20, 20, SQ).Faces(0, -1));
+	KT1_CHECK(!ReturningAlong(24, -17, 0, -94, 20, 20, SQ).Faces(1, 0));
+	KT1_CHECK(!ReturningAlong(24, -6, 94, 0, 20, 20, SQ).Faces(1, 0));
+	KT1_CHECK(!ReturningAlong(19, -6, 0, -94, 20, 20, SQ).Faces(1, 0));
+	KT1_CHECK(!ReturningAlong(28, -6, 0, -94, 20, 20, SQ).Faces(1, 0));
+	// L24518. A straight wall ends at x=40. A model cell reaches x=41.
+	// Step through the measured approach until the ordinary rule clips.
+	for (float heading: {-0.24937f, -0.26862f}) {
+		const float fz = -std::sqrt(1.0f - heading * heading);
+		for (bool departure: {false, true}) {
+			float x = 45.15f, z = 16.0f;
+			for (int step = 0; step < 9; ++step) {
+				float dx = heading * 0.5f, dz = fz * 0.5f;
+				const auto s = ReturningAlong(x + dx - 20, z + dz - 20, 0, -94, 20, 20, SQ);
+				const auto room = [&](float nx, float nz) {
+					if (departure && s.Faces(nx, nz)) return TurnRoom(3.4f, 3.6f, SQ);
+					return BoxRoom(3.4f, 3.6f, heading, fz, nx, nz, SQ);
+				};
+				StepWithRoom(x, z, dx, dz, SQ, 3.4f, SQ, room, House, false);
+				KT1_CHECK(dx * dx + dz * dz <= 0.2501f);
+				x += dx; z += dz;
+			}
+			KT1_CHECK(z < 12);
+			const float insideSample = x - 2.9f * std::fabs(fz) - 3.1f * std::fabs(heading);
+			KT1_CHECK((insideSample >= 41.0f) == departure);
+		}
+	}
+}
+
 KT1_CASE("ROOM-TURN", "a compact unit coming back beside its factory leaves room to swing its corners past the wall") {
 	const float radius = TurnRoom(3.4f, 3.6f, SQ);
 	KT1_CHECK(radius > 4.95f && radius < 4.96f);

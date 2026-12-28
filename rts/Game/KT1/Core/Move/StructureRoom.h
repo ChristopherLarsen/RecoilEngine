@@ -30,6 +30,31 @@ inline float TurnRoom(float halfWidth, float halfLength, float square)
 	return std::sqrt(halfWidth * halfWidth + halfLength * halfLength);
 }
 
+// Bug 32. A rear order takes a ramp on the other side of its goal.
+// All coordinates relative to the stationary factory, in world axes.
+inline bool AcrossPad(float wx, float wz, float gx, float gz, float hx, float hz)
+{
+	return (std::fabs(wx) > hx && std::fabs(wz) < hz && wx * gx < 0 && std::fabs(gx) > hx && std::fabs(gz) < hz)
+	    || (std::fabs(wz) > hz && std::fabs(wx) < hx && wz * gz < 0 && std::fabs(gz) > hz && std::fabs(gx) < hx);
+}
+
+// Only the outward wall normal alongside the route back. Leave the opposite
+// wall of a narrow lane and the half-square at each corner alone (DESIGN).
+struct ReturnSide {
+	float x = 0, z = 0;
+	bool Faces(float nx, float nz) const { return (x != 0 || z != 0) && nx == x && nz == z; }
+};
+
+inline ReturnSide ReturningAlong(float x, float z, float gx, float gz, float hx, float hz, float square)
+{
+	const float ax = std::fabs(x), az = std::fabs(z);
+	if (std::fabs(gz) > hz && std::fabs(gx) < hx && ax >= hx && ax < hx + square && az <= hz - square * 0.5f)
+		return {x > 0 ? 1.0f : -1.0f, 0.0f};
+	if (std::fabs(gx) > hx && std::fabs(gz) < hz && az >= hz && az < hz + square && ax <= hx - square * 0.5f)
+		return {0.0f, z > 0 ? 1.0f : -1.0f};
+	return {};
+}
+
 // the blocked square (x, z) stands most too near to: by how much, and the way out of it. room(nx, nz): the distance it wants to a wall with
 // that normal, never over `most`
 struct RoomShort {
