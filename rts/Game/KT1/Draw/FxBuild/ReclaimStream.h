@@ -92,10 +92,12 @@ struct ReclaimPair {                  // a reclaiming builder: from the target t
 	Core::Fx::Vec3 nozzle, target;
 	float targetRadius = 0.0f;
 	bool moving = false;
+	int32_t slot = 0;                 // index in the builder's ordered nano sources
 };
 
 struct ReclaimParticle {
 	int32_t builder = -1;
+	int32_t slot = 0;
 	Core::Fx::Vec3 from;
 	float t = 0.0f, life = 0.0f, size = 0.0f, rot = 0.0f, rotSpeed = 0.0f, phase = 0.0f, side = 0.0f, lift = 0.0f, aspect = 1.0f;
 	float rgb[3] = {0.0f, 0.0f, 0.0f};
@@ -106,7 +108,7 @@ struct ReclaimVertex { float pos[3] = {0.0f, 0.0f, 0.0f}; float rgba[4] = {0.0f,
 static_assert(sizeof(ReclaimVertex) == 28);
 
 struct ReclaimStats { uint32_t parts = 0, emitters = 0, spawned = 0; };
-struct ReclaimEmitter { int32_t builder = -1; float carry = 0.0f; };
+struct ReclaimEmitter { int32_t builder = -1; float carry = 0.0f; int32_t slot = 0; };
 
 struct ReclaimState {
 	std::vector<ReclaimParticle> particles;

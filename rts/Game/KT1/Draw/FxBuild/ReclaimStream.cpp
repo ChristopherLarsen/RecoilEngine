@@ -87,6 +87,7 @@ void Spawn(ReclaimState& s, const ReclaimConfig& c, const ReclaimVersion& v, con
 	if (static_cast<int32_t>(s.particles.size()) >= c.max_total) return;
 	ReclaimParticle p;
 	p.builder = w.builder;
+	p.slot = w.slot;
 	s.random.SeedFrom(static_cast<uint32_t>(w.builder), s.stats.spawned);
 	if (v.cone) SpawnCone(s, c, v, w, p);
 	else SpawnBall(s, c, v, w, p);
@@ -94,19 +95,23 @@ void Spawn(ReclaimState& s, const ReclaimConfig& c, const ReclaimVersion& v, con
 	s.stats.spawned++;
 }
 
-const Nozzle* NozzleOf(const ReclaimMemory& memory, int32_t builder) {
+bool SameNozzle(const auto& a, const auto& b) {
+	return a.builder == b.builder && a.slot == b.slot;
+}
+
+const Nozzle* NozzleOf(const ReclaimMemory& memory, const ReclaimParticle& p) {
 	for (const Nozzle& n : memory.nozzles)
-		if (n.builder == builder) return &n;
+		if (SameNozzle(n, p)) return &n;
 	return nullptr;
 }
 
 void KeepNozzle(ReclaimMemory& memory, const ReclaimPair& w) {
 	for (Nozzle& n : memory.nozzles)
-		if (n.builder == w.builder) {
+		if (SameNozzle(n, w)) {
 			n.pos = w.nozzle;
 			return;
 		}
-	memory.nozzles.push_back({w.builder, w.nozzle});
+	memory.nozzles.push_back({w.builder, w.nozzle, w.slot});
 }
 
 void Emit(ReclaimState& s, const ReclaimConfig& c, const ReclaimVersion& v, std::span<const ReclaimPair> live, float delta,
@@ -114,9 +119,9 @@ void Emit(ReclaimState& s, const ReclaimConfig& c, const ReclaimVersion& v, std:
 	for (const ReclaimPair& w : live) {
 		KeepNozzle(memory, w);
 		auto e = std::find_if(s.emitters.begin(), s.emitters.end(),
-			[&w](const ReclaimEmitter& x) { return x.builder == w.builder; });
+			[&w](const ReclaimEmitter& x) { return SameNozzle(x, w); });
 		if (e == s.emitters.end()) {
-			s.emitters.push_back({w.builder, 0.0f});
+			s.emitters.push_back({w.builder, 0.0f, w.slot});
 			e = s.emitters.end() - 1;
 		}
 		e->carry = w.moving ? 0.0f : e->carry + v.rate * delta;     // no reclaim, and no stream, while moving
@@ -126,7 +131,7 @@ void Emit(ReclaimState& s, const ReclaimConfig& c, const ReclaimVersion& v, std:
 		}
 	}
 	std::erase_if(s.emitters, [&live](const ReclaimEmitter& e) {
-		return std::none_of(live.begin(), live.end(), [&e](const ReclaimPair& w) { return w.builder == e.builder; });
+		return std::none_of(live.begin(), live.end(), [&e](const ReclaimPair& w) { return SameNozzle(w, e); });
 	});
 }
 
@@ -244,10 +249,10 @@ void StepReclaim(ReclaimState& s, const ReclaimConfig& c, int32_t version, std::
 	std::erase_if(s.particles, [&](ReclaimParticle& p) {
 		p.t += dt;
 		p.rot += p.rotSpeed * dt;
-		return !(p.t < p.life && NozzleOf(memory, p.builder) != nullptr);
+		return !(p.t < p.life && NozzleOf(memory, p) != nullptr);
 	});
 	std::erase_if(memory.nozzles, [&](const Nozzle& n) {     // a nozzle nothing flies to and nothing emits from
-		const auto mine = [&n](const auto& x) { return x.builder == n.builder; };
+		const auto mine = [&n](const auto& x) { return SameNozzle(x, n); };
 		return std::none_of(s.particles.begin(), s.particles.end(), mine) && std::none_of(s.emitters.begin(), s.emitters.end(), mine);
 	});
 	s.stats.parts = static_cast<uint32_t>(s.particles.size());
@@ -266,7 +271,7 @@ void BuildVertices(ReclaimState& s, const ReclaimConfig& c, int32_t version, con
 	if (v == nullptr) return;
 	Quads q{s.vertices, {}};
 	for (const ReclaimParticle& p : s.particles)
-		if (const Nozzle* n = NozzleOf(memory, p.builder)) Draw(q, c, *v, p, n->pos, right, up);
+		if (const Nozzle* n = NozzleOf(memory, p)) Draw(q, c, *v, p, n->pos, right, up);
 }
 
 void BuildVertices(ReclaimState& s, const ReclaimConfig& c, int32_t version, std::span<const ReclaimPair> pairs,

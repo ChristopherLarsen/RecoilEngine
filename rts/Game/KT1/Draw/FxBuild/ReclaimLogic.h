@@ -57,8 +57,8 @@ constexpr float RIBBON_ALPHA_NEAR = 0.35f;   // DESIGN: at the nozzle
 constexpr float RIBBON_WIDTH = 3.0f;         // DESIGN: pixels
 }
 
-struct Nozzle { int32_t builder = -1; Core::Fx::Vec3 pos; };
-struct ReclaimMemory { std::vector<Nozzle> nozzles; };     // the last known nozzle of every builder with particles
+struct Nozzle { int32_t builder = -1; Core::Fx::Vec3 pos; int32_t slot = 0; };
+struct ReclaimMemory { std::vector<Nozzle> nozzles; };     // last position of each nozzle with particles
 
 void InitReclaim(ReclaimState& s, const ReclaimConfig& c);
 // pairs: the reclaiming builders, nearest first; version 1 .. 3 (any other: the stream is emptied)

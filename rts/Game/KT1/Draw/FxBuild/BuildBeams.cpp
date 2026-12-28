@@ -113,7 +113,8 @@ Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const 
 	Vec3 point = WeldPoint(c, w, random);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
-	if (faction == static_cast<int32_t>(Core::Fx::Faction::Human) && w.kind == BuildWork::Build) {
+	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
+	if (faction == static_cast<int32_t>(Core::Fx::Faction::Human) && w.kind == BuildWork::Build && w.targetBuild < 1.0f) {
 		const float dx = w.source.x - w.targetMid.x, dz = w.source.z - w.targetMid.z;
 		const float length = std::hypot(dx, dz);
 		if (length > Shape::SHORT_BEAM) {
@@ -366,11 +367,12 @@ void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> b
 		if (Waiting(s, c, b, now)) continue;
 		const bool reclaim = w.kind == BuildWork::Reclaim;
 		if (reclaim && env.memory != nullptr) env.memory->reclaim++;
-		if (reclaim && env.stream != nullptr)
+		if (reclaim && env.stream != nullptr) {
+			int32_t slot = 0;
 			ForEachSource(w, [&](const Vec3& from) {
-				env.stream->push_back({b.builder, from, w.targetMid, RadiusOf(w), w.builderMoving != 0});
+				env.stream->push_back({b.builder, from, w.targetMid, RadiusOf(w), w.builderMoving != 0, slot++});
 			});
-		else if (Welds(w.kind) && w.targetIsFeature == 0) {
+		} else if (Welds(w.kind) && w.targetIsFeature == 0) {
 			int32_t f = static_cast<int32_t>(b.faction);
 			if (f < 0 || f >= static_cast<int32_t>(Core::Fx::Faction::Count)) f = 0;
 			if (c.forms[f].textured)

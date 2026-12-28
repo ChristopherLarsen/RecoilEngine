@@ -104,6 +104,21 @@ KT1_CASE("FXB-SEAM", "Human welds traverse the visible construction seam and cha
 	KT1_CHECK(rig.s.beams.items.front().endPhase[0] > 180);
 }
 
+KT1_CASE("FXB-REPAIR-CONTACT", "a completed curBuild uses the sampled repair point even when reported as Build") {
+	for (const auto kind : {Fx::BuildWork::Build, Fx::BuildWork::Repair}) {
+		Rig rig;
+		rig.c.forms[0].textured = true;
+		rig.c.weld.jitter = 0.0f;
+		Fx::BuildSample w = Work(kind);
+		w.targetBuild = 1.0f;
+		w.points = 1;
+		w.targetPieces[0] = {93, 7, 2};
+		rig.Step({Builder(1, w)}, 0.0f);
+		KT1_CHECK(!rig.s.beams.items.empty());
+		if (!rig.s.beams.items.empty()) KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, 93, 7, 2));
+	}
+}
+
 KT1_CASE("FXB-HEAT", "all textured forms register separately and the spark thins and cools after work stops") {
 	for (int i = 0; i < static_cast<int>(Fx::Faction::Count); ++i) {
 		Rig rig;
@@ -212,6 +227,22 @@ KT1_CASE("FXB-BEAM-STREAM", "with a stream version reclaim work goes to the stre
 	KT1_CHECK(rig.pairs[0].builder == 8 && rig.pairs[0].moving);
 	KT1_CHECK(At(rig.pairs[0].target, 100, 0, 0) && Near(rig.pairs[0].targetRadius, 20));
 	KT1_CHECK_EQ(rig.memory.reclaim, 1u);
+}
+
+KT1_CASE("FXB-RECLAIM-SLOTS", "every reclaim source reaches the stream with its own slot per builder") {
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Reclaim);
+	w.moreSources = 2;
+	w.more[0] = {1, 2, 3};
+	w.more[1] = {4, 5, 6};
+	rig.Step({Builder(8, w), Builder(9, w, 2)}, 1.0f, true);
+	KT1_CHECK_EQ(rig.pairs.size(), size_t(6));
+	if (rig.pairs.size() != 6) return;
+	for (size_t i : {size_t(0), size_t(3)}) {
+		KT1_CHECK(rig.pairs[i].slot == 0 && At(rig.pairs[i].nozzle, 0, 0, 0));
+		KT1_CHECK(rig.pairs[i + 1].slot == 1 && At(rig.pairs[i + 1].nozzle, 1, 2, 3));
+		KT1_CHECK(rig.pairs[i + 2].slot == 2 && At(rig.pairs[i + 2].nozzle, 4, 5, 6));
+	}
 }
 
 KT1_CASE("FXB-BEAM-CAP", "the nearest builders in view are drawn, at most max_beams") {
