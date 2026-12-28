@@ -19,7 +19,10 @@
 #include <utility>
 
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -43,7 +46,6 @@
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
-#include "System/TimeProfiler.h"
 
 namespace KT1 {
 
@@ -87,8 +89,17 @@ PlantFall* PlantFall::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<PlantFall*>(r) : nullptr;
 }
+void PlantFall::ResetRoots() {
+	rootQuota = {};
+	roots.Init(PF::RootQuota::LIMIT);
+}
 void PlantFall::Start() {
-	CTimeProfiler::RegisterTimer("KT1::PlantFall");
+	ResetRoots();
+	if (SwitchMode() != Mode::Check) SnapshotBoard::Get().Publish(roots);
+	Phases::Add(NAME, Core::SimHost::Phase::FrameEnd, 4815, 0, [this](const SimContext& c) {   // DESIGN: same order as PlantFall
+		if (rootQuota.step > c.frame) ResetRoots();   // rewind without a load
+		if (rootQuota.step == c.frame) roots.Commit();
+	});
 	BuildDefs();
 	for (const int id: featureHandler.GetActiveFeatureIDs()) Created(id);   // port 02-055: map props were placed before this rule started
 	SimHooks::AddExplosion(NAME, 1, [this](int, const WeaponDef* wd, const CExplosionParams& p) {   // R3b, in the explosion (after Damage, order 0)
@@ -120,6 +131,7 @@ void PlantFall::Save(Core::Registry::Writer& w) const {
 }
 bool PlantFall::Load(Core::Registry::Reader& r, uint32_t version) {
 	if (version != PF::SAVE_VERSION) return false;
+	ResetRoots();
 	Core::Registry::WalkIn a(r);
 	a(state);
 	return a.Ok();
@@ -379,6 +391,19 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f, float overlap) 
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
 	// PARITY:proptree.lua:73-86, 154-157 the first swing is the depth of the touch in map units
 	Fall(falls, ux, uz, f, false, d->kind == PF::SINGLE ? std::max(WHACK, overlap / MU) : WHACK);
+
+	// Only a new contact fall. For a broken cluster t denotes the chosen single stem.
+	if (!state.fallen.contains(falls)) return;
+	const float3& base = t->pos;
+	if (base.y < CGround::GetWaterLevel(base.x, base.z, true)) return;
+	const int32_t slot = rootQuota.Take(gs->frameNum);
+	if (slot < 0) return;
+	if (slot == 0) roots.Begin(gs->frameNum);
+	PF::RootDust dust{{base.x, base.y, base.z}, ux, uz, 0};
+	const int32_t teams = std::min(teamHandler.ActiveAllyTeams(), Core::Fx::SEEN_ALLY_TEAMS);
+	for (int32_t team = 0; team < teams; ++team)
+		if (IntelCoverageApi::PointSeen(team, base.x, base.y, base.z, true)) dust.seen |= 1u << team;
+	roots.Put(slot, static_cast<uint32_t>(falls), dust);
 }
 
 void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, until it lies flat
@@ -484,7 +509,7 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 	}
 }
 
-// ORDER: 4815, no phase: the gadget calls it
+// ORDER: 4815, FrameEnd commits display samples only. The gadget still drives the rule.
 KT1_REGISTER_SYSTEM(PlantFall, 4815, PlantFall)
 
 } // namespace KT1
