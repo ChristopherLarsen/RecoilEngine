@@ -51,8 +51,8 @@ protected:
 		paused = M::Paused();
 		PaintControls();
 		OnClick("sc-menu", [this] {
-			if (Bulkhead()) SetRow(!menu.row);
-			else SetMenu(!menu.list);
+			if (!Bulkhead()) SetMenu(!menu.list);
+			else if (ClockClick()) SetRow(!menu.row);
 		});
 		OnClick("gm-resume", [this] { SetMenu(false); });
 		// menu items run only once the drop-down has closed (RE UI-516)
@@ -61,8 +61,9 @@ protected:
 		OnClick("gm-notify", [this] { Item("notify"); });
 		OnClick("gm-quit", [] { Command("quitforce"); });
 		if (Bulkhead()) {
-			OnClick("mn-game", [this] { SetMenu(!menu.list); });
+			OnClick("mn-game", [this] { if (ClockClick()) SetMenu(!menu.list); });
 			OnClick("mn-edit", [this] {
+				if (!ClockClick()) return;
 				SetRow(false);
 				Call("WG.actions.Run", {std::string("hud_edit")});
 			});
@@ -79,6 +80,7 @@ protected:
 		ShowPauseControl();
 	}
 	void Update(float) override {
+		menu.ClicksDrained();   // Panel::DoStep has delivered the queued document events
 		if (menu.row) Unfold();
 		if (bannerAt && !paused && HudKit::Now() - *bannerAt >= RESUMED_S) {
 			bannerAt.reset();
@@ -90,8 +92,10 @@ protected:
 		else if (name == "maptools") ToggleControls(S::Group::Map);
 		else if (name == "reveal") Reveal(ArgBool(0));
 		else if (name == "menu") SetMenu(ArgNil(0) ? !menu.list : ArgBool(0));
-		else if (name == "modalopen") SetRow(false);   // also clears a pending game menu request
-		else if (name == "menuopen") {
+		else if (name == "modalopen") {
+			menu.ModalOpened();
+			PaintMenu();
+		} else if (name == "menuopen") {
 			lua_pushboolean(L, menu.list);
 			return 1;
 		} else if (name == "allowance") {
@@ -169,6 +173,7 @@ private:
 	void AskText(const char* id, const std::string& key) {
 		Call("WG.hudNative.Ask", {std::string(NAME), std::string(id), std::string("text"), key});
 	}
+	bool ClockClick() const { return menu.AcceptClick(HudCore::BlocksGameMenu(L)); }
 	void SetMenu(bool open) {
 		if (open && HudCore::BlocksGameMenu(L)) return;
 		if (open && !menu.list) {
