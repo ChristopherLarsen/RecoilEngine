@@ -124,6 +124,7 @@ public:
 
 	void Open(Dialog d);
 	void Close();
+	void CloseMenu() { if (open && dialog.menu) Close(); }
 	bool DialogOpen() const { return open; }
 	bool DialogCancels() const;         // the open dialog has a cancel button
 	float ToastLeft() const { return toast; }
@@ -133,6 +134,7 @@ public:
 	void Tick(float dt);
 	void TextField(const std::string& id, std::function<void(const std::string&)> change);
 	void BlurText();
+	bool TextFocused() const { return !focused.empty(); }   // before the queued focus notice reaches WG
 
 	void Ask(std::string what, std::vector<Value> args = {}) { asks.push_back({std::move(what), std::move(args)}); }
 	std::vector<Front::Ask> Take() { return std::exchange(asks, {}); }

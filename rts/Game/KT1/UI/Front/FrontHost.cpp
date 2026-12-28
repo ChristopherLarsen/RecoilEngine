@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Front/Script.h"
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 
 #include <algorithm>
@@ -30,6 +31,26 @@ private:
 
 std::string Div(const char* base, const std::string& cls, const std::string& id, const std::string& text) {
 	return std::string("<div class=\"") + base + (cls.empty() ? "" : " " + cls) + "\" id=\"" + id + "\">" + Esc(text) + "</div>";
+}
+
+// The in-game document normally sits behind the HUD. While the Bulkhead
+// menu is open its last buttons and scrollbar must also take the mouse.
+void LayoutMenu(const Host& host, bool show) {
+	if (!Bulkhead()) return;
+	auto* box = host.El(host.ids.dialog);
+	if (box == nullptr) return;
+	box->SetScrollTop(0);
+	if (show) {
+		box->SetProperty("max-height", "88%");   // fe.rcss puts #ig-dialog.menu at 12%
+		box->SetProperty("overflow-y", "auto");
+		box->SetProperty("overflow-x", "hidden");
+		host.Document()->PullToFront();
+	} else {
+		box->RemoveProperty("max-height");
+		box->RemoveProperty("overflow-y");
+		box->RemoveProperty("overflow-x");
+		host.Document()->PushToBack();
+	}
 }
 
 } // namespace
@@ -120,6 +141,7 @@ void Host::Open(Dialog d) {
 	box.Html(markup);
 	Class(ids.dialog, "wide", d.wide);
 	Class(ids.dialog, "menu", d.menu);
+	if (dialog.menu || d.menu) LayoutMenu(*this, d.menu);   // a new dialog can replace the menu directly
 	Class(ids.modal, "hidden", false);
 	dialog = std::move(d);
 	open = true;
@@ -129,6 +151,7 @@ void Host::Close() {
 	open = false;
 	const auto closed = std::exchange(dialog, {});
 	Class(ids.modal, "hidden", true);
+	if (closed.menu) LayoutMenu(*this, false);
 	box.Clear();
 	if (closed.onClose) closed.onClose();
 }
