@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+namespace Shader { struct IProgramObject; }
+
 namespace KT1 {
 namespace TerrainStack {
 
@@ -17,6 +19,7 @@ namespace TerrainStack {
 // player's terrain shader actually applied the inset in this frame.
 void RequestRing();
 bool DrewRing();
+void SetDecalRing(Shader::IProgramObject* program);
 
 constexpr int MAX_LAYERS = 9;     // PARITY:G0-RND strata.middle_strata_max 8, plus the base layer (REQ RND-001 R3)
 constexpr int MAX_MASKS = 2;      // PARITY:G0-RND strata.mask_count 2

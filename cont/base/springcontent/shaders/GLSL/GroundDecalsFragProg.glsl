@@ -17,6 +17,7 @@ uniform sampler2D miniMapTex;
 uniform sampler2D infoTex;
 
 uniform vec4 mapDims; //mapxy; 1.0 / mapxy
+uniform vec4 kt1PlayableRect; // KT1 hook: terrain inset, zero when inactive
 uniform vec4 mapDimsPO2; //mapxyPO2; 1.0 / mapxyPO2
 uniform float infoTexIntensityMul;
 
@@ -505,6 +506,9 @@ void main() {
 		// Keep texture and distance alpha below. The explosion response depends on a
 		// normal texture's alpha, which is zero on a colour-only terrain decal.
 		fragColor.rgb = mix(fragColor.rgb, mainCol.rgb, glow);
+		// KT1 hook: match terrain_stack_pilot.frag on the painted source, leaving coverage intact.
+		if (kt1PlayableRect.z > kt1PlayableRect.x && (any(lessThan(worldPos.xz, kt1PlayableRect.xy)) || any(greaterThan(worldPos.xz, kt1PlayableRect.zw))))
+			fragColor.rgb *= 0.45;
 	} else if (vGlowColor.a == 0.0) {
 		// overglow
 		glow += smoothstep(0.75, 1.0, glow) * 0.2 * abs(sin(0.02 * curAdjustedFrame));
