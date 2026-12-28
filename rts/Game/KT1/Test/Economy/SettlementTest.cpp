@@ -532,3 +532,68 @@ KT1_CASE("DS-000264", "a capacity loss offers the cut amount to allies with room
 	KT1_CHECK(Near(s.ArmyOf(1).received.m, 0.0f));
 	KT1_CHECK(Near(s.Store(0).m, 650.0f));
 }
+
+KT1_CASE("ECOS-DRY-ROTATE", "exact upkeep still advances the turn for the next fractional split") {
+	Settlement s;
+	s.Init(1, 0, 2);
+	for (int tick = 0; tick < 3; ++tick) {
+		s.Begin();
+		s.SetStore(0, {0, tick == 0 ? 2.0f : 2.0015f}, {100, 100});
+		for (int id = 0; id < 2; ++id) s.AddStanding(id, 0, {0, 10});
+		s.Share();
+		const auto grants = DrawAll(s, 0, Rules(s));
+		if (tick == 0) {
+			KT1_CHECK(s.ArmyOf(0).drawn.e == 2 && s.Store(0).e == 0);
+			KT1_CHECK(grants[0] == 0.1f && grants[1] == 0.1f);
+		} else {
+			KT1_CHECK(grants[tick % 2] > grants[1 - tick % 2]);
+			KT1_CHECK(s.Store(0).e > 0 && s.ArmyOf(0).drawn.e < 2.0015f);
+		}
+	}
+}
+
+KT1_CASE("ECOS-DRY-BOUNDS", "keep real fractions, mixed-job leftovers, refunds and custom accounting units") {
+	Settlement s;
+	s.Init(1, 1, 1);
+	for (float energy : {std::nextafter(2.0f, 0.0f), 2.0005f}) {
+		s.Begin();
+		s.SetStore(0, {0, energy}, {100, 100});
+		s.AddStanding(3, 0, {0, 10});
+		s.Share();
+		DrawAll(s, 0, Rules(s));
+		KT1_CHECK(s.Store(0).e > 0 && s.ArmyOf(0).drawn.e < energy);
+	}
+	// A rotating extra unit fits only one turn after rounding. Keep both original splits.
+	for (int turn = 0; turn < 2; ++turn) {
+		s.Begin();
+		s.SetStore(0, {0, 2}, {100, 100});
+		s.AddStanding(1, 0, {0, 0.1f});
+		s.AddStanding(2, 0, {0, 2.3f});
+		s.Share();
+		const auto grants = DrawAll(s, 0, Rules(s));
+		KT1_CHECK(grants[0] == 83 * 0.001f / 0.1f && grants[1] == 1916 * 0.001f / 2.3f);
+		KT1_CHECK(s.Store(0).e > 0 && s.ArmyOf(0).drawn.e < 2);
+	}
+	s.Begin();
+	s.SetStore(0, {0, 2}, {100, 100});
+	s.AddStanding(3, 0, {1, 10});
+	s.Share();
+	DrawAll(s, 0, Rules(s));
+	KT1_CHECK_EQ(s.Store(0).e, 2.0f);
+	s.Begin();
+	s.SetStore(0, {0, 2}, {100, 100});
+	std::vector<Request> list = {{0, {0, 10}, 3}};
+	s.AddRequests(list);
+	s.Share();
+	s.Draw(0);
+	s.Refund(0);
+	s.Overflow(Rules(s));
+	KT1_CHECK_EQ(s.Store(0).e, 2.0f);
+	s.Init(1, 0, 1, 1.0f);
+	s.Begin();
+	s.SetStore(0, {0, 2.5f}, {100, 100});
+	s.AddStanding(3, 0, {0, 10});
+	s.Share();
+	DrawAll(s, 0, Rules(s));
+	KT1_CHECK_EQ(s.Store(0).e, 0.5f);
+}

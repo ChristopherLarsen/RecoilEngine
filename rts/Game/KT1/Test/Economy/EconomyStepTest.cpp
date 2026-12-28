@@ -70,6 +70,37 @@ DefEconomy Radar() {
 	return d;
 }
 
+// REQ ECO-003 v10 R5(c): a store run empty by a standing shortfall is empty, whatever the grants round to. One field of 100 energy
+// a second on an income of `income`, from a store of 100; nothing is reset, so any remainder is carried on.
+void DryField(KT1::Test::Case& testCase, float income) {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[3] = game.team[4] = 0;
+	DefEconomy field = Radar(), generator;
+	field.upkeep = {0, 100};
+	generator.production = {0, income};
+	e.Units().Finished(3, field);
+	e.Units().Finished(4, generator);
+	const int funded = static_cast<int>(100.0f / ((100.0f - income) / 10.0f));   // whole settles the store can pay
+	int now = 0;
+	for (int n = 1; n <= funded; ++n, ++now) {
+		Settle(e, game, now * tick);
+		if (n < funded) KT1_CHECK(!e.Depleted(0) && e.FieldScale(3) == 1.0f);
+	}
+	Settle(e, game, now++ * tick);              // the rest of the store and the income are both needed in full
+	KT1_CHECK_EQ(game.stored[0].e, 0.0f);
+	KT1_CHECK(e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	bool dry = true;
+	for (int n = 0; n < 600; ++n, ++now) {      // a minute of the same shortfall never reaches the return level
+		Settle(e, game, now * tick);
+		dry = dry && e.Depleted(0) && e.FieldScale(3) == 0.0f;
+	}
+	KT1_CHECK(dry);
+}
+
 } // namespace
 
 KT1_RATE_CASE("ECOS-DISPLAY-RATES", "HUD uses charged upkeep, income and accepted work per second") {
@@ -554,6 +585,48 @@ KT1_RATE_CASE("ECOS-CONVERTER-CAPACITY", "a large fabricator shuts down after st
 	KT1_CHECK(Near(game.stored[0].m - mass, 1.6f));
 }
 
+KT1_RATE_CASE("ECOS-DRY-REMAINDER", "a field on a fifth of its power goes off when the store runs dry: no rounding remainder keeps it on") {
+	DryField(testCase, 20);
+}
+
+KT1_RATE_CASE("ECOS-DRY-EVEN", "control: the same field on a quarter of its power goes off when the store runs dry") {
+	DryField(testCase, 25);
+}
+
+KT1_RATE_CASE("ECOS-DRY-HALF", "ECO-003-L: a store emptied once, then half the power: off at one and at two seconds") {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[3] = game.team[4] = 0;
+	e.Units().Finished(3, Radar());
+	e.Units().Finished(4, Generator());
+	game.stored[0] = {0, 900};
+	int now = 0;
+	for (; now < 20; ++now) Settle(e, game, now * tick);
+	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
+	game.stored[0].e = 0;
+	for (int n = 1; n <= 20; ++n, ++now) {
+		Settle(e, game, now * tick);
+		if (n % 10 == 0) KT1_CHECK(e.Depleted(0) && e.FieldScale(3) == 0.0f);
+	}
+}
+
+KT1_CASE("ECOS-DRY-SURPLUS", "control: a remainder of real income is kept and the field stays on") {
+	EconomyStep e;
+	e.Init(10, 1, At(10));
+	Game game;
+	game.team[3] = game.team[4] = 0;
+	DefEconomy field = Radar(), generator;
+	field.upkeep = {0, 100};
+	generator.production = {0, 100.005f};
+	e.Units().Finished(3, field);
+	e.Units().Finished(4, generator);
+	game.stored[0] = {0, 0};
+	for (int n = 0; n < 50; ++n) Settle(e, game, n);
+	KT1_CHECK(game.stored[0].e > 0 && !e.Depleted(0) && e.FieldScale(3) == 1.0f);
+}
+
 KT1_CASE("ECOS-DEPLETED-INTEL-OFF", "DS-000008: energy-run intel is off while the store is depleted, even with a positive share from income") {
 	KT1_CHECK(EnergyIntelOff(false, true, true));     // store 0, income keeps the share: off (FAF EnergyDepleted)
 	KT1_CHECK(EnergyIntelOff(true, true, false));     // no share: off, as before
@@ -639,4 +712,28 @@ KT1_CASE("ECOS-BUILD-UPKEEP-ONE", "a unit that builds has its upkeep drawn at th
 	Settle(true);
 	KT1_CHECK_EQ(Drawn(0), 5.0f);
 	KT1_CHECK_EQ(Drawn(1), 10.0f);
+}
+
+KT1_RATE_CASE("ECOS-DRY-RETURN", "short grants shut a field off until the post-draw return level") {
+	const auto speed = At(testCase.StepsPerSecond());
+	EconomyStep e;
+	e.Init(10, 1, speed);
+	Game game;
+	game.team[3] = game.team[4] = 0;
+	e.Units().Finished(3, Radar());
+	e.Units().Finished(4, Generator());
+	game.stored[0].e = 0;
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(e.ArmyOf(0).drawn.e, 2.0f);
+	KT1_CHECK_EQ(game.stored[0].e, 0.0f);
+	KT1_CHECK(e.Depleted(0) && e.FieldScale(3) == 0);
+	game.stored[0].e = 101;
+	Settle(e, game, speed.stepsPerSettle);
+	KT1_CHECK(game.stored[0].e == 99 && e.Depleted(0) && e.FieldScale(3) == 0);
+	game.stored[0].e = 102;
+	Settle(e, game, 2 * speed.stepsPerSettle);
+	KT1_CHECK(game.stored[0].e == 100 && !e.Depleted(0) && e.FieldScale(3) == 1);
+	game.stored[0].e = 2.0005f;
+	Settle(e, game, 3 * speed.stepsPerSettle);
+	KT1_CHECK(game.stored[0].e > 0 && game.stored[0].e < 0.001f && !e.Depleted(0));
 }
