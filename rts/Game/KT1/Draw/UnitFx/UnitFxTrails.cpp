@@ -205,7 +205,7 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 }
 
 // 03-006: the exhaust and thruster glow of flying aircraft, behind the hull along the motion, larger with speed
-void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft) {
+void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft, float socketAge) {
 	const TrailRules& t = f.config.trails;
 	const Recipe& recipe = e.book->exhaust;
 	if (!e.gates.Open(Gate::Damage) || f.time.step % Core::Rate::Every(t.exhaust_every_s) != 0 || recipe.parts.empty()) return;
@@ -232,12 +232,22 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		if (bones > 0) {
 			const bool cruise = speed >= full * t.exhaust_cruise_ratio;
 			const float beam = cruise ? 1.0f : t.exhaust_idle;
+			const Vec3 travel{v.x * perSecond, v.y * perSecond, v.z * perSecond};
 			for (int32_t b = 0; b < bones; b++) {
 				Vec3 where;
 				int32_t flags = 0;
 				if (e.world.exhaust(e.world.ctx, u.unit, b, where, flags) <= 0) continue;
 				if ((flags & (cruise ? EXHAUST_CRUISE : EXHAUST_IDLE)) == 0) continue;
-				for (const Part& p : recipe.parts) EmitPart(s, f, p, where, PartColour(f, Faction::Human, p), beam);
+				// ExhaustAt returns the nozzle at draw time. Backdate the origin by the same displacement
+				// the shader will apply, including fractional steps and any catch-up births in this draw.
+				const Vec3 origin{where.x - travel.x * socketAge, where.y - travel.y * socketAge, where.z - travel.z * socketAge};
+				for (const Part& p : recipe.parts) {
+					const Rgb colour = PartColour(f, Faction::Human, p);
+					if (p.pool == Pool::Glow && p.sprite == Pool::Count && p.drag == 0.0f)
+						EmitPart(s, f, p, origin, colour, beam, &travel);
+					else
+						EmitPart(s, f, p, where, colour, beam);
+				}
 			}
 			Count(e, &Counters::exhaust);
 			continue;

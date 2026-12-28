@@ -235,7 +235,7 @@ void System::Trails(const DrawContext& ctx, const Frame& f, const Env& e) {
 	}
 	if (Due(f.time.step, t.exhaust_every_s)) {
 		Gather(ctx);
-		EmitExhaust(state, f, e, seen);
+		EmitExhaust(state, f, e, seen, clock.now - f.time.now);
 	}
 }
 
