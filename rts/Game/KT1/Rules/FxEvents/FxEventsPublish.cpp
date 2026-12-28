@@ -12,6 +12,7 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -217,6 +218,11 @@ void Publisher::Units(int step) {
 			Core::IntelCoverage::RingRadii reach;
 			const bool ready = IntelCoverageApi::ReadRadii(u->id, u->allyteam, reach);
 			if (CoreFx::FieldOff(need.field, ready || IntelCoverageApi::Active(), reach)) sample.flags |= CoreFx::UnitFlag::FieldOff;
+		}
+		if (need.extractor) {
+			// Read the saved switch, not the button (locked during upgrade) or the income rate.
+			const auto cap = Core::Toggles::Cap::Production;
+			if (Toggles::Test(u->id, cap) && !Toggles::Working(u->id, cap)) sample.flags |= CoreFx::UnitFlag::ExtractorOff;
 		}
 		units.Put(u->id, SerialOf(unitSerial, u->id), sample);
 		if (need.builder) Build(*u, need, step);

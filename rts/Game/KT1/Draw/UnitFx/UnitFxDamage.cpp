@@ -306,13 +306,15 @@ void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 }
 
 // An enemy in sight keeps the public look. Never expose a private switch through births or cap occupancy.
-bool FieldSuppressed(const Frame& f, const SeenUnit& u) {
-	return (f.fullView || u.allied) && (u.sample->flags & UnitFlag::FieldOff) != 0;
+bool AmbientSuppressed(const Frame& f, const SeenUnit& u) {
+	if (!f.fullView && !u.allied) return false;
+	const auto flags = u.sample->flags;
+	return (flags & UnitFlag::FieldOff) != 0 || (u.def->ambient == AmbientKind::Extract && (flags & UnitFlag::ExtractorOff) != 0);
 }
 
 void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& seen) {
 	if (seen.def == nullptr || seen.sample == nullptr) return;
-	if (FieldSuppressed(f, seen)) return;   // power or switch can change between polls
+	if (AmbientSuppressed(f, seen)) return;   // power or switch can change between polls
 	if (!f.fullView && (!seen.visible || (!seen.allied && (seen.sample->flags & UnitFlag::Cloaked) != 0))) return;
 	const AmbientKind kind = AmbientOf(*seen.def);
 	if (kind == AmbientKind::None) return;
@@ -489,7 +491,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 	std::vector<Candidate> found, gates;
 	for (const SeenUnit& u : structures) {
 		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;   // an icon takes no place
-		if (FieldSuppressed(f, u)) continue;
+		if (AmbientSuppressed(f, u)) continue;
 		if (u.def->ambient == AmbientKind::MusterGate) {
 			if (GateLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
 			continue;
