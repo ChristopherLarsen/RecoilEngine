@@ -171,6 +171,15 @@ template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, AimPoint
 	return keep;
 }
 
+// L24680, seed 4: the released head approached a one-wide opening diagonally
+// from the wall. A clear approach needs no correction. Change the aim only
+// when the footprint can traverse both legs of the turn.
+template<typename Point, typename Fits>
+inline bool AlignAtMouth(const Point& pos, const Point& aligned, const Point& center, const Fits& fits)
+{
+	return !fits(pos, center) && fits(pos, aligned) && fits(aligned, center);
+}
+
 // PTH-009-B, C. The places `step` apart along the way from `pos` over the points of a route, up to `look` elmos of it, until `at` says yes. True: it did.
 template<typename Point, typename At> bool AlongRoute(int count, AimPoint pos, const Point& point, float step, float look, const At& at)
 {

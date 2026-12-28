@@ -276,6 +276,19 @@ KT1_CASE("MOVE-GAP-FLOW", "PTH-002-B: contested passage starts at the mouth and 
 	KT1_CHECK(!WaitsItsTurn(right, GapSide{}, 600, turn));
 }
 
+KT1_CASE("MOVE-GAP-ALIGN", "PTH-002-B: align the free head at an impassable corner only if both legs fit") {
+	using namespace KT1::Core::Move;
+	// In the leader's frame, center is at zero and the wall face is one footprint away.
+	const AimPoint pos{16.0f, -4.48f}, aligned{16.0f, 0.0f}, center{0.0f, 0.0f};
+	for (int mask = 0; mask < 8; ++mask) {
+		const auto fits = [&](AimPoint a, AimPoint b) {
+			const int bit = (a.z == 0.0f)? 4: (b.x == 0.0f)? 1: 2;
+			return (mask & bit) != 0;
+		};
+		KT1_CHECK(AlignAtMouth(pos, aligned, center, fits) == (mask == 6));
+	}
+}
+
 KT1_CASE("MOVE-GAP-BATCH", "PTH-002-B: an occupied direction may admit followers but cannot reserve a vacant gap") {
 	using namespace KT1::Core::Move;
 	for (const int rate: {10, 30}) {

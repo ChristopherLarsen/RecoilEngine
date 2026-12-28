@@ -6711,8 +6711,19 @@ float3 CSupComGroundMoveType::GapQueueTarget(const float3& cwp, const float3& op
 	if (s > mouth + 1.0f)
 		return (gqPos - gqDir * mouth);
 	// past the mouth within the line-up's reach of the line: through the gap's centre
-	if (across <= LINEUP_MAX)
+	if (across <= LINEUP_MAX) {
+		// Only the released front of a previously contested terrain queue.
+		// The structure rule in OffWall and the actual step checks remain intact.
+		static const SupComSimSwitch::Switch align{"SupComGapAlign", true};
+		if (gqWidth <= 0.0f && gqServed >= 0 && !gqAhead && !gqHeld && !gqAside && !gqPlugged &&
+		    s <= w * KT1::Core::Move::GAPT_COMMITTED && align) {
+			const float3 aligned = gqPos - gqDir * s;
+			const auto fits = [&](const float3& a, const float3& b) { return LineFits(a, b, true); };
+			if (KT1::Core::Move::AlignAtMouth(opos, aligned, gqPos, fits))
+				return aligned;
+		}
 		return gqPos;
+	}
 
 	// past the mouth further off: onto the line half a footprint on (beside the wall face: straight across to it)
 	return (gqPos - gqDir * ((s > w)? std::max(s - w * 0.5f, w): s));
