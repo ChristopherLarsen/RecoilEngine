@@ -199,6 +199,7 @@ struct BuildSpinFacts {
 	std::span<const Num> spins;            // one per point; none for a point: no turn
 	const RallyOrder* first = nullptr;     // the first rally order; none: the default rally ahead
 	const Num* own = nullptr;              // the product's own turn
+	bool winged = false;                   // nose-driven aircraft leave straight for the default rally
 };
 Num BuildSpin(const BuildSpinFacts& f);
 

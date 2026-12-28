@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
@@ -187,6 +188,7 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	const auto rally = state.rally.find(assisted != Doors::NO_UNIT ? assisted : fac.id);
 	RA::RallyOrder first;
 	RA::BuildSpinFacts f;
+	f.winged = u.unitDef->canfly && fac.unitDef->IsImmobileUnit() && KT1::DefParams::Is(*u.unitDef, "supcom_air_winged", "1");
 	if (rally != state.rally.end() && !PickupApi::Ferried(fac.id, u.id)) {   // one that will wait for a ferry leaves as with no rally
 		const auto live = std::find_if_not(rally->second.begin(), rally->second.end(), GuardGone);
 		if (live != rally->second.end()) {

@@ -117,6 +117,26 @@ KT1_CASE("ROLLOFF-SPIN", "DS-000171: FactoryUnit.lua CalculateRollOffPoint: a pr
 	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(-90));
 }
 
+KT1_CASE("ROLLOFF-WINGED", "a plane faces the default rally on a side-exit pad without overriding an order or a forced turn") {
+	const std::vector<ExitPoint> points = {{2.75f, 0.35f}, {-2.75f, 0.35f}};
+	const RallyOrder east = At(3000, 1000), west = At(-1000, 1000);
+	const Num forced = -90;
+	for (int facing = 0; facing < 4; ++facing) {
+		BuildSpinFacts f = Spun(points, LAND_SPINS, facing);
+		KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));  // non-winged tie
+		f.winged = true;
+		KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(0));   // relative to the factory
+		f.own = &forced;
+		KT1_CHECK_EQ(BuildSpin(f), forced);
+	}
+	BuildSpinFacts f = Spun(points, LAND_SPINS, 0);
+	f.winged = true;
+	f.first = &east;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));
+	f.first = &west;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(-90));
+}
+
 KT1_CASE("ROLLOFF-SPIN-OWN", "DS-000171: a product's own turn (ForcedBuildSpin) wins, 0 too; without exit points or data nothing turns") {
 	const Num side = 90, none = 0;
 	BuildSpinFacts f = Spun(AIR, AIR_SPINS, 0);

@@ -237,6 +237,10 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 Num BuildSpin(const BuildSpinFacts& f) {
 	if (f.points.empty() || (f.first != nullptr && !f.first->point)) return 0;
 	if (f.own != nullptr) return *f.own;
+	// DESIGN: L24568. A winged product flies along its nose, with no side
+	// roll-off order. Face the default rally from the start so it does not
+	// have to pivot at release or fly through the side of its factory.
+	if (f.winged && f.first == nullptr) return 0;
 	Num f1 = 0, f2 = 1;
 	Forward(f.facing, f1, f2);
 	const Num rx = f.first != nullptr ? f.first->x : f.fx + f1 * DEFAULT_RALLY_AHEAD * SQUARE;
