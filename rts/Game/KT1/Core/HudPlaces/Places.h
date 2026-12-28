@@ -139,10 +139,10 @@ public:
 	Box BoxOf(Id id) const { return BoxAt(id, PlaceOf(id)); }
 
 	// what a panel may not lie on: the other panels' boxes, and in a replay the menu's button in the top left corner
-	std::vector<Box> Others(Id id) const {
+	std::vector<Box> Others(Id id, bool skipBars = false) const {
 		std::vector<Box> out;
 		if (replay) out.push_back({0, 0, 52, 48});
-		Each([&](Id one) { if (one != id) out.push_back(BoxOf(one)); });
+		Each([&](Id one) { if (one != id && !(skipBars && one == Id::Bars)) out.push_back(BoxOf(one)); });
 		return out;
 	}
 
@@ -248,7 +248,14 @@ public:
 		// a panel put in the bars' place while the classic look was on keeps it; the bars step aside
 		const bool barsStay = Moved(Id::Bars);
 		Each([&](Id id) { if (Moved(id) && !Whole(id, !barsStay)) moved[At(id)] = Settle(id, *moved[At(id)]); });
-		if (Has(Id::Bars) && !Whole(Id::Bars)) if (const auto p = Settle(Id::Bars, PlaceOf(Id::Bars))) moved[At(Id::Bars)] = p;
+		// A saved corner map lifts even unsaved controls. The taller Classic card can
+		// cover them although the map itself still fits. Fit never writes the profile.
+		for (const Id id: {Id::Chat, Id::Ping}) {
+			if (Has(id) && !Moved(id) && !Whole(id, !barsStay)) moved[At(id)] = Settle(id, PlaceOf(id));
+		}
+		if (Has(Id::Bars) && !Whole(Id::Bars)) moved[At(Id::Bars)] = Settle(Id::Bars, PlaceOf(Id::Bars));
+		// A malformed layout may leave no free place. Fall back in memory only.
+		Each([&](Id id) { if (!Whole(id)) moved = {}; });
 	}
 
 	template<typename Fn>
@@ -281,8 +288,7 @@ private:
 
 	bool Free(Id id, const Place& p, bool overBars = false) const {
 		const Box b = BoxAt(id, p);
-		auto others = Others(id);
-		if (overBars && Has(Id::Bars)) std::erase_if(others, [bars = BoxOf(Id::Bars)](const Box& o) { return o.x == bars.x && o.y == bars.y; });
+		const auto others = Others(id, overBars);
 		return std::none_of(others.begin(), others.end(), [&](const Box& o) { return Meet(o, b); });
 	}
 	bool Whole(Id id, bool overBars = false) const {   // on the screen and clear of the others

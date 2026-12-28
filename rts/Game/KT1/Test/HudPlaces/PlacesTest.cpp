@@ -287,6 +287,44 @@ KT1_CASE("HUDPLACES-CLASSIC", "a panel put in the levels' place under the classi
 	KT1_CHECK(fresh.Moved(Id::Bars) && Clear(fresh));
 }
 
+KT1_CASE("HUDPLACES-CLASSIC-MAP", "changing resource cards keeps lifted controls clear and preserves the saved New layout") {
+	Layout fresh(1280, 720, false, false);
+	const auto bars = fresh.Settle(Id::Bars, {696, 152});
+	KT1_CHECK(bars.has_value());
+	if (!bars) return;
+	fresh.Drop(Id::Bars, *bars);
+	fresh.Drop(Id::Map, fresh.Resize(fresh.PlaceOf(Id::Map), 216, 0));
+	KT1_CHECK(Clear(fresh));
+	const std::string saved = fresh.Save();
+	KT1_CHECK_EQ(saved, std::string("bars:696,152;map:0,184,420"));
+	Layout classic(1280, 720, false, true);
+	KT1_CHECK_EQ(classic.Key(), fresh.Key());
+	classic.Load(saved);
+	KT1_CHECK(Clear(classic));
+	KT1_CHECK(classic.PlaceOf(Id::Map) == fresh.PlaceOf(Id::Map));
+	KT1_CHECK(classic.PlaceOf(Id::Ping) == fresh.PlaceOf(Id::Ping));
+	KT1_CHECK(classic.PlaceOf(Id::Chat) != fresh.PlaceOf(Id::Chat));
+	Layout back(1280, 720, false, false);
+	back.Load(saved);    // Fit reads the original entry again until the player edits it
+	KT1_CHECK(Clear(back));
+	KT1_CHECK_EQ(Boxes(back), Boxes(fresh));
+	KT1_CHECK_EQ(back.Save(), saved);
+	// Explicit positions beat the default levels panel when returning to New.
+	back.Load("chat:232,112;ping:232,140");
+	KT1_CHECK(Clear(back) && back.Moved(Id::Bars));
+	KT1_CHECK(back.PlaceOf(Id::Chat) == (Place{232, 112}));
+	KT1_CHECK(back.PlaceOf(Id::Ping) == (Place{232, 140}));
+}
+
+KT1_CASE("HUDPLACES-LOAD-OVERLAP", "ignoring the default bars never ignores a second saved panel at their origin") {
+	Layout layout(1920, 1080, false, false);
+	for (const char* text: {"clk:4,112;chat:4,112", "clk:4,112;bars:4,112;chat:4,112"}) {
+		layout.Load(text);
+		KT1_CHECK(Clear(layout));
+		KT1_CHECK(layout.Moved(Id::Clk) && layout.Moved(Id::Chat));
+	}
+}
+
 KT1_CASE("HUDPLACES-CORNERS", "corners are cut where a panel stands free, square at the screen's edge and against another panel") {
 	using Cut = std::array<bool, 4>;
 	const std::vector<Box> none;
