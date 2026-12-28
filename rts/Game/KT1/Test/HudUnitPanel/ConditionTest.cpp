@@ -61,6 +61,30 @@ KT1_CASE("HUD-UNIT-OUTPUT", "factory production excludes transfers, repeat send-
 	KT1_CHECK(!o.Read(17).complete && o.Read(17).count == 1);
 }
 
+KT1_CASE("HUD-UNIT-OUTPUT-MOBILE", "mobile completion, normal handoff and unbuilt transfers cannot credit one another") {
+	FactoryOutput o;
+	o.CreatedFactory(20);
+	o.Started(1, 20, true);
+	o.Sent(1, 20);                // no credit for an unrelated send-off
+	KT1_CHECK(o.Read(20).count == 0);
+	o.Finished(1);
+	o.Finished(1);
+	o.Finished(2);                // stored or recalled without a witnessed build
+	o.Sent(1, 20);
+	KT1_CHECK(o.Read(20).count == 1);
+	o.Started(3, 20, true);
+	o.Forget(20);                 // ownership changed during construction
+	o.Finished(3);
+	o.Started(4, 20, true);
+	o.Finished(4);
+	KT1_CHECK(!o.Read(20).complete && o.Read(20).count == 1);
+	o.Started(5, 21);
+	o.Finished(5);                // ordinary factory must still wait for handoff
+	KT1_CHECK(o.Read(21).count == 0);
+	o.Sent(5, 21);
+	KT1_CHECK(o.Read(21).count == 1);
+}
+
 KT1_CASE("HUD-UNIT-BANDS", "a selected builder shows critical health, a dimmed shield and the live job") {
 	// DESIGN: fixtures exercise the original layout's 18 segments and the UI-SPEC §5.7 low-health edge.
 	Selection single{1, 1, 25.0f, 100.0f};   // PARITY unitview.lua:529-531: red at 0.25 or below
