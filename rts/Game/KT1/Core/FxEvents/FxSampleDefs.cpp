@@ -314,6 +314,15 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 		|| Value(p, "kt1_stillhide_on") == "1");
 	Flag(out.flags, UnitDefFlag::CloakByDef, byDef);
 	Flag(out.flags, UnitDefFlag::Submarine, Value(p, "supcom_submarine") == "1");
+	// M001 trial: the tier-one frigate art family, never the shared placeholder, AA or capital ships.
+	constexpr std::string_view FRIGATE = "t1_nav_frig_";
+	const auto model = Value(p, "art_model");
+	if (model.size() == FRIGATE.size() + 1 && model.starts_with(FRIGATE)) {
+		const auto desc = Value(p, "pm_desc");
+		bool found = false;
+		Flag(out.flags, UnitDefFlag::FrigateCrest, DescValue(desc, "a_loco", found) == "wake"
+			&& DescValue(desc, "a_class", found) == "light_ship");
+	}
 	Flag(out.flags, UnitDefFlag::Giant, Value(p, "eco_tier") == config.blast.giant_tier);
 	out.radius = unit.radius;
 	out.height = unit.height;

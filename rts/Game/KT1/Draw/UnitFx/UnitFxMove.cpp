@@ -45,9 +45,9 @@ int HoverRoom(const KT1::FxDraw::ParticlePool& pool, float now) {
 	return std::max(0, static_cast<int>(ends.size() / 2) - live);
 }
 
-void Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook& look, const Vec3& at, const Vec3& vel, float scale,
+int32_t Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook& look, const Vec3& at, const Vec3& vel, float scale,
 		const Rgb& tint, float gravity = 0.0f, float drag = 0.0f) {
-	if (!Made(s, pool)) return;
+	if (!Made(s, pool)) return -1;
 	ParticleAdd p;
 	p.pos = at;
 	p.vel = vel;
@@ -58,7 +58,8 @@ void Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook
 	p.gravity = gravity;
 	p.drag = drag;
 	p.color = {look.rgb[0] * tint.r, look.rgb[1] * tint.g, look.rgb[2] * tint.b, look.alpha};
-	if (KT1::FxDraw::AddParticle(PoolIn(s, pool), p) < 0) return;
+	const int32_t slot = KT1::FxDraw::AddParticle(PoolIn(s, pool), p);
+	if (slot < 0) return -1;
 	switch (pool) {
 		case Pool::MoveDust: Count(e, &Counters::moveDust); break;
 		case Pool::MoveSpray: Count(e, &Counters::moveSpray); break;
@@ -68,6 +69,39 @@ void Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook
 		case Pool::MoveBubble: Count(e, &Counters::moveBubble); break;
 		default: break;
 	}
+	return slot;
+}
+
+// No forward motion left. Hide only our own still-live arcs on the next upload.
+// Keep their reservations and lifetime accounting, including the hover limit.
+void StopCrests(MoveHistory& h, KT1::FxDraw::ParticlePool& pool, float now) {
+	for (const auto& ref : h.crests) {
+		const int32_t i = ref.slot;
+		if (i < 0 || i >= static_cast<int32_t>(pool.slots.size()) || pool.serials[i] != ref.serial || pool.ends[i] <= now) continue;
+		pool.slots[i].color[3] = 0.0f;
+		pool.dirtyLo = pool.dirtyHi <= pool.dirtyLo ? i : std::min(pool.dirtyLo, i);
+		pool.dirtyHi = std::max(pool.dirtyHi, i + 1);
+	}
+	h.crests = {};
+}
+
+// DESIGN: the light frigate outruns a stationary arc before it brightens. Move it along the hull axis
+// for two bow beats at most. Preserve the original width at every age.
+void FrigateBow(UnitFxState& s, MoveHistory& h, const Frame& f, const Env& e, const MoveLook& bow, const Vec3& at, float fx, float fz,
+		float speed, float scale, const Rgb& tint, float drawFraction) {
+	constexpr float DRAG = 1.5f;   // DESIGN: per second, as the short hover crest
+	MoveLook crest = bow;
+	crest.life = std::min(bow.life, 2.0f * bow.every_s);   // DESIGN: at most two bow beats
+	if (crest.life <= 0.0f) return;
+	crest.size1 = bow.size0 + (bow.size1 - bow.size0) * std::sqrt(crest.life / bow.life);
+	// Advance already spaced old steps along the path. Only the fractional draw offset is counted twice.
+	const float t = drawFraction * Core::Rate::StepSeconds();
+	const float lead = speed * (1.0f - std::exp(-DRAG * t)) / DRAG;
+	const int32_t slot = Put(s, f, e, Pool::MoveBow, crest, {at.x - fx * lead, WATER_LIFT, at.z - fz * lead},
+		{fx * speed, 0.0f, fz * speed}, scale, tint, 0.0f, DRAG);
+	if (slot < 0) return;
+	h.crests[1] = h.crests[0];
+	h.crests[0] = {slot, PoolIn(s, Pool::MoveBow).serials[slot]};
 }
 
 // A long draw frame replays multiple simulation steps against one Gather.
@@ -79,7 +113,10 @@ bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t dr
 	const float reach = u.radius + 2.0f * n * std::hypot(v.x, v.z);   // DESIGN: allow a turn and draw interpolation
 	const bool continuous = h.medium != WadingNone && h.step == step - 1 && h.defId == u.defId &&
 		std::hypot(u.pos.x - h.pos.x, u.pos.z - h.pos.z) <= reach;
-	if (!continuous) h.medium = WadingNone;
+	if (!continuous) {
+		h.medium = WadingNone;
+		h.crests = {};
+	}
 	if (step < drawnStep) {
 		if (!continuous) return false;
 		u.pos.x = h.pos.x + (u.pos.x - h.pos.x) / n;
@@ -116,7 +153,8 @@ void SelectMovers(UnitFxState& s, const MoveRules& rules, std::span<const SeenUn
 
 }  // namespace
 
-void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, int32_t drawnStep) {
+void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, int32_t drawnStep,
+	float drawFraction) {
 	const MoveRules& rules = f.config.move;
 	const float threshold = Core::Rate::Speed30(rules.min_speed);
 	SelectMovers(s, rules, seen, threshold);
@@ -163,9 +201,17 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 			if (Due(rules.bubble, f.time.step, moving ? u.unit : u.unit * 5))
 				Put(s, f, e, Pool::MoveBubble, rules.bubble, {stern.x, u.pos.y, stern.z}, {0.0f, 3.0f, 0.0f}, scale, white);
 		} else if (water && now == WadingSurface) {
+			const bool frigate = (def.flags & DefFlag::FrigateCrest) != 0;
+			const float ahead = fx * v.x + fz * v.z;
+			const bool forwardCrest = !frigate || (moving && flat > 0.0f && ahead > threshold);
+			if (!forwardCrest && f.time.step == drawnStep && history.crests[0].slot >= 0)
+				StopCrests(history, PoolIn(s, Pool::MoveBow), f.time.now);
 			if (moving) {
-				if (!hover && Due(rules.bow, f.time.step, u.unit)) {
-					Put(s, f, e, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
+				if (!hover && forwardCrest && Due(rules.bow, f.time.step, u.unit)) {
+					if (frigate)
+						FrigateBow(s, history, f, e, rules.bow, bow, fx, fz, ahead * Core::Rate::StepsPerSecond(), scale, white, drawFraction);
+					else
+						Put(s, f, e, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
 					if (hoverRoom > 0) --hoverRoom;
 				}
 				// Foam needs every sample to join up behind the hull. Spend only an airborne spray slot on a crest.
