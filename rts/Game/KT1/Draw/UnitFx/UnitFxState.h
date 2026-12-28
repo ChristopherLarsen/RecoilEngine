@@ -21,6 +21,7 @@
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
 #include "Game/KT1/Draw/UnitFx/EmitterKey.h"
+#include "Game/KT1/Draw/UnitFx/ShoreExit.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxConfig.h"
 
 namespace KT1::UnitFx {
@@ -41,6 +42,7 @@ struct SeenUnit {
 	const Core::Fx::UnitFxSample* sample = nullptr;
 	const Core::Fx::UnitDefFx* def = nullptr;
 	const Core::Fx::ContrailSample* contrail = nullptr;   // its contrail pieces; nullptr: none published
+	ShoreSample shore;
 };
 
 struct Frame {                        // what every call needs
@@ -79,6 +81,7 @@ struct MoveHistory {
 	Vec3 pos;
 	int32_t step = -1, defId = -1;
 	uint8_t medium = 0;
+	int32_t wetTeam = -1;
 };
 
 struct UnitFxState {

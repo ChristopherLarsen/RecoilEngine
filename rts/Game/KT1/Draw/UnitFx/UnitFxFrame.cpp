@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
 
@@ -130,6 +131,14 @@ void System::Gather(const DrawContext& ctx) {
 		s.groundY = ctx.view.GroundHeight(u.drawPos.x, u.drawPos.z);
 		s.visible = u.inLos;
 		s.allied = u.allyTeam == allyTeam;
+		if (s.visible && !s.icon && s.dist <= config.move.near_dist && ShoreReady(*s.sample)) {
+			if (const auto from = ShoreFrom(*s.def); !from.empty()) {
+				const bool fresh = samples->Ready() && samples->Step() == ctx.facts.Step();
+				const auto layer = fresh ? DrawSight::MovementLayer(id) : std::string_view{};
+				const bool pair = fresh && samples->HasPrevious() && samples->PrevStep() == samples->Step() - 1;
+				s.shore = ShoreOf(from, layer, u.team, pair ? samples->Previous(id) : nullptr, *s.sample);
+			}
+		}
 		seen.push_back(s);
 	}
 }
