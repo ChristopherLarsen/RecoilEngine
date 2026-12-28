@@ -81,6 +81,7 @@ constexpr uint32_t TreadMarks = 1u << 9;       // pm_desc a_trail has tread_mark
 constexpr uint32_t AnimatedDeath = 1u << 10;   // fx_criteria.lua ANIMATED
 constexpr uint32_t Submarine = 1u << 11;       // supcom_submarine 1
 constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail (the original: only units with contrail bones)
+constexpr uint32_t FrigateCrest = 1u << 13;   // original KT1 tier-one frigate hulls, moving bow arc
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };

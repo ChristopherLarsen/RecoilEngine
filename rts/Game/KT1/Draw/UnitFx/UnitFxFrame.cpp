@@ -98,7 +98,7 @@ void System::RunStep(const DrawContext& ctx, int32_t step) {
 	Pulse(ctx, f, e);
 	Plants(ctx, f, e);
 	Gather(ctx);
-	EmitMovement(state, f, e, seen, ctx.facts.Step());
+	EmitMovement(state, f, e, seen, ctx.facts.Step(), ctx.facts.StepFraction());
 }
 
 // the units in view that are drawn as models (GetVisibleUnits without icons), once per drawn frame
