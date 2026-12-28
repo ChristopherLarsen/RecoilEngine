@@ -65,6 +65,9 @@ struct Waypoint {
 	bool ferry = false;                   // MO11: a point of a ferry route; unit: its beacon, index: 0 the beacon, then the points in order
 	I::Point mark{};                      // a move's marker as drawn: the formation's centre, or pos
 	int after = 0;                        // the moves behind it in that queue with the same marker
+	unsigned tag = 0;
+	std::vector<I::HeldPoint> holders{};
+	bool PointOrder() const { return !target && !rally && !ferry; }
 };
 
 class InputQueue final: public InputPanel {
@@ -123,6 +126,7 @@ protected:
 	}
 	void Taken() override {
 		drag.reset();
+		removing.reset();
 		Core::OrderGeom::TheDragPreview().Clear();
 		area.reset();
 		convert.reset();
@@ -450,6 +454,7 @@ private:
 				}
 				if (!pick.Takes(d)) continue;
 				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
+				best->tag = c.tag;
 				if (move) {
 					best->mark = mark;
 					best->after = I::MoveMarksAfter(queue, i, mark, MarkOf(u));
@@ -493,11 +498,14 @@ private:
 
 	bool Press(bool key, float x, float y, int button) {
 		convert.reset();
-		removing = false;
+		removing.reset();
 		// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): Shift+Ctrl+right-click takes a queued order away, at the release
 		if (key && button == Input::RIGHT_BUTTON && U::Keys().shift && U::Keys().ctrl && !HudKit::OverHud() && !OnMap(x, y)) {
-			removing = At(x, y).has_value();
-			if (removing) return true;
+			removing = At(x, y);
+			if (removing) {
+				HoldPoints(*removing);
+				return true;
+			}
 		}
 		if (CoordinatePress(key, x, y, button)) return true;
 		if (area && button != Input::LEFT_BUTTON) {   // no circle; the press's order stands, so Attack ends as at the release
@@ -531,7 +539,10 @@ private:
 			const auto queue = QueueOf(L, w->unit);
 			if (w->index < queue.size()) drag->facing = I::FacingOf(queue[w->index]);
 		}
-		if (w) BeginPreview(*w);
+		if (w) {
+			HoldPoints(drag->w);
+			BeginPreview(drag->w);
+		}
 		return w.has_value();
 	}
 	// the marker a left press takes. R1: without the key none can be grabbed
@@ -703,8 +714,15 @@ private:
 		if (area) area->radius = Radius(*area, x, y);
 	}
 	void Release(float x, float y) {
-		if (std::exchange(removing, false)) {
-			if (const auto w = At(x, y); w && U::Keys().shift && U::Keys().ctrl) w->ferry ? RemoveFerryPoint(*w) : w->rally ? RemoveRally(*w) : RemoveWaypoint(*w);
+		if (const auto pressed = std::exchange(removing, std::nullopt)) {
+			const auto w = At(x, y);
+			if (!w || !U::Keys().shift || !U::Keys().ctrl) return;
+			if (pressed->PointOrder()) {
+				if (w->PointOrder() && w->unit == pressed->unit && w->cmd == pressed->cmd && w->tag == pressed->tag)
+					RemoveWaypoint(*pressed);
+			} else if (!w->PointOrder()) {
+				w->ferry ? RemoveFerryPoint(*w) : w->rally ? RemoveRally(*w) : RemoveWaypoint(*w);
+			}
 			return;
 		}
 		if (const auto c = std::exchange(convert, std::nullopt)) {
@@ -728,6 +746,7 @@ private:
 	// the dragged point's one order change at the release; false: nothing was given
 	bool DropDragged(const Drag& dragged, float x, float y) {
 		const std::optional<Drag> d = dragged;
+		if (d->w.PointOrder() && !StillHeld(d->w)) return false;
 		// OR17: a building's order goes to the site the placement test allows, snapped, or stays
 		if (I::IsBuildDrag(d->w.cmd)) {
 			const auto to = I::BuildDrop(Ground(x, y), [&](const I::Point& g) { return DragSiteAt(*d, g); });
@@ -768,13 +787,12 @@ private:
 					return c.params.size() >= 3 && std::fabs(c.params[0] - w.pos.x) <= OG::DragPreview::SAME && std::fabs(c.params[2] - w.pos.z) <= OG::DragPreview::SAME;
 				});
 			};
-			const auto grabbed = w.target || w.rally ? I::Queue{} : Grabbed(w);
+			for (const auto& h: w.holders)
+				holders.push_back({h.unit, static_cast<int>(h.index), h.slot.x, h.slot.z});
 			for (const int u: OwnUnits()) {
-				const auto queue = QueueOf(L, u);
-				std::optional<size_t> at;
-				if (!w.target && !w.rally) at = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
-				if (at) holders.push_back({u, static_cast<int>(*at)});
-				else if (holds(queue) || holds(RallyOf(u))) holders.push_back({u, -1});
+				if ((w.PointOrder() || !holds(QueueOf(L, u))) && !holds(RallyOf(u))) continue;
+				if (std::none_of(w.holders.begin(), w.holders.end(), [u](const auto& h) { return h.unit == u; }))
+					holders.push_back({u, -1});
 			}
 		}
 		OG::TheDragPreview().Begin(grab, std::move(holders), std::move(ferries));
@@ -1012,46 +1030,70 @@ private:
 		const auto verdict = HudSites::Check(L, site, known);
 		return {{site.x, site.y, site.z}, verdict.reason.empty()};
 	}
-	// the grabbed unit's queue (Q1-H1)
-	I::Queue Grabbed(const Waypoint& w) const { return w.unit != 0 ? QueueOf(L, w.unit) : I::Queue{}; }
+	// Snapshot point holders once at press. The preview and the eventual edit must refer to the same orders.
+	void HoldPoints(Waypoint& w) const {
+		if (!w.PointOrder()) return;
+		const auto grabbed = QueueOf(L, w.unit);
+		if (w.index >= grabbed.size()) return;
+		const auto& c = grabbed[w.index];
+		if (c.tag != w.tag || c.id != w.cmd) return;
+		const auto& centres = Core::OrderGeom::FormationCentres::Shared();
+		const auto key = I::PointKey(grabbed, w.index, w.unit, centres, INTERNAL_ORDER);
+		if (!key.command) return;
+		w.holders.push_back({w.unit, w.index, c.tag, w.pos});
+		for (const int u: OwnUnits()) {
+			if (u == w.unit) continue;
+			if (const auto h = I::SharedWaypoint(QueueOf(L, u), u, key, centres, INTERNAL_ORDER)) w.holders.push_back(*h);
+		}
+	}
+	bool StillHeld(const Waypoint& w) const {
+		return !w.holders.empty() && (U::TeamOf(w.unit) == M::MyTeam() || U::Selected(w.unit))
+			&& w.holders.front().Find(QueueOf(L, w.unit), w.cmd).has_value();
+	}
+	template<class Do> void OnHeldPoints(const Waypoint& w, Do act) const {
+		for (const auto& h: w.holders) {
+			if (U::TeamOf(h.unit) != M::MyTeam() && !U::Selected(h.unit)) continue;
+			const auto queue = QueueOf(L, h.unit);
+			if (const auto i = h.Find(queue, w.cmd)) act(h.unit, *i, queue[*i]);
+		}
+	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
 	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit, const std::optional<I::Point>& at) const {
 		if (dest && !I::IsBuildDrag(w.cmd)) dest = I::Inside(*dest, Playable());   // a snapped site is not moved off its cell
+		if (!w.target) {
+			if (!dest) return;
+			OnHeldPoints(w, [&](int u, size_t i, const I::Order& c) { Replace(u, c, i, I::MovedParams(c, *dest)); });
+			EditRallies(w.pos, w.cmd, *dest);
+			return;
+		}
 		// a target that is a unit: the drop's place decides, whatever lies under it
 		std::vector<U::Known> army;
 		const bool unitTarget = w.target && *w.target >= 0.0f && *w.target < static_cast<float>(Input::MaxUnits());
 		if (unitTarget) army = U::KnownOfTeam(L, U::TeamOf(static_cast<int>(*w.target)));
-		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
-			if (w.target) {
-				for (size_t i = 0; i < queue.size(); ++i) {
-					const auto& c = queue[i];
-					if (c.id != w.cmd || c.params.size() != 1 || c.params[0] != *w.target) continue;
-					if (unitTarget) {
-						if (const auto to = at ? I::NearestOf(army, *at, u) : std::nullopt; to && static_cast<float>(*to) != *w.target)
-							Replace(u, c, i, {static_cast<float>(*to)});
-					} else if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
-					break;
-				}
-			} else if (dest) {
-				const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
-				if (!i) continue;
-				const auto& c = queue[*i];
-				Replace(u, c, *i, I::MovedParams(c, *dest));
+			for (size_t i = 0; i < queue.size(); ++i) {
+				const auto& c = queue[i];
+				if (c.id != w.cmd || c.params.size() != 1 || c.params[0] != *w.target) continue;
+				if (unitTarget) {
+					if (const auto to = at ? I::NearestOf(army, *at, u) : std::nullopt; to && static_cast<float>(*to) != *w.target)
+						Replace(u, c, i, {static_cast<float>(*to)});
+				} else if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
+				break;
 			}
 		}
-		if (!w.target && dest) EditRallies(w.pos, w.cmd, *dest);
 	}
 
 	// the order leaves the queue of every own unit that has it
 	void RemoveWaypoint(const Waypoint& w) const {
-		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
+		if (!w.target) {
+			if (StillHeld(w)) OnHeldPoints(w, [&](int u, size_t, const I::Order& c) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); });
+			return;
+		}
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
 			std::optional<size_t> i;
-			if (!w.target) i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
-			else for (size_t k = 0; k < queue.size() && !i; ++k)
+			for (size_t k = 0; k < queue.size() && !i; ++k)
 				if (queue[k].id == w.cmd && queue[k].params.size() == 1 && queue[k].params[0] == *w.target) i = k;
 			if (i) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
 		}
@@ -1252,7 +1294,7 @@ private:
 
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
-	bool removing = false;                  // OR4b: the right button went down on a marker with Shift and Ctrl held
+	std::optional<Waypoint> removing;       // OR4b: marker pressed with Shift and Ctrl held
 	std::optional<Convert> convert;         // port 17-160: the marker the right button went down on
 	std::optional<CursorText> patrolText;   // port 17-060
 	std::optional<Offered> offered;         // port 17-074: the attack under the pointer the hint is about

@@ -20,6 +20,7 @@
 #include "Game/KT1/Core/Input/Rings.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Core/Input/StockDrag.h"
+#include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/MinimapTerrain/Cartographic.h"
 
 using namespace KT1::Core::Input;
@@ -375,16 +376,53 @@ KT1_CASE("INP-SPLIT-RALLY", "C-MIXED: a selected factory takes Move and Patrol a
 KT1_CASE("INP-FORMATION-WAYPOINT", "Q1-H1: a formation order at another unit's offset point is the grabbed marker's order too") {
 	const Queue grabbed = {{10, 1, {0, 0, 0}}, {10, 2, {100, 0, 100}}, {10, 3, {200, 0, 200}}};
 	const Queue offset = {{10, 4, {8, 0, 0}}, {10, 5, {108, 0, 100}}, {10, 6, {208, 0, 200}}};
-	KT1_CHECK(SharedWaypoint(offset, {100, 0, 100}, 10, grabbed, 1) == std::optional<size_t>(1));
-	KT1_CHECK(SharedWaypoint(grabbed, {200, 0, 200}, 10, grabbed, 2) == std::optional<size_t>(2));
+	KT1::Core::OrderGeom::FormationCentres centres;
+	const auto pick = [&](const Queue& q, size_t i) { return PointKey(q, i, 1, centres, 0); };
+	KT1_CHECK(!SharedWaypoint(offset, 2, pick({}, 1), centres, 0));
+	KT1_CHECK(!SharedWaypoint(offset, 2, pick(grabbed, 1), centres, 0));   // same prefix alone
+	centres.Note(1, 100, 100, 104, 100, false);
+	centres.Note(2, 108, 100, 104, 100, false);
+	const auto key = pick(grabbed, 1);
+	const auto held = SharedWaypoint(offset, 2, key, centres, 0);
+	KT1_CHECK(held && held->index == 1 && held->tag == 5);
+	const auto last = SharedWaypoint(grabbed, 1, pick(grabbed, 2), centres, 0);
+	KT1_CHECK(last && last->index == 2);
 	const Queue other = {{20, 7, {8, 0, 0}}, {10, 8, {108, 0, 100}}};
-	KT1_CHECK(!SharedWaypoint(other, {100, 0, 100}, 10, grabbed, 1));
-	KT1_CHECK(!SharedWaypoint({{10, 9, {8, 0, 0}}}, {100, 0, 100}, 10, grabbed, 1));
-	KT1_CHECK(!SharedWaypoint(offset, {100, 0, 100}, 10, {}, 1));
+	KT1_CHECK(!SharedWaypoint(other, 3, key, centres, 0));   // this unit has no recorded slot
+	KT1_CHECK(!SharedWaypoint({{10, 9, {8, 0, 0}}}, 2, key, centres, 0));
+	centres.Note(3, 108, 100, 800, 100, false);
+	KT1_CHECK(!SharedWaypoint(other, 3, key, centres, 0));   // different formation
+	const auto ahead = SharedWaypoint({offset[1], offset[2]}, 2, key, centres, 0);
+	KT1_CHECK(ahead && ahead->index == 0 && ahead->tag == 5);
 	// Q1-H2: a queue visiting one point twice; the second visit's marker edits the second order
 	const Queue twice = {{10, 1, {0, 0, 0}}, {10, 2, {100, 0, 100}}, {10, 3, {0, 0, 0}}};
-	KT1_CHECK(SharedWaypoint(twice, {0, 0, 0}, 10, twice, 2) == std::optional<size_t>(2));
-	KT1_CHECK(SharedWaypoint(twice, {0, 0, 0}, 10, twice, 0) == std::optional<size_t>(0));
+	const auto second = SharedWaypoint(twice, 1, pick(twice, 2), centres, 0);
+	const auto first = SharedWaypoint(twice, 1, pick(twice, 0), centres, 0);
+	KT1_CHECK(second && second->index == 2);
+	KT1_CHECK(first && first->index == 0);
+	KT1_CHECK(!SharedWaypoint({twice[2]}, 1, pick(twice, 0), centres, 0));
+}
+
+KT1_CASE("INP-WAYPOINT-HOLDERS", "only queued point holders at press may move or lose the tagged order at release") {
+	const KT1::Core::OrderGeom::FormationCentres centres;
+	constexpr unsigned internal = 8;
+	const Queue a = {{10, 1, {100, 0, 100}}}, b = {{10, 2, {900, 0, 900}}};
+	const auto key = PointKey(a, 0, 1, centres, internal);
+	KT1_CHECK(!SharedWaypoint(b, 2, key, centres, internal));
+	KT1_CHECK(!SharedWaypoint({{10, 3, {100, 0, 100}, internal}}, 2, key, centres, internal));
+	KT1_CHECK(!SharedWaypoint({{15, 4, {100, 0, 100}}}, 2, key, centres, internal));
+	const Queue other = {{10, 6, {900, 0, 900}}, {10, 7, {100, 0, 100}}};
+	const auto held = SharedWaypoint(other, 2, key, centres, internal);
+	KT1_CHECK(held && held->index == 1 && held->tag == 7);
+	if (!held) return;
+	KT1_CHECK(held->Find({other[1]}, 10) == std::optional<size_t>(0));
+	KT1_CHECK(!held->Find({}, 10));
+	KT1_CHECK(!held->Find({other[0], {10, 8, {100, 0, 100}}}, 10));   // same place, new tag
+	KT1_CHECK(!held->Find({{10, 7, {500, 0, 500}}}, 10));             // stale slot
+	const Queue build = {{-42, 8, {100, 0, 100, 1}}};
+	const auto site = PointKey(build, 0, 1, centres, internal);
+	KT1_CHECK(!SharedWaypoint({{-42, 9, {900, 0, 900, 1}}}, 2, site, centres, internal));
+	KT1_CHECK(!SharedWaypoint({{-43, 9, {100, 0, 100, 1}}}, 2, site, centres, internal));
 }
 KT1_CASE("INPUT-ATTACK-GROUND-SPLIT", "C-ATTACK: mobile units on return fire attack-move; static or hold/ground units attack the ground") {
 	const auto [fight, ground] = GroundAttackSplit({{1, true, true}, {2, false, true}, {3, true, false}, {4, true, true}});

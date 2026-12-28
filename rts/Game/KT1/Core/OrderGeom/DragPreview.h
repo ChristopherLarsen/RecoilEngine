@@ -32,9 +32,8 @@ public:
 	};
 	// a ferry route's point: index 0 the beacon, then the route's points, then its end
 	struct FerryPlace { int beacon = 0; int index = 0; };
-	// a list that holds the order: its unit (a factory for its rally) and the order's place in it as the input panel found it,
-	// or -1 to find it by its point (the queues may differ: SharedWaypoint's rule)
-	struct Holder { int unit = 0; int index = -1; };
+	// A point order keeps its own slot, which can differ from the formation marker. -1 is a rally or target.
+	struct Holder { int unit = 0; int index = -1; float x = 0, z = 0; };
 
 	// the press on a waypoint: holders, the own units and factories (rallies) whose lists hold the order; ferries, the beacons'
 	// points that move with it
@@ -95,9 +94,19 @@ public:
 			if (c.nParams < 3) c.nParams = 3;
 			c.params[0] = tx; c.params[1] = ty; c.params[2] = tz;
 		};
-		// the order where the panel found it, when it is still that order (a formation slot's own point differs from the grab's)
-		if (h->index >= 0 && h->index < static_cast<int>(cmds.size()) && cmds[h->index].id == grab.cmd) {
-			put(cmds[h->index]);
+		// Draw reads have no command tags. Never move a new order merely because it occupies the old index.
+		if (h->index >= 0) {
+			const auto here = [&](const C& c) { return c.nParams >= 3 && Near(c.params[0], h->x) && Near(c.params[2], h->z); };
+			const auto matches = [&](const C& c) { return c.id == grab.cmd && !(c.options & internalBit) && here(c); };
+			C* hit = nullptr;
+			if (h->index < static_cast<int>(cmds.size()) && matches(cmds[h->index])) hit = &cmds[h->index];
+			else for (C& c: cmds) if (matches(c)) {   // a completed prefix can shift the slot
+				if (hit != nullptr) return false;       // ambiguous repeat
+				hit = &c;
+			}
+			if (hit == nullptr) return false;
+			put(*hit);
+			if (internalBit != 0) for (C& c: cmds) if ((c.options & internalBit) && here(c)) put(c);
 			return true;
 		}
 		bool moved = false;

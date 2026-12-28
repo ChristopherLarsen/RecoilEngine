@@ -25,7 +25,7 @@ constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, INTERNAL = 8;
 KT1_CASE("DRAGPV-PATROL", "a dragged patrol point moves in every holder's list, by its place or by its point, both legs follow") {
 	DragPreview d;
 	// unit 4 found by its place (index 1); unit 7 by the point; unit 9 holds no such order
-	d.Begin({PATROL, 100.0f, 200.0f}, {{7, -1}, {4, 1}}, {});
+	d.Begin({PATROL, 100.0f, 200.0f}, {{7, -1}, {4, 1, 100, 200}}, {});
 	std::vector<Cmd> a{At(PATROL, 0, 0), At(PATROL, 100, 200), At(PATROL, 300, 0)};
 	KT1_CHECK(!d.Apply(4, a));                       // pressed, not moved yet: nothing changes
 	d.To(150.0f, 6.0f, 250.0f);
@@ -47,7 +47,7 @@ KT1_CASE("DRAGPV-PATROL", "a dragged patrol point moves in every holder's list, 
 
 KT1_CASE("DRAGPV-SLOT", "a formation slot found by its place moves though its own point differs from the grabbed one") {
 	DragPreview d;
-	d.Begin({MOVE, 100.0f, 200.0f}, {{3, 0}}, {});
+	d.Begin({MOVE, 100.0f, 200.0f}, {{3, 0, 112, 196}}, {});
 	d.To(400.0f, 0.0f, 400.0f);
 	std::vector<Cmd> a{At(MOVE, 112, 196), At(MOVE, 500, 500)};
 	KT1_CHECK(d.Apply(3, a));
@@ -56,6 +56,28 @@ KT1_CASE("DRAGPV-SLOT", "a formation slot found by its place moves though its ow
 	// the order there changed kind (the unit moved on): found by its point instead, here none
 	std::vector<Cmd> b{At(ATTACK, 112, 196)};
 	KT1_CHECK(!d.Apply(3, b));
+	std::vector<Cmd> changed{At(MOVE, 700, 800)};
+	KT1_CHECK(!d.Apply(3, changed));
+	KT1_CHECK_EQ(changed[0].params[0], 700.0f);
+}
+
+KT1_CASE("DRAGPV-HOLDERS", "point preview follows its own slot after a completed prefix, never an unrelated queue") {
+	DragPreview d;
+	d.Begin({PATROL, 100, 200}, {{4, 1, 112, 196}}, {});
+	d.To(500, 0, 600);
+	std::vector<Cmd> unrelated{At(PATROL, 0, 0), At(PATROL, 900, 900)};
+	KT1_CHECK(!d.Apply(5, unrelated));
+	std::vector<Cmd> route{At(PATROL, 112, 196), At(PATROL, 900, 900)};
+	KT1_CHECK(d.Apply(4, route));
+	KT1_CHECK_EQ(route[0].params[0], 500.0f);
+	KT1_CHECK_EQ(route[1].params[0], 900.0f);
+	std::vector<Cmd> active{At(FIGHT, 112, 196, INTERNAL), At(PATROL, 112, 196)};
+	KT1_CHECK(d.Apply(4, active, INTERNAL));
+	KT1_CHECK_EQ(active[0].params[0], 500.0f);
+	KT1_CHECK_EQ(active[1].params[0], 500.0f);
+	d.Release(false);
+	std::vector<Cmd> cancelled{At(PATROL, 112, 196)};
+	KT1_CHECK(!d.Apply(4, cancelled));
 }
 
 KT1_CASE("DRAGPV-TARGET", "an order on a unit is read as a point at the pointer while dragged") {
