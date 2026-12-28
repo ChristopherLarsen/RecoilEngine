@@ -126,7 +126,7 @@ public:
 			case Id::Right: return {deckLeft + SIZE.unit + SIZE.orders, H - SIZE.deck};
 			case Id::Groups: {
 				const auto [w, h] = SizeOf(Id::Groups);
-				return W >= SIZE.roomy ? Place{deckLeft + 1136, H - 8 - h} : Place{W - 8 - w, 44};
+				return W >= SIZE.roomy ? Place{std::min(deckLeft + 1136, W - w), H - 8 - h} : Place{W - 8 - w, 44};
 			}
 		}
 		return {};

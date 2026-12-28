@@ -155,6 +155,23 @@ KT1_CASE("HUDPLACES-START", "the start places are the mock-up's on every screen 
 	}
 }
 
+KT1_CASE("HUDPLACES-GROUPS-EDGE", "groups fit beside the deck from 1526dp, even while its left edge is clamped") {
+	for (const bool classic: {false, true}) {
+		for (int width = 1525; width <= 1536; ++width) {
+			const Layout layout(static_cast<float>(width), 864, false, classic);
+			const Box groups = layout.BoxOf(Id::Groups), deck = layout.BoxOf(Id::Right);
+			KT1_CHECK(Clear(layout));
+			if (width < 1526) {
+				KT1_CHECK_EQ(groups.y, 44.0f);
+			} else {
+				KT1_CHECK_EQ(groups.w, 176.0f);
+				KT1_CHECK_EQ(groups.x + groups.w, std::min(layout.Width(), 1534.0f));
+				KT1_CHECK(groups.x >= deck.x + deck.w + 8);
+			}
+		}
+	}
+}
+
 KT1_CASE("HUDPLACES-DROP", "a dropped panel lands where the mock-up puts it: snapped, on the screen and never on another panel") {
 	for (const Drops& d: DROPS) {
 		Layout layout(d.w, d.h, d.replay, false);
