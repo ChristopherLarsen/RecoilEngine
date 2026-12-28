@@ -89,6 +89,36 @@ KT1_CASE("FXR-STOP", "a moving builder emits nothing; a stopped one's particles 
 	KT1_CHECK(rig.s.particles.empty() && rig.memory.nozzles.empty());
 }
 
+KT1_CASE("FXR-NOZZLES", "reclaim particles follow their own tool, including a stopped tool's last position") {
+	Rig rig;
+	rig.c.versions[0].rate = 24.0f;
+	ReclaimPair a = Pair(), b = Pair();
+	a.nozzle.z = -20;
+	b.nozzle.z = 20;
+	b.slot = 1;
+	rig.Step(1, {a, b}, 0.0625f);   // one particle and half a credit per nozzle
+	KT1_CHECK_EQ(rig.s.particles.size(), size_t(2));
+	if (rig.s.particles.size() != 2) return;
+	KT1_CHECK(rig.s.particles[0].slot == 0 && rig.s.particles[1].slot == 1);
+	a.nozzle.z = -40;
+	rig.Step(1, {a}, 0.0f);
+	KT1_CHECK_EQ(rig.s.emitters.size(), size_t(1));
+	KT1_CHECK_EQ(rig.memory.nozzles.size(), size_t(2));
+	rig.Build(1);
+	KT1_CHECK_EQ(rig.s.vertices.size(), size_t(36));
+	if (rig.s.vertices.size() != 36) return;
+	// The rig's camera axes leave z unchanged on every quad corner.
+	for (size_t i = 0; i < 2; ++i) {
+		const auto& p = rig.s.particles[i];
+		float share = 0;
+		const auto at = PlaceParticle(rig.c.versions[0], p, i == 0 ? a.nozzle : b.nozzle, p.t, share);
+		KT1_CHECK(Near(rig.s.vertices[18 * i].pos[2], at.z));
+	}
+	rig.Step(1, {}, 0.1f);
+	rig.Step(1, {}, 0.1f);
+	KT1_CHECK(rig.s.particles.empty() && rig.memory.nozzles.empty());
+}
+
 KT1_CASE("FXR-CAPS", "at most max_total particles and the nearest max_emitters reclaimers; version 0 empties the stream") {
 	Rig rig;
 	rig.c.max_total = 10;
