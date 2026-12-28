@@ -869,6 +869,15 @@ static bool RearPadRoomOn()
 	return on;
 }
 
+// KT1 hook: bug 32. Both arguments are live entries of unitHandler.
+// The saved active list appends births and erases in place, including
+// immediate ID reuse. A new factory cannot precede the old product.
+static bool ValidReturnPad(const CUnit* f, const CUnit* product)
+{
+	return f != nullptr && f->immobile && !f->beingBuilt && !f->isDead && f->unitDef->IsFactoryUnit()
+		&& KT1::Core::Move::EarlierPad(gs->frameNum, f->creationFrame, product->creationFrame, unitHandler.GetActiveUnits(), f, product);
+}
+
 static int ReturnPad(const CUnit* u)
 {
 	if (u == nullptr || u->unitDef == nullptr || !u->unitDef->IsMobileBuilderUnit() || !RearPadRoomOn())
@@ -1012,7 +1021,7 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 		SetReturnPad(owner, -1);
 	else if (rawFromFactory && pad >= 0 && owner->unitDef->IsMobileBuilderUnit() && RearPadRoomOn()) {
 		const CUnit* f = unitHandler.GetUnit(pad);
-		if (f != nullptr && f->immobile && !f->beingBuilt && !f->isDead && f->unitDef->IsFactoryUnit()) {
+		if (ValidReturnPad(f, owner)) {
 			const float3 ramp = earlyCurrWayPoint - f->pos;
 			const float3 goal = goalPos - f->pos;
 			if (KT1::Core::Move::AcrossPad(ramp.x, ramp.z, goal.x, goal.z, f->xsize * SQUARE_SIZE * 0.5f, f->zsize * SQUARE_SIZE * 0.5f))
@@ -2804,7 +2813,7 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 	float sideTurn = 0.0f;
 	if (const int rearFactory = ReturnPad(owner); rearFactory >= 0 && !lane && !useRawMovement) {
 		const CUnit* f = unitHandler.GetUnit(rearFactory);
-		if (f != nullptr && !f->isDead && !f->beingBuilt && f->immobile && f->unitDef->IsFactoryUnit()) {
+		if (ValidReturnPad(f, owner)) {
 			const float3 p = to - f->pos;
 			const float3 g = goalPos - f->pos;
 			side = KT1::Core::Move::ReturningAlong(p.x, p.z, g.x, g.z, f->xsize * SQUARE_SIZE * 0.5f, f->zsize * SQUARE_SIZE * 0.5f, float(SQUARE_SIZE));
@@ -5244,8 +5253,7 @@ bool CSupComGroundMoveType::Update()
 	// ordinary ramp target and first turn. Never extend exitFactoryId.
 	if (const int rearFactory = ReturnPad(owner); rearFactory >= 0) {
 		const CUnit* f = unitHandler.GetUnit(rearFactory);
-		if (progressState != Active || owner->GetTransporter() != nullptr || f == nullptr ||
-		    f->isDead || f->beingBuilt || !f->immobile || !f->unitDef->IsFactoryUnit() ||
+		if (progressState != Active || owner->GetTransporter() != nullptr || !ValidReturnPad(f, owner) ||
 		    math::fabs(owner->pos.x - f->pos.x) > (f->xsize * 0.5f + 3.0f) * SQUARE_SIZE ||
 		    math::fabs(owner->pos.z - f->pos.z) > (f->zsize * 0.5f + 3.0f) * SQUARE_SIZE)
 			SetReturnPad(owner, -1);

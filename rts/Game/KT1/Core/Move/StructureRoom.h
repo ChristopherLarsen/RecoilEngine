@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 // Playtest bug 32 (owner 2026-12-26: "They should drive around the buildings and not directly through them"). A route is one square wide, so
 // its line and a unit's turns may touch a building's corner with the unit's middle, half its body inside. A step near blocked squares is
@@ -28,6 +29,26 @@ inline float TurnRoom(float halfWidth, float halfLength, float square)
 	if (std::max(halfWidth, halfLength) > square * 0.5f)
 		return 0.0f;
 	return std::sqrt(halfWidth * halfWidth + halfLength * halfLength);
+}
+
+// Bug 32. Compare ages in synced frames, including frame -1 for preplaced
+// units. Unsigned subtraction handles a signed boundary without overflow.
+// Only simultaneous births need registration order. Both entries are live.
+// Inspect at most active.size() entries, usually just the newest builder.
+template<class Active, class Unit>
+inline bool EarlierPad(int now, int padFrame, int productFrame, const Active& active, Unit pad, Unit product)
+{
+	if (padFrame != productFrame) {
+		const auto frame = static_cast<std::uint32_t>(now);
+		const auto padAge = frame - static_cast<std::uint32_t>(padFrame);
+		const auto productAge = frame - static_cast<std::uint32_t>(productFrame);
+		return padAge > productAge;
+	}
+	for (auto i = active.rbegin(); i != active.rend(); ++i) {
+		if (*i == pad) return false;
+		if (*i == product) return true;
+	}
+	return false;
 }
 
 // Bug 32. A rear order takes a ramp on the other side of its goal.
