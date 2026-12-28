@@ -5,6 +5,8 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Front/Profile.h"
+#include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Core/HudPlaces/MapFace.h"
 #include "Game/KT1/Core/HudPlaces/Places.h"
 
@@ -256,6 +258,110 @@ KT1_CASE("HUDPLACES-HOME", "a double click puts one panel back, Reset all of the
 	KT1_CHECK(!layout.Moved(Id::Score));
 }
 
+KT1_CASE("HUDPLACES-PROFILE-RELEASE", "automatic levels return when the clock leaves, explicit positions survive") {
+	for (const Screen& screen: STARTS) {
+		if (screen.replay || screen.classic) continue;
+		Layout fresh(screen.w, screen.h, false, false), classic(screen.w, screen.h, false, true);
+		const auto home = fresh.Start(Id::Bars);
+		classic.Drop(Id::Clk, {home.x, 200});
+		KT1_CHECK(Clear(classic));
+		const auto saved = classic.Save();
+		fresh.Load(saved);
+		KT1_CHECK(Clear(fresh) && fresh.Moved(Id::Bars));
+		const auto displaced = Boxes(fresh);
+		fresh.Home(Id::Chat);  // no-op
+		KT1_CHECK_EQ(Boxes(fresh), displaced);
+		fresh.Reset();
+		fresh.Undo();
+		KT1_CHECK_EQ(Boxes(fresh), displaced);
+		KT1_CHECK_EQ(fresh.Save(), saved);
+		fresh.Drop(Id::Clk, fresh.Start(Id::Clk));
+		KT1_CHECK_EQ(Boxes(fresh), std::string(screen.boxes));
+		KT1_CHECK(fresh.Save().empty());
+		fresh.Load(saved);
+		fresh.Home(Id::Clk);
+		fresh.Home(Id::Clk);
+		KT1_CHECK_EQ(Boxes(fresh), std::string(screen.boxes));
+		KT1_CHECK(fresh.Save().empty());
+	}
+	Layout placed(1280, 720, false, false);
+	placed.Load("clk:232,200;bars:696,152");
+	placed.Home(Id::Clk);
+	KT1_CHECK(placed.PlaceOf(Id::Bars) == (Place{696,152}));
+	KT1_CHECK_EQ(placed.Save(), std::string("bars:696,152"));
+}
+
+KT1_CASE("HUDPLACES-PROFILE-CLEARANCE", "the last obstacle must clear, and moving a map still pins its controls") {
+	Layout layout(1280, 720, false, true);
+	layout.Load("bars:696,152;map:0,184,420");
+	const auto fitted = layout.PlaceOf(Id::Chat);
+	// A 400 dp picture leaves Chat at y=130, still four dp inside the Classic card.
+	layout.Drop(Id::Map, layout.Resize(layout.PlaceOf(Id::Map), -20, 20));
+	KT1_CHECK(layout.PlaceOf(Id::Map).side == 400 && layout.Moved(Id::Chat) && Clear(layout));
+	layout.Drop(Id::Map, layout.Resize(layout.PlaceOf(Id::Map), -4, 4));
+	KT1_CHECK(layout.PlaceOf(Id::Chat) == (Place{8,134}) && !layout.Moved(Id::Chat) && Clear(layout));
+	const auto before = Boxes(layout);
+	layout.Reset();
+	layout.Undo();
+	KT1_CHECK_EQ(Boxes(layout), before);
+	layout.Load(layout.Save());
+	KT1_CHECK_EQ(Boxes(layout), before);
+	layout.Load("bars:696,152;map:0,184,420;chat:500,220");
+	layout.Home(Id::Map);
+	KT1_CHECK(layout.PlaceOf(Id::Chat) == (Place{500,220}) && Clear(layout));
+	KT1_CHECK_EQ(layout.Save(), std::string("bars:696,152;chat:500,220"));
+	layout.Load("bars:696,152;map:0,184,420");
+	const auto ping = layout.PlaceOf(Id::Ping);
+	layout.Drop(Id::Map, {500,184,420});
+	KT1_CHECK(layout.PlaceOf(Id::Chat) == fitted && layout.PlaceOf(Id::Ping) == ping && Clear(layout));
+	const auto pinned = Boxes(layout);
+	layout.Load(layout.Save());
+	KT1_CHECK_EQ(Boxes(layout), pinned);
+}
+
+KT1_CASE("HUDPLACES-PROFILE-SNAPBACK", "a drag back onto a fit is not a profile change and does not dismiss Undo") {
+	Layout classic(1280, 720, false, true);
+	for (const bool explicitChat: {false, true}) {
+		const auto original = std::string("bars:696,152;map:0,184,420") + (explicitChat ? ";chat:80,110" : "");
+		classic.Load(original);
+		const auto fitted = classic.PlaceOf(Id::Chat);
+		const auto to = classic.Settle(Id::Chat, fitted);
+		KT1_CHECK(to && *to == fitted);
+		if (!to) return;
+		KT1_CHECK(!classic.Drop(Id::Chat, *to));
+		KT1_CHECK_EQ(classic.Save(), original);
+		classic.Reset();
+		KT1_CHECK(!classic.Drop(Id::Map, classic.PlaceOf(Id::Map)));
+		KT1_CHECK(classic.CanUndo());
+		classic.Undo();
+		KT1_CHECK_EQ(classic.Save(), original);
+		KT1_CHECK(classic.PlaceOf(Id::Chat) == fitted && Clear(classic));
+	}
+}
+
+KT1_CASE("HUDPLACES-PROFILE-PARTIAL", "a partially obstructed automatic position matches a fresh load after shrink") {
+	for (int side = 395; side <= 402; ++side) {
+		Layout live(1280, 720, false, true), reload(1280, 720, false, true);
+		live.Load("bars:696,152;map:0,184,420");
+		const float step = 420.0f - side;
+		const auto at = live.Resize(live.PlaceOf(Id::Map), -step, step);
+		KT1_CHECK(live.Drop(Id::Map, at));
+		KT1_CHECK(live.PlaceOf(Id::Map).side == side);
+		const auto text = live.Save();
+		KT1_CHECK(text.find("chat:") == std::string::npos && text.find("ping:") == std::string::npos);
+		reload.Load(text);
+		KT1_CHECK(Clear(live) && Clear(reload));
+		KT1_CHECK_EQ(Boxes(live), Boxes(reload));
+		if (side >= 397 && side <= 400) KT1_CHECK(live.PlaceOf(Id::Chat) == (Place{8,134}));
+		KT1_CHECK(!live.Drop(Id::Map, live.PlaceOf(Id::Map)));
+		live.Reset();
+		live.Undo();
+		KT1_CHECK_EQ(Boxes(live), Boxes(reload));
+		const auto grow = live.Resize(live.PlaceOf(Id::Map), 30, -30);
+		KT1_CHECK(grow == reload.Resize(reload.PlaceOf(Id::Map), 30, -30));
+	}
+}
+
 KT1_CASE("HUDPLACES-SAVE", "only moved panels are saved, each screen has its own key, and a bad entry is ignored") {
 	Layout layout(1920, 1080, false, false);
 	KT1_CHECK_EQ(layout.Key(), std::string("play-1920x1080"));
@@ -426,4 +532,129 @@ KT1_CASE("HUDPLACES-MAPFACE", "the engine's map covers its whole frame but the c
 	}
 	const auto top = MapFace{{false, true, false, false}, 10}.Strips(100, 200)[2];   // y goes up: the last strip is the top one
 	KT1_CHECK(top[2][1] == 1.0f && top[2][0] == 0.9f && top[3][0] == 0.0f && top[1][1] == 0.95f);
+}
+
+// QA fragment for PlacesTest.cpp. Exercise the native profile codec in memory only.
+KT1_CASE("HUDPLACES-PROFILE-FLAGS", "Glass and Bulkhead keep separate map choices after serialization") {
+	using KT1::Core::Front::Profile;
+	using KT1::Core::Front::Value;
+	using KT1::Core::HudPanels::MapWindow;
+	const auto flag = [](const Value& v) -> std::optional<bool> {
+		if (v.kind == Value::Kind::Bool) return v.b;
+		return std::nullopt;
+	};
+	// A profile with no window table yet and no old visibility flag defaults to closed Glass.
+	auto blank = Profile::Read("return {}");
+	KT1_CHECK(blank.data.At("mmwin").IsNil());
+	MapWindow first;
+	const auto saved = first.LoadClosed(true, std::nullopt, true, false);
+	KT1_CHECK(!first.closed && saved.value_or(false));
+	auto created = Value::Table();
+	if (saved) created.Set("closed", *saved);
+	blank.data.Set("mmwin", created);
+	blank.data.Set("minimapHidden", false);
+	blank = Profile::Read(blank.Write());
+	MapWindow back;
+	back.LoadClosed(false, flag(blank.data.At("mmwin").At("closed")), false, false);
+	KT1_CHECK(!blank.keep && back.closed);
+	for (const Value& old: {Value(), Value(false), Value(true), Value("false")})
+	for (const Value& closed: {Value(), Value(false), Value(true), Value(0)})
+	for (const Value& away: {Value(), Value(false), Value(true), Value("true")})
+	for (bool toggle: {false, true}) {
+		Profile p;
+		Value mm = Value::Table();
+		mm.Set("x", 77);
+		mm.Set("expanded", true);
+		mm.Set("closed", closed);
+		mm.Set("away", away);
+		p.data.Set("mmwin", mm);
+		p.data.Set("minimapHidden", old);
+		const bool glass = closed.kind == Value::Kind::Bool ? closed.b : old != Value(false);
+		const bool bulk = away == Value(true);
+		const auto visit = [&](bool isBulk, bool flip) {
+			p.data.Set("hudlook", isBulk ? "bulkhead" : "glass");
+			p = Profile::Read(p.Write());
+			KT1_CHECK(!p.keep);
+			auto table = p.data.At("mmwin");
+			MapWindow w;
+			const auto remember = w.LoadClosed(isBulk, flag(table.At("closed")), p.data.At("minimapHidden") != Value(false), flag(table.At("away")).value_or(false));
+			if (remember) table.Set("closed", *remember);
+			if (flip) {
+				w.SetClosed(!w.closed, false);
+				table.Set("away", w.closed);
+			}
+			p.data.Set("mmwin", table);
+			p.data.Set("minimapHidden", w.closed);
+			return w.closed;
+		};
+		KT1_CHECK(visit(false, false) == glass);
+		KT1_CHECK(visit(true, toggle) == (bulk != toggle));
+		KT1_CHECK(visit(false, false) == glass);
+		KT1_CHECK(visit(true, false) == (bulk != toggle));
+		KT1_CHECK(p.data.At("mmwin").At("closed") == Value(glass));
+		KT1_CHECK(p.data.At("mmwin").At("x") == Value(77));
+		KT1_CHECK(p.data.At("mmwin").At("expanded") == Value(true));
+	}
+}
+
+KT1_CASE("HUDPLACES-PROFILE-ROLE", "Reset and Undo round trip one play layout without touching replay, other sizes or unknown data") {
+	using KT1::Core::Front::Profile;
+	using KT1::Core::Front::Value;
+	Layout replay(1280, 720, true, false), large(1920, 1080, false, false);
+	KT1_CHECK_EQ(replay.Key(), std::string("replay-1280x720"));
+	KT1_CHECK_EQ(large.Key(), std::string("play-1920x1080"));
+	for (const bool explicitChat: {false, true}) {
+		const std::string initial = std::string("bars:696,152;map:0,184,420") + (explicitChat ? ";chat:80,110" : "");
+		auto p = Profile::Read(R"(return {_v=2, future={keep=17}, places={["replay-1280x720"]="unit:260,260",["play-1920x1080"]="clk:500,500"}})");
+		const auto write = [&](const Layout& at) {
+			auto places = p.data.At("places");
+			places.Set(at.Key(), at.Save().empty() ? Value() : Value(at.Save()));
+			p.data.Set("places", places);
+			p = Profile::Read(p.Write());
+			KT1_CHECK(!p.keep);
+			KT1_CHECK(p.data.At("future").At("keep") == Value(17));
+			KT1_CHECK(p.data.At("places").At(replay.Key()) == Value("unit:260,260"));
+			KT1_CHECK(p.data.At("places").At(large.Key()) == Value("clk:500,500"));
+			return p.data.At("places").At(at.Key());
+		};
+		Layout fresh(1280, 720, false, false), classic(1280, 720, false, true);
+		KT1_CHECK_EQ(fresh.Key(), std::string("play-1280x720"));
+		KT1_CHECK_EQ(fresh.Key(), classic.Key());
+		fresh.Load(initial);
+		const auto before = Boxes(fresh);
+		const auto saved = write(fresh);
+		KT1_CHECK(saved == Value(initial));
+		classic.Load(saved.s);
+		KT1_CHECK(Clear(classic) && classic.PlaceOf(Id::Chat) == (Place{184,134}));
+		classic.Reset();
+		KT1_CHECK(write(classic).IsNil() && classic.CanUndo());
+		classic.Undo();
+		const auto restored = write(classic);
+		KT1_CHECK(restored == Value(initial));
+		fresh.Load(restored.s);
+		KT1_CHECK_EQ(Boxes(fresh), before);
+	}
+}
+
+KT1_CASE("HUDPLACES-PROFILE-REFLOW", "returning a map or clock home must look the same before and after reload") {
+	for (const bool resize: {false, true}) {
+		Layout live(1280, 720, false, true), reload(1280, 720, false, true);
+		live.Load("bars:696,152;map:0,184,420");
+		KT1_CHECK(Clear(live) && live.PlaceOf(Id::Chat) == (Place{184,134}));
+		if (resize) live.Drop(Id::Map, live.Resize(live.PlaceOf(Id::Map), -216, 216));
+		else live.Home(Id::Map);
+		KT1_CHECK_EQ(live.Save(), std::string("bars:696,152"));
+		reload.Load(live.Save());
+		KT1_CHECK(Clear(live) && Clear(reload));
+		KT1_CHECK(reload.PlaceOf(Id::Chat) == (Place{8,326}));
+		KT1_CHECK_EQ(Boxes(live), Boxes(reload));
+	}
+	Layout live(1280, 720, false, false), reload(1280, 720, false, false);
+	live.Load("clk:232,200");
+	KT1_CHECK(live.PlaceOf(Id::Bars) == (Place{380,112}));
+	live.Home(Id::Clk);
+	KT1_CHECK(live.Save().empty());
+	reload.Load(live.Save());
+	KT1_CHECK(reload.PlaceOf(Id::Bars) == (Place{232,112}));
+	KT1_CHECK_EQ(Boxes(live), Boxes(reload));
 }

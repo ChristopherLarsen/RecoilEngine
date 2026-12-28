@@ -251,8 +251,7 @@ private:
 		drag.reset();
 		dirty = true;
 		if (!done.moved || !done.to) return;
-		layout.Drop(done.id, *done.to);
-		Changed();
+		if (layout.Drop(done.id, *done.to)) Changed();
 	}
 	void Changed() {
 		dirty = true;

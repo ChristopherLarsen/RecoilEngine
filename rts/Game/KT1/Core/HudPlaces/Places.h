@@ -155,7 +155,8 @@ public:
 	}
 
 	// the end of a drag
-	void Drop(Id id, const Place& to) {
+	bool Drop(Id id, const Place& to) {
+		if (to == PlaceOf(id)) return false;   // snapped back: keep any temporary fit and Undo
 		const Place chat = PlaceOf(Id::Chat), ping = PlaceOf(Id::Ping);
 		const float lift = Start(Id::Chat).y;
 		const bool sized = id == Id::Map && to.side != PlaceOf(Id::Map).side;
@@ -169,7 +170,9 @@ public:
 		}
 		if (Start(id) == to) moved[At(id)].reset();   // put back by hand
 		chosen[At(id)] = moved[At(id)];
+		RefitAutomatic(id == Id::Map && !sized);
 		undo.reset();
+		return true;
 	}
 	// a double click on a grip: back to its start, or the nearest free place to it
 	void Home(Id id) {
@@ -179,6 +182,7 @@ public:
 		const Place start = Start(id);
 		if (Free(id, start)) {
 			chosen[At(id)].reset();
+			if (*was != start) RefitAutomatic();
 			return;
 		}
 		const auto near = Settle(id, start);
@@ -188,6 +192,7 @@ public:
 		const bool covered = (id == Id::Chat || id == Id::Ping) && Has(Id::Eco) && Meet(BoxAt(id, start), BoxOf(Id::Eco));
 		if (covered || id == Id::Bars) chosen[At(id)].reset();
 		else chosen[At(id)] = near;
+		if (near != was) RefitAutomatic();
 	}
 	void Reset() {
 		undo = Snapshot{moved, chosen};
@@ -273,12 +278,7 @@ public:
 			moved[At(id)] = Settle(id, *moved[At(id)]);
 			if (outside) chosen[At(id)] = moved[At(id)];   // repair out-of-bounds input
 		});
-		// A saved corner map lifts even unsaved controls. The taller Classic card can
-		// cover them although the map itself still fits. Fit never writes the profile.
-		for (const Id id: {Id::Chat, Id::Ping}) {
-			if (Has(id) && !Moved(id) && !Whole(id, !barsStay)) moved[At(id)] = Settle(id, PlaceOf(id));
-		}
-		if (Has(Id::Bars) && !Whole(Id::Bars)) moved[At(Id::Bars)] = Settle(Id::Bars, PlaceOf(Id::Bars));
+		FitControls(barsStay);
 		// A malformed layout may leave no free place. Fall back in memory only.
 		Each([&](Id id) { if (!Whole(id)) moved = chosen = {}; });
 	}
@@ -295,6 +295,34 @@ private:
 	struct Snapshot { Positions moved, chosen; };
 	Positions moved{}, chosen{};
 	std::optional<Snapshot> undo;
+
+	void FitControls(bool barsStay) {
+		// A saved corner map lifts even unsaved controls. The taller Classic card can
+		// cover them although the map itself still fits. Fit never writes the profile.
+		for (const Id id: {Id::Chat, Id::Ping}) {
+			if (Has(id) && !Moved(id) && !Whole(id, !barsStay)) moved[At(id)] = Settle(id, PlaceOf(id));
+		}
+		if (Has(Id::Bars) && !Whole(Id::Bars)) moved[At(Id::Bars)] = Settle(Id::Bars, PlaceOf(Id::Bars));
+	}
+
+	// On a committed edit, resolve temporary controls from the same anchors as a
+	// reload. Keep every explicit choice and leave a translated map's controls alone.
+	void RefitAutomatic(bool movingMap = false) {
+		const auto before = moved;
+		for (const Id id: {Id::Chat, Id::Ping, Id::Bars}) {
+			if (movingMap && id != Id::Bars) continue;
+			if (Has(id) && !chosen[At(id)]) moved[At(id)].reset();
+		}
+		if (moved == before) return;
+		FitControls(Moved(Id::Bars));
+		for (const Id id: {Id::Chat, Id::Ping, Id::Bars}) {
+			if (!Has(id)) continue;
+			const bool fixed = chosen[At(id)] || (movingMap && id != Id::Bars);
+			if (Whole(id) && (!fixed || moved[At(id)] == before[At(id)])) continue;
+			moved = before;   // no safe fit without disturbing another choice
+			return;
+		}
+	}
 
 	static float MapHeight() { return SIZE.mapSide + SIZE.mapFrame; }
 	float ScoreWidth() const { return W < 1500 ? 244 : 308; }
