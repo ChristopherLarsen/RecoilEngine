@@ -87,6 +87,83 @@ KT1_CASE("UFXW-MOVE-WATER", "ship, shallow hover, idle hull and submarine get di
 	KT1_CHECK(Near(rig.P(Pool::MoveFoam).slots[0].posBirth[0], -16));
 }
 
+KT1_RATE_CASE("UFXW-MOVE-HOVER", "a short hover crest moves with the leading edge even during a sideslip") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 16;
+	for (Pool p : {Pool::MoveBow, Pool::MoveFoam, Pool::MoveSpray})
+		KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+	auto& m = rig.config.move;
+	m.foam.every_s = 0.1f;
+	m.bow.every_s = m.spray.every_s = 0.2f;
+	m.bow.life = 5.0f;
+	m.foam.life = 3.5f;
+	m.foam.size0 = 7.5f;
+	m.foam.size1 = 10.5f;
+	m.foam.alpha = 0.44f;
+	m.bow.alpha = 0.16f;
+	Env e = rig.Ask();
+	std::vector<Seen> units{Seen(0, 100)};
+	auto& u = units[0];
+	u.def.loco = Fx::Locomotion::Hover;
+	u.view.groundY = -2;
+	u.view.radius = m.ref_radius;
+	const float speed = 30.0f / hz;
+	u.sample.vel = {speed, 1, 0};
+	u.sample.front = {1, 0, 0};
+	auto views = Views(units);
+	for (int step = 0; step < hz; ++step) {
+		if (step == hz / 5) u.sample.vel = {0, -1, -speed};
+		EmitMovement(rig.s, rig.At(step), e, views, step);
+	}
+	KT1_CHECK_EQ(rig.counters.moveSpray, 5u);
+	KT1_CHECK_EQ(rig.counters.moveBow, 3u);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 7u);
+	const auto& crests = rig.P(Pool::MoveBow).slots;
+	KT1_CHECK(Near(crests[0].posBirth[0], u.view.pos.x + u.view.radius));
+	KT1_CHECK(Near(crests[1].posBirth[2], u.view.pos.z - u.view.radius));
+	KT1_CHECK(Near(crests[0].velLife[0], 30) && Near(crests[1].velLife[2], -30));
+	KT1_CHECK(Near(crests[0].velLife[1], 0) && Near(crests[1].velLife[1], 0));
+	KT1_CHECK(Near(crests[0].velLife[3], 0.5f) && Near(crests[0].shape[3], 1.5f));
+	KT1_CHECK(Near(crests[0].shape[0], m.foam.size0) && Near(crests[0].shape[1], m.foam.size0));
+	KT1_CHECK(Near(crests[0].color[3], m.foam.alpha));
+}
+
+KT1_CASE("UFXW-MOVE-HOVER-POOL", "hover craft yield bow capacity to ships and retain stern foam when crowded") {
+	Rig rig(testCase, 30);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 2;
+	for (Pool p : {Pool::MoveBow, Pool::MoveFoam})
+		KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+	auto& m = rig.config.move;
+	m.foam.every_s = m.bow.every_s = 0.01f;
+	m.foam.alpha = 0.25f;
+	Env e = rig.Ask();
+	std::vector<Seen> units;
+	for (int id : {0, 2, 4, 6}) {
+		auto& u = units.emplace_back(id, 100);
+		u.view.visible = id != 0;
+		u.view.groundY = -30;
+		u.view.pos.y = 0;
+		u.view.radius = 12;
+		u.sample.vel = {1, 0, 0};
+		u.sample.front = {1, 0, 0};
+		if (id != 6) u.def.loco = Fx::Locomotion::Hover;
+	}
+	auto views = Views(units);
+	EmitMovement(rig.s, rig.At(0), e, views, 0);
+	KT1_CHECK_EQ(rig.counters.moveBow, 2u);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 2u);
+	KT1_CHECK(Near(rig.P(Pool::MoveBow).slots[0].posBirth[0], views[1].pos.x + 12));
+	KT1_CHECK(Near(rig.P(Pool::MoveFoam).slots[0].posBirth[0], views[2].pos.x - 12));
+	KT1_CHECK(Near(rig.P(Pool::MoveBow).slots[1].posBirth[0], views[3].pos.x + 12));
+	const auto& bows = rig.P(Pool::MoveBow).slots;
+	KT1_CHECK(Near(bows[0].color[3], m.foam.alpha));
+	KT1_CHECK(Near(bows[1].color[3], m.bow.alpha) && Near(bows[1].velLife[3], m.bow.life));
+	KT1_CHECK(Near(bows[1].shape[3], 0));
+}
+
 KT1_CASE("UFXW-FOOT", "dust in the biome's colour on the ground, a ring for large walkers, spray and silt in water") {
 	Rig rig(testCase, 30);
 	Env e = rig.Ask();

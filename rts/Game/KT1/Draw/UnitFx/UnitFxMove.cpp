@@ -26,16 +26,27 @@ constexpr float SPRAY_UP = 14.0f;      // DESIGN: elmos a second
 constexpr float SPRAY_FALL = -30.0f;   // DESIGN
 constexpr float DUST_UP = 4.0f;        // DESIGN
 constexpr int SPLASH = 4;              // DESIGN: sprays of a dive or a surfacing
+constexpr int HOVER_STRIDE = 2;        // DESIGN: replace one foam pulse every other bow beat
+constexpr float HOVER_LIFE = 0.5f;     // DESIGN: reach the sprite's fade-in knee in 42 ms, overlap the next pulse briefly
+constexpr float HOVER_DRAG = 1.5f;     // DESIGN: per second, shed the craft's initial velocity as the arc breaks
+constexpr float HOVER_ALPHA = 0.44f;   // DESIGN: cap at the shipped stern opacity, even if a later foam look is brighter
 
 // the steps between two of one unit's, 0: none
-bool Due(const MoveLook& look, int32_t step, int32_t unit) {
+bool Due(const MoveLook& look, int32_t step, int32_t unit, int stride = 1) {
 	if (look.every_s <= 0.0f) return false;
 	const int32_t every = std::max(1, Core::Rate::Every(look.every_s));
-	return (step + unit) % every == 0;
+	return (step + unit) % (every * stride) == 0;
+}
+
+// DESIGN: keep at least half the bow pool available to ships. Inspect it only once on a step requesting hover crests.
+int HoverRoom(const KT1::FxDraw::ParticlePool& pool, float now) {
+	const auto& ends = pool.ends;
+	const int live = static_cast<int>(std::count_if(ends.begin(), ends.end(), [now](float end) { return end > now; }));
+	return std::max(0, static_cast<int>(ends.size() / 2) - live);
 }
 
 void Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook& look, const Vec3& at, const Vec3& vel, float scale,
-		const Rgb& tint, float gravity = 0.0f) {
+		const Rgb& tint, float gravity = 0.0f, float drag = 0.0f) {
 	if (!Made(s, pool)) return;
 	ParticleAdd p;
 	p.pos = at;
@@ -45,6 +56,7 @@ void Put(UnitFxState& s, const Frame& f, const Env& e, Pool pool, const MoveLook
 	p.size0 = look.size0 * scale;
 	p.size1 = look.size1 * scale;
 	p.gravity = gravity;
+	p.drag = drag;
 	p.color = {look.rgb[0] * tint.r, look.rgb[1] * tint.g, look.rgb[2] * tint.b, look.alpha};
 	if (KT1::FxDraw::AddParticle(PoolIn(s, pool), p) < 0) return;
 	switch (pool) {
@@ -109,6 +121,7 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 	const float threshold = Core::Rate::Speed30(rules.min_speed);
 	SelectMovers(s, rules, seen, threshold);
 	const Rgb white{1.0f, 1.0f, 1.0f};
+	int hoverRoom = -1;
 	for (const int32_t i : s.movers) {
 		SeenUnit u = seen[i];
 		if (u.unit < 0 || u.unit >= static_cast<int32_t>(s.motion.size())) continue;
@@ -152,9 +165,30 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 							scale, white, SPRAY_FALL);
 				} else if (Due(rules.bow, f.time.step, u.unit)) {
 					Put(s, f, e, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
+					if (hoverRoom > 0) --hoverRoom;
 				}
-				if (Due(rules.foam, f.time.step, u.unit))
-					Put(s, f, e, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
+				if (!Due(rules.foam, f.time.step, u.unit)) continue;
+				// The KT1 bow texture already spans both shoulders. Trade a stern sample for one smaller arc,
+				// without increasing particle births or extending its lifetime. Keep the stern under pool pressure.
+				if (hover && Due(rules.bow, f.time.step, u.unit, HOVER_STRIDE)) {
+					if (hoverRoom < 0) hoverRoom = HoverRoom(PoolIn(s, Pool::MoveBow), f.time.now);
+					if (hoverRoom > 0) {
+						--hoverRoom;
+						MoveLook crest = rules.bow;
+						// No bigger than the replaced foam at any age, including during the faster fade-in.
+						crest.size0 = crest.size1 = std::min({rules.foam.size0, rules.foam.size1, crest.size1});
+						crest.alpha = std::min(HOVER_ALPHA, rules.foam.alpha);
+						crest.life = std::min({HOVER_LIFE, rules.foam.life, crest.life});
+						// A hover craft can slide sideways. The shader uses velocity both to orient and to
+						// translate the arc. Start on the leading waterline and leave vertical motion out.
+						const float offset = u.radius / std::hypot(v.x, v.z);   // moving requires nonzero planar speed
+						const Vec3 at{u.pos.x + v.x * offset, WATER_LIFT, u.pos.z + v.z * offset};
+						const float hz = static_cast<float>(Core::Rate::StepsPerSecond());
+						Put(s, f, e, Pool::MoveBow, crest, at, {v.x * hz, 0.0f, v.z * hz}, scale, white, 0.0f, HOVER_DRAG);
+						continue;
+					}
+				}
+				Put(s, f, e, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
 			} else if (Due(rules.ripple, f.time.step, u.unit)) {
 				Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
 			}
