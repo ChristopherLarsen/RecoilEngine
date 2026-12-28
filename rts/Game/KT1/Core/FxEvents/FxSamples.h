@@ -142,6 +142,7 @@ constexpr uint16_t Carried = 1u << 3;
 constexpr uint16_t SonarWorks = 1u << 4;       // a sonar that is on, built and not carried (12-053): it pulses
 constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of its own army (12-006)
 constexpr uint16_t NoFuel = 1u << 6;           // uses fuel and the tank is empty: no contrail
+constexpr uint16_t FieldOff = 1u << 7;         // private jammer or stealth state, only for allied and full-view ambience
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit
