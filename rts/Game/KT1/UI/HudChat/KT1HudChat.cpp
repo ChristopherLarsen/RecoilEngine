@@ -127,6 +127,7 @@ protected:
 		On("chat-to", "mousedown", [this](const Rml::Dictionary&) {
 			if (prompt) return;
 			target = C::NextTarget(target, Players(), Observing());
+			if (target.kind == C::Target::Kind::Player) target = Recipient(target.name);
 			ShowTarget();
 			Focus();
 		});
@@ -200,6 +201,7 @@ private:
 		std::optional<int> team;
 		std::optional<std::string> sender;
 		bool observer = false, diagnostic = false;
+		int senderId = -1;
 	};
 
 	static bool OverFeed(const char* part = "chatfeed") {
@@ -280,7 +282,7 @@ private:
 
 	static std::vector<std::string> Players() {
 		std::vector<std::string> out;
-		for (const auto& p: M::Players()) if (p.id != M::MyPlayer() && p.active && M::Plays(p.id)) out.push_back(p.name);
+		for (const auto& p: M::Players()) if (C::Eligible(p.id, M::MyPlayer(), p.active, M::Plays(p.id))) out.push_back(p.name);
 		std::sort(out.begin(), out.end());
 		return out;
 	}
@@ -288,11 +290,27 @@ private:
 		for (auto& p: M::Players()) if (p.name == name) return p;
 		return std::nullopt;
 	}
+	static C::Target Recipient(const std::string& name) {
+		C::Target result{C::Target::Kind::Player, name};
+		for (const auto& p: M::Players()) {
+			if (p.name != name || !C::Eligible(p.id, M::MyPlayer(), p.active, M::Plays(p.id))) continue;
+			if (result.id >= 0) return {C::Target::Kind::Player, name}; // ambiguous, keep private but unsendable
+			result.id = p.id;
+			result.team = p.team;
+		}
+		return result;
+	}
+	static bool CanGift(int team) {
+		if (team < 0 || team == M::OwnTeam() || M::Spectating() || M::Replay()) return false;
+		const auto army = M::Army(team);
+		return army && army->mutual && !army->dead && !army->gaia;
+	}
 	static bool Observing() { return M::Replay() || (M::Spectating() && !M::Plays(M::MyPlayer())); }   // a defeated player with a playing ally still talks as a player
 
 	void Add(const std::string& text, const std::string& kind, C::Link link = {}, std::optional<int> team = {}, std::optional<std::string> sender = {}, bool observer = false, bool diagnostic = false) {
+		const int senderId = sender ? Recipient(*sender).id : -1;
 		lines.push_back({++lastId, text, kind, Core::HudKit::Clock(static_cast<int>(static_cast<float>(M::Frame()) / M::FramesPerSecond())),
-			HudKit::Now(), std::move(link), team, std::move(sender), observer, diagnostic});
+			HudKit::Now(), std::move(link), team, std::move(sender), observer, diagnostic, senderId});
 		while (lines.size() > C::SCROLLBACK) lines.pop_front();
 		dirty = true;
 	}
@@ -449,7 +467,7 @@ private:
 		return true;
 	}
 
-	void Do(const C::Action& a) {
+	void Do(const C::Action& a, const C::Target& to) {
 		using K = C::Action::Kind;
 		const auto command = [this](const std::string& c) { Call("Spring.SendCommands", {c}); };
 		switch (a.kind) {
@@ -462,9 +480,7 @@ private:
 				break;
 			}
 			case K::Whisper:
-				if (const auto p = Player(a.name); p && p->active && M::Plays(p->id) && !Observing()) {
-					for (const auto& part: C::WhisperCommands(p->id, a.text, ChatMessage::MAX_MSG_SIZE)) command(part);
-				}
+				for (const auto& part: C::WhisperCommands(to.id, a.text, ChatMessage::MAX_MSG_SIZE)) command(part);
 				break;
 			case K::GiftUnits:
 			case K::GiftResources: {
@@ -476,14 +492,9 @@ private:
 					else Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(team)});
 					break;
 				}
-				const auto p = Player(a.name);
-				if (!p) {
-					System("No army for " + a.name + ".");
-					break;
-				}
 				const float share = a.share.value_or(C::QUICK_SHARE);
-				if (a.kind == K::GiftUnits) Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(p->team)});
-				else Call("WG.hudRelations.GiveShares", {static_cast<float>(p->team),
+				if (a.kind == K::GiftUnits) Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(to.team)});
+				else Call("WG.hudRelations.GiveShares", {static_cast<float>(to.team),
 					a.resource == C::Action::Resource::Power ? 0.0f : share,
 					a.resource == C::Action::Resource::Material ? 0.0f : share});
 				break;
@@ -501,7 +512,7 @@ private:
 				break;
 			case K::Session: Call("WG.feGame.ChatCommand", {a.text, a.name}); break;
 			case K::Recipient:
-				target = {a.name.empty() ? (a.allies ? C::Target::Kind::Allies : C::Target::Kind::All) : C::Target::Kind::Player, a.name};
+				target = a.name.empty() ? C::Target{a.allies ? C::Target::Kind::Allies : C::Target::Kind::All} : to;
 				ShowTarget();
 				SetTyped("");
 				Focus();
@@ -539,9 +550,17 @@ private:
 			return;
 		}
 		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame(), !M::Replay() && M::Players().size() > 1, M::Spectating()});
+		C::Target to;
+		if (a.Addressed()) {
+			to = Recipient(a.name);
+			if (Observing() || !C::Deliverable(a, to, !a.Gift() || CanGift(to.team))) {
+				System("Cannot send to " + a.name + ". Check the recipient.");
+				return; // keep the draft private and out of the sent history
+			}
+		}
 		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
 		else if (!console && !prompt && (a.kind == C::Action::Kind::Say || a.kind == C::Action::Kind::Whisper)) sentHistory.Push(Core::HudKit::Trim(text));   // PARITY: the last 32 sent lines
-		Do(a);
+		Do(a, to);
 		if (a.kind != C::Action::Kind::Recipient) Close();
 	}
 
@@ -631,10 +650,10 @@ private:
 	// port 18-173: a click on a sender's name starts a whisper to them
 	bool WhisperTo(int id) {
 		const auto* l = Find(id);
-		if (l == nullptr || !l->sender || Observing() || !Player(*l->sender)) return false;
-		const std::string name = *l->sender;
+		if (l == nullptr || !l->sender || Observing()) return false;
+		const C::Target reply{C::Target::Kind::Player, *l->sender, l->senderId, l->team.value_or(-1)};
 		if (!open) Open(false, std::nullopt);
-		target = {C::Target::Kind::Player, name};
+		target = reply;
 		ShowTarget();
 		Focus();
 		return true;
