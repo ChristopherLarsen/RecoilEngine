@@ -29,6 +29,7 @@
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/SubState.h"
+#include "Game/KT1/UI/HudSelect/SelectionFill.h" // KT1 hook: HudSelect
 #include "Rendering/Textures/Bitmap.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Units/Unit.h"
@@ -691,6 +692,7 @@ void CMouseHandler::DrawSelectionBox() const
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
 	auto& sh = rb.GetShader();
 
+	if (kt1SelectionPixels > 0.0f) KT1::DrawSelectionFill(rb, cmdColors.mouseBox, btLeft, btRight, tpRight, tpLeft); // KT1 hook: HudSelect
 	rb.AddVertices({
 		{btLeft , cmdColors.mouseBox},
 		{btRight, cmdColors.mouseBox},
