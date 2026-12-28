@@ -131,6 +131,9 @@ void main() {
 		k = 1.0 - smoothstep(lim - 0.03, lim + 0.03, pos);          // a soft front, no hard line
 		float q = (pos - lim) * 20.0;
 		front = exp(-q * q);
+		// DESIGN: overlapping Arachnid domes sweep the same pixels together. Limit each crest
+		// to +0.10 alpha before additive blending, keeping the assembly timing and hit terms.
+		if (look == 1 && dome) front *= 0.125;
 	}
 
 	// flicker as health falls: whole-shield dropouts and soft patches fading in and out
