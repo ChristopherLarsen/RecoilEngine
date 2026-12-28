@@ -3,6 +3,7 @@
 // the last drawn frame: what is in view is gathered for the polls and trails, and the logic emits.
 
 #include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+#include "Game/KT1/Draw/UnitFx/RootDust.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,6 +55,7 @@ void System::Genesis(const DrawContext& ctx) {
 	}
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 	const int32_t step = ctx.facts.Step();
+	const int32_t previous = lastStep;
 	if (lastStep < 0 || lastStep > step) lastStep = step - 1;
 	lastStep = std::max(lastStep, step - Core::Rate::Every(CATCH_UP_S));
 	if (!warned && step > Core::Rate::Every(SAMPLES_DUE_S) && ctx.view.Snapshots<Core::Fx::UnitFxSample>() == nullptr) {
@@ -63,6 +65,19 @@ void System::Genesis(const DrawContext& ctx) {
 	drawing = &ctx;
 	HandleAsks(ctx, step);
 	for (int32_t k = lastStep + 1; k <= step; k++) RunStep(ctx, k);
+	// Newest batch only, after all unit effects. No work per repeated render or catch-up step.
+	if (previous >= 0 && step > previous) {
+		const auto* roots = ctx.view.Snapshots<Core::PlantFall::RootDust>();
+		if (roots != nullptr && roots->Ready() && FreshRoots(roots->Step(), previous, step)) {
+			const Frame frame = MakeFrame(ctx, step);
+			const Env env = MakeEnv(ctx);
+			for (const int id : roots->Ids()) {
+				const auto* root = roots->Current(id);
+				if (root != nullptr && InView(ctx.facts.Camera().viewProj, root->pos))
+					EmitRootDust(state, frame, env, *root);
+			}
+		}
+	}
 	drawing = nullptr;
 	lastStep = step;
 }

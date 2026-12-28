@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "Game/KT1/Core/PlantFall/PlantFallState.h"
+#include "Game/KT1/Core/PlantFall/RootDust.h"
+#include "Game/KT1/Host/Snapshot.h"
 #include "Game/KT1/KT1Rule.h"
 
 namespace KT1 {
@@ -45,6 +47,10 @@ public:
 	Core::PlantFall::State state;
 
 private:
+	// Transient display samples only. Never walked with the saved plant state.
+	Snapshot<Core::PlantFall::RootDust> roots;
+	Core::PlantFall::RootQuota rootQuota;
+	void ResetRoots();
 	void BuildDefs();                 // the plants, from the feature defs
 	void Topple(int32_t f);           // 16-053: the swing, a tick at a time
 	void SwayStep(int32_t f);         // 20-002: the sway, a tick at a time until settled upright
