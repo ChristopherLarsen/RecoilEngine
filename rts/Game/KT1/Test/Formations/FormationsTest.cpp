@@ -1226,9 +1226,58 @@ KT1_CASE("FRM-REMOVE-MARKER", "Deleting an active formation visit releases its h
 	KT1_CHECK(edit(7, 8) == Removal::Advance && s.held[1].group == back.group && q.front().tag == 12);
 	circuit();
 	KT1_CHECK(edit(12, 7) == Removal::Advance && s.held[1].group == b.group && q.size() == 1);
+	KT1_CHECK(s.next.empty() && s.HoldIn(1, back.group) == nullptr);
 	circuit();
 	KT1_CHECK(edit(8) == Removal::Keep);
 	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == back.group);
+
+	// A1 B A2 C A3: removing both earlier As must leave C before A3.
+	HoldRecord c = b, last = a;
+	c.x = 500;
+	c.group = s.NewGroup(0, 0);
+	last.group = s.NewGroup(0, 0);
+	const auto longRoute = [&] {
+		circuit();
+		s.next[1].push_back(c);
+		s.next[1].push_back(last);
+		q.push_back({13, 500});
+		q.push_back({14, 100});
+	};
+	const auto inQueue = [&](const HoldRecord& m) {
+		return std::any_of(q.begin(), q.end(), [&](const Entry& e) { return slot(e, m); });
+	};
+	for (const int mode: {0, 1, 2}) {
+		longRoute();
+		if (mode == 0) {
+			KT1_CHECK(edit(7, 12) == Removal::Advance);
+		} else if (mode == 1) {
+			KT1_CHECK(edit(7) == Removal::Advance);
+			KT1_CHECK(edit(12) == Removal::Keep);
+		} else {
+			KT1_CHECK(edit(12) == Removal::Keep && s.HoldIn(1, back.group) == nullptr);
+			KT1_CHECK(edit(7) == Removal::Advance);
+		}
+		KT1_CHECK(s.HoldIn(1, a.group) == nullptr && s.HoldIn(1, back.group) == nullptr);
+		KT1_CHECK(s.held[1].group == b.group && s.next[1].size() == 2);
+		KT1_CHECK(q.size() == 3 && q.front().tag == 8 && q[1].tag == 13 && q.back().tag == 14);
+		for (const auto group: {c.group, last.group}) {
+			q.erase(q.begin());   // natural completion of B, then C
+			const auto* due = s.NextDue(1, inQueue);
+			KT1_CHECK(due && due->group == group);
+			if (due) s.TakeNext(1);
+			KT1_CHECK(s.held[1].group == group);
+		}
+		KT1_CHECK(s.next.empty() && s.HoldIn(1, back.group) == nullptr);
+	}
+	longRoute();
+	q.insert(q.begin() + 2, {17, 700});   // a plain order between held visits
+	KT1_CHECK(edit(99) == Removal::Keep && s.next[1].size() == 4);
+	KT1_CHECK(edit(7, 12) == Removal::Advance && q.size() == 4 && q[1].tag == 17);
+	KT1_CHECK(s.held[1].group == b.group && s.next[1].size() == 2 && !s.HoldIn(1, back.group));
+	longRoute();
+	q.insert(q.begin() + 2, {18, 104});   // A2 replacement inserted before its old tag
+	KT1_CHECK(edit(12) == Removal::Keep && s.next[1].size() == 4 && s.HoldIn(1, back.group));
+	KT1_CHECK(edit(18) == Removal::Keep && s.next[1].size() == 3 && !s.HoldIn(1, back.group));
 }
 
 KT1_CASE("FRM-DS128-QUEUED-HOLD", "DS-000128: a queued formation move leaves the running one's hold, group and pace alone until its order is done") {

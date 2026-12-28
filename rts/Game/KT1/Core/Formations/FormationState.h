@@ -190,32 +190,64 @@ struct State {
 	Removal AfterRemoval(UnitId id, const Queue& q, Selected selected, Slot slot) {
 		const auto it = held.find(id);
 		if (it == held.end()) return Removal::Keep;
+		// Check a multi-tag request once per real command, even if several
+		// overlapping slot windows could match it.
+		std::vector<uint8_t> erased(q.size());
+		bool any = false;
+		for (size_t i = 0; i < q.size(); ++i) {
+			erased[i] = !q[i].IsInternalOrder() && selected(q[i]);
+			if (erased[i]) any = true;
+		}
+		if (!any) return Removal::Keep;
 		const auto n = next.find(id);
-		size_t visit = 0;
-		bool removed = false;
-		for (const auto& order: q) {
-			if (order.IsInternalOrder()) continue;
-			if (!removed) {
-				if (!slot(order, it->second)) continue;
-				if (!selected(order)) return Removal::Keep;   // including INSERT ahead of the old tag
-				removed = true;
-				continue;
+		const size_t count = 1 + (n == next.end() ? 0 : n->second.size());
+		const auto matches = [&](size_t visit, size_t i) {
+			return !q[i].IsInternalOrder() && slot(q[i], visit == 0 ? it->second : n->second[visit - 1]);
+		};
+		// Pair each tracked visit with its first possible marker in queue order.
+		// Later selected visits must retire even when the active one survives.
+		std::vector<size_t> first(count, q.size());
+		size_t begin = 0;
+		for (size_t v = 0; v < count; ++v) {
+			for (size_t i = begin; i < q.size(); ++i) {
+				if (!matches(v, i)) continue;
+				first[v] = i;
+				begin = i + 1;
+				break;
 			}
-			if (n != next.end()) {
-				auto& list = n->second;
-				const auto at = std::find_if(list.begin() + visit, list.end(), [&](const HoldRecord& m) { return slot(order, m); });
-				if (at != list.end()) {
-					if (selected(order)) {   // same edit also removed this visit
-						visit = static_cast<size_t>(at - list.begin()) + 1;
-						continue;
-					}
-					list.erase(list.begin(), at);
-					return Removal::Advance;
+		}
+		if (first.front() == q.size()) return Removal::Keep;
+		// Bound each visit from the other end too. If an unheld order or a
+		// replacement INSERT could still own this slot, preserve it. A later
+		// A beyond a tracked B cannot stand in for the earlier A.
+		std::vector<uint8_t> removed(count, false);
+		size_t end = q.size();
+		for (size_t v = count; v-- > 0;) {
+			if (first[v] == q.size()) continue;
+			size_t last = end - 1;
+			while (last > first[v] && !matches(v, last)) --last;
+			end = last;
+			removed[v] = true;
+			for (size_t i = first[v]; i <= last; ++i) {
+				if (!erased[i] && matches(v, i)) {
+					removed[v] = false;
+					break;
 				}
 			}
-			if (slot(order, it->second) && !selected(order)) return Removal::Keep;
 		}
-		return removed ? Removal::End : Removal::Keep;
+		if (n == next.end()) return removed.front() ? Removal::End : Removal::Keep;
+		auto& list = n->second;
+		size_t keep = 0;
+		for (size_t v = 1; v < count; ++v) {
+			if (removed[v]) continue;
+			if (removed.front() && keep == 0 && first[v] == q.size()) continue;   // as NextDue, skip absent leading holds
+			if (keep != v - 1) list[keep] = list[v - 1];
+			++keep;
+		}
+		list.resize(keep);
+		if (list.empty()) next.erase(n);
+		if (!removed.front()) return Removal::Keep;
+		return keep != 0 ? Removal::Advance : Removal::End;
 	}
 
 	// 11-017: a formation order waits for the next frame. A replacement before then
