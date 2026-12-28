@@ -187,12 +187,19 @@ void Publisher::Contrail(const CUnit& u) {
 	if (!known.contrailKnown) {
 		PieceNames(u);
 		known.contrails = static_cast<uint8_t>(CoreFx::ContrailPieces(pieceNames, known.contrail));
+		if (known.contrails == 0) {
+			const auto* def = unitDefs.Current(u.unitDef->id);
+			known.wingPair = def != nullptr && CoreFx::FighterWingPair(*def, pieceNames, known.contrail);
+			if (known.wingPair) known.contrails = 2;
+		}
 		known.contrailKnown = true;
 	}
 	if (known.contrails == 0) return;
 	CoreFx::ContrailSample s;
 	for (int32_t i = 0; i < known.contrails; ++i)
 		if (PiecePos(u, known.contrail[i], s.point[s.count])) ++s.count;
+	// An incomplete pair falls back to the single hull trail. Keep authored contrails independent.
+	if (known.wingPair && s.count != 2) return;
 	if (s.count > 0) contrails.Put(u.id, unitSerial[u.id], s);
 }
 
