@@ -26,7 +26,7 @@ constexpr float SPRAY_UP = 14.0f;      // DESIGN: elmos a second
 constexpr float SPRAY_FALL = -30.0f;   // DESIGN
 constexpr float DUST_UP = 4.0f;        // DESIGN
 constexpr int SPLASH = 4;              // DESIGN: sprays of a dive or a surfacing
-constexpr int HOVER_STRIDE = 2;        // DESIGN: replace one foam pulse every other bow beat
+constexpr int HOVER_STRIDE = 2;        // DESIGN: trade a spray pulse for a crest every other bow beat
 constexpr float HOVER_LIFE = 0.5f;     // DESIGN: reach the sprite's fade-in knee in 42 ms, overlap the next pulse briefly
 constexpr float HOVER_DRAG = 1.5f;     // DESIGN: per second, shed the craft's initial velocity as the arc breaks
 constexpr float HOVER_ALPHA = 0.44f;   // DESIGN: cap at the shipped stern opacity, even if a later foam look is brighter
@@ -159,26 +159,23 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 				Put(s, f, e, Pool::MoveBubble, rules.bubble, {stern.x, u.pos.y, stern.z}, {0.0f, 3.0f, 0.0f}, scale, white);
 		} else if (water && now == WadingSurface) {
 			if (moving) {
-				if (hover) {
-					if (Due(rules.spray, f.time.step, u.unit))
-						Put(s, f, e, Pool::MoveSpray, rules.spray, {stern.x, WATER_LIFT, stern.z}, {-fx * 6.0f, SPRAY_UP, -fz * 6.0f},
-							scale, white, SPRAY_FALL);
-				} else if (Due(rules.bow, f.time.step, u.unit)) {
+				if (!hover && Due(rules.bow, f.time.step, u.unit)) {
 					Put(s, f, e, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
 					if (hoverRoom > 0) --hoverRoom;
 				}
-				if (!Due(rules.foam, f.time.step, u.unit)) continue;
-				// The KT1 bow texture already spans both shoulders. Trade a stern sample for one smaller arc,
-				// without increasing particle births or extending its lifetime. Keep the stern under pool pressure.
-				if (hover && Due(rules.bow, f.time.step, u.unit, HOVER_STRIDE)) {
+				// Foam needs every sample to join up behind the hull. Spend only an airborne spray slot on a crest.
+				if (Due(rules.foam, f.time.step, u.unit))
+					Put(s, f, e, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
+				if (!hover || !Due(rules.spray, f.time.step, u.unit) || !Made(s, Pool::MoveSpray)) continue;
+				if (Due(rules.bow, f.time.step, u.unit, HOVER_STRIDE)) {
 					if (hoverRoom < 0) hoverRoom = HoverRoom(PoolIn(s, Pool::MoveBow), f.time.now);
 					if (hoverRoom > 0) {
 						--hoverRoom;
 						MoveLook crest = rules.bow;
-						// No bigger than the replaced foam at any age, including during the faster fade-in.
+						// Keep the proven foam-width cap and stay within the replaced spray's life and opacity.
 						crest.size0 = crest.size1 = std::min({rules.foam.size0, rules.foam.size1, crest.size1});
-						crest.alpha = std::min(HOVER_ALPHA, rules.foam.alpha);
-						crest.life = std::min({HOVER_LIFE, rules.foam.life, crest.life});
+						crest.alpha = std::min({HOVER_ALPHA, rules.foam.alpha, rules.spray.alpha});
+						crest.life = std::min({HOVER_LIFE, rules.spray.life, crest.life});
 						// A hover craft can slide sideways. The shader uses velocity both to orient and to
 						// translate the arc. Start on the leading waterline and leave vertical motion out.
 						const float offset = u.radius / std::hypot(v.x, v.z);   // moving requires nonzero planar speed
@@ -188,7 +185,8 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 						continue;
 					}
 				}
-				Put(s, f, e, Pool::MoveFoam, rules.foam, {stern.x, WATER_LIFT, stern.z}, forward, scale, white);
+				Put(s, f, e, Pool::MoveSpray, rules.spray, {stern.x, WATER_LIFT, stern.z}, {-fx * 6.0f, SPRAY_UP, -fz * 6.0f},
+					scale, white, SPRAY_FALL);
 			} else if (Due(rules.ripple, f.time.step, u.unit)) {
 				Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
 			}

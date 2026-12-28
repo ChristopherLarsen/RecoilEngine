@@ -116,13 +116,25 @@ KT1_RATE_CASE("UFXW-MOVE-HOVER", "a short hover crest moves with the leading edg
 	for (int step = 0; step < hz; ++step) {
 		if (step == hz / 5) u.sample.vel = {0, -1, -speed};
 		EmitMovement(rig.s, rig.At(step), e, views, step);
+		views[0].pos.x += u.sample.vel.x;
+		views[0].pos.z += u.sample.vel.z;
 	}
-	KT1_CHECK_EQ(rig.counters.moveSpray, 5u);
+	// Every 0.1 s of foam survives the turn. Each 0.2 s spray opportunity funds exactly one spray or crest.
+	KT1_CHECK_EQ(rig.counters.moveSpray, 2u);
 	KT1_CHECK_EQ(rig.counters.moveBow, 3u);
-	KT1_CHECK_EQ(rig.counters.moveFoam, 7u);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 10u);
+	const auto& foam = rig.P(Pool::MoveFoam).slots;
+	for (int i = 0; i < 10; ++i) {
+		KT1_CHECK(Near(foam[i].posBirth[3], 0.1f * i));
+		KT1_CHECK(Near(foam[i].posBirth[0], u.view.pos.x - u.view.radius + 3 * (i < 2 ? i : 2)));
+		KT1_CHECK(Near(foam[i].posBirth[2], u.view.pos.z - 3 * (i < 2 ? 0 : i - 2)));
+	}
+	const auto& spray = rig.P(Pool::MoveSpray).slots;
 	const auto& crests = rig.P(Pool::MoveBow).slots;
+	for (int i = 0; i < 5; ++i)
+		KT1_CHECK(Near((i % 2 == 0 ? crests : spray)[i / 2].posBirth[3], 0.2f * i));
 	KT1_CHECK(Near(crests[0].posBirth[0], u.view.pos.x + u.view.radius));
-	KT1_CHECK(Near(crests[1].posBirth[2], u.view.pos.z - u.view.radius));
+	KT1_CHECK(Near(crests[1].posBirth[2], u.view.pos.z - 6 - u.view.radius));
 	KT1_CHECK(Near(crests[0].velLife[0], 30) && Near(crests[1].velLife[2], -30));
 	KT1_CHECK(Near(crests[0].velLife[1], 0) && Near(crests[1].velLife[1], 0));
 	KT1_CHECK(Near(crests[0].velLife[3], 0.5f) && Near(crests[0].shape[3], 1.5f));
@@ -130,14 +142,16 @@ KT1_RATE_CASE("UFXW-MOVE-HOVER", "a short hover crest moves with the leading edg
 	KT1_CHECK(Near(crests[0].color[3], m.foam.alpha));
 }
 
-KT1_CASE("UFXW-MOVE-HOVER-POOL", "hover craft yield bow capacity to ships and retain stern foam when crowded") {
+KT1_CASE("UFXW-MOVE-HOVER-POOL", "at the bow cap restore spray, keep every stern sample and leave room for the ship") {
 	Rig rig(testCase, 30);
 	KT1::FxDraw::ParticlePoolConfig cfg;
 	cfg.max = 2;
-	for (Pool p : {Pool::MoveBow, Pool::MoveFoam})
+	for (Pool p : {Pool::MoveBow, Pool::MoveSpray})
 		KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+	cfg.max = 3;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveFoam), cfg);
 	auto& m = rig.config.move;
-	m.foam.every_s = m.bow.every_s = 0.01f;
+	m.foam.every_s = m.bow.every_s = m.spray.every_s = 0.01f;
 	m.foam.alpha = 0.25f;
 	Env e = rig.Ask();
 	std::vector<Seen> units;
@@ -154,9 +168,14 @@ KT1_CASE("UFXW-MOVE-HOVER-POOL", "hover craft yield bow capacity to ships and re
 	auto views = Views(units);
 	EmitMovement(rig.s, rig.At(0), e, views, 0);
 	KT1_CHECK_EQ(rig.counters.moveBow, 2u);
-	KT1_CHECK_EQ(rig.counters.moveFoam, 2u);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 3u);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 1u);
+	const auto& fallback = rig.P(Pool::MoveSpray).slots[0];
+	KT1_CHECK(Near(fallback.posBirth[0], views[2].pos.x - 12));
+	KT1_CHECK(Near(fallback.color[3], m.spray.alpha) && Near(fallback.velLife[3], m.spray.life));
 	KT1_CHECK(Near(rig.P(Pool::MoveBow).slots[0].posBirth[0], views[1].pos.x + 12));
-	KT1_CHECK(Near(rig.P(Pool::MoveFoam).slots[0].posBirth[0], views[2].pos.x - 12));
+	for (int i = 0; i < 3; ++i)
+		KT1_CHECK(Near(rig.P(Pool::MoveFoam).slots[i].posBirth[0], views[i + 1].pos.x - 12));
 	KT1_CHECK(Near(rig.P(Pool::MoveBow).slots[1].posBirth[0], views[3].pos.x + 12));
 	const auto& bows = rig.P(Pool::MoveBow).slots;
 	KT1_CHECK(Near(bows[0].color[3], m.foam.alpha));
