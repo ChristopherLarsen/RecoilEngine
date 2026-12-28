@@ -14,13 +14,14 @@ struct GateModel {
 	Faction faction;
 	float pad;
 	uint32_t lights;
+	float alpha;
 };
 
 constexpr GateModel MODELS[] = {
-	{"T3-GATE-A", "t3_gate_a", Faction::Human, 4.46f, 2},
-	{"T3-GATE-X", "t3_gate_x", Faction::Arachnid, 0.36f, 4},
-	{"T3-GATE-Y", "t3_gate_y", Faction::Grey, 3.04f, 2},
-	{"T3-GATE-Z", "t3_gate_z", Faction::Hadean, 13.88f, 3},
+	{"T3-GATE-A", "t3_gate_a", Faction::Human, 4.46f, 2, 0.48f},
+	{"T3-GATE-X", "t3_gate_x", Faction::Arachnid, 0.36f, 4, 0.28f},
+	{"T3-GATE-Y", "t3_gate_y", Faction::Grey, 3.04f, 2, 0.28f},
+	{"T3-GATE-Z", "t3_gate_z", Faction::Hadean, 13.88f, 3, 0.34f},
 };
 
 Fx::UnitDefFx Sample(const GateModel& model, const char* art, bool jammer = false) {
@@ -61,12 +62,25 @@ KT1_RATE_CASE("UFXG-PADS", "only matching final gates pulse, in faction colour a
 			const auto& p = slots.at(i);
 			KT1_CHECK(Coloured(p, colour.r, colour.g, colour.b));
 			KT1_CHECK(p.posBirth[1] > gate.view.pos.y + model.pad);
-			KT1_CHECK(p.color[3] > 0 && p.color[3] <= 0.3f && p.velLife[3] < 0.6f);
+			KT1_CHECK(Near(p.color[3], model.alpha) && Near(p.velLife[3], 0.54f));
+			KT1_CHECK(Near(p.shape[0], 3.4f) && Near(p.shape[1], 1.5f));
+			if (model.faction == Faction::Human) {
+				KT1_CHECK(Near(p.posBirth[2], gate.view.pos.z + 4));
+				const float top = p.posBirth[1] + p.velLife[1] * p.velLife[3];
+				KT1_CHECK(p.velLife[1] > 0 && top < gate.view.pos.y + model.pad + 6.5f);
+			}
 		}
 		gate.sample.front = {1, 0, 0};
 		EmitAmbient(rig.s, rig.At(period), e, Views(units));
 		KT1_CHECK_EQ(rig.counters.ambient, 2 * model.lights);
 		KT1_CHECK_EQ(rig.Total(), 2 * model.lights);
+		if (model.faction == Faction::Human) {
+			KT1_CHECK(Near(slots.at(2).posBirth[0], gate.view.pos.x + 4));
+			KT1_CHECK(Near(slots.at(2).posBirth[2], gate.view.pos.z));
+			KT1_CHECK(Near(slots.at(1).posBirth[1] - slots.at(0).posBirth[1], 3.0f));
+		}
+		if (model.faction == Faction::Hadean)
+			KT1_CHECK(Near(slots.at(0).posBirth[1], gate.view.pos.y + model.pad + 11));
 		if (model.faction == Faction::Arachnid) {
 			KT1_CHECK(Near(slots.at(0).posBirth[0], gate.view.pos.x - 9));
 			KT1_CHECK(Near(slots.at(4).posBirth[2], gate.view.pos.z + 9));

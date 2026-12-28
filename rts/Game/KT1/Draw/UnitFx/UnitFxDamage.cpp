@@ -251,14 +251,14 @@ void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 	const Rgb colour = Energy(f, faction);
 	auto& pool = PoolIn(s, Pool::Glow);
 	const auto before = pool.added;
-	const auto light = [&](float x, float y, float z, Vec3 velocity) {
-		Mote(pool, {u.pos.x + x, u.pos.y + y, u.pos.z + z}, velocity, f.time.now, 0.54f, 3.4f, 1.5f, colour, 0.28f);
+	const auto light = [&](float x, float y, float z, Vec3 velocity, float alpha = 0.28f) {
+		Mote(pool, {u.pos.x + x, u.pos.y + y, u.pos.z + z}, velocity, f.time.now, 0.54f, 3.4f, 1.5f, colour, alpha);
 	};
 	const float phase = Shape::TAU * (f.time.simNow * 0.25f + float(u.unit % 8) / 8.0f);
 	switch (faction) {
-		case Faction::Human:   // suspended vertical column
-			light(0, 4.46f + 2, 0, {0, 10, 0});
-			light(0, 4.46f + 9, 0, {0, 10, 0});
+		case Faction::Human:   // DESIGN: keep the column against the dark pad, clear of the rear arm in the front view
+			for (float lift : {1.5f, 4.5f})
+				light(4 * u.sample->front.x, 4.46f + lift, 4 * u.sample->front.z, {0, 3.5f, 0}, 0.48f);
 			break;
 		case Faction::Arachnid: {   // bowed chain across the gate, oscillating above the pad
 			const float bow = 3.0f + 2.0f * std::sin(phase);
@@ -274,10 +274,10 @@ void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 			light(-x, 3.04f + 2, -z, {z, 0, -x});
 			break;
 		}
-		case Faction::Hadean:   // three rising points in two tiers
-			light(0, 13.88f + 8, 0, {0, 7, 0});
+		case Faction::Hadean:   // DESIGN: lift the central point above the bright floor visible through the hoop
+			light(0, 13.88f + 11, 0, {0, 7, 0}, 0.34f);
 			for (float x : {-6.0f, 6.0f})
-				light(x * u.sample->front.z, 13.88f + 2, -x * u.sample->front.x, {0, 7, 0});
+				light(x * u.sample->front.z, 13.88f + 2, -x * u.sample->front.x, {0, 7, 0}, 0.34f);
 			break;
 		case Faction::Count: break;
 	}
