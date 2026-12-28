@@ -231,11 +231,65 @@ void Pulse(UnitFxState& s, const Frame& f, const Part& p, const UnitNow& u, cons
 	}
 }
 
+// DESIGN: only a fully visible model gets pad lights. Recheck after polling as the gate can
+// switch off, lose contact or become an icon between the poll and a pulse.
+bool GateLit(const Frame& f, const Env& e, const SeenUnit& u) {
+	const auto flags = u.sample->flags;
+	return e.gates.Open(Gate::Ambient) && f.scale > 0.0f && u.sample->build >= 1.0f && (flags & UnitFlag::Active) != 0
+		&& (flags & (UnitFlag::BeingBuilt | UnitFlag::Carried)) == 0
+		&& (f.fullView || (u.visible && (u.allied || (flags & UnitFlag::Cloaked) == 0)))
+		&& DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::Full;
+}
+
+// DESIGN: offsets in elmos from the centred pad pieces in objects3d/final/t3_gate_{a,x,y,z}.s3o.
+// One ambient request every 0.3 s. At most four small glows per pulse and two pulses alive.
+void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
+	const int32_t period = Core::Rate::Every(0.3f);
+	if ((f.time.step + u.unit * Shape::AMBIENT_STAGGER) % period != 0 || !GateLit(f, e, u)) return;
+	if (!Made(s, Pool::Glow) || !AdmitOrSkip(e, Priority::Ambient)) return;
+	const Faction faction = u.def->faction;
+	const Rgb colour = Energy(f, faction);
+	auto& pool = PoolIn(s, Pool::Glow);
+	const auto before = pool.added;
+	const auto light = [&](float x, float y, float z, Vec3 velocity) {
+		Mote(pool, {u.pos.x + x, u.pos.y + y, u.pos.z + z}, velocity, f.time.now, 0.54f, 3.4f, 1.5f, colour, 0.28f);
+	};
+	const float phase = Shape::TAU * (f.time.simNow * 0.25f + float(u.unit % 8) / 8.0f);
+	switch (faction) {
+		case Faction::Human:   // suspended vertical column
+			light(0, 4.46f + 2, 0, {0, 10, 0});
+			light(0, 4.46f + 9, 0, {0, 10, 0});
+			break;
+		case Faction::Arachnid: {   // bowed chain across the gate, oscillating above the pad
+			const float bow = 3.0f + 2.0f * std::sin(phase);
+			for (float x : {-9.0f, -3.0f, 3.0f, 9.0f}) {
+				const float y = 0.36f + 3 + (std::abs(x) < 6 ? bow : 0.0f);
+				light(x * u.sample->front.z, y, -x * u.sample->front.x, {0, 2, 0});
+			}
+			break;
+		}
+		case Faction::Grey: {   // two counterposed lights skim the pad
+			const float x = 7 * std::cos(phase), z = 7 * std::sin(phase);
+			light(x, 3.04f + 2, z, {-z, 0, x});
+			light(-x, 3.04f + 2, -z, {z, 0, -x});
+			break;
+		}
+		case Faction::Hadean:   // three rising points in two tiers
+			light(0, 13.88f + 8, 0, {0, 7, 0});
+			for (float x : {-6.0f, 6.0f})
+				light(x * u.sample->front.z, 13.88f + 2, -x * u.sample->front.x, {0, 7, 0});
+			break;
+		case Faction::Count: break;
+	}
+	Count(e, &Counters::ambient, pool.added - before);
+}
+
 void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& seen) {
 	if (seen.def == nullptr || seen.sample == nullptr) return;
 	if (!f.fullView && (!seen.visible || (!seen.allied && (seen.sample->flags & UnitFlag::Cloaked) != 0))) return;
 	const AmbientKind kind = AmbientOf(*seen.def);
 	if (kind == AmbientKind::None) return;
+	if (kind == AmbientKind::MusterGate) return EmitGate(s, f, e, seen);
 	const Recipe& recipe = AmbientRecipe(*e.book, *seen.def, kind);
 	if (recipe.parts.empty() || recipe.period <= 0) return;   // a book without this recipe (older game data)
 	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
@@ -387,9 +441,13 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		CountClosed(e, Gate::Ambient);
 		return;
 	}
-	std::vector<Candidate> found;
+	std::vector<Candidate> found, gates;
 	for (const SeenUnit& u : structures) {
 		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;   // an icon takes no place
+		if (u.def->ambient == AmbientKind::MusterGate) {
+			if (GateLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
+			continue;
+		}
 		if (e.gates.Of(Gate::Ambient) == Why::Guard) {
 			if ((u.sample->flags & UnitFlag::Active) == 0 || (!f.fullView && !u.allied && (u.sample->flags & UnitFlag::Cloaked) != 0)) continue;
 			if (!EconomyIndicator(AmbientOf(*u.def), DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen))) continue;
@@ -397,9 +455,12 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
 	}
 	if (found.empty() && e.gates.Of(Gate::Ambient) == Why::Guard) CountClosed(e, Gate::Ambient);
-	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);
+	if (static_cast<int32_t>(found.size() + gates.size()) > cap) CountSkip(e, Skip::Cap);
 	KeepNearest(found, cap);
 	for (const Candidate& c : found) s.ambient.push_back(c.unit);
+	// Decorative lights take only remaining slots, never evict an existing indicator.
+	KeepNearest(gates, cap - static_cast<int32_t>(found.size()));
+	for (const Candidate& c : gates) s.ambient.push_back(c.unit);
 	if (e.counters != nullptr) e.counters->ambUnits = static_cast<uint32_t>(s.ambient.size());
 }
 
