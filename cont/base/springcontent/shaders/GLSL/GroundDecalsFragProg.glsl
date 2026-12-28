@@ -451,11 +451,19 @@ void main() {
 		mainCol.a = TarmacCoverage(abs(q), grunge);
 		vec3 vPriorMask = vMarkOrMask;
 		vec2 prior = abs(q + vPriorMask.xy);
-		if (vPriorMask.z > 0.0 && max(prior.x, prior.y) < 1.0) {
+		bool fadingMiddle = vUVWrapDist == -1.0;
+		if ((vPriorMask.z > 0.0 || fadingMiddle) && max(prior.x, prior.y) < 1.0) {
 			// For identical colours, p + (1-p) * extra = max(p, a).
 			// Include the shader's existing alpha tint before solving for extra.
 			float tint = 2.0 * vTintColor.a;
 			float p = TarmacCoverage(prior, grunge) * vPriorMask.z * tint;
+			// A and C overlap only inside B. Account for the coverage
+			// already visible through B as it fades, including its last frame.
+			if (fadingMiddle) {
+				vec2 first = abs(q + 2.0 * vPriorMask.xy);
+				if (max(first.x, first.y) < 1.0)
+					p = max(p, TarmacCoverage(first, grunge) * alpha * tint);
+			}
 			float a = mainCol.a * alpha * tint;
 			alpha *= max(0.0, a - p) / max(1e-7, a * (1.0 - p));
 		}
