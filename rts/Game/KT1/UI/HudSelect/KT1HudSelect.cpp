@@ -621,7 +621,10 @@ private:
 		}
 		if (rml == markup) return;
 		markup = rml;
-		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
+		if (auto* e = HudKit::El("groups")) {
+			if (!deck) FitRail(*e);
+			e->SetInnerRML(rml);
+		}
 		if (!deck) HudKit::Slide("groups", "gb-fold", fold.Px(false));   // UI24: new tiles stand where the slide is
 		// HudKit queues the callback. A refresh may reorder tiles and keys may be released before it runs.
 		if (!deck) On("gb-fold", "mousedown", [this](const Rml::Dictionary&) {
@@ -638,9 +641,30 @@ private:
 	}
 
 	bool Animate() const { return !ProfileIs("uianim", false); }
+	void FitRail(Rml::Element& bar) const {
+		if (entries.empty() || fold.Gone()) return;
+		constexpr float CARD = 316.0f;   // DESIGN: the Glass unit card ends 170dp from the bottom and is 146dp high
+		const float dp = HudKit::DpRatio();
+		float edge = HudKit::ViewSize().height - CARD * dp;
+		const auto reserve = [&](const Rml::Element* tile) {
+			if (tile && tile->IsVisible(true) && tile->GetOffsetHeight() > 0.0f && tile->GetAbsoluteTop() > 0.0f)
+				edge = std::min(edge, static_cast<float>(tile->GetAbsoluteTop()));
+		};
+		reserve(HudKit::El("info"));
+		if (const auto* hud = HudKit::El("hud"); hud && hud->IsClassSet("orders-expanded")) {
+			if (auto* grid = HudKit::El("orders-grid"))
+				for (int i = 0; i < grid->GetNumChildren(); ++i) reserve(grid->GetChild(i));
+		}
+		const int columns = S::GlassGroupColumns(entries.size(), edge / dp);
+		bar.SetClass("paired", columns == S::GLASS_PAIRED);
+		bar.SetClass("packed", columns == S::GLASS_PACKED);
+	}
 	void SlideBar(float dt) {             // UI24: the groups slide to the left edge and back
 		if (Bulkhead()) return;
-		if (auto* bar = HudKit::El("groups")) fold.Measure(bar->GetOffsetWidth());
+		if (auto* bar = HudKit::El("groups")) {
+			FitRail(*bar);
+			fold.Measure(bar->GetOffsetWidth());
+		}
 		if (!fold.Step(dt, Animate())) return;
 		HudKit::Slide("groups", "gb-fold", fold.Px(false));
 		if (fold.Moving()) return;

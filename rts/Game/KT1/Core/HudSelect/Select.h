@@ -46,6 +46,16 @@ struct GroupMix {
 	}
 };
 
+// DESIGN: Glass uses the space above the card and the open order tray.
+// The top 160dp, two 3dp insets and the fixed 24dp arrow precede 42dp rows.
+constexpr int GLASS_PAIRED = 2, GLASS_PACKED = 4;
+inline int GlassGroupColumns(size_t count, float lowerEdge) {
+	constexpr float START = 190.0f, PITCH = 42.0f, GAP = 4.0f;
+	const auto fits = [=](size_t rows) { return START + PITCH * static_cast<float>(rows) + GAP <= lowerEdge; };
+	if (fits(count)) return 1;
+	return fits((count + GLASS_PAIRED - 1) / GLASS_PAIRED) ? GLASS_PAIRED : GLASS_PACKED;   // DESIGN: four columns stay left of the economy details
+}
+
 // Quiet scripted changes name the actual resulting selection. If a player
 // clicks before the next SelectionChanged callback, their click still speaks.
 class SelectionCue {

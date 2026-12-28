@@ -31,6 +31,18 @@ KT1_CASE("HUD-SELECT-GROUP-MIX", "Bulkhead groups rank five types by count and s
 	KT1_CHECK(mix.Wide());
 }
 
+KT1_CASE("HUD-SELECT-GLASS-GROUPS", "make room for all ten groups above the card, hover and order tray") {
+	KT1_CHECK(GlassGroupColumns(5, 404) == 1);
+	KT1_CHECK(GlassGroupColumns(6, 404) == 2);
+	KT1_CHECK(GlassGroupColumns(10, 404) == 2);
+	KT1_CHECK(GlassGroupColumns(10, 548) == 2);
+	KT1_CHECK(GlassGroupColumns(10, 764) == 1);
+	KT1_CHECK(GlassGroupColumns(10, 403) == 4);
+	KT1_CHECK(GlassGroupColumns(10, 320) == 4);
+	KT1_CHECK(GlassGroupColumns(10, 614) == 1);
+	KT1_CHECK(GlassGroupColumns(10, 613) == 2);
+}
+
 KT1_CASE("HUD-CARRIED-MARKS", "UI20 the marked units of the whole selection go down at one click, carrier by carrier, and the rest stay aboard") {
 	using namespace KT1::Core::HudSelect;
 	const std::vector<Aboard> list{{1, 10}, {1, 11}, {1, 12}, {2, 20}, {3, 30}};
