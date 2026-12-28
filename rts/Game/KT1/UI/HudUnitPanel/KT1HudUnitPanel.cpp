@@ -56,6 +56,7 @@ protected:
 			{"on", "hidden", "hidden"},
 			{"on", "keys", "keys"},
 			{"callin", "UnitCreated", "started"},
+			{"callin", "UnitFinished", "finished"},
 			{"callin", "UnitFromFactory", "sent"},
 			{"callin", "UnitDestroyed", "forget"},
 			{"callin", "UnitTaken", "forget"},
@@ -72,6 +73,9 @@ protected:
 	}
 	void Taken() override {
 		output = {};
+		totalsClock = {};
+		cardDirty = false;
+		fullView = M::FullView();
 		lastFrame = -1;
 		lastTeam = M::MyTeam();
 		shownSig.reset();
@@ -105,48 +109,73 @@ protected:
 			alt = held;
 			Class("hud", "alt-keys", held);
 		}
-		since += dt;
+		bool portrait = false;
 		if (Bulkhead()) {
 			const int frame = M::Frame();
-			if (frame < lastFrame || M::MyTeam() != lastTeam) output = {};
+			const int team = M::MyTeam();
+			const bool full = M::FullView();
+			if (frame < lastFrame || team != lastTeam) output = {};
+			if (frame < lastFrame || team != lastTeam || full != fullView) {
+				shownSig.reset();
+				cardDirty = true;
+			}
 			lastFrame = frame;
-			lastTeam = M::MyTeam();
-			if (since < REFRESH) return;    // cap the aggregate even during repeated orders
+			lastTeam = team;
+			fullView = full;
+			const auto pass = totalsClock.Tick(dt, std::exchange(cardDirty, false));
+			if (pass == P::SummaryClock::Pass::Skip) return;
+			portrait = pass == P::SummaryClock::Pass::Portrait;
+		} else {
+			since += dt;
+			if (!P::RefreshDue(since, REFRESH, seenOrders, P::OrderStamp())) return;
+			seenOrders = P::OrderStamp();
+			since = 0.0f;
 		}
-		if (!KT1::Core::HudUnitPanel::RefreshDue(since, REFRESH, seenOrders, KT1::Core::HudUnitPanel::OrderStamp())) return;
-		seenOrders = KT1::Core::HudUnitPanel::OrderStamp();
-		since = 0.0f;
 		const auto selection = M::Selection();
 		const auto sig = Signature(selection);
 		if (sig != shownSig) {
 			shownSig = sig;
 			Card(selection);
+			if (portrait) Class("bands", "hidden", true);
 		}
 		// something else may have shown the card since
 		if (const auto* card = HudKit::El("ucard"); card != nullptr && sig.empty() && !card->IsClassSet("hidden")) Show("ucard", false);
+		if (portrait) return;
 		Condition(selection);
 		++epoch;
 	}
 
 	int Event(const std::string& name) override {
-		if (name == "started" || name == "sent" || name == "forget") {
+		if (name == "started" || name == "finished" || name == "sent" || name == "forget") {
 			if (!Bulkhead()) return 0;
 			enum Place { UNIT, KIND, TEAM, FACTORY };   // DESIGN: UnitCreated's builder or UnitFromFactory's source
 			const int id = static_cast<int>(ArgNumber(UNIT));
-			if (name != "sent") output.Forget(id);
+			if (name == "started" || name == "forget") output.Forget(id);
 			if (name == "forget" || static_cast<int>(ArgNumber(TEAM)) != M::MyTeam()) return 0;
 			if (name == "started") {
-				if (const auto* d = U::Find(static_cast<int>(ArgNumber(KIND))); d && d->factory) output.CreatedFactory(id);
-				if (!ArgNil(FACTORY)) {
-					const int builder = static_cast<int>(ArgNumber(FACTORY));
-					if (const auto* d = U::Of(L, builder); d && d->factory && U::TeamOf(builder) == M::MyTeam()) output.Started(id, builder);
-				}
+				const auto* product = U::Find(static_cast<int>(ArgNumber(KIND)));
+				if (product && product->ProductionFactory()) output.CreatedFactory(id);
+				if (ArgNil(FACTORY)) return 0;
+				const int builder = static_cast<int>(ArgNumber(FACTORY));
+				const auto* maker = U::Of(L, builder);
+				if (!maker || !maker->ProductionFactory() || U::TeamOf(builder) != M::MyTeam()) return 0;
+				if (maker->factory) output.Started(id, builder);
+				// SPC-015: CBuilder::KT1StartProduct creates an unfinished mobile
+				// unit. A recall or resurrection isn't a product from its bay.
+				else if (product && !product->immobile && U::Seen(id).beingBuilt) output.Started(id, builder, true);
+			} else if (name == "finished") {
+				output.Finished(id);
 			} else output.Sent(id, static_cast<int>(ArgNumber(FACTORY)));
 			return 0;
 		}
 		if (name == "selection" || name == "layout") {
-			shownSig.reset();
-			since = REFRESH;
+			if (Bulkhead()) {
+				cardDirty = true;
+				if (name == "layout") shownSig.reset();
+			} else {
+				shownSig.reset();
+				since = REFRESH;
+			}
 			SetHint(std::nullopt);
 		} else if (name == "hidden") SetHint(std::nullopt);
 		else if (name == "keys" && hint) Hint();
@@ -189,16 +218,17 @@ private:
 		lead.reset();
 		lastVeteran.reset();
 		if (def == nullptr) {
+			if (Bulkhead() && !selection.empty()) shownSig.reset(); // retry a temporarily unreadable lead
 			if (auto* card = HudKit::El("ucard")) card->SetInnerRML("");
 			return;
 		}
 		lead = selection.front();
 		const auto picture = "unitpics/" + def->name + ".png";
-		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>");
+		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>", selection);
 		else {
 			constexpr int ICON = 72;      // DESIGN: dp, the card's icon
 			const auto lex = HudIcons::OfUnit(*lead, ICON);
-			Draw(lex.empty() ? HudIcons::Image(def->id, "class=\"face\"") : lex);
+			Draw(lex.empty() ? HudIcons::Image(def->id, "class=\"face\"") : lex, selection);
 		}
 	}
 	void Answer() {
@@ -210,9 +240,8 @@ private:
 			if (hintAction == what) SetHint(bound.empty() ? hintName : hintName + "  " + bound);
 		}
 	}
-	void Draw(const std::string& face) {
+	void Draw(const std::string& face, const std::vector<int>& selection) {
 		auto* card = HudKit::El("ucard");
-		const auto selection = M::Selection();
 		const auto* def = lead ? U::Of(L, *lead) : nullptr;
 		if (card == nullptr || def == nullptr) return;
 		auto name = HudData::UnitText(def->name, "name");
@@ -277,7 +306,7 @@ private:
 		}
 		Text("uc-vet", single ? s.Chevrons() : Esc(label("hud.unit.veterans", s.veterans)));
 		const auto* def = single ? U::Of(L, *lead) : nullptr;
-		if (def && def->factory) {
+		if (def && def->ProductionFactory()) {
 			const auto total = output.Read(*lead);
 			if (U::TeamOf(*lead) != M::MyTeam()) field("uc-stats", "");
 			else field("uc-stats", label(total.complete ? "hud.unit.built" : "hud.unit.seenbuilt", total.count),
@@ -288,7 +317,14 @@ private:
 		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) return;
 		const bool deck = Bulkhead();
 		const auto facts = ReadHudUnitPanel(L, *lead, deck);
-		if (!facts) return;
+		if (!facts) {
+			if (deck) {
+				Card({});                 // never retain the previous view's counters when access is lost
+				shownSig.reset();
+			}
+			return;
+		}
+		if (deck) Class("bands", "hidden", false);
 		const auto c = P::Read(facts->selection, facts->activity, segments);
 		std::string numbers = std::string(deck ? "" : DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
 		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + Short(facts->selection.shield);
@@ -393,6 +429,8 @@ private:
 	float since = REFRESH;
 	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
 	P::FactoryOutput output;
+	P::SummaryClock totalsClock;
+	bool cardDirty = false, fullView = false;
 	int lastFrame = -1, lastTeam = -1;
 };
 

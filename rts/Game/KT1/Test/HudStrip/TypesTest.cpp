@@ -3,6 +3,8 @@
 #include "Game/KT1/Core/HudSelect/CarriedMarks.h"
 #include "Game/KT1/Core/HudStrip/Types.h"
 
+#include <numeric>
+
 using namespace KT1::Core::HudStrip;
 
 KT1_CASE("HUD-STRIP-PAGES", "all twelve types fit, then one tile is reserved for the chooser") {
@@ -64,4 +66,18 @@ KT1_CASE("HUD-STRIP-SELECTION", "close on an external selection, keep on death u
 	KT1_CHECK(!SameSelection(initial, {3, 5, 9}, alive));
 	KT1_CHECK(!SameSelection(initial, {3, 5, 7, 9}, alive));
 	KT1_CHECK(!SameSelection(initial, {}, alive));
+}
+
+KT1_CASE("HUD-STRIP-ROSTER", "a 1500-unit chooser survives reordering and death, rejects replacement or a changed group") {
+	std::vector<int> initial(1500);
+	std::iota(initial.begin(), initial.end(), 1);
+	const auto alive = [](int id) { return id != 17; };
+	auto now = initial;
+	std::reverse(now.begin(), now.end());
+	KT1_CHECK(SameSelection(initial, now, alive));
+	std::erase(now, 17);
+	KT1_CHECK(SameSelection(initial, now, alive));
+	now.back() = 2000;
+	KT1_CHECK(!SameSelection(initial, now, alive));
+	KT1_CHECK(!SameSelection(initial, {1, 2, 3}, alive));
 }

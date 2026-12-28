@@ -10,6 +10,21 @@
 
 namespace KT1::Core::HudUnitPanel {
 
+// Selection/layout changes must replace the portrait immediately, but cannot
+// trigger another full roster scan before the next quarter-second boundary.
+class SummaryClock {
+	static constexpr float INTERVAL = 0.25f;   // DESIGN: Bulkhead, four aggregate passes per second
+	float since = INTERVAL;
+public:
+	enum class Pass { Skip, Portrait, Totals };
+	Pass Tick(float dt, bool changed) {
+		since += dt;
+		if (since < INTERVAL) return changed ? Pass::Portrait : Pass::Skip;
+		since = 0.0f;
+		return Pass::Totals;
+	}
+};
+
 enum class Task { Attack, Move, Patrol, Assist, Reclaim, Repair, Capture, Build, Forming, Hold, Active, Idle, Unknown };
 
 struct Summary {
@@ -46,33 +61,38 @@ struct Summary {
 	}
 };
 
-// A send-off alone can also be an orbital transfer. Count only witnessed
-// construction and handoff by the same factory during this uninterrupted view.
+// A send-off alone can also be an orbital transfer. Ordinary factories signal
+// handoff; mobile builders signal only completion, even for stored aircraft.
 class FactoryOutput {
 	struct Counter { unsigned life; int count = 0; bool complete = false; };
-	struct Origin { int factory; unsigned life; };
+	struct Origin { int factory; unsigned life; bool mobile; };
 	std::map<int, Counter> counters;
 	std::map<int, Origin> started;
 	unsigned generation = 0;
 public:
 	void Forget(int id) { counters.erase(id); started.erase(id); }
 	void CreatedFactory(int id) { counters[id] = {++generation, 0, true}; }
-	void Started(int product, int factory) {
+	void Started(int product, int factory, bool mobile = false) {
 		auto it = counters.find(factory);
 		if (it == counters.end()) it = counters.emplace(factory, Counter{++generation}).first;
-		started[product] = {factory, it->second.life};
+		started[product] = {factory, it->second.life, mobile};
 	}
-	void Sent(int product, int factory) {
-		const auto child = started.find(product);
-		if (child == started.end() || child->second.factory != factory) return;
-		const auto counter = counters.find(factory);
-		if (counter != counters.end() && counter->second.life == child->second.life) ++counter->second.count;
-		started.erase(child);
-	}
+	void Finished(int product) { Complete(product, std::nullopt); }
+	void Sent(int product, int factory) { Complete(product, factory); }
 	struct Total { int count; bool complete; };
 	Total Read(int factory) const {
 		const auto it = counters.find(factory);
 		return it == counters.end() ? Total{0, false} : Total{it->second.count, it->second.complete};
+	}
+private:
+	void Complete(int product, std::optional<int> sender) {
+		const auto child = started.find(product);
+		if (child == started.end()) return;
+		const Origin origin = child->second;
+		if (origin.mobile ? sender.has_value() : sender != origin.factory) return;
+		const auto counter = counters.find(origin.factory);
+		if (counter != counters.end() && counter->second.life == origin.life) ++counter->second.count;
+		started.erase(child);
 	}
 };
 
