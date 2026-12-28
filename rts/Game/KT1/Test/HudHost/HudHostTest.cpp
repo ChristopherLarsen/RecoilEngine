@@ -10,6 +10,16 @@
 
 using namespace KT1::Core::HudHost;
 
+KT1_CASE("HUDHOST-WHEEL-ZERO", "ignore only explicit zero vertical scroll, preserving direction-only calls and trackpad steps") {
+	KT1_CHECK(EmptyWheel(true, 0.0));
+	KT1_CHECK(EmptyWheel(true, -0.0));
+	KT1_CHECK(!EmptyWheel(false, 0.0));
+	for (double step: {0.00001, 0.125, 1.0, 3.0}) {
+		KT1_CHECK(!EmptyWheel(true, step));
+		KT1_CHECK(!EmptyWheel(true, -step));
+	}
+}
+
 KT1_CASE("HUDHOST-HOVER-WRECK", "ui-scan PAN-079: a wreck or prop is described only with the option on; units and contacts always") {
 	KT1_CHECK(!HoverDescribes("feature", false) && HoverDescribes("feature", true));
 	for (const bool on: {false, true}) KT1_CHECK(HoverDescribes("unit", on) && HoverDescribes("contact", on));
