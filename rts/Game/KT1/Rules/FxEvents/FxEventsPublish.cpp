@@ -211,7 +211,14 @@ void Publisher::Units(int step) {
 		if (Fakes::Is(u)) continue;
 		const CoreFx::UnitNeed need = NeedOf(*u);
 		if (ahead && Core::Move::ListenChecks() && !(unitAhead[i] == SampleOf(*u, need))) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH fxunit f=%d unit=%d", step, u->id);
-		units.Put(u->id, SerialOf(unitSerial, u->id), ahead ? unitAhead[i] : SampleOf(*u, need));
+		auto sample = ahead ? unitAhead[i] : SampleOf(*u, need);
+		if (need.field != CoreFx::AmbientKind::None) {
+			// Read the owner's stamped reach after the parallel pass. Never advance a recharge timer here.
+			Core::IntelCoverage::RingRadii reach;
+			const bool ready = IntelCoverageApi::ReadRadii(u->id, u->allyteam, reach);
+			if (CoreFx::FieldOff(need.field, ready || IntelCoverageApi::Active(), reach)) sample.flags |= CoreFx::UnitFlag::FieldOff;
+		}
+		units.Put(u->id, SerialOf(unitSerial, u->id), sample);
 		if (need.builder) Build(*u, need, step);
 		if (need.legs > 0) Track(*u);
 		if (need.charged) Muzzle(*u);

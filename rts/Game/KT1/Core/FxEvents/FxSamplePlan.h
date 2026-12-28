@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 
 namespace KT1::Core::Fx {
 
@@ -55,8 +56,17 @@ struct UnitNeed {
 	bool mayCloak = false;             // its rules param int_cloak is asked
 	bool contrail = false;             // flies: may have a ContrailSample
 	bool charged = false;              // has a charged weapon: may have a MuzzleSample (the caller sets it)
+	AmbientKind field = AmbientKind::None;  // only field emitters need live coverage
 };
 UnitNeed NeedOf(const UnitDefFx& def);
+
+// A disabled coverage rule leaves the legacy activation check in charge.
+inline bool FieldOff(AmbientKind kind, bool coverage, const IntelCoverage::RingRadii& reach) {
+	if (!coverage) return false;
+	if (kind == AmbientKind::Jammer) return reach.jam <= 0;
+	if (kind == AmbientKind::Stealth) return reach.stealthRadar <= 0 && reach.stealthSonar <= 0;
+	return false;
+}
 
 // horizontal speed above the reclaim stream's limit (gfx_reclaim_particles.lua); velocity in elmos per step
 bool BuilderMoving(float velX, float velZ, float stepSeconds);
