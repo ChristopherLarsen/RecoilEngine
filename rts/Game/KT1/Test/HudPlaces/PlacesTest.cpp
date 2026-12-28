@@ -165,7 +165,7 @@ KT1_CASE("HUDPLACES-GROUPS-EDGE", "groups fit beside the deck from 1526dp, even 
 				KT1_CHECK_EQ(groups.y, 44.0f);
 			} else {
 				KT1_CHECK_EQ(groups.w, 176.0f);
-				KT1_CHECK_EQ(groups.x + groups.w, std::min(layout.Width(), 1534.0f));
+				KT1_CHECK(groups.x + groups.w == std::min(layout.Width(), 1534.0f));
 				KT1_CHECK(groups.x >= deck.x + deck.w + 8);
 			}
 		}
