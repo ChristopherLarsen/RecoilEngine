@@ -646,7 +646,7 @@ private:
 		constexpr float CARD = 316.0f;   // DESIGN: the Glass unit card ends 170dp from the bottom and is 146dp high
 		const float dp = HudKit::DpRatio();
 		float edge = HudKit::ViewSize().height - CARD * dp;
-		const auto reserve = [&](const Rml::Element* tile) {
+		const auto reserve = [&](Rml::Element* tile) {
 			if (tile && tile->IsVisible(true) && tile->GetOffsetHeight() > 0.0f && tile->GetAbsoluteTop() > 0.0f)
 				edge = std::min(edge, static_cast<float>(tile->GetAbsoluteTop()));
 		};
