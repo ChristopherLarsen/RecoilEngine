@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudCoreState.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -51,6 +52,7 @@ protected:
 	}
 	void Attach() override {
 		dp = 0;
+		map.reset();
 		editing = false;
 		drag.reset();
 		if (Bulkhead()) Overlay();
@@ -125,12 +127,11 @@ private:
 	// ---- drawing ----
 
 	// whole pixels, the same on both sides of a line two panels share
-	void Put(Rml::Element& e, const P::Box& b) const {
-		const auto px = [&](float v, float end, float pixels) { return v >= end ? pixels : std::round(v * dp); };
-		const float x0 = px(b.x, layout.Width(), view.width), x1 = px(b.x + b.w, layout.Width(), view.width);
-		const float y0 = px(b.y, layout.Height(), view.height), y1 = px(b.y + b.h, layout.Height(), view.height);
-		for (const auto& [property, v]: {std::pair{"left", x0}, {"top", y0}, {"width", x1 - x0}, {"height", y1 - y0}})
+	P::Box Put(Rml::Element& e, const P::Box& b) const {
+		const auto p = layout.Pixels(b, dp, view.width, view.height);
+		for (const auto& [property, v]: {std::pair{"left", p.x}, {"top", p.y}, {"width", p.w}, {"height", p.h}})
 			HudKit::Style(e, property, HudKit::Number(v, "%.0f") + "px");
+		return p;
 	}
 	P::Box BoxNow(Id id) const { return drag && drag->moved && drag->id == id ? layout.BoxAt(id, drag->at) : layout.BoxOf(id); }
 
@@ -146,18 +147,23 @@ private:
 			const P::Box box = BoxNow(id);
 			std::vector<P::Box> others;
 			layout.Each([&](Id one) { if (one != id && (editing || Shows(one))) others.push_back(BoxNow(one)); });
-			Put(*pan, box);
+			const auto frame = Put(*pan, box);
 			const auto cut = P::CutCorners(box, others, W, H, id == Id::Bars);
 			for (std::size_t c = 0; c < cut.size(); ++c) HudKit::Class(name, CUTS[c], cut[c]);
-			if (id == Id::Map) SetHudMapFace({cut, P::MAP_CUT * dp});
+			if (id == Id::Map) {
+				SetHudMapFace({cut, P::MAP_CUT * dp});
+				const auto now = P::MapPixels(frame, dp);
+				if (!map || *map != now) {
+					// Rml lays out after the minimap uniforms are sampled. Move and resize
+					// from this frame's pixels now, then measure once after motion stops.
+					map = now;
+					HudCore::UpdateMinimap(L, &now);
+					Call("WG.hud.NeedMinimap");
+				}
+			}
 			HudKit::Class(name, "join", P::SharesLeft(box, others));
 			HudKit::Class(name, "low", box.y + box.h / 2 > H / 2);   // DESIGN: the middle
 			HudKit::Class(name, "far", box.x + box.w / 2 > W / 2);   // DESIGN: the middle
-			if (id == Id::Map && (box.x != map.x || box.y != map.y || box.w != map.w || dp != mapDp)) {   // the engine's map follows its frame
-				map = box;
-				mapDp = dp;
-				Call("WG.hud.NeedMinimap", {drag.has_value()});
-			}
 			if (editing) Mark(id, box);
 		}
 		HudKit::Class("edit", "hidden", !editing);
@@ -262,8 +268,8 @@ private:
 
 	P::Layout layout;
 	HudKit::Size view{};
-	float dp = 0, mapDp = 0;              // pixels a dp
-	P::Box map{};
+	float dp = 0;                        // pixels a dp
+	std::optional<std::array<int, 4>> map;
 	unsigned shown = 0;
 	bool dirty = false, editing = false;
 	std::optional<Drag> drag;

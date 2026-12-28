@@ -52,6 +52,14 @@ struct Sizes {
 };
 inline constexpr Sizes SIZE;
 
+// The frame is snapped to whole screen pixels. Round its 6dp inset toward the
+// frame on each side, just like the settled #minimap-view measurement.
+inline std::array<int, 4> MapPixels(const Box& frame, float dp) {
+	const int rim = static_cast<int>(std::floor(SIZE.mapFrame * dp / 2));
+	return {static_cast<int>(frame.x) + rim, static_cast<int>(frame.y) + rim,
+		static_cast<int>(frame.w) - 2 * rim, static_cast<int>(frame.h) - 2 * rim};
+}
+
 class Layout {
 public:
 	Layout() { Measure(); }
@@ -59,6 +67,11 @@ public:
 
 	float Width() const { return W; }
 	float Height() const { return H; }
+	Box Pixels(const Box& b, float dp, float width, float height) const {
+		const auto px = [&](float v, float end, float pixels) { return v >= end ? pixels : std::round(v * dp); };
+		const float x = px(b.x, W, width), y = px(b.y, H, height);
+		return {x, y, px(b.x + b.w, W, width) - x, px(b.y + b.h, H, height) - y};
+	}
 	bool Replay() const { return replay; }
 	bool Classic() const { return classic; }
 

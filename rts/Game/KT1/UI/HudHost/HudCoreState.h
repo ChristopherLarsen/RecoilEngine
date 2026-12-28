@@ -12,6 +12,8 @@
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
+#include <array>
+
 namespace KT1::HudCore {
 
 struct State {
@@ -43,7 +45,7 @@ void ApplyScale(lua_State* L);
 void SaveProfile(lua_State* L);
 void SetHidden(lua_State* L, bool on, std::optional<bool> hideAll);
 void SetHideAll(lua_State* L, bool on);
-void UpdateMinimap(lua_State* L);
+void UpdateMinimap(lua_State* L, const std::array<int, 4>* pending = nullptr);
 void Status(lua_State* L);
 int PushTable(lua_State* L, std::initializer_list<std::pair<const char*, lua_CFunction>> list);   // its place on the stack
 void PushWidget(lua_State* L);

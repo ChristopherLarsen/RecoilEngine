@@ -176,6 +176,24 @@ KT1_CASE("HUDPLACES-DROP", "a dropped panel lands where the mock-up puts it: sna
 	}
 }
 
+KT1_CASE("HUDPLACES-MAP-LIVE", "each drag or resize uses the current frame pixels, including fractional scales and an odd screen edge") {
+	const Layout layout(1536, 864, false, false);
+	const auto moved = [&](const Place& p) {
+		return MapPixels(layout.Pixels(layout.BoxAt(Id::Map, p), 1.25f, 1920, 1080), 1.25f);
+	};
+	using Rect = std::array<int, 4>;
+	for (const int dx: {0, 8, 16, 24, 32, 40, 48, 48, 320, 321, 0}) {
+		const float x = dx / 1.25f;
+		KT1_CHECK(moved({x, 200, 204}) == (Rect{dx + 7, 257, 256, 256}));
+		KT1_CHECK(moved({200, x, 204}) == (Rect{257, dx + 7, 256, 256}));
+	}
+	KT1_CHECK(moved({0, 648, 204}) == (Rect{7, 817, 256, 256}));
+	KT1_CHECK(moved({0, 432, 420}) == (Rect{7, 547, 526, 526}));
+	const Layout odd(1919 / 2.0f, 1079 / 2.0f, false, false);
+	const auto edge = odd.Pixels({744, 324, 216, 216}, 2, 1919, 1079);
+	KT1_CHECK(MapPixels(edge, 2) == (Rect{1500, 660, 407, 407}));
+}
+
 KT1_CASE("HUDPLACES-MAP", "a larger map lifts the pings and the chat, stops at another panel, and leaves them when it is moved") {
 	Layout layout(1920, 1080, false, false);
 	const Place map = layout.PlaceOf(Id::Map), ping = layout.PlaceOf(Id::Ping), chat = layout.PlaceOf(Id::Chat);

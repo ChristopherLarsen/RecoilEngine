@@ -275,24 +275,26 @@ int LUpdate(lua_State* L) {              // the widget, dt
 } // namespace
 
 // the engine's minimap in its frame
-void UpdateMinimap(lua_State* L) {
+void UpdateMinimap(lua_State* L, const std::array<int, 4>* pending) {
 	auto* view = HudKit::El("minimap-view");
-	if (view == nullptr) return;
+	if (view == nullptr || !state) return;
 	if (Flag(L, "hidden") || ProfileFlag(L, "minimapHidden")) {   // GAP5-01: a closed minimap stays closed through a layout change
 		Panel::RunCommand("minimap minimize 1");
 		return;
 	}
 	Panel::RunCommand("minimap minimize 0");
-	const auto whole = [](float v) { return static_cast<int>(std::floor(v)); };
-	int w = whole(view->GetOffsetWidth()), h = whole(view->GetOffsetHeight());
-	if (Bulkhead()) {                    // it lies under its frame: a part of a pixel goes under it, never beside it
-		const auto far = [&whole](float from, float size) { return static_cast<int>(std::ceil(from + size)) - whole(from); };
-		w = far(view->GetAbsoluteLeft(), view->GetOffsetWidth());
-		h = far(view->GetAbsoluteTop(), view->GetOffsetHeight());
-	}
+	const auto measured = [&]() -> std::array<int, 4> {
+		const auto whole = [](float v) { return static_cast<int>(std::floor(v)); };
+		const float left = view->GetAbsoluteLeft(), top = view->GetAbsoluteTop();
+		const float width = view->GetOffsetWidth(), height = view->GetOffsetHeight();
+		if (!Bulkhead()) return {whole(left), whole(top), whole(width), whole(height)};
+		return {whole(left), whole(top), static_cast<int>(std::ceil(left + width)) - whole(left),
+			static_cast<int>(std::ceil(top + height)) - whole(top)};
+	};
+	const auto [x, y, w, h] = pending ? *pending : measured();
 	constexpr int LEAST = 8;             // DESIGN: pixels
 	if (w <= LEAST || h <= LEAST) return;
-	Panel::RunCommand("minimap geometry " + std::to_string(whole(view->GetAbsoluteLeft())) + " " + std::to_string(whole(view->GetAbsoluteTop()))
+	Panel::RunCommand("minimap geometry " + std::to_string(x) + " " + std::to_string(y)
 		+ " " + std::to_string(w) + " " + std::to_string(h));
 }
 
