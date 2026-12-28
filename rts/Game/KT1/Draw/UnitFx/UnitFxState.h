@@ -7,6 +7,7 @@
 #ifndef KT1_UNIT_FX_STATE_H
 #define KT1_UNIT_FX_STATE_H
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -76,6 +77,9 @@ struct ContrailTail {
 };
 
 struct MoveHistory {
+	// A frigate crest lives at most two beats. A slot can be reused by a different hull.
+	struct Crest { int32_t slot = -1; uint32_t serial = 0; };
+	std::array<Crest, 2> crests{};
 	Vec3 pos;
 	int32_t step = -1, defId = -1;
 	uint8_t medium = 0;

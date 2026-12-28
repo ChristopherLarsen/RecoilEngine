@@ -137,3 +137,79 @@ KT1_RATE_CASE("UFXW-MOVE-FRIGATE-CAP", "the fast AA hull keeps the old crest and
 	KT1_CHECK(Near(p.posBirth[0], 115) && Near(p.velLife[0], 0.01f));
 	KT1_CHECK(Near(p.velLife[3], 5) && Near(p.shape[3], 0));
 }
+
+KT1_RATE_CASE("UFXW-MOVE-FRIGATE-STOP", "retire both forward arcs on the first visible stop or reverse") {
+	const int hz = testCase.StepsPerSecond(), beat = hz / 5;
+	for (const int direction : {0, -1}) {
+		Rig rig(testCase, hz);
+		Water(rig);
+		const Env e = rig.Ask();
+		std::vector<Seen> ships{Seen(0, 100)};
+		auto& u = ships[0];
+		Sail(u, hz);
+		auto& pool = PoolIn(rig.s, Pool::MoveBow);
+		for (int i = 0; i <= beat; ++i) {
+			EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+			u.view.pos.x += u.sample.vel.x;
+		}
+		KT1_CHECK_EQ(pool.added, 2u);
+		const auto ends = pool.ends;
+		pool.dirtyLo = pool.dirtyHi = 0;
+		u.sample.vel.x *= static_cast<float>(direction);
+		const int stop = beat + 1;
+		EmitMovement(rig.s, rig.At(stop), e, Views(ships), stop, 0.5f);
+		KT1_CHECK_EQ(pool.added, 2u);
+		KT1_CHECK(pool.slots[0].color[3] == 0.0f && pool.slots[1].color[3] == 0.0f);
+		KT1_CHECK(pool.dirtyLo == 0 && pool.dirtyHi == 2 && pool.ends == ends);
+		pool.dirtyLo = pool.dirtyHi = 0;
+		EmitMovement(rig.s, rig.At(stop + 1), e, Views(ships), stop + 1);
+		KT1_CHECK_EQ(pool.dirtyHi, 0);
+	}
+}
+
+KT1_RATE_CASE("UFXW-MOVE-FRIGATE-OWNER", "do not retire another bow in a reused slot") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	Water(rig, 1);
+	const Env e = rig.Ask();
+	std::vector<Seen> ships{Seen(0, 100)};
+	auto& u = ships[0];
+	Sail(u, hz);
+	auto& pool = PoolIn(rig.s, Pool::MoveBow);
+	EmitMovement(rig.s, rig.At(0), e, Views(ships), 0);
+	const int next = 2 * (hz / 5);
+	for (int i = 1; i < next; ++i) EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+	KT1::FxDraw::ParticleAdd other;
+	other.birth = pool.ends[0];
+	other.life = 1.0f;
+	other.color = {1, 1, 1, 0.4f};
+	const auto replacement = KT1::FxDraw::AddParticle(pool, other);
+	KT1_CHECK_EQ(replacement, 0);
+	pool.dirtyLo = pool.dirtyHi = 0;
+	u.sample.vel = {};
+	EmitMovement(rig.s, rig.At(next), e, Views(ships), next);
+	KT1_CHECK(Near(pool.slots[0].color[3], 0.4f) && pool.dirtyHi == 0);
+	KT1_CHECK_EQ(pool.added, 2u);
+}
+
+KT1_RATE_CASE("UFXW-MOVE-FRIGATE-SIGHT", "only an observed stop on a continuous path cancels a crest") {
+	const int hz = testCase.StepsPerSecond();
+	for (const bool hidden : {false, true}) {
+		Rig rig(testCase, hz);
+		Water(rig);
+		const Env e = rig.Ask();
+		std::vector<Seen> ships{Seen(0, 100)};
+		auto& u = ships[0];
+		Sail(u, hz);
+		auto& pool = PoolIn(rig.s, Pool::MoveBow);
+		EmitMovement(rig.s, rig.At(0), e, Views(ships), 0);
+		pool.dirtyLo = pool.dirtyHi = 0;
+		u.view.visible = !hidden;
+		u.sample.vel = {};
+		EmitMovement(rig.s, rig.At(1), e, Views(ships), 2);
+		KT1_CHECK(Near(pool.slots[0].color[3], 0.16f) && pool.dirtyHi == 0);
+		u.view.visible = true;
+		EmitMovement(rig.s, rig.At(2), e, Views(ships), 2);
+		KT1_CHECK(Near(pool.slots[0].color[3], hidden ? 0.16f : 0.0f));
+	}
+}
