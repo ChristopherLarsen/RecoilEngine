@@ -487,6 +487,43 @@ KT1_RATE_CASE("FXEV-BUILD-SIZE", "a build set takes its size from the unit: the 
 	KT1_CHECK(foot.pos.y >= u.pos.y && foot.pos.y <= u.pos.y + 0.5f * 1.75f * unit);
 }
 
+KT1_RATE_CASE("FXEV-GREY-POOL", "Grey pool spreads a lifetime of lights even with identical draws and stops on shrink") {
+	Rig r;
+	Units(r);
+	r.config.build.pool_shrink_progress = 0.8f;
+	const int period = Rate::Every(0.2f);
+	r.defs.buildSlots[2] = {{Ref(40), Ref(40), Ref(40)}, period, true, 0.4f, 0.0f};
+	r.Init();
+	UnitNow site = Land(1);
+	site.build = 0.8f;
+	r.world.units[3] = site;
+	OnUnitCreated(r.Env(1), 3, 1, 0.0f);
+	for (int pulse = 1; pulse <= 15; ++pulse) {
+		StartStep(r.Env(pulse * period));
+		StepFx(r.Env(pulse * period));
+	}
+	KT1_CHECK_EQ(r.world.draws, 135);
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(45));
+	KT1_CHECK_EQ(r.Count<BuildSet>(), 45);
+	const float radius = 0.4f * (site.box[0] + site.box[2]);
+	for (size_t i = 0; i < r.out.spawns.size(); ++i) {
+		const auto& p = r.out.spawns[i].pos;
+		KT1_CHECK(std::fabs(std::hypot(p.x - site.pos.x, p.z - site.pos.z) - radius) < 1e-4f);
+		for (size_t j = 0; j < i; ++j) {
+			const auto& q = r.out.spawns[j].pos;
+			KT1_CHECK(std::hypot(p.x - q.x, p.z - q.z) > 0.13f * radius);   // 8 degree spacing at mid-draw
+		}
+	}
+	r.state.budget.SetScale(0.0f);
+	StartStep(r.Env(16 * period));
+	StepFx(r.Env(16 * period));
+	KT1_CHECK_EQ(r.world.draws, 144);
+	KT1_CHECK_EQ(r.Count<BuildSet>(), 45);
+	r.world.units[3].build = 0.81f;
+	StepFx(r.Env(17 * period));
+	KT1_CHECK_EQ(r.world.draws, 144);
+}
+
 KT1_RATE_CASE("FXEV-STEP-ORDER", "a step: the Scale event, then build sets, due death sets and damage states") {
 	Rig r;
 	Units(r);

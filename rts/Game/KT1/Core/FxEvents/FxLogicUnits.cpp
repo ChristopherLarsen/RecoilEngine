@@ -404,15 +404,28 @@ float PoolScale(float start, float progress) {
 	return 1 - k * k;
 }
 
+// DESIGN: Grey A4 lights live 2.86 s at a 0.2 s cadence. Interleave the three arcs so the bright
+// parts of consecutive pulses don't pile up. The original angle draw still jitters each point.
+constexpr int32_t GREY_SLOT = 2, GREY_ARCS = 3;          // DATA: slot_letters and build.slots
+float GreyPoolTurn(int32_t unit, int32_t pulse, int32_t arc, float draw) {
+	constexpr int32_t PULSES = 15, STRIDE = 4;             // coprime stride visits all cells before reuse
+	constexpr float JITTER = 0.4f;                          // central 40% of each cell
+	const int32_t cell = arc * PULSES + ((pulse % PULSES) * STRIDE + unit % PULSES) % PULSES;
+	return (F(cell) + HALF + JITTER * (draw - HALF)) / F(GREY_ARCS * PULSES);
+}
+
 // one builder slot's sets at a unit under construction; three draws per set, refused by the budget or not
 void BuildAt(const FxEnv& env, int32_t unit, int32_t slot) {
 	const BuildSlot& s = env.defs.buildSlots[slot];
-	if (env.step % std::max(1, s.period) != 0) return;
+	const int32_t period = std::max(1, s.period);
+	if (env.step % period != 0) return;
 	UnitNow now;
 	if (!env.world.unit(env.world.ctx, unit, now) || !(now.build < 1)) return;
 	const float h = now.height, mapUnit = env.config.death.map_unit;
 	const float wide = now.box[0] / mapUnit, deep = now.box[2] / mapUnit;           // DESIGN: two axes, x and z
 	const bool ring = s.sizePerExtent > 0.0f;
+	const bool greyPool = slot == GREY_SLOT && s.pool && s.effects.size() == GREY_ARCS;
+	int32_t arc = 0;
 	const float size = ring ? s.sizePerExtent * (wide + deep) : s.sizeGrowth > 0.0f ? 1.0f + s.sizeGrowth * deep * now.build : 0.0f;
 	for (const EffectRef& effect : s.effects) {
 		if (s.pool && PoolScale(env.config.build.pool_shrink_progress, now.build) < 1) continue;
@@ -421,9 +434,10 @@ void BuildAt(const FxEnv& env, int32_t unit, int32_t slot) {
 		if (ring) {
 			constexpr float TURN = 6.2831853f, LOW = 0.3f, UNEVEN = 0.1f;       // PARITY: aeon_being_built_ambient_02, _03: heights, the ring's unevenness
 			const float r = size * mapUnit * (1.0f + UNEVEN * (c - HALF));
-			x = now.pos.x + std::cos(a * TURN) * r;
+			const float turn = greyPool ? GreyPoolTurn(unit, env.step / period, arc++, a) : a;
+			x = now.pos.x + std::cos(turn * TURN) * r;
 			y = now.pos.y + b * LOW * mapUnit;
-			z = now.pos.z + std::sin(a * TURN) * r;
+			z = now.pos.z + std::sin(turn * TURN) * r;
 		} else if (s.sizeGrowth > 0.0f) {
 			constexpr float LOW = 0.5f;                                         // PARITY: seraphim_being_built_ambient_03 to _05: over the unit's middle, 0 to 0.5 up, times the size
 			x = now.pos.x;
