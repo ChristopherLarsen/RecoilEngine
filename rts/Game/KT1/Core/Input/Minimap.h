@@ -12,6 +12,13 @@
 
 namespace KT1::Core::Input {
 
+// Lua mouse pixels count up from zero. Native map rows count down from zero.
+// Keep the last row distinct from the edge beyond it during a captured drag.
+inline std::pair<float, float> MapPixelFractions(float x, float y, float width, float height) {
+	const float down = std::clamp((height - 1.0f - y) / height, 0.0f, 1.0f);
+	return {std::clamp(x / width, 0.0f, 1.0f), 1.0f - down};
+}
+
 // Screen fractions are bottom-up. Undo the quarter turns used by IconLexicon::MinimapView before
 // returning fractions of the world width and depth, including the clamped edge of an outside drag.
 inline std::pair<float, float> MapFractions(float x, float y, int turns) {

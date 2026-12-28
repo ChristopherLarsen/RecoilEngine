@@ -105,8 +105,11 @@ private:
 	std::optional<U::Spot> ToWorld(float x, float y) const {
 		const auto box = Map();
 		if (!box) return std::nullopt;
+		// Use the same discrete pick as a ping. Outside the box GroundAt would hit the main view.
+		// GroundAt truncates Lua coordinates to integer pixels, including on a left-hand display.
+		if (box->Contains(x, y) && box->Contains(std::trunc(x), std::trunc(y))) return Input::GroundAt(x, y, true);
 		const auto size = Input::MapSize();
-		float gx = std::clamp((x - box->x) / box->width, 0.0f, 1.0f), gy = std::clamp((y - box->y) / box->height, 0.0f, 1.0f);   // y up
+		auto [gx, gy] = I::MapPixelFractions(x - box->x, y - box->y, box->width, box->height);
 		SupComMiniMapZoom::Unzoom(gx, gy);       // R7: the map shows its own zoomed region
 		const auto [fx, fz] = I::MapFractions(gx, gy, box->turns);
 		const float wx = fx * size.x, wz = fz * size.z;
@@ -231,7 +234,7 @@ private:
 		const float to = std::clamp(from * std::pow(MAP_ZOOM_STEP, up ? notch : -notch), 1.0f, MAP_ZOOM_MAX);
 		const auto mapSize = Input::MapSize();
 		// the cursor's place across the box, 0..1 (y up, world z down), kept on the same world point
-		const float fx = std::clamp((m.x - box->x) / box->width, 0.0f, 1.0f), fy = std::clamp((m.y - box->y) / box->height, 0.0f, 1.0f);
+		const auto [fx, fy] = I::MapPixelFractions(m.x - box->x, m.y - box->y, box->width, box->height);
 		const float cx = at->x - (fx - 0.5f) * mapSize.x / to, cz = at->z + (fy - 0.5f) * mapSize.z / to;
 		SupComMiniMapZoom::Set(cx, cz, to);
 		return true;
