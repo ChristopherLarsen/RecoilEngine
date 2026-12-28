@@ -10,6 +10,21 @@
 
 namespace KT1::Core::HudUnitPanel {
 
+// Selection/layout changes must replace the portrait immediately, but cannot
+// trigger another full roster scan before the next quarter-second boundary.
+class SummaryClock {
+	static constexpr float INTERVAL = 0.25f;   // DESIGN: Bulkhead, four aggregate passes per second
+	float since = INTERVAL;
+public:
+	enum class Pass { Skip, Portrait, Totals };
+	Pass Tick(float dt, bool changed) {
+		since += dt;
+		if (since < INTERVAL) return changed ? Pass::Portrait : Pass::Skip;
+		since = 0.0f;
+		return Pass::Totals;
+	}
+};
+
 enum class Task { Attack, Move, Patrol, Assist, Reclaim, Repair, Capture, Build, Forming, Hold, Active, Idle, Unknown };
 
 struct Summary {

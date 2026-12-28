@@ -7,6 +7,22 @@
 
 using namespace KT1::Core::HudUnitPanel;
 
+KT1_CASE("HUD-UNIT-FREQUENCY", "changing selections and layout refresh the portrait but never accelerate totals") {
+	SummaryClock totals;
+	using Pass = SummaryClock::Pass;
+	int scans = 0, sampled = 0;
+	for (int tick = 0; tick < 64; ++tick) {
+		const bool changed = tick < 32;
+		const auto pass = totals.Tick(1.0f / 64, changed);
+		if (tick % 16 == 0) {
+			KT1_CHECK(pass == Pass::Totals);
+			++scans;
+			sampled += 1500 - std::min(tick, 32);
+		} else KT1_CHECK(pass == (changed ? Pass::Portrait : Pass::Skip));
+	}
+	KT1_CHECK(scans == 4 && sampled == 5920);
+}
+
 KT1_CASE("HUD-UNIT-SUMMARY", "count veterans once, sum kills and show the largest activity first") {
 	Summary s;
 	s.Add(Task::Move, 2, 3);
