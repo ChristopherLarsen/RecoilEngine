@@ -78,6 +78,14 @@ template <class F> void ForEachSource(const BuildSample& w, F&& f) {
 	for (int i = 0; i < w.moreSources && i < Core::Fx::NANO_SOURCES - 1; i++) f(w.more[i]);
 }
 
+// A completed curBuild can be a moving repair target even when the order still says Build.
+// Translate from the original sample each frame so the weld follows without accumulating draw-step drift.
+Vec3 FollowRepair(const BuildSample& w, const Zap& zap, const Vec3& point) {
+	if (w.targetBuild < 1.0f) return point;
+	return {point.x + (w.targetMid.x - zap.sampledMid.x), point.y + (w.targetMid.y - zap.sampledMid.y),
+		point.z + (w.targetMid.z - zap.sampledMid.z)};
+}
+
 // the welding arc: the builder's zap while it lives on this target, else a new one with its sparks
 void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* memory, float now) {
 	const BuildSample& w = *b.work;
@@ -87,7 +95,8 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 	if (!live) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a zap's numbers are of its builder, target and millisecond
-		const Zap fresh{w.source, WeldPoint(c, w, s.random), now, b.builder};
+		Zap fresh{w.source, WeldPoint(c, w, s.random), now, b.builder};
+		fresh.sampledMid = w.targetMid;
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
 			zap = s.zaps.end() - 1;
@@ -99,10 +108,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 		s.stats.welds++;
 	}
 	const float k = 1.0f - (now - zap->born) / c.weld.life;     // a slight fade through the zap
+	const Vec3 at = FollowRepair(w, *zap, zap->to);
 	ForEachSource(w, [&](const Vec3& from) {
-		Line(s, from, zap->to, c.weld.glow,
+		Line(s, from, at, c.weld.glow,
 			Colour(c.weld.rgb, c.weld.glow_alpha * (Shape::ZAP_FADE_FLOOR + Shape::ZAP_FADE_SPAN * k)));
-		Line(s, from, zap->to, c.weld.core, Colour(c.weld.rgb, c.weld.core_alpha));
+		Line(s, from, at, c.weld.core, Colour(c.weld.rgb, c.weld.core_alpha));
 		s.stats.beams++;
 	});
 }
@@ -144,7 +154,8 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
 		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random);
-		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		const Vec3 start = same ? FollowRepair(w, *zap, zap->to) : next;
+		const Zap fresh{start, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every, w.targetMid};
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
 			zap = s.zaps.end() - 1;
@@ -161,6 +172,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		at = {zap->from.x + (zap->to.x - zap->from.x) * k, zap->from.y + (zap->to.y - zap->from.y) * k,
 			zap->from.z + (zap->to.z - zap->from.z) * k};
 	}
+	at = FollowRepair(w, *zap, at);
 	const Rgb colour{form.rgb[0], form.rgb[1], form.rgb[2]};   // DESIGN: red, green, blue
 	// DESIGN: the luminous contact is brighter than the feeder. Split the light
 	// between sources on multi-bone models, without multiplying the hit flash.

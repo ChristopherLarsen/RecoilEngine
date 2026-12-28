@@ -186,7 +186,14 @@ struct BeamLook {
 
 struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; };   // size 0: a plain streak
 // a welding arc, or in the textured look the hit point's travel from one place to the next
-struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; float life = 0.0f; float sparked = 0.0f; };   // life 0: the weld's
+struct Zap {
+	Vec3 from, to;
+	float born = 0.0f;
+	int32_t builder = -1;
+	float life = 0.0f;   // life 0: the weld's
+	float sparked = 0.0f;
+	Vec3 sampledMid{};   // drawn target centre when these world-space endpoints were chosen
+};
 struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
 
 struct BuilderIn {                    // one working builder, as seen this frame
