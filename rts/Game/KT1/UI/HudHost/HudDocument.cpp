@@ -5,7 +5,12 @@
 #include "HudStatusPanel.h"
 
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/Game.h"
+#include "Game/UI/MiniMap.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rml/Backends/RmlUi_Backend.h"
+
+#include <SDL_mouse.h>
 
 namespace KT1 {
 namespace {
@@ -53,6 +58,32 @@ Rml::ElementDocument* OwnedHudDocument() {
 }
 
 const Core::HudPlaces::MapFace& HudMapFace() { return mapFace; }
+// Only a new left/right press after Rml first refusal, before the HUD polls
+// buttons or a game widget, drawing mode or the native map receives it.
+bool PressMapTrim(int x, int y, int button, bool busy, bool& consumed) {
+	if (!Bulkhead() || busy || (button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT)) return false;
+	if (game == nullptr || game->hideInterface || globalRendering->dualScreenMode) return false;
+	if (minimap == nullptr || !minimap->RendersCachedMap() || minimap->GetMinimized() || minimap->GetSlaveMode()) return false;
+	// Single-screen mapBox has xmin = pos.x and ymax = viewSizeY - 1 - pos.y.
+	const int up = globalRendering->viewSizeY - 1 - y - minimap->GetPosY();
+	if (!mapFace.Trimmed(x - minimap->GetPosX(), up, minimap->GetSizeX(), minimap->GetSizeY())) return false;
+	auto* hud = OwnedHudDocument();
+	if (hud == nullptr || hud->IsClassSet("edit")) return false;
+	auto* frame = hud->GetElementById("pan-map");
+	if (frame == nullptr || !frame->IsVisible(true)) return false;
+	consumed = true;
+	return true;
+}
+
+// Rml saw the down. Finish only its matching pair, even outside the map
+// or after a look change. An opposite-button capture still owns its release.
+bool ReleaseMapTrim(int x, int y, int button, bool& consumed) {
+	if (!consumed) return false;
+	consumed = false;
+	RmlGui::ProcessMouseRelease(x, y, button);
+	return true;
+}
+
 void SetHudMapFace(const Core::HudPlaces::MapFace& face) { mapFace = face; }
 
 bool HudHidesMinimapButton() { return document.get() != nullptr || HudMatch::ModOption("frontend") == "1"; }

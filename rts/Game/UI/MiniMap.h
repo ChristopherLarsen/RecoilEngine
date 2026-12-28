@@ -53,6 +53,7 @@ public:
 	float CursorScale() const { return cursorScale; }
 
 	void SetMinimized(bool state);
+	bool RendersCachedMap() const { return renderToTexture; } // KT1 hook: HudHost
 	bool GetMinimized() const { return minimized; }
 	bool GetMaximized() const { return maximized; }
 

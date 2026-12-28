@@ -542,6 +542,30 @@ KT1_CASE("HUDPLACES-EDITBAR", "the bar that ends edit mode is on the screen and 
 	}
 }
 
+KT1_CASE("HUDPLACES-MAP-TRIM", "only pixel centres outside the map face within a cut corner are blocked") {
+	for (const int side: {160, 204, 420}) for (int pct: {100, 125, 150, 200}) {
+		const int size = side * pct / 100;
+		for (int corner = 0; corner < 4; ++corner) {
+			MapFace face;
+			face.cut[corner] = true;
+			face.length = MAP_CUT * pct / 100;
+			int total = 0;
+			for (int c = 0; c < 4; ++c) for (int dx = 0; dx <= 26; ++dx) for (int dy = 0; dy <= 26; ++dy) {
+				const int x = (c == 0 || c == 3) ? dx : size - 1 - dx;
+				const int y = c < 2 ? size - 1 - dy : dy;
+				const bool hit = face.Trimmed(x, y, size, size);
+				KT1_CHECK(hit == (c == corner && dx + dy + 1 < face.length));
+				total += hit;
+			}
+			KT1_CHECK(total == (pct == 100 ? 78 : pct == 125 ? 120 : pct == 150 ? 171 : 300));
+		}
+	}
+	const MapFace clipped{{true, true, true, true}, 12.5f};
+	KT1_CHECK(!clipped.Trimmed(-1, 0, 4, 8) && !clipped.Trimmed(0, 8, 4, 8));
+	KT1_CHECK(clipped.Trimmed(0, 0, 4, 8) && !clipped.Trimmed(1, 1, 4, 8));
+	KT1_CHECK(!MapFace{}.Trimmed(0, 0, 160, 160));
+}
+
 KT1_CASE("HUDPLACES-MAPFACE", "the engine's map covers its whole frame but the corners cut off it, at every size") {
 	const auto covered = [](const MapFace& face, float side) {
 		float out = 0;

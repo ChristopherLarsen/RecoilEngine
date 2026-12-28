@@ -24,6 +24,8 @@ bool CloseHudDocument();
 bool HudHidesMinimapButton();
 // the map's shape in its Bulkhead frame; HudPlaces sets it. Without a cut corner in the other looks
 const Core::HudPlaces::MapFace& HudMapFace();
+bool PressMapTrim(int x, int y, int button, bool busy, bool& consumed);
+bool ReleaseMapTrim(int x, int y, int button, bool& consumed);
 void SetHudMapFace(const Core::HudPlaces::MapFace& face);
 
 } // namespace KT1

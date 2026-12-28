@@ -1,6 +1,7 @@
  /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "MouseHandler.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 
 #include "CommandColors.h"
@@ -345,10 +346,12 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	if (game != nullptr && !game->IsGameOver())
 		playerHandler.Player(gu->myPlayerNum)->currentStats.mouseClicks++;
 
+	if (button > 0) buttons[button].kt1Trim = false; // KT1 hook: HudHost, lost release before a fresh press
 	if (RmlGui::ProcessMousePress(x, y, button)) {
 		return;
 	}
 
+	if (button > 0 && KT1::PressMapTrim(x, y, button, locked || activeReceiver != nullptr || ButtonPressed(), buttons[button].kt1Trim)) return; // KT1 hook: HudHost
 	activeButtonIdx = button;
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
 	bp.chorded  = (buttons[SDL_BUTTON_LEFT].pressed || buttons[SDL_BUTTON_RIGHT].pressed);
@@ -548,6 +551,7 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	// Origin for mousecursor on internal coordinates is lower border of view screen
 	y = y - globalRendering->viewWindowOffsetY;
 
+	if (button > 0 && KT1::ReleaseMapTrim(x, y, button, buttons[button].kt1Trim)) return; // KT1 hook: HudHost
 	dir = GetCursorCameraDir(x, y);
 
 	buttons[button].pressed = false;
