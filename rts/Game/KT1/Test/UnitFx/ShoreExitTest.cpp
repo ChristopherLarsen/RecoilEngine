@@ -149,3 +149,39 @@ KT1_RATE_CASE("UFXW-SHORE-CUT", "no late or inferred exit after losing the unit,
 	KT1_CHECK_EQ(rig.counters.moveSpray, 8u);
 	KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
 }
+
+KT1_RATE_CASE("UFXW-SUB-RISE-RING", "a rise on an idle beat places one ring and preserves the next beat") {
+	const int hz = testCase.StepsPerSecond();
+	for (bool moving : {false, true}) {
+		Rig rig(testCase, hz);
+		SplashPools(rig);
+		rig.config.move.ripple.every_s = 2.0f;
+		KT1::FxDraw::ParticlePoolConfig cfg;
+		cfg.max = 8;
+		KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveFoam), cfg);
+		rig.config.move.foam.every_s = 0.1f;
+		const Env e = rig.Ask();
+		Seen u(0, 100);
+		u.def.flags |= Fx::UnitDefFlag::Submarine;
+		u.view.groundY = -30;
+		u.view.radius = 16;
+		u.view.pos.y = -8.1f;
+		if (moving) u.sample.vel.x = 24.0f / hz;
+		const int edge = 2 * hz;
+		EmitMovement(rig.s, rig.At(edge - 1), e, {&u.Get(), 1}, edge - 1);
+		u.view.pos.y = -8.0f;
+		EmitMovement(rig.s, rig.At(edge), e, {&u.Get(), 1}, edge);
+		KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
+		KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
+		KT1_CHECK_EQ(rig.counters.moveFoam, moving ? 1u : 0u);
+		u.sample.vel = {};
+		for (int i = edge + 1; i <= 2 * edge; ++i)
+			EmitMovement(rig.s, rig.At(i), e, {&u.Get(), 1}, i);
+		KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
+		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
+		u.view.pos.y = -8.1f;
+		EmitMovement(rig.s, rig.At(2 * edge + 1), e, {&u.Get(), 1}, 2 * edge + 1);
+		KT1_CHECK_EQ(rig.counters.moveSpray, 8u);
+		KT1_CHECK_EQ(rig.counters.moveRipple, 3u);
+	}
+}

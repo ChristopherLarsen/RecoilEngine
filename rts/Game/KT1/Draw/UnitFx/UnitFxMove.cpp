@@ -201,6 +201,8 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 						{0.0f, SPRAY_UP, 0.0f}, scale * 1.5f, white, SPRAY_FALL);
 				}
 				Put(s, f, e, Pool::MoveRipple, rules.ripple, at, forward, scale, white);
+				// A stationary submarine has already placed its ring, even on an idle beat.
+				if (!moving && surface && (def.flags & DefFlag::Submarine) != 0) continue;
 			}
 		}
 		const Vec3 bow{u.pos.x + fx * u.radius, 0.0f, u.pos.z + fz * u.radius};
