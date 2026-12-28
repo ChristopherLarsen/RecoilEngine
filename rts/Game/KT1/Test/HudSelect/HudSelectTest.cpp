@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
+#include "Game/KT1/Core/Input/GuardDrag.h"
 
 using namespace KT1::Core::HudSelect;
 
@@ -60,6 +61,41 @@ KT1_CASE("SEL-BAND-BOX-EDGE", "DS-000173: a drag box takes a unit whose box it t
 	const float half = 20.0f;
 	KT1_CHECK(band.Takes({{25, 0, 100}, {Vec{0, 0, -1}, Vec{0, 1, 0}, Vec{1, 0, 0}}, {2, 2, half}}));
 	KT1_CHECK(!band.Takes({{25, 0, 100}, {Vec{1, 0, 0}, Vec{0, 1, 0}, Vec{0, 0, 1}}, {2, 2, half}}));
+}
+
+KT1_CASE("HUD-SELECT-ARMED-PRESS", "Move issued and disarmed before the selection poll owns the click and long drag") {
+	using Phase = BandGesture::Phase;
+	for (bool shift: {false, true}) {
+		BandGesture gesture;
+		// InputFormation::PressArmed handles the ground order before HudSelect::Pointer samples the button.
+		const int move = KT1::Core::Input::ArmedPressOrder(10, true, 25, 39415, false);
+		KT1_CHECK(move == 10);
+		const bool claimed = move != 0;
+		const bool stillArmed = shift;
+		KT1_CHECK(gesture.Sample(true, claimed, stillArmed) == Phase::Idle);
+		KT1_CHECK(gesture.Sample(false, false, stillArmed) == Phase::Idle);   // click
+		KT1_CHECK(gesture.Sample(true, claimed, stillArmed) == Phase::Idle);
+		KT1_CHECK(BoxLatched(160, 90));   // pilot: enough movement to latch a normal band
+		KT1_CHECK(gesture.Sample(true, claimed, false) == Phase::Idle);    // Shift released or right cancel
+		KT1_CHECK(gesture.Sample(false, false, false) == Phase::Idle);
+		KT1_CHECK(gesture.Sample(true, false, false) == Phase::Begin);
+		KT1_CHECK(gesture.Sample(true, false, false) == Phase::Holding);
+		KT1_CHECK(gesture.Sample(false, false, false) == Phase::Released);
+	}
+}
+
+KT1_CASE("HUD-SELECT-ARMED-EDGES", "the claim belongs only to its press even across missed frames or a focus release") {
+	using Phase = BandGesture::Phase;
+	BandGesture gesture;
+	KT1_CHECK(gesture.Sample(true, false, false) == Phase::Begin);
+	KT1_CHECK(gesture.Sample(true, true, false) == Phase::Cancelled);   // a new order before the old up was polled
+	KT1_CHECK(gesture.Sample(true, true, false) == Phase::Idle);
+	KT1_CHECK(gesture.Sample(true, false, false) == Phase::Begin);      // release and new left press between updates
+	KT1_CHECK(gesture.Sample(false, false, false) == Phase::Released);
+	KT1_CHECK(gesture.Sample(true, true, false) == Phase::Idle);
+	KT1_CHECK(gesture.Sample(false, false, false) == Phase::Idle);      // focus loss while the order was held
+	KT1_CHECK(gesture.Sample(true, false, false) == Phase::Begin);
+	KT1_CHECK(gesture.Sample(false, false, false) == Phase::Released);
 }
 
 KT1_CASE("HUD-SELECT-BOX-ONCE", "a box tells one change, what it keeps: the engine's own box with an engineer in it is never told (faf-re ui/SelectionDragger.cpp:399-419, gamemain.lua:697)") {

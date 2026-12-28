@@ -449,6 +449,7 @@ private:
 		if (order == 0) return false;
 		const auto p = Ground(x, y);
 		if (!p) return false;
+		U::ClaimLeftOrder();   // a following drag belongs to this order even after Disarm
 		const auto keys = U::Keys();
 		if (order == Core::Orders::CUSTOM_GUARD_GROUND) GuardSpot(units, *p, keys.shift);
 		else Give(hard && order == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, order, false, false), *p, keys.shift);   // of the keys only Shift counts
