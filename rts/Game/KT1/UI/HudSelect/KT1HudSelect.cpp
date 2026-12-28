@@ -168,7 +168,7 @@ protected:
 		markup.reset();
 		barSince = BAR_REFRESH;
 		press.reset();
-		down = false;
+		gesture = {};
 		U::HoldPress(false);
 	}
 	void Released() override {
@@ -420,25 +420,24 @@ private:
 
 	void Pointer(bool noBand) {
 		const auto m = U::Mouse();
-		if (m.left && !down) {
-			down = true;
-			if (noBand) return;
+		using Phase = S::BandGesture::Phase;
+		const auto phase = gesture.Sample(m.left, m.leftOrder, noBand);
+		if (phase == Phase::Idle) return;
+		if (phase == Phase::Begin) {
 			press = Press{m.pressX, m.pressY, M::Selection()};
 			U::HoldPress(true);            // the host tells no change from the release until it is answered below
 			bandApplied.reset();
 			return;
 		}
-		if (m.left && down) {         // PARITY: faf-re ui/SelectionDragger.cpp:508-531: the box's units are bracketed while it is dragged
+		if (phase == Phase::Holding) {   // PARITY: faf-re ui/SelectionDragger.cpp:508-531: the box's units are bracketed while it is dragged
 			if (press && !press->latched) press->latched = S::BoxLatched(m.x - press->x, m.y - press->y);
 			if (press && press->latched && U::ActiveId().value_or(0) == 0) U::BoxPreview(Boxable(U::InRectangle(L, press->x, press->y, m.x, m.y), U::Keys().shift));
 			return;
 		}
-		if (!down) return;
-		down = false;
 		U::HoldPress(false);
 		U::BoxPreview({});
 		const auto p = std::exchange(press, std::nullopt);
-		if (!p) return;
+		if (!p || phase == Phase::Cancelled) return;
 		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (p->latched || S::BoxLatched(m.x - p->x, m.y - p->y)) {   // once a box, a box, as the original's latch
@@ -692,7 +691,8 @@ private:
 	S::RecallTaps recallTaps;
 	std::optional<float> shiftInspect, noted;
 	float barSince = 0.0f;
-	bool down = false, autoDone = false, cameraDone = false;
+	S::BandGesture gesture;
+	bool autoDone = false, cameraDone = false;
 };
 
 } // namespace

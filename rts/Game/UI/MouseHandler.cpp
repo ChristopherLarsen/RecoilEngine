@@ -353,6 +353,7 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
 	bp.chorded  = (buttons[SDL_BUTTON_LEFT].pressed || buttons[SDL_BUTTON_RIGHT].pressed);
 	bp.pressed  = true;
+	bp.kt1OrderPress = false; // KT1 hook: a fresh press has no order owner yet
 	bp.time     = gu->gameTime;
 	bp.x        = x;
 	bp.y        = y;
