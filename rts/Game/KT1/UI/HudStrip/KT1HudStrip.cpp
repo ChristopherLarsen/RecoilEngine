@@ -11,6 +11,9 @@
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudSelect/CarriedMarks.h"
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
+#include "Game/KT1/Core/HudStrip/Types.h"
+#include "Game/KT1/Host/DrawView.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudStores.h"
@@ -21,6 +24,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <set>
 
@@ -29,6 +33,7 @@ namespace {
 
 namespace M = HudMatch;
 namespace U = HudUnits;
+namespace D = Core::HudStrip;
 using Core::HudKit::Esc;
 using Core::HudKit::Fmt;
 using HudKit::Class;
@@ -43,7 +48,7 @@ constexpr const char* SHIELD_DIM = "0.4"; // DESIGN (2026-10-30, shields-review)
 int Whole(float v) { return static_cast<int>(std::floor(v + 0.5f)); }   // DESIGN: rounding
 std::string Id(const char* name, size_t i) { return name + std::to_string(i + 1); }
 
-struct Total { float health = 0, most = 0, shield = 0, shieldMost = 0; bool up = false; };
+using Total = D::Health;
 
 class HudStrip final: public HudKit::Panel {
 public:
@@ -55,6 +60,7 @@ protected:
 			{"on", "selection", "refresh"},
 			{"on", "layout", "layout"},
 			{"callin", "ViewResize", "layout"},
+			{"callin", "KeyPress", "key"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"api", "hudStrip.Click", "click"},
 			{"api", "hudStrip.Left", "left"},
@@ -62,7 +68,22 @@ protected:
 			{"api", "hudStrip.MaxTiles", "most"},
 		}};
 	}
+	void Attach() override {
+		if (!HudKit::El("ss-modal")) return;
+		OnClick("ss-cancel", [this] { Close(); });
+		OnClick("ss-select", [this] { Apply(); });
+		OnClick("ss-save", [this] {
+			if (!open || !canSave || !Current()) return;
+			Close();
+			Call("WG.hudTemplates.Save");
+		});
+	}
 	void Taken() override {
+		open = false;
+		picks = {};
+		previous.clear();
+		drawn.clear();
+		choices.clear();
 		narrow.reset();
 		key.reset();
 		since = EVERY;
@@ -75,6 +96,7 @@ protected:
 		since = 0.0f;
 		Place();
 		const auto units = Selection();
+		if (Bulkhead()) return UpdateDeck(units);
 		const auto now = Key(units);
 		if (key != now) {
 			key = now;
@@ -94,6 +116,14 @@ protected:
 		if (!tiles.empty()) Bars();
 	}
 	int Event(const std::string& name) override {
+		if (name == "close") { Close(); return 0; }
+		if (name == "key") {
+			constexpr int ESCAPE = 27;    // DESIGN: key code
+			if (!open || static_cast<int>(ArgNumber(0)) != ESCAPE) return 0;
+			Close();
+			lua_pushboolean(L, true);
+			return 1;
+		}
 		if (name == "refresh") {
 			key.reset();
 			since = EVERY;
@@ -103,6 +133,7 @@ protected:
 		} else if (name == "answer") {               // a template can be made of the selection
 			if (ArgBool(1) == canSave) return 0;
 			canSave = ArgBool(1);
+			if (Bulkhead()) { PaintDeck(); return 0; }
 			Render();
 			Bars();
 		} else if (name == "click") Click(static_cast<size_t>(ArgNumber(0)) - 1, static_cast<int>(ArgNumber(1)));
@@ -117,13 +148,153 @@ protected:
 	}
 
 private:
-	struct Tile { std::vector<int> units; int def = 0; bool split = false, busy = false, low = false; };   // 17-226: low: air units low on fuel, their own tile   // 17-090: split: an engineer kind told apart by idle or busy
+	struct Tile {
+		std::vector<int> units;
+		int def = 0;
+		bool split = false, busy = false, low = false;   // Glass keeps low fuel on a separate tile
+		Total totals{};
+		D::Type Type() const { return D::Key(def, split, busy); }
+	};
 
 	static std::vector<int> Selection() {
 		auto out = M::Selection();
 		for (const int u: hudInspected)
 			if (U::Valid(u) && U::Seen(u).hasBuild && std::find(out.begin(), out.end(), u) == out.end()) out.push_back(u);
 		return out;
+	}
+	static bool Editing() {
+		const auto* hud = HudKit::El("hud");
+		return hud && hud->IsClassSet("edit");
+	}
+	bool Current() const { return D::SameSelection(previous, Selection(), U::Valid); }
+
+	// Bulkhead samples each selected unit once. Do not rescan the roster to
+	// open the chooser or rebuild either document on a health or count change.
+	void UpdateDeck(const std::vector<int>& units) {
+		if (open && (Editing() || !D::SameSelection(previous, units, U::Valid))) Close();
+		const bool changed = !key || units != previous;
+		previous = units;
+		key = "deck";
+		const bool split = ProfileIs("idlebusysplit", true);
+		std::map<D::Type, size_t> index;
+		const DrawView view;
+		tiles.clear();
+		carried.clear();
+		for (const int u: units) {
+			UnitStatus seen;
+			if (!view.Status(u, seen) || !seen.defId) continue;
+			const auto* d = U::Find(seen.defId);
+			if (!d) continue;
+			const bool separate = split && d->builder && d->canMove && !d->factory && seen.hasOrders;
+			const bool busy = separate && seen.commandCount > 0;
+			const auto [at, fresh] = index.emplace(D::Key(seen.defId, separate, busy), tiles.size());
+			if (fresh) tiles.push_back({{}, seen.defId, separate, busy});
+			auto& t = tiles[at->second];
+			t.units.push_back(u);
+			t.totals.Add(seen.health, seen.maxHealth, seen.hasOrders && seen.idle && d->canMove && !d->factory,
+				d->params.contains("spc_fuel_capacity") && Low(u));
+			if (d->params.contains("shd_max_health"))
+				if (const auto hp = U::Rule(u, "shield_health"))
+					t.totals.Shield(*hp, d->Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f);
+			if (d->transportCapacity > 0 && U::Selected(u)) {
+				for (const int rider: U::Aboard(L, u))
+					if (const auto* passenger = U::Of(L, rider); passenger && passenger->canMove) carried.push_back({u, rider});
+			}
+		}
+		// Keep a stable type order while members die. A count-only change must
+		// not move another tile under the pointer during a press.
+		const auto rank = [](const Tile& t) { return Core::HudSelect::Grid::Order(BucketOf(t.def), Tech(t.def), 0, t.def, t.busy); };
+		std::sort(tiles.begin(), tiles.end(), [&](const Tile& a, const Tile& b) { return rank(a) < rank(b); });
+		const bool armed = !marks.Empty();
+		marks.Keep(carried);
+		if (armed && marks.Empty()) Input::Disarm();
+		if (tiles.empty()) {
+			Close();
+			if (!drawn.empty()) Show("selstrip", false);
+			drawn.clear();
+			canSave = false;
+			return;
+		}
+		if (drawn.empty()) Show("selstrip", true);
+		if (changed) Call("WG.hudNative.Ask", {std::string(Info().name), std::string("save"), std::string("panel"), std::string("HudTemplates"), std::string("cansave")});
+		PaintDeck();
+	}
+	void PaintDeck() {
+		if (tiles.empty()) return;
+		std::string signature = ProfileChoice("buildstrategic");
+		for (const auto& tile: tiles) signature += ":" + std::to_string(tile.def) + "/" + std::to_string(tile.Type().second);
+		const auto list = signature;
+		if (canSave && !D::Overflow(tiles.size())) signature += "+";
+		for (const auto& rider: carried) signature += "c" + std::to_string(rider.carrier) + "/" + std::to_string(rider.unit);
+		if (signature != drawn) {
+			drawn = std::move(signature);
+			Render();
+		}
+		for (size_t i = 0; i < D::Shown(tiles.size()); ++i) {
+			const auto& row = tiles[i];
+			HudKit::Text(Id("ss-n", i), std::to_string(row.units.size()));
+			Fills(row.totals, Id("ss-hp", i), Id("ss-shw", i), Id("ss-sh", i));
+			Class(Id("ss-b", i), "hidden", !row.totals.idle);
+			Class(Id("ss-f", i), "hidden", !row.totals.fuel);
+		}
+		if (!open) return;
+		if (choices != list) {
+			std::set<D::Type> present;
+			std::string rml;
+			for (size_t i = 0; i < tiles.size(); ++i) {
+				const auto& tile = tiles[i];
+				present.insert(tile.Type());
+				const auto* def = U::Find(tile.def);
+				auto title = Esc(def->title.empty() ? def->name : def->title);
+				if (tile.split) title += tile.busy ? " (busy)" : " (idle)";
+				rml += "<div class=\"ss-choice\" id=\"" + Id("ss-choice", i) + "\" tip=\"" + title + "\">" + Face(tile.def)
+					+ "<span class=\"ss-name\">" + title + "</span><span class=\"ss-n\" id=\"" + Id("ss-qn", i)
+					+ "\"></span><div class=\"ss-bar\"><div class=\"ss-fill\" id=\"" + Id("ss-qhp", i) + "\"></div></div></div>";
+			}
+			picks.Keep(present);
+			HudKit::Text("ss-list", rml);
+			choices = list;
+			for (size_t i = 0; i < tiles.size(); ++i) OnClick(Id("ss-choice", i), [this, k = tiles[i].Type(), i] {
+				if (!open || i >= tiles.size() || tiles[i].Type() != k) return;
+				picks.Toggle(k);
+				Class(Id("ss-choice", i), "chosen", picks.Has(k));
+				Class("ss-select", "disabled", picks.kinds.empty());
+			});
+		}
+		for (size_t i = 0; i < tiles.size(); ++i) {
+			const auto& t = tiles[i];
+			Class(Id("ss-choice", i), "chosen", picks.Has(t.Type()));
+			HudKit::Text(Id("ss-qn", i), std::to_string(t.units.size()));
+			Fill(Id("ss-qhp", i), Part(t.totals.health, t.totals.most), false);
+		}
+		Class("ss-select", "disabled", picks.kinds.empty());
+		Class("ss-save", "hidden", !canSave);
+	}
+	void Open() {
+		if (open || Editing() || !D::Overflow(tiles.size()) || !Current() || !HudKit::El("ss-modal")) return;
+		Call("WG.hudNative.OpenModal", {std::string(Info().name), std::string("ss-modal"), std::string("close")});
+		Class("backdrop", "chooser", true);
+		open = true;
+		if (auto* list = HudKit::El("ss-list")) list->SetScrollTop(0.0f);
+		PaintDeck();
+	}
+	void Close() {
+		if (!open) return;
+		open = false;
+		picks = {};
+		Class("backdrop", "chooser", false);
+		Call("WG.hudModal.Closed", {std::string("ss-modal")});
+	}
+	void Apply() {
+		if (!open || picks.kinds.empty()) return;
+		UpdateDeck(Selection());   // drop dead units and stale choices before selecting
+		if (!open) return;
+		std::vector<int> keep;
+		for (const auto& t: tiles)
+			if (picks.Has(t.Type())) for (int u: t.units)
+				if (U::Selected(u) && U::Selectable(u) && U::CanSelectTeam(U::TeamOf(u))) keep.push_back(u);
+		Close();
+		if (!keep.empty()) U::Select(L, keep);
 	}
 	// Changing quantities only updates the text. A new kind or status changes the grid.
 	std::string Key(const std::vector<int>& units) const {
@@ -228,6 +399,7 @@ private:
 	}
 	void ClickCarried(size_t i, int button) {
 		if (i >= carried.size() || button != 0 || M::Spectating()) return;
+		if (Bulkhead() && (Editing() || open || !Current() || U::Transporter(carried[i].unit) != carried[i].carrier)) return;
 		marks.Toggle(carried[i].unit);
 		markedIn = M::Selection();
 		if (marks.Empty()) Input::Disarm();
@@ -257,11 +429,14 @@ private:
 	void Render() {
 		auto* strip = HudKit::El("selstrip");
 		if (strip == nullptr) return;
-		std::string rml = "<div class=\"ss-side\" id=\"ss-side\"><div class=\"ss-sum\" id=\"ss-sum\"></div>"
+		const bool deck = Bulkhead();
+		const size_t visible = deck ? D::Shown(tiles.size()) : tiles.size();
+		const bool more = deck && D::Overflow(tiles.size());
+		std::string rml = deck ? "<div class=\"ss-tiles\">" : "<div class=\"ss-side\" id=\"ss-side\"><div class=\"ss-sum\" id=\"ss-sum\"></div>"
 			"<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp\"></div></div>"
 			"<div class=\"ss-bar\" id=\"ss-shwrap\"><div class=\"ss-fill shield\" id=\"ss-sh\"></div></div></div>"
 			"<div class=\"ss-tiles\">";
-		for (size_t i = 0; i < tiles.size(); ++i) {
+		for (size_t i = 0; i < visible; ++i) {
 			const auto& t = tiles[i];
 			const auto* def = U::Find(t.def);
 			auto title = def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title);
@@ -269,10 +444,14 @@ private:
 			else if (t.split) title += t.busy ? " (busy)" : " (idle)";
 			const int n = static_cast<int>(i) + 1;
 			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + Face(t.def)
-				+ Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span><span class=\"ss-bdg\" id=\"ss-b%d\"></span>", n, static_cast<int>(t.units.size()), n)
+				+ Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span>", n, static_cast<int>(t.units.size()))
+				+ (deck ? Fmt("<span class=\"ss-bdg idle\" id=\"ss-b%d\"></span><span class=\"ss-bdg fuel\" id=\"ss-f%d\"></span>", n, n)
+					: Fmt("<span class=\"ss-bdg\" id=\"ss-b%d\"></span>", n))
 				+ Fmt("<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp%d\"></div></div><div class=\"ss-bar sh\" id=\"ss-shw%d\">"
 					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div></div>", n, n, n);
 		}
+		if (more) rml += "<div id=\"ss-more\" class=\"ss-tile\" tip=\"Selected units\">...</div>";
+		if (deck) rml += "</div>";
 		if (!carried.empty()) rml += "<div class=\"ss-cargo\">";
 		for (size_t i = 0; i < carried.size(); ++i) {
 			const int kind = U::Seen(carried[i].unit).def;
@@ -281,13 +460,16 @@ private:
 				+ "\" tipdesc=\"Aboard. Click, then click the ground to set it down there.\">" + Face(kind) + "</div>";
 		}
 		if (!carried.empty()) rml += "</div>";
-		rml += "</div>";
-		if (canSave) rml += "<div class=\"ss-tplrow\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
+		if (!deck) rml += "</div>";
+		if (canSave && !more) rml += std::string("<div class=\"ss-tplrow") + (deck && tiles.size() > D::CAPACITY / 2 ? " full" : "")
+			+ "\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
 		strip->SetInnerRML(rml);
-		for (size_t i = 0; i < tiles.size(); ++i) CountText(i, tiles[i].units.size());
-		if (canSave) OnClick("ss-tpl", [this] { Call("WG.hudTemplates.Save"); });   // it checks the selection itself
-		for (size_t i = 0; i < tiles.size(); ++i)
-			On(Id("ss-t", i), "mousedown", [this, i](const Rml::Dictionary& event) {
+		if (more) OnClick("ss-more", [this] { Open(); });
+		if (!deck) for (size_t i = 0; i < visible; ++i) CountText(i, tiles[i].units.size());
+		if (canSave && !more) OnClick("ss-tpl", [this] { if (!Bulkhead() || (!Editing() && Current())) Call("WG.hudTemplates.Save"); });
+		for (size_t i = 0; i < visible; ++i)
+			On(Id("ss-t", i), "mousedown", [this, i, type = tiles[i].Type()](const Rml::Dictionary& event) {
+				if (Bulkhead() && (i >= tiles.size() || type != tiles[i].Type())) return;
 				const auto found = event.find("button");
 				Click(i, found == event.end() ? 0 : found->second.Get<int>(0));
 			});
@@ -297,6 +479,14 @@ private:
 	}
 	void Click(size_t i, int button) {
 		if (i >= tiles.size()) return;
+		if (Bulkhead()) {
+			if (open || Editing() || !Current() || i >= D::Shown(tiles.size())) return;
+			const auto type = tiles[i].Type();
+			UpdateDeck(Selection());    // do not clear selection on an extinct type or act on its successor
+			const auto found = std::find_if(tiles.begin(), tiles.end(), [&](const Tile& t) { return t.Type() == type; });
+			if (found == tiles.end()) return;
+			i = static_cast<size_t>(found - tiles.begin());
+		}
 		const auto& gone = tiles[i].units;
 		if (button == 0) return U::Select(L, gone);
 		if (button != 1 && button != 2) return;
@@ -348,7 +538,8 @@ private:
 		Class(wrap, "hidden", t.shieldMost <= 0.0f);
 		if (t.shieldMost <= 0.0f) return;
 		Fill(shield, Part(t.shield, t.shieldMost), true);
-		if (auto* e = HudKit::El(wrap)) HudKit::Style(*e, "opacity", t.up ? "1" : SHIELD_DIM);
+		if (Bulkhead()) Class(wrap, "dim", !t.up);
+		else if (auto* e = HudKit::El(wrap)) HudKit::Style(*e, "opacity", t.up ? "1" : SHIELD_DIM);
 	}
 	void Bars() {
 		std::vector<int> all;
@@ -400,6 +591,10 @@ private:
 	}
 
 	std::vector<Tile> tiles;
+	std::vector<int> previous;
+	std::string drawn, choices;
+	D::Picks picks;
+	bool open = false;
 	std::vector<Core::HudSelect::Aboard> carried;   // as shown
 	Core::HudSelect::CarriedMarks marks;
 	std::vector<int> markedIn;            // the selection they were made in

@@ -310,7 +310,8 @@ private:
 		}
 		for (size_t i = 0; i < BAND_NAMES.size(); ++i) Band(i, c.lit[i]);
 		Class("band-hp", "bad", c.critical);
-		if (auto* shield = HudKit::El("band-sh"); shield != nullptr && c.lit[1] >= 0)
+		if (deck) Class("band-sh", "dim", c.dimShield);
+		else if (auto* shield = HudKit::El("band-sh"); shield != nullptr && c.lit[1] >= 0)
 			HudKit::Style(*shield, "opacity", c.dimShield ? "0.4" : "1");   // DESIGN (2026-10-30 shields review)
 		if (deck) return Deck(*facts, c.state);
 		const auto* def = U::Of(L, *lead);
