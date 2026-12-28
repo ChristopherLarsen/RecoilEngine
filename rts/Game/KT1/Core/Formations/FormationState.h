@@ -174,6 +174,32 @@ struct State {
 		follow.erase(id);
 	}
 
+	// UnitCommand sees the queue before ExecuteRemove. A held slot has no
+	// persistent tag (a redirect or edit may already have inserted a new one).
+	// Retire only a live player marker with no surviving visit to that slot.
+	// Internal jobs do not own the marker and cannot keep it alive.
+	enum class Removal { Keep, End, Advance };
+	template<class Queue, class Selected, class Slot>
+	Removal AfterRemoval(UnitId id, const Queue& q, Selected selected, Slot slot) {
+		const auto it = held.find(id);
+		if (it == held.end()) return Removal::Keep;
+		bool removed = false;
+		for (const auto& order: q) {
+			if (order.IsInternalOrder() || !slot(order, it->second)) continue;
+			if (!selected(order)) return Removal::Keep;
+			removed = true;
+		}
+		if (!removed) return Removal::Keep;
+		// Skip queued holds removed by the same edit. Promote the surviving
+		// leg now so a second edit this frame sees its actual hold.
+		const auto survives = [&](const HoldRecord& m) {
+			return std::any_of(q.begin(), q.end(), [&](const auto& order) {
+				return !order.IsInternalOrder() && slot(order, m) && !selected(order);
+			});
+		};
+		return NextDue(id, survives) ? Removal::Advance : Removal::End;
+	}
+
 	// 11-017: a formation order waits for the next frame. A replacement before then
 	// supersedes just this member's pending orders, including any queued waypoints.
 	void CancelPending(UnitId id) {

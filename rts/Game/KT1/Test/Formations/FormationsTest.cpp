@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Formations/FormationLayout.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Formations/GuardRings.h"
+#include "Game/KT1/Core/Orders/QueueRemoval.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Formations;
@@ -1156,6 +1157,57 @@ KT1_CASE("FRM-CORE-CENTREMOVE", "FRM-001 v10: moving the centre re-lays each hel
 		KT1_CHECK(h.x == slot.x + 100 && h.z == slot.z + 200);
 		KT1_CHECK(h.across == slot.across && h.behind == slot.behind);
 	}
+}
+
+KT1_CASE("FRM-REMOVE-MARKER", "Deleting an active formation visit releases its hold and leaves other visits alone") {
+	struct Entry {
+		int32_t tag;
+		Num x;
+		bool internal = false;
+		bool IsInternalOrder() const { return internal; }
+	};
+	using Removal = State::Removal;
+	State s;
+	HoldRecord a, b;
+	a.x = 100;
+	b.x = 300;
+	a.group = s.NewGroup(0, 0);
+	b.group = s.NewGroup(0, 0);
+	s.held[1] = a;
+	const Entry first{7, 100}, second{8, 300}, job{9, 100, true};
+	const auto slot = [](const Entry& e, const HoldRecord& m) { return RunsSlot(true, e.x, 0, m, 8); };
+	std::vector<Entry> q{first};
+	const auto edit = [&](int tag, int other = -1) {
+		const auto selected = [&](const Entry& e) { return e.tag == tag || e.tag == other; };
+		const auto result = s.AfterRemoval(1, q, selected, slot);
+		if (result == Removal::Advance) s.TakeNext(1);
+		if (result == Removal::End) s.DropHold(1);
+		bool head = KT1::Core::Orders::RemoveQueued(q, selected, [](const Entry&) {});
+		if (head) {
+			if (KT1::Core::Orders::RequeueFinished(true, true, head)) q.push_back(q.front());
+			q.erase(q.begin());
+		}
+		return result;
+	};
+	KT1_CHECK(edit(99) == Removal::Keep && q.size() == 1);
+	KT1_CHECK(edit(7) == Removal::End && q.empty() && s.held.empty());   // even with repeat on
+	s.held[1] = a;
+	q = {job, first, second};
+	KT1_CHECK(edit(9) == Removal::Keep);   // taking back an internal job
+	KT1_CHECK(edit(8) == Removal::Keep && q.front().tag == 7);
+	q = {{11, 104}, first};              // INSERT then REMOVE, inside rewrite allowance
+	KT1_CHECK(edit(7) == Removal::Keep && q.front().tag == 11);
+	q = {job, first, second};             // B is an independent order
+	KT1_CHECK(edit(7) == Removal::End && q.size() == 2 && q.back().tag == 8);
+	s.held[1] = a;
+	s.next[1] = {b};
+	q = {first, second};                  // B has a queued formation of its own
+	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == b.group && q.front().tag == 8);
+	KT1_CHECK(edit(8) == Removal::End && s.held.empty() && q.empty());
+	s.held[1] = a;
+	s.next[1] = {b};
+	q = {first, second};
+	KT1_CHECK(edit(7, 8) == Removal::End && q.empty() && s.next.empty());
 }
 
 KT1_CASE("FRM-DS128-QUEUED-HOLD", "DS-000128: a queued formation move leaves the running one's hold, group and pace alone until its order is done") {
