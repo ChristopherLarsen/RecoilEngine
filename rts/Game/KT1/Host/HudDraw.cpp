@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "HudDraw.h"
 
 #include "Rendering/Fonts/glFont.h"
@@ -27,10 +28,13 @@ void Textured(const Box& b) {             // the engine's images are stored flip
 } // namespace
 
 void Rect(const Rgba& c, const Box& b) {
+	FrameBench::PaintOf("hud", c, b);
 	glColor4f(c.r, c.g, c.b, c.a);
 	glRectf(b.x0, b.y0, b.x1, b.y1);
 }
 void Text(const std::string& text, float x, float y, float size, const Rgba& c, Align align) {
+	if (FrameBench::Counting()) FrameBench::Paint("hud", text.data(), text.size());
+	FrameBench::PaintOf("hud", x, y, size, c, align);
 	int options = FONT_NEAREST | FONT_OUTLINE;
 	if (align == Align::Right) options |= FONT_RIGHT;
 	if (align == Align::Centre || align == Align::Middle) options |= FONT_CENTER;
@@ -41,6 +45,8 @@ void Text(const std::string& text, float x, float y, float size, const Rgba& c, 
 }
 float TextWidth(const std::string& text) { return font->GetTextWidth(text); }
 void Image(const std::string& file, const Box& box) {
+	if (FrameBench::Counting()) FrameBench::Paint("hud", file.data(), file.size());
+	FrameBench::PaintOf("hud", box);
 	glEnable(GL_TEXTURE_2D);
 	CNamedTextures::Bind(file);
 	Textured(box);
@@ -48,6 +54,7 @@ void Image(const std::string& file, const Box& box) {
 void BuildPicture(int def, const Box& box) {
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
 	if (d == nullptr) return;
+	FrameBench::PaintOf("hud", def, box);
 	glEnable(GL_TEXTURE_2D);
 	glBindTexture(GL_TEXTURE_2D, CUnitDrawer::GetUnitDefImage(d));
 	Textured(box);
