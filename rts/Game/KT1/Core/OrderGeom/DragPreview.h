@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace KT1 {
@@ -33,7 +34,7 @@ public:
 	// a ferry route's point: index 0 the beacon, then the route's points, then its end
 	struct FerryPlace { int beacon = 0; int index = 0; };
 	// Own orders and the published rally can both belong to one mobile factory. A rally never advances on its own.
-	struct Holder { int unit = 0; int index = -1; float x = 0, z = 0; bool rally = false; };
+	struct Holder { int unit = 0; int index = -1; float x = 0, z = 0; bool rally = false; std::size_t later = 0; };
 
 	// the press on a waypoint: holders, the own units and factories (rallies) whose lists hold the order; ferries, the beacons'
 	// points that move with it
@@ -100,7 +101,17 @@ public:
 			const auto here = [&](const C& c) { return c.nParams >= 3 && Near(c.params[0], h->x) && Near(c.params[2], h->z); };
 			const auto matches = [&](const C& c) { return c.id == grab.cmd && !(c.options & internalBit) && here(c); };
 			C* hit = nullptr;
-			if (h->index < static_cast<int>(cmds.size()) && matches(cmds[h->index])) hit = &cmds[h->index];
+			if (h->later > 0) {
+				// A product may complete its first A during the drag. Never transfer the preview onto its return visit.
+				auto later = h->later;
+				for (auto i = cmds.size(); i-- > 0;) {
+					if (!matches(cmds[i]) || cmds[i].params[0] != h->x || cmds[i].params[2] != h->z) continue;
+					if (later > 0) { --later; continue; }
+					if (static_cast<int>(i) > h->index || (hold > 0.0f && static_cast<int>(i) != h->index)) return false;
+					hit = &cmds[i];
+					break;
+				}
+			} else if (h->index < static_cast<int>(cmds.size()) && matches(cmds[h->index])) hit = &cmds[h->index];
 			else if (rally || hold > 0.0f) return false;   // never transfer a confirmed drop to a later visit
 			else for (C& c: cmds) if (matches(c)) {   // a completed prefix can shift the slot
 				if (hit != nullptr) return false;       // ambiguous repeat
@@ -111,7 +122,7 @@ public:
 			if (internalBit != 0) for (C& c: cmds) if ((c.options & internalBit) && here(c)) put(c);
 			return true;
 		}
-		// Without an index, use the first matching player order, as WaypointIn does at release.
+		// Legacy callers without an index may preview only one matching player order.
 		for (C& c : cmds) {
 			if (c.options & internalBit) continue;
 			bool hit = false;

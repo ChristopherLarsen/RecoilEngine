@@ -291,6 +291,19 @@ struct HeldPoint {
 	size_t index;
 	unsigned tag;
 	Point slot;
+	size_t later = 0;
+
+	// Draw commands have no tags. Count exact later copies of this slot, not nearby points or other formation slots.
+	static HeldPoint Capture(const Queue& queue, int unit, size_t i, unsigned internal) {
+		const auto& c = queue[i];
+		HeldPoint held{unit, i, c.tag, {c.params[0], c.params[1], c.params[2]}};
+		for (++i; i < queue.size(); ++i) {
+			const auto& next = queue[i];
+			if (next.id == c.id && !(next.options & internal) && next.params.size() >= QueueDetail::PLACE &&
+			    next.params[0] == held.slot.x && next.params[2] == held.slot.z) ++held.later;
+		}
+		return held;
+	}
 
 	// Tags belong to one unit. A replacement at the same index, even of the same kind, is not the held order.
 	std::optional<size_t> Find(const Queue& queue, int command) const {
@@ -307,16 +320,16 @@ template<class Centres> std::optional<HeldPoint> SharedWaypoint(const Queue& que
 		const auto& c = queue[i];
 		if (!key.Matches(c, unit, centres, internal)) continue;
 		if (after > 0) { --after; continue; }
-		return HeldPoint{unit, i, c.tag, {c.params[0], c.params[1], c.params[2]}};
+		return HeldPoint::Capture(queue, unit, i, internal);
 	}
 	return std::nullopt;
 }
 // PARITY:DS-000208 the original gives a selection of factories one order, and a unit they make takes that same order, so
 // an edit reaches every holder. Ours are copies at the same place: the holders of the order, by unit and place in its
 // list. A list index says nothing here: a unit has already finished the orders in front.
-struct Holder {
-	int unit = 0;
-	size_t index = 0;
+// Published points are direct positions, even on mobile factories with formation slots of their own.
+struct RallyPositions {
+	bool Centre(int, float, float, float&, float&) const { return false; }
 };
 // Published factory rallies have no command tags. A guard can die during a drag and shift
 // another order into the grabbed slot, even a later visit to the very same point.
@@ -332,11 +345,12 @@ struct HeldRally {
 		return true;
 	}
 };
-inline std::vector<Holder> OrderHolders(const std::vector<std::pair<int, Queue>>& lists, const Point& pos, int command) {
-	std::vector<Holder> out;
-	for (const auto& [unit, list]: lists)
-		if (const auto i = WaypointIn(list, pos, command)) out.push_back({unit, *i});
-	return out;
+// An inherited move may drag the factory's marker, but deleting the product's copy keeps future launches intact.
+inline bool EditsRallies(bool factoryMarker, bool removing) { return factoryMarker || !removing; }
+inline std::optional<HeldRally> SharedRally(Queue orders, int unit, const WaypointKey& key) {
+	if (const auto h = SharedWaypoint(orders, unit, key, RallyPositions{}, 0))
+		return HeldRally{unit, h->index, std::move(orders)};
+	return std::nullopt;
 }
 // Which marker a press takes: the nearest within reach; at the same distance the first one found. A ferry route's point goes before
 // a queued order at the same place, such as its transport's own flight there (PARITY:faf-re CWldSession.cpp:4195-4265, a slight bonus)

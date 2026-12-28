@@ -504,7 +504,7 @@ private:
 		if (key && button == Input::RIGHT_BUTTON && U::Keys().shift && U::Keys().ctrl && !HudKit::OverHud() && !OnMap(x, y)) {
 			removing = At(x, y);
 			if (removing) {
-				HoldPoints(*removing);
+				HoldPoints(*removing, true);
 				return true;
 			}
 		}
@@ -770,8 +770,7 @@ private:
 		MoveWaypoint(d->w, dest, hit, d->to);
 		return d->to.has_value();
 	}
-	// bug 26: the press on a waypoint tells the order lines which lists hold it (as MoveWaypoint, DropRally and OnFerries find
-	// them at the release), so they draw it at the pointer while it is dragged
+	// bug 26: preview the same visits that are eligible for the edit at release.
 	void BeginPreview(const Waypoint& w) const {
 		namespace OG = Core::OrderGeom;
 		const OG::DragPreview::Grab grab{w.cmd, w.pos.x, w.pos.z, w.target ? *w.target : -1.0f};
@@ -785,23 +784,14 @@ private:
 			}
 		} else {
 			for (const auto& h: w.holders)
-				holders.push_back({h.unit, static_cast<int>(h.index), h.slot.x, h.slot.z});
-			// DropRally moves the picked visit in its factory and the first matching visit in each other list.
-			const auto include = [&](int u, const I::Queue& q, bool rally) {
-				if (w.target) {
-					if (I::SharesWaypoint(q, w.cmd, w.pos, w.target)) holders.push_back({u, -1, 0, 0, rally});
-					return;
-				}
-				if (rally && w.rally && u == w.unit) {
-					holders.push_back({u, static_cast<int>(w.index), w.pos.x, w.pos.z, true});
-				} else if (const auto i = I::WaypointIn(q, w.pos, w.cmd)) {
-					const auto& p = q[*i].params;
-					holders.push_back({u, static_cast<int>(*i), p[0], p[2], rally});
-				}
-			};
-			for (const int u: OwnUnits()) {
-				if (!w.PointOrder()) include(u, QueueOf(L, u), false);
-				include(u, RallyOf(u), true);
+				holders.push_back({h.unit, static_cast<int>(h.index), h.slot.x, h.slot.z, false, h.later});
+			for (const auto& h: w.rallies) {
+				const auto& p = h.orders[h.index].params;
+				holders.push_back({h.unit, static_cast<int>(h.index), p[0], p[2], true});
+			}
+			if (w.target) for (const int u: OwnUnits()) {
+				if (I::SharesWaypoint(QueueOf(L, u), w.cmd, w.pos, w.target)) holders.push_back({u, -1});
+				if (I::SharesWaypoint(RallyOf(u), w.cmd, w.pos, w.target)) holders.push_back({u, -1, 0, 0, true});
 			}
 		}
 		OG::TheDragPreview().Begin(grab, std::move(holders), std::move(ferries));
@@ -946,25 +936,13 @@ private:
 		std::optional<I::Point> dest = hit && hit->kind == I::Drop::Kind::Ground ? std::optional<I::Point>(hit->at) : to;
 		if (!dest) return;
 		dest = I::Inside(*dest, Playable());
-		EditRally({w.unit, w.index}, *dest);
-		EditRallies(w.pos, w.cmd, *dest, w.unit);
-		OnHolders(w, [&](int unit, size_t i, const I::Order& c) { Replace(unit, c, i, I::MovedParams(c, *dest)); });
-	}
-	// the order of a rally marker in the units' own queues: whoever already took it
-	template <typename Do> void OnHolders(const Waypoint& w, Do act) const {
-		std::vector<std::pair<int, I::Queue>> queues;
-		for (const int u: OwnUnits()) queues.emplace_back(u, QueueOf(L, u));
-		for (const auto& h: I::OrderHolders(queues, w.pos, w.cmd)) {
-			const auto at = std::find_if(queues.begin(), queues.end(), [&](const auto& q) { return q.first == h.unit; });
-			act(h.unit, h.index, at->second[h.index]);
-		}
+		EditRallies(w, *dest);
+		OnHeldPoints(w, [&](int unit, size_t i, const I::Order& c) { Replace(unit, c, i, I::MovedParams(c, *dest)); });
 	}
 	// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): the order leaves every own factory's rally and every unit that has it
 	void RemoveRally(const Waypoint& w) const {
-		const auto drop = [this](const I::Holder& h) { RulesMsg("rally_del:" + std::to_string(h.unit) + ":" + std::to_string(h.index + 1)); };
-		drop({w.unit, w.index});
-		for (const auto& h: RallyHolders(w.pos, w.cmd, w.unit)) drop(h);
-		OnHolders(w, [this](int unit, size_t, const I::Order& c) { Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)}); });
+		OnHeldRallies(w, [this](const std::string& at) { RulesMsg("rally_del:" + at); });
+		OnHeldPoints(w, [this](int unit, size_t, const I::Order& c) { Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)}); });
 	}
 	// MO11: a beacon's route as KT1OrdersFerry.cpp publishes it: the beacon, the points, the end; empty: no beacon
 	std::vector<I::Point> FerryPointsOf(int u) const {
@@ -999,19 +977,16 @@ private:
 		OnFerries(w, [&](const std::string& at) { RulesMsg("ferry_move:" + at + ":" + std::to_string(dest->x) + ":" + std::to_string(dest->z)); });
 	}
 	void RemoveFerryPoint(const Waypoint& w) const { OnFerries(w, [](const std::string& at) { RulesMsg("ferry_del:" + at); }); }
-	// a rally order to dest
-	void EditRally(const I::Holder& h, const I::Point& dest) const {
-		const std::string fac = std::to_string(h.unit) + ":" + std::to_string(h.index + 1);
-		RulesMsg("rally_move:" + fac + ":" + std::to_string(dest.x) + ":" + std::to_string(dest.y) + ":" + std::to_string(dest.z));
+	template<class Do> void OnHeldRallies(const Waypoint& w, Do act) const {
+		for (const auto& h: w.rallies) {
+			if (U::TeamOf(h.unit) != M::MyTeam() && !U::Selected(h.unit)) continue;
+			if (h.Unchanged(RallyOf(h.unit))) act(std::to_string(h.unit) + ":" + std::to_string(h.index + 1));
+		}
 	}
-	// the same in every own factory's rally that holds the order (but the one given)
-	void EditRallies(const I::Point& pos, int cmd, const I::Point& dest, int but = 0) const {
-		for (const auto& h: RallyHolders(pos, cmd, but)) EditRally(h, dest);
-	}
-	static std::vector<I::Holder> RallyHolders(const I::Point& pos, int cmd, int but) {
-		std::vector<std::pair<int, I::Queue>> rallies;
-		for (const int u: OwnUnits()) if (u != but) if (auto r = RallyOf(u); !r.empty()) rallies.emplace_back(u, std::move(r));
-		return I::OrderHolders(rallies, pos, cmd);
+	void EditRallies(const Waypoint& w, const I::Point& dest) const {
+		OnHeldRallies(w, [&](const std::string& fac) {
+			RulesMsg("rally_move:" + fac + ":" + std::to_string(dest.x) + ":" + std::to_string(dest.y) + ":" + std::to_string(dest.z));
+		});
 	}
 	// a factory's rally as a queue, each order in its place (a guard rally has its unit alone)
 	static I::Queue RallyOf(int fac) {
@@ -1040,23 +1015,23 @@ private:
 		return {{site.x, site.y, site.z}, verdict.reason.empty()};
 	}
 	// Snapshot point holders once at press. The preview and the eventual edit must refer to the same orders.
-	void HoldPoints(Waypoint& w) const {
-		if (w.rally) {
-			w.rallies.push_back({w.unit, w.index, RallyOf(w.unit)});
-			return;
-		}
-		if (!w.PointOrder()) return;
-		const auto grabbed = QueueOf(L, w.unit);
+	void HoldPoints(Waypoint& w, bool deleting = false) const {
+		if (!w.rally && !w.PointOrder()) return;
+		auto grabbed = w.rally ? RallyOf(w.unit) : QueueOf(L, w.unit);
 		if (w.index >= grabbed.size()) return;
 		const auto& c = grabbed[w.index];
 		if (c.tag != w.tag || c.id != w.cmd) return;
 		const auto& centres = Core::OrderGeom::FormationCentres::Shared();
-		const auto key = I::PointKey(grabbed, w.index, w.unit, centres, INTERNAL_ORDER);
-		if (!key.command) return;
-		w.holders.push_back({w.unit, w.index, c.tag, w.pos});
+		const auto key = w.rally ? I::PointKey(grabbed, w.index, w.unit, I::RallyPositions{}, 0)
+		                         : I::PointKey(grabbed, w.index, w.unit, centres, INTERNAL_ORDER);
+		if (!key.command || !I::SamePlace(c.params, w.pos)) return;
+		if (w.rally) w.rallies.push_back({w.unit, w.index, std::move(grabbed)});
+		else w.holders.push_back(I::HeldPoint::Capture(grabbed, w.unit, w.index, INTERNAL_ORDER));
 		for (const int u: OwnUnits()) {
-			if (u == w.unit) continue;
-			if (const auto h = I::SharedWaypoint(QueueOf(L, u), u, key, centres, INTERNAL_ORDER)) w.holders.push_back(*h);
+			if (w.rally || u != w.unit)
+				if (const auto h = I::SharedWaypoint(QueueOf(L, u), u, key, centres, INTERNAL_ORDER)) w.holders.push_back(*h);
+			if (I::EditsRallies(w.rally, deleting) && (!w.rally || u != w.unit))
+				if (auto h = I::SharedRally(RallyOf(u), u, key)) w.rallies.push_back(std::move(*h));
 		}
 	}
 	bool StillHeld(const Waypoint& w) const {
@@ -1077,7 +1052,7 @@ private:
 		if (!w.target) {
 			if (!dest) return;
 			OnHeldPoints(w, [&](int u, size_t i, const I::Order& c) { Replace(u, c, i, I::MovedParams(c, *dest)); });
-			EditRallies(w.pos, w.cmd, *dest);
+			EditRallies(w, *dest);
 			return;
 		}
 		// a target that is a unit: the drop's place decides, whatever lies under it

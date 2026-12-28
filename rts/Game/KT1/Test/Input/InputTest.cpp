@@ -771,11 +771,49 @@ KT1_CASE("INPUT-RALLY-HOLDERS", "DS-000208: a rally edit reaches every factory a
 		{3, {{15, 9, {100, 0, 200}}}},                                 // another order at the place
 		{4, {{10, 3, {50, 0, 50}}, {10, 4, {400, 0, 200}}}},           // the same order kinds, another place
 		{5, {{25, 0, {12}}}}, {6, {}}};                                // a guard rally, no orders
-	const auto held = OrderHolders(lists, at, 10);
+	const auto matches = [&](const Point& pos) {
+		std::vector<HeldRally> found;
+		for (const auto& [unit, orders]: lists)
+			if (auto h = SharedRally(orders, unit, WaypointKey{10, pos})) found.push_back(std::move(*h));
+		return found;
+	};
+	const auto held = matches(at);
 	KT1_CHECK_EQ(held.size(), size_t(2));
 	KT1_CHECK(held[0].unit == 1 && held[0].index == 1);
 	KT1_CHECK(held[1].unit == 2 && held[1].index == 0);
-	KT1_CHECK(OrderHolders(lists, {0, 0, 0}, 10).empty());
+	KT1_CHECK(matches({0, 0, 0}).empty());
+}
+
+KT1_CASE("INP-RALLY-RELEASE", "drag and delete skip a product that already finished the grabbed visit") {
+	const KT1::Core::OrderGeom::FormationCentres centres;
+	const Order a{10, 0, {100, 0, 200}}, b{10, 0, {300, 0, 400}};
+	const Queue route{a, b, a}, product{{10, 8, a.params}, {10, 9, b.params}, {10, 10, a.params}};
+	const auto first = PointKey(route, 0, 1, RallyPositions{}, 0);
+	KT1_CHECK(first.after == 1);
+	const auto held = SharedWaypoint(product, 2, first, centres, 8);
+	KT1_CHECK(held && held->tag == 8 && held->later == 1);
+	if (!held) return;
+	const Queue advanced{product[1], product[2]};
+	KT1_CHECK(!SharedWaypoint(advanced, 3, first, centres, 8));
+	KT1_CHECK(!held->Find(advanced, 10));   // the first A completed during the drag
+	KT1_CHECK(!SharedWaypoint({product[0], product[1], {10, 10, a.params, 8}}, 2, first, centres, 8));
+	KT1_CHECK(EditsRallies(true, true) && EditsRallies(true, false));
+	const auto peer = SharedRally({b, a, b, a}, 4, first);
+	KT1_CHECK(peer && peer->index == 1 && peer->Unchanged({b, a, b, a}));
+	KT1_CHECK(peer && !peer->Unchanged({b, a, b}));
+	KT1_CHECK(!SharedRally({b, a}, 5, first));
+}
+
+KT1_CASE("INP-RALLY-REVERSE", "an inherited return visit drags the last rally visit but never deletes the rally") {
+	const KT1::Core::OrderGeom::FormationCentres centres;
+	const Order a{10, 0, {100, 0, 200}}, b{10, 0, {300, 0, 400}};
+	const Queue product{{10, 9, b.params}, {10, 10, a.params}};
+	const auto last = PointKey(product, 1, 2, centres, 8);
+	const auto held = SharedRally({a, b, a}, 1, last);
+	KT1_CHECK(EditsRallies(false, false) && held && held->index == 2);
+	KT1_CHECK(!EditsRallies(false, true));
+	KT1_CHECK(!SharedRally({{15, 0, a.params}}, 3, last));
+	KT1_CHECK(!SharedRally({a, b, a}, 1, WaypointKey{10, last.mark, true}));
 }
 
 KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn stay in range") {

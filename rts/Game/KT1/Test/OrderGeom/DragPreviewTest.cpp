@@ -125,6 +125,23 @@ KT1_CASE("DRAGPV-RALLY-SHARED", "each shared rally and each inherited order uses
 	KT1_CHECK(!d.Apply(8, changed, 0, true));
 }
 
+KT1_CASE("DRAGPV-RALLY-PRODUCT", "a product can complete a prefix but must not transfer the drag to the return visit") {
+	const auto a = At(MOVE, 100, 200), b = At(MOVE, 200, 300);
+	DragPreview d;
+	d.Begin({MOVE, 100, 200}, {{7, 1, 100, 200, false, 1}}, {});
+	d.To(400, 0, 500);
+	std::vector<Cmd> shifted{a, b, a}, advanced{b, a}, last{a};
+	KT1_CHECK(d.Apply(7, shifted));
+	KT1_CHECK_EQ(shifted[0].params[0], 400.0f);
+	KT1_CHECK_EQ(shifted[2].params[0], 100.0f);
+	KT1_CHECK(!d.Apply(7, advanced));
+	KT1_CHECK(!d.Apply(7, last));
+	std::vector<Cmd> appended{b, a, b, a, a};
+	KT1_CHECK(!d.Apply(7, appended));   // never jump forward onto another visit
+	d.Release(true);
+	KT1_CHECK(!d.Apply(7, shifted));
+}
+
 KT1_CASE("DRAGPV-RALLY-FALLBACK", "an unindexed point preview moves one matching visit only") {
 	DragPreview d;
 	d.Begin({MOVE, 100, 200}, {{5, -1, 0, 0, true}}, {});
