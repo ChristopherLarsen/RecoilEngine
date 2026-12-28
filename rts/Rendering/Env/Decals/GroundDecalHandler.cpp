@@ -34,6 +34,7 @@
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "Game/KT1/Draw/Decals/TarmacPair.h" // KT1 hook: incremental tarmac coverage
+#include "Game/KT1/Draw/TerrainStack/TerrainStack.h" // KT1 hook: terrain inset
 #include "Game/KT1/Draw/Decals/StructurePlate.h" // KT1 hook: structure pads
 #include "Game/KT1/Core/TerrainTypes/SeabedTreads.h" // KT1 hook: no treads on the seabed
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: explosion scars stay in the scorch range
@@ -847,6 +848,7 @@ void CGroundDecalHandler::Draw()
 	decalShader->SetFlag("SMF_WATER_ABSORPTION", visWater);
 	decalShader->Enable();
 	SupComFogMask::SetUniforms(decalShader, fogMaskBound); // supcom
+	KT1::TerrainStack::SetDecalRing(decalShader); // KT1 hook: terrain inset
 	decalShader->SetUniform("cutFade", SupComDecalCut::fade); // supcom: RND-005 R13 decal cut-off fade fraction
 	decalShader->SetUniform("cutZoom", SupComDecalCut::zoom); // KT1 hook: RND-006 R3 cut-offs against the camera zoom
 

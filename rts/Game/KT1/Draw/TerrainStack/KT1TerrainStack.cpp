@@ -113,6 +113,7 @@ class System;
 System* installed = nullptr;     // the system whose program is the ground's map shader
 unsigned ringRequested = 0;
 unsigned ringDrawn = 0;
+Core::TerrainTypes::PlayableRect drawnRect;
 
 class System : public Rule, public DrawSystem {
 public:
@@ -301,6 +302,7 @@ private:
 			if (player && ringRequested != 0 && ringRequested == globalRendering->drawFrame && b.bounded &&
 			    Core::TerrainView::Inset(b.x0, b.z0, b.x1, b.z1, sx, sz)) {
 				glUniform4f(u.playableRect, b.x0, b.z0, b.x1, b.z1);
+				drawnRect = b;
 				ringDrawn = globalRendering->drawFrame;
 			} else {
 				glUniform4f(u.playableRect, 0, 0, 0, 0);
@@ -393,6 +395,13 @@ int System::LInfo(lua_State* L) {
 
 void RequestRing() { ringRequested = globalRendering->drawFrame; }
 bool DrewRing() { return ringDrawn != 0 && ringDrawn == globalRendering->drawFrame; }
+
+void SetDecalRing(Shader::IProgramObject* program) {
+	// Use the rectangle actually shaded by this ground pass. Clear it on fallback and secondary views.
+	const bool active = DrewRing() && CCameraHandler::GetActiveCamera()->GetCamType() == CCamera::CAMTYPE_PLAYER;
+	const auto b = active ? drawnRect : Core::TerrainTypes::PlayableRect{};
+	program->SetUniform("kt1PlayableRect", b.x0, b.z0, b.x1, b.z1);
+}
 
 } // namespace TerrainStack
 
