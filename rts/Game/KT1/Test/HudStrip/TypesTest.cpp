@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudSelect/CarriedMarks.h"
 #include "Game/KT1/Core/HudStrip/Types.h"
 
 using namespace KT1::Core::HudStrip;
@@ -20,6 +21,15 @@ KT1_CASE("HUD-STRIP-TEMPLATE", "Save moves to the chooser on row two without tak
 		KT1_CHECK(NeedsPicker(n, true) == (n > 6));
 		if (n >= 7 && n <= 12) KT1_CHECK(Shown(n) == n && !Overflow(n));
 	}
+}
+
+KT1_CASE("HUD-STRIP-RIDER", "a passenger must still occupy its own tile and be aboard the same carrier at click time") {
+	using KT1::Core::HudSelect::Aboard;
+	const Aboard pressed{7, 12};
+	KT1_CHECK(SameRider(pressed, pressed, {11, 12}));
+	KT1_CHECK(!SameRider(pressed, pressed, {11}));
+	KT1_CHECK(!SameRider(pressed, Aboard{7, 11}, {11, 12}));
+	KT1_CHECK(!SameRider(pressed, Aboard{8, 12}, {12}));
 }
 
 KT1_CASE("HUD-STRIP-MARKS", "members share health and shield totals with independent idle and fuel marks") {

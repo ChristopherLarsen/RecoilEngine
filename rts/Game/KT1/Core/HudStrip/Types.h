@@ -13,6 +13,13 @@ constexpr bool Overflow(size_t types) { return types > CAPACITY; }
 constexpr size_t Shown(size_t types) { return Overflow(types) ? CAPACITY - 1 : types; }
 constexpr bool NeedsPicker(size_t types, bool canSave) { return Overflow(types) || (canSave && types > CAPACITY / 2); }
 
+// Stored aircraft have no native transport attachment. Ask the selected
+// carrier for the combined passenger list only when the player clicks.
+template<class Rider>
+bool SameRider(const Rider& pressed, const Rider& shown, const std::vector<int>& aboard) {
+	return pressed == shown && std::find(aboard.begin(), aboard.end(), pressed.unit) != aboard.end();
+}
+
 // Fuel is a mark. Only the idle/busy option splits a kind in this look.
 using Type = std::pair<int, int>;
 inline Type Key(int def, bool split, bool busy) { return {def, split ? (busy ? 2 : 1) : 0}; }

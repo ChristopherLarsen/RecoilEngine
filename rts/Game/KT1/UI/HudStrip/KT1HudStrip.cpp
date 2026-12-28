@@ -196,7 +196,7 @@ private:
 			if (d->params.contains("shd_max_health"))
 				if (const auto hp = U::Rule(u, "shield_health"))
 					t.totals.Shield(*hp, d->Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f);
-			if (d->transportCapacity > 0 && U::Selected(u)) {
+			if ((d->transportCapacity > 0 || d->params.contains("spc_carry_storage_slots")) && U::Selected(u)) {
 				for (const int rider: U::Aboard(L, u))
 					if (const auto* passenger = U::Of(L, rider); passenger && passenger->canMove) carried.push_back({u, rider});
 			}
@@ -397,9 +397,10 @@ private:
 		if (armed) Input::Disarm();
 		PaintMarks();
 	}
-	void ClickCarried(size_t i, int button) {
+	void ClickCarried(size_t i, int button, const Core::HudSelect::Aboard& pressed) {
 		if (i >= carried.size() || button != 0 || M::Spectating()) return;
-		if (Bulkhead() && (Editing() || open || !Current() || U::Transporter(carried[i].unit) != carried[i].carrier)) return;
+		if (Bulkhead() && (Editing() || open || !Current() || !U::Selected(pressed.carrier)
+			|| !D::SameRider(pressed, carried[i], U::Aboard(L, pressed.carrier)))) return;
 		marks.Toggle(carried[i].unit);
 		markedIn = M::Selection();
 		if (marks.Empty()) Input::Disarm();
@@ -475,7 +476,9 @@ private:
 				Click(i, found == event.end() ? 0 : found->second.Get<int>(0));
 			});
 		for (size_t i = 0; i < carried.size(); ++i)
-			On(Id("ss-c", i), "mousedown", [this, i](const Rml::Dictionary& event) { ClickCarried(i, Rml::Get<int>(event, "button", 0)); });
+			On(Id("ss-c", i), "mousedown", [this, i, pressed = carried[i]](const Rml::Dictionary& event) {
+				ClickCarried(i, Rml::Get<int>(event, "button", 0), pressed);
+			});
 		PaintMarks();
 	}
 	void Click(size_t i, int button) {
