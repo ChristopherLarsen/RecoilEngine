@@ -139,10 +139,10 @@ public:
 	Box BoxOf(Id id) const { return BoxAt(id, PlaceOf(id)); }
 
 	// what a panel may not lie on: the other panels' boxes, and in a replay the menu's button in the top left corner
-	std::vector<Box> Others(Id id) const {
+	std::vector<Box> Others(Id id, bool skipBars = false) const {
 		std::vector<Box> out;
 		if (replay) out.push_back({0, 0, 52, 48});
-		Each([&](Id one) { if (one != id) out.push_back(BoxOf(one)); });
+		Each([&](Id one) { if (one != id && !(skipBars && one == Id::Bars)) out.push_back(BoxOf(one)); });
 		return out;
 	}
 
@@ -157,13 +157,18 @@ public:
 	// the end of a drag
 	void Drop(Id id, const Place& to) {
 		const Place chat = PlaceOf(Id::Chat), ping = PlaceOf(Id::Ping);
+		const float lift = Start(Id::Chat).y;
 		const bool sized = id == Id::Map && to.side != PlaceOf(Id::Map).side;
 		moved[At(id)] = to;
-		if (id == Id::Map && !sized) {   // moving the map never moves the chat or the pings
-			if (!Moved(Id::Chat) && PlaceOf(Id::Chat).y != chat.y) moved[At(Id::Chat)] = chat;
-			if (Has(Id::Ping) && !Moved(Id::Ping) && PlaceOf(Id::Ping).y != ping.y) moved[At(Id::Ping)] = ping;
+		if (id == Id::Map && !sized && Start(Id::Chat).y != lift) {   // moving the map never moves the chat or the pings
+			const auto pin = [&](Id one, const Place& before) {
+				if (!chosen[At(one)] && Start(one) != before) chosen[At(one)] = moved[At(one)] = before;
+			};
+			pin(Id::Chat, chat);
+			if (Has(Id::Ping)) pin(Id::Ping, ping);
 		}
 		if (Start(id) == to) moved[At(id)].reset();   // put back by hand
+		chosen[At(id)] = moved[At(id)];
 		undo.reset();
 	}
 	// a double click on a grip: back to its start, or the nearest free place to it
@@ -172,17 +177,29 @@ public:
 		if (!was) return;
 		moved[At(id)].reset();
 		const Place start = Start(id);
-		if (Free(id, start)) return;
+		if (Free(id, start)) {
+			chosen[At(id)].reset();
+			return;
+		}
 		const auto near = Settle(id, start);
 		moved[At(id)] = near ? near : was;
+		if (!near) return;
+		// A taller resource card can temporarily cover the lifted controls.
+		const bool covered = (id == Id::Chat || id == Id::Ping) && Has(Id::Eco) && Meet(BoxAt(id, start), BoxOf(Id::Eco));
+		if (covered || id == Id::Bars) chosen[At(id)].reset();
+		else chosen[At(id)] = near;
 	}
 	void Reset() {
-		undo = moved;
+		undo = Snapshot{moved, chosen};
 		moved = {};
+		chosen = {};
 	}
 	bool CanUndo() const { return undo.has_value(); }
 	void Undo() {
-		if (undo) moved = *undo;
+		if (undo) {
+			moved = undo->moved;
+			chosen = undo->chosen;
+		}
 		undo.reset();
 	}
 	void ForgetUndo() { undo.reset(); }
@@ -216,11 +233,11 @@ public:
 	std::string Save() const {
 		std::string out;
 		for (std::size_t i = 0; i < COUNT; ++i) {
-			if (!moved[i]) continue;
+			if (!chosen[i]) continue;
 			if (!out.empty()) out += ';';
 			out += NAMES[i];
-			out += ':' + Text(moved[i]->x) + ',' + Text(moved[i]->y);
-			if (static_cast<Id>(i) == Id::Map) out += ',' + Text(moved[i]->side);
+			out += ':' + Text(chosen[i]->x) + ',' + Text(chosen[i]->y);
+			if (static_cast<Id>(i) == Id::Map) out += ',' + Text(chosen[i]->side);
 		}
 		return out;
 	}
@@ -245,10 +262,25 @@ public:
 			if (!good || count != (map ? 3u : 2u)) continue;
 			moved[At(*name)] = Place{n[0], n[1], map ? std::clamp(n[2], SIZE.mapLeast, SIZE.mapMost) : 0.0f};
 		}
+		// New and Classic share a key. Keep the player's choices across temporary
+		// collision fits, even when a different panel is edited before switching back.
+		chosen = moved;
 		// a panel put in the bars' place while the classic look was on keeps it; the bars step aside
 		const bool barsStay = Moved(Id::Bars);
-		Each([&](Id id) { if (Moved(id) && !Whole(id, !barsStay)) moved[At(id)] = Settle(id, *moved[At(id)]); });
-		if (Has(Id::Bars) && !Whole(Id::Bars)) if (const auto p = Settle(Id::Bars, PlaceOf(Id::Bars))) moved[At(Id::Bars)] = p;
+		Each([&](Id id) {
+			if (!Moved(id) || Whole(id, !barsStay)) return;
+			const bool outside = !Inside(BoxOf(id));
+			moved[At(id)] = Settle(id, *moved[At(id)]);
+			if (outside) chosen[At(id)] = moved[At(id)];   // repair out-of-bounds input
+		});
+		// A saved corner map lifts even unsaved controls. The taller Classic card can
+		// cover them although the map itself still fits. Fit never writes the profile.
+		for (const Id id: {Id::Chat, Id::Ping}) {
+			if (Has(id) && !Moved(id) && !Whole(id, !barsStay)) moved[At(id)] = Settle(id, PlaceOf(id));
+		}
+		if (Has(Id::Bars) && !Whole(Id::Bars)) moved[At(Id::Bars)] = Settle(Id::Bars, PlaceOf(Id::Bars));
+		// A malformed layout may leave no free place. Fall back in memory only.
+		Each([&](Id id) { if (!Whole(id)) moved = chosen = {}; });
 	}
 
 	template<typename Fn>
@@ -259,8 +291,10 @@ private:
 	bool replay = false, classic = false;
 	float edge = 0, deckLeft = 0, tapeLeft = 0, barsLeft = 0, barsHeight = 0;
 	int groupColumns = 5;
-	std::array<std::optional<Place>, COUNT> moved{};
-	std::optional<std::array<std::optional<Place>, COUNT>> undo;
+	using Positions = std::array<std::optional<Place>, COUNT>;
+	struct Snapshot { Positions moved, chosen; };
+	Positions moved{}, chosen{};
+	std::optional<Snapshot> undo;
 
 	static float MapHeight() { return SIZE.mapSide + SIZE.mapFrame; }
 	float ScoreWidth() const { return W < 1500 ? 244 : 308; }
@@ -281,13 +315,12 @@ private:
 
 	bool Free(Id id, const Place& p, bool overBars = false) const {
 		const Box b = BoxAt(id, p);
-		auto others = Others(id);
-		if (overBars && Has(Id::Bars)) std::erase_if(others, [bars = BoxOf(Id::Bars)](const Box& o) { return o.x == bars.x && o.y == bars.y; });
+		const auto others = Others(id, overBars);
 		return std::none_of(others.begin(), others.end(), [&](const Box& o) { return Meet(o, b); });
 	}
+	bool Inside(const Box& b) const { return b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H; }
 	bool Whole(Id id, bool overBars = false) const {   // on the screen and clear of the others
-		const Box b = BoxOf(id);
-		return b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H && Free(id, PlaceOf(id), overBars);
+		return Inside(BoxOf(id)) && Free(id, PlaceOf(id), overBars);
 	}
 
 	std::optional<Place> SettleOnce(Id id, const Place& p) const {

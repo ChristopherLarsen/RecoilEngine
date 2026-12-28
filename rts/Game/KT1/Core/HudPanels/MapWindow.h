@@ -24,6 +24,14 @@ struct MapWindow {
 	std::optional<Place> place;              // none: the skin's own place
 	bool expanded = false, closed = false;   // expanded: the skin's larger size, over the place, which is kept
 
+	// minimapHidden doubles as the current look's runtime flag. Return the legacy Glass
+	// preference to remember once, before Bulkhead first writes its own flag.
+	std::optional<bool> LoadClosed(bool bulkhead, std::optional<bool> glass, bool legacyClosed, bool away) {
+		closed = bulkhead ? away : glass.value_or(legacyClosed);
+		if (bulkhead && !glass.has_value()) return legacyClosed;
+		return std::nullopt;
+	}
+
 	// The control strip sits above the rectangle. Leave it reachable even after changing displays.
 	void Keep(float sw, float sh, float strip = 0.0f) {
 		if (!place || !(sw > 0.0f && sh > 0.0f)) return;

@@ -287,6 +287,106 @@ KT1_CASE("HUDPLACES-CLASSIC", "a panel put in the levels' place under the classi
 	KT1_CHECK(fresh.Moved(Id::Bars) && Clear(fresh));
 }
 
+KT1_CASE("HUDPLACES-CLASSIC-MAP", "changing resource cards keeps lifted controls clear and preserves the saved New layout") {
+	Layout fresh(1280, 720, false, false);
+	const auto bars = fresh.Settle(Id::Bars, {696, 152});
+	KT1_CHECK(bars.has_value());
+	if (!bars) return;
+	fresh.Drop(Id::Bars, *bars);
+	fresh.Drop(Id::Map, fresh.Resize(fresh.PlaceOf(Id::Map), 216, 0));
+	KT1_CHECK(Clear(fresh));
+	const std::string saved = fresh.Save();
+	KT1_CHECK_EQ(saved, std::string("bars:696,152;map:0,184,420"));
+	Layout classic(1280, 720, false, true);
+	KT1_CHECK_EQ(classic.Key(), fresh.Key());
+	classic.Load(saved);
+	KT1_CHECK(Clear(classic));
+	KT1_CHECK(classic.PlaceOf(Id::Map) == fresh.PlaceOf(Id::Map));
+	KT1_CHECK(classic.PlaceOf(Id::Ping) == fresh.PlaceOf(Id::Ping));
+	KT1_CHECK(classic.PlaceOf(Id::Chat) != fresh.PlaceOf(Id::Chat));
+	Layout back(1280, 720, false, false);
+	back.Load(saved);    // Fit reads the original entry again until the player edits it
+	KT1_CHECK(Clear(back));
+	KT1_CHECK_EQ(Boxes(back), Boxes(fresh));
+	KT1_CHECK_EQ(back.Save(), saved);
+	// Explicit positions beat the default levels panel when returning to New.
+	back.Load("chat:232,112;ping:232,140");
+	KT1_CHECK(Clear(back) && back.Moved(Id::Bars));
+	KT1_CHECK(back.PlaceOf(Id::Chat) == (Place{232, 112}));
+	KT1_CHECK(back.PlaceOf(Id::Ping) == (Place{232, 140}));
+}
+
+KT1_CASE("HUDPLACES-LOAD-OVERLAP", "ignoring the default bars never ignores a second saved panel at their origin") {
+	Layout layout(1920, 1080, false, false);
+	for (const char* text: {"clk:4,112;chat:4,112", "clk:4,112;bars:4,112;chat:4,112"}) {
+		layout.Load(text);
+		KT1_CHECK(Clear(layout));
+		KT1_CHECK(layout.Moved(Id::Clk) && layout.Moved(Id::Chat));
+	}
+}
+
+KT1_CASE("HUDPLACES-REFIT-STORE", "a resource switch keeps collision fits out of the shared profile after an edit or Reset and Undo") {
+	const std::string lifted = "bars:696,152;map:0,184,420";
+	Layout classic(1280, 720, false, true), fresh(1280, 720, false, false);
+	// Model the shared places entry that Changed writes through Store after each edit.
+	std::optional<std::string> entry;
+	const auto store = [&](const Layout& layout) {
+		KT1_CHECK_EQ(layout.Key(), std::string("play-1280x720"));
+		KT1_CHECK(Clear(layout));
+		entry = layout.Save();
+		if (entry->empty()) entry.reset();
+	};
+	for (const bool explicitChat: {false, true}) {
+		const std::string original = lifted + (explicitChat ? ";chat:80,110" : "");
+		fresh.Load(original);
+		store(fresh);
+		const auto before = Boxes(fresh);
+		const auto chat = fresh.PlaceOf(Id::Chat);
+		classic.Load(entry.value_or(""));
+		const auto fitted = Boxes(classic);
+		KT1_CHECK(classic.PlaceOf(Id::Chat) != chat);
+		classic.Reset();
+		store(classic);
+		KT1_CHECK(!entry && classic.CanUndo());
+		classic.Undo();
+		store(classic);
+		KT1_CHECK_EQ(Boxes(classic), fitted);
+		KT1_CHECK_EQ(entry.value_or(""), original);
+		fresh.Load(entry.value_or(""));
+		KT1_CHECK_EQ(Boxes(fresh), before);
+		const auto clock = classic.Settle(Id::Clk, {820, 300});
+		KT1_CHECK(clock.has_value());
+		if (!clock) return;
+		classic.Drop(Id::Clk, *clock);
+		store(classic);
+		fresh.Load(entry.value_or(""));
+		KT1_CHECK(Clear(fresh) && fresh.PlaceOf(Id::Clk) == *clock);
+		KT1_CHECK(fresh.Moved(Id::Chat) == explicitChat && fresh.PlaceOf(Id::Chat) == chat);
+		KT1_CHECK(!fresh.Moved(Id::Ping));
+	}
+	const auto drag = classic.Settle(Id::Chat, {500, 220});
+	KT1_CHECK(drag.has_value());
+	if (!drag) return;
+	classic.Drop(Id::Chat, *drag);
+	store(classic);
+	fresh.Load(entry.value_or(""));
+	KT1_CHECK(Clear(fresh) && fresh.Moved(Id::Chat) && fresh.PlaceOf(Id::Chat) == *drag);
+	classic.Home(Id::Chat);   // fitted again until New has room at the default
+	store(classic);
+	fresh.Load(entry.value_or(""));
+	KT1_CHECK(Clear(fresh) && !fresh.Moved(Id::Chat));
+	// The other direction: Classic's clock displaces default New bars only for this fit.
+	fresh.Load("clk:232,200");
+	KT1_CHECK(fresh.Moved(Id::Bars));
+	fresh.Reset();
+	store(fresh);
+	fresh.Undo();
+	store(fresh);
+	KT1_CHECK_EQ(entry.value_or(""), std::string("clk:232,200"));
+	classic.Load(entry.value_or(""));
+	KT1_CHECK(Clear(classic) && !classic.Moved(Id::Bars));
+}
+
 KT1_CASE("HUDPLACES-CORNERS", "corners are cut where a panel stands free, square at the screen's edge and against another panel") {
 	using Cut = std::array<bool, 4>;
 	const std::vector<Box> none;
