@@ -67,6 +67,7 @@ struct Waypoint {
 	int after = 0;                        // the moves behind it in that queue with the same marker
 	unsigned tag = 0;
 	std::vector<I::HeldPoint> holders{};
+	std::vector<I::HeldRally> rallies{};
 	bool PointOrder() const { return !target && !rally && !ferry; }
 };
 
@@ -720,8 +721,11 @@ private:
 			if (pressed->PointOrder()) {
 				if (w->PointOrder() && w->unit == pressed->unit && w->cmd == pressed->cmd && w->tag == pressed->tag)
 					RemoveWaypoint(*pressed);
-			} else if (!w->PointOrder()) {
-				w->ferry ? RemoveFerryPoint(*w) : w->rally ? RemoveRally(*w) : RemoveWaypoint(*w);
+			} else if (pressed->rally) {
+				if (w->rally && w->unit == pressed->unit && w->index == pressed->index && StillHeld(*pressed))
+					RemoveRally(*pressed);
+			} else if (!w->PointOrder() && !w->rally) {
+				w->ferry ? RemoveFerryPoint(*w) : RemoveWaypoint(*w);
 			}
 			return;
 		}
@@ -746,7 +750,7 @@ private:
 	// the dragged point's one order change at the release; false: nothing was given
 	bool DropDragged(const Drag& dragged, float x, float y) {
 		const std::optional<Drag> d = dragged;
-		if (d->w.PointOrder() && !StillHeld(d->w)) return false;
+		if ((d->w.PointOrder() || d->w.rally) && !StillHeld(d->w)) return false;
 		// OR17: a building's order goes to the site the placement test allows, snapped, or stays
 		if (I::IsBuildDrag(d->w.cmd)) {
 			const auto to = I::BuildDrop(Ground(x, y), [&](const I::Point& g) { return DragSiteAt(*d, g); });
@@ -1037,6 +1041,10 @@ private:
 	}
 	// Snapshot point holders once at press. The preview and the eventual edit must refer to the same orders.
 	void HoldPoints(Waypoint& w) const {
+		if (w.rally) {
+			w.rallies.push_back({w.unit, w.index, RallyOf(w.unit)});
+			return;
+		}
 		if (!w.PointOrder()) return;
 		const auto grabbed = QueueOf(L, w.unit);
 		if (w.index >= grabbed.size()) return;
@@ -1052,8 +1060,9 @@ private:
 		}
 	}
 	bool StillHeld(const Waypoint& w) const {
-		return !w.holders.empty() && (U::TeamOf(w.unit) == M::MyTeam() || U::Selected(w.unit))
-			&& w.holders.front().Find(QueueOf(L, w.unit), w.cmd).has_value();
+		if (U::TeamOf(w.unit) != M::MyTeam() && !U::Selected(w.unit)) return false;
+		if (w.rally) return !w.rallies.empty() && w.rallies.front().Unchanged(RallyOf(w.unit));
+		return !w.holders.empty() && w.holders.front().Find(QueueOf(L, w.unit), w.cmd).has_value();
 	}
 	template<class Do> void OnHeldPoints(const Waypoint& w, Do act) const {
 		for (const auto& h: w.holders) {

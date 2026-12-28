@@ -318,6 +318,20 @@ struct Holder {
 	int unit = 0;
 	size_t index = 0;
 };
+// Published factory rallies have no command tags. A guard can die during a drag and shift
+// another order into the grabbed slot, even a later visit to the very same point.
+struct HeldRally {
+	int unit;
+	size_t index;
+	Queue orders;
+
+	bool Unchanged(const Queue& now) const {
+		if (index >= orders.size() || orders[index].params.size() < QueueDetail::PLACE || now.size() != orders.size()) return false;
+		for (size_t i = 0; i < orders.size(); ++i)
+			if (now[i].id != orders[i].id || now[i].params != orders[i].params) return false;
+		return true;
+	}
+};
 inline std::vector<Holder> OrderHolders(const std::vector<std::pair<int, Queue>>& lists, const Point& pos, int command) {
 	std::vector<Holder> out;
 	for (const auto& [unit, list]: lists)

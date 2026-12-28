@@ -750,6 +750,19 @@ KT1_CASE("INPUT-DISTRIBUTE-LOAD", "DS-000200: the last run of load orders is boa
 	KT1_CHECK(LoadFirst({{76, 1, {7}}})->rest.empty());
 }
 
+KT1_CASE("INP-RALLY-STALE", "drag and delete require the original rally list including any guarding prefix") {
+	const Order guard{25, 0, {18}}, a{10, 0, {100, 0, 200}}, b{10, 0, {300, 0, 400}};
+	const HeldRally press{7, 1, {guard, a, b}};
+	KT1_CHECK(press.Unchanged({guard, a, b}));
+	KT1_CHECK(!press.Unchanged({a, b}));                  // the former A slot now addresses B
+	KT1_CHECK(!press.Unchanged({a, a, b}));               // equal length and same point in that slot
+	KT1_CHECK(!press.Unchanged({guard, b, a}));
+	KT1_CHECK(!press.Unchanged({guard, {15, 0, a.params}, b}));
+	KT1_CHECK(!press.Unchanged({}));
+	const HeldRally target{7, 0, {guard, a, b}}, past{7, 3, {guard, a, b}};
+	KT1_CHECK(!target.Unchanged(target.orders) && !past.Unchanged(past.orders));
+}
+
 KT1_CASE("INPUT-RALLY-HOLDERS", "DS-000208: a rally edit reaches every factory and product with that order at that place, wherever it is in its list") {
 	const Point at{100, 0, 200};
 	const std::vector<std::pair<int, Queue>> lists = {
