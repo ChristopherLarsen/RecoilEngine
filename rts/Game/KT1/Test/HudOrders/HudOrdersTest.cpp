@@ -201,6 +201,28 @@ KT1_CASE("HUD-ORDERS-LAUNCH", "ORD-024: the launch tile shows stored over capaci
 	KT1_CHECK(!LaunchOf({{false, false, 2.0f}}));
 }
 
+KT1_CASE("HUD-ORDERS-DECK-COUNT", "dense launcher counts keep both numbers and the slash without changing the command grid") {
+	namespace P = KT1::Core::HudUnitPanel;
+	for (int n: {20, 25, 29, 40}) {
+		const auto deck = P::ArrangeDeck(std::vector<std::string>(n, "manualfire"));
+		for (const auto& tile: deck) {
+			const auto full = FitDeckCount("204/204", tile.width);
+			KT1_CHECK(full.split && full.text == "204/<br/>204" && full.line == 11);
+			KT1_CHECK(full.font > 0 && full.font <= 11 && full.font * 41 <= tile.width * 20);
+			if (n == 25) {
+				KT1_CHECK(FitDeckCount("24/24", tile.width).text == "24/<br/>24");
+				KT1_CHECK(!FitDeckCount("5/24", tile.width).split);
+				KT1_CHECK(!FitDeckCount("0/24", tile.width).split);
+			}
+		}
+	}
+	const auto count = LaunchCount({204, 204});
+	const auto narrow = FitDeckCount(count.text, 25), wide = FitDeckCount(count.text, 48);
+	KT1_CHECK(narrow.split && narrow.font == 11);
+	KT1_CHECK(!wide.split && wide.font == 12 && wide.line == 12 && wide.text == "204/204");
+	KT1_CHECK(FitDeckCount("16000/16000", 25).text == "16000/<br/>16000");
+}
+
 KT1_CASE("HUD-ORDERS-STOCK", "mixed selection keeps independent tile counts and a combined build count") {
 	auto in = Base();
 	in.launch = LaunchOf({{true, false, 2, TACTICAL, 4}, {true, false, 0, STRATEGIC, 3}, {false, true, 1, 0, 1}});

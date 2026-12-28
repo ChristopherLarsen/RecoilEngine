@@ -470,6 +470,26 @@ private:
 		if (!visible("build") || !visible("build-foot")) return {};
 		return {visible("bk-pause"), visible("bk-repeat")};
 	}
+	static void PlaceCount(Rml::Element& tile, int width) {
+		for (int i = 0; i < tile.GetNumChildren(); ++i) {
+			auto* count = tile.GetChild(i);
+			if (!count->IsClassSet("lcount")) continue;
+			// A footer change can resize the same tile without rebuilding the grid.
+			auto original = count->GetAttribute<Rml::String>("data-full-count", "");
+			if (original.empty()) {
+				original = count->GetInnerRML();
+				HudKit::Attribute(*count, "data-full-count", original);
+			}
+			const auto badge = O::FitDeckCount(original, width);
+			if (!badge.split && !tile.IsClassSet("split-count")) return;
+			tile.SetClass("split-count", badge.split);
+			tile.SetClass("count-keyed", badge.split && count->GetLocalProperty("top") != nullptr);
+			HudKit::Style(*count, "font-size", std::to_string(badge.font) + "dp");
+			HudKit::Style(*count, "line-height", std::to_string(badge.line) + "dp");
+			HudKit::Text(*count, badge.text);
+			return;
+		}
+	}
 	void PlaceTiles() {
 		namespace P = Core::HudUnitPanel;
 		auto* tiles = HudKit::El("orders-grid");
@@ -505,6 +525,7 @@ private:
 				HudKit::Style(tile, "top", std::to_string(deck[i].top) + "dp");
 				HudKit::Style(tile, "width", std::to_string(deck[i].width) + "dp");
 				HudKit::Style(tile, "font-size", std::to_string(deck[i].GlyphSize()) + "dp");
+				if (launch) PlaceCount(tile, deck[i].width);
 			}
 			expanded = false;
 			Class("orders-more", "hidden", true);

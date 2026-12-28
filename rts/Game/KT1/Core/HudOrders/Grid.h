@@ -411,6 +411,24 @@ inline Count LaunchCount(const Stock& stock) {   // DESIGN: the colours
 	return {std::to_string(stock.count) + "/" + std::to_string(stock.capacity), stock.count > 0 ? "#ffffff" : "#ff8a1e"};
 }
 
+struct DeckCount {
+	std::string text;
+	bool split = false;
+	int font = 12, line = 12;   // DESIGN: match the normal launcher badge
+};
+inline DeckCount FitDeckCount(const std::string& text, int width) {
+	// Barlow Semi Condensed at 100–200%: budget 0.55 em per digit, 0.40
+	// for the slash. Split only the badge, never widen a command's hit area.
+	const auto slash = text.find('/');
+	if (slash == std::string::npos) return {text};
+	constexpr int EM = 20, DIGIT = 11, SLASH = 8, SIMPLE = 12, STACKED = 11;   // DESIGN: twentieths of an em and dp
+	const int first = static_cast<int>(slash) * DIGIT + SLASH;
+	const int last = static_cast<int>(text.size() - slash - 1) * DIGIT;
+	if ((first + last) * SIMPLE <= width * EM) return {text};
+	const int font = std::clamp((width - 1) * EM / std::max(first, last), 1, STACKED);
+	return {text.substr(0, slash + 1) + "<br/>" + text.substr(slash + 1), true, font, STACKED};
+}
+
 inline Grid Build(const Input& in) {
 	Grid out;
 	const auto with = [&](int id) -> std::optional<Cmd> {
