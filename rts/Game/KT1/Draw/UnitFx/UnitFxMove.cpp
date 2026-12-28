@@ -141,8 +141,13 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 		{
 			const uint8_t before = history.medium;
 			history.medium = now;
-			// a dive or a surfacing: a burst of spray and a ring
-			if ((before == WadingSurface && now == WadingUnder) || (before == WadingUnder && now == WadingSurface)) {
+			// Only adjacent drawn steps have two observed layers. Never invent an exit on a replay step.
+			const bool ashore = before != WadingNone && f.time.step == drawnStep &&
+				history.wetTeam >= 0 && history.wetTeam == u.shore.landedTeam;
+			history.wetTeam = f.time.step == drawnStep ? u.shore.wetTeam : -1;
+			// For a shore exit replace the upward body-depth proxy, which may precede the beach.
+			const bool surface = !u.shore.participant && before == WadingUnder && now == WadingSurface;
+			if (ashore || surface || (before == WadingSurface && now == WadingUnder)) {
 				const Vec3 at{u.pos.x, WATER_LIFT, u.pos.z};
 				for (int k = 0; k < SPLASH; ++k) {
 					const float side = (k % 2 == 0 ? 1.0f : -1.0f) * u.radius * 0.4f, along = (k < 2 ? 0.5f : -0.5f) * u.radius;
