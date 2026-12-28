@@ -182,28 +182,40 @@ struct State {
 
 	// UnitCommand sees the queue before ExecuteRemove. A held slot has no
 	// persistent tag (a redirect or edit may already have inserted a new one).
-	// Retire only a live player marker with no surviving visit to that slot.
+	// Retire only a live player marker. Match visits in their pre-edit order:
+	// a later return to A cannot keep the first A alive ahead of B.
 	// Internal jobs do not own the marker and cannot keep it alive.
 	enum class Removal { Keep, End, Advance };
 	template<class Queue, class Selected, class Slot>
 	Removal AfterRemoval(UnitId id, const Queue& q, Selected selected, Slot slot) {
 		const auto it = held.find(id);
 		if (it == held.end()) return Removal::Keep;
+		const auto n = next.find(id);
+		size_t visit = 0;
 		bool removed = false;
 		for (const auto& order: q) {
-			if (order.IsInternalOrder() || !slot(order, it->second)) continue;
-			if (!selected(order)) return Removal::Keep;
-			removed = true;
+			if (order.IsInternalOrder()) continue;
+			if (!removed) {
+				if (!slot(order, it->second)) continue;
+				if (!selected(order)) return Removal::Keep;   // including INSERT ahead of the old tag
+				removed = true;
+				continue;
+			}
+			if (n != next.end()) {
+				auto& list = n->second;
+				const auto at = std::find_if(list.begin() + visit, list.end(), [&](const HoldRecord& m) { return slot(order, m); });
+				if (at != list.end()) {
+					if (selected(order)) {   // same edit also removed this visit
+						visit = static_cast<size_t>(at - list.begin()) + 1;
+						continue;
+					}
+					list.erase(list.begin(), at);
+					return Removal::Advance;
+				}
+			}
+			if (slot(order, it->second) && !selected(order)) return Removal::Keep;
 		}
-		if (!removed) return Removal::Keep;
-		// Skip queued holds removed by the same edit. Promote the surviving
-		// leg now so a second edit this frame sees its actual hold.
-		const auto survives = [&](const HoldRecord& m) {
-			return std::any_of(q.begin(), q.end(), [&](const auto& order) {
-				return !order.IsInternalOrder() && slot(order, m) && !selected(order);
-			});
-		};
-		return NextDue(id, survives) ? Removal::Advance : Removal::End;
+		return removed ? Removal::End : Removal::Keep;
 	}
 
 	// 11-017: a formation order waits for the next frame. A replacement before then

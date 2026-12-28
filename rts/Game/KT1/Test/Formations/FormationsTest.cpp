@@ -1208,6 +1208,27 @@ KT1_CASE("FRM-REMOVE-MARKER", "Deleting an active formation visit releases its h
 	s.next[1] = {b};
 	q = {first, second};
 	KT1_CHECK(edit(7, 8) == Removal::End && q.empty() && s.next.empty());
+
+	// Same slot, different visit and group. Consume each selected tag once.
+	HoldRecord back = a;
+	back.group = s.NewGroup(0, 0);
+	const auto circuit = [&] {
+		s.held[1] = a;
+		s.next[1] = {b, back};
+		q = {first, second, {12, 100}};
+	};
+	circuit();
+	KT1_CHECK(edit(12) == Removal::Keep && s.held[1].group == a.group);
+	circuit();
+	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == b.group && q.front().tag == 8);
+	KT1_CHECK(edit(8) == Removal::Advance && s.held[1].group == back.group && q.front().tag == 12);
+	circuit();
+	KT1_CHECK(edit(7, 8) == Removal::Advance && s.held[1].group == back.group && q.front().tag == 12);
+	circuit();
+	KT1_CHECK(edit(12, 7) == Removal::Advance && s.held[1].group == b.group && q.size() == 1);
+	circuit();
+	KT1_CHECK(edit(8) == Removal::Keep);
+	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == back.group);
 }
 
 KT1_CASE("FRM-DS128-QUEUED-HOLD", "DS-000128: a queued formation move leaves the running one's hold, group and pace alone until its order is done") {
