@@ -10,6 +10,8 @@
 #include <SDL.h>
 
 #include "GlobalRendering.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
+#include "Game/KT1/Prof/KT1GpuClock.h"
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "GlobalRenderingInfo.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
@@ -760,6 +762,7 @@ void CGlobalRendering::DestroyWindowAndContext() {
 	WindowManagerHelper::SetIconSurface(sdlWindow, nullptr);
 	SetWindowInputGrabbing(false);
 
+	KT1::GpuClock::Free(); // KT1 hook: FrameBench
 	GL::DebugGroupTimers::Kill(); // frees its GL queries, needs the context still current
 	GL::VRAMTracker::Kill();
 
@@ -860,6 +863,7 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 #endif
 		SDL_GL_SwapWindow(sdlWindow);
 		KT1::AsyncView::Presented(); // KT1 hook: AsyncView
+		KT1::FrameBench::Shown(); // KT1 hook: FrameBench
 
 		#ifdef _WIN32
 			if (forceDWMFlush == 2){ 
