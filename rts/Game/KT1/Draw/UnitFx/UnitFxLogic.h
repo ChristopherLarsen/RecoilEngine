@@ -161,7 +161,7 @@ void EmitPieceTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	std::span<const int32_t> ids);
 void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::FeatureFxSample> wrecks);
 void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);
-void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);     // 03-006
+void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft, float socketAge = 0.0f);     // 03-006
 void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std::span<const BurnCandidate> plants,
 	DecalOut& out);
 void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);
