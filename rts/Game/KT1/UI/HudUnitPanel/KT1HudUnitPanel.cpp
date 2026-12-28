@@ -73,6 +73,7 @@ protected:
 	}
 	void Taken() override {
 		output = {};
+		bandsRead.Clear();
 		totalsClock = {};
 		cardDirty = false;
 		fullView = M::FullView();
@@ -193,8 +194,10 @@ protected:
 		} else if (name == "band") {
 			const auto id = ArgString(0);
 			for (size_t i = 0; i < BAND_NAMES.size(); ++i) {
-				if (id != BAND_NAMES[i] || lit[i] < 0) continue;
-				lua_pushnumber(L, lit[i]);
+				if (id != BAND_NAMES[i]) continue;
+				const auto on = bandsRead.Get(i);
+				if (!on) return 0;
+				lua_pushnumber(L, *on);
 				return 1;
 			}
 		}
@@ -212,6 +215,7 @@ private:
 	}
 
 	void Card(const std::vector<int>& selection) {
+		if (Bulkhead()) bandsRead.Clear();
 		const auto* def = selection.empty() ? nullptr : U::Of(L, selection.front());
 		Show("ucard", def != nullptr);
 		Class("bands", "hidden", def == nullptr);
@@ -268,9 +272,9 @@ private:
 	}
 
 	void BuildBands() {
+		bandsRead.Clear();
 		auto* bands = HudKit::El("bands");
 		if (bands == nullptr || segments <= 0) return;
-		lit.fill(-1);
 		std::string rml;
 		for (const char* name: BAND_NAMES) {
 			rml += std::string("<div class=\"band hidden\" id=\"band-") + name + "\">";
@@ -281,8 +285,9 @@ private:
 	}
 	void Band(size_t i, int on) {
 		auto* band = HudKit::El(std::string("band-") + BAND_NAMES[i]);
-		if (band == nullptr || band->GetNumChildren() != segments) return;
-		lit[i] = on;
+		const bool ready = band != nullptr && segments > 0 && band->GetNumChildren() == segments;
+		bandsRead.Set(i, on, ready);
+		if (!ready) return;
 		band->SetClass("hidden", on < 0);
 		for (int k = 0; on >= 0 && k < segments; ++k) band->GetChild(k)->SetClass("f", k < on);
 	}
@@ -314,7 +319,10 @@ private:
 		} else field("uc-stats", label("hud.unit.kills", s.kills));
 	}
 	void Condition(const std::vector<int>& selection) {
-		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) return;
+		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) {
+			if (Bulkhead()) bandsRead.Clear();
+			return;
+		}
 		const bool deck = Bulkhead();
 		const auto facts = ReadHudUnitPanel(L, *lead, deck);
 		if (!facts) {
@@ -418,7 +426,7 @@ private:
 		e->SetClass("hidden", !text);
 	}
 
-	std::array<int, 3> lit{-1, -1, -1};   // lit segments a band; -1: hidden
+	P::BandCache bandsRead;
 	std::map<std::string, std::string> keys;
 	std::optional<std::string> shownSig, lastVeteran, hint;
 	std::optional<float> hintSince;

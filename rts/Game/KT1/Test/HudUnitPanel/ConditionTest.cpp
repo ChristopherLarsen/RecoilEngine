@@ -95,6 +95,20 @@ KT1_CASE("HUD-UNIT-OUTPUT-MOBILE", "mobile completion, normal handoff and unbuil
 	KT1_CHECK(o.Read(21).count == 1);
 }
 
+KT1_CASE("HUD-UNIT-BANDS-RESET", "unreadable cards and pending portraits have no stale readings, including zero-valued bands") {
+	BandCache shown;
+	shown.Set(0, 12, true);
+	shown.Set(1, 0, true);
+	shown.Set(2, 7, true);
+	KT1_CHECK(shown.Get(0) == 12 && shown.Get(1) == 0 && shown.Get(2) == 7);
+	shown.Clear();
+	KT1_CHECK(!shown.Get(0) && !shown.Get(1) && !shown.Get(2));
+	shown.Set(0, 12, true);
+	shown.Set(0, 8, false);
+	shown.Set(1, -1, true);
+	KT1_CHECK(!shown.Get(0) && !shown.Get(1));
+}
+
 KT1_CASE("HUD-UNIT-BANDS", "a selected builder shows critical health, a dimmed shield and the live job") {
 	// DESIGN: fixtures exercise the original layout's 18 segments and the UI-SPEC §5.7 low-health edge.
 	Selection single{1, 1, 25.0f, 100.0f};   // PARITY unitview.lua:529-531: red at 0.25 or below
