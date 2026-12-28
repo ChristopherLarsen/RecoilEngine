@@ -66,6 +66,10 @@ void System::Start() {
 	roster = Data::Load<KT1::FxDraw::RosterConfig>("fxroster");
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
+	DisplaySink::Listen<Core::PlantFall::RootDust>([this](const Core::PlantFall::RootDust& dust) {
+		constexpr size_t MAX_ROOTS = 32;   // DESIGN: contacts considered per drawn frame
+		if (Enabled() && roots.size() < MAX_ROOTS) roots.push_back(dust);
+	});
 	DisplaySink::Listen<Core::Fx::Teleport>([this](const Core::Fx::Teleport& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::Sacrifice>([this](const Core::Fx::Sacrifice& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::Remnant>([this](const Core::Fx::Remnant& m) { Push(m); });
@@ -90,6 +94,7 @@ int System::Order() const { return DRAW_ORDER; }
 void System::Resumed() {
 	lastStep = -1;
 	asks.clear();
+	roots.clear();
 	wrecksKnown = false;     // wrecks made meanwhile are tinted, not scorched
 	wrecks.clear();
 }
@@ -188,6 +193,7 @@ void System::Kill() {
 	state.craters.clear();     // the next Prepare makes the rest again
 	walkers = {};
 	asks.clear();
+	roots.clear();
 	pulsing.clear();
 	wrecks.clear();
 	clock = {};

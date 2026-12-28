@@ -18,7 +18,11 @@
 #include <cmath>
 #include <utility>
 
+#include "Game/KT1/Core/PlantFall/RootDust.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
@@ -379,6 +383,15 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f, float overlap) 
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
 	// PARITY:proptree.lua:73-86, 154-157 the first swing is the depth of the touch in map units
 	Fall(falls, ux, uz, f, false, d->kind == PF::SINGLE ? std::max(WHACK, overlap / MU) : WHACK);
+
+	// Only the newly contacted stem, never a blast, a sway or a tree falling after burnout.
+	if (!state.fallen.contains(falls)) return;
+	const float3& base = t->pos;
+	PF::RootDust dust{{base.x, base.y, base.z}, ux, uz, gs->frameNum, 0};
+	const int32_t teams = std::min(teamHandler.ActiveAllyTeams(), Core::Fx::SEEN_ALLY_TEAMS);
+	for (int32_t team = 0; team < teams; ++team)
+		if (IntelCoverageApi::PointSeen(team, base.x, base.y, base.z, true)) dust.seen |= 1u << team;
+	DisplayEvents::Send(dust);
 }
 
 void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, until it lies flat

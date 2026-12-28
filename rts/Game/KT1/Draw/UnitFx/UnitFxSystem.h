@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Damage/CombatEvents.h"
+#include "Game/KT1/Core/PlantFall/RootDust.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxBook.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxLogic.h"
@@ -120,6 +121,7 @@ private:
 	KT1::FxDraw::RibbonRenderer contrailRenderer;
 	bool contrailDrawable = false;
 	std::vector<Ask> asks;
+	std::vector<Core::PlantFall::RootDust> roots;   // separate from unit events, bounded on receipt
 	std::vector<SeenUnit> seen;               // gathered this drawn frame
 	std::vector<int32_t> pulsing;             // admitted ambient units, ascending id
 	std::vector<SeenUnit> pulsingNow;

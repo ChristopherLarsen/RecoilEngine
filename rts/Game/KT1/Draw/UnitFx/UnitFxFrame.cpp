@@ -3,6 +3,7 @@
 // the last drawn frame: what is in view is gathered for the polls and trails, and the logic emits.
 
 #include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+#include "Game/KT1/Draw/UnitFx/RootDust.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,12 +34,14 @@ void System::Genesis(const DrawContext& ctx) {
 	gathered = false;
 	if (!Prepare(ctx.view)) {
 		asks.clear();
+		roots.clear();
 		return;
 	}
 	auto& fxView = KT1::FxDraw::View();
 	fxView.Frame(ctx.facts);
 	if (viewer.NeedsClear(fxView.LocalAllyTeam(), fxView.FullView(), ctx.facts.Step())) {
 		for (auto& pool : state.pools) KT1::FxDraw::ClearPool(pool);
+		roots.clear();
 		ClearDamaged(state);
 		state.ambient.clear();
 		state.charging.clear();
@@ -63,6 +66,18 @@ void System::Genesis(const DrawContext& ctx) {
 	drawing = &ctx;
 	HandleAsks(ctx, step);
 	for (int32_t k = lastStep + 1; k <= step; k++) RunStep(ctx, k);
+	// Spend only what is left after the unit effects. Never repeat on catch-up steps.
+	if (!roots.empty()) {
+		constexpr int MAX_PUFFS = 8;   // DESIGN: one per admitted contact, per drawn frame
+		const Frame frame = MakeFrame(ctx, step);
+		const Env env = MakeEnv(ctx);
+		int emitted = 0;
+		for (const auto& root : roots) {
+			if (!InView(ctx.facts.Camera().viewProj, root.pos)) continue;
+			if (EmitRootDust(state, frame, env, root) && ++emitted >= MAX_PUFFS) break;
+		}
+		roots.clear();
+	}
 	drawing = nullptr;
 	lastStep = step;
 }
