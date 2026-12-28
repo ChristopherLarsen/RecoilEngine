@@ -509,6 +509,7 @@ private:
 	int gqKey = -1;
 	int gqDoneKey = -1;
 	int gqFrame = -1;
+	int gqServed = -1;           ///< current terrain queue only, shared passage start for this direction
 	int gqBestFrame = 0;
 	float gqBest = 0.0f;
 	float gqRoom = 0.0f;

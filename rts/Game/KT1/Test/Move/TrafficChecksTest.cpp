@@ -250,6 +250,32 @@ KT1_CASE("MOVE-GAP-ASIDE", "PTH-002-B: who waits for the other side at a gap sta
 	KT1_CHECK(!CountsInside(16.0f, -27.7f, w, 2.0f, true) && !CountsInside(16.0f, -27.7f, w, 2.0f, false) && !CountsInside(16.0f, 20.0f, w, 2.0f, false));
 }
 
+KT1_CASE("MOVE-GAP-FLOW", "PTH-002-B: contested passage starts at the mouth and ends before the next direction enters") {
+	using namespace KT1::Core::Move;
+	GapSide left{true, true, 100, 7}, right{false, true, 110, 3};
+	constexpr int turn = 90;
+	// Both fronts queued long ago. A follower still gets room to follow the first mover.
+	left.served = PassageStart(left, right, 400);
+	KT1_CHECK(left.served == 400 && !WaitsItsTurn(left, right, 401, turn));
+	KT1_CHECK(WaitsItsTurn(right, left, 401, turn));
+	left.id = 8;
+	left.since = 120;
+	KT1_CHECK(PassageStart(left, right, 492) == 400);
+	KT1_CHECK(WaitsItsTurn(left, right, 491, turn));
+	KT1_CHECK(!WaitsBeside(left, right, true, false, 491, turn));
+	left.inside = false;
+	// A younger right queue gets the next opening even when the left head predates it.
+	right.since = 150;
+	KT1_CHECK(WaitsItsTurn(left, right, 495, turn) && !WaitsItsTurn(right, left, 495, turn));
+	right.inside = true;
+	right.served = PassageStart(right, left, 496);
+	KT1_CHECK(right.served == 496 && !WaitsItsTurn(right, left, 497, turn));
+	KT1_CHECK(WaitsItsTurn(left, right, 497, turn));
+	right.inside = false;
+	KT1_CHECK(!WaitsItsTurn(left, right, 600, turn) && WaitsItsTurn(right, left, 600, turn));
+	KT1_CHECK(!WaitsItsTurn(right, GapSide{}, 600, turn));
+}
+
 KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lane, one side goes and the other waits (L22903)") {
 	using namespace KT1::Core::Move;
 	const float w = 16.0f;

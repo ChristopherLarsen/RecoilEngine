@@ -278,7 +278,24 @@ inline constexpr bool TooFarForShutGap(bool shut, float along, float least) { re
 
 // PTH-002-B. DESIGN: two groups that meet at a gap one of them fits through take turns. One side at the gap: the frame its first unit joined the
 // queue, and that unit's id. `inside`: one of the side is in the gap or its mouth, or has just come out of it.
-struct GapSide { bool inside = false; bool waits = false; int since = 0; int id = 0; };
+struct GapSide {
+	bool inside = false;
+	bool waits = false;
+	int since = 0;
+	int id = 0;
+	int served = -1; // start of the last contested passage in this direction
+};
+
+// PTH-002-B, L24612. Both queues can be older than a turn before the first crossing.
+// Start the service clock at the mouth, not on joining the back of the queue. Followers
+// share the same start even when the closest mover changes. Never renew while draining.
+inline constexpr int PassageStart(const GapSide& own, const GapSide& other, int frame)
+{
+	if (own.inside && !other.inside && other.waits && own.served <= other.served)
+		return frame;
+	return own.served;
+}
+
 // Whether a unit still before the mouth waits for the other side: while that is inside; else, with its own side inside, once the other's first has
 // waited longer than a turn; else the side whose first unit came first goes.
 inline constexpr bool WaitsItsTurn(const GapSide& own, const GapSide& other, int frame, int turn)
@@ -288,7 +305,11 @@ inline constexpr bool WaitsItsTurn(const GapSide& own, const GapSide& other, int
 	if (!other.waits)
 		return false;
 	if (own.inside)
-		return (frame - other.since) > turn;
+		return (frame - (own.served >= 0? own.served: other.since)) > turn;
+	// The lane has emptied. Give the less recently served side the next opening.
+	// With no service history use the original arrival order and id tie-break.
+	if (own.served != other.served)
+		return own.served > other.served;
 	return other.since < own.since || (other.since == own.since && other.id < own.id);
 }
 

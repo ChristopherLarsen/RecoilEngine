@@ -244,6 +244,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqKey),
 	CR_MEMBER(gqDoneKey),
 	CR_MEMBER(gqFrame),
+	CR_MEMBER(gqServed),
 	CR_MEMBER(gqBestFrame),
 	CR_MEMBER(gqBest),
 	CR_MEMBER(gqRoom),
@@ -5858,6 +5859,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			return;
 
 		gqFrame = gs->frameNum;
+		gqServed = -1;
 		gqBest = GapWayLeft(s);
 		gqBestFrame = gs->frameNum;
 	}
@@ -5886,6 +5888,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 	// the two sides at a gap in terrain (KT1::Core::Move::WaitsItsTurn), each by its unit nearest the gap
 	const bool turns = GapTurnsOn() && gqWidth <= 0.0f;
+	static const SupComSimSwitch::Switch flow{"SupComGapFlow", true};
+	const bool shareTurn = turns && GapAsideOn() && flow;
 	const float turnW = HalfSize() * 2.0f;
 	const bool aside = GapAsideOn();
 	const float3 gapRight = float3(gqDir.z, 0.0f, -gqDir.x);
@@ -5906,6 +5910,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	const auto lost = [&](const CSupComGroundMoveType* mt) { return !mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPT_LOST; };
 	KT1::Core::Move::GapSide mineSide = {mineInside, true, gqFrame, owner->id};
 	KT1::Core::Move::GapSide otherSide;
+	if (shareTurn)
+		mineSide.served = gqServed;
 	float mineLeft = (aside && lost(this))? std::numeric_limits<float>::max(): GapDist(pos);
 	float otherLeft = 0.0f;
 
@@ -5928,6 +5934,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			const float before = (gqPos - u->pos).dot(gqDir);
 			if (queued && mt->gqDir.dot(gqDir) > 0.0f) {
 				const float left = GapDist(u->pos);
+				if (shareTurn)
+					mineSide.served = std::max(mineSide.served, mt->gqServed);
 				mineSide.inside |= countsInside(u->pos, before, mt->gqAside || mt->gqHeld);
 				if (!(aside && lost(mt)) && KT1::Core::Move::NearerInQueue(left, u->id, mineLeft, mineSide.id)) {
 					mineLeft = left;
@@ -5936,6 +5944,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 				}
 			} else if (queued) {
 				const float left = mt->GapDist(u->pos);
+				if (shareTurn)
+					otherSide.served = std::max(otherSide.served, mt->gqServed);
 				otherSide.inside |= countsInside(u->pos, -before, mt->gqAside || mt->gqHeld);
 				if (left <= turnW * (GAPT_HOLD + (GapAsideOn()? 2.0f: 1.0f)) && !lost(mt) &&
 					(!otherSide.waits || KT1::Core::Move::NearerInQueue(left, u->id, otherLeft, otherSide.id))) {
@@ -6055,6 +6065,11 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	}
 
 	const float own = wayLeft(pos);
+
+	// Carry a single start frame across changes of the head of this queue.
+	// A new gap resets it at admission. No new global or per-map queue state.
+	if (shareTurn)
+		gqServed = mineSide.served = KT1::Core::Move::PassageStart(mineSide, otherSide, gs->frameNum);
 
 	// the other side's turn: no nearer than GAPT_HOLD widths. One already in the mouth goes on
 	const bool waits = turns && (aside?
