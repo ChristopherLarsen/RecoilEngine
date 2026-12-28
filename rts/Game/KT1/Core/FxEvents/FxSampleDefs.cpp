@@ -229,7 +229,9 @@ uint8_t AmbientTierOf(std::string_view ecoCode) {
 
 void ReadMoveDesc(std::string_view desc, UnitDefFx& out) {
 	bool found = false;
-	out.loco = LocomotionOf(DescValue(desc, "a_loco", found));
+	const auto loco = DescValue(desc, "a_loco", found);
+	out.loco = LocomotionOf(loco);
+	Flag(out.flags, UnitDefFlag::SurfaceHull, loco == "wake");
 	out.legs = Byte(DescNumber(desc, "a_legs", DescNumber(desc, "legs", 0.0f)));
 	out.descW = DescNumber(desc, "w", 0.0f);
 	out.descL = DescNumber(desc, "l", 0.0f);
