@@ -828,6 +828,31 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 // Only an accepted player order supersedes pending orders. A plain attack can keep
 // an active hold, but a deferred move must never replace the new attack.
 void Formations::Accepted(int32_t unit, const Command& c) {
+	// Only the player's tag edit, never a tracker's removal or an ALT
+	// remove-by-command. Leaving a cancelled slot held can reissue its move.
+	if (c.GetID() == CMD_REMOVE) {
+		if ((c.GetOpts() & (ALT_KEY | INTERNAL_ORDER)) != 0 || c.GetNumParams() == 0) return;
+		const auto current = state.held.find(unit);
+		if (current == state.held.end() || current->second.order == CMD_PATROL) return;   // patrol visits rotate separately
+		const CUnit* u = Doors::Unit(unit);
+		if (u == nullptr || u->unitDef->IsFactoryUnit()) return;
+		const auto selected = [&](const Command& order) {
+			for (unsigned int p = 0; p < c.GetNumParams(); ++p)
+				if (static_cast<float>(order.GetTag()) == c.GetParam(p)) return true;
+			return false;
+		};
+		using Removal = F::State::Removal;
+		switch (state.AfterRemoval(unit, Doors::Queue(*u), selected, IsSlotOrder)) {
+			case Removal::Keep: break;
+			case Removal::End: EndHold(unit); break;
+			case Removal::Advance:
+				Uncap(unit, current->second);
+				ReleaseFollower(unit);
+				state.TakeAfterRemoval(unit);
+				break;
+		}
+		return;
+	}
 	if ((c.GetOpts() & (SHIFT_KEY | INTERNAL_ORDER)) != 0) return;
 	if (Ends(c.GetID()) || c.GetID() == CMD_ATTACK) state.CancelPending(unit);
 }
@@ -1223,7 +1248,7 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 
 // stopped short or pushed off: the slot again. An order given may end the unit and its hold: the record is not used after it.
 void Formations::Retry(CUnit& u, F::HoldRecord& m, Num off, int32_t f) {
-	if (!F::RetryDue(m, f, GAME_SPEED)) return;
+	if (!F::RetryFromQueue(m, f, GAME_SPEED, Doors::Queue(u))) return;
 	const float x = m.x, z = m.z;
 	const int32_t id = u.id;
 	if (F::RetryByWaypoint(off, MU)) {

@@ -64,6 +64,19 @@ KT1_CASE("FRM-006-HANDOVER", "R2: the leader changes on death or leaving only, n
 	KT1_CHECK_EQ(s.LeaderOf(g + 1, living), -1);   // no such group
 }
 
+KT1_CASE("FRM-006-LEADER-CANCEL", "Cancelling a leader's marker before a queued leg elects another leader on the first") {
+	State s;
+	const int32_t g = Move(s, {{1, 2}, {2, 7}, {3, 4}});
+	const int32_t later = s.NewGroup(0, 1);
+	s.next[2].emplace_back().group = later;
+	Alive living;
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 2);
+	s.TakeAfterRemoval(2);
+	KT1_CHECK(!s.leads[g].arrived && !s.leads[g].Counted(2));
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 3);
+	KT1_CHECK(s.held[2].group == later && s.next.empty());
+}
+
 KT1_CASE("FRM-006-LEADER-DONE", "R2, R3: a leader that finished its leg and went on is not replaced; the others finish at their slots") {
 	State s;
 	const int32_t g = Move(s, {{1, 2}, {2, 7}});

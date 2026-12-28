@@ -111,7 +111,7 @@ int LHeld(lua_State* L) {
 } // namespace
 
 int Formations::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
-	constexpr int TEAM = 2, PLAYER = 7;   // DESIGN: AllowCommand's arguments after the unit
+	constexpr int TEAM = 2, COMMAND = 3, PLAYER = 7;   // DESIGN: AllowCommand's arguments after the unit
 	const int unit = luaL_checkint(L, first);
 	const bool rings = name == "Group guard rings";
 	if (callin == "UnitDestroyed") {
@@ -131,7 +131,9 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 		return 0;
 	}
 	if (callin == "UnitCommand") {
-		if (!issuing && !state.batches.empty() && luaL_optint(L, first + PLAYER, -1) >= 0)
+		if (issuing) return 0;
+		const bool marker = state.held.contains(unit) && lua_tointeger(L, first + COMMAND) == CMD_REMOVE;
+		if ((!state.batches.empty() || marker) && luaL_optint(L, first + PLAYER, -1) >= 0)
 			Accepted(unit, PlacedAsk::ReadCommand(L, first));
 		return 0;
 	}

@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Formations/FormationLayout.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Formations/GuardRings.h"
+#include "Game/KT1/Core/Orders/QueueRemoval.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Formations;
@@ -545,6 +546,28 @@ KT1_CASE("FRM-TRAVEL-UNCAPPED", "FRM-001-J: the slowest members set the travel p
 	KT1_CHECK(CapOnMove(true, 12, false, GroupPace(12, speed), 12));
 	for (const bool fly: {false, true})
 		KT1_CHECK_EQ(TravelWant(61, 60, 12, 20, fly, held, speed), LawWant(61, 60, 12, 20, fly));
+}
+
+KT1_CASE("FRM-RETRY-PREFIX", "An internal attack and fight hide a patrol or shifted order from the two-command rest look") {
+	struct Entry {
+		int32_t id;
+		bool internal;
+		bool IsInternalOrder() const { return internal; }
+	};
+	HoldRecord h;
+	h.order = 15;
+	std::vector<Entry> q = {{20, true}, {16, true}, {15, false}, {15, false}};
+	KT1_CHECK(AtRest(h, true, true, 48, 8, true, true) == RestStep::Retry && !RetryByWaypoint(48, 8));
+	KT1_CHECK(!RetryFromQueue(h, 10, 30, q));
+	q = {{10, true}, {16, true}, {20, true}, {10, false}};
+	KT1_CHECK(!RetryFromQueue(h, 40, 30, q));
+	KT1_CHECK(h.retries == 0 && h.retryAt == 0);
+	// Genuine obstacle recovery still runs on the original cadence.
+	q.pop_back();
+	KT1_CHECK(RetryFromQueue(h, 40, 30, q) && h.retries == 1 && h.retryAt == 70);
+	q.clear();
+	KT1_CHECK(!RetryFromQueue(h, 69, 30, q));
+	KT1_CHECK(RetryFromQueue(h, 70, 30, q) && h.retries == 2);
 }
 
 KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn step and the settle time") {
@@ -1134,6 +1157,127 @@ KT1_CASE("FRM-CORE-CENTREMOVE", "FRM-001 v10: moving the centre re-lays each hel
 		KT1_CHECK(h.x == slot.x + 100 && h.z == slot.z + 200);
 		KT1_CHECK(h.across == slot.across && h.behind == slot.behind);
 	}
+}
+
+KT1_CASE("FRM-REMOVE-MARKER", "Deleting an active formation visit releases its hold and leaves other visits alone") {
+	struct Entry {
+		int32_t tag;
+		Num x;
+		bool internal = false;
+		bool IsInternalOrder() const { return internal; }
+	};
+	using Removal = State::Removal;
+	State s;
+	HoldRecord a, b;
+	a.x = 100;
+	b.x = 300;
+	a.group = s.NewGroup(0, 0);
+	b.group = s.NewGroup(0, 0);
+	s.held[1] = a;
+	const Entry first{7, 100}, second{8, 300}, job{9, 100, true};
+	const auto slot = [](const Entry& e, const HoldRecord& m) { return RunsSlot(true, e.x, 0, m, 8); };
+	std::vector<Entry> q{first};
+	const auto edit = [&](int tag, int other = -1) {
+		const auto selected = [&](const Entry& e) { return e.tag == tag || e.tag == other; };
+		const auto result = s.AfterRemoval(1, q, selected, slot);
+		if (result == Removal::Advance) s.TakeAfterRemoval(1);
+		if (result == Removal::End) s.DropHold(1);
+		bool head = KT1::Core::Orders::RemoveQueued(q, selected, [](const Entry&) {});
+		if (head) {
+			if (KT1::Core::Orders::RequeueFinished(true, true, head)) q.push_back(q.front());
+			q.erase(q.begin());
+		}
+		return result;
+	};
+	KT1_CHECK(edit(99) == Removal::Keep && q.size() == 1);
+	KT1_CHECK(edit(7) == Removal::End && q.empty() && s.held.empty());   // even with repeat on
+	s.held[1] = a;
+	q = {job, first, second};
+	KT1_CHECK(edit(9) == Removal::Keep);   // taking back an internal job
+	KT1_CHECK(edit(8) == Removal::Keep && q.front().tag == 7);
+	q = {{11, 104}, first};              // INSERT then REMOVE, inside rewrite allowance
+	KT1_CHECK(edit(7) == Removal::Keep && q.front().tag == 11);
+	q = {job, first, second};             // B is an independent order
+	KT1_CHECK(edit(7) == Removal::End && q.size() == 2 && q.back().tag == 8);
+	s.held[1] = a;
+	s.next[1] = {b};
+	q = {first, second};                  // B has a queued formation of its own
+	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == b.group && q.front().tag == 8);
+	KT1_CHECK(edit(8) == Removal::End && s.held.empty() && q.empty());
+	s.held[1] = a;
+	s.next[1] = {b};
+	q = {first, second};
+	KT1_CHECK(edit(7, 8) == Removal::End && q.empty() && s.next.empty());
+
+	// Same slot, different visit and group. Consume each selected tag once.
+	HoldRecord back = a;
+	back.group = s.NewGroup(0, 0);
+	const auto circuit = [&] {
+		s.held[1] = a;
+		s.next[1] = {b, back};
+		q = {first, second, {12, 100}};
+	};
+	circuit();
+	KT1_CHECK(edit(12) == Removal::Keep && s.held[1].group == a.group);
+	circuit();
+	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == b.group && q.front().tag == 8);
+	KT1_CHECK(edit(8) == Removal::Advance && s.held[1].group == back.group && q.front().tag == 12);
+	circuit();
+	KT1_CHECK(edit(7, 8) == Removal::Advance && s.held[1].group == back.group && q.front().tag == 12);
+	circuit();
+	KT1_CHECK(edit(12, 7) == Removal::Advance && s.held[1].group == b.group && q.size() == 1);
+	KT1_CHECK(s.next.empty() && s.HoldIn(1, back.group) == nullptr);
+	circuit();
+	KT1_CHECK(edit(8) == Removal::Keep);
+	KT1_CHECK(edit(7) == Removal::Advance && s.held[1].group == back.group);
+
+	// A1 B A2 C A3: removing both earlier As must leave C before A3.
+	HoldRecord c = b, last = a;
+	c.x = 500;
+	c.group = s.NewGroup(0, 0);
+	last.group = s.NewGroup(0, 0);
+	const auto longRoute = [&] {
+		circuit();
+		s.next[1].push_back(c);
+		s.next[1].push_back(last);
+		q.push_back({13, 500});
+		q.push_back({14, 100});
+	};
+	const auto inQueue = [&](const HoldRecord& m) {
+		return std::any_of(q.begin(), q.end(), [&](const Entry& e) { return slot(e, m); });
+	};
+	for (const int mode: {0, 1, 2}) {
+		longRoute();
+		if (mode == 0) {
+			KT1_CHECK(edit(7, 12) == Removal::Advance);
+		} else if (mode == 1) {
+			KT1_CHECK(edit(7) == Removal::Advance);
+			KT1_CHECK(edit(12) == Removal::Keep);
+		} else {
+			KT1_CHECK(edit(12) == Removal::Keep && s.HoldIn(1, back.group) == nullptr);
+			KT1_CHECK(edit(7) == Removal::Advance);
+		}
+		KT1_CHECK(s.HoldIn(1, a.group) == nullptr && s.HoldIn(1, back.group) == nullptr);
+		KT1_CHECK(s.held[1].group == b.group && s.next[1].size() == 2);
+		KT1_CHECK(q.size() == 3 && q.front().tag == 8 && q[1].tag == 13 && q.back().tag == 14);
+		for (const auto group: {c.group, last.group}) {
+			q.erase(q.begin());   // natural completion of B, then C
+			const auto* due = s.NextDue(1, inQueue);
+			KT1_CHECK(due && due->group == group);
+			if (due) s.TakeNext(1);
+			KT1_CHECK(s.held[1].group == group);
+		}
+		KT1_CHECK(s.next.empty() && s.HoldIn(1, back.group) == nullptr);
+	}
+	longRoute();
+	q.insert(q.begin() + 2, {17, 700});   // a plain order between held visits
+	KT1_CHECK(edit(99) == Removal::Keep && s.next[1].size() == 4);
+	KT1_CHECK(edit(7, 12) == Removal::Advance && q.size() == 4 && q[1].tag == 17);
+	KT1_CHECK(s.held[1].group == b.group && s.next[1].size() == 2 && !s.HoldIn(1, back.group));
+	longRoute();
+	q.insert(q.begin() + 2, {18, 104});   // A2 replacement inserted before its old tag
+	KT1_CHECK(edit(12) == Removal::Keep && s.next[1].size() == 4 && s.HoldIn(1, back.group));
+	KT1_CHECK(edit(18) == Removal::Keep && s.next[1].size() == 3 && !s.HoldIn(1, back.group));
 }
 
 KT1_CASE("FRM-DS128-QUEUED-HOLD", "DS-000128: a queued formation move leaves the running one's hold, group and pace alone until its order is done") {
