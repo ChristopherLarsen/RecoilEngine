@@ -143,6 +143,7 @@ protected:
 	}
 	void Update(float dt) override {
 		RefreshGiftView();
+		if (open && observersOnly != (Observing() && !M::Replay())) ShowTarget();
 		for (const auto& gift: PingInbox::TakeGifts()) Gifted(gift);
 		PortLeavesTest(dt);
 		const bool copy = U::Keys().ctrl;
@@ -239,7 +240,7 @@ private:
 			if (!ArgNil(0)) camera = ArgBool(0);
 			lua_pushboolean(L, camera);
 		} else if (name == "cols") HudKit::PushValue(L, columns);
-		else if (name == "target") HudKit::PushValue(L, C::TargetLabel(target));
+		else if (name == "target") HudKit::PushValue(L, C::TargetLabel(target, Observing() && !M::Replay()));
 		else if (name == "click") {               // the line's number, the copy modifier
 			const auto* l = Find(static_cast<int>(ArgNumber(0)));
 			lua_pushboolean(L, l != nullptr && Click(*l, ArgBool(1)));
@@ -350,7 +351,8 @@ private:
 	}
 	void ShowCamera() { HudKit::Text("chat-view", camera ? "View on" : "View off"); }
 	void ShowTarget() {   // port 27-023: console mode shows "Console:" and marks the chat line
-		HudKit::Text("chat-to", console ? "Console:" : Esc(prompt ? *prompt : C::TargetLabel(target)));
+		observersOnly = Observing() && !M::Replay();
+		HudKit::Text("chat-to", console ? "Console:" : Esc(prompt ? *prompt : C::TargetLabel(target, observersOnly)));
 		HudKit::Class("chatline", "console", console);
 	}
 
@@ -890,6 +892,7 @@ private:
 	int pageRows = C::WINDOW_LINES;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
+	bool observersOnly = false;
 	C::History history;                            // port 27-023: console lines
 	C::History sentHistory{{}, -1, {}, C::SENT_HISTORY};   // PARITY: the last 32 sent chat lines
 	bool copyMode = false;

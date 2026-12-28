@@ -266,7 +266,8 @@ inline float FeedOpacity(float age, float fade) {
 }
 // PARITY (ChatController.ActivateChat): the default channel flips with Shift; Enter is the default, Shift+Enter the other
 inline bool ToAllies(bool defaultAllies, bool shift) { return defaultAllies != shift; }
-inline std::string TargetLabel(const Target& t) {
+inline std::string TargetLabel(const Target& t, bool liveObserver = false) {
+	if (liveObserver && t.kind != Target::Kind::Player) return "Observers:";
 	return t.kind == Target::Kind::All ? "All:" : t.kind == Target::Kind::Allies ? "Allies:" : "To " + t.name + ":";
 }
 
@@ -488,6 +489,10 @@ struct Heading { std::string line; std::optional<std::string> sender; };
 inline Heading Head(const std::string& msg) {
 	const auto s = Sender(msg);
 	if (!s) return {msg, std::nullopt};
+	// Game.cpp appends " whispered " to the sender's already space-terminated
+	// label for observers and replays. Keep the named recipient in the words.
+	if (std::string_view(msg).substr(s->first.size() + 2).starts_with("  whispered "))
+		return {s->first + " " + s->rest, s->first};
 	size_t i = 0;
 	while (i < s->rest.size() && std::isalpha(static_cast<unsigned char>(s->rest[i])) != 0) ++i;
 	if (i > 0 && i < s->rest.size() && s->rest[i] == ':') {

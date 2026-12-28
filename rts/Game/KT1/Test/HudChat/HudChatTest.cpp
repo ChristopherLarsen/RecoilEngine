@@ -173,6 +173,8 @@ KT1_CASE("HUD-CHAT-BOUND", "a saved name is never a fresh prefix for chat or an 
 }
 
 KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
+	KT1_CHECK(TargetLabel({}, true) == "Observers:" && TargetLabel({Target::Kind::Allies}, true) == "Observers:");
+	KT1_CHECK(TargetLabel({Target::Kind::Player, "Ann", 1, 4}, true) == "To Ann:");
 	const std::vector<std::string> p = {"Ann", "Bob"};
 	Target t;
 	t = NextTarget(t, p, false);
@@ -307,6 +309,15 @@ KT1_CASE("HUD-CHAT-CONSOLE-SHARED", "with other people in the match console mode
 }
 
 KT1_CASE("HUD-CHAT-PARTS", "a line in its parts: for whom, by whom, and the words, wrapped with room for the first two") {
+	const auto observed = Head("<Ann>  whispered Bob Li: hi");
+	const auto plain = InParts(observed.line, observed.sender, 60);
+	const auto glass = Rows(observed.line, 60, false, observed.sender);
+	KT1_CHECK(observed.line == "Ann whispered Bob Li: hi" && observed.sender == "Ann");
+	KT1_CHECK(plain.name == "Ann" && plain.to.empty() && plain.rows.front() == "whispered Bob Li: hi");
+	KT1_CHECK(glass.front().name == "Ann" && glass.front().text == "whispered Bob Li: hi");
+	const auto echo = Head("You whispered Bob: hi");
+	KT1_CHECK(!echo.sender && InParts(echo.line, echo.sender, 60).rows.front() == "You whispered Bob: hi");
+	KT1_CHECK(Head("<Ann> whispered a secret").line == "Ann to all: whispered a secret");
 	const auto ally = InParts(Head("<Ann> Allies: second shield is up, push the crossing").line, "Ann", 31);
 	KT1_CHECK_EQ(ally.to, std::string("allies"));
 	KT1_CHECK_EQ(ally.name, std::string("Ann"));
