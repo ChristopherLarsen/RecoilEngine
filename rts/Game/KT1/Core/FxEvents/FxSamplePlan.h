@@ -85,6 +85,8 @@ int32_t SpreadPieces(int32_t pieces, int32_t step, std::array<int32_t, BUILD_POI
 int32_t FootPieces(std::span<const std::string_view> pieces, int32_t legs, std::array<int32_t, TRACK_FEET>& out);
 // the pieces whose names start "contrail" (any case), in model order, at most CONTRAIL_POINTS. Returns the entries used.
 int32_t ContrailPieces(std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out);
+// Fill an otherwise empty contrail binding from a complete, unambiguous pair of wingtip sockets.
+bool FighterWingPair(const UnitDefFx& def, std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out);
 // appends weapon number `index + 1` to the sample; false: the sample is full
 bool AddMuzzle(MuzzleSample& sample, int32_t index, const Vec3& muzzle);
 

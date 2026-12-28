@@ -83,6 +83,26 @@ int32_t ContrailPieces(std::span<const std::string_view> pieces, std::array<int3
 	return n;
 }
 
+bool FighterWingPair(const UnitDefFx& def, std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out) {
+	constexpr auto required = UnitDefFlag::CanFly | UnitDefFlag::Contrail;
+	if (out[0] >= 0 || (def.flags & required) != required || std::string_view(def.name) != "t1_air_fight_a") return false;
+	int32_t left = -1, right = -1;
+	for (size_t i = 0; i < pieces.size(); ++i) {
+		if (pieces[i] == "socket_wingtip_l") {
+			if (left >= 0) return false;
+			left = static_cast<int32_t>(i);
+		}
+		if (pieces[i] == "socket_wingtip_r") {
+			if (right >= 0) return false;
+			right = static_cast<int32_t>(i);
+		}
+	}
+	if (left < 0 || right < 0) return false;
+	out[0] = left;
+	out[1] = right;
+	return true;
+}
+
 bool AddMuzzle(MuzzleSample& sample, int32_t index, const Vec3& muzzle) {
 	if (sample.count >= CHARGE_WEAPONS || index < 0 || index >= UINT8_MAX) return false;
 	sample.weapon[sample.count] = static_cast<uint8_t>(index + 1);

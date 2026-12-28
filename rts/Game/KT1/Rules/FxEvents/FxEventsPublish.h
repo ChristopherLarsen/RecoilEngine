@@ -46,7 +46,7 @@ private:
 		uint8_t nanos = 0;
 		std::array<int32_t, Core::Fx::CONTRAIL_POINTS> contrail{};
 		uint8_t feet = 0, contrails = 0;
-		bool nanoKnown = false, feetKnown = false, contrailKnown = false;
+		bool nanoKnown = false, feetKnown = false, contrailKnown = false, wingPair = false;
 	};
 	struct ShotVelocity { Core::Fx::Vec3 velocity; int step = -1; };
 	struct FeatureRot { std::array<float, 9> basis{}; float x = 0.0f, z = 0.0f; };   // DESIGN: a 3 x 3 rotation
