@@ -31,7 +31,7 @@ KT1_CASE("UI-GAP-027-L", "UI-GAP-027 v3: a marker named Expand: the ally's line 
 
 KT1_CASE("HUD-CHAT-UNKNOWN", "DS-000192: an unknown command is a local error to every target; a lone slash is chat") {
 	for (const auto kind : {Target::Kind::All, Target::Kind::Allies, Target::Kind::Player}) {
-		const Context ctx{{kind, kind == Target::Kind::Player ? "Bob" : ""}, false, {"Ann", "Bob"}, 1};
+		const Context ctx{{kind, kind == Target::Kind::Player ? "Bob" : "", 2, 3}, false, {"Ann", "Bob"}, 1};
 		const auto a = Parse("/Nothing x", ctx);
 		KT1_CHECK(a.kind == K::Error && a.text == "There is no command /Nothing. /help lists them.");
 		for (const char* line : {"/surender", "/alll hi", "/123", "/ hello", "//"}) KT1_CHECK(Parse(line, ctx).kind == K::Error);
@@ -56,7 +56,7 @@ KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	KT1_CHECK(Parse("/taunt 3", ctx).text == TAUNTS[2] && Parse("/taunt 9", ctx).kind == Action::Kind::Error);   // 18-115
 	KT1_CHECK(Parse("/gift-resources bob 50", ctx).share == 0.5f && !Parse("/gift-resources bob", ctx).share);
 	KT1_CHECK(Parse("/mute bob", ctx).kind == K::Mute && Parse("/surrender", ctx).kind == K::Recall && Parse("/clear", ctx).kind == K::Clear);
-	KT1_CHECK(Parse("hi", {{Target::Kind::Player, "Bob"}, false, {"Bob"}, 1}).kind == K::Whisper);
+	KT1_CHECK(Parse("hi", {{Target::Kind::Player, "Bob", 2, 3}, false, {"Bob"}, 1}).kind == K::Whisper);
 	KT1_CHECK(SayCommand(say, true) == "say s:hello" && SayCommand(Parse("/allies go", ctx), false) == "say a:go");
 }
 
@@ -103,7 +103,7 @@ KT1_CASE("HUD-CHAT-SESSION", "chat commands use session screens and recipient-on
 	KT1_CHECK(Parse("/pm ant hello", ctx).kind == K::Whisper);
 	const auto gift = Parse("/gift-resources 1 m ann", ctx);
 	KT1_CHECK(gift.name == "Ann" && gift.share == 0.01f && gift.resource == Action::Resource::Material);
-	ctx.target = {Target::Kind::Player, "Anton"};
+	ctx.target = {Target::Kind::Player, "Anton", 2, 3};
 	const auto energy = Parse("/gift-resources 100 energy", ctx);
 	KT1_CHECK(energy.name == "Anton" && energy.share == 1.0f && energy.resource == Action::Resource::Power);
 	KT1_CHECK(Parse("/gift-resources 101 mass Ann", ctx).kind == K::Error && Parse("/gift-resources 0 energy", ctx).kind == K::Error);
@@ -136,6 +136,78 @@ KT1_CASE("HUD-CHAT-DELIVERY", "long lines keep UTF-8 and channel and taunt filte
 	KT1_CHECK(PresetTaunt("<Ann> Nice try.") && !PresetTaunt("<Ann> Private: Nice try.") && !PresetTaunt("<Ann> Thanks. Nice try."));
 }
 
+KT1_CASE("HUD-CHAT-BOUND", "a saved name is never a fresh prefix for chat or an implicit resource gift") {
+	using T = Target::Kind;
+	const Target ann{T::Player, "Ann", 4, 1}, anna{T::Player, "Anna", 7, 2};
+	Context ctx{ann, false, {"Ann", "Anna"}};
+	KT1_CHECK(Eligible(4, 3, true, true) && !Eligible(4, 3, false, true));
+	KT1_CHECK(!Eligible(4, 3, true, false) && !Eligible(4, 4, true, true));
+	for (const auto* text: {"secret", "/gift-resources 20 mass", "/gift-resources 40 energy"}) {
+		ctx.players = {"Ann", "Anna"};
+		const auto a = Parse(text, ctx);
+		KT1_CHECK(a.saved == ann && Deliverable(a, ann, true));
+		KT1_CHECK(!Deliverable(a, anna, true));
+		KT1_CHECK(!Deliverable(a, {T::Player, "Ann", 7, 1}, true));   // name reused
+		KT1_CHECK(!Deliverable(a, {T::Player, "Anna", 4, 1}, true));  // slot reused
+		KT1_CHECK(!Deliverable(a, {T::Player, "Ann"}, true));         // absent or ambiguous
+		KT1_CHECK(Deliverable(a, ann, false) == !a.Gift());            // former ally
+		KT1_CHECK(Deliverable(a, {T::Player, "Ann", 4, 2}, true) == !a.Gift());
+		for (const auto& roster: std::vector<std::vector<std::string>>{{"Anna"}, {"Anna", "Annika"}, {}, {"ann"}, {"Ann", "Ann"}}) {
+			ctx.players = roster;
+			KT1_CHECK(Parse(text, ctx).kind == K::Error);
+		}
+	}
+	ctx.players = {"Anna", "Anton"};
+	for (const auto* text: {"/pm ann", "/pm ann secret", "/gift-resources 20 mass ann", "/gift-resources ann 10", "/gift-units ann"}) {
+		const auto a = Parse(text, ctx);
+		KT1_CHECK(!a.saved && Deliverable(a, anna, true));
+		KT1_CHECK(Deliverable(a, anna, false) == !a.Gift());
+	}
+	KT1_CHECK(Parse("/pm ant hello", ctx).name == "Anton");
+	KT1_CHECK(!Parse("/gift-units", ctx).Addressed());              // explicit cursor gift
+	ctx.players.push_back("Ann");
+	ctx.spectator = true;
+	KT1_CHECK(Parse("secret", ctx).kind == K::Error);
+	KT1_CHECK(Parse("/gift-resources 20 mass", ctx).kind == K::Error);
+}
+
+KT1_CASE("HUD-CHAT-NAME", "fresh commands prefer unique literal names and never resolve an empty or ambiguous address") {
+	const Target saved{Target::Kind::Player, "Nil", 4, 1};
+	const auto fails = [](const Action& a) {
+		return a.kind == K::Error && !a.Addressed() && !a.saved && !a.Gift() && !a.share && a.name.empty();
+	};
+	for (const auto& names: std::vector<std::vector<std::string>>{{"Nil"}, {"Nils"}, {"Nil", "Nils"}}) {
+		const Context ctx{saved, false, names};
+		for (const auto* line: {"/gift-resources", "/gift-resources  \t", "/pm", "/w", "/whisper", "/mute", "/unmute"})
+			KT1_CHECK(fails(Parse(line, ctx)));
+		KT1_CHECK(!FindPlayer(names, "") && !FindPlayer(names, " \t "));
+		KT1_CHECK(Parse("/gift-resources nil", ctx).name == names.front());
+		const auto cursor = Parse("/gift-units", ctx);
+		KT1_CHECK(cursor.kind == K::GiftUnits && !cursor.Addressed() && !cursor.saved);
+	}
+	Context ctx{saved, false, {"Nil", "Nils"}};
+	const auto implicitGift = Parse("/gift-resources 20 energy", ctx);
+	KT1_CHECK(implicitGift.saved == saved && Deliverable(implicitGift, saved, true));
+	KT1_CHECK(Parse("/gift-resources Nils", ctx).name == "Nils");
+	ctx.players = {"Ann", "ann", "Anna", "Anton"};
+	for (int pass = 0; pass < 2; ++pass) {
+		for (const auto* command: {"/w ", "/pm ", "/whisper ", "/gift-units ", "/gift-resources ", "/gift-resources 20 mass ", "/mute ", "/unmute "}) {
+			const std::string prefix(command);
+			KT1_CHECK(Parse(prefix + "Ann", ctx).name == "Ann" && Parse(prefix + "ann", ctx).name == "ann");
+			KT1_CHECK(Parse(prefix + "ANNA", ctx).name == "Anna" && Parse(prefix + "AnT", ctx).name == "Anton");
+			KT1_CHECK(fails(Parse(prefix + "ANN", ctx)) && fails(Parse(prefix + "An", ctx)));
+		}
+		KT1_CHECK(Parse("/pm ann secret", ctx).name == "ann" && fails(Parse("/w ANN secret", ctx)));
+		KT1_CHECK(Parse("/gift-resources ann 50", ctx).name == "ann" && fails(Parse("/gift-resources ANN 50", ctx)));
+		std::reverse(ctx.players.begin(), ctx.players.end());
+	}
+	ctx.players = {"Anna", "Annika", "Ann"};
+	KT1_CHECK(Parse("/pm aNN secret", ctx).name == "Ann");   // unique folded exact over two longer names
+	ctx.players.push_back("Ann");
+	KT1_CHECK(fails(Parse("/pm Ann secret", ctx)) && fails(Parse("/gift-units Ann", ctx)));
+	KT1_CHECK(fails(Parse("/gift-resources 20 energy ANN", ctx)));
+}
+
 KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
 	const std::vector<std::string> p = {"Ann", "Bob"};
 	Target t;
@@ -145,6 +217,27 @@ KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
 	KT1_CHECK(TargetLabel(t) == "To Ann:");
 	t = NextTarget(NextTarget(t, p, false), p, false);
 	KT1_CHECK(TargetLabel(t) == "All:" && TargetLabel(NextTarget({Target::Kind::Allies}, p, true)) == "All:");
+}
+
+KT1_CASE("HUD-CHAT-STALE", "a saved private draft cannot become public or redirect a gift after the roster changes") {
+	const Target ann{Target::Kind::Player, "Ann", 4, 1};
+	Context ctx{ann, false, {"Ann", "Anna"}};
+	const auto pick = Parse("/pm Ann", ctx);
+	KT1_CHECK(pick.kind == K::Recipient && Deliverable(pick, ann, true));
+	KT1_CHECK(WhisperCommands(ann.id, pick.text, 100).empty());
+	const auto secret = Parse("a:quiet", ctx);
+	KT1_CHECK(secret.kind == K::Whisper && Deliverable(secret, ann, false));
+	KT1_CHECK(WhisperCommands(ann.id, secret.text, 100) == std::vector<std::string>{"wbynum 4 a:quiet"});
+	const auto gift = Parse("/gift-resources 20 mass", ctx);
+	KT1_CHECK(gift.kind == K::GiftResources && Deliverable(gift, ann, true));
+	KT1_CHECK(!Deliverable(gift, {Target::Kind::Player, "Ann", 4, 8}, true));
+	ctx.players = {"Anna"};
+	for (const auto* line: {"", " \t "}) KT1_CHECK(Parse(line, ctx).kind == K::None);
+	for (const auto* line: {"a:quiet", "s:quiet", "/", "/gift-resources 20 mass"}) {
+		const auto failed = Parse(line, ctx);
+		KT1_CHECK(failed.kind == K::Error && !failed.Addressed());
+	}
+	KT1_CHECK(Parse("/all ready", ctx).kind == K::Say);   // public only by explicit request
 }
 
 KT1_CASE("HUD-CHAT-HINT", "the command hint and Tab") {

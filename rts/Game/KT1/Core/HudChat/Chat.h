@@ -39,6 +39,7 @@ constexpr std::array<const char*, 4> TAUNTS = {"Is that all you have?", "Nice tr
 struct Target {
 	enum class Kind { All, Allies, Player } kind = Kind::All;
 	std::string name = {};
+	int id = -1, team = -1;   // the resolved player, never a prefix after selection
 	bool operator==(const Target&) const = default;
 };
 struct Action {
@@ -47,7 +48,21 @@ struct Action {
 	bool allies = false;
 	std::optional<float> share = {};
 	enum class Resource { Both, Material, Power } resource = Resource::Both;
+	std::optional<Target> saved = {};
+	bool Gift() const { return kind == Kind::GiftUnits || kind == Kind::GiftResources; }
+	bool Addressed() const { return !name.empty() && (Gift() || kind == Kind::Whisper || kind == Kind::Recipient); }
 };
+
+// Only a fresh command can search by prefix. At dispatch the recipient must
+// still play under this exact ID/name. A gift must still go to the same army.
+inline bool Eligible(int player, int self, bool active, bool plays) {
+	return player >= 0 && player != self && active && plays;
+}
+inline bool Deliverable(const Action& action, const Target& live, bool canGift) {
+	if (!action.Addressed() || live.kind != Target::Kind::Player || live.id < 0 || live.name != action.name) return false;
+	if (action.saved && (action.saved->id != live.id || action.saved->name != live.name)) return false;
+	return !action.Gift() || (canGift && live.team >= 0 && (!action.saved || action.saved->team == live.team));
+}
 struct Context {
 	Target target = {};
 	bool spectator = false;
@@ -60,18 +75,25 @@ struct Context {
 	bool defeated = false;  // no army left: a player's chat, without the commands an army needs
 };
 
-// an exact name, else a prefix only one name has; case is nothing
+// A literal spelling outranks a folded name, which outranks a prefix.
+// A tie at the best rank is never resolved by roster order.
 inline std::optional<std::string> FindPlayer(const std::vector<std::string>& players, const std::string& query) {
-	const auto q = Lower(Trim(query));
-	if (q.empty()) return std::nullopt;
-	std::optional<std::string> hit;
-	for (const auto& n: players) if (Lower(n) == q) return n;
+	const auto literal = Trim(query);
+	if (literal.empty()) return std::nullopt;
+	const auto q = Lower(literal);
+	enum class Match { None, Prefix, Folded, Literal };
+	Match best = Match::None;
+	const std::string* hit = nullptr;
 	for (const auto& n: players) {
-		if (!HudKit::StartsWith(Lower(n), q)) continue;
-		if (hit) return std::nullopt;
-		hit = n;
+		const auto name = Lower(n);
+		if (!HudKit::StartsWith(name, q)) continue;
+		const auto rank = n == literal ? Match::Literal : name == q ? Match::Folded : Match::Prefix;
+		if (rank < best) continue;
+		hit = rank == best ? nullptr : &n;
+		best = rank;
 	}
-	return hit;
+	if (hit == nullptr) return std::nullopt;
+	return *hit;
 }
 
 struct Split { std::string first, rest; };
@@ -83,11 +105,19 @@ inline Split FirstWord(const std::string& s) {
 	return {s.substr(0, i), s.substr(j)};
 }
 
-inline Action NoPlayer(const std::string& q) { return {Action::Kind::Error, "No player " + q + "."}; }
+inline Action NoPlayer(const std::string& q) { return {Action::Kind::Error, q.empty() ? "Name a player." : "No player " + q + "."}; }
+inline Action Saved(const Context& ctx, Action::Kind kind, const std::string& text = {}) {
+	if (ctx.spectator) return {Action::Kind::Error, "Observers cannot whisper."};
+	const auto& target = ctx.target;
+	if (target.id < 0 || target.name.empty() || std::count(ctx.players.begin(), ctx.players.end(), target.name) != 1) return NoPlayer(target.name);
+	Action a{kind, text, target.name};
+	a.saved = target;
+	return a;
+}
 inline Action Whisper(const Context& ctx, const std::string& who, const std::string& text) {
 	if (ctx.spectator) return {Action::Kind::Error, "Observers cannot whisper."};
 	const auto n = FindPlayer(ctx.players, who);
-	if (!n) return NoPlayer(who.empty() ? "nil" : who);
+	if (!n) return NoPlayer(who);
 	if (Trim(text).empty()) return {Action::Kind::Recipient, {}, *n};
 	return {Action::Kind::Whisper, Trim(text), *n};
 }
@@ -157,13 +187,15 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 				const auto [end, error] = std::from_chars(who.data(), who.data() + who.size(), percent);
 				if (error != std::errc{} || end != who.data() + who.size() || percent < 1 || percent > 100)
 					return {K::Error, "Give a percentage from 1 to 100."};
-				auto a = Named(K::GiftResources, ctx, recipient.empty() && ctx.target.kind == Target::Kind::Player ? ctx.target.name : recipient);
+				auto a = recipient.empty() && ctx.target.kind == Target::Kind::Player
+					? Saved(ctx, K::GiftResources) : Named(K::GiftResources, ctx, recipient);
 				if (a.kind != K::GiftResources) return a;
 				a.share = static_cast<float>(percent) / 100.0f;
 				a.resource = (key == "m" || key == "mass") ? Action::Resource::Material : Action::Resource::Power;
 				return a;
 			}
-			auto a = Named(K::GiftResources, ctx, who.empty() ? "nil" : who);
+			if (who.empty()) return NoPlayer(who);
+			auto a = Named(K::GiftResources, ctx, who);
 			if (a.kind == K::GiftResources && !more.empty()) {
 				a.share = Share(more);
 				if (!a.share) return {K::Error, "Give a resource share, as /gift-resources Ann 50."};
@@ -205,7 +237,7 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		if (const auto name = FirstWord(Trim(text.substr(1))).first; !name.empty())
 			return {K::Error, "There is no command /" + name + ". /help lists them."};
 	}
-	if (ctx.target.kind == Target::Kind::Player) return Whisper(ctx, ctx.target.name, text);
+	if (ctx.target.kind == Target::Kind::Player) return Saved(ctx, Action::Kind::Whisper, text);
 	return {Action::Kind::Say, text, {}, ctx.target.kind == Target::Kind::Allies};
 }
 
