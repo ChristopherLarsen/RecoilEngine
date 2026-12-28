@@ -5,6 +5,7 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
 #include <algorithm>
+#include <string_view>
 
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -224,11 +225,19 @@ void System::GatherBuilders(const DrawContext& ctx) {
 	for (const int id : samples->Ids()) {
 		const Fx::BuildSample* s = samples->Current(id);
 		if (s == nullptr || !ctx.facts.IsVisible(id) || !ctx.view.Unit(id, u) || !u.inLos || u.icon || u.hidden) continue;
+		BuilderIn b;
 		if (s->targetIsFeature != 0) {
 			if (!DrawSight::PosSeen(s->targetMid.x, s->targetMid.y, s->targetMid.z)) continue;
 		} else {
 			UnitView target;
 			if (!ctx.view.Unit(s->target, target) || !target.inLos || target.hidden) continue;
+			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
+			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* def = defs->Current(target.defId);
+				const auto* unit = units->Current(s->target);
+				if (def != nullptr && std::string_view(def->name) == "t1_pgen_x" && unit != nullptr &&
+						unit->vel.x == 0.0f && unit->vel.z == 0.0f) b.capAxis = &unit->pos;
+			}
 		}
 		Fx::BuildSample& w = work.emplace_back(*s);
 		const Vec3 shift = DrawnShift(units, id, fraction);
@@ -240,7 +249,6 @@ void System::GatherBuilders(const DrawContext& ctx) {
 			w.targetBase += by.y;
 			for (int i = 0; i < w.points && i < Fx::BUILD_POINTS; i++) Move(w.targetPieces[i], by);
 		}
-		BuilderIn b;
 		b.builder = id;
 		b.work = &w;
 		if (const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) b.faction = def->faction;

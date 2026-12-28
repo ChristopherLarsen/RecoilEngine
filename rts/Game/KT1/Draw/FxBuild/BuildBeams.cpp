@@ -109,11 +109,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
-Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random) {
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis) {
 	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
 		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
-	Vec3 point = WeldPoint(c, w, random, insetEdges);
+	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
@@ -144,7 +144,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	if (!same || now < zap->born || now - zap->born >= hold) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
-		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random);
+		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis);
 		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
@@ -309,7 +309,7 @@ void BandOf(float progress, float height, float& bandY, float& left) {
 }
 
 // a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
-Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges) {
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis) {
 	const float base = work.targetBase;
 	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
 	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
@@ -343,6 +343,23 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	out.x = lateral(p->x, work.targetMid.x);
 	out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
 	out.z = lateral(p->z, work.targetMid.z);
+
+	// A two-piece body with a small cap above a low base. At the cap the body's
+	// full jitter would overshoot the roof (L24830). Keep the same three draws.
+	if (capAxis != nullptr && insetEdges && work.targetBuild >= 1.0f && points == 2 &&
+			low != nullptr && low->y < work.targetMid.y && p->y > work.targetMid.y) {
+		const float dx = p->x - capAxis->x, dz = p->z - capAxis->z;
+		const float gap = base + work.targetHeight - p->y;
+		const float lift = reach * Shape::WELD_Y_JITTER;
+		const float radius2 = dx * dx + dz * dz;
+		if (gap >= 0.0f && gap < lift && radius2 > 0.0f && radius2 + gap * gap < lift * lift) {
+			// DESIGN: a square one cap radius wide fits inside the sampled rim at every rotation.
+			const float scale = 0.5f * std::sqrt(radius2) / reach;
+			out.x = capAxis->x + (out.x - p->x) * scale;
+			out.y = p->y;
+			out.z = capAxis->z + (out.z - p->z) * scale;
+		}
+	}
 	return out;
 }
 

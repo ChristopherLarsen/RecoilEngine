@@ -195,6 +195,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
 	float dist = 0.0f;                // camera distance
 	bool visible = false;
+	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
 };
 
 struct BuildStats {
@@ -219,7 +220,8 @@ bool Welds(Core::Fx::BuildWork kind);
 Vec3 SurfaceEnd(const BeamsConfig& c, const Vec3& source, const Vec3& target, float targetRadius);
 // the band's height on a unit under construction and the share still to build
 void BandOf(float progress, float height, float& bandY, float& left);
-Vec3 WeldPoint(const BeamsConfig& c, const Core::Fx::BuildSample& work, KT1::FxDraw::Random& random, bool insetEdges = false);
+Vec3 WeldPoint(const BeamsConfig& c, const Core::Fx::BuildSample& work, KT1::FxDraw::Random& random, bool insetEdges = false,
+	const Vec3* capAxis = nullptr);
 Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age);
 void InitBeamsState(BeamsState& s, const BeamsConfig& c);
 // writes the frame's beams, bands, zaps and sparks
