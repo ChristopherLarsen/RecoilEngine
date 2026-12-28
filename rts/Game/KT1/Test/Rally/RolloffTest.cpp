@@ -123,7 +123,9 @@ KT1_CASE("ROLLOFF-WINGED", "a plane faces the default rally on a side-exit pad w
 	const Num forced = -90;
 	for (int facing = 0; facing < 4; ++facing) {
 		BuildSpinFacts f = Spun(points, LAND_SPINS, facing);
-		KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));  // non-winged tie
+		// FAC-002 R8a: a non-winged tie keeps the first exit except when
+		// facing north (2), where the last exit keeps it on the east side.
+		KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(facing == 2 ? -90 : 90));
 		f.winged = true;
 		KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(0));   // relative to the factory
 		f.own = &forced;
