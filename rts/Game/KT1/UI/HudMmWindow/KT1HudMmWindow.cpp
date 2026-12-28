@@ -99,20 +99,18 @@ private:
 			const auto* f = std::get_if<float>(&v);
 			return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
 		};
-		const auto flag = [this](const char* field, bool fallback) {
+		const auto flag = [this](const char* field) -> std::optional<bool> {
 			const auto v = ProfileField(TABLE, field);
-			const auto* b = std::get_if<bool>(&v);
-			return b != nullptr ? *b : fallback;
+			if (const auto* b = std::get_if<bool>(&v)) return *b;
+			return std::nullopt;
 		};
-		if (Bulkhead()) {
-			win.closed = flag(AWAY, false);
-			return;
-		}
+		// UI-433: Glass starts closed unless an old profile explicitly opened it.
+		const auto remember = win.LoadClosed(Bulkhead(), flag("closed"), !ProfileIs("minimapHidden", false), flag(AWAY).value_or(false));
+		if (remember.has_value()) SetProfileField(TABLE, "closed", *remember);
+		if (Bulkhead()) return;
 		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
 		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};
-		win.expanded = flag("expanded", false);
-		// UI-433: fresh profiles start closed. A partial or legacy profile may have only the old visibility flag.
-		win.closed = flag("closed", !ProfileIs("minimapHidden", false));
+		win.expanded = flag("expanded").value_or(false);
 	}
 	// the window to the panel's style (screen pixels, not dp); the core re-reads the engine's geometry
 	void Geometry(Rml::Element* map) {

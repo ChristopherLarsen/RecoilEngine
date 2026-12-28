@@ -54,6 +54,25 @@ KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while
 	w.Move(50, 0, 1000, 800);
 	KT1_CHECK(w.place->x == 0);
 }
+KT1_CASE("HUD-PANELS-MAP-LOOKS", "Glass and Bulkhead keep separate minimap visibility across the first look switch") {
+	for (const bool legacyClosed: {true, false}) for (const bool away: {true, false}) {
+		MapWindow w;
+		KT1_CHECK(!w.LoadClosed(false, std::nullopt, legacyClosed, away).has_value());
+		KT1_CHECK(w.closed == legacyClosed);
+		const auto saved = w.LoadClosed(true, std::nullopt, legacyClosed, away);
+		KT1_CHECK(saved == legacyClosed && w.closed == away);
+		KT1_CHECK(w.SetClosed(!away, false));
+		const bool runtime = w.closed;
+		KT1_CHECK(!w.LoadClosed(true, saved, runtime, runtime).has_value());
+		KT1_CHECK(w.closed == runtime);
+		KT1_CHECK(!w.LoadClosed(false, saved, runtime, runtime).has_value());
+		KT1_CHECK(w.closed == legacyClosed);
+		KT1_CHECK(!w.LoadClosed(true, !legacyClosed, legacyClosed, away).has_value());
+		KT1_CHECK(w.closed == away);
+		KT1_CHECK(!w.LoadClosed(false, !legacyClosed, legacyClosed, away).has_value());
+		KT1_CHECK(w.closed == !legacyClosed);
+	}
+}
 KT1_CASE("HUD-PANELS-MAP-RESTORE", "18-054: a saved rectangle on a larger display keeps its drag strip reachable") {
 	MapWindow w;
 	w.place = MapWindow::Place{1400, 870, 480, 320};
