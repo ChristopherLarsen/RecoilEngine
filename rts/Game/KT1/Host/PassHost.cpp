@@ -145,7 +145,7 @@ public:
 			}
 		}
 		if (KT1::StepCosts::trace)
-			LOG("[KT1Native] f=%d us=%s", frame, measured.c_str());
+			KT1::StepCosts::Say("[KT1Native] f=%d us=%s", frame, measured.c_str());
 	}
 	// the handler's gadgets get Initialize as they load, in their order
 	void Begin() {

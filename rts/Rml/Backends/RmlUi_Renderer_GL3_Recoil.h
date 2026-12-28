@@ -65,6 +65,7 @@ public:
 	void SetViewport(int viewport_width, int viewport_height, int viewport_offset_x = 0, int viewport_offset_y = 0);
 
 	// Sets up OpenGL states for taking rendering commands from RmlUi.
+	std::string benchPanel; // KT1 hook: FrameBench, the context being drawn
 	void BeginFrame();
 	void EndFrame();
 
