@@ -120,6 +120,53 @@ KT1_CASE("UFXA-PORTAL-LOSS", "a charge stops revealing a hidden unit and always 
 	KT1_CHECK(rig.s.teleports.empty());
 }
 
+KT1_RATE_CASE("UFXA-DEST-GATE", "both ends pause under each ability gate and expire even while disabled") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.scene.units[7] = At(100, 5, 100);
+	rig.scene.sees = false;   // the owner's ally team keeps the destination outside sight
+	Env e = rig.Ask();
+	auto& gate = e.gates.why[size_t(Gate::Abilities)];
+	OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Start, 10.0f), Faction::Human, true);
+	int seconds = 5;
+	for (const Why why : {Why::Switch, Why::Guard, Why::EffectsOff}) {
+		gate = why;
+		EmitTeleports(rig.s, rig.At(seconds++ * testCase.StepsPerSecond()), e);
+		KT1_CHECK_EQ(rig.Total(), 0u);
+	}
+	gate = Why::Open;
+	EmitTeleports(rig.s, rig.At(8 * testCase.StepsPerSecond()), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u);
+	gate = Why::Switch;
+	EmitTeleports(rig.s, rig.At(12 * testCase.StepsPerSecond()), e);
+	KT1_CHECK(rig.s.teleports.empty());
+}
+
+KT1_RATE_CASE("UFXA-DEST-SIGHT", "destination charge needs initial permission and live sight independent of source visibility") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.scene.units[7] = At(100, 5, 100);
+	const Env e = rig.Ask();
+	const int rate = testCase.StepsPerSecond();
+	auto m = Jump(Fx::TeleportKind::Start, 10.0f);
+	m.seenTo = 1;
+	OnTeleport(rig.s, rig.At(0), e, m, Faction::Human, false);
+	rig.scene.sees = false;
+	EmitTeleports(rig.s, rig.At(5 * rate), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 6u);   // source only
+	rig.scene.units[7].visible = false;
+	rig.scene.sees = true;
+	EmitTeleports(rig.s, rig.At(6 * rate), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u);  // destination only
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[11].posBirth[0], 900));
+	rig.scene.sees = false;
+	EmitTeleports(rig.s, rig.At(7 * rate), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u);
+	rig.scene.sees = true;
+	m.seenTo = 0;
+	OnTeleport(rig.s, rig.At(8 * rate), e, m, Faction::Human, false);
+	EmitTeleports(rig.s, rig.At(13 * rate), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u);
+}
+
 KT1_CASE("UFXA-FOG-BUDGET", "a hidden unit on visible ground consumes no flash budget") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();
