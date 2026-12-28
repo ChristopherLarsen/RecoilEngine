@@ -245,6 +245,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqDoneKey),
 	CR_MEMBER(gqFrame),
 	CR_MEMBER(gqServed),
+	CR_MEMBER(gqDraining),
 	CR_MEMBER(gqBestFrame),
 	CR_MEMBER(gqBest),
 	CR_MEMBER(gqRoom),
@@ -5713,6 +5714,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	gqAhead = false;
 	gqPlugged = false;
 	gqOpposed = false;
+	gqDraining = false;
 
 	if (!GapQueueOn() || progressState != Active || scYielding || owner->GetTransporter() != nullptr) {
 		gqKey = -1;
@@ -5914,6 +5916,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		mineSide.served = gqServed;
 	float mineLeft = (aside && lost(this))? std::numeric_limits<float>::max(): GapDist(pos);
 	float otherLeft = 0.0f;
+	bool reverseQueued = false;
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner)
@@ -5943,6 +5946,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					mineSide.id = u->id;
 				}
 			} else if (queued) {
+				// Even a distant or temporarily stalled member may still need its turn.
+				reverseQueued = true;
 				const float left = mt->GapDist(u->pos);
 				if (shareTurn)
 					otherSide.served = std::max(otherSide.served, mt->gqServed);
@@ -6070,6 +6075,10 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// A new gap resets it at admission. No new global or per-map queue state.
 	if (shareTurn)
 		gqServed = mineSide.served = KT1::Core::Move::PassageStart(mineSide, otherSide, gs->frameNum);
+
+	// L24701: the broad alignment trial left six late in the two-way case.
+	// Keep normal steering until just one direction remains in the serial snapshot.
+	gqDraining = shareTurn && KT1::Core::Move::LastGapDirection(gqServed, reverseQueued, gqOpposed, otherSide.inside);
 
 	static const SupComSimSwitch::Switch batch{"SupComGapBatch", true};
 	const int service = (shareTurn && batch)? KT1::Core::Move::PassageWindow(mineSide, otherSide, GAPT_TURN): GAPT_TURN;
@@ -6715,7 +6724,7 @@ float3 CSupComGroundMoveType::GapQueueTarget(const float3& cwp, const float3& op
 		// Only the released front of a previously contested terrain queue.
 		// The structure rule in OffWall and the actual step checks remain intact.
 		static const SupComSimSwitch::Switch align{"SupComGapAlign", true};
-		if (gqWidth <= 0.0f && gqServed >= 0 && !gqAhead && !gqHeld && !gqAside && !gqPlugged &&
+		if (gqWidth <= 0.0f && gqDraining && !gqAhead && !gqHeld && !gqAside && !gqPlugged &&
 		    s <= w * KT1::Core::Move::GAPT_COMMITTED && align) {
 			const float3 aligned = gqPos - gqDir * s;
 			const auto fits = [&](const float3& a, const float3& b) { return LineFits(a, b, true); };

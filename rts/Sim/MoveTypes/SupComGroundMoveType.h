@@ -510,6 +510,7 @@ private:
 	int gqDoneKey = -1;
 	int gqFrame = -1;
 	int gqServed = -1;           ///< current terrain queue only, shared passage start for this direction
+	bool gqDraining = false;    ///< last direction only, no registered opponent or departing traffic
 	int gqBestFrame = 0;
 	float gqBest = 0.0f;
 	float gqRoom = 0.0f;

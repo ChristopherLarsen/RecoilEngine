@@ -276,6 +276,16 @@ KT1_CASE("MOVE-GAP-FLOW", "PTH-002-B: contested passage starts at the mouth and 
 	KT1_CHECK(!WaitsItsTurn(right, GapSide{}, 600, turn));
 }
 
+KT1_CASE("MOVE-GAP-CLEAR", "PTH-002-B: retain ordinary steering until the reverse queue and exit are clear") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(!LastGapDirection(-1, false, false, false));
+	KT1_CHECK(LastGapDirection(0, false, false, false));
+	KT1_CHECK(!LastGapDirection(100, true, false, false));
+	KT1_CHECK(!LastGapDirection(100, false, true, false));
+	KT1_CHECK(!LastGapDirection(100, false, false, true));
+	KT1_CHECK(LastGapDirection(100, false, false, false));
+}
+
 KT1_CASE("MOVE-GAP-ALIGN", "PTH-002-B: align the free head at an impassable corner only if both legs fit") {
 	using namespace KT1::Core::Move;
 	// In the leader's frame, center is at zero and the wall face is one footprint away.

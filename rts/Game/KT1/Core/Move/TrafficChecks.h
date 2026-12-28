@@ -171,6 +171,13 @@ template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, AimPoint
 	return keep;
 }
 
+// Count all opposite registrations, including those outside the turn selector's
+// range. The adjacent-key check and the recently cleared exit are separate vetoes.
+inline constexpr bool LastGapDirection(int served, bool reverseQueued, bool opposed, bool exiting)
+{
+	return served >= 0 && !reverseQueued && !opposed && !exiting;
+}
+
 // L24680, seed 4: the released head approached a one-wide opening diagonally
 // from the wall. A clear approach needs no correction. Change the aim only
 // when the footprint can traverse both legs of the turn.
