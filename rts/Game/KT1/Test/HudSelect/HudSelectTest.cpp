@@ -19,10 +19,12 @@ KT1_CASE("HUD-SELECT-GROUP-MIX", "Bulkhead groups rank five types by count and s
 	for (int id: {2, 3, 5, 4, 2, 5}) mix.Add(id);
 	KT1_CHECK(mix.Tip(name) == "2 x 2, 2 x 5, 1 x 3, 1 x 4, 1 x 9");
 	for (int id: {7, 7, 7}) mix.Add(id);
-	KT1_CHECK(mix.count == 11 && mix.Tip(name) == "3 x 7, 2 x 2, 2 x 5, 1 x 3, 1 x 4, ...");
+	KT1_CHECK(mix.count == 10 && mix.Tip(name) == "3 x 7, 2 x 2, 2 x 5, 1 x 3, 1 x 4, ...");
+	mix.Add(9);
+	KT1_CHECK(mix.count == 11 && mix.Tip(name) == "3 x 7, 2 x 2, 2 x 5, 2 x 9, 1 x 3, ...");
 	GroupMix changed;
 	for (int id: {3, 4, 2, 5, 5, 9, 2, 7, 7, 7, 9}) changed.Add(id);
-	KT1_CHECK(changed.count == mix.count && changed.Tip(name) == "3 x 7, 2 x 2, 2 x 5, 2 x 9, 1 x 3, ...");
+	KT1_CHECK(changed.count == mix.count && changed.Tip(name) == mix.Tip(name));
 	for (int i = mix.count; i < 999; ++i) mix.Add(3);
 	KT1_CHECK(!mix.Wide());
 	mix.Add(3);
