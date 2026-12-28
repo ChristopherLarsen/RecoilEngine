@@ -48,6 +48,12 @@ bool Space(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
 bool KeyChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
 bool NumberChar(char c) { return Digit(c) || c == '.'; }
 
+// DESIGN: only the final KT1 gates have these pads. The design placeholders share their eco codes.
+bool HasMusterPad(std::string_view code, std::string_view model) {
+	return (code == "T3-GATE-A" && model == "t3_gate_a") || (code == "T3-GATE-X" && model == "t3_gate_x")
+		|| (code == "T3-GATE-Y" && model == "t3_gate_y") || (code == "T3-GATE-Z" && model == "t3_gate_z");
+}
+
 // the text cut to a NAME_LEN field
 void CopyName(char (&out)[NAME_LEN], std::string_view text) {
 	const size_t n = std::min(text.size(), static_cast<size_t>(NAME_LEN - 1));
@@ -319,6 +325,8 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	const bool stealthField = Number(Find(p, "int_stealth_radar")).value_or(0.0f) > 0.0f || Number(Find(p, "int_stealth_sonar")).value_or(0.0f) > 0.0f;   // INT-002 field radius (map units); self stealth has none
 	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr && Find(p, "spc_jam_enhancement") == nullptr, stealthField);
 	out.ambientTier = AmbientTierOf(Value(p, "eco_code"));
+	if (out.ambient == AmbientKind::None && code != nullptr && HasMusterPad(*code, Value(p, "art_model")))
+		out.ambient = AmbientKind::MusterGate;
 	out.buildSlot = synced.buildSlot;
 	ReadMoveDesc(Value(p, "pm_desc"), out);
 	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);
