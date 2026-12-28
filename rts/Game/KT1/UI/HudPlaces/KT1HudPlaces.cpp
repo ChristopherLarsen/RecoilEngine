@@ -209,8 +209,8 @@ private:
 			On(Named("hold-", id), "dblclick", [this, id](const Rml::Dictionary&) {
 				if (!editing) return;
 				drag.reset();
-				layout.Home(id);
-				Changed();
+				dirty = true;
+				if (layout.Home(id)) Changed();
 			});
 		}
 		Grip("map-size", Id::Map, true);
@@ -241,7 +241,7 @@ private:
 		} else {
 			const auto [w, h] = layout.SizeOf(drag->id, drag->start.side);
 			drag->at = {std::clamp(drag->start.x + dx, 0.0f, layout.Width() - w), std::clamp(drag->start.y + dy, 0.0f, layout.Height() - h), drag->start.side};
-			drag->to = layout.Settle(drag->id, drag->at);
+			drag->to = layout.DragTo(drag->id, drag->at);
 		}
 		dirty = true;
 	}

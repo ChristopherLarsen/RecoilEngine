@@ -290,6 +290,61 @@ KT1_CASE("HUDPLACES-PROFILE-CLEARANCE", "the last obstacle must clear, and movin
 	KT1_CHECK_EQ(Boxes(layout), pinned);
 }
 
+KT1_CASE("HUDPLACES-PROFILE-RETURN", "after lift, returning to the press point keeps Reset and its Undo") {
+	for (const bool replay: {false, true}) {
+		Layout layout(1280, 720, replay, false);
+		layout.Load("score:600,200");
+		const auto before = Boxes(layout);
+		layout.Reset();
+		const auto chat = layout.PlaceOf(Id::Chat);
+		const auto snapped = layout.Settle(Id::Chat, chat);
+		KT1_CHECK(snapped && *snapped != chat);  // an ordinary settle is not the release operation
+		const Place away{500, 200};
+		KT1_CHECK(layout.DragTo(Id::Chat, away) == layout.Settle(Id::Chat, away));
+		layout.Each([&](Id id) {
+			const auto back = layout.DragTo(id, layout.PlaceOf(id));
+			KT1_CHECK(back && *back == layout.PlaceOf(id));
+			if (back) KT1_CHECK(!layout.Drop(id, *back));
+		});
+		KT1_CHECK(!layout.Home(Id::Chat) && layout.CanUndo() && layout.Save().empty());
+		layout.Undo();
+		KT1_CHECK_EQ(Boxes(layout), before);
+		KT1_CHECK_EQ(layout.Save(), std::string("score:600,200"));
+	}
+	Layout fraction(1280, 720, false, false);
+	fraction.Load("map:0,400.5,203.5");
+	const auto from = fraction.PlaceOf(Id::Map);
+	KT1_CHECK(from.side == 203.5f && fraction.Resize(from, 0, 0) == from);
+}
+
+KT1_CASE("HUDPLACES-PROFILE-HOME-BLOCKED", "a default sized map may fit while its lifted controls cannot") {
+	for (const bool replay: {false, true})
+	for (const bool classic: {false, true}) {
+		Layout layout(1280, 720, replay, classic);
+		const auto small = layout.Resize(layout.PlaceOf(Id::Map), -44, 44);
+		KT1_CHECK(layout.Drop(Id::Map, small) && small == (Place{0, 444, 160}));
+		const Id blocker = replay ? Id::Score : Id::Clk;
+		const auto placed = layout.Settle(blocker, {0, 304});
+		KT1_CHECK(placed && (placed->x == 0) && (placed->y == 304));
+		if (!placed) return;
+		KT1_CHECK(layout.Drop(blocker, *placed) && Clear(layout));
+		const auto before = Boxes(layout), saved = layout.Save();
+		KT1_CHECK(!layout.Home(Id::Map) && Clear(layout));
+		KT1_CHECK_EQ(Boxes(layout), before);
+		KT1_CHECK_EQ(layout.Save(), saved);
+		layout.Reset();
+		layout.Undo();
+		layout.Load(layout.Save());
+		KT1_CHECK_EQ(Boxes(layout), before);
+		KT1_CHECK(layout.Home(blocker) && layout.Home(Id::Map));
+		KT1_CHECK(layout.Save().empty() && !layout.Moved(Id::Map) && Clear(layout));
+	}
+	Layout ping(1280, 720, false, false);
+	ping.Load("clk:80,360;map:0,444,160");
+	KT1_CHECK(Clear(ping) && !ping.Home(Id::Map));
+	KT1_CHECK_EQ(ping.Save(), std::string("clk:80,360;map:0,444,160"));
+}
+
 KT1_CASE("HUDPLACES-PROFILE-SNAPBACK", "a drag back onto a fit is not a profile change and does not dismiss Undo") {
 	Layout classic(1280, 720, false, true);
 	for (const bool explicitChat: {false, true}) {

@@ -154,6 +154,12 @@ public:
 		}
 	}
 
+	// Coming back to the starting point after lift is not a request to snap to a neighbour.
+	std::optional<Place> DragTo(Id id, const Place& at) const {
+		if (at == PlaceOf(id)) return at;
+		return Settle(id, at);
+	}
+
 	// the end of a drag
 	bool Drop(Id id, const Place& to) {
 		if (to == PlaceOf(id)) return false;   // snapped back: keep any temporary fit and Undo
@@ -175,24 +181,32 @@ public:
 		return true;
 	}
 	// a double click on a grip: back to its start, or the nearest free place to it
-	void Home(Id id) {
+	bool Home(Id id) {
 		const auto was = moved[At(id)];
-		if (!was) return;
+		if (!was) return false;
+		const auto saved = chosen[At(id)];
 		moved[At(id)].reset();
 		const Place start = Start(id);
+		// Removing a corner map override also changes the starts of the unsaved controls.
+		// Never reset into a blocker or silently shrink to a different picture size.
+		if (id == Id::Map && ((!Moved(Id::Chat) && !Whole(Id::Chat)) || (Has(Id::Ping) && !Moved(Id::Ping) && !Whole(Id::Ping)))) {
+			moved[At(id)] = was;
+			return false;
+		}
 		if (Free(id, start)) {
 			chosen[At(id)].reset();
 			if (*was != start) RefitAutomatic();
-			return;
+			return true;
 		}
-		const auto near = Settle(id, start);
+		const auto near = SettleOnce(id, start);
 		moved[At(id)] = near ? near : was;
-		if (!near) return;
+		if (!near) return false;
 		// A taller resource card can temporarily cover the lifted controls.
 		const bool covered = (id == Id::Chat || id == Id::Ping) && Has(Id::Eco) && Meet(BoxAt(id, start), BoxOf(Id::Eco));
 		if (covered || id == Id::Bars) chosen[At(id)].reset();
 		else chosen[At(id)] = near;
 		if (near != was) RefitAutomatic();
+		return near != was || chosen[At(id)] != saved;
 	}
 	void Reset() {
 		undo = Snapshot{moved, chosen};
@@ -212,6 +226,7 @@ public:
 	// the map's size from its free corner, dx and dy from where the drag began; it stops growing where another panel begins, and
 	// takes the pings and the chat it lifts along
 	Place Resize(const Place& from, float dx, float dy) const {
+		if (dx == 0 && dy == 0) return from;
 		const Box b = BoxAt(Id::Map, from);
 		const bool growsRight = b.x + b.w / 2 < W / 2, growsUp = b.y + b.h / 2 > H / 2;
 		const auto at = [&](float side) {
