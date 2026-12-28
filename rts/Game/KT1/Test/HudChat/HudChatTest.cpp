@@ -1,12 +1,63 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudChat/PublicLine.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
 #include "Game/KT1/Core/HudChat/Said.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 
 using namespace KT1::Core::HudChat;
 using K = Action::Kind;
+
+KT1_CASE("HUD-CHAT-PUBLIC", "the public channel travels with the console row, even for identical private text") {
+	const std::string raw = "<Ann> Private: wire-public";
+	bool recorded = false;
+	{
+		const PublicLog producer("<Ann> ", "Private: wire-public");
+		recorded = PublicLog::Matches(raw);
+		KT1_CHECK(recorded && !PublicLog::Matches("<Ann> other") && !PublicLog::Matches("<Bob> Private: wire-public"));
+		{
+			const PublicLog nested("<Bob> ", "nested");
+			KT1_CHECK(!PublicLog::Matches(raw) && PublicLog::Matches("<Bob> nested"));
+		}
+		KT1_CHECK(PublicLog::Matches(raw));
+	}
+	KT1_CHECK(!PublicLog::Matches(raw) && !PublicDelivery::Matches(raw));
+	std::map<std::string, Link> sent;
+	const auto line = [&](const std::string& text, bool tagged, const char* kind, const char* heading, Link::Kind link) {
+		const PublicDelivery delivery(tagged, text);
+		const bool isPublic = PublicDelivery::Matches(text);
+		const auto channel = Classify(text, isPublic);
+		const auto shown = Head(text, isPublic);
+		KT1_CHECK(channel.name == "Ann" && channel.kind == kind && shown.sender == "Ann" && shown.line == heading);
+		KT1_CHECK(TakeLink(sent, channel.name, channel.kind).kind == link);
+	};
+	using L = Link::Kind;
+	sent["Ann"] = MarkerView("kardashev", 1, 2, 3);
+	line("<Ann> wire-control", true, "chat", "Ann to all: wire-control", L::View);
+	sent["Ann"] = MarkerView("kardashev", 4, 5, 6);
+	{
+		const PublicDelivery outer(recorded, raw);
+		KT1_CHECK(PublicDelivery::Matches(raw) && !PublicDelivery::Matches("<Bob> test"));
+		line(raw, false, "whisper", "Ann to you: wire-public", L::None);
+		KT1_CHECK(PublicDelivery::Matches(raw) && sent.size() == 1);
+	}
+	KT1_CHECK(!PublicDelivery::Matches(raw));
+	line(raw, recorded, "chat", "Ann to all: Private: wire-public", L::View);
+	line("<Ann> wire-next", true, "chat", "Ann to all: wire-next", L::None);
+	KT1_CHECK(sent.empty());
+	line("<Ann> Allies: hi", true, "chat", "Ann to all: Allies: hi", L::None);
+	line("<Ann> Allies: hi", false, "ally", "Ann to allies: hi", L::None);
+	line("<Ann> Spectators: hi", true, "chat", "Ann to all: Spectators: hi", L::None);
+	line("<Ann> Spectators: hi", false, "spec", "Ann to observers: hi", L::None);
+	line("<Ann>  whispered Bob Li: hi", true, "chat", "Ann to all:  whispered Bob Li: hi", L::None);
+	line("<Ann> whispered Bob Li: hi", true, "chat", "Ann to all: whispered Bob Li: hi", L::None);
+	KT1_CHECK(Classify("<Ann>  whispered Bob Li: hi", false).kind == "whisper");
+	KT1_CHECK(Classify("You whispered Bob: hi", false).kind == "whisper");
+	KT1_CHECK(Head("You whispered Bob: hi", false).line == "You whispered Bob: hi");
+	KT1_CHECK(ObserverLine("[Ann (replay)] Spectators: hi", "Ann") == "<Ann> Spectators: hi");
+	KT1_CHECK(Head("<Ann> ordinary", true).line == Head("<Ann> ordinary").line);
+}
 
 KT1_CASE("HUD-CHAT-MARKER-CAMERA", "a marker link cancels follow and pending zoom and restores a fixed view") {
 	const auto link = MarkerView("kardashev", 300, 7, 900);

@@ -52,6 +52,7 @@ public:
 		std::string section;
 		int level;
 		int id;
+		bool kt1PublicChat = false; // KT1 hook: HudChat
 	};
 
 	size_t GetRawLines(std::vector<RawLine>& copy);

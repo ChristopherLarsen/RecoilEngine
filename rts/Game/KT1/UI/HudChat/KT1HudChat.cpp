@@ -7,6 +7,7 @@
 #include "Game/ChatMessage.h"
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Host/PingInbox.h"
+#include "Game/KT1/Core/HudChat/PublicLine.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
 #include "Game/KT1/Core/HudChat/Said.h"
 #include "Game/KT1/Core/HudSpecbar/Replay.h"
@@ -619,7 +620,8 @@ private:
 		}
 		const bool diagnostic = !shown && (!console || C::IsLog(said));   // console mode shows the engine's answer
 		if (diagnostic && !*devLog && !console && !ProfileIs("showlog", true)) return;
-		auto [kind, name] = C::Classify(msg);
+		const bool isPublic = C::PublicDelivery::Matches(raw);
+		auto [kind, name] = C::Classify(msg, isPublic);
 		if (!name.empty() && muted.contains(name)) return;
 		if (!name.empty() && ProfileIs("taunts", false) && C::PresetTaunt(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
 		C::Link link;
@@ -635,7 +637,7 @@ private:
 			if (p) team = p->team;
 			observer = kind == "spec" || watches;
 		}
-		auto [line, sender] = C::Head(msg);        // UI-GAP-027 v3 R2
+		auto [line, sender] = C::Head(msg, isPublic);        // UI-GAP-027 v3 R2
 		Add(line, kind, std::move(link), team, std::move(sender), observer, diagnostic);
 	}
 

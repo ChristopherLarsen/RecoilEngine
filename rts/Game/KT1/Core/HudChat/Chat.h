@@ -422,9 +422,10 @@ struct Classified { std::string kind = "system", name = {}; };
 inline bool ObservedWhisper(std::string_view msg, const Split& sender) {
 	return msg.substr(sender.first.size() + 2).starts_with("  whispered ");
 }
-inline Classified Classify(const std::string& msg) {
+inline Classified Classify(const std::string& msg, bool isPublic = false) {
 	const auto s = Sender(msg);
 	if (!s) return msg.starts_with("You whispered ") ? Classified{"whisper", {}} : Classified{};
+	if (isPublic) return {"chat", s->first};
 	if (s->rest.starts_with("Private:") || ObservedWhisper(msg, *s)) return {"whisper", s->first};
 	return {s->rest.starts_with("Allies:") ? "ally" : s->rest.starts_with("Spectators:") ? "spec" : "chat", s->first};
 }
@@ -499,9 +500,15 @@ inline bool Gift(const std::string& msg) {
 }
 // UI-GAP-027 v3 R2: "name to allies: text"; a line without a sender comes back unchanged
 struct Heading { std::string line; std::optional<std::string> sender; };
-inline Heading Head(const std::string& msg) {
+inline Heading Head(const std::string& msg, bool isPublic = false) {
 	const auto s = Sender(msg);
 	if (!s) return {msg, std::nullopt};
+	if (isPublic) {
+		// Remove just the sender label's separator. Keep the entire literal body.
+		size_t body = s->first.size() + 2;   // <name>
+		if (body < msg.size() && msg[body] == ' ') ++body;
+		return {s->first + " to all: " + msg.substr(body), s->first};
+	}
 	if (ObservedWhisper(msg, *s)) return {s->first + " " + s->rest, s->first};
 	size_t i = 0;
 	while (i < s->rest.size() && std::isalpha(static_cast<unsigned char>(s->rest[i])) != 0) ++i;
