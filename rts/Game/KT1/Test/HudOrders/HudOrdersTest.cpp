@@ -5,6 +5,8 @@
 #include "Game/KT1/Core/HudKit/Strings.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Silo/SiloState.h"
+#include <map>
+#include <set>
 
 using namespace KT1::Core::HudOrders;
 
@@ -17,6 +19,53 @@ Input Base() {
 	in.fire = {"Hold", "Free", "Ground"};
 	return in;
 }
+}
+
+KT1_CASE("HUD-ORDERS-DECK", "two rows preserve every input index, including switches, disabled orders and unknowns") {
+	namespace P = KT1::Core::HudUnitPanel;
+	for (int n: {0, 1, 7, 14, 15, 16, 17, 23, 40}) {
+		std::vector<std::string> actions;
+		for (int i = 0; i < n; ++i) actions.push_back(i % 2 ? "toggle_shield" : "move");
+		const auto deck = P::ArrangeDeck(actions);
+		KT1_CHECK_EQ(deck.size(), actions.size());
+		std::set<int> occupied;
+		for (int i = 0; i < n; ++i) {
+			const auto& tile = deck[i];
+			KT1_CHECK(tile.special == (i % 2 != 0));
+			KT1_CHECK(tile.left >= 0 && tile.width > 0 && tile.left + tile.width <= 352);
+			KT1_CHECK((tile.top == 0 || tile.top == 48) && occupied.insert(tile.cell).second);
+		}
+		if (n > 1) KT1_CHECK(deck[0].left == 0 && deck[1].left + deck[1].width == 352);
+	}
+	const auto controls = P::ArrangeDeck({"loadunits", "unloadunits", "custom", "manualfire", "toggle_shield", "factory_rally"});
+	KT1_CHECK(controls[0].cell == 0 && controls[1].cell == 1 && controls[5].cell == 2);
+	KT1_CHECK(controls[2].cell == 13 && controls[3].cell == 12 && controls[4].cell == 11);
+}
+
+KT1_CASE("HUD-ORDERS-DECK-MAPPING", "native grid slots and toggle IDs survive layout and remain independently addressable") {
+	namespace P = KT1::Core::HudUnitPanel;
+	auto in = Base();
+	in.cmds = {Of(MOVE), Of(LOAD), Of(UNLOAD), Of(RECLAIM), Of(PATROL), Of(MANUAL_FIRE), Of(55501)};
+	in.cmds.back().action = "mod_order";
+	in.cmds[2].disabled = true;
+	in.toggles = {{"intel", {1.0f, false}}, {"shield", {0.0f, true}}};
+	const auto grid = Build(in);
+	std::vector<std::string> actions;
+	std::map<int, int> identity;
+	for (int i = 0; i < grid.Size(); ++i) if (const auto* slot = grid.At(i)) {
+		actions.push_back(slot->spec ? slot->spec->action : slot->cmd->action);
+		if (slot->cmd) identity[slot->cmd->id] = i;
+		KT1_CHECK(grid.rml.find("id=\"ob-" + std::to_string(i + 1) + "\"") != std::string::npos);
+	}
+	for (const auto& kind: grid.toggleKinds) actions.push_back("toggle_" + kind);
+	const auto deck = P::ArrangeDeck(actions);
+	KT1_CHECK(deck.size() == actions.size() && grid.toggleKinds.size() == 2 && deck.back().special);
+	KT1_CHECK(grid.rml.find("id=\"tg-2\"") != std::string::npos);
+	for (const auto& c: in.cmds) {
+		KT1_CHECK(identity.contains(c.id));
+		const auto* slot = grid.At(identity.at(c.id));
+		KT1_CHECK(slot && slot->cmd && slot->cmd->id == c.id && slot->cmd->disabled == c.disabled);
+	}
 }
 
 KT1_CASE("HUD-ORDERS-SCRIPT-GROUPS", "group shortcuts reach only their runtime switch kinds") {

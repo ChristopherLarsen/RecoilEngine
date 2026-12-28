@@ -38,6 +38,35 @@ float ShieldCapacity(const DrawView& view, int defId) {
 	return *end == '\0' ? value : 0.0f;
 }
 
+Core::HudUnitPanel::Task Work(const DrawView& view, const UnitStatus& unit, std::vector<CommandView>& queue) {
+	using Task = Core::HudUnitPanel::Task;
+	if (unit.hasBuild && unit.beingBuilt) return Task::Forming;
+	if (!unit.hasOrders) return Task::Unknown;
+	if (unit.building) {
+		UnitStatus target;
+		if (unit.buildTarget >= 0 && view.Status(unit.buildTarget, target) && target.hasBuild && !target.beingBuilt) return Task::Repair;
+		return Task::Build;
+	}
+	// A factory's outgoing orders are a rally, not its present activity.
+	const auto* def = unitDefHandler->GetUnitDefByID(unit.defId);
+	if (def != nullptr && def->IsFactoryUnit()) return Task::Idle;
+	if (!unit.commandCount) return Task::Idle;
+	if (!view.UnitCommands(unit.id, 1, queue) || queue.empty()) return Task::Unknown;
+	const auto& cmd = queue.front();
+	switch (cmd.id) {
+		case CMD_MOVE: return Task::Move;
+		case CMD_PATROL: return Task::Patrol;
+		case CMD_ATTACK: case CMD_AREA_ATTACK: return Task::Attack;
+		case CMD_FIGHT: return cmd.options & INTERNAL_ORDER ? Task::Active : Task::Move;
+		case CMD_GUARD: return Task::Assist;
+		case CMD_RECLAIM: return Task::Reclaim;
+		case CMD_CAPTURE: return Task::Capture;
+		case CMD_REPAIR: return Task::Repair;
+		case CMD_WAIT: return Task::Hold;
+		default: return cmd.id < 0 ? Task::Build : Task::Active;
+	}
+}
+
 } // namespace
 
 std::optional<float> ReadHudUpgrade(int unit) {
@@ -78,7 +107,7 @@ std::string ReadHudVeterancy(int unit) {
 	return "<div class=\"ic-vet\">Reclaimed " + reclaimed + "</div>";
 }
 
-std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead) {
+std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead, bool summarize) {
 	if (game == nullptr || gu == nullptr || unitDefHandler == nullptr) return std::nullopt;
 	const DrawView view;
 	const auto viewer = view.Viewer();
@@ -92,11 +121,14 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 	HudUnitPanelFacts facts;
 	facts.selection.count = static_cast<int>(selected.size());
 	std::set<int> types;
+	std::vector<CommandView> queue;
 	UnitStatus lead;
 	for (const int id: selected) {
 		UnitStatus unit;
 		if (!view.Status(id, unit) || unit.defId <= 0) return std::nullopt;
 		if (id == expectedLead) lead = unit;
+		if (summarize) facts.summary.Add(Work(view, unit, queue), static_cast<int>(Number(view, id, "kills").value_or(0)),
+			static_cast<int>(Number(view, id, "vet_level").value_or(0)));
 		types.insert(unit.defId);
 		if (unit.hasHealth) {
 			facts.selection.hp += std::clamp(unit.health, 0.0f, std::max(0.0f, unit.maxHealth));
@@ -116,8 +148,7 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 		facts.buildSpeed = def->buildSpeed;
 		facts.reclaimSpeed = def->reclaimSpeed;
 	}
-	if (lead.hasOrders) {
-		std::vector<CommandView> queue;
+	if (lead.hasOrders && !summarize) {
 		if (view.UnitCommands(expectedLead, 1, queue) && !queue.empty()) {
 			const auto& command = queue.front();
 			if (command.options & INTERNAL_ORDER) {

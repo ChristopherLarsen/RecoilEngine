@@ -3,6 +3,7 @@
 #define KT1_HOST_HUD_UNIT_PANEL_READS_H
 
 #include "Game/KT1/Core/HudUnitPanel/Condition.h"
+#include "Game/KT1/Core/HudUnitPanel/Summary.h"
 
 struct lua_State;
 
@@ -20,10 +21,11 @@ struct HudUnitPanelFacts {
 	float reclaimSpeed = 0.0f;
 	std::optional<HudUnitPanelOrder> order;
 	bool orderUsesLua = false;
+	Core::HudUnitPanel::Summary summary;
 };
 
 // Read only the actual selected units, in the LuaUI selection order and with the same view.
-std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead);
+std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead, bool summarize = false);
 std::optional<float> ReadHudUpgrade(int unit);
 std::string ReadHudReclaim(int unit);
 std::string ReadHudVeterancy(int unit);

@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <iterator>
@@ -54,6 +55,10 @@ protected:
 			{"on", "layout", "layout"},
 			{"on", "hidden", "hidden"},
 			{"on", "keys", "keys"},
+			{"callin", "UnitCreated", "started"},
+			{"callin", "UnitFromFactory", "sent"},
+			{"callin", "UnitDestroyed", "forget"},
+			{"callin", "UnitTaken", "forget"},
 			{"api", "hudUnitPanel.Hint", "hint"},
 			{"api", "hudUnitPanel.Lead", "lead"},
 			{"api", "hudUnitPanel.RefreshEpoch", "epoch"},
@@ -66,6 +71,9 @@ protected:
 		On("orders-grid", "mouseout", [this](const Rml::Dictionary&) { SetHint(std::nullopt); });
 	}
 	void Taken() override {
+		output = {};
+		lastFrame = -1;
+		lastTeam = M::MyTeam();
 		shownSig.reset();
 		lastVeteran.reset();
 		hint.reset();
@@ -98,6 +106,13 @@ protected:
 			Class("hud", "alt-keys", held);
 		}
 		since += dt;
+		if (Bulkhead()) {
+			const int frame = M::Frame();
+			if (frame < lastFrame || M::MyTeam() != lastTeam) output = {};
+			lastFrame = frame;
+			lastTeam = M::MyTeam();
+			if (since < REFRESH) return;    // cap the aggregate even during repeated orders
+		}
 		if (!KT1::Core::HudUnitPanel::RefreshDue(since, REFRESH, seenOrders, KT1::Core::HudUnitPanel::OrderStamp())) return;
 		seenOrders = KT1::Core::HudUnitPanel::OrderStamp();
 		since = 0.0f;
@@ -114,6 +129,21 @@ protected:
 	}
 
 	int Event(const std::string& name) override {
+		if (name == "started" || name == "sent" || name == "forget") {
+			if (!Bulkhead()) return 0;
+			enum Place { UNIT, KIND, TEAM, FACTORY };   // DESIGN: UnitCreated's builder or UnitFromFactory's source
+			const int id = static_cast<int>(ArgNumber(UNIT));
+			if (name != "sent") output.Forget(id);
+			if (name == "forget" || static_cast<int>(ArgNumber(TEAM)) != M::MyTeam()) return 0;
+			if (name == "started") {
+				if (const auto* d = U::Find(static_cast<int>(ArgNumber(KIND))); d && d->factory) output.CreatedFactory(id);
+				if (!ArgNil(FACTORY)) {
+					const int builder = static_cast<int>(ArgNumber(FACTORY));
+					if (const auto* d = U::Of(L, builder); d && d->factory && U::TeamOf(builder) == M::MyTeam()) output.Started(id, builder);
+				}
+			} else output.Sent(id, static_cast<int>(ArgNumber(FACTORY)));
+			return 0;
+		}
 		if (name == "selection" || name == "layout") {
 			shownSig.reset();
 			since = REFRESH;
@@ -146,6 +176,7 @@ private:
 	// the card's markup depends on the lead and on one, one kind or mixed
 	std::string Signature(const std::vector<int>& selection) const {
 		if (selection.empty()) return {};
+		if (Bulkhead()) return std::to_string(selection.front()) + (selection.size() > 1 ? ":many" : ":one");
 		const auto* first = U::Of(L, selection.front());
 		const bool mixed = std::any_of(selection.begin() + 1, selection.end(), [&](int u) { return U::Of(L, u) != first; });
 		return std::to_string(selection.front()) + (mixed ? ":mix" : selection.size() > 1 ? ":many" : ":one");
@@ -187,6 +218,12 @@ private:
 		auto name = HudData::UnitText(def->name, "name");
 		if (name.empty()) name = def->title;
 		if (const auto given = U::GivenName(*lead); !given.empty() && selection.size() == 1) name = given;
+		if (Bulkhead()) {
+			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-name\" id=\"uc-name\">"
+				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div><div id=\"uc-state\"></div><div id=\"uc-nums\"></div>"
+				"<div id=\"uc-vet\"></div><div id=\"uc-stats\"></div>");
+			return;   // Update computes this selection once after Card
+		}
 		auto kind = HudData::UnitText(def->name, "class");
 		std::vector<const U::Def*> kinds;
 		for (const int u: selection) if (const auto* d = U::Of(L, u); d != nullptr && std::find(kinds.begin(), kinds.end(), d) == kinds.end()) kinds.push_back(d);
@@ -220,12 +257,30 @@ private:
 		for (int k = 0; on >= 0 && k < segments; ++k) band->GetChild(k)->SetClass("f", k < on);
 	}
 
+	void Deck(const HudUnitPanelFacts& facts, const std::string& state) {
+		const auto& s = facts.summary;
+		const bool single = facts.selection.count == 1;
+		const auto label = [](const char* key, int n) { return Esc(HudData::T(key, {{"n", std::to_string(n)}})); };
+		if (!single) Text("uc-name", label("hud.unit.units", facts.selection.count));
+		const auto line = single && state != "Active" && state != "Idle" ? state : s.ActivityLine(single);
+		Text("uc-state", Esc(line));
+		Class("uc-state", "idle", line == "idle");
+		if (auto* el = HudKit::El("uc-state")) HudKit::Attribute(*el, "tip", line);
+		Text("uc-vet", single ? s.Chevrons() : label("hud.unit.veterans", s.veterans));
+		const auto* def = single ? U::Of(L, *lead) : nullptr;
+		if (def && def->factory) {
+			const auto total = output.Read(*lead);
+			Text("uc-stats", U::TeamOf(*lead) == M::MyTeam() ? label(total.complete ? "hud.unit.built" : "hud.unit.seenbuilt", total.count) : "");
+			if (auto* el = HudKit::El("uc-stats")) HudKit::Attribute(*el, "tip", total.complete ? "" : "Units built since this view started");
+		} else Text("uc-stats", label("hud.unit.kills", s.kills));
+	}
 	void Condition(const std::vector<int>& selection) {
 		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) return;
-		const auto facts = ReadHudUnitPanel(L, *lead);
+		const bool deck = Bulkhead();
+		const auto facts = ReadHudUnitPanel(L, *lead, deck);
 		if (!facts) return;
 		const auto c = P::Read(facts->selection, facts->activity, segments);
-		std::string numbers = std::string(DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
+		std::string numbers = std::string(deck ? "" : DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
 		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + Short(facts->selection.shield);
 		if (const auto* d = U::Of(L, *lead); d != nullptr && selection.size() == 1) {   // leaf 18-158: the tank
 			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f) {   // seconds (SPC-012)
@@ -238,12 +293,15 @@ private:
 		}
 		if (c.jobPercent) numbers += std::string(DOT) + "JOB " + std::to_string(*c.jobPercent) + "%";
 		Text("uc-nums", numbers);
-		Text("uc-state", Esc(c.state));
-		if (selection.size() > 1) Text("uc-cnt", "x" + std::to_string(selection.size()));
+		if (!deck) {
+			Text("uc-state", Esc(c.state));
+			if (selection.size() > 1) Text("uc-cnt", "x" + std::to_string(selection.size()));
+		}
 		for (size_t i = 0; i < BAND_NAMES.size(); ++i) Band(i, c.lit[i]);
 		Class("band-hp", "bad", c.critical);
 		if (auto* shield = HudKit::El("band-sh"); shield != nullptr && c.lit[1] >= 0)
 			HudKit::Style(*shield, "opacity", c.dimShield ? "0.4" : "1");   // DESIGN (2026-10-30 shields review)
+		if (deck) return Deck(*facts, c.state);
 		const auto* def = U::Of(L, *lead);
 		if (selection.size() != 1 || def == nullptr) {
 			Text("uc-rate", "");
@@ -322,6 +380,8 @@ private:
 	int segments = 0, wanted = 0, epoch = 0;
 	float since = REFRESH;
 	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
+	P::FactoryOutput output;
+	int lastFrame = -1, lastTeam = -1;
 };
 
 } // namespace

@@ -3,8 +3,47 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudUnitPanel/Condition.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
+#include "Game/KT1/Core/HudUnitPanel/Summary.h"
 
 using namespace KT1::Core::HudUnitPanel;
+
+KT1_CASE("HUD-UNIT-SUMMARY", "count veterans once, sum kills and show the largest activity first") {
+	Summary s;
+	s.Add(Task::Move, 2, 3);
+	KT1_CHECK(s.level == 3 && s.ActivityLine(true) == "moving");
+	s.Add(Task::Attack, 4, 0);
+	s.Add(Task::Attack, 0, 2);
+	s.Add(Task::Idle, 0, 0);
+	KT1_CHECK(s.veterans == 2 && s.kills == 6);
+	KT1_CHECK(s.ActivityLine(false) == "2 attacking, 1 moving, 1 idle");
+	const auto marks = s.Chevrons();
+	KT1_CHECK(std::count(marks.begin(), marks.end(), '^') == 5);
+	KT1_CHECK(marks.starts_with("<span class=\"uc-chevron lit\">^</span>"));
+	KT1_CHECK(marks.ends_with("<span class=\"uc-chevron\">^</span>"));
+}
+
+KT1_CASE("HUD-UNIT-OUTPUT", "factory production excludes transfers, repeat send-offs, destroyed products and recycled IDs") {
+	FactoryOutput o;
+	o.CreatedFactory(15);
+	o.Sent(3, 15);
+	o.Started(4, 15);
+	o.Sent(4, 17);
+	KT1_CHECK(o.Read(15).complete && o.Read(15).count == 0);
+	o.Sent(4, 15);
+	o.Sent(4, 15);
+	o.Started(6, 15);
+	o.Forget(6);
+	o.Sent(6, 15);
+	KT1_CHECK(o.Read(15).count == 1);
+	o.Started(8, 15);
+	o.Forget(15);
+	o.CreatedFactory(15);
+	o.Sent(8, 15);
+	KT1_CHECK(o.Read(15).count == 0);
+	o.Started(12, 17);    // reloaded partway through a match
+	o.Sent(12, 17);
+	KT1_CHECK(!o.Read(17).complete && o.Read(17).count == 1);
+}
 
 KT1_CASE("HUD-UNIT-BANDS", "a selected builder shows critical health, a dimmed shield and the live job") {
 	// DESIGN: fixtures exercise the original layout's 18 segments and the UI-SPEC §5.7 low-health edge.

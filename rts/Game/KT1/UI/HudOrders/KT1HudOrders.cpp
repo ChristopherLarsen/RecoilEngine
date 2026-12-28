@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include <cstring>
 #include <map>
 #include <set>
@@ -124,6 +125,9 @@ protected:
 			dirty = true;
 		}
 		if (dirty) Rebuild();
+		// HudBuild updates after HudOrders. A tab change can return pause or
+		// repeat to the orders grid without changing any command description.
+		if (Bulkhead() && buildButtons != BuildButtons()) PlaceTiles();
 		Animate(dt);
 		Watch();
 	}
@@ -456,21 +460,55 @@ private:
 	}
 
 	bool expanded = false;
+	using Footer = std::pair<bool, bool>;
+	Footer buildButtons{};
+	static Footer BuildButtons() {
+		const auto visible = [](const char* id) {
+			const auto* e = HudKit::El(id);
+			return e && !e->IsClassSet("hidden") && !e->IsClassSet("disabled");
+		};
+		if (!visible("build") || !visible("build-foot")) return {};
+		return {visible("bk-pause"), visible("bk-repeat")};
+	}
 	void PlaceTiles() {
 		namespace P = Core::HudUnitPanel;
 		auto* tiles = HudKit::El("orders-grid");
 		if (!tiles) return;
+		if (Bulkhead()) buildButtons = BuildButtons();
 		std::vector<std::string> actions;
 		std::vector<Rml::Element*> buttons;
 		for (int i = 0; i < tiles->GetNumChildren(); ++i) {
 			auto* tile = tiles->GetChild(i);
 			const auto action = tile->GetAttribute<Rml::String>("data-action", "");
-			if (action == "reclaim" && !grid.slots[O::RING1 - 1].value().cmd) {
+			if (Bulkhead() && ((action == "pauseunit" && buildButtons.first) || (action == "repeat" && buildButtons.second))) {
+				tile->SetClass("pl", false);
+				tile->SetClass("offpage", true);
+				continue;
+			}
+			if (action == "reclaim" && (!grid.slots[O::RING1 - 1] || !grid.slots[O::RING1 - 1]->cmd)) {
 				tile->SetClass("offpage", true);
 				continue;
 			}
 			buttons.push_back(tile);
 			actions.push_back(action);
+		}
+		if (Bulkhead()) {
+			// Existing command and toggle callbacks still address their original
+			// IDs. Only fold controls already offered on the current build tab.
+			const auto deck = P::ArrangeDeck(actions);
+			for (size_t i = 0; i < buttons.size(); ++i) {
+				auto& tile = *buttons[i];
+				tile.SetClass("pl", true);
+				tile.SetClass("offpage", false);
+				tile.SetClass("special", deck[i].special);
+				HudKit::Style(tile, "left", std::to_string(deck[i].left) + "dp");
+				HudKit::Style(tile, "top", std::to_string(deck[i].top) + "dp");
+				HudKit::Style(tile, "width", std::to_string(deck[i].width) + "dp");
+			}
+			expanded = false;
+			Class("orders-more", "hidden", true);
+			Class("hud", "orders-expanded", false);
+			return;
 		}
 		const auto positions = P::Arrange(actions);
 		const bool overflow = P::HasOverflow(positions);
