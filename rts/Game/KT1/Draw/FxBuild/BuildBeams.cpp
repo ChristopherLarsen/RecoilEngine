@@ -110,8 +110,9 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
 Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random) {
+	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
-		w.kind == BuildWork::Build && w.targetBuild < 1.0f;
+		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
 	Vec3 point = WeldPoint(c, w, random, insetEdges);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
