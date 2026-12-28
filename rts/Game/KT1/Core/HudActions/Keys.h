@@ -116,8 +116,8 @@ struct KeyConflict { std::string spec; const Action* owner; };
 
 // Rml has already received the key and will receive text independently. A focused field must consume
 // the key even when it did not stop Rml propagation, or CGameInputReceiver can still issue an order.
-enum class KeyRoute { Actions, Consume, CancelText, CloseModal };
-inline KeyRoute Route(int key, bool focused, const std::string& modal, const Specs& actions) {
+enum class KeyRoute { Actions, Consume, CancelText, CloseModal, Places };
+inline KeyRoute Route(int key, bool focused, const std::string& modal, const Specs& actions, bool editing = false) {
 	constexpr int ENTER = 13;   // DESIGN: SDL return
 	if (modal == "keyeditor") {
 		if (key == ESCAPE || key == ENTER || std::ranges::find(actions, "keyeditor") != actions.end()) return KeyRoute::CloseModal;
@@ -125,6 +125,10 @@ inline KeyRoute Route(int key, bool focused, const std::string& modal, const Spe
 	}
 	if (focused) return key == ESCAPE ? KeyRoute::CancelText : KeyRoute::Consume;
 	if (key == ESCAPE && !modal.empty()) return KeyRoute::CloseModal;
+	// The selection chooser owns the keyboard as well as the backdrop.
+	// Even an unmapped press may reach a native order if it falls through.
+	if (modal == "ss-modal") return KeyRoute::Consume;
+	if (editing && key == ESCAPE) return KeyRoute::Places;
 	return KeyRoute::Actions;
 }
 
