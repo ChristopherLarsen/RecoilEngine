@@ -1223,7 +1223,7 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 
 // stopped short or pushed off: the slot again. An order given may end the unit and its hold: the record is not used after it.
 void Formations::Retry(CUnit& u, F::HoldRecord& m, Num off, int32_t f) {
-	if (!F::RetryDue(m, f, GAME_SPEED)) return;
+	if (!F::RetryFromQueue(m, f, GAME_SPEED, Doors::Queue(u))) return;
 	const float x = m.x, z = m.z;
 	const int32_t id = u.id;
 	if (F::RetryByWaypoint(off, MU)) {

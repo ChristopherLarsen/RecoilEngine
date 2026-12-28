@@ -547,6 +547,28 @@ KT1_CASE("FRM-TRAVEL-UNCAPPED", "FRM-001-J: the slowest members set the travel p
 		KT1_CHECK_EQ(TravelWant(61, 60, 12, 20, fly, held, speed), LawWant(61, 60, 12, 20, fly));
 }
 
+KT1_CASE("FRM-RETRY-PREFIX", "An internal attack and fight hide a patrol or shifted order from the two-command rest look") {
+	struct Entry {
+		int32_t id;
+		bool internal;
+		bool IsInternalOrder() const { return internal; }
+	};
+	HoldRecord h;
+	h.order = 15;
+	std::vector<Entry> q = {{20, true}, {16, true}, {15, false}, {15, false}};
+	KT1_CHECK(AtRest(h, true, true, 48, 8, true, true) == RestStep::Retry && !RetryByWaypoint(48, 8));
+	KT1_CHECK(!RetryFromQueue(h, 10, 30, q));
+	q = {{10, true}, {16, true}, {20, true}, {10, false}};
+	KT1_CHECK(!RetryFromQueue(h, 40, 30, q));
+	KT1_CHECK(h.retries == 0 && h.retryAt == 0);
+	// Genuine obstacle recovery still runs on the original cadence.
+	q.pop_back();
+	KT1_CHECK(RetryFromQueue(h, 40, 30, q) && h.retries == 1 && h.retryAt == 70);
+	q.clear();
+	KT1_CHECK(!RetryFromQueue(h, 69, 30, q));
+	KT1_CHECK(RetryFromQueue(h, 70, 30, q) && h.retries == 2);
+}
+
 KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn step and the settle time") {
 	HoldRecord h;
 	h.x = 100;
