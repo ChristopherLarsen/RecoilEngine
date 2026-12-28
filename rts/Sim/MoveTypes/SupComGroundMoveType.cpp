@@ -6071,9 +6071,12 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	if (shareTurn)
 		gqServed = mineSide.served = KT1::Core::Move::PassageStart(mineSide, otherSide, gs->frameNum);
 
+	static const SupComSimSwitch::Switch batch{"SupComGapBatch", true};
+	const int service = (shareTurn && batch)? KT1::Core::Move::PassageWindow(mineSide, otherSide, GAPT_TURN): GAPT_TURN;
+
 	// the other side's turn: no nearer than GAPT_HOLD widths. One already in the mouth goes on
 	const bool waits = turns && (aside?
-		KT1::Core::Move::WaitsBeside(mineSide, otherSide, committed, mineInside && !wasAside && !gqHeld, gs->frameNum, GAPT_TURN):
+		KT1::Core::Move::WaitsBeside(mineSide, otherSide, committed, mineInside && !wasAside && !gqHeld, gs->frameNum, service):
 		(s > turnW * GAPT_INSIDE && KT1::Core::Move::WaitsItsTurn(mineSide, otherSide, gs->frameNum, GAPT_TURN)));
 	if (waits) {
 		gqRoom = own - turnW * GAPT_HOLD;

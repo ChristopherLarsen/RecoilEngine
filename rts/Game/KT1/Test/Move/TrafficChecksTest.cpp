@@ -276,6 +276,32 @@ KT1_CASE("MOVE-GAP-FLOW", "PTH-002-B: contested passage starts at the mouth and 
 	KT1_CHECK(!WaitsItsTurn(right, GapSide{}, 600, turn));
 }
 
+KT1_CASE("MOVE-GAP-BATCH", "PTH-002-B: an occupied direction may admit followers but cannot reserve a vacant gap") {
+	using namespace KT1::Core::Move;
+	for (const int rate: {10, 30}) {
+		const int turn = rate * 3;
+		GapSide a{true, true, 50, 1}, b{false, true, 80, 2};
+		KT1_CHECK(PassageWindow(a, b, turn) == turn);
+		a.served = PassageStart(a, b, 200);
+		const int end = 200 + 2 * turn;
+		KT1_CHECK(!WaitsItsTurn(a, b, end, PassageWindow(a, b, turn)));
+		KT1_CHECK(WaitsItsTurn(a, b, end + 1, PassageWindow(a, b, turn)));
+		KT1_CHECK(WaitsItsTurn(b, a, end, PassageWindow(b, a, turn)));
+		KT1_CHECK(PassageStart(a, b, end + 1) == 200);
+		KT1_CHECK(PassageWindow(a, GapSide{}, turn) == turn);
+		// An early vacancy gives the other direction its turn immediately.
+		a.inside = false;
+		KT1_CHECK(PassageWindow(a, b, turn) == turn);
+		KT1_CHECK(WaitsItsTurn(a, b, 201, turn) && !WaitsItsTurn(b, a, 201, turn));
+		b.inside = true;
+		b.served = PassageStart(b, a, 202);
+		KT1_CHECK(PassageWindow(b, a, turn) == 2 * turn);
+		a.inside = true;
+		KT1_CHECK(PassageWindow(b, a, turn) == turn);
+		KT1_CHECK(WaitsItsTurn(b, a, 203, turn));
+	}
+}
+
 KT1_CASE("MOVE-GAP-TURN-ENDS", "PTH-002-B: with all of both sides beside the lane, one side goes and the other waits (L22903)") {
 	using namespace KT1::Core::Move;
 	const float w = 16.0f;

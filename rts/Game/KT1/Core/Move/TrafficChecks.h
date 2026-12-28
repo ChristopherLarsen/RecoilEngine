@@ -296,6 +296,14 @@ inline constexpr int PassageStart(const GapSide& own, const GapSide& other, int 
 	return own.served;
 }
 
+// L24638: changing direction took twice as long as following. Allow one more
+// service interval for followers only while their direction still occupies the
+// gap. An empty lane has no reservation and a new leader cannot renew the clock.
+inline constexpr int PassageWindow(const GapSide& own, const GapSide& other, int turn)
+{
+	return (own.inside && own.served >= 0 && other.waits && !other.inside)? 2 * turn: turn;
+}
+
 // Whether a unit still before the mouth waits for the other side: while that is inside; else, with its own side inside, once the other's first has
 // waited longer than a turn; else the side whose first unit came first goes.
 inline constexpr bool WaitsItsTurn(const GapSide& own, const GapSide& other, int frame, int turn)
