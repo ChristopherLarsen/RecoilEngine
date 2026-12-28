@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Draw/FxBuild/BuildBeams.h"
@@ -47,6 +48,20 @@ constexpr float LICK_RATE = 8.0f;            // DESIGN: cells a second of the pl
 constexpr float RING_S = 0.6f;               // DESIGN: seconds a ring takes to grow
 constexpr float MUZZLE_GLOW = 0.5f;          // DESIGN: the muzzle's glow, of the hit point's
 constexpr float TEX_SPARK_TRAIL = 2.0f;      // DESIGN: a textured spark's streak, of the plain one
+}
+
+// The three non-Human commander names use short prefixes absent from the generic FX map.
+// Keep this fallback local to unit construction and repair, including builds without development lists.
+inline Core::Fx::Faction WeldFaction(const Core::Fx::UnitDefFx& def, const Core::Fx::BuildSample& w)
+{
+	using Core::Fx::Faction;
+	if (def.faction != Faction::Human || (def.flags & Core::Fx::UnitDefFlag::Command) == 0 ||
+		w.targetIsFeature != 0 || !Welds(w.kind)) return def.faction;
+	const std::string_view name(def.name);
+	if (name == "ara_cmd_01") return Faction::Arachnid;
+	if (name == "y_cmd_01") return Faction::Grey;
+	if (name == "z_cmd_01") return Faction::Hadean;
+	return def.faction;
 }
 
 struct ZapTarget { int32_t builder = -1, target = -1; };
