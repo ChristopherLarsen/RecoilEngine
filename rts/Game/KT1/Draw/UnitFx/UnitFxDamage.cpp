@@ -8,6 +8,27 @@
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
 
 namespace KT1::UnitFx {
+
+AmbientLane* AmbientTrace::Get(int32_t unit, bool reset) {
+	constexpr size_t LIMIT = 32;   // DESIGN: 24 PGEN/MEX variants and eight controls
+	if (unit < 0 || identity == nullptr) return nullptr;
+	for (auto it = lanes.begin(); it != lanes.end(); ++it) {
+		if (it->unit != unit) continue;
+		const auto* serial = identity(unit);
+		if (serial == nullptr || (!reset && *serial != it->serial)) {
+			lanes.erase(it);
+			return nullptr;
+		}
+		if (reset) *it = AmbientLane{unit, *serial};
+		return &*it;
+	}
+	if (!reset || lanes.size() >= LIMIT) return nullptr;
+	const auto* serial = identity(unit);
+	if (serial == nullptr) return nullptr;
+	lanes.push_back({unit, *serial});
+	return &lanes.back();
+}
+
 namespace {
 
 using Core::Fx::AmbientKind;
@@ -306,7 +327,17 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	u.height = seen.def->height;
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, seen.unit, u)) return;
 	if (!f.fullView && e.world.unit != nullptr && !u.visible) return;
+	AmbientLane* lane = nullptr;
+	if (e.counters != nullptr && !e.counters->trace.lanes.empty() && seen.allied && seen.visible && EconomyIndicator(kind, detail))
+		lane = e.counters->trace.Get(seen.unit);
+	if (lane != nullptr) ++lane->eligible;
 	if (!Admit(e, Priority::Ambient)) return;
+	const auto births = [&s]() {
+		uint32_t total = 0;
+		for (const auto& pool : s.pools) total += pool.added;
+		return total;
+	};
+	const uint32_t before = lane != nullptr ? births() : 0;
 	const float gy = GroundAt(e, u.pos.x, u.pos.z);
 	Reseed(s, Seed::Ambient, seen.unit, f.time.step);
 	for (const Part& p : recipe.parts) {
@@ -322,6 +353,14 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 		}
 		Pulse(s, f, p, from, AmbientColour(f, e, faction, p, gy), y);
 		Count(e, &Counters::ambient, static_cast<uint32_t>(p.count));
+	}
+	if (lane != nullptr) {
+		++lane->admitted;
+		const uint32_t added = births() - before;
+		if (added == 0) return;
+		if (lane->first < 0) lane->first = f.time.step;
+		lane->last = f.time.step;
+		lane->actual += added;
 	}
 }
 

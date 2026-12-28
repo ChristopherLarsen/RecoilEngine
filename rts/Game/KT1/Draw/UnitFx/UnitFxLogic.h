@@ -36,6 +36,17 @@ Why WhyNot(const KT1::FxDraw::SwitchState& state);
 // ---------------------------------------------------------------- counters (the Lua's stats)
 
 enum class Skip : uint8_t { Guard, Switch, EffectsOff, Cap, Budget, Far, Los, Cloak, Count };
+// Opt-in dev scenes only. Count pulses around admission and particle births around the whole recipe.
+struct AmbientLane {
+	int32_t unit = -1;
+	uint32_t serial = 0, eligible = 0, admitted = 0, actual = 0;
+	int32_t first = -1, last = -1;
+};
+struct AmbientTrace {
+	std::vector<AmbientLane> lanes;
+	const uint32_t* (*identity)(int32_t unit) = nullptr;   // nullptr result: no longer readable
+	AmbientLane* Get(int32_t unit, bool reset = false);
+};
 struct Counters {
 	uint32_t units = 0, smoke = 0, fire = 0, sparks = 0, glows = 0, bursts = 0, wreck = 0, foot = 0, footUnits = 0,
 		charges = 0, chargeMotes = 0, departs = 0, arrivals = 0, lines = 0, sacrifices = 0, remnants = 0, ambUnits = 0,
@@ -44,6 +55,7 @@ struct Counters {
 		treesLit = 0, treeFire = 0, charred = 0;
 	std::array<uint32_t, static_cast<size_t>(Skip::Count)> skipped{};
 	uint32_t moveDust = 0, moveSpray = 0, moveFoam = 0, moveBow = 0, moveRipple = 0, moveBubble = 0, moveCatchup = 0;
+	AmbientTrace trace;
 };
 
 // ---------------------------------------------------------------- what is asked of the caller

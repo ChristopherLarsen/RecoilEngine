@@ -67,6 +67,7 @@ public:
 	uint32_t Particles() const;
 	void SetWreckPass(bool oldPass);
 	const Counters& Stats() const { return counters; }
+	AmbientLane* TraceAmbient(int32_t unit, bool reset);
 	int32_t Damaged() const { return state.damaged.Size(); }
 	int32_t Walking() const { return walkers.counted; }
 

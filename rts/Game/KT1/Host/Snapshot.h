@@ -107,6 +107,9 @@ public:
 	// nullptr: the id is not in the current step
 	const T* Current(int id) const { return buffers[cur].Has(id) ? &buffers[cur].values[id] : nullptr; }
 
+	// Optional identity for a reader spanning more than two commits. Zero is a valid serial.
+	const uint32_t* CurrentSerial(int id) const { return Ready() && buffers[cur].Has(id) ? &buffers[cur].serials[id] : nullptr; }
+
 	// the same unit's value one step earlier; nullptr when it is new (or gone) in the current step
 	const T* Previous(int id) const {
 		const Buffer& c = buffers[cur];

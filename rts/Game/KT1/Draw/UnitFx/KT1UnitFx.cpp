@@ -186,6 +186,7 @@ void System::Kill() {
 	contrailRenderer.Kill();
 	contrailDrawable = false;
 	state.craters.clear();     // the next Prepare makes the rest again
+	counters.trace.lanes.clear();
 	walkers = {};
 	asks.clear();
 	pulsing.clear();
