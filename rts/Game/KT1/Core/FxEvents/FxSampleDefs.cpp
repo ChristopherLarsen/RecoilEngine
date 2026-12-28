@@ -260,6 +260,7 @@ UnitNeed NeedOf(const UnitDefFx& def) {
 	need.mayCloak = (def.flags & UnitDefFlag::CanCloak) != 0;
 	need.contrail = (def.flags & UnitDefFlag::CanFly) != 0;
 	if (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth) need.field = def.ambient;
+	need.extractor = def.ambient == AmbientKind::Extract;
 	return need;
 }
 
