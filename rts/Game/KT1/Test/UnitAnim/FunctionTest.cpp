@@ -2,6 +2,7 @@
 // KT1 UnitAnim core cases (LUA-FREE S36): the function parts of scripts/pm/work.lua (ANM-004): door, activation, deploy, lights,
 // cargo door, carried pose and gear approach and move as the Lua's, in its order, and the saved part reads back the same.
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -12,6 +13,18 @@
 
 namespace {
 using namespace KT1::Core::UnitAnim;
+}
+
+KT1_CASE("ANM-FACTORY-STOCK", "shortage survives either recovery order, including a same-step swap") {
+	for (const float m: {0.0f, 0.099f, 0.1f, 0.899f, 0.9f, 1.0f}) {
+		for (const float e: {0.0f, 0.099f, 0.1f, 0.899f, 0.9f, 1.0f}) {
+			KT1_CHECK(Function::FactoryStockLow(m, e) == (std::min(m, e) < 0.1f));
+		}
+	}
+	for (const float invalid: {-1.0f, 1.1f, std::nanf("")}) {
+		KT1_CHECK(!Function::FactoryStockLow(0.0f, invalid));
+		KT1_CHECK(!Function::FactoryStockLow(invalid, 0.0f));
+	}
 }
 
 KT1_CASE("ANM-STORAGE-GAUGE", "22-029 empty, partial and full team storage move the gauge within the model's span") {

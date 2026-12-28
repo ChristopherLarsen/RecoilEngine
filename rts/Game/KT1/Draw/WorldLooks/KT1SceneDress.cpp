@@ -6,7 +6,7 @@
 //   ring:      the strip outside a playable rectangle smaller than the map is darkened, and the units and props out there
 //              are not drawn (original parity)
 //   ghosts:    a seen unit behind terrain, or a selected unit behind a visible obstacle (REN-044)
-//   storage:   a block on each of your stores that rides higher the fuller the army's storage is
+//   storage:   allied fill blocks and a low-stock tint on visible factory lamps
 //   upgrading: sparks circling a seen unit while it builds an enhancement
 //   economy:   what each of your own and allied units in view makes and uses, as a label over it (UI-454)
 //
@@ -145,7 +145,7 @@ public:
 		}
 		glPopAttrib();
 	}
-	void Kill() override { props.Kill(); pads.clear(); sites.clear(); hiddenUnits.clear(); hiddenFeatures.clear(); }
+	void Kill() override { props.Kill(); indicators.clear(); pads.clear(); sites.clear(); hiddenUnits.clear(); hiddenFeatures.clear(); }
 
 private:
 	struct Pad { float halfX = 0, halfZ = 0; Tint tint{}; bool plated = false; };   // halfX 0: no structure
@@ -280,15 +280,30 @@ private:
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		UnitView unit;
 		UnitStatus status;
+		// Discard stock data at the end of this pass. Never cache it by unit across a transfer.
+		std::unordered_map<int, bool> warnings;
 		for (const int id: ctx.facts.VisibleUnits()) {
 			int defId = 0;
 			if (!ctx.view.SeenDefId(id, defId)) continue;
-			const SceneDraw::Store store = SceneDraw::StoreOf(defId);   // before the full read: few types store anything
-			if (!store.mass && !store.energy) continue;
+			auto [slot, added] = indicators.try_emplace(defId);
+			if (added) slot->second = SceneDraw::StoreOf(defId);
+			const SceneDraw::Store store = slot->second;
+			if (!store.mass && !store.energy && !store.factoryLamp) continue;
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon || !ctx.view.Status(id, status)) continue;
 			if (!Core::UnitAnim::Function::ShowStorage(status.readAsAlly, status.beingBuilt, status.buildProgress)) continue;
 			if (!status.hasBuild || !status.inLos || status.team != unit.team || status.defId != defId || unit.defId != defId) continue;
 			if (!SceneDraw::StockModelVisible(id, defId, unit.team)) continue;
+			if (store.factoryLamp) {
+				auto [entry, first] = warnings.try_emplace(unit.team, false);
+				if (first) {
+					float mass = 0.0f, power = 0.0f;
+					entry->second = ctx.view.TeamStorageFill(unit.team, false, mass)
+						&& ctx.view.TeamStorageFill(unit.team, true, power)
+						&& Core::UnitAnim::Function::FactoryStockLow(mass, power);
+				}
+				if (entry->second) SceneDraw::DrawFactoryLamp(id, defId, unit.team);
+				continue;
+			}
 			float fill = 0.0f;
 			if (!ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;
 			const float half = unit.radius * STORE_HALF;
@@ -425,6 +440,7 @@ private:
 		}
 	}
 
+	std::unordered_map<int, SceneDraw::Store> indicators;
 	std::unordered_map<int, Pad> pads;
 	std::vector<Core::TerrainView::Site> sites;
 	std::unordered_set<int> hiddenUnits, hiddenFeatures;
