@@ -12,6 +12,22 @@ namespace {
 
 constexpr float UNIT_SLACK = 1e-6f;         // DESIGN: a quotient a hair under a whole unit counts as that unit
 
+// ECO-003 R3/R5/R9. Dividing by 0.001f can lose one unit (2 becomes 1999).
+// Skip rotation only if every debit is already whole and none is left over.
+bool ExactUpkeep(const auto& parts, float share, float units, float available, float unit) {
+	constexpr float SCALE = 1000.0f;    // DESIGN: thousandths for the default accounting unit
+	constexpr float LIMIT = 8388608.0f; // DESIGN: 2^23, exact integer increments
+	if (unit != 1.0f / SCALE || units >= LIMIT || (units + 1) / SCALE != available) return false;
+	float total = 0;
+	for (const auto& p : parts) {
+		const float debit = p.request * share;
+		const float count = std::round(debit * SCALE);
+		if (count < 1 || count / SCALE != debit) return false;
+		total += count;
+	}
+	return total == units + 1;
+}
+
 float& Of(Amounts& a, int res) { return res == MASS ? a.m : a.e; }
 float Of(const Amounts& a, int res) { return res == MASS ? a.m : a.e; }
 
@@ -175,6 +191,7 @@ void Settlement::Rotate(int32_t team, int res) {
 		for (Request& r : *requests)
 			if (r.team == team) add(r.unit, r.amount, r.granted, false);
 	}
+	const bool upkeepOnly = res == ENERGY && parts.empty() && a.dual.e == 0 && share < 1;
 	for (Standing& s : standing)
 		if (s.team == team) add(s.unit, s.amount, s.granted, s.joined);
 
@@ -189,6 +206,11 @@ void Settlement::Rotate(int32_t team, int res) {
 	if (n == 0) return;
 	std::sort(parts.begin(), parts.end(), [](const Part& x, const Part& y) { return x.unit != y.unit ? x.unit < y.unit : x.seq < y.seq; });
 	const float units = std::floor((Of(a.available, res) - fixed) / unit + UNIT_SLACK);
+	uint32_t& counter = turn[static_cast<size_t>(team) * RESOURCES + static_cast<size_t>(res)];
+	const size_t start = counter % n;
+	++counter;
+	// unbound sums the raw debits in standing order. Unset grants keep that share in ShareOfStanding.
+	if (upkeepOnly && fixed == 0 && unbound == a.available.e && ExactUpkeep(parts, share, units, unbound, unit)) return;
 	float given = 0;
 	for (Part& p : parts) {
 		const float target = *p.granted >= 0 ? other : p.low >= 0 ? p.low : share;
@@ -199,9 +221,6 @@ void Settlement::Rotate(int32_t team, int res) {
 	// a spare unit here too, or sub-unit shares could never advance.
 	const float limit = static_cast<float>(limitMixed ? n : n - 1);
 	const size_t left = static_cast<size_t>(std::max(0.0f, std::min(limit, units - given)));
-	uint32_t& counter = turn[static_cast<size_t>(team) * RESOURCES + static_cast<size_t>(res)];
-	const size_t start = counter % n;
-	++counter;
 	for (size_t j = 0; j < left; ++j) {
 		Part& p = parts[(start + j) % n];
 		p.units = p.units + 1;
