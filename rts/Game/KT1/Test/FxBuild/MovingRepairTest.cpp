@@ -28,7 +28,7 @@ struct RepairScene {
 		work.targetMid = {x, y + 10, z};
 		work.targetBase = y;
 		work.targetPieces[0] = {x + offset, y + 7, z + 2};
-		const BuilderIn builders[] = {{1, &work}};
+		const BuilderIn builders[] = {{1, &work, Fx::Faction::Human, 1.0f, true}};   // in view: one out of view draws nothing
 		BeamsEnv env;
 		env.memory = &memory;
 		StepBeams(state, config, builders, env, now);
