@@ -110,7 +110,9 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
 Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random) {
-	Vec3 point = WeldPoint(c, w, random);
+	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
+		w.kind == BuildWork::Build && w.targetBuild < 1.0f;
+	Vec3 point = WeldPoint(c, w, random, insetEdges);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
@@ -306,7 +308,7 @@ void BandOf(float progress, float height, float& bandY, float& left) {
 }
 
 // a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
-Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random) {
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges) {
 	const float base = work.targetBase;
 	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
 	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
@@ -330,9 +332,16 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random) {
 		out.z = work.targetMid.z + stray();
 		return out;
 	}
-	out.x = p->x + stray();
+	// A mesh piece emits at its first vertex, which may be a corner (L24677). On axes where the
+	// whole jitter span fits toward the centre, reflect outward travel. Keep central samples free.
+	const auto lateral = [&](float at, float centre) {
+		const float step = stray();
+		const float offset = at - centre;
+		return insetEdges && std::abs(offset) >= reach && step * offset > 0.0f ? at - step : at + step;
+	};
+	out.x = lateral(p->x, work.targetMid.x);
 	out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
-	out.z = p->z + stray();
+	out.z = lateral(p->z, work.targetMid.z);
 	return out;
 }
 
