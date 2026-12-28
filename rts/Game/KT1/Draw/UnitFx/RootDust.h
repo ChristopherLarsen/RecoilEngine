@@ -24,13 +24,14 @@ inline bool EmitRootDust(UnitFxState& s, const Frame& f, const Env& e, const Cor
 	const auto biome = e.world.biomeAt ? e.world.biomeAt(e.world.ctx, root.pos) : e.biome;
 	const Rgb tint = DustColour(f, biome);
 	ParticleAdd p;
-	p.pos = Up(root.pos, 1.5f);
-	p.vel = {root.dx * 5.0f, 7.0f, root.dz * 5.0f};
+	// DESIGN: lift the early curl clear of the tracks while its edge still touches the root.
+	p.pos = Up(root.pos, 3.0f);
+	p.vel = {root.dx * 8.0f, 10.0f, root.dz * 8.0f};
 	p.birth = f.time.now;
 	p.life = 0.55f;
-	p.size0 = 2.5f;
+	p.size0 = 3.5f;
 	p.size1 = 9.0f;
-	p.color = {tint.r, tint.g, tint.b, 0.48f};
+	p.color = {tint.r, tint.g, tint.b, 0.60f};
 	return KT1::FxDraw::AddParticle(pool, p) >= 0;
 }
 
