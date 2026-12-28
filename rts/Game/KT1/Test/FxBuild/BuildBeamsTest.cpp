@@ -2,6 +2,7 @@
 // KT1 FxBuild Core tests: the beams, the welding arcs and their sparks, the stream's hand-over and the construction bands
 // (LUA-FREE D15).
 
+#include <algorithm>
 #include <vector>
 
 #include "Game/KT1/Test/FxBuild/FxBuildTestRig.h"
@@ -117,6 +118,52 @@ KT1_CASE("FXB-REPAIR-CONTACT", "a completed curBuild uses the sampled repair poi
 		KT1_CHECK(!rig.s.beams.items.empty());
 		if (!rig.s.beams.items.empty()) KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, 93, 7, 2));
 	}
+}
+
+KT1_CASE("FXB-ARACHNID-CORNER", "a jumping weld stays on a rising generator when its sampled piece starts at a corner") {
+	Rig rig;
+	auto& form = rig.c.forms[static_cast<int>(Fx::Faction::Arachnid)];
+	form.textured = true;
+	form.start_s = 0.0f;
+	form.slide = false;
+	Fx::BuildSample w = Work(Fx::BuildWork::Build);
+	w.targetRadius = 5.91f;
+	w.targetHeight = 4.01f;
+	w.targetBuild = 0.2f;
+	w.points = 2;
+	w.targetPieces[1] = {100, 3.73f, 0};  // spin1 is above the built part
+	float low = 4.0f, high = 0.0f;
+	for (int i = 0; i < 64; ++i) {
+		const float sx = (i & 1) ? -1.0f : 1.0f, sz = (i & 2) ? -1.0f : 1.0f;
+		w.targetPieces[0] = {100 + sx * 3.96f, 0.12f, sz * 3.96f};
+		++w.target;
+		rig.Step({Builder(6983, w, 1.0f, Fx::Faction::Arachnid)}, static_cast<float>(i));
+		KT1_CHECK(!rig.s.beams.items.empty());
+		if (rig.s.beams.items.empty()) return;
+		const auto& end = rig.s.beams.items.front().endPhase;
+		const float dx = sx * (end[0] - 100), dz = sz * end[2];
+		KT1_CHECK(dx > 0 && dx < 4 && dz > 0 && dz < 4);
+		low = std::min(low, dx);
+		high = std::max(high, dx);
+	}
+	KT1_CHECK(high - low > 1.0f);  // the contact still moves
+}
+
+KT1_CASE("FXB-ARACHNID-AXES", "central coordinates and the random sequence retain their original scatter") {
+	const BeamsConfig c;
+	Fx::BuildSample w = Work(Fx::BuildWork::Build);
+	w.points = 1;
+	w.targetPieces[0] = {80, 10, 0};
+	KT1::FxDraw::Random plain, inset;
+	bool reflected = false;
+	for (int i = 0; i < 32; ++i) {
+		const auto a = WeldPoint(c, w, plain);
+		const auto b = WeldPoint(c, w, inset, true);
+		KT1_CHECK(Near(b.x, 80 + std::abs(a.x - 80)) && Near(b.y, a.y) && Near(b.z, a.z));
+		reflected |= a.x < 80;
+	}
+	KT1_CHECK(reflected);
+	KT1_CHECK(Near(plain.Unit(), inset.Unit()));
 }
 
 KT1_CASE("FXB-HEAT", "all textured forms register separately and the spark thins and cools after work stops") {
