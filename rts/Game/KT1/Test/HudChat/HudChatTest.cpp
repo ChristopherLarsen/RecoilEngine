@@ -172,6 +172,43 @@ KT1_CASE("HUD-CHAT-BOUND", "a saved name is never a fresh prefix for chat or an 
 	KT1_CHECK(Parse("/gift-resources 20 mass", ctx).kind == K::Error);
 }
 
+KT1_CASE("HUD-CHAT-NAME", "fresh commands prefer unique literal names and never resolve an empty or ambiguous address") {
+	const Target saved{Target::Kind::Player, "Nil", 4, 1};
+	const auto fails = [](const Action& a) {
+		return a.kind == K::Error && !a.Addressed() && !a.saved && !a.Gift() && !a.share && a.name.empty();
+	};
+	for (const auto& names: std::vector<std::vector<std::string>>{{"Nil"}, {"Nils"}, {"Nil", "Nils"}}) {
+		const Context ctx{saved, false, names};
+		for (const auto* line: {"/gift-resources", "/gift-resources  \t", "/pm", "/w", "/whisper", "/mute", "/unmute"})
+			KT1_CHECK(fails(Parse(line, ctx)));
+		KT1_CHECK(!FindPlayer(names, "") && !FindPlayer(names, " \t "));
+		KT1_CHECK(Parse("/gift-resources nil", ctx).name == names.front());
+		const auto cursor = Parse("/gift-units", ctx);
+		KT1_CHECK(cursor.kind == K::GiftUnits && !cursor.Addressed() && !cursor.saved);
+	}
+	Context ctx{saved, false, {"Nil", "Nils"}};
+	const auto implicitGift = Parse("/gift-resources 20 energy", ctx);
+	KT1_CHECK(implicitGift.saved == saved && Deliverable(implicitGift, saved, true));
+	KT1_CHECK(Parse("/gift-resources Nils", ctx).name == "Nils");
+	ctx.players = {"Ann", "ann", "Anna", "Anton"};
+	for (int pass = 0; pass < 2; ++pass) {
+		for (const auto* command: {"/w ", "/pm ", "/whisper ", "/gift-units ", "/gift-resources ", "/gift-resources 20 mass ", "/mute ", "/unmute "}) {
+			const std::string prefix(command);
+			KT1_CHECK(Parse(prefix + "Ann", ctx).name == "Ann" && Parse(prefix + "ann", ctx).name == "ann");
+			KT1_CHECK(Parse(prefix + "ANNA", ctx).name == "Anna" && Parse(prefix + "AnT", ctx).name == "Anton");
+			KT1_CHECK(fails(Parse(prefix + "ANN", ctx)) && fails(Parse(prefix + "An", ctx)));
+		}
+		KT1_CHECK(Parse("/pm ann secret", ctx).name == "ann" && fails(Parse("/w ANN secret", ctx)));
+		KT1_CHECK(Parse("/gift-resources ann 50", ctx).name == "ann" && fails(Parse("/gift-resources ANN 50", ctx)));
+		std::reverse(ctx.players.begin(), ctx.players.end());
+	}
+	ctx.players = {"Anna", "Annika", "Ann"};
+	KT1_CHECK(Parse("/pm aNN secret", ctx).name == "Ann");   // unique folded exact over two longer names
+	ctx.players.push_back("Ann");
+	KT1_CHECK(fails(Parse("/pm Ann secret", ctx)) && fails(Parse("/gift-units Ann", ctx)));
+	KT1_CHECK(fails(Parse("/gift-resources 20 energy ANN", ctx)));
+}
+
 KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
 	KT1_CHECK(TargetLabel({}, true) == "Observers:" && TargetLabel({Target::Kind::Allies}, true) == "Observers:");
 	KT1_CHECK(TargetLabel({Target::Kind::Player, "Ann", 1, 4}, true) == "To Ann:");
