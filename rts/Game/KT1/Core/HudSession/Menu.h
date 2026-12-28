@@ -20,8 +20,17 @@ struct Menu {
 		if (!open && brought) row = brought = false;
 		list = open;
 	}
+	// A modal can open and close between the Rml click and delivery of
+	// that click. Dismiss the list now and ignore this batch of clicks.
+	void ModalOpened() {
+		Row(false);
+		discardClicks = true;
+	}
+	bool AcceptClick(bool blocked) const { return !discardClicks && !blocked; }
+	void ClicksDrained() { discardClicks = false; }
 private:
 	bool brought = false;
+	bool discardClicks = false;
 };
 
 constexpr float ROW = 144.0f;             // DESIGN: dp, four buttons of 36

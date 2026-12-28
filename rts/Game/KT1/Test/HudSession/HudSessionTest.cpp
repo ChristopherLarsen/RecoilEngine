@@ -74,6 +74,30 @@ KT1_CASE("HUD-SESSION-MENU", "Bulkhead: the menu's button unfolds the row, the k
 	KT1_CHECK(!menu.row && !menu.list);
 }
 
+KT1_CASE("HUD-SESSION-CLOCK-MODAL", "Bulkhead: queued clock clicks do not outlive a modal even if it closed before delivery") {
+	Menu menu;
+	menu.List(true);
+	menu.ModalOpened();
+	KT1_CHECK(!menu.row && !menu.list);
+	int edits = 0;
+	const auto clicks = [&](bool blocked) {
+		if (menu.AcceptClick(blocked)) menu.Row(!menu.row);
+		if (menu.AcceptClick(blocked)) menu.List(!menu.list);
+		if (menu.AcceptClick(blocked)) ++edits;
+	};
+	clicks(false);                        // already dismissed, but these clicks predate it
+	KT1_CHECK(!menu.row && !menu.list && edits == 0);
+	menu.List(true);                     // a fresh direct key does not wait for the mouse
+	clicks(false);                        // stale clicks must not undo it either
+	KT1_CHECK(menu.row && menu.list && edits == 0);
+	menu.ModalOpened();
+	menu.ClicksDrained();
+	clicks(true);                         // a modal or field still has focus
+	KT1_CHECK(!menu.row && !menu.list && edits == 0);
+	clicks(false);                        // a fresh batch after dismissal
+	KT1_CHECK(menu.row && menu.list && edits == 1);
+}
+
 KT1_CASE("HUD-SESSION-UNFOLD", "Bulkhead: the row goes right, or left where the right has no room; the hover box stays on the screen") {
 	KT1_CHECK(!UnfoldsLeft(886, 148, 1920) && !UnfoldsLeft(1628, 148, 1920));
 	KT1_CHECK(UnfoldsLeft(1629, 148, 1920) && UnfoldsLeft(1772, 148, 1920));
