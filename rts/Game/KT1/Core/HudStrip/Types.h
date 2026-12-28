@@ -11,6 +11,7 @@ namespace KT1::Core::HudStrip {
 constexpr size_t CAPACITY = 12;   // DESIGN: Bulkhead, six columns in two rows
 constexpr bool Overflow(size_t types) { return types > CAPACITY; }
 constexpr size_t Shown(size_t types) { return Overflow(types) ? CAPACITY - 1 : types; }
+constexpr bool NeedsPicker(size_t types, bool canSave) { return Overflow(types) || (canSave && types > CAPACITY / 2); }
 
 // Fuel is a mark. Only the idle/busy option splits a kind in this look.
 using Type = std::pair<int, int>;

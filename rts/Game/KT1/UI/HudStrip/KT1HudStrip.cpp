@@ -271,7 +271,7 @@ private:
 		Class("ss-save", "hidden", !canSave);
 	}
 	void Open() {
-		if (open || Editing() || !D::Overflow(tiles.size()) || !Current() || !HudKit::El("ss-modal")) return;
+		if (open || Editing() || !D::NeedsPicker(tiles.size(), canSave) || !Current() || !HudKit::El("ss-modal")) return;
 		Call("WG.hudNative.OpenModal", {std::string(Info().name), std::string("ss-modal"), std::string("close")});
 		Class("backdrop", "chooser", true);
 		open = true;
@@ -432,6 +432,7 @@ private:
 		const bool deck = Bulkhead();
 		const size_t visible = deck ? D::Shown(tiles.size()) : tiles.size();
 		const bool more = deck && D::Overflow(tiles.size());
+		const bool picker = deck && D::NeedsPicker(tiles.size(), canSave);
 		std::string rml = deck ? "<div class=\"ss-tiles\">" : "<div class=\"ss-side\" id=\"ss-side\"><div class=\"ss-sum\" id=\"ss-sum\"></div>"
 			"<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp\"></div></div>"
 			"<div class=\"ss-bar\" id=\"ss-shwrap\"><div class=\"ss-fill shield\" id=\"ss-sh\"></div></div></div>"
@@ -461,12 +462,12 @@ private:
 		}
 		if (!carried.empty()) rml += "</div>";
 		if (!deck) rml += "</div>";
-		if (canSave && !more) rml += std::string("<div class=\"ss-tplrow") + (deck && tiles.size() > D::CAPACITY / 2 ? " full" : "")
-			+ "\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
+		if (picker && !more) rml += "<div id=\"ss-choose\" tip=\"Selected units and Save template\">...</div>";
+		if (canSave && !picker) rml += "<div class=\"ss-tplrow\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
 		strip->SetInnerRML(rml);
-		if (more) OnClick("ss-more", [this] { Open(); });
+		if (picker) OnClick(more ? "ss-more" : "ss-choose", [this] { Open(); });
 		if (!deck) for (size_t i = 0; i < visible; ++i) CountText(i, tiles[i].units.size());
-		if (canSave && !more) OnClick("ss-tpl", [this] { if (!Bulkhead() || (!Editing() && Current())) Call("WG.hudTemplates.Save"); });
+		if (canSave && !picker) OnClick("ss-tpl", [this] { if (!Bulkhead() || (!Editing() && Current())) Call("WG.hudTemplates.Save"); });
 		for (size_t i = 0; i < visible; ++i)
 			On(Id("ss-t", i), "mousedown", [this, i, type = tiles[i].Type()](const Rml::Dictionary& event) {
 				if (Bulkhead() && (i >= tiles.size() || type != tiles[i].Type())) return;

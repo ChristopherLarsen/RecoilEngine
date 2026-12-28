@@ -14,6 +14,14 @@ KT1_CASE("HUD-STRIP-PAGES", "all twelve types fit, then one tile is reserved for
 	KT1_CHECK(Key(6, true, true) != Key(7, true, true));
 }
 
+KT1_CASE("HUD-STRIP-TEMPLATE", "Save moves to the chooser on row two without taking a type tile, overflow always opens it") {
+	for (size_t n = 0; n <= 40; ++n) {
+		KT1_CHECK(NeedsPicker(n, false) == (n > 12));
+		KT1_CHECK(NeedsPicker(n, true) == (n > 6));
+		if (n >= 7 && n <= 12) KT1_CHECK(Shown(n) == n && !Overflow(n));
+	}
+}
+
 KT1_CASE("HUD-STRIP-MARKS", "members share health and shield totals with independent idle and fuel marks") {
 	Health h;
 	h.Add(20, 80, false, true);
