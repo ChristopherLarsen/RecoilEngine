@@ -287,11 +287,24 @@ private:
 			if (!store.mass && !store.energy) continue;
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon || !ctx.view.Status(id, status)) continue;
 			if (!Core::UnitAnim::Function::ShowStorage(status.readAsAlly, status.beingBuilt, status.buildProgress)) continue;
+			if (!status.hasBuild || !status.inLos || status.team != unit.team || status.defId != defId || unit.defId != defId) continue;
+			if (!SceneDraw::StockModelVisible(id, defId, unit.team)) continue;
 			float fill = 0.0f;
 			if (!ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;
 			const float half = unit.radius * STORE_HALF;
 			const float x = unit.drawPos.x, z = unit.drawPos.z;
-			const float y = unit.drawPos.y + unit.radius * (STORE_LOW + (STORE_HIGH - STORE_LOW) * std::clamp(fill, 0.0f, 1.0f));
+			float y = unit.drawPos.y + unit.radius * (STORE_LOW + (STORE_HIGH - STORE_LOW) * std::clamp(fill, 0.0f, 1.0f));
+			// 22-029: keep the empty marker above the roof on final T1 storage models.
+			std::string_view art;
+			if (ctx.view.UnitDefParam(defId, "art_model", art) && (art.starts_with("t1_mstor_") || art.starts_with("t1_estor_"))) {
+				constexpr float ROOF_GAP = 0.05f, MIN_TRAVEL = 0.4f;   // DESIGN: fractions of the unit radius
+				const float height = ctx.view.UnitDefModelHeight(defId);
+				if (height > 0.0f) {
+					const float low = std::max(unit.radius * STORE_LOW, height + unit.radius * ROOF_GAP);
+					const float high = std::max(unit.radius * STORE_HIGH, low + unit.radius * MIN_TRAVEL);
+					y = unit.drawPos.y + low + (high - low) * std::clamp(fill, 0.0f, 1.0f);
+				}
+			}
 			if (store.mass) glColor4f(0.45f, 0.85f, 0.4f, 0.9f);   // DESIGN: mass green
 			else glColor4f(1.0f, 0.8f, 0.25f, 0.9f);               // DESIGN: energy amber
 			glBegin(GL_QUADS);

@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "SceneDraw.h"
+#include "ViewerRules.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 #include "Game/Camera.h"
@@ -51,6 +52,14 @@ bool Economy(int unitId, Flow& out) {
 	}
 	out = {unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
 	return true;
+}
+
+bool StockModelVisible(int unitId, int defId, int team) {
+	const CUnit* u = unitHandler.GetUnit(unitId);
+	if (u == nullptr || !u->model || u->isDead || u->beingBuilt || u->noDraw || u->IsInVoid() || u->GetIsIcon()) return false;
+	if (u->team != team || u->unitDef->id != defId || !ViewerRules::ReadsAsAlly(*u) || !ViewerRules::InSight(*u)) return false;
+	// Do not mark a suppressed model, a shadow-only pass or a cloaked structure.
+	return u->HasDrawFlag(DrawFlags::SO_OPAQUE_FLAG) && (u->engineDrawMask & DrawFlags::SO_OPAQUE_FLAG) != 0;
 }
 
 Store StoreOf(int defId) {

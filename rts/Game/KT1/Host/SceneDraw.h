@@ -15,6 +15,9 @@ bool Obscured(int unitId, float clearance);
 struct Flow { float massMade = 0, massUsed = 0, energyMade = 0, energyUsed = 0; };
 bool Economy(int unitId, Flow& out);
 
+// Check the live model and viewer before sampling private team resources.
+bool StockModelVisible(int unitId, int defId, int team);
+
 // whether this def is a pure store (immobile, stores a resource, no weapons, builds nothing)
 struct Store { bool mass = false, energy = false; };
 Store StoreOf(int defId);
