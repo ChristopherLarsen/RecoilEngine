@@ -246,8 +246,9 @@ void main() {
 	vMarkOrMask = mapDressing ? vec3(1.0, userDefined1.y, userDefined1.w) : vec3(0.0);
 	vTarmac = (decalType == 1u && userDefined1.x > 0.0) ? userDefined1 : vec4(0.0); // KT1: bug 3
 
-	// Mode -1 is private to the native tarmac upload copy (TarmacPair.h).
-	bool paired = vTarmac.x > 0.0 && forceHeightMode == -1.0;
+	// Modes -1 and -2 are private to the native tarmac upload copy (TarmacPair.h).
+	bool paired = vTarmac.x > 0.0 && (forceHeightMode == -1.0 || forceHeightMode == -2.0);
+	bool fadingMiddle = paired && forceHeightMode == -2.0 && cutZoom >= 0.0;
 	vec3 vPriorMask = vec3(0.0);
 	if (paired && cutZoom >= 0.0) {
 		// relUV.x runs along the map z, relUV.y along x (GetColorByRelUV)
@@ -336,11 +337,16 @@ void main() {
 
 	// The local translation is exact on level terrain. Leave sloped pads on
 	// their original projection instead of subtracting an unrelated mask.
-	if (vPriorMask.z > 0.0) {
+	if (vPriorMask.z > 0.0 || fadingMiddle) {
 		vec2 other = midPoint.xz - forcedHeight.xy;
 		if (groundNormal.y < 0.9999 || GetFragmentNormal(other).y < 0.9999 ||
-		    abs(HeightAtWorldPos(other) - midPoint.y) > 0.05)
+		    abs(HeightAtWorldPos(other) - midPoint.y) > 0.05) {
 			vPriorMask.z = 0.0;
+			fadingMiddle = false;
+		} else if (fadingMiddle) {
+			vec2 first = midPoint.xz - 2.0 * forcedHeight.xy;
+			fadingMiddle = GetFragmentNormal(first).y >= 0.9999 && abs(HeightAtWorldPos(first) - midPoint.y) <= 0.05;
+		}
 	}
 
 	if (paired)
@@ -407,7 +413,8 @@ void main() {
 	vHeight = height;
 
 	// store uvWrapDistance
-	vUVWrapDist = paired ? 0.0 : uvWrapDistance;
+	// Tarmacs never wrap. A negative value requests the outer mask.
+	vUVWrapDist = paired ? (fadingMiddle ? -1.0 : 0.0) : uvWrapDistance;
 
 	// store traveled distance
 	vUVOffset = uvTraveledDistance;
