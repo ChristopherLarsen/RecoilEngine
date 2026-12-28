@@ -22,6 +22,7 @@ struct HudUnitPanelFacts {
 	std::optional<HudUnitPanelOrder> order;
 	bool orderUsesLua = false;
 	Core::HudUnitPanel::Summary summary;
+	bool knownStats = true;
 };
 
 // Read only the actual selected units, in the LuaUI selection order and with the same view.

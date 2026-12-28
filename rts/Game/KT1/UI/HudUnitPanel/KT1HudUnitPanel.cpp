@@ -222,6 +222,7 @@ private:
 			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-name\" id=\"uc-name\">"
 				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div><div id=\"uc-state\"></div><div id=\"uc-nums\"></div>"
 				"<div id=\"uc-vet\"></div><div id=\"uc-stats\"></div>");
+			if (selection.size() == 1) if (auto* el = HudKit::El("uc-name")) HudKit::Attribute(*el, "tip", name);
 			return;   // Update computes this selection once after Card
 		}
 		auto kind = HudData::UnitText(def->name, "class");
@@ -260,19 +261,28 @@ private:
 	void Deck(const HudUnitPanelFacts& facts, const std::string& state) {
 		const auto& s = facts.summary;
 		const bool single = facts.selection.count == 1;
-		const auto label = [](const char* key, int n) { return Esc(HudData::T(key, {{"n", std::to_string(n)}})); };
-		if (!single) Text("uc-name", label("hud.unit.units", facts.selection.count));
+		const auto label = [](const char* key, int n) { return HudData::T(key, {{"n", std::to_string(n)}}); };
+		const auto field = [](const char* id, const std::string& value, const std::string& detail = {}) {
+			Text(id, Esc(value));
+			if (auto* el = HudKit::El(id)) HudKit::Attribute(*el, "tip", value + detail);
+		};
+		if (!single) field("uc-name", label("hud.unit.units", facts.selection.count));
 		const auto line = single && state != "Active" && state != "Idle" ? state : s.ActivityLine(single);
-		Text("uc-state", Esc(line));
+		field("uc-state", line);
 		Class("uc-state", "idle", line == "idle");
-		if (auto* el = HudKit::El("uc-state")) HudKit::Attribute(*el, "tip", line);
-		Text("uc-vet", single ? s.Chevrons() : label("hud.unit.veterans", s.veterans));
+		if (!facts.knownStats) {
+			Text("uc-vet", "");
+			field("uc-stats", "");
+			return;
+		}
+		Text("uc-vet", single ? s.Chevrons() : Esc(label("hud.unit.veterans", s.veterans)));
 		const auto* def = single ? U::Of(L, *lead) : nullptr;
 		if (def && def->factory) {
 			const auto total = output.Read(*lead);
-			Text("uc-stats", U::TeamOf(*lead) == M::MyTeam() ? label(total.complete ? "hud.unit.built" : "hud.unit.seenbuilt", total.count) : "");
-			if (auto* el = HudKit::El("uc-stats")) HudKit::Attribute(*el, "tip", total.complete ? "" : "Units built since this view started");
-		} else Text("uc-stats", label("hud.unit.kills", s.kills));
+			if (U::TeamOf(*lead) != M::MyTeam()) field("uc-stats", "");
+			else field("uc-stats", label(total.complete ? "hud.unit.built" : "hud.unit.seenbuilt", total.count),
+				total.complete ? "" : " (since this view started)");
+		} else field("uc-stats", label("hud.unit.kills", s.kills));
 	}
 	void Condition(const std::vector<int>& selection) {
 		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) return;
@@ -293,6 +303,7 @@ private:
 		}
 		if (c.jobPercent) numbers += std::string(DOT) + "JOB " + std::to_string(*c.jobPercent) + "%";
 		Text("uc-nums", numbers);
+		if (deck) if (auto* el = HudKit::El("uc-nums")) HudKit::Attribute(*el, "tip", numbers);
 		if (!deck) {
 			Text("uc-state", Esc(c.state));
 			if (selection.size() > 1) Text("uc-cnt", "x" + std::to_string(selection.size()));

@@ -127,8 +127,13 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 		UnitStatus unit;
 		if (!view.Status(id, unit) || unit.defId <= 0) return std::nullopt;
 		if (id == expectedLead) lead = unit;
-		if (summarize) facts.summary.Add(Work(view, unit, queue), static_cast<int>(Number(view, id, "kills").value_or(0)),
-			static_cast<int>(Number(view, id, "vet_level").value_or(0)));
+		if (summarize) {
+			// Both counters are private or in LOS. Never interpret a contact's
+			// undisclosed counter as a known zero for the whole selection.
+			facts.knownStats &= unit.readAsAlly || unit.inLos;
+			facts.summary.Add(Work(view, unit, queue), static_cast<int>(Number(view, id, "kills").value_or(0)),
+				static_cast<int>(Number(view, id, "vet_level").value_or(0)));
+		}
 		types.insert(unit.defId);
 		if (unit.hasHealth) {
 			facts.selection.hp += std::clamp(unit.health, 0.0f, std::max(0.0f, unit.maxHealth));
