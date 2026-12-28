@@ -209,9 +209,12 @@ public:
 	bool Entry(int unit, int maxCmds, OG::REntry& out) const override {
 		UnitStatus s;
 		const bool visible = view.Status(unit, s);
-		if (visible && view.UnitCommands(unit, maxCmds, cmds) && port != nullptr)
-			port->pending.Apply(unit, maxCmds, cmds, Draw::FactoryRallyCommands(view, unit, maxCmds, cmds));
-		if (visible) OG::TheDragPreview().Apply(unit, cmds, INTERNAL_ORDER);   // bug 26: a dragged waypoint is read at the pointer
+		bool rally = false;
+		if (visible && view.UnitCommands(unit, maxCmds, cmds) && port != nullptr) {
+			rally = Draw::FactoryRallyCommands(view, unit, maxCmds, cmds);
+			port->pending.Apply(unit, maxCmds, cmds, rally);
+		}
+		if (visible) OG::TheDragPreview().Apply(unit, cmds, INTERNAL_ORDER, rally);   // bug 26: a dragged waypoint is read at the pointer
 		if (trace != nullptr) {
 			trace->Add("read=" + std::to_string(unit) + "," + std::to_string(maxCmds) + "," + std::to_string(visible));
 			if (visible) for (const CommandView& c : cmds) {

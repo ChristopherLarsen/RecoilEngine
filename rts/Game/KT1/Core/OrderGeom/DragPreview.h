@@ -32,8 +32,8 @@ public:
 	};
 	// a ferry route's point: index 0 the beacon, then the route's points, then its end
 	struct FerryPlace { int beacon = 0; int index = 0; };
-	// A point order keeps its own slot, which can differ from the formation marker. -1 is a rally or target.
-	struct Holder { int unit = 0; int index = -1; float x = 0, z = 0; };
+	// Own orders and the published rally can both belong to one mobile factory. A rally never advances on its own.
+	struct Holder { int unit = 0; int index = -1; float x = 0, z = 0; bool rally = false; };
 
 	// the press on a waypoint: holders, the own units and factories (rallies) whose lists hold the order; ferries, the beacons'
 	// points that move with it
@@ -43,7 +43,7 @@ public:
 		std::sort(holders.begin(), holders.end(), [](const Holder& a, const Holder& b) { return a.unit < b.unit; });
 		held = std::move(holders);
 		owners.clear();
-		for (const Holder& h : held) owners.push_back(h.unit);
+		for (const Holder& h : held) if (owners.empty() || owners.back() != h.unit) owners.push_back(h.unit);
 		places = std::move(ferries);
 		on = true;
 		placed = false;
@@ -83,12 +83,13 @@ public:
 	const std::vector<int>& LastUnits() const { return lastOwners; }
 	bool Ferries() const { return !places.empty() || lastFerries; }
 
-	// the unit's list as read for drawing: each order of the dragged kind at the dragged place moves to the pointer, and so does
+	// the unit's list as read for drawing: only the held visit moves to the pointer, and so does
 	// an order the engine adds at that point itself (internal: the bit in options, as the patrol's leading fight). C has id,
 	// nParams, params[] and options. True when one moved.
-	template <typename C> bool Apply(int unit, std::vector<C>& cmds, int internalBit = 0) const {
+	template <typename C> bool Apply(int unit, std::vector<C>& cmds, int internalBit = 0, bool rally = false) const {
 		if (!Shown()) return false;
-		const auto h = std::lower_bound(held.begin(), held.end(), unit, [](const Holder& a, int u) { return a.unit < u; });
+		auto h = std::lower_bound(held.begin(), held.end(), unit, [](const Holder& a, int u) { return a.unit < u; });
+		while (h != held.end() && h->unit == unit && h->rally != rally) ++h;
 		if (h == held.end() || h->unit != unit) return false;
 		const auto put = [&](C& c) {
 			if (c.nParams < 3) c.nParams = 3;
@@ -100,6 +101,7 @@ public:
 			const auto matches = [&](const C& c) { return c.id == grab.cmd && !(c.options & internalBit) && here(c); };
 			C* hit = nullptr;
 			if (h->index < static_cast<int>(cmds.size()) && matches(cmds[h->index])) hit = &cmds[h->index];
+			else if (rally || hold > 0.0f) return false;   // never transfer a confirmed drop to a later visit
 			else for (C& c: cmds) if (matches(c)) {   // a completed prefix can shift the slot
 				if (hit != nullptr) return false;       // ambiguous repeat
 				hit = &c;
@@ -109,17 +111,20 @@ public:
 			if (internalBit != 0) for (C& c: cmds) if ((c.options & internalBit) && here(c)) put(c);
 			return true;
 		}
-		bool moved = false;
+		// Without an index, use the first matching player order, as WaypointIn does at release.
 		for (C& c : cmds) {
+			if (c.options & internalBit) continue;
 			bool hit = false;
 			if (grab.target >= 0.0f) hit = c.id == grab.cmd && c.nParams == 1 && c.params[0] == grab.target;
 			else if (c.nParams >= 3 && Near(c.params[0], grab.x) && Near(c.params[2], grab.z))
-				hit = c.id == grab.cmd || (internalBit != 0 && (c.options & internalBit) != 0);
+				hit = c.id == grab.cmd;
 			if (!hit) continue;
 			put(c);
-			moved = true;
+			if (internalBit && grab.target < 0.0f) for (C& inner : cmds)
+				if ((inner.options & internalBit) && inner.nParams >= 3 && Near(inner.params[0], grab.x) && Near(inner.params[2], grab.z)) put(inner);
+			return true;
 		}
-		return moved;
+		return false;
 	}
 	// a ferry beacon's point (see FerryPlace) as read for drawing; true when it moved to the pointer
 	template <typename N> bool Ferry(int beacon, int index, N& x, N& z) const {

@@ -80,6 +80,62 @@ KT1_CASE("DRAGPV-HOLDERS", "point preview follows its own slot after a completed
 	KT1_CHECK(!d.Apply(4, cancelled));
 }
 
+KT1_CASE("DRAGPV-RALLY-VISIT", "A-B-A keeps its final flag when the first A moves, even during drop readback") {
+	const auto a = At(MOVE, 100, 200), b = At(MOVE, 200, 300);
+	const std::vector<Cmd> route{a, b, a};
+	DragPreview d;
+	d.Begin({MOVE, 100, 200}, {{5, 0, 100, 200, true}}, {});
+	d.To(400, 0, 500);
+	auto own = route, rally = route;
+	KT1_CHECK(!d.Apply(5, own));   // a mobile factory's own orders are a different list
+	KT1_CHECK(d.Apply(5, rally, 0, true));
+	KT1_CHECK_EQ(rally[0].params[0], 400.0f);
+	KT1_CHECK_EQ(rally[1].params[0], 200.0f);
+	KT1_CHECK_EQ(rally[2].params[0], 100.0f);
+	d.Release(true);
+	KT1_CHECK(!d.Apply(5, rally, 0, true));
+	KT1_CHECK_EQ(rally[2].params[0], 100.0f);
+	d.Begin({MOVE, 100, 200}, {{5, 2, 100, 200, true}}, {});
+	d.To(400, 0, 500);
+	rally = route;
+	KT1_CHECK(d.Apply(5, rally, 0, true));
+	KT1_CHECK_EQ(rally[0].params[0], 100.0f);
+	KT1_CHECK_EQ(rally[2].params[0], 400.0f);
+	d.Release(false);
+	rally = route;
+	KT1_CHECK(!d.Apply(5, rally, 0, true));
+}
+
+KT1_CASE("DRAGPV-RALLY-SHARED", "each shared rally and each inherited order uses its own visit index") {
+	const auto a = At(MOVE, 100, 200), b = At(MOVE, 200, 300);
+	DragPreview d;
+	d.Begin({MOVE, 100, 200}, {{5, 0, 100, 200, true}, {7, 1, 100, 200, true}, {7, 0, 100, 200}}, {});
+	d.To(400, 0, 500);
+	KT1_CHECK_EQ(d.Units().size(), 2u);
+	std::vector<Cmd> origin{a, b, a}, peer{b, a, a}, own{a, b, a};
+	KT1_CHECK(d.Apply(5, origin, 0, true));
+	KT1_CHECK(d.Apply(7, peer, 0, true));
+	KT1_CHECK(d.Apply(7, own));
+	KT1_CHECK_EQ(origin[0].params[0], 400.0f);
+	KT1_CHECK_EQ(peer[1].params[0], 400.0f);
+	KT1_CHECK_EQ(peer[2].params[0], 100.0f);
+	KT1_CHECK_EQ(own[0].params[0], 400.0f);
+	std::vector<Cmd> changed{a, b};
+	KT1_CHECK(!d.Apply(7, changed, 0, true));   // rally slot 1 changed, do not grab slot 0
+	KT1_CHECK(!d.Apply(8, changed, 0, true));
+}
+
+KT1_CASE("DRAGPV-RALLY-FALLBACK", "an unindexed point preview moves one matching visit only") {
+	DragPreview d;
+	d.Begin({MOVE, 100, 200}, {{5, -1, 0, 0, true}}, {});
+	d.To(400, 0, 500);
+	std::vector<Cmd> route{At(PATROL, 100, 200), At(MOVE, 100, 200), At(MOVE, 100, 200)};
+	KT1_CHECK(d.Apply(5, route, 0, true));
+	KT1_CHECK_EQ(route[0].params[0], 100.0f);
+	KT1_CHECK_EQ(route[1].params[0], 400.0f);
+	KT1_CHECK_EQ(route[2].params[0], 100.0f);
+}
+
 KT1_CASE("DRAGPV-TARGET", "an order on a unit is read as a point at the pointer while dragged") {
 	DragPreview d;
 	d.Begin({ATTACK, 0.0f, 0.0f, 42.0f}, {{5, -1}}, {});

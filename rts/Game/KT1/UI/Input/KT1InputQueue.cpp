@@ -780,19 +780,24 @@ private:
 					ferries.push_back({u, static_cast<int>(w.index)});
 			}
 		} else {
-			const auto holds = [&](const I::Queue& q) {
-				return std::any_of(q.begin(), q.end(), [&](const I::Order& c) {
-					if (c.id != w.cmd) return false;
-					if (w.target) return c.params.size() == 1 && c.params[0] == *w.target;
-					return c.params.size() >= 3 && std::fabs(c.params[0] - w.pos.x) <= OG::DragPreview::SAME && std::fabs(c.params[2] - w.pos.z) <= OG::DragPreview::SAME;
-				});
-			};
 			for (const auto& h: w.holders)
 				holders.push_back({h.unit, static_cast<int>(h.index), h.slot.x, h.slot.z});
+			// DropRally moves the picked visit in its factory and the first matching visit in each other list.
+			const auto include = [&](int u, const I::Queue& q, bool rally) {
+				if (w.target) {
+					if (I::SharesWaypoint(q, w.cmd, w.pos, w.target)) holders.push_back({u, -1, 0, 0, rally});
+					return;
+				}
+				if (rally && w.rally && u == w.unit) {
+					holders.push_back({u, static_cast<int>(w.index), w.pos.x, w.pos.z, true});
+				} else if (const auto i = I::WaypointIn(q, w.pos, w.cmd)) {
+					const auto& p = q[*i].params;
+					holders.push_back({u, static_cast<int>(*i), p[0], p[2], rally});
+				}
+			};
 			for (const int u: OwnUnits()) {
-				if ((w.PointOrder() || !holds(QueueOf(L, u))) && !holds(RallyOf(u))) continue;
-				if (std::none_of(w.holders.begin(), w.holders.end(), [u](const auto& h) { return h.unit == u; }))
-					holders.push_back({u, -1});
+				if (!w.PointOrder()) include(u, QueueOf(L, u), false);
+				include(u, RallyOf(u), true);
 			}
 		}
 		OG::TheDragPreview().Begin(grab, std::move(holders), std::move(ferries));
