@@ -125,11 +125,19 @@ inline std::string Flyout(const std::vector<Entry>& entries) {
 	}
 	return out + "</div>";
 }
-inline std::string Button(const Kind& kind, const Tip& tip, bool busy, const std::string& face, const std::string& inner) {
-	std::string out = std::string("<div class=\"qbtn") + (busy ? " busy" : "") + "\" id=\"qb-" + kind.id + "\" tip=\"" + HudKit::Esc(tip.title)
+inline std::string Button(const Kind& kind, const Tip& tip, bool busy, const std::string& face, const std::string& inner, bool many = false, bool fly = false) {
+	std::string out = std::string("<div class=\"qbtn") + (busy ? " busy" : "") + (many ? " many" : "") + (fly ? " fly" : "")
+		+ "\" id=\"qb-" + kind.id + "\" tip=\"" + HudKit::Esc(tip.title)
 		+ "\" tipdesc=\"" + HudKit::Esc(tip.text) + "\"";
 	if (kind.action[0] != '\0') out += std::string(" tipaction=\"") + kind.action + "\"";
 	return out + "><div class=\"qicon\">" + face + "</div>" + inner + "</div>";
+}
+
+inline std::string CommanderButton(size_t count, bool idle) {
+	if (count == 0) return {};
+	const bool many = count > 1;
+	Tip tip{idle ? "Commander (idle)" : "Commander (busy)", many ? "Click: next commander. Double click: all." : "Click: select the commander, camera on it."};
+	return Button(KINDS_ONE.front(), tip, !idle, {}, many ? "<div class=\"qcount\">" + Count(count) + "</div>" : "", many);
 }
 
 } // namespace KT1::Core::HudQuick
