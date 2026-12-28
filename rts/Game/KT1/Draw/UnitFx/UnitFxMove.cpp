@@ -131,6 +131,13 @@ bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t dr
 	return true;
 }
 
+// Apply the same draft to surface ships through travel, rest and restart.
+bool ShipWater(const SeenUnit& u) {
+	constexpr float DRAFT = 2.0f; // DESIGN: m3_ship_x3 minimum water depth, elmos
+	return u.groundY < DEEP || ((u.def->flags & DefFlag::SurfaceHull) != 0 && u.groundY <= -DRAFT
+		&& u.pos.y >= SUBMERGED && u.pos.y < -DEEP);
+}
+
 void SelectMovers(UnitFxState& s, const MoveRules& rules, std::span<const SeenUnit> seen, float threshold) {
 	s.movers.clear();
 	for (int32_t i = 0; i < static_cast<int32_t>(seen.size()); ++i) {
@@ -140,7 +147,7 @@ void SelectMovers(UnitFxState& s, const MoveRules& rules, std::span<const SeenUn
 		if ((u.def->flags & (DefFlag::Building | DefFlag::Immobile | DefFlag::CanFly)) != 0 || u.sample->build < 1.0f) continue;
 		// Idle land units have no movement look and must not crowd movers out of the cap.
 		const auto& v = u.sample->vel;
-		if (u.groundY >= DEEP && v.x * v.x + v.z * v.z <= threshold * threshold) continue;
+		if (!ShipWater(u) && v.x * v.x + v.z * v.z <= threshold * threshold) continue;
 		s.movers.push_back(i);
 	}
 	const int32_t most = std::max(rules.max_units, 0);
@@ -173,7 +180,7 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 		const Vec3 forward{fx * HEADING_SPEED, 0.0f, fz * HEADING_SPEED};
 		const float scale = std::clamp(u.radius / std::max(rules.ref_radius, 1.0f), 0.4f, 3.0f);
 		const bool hover = def.loco == Locomotion::Hover;
-		const bool water = u.groundY < (hover ? 0.0f : DEEP);
+		const bool water = hover ? u.groundY < 0.0f : ShipWater(u);
 		const bool under = water && u.pos.y < SUBMERGED;
 		const uint8_t now = under ? WadingUnder : (water && (hover || u.pos.y < -DEEP) ? WadingSurface : WadingLand);
 		{

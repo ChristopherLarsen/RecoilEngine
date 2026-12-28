@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // M001 draw trial. Rate checks use the live movement recipe and a 48 elmo/s heading.
 
+#include <string_view>
+
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
@@ -212,4 +214,106 @@ KT1_RATE_CASE("UFXW-MOVE-FRIGATE-SIGHT", "only an observed stop on a continuous 
 		EmitMovement(rig.s, rig.At(2), e, Views(ships), 2);
 		KT1_CHECK(Near(pool.slots[0].color[3], hidden ? 0.16f : 0.0f));
 	}
+}
+
+KT1_RATE_CASE("UFXW-MOVE-SHIP-REST", "two idle pulses between travel and restart on both legal drafts") {
+	const int hz = testCase.StepsPerSecond();
+	for (const char* model : {"t1_nav_aa_y", "t2_nav_frig_a", "t2_nav_dest_a", "t1_nav_frig_x"}) {
+		Rig rig(testCase, hz);
+		Water(rig);
+		KT1::FxDraw::ParticlePoolConfig cfg;
+		cfg.max = 8;
+		KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveRipple), cfg);
+		rig.config.move.ripple.every_s = 2.0f;
+		rig.config.move.ripple.life = 6.0f;
+		rig.config.move.min_speed = 0.3f;
+		std::vector<Seen> ships{Seen(0, 100)};
+		auto& u = ships[0];
+		Sail(u, hz);
+		u.def = Ship(model);
+		KT1_CHECK((u.def.flags & Fx::UnitDefFlag::SurfaceHull) != 0);
+		const std::string_view name = model;
+		u.view.groundY = name == "t1_nav_aa_y" ? -2.0f : (name == "t2_nav_frig_a" ? -4.0f : -30.0f);
+		const Env e = rig.Ask();
+		EmitMovement(rig.s, rig.At(0), e, Views(ships), 0);
+		u.sample.vel = {};
+		for (int i = 1; i < 6 * hz; ++i) EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+		KT1_CHECK_EQ(rig.counters.moveBow, 1u);
+		KT1_CHECK_EQ(rig.counters.moveFoam, 1u);
+		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
+		const auto& r = rig.P(Pool::MoveRipple).slots;
+		KT1_CHECK(Near(r[0].posBirth[3], 2.0f) && Near(r[1].posBirth[3], 4.0f));
+		KT1_CHECK(Near(r[1].posBirth[0], 100.0f) && Near(r[1].posBirth[1], 0.8f));
+		u.sample.vel = {48.0f / hz, 0, 0};
+		EmitMovement(rig.s, rig.At(6 * hz), e, Views(ships), 6 * hz);
+		KT1_CHECK_EQ(rig.counters.moveBow, 2u);
+		KT1_CHECK_EQ(rig.counters.moveFoam, 2u);
+		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
+	}
+}
+
+KT1_RATE_CASE("UFXW-MOVE-SHIP-SHALLOW", "no new idle source for land, hover, submarine or excluded ships") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 16;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveRipple), cfg);
+	rig.config.move.ripple.every_s = 0.01f;
+	rig.config.move.ripple.life = 6.0f;
+	std::vector<Seen> ships;
+	for (int i = 0; i < 10; ++i) {
+		auto& u = ships.emplace_back(i, 100);
+		u.def = Ship("t1_nav_aa_y");
+		u.view.groundY = -2.0f;
+		u.view.pos.y = 0.0f;
+	}
+	ships[0].def = Ship("", "a_loco=treads");
+	ships[1].def = Ship("", "a_loco=hover");
+	ships[2].def = Ship("", "a_loco=submarine");
+	ships[3].view.groundY = -1.99f;
+	ships[4].view.groundY = 0.0f;
+	ships[5].view.visible = false;
+	ships[6].view.icon = true;
+	ships[7].sample.flags |= Fx::UnitFlag::Carried;
+	ships[8].sample.build = 0.9f;
+	ships[9].view.dist = rig.config.move.near_dist + 1.0f;
+	EmitMovement(rig.s, rig.At(0), rig.Ask(), Views(ships), 0);
+	KT1_CHECK(rig.s.movers.empty());
+	KT1_CHECK_EQ(rig.counters.moveRipple, 0u);
+}
+
+KT1_RATE_CASE("UFXW-MOVE-SHIP-LIMITS", "only a surface hull in navigable water can wake") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	Water(rig);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 16;
+	for (Pool p : {Pool::MoveBubble, Pool::MoveRipple, Pool::MoveSpray})
+		KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+	std::vector<Seen> ships;
+	for (int i = 0; i < 6; ++i) {
+		auto& u = ships.emplace_back(i, 100);
+		Sail(u, hz);
+		u.def = Ship("t1_nav_aa_y");
+		u.view.groundY = -2.0f;
+	}
+	ships[0].view.groundY = 1.0f;
+	ships[1].view.groundY = 0.0f;
+	ships[2].view.groundY = -1.99f;
+	ships[3].view.pos.y = -9.0f;
+	ships[4].view.pos.y = 4.0f;
+	ships[5].def = Ship("", "a_loco=submarine");
+	ships[5].def.flags |= Fx::UnitDefFlag::Submarine;
+	ships[5].view.pos.y = -12.0f;
+	ships[5].view.groundY = -30.0f;
+	const Env e = rig.Ask();
+	for (int i = 0; i < hz; ++i)
+		EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+	KT1_CHECK_EQ(rig.counters.moveBow, 0u);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 0u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 0u);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 0u);
+	KT1_CHECK(rig.counters.moveBubble > 0u);
+	const auto& bubbles = rig.P(Pool::MoveBubble);
+	for (int i = 0; i < bubbles.used; ++i) KT1_CHECK(Near(bubbles.slots[i].posBirth[1], -12.0f));
 }
