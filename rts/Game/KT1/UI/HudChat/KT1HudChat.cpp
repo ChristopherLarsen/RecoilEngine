@@ -628,10 +628,7 @@ private:
 		std::optional<int> team;
 		bool observer = false;
 		if (!name.empty()) {
-			if (const auto it = sent.find(name); kind != "whisper" && it != sent.end()) {
-				link = it->second;
-				sent.erase(it);
-			}
+			link = C::TakeLink(sent, name, kind);
 			const auto p = Player(name);
 			const bool watches = p && !M::Plays(p->id);
 			if (watches && !Observing()) return;

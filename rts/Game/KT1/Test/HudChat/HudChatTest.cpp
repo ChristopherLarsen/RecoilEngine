@@ -318,6 +318,13 @@ KT1_CASE("HUD-CHAT-PARTS", "a line in its parts: for whom, by whom, and the word
 	const auto echo = Head("You whispered Bob: hi");
 	KT1_CHECK(!echo.sender && InParts(echo.line, echo.sender, 60).rows.front() == "You whispered Bob: hi");
 	KT1_CHECK(Head("<Ann> whispered a secret").line == "Ann to all: whispered a secret");
+	const auto visible = Classify("<Ann> whispered a secret");
+	KT1_CHECK(visible.kind == "chat" && visible.name == "Ann");
+	std::map<std::string, Link> sent{{"Ann", MarkerView("kardashev", 1, 2, 3)}};
+	const auto privateLine = Classify("<Ann>  whispered Bob Li: hi");
+	KT1_CHECK(TakeLink(sent, privateLine.name, privateLine.kind).kind == Link::Kind::None && sent.size() == 1);
+	KT1_CHECK(TakeLink(sent, visible.name, visible.kind).kind == Link::Kind::View && sent.empty());
+	KT1_CHECK(TakeLink(sent, visible.name, visible.kind).kind == Link::Kind::None);
 	const auto ally = InParts(Head("<Ann> Allies: second shield is up, push the crossing").line, "Ann", 31);
 	KT1_CHECK_EQ(ally.to, std::string("allies"));
 	KT1_CHECK_EQ(ally.name, std::string("Ann"));
