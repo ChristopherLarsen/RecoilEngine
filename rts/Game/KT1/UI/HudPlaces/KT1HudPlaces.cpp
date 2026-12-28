@@ -261,6 +261,7 @@ private:
 	void Edit(bool on) {
 		if (on == editing || (on && hidden)) return;
 		editing = on;
+		HudKit::Class("hud", "edit", editing);   // another key can arrive before the next Update
 		drag.reset();
 		layout.ForgetUndo();
 		dirty = true;
