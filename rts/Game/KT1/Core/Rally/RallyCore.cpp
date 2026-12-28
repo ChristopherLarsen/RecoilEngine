@@ -234,6 +234,10 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 	return true;
 }
 
+bool OverFactory(Num dx, Num dz, Num halfX, Num halfZ, Num hull) {
+	return std::fabs(dx) < halfX + hull && std::fabs(dz) < halfZ + hull;
+}
+
 Num BuildSpin(const BuildSpinFacts& f) {
 	if (f.points.empty() || (f.first != nullptr && !f.first->point)) return 0;
 	if (f.own != nullptr) return *f.own;

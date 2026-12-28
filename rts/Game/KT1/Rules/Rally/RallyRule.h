@@ -79,6 +79,7 @@ private:
 	bool Clear(const CUnit& u, const Core::Rally::DrivePlan& p, int32_t n, bool* fixed = nullptr) const;
 	void EndDrive(CUnit& u, bool toRest);
 	void DriveFrame(int32_t f);
+	void LaunchFrame();
 	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);
 	void Look(int32_t id, int32_t f);
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);

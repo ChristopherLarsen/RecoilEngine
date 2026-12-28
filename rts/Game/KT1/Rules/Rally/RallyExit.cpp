@@ -86,6 +86,8 @@ void Rally::Hold(CUnit& u) {
 // a ship by its movement class: our ship defs carry no minWaterDepth, so that field alone took every ship for a land unit
 static bool Ship(const CUnit& u) { return u.moveDef != nullptr && u.moveDef->speedModClass == MoveDef::Ship; }
 
+static bool Winged(const CUnit& u) { return u.unitDef->canfly && DefParams::Is(*u.unitDef, "supcom_air_winged", "1"); }
+
 static bool Shipyard(const CUnit& fac) {
 	const auto code = fac.unitDef->customParams.find("eco_code");
 	return code != fac.unitDef->customParams.end() && Has(code->second, "FAC-NAV");
@@ -188,7 +190,7 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	const auto rally = state.rally.find(assisted != Doors::NO_UNIT ? assisted : fac.id);
 	RA::RallyOrder first;
 	RA::BuildSpinFacts f;
-	f.winged = u.unitDef->canfly && fac.unitDef->IsImmobileUnit() && KT1::DefParams::Is(*u.unitDef, "supcom_air_winged", "1");
+	f.winged = Winged(u) && fac.unitDef->IsImmobileUnit();
 	if (rally != state.rally.end() && !PickupApi::Ferried(fac.id, u.id)) {   // one that will wait for a ferry leaves as with no rally
 		const auto live = std::find_if_not(rally->second.begin(), rally->second.end(), GuardGone);
 		if (live != rally->second.end()) {
@@ -208,6 +210,38 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	const auto own = productSpins.find(CodeOf(u));
 	if (own != productSpins.end()) f.own = &own->second;
 	Doors::Param(fac, "supcom_build_spin", static_cast<float>(RA::BuildSpin(f)));
+}
+
+static bool OverFactory(const CUnit& u, const CUnit& fac) {
+	constexpr float HALF = SQUARE_SIZE * 0.5f;
+	return RA::OverFactory(u.pos.x - fac.pos.x, u.pos.z - fac.pos.z, fac.xsize * HALF, fac.zsize * HALF, std::max(u.xsize, u.zsize) * HALF);
+}
+
+bool RallyApi::Launching(const CUnit& u) {
+	const Rally* r = Rally::Find();
+	if (r == nullptr) return false;
+	const auto it = r->state.launches.find(u.id);
+	if (it == r->state.launches.end()) return false;
+	const CUnit* fac = Doors::Living(it->second.fac);
+	const CCommandQueue& q = Doors::Queue(u);
+	return fac != nullptr && !q.empty() && static_cast<int32_t>(q.front().GetTag()) == it->second.tag && OverFactory(u, *fac);
+}
+
+// a launch is over once the plane is clear, its factory is gone, or its order is: done, replaced, stopped or put behind another
+void Rally::LaunchFrame() {
+	std::erase_if(state.launches, [](auto& pair) {
+		RA::Launch& l = pair.second;
+		const CUnit* u = Doors::Living(pair.first);
+		const CUnit* fac = Doors::Living(l.fac);
+		if (u == nullptr || fac == nullptr || !OverFactory(*u, *fac)) return true;
+		const CCommandQueue& q = Doors::Queue(*u);
+		const auto own = [&l](const Command& c) { return static_cast<int32_t>(c.GetTag()) == l.tag; };
+		if (q.empty() || std::none_of(q.begin(), q.end(), own)) return true;
+		const bool front = own(q.front());   // the engine's own launch steps are in front of it for its first frames (Rebuild)
+		if (l.front && !front) return true;
+		l.front = front;
+		return false;
+	});
 }
 
 void Rally::FromFactory(int32_t id, int32_t facId) {
@@ -266,6 +300,10 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	for (const Kept& o : list) {                                    // R7: the rally orders, queued behind the engine's steps
 		Order(*u, o, SHIFT_KEY);
 		p.given++;
+	}
+	if (ownRally && Winged(*u) && fac->unitDef->IsImmobileUnit()) {
+		const CCommandQueue& q = Doors::Queue(*u);
+		if (!q.empty() && q.back().GetID() == CMD_MOVE) state.launches[id] = {facId, static_cast<int32_t>(q.back().GetTag()), false};
 	}
 	p.fac = home;
 	p.at = gs->GetLuaSimFrame() + REBUILD_F;
@@ -347,6 +385,7 @@ void Rally::Look(int32_t id, int32_t f) {
 
 void Rally::Frame(int32_t f) {
 	DriveFrame(f);
+	LaunchFrame();
 	for (auto it = state.held.begin(); it != state.held.end();) {
 		CUnit* u = Doors::Unit(it->first);
 		if (u != nullptr && f < it->second.at) {

@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Rally {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (2: the driven exits, FAC-002 v8; 3: a rally set by script, FAC-002 v9 R8e)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: the driven exits, FAC-002 v8; 3: a rally set by script, FAC-002 v9 R8e; 4: launches)
 
 struct KeptOrder {
 	int32_t cmd = 0, target = -1;
@@ -40,6 +40,11 @@ struct Leaving {   // an aircraft or ship with a rally, watched for the engine's
 	float x = 0, y = 0, z = 0;   // the side point
 	std::optional<int32_t> sideTag;
 	template<class A> void Walk(A& a) { a(fac, at, till, given, fx, fz, spot, hasSide, sideGiven, x, y, z, sideTag); }
+};
+struct Launch {    // a plane on its way off its factory to the factory's own rally
+	int32_t fac = 0, tag = 0;   // the factory it stands on, and the tag of that rally order
+	bool front = false;         // the order has been its current one: another in front of it from then on is an interruption
+	template<class A> void Walk(A& a) { a(fac, tag, front); }
 };
 struct Assist {   // FactoryGuard.h AssistRecord
 	int32_t of = -1, at = 0, n0 = 0, def = 0, waitAt = 0;
@@ -109,10 +114,12 @@ struct State {
 	std::map<int32_t, DrivePlan> driven;                       // by unit: driven out of its factory (FAC-002 v8 R8d)
 	std::map<int32_t, bool> scriptRally;                       // by factory: its rally was set by script (FAC-002 v9 R8e)
 	std::map<int32_t, int32_t> drivenRally;                    // by unit: driven to the rally of this factory (R8e)
+	std::map<int32_t, Launch> launches;                        // by unit: its rally order stands until it is clear of the factory
 	// A direct stop is consumed immediately, so the drive cannot wait
 	// to see it at the front of the queue on the next frame.
 	bool StopExit(int32_t unit) {
 		leaving.erase(unit);
+		launches.erase(unit);
 		drivenRally.erase(unit);
 		return driven.erase(unit) != 0;
 	}
@@ -133,9 +140,11 @@ struct State {
 		}
 		std::erase_if(assist, [unit](const auto& pair) { return pair.second.of == unit; });
 		std::erase_if(leaving, [unit](const auto& pair) { return pair.second.fac == unit; });
+		std::erase_if(launches, [unit](const auto& pair) { return pair.second.fac == unit; });
 		std::erase_if(drivenRally, [unit](const auto& pair) { return pair.second == unit; });
 	}
-	template<class A> void Walk(A& a) { a(values, points, pointsSet, rally, held, leaving, assist, driven, scriptRally, drivenRally); }
+	template<class A> void Walk(A& a) { a(values, points, pointsSet, rally, held, leaving, assist, driven, scriptRally, drivenRally, launches); }
+	template<class A> void WalkV3(A& a) { a(values, points, pointsSet, rally, held, leaving, assist, driven, scriptRally, drivenRally); }
 	template<class A> void WalkV2(A& a) { a(values, points, pointsSet, rally, held, leaving, assist, driven); }
 	template<class A> void WalkV1(A& a) { a(values, points, pointsSet, rally, held, leaving, assist); }
 	const std::vector<Point>* PointsOf(int32_t def) const {

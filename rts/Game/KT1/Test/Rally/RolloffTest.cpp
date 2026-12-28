@@ -217,3 +217,13 @@ KT1_CASE("RALLY-AI-DRIVE", "AI-020-C: only an AI builder skips the drive out of 
 	KT1_CHECK(!SkipsDrive(false, true));
 	KT1_CHECK(!SkipsDrive(false, false));
 }
+
+KT1_CASE("LAUNCH-CLEAR", "L24584: a new plane is off its factory once all of it is past the footprint, over any edge; the footprint's own sides count") {
+	// a footprint of 48 x 80 elmos (half sides 24 and 40), an aircraft 16 long: clear from 24 + 8 = 32 aside, 40 + 8 = 48 ahead
+	KT1_CHECK(OverFactory(0, 0, 24, 40, 8));
+	KT1_CHECK(OverFactory(0, 47, 24, 40, 8) && !OverFactory(0, 48, 24, 40, 8));
+	KT1_CHECK(OverFactory(0, -47, 24, 40, 8) && !OverFactory(0, -48, 24, 40, 8));
+	KT1_CHECK(OverFactory(31, 0, 24, 40, 8) && !OverFactory(32, 0, 24, 40, 8));
+	KT1_CHECK(OverFactory(-31, 0, 24, 40, 8) && !OverFactory(-32, 0, 24, 40, 8));
+	KT1_CHECK(!OverFactory(0, 40, 40, 24, 8));   // turned a quarter
+}

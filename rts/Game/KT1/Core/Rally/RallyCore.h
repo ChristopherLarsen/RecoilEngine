@@ -175,6 +175,12 @@ RallyOrder OwnRally(Num fx, Num fz, int32_t facing, bool shipyard);
 // an aircraft flies straight to that point: its launch leg is kept only in front of a rally that was set (FactoryUnit.lua:145-161)
 inline bool KeepsLaunch(bool fly, bool ownRally) { return fly && !ownRally; }
 
+// DESIGN (L24584): a plane is at its last point within a second of its flight and circles it from then on (AirMove/PassThrough.h). A factory's
+// own rally lies nearer than that, so a new plane was there while still over the pad and turned into its circle on it. That order stands until
+// the whole aircraft is clear of the factory's footprint, over whichever edge. It never stands still in the air, so it always gets clear.
+// dx, dz: from the factory's middle; halfX, halfZ: its footprint's half sides on the map, turned with it; hull: half the aircraft's length. Elmos
+bool OverFactory(Num dx, Num dz, Num halfX, Num halfZ, Num hull);
+
 // SeaFactoryUnit.lua CalculateRollOffPoint: a naval factory's roll-off. The side point takes the build point's lateral, and
 // its forward is scaled by NAVAL_BASE + NAVAL_STEP * sizeZ before ranking; no correction: the base exit points
 struct ExitCorrection {

@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
 #include "Game/KT1/Core/AirMove/WingedApproach.h" // KT1 hook: AirMove (MO3, MO8d: it comes to rest on its point)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
+#include "Game/KT1/Rules/Rally/RallyApi.h" // KT1 hook: Rally (a new plane gets clear of its factory)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Game/KT1/Core/AirMove/HeightBlocks.h" // KT1 hook: AirMove (parity row MO8)
 #include "SupComAirMoveType.h"
@@ -1623,6 +1624,9 @@ bool CSupComAirMoveType::IsAtGoal() const
 {
 	const CCommandAI* cai = owner->commandAI;
 	if (cai == nullptr)
+		return false;
+	// KT1 hook: a new plane flies on along its factory's own rally until it is clear of the factory
+	if (winged && KT1::RallyApi::Launching(*owner))
 		return false;
 	const float dist = owner->pos.distance2D(goalPos);
 	// a plane does not stop at its last point: it is there within a second of its flight, and circles it from then on

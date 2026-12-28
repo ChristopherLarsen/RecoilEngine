@@ -57,10 +57,11 @@ void Rally::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Rally::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != RA::SAVE_VERSION && version != 1 && version != 2) return false;   // 1: before the driven exits; 2: before R8e
+	if (version != RA::SAVE_VERSION && version != 1 && version != 2 && version != 3) return false;   // 1: before the driven exits; 2: before R8e; 3: before the launches
 	Core::Registry::WalkIn a(r);
 	if (version == 1) state.WalkV1(a);
 	else if (version == 2) state.WalkV2(a);
+	else if (version == 3) state.WalkV3(a);
 	else a(state);
 	return a.Ok();
 }
@@ -206,6 +207,7 @@ bool Rally::AllowMobile(const CUnit& u, bool patrol, const std::vector<float>& p
 void Rally::Destroyed(int32_t u) {
 	state.rally.erase(u);
 	state.leaving.erase(u);
+	state.launches.erase(u);
 	state.held.erase(u);
 	state.assist.erase(u);
 	state.driven.erase(u);
@@ -220,6 +222,7 @@ bool Rally::ScriptRally(int32_t fac) const {
 void Rally::Given(int32_t u) {
 	state.assist.erase(u);
 	state.leaving.erase(u);
+	state.launches.erase(u);
 	state.drivenRally.erase(u);
 	if (state.rally.count(u) > 0) Clear(u);                 // a given factory starts without the old owner's rally
 }

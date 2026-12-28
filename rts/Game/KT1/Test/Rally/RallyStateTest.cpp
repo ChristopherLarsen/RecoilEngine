@@ -161,10 +161,11 @@ KT1_CASE("RALLY-STOP-EXIT", "11-089: stopping a released unit drops its drive an
 	s.driven[2] = s.driven[3] = DrivePlan{};
 	s.drivenRally[2] = s.drivenRally[3] = 1;
 	s.leaving[4].fac = 1;
+	s.launches[4] = {1, 7, true};
 	KT1_CHECK(s.StopExit(2));
 	KT1_CHECK(!s.StopExit(2) && !s.drivenRally.contains(2));
 	KT1_CHECK(s.driven.contains(3) && s.drivenRally.contains(3));
-	KT1_CHECK(!s.StopExit(4) && s.leaving.empty());
+	KT1_CHECK(!s.StopExit(4) && s.leaving.empty() && s.launches.empty());
 	KT1_CHECK(s.rally.at(1).size() == 1);
 }
 
@@ -180,12 +181,15 @@ KT1_CASE("RALLY-TARGET-GONE", "losing a ferry marker removes only its target ord
 	s.assist[5].of = 3;
 	s.leaving[6].fac = 8;
 	s.drivenRally[9] = 8;
+	s.launches[10] = {8, 1, true};
+	s.launches[11] = {3, 2, false};
 	std::vector<int32_t> published;
 	s.TargetGone(8, [&](int32_t factory) { published.push_back(factory); });
 	KT1_CHECK(published == std::vector<int32_t>({1, 2}));
 	KT1_CHECK(s.rally[1].size() == 2 && s.rally[1][0].x == 8 && s.rally[1][1].target == 7);
 	KT1_CHECK(s.rally[3].size() == 1 && !s.rally.contains(2) && !s.scriptRally.contains(2) && s.scriptRally[1]);
 	KT1_CHECK(!s.assist.contains(4) && s.assist.contains(5) && s.leaving.empty() && s.drivenRally.empty());
+	KT1_CHECK(!s.launches.contains(10) && s.launches.contains(11));
 }
 
 KT1_CASE("RALLY-PRESERVE-ORDERS", "launch cleanup requires an intact rally and leaves unrelated tasks alone") {
@@ -212,6 +216,7 @@ KT1_CASE("RALLYSTATE-SAVE", "a save that reads back to the same bytes; a cut one
 	s.held[4] = {5, 6};
 	s.leaving[7].sideTag = 8;
 	s.assist[9].of = 10;
+	s.launches[11] = {12, 13, true};
 	KT1_CHECK(Same(s) && s.PointsOf(1)->size() == 1 && s.PointsOf(2)->front().side == 3 && s.PointsOf(3) == nullptr);
 }
 
@@ -306,4 +311,17 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	s.DropEmptyGroups();
 	KT1_CHECK(s.leads.empty());                            // and its leader record with it
 	KT1_CHECK(s.groups.empty() && s.NewGroup(0, 0) == b + 1);   // a number is never used again
+}
+
+KT1_CASE("RALLYSTATE-SAVE-V3", "a save from before the launches still reads, with none") {
+	KT1::Core::Rally::State s, t;
+	s.rally[3].push_back({});
+	s.drivenRally[5] = 3;
+	Writer w;
+	WalkOut a(w);
+	s.WalkV3(a);
+	Reader rd(w.Bytes());
+	WalkIn in(rd);
+	t.WalkV3(in);
+	KT1_CHECK(in.Ok() && rd.AtEnd() && t.rally.contains(3) && t.drivenRally[5] == 3 && t.launches.empty());
 }
