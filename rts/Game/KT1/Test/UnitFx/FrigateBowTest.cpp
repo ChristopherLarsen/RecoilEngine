@@ -252,7 +252,7 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-REST", "two idle pulses between travel and restart
 	}
 }
 
-KT1_RATE_CASE("UFXW-MOVE-SHIP-SHALLOW", "no new idle source for land, hover, submarine or excluded ships") {
+KT1_RATE_CASE("UFXW-MOVE-SHIP-SHALLOW", "no new idle source for land, dry hover, submarine or excluded ships") {
 	const int hz = testCase.StepsPerSecond();
 	Rig rig(testCase, hz);
 	KT1::FxDraw::ParticlePoolConfig cfg;
@@ -269,6 +269,7 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-SHALLOW", "no new idle source for land, hover, sub
 	}
 	ships[0].def = Ship("", "a_loco=treads");
 	ships[1].def = Ship("", "a_loco=hover");
+	ships[1].view.groundY = 0.0f;  // M013 admits idle hover over shallow water.
 	ships[2].def = Ship("", "a_loco=submarine");
 	ships[3].view.groundY = -1.99f;
 	ships[4].view.groundY = 0.0f;

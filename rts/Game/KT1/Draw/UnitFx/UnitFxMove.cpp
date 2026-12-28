@@ -147,7 +147,8 @@ void SelectMovers(UnitFxState& s, const MoveRules& rules, std::span<const SeenUn
 		if ((u.def->flags & (DefFlag::Building | DefFlag::Immobile | DefFlag::CanFly)) != 0 || u.sample->build < 1.0f) continue;
 		// Idle land units have no movement look and must not crowd movers out of the cap.
 		const auto& v = u.sample->vel;
-		if (!ShipWater(u) && v.x * v.x + v.z * v.z <= threshold * threshold) continue;
+		const bool wetHover = u.def->loco == Locomotion::Hover && u.groundY < 0.0f && u.pos.y >= SUBMERGED;
+		if (!wetHover && !ShipWater(u) && v.x * v.x + v.z * v.z <= threshold * threshold) continue;
 		s.movers.push_back(i);
 	}
 	const int32_t most = std::max(rules.max_units, 0);

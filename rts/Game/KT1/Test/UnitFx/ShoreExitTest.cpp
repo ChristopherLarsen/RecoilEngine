@@ -19,6 +19,54 @@ void SplashPools(Rig& rig) {
 
 } // namespace
 
+KT1_RATE_CASE("UFXW-MOVE-HOVER-REST", "shallow and deep hovering share the idle beat, with no dry or hidden births") {
+	const int hz = testCase.StepsPerSecond();
+	for (float y : {-30.0f, -4.0f, -2.0f, -0.01f, 0.0f, 2.0f}) {
+		Rig rig(testCase, hz);
+		KT1::FxDraw::ParticlePoolConfig cfg;
+		cfg.max = 8;
+		for (Pool p : {Pool::MoveRipple, Pool::MoveFoam, Pool::MoveSpray, Pool::MoveBow, Pool::MoveDust})
+			KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+		rig.config.move.ripple.every_s = 2.0f;
+		rig.config.move.ripple.life = 6.0f;
+		rig.config.move.foam.every_s = 0.1f;
+		const Env e = rig.Ask();
+		Seen u(0, 100);
+		u.def.loco = Fx::Locomotion::Hover;
+		u.view.radius = 12;
+		u.view.groundY = y;
+		u.view.pos.y = 6;
+		auto emit = [&](int i) { EmitMovement(rig.s, rig.At(i), e, {&u.Get(), 1}, i); };
+		for (int i = 0; i < 4 * hz; ++i) emit(i);
+		KT1_CHECK_EQ(rig.counters.moveRipple, y < 0 ? 2u : 0u);
+		KT1_CHECK_EQ(rig.counters.moveDust, 0u);
+		KT1_CHECK_EQ(rig.counters.moveSpray, 0u);
+		KT1_CHECK_EQ(rig.counters.moveBow, 0u);
+		KT1_CHECK_EQ(rig.counters.moveFoam, 0u);
+		if (y >= 0) continue;
+		u.sample.vel.x = 24.0f / hz;
+		emit(4 * hz);
+		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
+		KT1_CHECK_EQ(rig.counters.moveFoam, 1u);
+		u.sample.vel = {};
+		u.view.visible = false;
+		emit(6 * hz);
+		u.view.visible = true;
+		u.sample.flags |= Fx::UnitFlag::Carried;
+		emit(8 * hz);
+		u.sample.flags = Fx::UnitFlag::Active;
+		rig.config.move.max_units = 0;
+		emit(10 * hz);
+		if (y >= -4.0f) {
+			rig.config.move.max_units = 1;
+			u.view.pos.y = -9.0f;
+			emit(12 * hz);
+			KT1_CHECK(rig.s.movers.empty());
+		}
+		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
+	}
+}
+
 KT1_RATE_CASE("UFXW-SHORE-EXIT", "one burst at the observed shore edge, not at the earlier depth proxy") {
 	const int hz = testCase.StepsPerSecond();
 	for (bool heavy : {false, true}) {
