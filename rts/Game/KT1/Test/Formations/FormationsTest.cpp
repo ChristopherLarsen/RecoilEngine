@@ -1180,7 +1180,7 @@ KT1_CASE("FRM-REMOVE-MARKER", "Deleting an active formation visit releases its h
 	const auto edit = [&](int tag, int other = -1) {
 		const auto selected = [&](const Entry& e) { return e.tag == tag || e.tag == other; };
 		const auto result = s.AfterRemoval(1, q, selected, slot);
-		if (result == Removal::Advance) s.TakeNext(1);
+		if (result == Removal::Advance) s.TakeAfterRemoval(1);
 		if (result == Removal::End) s.DropHold(1);
 		bool head = KT1::Core::Orders::RemoveQueued(q, selected, [](const Entry&) {});
 		if (head) {

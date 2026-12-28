@@ -847,7 +847,8 @@ void Formations::Accepted(int32_t unit, const Command& c) {
 			case Removal::End: EndHold(unit); break;
 			case Removal::Advance:
 				Uncap(unit, current->second);
-				state.TakeNext(unit);
+				ReleaseFollower(unit);
+				state.TakeAfterRemoval(unit);
 				break;
 		}
 		return;

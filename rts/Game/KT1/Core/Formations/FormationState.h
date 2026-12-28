@@ -173,6 +173,12 @@ struct State {
 		next.erase(id);
 		follow.erase(id);
 	}
+	// FRM-006: cancelling the leader's leg is a departure, not arrival at
+	// its slot. Keep the queued hold but skip TakeNext's LeftDone.
+	void TakeAfterRemoval(UnitId id) {
+		held.erase(id);
+		TakeNext(id);
+	}
 
 	// UnitCommand sees the queue before ExecuteRemove. A held slot has no
 	// persistent tag (a redirect or edit may already have inserted a new one).
