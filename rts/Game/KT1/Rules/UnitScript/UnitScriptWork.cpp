@@ -279,7 +279,8 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) {
 	const int PERIOD = KT1::Core::Rate::Every(1.5);       // DESIGN: seconds a blink
 	constexpr float LIT = 0.7f, LEAST = 0.1f;        // DESIGN: lit share; an empty storage still winks
 	constexpr float STORE = 100.0f;                  // DESIGN: a structure holding this much and building nothing is a storage
-	in.blinkAt = static_cast<float>((gs->frameNum + unit->id) % PERIOD) / PERIOD;
+	const int phase = (gs->frameNum + unit->id) % PERIOD;
+	in.blinkAt = static_cast<float>(phase) / PERIOD;
 	in.blinkLit = LIT;
 	const UnitDef* def = unit->unitDef;
 	if (!def->IsImmobileUnit() || def->buildSpeed > 0.0f) return;
@@ -288,7 +289,12 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) {
 	if (!material && def->storage.energy < STORE) return;
 	const float capacity = material ? team->resStorage.metal : team->resStorage.energy;
 	const float stored = material ? team->res.metal : team->res.energy;
-	if (capacity > 0.0f) in.blinkLit = std::clamp(stored / capacity, LEAST, 1.0f);
+	if (capacity > 0.0f) {
+		in.blinkLit = std::clamp(stored / capacity, LEAST, 1.0f);
+		// Only catch a missed sample. Piece visibility must never change hit or selection volumes.
+		if (in.blinkAt >= in.blinkLit && !unit->collisionVolume.DefaultToPieceTree() && !unit->selectionVolume.DefaultToPieceTree())
+			UA::Function::CatchStorageWink(in, phase, KT1::Core::Rate::Steps(in.dt), PERIOD);
+	}
 
 	const int count = static_cast<int>(definition->gaugeBars.size());
 	if (count == 0) return;

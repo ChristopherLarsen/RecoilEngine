@@ -27,6 +27,33 @@ KT1_CASE("ANM-FACTORY-STOCK", "shortage survives either recovery order, includin
 	}
 }
 
+KT1_CASE("ANM-STORAGE-WINK", "21-025 a slow wake preserves low, half and full storage, respecting shutdown") {
+	FuncSpec spec;
+	spec.lights = true;
+	FuncState state;
+	std::vector<FuncCall> calls;
+	for (const int period: {15, 45}) {   // DESIGN: 1.5 seconds at both supported rates
+		const int slow = period / 3;   // DESIGN: maximum 0.5 second tick
+		for (int phase = 0; phase < period; ++phase) {
+			for (const float share: {0.1f, 0.5f, 1.0f}) {   // DESIGN: empty, half, full
+				FuncIn in;
+				in.blinkAt = static_cast<float>(phase) / period;
+				in.blinkLit = share;
+				if (in.blinkAt >= share) Function::CatchStorageWink(in, phase, slow, period);
+				in.built = in.operating = true;
+				calls.clear();
+				Function::AfterShield(state, spec, in, calls);
+				const bool lit = phase < slow || (share >= 0.5f && phase < slow * 2) || share == 1.0f;
+				KT1_CHECK(calls.size() == 1 && calls[0].piece == FP_LAMP && calls[0].op == (lit ? FUNC_SHOW : FUNC_HIDE));
+				in.operating = false;
+				calls.clear();
+				Function::AfterShield(state, spec, in, calls);
+				KT1_CHECK(calls.size() == 1 && calls[0].op == FUNC_HIDE);
+			}
+		}
+	}
+}
+
 KT1_CASE("ANM-STORAGE-GAUGE", "22-029 empty, partial and full team storage move the gauge within the model's span") {
 	KT1_CHECK(!Function::ShowStorage(false, false, 1.0f));
 	KT1_CHECK(!Function::ShowStorage(true, true, 1.0f));
