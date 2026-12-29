@@ -202,7 +202,8 @@ void SelectMovers(UnitFxState& s, const MoveRules& rules, std::span<const SeenUn
 	for (int32_t i = 0; i < static_cast<int32_t>(seen.size()); ++i) {
 		const SeenUnit& u = seen[i];
 		if (u.icon || !u.visible || u.dist > rules.near_dist || u.def == nullptr || u.sample == nullptr) continue;
-		if ((u.sample->flags & Core::Fx::UnitFlag::Carried) != 0) continue;
+		// PARITY: lua/sim/Unit.lua DeathThread destroys the idle and movement effects at the blast: a sinking hull rings no water (W013)
+		if ((u.sample->flags & (Core::Fx::UnitFlag::Carried | Core::Fx::UnitFlag::Dead)) != 0) continue;
 		if ((u.def->flags & (DefFlag::Building | DefFlag::Immobile | DefFlag::CanFly)) != 0 || u.sample->build < 1.0f) continue;
 		// Idle land units have no movement look and must not crowd movers out of the cap.
 		const auto& v = u.sample->vel;
