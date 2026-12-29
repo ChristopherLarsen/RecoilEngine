@@ -403,9 +403,6 @@ namespace Capture {
 				gs->frameNum, surfaceDraw, pass, x, y, depth, rgba[0], rgba[1], rgba[2]);
 		}
 	}
-#else
-	void SurfaceBegin() {}
-	void SurfaceTap(const char*) {}
 
 }
 
