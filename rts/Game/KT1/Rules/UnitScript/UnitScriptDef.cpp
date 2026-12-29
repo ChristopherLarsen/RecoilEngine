@@ -747,6 +747,31 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	const std::string cls = in.desc.Str("cls");
 	if (const auto file = def.customParams.find("clips"); file != def.customParams.end()) {
 		ReadClips(file->second, in.scale, LC::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+		// DESIGN: T1 X has a segmented antenna instead of spin1. Only its authored loop may use this empty slot.
+		if (def.name == "t1_radar_x" && cls == "radar" && out.sensorSpin && out.sensor && out.sensorPiece < 0 &&
+		    in.P("radar_tentacle_rig") >= 0 && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
+			constexpr const char* IDLE[] = {"Idle"};
+			CP::Clip idle;
+			ReadClips(file->second, in.scale, IDLE, false, [&](const std::string& n) { return in.P(n); }, &idle);
+			CP::Clip& upgrade = set.clips[LC::UPGRADE];
+			// The loop turns segments 2..8 in X and Z. Upgrade bends 1..8 in X only.
+			constexpr int SEGMENTS = 8;   // DESIGN: radar_tentacle_rig
+			bool fits = idle.Active() && idle.loop && idle.tracks.size() == 2 * (SEGMENTS - 1) &&
+			            upgrade.Active() && !upgrade.loop && upgrade.tracks.size() == SEGMENTS;
+			for (int k = 1; fits && k <= SEGMENTS; ++k) {
+				const std::string segment = "arm1_" + std::to_string(k);
+				const int x = in.P(segment + "_x");
+				fits = CP::Find(upgrade, x, 0, true) != nullptr;
+				if (k > 1) fits = fits && CP::Find(idle, x, 0, true) && CP::Find(idle, in.P(segment), 2, true);
+			}
+			if (fits) {
+				// Fade idle-only bends to bind pose on takeover. Append so older Upgrade blend offsets keep their indices.
+				for (const CP::Track& t : idle.tracks)
+					if (t.axis == 2) upgrade.tracks.push_back({t.piece, t.axis, true, {{0.0f, 0.0f}}});
+				set.clips[LC::ACTIVATE] = std::move(idle);
+				out.radarIdle = true;
+			}
+		}
 		// Only a complete radar rig with its own mast clip can replace the PM thread. Keep spin1 in both clips.
 		if (out.hasRadar && !out.spinners && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
 			constexpr const char* MAST[] = {"RadarDeploy"};
