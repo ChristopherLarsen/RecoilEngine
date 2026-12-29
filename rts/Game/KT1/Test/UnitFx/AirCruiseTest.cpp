@@ -104,3 +104,30 @@ KT1_RATE_CASE("UFXW-CRUISE-ISOLATION", "other aircraft, disabled and dual socket
 		KT1_CHECK(slots[first].shape[0] < slots[first + 2].shape[0]);
 	}
 }
+
+KT1_RATE_CASE("UFXW-HEAVY-BANKS", "M032 movement banks require a flying heavy bomber and fuel") {
+	CruiseScene c(testCase);
+	c.Set("t4_air_mega_z", 144, FLIGHT_BANK);
+	KT1_CHECK_EQ(c.Pulse(0), 0u);
+	KT1_CHECK_EQ(c.Pulse(0, 144), 0u);
+	KT1_CHECK_EQ(c.Pulse(144), 4u);
+	const auto& slots = c.rig.P(Pool::Glow).slots;
+	KT1_CHECK(Near(slots[0].posBirth[0], 105.98f) && Near(slots[2].posBirth[0], 94.02f));
+	KT1_CHECK(Near(slots[0].velLife[0], 144) && Near(slots[2].velLife[0], 144));
+	KT1_CHECK(slots[1].shape[1] > slots[1].shape[0]);
+	for (const auto flag : {Fx::UnitFlag::BeingBuilt, Fx::UnitFlag::Carried, Fx::UnitFlag::NoFuel}) {
+		c.air.front().sample.flags = flag;
+		KT1_CHECK_EQ(c.Pulse(144), 0u);
+	}
+	c.air.front().sample.flags = Fx::UnitFlag::Active;
+	c.air.front().view.pos.y = 0;
+	KT1_CHECK_EQ(c.Pulse(144), 0u);
+	c.air.front().view.pos.y = 50;
+	c.air.front().view.visible = false;
+	KT1_CHECK_EQ(c.Pulse(144), 0u);
+	c.air.front().view.visible = true;
+	c.Set("t4_air_mega_y", 144, FLIGHT_BANK);
+	KT1_CHECK_EQ(c.Pulse(144), 0u);
+	c.Set("t4_air_mega_z", 144, 0);
+	KT1_CHECK_EQ(c.Pulse(144), 0u);
+}
