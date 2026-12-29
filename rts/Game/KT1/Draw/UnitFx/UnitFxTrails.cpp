@@ -244,6 +244,18 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 				Vec3 where;
 				int32_t flags = 0;
 				if (e.world.exhaust(e.world.ctx, u.unit, b, where, flags) <= 0) continue;
+				// M032. A co-moving hot centre and a cooler expanding wake per bank.
+				// DESIGN pilot values. Require horizontal travel and the two actual sockets.
+				if (flags == FLIGHT_BANK) {
+					if (bones != 2 || std::string_view(u.def->name) != "t4_air_mega_z"
+						|| (u.sample->flags & unavailable) != 0 || flat * perSecond < threshold
+						|| f.scale <= 0.0f || !Made(s, Pool::Glow)) continue;
+					const Vec3 at{where.x - travel.x * socketAge, where.y - travel.y * socketAge, where.z - travel.z * socketAge};
+					auto& pool = PoolIn(s, Pool::Glow);
+					Mote(pool, at, travel, f.time.now, 0.13f, 6, 4, {0.92f, 0.95f, 1.0f}, 0.78f);
+					Mote(pool, at, travel, f.time.now, 0.22f, 5, 10, {0.32f, 0.64f, 1.0f}, 0.42f, 0, 4);
+					continue;
+				}
 				const bool cruise = fast || (levelCruise && flags == EXHAUST_CRUISE);
 				if ((flags & (cruise ? EXHAUST_CRUISE : EXHAUST_IDLE)) == 0) continue;
 				const float beam = cruise ? 1.0f : t.exhaust_idle;
