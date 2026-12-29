@@ -407,6 +407,28 @@ void System::GatherBuilders(const DrawContext& ctx) {
 					b.landDeck = {{center.x, center.y, center.z}, {target.axisZ.x, target.axisZ.y, target.axisZ.z}, weight};
 				}
 			}
+			// #7. Only the three-nozzle Grey engineer building this stationary air factory.
+			if (!target.icon && target.defId > 0 && u.defId > 0 && s->kind == Fx::BuildWork::Build &&
+					s->targetBuild < 1.0f && s->moreSources == 2 && s->points == 7 && target.axisY.y >= 0.996f &&
+					s->targetRadius > 26.38f && s->targetRadius < 26.40f && s->targetHeight > 22.05f && s->targetHeight < 22.07f &&
+					defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* site = defs->Current(target.defId);
+				const auto* worker = defs->Current(u.defId);
+				const auto* unit = units->Current(s->target);
+				if (site != nullptr && worker != nullptr && unit != nullptr && unit->vel == Vec3{} &&
+						std::string_view(site->name) == "t1_fac_air_y" && std::string_view(worker->name) == "t3_eng_y") {
+					// DESIGN: verify the scale, orientation and sampled root vertex of final/t1_fac_air_y.s3o.
+					const float3 first = target.drawPos + target.axisX * 3.269562f + target.axisY * 6.06f - target.axisZ * 17.176512f;
+					const auto& p = s->targetPieces[0];
+					const float3 delta = first - float3{p.x, p.y, p.z};
+					if (delta.dot(delta) < 0.0004f) {
+						// DESIGN: base triangles 1154 and 1155, indexed from zero. Stay inside their shared height range.
+						const float3 low = target.drawPos + target.axisY * 1.95f - target.axisZ * 18.23394f;
+						const float3 span = target.axisX * 6.56889f + target.axisZ * 1.25914f;
+						b.greyPanel = {{low.x, low.y, low.z}, {span.x, span.y, span.z}, {target.axisY.x, target.axisY.y, target.axisY.z}};
+					}
+				}
+			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
 				const auto* def = defs->Current(target.defId);
