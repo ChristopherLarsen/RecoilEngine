@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/Host/HudMatchReads.h"
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
 
@@ -100,7 +101,32 @@ void System::RunStep(const DrawContext& ctx, int32_t step) {
 	Pulse(ctx, f, e);
 	Plants(ctx, f, e);
 	Gather(ctx);
+	const auto beforeDust = counters.moveDust;
 	EmitMovement(state, f, e, seen, ctx.facts.Step(), ctx.facts.StepFraction());
+	// M016 private FOOT-HEAVY only. Read the newly committed slot after the unmodified emitter.
+	if (step < 150 || step >= 690 || HudMatch::ModOption("foot_heavy") != "1" || HudMatch::ModOption("foot_contact") != "1") return;
+	const auto& dust = state.pools[static_cast<int>(Pool::MoveDust)];
+	if (step == 684) {
+		const auto live = std::count_if(dust.ends.begin(), dust.ends.end(), [&](float t) { return t > f.time.now; });
+		LOG("[H16] tail f=%d n=%u live=%d", step, counters.moveDust, static_cast<int>(live));
+	}
+	if (counters.moveDust == beforeDust) return;
+	if (counters.moveDust != beforeDust + 1 || state.movers.size() != 1 || dust.slots.empty() || step != ctx.facts.Step()) {
+		LOG("[H16] INVALID nonisolated or catchup f=%d", step);
+		return;
+	}
+	const SeenUnit& u = seen[state.movers.front()];
+	const auto index = dust.next == 0 ? dust.slots.size() - 1 : static_cast<size_t>(dust.next - 1);
+	const auto& p = dust.slots[index];
+	if (std::string_view(u.def->name) != "t4_land_mega_a" || dust.serials[index] != dust.added || p.posBirth[3] != f.time.now) {
+		LOG("[H16] INVALID source or stale slot f=%d", step);
+		return;
+	}
+	const Vec3& v = u.sample->vel;
+	const Vec3& dir = u.sample->front;
+	LOG("[H16] birth f=%d u=%d n=%u base=%.5f,%.5f at=%.5f,%.5f,%.5f ground=%.5f dir=%.6f,%.6f vel=%.6f,%.6f drift=%.4f,%.4f life=%.4f",
+		step, u.unit, counters.moveDust, u.pos.x, u.pos.z, p.posBirth[0], p.posBirth[1], p.posBirth[2],
+		ctx.view.GroundHeight(p.posBirth[0], p.posBirth[2]), dir.x, dir.z, v.x, v.z, p.velLife[0], p.velLife[2], p.velLife[3]);
 }
 
 // the units in view that are drawn as models (GetVisibleUnits without icons), once per drawn frame
