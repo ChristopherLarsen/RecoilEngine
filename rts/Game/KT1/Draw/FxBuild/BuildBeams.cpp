@@ -181,6 +181,19 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	} else if (crane && zap->tipFrom >= 0.0f) {
 		at = zap->to;
 	}
+	// QA L001. Keep the raw zap, turn choice and hold. Move the shared eased contact before any sparks or sprites.
+	const auto& deck = b.landDeck;
+	if (deck.weight > 0.0f && b.faction == Core::Fx::Faction::Human && w.kind == BuildWork::Build &&
+			!w.targetIsFeature && w.targetBuild < 1.0f && w.moreSources == 0) {
+		const auto& a = deck.along;
+		const auto& p = deck.center;
+		const float along = (at.x - p.x) * a.x + (at.y - p.y) * a.y + (at.z - p.z) * a.z;
+		// DESIGN: reduce the existing 0.38 radius sweep to the unobstructed four-elmo half span.
+		const float z = 4.0f * std::clamp(along / (0.38f * RadiusOf(w)), -1.0f, 1.0f);
+		at.x += deck.weight * (p.x + a.x * z - at.x);
+		at.y += deck.weight * (p.y + a.y * z - at.y);
+		at.z += deck.weight * (p.z + a.z * z - at.z);
+	}
 	const Rgb colour{form.rgb[0], form.rgb[1], form.rgb[2]};   // DESIGN: red, green, blue
 	// DESIGN: the luminous contact is brighter than the feeder. Split the light
 	// between sources on multi-bone models, without multiplying the hit flash.

@@ -208,6 +208,9 @@ struct CraneSlots {
 	}
 };
 
+// QA L001. A live, model-local deck strip in world space. Weight zero uses the untouched contact.
+struct LandDeck { Vec3 center, along; float weight = 0.0f; };
+
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
 	const Core::Fx::BuildSample* work = nullptr;
@@ -216,6 +219,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	bool visible = false;
 	const Vec3* capAxis = nullptr;    // stationary generator or crane deck origin in this frame's unit samples
 	CraneSlots crane = {};
+	LandDeck landDeck = {};
 };
 
 struct BuildStats {

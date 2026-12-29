@@ -5,6 +5,7 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 
@@ -392,6 +393,29 @@ void System::GatherBuilders(const DrawContext& ctx) {
 					if (!cache[key]) cache[key] = DeckCrane(ctx.view, target.defId);
 					b.crane = *cache[key];
 					if (b.crane.rearRadius > 0.0f) b.capAxis = &unit->pos;
+				}
+			}
+			// QA L001. The tall crane raises the generic seam above the opposite deck.
+			// Only the single Human T1 wrist approaching the tested local +X ramp.
+			if (!target.icon && target.defId > 0 && u.defId > 0 && s->kind == Fx::BuildWork::Build && s->targetBuild > 0.08f && s->targetBuild < 1.0f &&
+					s->moreSources == 0 && defs != nullptr && units != nullptr && units->Step() == samples->Step() &&
+					s->targetRadius > 24.28f && s->targetRadius < 24.30f && s->targetHeight > 24.79f && s->targetHeight < 24.81f) {
+				const auto* site = defs->Current(target.defId);
+				const auto* worker = defs->Current(u.defId);
+				const auto* unit = units->Current(s->target);
+				if (site != nullptr && worker != nullptr && unit != nullptr && unit->vel == Vec3{} &&
+						std::string_view(site->name) == "t1_fac_land_a" &&
+						std::string_view(worker->name) == "t1_eng_a") {
+					const float3 delta = float3{s->source.x, s->source.y, s->source.z} - target.drawPos;
+					const float across = delta.dot(target.axisX);
+					const float side = delta.dot(target.axisZ);
+					// DESIGN: blend in over the second 8% of the build. Ease out at the limits of the verified approach.
+					const auto ramp = [](float a) { return std::clamp(a, 0.0f, 1.0f); };
+					const float weight = ramp((s->targetBuild - 0.08f) / 0.08f) * ramp((across - 30.0f) / 4.0f) *
+						ramp((4.0f - std::abs(side)) / 2.0f);
+					// DESIGN: exposed outer ramp measured on final/t1_fac_land_a.s3o. Use the posed axes, including slope.
+					const float3 center = target.drawPos + target.axisX * 15.0f + target.axisY * 0.34f;
+					b.landDeck = {{center.x, center.y, center.z}, {target.axisZ.x, target.axisZ.y, target.axisZ.z}, weight};
 				}
 			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.

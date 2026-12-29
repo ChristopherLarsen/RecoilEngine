@@ -125,6 +125,40 @@ KT1_CASE("FXB-TEXTURED", "a textured form draws a beam, a glow at both ends and 
 	KT1_CHECK_EQ(rig.s.stats.welds, 2u);
 }
 
+KT1_CASE("FXB-LAND-DECK", "one Human wrist sweeps the low deck, leaving the raw zap and ordinary beam alone") {
+	Rig trial, control;
+	for (Rig* rig : {&trial, &control}) {
+		rig->c.forms[0].textured = true;
+		rig->c.forms[0].hold = 0.8f;
+	}
+	auto work = Work(Fx::BuildWork::Build);
+	work.source = {137, 3, 0};
+	work.targetHeight = 24.8f;
+	work.targetRadius = 24.287f;
+	work.targetBuild = 0.81f;
+	auto builder = Builder(1, work);
+	builder.landDeck = {{115.0f, 0.34f, 0}, {0, 0, 1}, 1.0f};
+	float first = 0.0f;
+	for (const float now : {0.0f, 0.8f, 1.2f, 1.6f}) {
+		trial.Step({builder}, now);
+		control.Step({Builder(1, work)}, now);
+		KT1_CHECK_EQ(trial.s.beams.items.size(), control.s.beams.items.size());
+		KT1_CHECK_EQ(trial.s.stats.welds, control.s.stats.welds);
+		KT1_CHECK(!trial.s.beams.items.empty() && !trial.s.zaps.empty() && !control.s.zaps.empty());
+		if (trial.s.beams.items.empty() || control.s.beams.items.empty() || trial.s.zaps.empty() || control.s.zaps.empty()) return;
+		const auto& shot = trial.s.beams.items.front();
+		KT1_CHECK(Near3(shot.startW, 137, 3, 0));
+		KT1_CHECK(Near(shot.endPhase[0], 115.0f) && Near(shot.endPhase[1], 0.34f));
+		KT1_CHECK(Near(control.s.beams.items.front().endPhase[1], 0.81f * 24.8f));
+		KT1_CHECK(trial.s.zaps.front().to == control.s.zaps.front().to);
+		if (now == 0.0f) first = shot.endPhase[2];
+		if (now == 1.2f) KT1_CHECK(Near(shot.endPhase[2], 0));
+		if (now == 1.6f) KT1_CHECK(Near(std::fabs(first), 4) && Near(shot.endPhase[2], -first));
+	}
+	trial.Step({}, 1.7f);
+	KT1_CHECK(trial.s.beams.items.empty());
+}
+
 KT1_CASE("FXB-SEAM", "Human welds traverse the visible construction seam and change targets without a fly-through") {
 	Rig rig;
 	BeamForm& form = rig.c.forms[0];
