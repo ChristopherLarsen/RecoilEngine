@@ -374,6 +374,7 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.defId = in.now.defId;
 		e.unit = in.unit;
 		e.team = std::max(0, in.now.team);
+		e.fxDeathStep = env.step;
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;

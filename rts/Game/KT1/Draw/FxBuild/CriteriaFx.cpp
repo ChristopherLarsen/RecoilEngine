@@ -52,6 +52,9 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	const Fx::UnitDefFx& def) {
 	DeathRec d;
 	d.pos = e.pos;
+	d.owner.unit = e.unit;
+	d.owner.deathStep = e.fxDeathStep;
+	d.owner.origin = e.pos;
 	d.sight = {e.pos.x, e.pos.y + def.height, e.pos.z};
 	d.radius = d.bound = def.radius / timing.map_unit;     // the model radius until real footprints exist
 	if (e.mainS >= 0.0f) d.radius = d.bound = e.bound;     // the size its sets were chosen by
