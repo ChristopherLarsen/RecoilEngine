@@ -141,7 +141,7 @@ KT1_RATE_CASE("UFXW-SHORE-CUT", "no late or inferred exit after losing the unit,
 	emit(11, 11, dry);
 	KT1_CHECK_EQ(rig.counters.moveSpray, 0u);
 	KT1_CHECK_EQ(rig.counters.moveRipple, 0u);
-	// An ordinary submarine keeps both directions of the old depth cue.
+	// Non-submarine depth crossings keep both directions of the old cue.
 	u.view.pos.y = -12;
 	emit(12, 12, {});
 	u.view.pos.y = 0;
@@ -165,11 +165,12 @@ KT1_RATE_CASE("UFXW-SUB-RISE-RING", "a rise on an idle beat places one ring and 
 		u.def.flags |= Fx::UnitDefFlag::Submarine;
 		u.view.groundY = -30;
 		u.view.radius = 16;
-		u.view.pos.y = -8.1f;
+		u.view.subTeam = 0;
+		u.sample.pos.y = u.view.pos.y = -8.1f;
 		if (moving) u.sample.vel.x = 24.0f / hz;
 		const int edge = 2 * hz;
 		EmitMovement(rig.s, rig.At(edge - 1), e, {&u.Get(), 1}, edge - 1);
-		u.view.pos.y = -8.0f;
+		u.sample.pos.y = u.view.pos.y = -8.0f;
 		EmitMovement(rig.s, rig.At(edge), e, {&u.Get(), 1}, edge);
 		KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
 		KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
@@ -179,9 +180,98 @@ KT1_RATE_CASE("UFXW-SUB-RISE-RING", "a rise on an idle beat places one ring and 
 			EmitMovement(rig.s, rig.At(i), e, {&u.Get(), 1}, i);
 		KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
 		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
-		u.view.pos.y = -8.1f;
+		u.sample.pos.y = u.view.pos.y = -8.1f;
 		EmitMovement(rig.s, rig.At(2 * edge + 1), e, {&u.Get(), 1}, 2 * edge + 1);
+		KT1_CHECK_EQ(rig.counters.moveSpray, 4u); // depth jitter alone is not a surface departure
+		KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
+		rig.s.motion[0] = {};
+		u.sample.pos.y = u.view.pos.y = 0;
+		EmitMovement(rig.s, rig.At(2 * edge + 2), e, {&u.Get(), 1}, 2 * edge + 2);
+		u.sample.pos.y = u.view.pos.y = -0.08f;
+		EmitMovement(rig.s, rig.At(2 * edge + 3), e, {&u.Get(), 1}, 2 * edge + 3);
 		KT1_CHECK_EQ(rig.counters.moveSpray, 8u);
 		KT1_CHECK_EQ(rig.counters.moveRipple, 3u);
 	}
+}
+
+KT1_RATE_CASE("UFXW-SUB-DIVE-EDGE", "a physical descent replaces the depth burst even on an idle beat") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	SplashPools(rig);
+	rig.config.move.ripple.every_s = 2;
+	const Env e = rig.Ask();
+	Seen u(0, 100);
+	u.def.flags |= Fx::UnitDefFlag::Submarine;
+	u.view.subTeam = 0;
+	u.view.groundY = -30;
+	u.view.radius = 8.67f;
+	const int edge = 2 * hz;
+	auto emit = [&](int step, float committed, float drawn) {
+		u.sample.pos.y = committed;
+		u.view.pos.y = drawn;
+		EmitMovement(rig.s, rig.At(step), e, {&u.Get(), 1}, step);
+	};
+	emit(edge - 2, 0, 0);
+	emit(edge - 1, 0, -0.01f);  // draw interpolation alone is not evidence
+	KT1_CHECK_EQ(rig.counters.moveSpray, 0u);
+	emit(edge, -0.08f, 0);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
+	emit(edge + 1, -1, -1);
+	emit(edge + 2, -8, -8);
+	emit(edge + 3, -8.1f, -8.1f);
+	emit(edge + 4, -12, -12);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
+}
+
+KT1_RATE_CASE("UFXW-SUB-DIVE-CUT", "only a visible surface departure by the same lifetime can raise a dive splash") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	SplashPools(rig);
+	const Env e = rig.Ask();
+	Seen u(0, 100);
+	u.def.flags |= Fx::UnitDefFlag::Submarine;
+	u.view.groundY = -30;
+	u.view.radius = 8.67f;
+	u.view.subTeam = 0;
+	auto emit = [&](int step, float y, int drawn = -1) {
+		u.sample.pos.y = u.view.pos.y = y;
+		EmitMovement(rig.s, rig.At(step), e, {&u.Get(), 1}, drawn < 0 ? step : drawn);
+	};
+	emit(0, -12);   // born submerged
+	rig.s.motion[0] = {};
+	emit(1, 0);
+	u.view.visible = false;
+	emit(2, -0.1f);
+	u.view.visible = true;
+	emit(3, -2);
+	emit(4, -9);    // reacquired mid-dive, never replay at depth
+	rig.s.motion[0] = {};
+	emit(5, 0);
+	++u.view.subSerial;
+	emit(6, -1);
+	emit(7, 0);
+	++u.view.subTeam;
+	emit(8, -1);
+	emit(9, 0);
+	u.view.subTeam = -1;  // no fresh sample
+	emit(10, -1);
+	u.view.subTeam = 1;
+	emit(11, 0);
+	rig.s.motion[0] = {};  // reload during descent
+	emit(12, -1);
+	emit(13, -9);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 0u);
+	rig.s.motion[0] = {};
+	emit(14, 0);
+	emit(15, -1, 16);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 0u);
+	emit(16, -1);
+	emit(17, -4);
+	emit(18, -1);
+	emit(19, 0);    // defensive shallow reversal, no rise through depth
+	KT1_CHECK_EQ(rig.counters.moveSpray, 4u);
+	emit(20, -0.08f);
+	KT1_CHECK_EQ(rig.counters.moveSpray, 8u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
 }
