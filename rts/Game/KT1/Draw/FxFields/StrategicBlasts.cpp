@@ -124,7 +124,8 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 		warp = &warps.emplace_back();
 		warp->source = at;
 		warp->allyTeam = allyTeam;
-		warp->viewer.NeedsClear(who.allyTeam, who.fullView, facts->Step());
+		// Either override bypasses point sight. Losing the last one must recheck this arrival.
+		warp->viewer.NeedsClear(who.allyTeam, who.fullView || who.globalLos, facts->Step());
 	}
 	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
@@ -232,7 +233,7 @@ void StrategicRule::CheckWarps(bool reset) {
 	const ViewerView who = reset ? ViewerView{} : view->Viewer();
 	for (WarpGroup& w: warps) {
 		const bool ended = reset || now > w.until;
-		const bool changed = !ended && w.viewer.NeedsClear(who.allyTeam, who.fullView, facts->Step());
+		const bool changed = !ended && w.viewer.NeedsClear(who.allyTeam, who.fullView || who.globalLos, facts->Step());
 		bool checked = false, allowed = false;
 		for (WarpSlot& s: w.slots) {
 			if (s.pool == nullptr) continue;
