@@ -15,6 +15,7 @@
 
 #include <map>
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
+#include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Core/SimHost/DisplayQueue.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 #include "Game/KT1/Draw/FxFields/FxPrim.h"
@@ -118,6 +119,21 @@ private:
 	void OnScript(const Core::Fx::ScriptBlast& m, int step);
 
 	void ClearEvents();
+	struct WarpSlot {
+		KT1::FxDraw::ParticlePool* pool;
+		int32_t index;
+		uint32_t serial;
+		bool pending;
+	};
+	struct WarpGroup {
+		Vec3 source;
+		int allyTeam;
+		KT1::FxDraw::EffectView viewer;
+		std::vector<WarpSlot> slots;
+		float until = 0.0f;
+	};
+	std::vector<WarpGroup> warps;
+	void CheckWarps(bool reset = false);
 	bool Prepare(const DrawContext& ctx);
 	Pool* AddPool(const std::string& name, const KT1::FxDraw::ParticlePoolConfig& config);
 	Pool* PoolOf(const std::string& name);

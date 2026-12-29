@@ -118,13 +118,26 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 		if (!hidden) PlayEffect(s.unitHit && !own->unitHit.empty() ? own->unitHit : own->hit, struck);
 	}
 	const float grade = variant == "lch_dz" && !s.water ? LauncherRingGrade(base, Ground()) : 0.0f;
+	WarpGroup* warp = nullptr;
+	if (variant == "commander_warp") {
+		const ViewerView who = view->Viewer();
+		warp = &warps.emplace_back();
+		warp->source = at;
+		warp->allyTeam = allyTeam;
+		// Either override bypasses point sight. Losing the last one must recheck this arrival.
+		warp->viewer.NeedsClear(who.allyTeam, who.fullView || who.globalLos, facts->Step());
+	}
 	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
 		[&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
 			if (Pool* pool = PoolOf(l.pool); pool != nullptr) {
 				if (grade > 0.0f && l.pool == "fx8_ring")
 					p.vel.y += LauncherRingSpeed(grade, pool->pool.config.lift, p.size1, p.life);
-				births.Add(pool->pool, p, base, l.cutoff, now + l.t0 + l.dur);
+				const int32_t slot = births.Add(pool->pool, p, base, l.cutoff, now + l.t0 + l.dur);
+				if (warp != nullptr && slot >= 0) {
+					warp->slots.push_back({&pool->pool, slot, pool->pool.serials[slot], p.lead > 0.0f && !l.fog});
+					warp->until = std::max(warp->until, p.birth + p.life);
+				}
 			}
 			if (KT1::FxDraw::LogOn()) log[&l].Add(p, base, now);
 		});
@@ -211,6 +224,47 @@ void StrategicRule::Warp(const Core::Fx::CommanderWarp& m) {
 	if (!DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam) return;
 	PlayBlast(WARP, m.pos, false, {}, -1, m.team, m.allyTeam);
 	LOG("[KT1FX] commander warp unit %d at %.0f %.0f", m.unit, m.pos.x, m.pos.z);
+}
+
+// Only the arrival has both a sight-gated source and a mix of fog and sight layers.
+// Preserve the original slot order and occupancy. Never touch a later user of a slot.
+void StrategicRule::CheckWarps(bool reset) {
+	if (warps.empty()) return;
+	const ViewerView who = reset ? ViewerView{} : view->Viewer();
+	for (WarpGroup& w: warps) {
+		const bool ended = reset || now > w.until;
+		const bool changed = !ended && w.viewer.NeedsClear(who.allyTeam, who.fullView || who.globalLos, facts->Step());
+		bool checked = false, allowed = false;
+		for (WarpSlot& s: w.slots) {
+			if (s.pool == nullptr) continue;
+			auto& pool = *s.pool;
+			if (pool.serials[s.index] != s.serial) {
+				s.pool = nullptr;
+				continue;
+			}
+			auto& p = pool.slots[s.index];
+			const bool due = s.pending && p.posBirth[3] <= now;
+			if (!ended) {
+				if (!changed && !due) continue;
+				if (!checked) {
+					allowed = who.allyTeam == w.allyTeam || DrawSight::PosSeen(w.source.x, w.source.y, w.source.z);
+					checked = true;
+				}
+				if (due) s.pending = false;
+				if (allowed) continue;
+			}
+			// No resurrection on reacquisition or rewind. Zero shape and alpha too:
+			// the vertex shader clamps zero life and an LOD ticket can restore it.
+			p = {};
+			p.posBirth[3] = -1.0f;
+			if (pool.dirtyHi <= pool.dirtyLo) pool.dirtyLo = s.index;
+			pool.dirtyLo = std::min(pool.dirtyLo, s.index);
+			pool.dirtyHi = std::max(pool.dirtyHi, s.index + 1);
+			s.pool = nullptr;
+		}
+		if (ended) w.slots.clear();
+	}
+	std::erase_if(warps, [](const WarpGroup& w) { return w.slots.empty(); });
 }
 
 int StrategicRule::ViewerKey() const {

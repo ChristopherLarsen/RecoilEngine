@@ -152,6 +152,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
 		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
 		else StrideFrame(f);
+		if (definition->tiltedGauge) GaugeFrame();   // reveal arrivals during the existing sweep, even while asleep
 		if (definition->hasFoldArm) FoldArmFrame();   // every frame: it folds before the product may leave
 		if (!Upgraded()) {   // their pieces are the clip's
 			if (definition->hasRam) RamFrame(f);

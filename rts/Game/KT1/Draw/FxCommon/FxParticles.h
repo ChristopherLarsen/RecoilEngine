@@ -128,7 +128,7 @@ int32_t AddParticle(ParticlePool& pool, const ParticleAdd& p);   // its slot; -1
 class BirthGate {
 public:
 	using Visible = std::function<bool(const Vec3& emitter, float cutoff)>;
-	void Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds);   // cutoff <= 0: never asked for
+	int32_t Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds);   // cutoff <= 0: never asked for
 	void Run(float now, const Visible& visible);                                             // once a frame, before the pools are drawn
 	void Clear() { waiting.clear(); }                                                        // before the pools are cleared or destroyed
 	size_t Waiting() const { return waiting.size(); }
