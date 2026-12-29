@@ -358,7 +358,7 @@ private:
 		std::erase_if(pings, [&](const auto& p) { return now - p.at > (p.kind.empty() || p.marker >= 0 ? PING_LIFE : C::PingShown(p.kind)); });
 		std::vector<C::EdgePanel> panels;
 		const float scale = Scale();
-		for (auto p = pings.rbegin(); p != pings.rend(); ++p) {
+		for (auto p = pings.begin(); p != pings.end(); ++p) {
 			const auto at = S::OnScreen({p->x, p->y, p->z});
 			if (at.z <= 1.0f && at.x >= 0.0f && at.y >= 0.0f && at.x <= view.width && at.y <= view.height) continue;
 			if (arrows.empty()) {
@@ -375,6 +375,8 @@ private:
 			S::Sprite("LuaUI/skin/img/ping_edge.png", {hue[0], hue[1], hue[2], pulse}, edge.x, edge.y, s, edge.angle * DEGREES);   // the picture points right
 			arrows.push_back({edge.x, edge.y, *p});
 		}
+		// Paint the newest indicator last. Keep Press and the Lua arrow list newest first.
+		std::reverse(arrows.begin(), arrows.end());
 		HudDraw::End();
 	}
 	bool Press() {                        // an indicator: the view moves to its ping, keeping zoom and heading
