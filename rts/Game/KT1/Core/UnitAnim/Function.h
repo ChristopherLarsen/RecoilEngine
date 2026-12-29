@@ -73,6 +73,13 @@ namespace Function {
 		return readAsAlly && !beingBuilt && progress >= 1.0f;
 	}
 
+	// PARITY: FactoryUnit and StorageManagerBrainComponent. Either resource strictly below 10%.
+	// Only consume authorized, normalized samples. Invalid samples also reject NaN.
+	inline bool FactoryStockLow(float mass, float power) {
+		constexpr float LOW = 0.10f; // PARITY: low stock boundary
+		return mass >= 0.0f && mass <= 1.0f && power >= 0.0f && power <= 1.0f && (mass < LOW || power < LOW);
+	}
+
 	// The indicator's top follows the fill level. Hide bars below the bottom of the gauge.
 	struct Gauge { int visible; float offset; };
 	inline Gauge StorageGauge(int count, float span, float stored, float capacity) {
