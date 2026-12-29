@@ -93,6 +93,12 @@ public:
 	static constexpr size_t WRECK_POSE_EACH = 6;
 	std::vector<float> WreckPose() const;   // what a death clip leaves its wreck: x, y, z, then the three turns, by piece; empty: none
 	bool ProductBay(float3& at, bool& open) const;   // UnitScriptClips.cpp: UnitScriptApi.h, ProductBay
+	// Read the saved gait that drove this frame. No second clock or remembered stance.
+	std::array<float, 2> ContactWeights() const {
+		if (!definition || !state || !state->started || state->dead || state->deathFrame >= 0 ||
+			!definition->walk.Active() || Stowed()) return {};
+		return {state->gait.walkWeight, state->gait.turnWeight};
+	}
 	int LetOut(const CUnit& product);   // UnitScriptLayers.cpp: UnitScriptApi.h, LetOut
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 

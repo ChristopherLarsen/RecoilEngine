@@ -129,6 +129,19 @@ inline float StrideLift(float left, float right, float tolerance) {
 	return std::clamp(std::clamp(gap, -tolerance, tolerance) - gap, -LIMIT, LIMIT);
 }
 
+// Small independent contact corrections after body clearance, in model elmos.
+constexpr float CONTACT_LIMIT = 0.30f;   // DESIGN: limit ankle lift and knee displacement (L24488)
+inline float StartFade(float walk, float turn, float speed) {
+	if (turn > 0.0f || speed <= 0.05f) return 0.0f;   // AraCommander::StepGait's walking threshold
+	return 2.0f * std::max(0.0f, std::min(walk, 1.0f - walk));
+}
+inline float ContactLift(float depth, float tolerance, float fade) {
+	return fade * std::clamp(depth - tolerance, 0.0f, CONTACT_LIMIT);
+}
+inline bool ContactSafe(float before, float after, float shin, float nextShin, float kneeTravel, float tolerance) {
+	return after >= 0.0f && after < before && nextShin <= std::max(tolerance, shin) && kneeTravel <= CONTACT_LIMIT;
+}
+
 struct Leg { V3 knee, foot; };
 
 // the leg from `hip` bends to bring its foot to `target`, with the knee on the side it is on now (a straight leg: forward)
