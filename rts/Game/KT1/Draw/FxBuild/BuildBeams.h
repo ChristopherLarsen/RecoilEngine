@@ -237,6 +237,8 @@ struct BeamsState {
 	std::vector<int32_t> order;       // scratch: nearest first
 	KT1::FxDraw::Random random;
 	BuildStats stats;
+	float weldTime = 0.0f;
+	float AdvanceWeldTime(float now, float stepEnd);
 };
 
 BeamLook LookOfBeam(const BeamsConfig& c, Core::Fx::BuildWork kind, bool limiting, Core::Fx::Faction faction);
