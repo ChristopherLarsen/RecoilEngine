@@ -77,7 +77,8 @@ inline CraneSlots BindCrane(std::span<const CranePart> parts) {
 		return found;
 	};
 	if (slot("base", "", true) < 0 || slot("arm_yaw", "base", true) < 0 || slot("build", "base", false) < 0) return {};
-	return {slot("arm", "arm_yaw", true), slot("nano", "arm", false), static_cast<int8_t>(parts.size())};
+	return {slot("arm", "arm_yaw", true), slot("nano", "arm", false), static_cast<int8_t>(parts.size()),
+		slot("base", "", true), slot("upg1", "base", true)};
 }
 
 inline bool GreyCraneCandidate(const Core::Fx::BuildSample& w, const Core::Fx::UnitDefFx& def, const Core::Fx::UnitFxSample& unit)

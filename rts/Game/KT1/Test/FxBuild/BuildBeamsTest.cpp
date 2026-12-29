@@ -162,6 +162,44 @@ KT1_CASE("FXB-REPAIR-CONTACT", "a completed curBuild uses the sampled repair poi
 	}
 }
 
+KT1_CASE("FXB-GREY-RIM", "keep both fixed rear welds on a tilted crane deck before and after the tool rises") {
+	// L25126. Relative to the deck origin, its centred hit midpoint is 2.8 along local up.
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Build, 25900);
+	w.targetMid = {-0.06427f, 2.79874f, 0.05391f};
+	w.targetHeight = 22.06f;
+	w.targetRadius = 26.388647f;
+	w.points = 7;
+	w.targetPieces[0] = {3.12585f, 6.46299f, -17.05579f};
+	w.targetPieces[1] = {-8.29407f, 20.25209f, -12.83582f};
+	w.targetPieces[2] = {-16.74561f, 15.52328f, -6.99243f};
+	w.targetPieces[3] = {-16.35266f, 15.24809f, -6.05396f};
+	w.targetPieces[4] = {-0.22534f, 9.79344f, 2.34888f};
+	w.targetPieces[5] = {-1.19910f, 10.52038f, -12.04077f};
+	w.targetPieces[6] = {2.28418f, 11.34267f, -16.89038f};
+	const CranePart parts[] = {{"base", "", true}, {"arm_yaw", "base", true}, {"arm", "arm_yaw", true},
+		{"nano", "arm", false}, {"build", "base", false}, {"lamp1", "base", true}, {"upg1", "base", true}};
+	auto slots = BindCrane(parts);
+	slots.rearRadius = 20.0f;
+	const Vec3 origin{};
+	const auto pick = [&](uint32_t ms, const Vec3* axis) {
+		rig.s.random.SeedFrom(6983, 25900, ms);
+		return WeldPoint(rig.c, w, rig.s.random, false, axis, nullptr, slots);
+	};
+	w.targetBuild = 0.0f;
+	const auto first = pick(18967, nullptr);
+	KT1_CHECK(At(pick(18967, &origin), first.x, first.y, first.z));
+	w.targetBuild = 0.22266668f;
+	KT1_CHECK(pick(19867, nullptr).z < -23.0f);
+	KT1_CHECK(At(pick(19867, &origin), 3.12585f, 6.46299f, -17.05579f));
+	w.targetBuild = 0.81583333f;
+	const auto old = pick(20800, nullptr);
+	KT1_CHECK(old.x > 9.0f && old.z < -19.0f);
+	KT1_CHECK(At(pick(20800, &origin), 2.28418f, 11.34267f, -16.89038f));
+	slots.upgrade = -1;
+	KT1_CHECK(At(pick(20800, &origin), old.x, old.y, old.z));
+}
+
 KT1_CASE("FXB-GREY-CRANE", "a sampled crane weld slides between posed tool points, never from the last deck point") {
 	// L25069 f649 layout translated to the origin. Synthetic draw times force
 	// non-tool, tool and non-tool in turn. No assumption about the film's RNG.

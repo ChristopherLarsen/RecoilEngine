@@ -148,7 +148,9 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
 		float tip = -1.0f;
-		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, crane ? &tip : nullptr, b.crane);
+		// Low deck samples can be chosen before the moving tool is eligible.
+		const auto deck = b.faction == Core::Fx::Faction::Grey ? b.crane : CraneSlots{};
+		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, crane ? &tip : nullptr, deck);
 		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every,
 			crane && same ? zap->tipTo : -1.0f, tip};
 		if (zap == s.zaps.end()) {
@@ -360,6 +362,19 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	out.x = lateral(p->x, work.targetMid.x);
 	out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
 	out.z = lateral(p->z, work.targetMid.z);
+	// The two fixed rear emitters are on the curved rim. If jitter leaves
+	// that rim, use the sampled vertex. The centred hit midpoint supplies
+	// the tilted deck axis. No other pick or tool binding changes.
+	if (capAxis && slots.Matches(work.points) && slots.rearRadius > 0.0f &&
+			(p - work.targetPieces == slots.base || p - work.targetPieces == slots.upgrade)) {
+		const Vec3 a{work.targetMid.x - capAxis->x, work.targetMid.y - capAxis->y, work.targetMid.z - capAxis->z};
+		const Vec3 d{out.x - capAxis->x, out.y - capAxis->y, out.z - capAxis->z};
+		const float aa = a.x * a.x + a.y * a.y + a.z * a.z;
+		const float da = d.x * a.x + d.y * a.y + d.z * a.z;
+		const float dd = d.x * d.x + d.y * d.y + d.z * d.z;
+		if (aa > 0.0f && dd * aa - da * da > slots.rearRadius * slots.rearRadius * aa)
+			return {p->x, std::min(p->y, top), p->z};
+	}
 	// Reuse the existing draw. Do not consume another random value or move the raw zap.
 	if (tip != nullptr && slots.Matches(work.points) && reach > 0.0f &&
 			(p == &work.targetPieces[slots.arm] || p == &work.targetPieces[slots.nano]))

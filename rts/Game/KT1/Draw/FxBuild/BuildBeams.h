@@ -200,6 +200,8 @@ struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // w
 // Only a full, unskipped SpreadPieces sample has the static model's piece order.
 struct CraneSlots {
 	int8_t arm = -1, nano = -1, count = 0;
+	int8_t base = -1, upgrade = -1;
+	float rearRadius = 0.0f;
 	bool Matches(int points) const {
 		return points == count && points < Core::Fx::BUILD_POINTS && arm >= 0 && nano >= 0 &&
 			arm != nano && arm < points && nano < points;
@@ -212,7 +214,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
 	float dist = 0.0f;                // camera distance
 	bool visible = false;
-	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
+	const Vec3* capAxis = nullptr;    // stationary generator or crane deck origin in this frame's unit samples
 	CraneSlots crane = {};
 };
 

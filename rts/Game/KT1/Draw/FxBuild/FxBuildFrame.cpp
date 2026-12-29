@@ -30,7 +30,7 @@ namespace Fx = KT1::Core::Fx;
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
 
 // FxDefsBuild already loaded each definition's model. No upload or live unit
-// access here. Retain only the two indices and count until the next Prepare.
+// access here. Cache only slot indices, count and the rear rim radius until Prepare.
 CraneSlots DeckCrane(const DrawView& view, int defId) {
 	UnitDefView info;
 	if (!view.UnitDefInfo(defId, info) || !info.isFactory || info.modelName.empty()) return {};
@@ -42,7 +42,13 @@ CraneSlots DeckCrane(const DrawView& view, int defId) {
 		if (p == nullptr) return {};
 		parts[i] = {p->name, p->parent ? std::string_view(p->parent->name) : std::string_view{}, !p->GetVerticesVec().empty()};
 	}
-	return BindCrane({parts, static_cast<size_t>(model->numPieces)});
+	auto slots = BindCrane({parts, static_cast<size_t>(model->numPieces)});
+	// The round rear of this deck reaches the same extent to both sides.
+	const float rim = -model->mins.z;
+	if (slots.Matches(model->numPieces) && slots.upgrade >= 0 && rim > 0.0f &&
+			model->mins.x == -rim && model->maxs.x == rim)
+		slots.rearRadius = rim;
+	return slots;
 }
 
 // A sample holds the step's end; the engine draws a moving unit between its start and its end, the share of the step the
@@ -293,6 +299,7 @@ void System::GatherBuilders(const DrawContext& ctx) {
 					if (cache.size() <= key) cache.resize(key + 1);
 					if (!cache[key]) cache[key] = DeckCrane(ctx.view, target.defId);
 					b.crane = *cache[key];
+					if (b.crane.rearRadius > 0.0f) b.capAxis = &unit->pos;
 				}
 			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
