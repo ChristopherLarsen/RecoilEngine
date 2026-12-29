@@ -116,6 +116,7 @@ struct Wreck {
 	bool keepY = false;                   // a half-built unit, or a building in water: its wreck stays at the unit's height, as in the original
 	int heading = 0, def = NONE, unit = NONE;
 	int at = 0;                           // the step it appears
+	int32_t fxDeathStep = -1;             // transient visual association only. No active plumes survive a restore.
 };
 
 // what ord_cargo_death.lua says of a dying unit (REQ ORD-014)

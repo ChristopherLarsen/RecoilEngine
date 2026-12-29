@@ -9,6 +9,8 @@
 #include <limits>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/GameSetup.h"
+#include "System/Log/ILog.h"
 #include "Game/KT1/Core/Move/LayerTransition.h"
 #include "Game/KT1/Host/DrawWrites.h"
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"
@@ -152,6 +154,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
 		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
 		else StrideFrame(f);
+		if (definition->tiltedGauge) GaugeFrame();   // reveal arrivals during the existing sweep, even while asleep
 		if (definition->hasFoldArm) FoldArmFrame();   // every frame: it folds before the product may leave
 		if (!Upgraded()) {   // their pieces are the clip's
 			if (definition->hasRam) RamFrame(f);
@@ -323,7 +326,16 @@ void CKT1UnitScript::Tick(int f) {
 		if (unit->GetTransporter() != nullptr && U.rate != 0) pose.BursterPose(U, this, {});
 	}
 	const bool dropped = !U.sensed && !U.first && unit->GetTransporter() == nullptr;
+	const bool tdKnown = U.sensed && unit->GetTransporter() == nullptr;
+	const bool tdWasAir = tdKnown && U.inAir;
+	const float tdPrev = tdKnown ? U.agl : 0.0f;
 	pose.Sense(U, unit, f);
+	if (tdKnown && U.air && U.gh >= 0 && tdWasAir != U.inAir) {
+		const auto& opts = CGameSetup::GetModOptions();
+		const auto it = opts.find("probe_airface");
+		if (it != opts.end() && it->second == "touchdown")
+			LOG("[TD] edge f=%d u=%d up=%d prev=%.7f agl=%.7f p=%.6f,%.6f,%.6f", f, unit->id, int(U.inAir), tdPrev, U.agl, U.px, U.gh, U.pz);
+	}
 	if (d.clips.HasWater() && unit->GetTransporter() == nullptr) {
 		// the water clips begin where the hull goes afloat, which is not where the ground meets the water
 		if (const auto* ground = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); ground != nullptr)

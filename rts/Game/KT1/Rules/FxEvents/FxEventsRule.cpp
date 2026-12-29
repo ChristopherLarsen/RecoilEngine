@@ -123,16 +123,27 @@ const Core::Fx::SynWeapon* System::Weapon(int32_t weaponDef) const {
 }
 
 bool System::MoveEffect(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const Core::Fx::Vec3& pos, bool quadPads) {
+	const auto report = [&](bool sent) {
+		if (kind == Core::Fx::MoveKind::Dust || kind == Core::Fx::MoveKind::Downwash) {
+			const auto& opts = CGameSetup::GetModOptions();
+			const auto it = opts.find("probe_airface");
+			if (it != opts.end() && it->second == "touchdown")
+				LOG("[TD] move f=%d wash=%d ok=%d scale=%.2f bucket=%d quad=%d p=%.6f,%.6f,%.6f",
+					gs->frameNum, int(kind == Core::Fx::MoveKind::Downwash), int(sent), state.budget.ScaleValue(),
+					static_cast<int>(size), int(quadPads), pos.x, pos.y, pos.z);
+		}
+		return sent;
+	};
 	const size_t k = static_cast<size_t>(kind);
-	if (k >= moveKnown.size() || !moveKnown[k] || state.budget.ScaleValue() < moveMinScale[k]) return false;
+	if (k >= moveKnown.size() || !moveKnown[k] || state.budget.ScaleValue() < moveMinScale[k]) return report(false);
 	// A small four-pad hover overlaps four rings per beat. Older game archives have only the shared wash.
 	Core::Fx::EffectRef ref;
 	if (quadPads && kind == Core::Fx::MoveKind::Downwash && size == Core::Fx::SizeBucket::S)
 		ref = Ref("sp_mv_downwash_s_quad");
 	if (ref.effect == Core::Fx::NO_EFFECT) ref = Ref(Core::Fx::MoveName(kind, size));
-	return Run([&](const Core::Fx::FxEnv& env) {
+	return report(Run([&](const Core::Fx::FxEnv& env) {
 		return Core::Fx::Spawn(env, ref, pos, {0.0f, 1.0f, 0.0f}, Core::Fx::Priority::State);
-	});
+	}));
 }
 
 bool System::ForwardBlast(Core::Fx::BlastClass cls, Core::Fx::BlastFamily family, Core::Fx::Faction faction,

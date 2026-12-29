@@ -203,6 +203,9 @@ struct LandDeck { Vec3 center, along; float weight = 0.0f; };
 // t1_fac_air_y. Lower edge, tangent and local up for a planar panel of the base.
 struct GreyPanel { Vec3 low{}, span{}, up{}; };
 
+// t1_fac_air_z. The posed model axes that place the sloped front of its base; off leaves the contact alone.
+struct HadeanFront { Vec3 origin{}, x{}, y{}, z{}; bool on = false; };
+
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
 	const Core::Fx::BuildSample* work = nullptr;
@@ -212,6 +215,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
 	LandDeck landDeck = {};
 	GreyPanel greyPanel = {};
+	HadeanFront hadeanFront = {};
 };
 
 struct BuildStats {

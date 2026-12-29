@@ -3,6 +3,7 @@
 // KT1 FxBuild: the beams, welding arcs, sparks and construction bands (LUA-FREE D15; gfx_build_fx.lua Draw and the drawn
 // half of gamedata/fx_build_logic.lua). The work itself (who builds what, within reach) comes from the sim's samples.
 
+#include "System/Log/ILog.h"
 #include "Game/KT1/Draw/FxBuild/BuildBeamsLogic.h"
 
 #include <algorithm>
@@ -150,6 +151,23 @@ Vec3 OnPanel(const GreyPanel& panel, const Vec3& raw, float base, float top) {
 	return {low.x + h * u.x, low.y + h * u.y, low.z + h * u.z};
 }
 
+// #7. A point strayed past the corner or the sloped front of the base goes to that slope. Points over the base stay.
+Vec3 OnFront(const HadeanFront& front, const Vec3& raw) {
+	// DESIGN: base triangles 24 and 25 of final/t1_fac_air_z.s3o, the only faces across this strip
+	constexpr float CORNER_X = -14.92f, LEFT = -13.2f, RIGHT = -9.76f, LOW = 0.29f, HIGH = 4.19f;
+	constexpr float FOOT_Y = 0.19f, FOOT_Z = 18.71f, SLOPE = 2.28f / 4.10f;
+	const Vec3 d{raw.x - front.origin.x, raw.y - front.origin.y, raw.z - front.origin.z};
+	const auto along = [&d](const Vec3& axis) { return d.x * axis.x + d.y * axis.y + d.z * axis.z; };
+	const float x = along(front.x), y = std::clamp(along(front.y), LOW, HIGH), z = along(front.z);
+	const float faceZ = FOOT_Z - (y - FOOT_Y) * SLOPE;
+	if (x >= CORNER_X && z <= faceZ) return raw;
+	const float side = std::clamp(x, LEFT, RIGHT);
+	const auto world = [&](float Vec3::* axis) {
+		return front.origin.*axis + side * front.x.*axis + y * front.y.*axis + faceZ * front.z.*axis;
+	};
+	return {world(&Vec3::x), world(&Vec3::y), world(&Vec3::z)};
+}
+
 // A long slide to a different piece should rejoin its original trajectory.
 // DESIGN: only a slide longer than twice the correction tapers. It then fades over
 // 0.75 of the correction distance, before the path leaves the base wall for the gap.
@@ -185,6 +203,11 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		if (basePick && b.faction == Core::Fx::Faction::Grey && b.greyPanel.up.y >= 0.996f) {
 			const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight + c.weld.over;
 			next = OnPanel(b.greyPanel, raw, w.targetBase, top);
+		}
+		if (basePick && b.faction == Core::Fx::Faction::Hadean && b.hadeanFront.on) {
+			next = OnFront(b.hadeanFront, raw);
+			LOG("[KT1] ZFRONT w=%d t=%d ms=%d first=%d moved=%d raw=%.3f,%.3f,%.3f end=%.3f,%.3f,%.3f", b.builder, w.target, static_cast<int>(now * 1000.0f),
+				same ? 0 : 1, (next == raw) ? 0 : 1, raw.x, raw.y, raw.z, next.x, next.y, next.z);
 		}
 		Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
 		fresh.panelShift = {next.x - raw.x, next.y - raw.y, next.z - raw.z};

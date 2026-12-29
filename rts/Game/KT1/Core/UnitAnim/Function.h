@@ -80,6 +80,15 @@ namespace Function {
 		return mass >= 0.0f && mass <= 1.0f && power >= 0.0f && power <= 1.0f && (mass < LOW || power < LOW);
 	}
 
+	// 21-025: at the slowest wake there are only three samples per blink.
+	// Preserve a leading wink and, from half stock, a second lit sample.
+	// A boundary at the previous wake was already sampled there.
+	inline void CatchStorageWink(FuncIn& in, int phase, int elapsed, int period) {
+		constexpr float HALF = 0.5f;   // DESIGN: protect the middle sample at half capacity
+		const int edge = in.blinkLit >= HALF ? period / 3 : 0;   // DESIGN: first or second third
+		if (phase - elapsed < edge) in.blinkAt = 0.0f;
+	}
+
 	// The indicator's top follows the fill level. Hide bars below the bottom of the gauge.
 	struct Gauge { int visible; float offset; };
 	inline Gauge StorageGauge(int count, float span, float stored, float capacity) {

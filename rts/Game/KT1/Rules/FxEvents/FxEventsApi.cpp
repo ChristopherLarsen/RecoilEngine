@@ -156,10 +156,11 @@ Core::Fx::BlastFamily FamilyOf(int32_t weaponDef) {
 	return (w != nullptr && w->blastClass != Core::Fx::BlastClass::None) ? w->blastFamily : Core::Fx::BlastFamily::None;
 }
 
-void WreckPlaced(int32_t feature) {
+void WreckPlaced(int32_t feature, int32_t unit, int32_t deathStep) {
 	System* s = Live();
 	if (s == nullptr) return;
 	Core::Fx::PlaceWreck(s->state.wrecks, s->config.wreck, feature, s->world);
+	if (s->publisher != nullptr) s->publisher->Placed(unit, deathStep, feature);
 }
 
 bool WreckMoving(int32_t feature) {

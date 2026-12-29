@@ -215,6 +215,7 @@ public:
 	}
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override {
 		if (Fakes::Is(u)) return;
+		if (s.publisher != nullptr) s.publisher->NoteDeath(u->id, gs->frameNum);
 		const bool later = (s.driven & Core::Fx::PartBit(Core::Fx::FxPart::Deaths)) != 0;
 		const Core::Fx::UnitGoneIn in = {u->id, NowOf(*u), later, u->goesQuietly};
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitDestroyed(env, in); });

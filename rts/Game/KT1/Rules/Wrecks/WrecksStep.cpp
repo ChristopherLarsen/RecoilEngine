@@ -148,7 +148,7 @@ void System::Step(int frame) {
 				poses[p.feature] = p.laid;
 				Fx::SetWreckPose(p.feature, p.laid[0], p.laid[1], p.laid[2]);   // DESIGN (engine order): pitch, yaw, roll
 			}
-			Fx::WreckPlaced(p.feature);   // it may slide, and be pushed
+			Fx::WreckPlaced(p.feature, p.wreck.unit, p.wreck.fxDeathStep);   // it may slide, and be pushed
 		}
 	}
 }

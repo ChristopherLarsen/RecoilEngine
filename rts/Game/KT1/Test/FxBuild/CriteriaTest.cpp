@@ -234,6 +234,37 @@ KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks 
 	KT1_CHECK(rig.s.plumes.empty() && rig.book.plumes.empty() && rig.book.deaths.empty() && rig.book.arcs.empty());
 }
 
+KT1_CASE("FXC-WISP-OWNER", "land smoke waits for placement and retires before its next puff, separately from the cloud") {
+	Rig rig;
+	const float due = rig.Die(Fx::DeathMedium::Land, 1.0f);
+	rig.env.wreck = [](const void*, int32_t step, WispOwner& owner, Fx::Vec3& at) {
+		if (owner.unit != 77) return WispState::Lost;
+		if (step == 0) return WispState::Waiting;
+		owner.feature = 3069;
+		at.x += 2.0f;
+		if (step == 1) return WispState::Hidden;
+		return step == 2 ? WispState::Visible : WispState::Lost;
+	};
+	rig.env.sourceStep = 0;
+	rig.Step(due);
+	KT1_CHECK_EQ(rig.book.plumes.size(), size_t(3));
+	const float x = rig.s.plumes[1].pos.x;
+	const float next = rig.s.plumes[1].next;
+	rig.env.sourceStep = 1;
+	rig.Step(due + 0.01f, 2);
+	KT1_CHECK(!rig.book.plumes[1].owner.shown && rig.s.plumes[1].next == next);
+	rig.env.sourceStep = 2;
+	rig.Step(due + 0.02f, 3);
+	KT1_CHECK(rig.book.plumes[1].owner.shown && Near(rig.s.plumes[1].pos.x, x + 2.0f));
+	KT1_CHECK(rig.s.plumes[1].next > due + 0.03f);
+	rig.env.sourceStep = 3;
+	rig.Step(due + 0.03f, 4);
+	KT1_CHECK(rig.s.plumes.size() == 1 && rig.book.plumes.size() == 1 && rig.book.plumes[0].kind == PlumeKind::Cloud);
+	rig.env.sourceStep = 2;
+	rig.Step(due + 0.25f, 5);
+	KT1_CHECK(rig.s.plumes.size() == 1 && rig.book.plumes.size() == 1);
+}
+
 KT1_CASE("FXC-DEATH-FOG", "delayed effects expire in fog without a mark, shake or new plume") {
 	Rig hidden;
 	const float due = hidden.Die(Fx::DeathMedium::Land, 3.0f);

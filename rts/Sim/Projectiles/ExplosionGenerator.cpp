@@ -19,6 +19,7 @@
 #include "ExpGenSpawnableMemberInfo.h"
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
+#include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h" // guRNG
 #include "Game/CameraHandler.h"
 #include "Game/Camera.h"
@@ -1284,6 +1285,17 @@ bool CCustomExplosionGenerator::Explosion(
 			if (madeUnseen) projectile->SetMadeUnseen();
 			if (psi.atSurface && inWater) projectile->SetWaterSurface(waterLevel);
 			projectile->Init(owner, layerPos);
+			// Private read after ordinary fidelity, visibility, room and initialisation.
+			if (fxTag.find("sp_mv_downwash_") != std::string::npos || fxTag.find("sp_mv_dust_") != std::string::npos) {
+				const auto& opts = CGameSetup::GetModOptions();
+				const auto it = opts.find("probe_airface");
+				if (it != opts.end() && it->second == "touchdown") {
+					if (const auto* td = dynamic_cast<const CSimpleParticleSystem*>(projectile); td != nullptr) {
+						LOG("[TD] init f=%d tag=%s n=%d p=%.6f,%.6f,%.6f",
+							gs->frameNum, fxTag.c_str(), td->LogValues().n, td->pos.x, td->pos.y, td->pos.z);
+					}
+				}
+			}
 		}
 	}
 

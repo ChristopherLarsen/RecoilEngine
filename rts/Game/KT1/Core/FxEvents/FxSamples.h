@@ -166,6 +166,12 @@ struct BoardingSample {
 	Vec3 offset;   // from the transport origin to the assigned attachment in world axes
 };
 
+// Latest placed wreck for a source unit. Never use the recycled unit id alone.
+struct PlacedWreckSample {
+	int32_t deathStep = -1, feature = -1;
+	uint32_t serial = 0;
+};
+
 struct FeatureFxSample {                       // keyed by feature id: plants and unit wrecks only
 	Vec3 pos;
 	float rotX = 0.0f, rotZ = 0.0f;            // radians

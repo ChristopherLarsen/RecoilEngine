@@ -228,6 +228,7 @@ Result Book::Died(const Death& death, World& world) {
 	}
 	Wreck& w = result.wreck;
 	w.unit = death.unit;
+	w.fxDeathStep = death.frame;
 	if (death.cargo.kind == Cargo::Kind::Hold) {                    // REQ ORD-014 R2: placed at the contact
 		const auto it = At(held, death.unit);
 		if (it != held.end() && it->first == death.unit) it->second = w;
