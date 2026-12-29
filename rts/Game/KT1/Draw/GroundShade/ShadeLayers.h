@@ -43,8 +43,8 @@ struct ShadeConfig {                  // game/data/kt1/groundshade.json
 	int level = 0;                    // DESIGN: until the cost is certified; setting and mod option override
 	std::string setting = "KardashevGroundShade";   // DESIGN
 	std::string mod_option = "ground_shade";        // DESIGN
-	float cell = 64.0f;               // DESIGN: mesh cell, elmos
-	float lift = 0.35f;               // DESIGN: elmos above the ground
+	float cell = 64.0f;               // DESIGN: no longer read (bug 31); kept so the data file still loads
+	float lift = 0.35f;               // DESIGN: no longer read, as cell
 	int scorch_texture = 1024;        // DESIGN: texels a side
 	int glow_texture = 512;           // DESIGN
 	float scorch_per_blob = 0.34f;    // DESIGN: added at a blob's centre by an average explosion
