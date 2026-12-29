@@ -139,7 +139,9 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				hasRoute = true;
 			}
 		}
-		const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), (hasRoute ? 1 : 0) + (routing ? 2 : 0), in.oldHues ? 1 : 0};
+		// During the request throttle a previous route can belong to a different queue tail or pointer cell.
+		const bool currentRoute = hasRoute && hasRouteKey && rk == routeKey;
+		const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), (currentRoute ? 1 : 0) + (routing ? 2 : 0), in.oldHues ? 1 : 0};
 		if (!hasKey || nk != key) {
 			key = nk; hasKey = true;
 			LuaNumber radius = 16;                          // DESIGN: ThinHalf(nil)
@@ -150,7 +152,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				// straight: from the pointer to the subject, so the arrowhead is at the subject's end
 				pts = {OG::P3{tx, 0, tz}, OG::P3{fx, 0, fz}};
 				drewRoute = false;
-			} else if (hasRoute) {
+			} else if (currentRoute) {
 				pts.push_back(OG::P3{fx, H(fx, fz), fz});
 				for (size_t i = 1; i < route.size(); ++i) pts.push_back(route[i]);
 				pts = OG::CurvePreview(pts, pl);
