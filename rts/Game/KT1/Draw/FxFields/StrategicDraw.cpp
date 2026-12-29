@@ -52,7 +52,7 @@ void StrategicRule::DrawDecals() {
 	State state;
 	KT1::FxBuild::WorldMatrices matrices;
 	Blend(false);
-	glDepthMask(GL_TRUE);
+	// Keep State's depth writes off. Even a transparent scorch rim would occlude later units.
 	const int viewer = ViewerKey();
 	for (const Blast& b: blasts) {
 		if (b.plan.decals == nullptr) continue;
