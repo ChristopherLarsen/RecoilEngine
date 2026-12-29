@@ -131,6 +131,11 @@ private:
 		KT1::FxDraw::EffectView viewer;
 		std::vector<WarpSlot> slots;
 		float until = 0.0f;
+		// PRIVATE QA. Copy the ticket before CheckWarps can release its pointer.
+		struct Ticket { WarpSlot slot; float birth, end; bool flash, gate; };
+		std::vector<Ticket> qa;
+		float start = 0.0f, logged = -1.0f;
+		int draws = 0, previous = -1;
 	};
 	std::vector<WarpGroup> warps;
 	void CheckWarps(bool reset = false);

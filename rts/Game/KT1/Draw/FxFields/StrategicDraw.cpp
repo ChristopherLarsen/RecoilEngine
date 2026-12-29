@@ -15,6 +15,7 @@
 #include "Game/KT1/Host/HudScene.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
+#include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
 
 namespace KT1::FxFields {
@@ -144,6 +145,39 @@ void StrategicRule::DrawPools(const DrawContext& ctx) {
 	for (const std::string& n: texSmoke) draw(n);
 	draw("spark");
 	draw("flash");
+	// PRIVATE QA. Dispatched arrivals only. No coordinates, unit IDs or live target lookup.
+	for (auto& w: warps) {
+		const float age = now - w.start;
+		if (w.qa.empty() || age > 3.8f) continue;
+		const ViewerView who = view->Viewer();
+		const bool own = who.allyTeam == w.allyTeam;
+		const bool seen = DrawSight::PosSeen(w.source.x, w.source.y, w.source.z);
+		const int key = who.spectating + 2 * who.fullView + 4 * who.globalLos + 8 * own + 16 * seen + 32 * (who.allyTeam == 0);
+		++w.draws;
+		if (w.previous == key && age >= w.logged && age - w.logged < 0.04f) continue;
+		const bool edge = w.previous >= 0 && w.previous != key;
+		w.previous = key;
+		w.logged = age;
+		int due = 0, live = 0, stored = 0, reused = 0, dirty = 0, flash = 0, gate = 0;
+		for (const auto& t: w.qa) {
+			const auto& s = t.slot;
+			const auto& pool = *s.pool;
+			if (pool.serials[s.index] != s.serial) { ++reused; continue; }
+			const auto& p = pool.slots[s.index];
+			if (pool.dirtyHi > pool.dirtyLo && s.index >= pool.dirtyLo && s.index < pool.dirtyHi) ++dirty;
+			if (t.birth <= now && now < t.end) ++due;
+			if (p.posBirth[3] < 0 && p.velLife[3] == 0 && p.shape[0] == 0 && p.shape[1] == 0 && p.color[3] == 0) continue;
+			++stored;
+			if (p.posBirth[3] <= now && now < p.posBirth[3] + p.velLife[3]) {
+				++live;
+				flash += t.flash;
+				gate += t.gate;
+			}
+		}
+		LOG("[P10VIEW] draw=%d f=%d age=%.5f edge=%d spec=%d full=%d global=%d ally0=%d own=%d seen=%d n=%d due=%d live=%d stored=%d flash=%d gate=%d reused=%d dirty=%d",
+			w.draws, ctx.facts.Step(), age, edge, who.spectating, who.fullView, who.globalLos, who.allyTeam == 0, own, seen,
+			static_cast<int>(w.qa.size()), due, live, stored, flash, gate, reused, dirty);
+	}
 }
 
 void StrategicRule::DrawStrategic(const DrawContext& ctx) {

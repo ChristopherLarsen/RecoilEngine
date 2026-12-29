@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "Game/Camera.h"
+#include "Game/GameSetup.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
@@ -137,6 +138,12 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 				if (warp != nullptr && slot >= 0) {
 					warp->slots.push_back({&pool->pool, slot, pool->pool.serials[slot], p.lead > 0.0f && !l.fog});
 					warp->until = std::max(warp->until, p.birth + p.life);
+					const auto& options = CGameSetup::GetModOptions();
+					const auto qa = options.find("p10view");
+					if (qa != options.end() && (qa->second == "global" || qa->second == "spec" || qa->second == "owner")) {
+						warp->start = now;
+						warp->qa.push_back({warp->slots.back(), p.birth, p.birth + p.life, l.id == "wflash2", l.id == "wgate"});
+					}
 				}
 			}
 			if (KT1::FxDraw::LogOn()) log[&l].Add(p, base, now);
