@@ -18,6 +18,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 
 #include <algorithm>
 
@@ -84,6 +85,15 @@ bool PlanRoute(int defId, const float3& from, const float3& to, float radius, st
 	std::vector<int> starts;
 	pathManager->GetPathWayPoints(id, out, starts);
 	pathManager->DeletePath(id);
+	// trial only (W021): which search gave each point, and whether the ground under it can be walked
+	LOG("[KT1] ROUTE %s from=%.0f,%.0f to=%.0f,%.0f points=%d parts=%d", def->name.c_str(), from.x, from.z, to.x, to.z,
+		static_cast<int>(out.size()), static_cast<int>(starts.size()));
+	for (size_t i = 0; i < out.size(); ++i) {
+		int part = -1;
+		for (const int s : starts) part += (static_cast<int>(i) >= s) ? 1 : 0;
+		LOG("[KT1] ROUTE point=%d part=%d at=%.0f,%.1f,%.0f speed=%.2f", static_cast<int>(i), part, out[i].x, out[i].y, out[i].z,
+			CMoveMath::GetPosSpeedMod(*moveDef, out[i]));
+	}
 	return !out.empty();
 }
 
