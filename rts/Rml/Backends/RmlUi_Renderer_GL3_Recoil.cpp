@@ -28,6 +28,7 @@
  *
  */
 
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/Core/DrawHost/PictureReuse.h" // KT1 hook: HUD picture reuse
 #include "Game/KT1/Core/HudKit/UnitPicture.h" // KT1 hook: unit pictures
 #include "Game/KT1/Host/UiLooks.h" // KT1 hook: kept GL state
@@ -878,6 +879,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 
 	// KT1 hook: HUD picture reuse. The postprocess framebuffer still holds the last frame's picture
 	const bool reused = reuse->picture.End([this](const HeldCall& call) { Draw(call); });
+	KT1::FrameBench::PanelReuse(reused); // KT1 hook: FrameBench
 	reuse->inFrame = false;
 	if (reuse->log) {
 		constexpr int EVERY = 50; // DESIGN: redrawn pictures a line
@@ -1079,6 +1081,7 @@ void RenderInterface_GL3_Recoil::DrawAndForget(int line)
 void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation,
 												Rml::TextureHandle texture)
 {
+	KT1::FrameBench::PaintOf(benchPanel.c_str(), ((Gfx::CompiledGeometryData*) handle)->serial, texture, translation.x, translation.y); // KT1 hook: FrameBench
 	if (texture == TextureEnableWithoutBinding || texture == TexturePostprocess) {
 		DrawAndForget();
 		DrawGeometry(handle, translation, texture);

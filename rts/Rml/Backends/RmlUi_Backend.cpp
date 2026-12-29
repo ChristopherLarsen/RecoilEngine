@@ -37,6 +37,7 @@
 #include <ranges>
 #include <tracy/Tracy.hpp>
 
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "Game/KT1/UI/HudPlaces/PlateDecorator.h" // KT1 hook: HudPlaces
@@ -418,6 +419,7 @@ void RmlGui::RenderFrame()
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
 	for (auto& context: std::ranges::reverse_view(state->contexts)) {
+		if (KT1::FrameBench::Counting()) state->render_interface.benchPanel = "rml:" + context->GetName(); // KT1 hook: FrameBench
 		context->Render();
 	}
 	RmlGui::PresentFrame();
