@@ -77,7 +77,7 @@ Store StoreOf(int defId) {
 			return {false, false, true};
 	}
 	if (def->HasWeapons() || !def->buildOptions.empty()) return {};
-	return {def->storage.metal > 0.0f, def->storage.energy > 0.0f};
+	return {def->storage.metal > 0.0f, def->storage.energy > 0.0f && !def->customParams.contains("kt1_visionpoints_rv_r")};
 }
 
 void DrawFactoryLamp(int unitId, int defId, int team) {
