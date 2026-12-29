@@ -9,7 +9,9 @@
 #define KT1_BUILD_BEAMS_LOGIC_H
 
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Draw/FxBuild/BuildBeams.h"
@@ -57,9 +59,39 @@ inline Core::Fx::Faction BeamFaction(const Core::Fx::UnitDefFx& def, const Core:
 	return KT1::FxDraw::CommanderFaction(def);
 }
 
+// Bind the named single-arm deck once from static render data. The publisher
+// skips failed emitters and spreads large models across frames. Reject skips
+// and saturated samples rather than infer a slot from a possible subset.
+struct CranePart { std::string_view name, parent; bool mesh; };
+
+inline CraneSlots BindCrane(std::span<const CranePart> parts) {
+	if (parts.empty() || parts.size() >= Core::Fx::BUILD_POINTS) return {};
+	const auto slot = [parts](std::string_view name, std::string_view parent, bool mesh) -> int8_t {
+		int8_t found = -1;
+		for (int8_t i = 0; i < static_cast<int8_t>(parts.size()); ++i) {
+			const auto& p = parts[i];
+			if (p.name != name) continue;
+			if (found >= 0 || p.parent != parent || p.mesh != mesh) return -1;
+			found = i;
+		}
+		return found;
+	};
+	if (slot("base", "", true) < 0 || slot("arm_yaw", "base", true) < 0 || slot("build", "base", false) < 0) return {};
+	return {slot("arm", "arm_yaw", true), slot("nano", "arm", false), static_cast<int8_t>(parts.size())};
+}
+
+inline bool GreyCraneCandidate(const Core::Fx::BuildSample& w, const Core::Fx::UnitDefFx& def, const Core::Fx::UnitFxSample& unit)
+{
+	using namespace Core::Fx;
+	constexpr uint32_t required = UnitDefFlag::Immobile | UnitDefFlag::Builder;
+	return !w.targetIsFeature && w.kind == BuildWork::Build && w.targetBuild < 1.0f &&
+		def.faction == Faction::Grey && (def.flags & required) == required && unit.vel == Vec3{};
+}
+
 struct ZapTarget { int32_t builder = -1, target = -1; };
 
 struct BeamsMemory {
+	std::vector<std::optional<CraneSlots>> cranes;   // by definition, including nonmatches
 	std::vector<ZapTarget> targets;      // of the zaps in BeamsState
 	uint32_t reclaim = 0;                // reclaimers drawn, as a beam or as a pair of the stream (gadget stat "reclaim")
 };

@@ -186,8 +186,25 @@ struct BeamLook {
 
 struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; };   // size 0: a plain streak
 // a welding arc, or in the textured look the hit point's travel from one place to the next
-struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; float life = 0.0f; float sparked = 0.0f; };   // life 0: the weld's
+struct Zap {
+	Vec3 from, to;
+	float born = 0.0f;
+	int32_t builder = -1;
+	float life = 0.0f;   // life 0: the weld's
+	float sparked = 0.0f;
+	// Negative: normal world-space contact. Otherwise a fraction along the sampled crane tip.
+	float tipFrom = -1.0f, tipTo = -1.0f;
+};
 struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
+
+// Only a full, unskipped SpreadPieces sample has the static model's piece order.
+struct CraneSlots {
+	int8_t arm = -1, nano = -1, count = 0;
+	bool Matches(int points) const {
+		return points == count && points < Core::Fx::BUILD_POINTS && arm >= 0 && nano >= 0 &&
+			arm != nano && arm < points && nano < points;
+	}
+};
 
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
@@ -196,6 +213,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	float dist = 0.0f;                // camera distance
 	bool visible = false;
 	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
+	CraneSlots crane = {};
 };
 
 struct BuildStats {
@@ -221,7 +239,7 @@ Vec3 SurfaceEnd(const BeamsConfig& c, const Vec3& source, const Vec3& target, fl
 // the band's height on a unit under construction and the share still to build
 void BandOf(float progress, float height, float& bandY, float& left);
 Vec3 WeldPoint(const BeamsConfig& c, const Core::Fx::BuildSample& work, KT1::FxDraw::Random& random, bool insetEdges = false,
-	const Vec3* capAxis = nullptr);
+	const Vec3* capAxis = nullptr, float* tip = nullptr, CraneSlots slots = {});
 Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age);
 void InitBeamsState(BeamsState& s, const BeamsConfig& c);
 // writes the frame's beams, bands, zaps and sparks

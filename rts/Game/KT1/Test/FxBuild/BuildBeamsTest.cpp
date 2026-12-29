@@ -134,6 +134,105 @@ KT1_CASE("FXB-REPAIR-CONTACT", "a completed curBuild uses the sampled repair poi
 	}
 }
 
+KT1_CASE("FXB-GREY-CRANE", "a sampled crane weld slides between posed tool points, never from the last deck point") {
+	// L25069 f649 layout translated to the origin. Synthetic draw times force
+	// non-tool, tool and non-tool in turn. No assumption about the film's RNG.
+	Rig rig, plain;
+	const auto grey = Fx::Faction::Grey;
+	for (Rig* r : {&rig, &plain}) {
+		auto& form = r->c.forms[static_cast<int>(grey)];
+		form.textured = true;
+		form.hold = 0.9f;
+		form.sparks = 1;
+		form.spark_every = 0.18f;
+	}
+	Fx::BuildSample w = Work(Fx::BuildWork::Build, 25900);
+	w.targetMid = {0, 2.8f, 0};
+	w.targetBuild = 0.973f;
+	w.targetHeight = 22.06f;
+	w.targetRadius = 26.38865f;
+	w.points = 7;
+	w.targetPieces[0] = {3.26956f, 6.06f, -17.17651f};
+	w.targetPieces[1] = {-7.83f, 20.18625f, -13.22535f};
+	w.targetPieces[2] = {-16.38667f, 15.76601f, -7.29368f};
+	w.targetPieces[3] = {-16, 15.5f, -6.35f};
+	w.targetPieces[4] = {0, 9.83944f, 2.15988f};
+	w.targetPieces[5] = {-0.96f, 10.31138f, -12.24142f};
+	w.targetPieces[6] = {2.54023f, 10.96f, -17.10529f};
+	Fx::UnitDefFx def;
+	def.faction = grey;
+	def.flags = Fx::UnitDefFlag::Immobile | Fx::UnitDefFlag::Builder;
+	Fx::UnitFxSample unit;
+	CranePart parts[] = {{"base", "", true}, {"arm_yaw", "base", true}, {"arm", "arm_yaw", true},
+		{"nano", "arm", false}, {"build", "base", false}, {"lamp1", "base", true}, {"upg1", "base", true}};
+	auto b = Builder(6983, w, 1.0f, grey);
+	const auto step = [&](float now) {
+		b.crane = GreyCraneCandidate(w, def, unit) ? BindCrane(parts) : CraneSlots{};
+		rig.Step({b}, now);
+		plain.Step({Builder(6983, w, 1.0f, grey)}, now);
+		KT1_CHECK_EQ(rig.s.stats.welds, plain.s.stats.welds);
+		KT1_CHECK_EQ(rig.s.stats.sparks, plain.s.stats.sparks);
+		auto rng = rig.s.random;
+		auto control = plain.s.random;
+		KT1_CHECK_EQ(rng.Unit(), control.Unit());
+	};
+	step(7.0f);
+	KT1_CHECK(b.crane.Matches(w.points));
+	float lo = 1, hi = 0;
+	for (float t : {8.0f, 8.225f, 8.45f, 8.675f, 8.875f}) {
+		step(t);
+		KT1_CHECK(!rig.s.beams.items.empty());
+		if (rig.s.beams.items.empty()) return;
+		const auto& end = rig.s.beams.items.front().endPhase;
+		KT1_CHECK(!rig.s.sparks.empty());
+		if (!rig.s.sparks.empty()) KT1_CHECK(At(rig.s.sparks.back().pos, end[0], end[1], end[2]));
+		const Vec3 a = w.targetPieces[2], n = w.targetPieces[3];
+		const float f = (end[2] - a.z) / (n.z - a.z);
+		KT1_CHECK(f >= 0 && f <= 1);
+		KT1_CHECK(Near3(end, a.x + f * (n.x - a.x), a.y + f * (n.y - a.y), a.z + f * (n.z - a.z)));
+		lo = std::min(lo, f);
+		hi = std::max(hi, f);
+	}
+	KT1_CHECK(hi - lo > 0.4f);
+	KT1_CHECK(plain.s.beams.items.front().endPhase[0] < -20.0f);
+	step(9.0f);
+	const Vec3 next = rig.s.zaps.front().to;
+	KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, next.x, next.y, next.z));
+	unit.vel.z = 1.0f;
+	step(9.4f);
+	KT1_CHECK(!b.crane.Matches(w.points));
+	const auto& raw = plain.s.beams.items.front().endPhase;
+	KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, raw[0], raw[1], raw[2]));
+	unit.vel = {};
+	step(13.0f);   // arm followed by arm, with the intervening deck pick omitted
+	const float lastTip = rig.s.zaps.front().tipTo;
+	KT1_CHECK(lastTip >= 0.0f);
+	step(15.0f);
+	KT1_CHECK(Near(rig.s.zaps.front().tipFrom, lastTip));
+	KT1_CHECK(rig.s.zaps.front().tipTo >= 0.0f);
+	++w.target;
+	step(15.1f);
+	KT1_CHECK(rig.s.zaps.front().tipFrom < 0.0f);
+	w.kind = Fx::BuildWork::Repair;
+	KT1_CHECK(!GreyCraneCandidate(w, def, unit));
+	w.kind = Fx::BuildWork::Build;
+	w.targetBuild = 1.0f;
+	KT1_CHECK(!GreyCraneCandidate(w, def, unit));
+	w.targetBuild = 0.973f;
+	def.faction = Fx::Faction::Human;
+	KT1_CHECK(!GreyCraneCandidate(w, def, unit));
+	def.faction = grey;
+	KT1_CHECK(!BindCrane(parts).Matches(w.points - 1));   // skipped emitter
+	std::rotate(parts + 1, parts + 4, parts + 5);   // move build before the crane subtree
+	const auto moved = BindCrane(parts);
+	KT1_CHECK(moved.Matches(w.points) && moved.arm == 3 && moved.nano == 4);
+	parts[4].parent = "base";
+	KT1_CHECK(!BindCrane(parts).Matches(w.points));
+	parts[4].parent = "arm";
+	parts[6] = parts[4];
+	KT1_CHECK(!BindCrane(parts).Matches(w.points));
+}
+
 KT1_CASE("FXB-ARACHNID-CORNER", "a jumping weld stays on a rising generator when its sampled piece starts at a corner") {
 	Rig rig;
 	auto& form = rig.c.forms[static_cast<int>(Fx::Faction::Arachnid)];

@@ -109,11 +109,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
-Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis) {
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, float* tip, CraneSlots slots) {
 	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
 		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
-	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis);
+	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis, tip, slots);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
@@ -139,13 +139,18 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		BeamsMemory* memory, float now) {
 	const BuildSample& w = *b.work;
 	const float hold = std::max(form.hold, Shape::SHORT_BEAM);
+	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight + c.weld.over;
+	const bool crane = b.faction == Core::Fx::Faction::Grey && b.crane.Matches(w.points) &&
+		w.targetPieces[b.crane.arm].y <= top && w.targetPieces[b.crane.nano].y <= top;
 	auto zap = std::find_if(s.zaps.begin(), s.zaps.end(), [&b](const Zap& z) { return z.builder == b.builder; });
 	const bool same = zap != s.zaps.end() && SameTarget(memory, b.builder, w.target);
 	if (!same || now < zap->born || now - zap->born >= hold) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
-		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis);
-		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		float tip = -1.0f;
+		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, crane ? &tip : nullptr, b.crane);
+		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every,
+			crane && same ? zap->tipTo : -1.0f, tip};
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
 			zap = s.zaps.end() - 1;
@@ -156,11 +161,23 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		s.stats.welds++;
 	}
 	Vec3 at = zap->to;
+	float k = 1.0f;
 	if (form.slide) {
 		const float t = std::clamp((now - zap->born) / hold, 0.0f, 1.0f);
-		const float k = t * t * (3.0f - 2.0f * t);  // DESIGN: ease into the turn
+		k = t * t * (3.0f - 2.0f * t);  // DESIGN: ease into the turn
 		at = {zap->from.x + (zap->to.x - zap->from.x) * k, zap->from.y + (zap->to.y - zap->from.y) * k,
 			zap->from.z + (zap->to.z - zap->from.z) * k};
+	}
+	// Never slide through air between the crane and a different part. On the
+	// tool, ease along its current attachment span. Keep the raw path for other views.
+	if (crane && zap->tipTo >= 0.0f) {
+		const float begin = zap->tipFrom >= 0.0f ? zap->tipFrom : 1.0f - zap->tipTo;
+		const float u = begin + (zap->tipTo - begin) * k;
+		const Vec3& a = w.targetPieces[b.crane.arm];
+		const Vec3& bTip = w.targetPieces[b.crane.nano];
+		at = {a.x + (bTip.x - a.x) * u, a.y + (bTip.y - a.y) * u, a.z + (bTip.z - a.z) * u};
+	} else if (crane && zap->tipFrom >= 0.0f) {
+		at = zap->to;
 	}
 	const Rgb colour{form.rgb[0], form.rgb[1], form.rgb[2]};   // DESIGN: red, green, blue
 	// DESIGN: the luminous contact is brighter than the feeder. Split the light
@@ -309,7 +326,7 @@ void BandOf(float progress, float height, float& bandY, float& left) {
 }
 
 // a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
-Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis) {
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis, float* tip, CraneSlots slots) {
 	const float base = work.targetBase;
 	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
 	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
@@ -343,6 +360,10 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	out.x = lateral(p->x, work.targetMid.x);
 	out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
 	out.z = lateral(p->z, work.targetMid.z);
+	// Reuse the existing draw. Do not consume another random value or move the raw zap.
+	if (tip != nullptr && slots.Matches(work.points) && reach > 0.0f &&
+			(p == &work.targetPieces[slots.arm] || p == &work.targetPieces[slots.nano]))
+		*tip = std::clamp(0.5f + (out.x - p->x) / (2.0f * reach), 0.0f, 1.0f);
 
 	// A two-piece body with a small cap above a low base. At the cap the body's
 	// full jitter would overshoot the roof (L24830). Keep the same three draws.

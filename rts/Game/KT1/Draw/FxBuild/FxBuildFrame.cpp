@@ -5,6 +5,7 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "Game/Camera.h"
@@ -13,6 +14,9 @@
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/IModelParser.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
@@ -24,6 +28,22 @@ using KT1::FxDraw::SwitchState;
 namespace Fx = KT1::Core::Fx;
 
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
+
+// FxDefsBuild already loaded each definition's model. No upload or live unit
+// access here. Retain only the two indices and count until the next Prepare.
+CraneSlots DeckCrane(const DrawView& view, int defId) {
+	UnitDefView info;
+	if (!view.UnitDefInfo(defId, info) || !info.isFactory || info.modelName.empty()) return {};
+	const auto* model = modelLoader.LoadModel(std::string(info.modelName), true);
+	if (model == nullptr || model->type != MODELTYPE_S3O || model->numPieces <= 0 || model->numPieces >= Fx::BUILD_POINTS) return {};
+	CranePart parts[Fx::BUILD_POINTS]{};
+	for (int i = 0; i < model->numPieces; ++i) {
+		const auto* p = model->GetPiece(i);
+		if (p == nullptr) return {};
+		parts[i] = {p->name, p->parent ? std::string_view(p->parent->name) : std::string_view{}, !p->GetVerticesVec().empty()};
+	}
+	return BindCrane({parts, static_cast<size_t>(model->numPieces)});
+}
 
 // A sample holds the step's end; the engine draws a moving unit between its start and its end, the share of the step the
 // frame is past it: from the sample, less a step's way, plus that share of it.
@@ -259,6 +279,18 @@ void System::GatherBuilders(const DrawContext& ctx) {
 		} else {
 			UnitView target;
 			if (!ctx.view.Unit(s->target, target) || !target.inLos || target.hidden) continue;
+			if (s->points > 0 && s->points < Fx::BUILD_POINTS && !target.icon && target.defId > 0 &&
+					defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* def = defs->Current(target.defId);
+				const auto* unit = units->Current(s->target);
+				if (def != nullptr && unit != nullptr && GreyCraneCandidate(*s, *def, *unit)) {
+					auto& cache = beamsMemory.cranes;
+					const auto key = static_cast<size_t>(target.defId);
+					if (cache.size() <= key) cache.resize(key + 1);
+					if (!cache[key]) cache[key] = DeckCrane(ctx.view, target.defId);
+					b.crane = *cache[key];
+				}
+			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
 				const auto* def = defs->Current(target.defId);
