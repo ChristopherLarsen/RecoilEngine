@@ -108,11 +108,13 @@ void System::Step(const DrawContext& ctx) {
 	view = &ctx.view;
 	sites.clear();
 	if (!Prepare() || frontend) {
+		finishing.clear();
 		asks.clear();
 		return;
 	}
 	KT1::FxDraw::FxView& view = KT1::FxDraw::View();
 	view.Frame(ctx.facts);
+	if (viewer.ally != view.LocalAllyTeam() || viewer.full != view.FullView() || ctx.facts.Step() < viewer.step) finishing.clear();
 	if (viewer.NeedsClear(view.LocalAllyTeam(), view.FullView(), ctx.facts.Step())) {
 		for (auto& pool : criteria.pools) KT1::FxDraw::ClearPool(pool);
 		criteria.queue.clear();
@@ -215,6 +217,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	UnitArtShade::SetConstruction(buildOn);
 	limiting = state.limiting && state.guard;
 	if (!buildOn) {
+		finishing.clear();
 		pairs.clear();
 		beams.zaps.clear();
 		beams.sparks.clear();
@@ -235,10 +238,99 @@ void System::StepBuild(const DrawContext& ctx) {
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
 	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
+	StepFinishes(ctx);
 	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };
 	for (const int32_t unit : banded) {
 		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);
 		if (it != frames.end() && it->unit == unit) sites.push_back(framed[it - frames.begin()]);
+	}
+}
+
+// REQ WVFX-BLD-001-v6 R5. A visible, worked Z site must actually cross to its
+// finished model. A replacement upgrade starts complete and never arms.
+void System::StepFinishes(const DrawContext& ctx) {
+	const int step = ctx.facts.Step();
+	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
+	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
+	const auto* builds = ctx.view.Snapshots<Fx::BuildSample>();
+	constexpr auto z = static_cast<int>(Fx::Faction::Hadean);
+	if (limiting || !beamsDrawable || !beamTextures || !config.beams.forms[z].textured ||
+			units == nullptr || !units->Ready() || units->Step() != step || defs == nullptr || !defs->Ready() ||
+			builds == nullptr || !builds->Ready() || builds->Step() != step) {
+		finishing.clear();
+		return;
+	}
+	constexpr auto reject = Fx::UnitFlag::Cloaked | Fx::UnitFlag::InCloakField | Fx::UnitFlag::Carried;
+	const auto visible = [&](int id, const Fx::UnitFxSample* u, UnitView& v) {
+		return u != nullptr && u->health > 0 && !(u->flags & reject) && ctx.facts.IsVisible(id)
+			&& ctx.view.Unit(id, v) && v.inLos && !v.hidden && !v.icon
+			&& ctx.view.SeenLiveModel(id, v.defId);
+	};
+
+	// Multiple assistants still arm only one site. Require real construction work,
+	// including a repair order on an unfinished unit, never capture or reclaim.
+	if (frames.empty() && finishing.empty()) return;
+	for (const int worker : builds->Ids()) {
+		const auto* w = builds->Current(worker);
+		if (!w || w->targetIsFeature || (w->kind != Fx::BuildWork::Build && w->kind != Fx::BuildWork::Repair)) continue;
+		const int id = w->target;
+		const auto* u = units->Current(id);
+		UnitView v;
+		if (!u || !(u->flags & Fx::UnitFlag::BeingBuilt) || !(u->build < 1) || !visible(id, u, v)) continue;
+		const auto* def = defs->Current(v.defId);
+		const auto* serial = units->CurrentSerial(id);
+		if (!def || def->buildSlot != 4 || def->faction != Fx::Faction::Hadean || !serial) continue;
+		if (auto it = spent.find(id); it != spent.end() && it->second == *serial) continue;
+		finishing.insert_or_assign(id, FinishSite{*serial, v.defId, v.team, step});
+	}
+	if (finishing.empty()) return;
+
+	// PARITY:G0-WVFXBLD slot4_constants. After a completed poll, wait a
+	// further period. DESIGN: use the same step grid as the ambient triplets.
+	const int period = Core::Rate::Every(0.4);
+	const int life = Core::Rate::Every(0.8);
+	int submitted = 0;
+	const float scale = std::clamp(KT1::FxDraw::View().Scale(), 0.0f, 1.0f);
+	const auto retire = [&](auto& entry) {
+		const int id = entry.first;
+		auto& site = entry.second;
+		const auto* u = units->Current(id);
+		const auto* serial = units->CurrentSerial(id);
+		UnitView v;
+		if (!serial || *serial != site.serial || !visible(id, u, v) || v.team != site.team || v.defId != site.def) return true;
+		if (u->flags & Fx::UnitFlag::BeingBuilt) return site.start >= 0 || site.last != step;
+		if (!(u->build >= 1)) return true;
+		if (site.start < 0) {
+			spent.insert_or_assign(id, site.serial);
+			// DESIGN: refuse to synthesize a completion across a long break in rendering.
+			if (step <= site.last || step - site.last > Core::Rate::Every(0.1)) return true;
+			site.last = step;
+			site.start = step + period + (period - step % period) % period;
+		}
+		if (step < site.start) return false;
+		if (step >= site.start + life || submitted >= config.beams.max_frames) return true;
+		const auto* def = defs->Current(site.def);
+		if (!def || (def->zsize <= 0 && !(def->descL > 0.0f))) return true;
+		// PARITY:G0-WVFXBLD size factors. DESIGN: KT1 model Z length in elmos,
+		// footprint fallback, existing glow mask, soft blue envelope, normal beam budget.
+		const float halfZ = def->descL > 0.0f ? def->descL * 0.5f : BeamShape::ELMOS_PER_HALF_SQUARE * def->zsize;
+		const float half = halfZ * 0.75f * 3.5f;
+		const float t = (static_cast<float>(step - site.start) + std::clamp(ctx.facts.StepFraction(), 0.0f, 1.0f)) / static_cast<float>(life);
+		const float alpha = scale * 0.34f * 4.0f * t * (1.0f - t);
+		if (alpha <= 0.0f) return site.submitted;
+		const Vec3 at{v.drawMidPos.x, v.drawMidPos.y, v.drawMidPos.z};
+		if (!KT1::FxDraw::AddBeam(beams.beams, at, at, half, {0.15f, 0.48f, 1.0f, alpha},
+			0.0f, BeamShape::SPRITE_GLOW, 0.0f, BeamShape::FORM_SPRITE)) return true;
+		if (!site.submitted && filmFinishes)
+			LOG_L(L_INFO, "[KT1] ZFINISH id=%d seen=%d start=%d end=%d first=%d", id,
+				site.last, site.start, site.start + life, step);
+		site.submitted = true;
+		++submitted;
+		return false;
+	};
+	for (auto it = finishing.begin(); it != finishing.end(); ) {
+		if (retire(*it)) it = finishing.erase(it);
+		else ++it;
 	}
 }
 

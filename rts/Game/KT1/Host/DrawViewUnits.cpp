@@ -238,6 +238,11 @@ bool DrawView::FireClock(int id, float& done) const {
 	return false;
 }
 
+bool DrawView::SeenLiveModel(int id, int defId) const {
+	const CUnit* u = SeenUnit(id);
+	return u != nullptr && !u->isDead && u->unitDef->id == defId && ViewerRules::DefId(*u) == defId;
+}
+
 bool DrawView::SeenDefId(int id, int& defId) const {   // KT1 hot
 	const CUnit* u = SeenUnit(id);
 	if (u == nullptr) return false;

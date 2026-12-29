@@ -97,6 +97,7 @@ public:
 	bool Carried(int id) const;                              // a live unit aboard a transporter (GetUnitTransporter)
 	float Heading(int id) const;                             // a seen unit's GetUnitHeading in degrees; else 0
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
+	bool SeenLiveModel(int id, int defId) const;            // in sight, alive and not posing as another definition
 	bool SeenDefId(int id, int& defId) const;                // Status's result and its defId alone, without the other reads
 	bool UnitDrawState(int id, ObjectDrawState& out) const;
 	// PARITY:06-018: an allied unit with a weapon whose def has customParams.render_fire_clock, reloading: the share done
