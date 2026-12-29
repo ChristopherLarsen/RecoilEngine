@@ -43,6 +43,7 @@ constexpr size_t PIECE_NAMES = 256;     // DESIGN: room for a model's piece name
 // the rules params the draw files read (made once: a step builds no string)
 const std::string CLOAK_PARAM = "int_cloak";
 const std::string IGNITE_PARAM = "plant_can_ignite";
+const std::string BURNING_PARAM = "plant_burning";
 
 // the rules param is the number `value` (a boolean or a string is not, as in the Lua's comparison)
 bool ParamIs(const LuaRulesParams::Params& params, const std::string& key, float value) {
@@ -323,6 +324,7 @@ void Publisher::Features(int step) {
 		s.rotZ = rot.z;
 		const bool plant = featureKind[s.defId] > 1;
 		s.canIgnite = (plant && ParamIs(f->modParams, IGNITE_PARAM, 0.0f)) ? 0 : 1;
+		s.burning = plant && ParamIs(f->modParams, BURNING_PARAM, 1.0f);
 		features.Put(id, featureSerial[id], s);
 	}
 	features.Commit();

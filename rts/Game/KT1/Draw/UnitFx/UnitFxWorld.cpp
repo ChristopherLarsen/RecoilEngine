@@ -354,7 +354,9 @@ void System::HandleBlast(const BlastAsk& m, const Frame& f, Env& e) {
 			const float dx = s->pos.x - m.at.x, dz = s->pos.z - m.at.z;
 			if (dx * dx + dz * dz > reach * reach) continue;
 			const Core::Fx::FeatureDefFx* def = defs->Current(s->defId);
-			if (def != nullptr && def->treePoints > 0) plants.push_back({id, def->treePoints, s->pos, def->height});
+			const auto* serial = features->CurrentSerial(id);
+			if (serial != nullptr && def != nullptr && def->treePoints > 0)
+				plants.push_back({id, def->treePoints, s->pos, def->height, *serial});
 		}
 	}
 	DecalOut out;

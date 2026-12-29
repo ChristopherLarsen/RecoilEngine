@@ -118,6 +118,25 @@ void DigCrater(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, 
 	Count(e, &Counters::craters);
 }
 
+// A replaced id can ignite in the same draw as the previous plant's removal.
+bool NewFire(UnitFxState& s, const BurnCandidate& p) {
+	const auto at = std::lower_bound(s.burnt.begin(), s.burnt.end(), p.feature);
+	if (at == s.burnt.end() || at->feature != p.feature) return true;
+	if (at->serial == p.serial) return false;
+	FeatureGone(s, p.feature);
+	return true;
+}
+
+void Light(UnitFxState& s, const Frame& f, const Env& e, const BurnCandidate& p) {
+	const auto at = std::lower_bound(s.burnt.begin(), s.burnt.end(), p.feature);
+	s.burnt.insert(at, BurnKey{p.feature, p.serial});
+	const float seconds = f.config.burn_s[0] + (f.config.burn_s[1] - f.config.burn_s[0]) * s.random.Unit();
+	const float burn = TimeOfStep(WholeSteps(seconds));
+	s.burning.push_back({p.feature, p.points, p.pos, std::max(p.height, Shape::PLANT_HEIGHT_MIN),
+		TimeOfStep(f.time.step), burn, 0});
+	Count(e, &Counters::treesLit);
+}
+
 void Ignite(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std::span<const BurnCandidate> plants) {
 	const CraterRow* row = RowOf(f.config, in.cls);
 	if (row == nullptr || row->ignite_reach <= 0.0f) return;
@@ -125,15 +144,9 @@ void Ignite(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std
 	const int32_t cap = CapAt(f.config.tree_caps, f.scale);
 	if (cap <= 0) return;
 	for (const BurnCandidate& p : plants) {
-		const auto at = std::lower_bound(s.burnt.begin(), s.burnt.end(), p.feature);
-		if (p.points <= 0 || (at != s.burnt.end() && *at == p.feature) || !SeenAt(f, e, p.pos)) continue;
+		if (p.points <= 0 || !NewFire(s, p) || !SeenAt(f, e, p.pos)) continue;
 		if (static_cast<int32_t>(s.burning.size()) >= cap) return CountSkip(e, Skip::Cap);
-		s.burnt.insert(at, p.feature);     // each burns once
-		const float seconds = f.config.burn_s[0] + (f.config.burn_s[1] - f.config.burn_s[0]) * s.random.Unit();
-		const float burn = TimeOfStep(WholeSteps(seconds));
-		s.burning.push_back({p.feature, p.points, p.pos, std::max(p.height, Shape::PLANT_HEIGHT_MIN),
-			TimeOfStep(f.time.step), burn, 0});
-		Count(e, &Counters::treesLit);
+		Light(s, f, e, p);
 	}
 }
 
@@ -209,6 +222,18 @@ void BurnPulse(UnitFxState& s, const Frame& f, const Env& e, const BurningPlant&
 
 } // namespace
 
+// PlantFall already made the gameplay decision. Reuse only the visual part of a blast.
+void OnPlantFire(UnitFxState& s, const Frame& f, const Env& e, const BurnCandidate& p) {
+	if (!Made(s, Pool::Glow) || p.points <= 0 || !e.gates.Open(Gate::Trees) || !NewFire(s, p)) return;
+	const int32_t cap = CapAt(f.config.tree_caps, f.scale);
+	if (static_cast<int32_t>(s.burning.size()) >= cap || !SeenAt(f, e, p.pos)) return;
+	const auto saved = s.random;
+	Reseed(s, Seed::Tree, p.feature, f.time.step);
+	Light(s, f, e, p);
+	s.burning.back().direct = 1;
+	s.random = saved;
+}
+
 void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std::span<const BurnCandidate> plants,
 	DecalOut& out) {
 	if (!Made(s, Pool::Glow)) return;
@@ -276,7 +301,7 @@ BlastClass BlastClassOf(std::string_view name) {
 void FeatureGone(UnitFxState& s, int32_t feature) {
 	std::erase_if(s.burning, [feature](const BurningPlant& b) { return b.feature == feature; });
 	const auto at = std::lower_bound(s.burnt.begin(), s.burnt.end(), feature);
-	if (at != s.burnt.end() && *at == feature) s.burnt.erase(at);
+	if (at != s.burnt.end() && at->feature == feature) s.burnt.erase(at);
 }
 
 } // namespace KT1::UnitFx

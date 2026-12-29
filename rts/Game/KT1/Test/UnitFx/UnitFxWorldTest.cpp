@@ -477,6 +477,33 @@ KT1_CASE("UFXW-CRATER-CAP", "over the cap the oldest mark goes; a death leaves n
 	KT1_CHECK_EQ(rig.counters.craters, 3u);
 }
 
+KT1_RATE_CASE("UFXW-IGNITION", "accepted fire needs no blast, shares the latch and respects sight and feature reuse") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	const Env e = rig.Ask();
+	DecalOut out;
+	std::vector<BurnCandidate> plants{{5, 3, {10, 0, 10}, 40, 0}};
+	rig.scene.sees = false;
+	OnPlantFire(rig.s, rig.At(0), e, plants[0]);
+	KT1_CHECK(rig.s.burning.empty() && rig.s.burnt.empty());
+	rig.scene.sees = true;
+	OnPlantFire(rig.s, rig.At(1), e, plants[0]);
+	EmitTrees(rig.s, rig.At(1), e, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 3u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 3u);
+	KT1_CHECK(out.wanted.empty());
+	OnPlantFire(rig.s, rig.At(2), e, plants[0]);
+	OnBlast(rig.s, rig.At(2), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 1u);
+	plants[0].serial = 1;
+	OnBlast(rig.s, rig.At(3), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	OnPlantFire(rig.s, rig.At(3), e, plants[0]);
+	KT1_CHECK_EQ(rig.counters.treesLit, 2u);
+	KT1_CHECK_EQ(rig.s.burning.size(), size_t(1));
+	FeatureGone(rig.s, 5);
+	KT1_CHECK(rig.s.burning.empty() && rig.s.burnt.empty());
+}
+
 KT1_RATE_CASE("UFXW-TREES", "a blast lights each plant once; it burns, leaves a ring and smoulders ten seconds") {
 	Rig rig(testCase, testCase.StepsPerSecond());
 	const Env e = rig.Ask();

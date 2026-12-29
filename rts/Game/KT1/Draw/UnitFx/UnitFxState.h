@@ -67,7 +67,12 @@ struct Teleporting {
 struct Flow { Vec3 from, to; float start = 0.0f; };          // sacrifice and remnant runs
 struct Falling { int32_t unit = -1; float next = 0.0f; };
 struct Crater { Vec3 pos; int32_t decal = -1; float born = 0.0f, life = 0.0f; };
-struct BurningPlant { int32_t feature = -1, points = 1; Vec3 pos; float height = 0.0f, start = 0.0f, burn = 0.0f; uint8_t charred = 0; };
+struct BurnKey {
+	int32_t feature = -1;
+	uint32_t serial = 0;
+	bool operator<(int32_t id) const { return feature < id; }
+};
+struct BurningPlant { int32_t feature = -1, points = 1; Vec3 pos; float height = 0.0f, start = 0.0f, burn = 0.0f; uint8_t charred = 0, direct = 0; };
 
 // one aircraft's contrail ribbons: where each ended at its last look
 struct ContrailTail {
@@ -111,7 +116,7 @@ struct UnitFxState {
 	std::vector<Falling> falling;
 	std::vector<Crater> craters;
 	std::vector<BurningPlant> burning;
-	std::vector<int32_t> burnt;                  // plants that burned once, sorted
+	std::vector<BurnKey> burnt;                  // plants that burned once, sorted
 	int32_t dotTicksThisFrame = 0;
 	uint32_t dotFrame = 0;
 	KT1::FxDraw::RibbonPool contrails;
@@ -154,7 +159,7 @@ struct BlastIn {
 	float groundY = 0.0f;
 	const Core::Fx::WeaponFx* weapon = nullptr;
 };
-struct BurnCandidate { int32_t feature = -1, points = 0; Vec3 pos; float height = 0.0f; };
+struct BurnCandidate { int32_t feature = -1, points = 0; Vec3 pos; float height = 0.0f; uint32_t serial = 0; };
 struct MarkAsk { float x = 0.0f, z = 0.0f, size = 0.0f, life = 0.0f; };
 void OnBlast(UnitFxState& s, const Frame& f, const BlastIn& in, std::span<const BurnCandidate> plants,
 	std::vector<MarkAsk>& marks, std::vector<int32_t>& newCraters);

@@ -195,6 +195,14 @@ void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 	for (const int id : features->Ids()) {
 		const Core::Fx::FeatureFxSample* sample = features->Current(id);
 		const Core::Fx::FeatureDefFx* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+		// Share the feature pass. Newest step only, never backdate an ignition over draw catch-up.
+		if (sample != nullptr && sample->burning && sample->canIgnite && def != nullptr && def->treePoints > 0 &&
+			f.time.step == ctx.facts.Step() && features->Step() == f.time.step && defs->Ready()) {
+			const auto* key = features->CurrentSerial(id);
+			FeatureView live;
+			if (key != nullptr && ctx.view.Feature(id, live) && !live.hidden && live.defId == sample->defId)
+				OnPlantFire(state, f, e, {id, def->treePoints, sample->pos, def->height, *key});
+		}
 		if (def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0) continue;
 		now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS, def->wreckLook});
 	}
@@ -211,8 +219,7 @@ void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 		OnUnitWreck(state, f, e, made.pos, w.radius, out);
 		Apply(out);
 	}
-	for (const Wreck& w : wrecks)
-		if (!std::binary_search(now.begin(), now.end(), w, byId)) FeatureGone(state, w.feature);
+	// Plants retires absent or replaced sources by serial. An old wreck id may now be a new tree.
 	wrecks = std::move(now);
 	wrecksKnown = true;
 }
@@ -253,11 +260,22 @@ void System::Plants(const DrawContext& ctx, const Frame& f, const Env& e) {
 	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
 	if (features != nullptr && features->Ready()) {
 		std::vector<int32_t> gone;
-		for (const int32_t id : state.burnt)
-			if (features->Current(id) == nullptr) gone.push_back(id);
+		for (const auto& key : state.burnt) {
+			const auto* serial = features->CurrentSerial(key.feature);
+			if (serial == nullptr || *serial != key.serial) gone.push_back(key.feature);
+		}
 		for (const int32_t id : gone) FeatureGone(state, id);
 	}
 	DecalOut out;
+	// Late sight must not extend an accepted fire beyond the plant's lifetime.
+	std::erase_if(state.burning, [&](const BurningPlant& fire) {
+		if (!fire.direct) return false;
+		if (features == nullptr || !features->Ready() || features->Step() != ctx.facts.Step()) return true;
+		const auto* sample = features->Current(fire.feature);
+		FeatureView live;
+		return sample == nullptr || !sample->burning || !ctx.view.Feature(fire.feature, live) ||
+			live.hidden || live.defId != sample->defId;
+	});
 	EmitTrees(state, f, e, out);
 	Apply(out);
 }

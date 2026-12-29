@@ -169,6 +169,7 @@ struct FeatureFxSample {                       // keyed by feature id: plants an
 	float rotX = 0.0f, rotZ = 0.0f;            // radians
 	int32_t defId = -1;
 	uint8_t canIgnite = 1;                     // feature rules param plant_can_ignite (absent: yes)
+	uint8_t burning = 0;                       // accepted plant fire, independent of any blast
 };
 
 enum class BuildWork : uint8_t { Build, Repair, Reclaim, Capture };
