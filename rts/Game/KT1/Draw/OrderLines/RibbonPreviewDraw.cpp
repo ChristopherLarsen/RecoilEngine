@@ -172,8 +172,12 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 			key = nk; hasKey = true;
 			LuaNumber radius = 16;                          // DESIGN: ThinHalf(nil)
 			if (ls.defId > 0) radius = view.UnitDefModelRadius(ls.defId);
-			auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
 			std::vector<OG::P3> pts;
+			auto H = [&](LuaNumber x, LuaNumber z) {
+				// Follow samples the routed tail again in this same rebuild. Direct lines have no saved height.
+				if (currentRoute && !pts.empty() && x == fx && z == fz) return pts.front().y;
+				return view.GroundHeight(x, z);
+			};
 			if (!routing) {
 				// straight: from the pointer to the subject, so the arrowhead is at the subject's end
 				pts = {OG::P3{tx, 0, tz}, OG::P3{fx, 0, fz}};
@@ -182,7 +186,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				pts.push_back(OG::P3{fx, H(fx, fz), fz});
 				for (size_t i = 1; i < route.size(); ++i) pts.push_back(route[i]);
 				if (qa) qaPoints("input", pts);
-				pts = OG::CurvePreview(pts, pl);
+				pts = OG::RoutedPreview(pts, pl, look, PW);
 				if (qa) qaPoints("curve", pts);
 				drewRoute = true;
 			}                                                // a path not (yet) found: nothing

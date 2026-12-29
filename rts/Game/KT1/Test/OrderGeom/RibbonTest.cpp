@@ -236,6 +236,31 @@ KT1_CASE("RIBBON-PREVIEW", "the move preview: the deepest finished unit; simplif
 
 }
 
+KT1_CASE("RIBBON-PREVIEW-POLYLINE", "the cursor keeps public bends with room for the arrow and the ground samples") {
+	const PreviewLook pl;
+	const RibbonLook look;
+	const std::vector<P3> a{{0,0,0},{16,0,0},{32,0,0},{48,0,-8},{64,0,-8},{96,0,-8},{112,0,0},{144,0,0}};
+	const auto line = RoutedPreview(a, pl, look, PW);
+	KT1_CHECK(CurvePreview(a, pl).size() == 2);
+	KT1_CHECK(line.size() == 6 && line[0].x == 0 && line[1].x == 32 && line[2].z == -8 && line[3].x == 96);
+	const auto flat = [](LuaNumber, LuaNumber) { return LuaNumber(0); };
+	const auto mv = MovePreview(line, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW);
+	KT1_CHECK(mv.size() == 6 && mv.back()[13] == 2 && Near(mv.back()[0], 118) && mv.back()[4] == 144);
+	auto cut = a;
+	cut.back().x = 136;   // a full head would span the last bend
+	KT1_CHECK(RoutedPreview(cut, pl, look, PW).size() == 2);
+	PreviewLook tiny = pl;
+	tiny.moveMax = 8;   // eight subdivisions plus a head do not fit
+	KT1_CHECK(RoutedPreview(a, tiny, look, PW).size() == 2);
+	tiny.moveMax = 9;
+	KT1_CHECK(RoutedPreview(a, tiny, look, PW).size() == 6);
+	const std::vector<P3> crowded{{0,0,0},{1,0,1},{2,0,0},{3,0,1},{4,0,0},{36,0,0}};
+	KT1_CHECK(RoutedPreview(crowded, pl, look, PW).size() == 2);
+	const std::vector<P3> turn{{0,0,0},{24,0,0},{24,0,0},{20,0,0},{56,0,0}};
+	const auto reverse = RoutedPreview(turn, pl, look, PW);
+	KT1_CHECK(reverse.size() == 4 && reverse[1].x == 24 && reverse[2].x == 20);
+}
+
 KT1_CASE("RIBBON-PREVIEW-INPUT", "the versioned HUD input preserves no-command while older widgets read the native command") {
 	PreviewCommandInput input;
 	int reads = 0;

@@ -130,6 +130,48 @@ inline std::vector<P3> CurvePreview(const std::vector<P3>& pts, const PreviewLoo
 	return out;
 }
 
+// Cursor preview only. Never infer occupancy or alter the cached waypoints. Keep the
+// sampled XZ bends when the arrow fits on the final raw edge and the whole line fits.
+inline std::vector<P3> RoutedPreview(const std::vector<P3>& pts, const PreviewLook& pl, const RibbonLook& look, const Pow& pw) {
+	auto previous = CurvePreview(pts, pl);
+	if (pts.size() < 3 || pl.moveMax < 3 || pts.size() > static_cast<size_t>(pl.moveMax)) return previous;
+	const auto distance = [&](const P3& a, const P3& b) {
+		return std::sqrt(pw.Sq(b.x - a.x) + pw.Sq(b.z - a.z));
+	};
+	if (distance(pts[pts.size() - 2], pts.back()) < pl.arrowLen) return previous;
+
+	std::vector<P3> line;
+	line.reserve(pts.size());
+	for (const P3& p: pts) {
+		if (!line.empty() && p.x == line.back().x && p.z == line.back().z) continue;
+		if (line.size() >= 2) {
+			// Coalesce only axis-aligned forward runs, without an angular tolerance.
+			const P3& a = line[line.size() - 2];
+			const P3& b = line.back();
+			const auto between = [](LuaNumber x, LuaNumber y, LuaNumber z) { return (x < y && y < z) || (z < y && y < x); };
+			if ((a.x == b.x && b.x == p.x && between(a.z, b.z, p.z)) ||
+			    (a.z == b.z && b.z == p.z && between(a.x, b.x, p.x))) line.pop_back();
+		}
+		line.push_back(p);
+	}
+	if (line.size() < 3) return previous;
+
+	// Follow before removing redundant height samples. Keep one instance free for the head.
+	const auto steps = [&](const std::vector<P3>& path) {
+		int n = 0;
+		for (size_t i = 1; i < path.size(); ++i) {
+			const LuaNumber count = std::ceil(distance(path[i - 1], path[i]) / look.step);
+			if (!(count < pl.moveMax - n)) return pl.moveMax;
+			n += count > 1 ? static_cast<int>(count) : 1;
+		}
+		return n;
+	};
+	const int n = steps(line);
+	// Reusing the already-read tail saves one terrain read. Allow one more than the previous total.
+	if (n >= pl.moveMax || n > steps(previous) + 2) return previous;
+	return line;
+}
+
 // GEOM.EmitArrow: an arrowhead of length len capping a followed polyline: its base len elmos before the end, its tip the end
 inline void EmitArrow(std::vector<Instance>& buf, const RibbonLook& look, const std::vector<FPt>& f, const std::array<float, 4>& col,
                       LuaNumber born, LuaNumber w, LuaNumber len, int style) {
