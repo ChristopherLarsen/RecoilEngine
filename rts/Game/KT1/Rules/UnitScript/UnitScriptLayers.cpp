@@ -97,7 +97,7 @@ bool CKT1UnitScript::LayerWants(int role) const {
 		case LC::ACTIVATE:
 		case LC::OPEN:
 			if (!built) return false;
-			if (role == LC::ACTIVATE && d.radarClip && KT1::IntelCoverageApi::Active()) {
+			if (role == LC::ACTIVATE && (d.radarClip || d.radarIdle) && KT1::IntelCoverageApi::Active()) {
 				// DESIGN: use the last stamp for this unit, including recharge and averaged power.
 				KT1::Core::IntelCoverage::RingRadii radii{};
 				return KT1::IntelCoverageApi::ReadRadii(unit->id, unit->allyteam, radii) && radii.radar > 0.0f;
@@ -178,7 +178,15 @@ void CKT1UnitScript::LayerFrame() {
 		LC::Layer& l = L.layers[role];
 		const float before = l.time;
 		if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, set.clips[role].seconds) : set.clips[role].seconds;
-		else l.time = LC::Next(set.drives[role], before, set.clips[role].seconds, STEP * set.Pace(role), LayerWants(role));
+		else {
+			const bool want = LayerWants(role);
+			if (role == LC::ACTIVATE && definition->radarIdle) {
+				// Idle starts away from rest. Hold the actual pose while dark, even mid-fade, and blend in on restart.
+				l.posed = true;
+				if (!want) { l.live = false; continue; }
+			}
+			l.time = LC::Next(set.drives[role], before, set.clips[role].seconds, STEP * set.Pace(role), want);
+		}
 		// on the water the wheels and legs are the clip's; a loop's arms are shared with the way out of the factory
 		if (role == LC::TRANSFORM && LC::LegsOf(l.time, set.clips[role].seconds) == LC::Legs::STANDING && Striding()) {   // the walk clips have it
 			l.live = false;

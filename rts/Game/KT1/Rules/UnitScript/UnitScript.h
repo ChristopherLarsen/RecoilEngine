@@ -187,6 +187,7 @@ private:
 		KT1::Core::UnitAnim::FuncSaved func;
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
+		bool radarIdle = false;           // T1 X uses its tentacle loop while radar coverage is live
 		bool radarClip = false;           // the activation layer owns the mast instead of the PM thread
 		KT1::Core::UnitAnim::LinkSaved link;
 		int shield = -1;                 // the shield piece of a unit whose descriptor has a shield
