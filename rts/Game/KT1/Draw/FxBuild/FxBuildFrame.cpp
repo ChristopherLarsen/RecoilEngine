@@ -46,12 +46,42 @@ float SquaredFrom(const float3& eye, const Vec3& p) {
 	return dx * dx + dy * dy + dz * dz;
 }
 
+// A death may precede or follow placement. Bind once from the exact placement, never by location.
+WispState WreckOf(const void* world, int32_t step, WispOwner& owner, Fx::Vec3& centre) {
+	const auto& view = *static_cast<const DrawView*>(world);
+	if (owner.unit < 0 || owner.deathStep < 0) return WispState::Lost;
+	if (owner.feature < 0) {
+		const auto* placed = view.Snapshots<Fx::PlacedWreckSample>();
+		if (placed == nullptr || !placed->Ready() || placed->Step() != step) return WispState::Lost;
+		const auto* row = placed->Current(owner.unit);
+		if (row == nullptr || row->deathStep < owner.deathStep) return WispState::Waiting;
+		if (row->deathStep != owner.deathStep || row->feature < 0) return WispState::Lost;
+		owner.feature = row->feature;
+		owner.serial = row->serial;
+	}
+	const auto* features = view.Snapshots<Fx::FeatureFxSample>();
+	const auto* defs = view.Snapshots<Fx::FeatureDefFx>();
+	if (features == nullptr || !features->Ready() || features->Step() != step || defs == nullptr || !defs->Ready())
+		return WispState::Lost;
+	const auto* serial = features->CurrentSerial(owner.feature);
+	if (serial == nullptr || *serial != owner.serial) return WispState::Lost;
+	const auto* sample = features->Current(owner.feature);
+	const auto* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+	FeatureView live;
+	if (def == nullptr || !(def->flags & Fx::FeatureDefFlag::UnitWreck) ||
+		!view.Feature(owner.feature, live) || live.defId != sample->defId) return WispState::Lost;
+	centre = sample->pos;
+	return live.hidden ? WispState::Hidden : WispState::Visible;
+}
+
 CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const DrawContext& ctx) {
 	CriteriaEnv env;
 	env.optional = blasts.effects && blasts.on && !(blasts.limiting && blasts.guard);
 	env.shakeOn = shake.on;
 	env.seen = &DrawSight::PosSeen;
 	env.world = &ctx.view;
+	env.sourceStep = ctx.facts.Step();
+	env.wreck = &WreckOf;
 	env.ground = [](const void* world, float x, float z) { return static_cast<const DrawView*>(world)->GroundHeight(x, z); };
 	const float3 eye = ctx.facts.Camera().pos;
 	env.eye = {eye.x, eye.y, eye.z};

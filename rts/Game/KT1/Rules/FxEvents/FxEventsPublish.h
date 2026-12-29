@@ -37,6 +37,8 @@ public:
 	void ProjectileCreated(int id);
 	void FeatureCreated(const CFeature& feature);
 	void FeatureDestroyed(int id);
+	void Placed(int unit, int deathStep, int feature);
+	void NoteDeath(int unit, int step);
 
 private:
 	// piece numbers of a unit def, found at its first unit that needs them
@@ -76,6 +78,12 @@ private:
 	Snapshot<Core::Fx::ShotSample> shots;
 	Snapshot<Core::Fx::UnitFxSample> units;
 	Snapshot<Core::Fx::FeatureFxSample> features;
+	Snapshot<Core::Fx::PlacedWreckSample> placed;
+	struct Placement { int unit; Core::Fx::PlacedWreckSample wreck; };
+	std::vector<Placement> placements;
+	// A unit slot can die twice in a single step. Never resolve an ambiguous placement by last writer.
+	struct DeathStamp { int last = -1, ambiguousThrough = -1; };
+	std::vector<DeathStamp> deathStamps;
 	Snapshot<Core::Fx::BuildSample> builds;
 	Snapshot<Core::Fx::BoardingSample> boarding;
 	Snapshot<Core::Fx::TrackSample> tracks;
