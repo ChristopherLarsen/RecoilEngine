@@ -64,6 +64,7 @@ public:
 	bool DrawHosted(Part part);               // false: not hosted, or no frame stepped yet
 	bool CriteriaEnabled() const { return criteriaOn; }
 	void DrawChunks() const;                  // ChunkDraw.cpp: the wreckage in the air, in the projectile drawer's passes
+	const BeamsState* TrialBeams() const { return buildOn && beamsDrawable && beamTextures && !limiting ? &beams : nullptr; }
 	const BuildStats& Beams() const { return beams.stats; }
 	uint32_t Reclaimers() const { return beamsMemory.reclaim; }
 	uint32_t Ghosts() const { return ghostsDrawn; }
