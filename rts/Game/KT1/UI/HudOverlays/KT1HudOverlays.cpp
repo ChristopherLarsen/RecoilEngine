@@ -78,11 +78,26 @@ protected:
 	void Update(float) override {}
 	int Event(const std::string& name) override {
 		const auto view = std::pair{M::MyTeam(), M::Spectating() && M::FullView()};
-		if (view != pingView) {
+		const auto player = std::pair{M::MyPlayer(), M::OwnTeam()};
+		const bool live = !M::Spectating() && !M::Replay() && M::Plays(player.first);
+		if (view != pingView || player != pingPlayer) {
+			arrows.clear();   // A new projection must precede another click.
+			// UI17: a temporary ping's arrow lives with its ring. A controlled
+			// allied focus switch may keep it, never a marker or a local alert.
+			const int from = pingView.first, to = view.first, owner = player.second;
+			if (live && pingLive && player == pingPlayer && owner >= 0 &&
+			    M::MayFocus(from) && M::MayFocus(to) && Mutual(owner, from) && Mutual(owner, to)) {
+				const float now = HudKit::Now();
+				std::erase_if(pings, [&](const C::EdgePing& p) {
+					return !Ordinary(p) || !Mutual(from, p.team) || LostAlly(p) || now - p.at >= C::PingShown(p.kind);
+				});
+			} else {
+				pings.clear();
+			}
 			pingView = view;
-			arrows.clear();
-			pings.clear();
+			pingPlayer = player;
 		}
+		pingLive = live;
 		if (name == "screen" || name == "press" || name == "arrows" || name == "pings") {
 			std::erase_if(pings, LostAlly);
 			std::erase_if(arrows, [](const Arrow& a) { return LostAlly(a.ping); });
@@ -107,9 +122,20 @@ protected:
 
 private:
 	struct Arrow { float x = 0, y = 0; C::EdgePing ping; };
+	static bool Ordinary(const C::EdgePing& p) {
+		return p.team >= 0 && p.marker < 0 && (p.kind == "alert" || p.kind == "move" || p.kind == "attack");
+	}
+	static bool Mutual(int a, int b) {
+		return a == b || (M::Allied(a, b) && M::Allied(b, a));
+	}
 	static bool LostAlly(const C::EdgePing& p) {
 		if (p.team < 0) return false;   // map marks and local alerts
 		const int me = M::MyTeam();
+		// The alliance of the playing army can change while an ally stays in focus.
+		if (Ordinary(p)) {
+			const int owner = M::OwnTeam();
+			if (owner < 0 || me < 0 || (owner != me && (!Mutual(owner, me) || !Mutual(owner, p.team)))) return true;
+		}
 		return !C::ReceivesPing(M::Spectating() && !M::Plays(M::MyPlayer()), M::Replay(), me == p.team, M::Allied(me, p.team), M::Allied(p.team, me), false, M::FullView());
 	}
 
@@ -396,6 +422,8 @@ private:
 	size_t drawn = 0;
 	std::vector<C::EdgePing> pings;
 	std::pair<int, bool> pingView{-1, false};
+	std::pair<int, int> pingPlayer{-1, -1};
+	bool pingLive = false;
 	std::vector<Arrow> arrows;            // drawn this frame
 	std::vector<int> labelled;            // FindLabelled's units, when and for which view and option they were found
 	float lookedAt = -1.0f;
