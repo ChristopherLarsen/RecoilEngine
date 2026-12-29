@@ -328,6 +328,7 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 			DescValue(desc, "a_loco", found) == "wake"
 			&& DescValue(desc, "a_class", found) == "light_ship");
 	}
+	Flag(out.flags, UnitDefFlag::SiteGrows, synced.SiteGrows());
 	Flag(out.flags, UnitDefFlag::Giant, Value(p, "eco_tier") == config.blast.giant_tier);
 	out.radius = unit.radius;
 	out.height = unit.height;

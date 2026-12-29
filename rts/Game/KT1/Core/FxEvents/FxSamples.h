@@ -84,6 +84,7 @@ constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail
 constexpr uint32_t FrigateCrest = 1u << 13;   // original KT1 tier-one frigate hulls, moving bow arc
 constexpr uint32_t SurfaceHull = 1u << 14;    // a_loco=wake, including shallow-draft ships
 constexpr uint32_t DestroyerCrest = 1u << 15; // Human T2 destroyer, moving bow arc
+constexpr uint32_t SiteGrows = 1u << 16;      // SynUnitDef::SiteGrows
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };

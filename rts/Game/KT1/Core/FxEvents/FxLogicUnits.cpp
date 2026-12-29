@@ -413,7 +413,9 @@ void BuildAt(const FxEnv& env, int32_t unit, int32_t slot) {
 	const float h = now.height, mapUnit = env.config.death.map_unit;
 	const float wide = now.box[0] / mapUnit, deep = now.box[2] / mapUnit;           // DESIGN: two axes, x and z
 	const bool ring = s.sizePerExtent > 0.0f;
-	const float size = ring ? s.sizePerExtent * (wide + deep) : s.sizeGrowth > 0.0f ? 1.0f + s.sizeGrowth * deep * now.build : 0.0f;
+	const SynUnitDef* def = UnitDef(env, now.defId);
+	const float growth = def != nullptr && def->SiteGrows() ? s.sizeGrowth : 0.0f;
+	const float size = ring ? s.sizePerExtent * (wide + deep) : s.sizeGrowth > 0.0f ? 1.0f + growth * deep * now.build : 0.0f;
 	for (const EffectRef& effect : s.effects) {
 		if (s.pool && PoolScale(env.config.build.pool_shrink_progress, now.build) < 1) continue;
 		const float a = Random(env), b = Random(env), c = Random(env);

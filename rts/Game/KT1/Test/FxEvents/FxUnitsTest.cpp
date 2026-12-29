@@ -485,6 +485,15 @@ KT1_RATE_CASE("FXEV-BUILD-SIZE", "a build set takes its size from the unit: the 
 	KT1_CHECK(std::fabs(foot.length - 1.75f) < 1e-4f);                                             // 1 + 0.75 of 2, half done
 	KT1_CHECK(foot.pos.x == u.pos.x && foot.pos.z == u.pos.z);                                     // at its foot, over the middle
 	KT1_CHECK(foot.pos.y >= u.pos.y && foot.pos.y <= u.pos.y + 0.5f * 1.75f * unit);
+	r.defs.units[1].structure = r.defs.units[1].giant = false;                                      // built by a factory: size 1 at any progress
+	StepFx(r.Env(24));
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
+	KT1_CHECK(std::fabs(r.out.spawns[2].length - 1.0f) < 1e-4f);
+	KT1_CHECK(r.out.spawns[2].pos.x == u.pos.x && r.out.spawns[2].pos.z == u.pos.z);
+	r.defs.units[1].deputy = true;
+	StepFx(r.Env(30));
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(4));
+	KT1_CHECK(std::fabs(r.out.spawns[3].length - 1.75f) < 1e-4f);
 }
 
 KT1_RATE_CASE("FXEV-BUILD-P02", "slot four grows through 80 percent and stops on finish or quiet site removal") {
