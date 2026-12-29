@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/InputWorld.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
@@ -89,6 +90,13 @@ int LTraceAmbient(lua_State* L) {
 	LuaPushNamedNumber(L, "actual", lane->actual);
 	LuaPushNamedNumber(L, "first", lane->first);
 	LuaPushNamedNumber(L, "last", lane->last);
+	if (const auto reach = KT1::Input::LiveRadii(Whole(L, 1))) {
+		LuaPushNamedNumber(L, "radar", reach->radar);
+		LuaPushNamedNumber(L, "omni", reach->omni);
+		LuaPushNamedNumber(L, "jam", reach->jam);
+		LuaPushNamedNumber(L, "stealthRadar", reach->stealthRadar);
+		LuaPushNamedNumber(L, "stealthSonar", reach->stealthSonar);
+	}
 	return 1;
 }
 

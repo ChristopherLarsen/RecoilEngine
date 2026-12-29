@@ -336,7 +336,8 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, seen.unit, u)) return;
 	if (!f.fullView && e.world.unit != nullptr && !u.visible) return;
 	AmbientLane* lane = nullptr;
-	if (e.counters != nullptr && !e.counters->trace.lanes.empty() && seen.allied && seen.visible && EconomyIndicator(kind, detail))
+	if (e.counters != nullptr && !e.counters->trace.lanes.empty() && seen.allied && seen.visible
+		&& (EconomyIndicator(kind, detail) || kind == AmbientKind::Stealth || kind == AmbientKind::Jammer))
 		lane = e.counters->trace.Get(seen.unit);
 	if (lane != nullptr) ++lane->eligible;
 	if (!Admit(e, Priority::Ambient)) return;
