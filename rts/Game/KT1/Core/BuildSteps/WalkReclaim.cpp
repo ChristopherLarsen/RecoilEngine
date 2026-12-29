@@ -46,6 +46,7 @@ bool Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 	const Amounts worth = value->second;
 	Taken t;
 	if (std::max(worth.m, worth.e) <= NOTHING) {
+		world.ReclaimCue(builder, feature, true);
 		world.DestroyFeature(feature);
 		wreckValue.erase(feature);
 		t.gone = true;
@@ -54,6 +55,7 @@ bool Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 		const float mult = (own != wreckMult.end()) ? own->second : values.wreckMult;
 		t = WreckStep(worth, f.left, At(builder).wreckRate * StationShare(builder), values.reclaimFactor, mult, values.settlesPerSecond);
 		if (t.gone) {
+			world.ReclaimCue(builder, feature, true);
 			world.DestroyFeature(feature);
 			wreckValue.erase(feature);
 			wreckMult.erase(feature);
@@ -87,6 +89,7 @@ bool Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	if (t.gain.e > 0) AddGainE(team, t.gain.e);
 	world.Reclaimed(builder, mass ? std::max(0.0f, t.gain.m) : 0.0f, std::max(0.0f, t.gain.e));
 	if (t.gone) {
+		world.ReclaimCue(builder, feature, true);
 		world.DestroyFeature(feature);
 		Push({EventKind::Reclaimed, feature, builder, NONE, false, now});
 		return true;
@@ -235,6 +238,7 @@ void Walk::UnitDestroy(int32_t now, World& world) {
 	const UnitId target = waiting;
 	const UnitId builder = waitingBuilder;
 	const bool finished = waitingFinished;
+	world.ReclaimCue(builder, target, false);
 	world.DestroyReclaimed(target);
 	Push({EventKind::UnitReclaimed, target, builder, NONE, finished, now});
 	++cursor;

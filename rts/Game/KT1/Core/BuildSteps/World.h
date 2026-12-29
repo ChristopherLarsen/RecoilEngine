@@ -267,6 +267,8 @@ public:
 	virtual void SetMaxHealth(UnitId unit, float health) = 0;
 	virtual void SetCapture(UnitId unit, float progress) = 0;
 	virtual void Destroy(UnitId unit) = 0;                                   // taken away: no death sequence
+	// Display only, while the successful reclaim still has both live endpoints.
+	virtual void ReclaimCue(UnitId, int32_t, bool) {}
 	virtual void DestroyReclaimed(UnitId unit) { Destroy(unit); }            // the same, and others are told it was reclaimed
 	virtual UnitId Create(int32_t def, const Place& place, int32_t facing, int32_t team) = 0;   // NONE: refused
 	virtual bool MayCreate(int32_t /*def*/, int32_t /*team*/) { return true; }   // 02-074: the unit cap, asked before a capture destroys its target
