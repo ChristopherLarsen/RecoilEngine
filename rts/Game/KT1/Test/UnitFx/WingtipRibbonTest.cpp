@@ -48,3 +48,36 @@ KT1_RATE_CASE("UFXW-CONTRAIL-WINGPAIR", "a banked pair replaces the hull trail a
 	KT1_CHECK_EQ(rig.s.contrails.used, 2);
 	KT1_CHECK_EQ(rig.counters.exhaust, 0u);
 }
+
+KT1_RATE_CASE("UFXW-CONTRAIL-POV", "a paused switch to restricted sight drops paths and cannot join a private endpoint") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100)};
+	air[0].def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail;
+	air[0].def.speed = 100;
+	air[0].sample.vel = {100.0f / hz, 0, 0};
+	auto pulse = [&](int tenth) {
+		air[0].sample.pos = air[0].view.pos = {100.0f + tenth * 10.0f, 200, 50};
+		EmitContrails(rig.s, rig.At(tenth * hz / 10), e, Views(air));
+	};
+	KT1::FxDraw::EffectView viewer;
+	rig.fullView = true;
+	air[0].view.visible = false;
+	KT1_CHECK(!viewer.NeedsClear(0, true, 0));
+	pulse(1);
+	pulse(2);
+	KT1_CHECK_EQ(rig.s.contrails.used, 1);
+	KT1_CHECK_EQ(rig.s.tails.size(), 1u);
+	KT1_CHECK(!viewer.NeedsClear(1, true, 2 * hz / 10));
+	rig.fullView = false;
+	if (viewer.NeedsClear(1, false, 2 * hz / 10)) ClearViewPools(rig.s);
+	KT1_CHECK_EQ(rig.s.contrails.used, 0);
+	KT1_CHECK_EQ(rig.s.tails.size(), 0u);
+	air[0].view.visible = true;
+	pulse(3);  // the new viewer first sees this aircraft
+	KT1_CHECK_EQ(rig.s.contrails.used, 0);
+	pulse(4);
+	KT1_CHECK_EQ(rig.s.contrails.used, 1);
+	KT1_CHECK(Near(rig.s.contrails.slots[0].p0t[3], 0.3f));
+}

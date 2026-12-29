@@ -30,6 +30,13 @@ struct Plain {
 
 } // namespace
 
+void ClearViewPools(UnitFxState& s) {
+	for (auto& pool : s.pools) KT1::FxDraw::ClearPool(pool);
+	// A ribbon retains both the drawn path and the endpoint for the next segment.
+	KT1::FxDraw::ClearRibbons(s.contrails);
+	s.tails.clear();
+}
+
 void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits) {
 	for (int i = 0; i < static_cast<int>(Pool::Count); i++) {
 		KT1::FxDraw::ParticlePoolConfig pool;

@@ -119,6 +119,7 @@ struct UnitFxState {
 };
 
 void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits);
+void ClearViewPools(UnitFxState& s);
 // every config.poll_s: which units draw damage states, nearest first up to the cap; lingering smoke of the ones gone
 void PollDamage(UnitFxState& s, const Frame& f, std::span<const SeenUnit> units);
 void PollAmbient(UnitFxState& s, const Frame& f, std::span<const SeenUnit> structures);
