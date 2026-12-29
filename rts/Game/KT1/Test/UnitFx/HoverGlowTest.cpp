@@ -54,7 +54,7 @@ KT1_RATE_CASE("UFXW-HOVER-GLOW", "a listed hover unit glows at rest and moving, 
 	KT1_CHECK_EQ(c.rig.Total(), 5u);
 }
 
-KT1_CASE("UFXW-HOVER-GLOW-OFF", "none for other units, nor while built, carried, dead, unseen, cloaked to an enemy, far or switched off") {
+KT1_RATE_CASE("UFXW-HOVER-GLOW-OFF", "none for other units, nor while built, carried, dead, unseen, cloaked to an enemy, far or switched off") {
 	GlowScene c(testCase);
 	Seen& unit = c.units[0];
 	c.Set("t1_eng_a", Faction::Human);
