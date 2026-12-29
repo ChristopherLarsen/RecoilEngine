@@ -1494,9 +1494,43 @@ bool CSupComGroundMoveType::HasFurtherPoint() const
 	return false;
 }
 
+// Playtest 32, L25137. Only the additional root veto may skip a proven empty corner.
+// Read synced script inputs, never lazy draw matrices. A different root pose retains the veto.
+static bool PlainFixedRoot(const CUnit* unit)
+{
+	if (unit->model == nullptr || unit->model->type != MODELTYPE_S3O || unit->model->pieceObjects.empty() ||
+			!unit->localModel.Initialized())
+		return false;
+	const auto* p = unit->model->GetRootPiece();
+	const auto* r = unit->localModel.GetRoot();
+	return p != nullptr && p->HasGeometryData() && !p->HasBackedTra() && r->original == p && r->parent == nullptr &&
+		!r->Stanced() && !r->blockScriptAnims && r->GetScaling() == 1.0f &&
+		r->GetPosition().SqLength() == 0.0f && r->GetRotation().SqLength() == 0.0f;
+}
+
+static bool ClearOverhang(const CUnit* u, const CUnit* site, const float3& step, float width, float length, float half)
+{
+	const float3 d = site->pos - u->pos, t = site->pos - (u->pos + step);
+	const float sx = d.x < 0.0f ? -1.0f : 1.0f, sz = d.z < 0.0f ? -1.0f : 1.0f;
+	if (!KT1::Core::Move::OutsideFixedSide(sx * d.x, sz * d.z, sx * t.x, sz * t.z, half, width, length, float(SQUARE_SIZE)) ||
+			!PlainFixedRoot(u) || !PlainFixedRoot(site))
+		return false;
+	const auto diagonal = [&](const float3& v) { return sx * v.x + sz * v.z; };
+	const auto project = [&](const CUnit* v) {
+		return float3(-diagonal(v->rightdir), diagonal(v->updir), diagonal(v->frontdir));
+	};
+	const auto* p = u->model->GetRootPiece();
+	const float3 a = project(u);
+	const float support = std::max(a.x * p->mins.x, a.x * p->maxs.x) +
+		std::max(a.y * p->mins.y, a.y * p->maxs.y) + std::max(a.z * p->mins.z, a.z * p->maxs.z);
+	// Cauchy-Schwarz bounds the fixed root even if its tilted axes are not exactly orthonormal.
+	return KT1::Core::Move::ClearFixedCorner(std::min(diagonal(d), diagonal(t)), support,
+		site->model->kt1RootRadiusSq * project(site).SqLength(), half);
+}
+
 // Playtest 32, L25119: a rigid base can enter a solid cell before either footprint circle touches.
 // Check the final proposed translation against the actual blocking map. No lookahead or extra margin.
-static bool DeepensFixedRoot(const CUnit* u, float length, const float3& step)
+static bool DeepensFixedRoot(const CUnit* u, float width, float length, const float3& step)
 {
 	const MoveDef* md = u->moveDef;
 	if (md == nullptr || md->speedModClass != MoveDef::Tank || md->xsize != 1 || md->zsize != 1 ||
@@ -1546,8 +1580,12 @@ static bool DeepensFixedRoot(const CUnit* u, float length, const float3& step)
 				if (!std::all_of(d->yardmap.begin(), d->yardmap.end(), [](YardMapStatus s) { return static_cast<YardmapStates>(s) == YARDMAP_BLOCKED; }))
 					continue;
 				const MoveTypes::CheckCollisionQuery query(u);
-				if (CMoveMath::ObjectBlockType(site, &query) == CMoveMath::BLOCK_STRUCTURE)
-					return true;
+				if (CMoveMath::ObjectBlockType(site, &query) != CMoveMath::BLOCK_STRUCTURE)
+					continue;
+				if (w == h && site->pos.x == site->mapPos.x * SQUARE_SIZE + w && site->pos.z == site->mapPos.y * SQUARE_SIZE + h &&
+						ClearOverhang(u, site, step, width, length, w))
+					continue;
+				return true;
 			}
 		}
 	}
@@ -1563,7 +1601,7 @@ void CSupComGroundMoveType::ClipCollisionForce(float3& force) const
 {
 	if (force.SqLength2D() > 0.0f)
 		KeepOffStructures(force, true);
-	if (DeepensFixedRoot(owner, footprintZ, force))
+	if (DeepensFixedRoot(owner, footprintX, footprintZ, force))
 		force = ZeroVector;
 	// SupComNoDeeper (default 1 since 2026-12-03, AL-1 matrix: PTH-004-E passes, no other verdict changes; 0: stock) gates every no-deeper clip of fixes 20 and 21;
 	// the per-clip switches below (default 1) only narrow it down when it is on
@@ -4583,7 +4621,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		}
 
 		// Same collision refusal as a step onto a blocked square, including a same-square step.
-		if (!blocked && DeepensFixedRoot(owner, footprintZ, moveRequest)) {
+		if (!blocked && DeepensFixedRoot(owner, footprintX, footprintZ, moveRequest)) {
 			blocked = true;
 			byStructure = true;
 		}

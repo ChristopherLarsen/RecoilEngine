@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
 #include <cctype>
 #include <stdexcept>
 
@@ -63,6 +64,7 @@ void CS3OParser::Load(S3DModel& model, const std::string& name)
 	model.name = name;
 	model.type = MODELTYPE_S3O;
 	model.numPieces = 0;
+	model.kt1RootRadiusSq = 0.0f; // KT1 hook: recompute on reload
 	model.kt1Scale = KT1::Data::ModelScale::Of(name); // KT1 hook: every length of the file, here and in LoadPiece
 	model.texs[0] = (header.texture1 == 0)? "" : (char*) &fileBuf[header.texture1];
 	model.texs[1] = (header.texture2 == 0)? "" : (char*) &fileBuf[header.texture2];
@@ -141,6 +143,8 @@ SS3OPiece* CS3OParser::LoadPiece(S3DModel* model, SS3OPiece* parent, std::vector
 
 		SVertexData sv;
 		sv.pos = float3(v->xpos, v->ypos, v->zpos) * model->kt1Scale;
+		if (parent == nullptr) // KT1 hook: bound all scaled root vertices once, including unindexed vertices
+			model->kt1RootRadiusSq = std::max(model->kt1RootRadiusSq, sv.pos.SqLength());
 		sv.normal = float3(v->xnormal, v->ynormal, v->znormal);
 
 		if (sv.normal.CheckNaNs()) {

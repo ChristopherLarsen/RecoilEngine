@@ -130,6 +130,7 @@ public:
 	float3 maxs;
 	float3 relMidPos;
 
+	float kt1RootRadiusSq = 0.0f; // KT1 hook: S3O root vertices about local origin, before animation
 	float kt1Scale = 1.0f;      // KT1: the file's sizes times this are the model's (Game/KT1/Data/ModelScale.h)
 
 	LoadStatus loadStatus;

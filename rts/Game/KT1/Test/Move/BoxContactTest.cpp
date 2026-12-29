@@ -310,3 +310,19 @@ KT1_CASE("MOVE-32-FIXED-ROOT", "long base against permanently occupied cells, ta
 	KT1_CHECK(!DeepensFixedContact(lane, -1, 0, 6, 0, 4, 4));
 	KT1_CHECK(!DeepensFixedContact(lane, 0, 1, 6, 0, 4, 4));
 }
+
+KT1_CASE("MOVE-32-FIXED-CORNER", "only a separated overhang can clear the supplementary veto") {
+	// L25137 slot 312 at f4388 with a frozen-axis rated step, signs oriented toward the building.
+	KT1_CHECK(OutsideFixedSide(18.98193f, 10.69128f, 18.45446f, 10.94804f, 12, 5.6f, 8.8f, 8));
+	KT1_CHECK(ClearFixedCorner(29.4025f, 7.1951f, 353.32f, 12));
+	// X1 and X7 first refusal, then a missing radius, a tangent and a later contact.
+	KT1_CHECK(!ClearFixedCorner(16.704f, 11.0798f, 135.69f, 4));
+	KT1_CHECK(!ClearFixedCorner(30.0566f, 11.2297f, 442.63f, 12));
+	KT1_CHECK(!ClearFixedCorner(29.4025f, 7.1951f, 0, 12));
+	KT1_CHECK(!ClearFixedCorner(26, 8, 324, 12));
+	KT1_CHECK(!ClearFixedCorner(25, 8, 324, 12));
+	KT1_CHECK(!OutsideFixedSide(19, 8, 18, 9, 12, 5.6f, 8.8f, 8));
+	KT1_CHECK(!OutsideFixedSide(19, 11, 17, 11, 12, 5.6f, 8.8f, 8));
+	KT1_CHECK(!OutsideFixedSide(18, 11, 18, 11, 12, 12, 6, 8));
+	KT1_CHECK(!OutsideFixedSide(19, 11, 11, 19, 12, 5.6f, 8.8f, 8));
+}

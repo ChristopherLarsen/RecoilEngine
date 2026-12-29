@@ -109,6 +109,25 @@ inline bool DeepensFixedContact(ContactBox root, float dx, float dz, float cx, f
 	return StepPutBack(old, FixedRootOverlap(root, cx, cz, hx, hz));
 }
 
+// DESIGN, playtest 32. A rigid root may overhang the empty corner of a blocking square.
+// Require clearance of both the authored footprint and the planner cell at any yaw, along one
+// common world axis throughout the translation. The fixed square and all native tests stay intact.
+inline bool OutsideFixedSide(float x, float z, float tx, float tz, float half, float width, float length, float cell) {
+	const float nearX = std::min(x, tx), nearZ = std::min(z, tz);
+	if (std::min(nearX, nearZ) <= half - 0.5f * cell) // even the planner cell stays short of one edge: a side
+		return false;
+	const float gap = std::max(nearX, nearZ) - half - BOX_CONTACT_MIN_PEN;
+	return gap > 0.0f && 4.0f * gap * gap > std::max(width * width + length * length, 2.0f * cell * cell);
+}
+
+// Support along an unnormalised diagonal (+/-1,0,+/-1). A strict common separating plane at
+// both ends also separates every intermediate translation with those axes. No corner cut if
+// the site's enclosing sphere reaches the square corner or either guard has no margin.
+inline bool ClearFixedCorner(float nearSum, float mobileSupport, float siteSupportSq, float half) {
+	const float gap = nearSum - mobileSupport - 2.0f * BOX_CONTACT_MIN_PEN;
+	return siteSupportSq > 0.0f && siteSupportSq < 4.0f * half * half && gap > 0.0f && gap * gap > siteSupportSq;
+}
+
 // The length of one unit's push in one frame while the pair touches. The original gives the pair one impulse a tick, a velocity
 // of max(half the owner's longer side, penetration) + the owner's step (at most its top speed's), split by mass; the owner is
 // the unit its pass meets first. framesPerTick spreads that tick over our frames. The cap on the total stays PushCap's.
