@@ -129,6 +129,7 @@ private:
 	KT1::FxDraw::EffectView viewer;
 	int32_t reclaimVersion = 0;
 	uint32_t hitCalls = 0, ghostsDrawn = 0;
+	bool beamTextures = false;
 	bool beamsDrawable = false, buildOn = false, limiting = false, criteriaOn = true, shaking = false;
 	bool drawCull = true, frontend = false, prepared = false, warned = false;
 };

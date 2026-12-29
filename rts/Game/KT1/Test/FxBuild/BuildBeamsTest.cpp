@@ -45,6 +45,34 @@ struct Rig {
 
 } // namespace
 
+KT1_CASE("FXB-BOARDING-GLOW", "lift pairs take priority, one frame-local glow per admitted socket") {
+	Rig rig;
+	const Vec3 a{10, 20, 30}, b{12, 20, 30}, rider{10, 0, 30};
+	const Vec3 sockets[] = {a, a, b};
+	for (int cap = 6; cap <= 9; ++cap) {
+		rig.Step({}, 1.0f);
+		rig.s.beams.max = cap;
+		KT1_CHECK(!AddLift(rig.s, a, Vec3{10, 19.5f, 30}));
+		for (const Vec3& at : sockets) KT1_CHECK(AddLift(rig.s, at, rider));
+		AddLiftGlows(rig.s, sockets);
+		const auto& items = rig.s.beams.items;
+		KT1_CHECK_EQ(items.size(), static_cast<size_t>(std::min(cap, 8)));
+		for (size_t i = 0; i < items.size(); ++i) {
+			const auto& item = items[i];
+			if (i < 6) {
+				KT1_CHECK(Near(item.params[2], 0) && Near3(item.endPhase, 10, 0, 30));
+				continue;
+			}
+			const float x = i == 6 ? a.x : b.x;
+			KT1_CHECK(Near3(item.startW, x, 20, 30) && Near3(item.endPhase, x, 20, 30));
+			KT1_CHECK(Near(item.params[2], BeamShape::FORM_SPRITE) && Near(item.params[1], BeamShape::SPRITE_GLOW));
+			KT1_CHECK(Near(item.startW[3], 4.0f) && Near(item.color[3], 0.48f));
+		}
+	}
+	rig.Step({}, 1.0f);
+	KT1_CHECK(rig.s.beams.items.empty());
+}
+
 KT1_CASE("FXB-BOARDING", "one pair per valid beam, no stale image on the next draw even paused") {
 	Rig rig;
 	const Vec3 socket{10, 20, 10}, rider{10, 0, 10};
