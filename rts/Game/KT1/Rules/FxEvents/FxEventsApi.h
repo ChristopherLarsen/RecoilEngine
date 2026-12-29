@@ -73,7 +73,7 @@ Core::Fx::BlastFamily FamilyOf(int32_t weaponDef);
 
 // ---------------------------------------------------------------- wrecks (GG.WreckPhysics, GG.WreckPose)
 
-void WreckPlaced(int32_t feature);               // ECO: a wreck was made; it may slide at once
+void WreckPlaced(int32_t feature, int32_t unit = -1, int32_t deathStep = -1);               // ECO: a wreck was made; it may slide at once
 bool WreckMoving(int32_t feature);               // leave a posed wreck alone while this moves it
 // a push in elmos per second; up and spin (radians per second) throw it into the air; false: no room for another
 bool WreckPush(int32_t feature, float vx, float vz, float up, float spin);

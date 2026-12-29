@@ -93,6 +93,11 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Samples(shots, MAX_PROJECTILES);
 	features.SetCarry(true);   // RND-003-A: only changed features are put (FeaturesChanged)
 	Samples(features, MAX_FEATURES);
+	placed.SetCarry(true);
+	Samples(placed, maxUnits);
+	placements.clear();
+	placements.reserve(maxUnits);
+	deathStamps.assign(maxUnits, {});
 	featureGone.clear();
 	unitSerial.assign(maxUnits, 0u);
 	shotSerial.assign(MAX_PROJECTILES, 0u);
@@ -142,6 +147,19 @@ void Publisher::ProjectileCreated(int id) {
 void Publisher::FeatureCreated(const CFeature& feature) {
 	Next(featureSerial, feature.id);
 	AddFeature(feature);
+}
+
+void Publisher::NoteDeath(int unit, int step) {
+	if (unit < 0 || unit >= placed.Capacity()) return;
+	auto& stamp = deathStamps[unit];
+	if (stamp.last == step) stamp.ambiguousThrough = step;
+	stamp.last = step;
+}
+
+void Publisher::Placed(int unit, int deathStep, int feature) {
+	if (unit < 0 || unit >= placed.Capacity() || deathStep < 0 || !sampled.Has(feature)) return;
+	// Latch the generation at placement, even if this slot is reused before the next publication.
+	placements.push_back({unit, {deathStep, feature, SerialOf(featureSerial, feature)}});
 }
 
 void Publisher::FeatureDestroyed(int id) {
@@ -340,6 +358,13 @@ void Publisher::Features(int step) {
 		features.Put(id, featureSerial[id], s);
 	}
 	features.Commit();
+	placed.Begin(step);
+	for (const Placement& p : placements) {
+		if (p.wreck.deathStep <= deathStamps[p.unit].ambiguousThrough) continue;
+		placed.Put(p.unit, p.wreck.serial, p.wreck);
+	}
+	placed.Commit();
+	placements.clear();
 }
 
 } // namespace KT1::Fx

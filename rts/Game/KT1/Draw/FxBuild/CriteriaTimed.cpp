@@ -84,7 +84,7 @@ void WreckPlumes(Step& st, const DeathRec& d) {
 		const float share = span > 0.0f ? (scale - st.c.plume_scale_min) / span : 0.0f;
 		const float emit = st.c.plume_emit_min + (st.c.plume_emit_max - st.c.plume_emit_min) * share;
 		const Fx::Vec3 at = Around(st, d.pos, d.radius * st.shake.map_unit);
-		AddPlume(st, at, scale, st.now + emit, {PlumeKind::Wisp, st.now, st.now});
+		AddPlume(st, at, scale, st.now + emit, {PlumeKind::Wisp, st.now, st.now, 0.0f, d.owner});
 	}
 	st.s.stats.plumes += static_cast<uint32_t>(count);
 }
@@ -246,16 +246,33 @@ void RunArcs(Step& st) {
 	}
 }
 
+// Only land-wreck wisps are owned. Clouds, foam and particles already in flight retain their own clocks.
+WispState CheckWisp(const CriteriaEnv& env, PlumeMore& more, Plume& p) {
+	if (more.kind != PlumeKind::Wisp || env.wreck == nullptr) return WispState::Visible;
+	WispOwner& owner = more.owner;
+	Fx::Vec3 centre = owner.origin;
+	const WispState state = env.wreck(env.world, env.sourceStep, owner, centre);
+	if (state == WispState::Lost || !env.Visible(centre)) return WispState::Lost;
+	if (state != WispState::Visible) return owner.shown ? WispState::Lost : state;
+	owner.shown = true;
+	p.pos.x += centre.x - owner.origin.x;
+	p.pos.y += centre.y - owner.origin.y;
+	p.pos.z += centre.z - owner.origin.z;
+	owner.origin = centre;
+	return state;
+}
+
 void RunPlumes(Step& st) {
 	if (st.book.plumes.size() != st.s.plumes.size()) st.book.plumes.resize(st.s.plumes.size());
 	for (size_t i = st.s.plumes.size(); i-- > 0;) {
 		Plume& p = st.s.plumes[i];
-		if (st.now > p.until) {
+		const WispState status = st.now > p.until ? WispState::Lost : CheckWisp(st.env, st.book.plumes[i], p);
+		if (status == WispState::Lost) {
 			st.s.plumes.erase(st.s.plumes.begin() + i);
 			st.book.plumes.erase(st.book.plumes.begin() + i);
 			continue;
 		}
-		if (st.now < p.next) continue;
+		if (status != WispState::Visible || st.now < p.next) continue;
 		p.next = st.now + st.c.plume_every_s;
 		const PlumeMore more = st.book.plumes[i];
 		if (!st.env.Visible({p.pos.x, p.pos.y + more.sightLift, p.pos.z})) continue;

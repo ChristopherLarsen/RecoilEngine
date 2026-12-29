@@ -136,7 +136,16 @@ constexpr float SHAKE_Z_PHASE = 2.0f;        // DESIGN
 }
 
 // a finished unit's death, kept until its main blast is done
+struct WispOwner {
+	int32_t unit = -1, deathStep = -1, feature = -1;
+	uint32_t serial = 0;
+	Core::Fx::Vec3 origin;
+	bool shown = false;
+};
+enum class WispState : uint8_t { Waiting, Hidden, Visible, Lost };
+
 struct DeathRec {
+	WispOwner owner;
 	int32_t id = 0;
 	Core::Fx::Vec3 pos;
 	Core::Fx::Vec3 sight;                    // the unit's top: where current sight is asked
@@ -152,7 +161,7 @@ struct DeathRec {
 };
 
 enum class PlumeKind : uint8_t { Wisp, Cloud, Foam };
-struct PlumeMore { PlumeKind kind = PlumeKind::Wisp; float from = 0.0f, fireUntil = 0.0f, sightLift = 0.0f; };
+struct PlumeMore { PlumeKind kind = PlumeKind::Wisp; float from = 0.0f, fireUntil = 0.0f, sightLift = 0.0f; WispOwner owner{}; };
 struct Arc { int32_t death = 0; float from = 0.0f, until = 0.0f, next = 0.0f; };
 
 struct CriteriaBook {
@@ -170,6 +179,8 @@ struct CriteriaEnv {
 	const void* world = nullptr;             // for `ground`
 	float (*ground)(const void*, float, float) = nullptr;     // where a thrown chunk lands
 	Core::Fx::Vec3 eye;                      // the camera: far chunks do not smoke
+	int32_t sourceStep = -1;
+	WispState (*wreck)(const void*, int32_t, WispOwner&, Core::Fx::Vec3&) = nullptr;
 	bool Visible(const Core::Fx::Vec3& pos) const { return seen == nullptr || seen(pos.x, pos.y, pos.z); }
 };
 

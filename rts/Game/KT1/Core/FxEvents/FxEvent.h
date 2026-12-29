@@ -163,6 +163,7 @@ struct CritDeath {                      // [crit_death] a finished unit died (th
 	uint8_t marks = 1;                  // the ordinary marks it leaves on the ground; 0 off the original's Land layer
 	float size[3] = {};                 // map units: the width, height and length its sets were chosen by (with mainS)
 	SeenMask seen = 0;
+	int32_t fxDeathStep = -1;             // paired with unit, independent of the wreck placement clock
 };
 
 struct FogDeath {                       // [vis_fog_puff] a finished unit died (drawn only for a viewer without sight)
