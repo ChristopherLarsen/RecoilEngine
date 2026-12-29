@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "Game/KT1/Core/Move/ContactRoot.h" // KT1 hook: #32
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GuiSoundSet.h"
 #include "Sim/Objects/SolidObject.h"
@@ -62,6 +63,7 @@ public:
 	UnitDef();
 
 	void SetNoCost(bool noCost);
+	const KT1::Core::Move::ContactRoot& GetContactRoot() const { return kt1ContactRoot; }
 
 	bool IsTransportUnit()     const { return (transportCapacity > 0 && transportMass > 0.0f); }
 	bool IsImmobileUnit()      const { return (pathType == -1U && !canfly && speed <= 0.0f); }
@@ -428,6 +430,9 @@ public:
 	int maxThisUnit;                                ///< number of units of this type allowed simultaneously in the game
 
 private:
+	friend class CUnitDefHandler;
+	KT1::Core::Move::ContactRoot kt1ContactRoot; // KT1 hook: written once during definition initialization
+
 	void ParseWeaponsTable(const LuaTable& weaponsTable);
 	void CreateYardMap(std::string&& yardMapStr);
 
