@@ -115,6 +115,7 @@ bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t dr
 		std::hypot(u.pos.x - h.pos.x, u.pos.z - h.pos.z) <= reach;
 	if (!continuous) {
 		h.medium = WadingNone;
+		h.surfaceTeam = -1;
 		h.crests = {};
 	}
 	if (step < drawnStep) {
@@ -193,7 +194,17 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 			history.wetTeam = f.time.step == drawnStep ? u.shore.wetTeam : -1;
 			// For a shore exit replace the upward body-depth proxy, which may precede the beach.
 			const bool surface = !u.shore.participant && before == WadingUnder && now == WadingSurface;
-			if (ashore || surface || (before == WadingSurface && now == WadingUnder)) {
+			// A surfaced sub sits at exactly Y=0. Compare visible committed positions, never orders,
+			// interpolated catch-up steps or the later crossing into the bubble band.
+			const bool sub = (def.flags & DefFlag::Submarine) != 0;
+			const bool observe = sub && f.time.step == drawnStep && u.subTeam >= 0 && water;
+			const bool dive = observe && history.surfaceTeam == u.subTeam && history.surfaceSerial == u.subSerial
+				&& u.sample->pos.y < 0.0f && u.sample->pos.y >= SUBMERGED;
+			if (sub && f.time.step == drawnStep) {
+				history.surfaceTeam = observe && u.sample->pos.y == 0.0f ? u.subTeam : -1;
+				history.surfaceSerial = u.subSerial;
+			}
+			if (ashore || surface || dive || (!sub && before == WadingSurface && now == WadingUnder)) {
 				const Vec3 at{u.pos.x, WATER_LIFT, u.pos.z};
 				for (int k = 0; k < SPLASH; ++k) {
 					const float side = (k % 2 == 0 ? 1.0f : -1.0f) * u.radius * 0.4f, along = (k < 2 ? 0.5f : -0.5f) * u.radius;
@@ -202,7 +213,7 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 				}
 				Put(s, f, e, Pool::MoveRipple, rules.ripple, at, forward, scale, white);
 				// A stationary submarine has already placed its ring, even on an idle beat.
-				if (!moving && surface && (def.flags & DefFlag::Submarine) != 0) continue;
+				if (!moving && sub && (surface || (dive && !under))) continue;
 			}
 		}
 		const Vec3 bow{u.pos.x + fx * u.radius, 0.0f, u.pos.z + fz * u.radius};

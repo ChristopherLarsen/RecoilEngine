@@ -44,6 +44,8 @@ struct SeenUnit {
 	const Core::Fx::UnitDefFx* def = nullptr;
 	const Core::Fx::ContrailSample* contrail = nullptr;   // its contrail pieces; nullptr: none published
 	ShoreSample shore;
+	int32_t subTeam = -1;   // fresh, visible submarine sample only
+	uint32_t subSerial = 0; // zero is a valid lifetime
 };
 
 struct Frame {                        // what every call needs
@@ -97,6 +99,8 @@ struct MoveHistory {
 	int32_t step = -1, defId = -1;
 	uint8_t medium = 0;
 	int32_t wetTeam = -1;
+	int32_t surfaceTeam = -1;  // last observed submarine at the physical waterline
+	uint32_t surfaceSerial = 0;
 };
 
 struct UnitFxState {

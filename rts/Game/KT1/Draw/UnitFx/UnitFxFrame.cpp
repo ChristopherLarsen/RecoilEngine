@@ -133,6 +133,12 @@ void System::Gather(const DrawContext& ctx) {
 		s.visible = u.inLos;
 		s.allied = u.allyTeam == allyTeam;
 		if (s.visible && !s.icon && s.dist <= config.move.near_dist && ShoreReady(*s.sample)) {
+			if ((s.def->flags & Core::Fx::UnitDefFlag::Submarine) != 0 && samples->Ready() && samples->Step() == ctx.facts.Step()) {
+				if (const auto* serial = samples->CurrentSerial(id)) {
+					s.subTeam = u.team;
+					s.subSerial = *serial;
+				}
+			}
 			if (const auto from = ShoreFrom(*s.def); !from.empty()) {
 				const bool fresh = samples->Ready() && samples->Step() == ctx.facts.Step();
 				const auto layer = fresh ? DrawSight::MovementLayer(id) : std::string_view{};
