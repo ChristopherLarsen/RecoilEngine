@@ -83,6 +83,7 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Defs(defs, step);
 	Samples(units, maxUnits);
 	Samples(builds, maxUnits);
+	Samples(boarding, maxUnits);
 	Samples(tracks, maxUnits);
 	Samples(muzzles, maxUnits);
 	Samples(contrails, maxUnits);
@@ -201,6 +202,7 @@ void Publisher::ReadUnits() {
 void Publisher::Units(int step) {
 	units.Begin(step);
 	builds.Begin(step);
+	boarding.Begin(step);
 	tracks.Begin(step);
 	muzzles.Begin(step);
 	contrails.Begin(step);
@@ -226,12 +228,14 @@ void Publisher::Units(int step) {
 		}
 		units.Put(u->id, SerialOf(unitSerial, u->id), sample);
 		if (need.builder) Build(*u, need, step);
+		if ((sample.flags & CoreFx::UnitFlag::Carried) != 0) Boarding(*u);
 		if (need.legs > 0) Track(*u);
 		if (need.charged) Muzzle(*u);
 		if (need.contrail) Contrail(*u);
 	}
 	units.Commit();
 	builds.Commit();
+	boarding.Commit();
 	tracks.Commit();
 	muzzles.Commit();
 	contrails.Commit();

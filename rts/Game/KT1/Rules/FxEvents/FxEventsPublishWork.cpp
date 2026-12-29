@@ -6,7 +6,10 @@
 
 #include "Game/KT1/Rules/FxEvents/FxEventsPublish.h"
 
+#include <string_view>
+
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -119,6 +122,24 @@ bool Publisher::Aim(const CoreFx::BuildTarget& t, CoreFx::BuildSample& out) cons
 	out.targetHeight = u->height;
 	out.targetBuild = u->buildProgress;
 	return true;
+}
+
+// Read only the current external boarding pair, after the parallel pass. QueryTransport returns
+// indices into the local model in KT1. As in UpdateTransportees, use the pivot, not a mesh emitter.
+void Publisher::Boarding(const CUnit& rider) {
+	const CUnit* host = rider.GetTransporter();
+	if (host == nullptr || host->isDead || rider.isDead || !host->unitDef->canfly ||
+		!CarryGlide::LiftActive(rider.id, host->unitDef->id)) return;
+	if (std::string_view(host->unitDef->name).find("_air_trans_") == std::string_view::npos) return;
+	for (const auto& link : host->transportedUnits) {
+		if (link.unit != &rider) continue;
+		if (link.piece <= 0 || static_cast<size_t>(link.piece) >= host->localModel.pieces.size()) return;
+		const auto& socket = host->localModel.pieces[link.piece];
+		if (socket.original == nullptr || !std::string_view(socket.original->name).starts_with("attach_point")) return;
+		const float3 from = host->GetObjectSpacePos(socket.GetAbsolutePos());
+		boarding.Put(rider.id, unitSerial[rider.id], {host->id, unitSerial[host->id], ToVec(from - host->pos)});
+		return;
+	}
 }
 
 // KT1 hot

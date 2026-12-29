@@ -157,6 +157,13 @@ struct UnitFxSample {                          // keyed by unit id: every unit
 	bool operator==(const UnitFxSample&) const = default;
 };
 
+// One slot per external rider only while it is boarding. The snapshot serial identifies the rider.
+struct BoardingSample {
+	int32_t host = -1;
+	uint32_t hostSerial = 0;
+	Vec3 offset;   // from the transport origin to the assigned attachment in world axes
+};
+
 struct FeatureFxSample {                       // keyed by feature id: plants and unit wrecks only
 	Vec3 pos;
 	float rotX = 0.0f, rotZ = 0.0f;            // radians

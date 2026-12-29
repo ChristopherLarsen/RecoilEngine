@@ -834,6 +834,10 @@ namespace CarryGlide {
 void At(int32_t unit, float3& attach) {
 	if (const Carry* r = Carry::Find()) r->GlideAt(unit, attach);
 }
+bool LiftActive(int32_t unit, int32_t hostDef) {
+	const Carry* r = Carry::Find();
+	return r != nullptr && r->LiftActive(unit, hostDef);
+}
 } // namespace CarryGlide
 
 } // namespace KT1

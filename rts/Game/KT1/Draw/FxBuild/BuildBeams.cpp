@@ -444,4 +444,16 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 	}
 }
 
+// The list is rebuilt for every draw. No timed ribbon, glow or retained world position.
+bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to) {
+	const float dx = from.x - to.x, dy = from.y - to.y, dz = from.z - to.z;
+	constexpr float LEAST = 0.5f;   // DESIGN: omit a sub-elmo stub at contact
+	if (!(dx * dx + dy * dy + dz * dz > LEAST * LEAST)) return false;
+	if (static_cast<int32_t>(s.beams.items.size()) + 2 > s.beams.max) return false;   // DESIGN: both instances or neither
+	// DESIGN: a cool halo and an untextured white core, separate from stream and weapon beams.
+	Line(s, from, to, 2.0f, {0.25f, 0.65f, 1.0f, 0.32f});   // DESIGN: halo
+	Line(s, from, to, 0.55f, {0.83f, 0.96f, 1.0f, 0.86f});   // DESIGN: core
+	return true;
+}
+
 } // namespace KT1::FxBuild

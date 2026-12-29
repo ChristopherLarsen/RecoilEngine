@@ -57,6 +57,33 @@ CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const Dra
 	return env;
 }
 
+void DrawBoarding(const DrawContext& ctx, BeamsState& beams) {
+	const auto* lifts = ctx.view.Snapshots<Fx::BoardingSample>();
+	if (lifts == nullptr || !lifts->Ready() || lifts->Step() != ctx.facts.Step() || lifts->Ids().empty()) return;
+	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
+	if (units == nullptr || !units->Ready() || units->Step() != lifts->Step()) return;
+	const auto seen = [&](int id, uint32_t serial, UnitView& view, bool carried) {
+		const auto* sample = units->Current(id);
+		const auto* now = units->CurrentSerial(id);
+		constexpr auto reject = Fx::UnitFlag::Cloaked | Fx::UnitFlag::InCloakField | Fx::UnitFlag::BeingBuilt;
+		return sample != nullptr && now != nullptr && *now == serial && !(sample->flags & reject)
+			&& ((sample->flags & Fx::UnitFlag::Carried) != 0) == carried && ctx.facts.IsVisible(id)
+			&& ctx.view.Unit(id, view) && view.inLos && !view.hidden && !view.icon;
+	};
+	int count = 0;
+	for (const int id : lifts->Ids()) {
+		const auto* lift = lifts->Current(id);
+		const auto* serial = lifts->CurrentSerial(id);
+		UnitView rider, host;
+		if (lift == nullptr || serial == nullptr || !seen(id, *serial, rider, true)
+			|| !seen(lift->host, lift->hostSerial, host, false) || !ctx.view.Carried(id)) continue;
+		Vec3 from = lift->offset;
+		Move(from, {host.drawPos.x, host.drawPos.y, host.drawPos.z});
+		const Vec3 to{rider.drawPos.x, rider.drawPos.y, rider.drawPos.z};
+		if (AddLift(beams, from, to) && ++count == MAX_LIFTS) break;
+	}
+}
+
 } // namespace
 
 // the camera offset of the live shakes; a paused game holds the last one (read only: the viewer's frame)
@@ -203,6 +230,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	StepBeams(beams, config.beams, builders, env, clock.now);
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
+	if (!limiting) DrawBoarding(ctx, beams);
 	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };
 	for (const int32_t unit : banded) {
 		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);

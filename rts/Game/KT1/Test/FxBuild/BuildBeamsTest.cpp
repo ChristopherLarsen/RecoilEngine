@@ -45,6 +45,20 @@ struct Rig {
 
 } // namespace
 
+KT1_CASE("FXB-BOARDING", "one pair per valid beam, no stale image on the next draw even paused") {
+	Rig rig;
+	const Vec3 socket{10, 20, 10}, rider{10, 0, 10};
+	rig.Step({}, 1.0f);
+	KT1_CHECK(!AddLift(rig.s, socket, socket));
+	KT1_CHECK(AddLift(rig.s, socket, rider));
+	KT1_CHECK_EQ(rig.s.beams.items.size(), 2u);
+	rig.s.beams.max = 3;
+	KT1_CHECK(!AddLift(rig.s, socket, rider));
+	KT1_CHECK_EQ(rig.s.beams.items.size(), 2u);
+	rig.Step({}, 1.0f);
+	KT1_CHECK(rig.s.beams.items.empty());
+}
+
 KT1_CASE("FXB-WELD", "building a unit welds it: a halo and a core to one point on its built part, five sparks") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Build);

@@ -60,6 +60,7 @@ private:
 	Core::Fx::ShotSample ShotOf(const CProjectile& p, int step, const Core::Fx::WorldQuery& world) const;
 	Core::Fx::UnitNeed NeedOf(const CUnit& unit) const;
 	Core::Fx::UnitFxSample SampleOf(const CUnit& unit, const Core::Fx::UnitNeed& need) const;
+	void Boarding(const CUnit& unit);
 	void Build(const CUnit& unit, const Core::Fx::UnitNeed& need, int step);   // FxEventsPublishWork.cpp
 	void Track(const CUnit& unit);
 	void Muzzle(const CUnit& unit);
@@ -76,6 +77,7 @@ private:
 	Snapshot<Core::Fx::UnitFxSample> units;
 	Snapshot<Core::Fx::FeatureFxSample> features;
 	Snapshot<Core::Fx::BuildSample> builds;
+	Snapshot<Core::Fx::BoardingSample> boarding;
 	Snapshot<Core::Fx::TrackSample> tracks;
 	Snapshot<Core::Fx::MuzzleSample> muzzles;
 	Snapshot<Core::Fx::ContrailSample> contrails;

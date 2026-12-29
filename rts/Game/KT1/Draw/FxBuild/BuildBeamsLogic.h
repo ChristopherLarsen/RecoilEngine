@@ -85,6 +85,10 @@ void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> b
 // the band of the nearest max_frames of them, added to the same list; `drawn`: their ids, nearest first (cleared first)
 void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> frames, std::vector<int32_t>& drawn);
 
+// DESIGN: at most twelve short boarding lights, after existing work and band allocation.
+constexpr int MAX_LIFTS = 12;
+bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to);
+
 } // namespace KT1::FxBuild
 
 #endif
