@@ -226,21 +226,7 @@ struct RangeRing {
 	bool alone = false;                   // in a layer and also drawn whole (the hovered unit)
 	RingStep step = RingStep::Overlay;    // its shade in its layer; the ring drawn whole on top has the hovered one
 };
-inline const RangeRing* RingAt(const std::vector<RangeRing>& rings, float x, float z) {
-	constexpr float NEAR = 14.0f;         // DESIGN: elmos from the line that count as on it
-	const RangeRing* best = nullptr;
-	float least = NEAR;
-	for (const auto& g: rings) {
-		const float at = std::hypot(x - g.x, z - g.z);
-		const float d = std::min(std::abs(at - g.r), g.inner > 0.0f ? std::abs(at - g.inner) : NEAR + 1.0f);
-		if (d > least) continue;
-		best = &g;
-		least = d;
-	}
-	return best;
-}
-
-struct Arc { float x = 0, z = 0, r = 0, from = 0, to = 0; };
+struct Arc { float x = 0, z = 0, r = 0, from = 0, to = 0; size_t source = 0; };
 // the outer outline of circles: each circle's arcs outside every other circle
 inline std::vector<Arc> Outline(const std::vector<const RangeRing*>& circles) {
 	constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
@@ -269,10 +255,10 @@ inline std::vector<Arc> Outline(const std::vector<const RangeRing*>& circles) {
 		std::sort(cover.begin(), cover.end());
 		float at = 0.0f;
 		for (const auto& [a, b]: cover) {
-			if (a > at) out.push_back({c.x, c.z, c.r, at, a});
+			if (a > at) out.push_back({c.x, c.z, c.r, at, a, i});
 			at = std::max(at, b);
 		}
-		if (at < TURN) out.push_back({c.x, c.z, c.r, at, TURN});
+		if (at < TURN) out.push_back({c.x, c.z, c.r, at, TURN, i});
 	}
 	return out;
 }
@@ -421,6 +407,42 @@ inline std::vector<RingEdge> LayerEdges(const std::vector<RingBand>& bands) {
 		}
 	}
 	return out;
+}
+
+// The cursor preview and the hovered unit submit both circles, even over a merged selection.
+inline void WholeRingEdges(std::vector<RingEdge>& edges, size_t i, const RangeRing& ring) {
+	edges.push_back({i, false, 0.0f, Merge::TURN});
+	if (ring.inner > 0.0f) edges.push_back({i, true, 0.0f, Merge::TURN});
+}
+
+// Hit only arcs submitted for this frame. Here band indexes the original ring list.
+// The closest point on a clipped arc can be a join even when the radial projection is hidden.
+inline const RangeRing* RingAt(const std::vector<RangeRing>& rings, const std::vector<RingEdge>& edges, float x, float z) {
+	constexpr float NEAR = 14.0f;   // DESIGN: elmos
+	float least = NEAR;
+	size_t best = rings.size();
+	for (const auto& e: edges) {
+		if (e.band >= rings.size()) continue;
+		const auto& g = rings[e.band];
+		const float dx = x - g.x, dz = z - g.z, radius = e.inner ? g.inner : g.r;
+		float d = std::abs(std::hypot(dx, dz) - radius);
+		if (!(d <= least)) continue;
+		if (e.from > 0.0f || e.to < Merge::TURN) {
+			const float angle = Merge::Wrap(std::atan2(dz, dx));
+			if (angle < e.from || angle > e.to) {
+				const auto endDistance = [&](float a) {
+					if (a == Merge::TURN) a = 0.0f;   // keep the two sides of the seam identical at the tolerance
+					return std::hypot(dx - radius * std::cos(a), dz - radius * std::sin(a));
+				};
+				d = std::min(endDistance(e.from), endDistance(e.to));
+			}
+		}
+		// Preserve the old last-ring tie break, independent of layer draw order.
+		if (d > least || (d == least && best != rings.size() && e.band < best)) continue;
+		least = d;
+		best = e.band;
+	}
+	return best == rings.size() ? nullptr : &rings[best];
 }
 
 } // namespace KT1::Core::Input

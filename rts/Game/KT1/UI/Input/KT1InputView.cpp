@@ -131,7 +131,8 @@ protected:
 			return 2;                      // DESIGN: results
 		}
 		if (name == "labelat") {
-			const auto* g = I::RingAt(drawn, ArgNumber(0), ArgNumber(1));
+			if (hidden) return 0;
+			const auto* g = I::RingAt(drawn, labelEdges, ArgNumber(0), ArgNumber(1));
 			return g == nullptr ? 0 : PushText(LabelOf(*g));
 		}
 		if (name == "restore") Restore(ArgString(0));
@@ -376,8 +377,10 @@ private:
 			glEnd();
 		}
 	}
-	void Whole(const I::RangeRing& g, I::RingStep step) {
+	void Whole(size_t i, I::RingStep step) {
+		const auto& g = drawn[i];
 		constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
+		I::WholeRingEdges(labelEdges, i, g);
 		Arc(g, g.r, 0.0f, TURN, g.width, step);
 		if (g.inner > 0.0f) Arc(g, g.inner, 0.0f, TURN, g.innerWidth, step);
 	}
@@ -386,7 +389,7 @@ private:
 		std::map<std::pair<std::string, int>, std::vector<size_t>> layers;
 		for (size_t i = 0; i < drawn.size(); ++i) {
 			const auto& g = drawn[i];
-			if (g.layer == 0) Whole(g, g.step);
+			if (g.layer == 0) Whole(i, g.step);
 			else if (g.layer > 0) layers[{g.filter, g.layer}].push_back(i);
 		}
 		std::vector<I::RingBand> bands;
@@ -394,13 +397,15 @@ private:
 			bands.clear();
 			for (const size_t i: rings) bands.push_back({drawn[i].x, drawn[i].z, drawn[i].inner, drawn[i].r});
 			for (const auto& e: I::LayerEdges(bands)) {
+				labelEdges.push_back({rings[e.band], e.inner, e.from, e.to});
 				const auto& g = drawn[rings[e.band]];
 				Arc(g, e.inner ? g.inner : g.r, e.from, e.to, e.inner ? g.innerWidth : g.width, g.step);
 			}
 		}
-		for (const auto& g: drawn) if (g.alone && g.layer >= 0) Whole(g, I::RingStep::Hovered);   // the hovered unit on top
+		for (size_t i = 0; i < drawn.size(); ++i)
+			if (drawn[i].alone && drawn[i].layer >= 0) Whole(i, I::RingStep::Hovered);   // the hovered unit on top
 	}
-	void Merged() const {
+	void Merged() {
 		const float width = I::RingWidth(MERGED_WIDTH, ZoomNow().iconAlpha);
 		if (!filters.Has("+intel")) return;
 		std::vector<const I::RangeRing*> rings;
@@ -412,6 +417,10 @@ private:
 			step = std::max(step, g.step);
 		}
 		const auto arcs = I::Outline(rings);
+		for (const auto& a: arcs) {
+			const size_t i = static_cast<size_t>(rings[a.source] - drawn.data());
+			labelEdges.push_back({i, false, a.from, a.to});
+		}
 		const auto c = I::Shade({0.3f, 0.8f, 1.0f}, step);   // DESIGN (UI-GAP-017 R3)
 		for (const bool shadow: {true, false}) {
 			glLineWidth(shadow ? width + SHADOW_WIDTH : width);
@@ -483,6 +492,7 @@ private:
 	void Draw(const std::string& text) {
 		KT1::minimapWeaponRings = !hidden && Truthy("minimaprings");
 		drawn.clear();
+		labelEdges.clear();
 		weapons = intel = 0;
 		if (hidden) return;
 		filters = {text};   // the selection-only path also consumes the current filters
@@ -584,7 +594,7 @@ private:
 		if (hidden || drawn.empty()) return;
 		const auto m = Input::Mouse();
 		const auto p = Input::GroundAt(m.x, m.y);
-		const auto* g = p ? I::RingAt(drawn, p->x, p->z) : nullptr;
+		const auto* g = p ? I::RingAt(drawn, labelEdges, p->x, p->z) : nullptr;
 		if (g == nullptr) return;
 		const bool build = g->role == "build";
 		const float size = build ? BUILD_LABEL : LABEL;
@@ -601,6 +611,7 @@ private:
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, Core::IntelCoverage::RingRadii> intelOf;
 	std::vector<I::RangeRing> drawn;       // this frame's
+	std::vector<I::RingEdge> labelEdges;   // same lifetime, indices into drawn
 	static constexpr int SELECTED = 1, OTHERS = 2;   // the merged layers: the selection, and every other unit's (the all-units options)
 	int layer = 0;                         // the layer Ring puts the next rings in
 	bool alone = false;

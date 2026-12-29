@@ -237,6 +237,42 @@ KT1_CASE("INPUT-RETICLE-CAP", "owner 2026-12-26: close up the reticle's arms and
 	KT1_CHECK(far[0].x == 5 && close[0].x == 7.5f && far[1].z == 10 && close[1].z == 10 && close[2].x == 10);
 }
 
+KT1_CASE("INPUT-RETICLE-CORNERS", "W017 geometry controls for radius, footprint, mirrored corners and physical zoom cap") {
+	using KT1::Core::HudMarks::CapShare;
+	const auto closeTo = [](float a, float b) { return std::abs(a - b) < 0.0001f; };
+	// Synthetic dimensions exercise each bound, including a long footprint turned through 90 degrees.
+	KT1_CHECK(closeTo(ReticleHalf(2, 2, 3), 6) && closeTo(ReticleHalf(2, 2, 20), 18));
+	KT1_CHECK(closeTo(ReticleHalf(4, 16, 20), 36.8f) && closeTo(ReticleHalf(16, 4, 20), 36.8f));
+	for (float half: {6.0f, 18.0f, 36.8f}) {
+		for (float height: {720.0f, 1080.0f}) {
+			for (float span: {360.0f, 180.0f, 90.0f}) {
+				const float pixel = span / height;
+				const float share = CapShare(pixel, height);
+				const float arm = half * 0.5f * share;
+				const float width = ReticleStroke(half, pixel) * share;
+				KT1_CHECK(closeTo(arm / pixel, half * 0.5f * height / std::max(span, 180.0f)));
+				KT1_CHECK(width > 0 && width < arm);
+				if (span < 180.0f)
+					KT1_CHECK(closeTo(width / pixel, ReticleStroke(half, 180.0f / height) * height / 180.0f));
+				for (float sx: {-1.0f, 1.0f}) for (float sz: {-1.0f, 1.0f}) {
+					const auto b = ReticleBracket(half, sx, sz, share);
+					const auto m = MitreOffsets(b);
+					KT1_CHECK(closeTo(sx * b[0].x, half - arm) && closeTo(sz * b[3].z, half - arm));
+					KT1_CHECK(closeTo(sz * b[0].z, half) && closeTo(sx * b[3].x, half));
+					KT1_CHECK(closeTo(sx * b[1].x, sz * b[2].z) && closeTo(sz * b[1].z, half) && closeTo(sx * b[2].x, half));
+					for (size_t i = 0; i + 1 < b.size(); ++i) {
+						const float dx = b[i+1].x - b[i].x, dz = b[i+1].z - b[i].z;
+						const float len = std::hypot(dx, dz);
+						KT1_CHECK(len > 0 && sx * dx >= 0 && sz * dz <= 0);
+						for (const auto& v: {m[i], m[i+1]})
+							KT1_CHECK(closeTo(dx * v.z - dz * v.x, len));
+					}
+				}
+			}
+		}
+	}
+}
+
 KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a right-click would give") {
 	KT1_CHECK(HoverOrderCursor(130, false) == "capture" && HoverOrderCursor(40, false) == "repair" && HoverOrderCursor(25, false) == "guard");
 	KT1_CHECK(HoverOrderCursor(75, false) == "load" && HoverOrderCursor(76, false) == "load" && HoverOrderCursor(80, false) == "unload");
@@ -1071,7 +1107,71 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	for (const auto& a: arcs) length += (a.to - a.from) * a.r;
 	KT1_CHECK(Near(length, 2 * 100 * 2 * std::numbers::pi_v<float> * 2 / 3, 1.0f));
 	KT1_CHECK(Outline({&rings[0], &rings[0]}).size() == 1);
-	KT1_CHECK(RingAt(rings, 95, 0) == &rings[0] && RingAt(rings, 0, 60) == nullptr);
+	std::vector<RingEdge> whole;
+	for (size_t i = 0; i < rings.size(); ++i) WholeRingEdges(whole, i, rings[i]);
+	KT1_CHECK(RingAt(rings, whole, 95, 0) == &rings[0] && RingAt(rings, whole, 0, 60) == nullptr);
+}
+
+KT1_CASE("INPUT-RING-LABEL-MERGE", "label visible arcs, including their joins, holes, whole hover and combined intel") {
+	std::vector<RangeRing> rings(2);
+	rings[0].r = rings[1].r = 100;
+	rings[1].x = 60;
+	auto edges = LayerEdges({{0, 0, 0, 100}, {60, 0, 0, 100}});
+	const auto at = [&](float x, float z) { return RingAt(rings, edges, x, z); };
+	KT1_CHECK(at(-100, 0) == &rings[0] && at(160, 0) == &rings[1]);
+	KT1_CHECK(at(100, 0) == nullptr);
+	KT1_CHECK(at(30, 85) != nullptr && at(30, -85) != nullptr);   // 10.394 from either join
+	KT1_CHECK(at(30, 81) == nullptr && at(30, -81) == nullptr);   // 14.394
+	KT1_CHECK(at(-114, 0) == &rings[0] && at(-115, 0) == nullptr);
+	WholeRingEdges(edges, 0, rings[0]);   // additional whole ring on hover
+	KT1_CHECK(at(100, 0) == &rings[0]);
+	rings[1].inner = 70;
+	edges = LayerEdges({{0, 0, 0, 100}, {60, 0, 70, 100}});
+	KT1_CHECK(at(100, 0) == &rings[0] && at(130, 0) == &rings[1]);
+	rings[1].inner = 0;
+	edges.clear();
+	KT1_CHECK(at(-100, 0) == nullptr);
+	for (const auto& a: Outline({&rings[1], &rings[0]}))
+		edges.push_back({1 - a.source, false, a.from, a.to});
+	KT1_CHECK(at(100, 0) == nullptr && at(-100, 0) == &rings[0] && at(160, 0) == &rings[1]);
+}
+
+KT1_CASE("INPUT-RING-LABEL-ENDS", "the 14-elmo tolerance includes either clipped endpoint across the zero-angle seam") {
+	std::vector<RangeRing> rings(1);
+	rings[0].r = 100;
+	for (const bool below: {false, true}) {
+		const float z = below ? 14.0f : -14.0f;
+		const float start = below ? Merge::TURN - 1.0f : 0.0f;
+		const float end = below ? Merge::TURN : 1.0f;
+		const std::vector<RingEdge> clipped{{0, false, start, end}};
+		KT1_CHECK(RingAt(rings, clipped, 100, z) == &rings[0]);
+		KT1_CHECK(RingAt(rings, clipped, 100, z * 1.001f) == nullptr);
+	}
+}
+
+KT1_CASE("INPUT-RING-LABEL-SCOPE", "overlay, placement and hover label only edges submitted for the current view") {
+	std::vector<RangeRing> rings(3);
+	rings[0].r = 100;
+	rings[1].r = 200;
+	rings[2].r = 300;
+	rings[2].inner = 150;
+	const auto scope = ScopeOf(Filters{" direct "}, true, false, false);
+	KT1_CHECK(scope.overlay && scope.preview && scope.hovered);
+	// Only the ally contributed its overlay edge. The hostile trace must not supply a whole ring.
+	auto edges = LayerEdges({{0, 0, 0, rings[0].r}});
+	if (scope.hovered && HoverRange(2, 3)) WholeRingEdges(edges, 1, rings[1]);
+	KT1_CHECK(RingAt(rings, edges, 100, 0) == &rings[0]);
+	KT1_CHECK(RingAt(rings, edges, 200, 0) == nullptr);
+	if (scope.preview) WholeRingEdges(edges, 2, rings[2]);
+	KT1_CHECK(RingAt(rings, edges, 150, 0) == &rings[2] && RingAt(rings, edges, 300, 0) == &rings[2]);
+	KT1_CHECK(RingAt(rings, edges, 200, 0) == nullptr);
+	edges.clear();
+	KT1_CHECK(RingAt(rings, edges, 100, 0) == nullptr && RingAt(rings, edges, 150, 0) == nullptr);
+	// Equal-distance ties still prefer the last original source even if filters drew in reverse order.
+	rings[1].r = 100;
+	WholeRingEdges(edges, 1, rings[1]);
+	WholeRingEdges(edges, 0, rings[0]);
+	KT1_CHECK(RingAt(rings, edges, 100, 0) == &rings[1]);
 }
 
 KT1_CASE("INPUT-RINGS-MERGE", "PARITY (the original's range renderer): a layer's rings show only their joint outline; a minimum-range hole stays open") {
