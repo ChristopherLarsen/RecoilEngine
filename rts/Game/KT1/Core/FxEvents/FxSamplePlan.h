@@ -58,6 +58,7 @@ struct UnitNeed {
 	bool charged = false;              // has a charged weapon: may have a MuzzleSample (the caller sets it)
 	AmbientKind field = AmbientKind::None;  // only field emitters need live coverage
 	bool extractor = false;           // only extractor ambience reads the production switch
+	bool submarine = false;           // its mover is asked whether it is surfacing
 };
 UnitNeed NeedOf(const UnitDefFx& def);
 

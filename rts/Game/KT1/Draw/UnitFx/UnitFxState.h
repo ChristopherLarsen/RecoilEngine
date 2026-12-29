@@ -101,6 +101,11 @@ struct MoveHistory {
 	int32_t wetTeam = -1;
 	int32_t surfaceTeam = -1;  // last observed submarine at the physical waterline
 	uint32_t surfaceSerial = 0;
+	int32_t restTeam = -1;     // last observed submarine at depth without a surfacing order
+	uint32_t restSerial = 0;
+	int32_t riseTeam = -1;     // its timed surfacing effects, kept through a short cut in the view
+	uint32_t riseSerial = 0;
+	int32_t riseStep = -1;
 };
 
 struct UnitFxState {

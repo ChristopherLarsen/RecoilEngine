@@ -19,6 +19,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
@@ -182,6 +183,10 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	if (IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053
 	if (IntelCoverageApi::InCloakField(u.id)) s.flags |= CoreFx::UnitFlag::InCloakField;   // 12-006
 	if (float fuel = 0.0f; u.unitDef->canfly && FuelApi::Get(u.id, fuel) && fuel <= 0.0f) s.flags |= CoreFx::UnitFlag::NoFuel;   // empty tank: no contrail
+	if (need.submarine) {
+		const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+		if (mover != nullptr && mover->IsSubmarine() && !mover->IsSubmergedOrdered() && mover->IsDiving()) s.flags |= CoreFx::UnitFlag::Surfacing;
+	}
 	s.facing = static_cast<uint8_t>(static_cast<int>(u.buildFacing));
 	return s;
 }

@@ -147,6 +147,7 @@ constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of i
 constexpr uint16_t NoFuel = 1u << 6;           // uses fuel and the tank is empty: no contrail
 constexpr uint16_t FieldOff = 1u << 7;         // private jammer or stealth state, only for allied and full-view ambience
 constexpr uint16_t ExtractorOff = 1u << 8;     // private production switch, independent of activation
+constexpr uint16_t Surfacing = 1u << 9;        // a submarine on its ordered way up; false for a seabed-driven depth change
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit

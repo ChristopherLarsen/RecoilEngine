@@ -275,3 +275,66 @@ KT1_RATE_CASE("UFXW-SUB-DIVE-CUT", "only a visible surface departure by the same
 	KT1_CHECK_EQ(rig.counters.moveSpray, 8u);
 	KT1_CHECK_EQ(rig.counters.moveRipple, 2u);
 }
+
+KT1_RATE_CASE("UFXW-GIANT-RISE", "the giant's surfacing effects start with the rise and run past the hull's break") {
+	const int hz = testCase.StepsPerSecond();
+	enum Mode { Giant, OtherSub, LateSight, Seabed };
+	for (const Mode mode : {Giant, OtherSub, LateSight, Seabed}) {
+		Rig rig(testCase, hz);
+		KT1::FxDraw::ParticlePoolConfig cfg;
+		cfg.max = 256;
+		for (Pool p : {Pool::MoveSpray, Pool::MoveRipple, Pool::MoveBubble})
+			KT1::FxDraw::InitPool(PoolIn(rig.s, p), cfg);
+		MoveRules& move = rig.config.move;
+		move.spray.every_s = 0.2f;
+		move.spray.life = 1.56f;
+		move.ripple.every_s = 2.0f;
+		move.ripple.life = 6.0f;
+		move.bubble.every_s = 0.0f;   // count only the rise's jets
+		move.bubble.life = 2.5f;
+		const Env e = rig.Ask();
+		Seen u(0, 100);
+		const std::string_view name = mode == OtherSub ? "t2_nav_sub_a" : "t4_nav_mega_a";
+		std::copy(name.begin(), name.end(), u.def.name);
+		u.def.flags |= Fx::UnitDefFlag::Submarine;
+		u.view.groundY = -80;
+		u.view.radius = 60;
+		u.view.height = 34;
+		u.view.subTeam = 0;
+		const int start = 2 * hz, end = start + 14 * hz;
+		uint32_t mostSprays = 0, mostRings = 0, early = 0, atBreak = 0, late = 0;
+		for (int i = 0; i <= end; ++i) {
+			const float t = static_cast<float>(i - start) / hz;
+			u.sample.pos.y = u.view.pos.y = t <= 0 ? -28.8f : std::min(0.0f, -28.8f + 28.8f * t / 9.2f);
+			u.sample.flags = Fx::UnitFlag::Active;
+			if (mode != Seabed && t >= 0.0f && t < 9.2f) u.sample.flags |= Fx::UnitFlag::Surfacing;
+			u.view.visible = mode != LateSight || t > 3.0f;
+			const auto before = rig.counters;
+			EmitMovement(rig.s, rig.At(i), e, {&u.Get(), 1}, i);
+			const uint32_t sprays = rig.counters.moveSpray - before.moveSpray;
+			mostSprays = std::max(mostSprays, sprays);
+			mostRings = std::max(mostRings, rig.counters.moveRipple - before.moveRipple);
+			if (t < 0.0f) {
+				KT1_CHECK_EQ(rig.counters.moveBubble + rig.counters.moveSpray + rig.counters.moveRipple, 0u);
+			}
+			if (t < 1.3f) early += sprays;
+			if (t > 4.0f && t < 5.0f) atBreak += sprays;
+			if (t > 10.9f) late += sprays;
+			if (mode == Giant && i == start + hz / 5) {
+				KT1_CHECK(rig.counters.moveBubble > 0u);
+			}
+		}
+		KT1_CHECK_EQ(mostRings, 1u);
+		KT1_CHECK_EQ(early, 0u);
+		KT1_CHECK_EQ(late, 0u);
+		if (mode == Giant) {
+			KT1_CHECK_EQ(mostSprays, 1u);   // spread over the rise, no second burst at the depth band
+			KT1_CHECK(atBreak >= 4u);
+			KT1_CHECK(rig.counters.moveSpray >= 46u && rig.counters.moveSpray <= 48u);
+		} else {
+			KT1_CHECK_EQ(rig.counters.moveSpray, 4u);   // the shared burst at the band
+			KT1_CHECK_EQ(mostSprays, 4u);
+			KT1_CHECK_EQ(rig.counters.moveBubble, 0u);
+		}
+	}
+}

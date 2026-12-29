@@ -130,6 +130,7 @@ bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t dr
 	if (!continuous) {
 		h.medium = WadingNone;
 		h.surfaceTeam = -1;
+		h.restTeam = -1;
 		h.crests = {};
 	}
 	if (step < drawnStep) {
@@ -144,6 +145,49 @@ bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t dr
 	h.defId = u.defId;
 	h.pos = u.pos;
 	return true;
+}
+
+// PARITY (UES0401 Surface02: tt_water_surface02_01/02/03, 10 keys a second): the giant's surfacing effects start with the
+// rise and outlast it. Jets at the hull from the first tick, rings on the water from 2.27 s, splashes from 1.31 s that peak
+// at 6.1 s and end at 10.8 s. DESIGN: our own sprites, with the spray, ring and bubble looks of the movement pools.
+constexpr std::string_view GIANT_SUB = "t4_nav_mega_a";
+constexpr float RISE_JET_S = 0.1f;      // DESIGN: seconds between jets
+constexpr float RISE_JETS_END = 6.5f;
+constexpr float RISE_RINGS_FROM = 2.27f;
+constexpr float RISE_END = 10.8f;
+
+float RiseSplash(float t) {
+	struct Key { float at, level; };
+	constexpr Key keys[] = {{1.31f, 0.0f}, {2.6f, 3.0f / 7.73f}, {6.1f, 1.0f}, {RISE_END, 0.0f}};
+	for (int i = 1; i < 4; ++i)
+		if (t > keys[i - 1].at && t <= keys[i].at)
+			return keys[i - 1].level + (keys[i].level - keys[i - 1].level) * (t - keys[i - 1].at) / (keys[i].at - keys[i - 1].at);
+	return 0.0f;
+}
+
+void EmitRise(UnitFxState& s, const Frame& f, const Env& e, const MoveRules& rules, const SeenUnit& u, float t, bool under,
+		float fx, float fz, float scale) {
+	const Rgb white{1.0f, 1.0f, 1.0f};
+	const auto around = [&](int32_t beat, float y) {
+		const float side = (beat % 2 == 0 ? 1.0f : -1.0f) * u.radius * 0.4f, along = (beat % 4 < 2 ? 0.5f : -0.5f) * u.radius;
+		return Vec3{u.pos.x + fx * along - fz * side, y, u.pos.z + fz * along + fx * side};
+	};
+	MoveLook jet = rules.bubble;
+	jet.every_s = RISE_JET_S;
+	if (under && t < RISE_JETS_END && Due(jet, f.time.step, u.unit)) {
+		// Never above the band's edge: a bubble rises 7.5 elmos in its life and must stay in the water.
+		const float y = std::min(u.pos.y + u.height * 0.5f, SUBMERGED);
+		Put(s, f, e, Pool::MoveBubble, jet, around((f.time.step + u.unit) / std::max(1, Core::Rate::Every(RISE_JET_S)), y), {0.0f, 3.0f, 0.0f}, scale, white);
+	}
+	if (const float level = RiseSplash(t); level > 0.0f && Due(rules.spray, f.time.step, u.unit)) {
+		MoveLook splash = rules.spray;
+		splash.alpha *= level;
+		const int32_t beat = (f.time.step + u.unit) / std::max(1, Core::Rate::Every(rules.spray.every_s));
+		Put(s, f, e, Pool::MoveSpray, splash, around(beat, WATER_LIFT), {0.0f, SPRAY_UP, 0.0f}, scale * 1.5f, white, SPRAY_FALL);
+	}
+	// At the surface the ordinary idle ring keeps the same beat.
+	if (under && t >= RISE_RINGS_FROM && Due(rules.ripple, f.time.step, u.unit))
+		Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, {fx * HEADING_SPEED, 0.0f, fz * HEADING_SPEED}, scale, white);
 }
 
 // Apply the same draft to surface ships through travel, rest and restart.
@@ -218,7 +262,25 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 				history.surfaceTeam = observe && u.sample->pos.y == 0.0f ? u.subTeam : -1;
 				history.surfaceSerial = u.subSerial;
 			}
-			if (ashore || surface || dive || (!sub && before == WadingSurface && now == WadingUnder)) {
+			// Start from an observed order to rise, never from a depth change over the seabed or a first sight mid-rise.
+			if (sub && f.time.step == drawnStep) {
+				const bool surfacing = (u.sample->flags & Core::Fx::UnitFlag::Surfacing) != 0;
+				if (observe && surfacing && history.restTeam == u.subTeam && history.restSerial == u.subSerial
+					&& std::string_view(def.name) == GIANT_SUB) {
+					history.riseTeam = u.subTeam;
+					history.riseSerial = u.subSerial;
+					history.riseStep = f.time.step;
+				}
+				const bool resting = observe && !surfacing && u.sample->pos.y < SUBMERGED;
+				history.restTeam = resting ? u.subTeam : -1;
+				history.restSerial = u.subSerial;
+				if (resting || dive) history.riseTeam = -1;
+			}
+			const float risen = static_cast<float>(f.time.step - history.riseStep) * Core::Rate::StepSeconds();
+			const bool rising = sub && water && history.riseTeam >= 0 && history.riseTeam == u.subTeam
+				&& history.riseSerial == u.subSerial && risen >= 0.0f && risen <= RISE_END;
+			if (rising) EmitRise(s, f, e, rules, u, risen, under, fx, fz, scale);
+			if (ashore || (surface && !rising) || dive || (!sub && before == WadingSurface && now == WadingUnder)) {
 				const Vec3 at{u.pos.x, WATER_LIFT, u.pos.z};
 				for (int k = 0; k < SPLASH; ++k) {
 					const float side = (k % 2 == 0 ? 1.0f : -1.0f) * u.radius * 0.4f, along = (k < 2 ? 0.5f : -0.5f) * u.radius;
