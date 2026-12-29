@@ -51,6 +51,7 @@ struct Leg {
 	float knob = 0.0f;                   // how thick the shin is at the knee
 };
 struct Rig {
+	std::vector<int> anklePads;          // R7 only: both ankles and their six directly hinged pads
 	enum Kind { NONE, HULL, LEGS } kind = NONE;
 	size_t pieces = 0;
 	bool fitStride = false;              // upright commanders with a measured walk or blend contact error
@@ -242,11 +243,15 @@ Rig Make(const CUnit& u) {
 	if (const auto model = d.customParams.find("art_model"); d.upright && model != d.customParams.end() && model->second == "t4_land_mega_z")
 		feet = AnkleFeet(s, lm);
 	if (feet.empty()) feet = Feet(s);
+	else r.anklePads = s.touch;
 	if (std::none_of(s.touch.begin(), s.touch.end(), [&](int t) { return Hull(t, lm.pieces[t].original->name); }) && feet.size() >= FEW_LEGS && (d.upright || feet.size() > FEW_LEGS)) {
 		r.kind = Rig::LEGS;
 		for (const int f : feet) r.legs.push_back(MakeLeg(lm, s, feet, f));
 		for (size_t i = 0; i < s.p.size(); ++i)
 			if (std::any_of(feet.begin(), feet.end(), [&](int f) { return s.Under(int(i), f); })) r.bones.push_back(int(i));   // the model lists a parent before its children
+		// AnkleFeet guarantees direct children. All parent poses are already ordered above.
+		for (const int p : r.anklePads)
+			if (std::find(feet.begin(), feet.end(), p) == feet.end()) r.bones.push_back(p);
 		BellyPoints(r, s);
 		if (const auto it = d.customParams.find("art_model"); it != d.customParams.end()) {
 			if (it->second == "t4_land_mega_b_x") ShinPoints(r, lm);
@@ -398,6 +403,25 @@ void ClearShin(const Leg& leg, const std::vector<float3>& points, const CUnit& u
 	s.target.y += SC::ShinLift(SC::Length(s.end - s.knee), depth, LEVEL);
 }
 
+// Weighting a hinged walk against the bind pose can lower the whole foot even on flat ground.
+// Measure the rigidly grouped heel, toes and ankle on Plant's plane. Leave the swing and authored hinges intact.
+float AnkleLift(const Rig& r, const Leg& leg, const LocalModel& lm, const Pose& pose, const Step& s) {
+	if (leg.tip || leg.knee < 0 || leg.sole.y >= 0.0f) return 0.0f;
+	const Transform& ankle = pose.at[leg.foot];
+	const float middle = (ankle * leg.sole).y;
+	float low = ankle.t.y;
+	for (const int piece : r.anklePads) {
+		const LocalModelPiece& p = lm.pieces[piece];
+		if (piece != leg.foot && p.parent != &lm.pieces[leg.foot]) continue;
+		const Transform& part = pose.at[piece];
+		const float3 up = part.r.InverseNormalized().Rotate(float3{0.0f, part.s, 0.0f});
+		for (const SVertexData& v : p.original->GetVerticesVec())
+			low = std::min(low, part.t.y + up.dot(v.pos));
+	}
+	// DESIGN: at most the ankle's bind height. No extra ground queries or per-unit history.
+	return std::clamp(-SC::PlantedGap(middle, low, s.normal.y) - LEVEL, 0.0f, -leg.sole.y);
+}
+
 // L24375: the Human stride lifts both feet and the Grey walk blend dips below the floor.
 // Measure the posed mesh before stance, including heel/toe roll. Project onto the same plane
 // as Plant, with no extra terrain queries. The existing solver still limits reach and folding.
@@ -420,6 +444,13 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 	bool uneven = false;
 	for (size_t i = 0; i < r.legs.size(); ++i)
 		uneven |= Plant(r.legs[i], pose, ground, steps[i]);
+	if (!r.anklePads.empty() && deck < 0) {
+		for (size_t i = 0; i < r.legs.size(); ++i) {
+			const float lift = AnkleLift(r, r.legs[i], u.localModel, pose, steps[i]);
+			steps[i].target.y += lift;
+			uneven |= lift > 0.0f;
+		}
+	}
 	if (r.fitStride && deck < 0) {
 		const float lift = SC::StrideLift(FootGap(r.legs[0], u.localModel, pose, steps[0]),
 			FootGap(r.legs[1], u.localModel, pose, steps[1]), LEVEL);
