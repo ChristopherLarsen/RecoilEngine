@@ -133,9 +133,17 @@ protected:
 		else if (name == "map") {
 			const float now = HudKit::Now();
 			const bool reduced = ProfileIs("reducemotion", true);
+			// PARITY (W029): the original's minimap is a world view with markers off (minimap.lua:116), so it draws the
+			// same rings as the main view (worldview.lua:1073-1120): two a 1.2 s cycle, each growing in 1 s to a quarter
+			// of the view's height across as it fades. The map view spans the map's depth.
+			const float span = Input::MapSize().z;
 			if (!hidden) for (const auto& p: pings) {
-				const float pulse = reduced ? 1.0f : C::PingPulse(now - p.at);
-				S::MapRing(Colour(p.kind, 0.35f + 0.65f * pulse), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: ring
+				if (reduced) {
+					S::MapRing(Colour(p.kind, 1.0f), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: a still ring
+					continue;
+				}
+				for (const auto& ring: C::PingRings(now - p.at, p.Life()))
+					S::MapRing(Colour(p.kind, ring.alpha), p.place.x, p.place.z, ring.reach * span * 0.5f, 32);   // DESIGN: half across, parts
 			}
 		}
 		else if (name == "renameunit") {
