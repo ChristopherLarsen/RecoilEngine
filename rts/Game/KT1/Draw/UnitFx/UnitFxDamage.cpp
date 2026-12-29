@@ -209,6 +209,14 @@ AmbientKind AmbientOf(const Core::Fx::UnitDefFx& def) {
 	return (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth || IsStructure(def)) ? def.ambient : AmbientKind::None;
 }
 
+bool SelfStealth(const Core::Fx::UnitFxSample& sample) { return (sample.flags & UnitFlag::SelfStealth) != 0; }
+
+// a unit with no look of its def shows the stealth field's motes while its own stealth upgrade works
+AmbientKind AmbientOf(const SeenUnit& u) {
+	const AmbientKind kind = AmbientOf(*u.def);
+	return kind == AmbientKind::None && SelfStealth(*u.sample) ? AmbientKind::Stealth : kind;
+}
+
 bool EconomyIndicator(AmbientKind kind, DetailBand detail) {
 	return detail != DetailBand::None && (kind == AmbientKind::Power || kind == AmbientKind::Extract);
 }
@@ -316,7 +324,7 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	if (seen.def == nullptr || seen.sample == nullptr) return;
 	if (AmbientSuppressed(f, seen)) return;   // power or switch can change between polls
 	if (!f.fullView && (!seen.visible || (!seen.allied && (seen.sample->flags & UnitFlag::Cloaked) != 0))) return;
-	const AmbientKind kind = AmbientOf(*seen.def);
+	const AmbientKind kind = AmbientOf(seen);
 	if (kind == AmbientKind::None) return;
 	if (kind == AmbientKind::MusterGate) return EmitGate(s, f, e, seen);
 	const Recipe& recipe = AmbientRecipe(*e.book, *seen.def, kind);
@@ -324,7 +332,7 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
 	const DetailBand detail = DetailOf(f.config, seen.dist, seen.icon, e.fullOpen, e.anyOpen);
 	if (e.gates.Of(Gate::Ambient) == Why::Guard && !EconomyIndicator(kind, detail)) return;
-	if ((seen.sample->flags & UnitFlag::Active) == 0 || detail == DetailBand::None) return;
+	if (((seen.sample->flags & UnitFlag::Active) == 0 && !SelfStealth(*seen.sample)) || detail == DetailBand::None) return;
 	const Faction faction = seen.def->faction;
 	const bool smoky = faction == Faction::Human || faction == Faction::Arachnid;     // DESIGN: U.AmbientParts' factions
 	const auto shows = [smoky, detail](const Part& p) { return PartShows(p, smoky, detail); };
@@ -491,7 +499,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 	}
 	std::vector<Candidate> found, gates;
 	for (const SeenUnit& u : structures) {
-		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;   // an icon takes no place
+		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(u) == AmbientKind::None) continue;   // an icon takes no place
 		if (AmbientSuppressed(f, u)) continue;
 		if (u.def->ambient == AmbientKind::MusterGate) {
 			if (GateLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
@@ -499,7 +507,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		}
 		if (e.gates.Of(Gate::Ambient) == Why::Guard) {
 			if ((u.sample->flags & UnitFlag::Active) == 0 || (!f.fullView && !u.allied && (u.sample->flags & UnitFlag::Cloaked) != 0)) continue;
-			if (!EconomyIndicator(AmbientOf(*u.def), DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen))) continue;
+			if (!EconomyIndicator(AmbientOf(u), DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen))) continue;
 		}
 		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
 	}
