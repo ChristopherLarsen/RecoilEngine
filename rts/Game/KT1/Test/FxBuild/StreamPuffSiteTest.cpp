@@ -161,6 +161,35 @@ KT1_CASE("FXR-VORTEX-LINES", "only the vortex draws a faint line along each stre
 	KT1_CHECK(Near3(lines[1].pos, 100, 20, 0) && Near(lines[1].rgba[3], 0.35f));
 }
 
+KT1_CASE("FXR-VORTEX-MOVING", "a moving builder has no ribbon even when another stream keeps the draw pass live") {
+	Rig rig;
+	rig.c.max_emitters = 2;
+	std::vector<ReclaimPair> pairs = {Pair(4, true), Pair(5), Pair(6)};
+	pairs[0].nozzle.x = 80.0f;
+	pairs[2].nozzle.x = 120.0f;
+	std::vector<ReclaimVertex> lines;
+	rig.Step(3, pairs, 0.05f);
+	KT1_CHECK(!rig.s.particles.empty());
+	for (const auto& p : rig.s.particles) KT1_CHECK_EQ(p.builder, 5);
+	VortexLines(rig.c, 3, pairs, lines);
+	KT1_CHECK_EQ(lines.size(), size_t(2));
+	if (lines.size() == 2) KT1_CHECK(Near3(lines[1].pos, 100, 20, 0));
+	// No promotion of the third pair. The second's in-flight particles can outlive its line.
+	pairs[1].moving = true;
+	rig.Step(3, pairs, 0.0f);
+	KT1_CHECK(!rig.s.particles.empty());
+	VortexLines(rig.c, 3, pairs, lines);
+	KT1_CHECK(lines.empty());
+	pairs[0].moving = false;
+	VortexLines(rig.c, 3, pairs, lines);
+	KT1_CHECK_EQ(lines.size(), size_t(2));
+	if (lines.size() == 2) KT1_CHECK(Near3(lines[1].pos, 80, 20, 0));
+	VortexLines(rig.c, 2, pairs, lines);
+	KT1_CHECK(lines.empty());
+	VortexLines(rig.c, 3, {}, lines);
+	KT1_CHECK(lines.empty());
+}
+
 KT1_CASE("FXF-PUFF", "a puff shows only for a death the viewer could not see, over what is left of the unit") {
 	const FogPuffConfig c;
 	FogPuffState s;

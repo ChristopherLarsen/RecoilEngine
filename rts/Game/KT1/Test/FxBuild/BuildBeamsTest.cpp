@@ -166,6 +166,98 @@ KT1_CASE("FXB-ARACHNID-AXES", "central coordinates and the random sequence retai
 	KT1_CHECK(Near(plain.Unit(), inset.Unit()));
 }
 
+KT1_CASE("FXB-ATTACHED-SWITCH", "a posed tip follows its worker through two target changes, sight rejection and cancellation") {
+	for (int i = 0; i < static_cast<int>(Fx::Faction::Count); ++i) {
+		Rig rig;
+		const auto faction = static_cast<Fx::Faction>(i);
+		auto& form = rig.c.forms[i];
+		form.textured = true;
+		form.sparks = 1;
+		form.spark_every = 0.15f;
+		rig.c.weld.jitter = 0.0f;
+		Fx::BuildSample w = Work(Fx::BuildWork::Repair);
+		w.targetBuild = 1.0f;
+		w.points = 1;
+		w.targetPieces[0] = {93, 7, 2};
+		w.source = {3, 9, 1};
+		BuilderIn b = Builder(1, w, 1.0f, faction);
+		rig.Step({b}, 0.0f);
+		const float wait = form.start_s;
+		if (wait > 0.0f) {
+			KT1_CHECK(rig.s.beams.items.empty());
+			rig.Step({b}, wait + 0.01f);
+		}
+		KT1_CHECK_EQ(rig.s.stats.textured[i], 1u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], 1u);
+		if (rig.s.beams.items.empty()) { KT1_CHECK(false); continue; }
+		KT1_CHECK(Near3(rig.s.beams.items.front().startW, 3, 9, 1));
+		KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, 93, 7, 2));
+		w.source = {5, 8, 2};
+		float now = wait + 0.04f;
+		rig.Step({b}, now);
+		KT1_CHECK_EQ(rig.s.stats.textured[i], 2u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], 1u);
+		if (rig.s.beams.items.empty()) { KT1_CHECK(false); continue; }
+		KT1_CHECK(Near3(rig.s.beams.items.front().startW, 5, 8, 2));
+		KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, 93, 7, 2));
+		for (int visit : {1, 0}) {
+			w.target = 50 + visit;
+			w.targetMid.x = 100.0f + 80.0f * visit;
+			w.targetPieces[0].x = w.targetMid.x - 7.0f;
+			const auto before = rig.s.stats.textured[i];
+			const auto showers = rig.s.stats.showers[i];
+			now += 0.03f;
+			rig.Step({b}, now);
+			if (wait > 0.0f) {
+				KT1_CHECK_EQ(rig.s.stats.textured[i], before);
+				KT1_CHECK_EQ(rig.s.stats.showers[i], showers);
+				KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+				now += wait + 0.01f;
+				rig.Step({b}, now);
+			}
+			KT1_CHECK_EQ(rig.s.stats.textured[i], before + 1u);
+			KT1_CHECK_EQ(rig.s.stats.showers[i], showers + 1u);
+			if (rig.s.beams.items.empty()) { KT1_CHECK(false); continue; }
+			const auto& beam = rig.s.beams.items.front();
+			KT1_CHECK(Near3(beam.startW, 5, 8, 2));
+			KT1_CHECK(Near3(beam.endPhase, w.targetMid.x - 7.0f, 7, 2));
+		}
+		const auto beams = rig.s.stats.textured[i];
+		const auto showers = rig.s.stats.showers[i];
+		b.visible = false;
+		rig.Step({b}, now + 0.02f);
+		KT1_CHECK(!rig.s.sparks.empty());
+		KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], showers);
+		b.visible = true;
+		rig.Step({b}, now + 0.04f);
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 1u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], showers);
+		rig.Step({}, now + 0.06f);
+		KT1_CHECK(rig.s.starts.empty() && !rig.s.sparks.empty());
+		KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+		// An omitted input is the frame adapter's actual LOS gate. Delay the first return again.
+		now += 0.08f;
+		rig.Step({b}, now);
+		if (wait > 0.0f) {
+			KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 1u);
+			KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+			now += wait + 0.01f;
+			rig.Step({b}, now);
+		}
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 2u);
+		const auto resumed = rig.s.stats.showers[i];
+		rig.Step({}, now + 0.01f);
+		KT1_CHECK(rig.s.starts.empty());
+		KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+		rig.Step({}, now + rig.c.weld.spark_life + 0.1f);
+		KT1_CHECK(rig.s.beams.items.empty() && rig.s.sparks.empty());
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 2u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], resumed);
+	}
+}
+
 KT1_CASE("FXB-HEAT", "all textured forms register separately and the spark thins and cools after work stops") {
 	for (int i = 0; i < static_cast<int>(Fx::Faction::Count); ++i) {
 		Rig rig;

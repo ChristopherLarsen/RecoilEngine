@@ -14,6 +14,7 @@
 
 #include "Game/KT1/Draw/FxBuild/BuildBeams.h"
 #include "Game/KT1/Draw/FxBuild/ReclaimStream.h"
+#include "Game/KT1/Draw/FxCommon/CommanderFx.h"
 
 namespace KT1::FxBuild {
 
@@ -47,6 +48,13 @@ constexpr float LICK_RATE = 8.0f;            // DESIGN: cells a second of the pl
 constexpr float RING_S = 0.6f;               // DESIGN: seconds a ring takes to grow
 constexpr float MUZZLE_GLOW = 0.5f;          // DESIGN: the muzzle's glow, of the hit point's
 constexpr float TEX_SPARK_TRAIL = 2.0f;      // DESIGN: a textured spark's streak, of the plain one
+}
+
+// Unit welds and captures use faction forms. Keep feature work and every reclaim backend unchanged.
+inline Core::Fx::Faction BeamFaction(const Core::Fx::UnitDefFx& def, const Core::Fx::BuildSample& w)
+{
+	if (w.targetIsFeature != 0 || !(Welds(w.kind) || w.kind == Core::Fx::BuildWork::Capture)) return def.faction;
+	return KT1::FxDraw::CommanderFaction(def);
 }
 
 struct ZapTarget { int32_t builder = -1, target = -1; };
