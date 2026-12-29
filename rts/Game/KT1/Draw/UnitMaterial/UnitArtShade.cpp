@@ -22,9 +22,11 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/Units/KT1PlainShadow.h"
+#include "Sim/Misc/GlobalSynced.h"      // KT1 lint: allow draw-sim-include the step number, read only
 #include "Sim/Units/Unit.h" // KT1 lint: allow draw-sim-include reads the draw unit and its local model
 #include "Sim/Units/UnitDef.h"          // KT1 lint: allow draw-sim-include the table is made from the unit definitions, once
 #include "Sim/Units/UnitDefHandler.h"   // KT1 lint: allow draw-sim-include the table is made from the unit definitions, once
+#include "Sim/Units/UnitHandler.h"      // KT1 lint: allow draw-sim-include a product's factory, read only
 #include "System/Log/ILog.h"
 
 namespace KT1::UnitArtShade {
@@ -34,6 +36,8 @@ namespace UM = Core::UnitMaterial;
 
 struct State {
 	std::vector<float> modelScales;
+	std::vector<uint8_t> lowers;              // by definition id: a Hadean factory, which lowers its products onto the pad
+	std::vector<UM::LiftRow> lifts;           // by unit id; each unit is uploaded by one thread
 	std::vector<std::string> normalByType;    // by texture type; empty: the stock shading
 	std::vector<int> factionByType;           // by texture type: FactionTeamColor::Faction of its definitions
 	std::vector<int> defs;                    // the definitions of those types
@@ -147,15 +151,31 @@ void SetConstruction(bool on) { s.construction = on; }
 
 void InitModelScales() {
 	s.modelScales.assign(unitDefHandler->NumUnitDefs() + 1, 1.0f);
+	s.lowers.assign(unitDefHandler->NumUnitDefs() + 1, 0);
+	s.lifts.assign(unitHandler.MaxUnits(), {});
 	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
 		if (def.id <= 0) continue;
 		s.modelScales[def.id] = UM::CommanderScale(Param(def, "art_model"));
+		s.lowers[def.id] = def.IsFactoryUnit() && def.IsImmobileUnit() && Param(def, "art_model").ends_with("_z");
 	}
 }
 
 float ModelScale(const CUnit* unit) {
 	const auto id = static_cast<size_t>(unit->unitDef->id);
 	return id < s.modelScales.size() ? s.modelScales[id] : 1.0f;
+}
+
+UM::LiftSamples PadLiftOf(const CUnit* unit) {
+	const auto id = static_cast<size_t>(unit->id);
+	if (id >= s.lifts.size() || unit->unitDef->IsImmobileUnit()) return {};
+	UM::LiftRow& row = s.lifts[id];
+	if (!unit->beingBuilt) return row.lift == 0.0f ? UM::LiftSamples{} : row.Next(gs->frameNum, 0.0f);
+	const CUnit* factory = unit->exitFactoryId >= 0 ? unitHandler.GetUnit(unit->exitFactoryId) : nullptr;
+	if (factory == nullptr || unit->model == nullptr) return {};
+	const auto def = static_cast<size_t>(factory->unitDef->id);
+	if (def >= s.lowers.size() || s.lowers[def] == 0) return {};
+	const float seconds = unit->buildTime / std::max(factory->unitDef->buildSpeed, 0.01f);
+	return row.Next(gs->frameNum, UM::PadLift(unit->buildProgress, unit->model->height, seconds));
 }
 
 // Legacy and Lua-material draws work in the unit's local coordinate frame.

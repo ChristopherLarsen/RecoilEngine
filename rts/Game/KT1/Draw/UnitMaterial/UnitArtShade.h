@@ -9,6 +9,7 @@
 #ifndef KT1_DRAW_UNIT_ART_SHADE_H
 #define KT1_DRAW_UNIT_ART_SHADE_H
 
+#include "Game/KT1/Core/UnitMaterial/PadLowering.h"
 #include "Game/KT1/Core/UnitMaterial/WorldPose.h"
 
 class CUnit;
@@ -30,6 +31,8 @@ void Reset();
 // transforms are scaled; both animation samples retain the same world origin.
 void InitModelScales();
 float ModelScale(const CUnit* unit);
+// L019: how far above its place a Hadean factory's product is drawn at the last step and at this one; once a step per unit
+Core::UnitMaterial::LiftSamples PadLiftOf(const CUnit* unit);
 void DrawLocalModel(const CUnit* unit);
 
 template<typename T>
@@ -45,6 +48,9 @@ inline void ScaleWorld(const CUnit* unit, Pose& prev, Pose& curr) {
 	const float scale = ModelScale(unit);
 	prev.s *= scale;
 	curr.s *= scale;
+	const auto lift = PadLiftOf(unit);
+	prev.t.y += lift.prev;
+	curr.t.y += lift.now;
 }
 
 // the engine shades this definition now
