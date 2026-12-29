@@ -108,7 +108,7 @@ private:
 
 public:
 	void DefsRead();   // after the defs are set
-	bool Launching(int32_t unit, float holdS) const;   // Core/Silo/Hatch.h
+	bool Launching(int32_t unit, float holdS, int32_t born = 0) const;   // Core/Silo/Hatch.h
 	bool Paused(const CUnit& u) const;
 };
 

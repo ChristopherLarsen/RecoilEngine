@@ -355,6 +355,18 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	}
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
+	// DESIGN: Human R3 and Grey R2 tactical silos. Only the matching leaf pair, never an authored clip.
+	if ((def.name == "t2_tml_a" || def.name == "t2_tml_y") && modelName != cp.end() && modelName->second == def.name
+		&& d.launchDoor && d.func.d.openS > 0 && in.desc.Str("a_work") == "none" && def.IsImmobileUnit()
+		&& !d.upgrade && !d.hasLayers && !d.hasRoleClips && !d.crane.Active() && cp.find("clips") == cp.end()
+		&& !def.collisionVolume.DefaultToPieceTree() && !def.selectionVolume.DefaultToPieceTree()
+		&& d.weapons.size() == 1 && d.weapons.front().shot.unpack) {
+		const int base = in.P("base"), front = in.P("lid1"), rear = in.P("lid2");
+		const auto leaf = [&](int i) {
+			return i >= 0 && model->pieceObjects[i]->parent == model->pieceObjects[base] && model->pieceObjects[i]->children.empty();
+		};
+		if (base >= 0 && front != rear && front == d.weapons.front().lid && leaf(front) && leaf(rear)) d.tacticalRear = rear;
+	}
 	return d;
 }
 
