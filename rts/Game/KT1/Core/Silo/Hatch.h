@@ -17,10 +17,10 @@ inline int32_t FireFrame(const State& state, const Missile& m, float fps) {
 }
 
 // from the order until holdS after the missile has left
-inline bool HatchOpen(const State& state, int32_t owner, int32_t frame, float holdS, float fps) {
+inline bool HatchOpen(const State& state, int32_t owner, int32_t frame, float holdS, float fps, int32_t born = 0) {
 	const int32_t hold = Frames(holdS > 0 ? holdS : HATCH_HOLD_S, fps);
 	for (const auto& [id, m] : state.all) {
-		if (m.owner != owner || m.splitChild) continue;
+		if (m.owner != owner || m.splitChild || m.orderFrame < born) continue;
 		if (frame >= m.orderFrame && frame < FireFrame(state, m, fps) + hold) return true;
 	}
 	return false;

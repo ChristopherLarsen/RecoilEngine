@@ -561,7 +561,7 @@ void Silo::Frame(int32_t f) {
 	Fx::ReportSilo(*this, f);
 }
 
-bool Silo::Launching(int32_t unit, float holdS) const { return SI::HatchOpen(state, unit, gs->GetLuaSimFrame(), holdS, FPS); }
+bool Silo::Launching(int32_t unit, float holdS, int32_t born) const { return SI::HatchOpen(state, unit, gs->GetLuaSimFrame(), holdS, FPS, born); }
 
 namespace SiloApi {
 bool Active() { return Silo::Find() != nullptr; }
@@ -586,9 +586,9 @@ float Progress(int unit) {
 	const auto it = r->state.silos.find(unit);
 	return it != r->state.silos.end() ? it->second.prog : 0.0f;
 }
-bool Launching(int unit, float holdS) {
+bool Launching(int unit, float holdS, int born) {
 	const Silo* r = Silo::Find();
-	return r != nullptr && r->Launching(unit, holdS);
+	return r != nullptr && r->Launching(unit, holdS, born);
 }
 bool Aims(int unit) {
 	const Silo* r = Silo::Find();

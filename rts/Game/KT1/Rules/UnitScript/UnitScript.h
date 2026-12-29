@@ -206,6 +206,7 @@ private:
 		KT1::Core::UnitAnim::Work::ArmLimits armLimits;
 		float buildS = 0;          // descriptor a_build_s: seconds of one build cycle; 0: the shared rates
 		float holdS = 0;           // descriptor a_hold_s: seconds a silo's door stays open after a launch; 0: the shared hold
+		int tacticalRear = -1;   // the second hinge of the paired tactical doors
 		bool launchDoor = false;   // the function door opens for a missile launch
 		bool hatchery = false;     // an Arachnid land factory: narrow arm stops
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders, arm_yaw_b and arm_b on the Arachnid land factories
@@ -276,6 +277,7 @@ private:
 	void StrideFrame(int frame);   // between two ticks: the pose of a walk or turn too quick for them
 	bool ClipsWait() const;        // the walk clips wait while a weapon stands unpacked
 	void AimPose(int frame);
+	void TacticalLids(bool spawn);
 	void Crawlers();
 	void Scrollers(int f);
 	void HullFrame(int f);
