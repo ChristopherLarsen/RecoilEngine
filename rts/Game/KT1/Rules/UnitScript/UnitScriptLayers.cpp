@@ -10,6 +10,7 @@
 #include <cmath>
 #include <vector>
 
+#include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
@@ -26,6 +27,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Game/KT1/Core/Common/Rate.h"
 
@@ -38,11 +40,18 @@ namespace {
 constexpr float STEP = 1.0f / GAME_SPEED;   // clip seconds a frame: these clips play as authored
 }
 
+// DS-000018: the current product keeps the arms until UpgradeWorld::Producing clears.
+bool CKT1UnitScript::RunningUpgrade() const {
+	if (!KT1::EcoFrameApi::Upgrading(unit->id)) return false;
+	const CFactory* f = dynamic_cast<const CFactory*>(unit);
+	return KT1::Core::EconomyRules::Upgrade::UpgradeRuns(f != nullptr && f->curBuild != nullptr && f->curBuild->beingBuilt);
+}
+
 bool CKT1UnitScript::Upgraded() const {
 	const Definition& d = *definition;
 	if (!d.hasLayers || !d.layers.Has(LC::UPGRADE) || unit->beingBuilt) return false;
 	const LC::State& L = state->layers;
-	return KT1::EcoFrameApi::Upgrading(unit->id) || (!L.layers.empty() && L.layers[LC::UPGRADE].time > 0.0f);
+	return RunningUpgrade() || (!L.layers.empty() && L.layers[LC::UPGRADE].time > 0.0f);
 }
 
 // PARITY: URL0402_script.lua and XRL0403_script.lua OnStopBeingBuilt: no orders while it rises
@@ -142,7 +151,7 @@ void CKT1UnitScript::LayerFrame() {
 	if (set.Has(LC::UPGRADE)) {
 		LC::Layer& l = L.layers[LC::UPGRADE];
 		if (Upgraded()) {
-			const bool on = KT1::EcoFrameApi::Upgrading(unit->id);
+			const bool on = RunningUpgrade();
 			l.time = LC::UpgradeTime(l.time, set.clips[LC::UPGRADE].seconds, STEP, on, StructureUpgrade(unit));
 			for (int role = 0; role < LC::UPGRADE; ++role) L.layers[role].live = false;
 			if (definition->radarClip && (!l.live || !L.layers[LC::ACTIVATE].posed)) {

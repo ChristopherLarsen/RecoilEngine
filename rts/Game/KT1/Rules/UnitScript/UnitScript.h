@@ -319,6 +319,7 @@ private:
 	void ReloadFired(int weapon);
 	void ReloadStep();
 	void ShowCarried();
+	bool RunningUpgrade() const;   // the upgrade no longer waits for the current product
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
 	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat
 	bool Striding() const;   // the walk or a turn clip has the legs
