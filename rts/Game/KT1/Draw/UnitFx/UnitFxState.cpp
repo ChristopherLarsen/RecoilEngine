@@ -37,10 +37,21 @@ void ClearViewPools(UnitFxState& s) {
 	s.tails.clear();
 }
 
+// DESIGN: pools whose look is made in code: the config needs no row for them, but one of the same name replaces them
+static KT1::FxDraw::ParticlePoolConfig BuiltIn(Pool which) {
+	KT1::FxDraw::ParticlePoolConfig pool;
+	pool.max = 0;     // any other pool the config does not name is not made
+	if (which == Pool::HoverGlow) {
+		pool.max = 1024;      // 6 alive a unit
+		pool.look = "glow";
+		pool.flat = true;
+	}
+	return pool;
+}
+
 void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits) {
 	for (int i = 0; i < static_cast<int>(Pool::Count); i++) {
-		KT1::FxDraw::ParticlePoolConfig pool;
-		pool.max = 0;     // a pool the config does not name is not made
+		KT1::FxDraw::ParticlePoolConfig pool = BuiltIn(static_cast<Pool>(i));
 		for (const NamedPool& row : c.pools)
 			if (row.name == PoolName(static_cast<Pool>(i))) pool = row.pool;
 		KT1::FxDraw::InitPool(s.pools[i], pool);

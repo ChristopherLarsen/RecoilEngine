@@ -30,7 +30,7 @@ namespace KT1::UnitFx {
 using Core::Fx::Vec3;
 
 enum class Pool : uint8_t { Smoke, Spark, Glow, Wreck, SpriteSmoke, SpriteFire, SpriteSpark, SpriteDust, SpriteFlash,
-	MoveFoam, MoveBow, MoveRipple, MoveBubble, MoveSpray, MoveDust, Count };
+	MoveFoam, MoveBow, MoveRipple, MoveBubble, MoveSpray, MoveDust, HoverGlow, Count };
 
 // a unit as the caller sees it this frame
 struct SeenUnit {
