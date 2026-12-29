@@ -79,6 +79,8 @@ struct NewMark {
 };
 
 void Mark(TrackState& s, const TrackConfig& c, const NewMark& n, float now, DecalOutput& out) {
+	// A later call for this same step also counts scuffs and wash in the original budget.
+	if (n.kind != MarkKind::Print && n.life > 0.0f && s.hullMarks < s.budget.perStep) ++s.hullMarks;
 	if (s.made >= s.budget.perStep) {
 		++s.stats.dropped;
 		return;
@@ -138,7 +140,8 @@ void FootPos(const TrackConfig& c, const WalkerIn& u, int legs, int leg, float& 
 }
 
 void Footprint(TrackState& s, const TrackConfig& c, const WalkerIn& u, float x, float z, float now, DecalOutput& out) {
-	if (!u.takesTracks) return;
+	const bool allowed = s.printAt != nullptr ? s.printAt(x, z) : u.takesTracks;
+	if (!allowed) return;
 	const UnitDefFx& d = *u.def;
 	const float width = std::max(c.foot_min, c.foot_width * Width(d) * GaitOf(c, d.legs).print);
 	char texture[TEXTURE_NAME];
@@ -162,7 +165,11 @@ void Walk(TrackState& s, const TrackConfig& c, Slot slot, const WalkerIn& u, int
 	const float before = s.phase[slot];
 	const float phase = before + (dx * u.frontX + dz * u.frontZ) / Stride(c, d);
 	s.phase[slot] = phase;
-	int show = -1;     // asked at the first contact
+	// Decide once for the whole foot group. A corrected mark must neither
+	// suppress nor add another walker's contacts at the last slot.
+	const bool visible = u.showable && u.y - u.groundY < c.contact_height;
+	const bool contact = visible && s.hullMarks < s.budget.perStep;
+	const bool print = visible && s.made < s.budget.perStep;
 	for (int leg = 0; leg < d.legs; ++leg) {
 		const float offset = LegOffset(gait, leg) - c.contact_phase;
 		if (std::floor(phase + offset) == std::floor(before + offset)) continue;
@@ -170,13 +177,15 @@ void Walk(TrackState& s, const TrackConfig& c, Slot slot, const WalkerIn& u, int
 		const int column = leg % Core::Fx::TRACK_FEET;
 		if (leg < Core::Fx::TRACK_FEET) ++s.steps[column][slot];
 		const uint32_t count = s.steps[column][slot];
-		if (show < 0) show = s.made < s.budget.perStep && u.showable && u.y - u.groundY < c.contact_height ? 1 : 0;
-		if (show == 0) continue;
+		if (!contact && !print) continue;
 		float x = 0.0f, z = 0.0f;
 		FootPos(c, u, d.legs, leg, x, z);
 		const uint32_t every_n = static_cast<uint32_t>(std::max(gait.print_every, 1));
-		if (!(s.budget.thin && count % every_n != 0)) Footprint(s, c, u, x, z, now, out);
-		contacts.push_back({u.unit, x, u.y, z, SizeOf(c, d), d.legs, static_cast<int32_t>(count)});
+		if (!s.budget.thin || count % every_n == 0) {
+			if (u.takesTracks && c.life_prints > 0.0f && s.hullMarks < s.budget.perStep) ++s.hullMarks;
+			if (print) Footprint(s, c, u, x, z, now, out);
+		}
+		if (contact) contacts.push_back({u.unit, x, u.y, z, SizeOf(c, d), d.legs, static_cast<int32_t>(count)});
 	}
 }
 
@@ -291,6 +300,7 @@ void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> u
 	if (step != s.step) {
 		s.step = step;
 		s.made = 0;
+		s.hullMarks = 0;
 	}
 	++s.stats.frames;
 	if (s.scale <= 0.0f) return;

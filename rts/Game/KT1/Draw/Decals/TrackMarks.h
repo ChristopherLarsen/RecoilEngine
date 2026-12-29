@@ -228,7 +228,10 @@ struct TrackState {
 	TrackBudget budget;
 	float scale = 1.0f, nextState = 0.0f;
 	int32_t step = -1, made = 0;
+	int32_t hullMarks = 0;  // M021: keep contact admission on its original hull-cell budget
 	TrackStats stats;
+	// M021: sample the final contact after projection and any interpolation.
+	bool (*printAt)(float x, float z) = nullptr;
 };
 
 struct Contact { int32_t unit = -1; float x = 0.0f, y = 0.0f, z = 0.0f; uint8_t size = 0; int32_t legs = 0, step = 0; };
