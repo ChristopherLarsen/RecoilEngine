@@ -22,6 +22,7 @@ const char* LookShader(ParticleLook look) {
 		case ParticleLook::Spark: return PARTICLE_SPARK_FS;
 		case ParticleLook::Glow: return PARTICLE_GLOW_FS;
 		case ParticleLook::Bubble: return PARTICLE_BUBBLE_FS;
+		case ParticleLook::Arcs: return PARTICLE_ARCS_FS;
 		case ParticleLook::Smoke: break;
 	}
 	return PARTICLE_SMOKE_FS;
@@ -95,7 +96,7 @@ bool ParticleRenderer::Init(const char* name, const ParticlePoolConfig& config, 
 	if (gl == nullptr) return false;
 	gl->texture = config.texture;
 	const ParticleLook look = LookOf(config.look);
-	gl->additive = look == ParticleLook::Spark || look == ParticleLook::Glow;
+	gl->additive = look == ParticleLook::Spark || look == ParticleLook::Glow || look == ParticleLook::Arcs;
 	return true;
 }
 

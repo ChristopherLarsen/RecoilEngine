@@ -88,7 +88,7 @@ constexpr uint32_t SiteGrows = 1u << 16;      // SynUnitDef::SiteGrows
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
-enum class AmbientKind : uint8_t { None, Power, Extract, Jammer, Stealth, MusterGate };   // MusterGate has its own pad layout
+enum class AmbientKind : uint8_t { None, Power, Extract, Jammer, Stealth, MusterGate, Radar };   // MusterGate and Radar are drawn by code, not by a recipe
 
 struct UnitDefFx {
 	char name[NAME_LEN] = {0};

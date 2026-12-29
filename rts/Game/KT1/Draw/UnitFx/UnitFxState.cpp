@@ -41,6 +41,11 @@ void ClearViewPools(UnitFxState& s) {
 static KT1::FxDraw::ParticlePoolConfig BuiltIn(Pool which) {
 	KT1::FxDraw::ParticlePoolConfig pool;
 	pool.max = 0;     // any other pool the config does not name is not made
+	if (which == Pool::Signal) {
+		pool.max = 1024;      // the most structures with an ambient look (80 at full effects) times the 8 arcs of one alive
+		pool.look = "arcs";
+		pool.grow = 1.0f;
+	}
 	if (which == Pool::HoverGlow) {
 		pool.max = 1024;      // 6 alive a unit
 		pool.look = "glow";
