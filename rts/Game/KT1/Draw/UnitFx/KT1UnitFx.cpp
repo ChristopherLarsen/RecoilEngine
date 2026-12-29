@@ -48,7 +48,7 @@ constexpr size_t ASKS_MAX = 4096;         // DESIGN: events kept while no frame 
 // the order of gfx_unit_fx.lua DrawWorld: alpha smoke and dust first, additive fire and glows over them
 constexpr Pool DRAW_ORDER_OF[] = {Pool::HoverGlow, Pool::MoveRipple, Pool::MoveFoam, Pool::MoveBow, Pool::MoveBubble, Pool::MoveDust,
 	Pool::MoveSpray, Pool::Wreck, Pool::SpriteDust, Pool::SpriteSmoke, Pool::Smoke, Pool::SpriteFire,
-	Pool::Glow, Pool::SpriteSpark, Pool::SpriteFlash, Pool::Spark};
+	Pool::Glow, Pool::SpriteSpark, Pool::SpriteFlash, Pool::Spark, Pool::Signal};
 static_assert(std::size(DRAW_ORDER_OF) == static_cast<size_t>(Pool::Count));
 constexpr const char* NO_BIOME = "meadow";     // DESIGN: a map without a biome file counts as this one
 

@@ -216,13 +216,14 @@ AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField
 	while (end < ecoCode.size() && std::isupper(static_cast<unsigned char>(ecoCode[end])) != 0) ++end;
 	const std::string_view cls = ecoCode.substr(at, end - at);
 	if (cls == "PGEN" || cls == "HYDRO") return AmbientKind::Power;
+	if (cls == "RADAR" || cls == "OMNI") return AmbientKind::Radar;
 	return cls == "MEX" ? AmbientKind::Extract : AmbientKind::None;
 }
 
 uint8_t AmbientTierOf(std::string_view ecoCode) {
 	constexpr uint8_t HYDRO = 4, TOP = 3;
 	const AmbientKind kind = AmbientKindOf(ecoCode, false);
-	if (kind == AmbientKind::None) return 0;
+	if (kind != AmbientKind::Power && kind != AmbientKind::Extract) return 0;
 	if (ecoCode.find("-HYDRO") != std::string_view::npos) return HYDRO;
 	return static_cast<uint8_t>(std::clamp(ecoCode[1] - '0', 1, static_cast<int>(TOP)));
 }
@@ -262,7 +263,8 @@ UnitNeed NeedOf(const UnitDefFx& def) {
 	need.mayCloak = (def.flags & UnitDefFlag::CanCloak) != 0;
 	need.contrail = (def.flags & UnitDefFlag::CanFly) != 0;
 	need.submarine = (def.flags & UnitDefFlag::Submarine) != 0;
-	if (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth) need.field = def.ambient;
+	if (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth || def.ambient == AmbientKind::Radar)
+		need.field = def.ambient;
 	need.extractor = def.ambient == AmbientKind::Extract;
 	return need;
 }

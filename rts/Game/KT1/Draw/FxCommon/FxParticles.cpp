@@ -34,6 +34,7 @@ ParticleLook LookOf(const std::string& name) {
 	if (name == "spark") return ParticleLook::Spark;
 	if (name == "bubble") return ParticleLook::Bubble;
 	if (name == "glow") return ParticleLook::Glow;
+	if (name == "arcs") return ParticleLook::Arcs;
 	return ParticleLook::Smoke;
 }
 

@@ -35,7 +35,7 @@ WeaponType WeaponTypeOf(std::string_view name);
 bool ReadMuzzleColour(std::string_view text, float (&rgb)[3]);
 // gamedata/fx_unit_fx.lua U.Faction: the eco code's last letter, else the name's prefix, else Human
 Faction UnitFactionOf(std::string_view ecoCode, bool hasEcoCode, std::string_view name);
-// U.AmbientKind: a jammer by spc_jam_radius, else power or extractor by the eco code's class
+// U.AmbientKind: a jammer by spc_jam_radius, else power, extractor or radar by the eco code's class
 AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField = false);
 uint8_t AmbientTierOf(std::string_view ecoCode);     // UnitDefFx::ambientTier
 // the movement descriptor (customParams pm_desc, "key=value;..."): fills loco, legs, parts, desc*, and the TreadMarks and
@@ -67,6 +67,7 @@ inline bool FieldOff(AmbientKind kind, bool coverage, const IntelCoverage::RingR
 	if (!coverage) return false;
 	if (kind == AmbientKind::Jammer) return reach.jam <= 0;
 	if (kind == AmbientKind::Stealth) return reach.stealthRadar <= 0 && reach.stealthSonar <= 0;
+	if (kind == AmbientKind::Radar) return reach.radar <= 0 && reach.omni <= 0;
 	return false;
 }
 
