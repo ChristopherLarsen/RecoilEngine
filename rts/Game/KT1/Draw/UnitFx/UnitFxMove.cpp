@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
 
@@ -36,6 +37,19 @@ bool Due(const MoveLook& look, int32_t step, int32_t unit, int stride = 1) {
 	if (look.every_s <= 0.0f) return false;
 	const int32_t every = std::max(1, Core::Rate::Every(look.every_s));
 	return (step + unit) % (every * stride) == 0;
+}
+
+// DESIGN: wheel_1..4 in final/t4_land_mega_a.s3o, local X and Z (model forward).
+// Scale with the same loaded radius as the hull. Use one marker per existing dust beat.
+Vec3 CrawlerWheel(const SeenUnit& u, float fx, float fz, int32_t beat) {
+	constexpr float FILE_RADIUS = 30.417675f;
+	struct Wheel { float x, z; };
+	constexpr Wheel wheels[] = {{2.9f, 19.6f}, {-5.9f, -14.8f}, {-2.9f, 19.6f}, {5.9f, -14.8f}};
+	// Swap each pair on alternate cycles so a half-rate tundra contact can visit both ends.
+	const int32_t slot = (beat % 4) ^ ((beat / 4) % 2);
+	const Wheel p = wheels[slot];
+	const float scale = u.radius / FILE_RADIUS;
+	return {u.pos.x + (fx * p.z - fz * p.x) * scale, 0.0f, u.pos.z + (fz * p.z + fx * p.x) * scale};
 }
 
 // DESIGN: keep at least half the bow pool available to ships. Inspect it only once on a step requesting hover crests.
@@ -263,16 +277,37 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 				Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
 			}
 		} else if (moving && !water && (hover || def.loco == Locomotion::Treads || def.loco == Locomotion::Wheels)) {
-			const auto biome = e.world.biomeAt != nullptr ? e.world.biomeAt(e.world.ctx, stern) : e.biome;
-			const MoveLook* dust = &rules.dust;
-			for (const DustLook& row : rules.dust_types)
-				if (row.biome == biome) { dust = &row.look; break; }
+			const auto lookup = [&](std::string_view key) -> const MoveLook* {
+				for (const DustLook& row : rules.dust_types)
+					if (row.biome == key) return &row.look;
+				return &rules.dust;
+			};
+			auto biome = e.world.biomeAt != nullptr ? e.world.biomeAt(e.world.ctx, stern) : e.biome;
+			const MoveLook* dust = lookup(biome);
 			if (!Due(*dust, f.time.step, u.unit)) continue;
-			const float y = e.world.ground != nullptr ? GroundAt(e, stern.x, stern.z) : u.groundY;
+			float y = e.world.ground != nullptr ? GroundAt(e, stern.x, stern.z) : u.groundY;
 			if (y < 0.0f) continue;
-			const Vec3 at{stern.x, y + LAND_LIFT, stern.z};
+			const float maxLife = dust->life;
+			Vec3 at = stern;
+			float drift = -3.0f;   // DESIGN: elmos per second
+			if (def.loco == Locomotion::Treads && std::string_view(def.name) == "t4_land_mega_a") {
+				// Spend only a permitted stern beat. A wet or disabled wheel drops its turn without a retry.
+				if (flat <= 0.0f || u.radius <= 0.0f || e.world.ground == nullptr || maxLife <= 0.0f || dust->alpha <= 0.0f) continue;
+				at = CrawlerWheel(u, fx, fz, (f.time.step + u.unit) / Core::Rate::Every(dust->every_s));
+				y = GroundAt(e, at.x, at.z);
+				if (y < 0.0f) continue;
+				if (e.world.biomeAt != nullptr) {
+					biome = e.world.biomeAt(e.world.ctx, at);
+					dust = lookup(biome);
+					if (dust->life <= 0.0f || dust->alpha <= 0.0f || !Due(*dust, f.time.step, u.unit)) continue;
+				}
+				if (fx * v.x + fz * v.z < 0.0f) drift = -drift;
+			}
+			at.y = y + LAND_LIFT;
 			const Rgb tint = dust == &rules.dust ? DustColour(f, biome) : white;
-			Put(s, f, e, Pool::MoveDust, *dust, at, {-fx * 3.0f, DUST_UP, -fz * 3.0f}, scale, tint);   // DESIGN: drift
+			MoveLook look = *dust;
+			look.life = std::min(maxLife, look.life);   // keep the original lifetime budget across biome boundaries
+			Put(s, f, e, Pool::MoveDust, look, at, {fx * drift, DUST_UP, fz * drift}, scale, tint);
 		}
 	}
 }
