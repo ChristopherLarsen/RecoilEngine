@@ -7,6 +7,7 @@
 #include "GlobalUnsynced.h"
 #include "WaitCommandsAI.h"
 #include "Game/Players/Player.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
@@ -953,6 +954,7 @@ void CSelectedUnitsHandler::SendCommand(const Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	SendSelect();
+	KT1::FrameBench::OrderSent(); // KT1 hook: FrameBench
 	clientNet->Send(CBaseNetProtocol::Get().SendCommand(gu->myPlayerNum, c.GetID(), c.GetTimeOut(), c.GetOpts(), c.GetNumParams(), c.GetParams()));
 }
 
@@ -1037,6 +1039,7 @@ bool CSelectedUnitsHandler::SendCommandsToUnits(const std::vector<int>& unitIDs,
 		return false; // TODO: consider splitting into smaller packets rather than rejecting for oversize, as long as within throughput limits
 	}
 
+	KT1::FrameBench::OrderSent(); // KT1 hook: FrameBench
 	netcode::PackPacket* packet = new netcode::PackPacket(totalPacketLen);
 	*packet << static_cast<uint8_t >(NETMSG_AICOMMANDS)
 	        << static_cast<uint16_t>(totalPacketLen)

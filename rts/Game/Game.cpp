@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle/peace music
 #include "Game/KT1/Host/Patrol.h"
 #include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
@@ -1094,6 +1095,7 @@ void CGame::KillRendering()
 	icon::iconHandler.Kill();
 	spring::SafeDelete(geometricObjects);
 	KT1::AsyncView::Shutdown(); // KT1 hook: AsyncView
+	KT1::FrameBench::Stop(); // KT1 hook: FrameBench (no more extra pictures)
 	worldDrawer.Kill();
 	sceneTarget.Kill();
 
@@ -1878,7 +1880,7 @@ void CGame::SimFrame() {
 	const int patrolMode = localTrials | KT1::Core::Move::matchSpeed.patrol;
 	KT1::Patrol::mode = patrolMode;
 	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", patrolMode);
-	KT1::StepCosts::trace = profile;
+	KT1::StepCosts::trace = profile || KT1::FrameBench::Wants(KT1::FrameBench::Ledger); // KT1 hook: FrameBench
 	KT1::StepCosts::width = group;
 	if (gs->frameNum==0) LOG("[KT1Group] width=%d profile=%d",group,int(profile));
 	KT1::StepCosts::StartStep();
