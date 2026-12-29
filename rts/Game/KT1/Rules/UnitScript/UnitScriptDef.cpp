@@ -752,7 +752,9 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 			constexpr const char* MAST[] = {"RadarDeploy"};
 			CP::Clip mast;
 			ReadClips(file->second, in.scale, MAST, false, [&](const std::string& n) { return in.P(n); }, &mast);
-			if (UA::RadarClip::Fits(mast, out.radar)) {
+			const UA::RadarClip::Head head{in.P("lift"), in.P("tilt"), in.P("feed"),
+				{in.P("slide1"), in.P("slide2"), in.P("slide3"), in.P("slide4"), in.P("slide5"), in.P("slide6")}};
+			if (UA::RadarClip::Fits(mast, out.radar, head)) {
 				set.clips[LC::ACTIVATE] = std::move(mast);
 				out.radarClip = true;
 				out.hasRadar = false;

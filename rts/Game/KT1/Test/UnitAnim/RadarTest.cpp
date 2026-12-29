@@ -245,27 +245,71 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 	KT1_CHECK(resumed.all.size() == 1 && resumed.all[0].op == DO_MOVE && resumed.all[0].slot == 0 && resumed.all[0].a == 0);
 }
 
-KT1_CASE("ANM-RADAR-RIG", "only an authored mast stroke with all stages and a forward yaw endpoint replaces PM") {
+KT1_CASE("ANM-RADAR-RIG", "only the complete R5 stroke with a forward yaw endpoint replaces PM") {
 	RadarSaved rig;
+	const RadarClip::Head head{10, 11, 12, {13, 14, 15, 16, 17, 18}};
 	ClipPlayer::Clip clip;
-	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	auto fits = [&]() { return RadarClip::Fits(clip, rig, head); };
+	KT1_CHECK(!fits());
 	clip.seconds = 5.7f;
-	for (int i = 0; i < N_RADAR_MAST; ++i) {
-		rig.pieces[i] = i;
-		clip.tracks.push_back({i, 1, false, {{0, 0}, {clip.seconds, 1.26f}}});
-	}
-	rig.pieces[RD_SPIN] = RD_SPIN;
-	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	for (int i = 0; i < N_RADAR_PIECE; ++i) rig.pieces[i] = i;
+	const auto add = [&](int piece, int axis, bool turn) {
+		clip.tracks.push_back({piece, axis, turn, {{0, 0}, {clip.seconds, 1.26f}}});
+	};
+	for (int i = 0; i < N_RADAR_MAST; ++i) add(i, 1, false);
 	clip.tracks.push_back({RD_SPIN, 1, true, {{0, 0}, {4.2f, 44.8f}, {clip.seconds, 0}}});
-	KT1_CHECK(RadarClip::Fits(clip, rig));
+	KT1_CHECK(!fits());
+	add(head.lift, 1, false);
+	add(head.tilt, 0, true);
+	for (int axis = 0; axis < 3; ++axis) {
+		add(head.feed, axis, true);
+		for (int i = 0; i < N_RADAR_PETAL; ++i) add(RD_PETAL0 + i, axis, true);
+	}
+	for (int slide : head.slides) add(slide, 2, false);
+	for (int i : {0, 2, 3, 5}) add(head.slides[i], 0, false);
+	KT1_CHECK(clip.tracks.size() == 37 && fits());
+	for (auto& track : clip.tracks) {
+		const int piece = track.piece;
+		track.piece = -1;   // keep the total, lose one required channel
+		KT1_CHECK(!fits());
+		track.piece = piece;
+	}
 	clip.loop = true;
-	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	KT1_CHECK(!fits());
 	clip.loop = false;
-	clip.tracks.back().keys.back().value = 10;
-	KT1_CHECK(!RadarClip::Fits(clip, rig));
-	clip.tracks.back().keys.back().value = 0;
-	clip.tracks.front().piece = -1;
-	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	clip.tracks[RD_SPIN].keys.back().value = 10;
+	KT1_CHECK(!fits());
+}
+
+KT1_RATE_CASE("ANM-RADAR-STOW-RESTORE", "a nearly folded PM save with intel off never raises its masts on takeover") {
+	namespace LC = LayerClips;
+	namespace R = RadarClip;
+	constexpr float END = 5.7f;
+	const float dt = 1.0f / testCase.StepsPerSecond();
+	RadarState old;
+	old.at = DA_MAST_DOWN;
+	old.phase = DP_STOWING;
+	old.masts = 1;
+	old.wait = DW_MOVE;
+	old.waitSlot = 0;
+	LC::Layer layer;
+	KT1_CHECK(R::TakeLegacy(layer, old, END, false) && layer.posed && layer.time == 0);
+	ClipPlayer::Clip clip;
+	clip.seconds = END;
+	for (int i = 0; i < N_RADAR_MAST; ++i) clip.tracks.push_back({i, 1, false, {{0, 0}, {END, 1.26f}}});
+	float previous = 0.12f;
+	LC::Take(layer, clip, {previous, 0, 0});
+	for (int i = 0; i <= testCase.StepsPerSecond(); ++i) {
+		KT1_CHECK(!R::TakeLegacy(layer, old, END, false));
+		KT1_CHECK(R::Step(layer, END, dt, false, false, false, false) == R::Action::Pose);
+		const float first = LC::Shown(layer, clip, 0);
+		KT1_CHECK(first <= previous && first >= 0 && LC::Shown(layer, clip, 1) == 0 && LC::Shown(layer, clip, 2) == 0);
+		previous = first;
+		layer.age += dt;
+	}
+	KT1_CHECK(previous == 0 && layer.time == 0);
+	KT1_CHECK(R::Step(layer, END, dt, false, false, false, true) == R::Action::Pose && layer.time == END);   // Upgrade cancelled
+	KT1_CHECK(R::Step(layer, END, dt, false, false, false, false) == R::Action::Pose && layer.time < END);
 }
 
 KT1_RATE_CASE("ANM-RADAR-RATE", "RR-27: a petal takes its 0.7 s in as many steps as the game has, one a frame") {

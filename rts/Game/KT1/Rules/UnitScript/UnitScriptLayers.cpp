@@ -208,16 +208,16 @@ void CKT1UnitScript::RadarLayer(bool resumed) {
 	LC::Layer& layer = state->layers.layers[LC::ACTIVATE];
 	const int dish = definition->sensorPiece;
 	const float end = definition->layers.clips[LC::ACTIVATE].seconds;
-	// An older save can still have a PM motion in progress. Take its pose over through the normal layer fade.
-	if (!layer.posed && state->radar.s.phase != UA::DP_STOWED) {
+	const bool emitting = LayerWants(LC::ACTIVATE);
+	if (R::TakeLegacy(layer, state->radar.s, end, emitting || resumed)) {
 		StopSpin(dish, R::UP, 0);
-		layer.posed = true;
-		resumed = true;
+		LayerPose(LC::ACTIVATE, true);
+		return;
 	}
 	const bool spinning = FindAnim(ASpin, dish, R::UP) != anims.end();
 	const bool turning = FindAnim(ATurn, dish, R::UP) != anims.end();
 	const float before = layer.time;
-	switch (R::Step(layer, end, STEP, LayerWants(LC::ACTIVATE), spinning, turning, resumed)) {
+	switch (R::Step(layer, end, STEP, emitting, spinning, turning, resumed)) {
 		case R::Action::Pose: LayerPose(LC::ACTIVATE, resumed || layer.time != before); break;
 		case R::Action::Sweep:
 			if (!spinning) Spin(dish, R::UP, Rad(UA::Radar::SWEEP_DPS), 0);
