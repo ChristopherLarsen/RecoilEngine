@@ -331,7 +331,6 @@ namespace Capture {
 			LuaPushRawNamedCFunc(L, "RibbonScheduleReplay", LuaRibbonScheduleReplay);
 		}
 	}
-#ifndef HEADLESS
 	namespace {
 		unsigned int surfaceDraw = 0;
 		int surfaceLast = -1;
@@ -407,7 +406,6 @@ namespace Capture {
 #else
 	void SurfaceBegin() {}
 	void SurfaceTap(const char*) {}
-#endif
 
 }
 
