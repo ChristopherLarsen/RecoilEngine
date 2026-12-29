@@ -42,7 +42,7 @@ bool Spawn(int32_t effect, const float3& pos, const float3& dir, Core::Fx::Prior
 bool Spawn(std::string_view name, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length = 0.0f,
 	Core::Projectiles::HitEnd end = Core::Projectiles::HitEnd());
 // movement dust, spray, wake ...: priority "state"; the option decides which kinds draw
-bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos);
+bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos, bool quadPads = false);
 // a charge or torpedo met by a counter-shot at pos, fired from `from` (nullptr: unknown)
 bool Intercept(const float3& pos, const float3* from);
 
