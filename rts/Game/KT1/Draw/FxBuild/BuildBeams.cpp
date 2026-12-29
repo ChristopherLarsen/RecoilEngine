@@ -3,11 +3,11 @@
 // KT1 FxBuild: the beams, welding arcs, sparks and construction bands (LUA-FREE D15; gfx_build_fx.lua Draw and the drawn
 // half of gamedata/fx_build_logic.lua). The work itself (who builds what, within reach) comes from the sim's samples.
 
-#include "System/Log/ILog.h"
 #include "Game/KT1/Draw/FxBuild/BuildBeamsLogic.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace KT1::FxBuild {
 namespace {
@@ -206,8 +206,12 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		}
 		if (basePick && b.faction == Core::Fx::Faction::Hadean && b.hadeanFront.on) {
 			next = OnFront(b.hadeanFront, raw);
-			LOG("[KT1] ZFRONT w=%d t=%d ms=%d first=%d moved=%d raw=%.3f,%.3f,%.3f end=%.3f,%.3f,%.3f", b.builder, w.target, static_cast<int>(now * 1000.0f),
+			if (frontTrace != nullptr) {
+			char line[256];   // trial only
+			std::snprintf(line, sizeof(line), "[KT1] ZFRONT w=%d t=%d ms=%d first=%d moved=%d raw=%.3f,%.3f,%.3f end=%.3f,%.3f,%.3f", b.builder, w.target, static_cast<int>(now * 1000.0f),
 				same ? 0 : 1, (next == raw) ? 0 : 1, raw.x, raw.y, raw.z, next.x, next.y, next.z);
+			frontTrace(line);
+			}
 		}
 		Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
 		fresh.panelShift = {next.x - raw.x, next.y - raw.y, next.z - raw.z};

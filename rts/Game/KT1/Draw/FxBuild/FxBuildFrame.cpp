@@ -395,6 +395,7 @@ void System::StepFinishes(const DrawContext& ctx) {
 
 // the builders at work that are in view, seen and drawn as models, at the places they are drawn
 void System::GatherBuilders(const DrawContext& ctx) {
+	frontTrace = [](const char* line) { LOG("%s", line); };   // trial only
 	work.clear();
 	builders.clear();
 	const auto* samples = ctx.view.Snapshots<Fx::BuildSample>();

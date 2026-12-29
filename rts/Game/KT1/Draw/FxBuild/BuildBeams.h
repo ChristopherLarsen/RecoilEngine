@@ -248,6 +248,7 @@ Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age);
 void InitBeamsState(BeamsState& s, const BeamsConfig& c);
 // writes the frame's beams, bands, zaps and sparks
 void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> builders, bool limiting, float now);
+inline void (*frontTrace)(const char*) = nullptr;   // trial only: the engine side sets where the lines go
 
 } // namespace KT1::FxBuild
 
