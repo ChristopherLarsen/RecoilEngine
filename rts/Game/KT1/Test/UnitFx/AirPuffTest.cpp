@@ -77,7 +77,9 @@ KT1_RATE_CASE("UFXW-PUFF-GLOW", "a Hadean bomber's glow rides with its nozzle; a
 	c.Set("t1_air_bomb_z");
 	KT1_CHECK_EQ(c.Pulse(Pool::Glow, 0), 0u);
 	KT1_CHECK_EQ(c.Pulse(Pool::Glow, 80), 1u);
-	KT1_CHECK(Near(c.rig.P(Pool::Glow).slots[0].velLife[0], 80, 0.01f));
+	const auto& glow = c.rig.P(Pool::Glow).slots[0];
+	KT1_CHECK(Near(glow.velLife[0], 80, 0.01f));
+	KT1_CHECK(Near(glow.shape[0], 4.0f, 0.01f) && Near(glow.posBirth[0], 101 - 1.4f, 0.01f));   // wide enough to see, just behind the nozzle
 	KT1_CHECK_EQ(c.rig.Added(Pool::Smoke), 0u);
 	for (const std::string_view name : {"t1_air_bomb_a", "t1_air_scout_y", "t2_air_bomb_z", "t4_air_mega_z"}) {
 		c.Set(name);
