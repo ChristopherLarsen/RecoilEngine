@@ -35,7 +35,13 @@ struct BlastAsk {
 using Ask = std::variant<Core::Fx::Teleport, Core::Fx::Sacrifice, Core::Fx::Remnant, Core::Fx::Crash, Core::Fx::Death,
 	Core::TimedRules::ChargeProgress, Core::TimedRules::ChargeFired, Core::Damage::DotTick, FootAsk, BlastAsk>;
 
-struct Wreck { int32_t feature = -1; float radius = 0.0f; uint8_t look = 0; };     // look: FeatureDefFx::wreckLook
+struct Wreck {
+	int32_t feature = -1;
+	float radius = 0.0f;
+	uint32_t serial = 0;
+	uint8_t look = 0;     // FeatureDefFx::wreckLook
+	bool waiting = false; // observed at creation, still hidden behind the death animation
+};
 
 class System final : public Rule, public DrawSystem {
 public:

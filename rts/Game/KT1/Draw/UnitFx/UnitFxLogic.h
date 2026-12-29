@@ -172,8 +172,16 @@ void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, st
 	DecalOut& out);
 void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);
 void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out);
+// No fresh puffs after the source disappears or leaves sight. Already emitted particles finish normally.
+enum class WreckSight : uint8_t { Lost, Hidden, Shown };
+template<class Sight>
+void RetireWreckSmoke(UnitFxState& s, const Sight& sight) {
+	std::erase_if(s.lingering, [&](const Lingering& spot) {
+		return spot.feature >= 0 && sight(spot.feature, spot.serial) != WreckSight::Shown;
+	});
+}
 void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, const Vec3& pos, float radius, float height,
-	Core::Fx::Faction faction);     // a new unit wreck starts to smoke
+	Core::Fx::Faction faction, uint32_t serial = 0);     // a new unit wreck starts to smoke
 void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out);
 void FeatureGone(UnitFxState& s, int32_t feature);
 float IgniteReach(const UnitFxConfig& c, Core::Fx::BlastClass cls);   // plants this near a blast catch fire; 0: none

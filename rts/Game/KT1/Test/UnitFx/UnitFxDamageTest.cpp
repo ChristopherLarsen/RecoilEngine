@@ -302,6 +302,34 @@ KT1_CASE("UFXD-BUDGET", "a refused request emits nothing and counts as skipped")
 	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Budget)], 1u);
 }
 
+KT1_RATE_CASE("UFXD-LINGER-GONE", "retire all lost, replaced or hidden wreck spots before another puff without affecting other sources") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	const Env e = rig.Ask();
+	SmokeWreck(rig.s, rig.At(0), e, 7, {10, 20, 30}, 40.0f, 40.0f, Faction::Human, 2);
+	SmokeWreck(rig.s, rig.At(0), e, 8, {60, 20, 30}, 10.0f, 10.0f, Faction::Human, 0);
+	SmokeWreck(rig.s, rig.At(0), e, 9, {90, 20, 30}, 10.0f, 10.0f, Faction::Human, 4);
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(6));
+	const auto sight = [](int32_t id, uint32_t serial) {
+		if (id == 9) return WreckSight::Hidden;
+		if ((id == 8 && serial == 0) || (id == 7 && serial == 3)) return WreckSight::Shown;
+		return WreckSight::Lost;
+	};
+	RetireWreckSmoke(rig.s, sight);
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(1));
+	KT1_CHECK_EQ(rig.s.lingering.at(0).feature, 8);
+	EmitLingering(rig.s, rig.At(1), e);
+	KT1_CHECK_EQ(rig.counters.wreck, 1u);
+	SmokeWreck(rig.s, rig.At(1), e, 7, {40, 20, 30}, 10.0f, 10.0f, Faction::Human, 3);
+	RetireWreckSmoke(rig.s, sight);
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(2));
+	EmitLingering(rig.s, rig.At(1), e);
+	KT1_CHECK_EQ(rig.counters.wreck, 2u);
+	rig.s.lingering.push_back({});
+	RetireWreckSmoke(rig.s, [](int32_t, uint32_t) { return WreckSight::Lost; });
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(1));
+	KT1_CHECK_EQ(rig.s.lingering.at(0).feature, -1);
+}
+
 KT1_RATE_CASE("UFXD-LINGER", "a new wreck smokes for 4 to 11.5 s, fading, from more places the bigger it was; an unseen one not at all") {
 	Rig rig(testCase, testCase.StepsPerSecond());
 	const Env e = rig.Ask();

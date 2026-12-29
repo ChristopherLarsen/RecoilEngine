@@ -47,6 +47,7 @@ void System::Genesis(const DrawContext& ctx) {
 		state.teleports.clear();
 		state.falling.clear();
 		state.lingering.clear();
+		wrecksKnown = false;
 		state.burning.clear();
 		state.burnt.clear();
 		std::fill(state.motion.begin(), state.motion.end(), MoveHistory{});
@@ -190,7 +191,22 @@ void System::Pulse(const DrawContext& ctx, const Frame& f, const Env& e) {
 void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
 	const auto* defs = ctx.view.Snapshots<Core::Fx::FeatureDefFx>();
-	if (features == nullptr || defs == nullptr || !features->Ready()) return;
+	const bool ready = features != nullptr && features->Ready() && features->Step() == ctx.facts.Step() && defs != nullptr && defs->Ready();
+	const auto sight = [&](int32_t id, uint32_t serial) {
+		const auto* current = ready ? features->CurrentSerial(id) : nullptr;
+		if (current == nullptr || *current != serial) return WreckSight::Lost;
+		const auto* sample = features->Current(id);
+		const auto* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+		FeatureView live;
+		if (sample == nullptr || def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0 ||
+			!ctx.view.Feature(id, live) || live.defId != sample->defId || !SeenAt(f, e, sample->pos)) return WreckSight::Lost;
+		return live.hidden ? WreckSight::Hidden : WreckSight::Shown;
+	};
+	RetireWreckSmoke(state, sight);
+	if (!ready) {
+		wrecksKnown = false;
+		return;
+	}
 	std::vector<Wreck> now;
 	for (const int id : features->Ids()) {
 		const Core::Fx::FeatureFxSample* sample = features->Current(id);
@@ -204,18 +220,24 @@ void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 				OnPlantFire(state, f, e, {id, def->treePoints, sample->pos, def->height, *key});
 		}
 		if (def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0) continue;
-		now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS, def->wreckLook});
+		const auto* serial = features->CurrentSerial(id);
+		if (serial != nullptr) now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS, *serial, def->wreckLook});
 	}
 	const auto byId = [](const Wreck& a, const Wreck& b) { return a.feature < b.feature; };
 	std::sort(now.begin(), now.end(), byId);
-	for (const Wreck& w : now) {
-		if (std::binary_search(wrecks.begin(), wrecks.end(), w, byId)) continue;
-		Tint(w);
-		if (!wrecksKnown) continue;
+	for (Wreck& w : now) {
+		const auto prior = std::lower_bound(wrecks.begin(), wrecks.end(), w, byId);
+		const bool fresh = prior == wrecks.end() || prior->feature != w.feature || prior->serial != w.serial;
+		if (fresh) Tint(w);
+		if (!wrecksKnown || (!fresh && !prior->waiting)) continue;
+		// A hidden wreck may start once on reveal, only while continuously observed. Never replay on return from fog.
+		const WreckSight source = sight(w.feature, w.serial);
+		w.waiting = source == WreckSight::Hidden;
+		if (source != WreckSight::Shown) continue;
 		DecalOut out;
 		const Core::Fx::FeatureFxSample& made = *features->Current(w.feature);
 		const Core::Fx::FeatureDefFx* def = defs->Current(made.defId);
-		SmokeWreck(state, f, e, w.feature, made.pos, w.radius, def != nullptr ? def->height : 0.0f, Core::Fx::Faction::Human);
+		SmokeWreck(state, f, e, w.feature, made.pos, w.radius, def != nullptr ? def->height : 0.0f, Core::Fx::Faction::Human, w.serial);
 		OnUnitWreck(state, f, e, made.pos, w.radius, out);
 		Apply(out);
 	}

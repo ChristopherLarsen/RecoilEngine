@@ -432,7 +432,7 @@ void EmitDamage(UnitFxState& s, const Frame& f, const Env& e) {
 void UnitGone(UnitFxState& s, int32_t unit) { Forget(s, unit); }
 
 void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, const Vec3& pos, float radius, float height,
-	Faction faction) {
+	Faction faction, uint32_t serial) {
 	const UnitFxConfig& c = f.config;
 	if (!e.gates.Open(Gate::Damage) || !SeenAt(f, e, Up(pos, height))) return;
 	const float sizes = (4.0f * radius * Shape::WRECK_SIDE + height) / std::max(c.elmos_per_u, 1.0f);     // length, width and height, U
@@ -444,7 +444,7 @@ void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, c
 		const float seconds = c.lingering_min_s + (c.lingering_s - c.lingering_min_s) * k;
 		const float size = c.lingering_size_min + (c.lingering_size_max - c.lingering_size_min) * k;
 		s.lingering.push_back({at, size, TimeOfStep(f.time.step + Core::Rate::Steps(seconds)), TimeOfStep(f.time.step),
-			TimeOfStep(f.time.step), faction});
+			TimeOfStep(f.time.step), faction, feature, serial});
 	}
 }
 
