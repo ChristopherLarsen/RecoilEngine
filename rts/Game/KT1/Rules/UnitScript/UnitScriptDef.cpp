@@ -291,6 +291,12 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		d.gaugeBars = in.List("gauge_bar_");
 		if (!d.gaugeBars.empty())
 			d.gaugeSpan = model->pieceObjects[d.gaugeBars.back()]->offset.y - model->pieceObjects[d.gaugeBars.front()]->offset.y;
+		if (d.animated && def.name == "t1_mstor_z" && d.gaugeBars.size() == 5 && d.gaugeSpan > 0.0f) {
+			const auto& lo = *model->pieceObjects[d.gaugeBars.front()];
+			const auto& hi = *model->pieceObjects[d.gaugeBars.back()];
+			d.tiltedGauge = lo.offset.x != hi.offset.x && lo.offset.z != hi.offset.z
+				&& std::all_of(d.gaugeBars.begin(), d.gaugeBars.end(), [&](int i) { return model->pieceObjects[i]->parent == lo.parent; });
+		}
 	}
 	d.hullFloor = std::max(0.0f, Param(cp, "supcom_hull_floor", 0.0f));
 	d.hullDrop = std::max(0.0f, Param(cp, "supcom_hull_drop", 0.0f));

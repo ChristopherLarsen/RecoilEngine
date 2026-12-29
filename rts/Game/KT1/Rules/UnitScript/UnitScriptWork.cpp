@@ -274,6 +274,30 @@ void CKT1UnitScript::MiscTick(int f) {
 	}
 }
 
+namespace {
+// Allow round-off at the first slot. Stop an unrequested bar distinctly short
+// of it even when the fraction is just one float below a count threshold.
+constexpr float GAUGE_EPS = 0.00001f, GAUGE_HIDDEN = 0.0001f;
+}
+
+// The top bar records the last positive request. An arriving lower bar must
+// have both its current pose and its destination on the panel. Never resample
+// storage here or revive a slot already dismissed by a downward reversal.
+void CKT1UnitScript::GaugeFrame() {
+	const auto& bars = definition->gaugeBars;
+	if (!pieces[bars.back()]->GetScriptVisible()) return;
+	const float bottom = pieces[bars.front()]->original->offset.y - GAUGE_EPS;
+	for (int i = static_cast<int>(bars.size()) - 2; i >= 0; --i) {
+		const int piece = bars[i];
+		const auto* p = pieces[piece];
+		if (p->GetScriptVisible()) continue;
+		if (p->GetPosition().y < bottom) break;
+		const auto move = FindAnim(AMove, piece, Y);
+		if (move != anims.end() && move->dest < bottom) break;
+		SetVisibility(piece, true);
+	}
+}
+
 // 21-025: a structure's lamp blinks; a storage's stays lit for as long a share of the blink as the team's store is full
 void CKT1UnitScript::Blink(UA::FuncIn& in) {
 	const int PERIOD = KT1::Core::Rate::Every(1.5);       // DESIGN: seconds a blink
@@ -301,6 +325,26 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) {
 	const float span = definition->gaugeSpan;
 	const auto gauge = UA::Function::StorageGauge(count, span, in.built ? stored : 0.0f, capacity);
 	constexpr float TRAVEL_S = 0.3f;   // DESIGN: time for a full sweep
+	if (definition->tiltedGauge) {
+		const auto& bars = definition->gaugeBars;
+		const auto& lo = pieces[bars.front()]->original->offset;
+		const auto travel = pieces[bars.back()]->original->offset - lo;
+		constexpr int X = 0, Z = 2;
+		for (int i = 0; i < count; ++i) {
+			const int piece = bars[i];
+			const auto* p = pieces[piece];
+			const bool wanted = i >= count - gauge.visible;
+			SetVisibility(piece, wanted && p->GetPosition().y >= lo.y - GAUGE_EPS);
+			float dy = gauge.offset;
+			if (!wanted && i < count - 1)
+				dy = std::min(dy, lo.y - p->original->offset.y - GAUGE_HIDDEN);
+			const float phase = dy / span;
+			Move(piece, X, math::fabs(travel.x) / TRAVEL_S, phase * travel.x);
+			Move(piece, Y, span / TRAVEL_S, dy);
+			Move(piece, Z, math::fabs(travel.z) / TRAVEL_S, phase * travel.z);
+		}
+		return;
+	}
 	for (int i = 0; i < count; ++i) {
 		const int piece = definition->gaugeBars[i];
 		SetVisibility(piece, i >= count - gauge.visible);
