@@ -216,6 +216,54 @@ KT1_RATE_CASE("UFXW-MOVE-FRIGATE-SIGHT", "only an observed stop on a continuous 
 	}
 }
 
+KT1_RATE_CASE("UFXW-MOVE-DESTROYER-BOW", "Human T2 destroyer follows turns and keeps stern foam astern") {
+	const int hz = testCase.StepsPerSecond(), beat = hz / 5;
+	constexpr auto flag = Fx::UnitDefFlag::DestroyerCrest;
+	for (const char* name : {"", "t1_nav_frig_a", "t2_nav_dest_a_alt", "t2_nav_dest_x", "t2_nav_dest_y", "t2_nav_dest_z"})
+		KT1_CHECK((Ship(name).flags & flag) == 0);
+	KT1_CHECK((Ship("t2_nav_dest_a", "a_class=ship;a_loco=wake").flags & flag) == 0);
+	KT1_CHECK((Ship("t2_nav_dest_a", "a_class=light_ship;a_loco=hover").flags & flag) == 0);
+
+	Rig rig(testCase, hz);
+	Water(rig);
+	rig.config.move.min_speed = 0.3f;
+	const Env e = rig.Ask();
+	std::vector<Seen> ships{Seen(0, 100)};
+	auto& u = ships[0];
+	Sail(u, hz);
+	u.def = Ship("t2_nav_dest_a");
+	KT1_CHECK((u.def.flags & flag) != 0);
+	u.view.radius = 22.195423f;
+	const auto& bows = rig.P(Pool::MoveBow);
+	for (int i = 0; i <= 3 * beat; ++i) {
+		// Row 09, f1070 and f1076 forward headings, then immediate reversal and restart.
+		u.sample.front = i < beat ? Fx::Vec3{0.924f, 0, 0.381f} : Fx::Vec3{0.835f, 0, 0.550f};
+		const bool reverse = i > beat && i < 3 * beat;
+		const float speed = (reverse ? -18.331f : 44.0f) / hz;
+		u.sample.vel = {u.sample.front.x * speed, 0, u.sample.front.z * speed};
+		EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+		if (i == beat) {
+			KT1_CHECK_EQ(rig.counters.moveBow, 2u);
+			KT1_CHECK(Near(bows.slots[1].velLife[2], 44 * 0.550f));
+			KT1_CHECK(Near(bows.slots[1].velLife[3], 0.4f));
+		}
+		if (reverse) {
+			KT1_CHECK_EQ(rig.counters.moveBow, 2u);
+			KT1_CHECK(bows.slots[0].color[3] == 0 && bows.slots[1].color[3] == 0);
+		}
+		if (i == 2 * beat) {
+			const auto& foam = rig.P(Pool::MoveFoam).slots[4];
+			const float norm = std::hypot(u.sample.front.x, u.sample.front.z);
+			KT1_CHECK(Near(foam.posBirth[0], u.view.pos.x - u.view.radius * u.sample.front.x / norm));
+			KT1_CHECK(Near(foam.posBirth[2], u.view.pos.z - u.view.radius * u.sample.front.z / norm));
+		}
+		u.view.pos.x += u.sample.vel.x;
+		u.view.pos.z += u.sample.vel.z;
+	}
+	KT1_CHECK_EQ(rig.counters.moveBow, 3u);
+	KT1_CHECK_EQ(rig.counters.moveFoam, 7u);
+}
+
 KT1_RATE_CASE("UFXW-MOVE-SHIP-REST", "two idle pulses between travel and restart on both legal drafts") {
 	const int hz = testCase.StepsPerSecond();
 	for (const char* model : {"t1_nav_aa_y", "t2_nav_frig_a", "t2_nav_dest_a", "t1_nav_frig_x"}) {

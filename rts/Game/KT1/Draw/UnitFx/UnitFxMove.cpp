@@ -85,9 +85,9 @@ void StopCrests(MoveHistory& h, KT1::FxDraw::ParticlePool& pool, float now) {
 	h.crests = {};
 }
 
-// DESIGN: the light frigate outruns a stationary arc before it brightens. Move it along the hull axis
+// DESIGN: a fast light ship outruns a stationary arc before it brightens. Move it along the hull axis
 // for two bow beats at most. Preserve the original width at every age.
-void FrigateBow(UnitFxState& s, MoveHistory& h, const Frame& f, const Env& e, const MoveLook& bow, const Vec3& at, float fx, float fz,
+void MovingBow(UnitFxState& s, MoveHistory& h, const Frame& f, const Env& e, const MoveLook& bow, const Vec3& at, float fx, float fz,
 		float speed, float scale, const Rgb& tint, float drawFraction) {
 	constexpr float DRAG = 1.5f;   // DESIGN: per second, as the short hover crest
 	MoveLook crest = bow;
@@ -211,15 +211,15 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 			if (Due(rules.bubble, f.time.step, moving ? u.unit : u.unit * 5))
 				Put(s, f, e, Pool::MoveBubble, rules.bubble, {stern.x, u.pos.y, stern.z}, {0.0f, 3.0f, 0.0f}, scale, white);
 		} else if (water && now == WadingSurface) {
-			const bool frigate = (def.flags & DefFlag::FrigateCrest) != 0;
+			const bool movingBow = (def.flags & (DefFlag::FrigateCrest | DefFlag::DestroyerCrest)) != 0;
 			const float ahead = fx * v.x + fz * v.z;
-			const bool forwardCrest = !frigate || (moving && flat > 0.0f && ahead > threshold);
+			const bool forwardCrest = !movingBow || (moving && flat > 0.0f && ahead > threshold);
 			if (!forwardCrest && f.time.step == drawnStep && history.crests[0].slot >= 0)
 				StopCrests(history, PoolIn(s, Pool::MoveBow), f.time.now);
 			if (moving) {
 				if (!hover && forwardCrest && Due(rules.bow, f.time.step, u.unit)) {
-					if (frigate)
-						FrigateBow(s, history, f, e, rules.bow, bow, fx, fz, ahead * Core::Rate::StepsPerSecond(), scale, white, drawFraction);
+					if (movingBow)
+						MovingBow(s, history, f, e, rules.bow, bow, fx, fz, ahead * Core::Rate::StepsPerSecond(), scale, white, drawFraction);
 					else
 						Put(s, f, e, Pool::MoveBow, rules.bow, {bow.x, WATER_LIFT, bow.z}, forward, scale, white);
 					if (hoverRoom > 0) --hoverRoom;
