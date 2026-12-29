@@ -2,6 +2,8 @@
 #include "AsyncView.h"
 
 #if defined(_WIN32) && !defined(HEADLESS)
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
+#include "Game/KT1/Prof/KT1GpuClock.h"
 #include "Game/KT1/Core/DrawHost/Pan.h"
 #include "Game/KT1/Core/DrawHost/PictureTurn.h"
 #include "Game/KT1/Prof/KT1ScopeTimer.h"
@@ -385,6 +387,8 @@ void Run(State* ptr) {
 			const bool visible = age < 150 && GetClientRect(s.window, &size) && size.right == f.w && size.bottom == f.h && !IsIconic(s.window);
 			if (visible && (pan || moved || animate)) {
 				glWaitSync(f.ready, 0, GL_TIMEOUT_IGNORED);
+				const bool timed = FrameBench::Wants(FrameBench::Gpu);
+				if (timed) GpuClock::Begin("Extra picture");
 				glViewport(0, 0, f.w, f.h);
 				for (int i = 0; i < (f.strategic ? 6 : 4); ++i) {
 					glActiveTexture(GL_TEXTURE0+i);
@@ -548,6 +552,7 @@ void Run(State* ptr) {
 					s.changedLines += changed > 0;
 					s.changedPixels += changed;
 				}
+				if (timed) GpuClock::End();
 				if (s.released) glDeleteSync(s.released);
 				s.released = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 				glFlush();
@@ -561,7 +566,10 @@ void Run(State* ptr) {
 					break;
 				}
 				s.last = Clock::now();
-				if (measure && s.samples.size() < 262144) s.samples.push_back({s.last, drawn ? (travel ? 'H' : 'G') : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C')), serial, s.tick, age, animate ? pose : t});
+				const char kind = drawn ? (travel ? 'H' : 'G') : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C'));
+				FrameBench::Extra(kind, s.tick, now, s.last, age);
+				if (timed) GpuClock::PictureEnd('x', FrameBench::Us(s.last));
+				if (measure && s.samples.size() < 262144) s.samples.push_back({s.last, kind, serial, s.tick, age, animate ? pose : t});
 				fraction = t;
 				px = cursor.x;
 				py = cursor.y;
@@ -584,6 +592,7 @@ void Run(State* ptr) {
 		glDeleteVertexArrays(1, &vao);
 		glDeleteProgram(p);
 	}
+	if (bound) GpuClock::Free();
 	if (bound) s.bindContext(nullptr, nullptr);
 }
 
