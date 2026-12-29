@@ -189,6 +189,9 @@ struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; 
 struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; float life = 0.0f; float sparked = 0.0f; };   // life 0: the weld's
 struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
 
+// QA L001. A live, model-local deck strip in world space. Weight zero uses the untouched contact.
+struct LandDeck { Vec3 center, along; float weight = 0.0f; };
+
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
 	const Core::Fx::BuildSample* work = nullptr;
@@ -196,6 +199,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	float dist = 0.0f;                // camera distance
 	bool visible = false;
 	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
+	LandDeck landDeck = {};
 };
 
 struct BuildStats {
