@@ -80,7 +80,7 @@ public:
 	// effect names (resolved once each; synced calls only)
 	const Core::Fx::EffectRef& Ref(std::string_view name);
 	Core::Fx::EffectRef RefOf(int32_t effect) const;       // by the id Ref gave
-	bool MoveEffect(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const Core::Fx::Vec3& pos);
+	bool MoveEffect(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const Core::Fx::Vec3& pos, bool quadPads = false);
 	bool ForwardBlast(Core::Fx::BlastClass cls, Core::Fx::BlastFamily family, Core::Fx::Faction faction,
 		const Core::Fx::Vec3& pos, int32_t weaponDef);
 
