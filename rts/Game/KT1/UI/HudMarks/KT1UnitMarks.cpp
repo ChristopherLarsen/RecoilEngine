@@ -319,9 +319,15 @@ private:
 		if (!shown && !beams) return;
 		constexpr float ALPHA = 0.7f, WIDTH = 2.0f, GHOST_WIDTH = 3.0f;   // DESIGN
 		constexpr float BEAM_ALPHA = 0.3f, BEAM_WIDTH = 1.5f;             // DESIGN: fainter in normal play
-		glDisable(GL_DEPTH_TEST);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-		if (held || beams) LinkSet(links, beams ? BEAM_ALPHA : ALPHA, beams ? BEAM_WIDTH : WIDTH);
+		if (beams) {                               // PARITY (L030): depth tested, no depth write
+			glEnable(GL_DEPTH_TEST);
+			glDepthMask(GL_FALSE);
+			LinkSet(links, BEAM_ALPHA, BEAM_WIDTH);
+			glDepthMask(GL_TRUE);
+		}
+		glDisable(GL_DEPTH_TEST);
+		if (held) LinkSet(links, ALPHA, WIDTH);
 		LinkSet(ghostLinks, 1.0f, GHOST_WIDTH);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		Leave();
