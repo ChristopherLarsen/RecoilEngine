@@ -26,6 +26,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
+#include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "System/Config/ConfigHandler.h"
@@ -64,12 +65,23 @@ Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictne
 void System::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
+	// Catch even a brief loss of sight between draws. UnitFinished alone is ally-only.
+	filmFinishes = OptionIs("buildfilm", "1") && OptionIs("flashtrial", "1");
+	using Kind = DrawFeed::Kind;
+	DrawFeed::Listen(DrawFeed::Bit(Kind::UnitLeftLos) | DrawFeed::Bit(Kind::UnitRemoved) |
+		DrawFeed::Bit(Kind::UnitTaken) | DrawFeed::Bit(Kind::UnitCloaked) | DrawFeed::Bit(Kind::UnitDestroyed),
+		[this](const DrawFeed::Event& e) {
+			if (e.kind == Kind::UnitLeftLos && (viewer.full || e.allyTeam != viewer.ally)) return;
+			finishing.erase(e.id);
+			if (e.kind == Kind::UnitRemoved) spent.erase(e.id);
+		});
 	DisplaySink::Listen<Core::Fx::CritDeath>([this](const Core::Fx::CritDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::FogDeath>([this](const Core::Fx::FogDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::ShotStart>([this](const Core::Fx::ShotStart& m) { Push(FireAsk{m.pos, m.weaponDef}); });
 }
 
 void System::ConfigReloaded() {
+	finishing.clear();
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
 	prepared = beamTextures = false;     // the pools are made again, empty
@@ -82,6 +94,7 @@ unsigned System::Phases() const {
 int System::Order() const { return DRAW_ORDER; }
 
 void System::Resumed() {
+	finishing.clear();
 	asks.clear();
 	pairs.clear();
 	sites.clear();
@@ -144,6 +157,8 @@ void System::Draw(const DrawContext& ctx) {
 }
 
 void System::Kill() {
+	finishing.clear();
+	spent.clear();
 	if (shaking) camera->posOffset = camera->tiltOffset = ZeroVector;
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();

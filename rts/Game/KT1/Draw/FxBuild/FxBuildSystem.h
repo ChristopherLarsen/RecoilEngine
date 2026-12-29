@@ -7,6 +7,7 @@
 #define KT1_FX_BUILD_SYSTEM_H
 
 #include <array>
+#include <map>
 #include <variant>
 #include <vector>
 
@@ -91,6 +92,7 @@ private:
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);
+	void StepFinishes(const DrawContext& ctx);
 	void GatherFrames(const DrawContext& ctx);
 	void PlaceMarks();
 
@@ -110,6 +112,15 @@ private:
 	CriteriaBook book;
 	BeamsState beams;
 	BeamsMemory beamsMemory;
+	// Only active sites and their short completion window. No saved world coordinates.
+	struct FinishSite {
+		uint32_t serial;
+		int32_t def, team, last, start = -1;
+		bool submitted = false;
+	};
+	bool filmFinishes = false;
+	std::map<int32_t, FinishSite> finishing;
+	std::map<int32_t, uint32_t> spent;   // once per generation, including reverse construction
 	ReclaimState reclaim;
 	ReclaimMemory reclaimMemory;
 	FogPuffState fog;
