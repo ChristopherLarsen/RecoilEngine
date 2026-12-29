@@ -74,12 +74,34 @@ template<class Gap> float ModelGround(float x, float z, float scale, bool uprigh
 	return (upright ? sample(0.0f) : ToGround(sample, tolerance)) / scale;
 }
 
-// A rigid tread cannot bend into a hollow. Support the whole chassis at the highest contact
-// along its existing normal, without tilting twice or pulling it down into a dip.
+// A low hull overhang can reach the bank before any tread. Keep its actual support vertices
+// for slopes along the axes and diagonals. Repeated vertices at UV seams keep the first tie.
+struct CrawlerRim {
+	V3 point[8];   // DESIGN: the eight directions of a square, one sample each
+	bool any = false;
+	void Add(V3 p) {
+		int i = 0;
+		for (int x = -1; x <= 1; ++x) for (int z = -1; z <= 1; ++z) {
+			if (x == 0 && z == 0) continue;
+			V3& at = point[i++];
+			const V3 slope{float(x), -1.0f, float(z)};
+			if (!any || Dot(p, slope) > Dot(at, slope)) at = p;
+		}
+		any = true;
+	}
+};
+
+// A rigid tread cannot bend into a hollow. Settle only when every support clears the ground,
+// and only along the unit's existing normal. One supported end holds up the whole chassis.
 template<class Points, class Ground> float CrawlerRise(const Points& points, const Ground& ground, float tolerance) {
-	float lift = 0.0f;
-	for (const V3& p : points) lift = std::max(lift, ground(p.x, p.z) - p.y);
-	return lift > tolerance ? lift : 0.0f;
+	constexpr float DROP = 4.0f;   // DESIGN: at most half a terrain cell of downward travel in model elmos
+	float lift = -DROP;
+	bool any = false;
+	for (const V3& p : points) {
+		lift = std::max(lift, ground(p.x, p.z) - p.y);
+		any = true;
+	}
+	return any && std::fabs(lift) > tolerance ? lift : 0.0f;
 }
 
 // a body that comes down for a foot out of reach stops where a knee would go into the ground; the foot hangs. need(shift): how far the
@@ -127,6 +149,19 @@ inline float StrideLift(float left, float right, float tolerance) {
 	constexpr float LIMIT = 0.6f;   // DESIGN: model elmos, bounds the correction to a small part of an ankle's height
 	const float gap = std::min(left, right);
 	return std::clamp(std::clamp(gap, -tolerance, tolerance) - gap, -LIMIT, LIMIT);
+}
+
+// Small independent contact corrections after body clearance, in model elmos.
+constexpr float CONTACT_LIMIT = 0.30f;   // DESIGN: limit ankle lift and knee displacement (L24488)
+inline float StartFade(float walk, float turn, float speed) {
+	if (turn > 0.0f || speed <= 0.05f) return 0.0f;   // AraCommander::StepGait's walking threshold
+	return 2.0f * std::max(0.0f, std::min(walk, 1.0f - walk));
+}
+inline float ContactLift(float depth, float tolerance, float fade) {
+	return fade * std::clamp(depth - tolerance, 0.0f, CONTACT_LIMIT);
+}
+inline bool ContactSafe(float before, float after, float shin, float nextShin, float kneeTravel, float tolerance) {
+	return after >= 0.0f && after < before && nextShin <= std::max(tolerance, shin) && kneeTravel <= CONTACT_LIMIT;
 }
 
 struct Leg { V3 knee, foot; };

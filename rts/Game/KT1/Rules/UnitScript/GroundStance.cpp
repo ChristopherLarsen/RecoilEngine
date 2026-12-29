@@ -12,11 +12,13 @@
 
 #include "Game/KT1/Core/Move/GroundStance.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Map/Ground.h"
 #include "Map/SupComHeightStamp.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModel.hpp"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
@@ -44,6 +46,7 @@ constexpr int BELLY = 3;                // DESIGN: points along each side of a w
 
 struct Leg {
 	int hip = -1, knee = -1, foot = -1;  // pieces; no knee: the whole leg slides
+	int toe = -1;
 	bool tip = false;                    // the foot piece is the shin itself, down to its tip
 	float3 sole;                         // the middle of the sole, in the foot piece's space
 	float hx = 0.0f, hz = 0.0f;          // half its size
@@ -53,6 +56,8 @@ struct Rig {
 	enum Kind { NONE, HULL, LEGS } kind = NONE;
 	size_t pieces = 0;
 	bool fitStride = false;              // upright commanders with a measured walk or blend contact error
+	bool crest = false, start = false;
+	std::vector<std::vector<float3>> contact;   // foot, articulated toe and shin, indexed by piece
 	std::vector<Leg> legs;
 	std::vector<std::vector<float3>> shins;   // only the long-shinned Arachnid giant, in knee-piece space
 	std::vector<int> bones;              // every piece from the root to the feet, a parent before its children
@@ -190,6 +195,19 @@ void CrawlerPoints(Rig& r, const Shape& s, const LocalModel& lm) {
 			r.under.push_back({b.lo.x + (b.hi.x - b.lo.x) * i / nx, b.lo.y, b.lo.z + (b.hi.z - b.lo.z) * j / nz});
 		}
 	}
+	if (r.under.empty()) return;
+	const S3DModelPiece* base = lm.pieces[0].original;
+	if (base == nullptr || base->name != "base" || !base->HasGeometryData()) return;
+	SC::CrawlerRim rim;
+	for (const SVertexData& v : base->GetVerticesVec()) {
+		const float3 p = base->bposeTransform * v.pos;
+		rim.Add({p.x, p.y, p.z});
+	}
+	if (!rim.any) return;
+	for (const V3& p : rim.point) {
+		r.under.push_back(p);
+		r.reach = std::max(r.reach, std::sqrt(p.x * p.x + p.z * p.z));
+	}
 }
 
 // L24333: the crest cut through the middle of the shin, away from the knee and sole.
@@ -203,6 +221,36 @@ void ShinPoints(Rig& r, const LocalModel& lm) {
 		for (const SVertexData& v : lm.pieces[leg.knee].original->GetVerticesVec()) {
 			if (std::none_of(points.begin(), points.end(), [&](const float3& p) { return p.same(v.pos); }))
 				points.push_back(v.pos);
+		}
+	}
+}
+
+// Only the measured Arachnid and Hadean commander rigs. Cache identical seam positions once.
+void ContactPoints(Rig& r, const Shape& s, const LocalModel& lm, std::string_view model) {
+	const bool crest = model == "t0_land_cmd_x" && r.legs.size() == 4;   // DESIGN: four ankles
+	const bool start = model == "t0_land_cmd_z" && r.legs.size() == 2;   // DESIGN: two articulated toes
+	if (!crest && !start) return;
+	for (Leg& leg : r.legs) {
+		if (leg.tip || leg.knee < 0) return;
+		for (int i : s.touch) if (i != leg.foot && s.Under(leg.foot, i)) {
+			if (!start || leg.toe >= 0 || !Starts(lm.pieces[i].original->name, "toe")) return;
+			leg.toe = i;
+		}
+		if (start && leg.toe < 0) return;
+	}
+	r.start = start;
+	r.crest = crest;
+	r.contact.resize(r.pieces);
+	for (const Leg& leg : r.legs) {
+		if (leg.toe >= 0) {
+			for (size_t i = 0; i < r.pieces; ++i)
+				if (int(i) != leg.foot && s.Under(leg.foot, int(i)) && s.Under(int(i), leg.toe)) r.bones.push_back(int(i));
+		}
+		for (int index : {leg.foot, leg.toe, leg.knee}) {
+			if (index < 0) continue;
+			auto& points = r.contact[index];
+			for (const SVertexData& v : lm.pieces[index].original->GetVerticesVec())
+				if (std::none_of(points.begin(), points.end(), [&](const float3& p) { return p.same(v.pos); })) points.push_back(v.pos);
 		}
 	}
 }
@@ -225,6 +273,7 @@ Rig Make(const CUnit& u) {
 		BellyPoints(r, s);
 		if (const auto it = d.customParams.find("art_model"); it != d.customParams.end()) {
 			if (it->second == "t4_land_mega_b_x") ShinPoints(r, lm);
+			if (d.upright) ContactPoints(r, s, lm, it->second);
 			r.fitStride = (it->second == "t0_land_cmd_a" || it->second == "t0_land_cmd_y") && d.upright && r.legs.size() == 2   // DESIGN: a biped
 				&& !r.legs[0].tip && !r.legs[1].tip;
 		}
@@ -268,6 +317,7 @@ struct Level {
 struct Step {                             // one leg, from the pose to the ground
 	V3 hip, knee, end, target, normal;
 	SC::Turn tilt;
+	bool crest = false;
 	float low = 0.0f;                     // the target's height with the middle of the sole on the ground
 };
 
@@ -302,6 +352,7 @@ bool Plant(const Leg& leg, const Pose& pose, const Level& ground, Step& s) {
 	const float h[4] = {ground(sole.x + leg.hx, sole.z + leg.hz), ground(sole.x - leg.hx, sole.z + leg.hz),
 		ground(sole.x + leg.hx, sole.z - leg.hz), ground(sole.x - leg.hx, sole.z - leg.hz)};
 	const float mid = ground(sole.x, sole.z);
+	s.crest = mid > (h[0] + h[1] + h[2] + h[3]) * 0.25f + LEVEL;   // DESIGN: interior above the mean corner plane
 	const V3 n = SC::SlopeNormal(leg.hx, leg.hz, h);
 	const float gx = -n.x / n.y * leg.hx, gz = -n.z / n.y * leg.hz;
 	const float lift = std::max({mid, h[0] - gx - gz, h[1] + gx - gz, h[2] - gx + gz, h[3] + gx + gz});
@@ -385,7 +436,42 @@ float FootGap(const Leg& leg, const LocalModel& lm, const Pose& pose, const Step
 	return SC::PlantedGap(foot.t.y + up.dot(leg.sole), foot.t.y + low, s.normal.y);
 }
 
-void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
+// Test the same two rotations as SetLeg against actual terrain, including all toe ancestors.
+// Keep the body and every other leg fixed. On level ground the original pose bypassed Bend.
+bool Refine(const Rig& r, const Leg& leg, const Pose& pose, const Level& ground,
+		float shift, float fade, bool flat, Step& s) {
+	const V3 down{0.0f, shift, 0.0f};
+	Step trial = s;
+	if (flat) { trial.target = s.end; trial.tilt = {}; }
+	const SC::Leg old = flat ? SC::Leg{s.knee, s.end} : Reach(s, down);
+	const auto depth = [&](int i, const SC::Leg& to) {
+		const bool shin = i == leg.knee;
+		const CQuaternion turn = shin ? ShinTurn(trial, to) : From(trial.tilt);
+		const float3 pivot = From(shin ? s.knee : s.end);
+		const float3 at = From(shin ? to.knee : to.foot);
+		float worst = -1e9f;   // DESIGN: below any depth
+		for (const float3& v : r.contact[i]) {
+			const float3 p = at + turn.Rotate(pose.at[i] * v - pivot);
+			worst = std::max(worst, ground(p.x, p.z) - p.y);
+		}
+		return worst;
+	};
+	const float foot = depth(leg.foot, old);
+	const float toe = leg.toe < 0 ? foot : depth(leg.toe, old);
+	const float before = std::max(foot, toe);
+	const float lift = SC::ContactLift(before, LEVEL, fade);
+	if (lift <= 0.0f) return false;
+	trial.target.y += lift;
+	const SC::Leg now = Reach(trial, down);
+	const float nextFoot = depth(leg.foot, now);
+	const float nextToe = leg.toe < 0 ? nextFoot : depth(leg.toe, now);
+	if (nextFoot > foot || nextToe > toe || !SC::ContactSafe(before, std::max(nextFoot, nextToe),
+			depth(leg.knee, old), depth(leg.knee, now), SC::Length(now.knee - old.knee), LEVEL)) return false;
+	s = trial;
+	return true;
+}
+
+void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose, float fade) {
 	const Level ground{u, KT1::FactoryDeck(deck >= 0 ? unitHandler.GetUnit(deck) : nullptr, &u)};
 	ReadPose(r, u.localModel, pose);
 	static std::vector<Step> steps;
@@ -401,7 +487,12 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 		for (Step& s : steps) s.target.y += lift;
 		uneven |= lift != 0.0f;
 	}
-	if (!uneven) return;
+	if (!uneven) {
+		if (fade > 0.0f) for (size_t i = 0; i < r.legs.size(); ++i)
+			if (Refine(r, r.legs[i], pose, ground, 0.0f, fade, true, steps[i]))
+				SetLeg(r.legs[i], u.localModel, steps[i], 0.0f, pose);
+		return;
+	}
 	for (size_t i = 0; i < r.legs.size(); ++i) {
 		const Step& s = steps[i];
 		const float dx = s.target.x - s.hip.x, dz = s.target.z - s.hip.z, rise = s.hip.y - s.end.y, lift = s.target.y - s.end.y;
@@ -419,6 +510,10 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose) {
 	}, LEVEL);
 	pose.set[0].lift.y = shift;
 	if (deck < 0) {
+		if (r.crest || fade > 0.0f) for (size_t i = 0; i < r.legs.size(); ++i) {
+			if (r.crest && !steps[i].crest) continue;
+			Refine(r, r.legs[i], pose, ground, shift, r.crest ? 1.0f : fade, false, steps[i]);
+		}
 		for (size_t i = 0; i < r.shins.size(); ++i)
 			ClearShin(r.legs[i], r.shins[i], u, pose, shift, steps[i]);
 	}
@@ -435,7 +530,7 @@ Under Beneath(const CUnit& u) {
 }
 
 // Exact reuse (SupComExactVerify.h): the stance is a function of the unit's place and axes, its pose and the heights under it
-struct Memo { float3 pos, front, right, up; std::uint64_t stamp = 0; unsigned match = 0; int deck = -1; bool valid = false, on = false; };
+struct Memo { float3 pos, front, right, up; std::uint64_t stamp = 0; unsigned match = 0; int deck = -1; bool valid = false, on = false; float fade = 0.0f; };
 std::vector<Memo> memos;   // by unit id; not saved, free to differ between clients. An entry of an earlier unit is harmless: a new unit's pieces are stirred
 
 } // namespace
@@ -454,15 +549,22 @@ void Update(CUnit& u) {
 	if (size_t(u.id) >= memos.size()) memos.resize(u.id + 1);
 	Memo& m = memos[u.id];
 	const auto [on, deck] = Beneath(u);
+	float fade = 0.0f;
+	if (on && deck < 0 && r.start) {
+		if (const auto* script = dynamic_cast<const CKT1UnitScript*>(u.script)) {
+			const auto [walk, turn] = script->ContactWeights();
+			fade = SC::StartFade(walk, turn, u.speed.w * GAME_SPEED);
+		}
+	}
 	const float reach = r.reach * std::max(1.0f, u.unitDef->kt1MuzzleScale) * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
-	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && m.deck == deck && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
+	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && m.deck == deck && m.fade == fade && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
 		&& m.right.same(u.rightdir) && m.up.same(u.updir) && SupComHeightStamp::Latest(u.pos.x - reach, u.pos.z - reach, u.pos.x + reach, u.pos.z + reach) <= m.stamp;
 	if (hit && !SupComExactVerify::On()) return;
 	const std::uint64_t stamp = SupComHeightStamp::Now();
 
 	static Pose pose;
 	pose.set.assign(r.pieces, {});
-	if (on && r.kind == Rig::LEGS) Solve(r, u, deck, pose);
+	if (on && r.kind == Rig::LEGS) Solve(r, u, deck, pose, fade);
 	if (on && r.kind == Rig::HULL && deck < 0) {
 		const Level ground{u, KT1::FactoryDeck(nullptr, &u)};
 		pose.set[0].lift.y = SC::CrawlerRise(r.under, ground, LEVEL);
@@ -471,7 +573,7 @@ void Update(CUnit& u) {
 	for (size_t i = 0; i < r.pieces; ++i) changed |= lm.pieces[i].SetStance(pose.set[i].lift, pose.set[i].turn);
 	if (hit) SupComExactVerify::Check(SupComExactVerify::STANCE, !changed, u.id);
 	if (changed) lm.pieces[0].UpdateChildTransformRec(false);
-	m = {u.pos, u.frontdir, u.rightdir, u.updir, stamp, SupComMatch::Number(), deck, true, on};
+	m = {u.pos, u.frontdir, u.rightdir, u.updir, stamp, SupComMatch::Number(), deck, true, on, fade};
 }
 
 } // namespace KT1::GroundStance
