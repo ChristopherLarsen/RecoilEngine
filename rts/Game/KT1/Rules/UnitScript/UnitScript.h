@@ -187,6 +187,7 @@ private:
 		KT1::Core::UnitAnim::FuncSaved func;
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
+		bool radarClip = false;           // the activation layer owns the mast instead of the PM thread
 		KT1::Core::UnitAnim::LinkSaved link;
 		int shield = -1;                 // the shield piece of a unit whose descriptor has a shield
 		bool hasShield = false;          // the descriptor has a shield: the look is stepped
@@ -309,6 +310,7 @@ private:
 	// UnitScriptLayers.cpp
 	void LayerFrame();
 	void LayerStart();
+	void RadarLayer(bool resumed);
 	void FoldStep();
 	bool LayerWants(int role) const;
 	bool LayerDown() const;

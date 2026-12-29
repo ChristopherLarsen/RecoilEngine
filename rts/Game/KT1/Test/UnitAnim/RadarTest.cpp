@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
+#include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -242,6 +243,29 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 	for (int f = 10; f <= 2 * MOVE_FRAMES + 3; ++f) resumed.Frame(f, false);
 	KT1_CHECK(resumed.s.phase == DP_STOWED && resumed.s.masts == 0 && resumed.s.tStow == MOVE_FRAMES + 3);
 	KT1_CHECK(resumed.all.size() == 1 && resumed.all[0].op == DO_MOVE && resumed.all[0].slot == 0 && resumed.all[0].a == 0);
+}
+
+KT1_CASE("ANM-RADAR-RIG", "only an authored mast stroke with all stages and a forward yaw endpoint replaces PM") {
+	RadarSaved rig;
+	ClipPlayer::Clip clip;
+	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	clip.seconds = 5.7f;
+	for (int i = 0; i < N_RADAR_MAST; ++i) {
+		rig.pieces[i] = i;
+		clip.tracks.push_back({i, 1, false, {{0, 0}, {clip.seconds, 1.26f}}});
+	}
+	rig.pieces[RD_SPIN] = RD_SPIN;
+	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	clip.tracks.push_back({RD_SPIN, 1, true, {{0, 0}, {4.2f, 44.8f}, {clip.seconds, 0}}});
+	KT1_CHECK(RadarClip::Fits(clip, rig));
+	clip.loop = true;
+	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	clip.loop = false;
+	clip.tracks.back().keys.back().value = 10;
+	KT1_CHECK(!RadarClip::Fits(clip, rig));
+	clip.tracks.back().keys.back().value = 0;
+	clip.tracks.front().piece = -1;
+	KT1_CHECK(!RadarClip::Fits(clip, rig));
 }
 
 KT1_RATE_CASE("ANM-RADAR-RATE", "RR-27: a petal takes its 0.7 s in as many steps as the game has, one a frame") {

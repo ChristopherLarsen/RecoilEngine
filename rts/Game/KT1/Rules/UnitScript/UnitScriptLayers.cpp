@@ -10,7 +10,9 @@
 #include <cmath>
 #include <vector>
 
+#include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
@@ -86,6 +88,11 @@ bool CKT1UnitScript::LayerWants(int role) const {
 		case LC::ACTIVATE:
 		case LC::OPEN:
 			if (!built) return false;
+			if (role == LC::ACTIVATE && d.radarClip && KT1::IntelCoverageApi::Active()) {
+				// DESIGN: use the last stamp for this unit, including recharge and averaged power.
+				KT1::Core::IntelCoverage::RingRadii radii{};
+				return KT1::IntelCoverageApi::ReadRadii(unit->id, unit->allyteam, radii) && radii.radar > 0.0f;
+			}
 			if (d.layers.drives[role] == LC::Drive::ONCE) return role != LC::OPEN || state->layers.aimed;
 			if (d.layers.drives[role] == LC::Drive::HELD) {
 				if (d.hasShield) return ParamIs1(unit, "shield_up");
@@ -115,7 +122,7 @@ void CKT1UnitScript::LayerStart() {
 		if (!set.Has(role)) continue;
 		LC::Layer& l = layers[role];
 		const float end = set.clips[role].seconds;
-		if (set.drives[role] == LC::Drive::LOOP) continue;
+		if (set.drives[role] == LC::Drive::LOOP || (role == LC::ACTIVATE && definition->radarClip)) continue;
 		if (role == LC::RELOAD || role == LC::SURFACE || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND || role == LC::FOLD || role == LC::UNFOLD) l.posed = true;
 		if (role == LC::RELOAD) l.time = end;
 		else if (role == LC::SURFACE) l.time = unit->beingBuilt ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose
@@ -131,12 +138,19 @@ void CKT1UnitScript::LayerFrame() {
 	const LC::Set& set = definition->layers;
 	LC::State& L = state->layers;
 	if (L.layers.size() != LC::N_ROLE) LayerStart();
+	const bool resumed = L.layers[LC::UPGRADE].live;
 	if (set.Has(LC::UPGRADE)) {
 		LC::Layer& l = L.layers[LC::UPGRADE];
 		if (Upgraded()) {
 			const bool on = KT1::EcoFrameApi::Upgrading(unit->id);
 			l.time = LC::UpgradeTime(l.time, set.clips[LC::UPGRADE].seconds, STEP, on, StructureUpgrade(unit));
 			for (int role = 0; role < LC::UPGRADE; ++role) L.layers[role].live = false;
+			if (definition->radarClip && (!l.live || !L.layers[LC::ACTIVATE].posed)) {
+				StopSpin(definition->sensorPiece, UA::RadarClip::UP, 0);
+				// PM saves omitted spin1 from Upgrade. Take the current pose once, including that axis.
+				l.live = false;
+				L.layers[LC::ACTIVATE].posed = true;
+			}
 			LayerPose(LC::UPGRADE, true);
 			return;
 		}
@@ -151,6 +165,7 @@ void CKT1UnitScript::LayerFrame() {
 		L.aimed = std::any_of(unit->weapons.begin(), unit->weapons.end(), [](const CWeapon* w) { return w->HaveTarget(); });
 	for (const int role : {LC::ACTIVATE, LC::OPEN, LC::PERM_OPEN, LC::WATER, LC::FINISH_LAND, LC::TRANSFORM}) {
 		if (!set.Has(role)) continue;
+		if (role == LC::ACTIVATE && definition->radarClip) { RadarLayer(resumed); continue; }
 		LC::Layer& l = L.layers[role];
 		const float before = l.time;
 		if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, set.clips[role].seconds) : set.clips[role].seconds;
@@ -186,6 +201,31 @@ void CKT1UnitScript::LayerFrame() {
 	}
 	ReloadStep();
 	if (set.Has(LC::FOLD)) FoldStep();
+}
+
+void CKT1UnitScript::RadarLayer(bool resumed) {
+	namespace R = UA::RadarClip;
+	LC::Layer& layer = state->layers.layers[LC::ACTIVATE];
+	const int dish = definition->sensorPiece;
+	const float end = definition->layers.clips[LC::ACTIVATE].seconds;
+	// An older save can still have a PM motion in progress. Take its pose over through the normal layer fade.
+	if (!layer.posed && state->radar.s.phase != UA::DP_STOWED) {
+		StopSpin(dish, R::UP, 0);
+		layer.posed = true;
+		resumed = true;
+	}
+	const bool spinning = FindAnim(ASpin, dish, R::UP) != anims.end();
+	const bool turning = FindAnim(ATurn, dish, R::UP) != anims.end();
+	const float before = layer.time;
+	switch (R::Step(layer, end, STEP, LayerWants(LC::ACTIVATE), spinning, turning, resumed)) {
+		case R::Action::Pose: LayerPose(LC::ACTIVATE, resumed || layer.time != before); break;
+		case R::Action::Sweep:
+			if (!spinning) Spin(dish, R::UP, Rad(UA::Radar::SWEEP_DPS), 0);
+			layer.live = false;
+			break;
+		case R::Action::Home: Turn(dish, R::UP, Rad(UA::Radar::FWD_DPS), 0); break;   // supersedes Spin
+		case R::Action::Wait: break;
+	}
 }
 
 // The cargo folds, stays folded, and unfolds once it is down. Last of the layers: while it holds the pieces they are nobody else's.

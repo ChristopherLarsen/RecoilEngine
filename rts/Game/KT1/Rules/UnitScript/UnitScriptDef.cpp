@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/FxBones.h"   // airfx-hover-naval-bones
@@ -744,8 +745,20 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	namespace LC = UA::LayerClips;
 	LC::Set& set = out.layers;
 	const std::string cls = in.desc.Str("cls");
-	if (const auto file = def.customParams.find("clips"); file != def.customParams.end())
+	if (const auto file = def.customParams.find("clips"); file != def.customParams.end()) {
 		ReadClips(file->second, in.scale, LC::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+		// Only a complete radar rig with its own mast clip can replace the PM thread. Keep spin1 in both clips.
+		if (out.hasRadar && !out.spinners && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
+			constexpr const char* MAST[] = {"RadarDeploy"};
+			CP::Clip mast;
+			ReadClips(file->second, in.scale, MAST, false, [&](const std::string& n) { return in.P(n); }, &mast);
+			if (UA::RadarClip::Fits(mast, out.radar)) {
+				set.clips[LC::ACTIVATE] = std::move(mast);
+				out.radarClip = true;
+				out.hasRadar = false;
+			}
+		}
+	}
 	// an Open clip that is the unit's weapon unpacking or its arm folding out is the main clip of that job
 	CP::Clip& open = set.clips[LC::OPEN];
 	const bool unpacks = cls == "counter" || std::any_of(out.weapons.begin(), out.weapons.end(), [](const WeaponDef& w) { return w.shot.unpack; });
