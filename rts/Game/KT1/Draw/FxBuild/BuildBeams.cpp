@@ -151,8 +151,8 @@ Vec3 OnPanel(const GreyPanel& panel, const Vec3& raw, float base, float top) {
 }
 
 // A long slide to a different piece should rejoin its original trajectory.
-// DESIGN: fade over twice the correction distance. The taper's derivative
-// along the raw segment is then bounded by one, with zero slope at rejoin.
+// DESIGN: only a slide longer than twice the correction tapers. It then fades over
+// 0.75 of the correction distance, before the path leaves the base wall for the gap.
 void PanelTransition(Zap& fresh, const Zap& prior) {
 	const bool before = !(prior.panelShift == Vec3{});
 	const bool after = !(fresh.panelShift == Vec3{});
@@ -163,10 +163,10 @@ void PanelTransition(Zap& fresh, const Zap& prior) {
 	const float dy = fresh.to.y - fresh.from.y + sign * shift.y;
 	const float dz = fresh.to.z - fresh.from.z + sign * shift.z;
 	const float length2 = dx * dx + dy * dy + dz * dz;
-	const float fade2 = 4.0f * (shift.x * shift.x + shift.y * shift.y + shift.z * shift.z);
-	if (length2 <= fade2 || fade2 <= 0.0f) return;
+	const float shift2 = shift.x * shift.x + shift.y * shift.y + shift.z * shift.z;
+	if (length2 <= 4.0f * shift2 || shift2 <= 0.0f) return;
 	fresh.mixedShift = shift;
-	fresh.taper = sign * std::sqrt(length2 / fade2);
+	fresh.taper = sign * std::sqrt(length2 / (0.5625f * shift2));
 }
 
 // the faction's textured construction beam: to a hit point that travels over the built part, with its glow, ring, licks and sparks
