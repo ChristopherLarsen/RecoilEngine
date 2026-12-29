@@ -90,12 +90,17 @@ constexpr float SIGN_REACH = 11.3f;   // PARITY: map units from the middle to th
 inline float SignHalf(float age, bool still) {   // map units
 	return SIGN_REACH * (SIGN_SCALE + (still ? 0.0f : SIGN_SWING * std::sin(age * SIGN_RATE)));
 }
+// DESIGN: the Need ground sign has the panel's two resource colours baked in. Its rings keep the ping colour.
+inline std::array<float, 3> PingSignColour(std::string_view kind) {
+	if (kind == "need") return {1.0f, 1.0f, 1.0f};
+	return PingColour(kind);
+}
 inline const char* PingSign(std::string_view kind, float age) {   // empty: none
 	if (kind == "marker" || age < 0.0f || age >= PingLife(kind)) return "";
 	if (kind == "move") return "LuaUI/skin/img/ping_move.png";
 	if (kind == "attack") return "LuaUI/skin/img/ping_attack.png";
 	if (kind == "launch") return "LuaUI/skin/img/ping_launch.png";
-	if (kind == "need") return "LuaUI/skin/img/reclaim_material.png";
+	if (kind == "need") return "LuaUI/skin/img/ping_need.png";
 	return "LuaUI/skin/img/ping_alert.png";
 }
 

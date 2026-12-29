@@ -376,7 +376,8 @@ private:
 			const float age = now - p.at;
 			const std::string sign = C::PingSign(p.kind, age);
 			if (sign.empty()) continue;
-			S::GroundSprite(sign, Colour(p.kind, 1.0f), {p.place.x, p.place.y + C::SIGN_OVER * UNIT, p.place.z}, C::SignHalf(age, still) * UNIT);
+			const auto [r, g, b] = C::PingSignColour(p.kind);
+			S::GroundSprite(sign, {r, g, b, 1.0f}, {p.place.x, p.place.y + C::SIGN_OVER * UNIT, p.place.z}, C::SignHalf(age, still) * UNIT);
 		}
 		S::End();
 	}

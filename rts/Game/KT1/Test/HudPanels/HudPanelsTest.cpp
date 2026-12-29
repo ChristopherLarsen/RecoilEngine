@@ -23,6 +23,19 @@ KT1_CASE("HUD-PANELS-PING-CUE", "each ping kind has its own cue and a renewed pi
 	KT1_CHECK(PingColour("need") != PingColour("alert") && PingColour("need") != PingColour("move"));
 }
 
+KT1_CASE("HUD-PANELS-NEED-SIGN", "only the two-colour resource ground sign bypasses the ping tint") {
+	const std::array<float, 3> white{1.0f, 1.0f, 1.0f};
+	const std::array<float, 3> need{0.55f, 0.75f, 1.0f};
+	KT1_CHECK(std::string(PingSign("need", 0.0f)) == "LuaUI/skin/img/ping_need.png");
+	KT1_CHECK(std::string(PingSign("need", -1.0f)).empty() && std::string(PingSign("need", PingLife("need"))).empty());
+	KT1_CHECK(PingSignColour("need") == white && PingColour("need") == need);
+	for (const char* kind: {"alert", "move", "attack", "launch"}) {
+		KT1_CHECK(PingSignColour(kind) == PingColour(kind));
+		KT1_CHECK(std::string(PingSign(kind, 0.0f)) == std::string("LuaUI/skin/img/ping_") + kind + ".png");
+	}
+	KT1_CHECK(std::string(PingSign("marker", 0.0f)).empty());
+}
+
 KT1_CASE("HUD-PANELS-FPS", "the graph's top, the newest bar on the right, the least and the mean") {
 	KT1_CHECK(FpsTop({}) == 60.0f && FpsTop({60}) == 60.0f && FpsTop({61}) == 90.0f && FpsTop({144}) == 150.0f);
 	KT1_CHECK(FpsBars({30, 60}, 4, 60) == std::vector<int>({0, 0, 30, 60}) && FpsBars({10, 20, 30, 60}, 2, 60) == std::vector<int>({30, 60}));
