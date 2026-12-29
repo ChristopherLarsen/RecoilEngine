@@ -1712,6 +1712,7 @@ bool CGame::Draw() {
 
 		{
 			KT1::Prof::ScopeTimer timer("Draw::Screen::Post"); // KT1 hook: Prof
+			KT1::Capture::SurfaceTap("ui"); // KT1 hook: private surface depth
 			eventHandler.DrawScreenPost();
 		}
 		KT1::AsyncView::Complete(); // KT1 hook: AsyncView

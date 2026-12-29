@@ -10,6 +10,10 @@
 #include <cstdint>
 
 namespace KT1::Capture {
+	// QA-only surface_trial=2, first draw of the two retained middle frames.
+	void SurfaceBegin();
+	void SurfaceTap(const char* pass);
+
 	// The last sim step the server may issue (INT_MAX: no limit; only a capture run, kt1_capture=1 on a solo host, sets
 	// one). Header-only for the server: the dedicated server compiles GameServer.cpp but links no KT1 source.
 	inline std::atomic<int> holdStep{INT_MAX};

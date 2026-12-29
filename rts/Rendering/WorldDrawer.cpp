@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: private surface depth
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "Rendering/GL/myGL.h"
 
@@ -353,6 +354,7 @@ void CWorldDrawer::Draw() const
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
 	camera->Update();
+	KT1::Capture::SurfaceBegin(); // KT1 hook: private surface depth
 	KT1::AsyncView::SceneStart(); // KT1 hook: opaque mesh snapshot
 
 	if (!KT1::FarView::Draw()) { DrawOpaqueObjects(); DrawAlphaObjects(); } // KT1 hook: FarView (far above the map: a baked map mesh only)
@@ -366,6 +368,7 @@ void CWorldDrawer::Draw() const
 
 	DrawMiscObjects();
 	DrawBelowWaterOverlay();
+	KT1::Capture::SurfaceTap("world"); // KT1 hook: private surface depth
 
 	glDisable(GL_FOG);
 }
@@ -380,6 +383,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			SCOPED_TIMER("Draw::World::Terrain");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Terrain");
 			gd->Draw(DrawPass::Normal);
+			KT1::Capture::SurfaceTap("terrain"); // KT1 hook: private surface depth
 			KT1::AsyncView::AfterGround(); // KT1 hook: preserve pre-model effects
 			depthBufferCopy->MakeDepthBufferCopy();
 		}
@@ -389,6 +393,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			SCOPED_GL_DEBUGGROUP("Draw::World::Decals");
 			if (!SupComZoomLevel::Skip(SupComZoomLevel::Decals) && !SupComZoomLevel::DecalsOff()) groundDecals->Draw();
 			if (!SupComZoomLevel::Skip(SupComZoomLevel::Projectiles)) projectileDrawer->DrawGroundFlashes();
+			KT1::Capture::SurfaceTap("decals"); // KT1 hook: private surface depth
 		}
 		{
 			SCOPED_TIMER("Draw::World::Foliage");
@@ -396,6 +401,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			if (!SupComZoomLevel::Skip(SupComZoomLevel::Foliage)) grassDrawer->Draw();
 		}
 		smoothHeightMeshDrawer->Draw(1.0f);
+		KT1::Capture::SurfaceTap("foliage"); // KT1 hook: private surface depth
 	}
 
 	// KT1: no sky in the main view; the off-map void stays the black frame clear at every zoom (owner 2026-12-18:
@@ -407,6 +413,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	}
 	KT1::DrawPhases::Run(KT1::DrawPhase::WorldPreUnit); // KT1 hook: DrawPhases
 	eventHandler.DrawWorldPreUnit();
+	KT1::Capture::SurfaceTap("pre"); // KT1 hook: private surface depth
 
 	{
 		SCOPED_TIMER("Draw::World::Models::Opaque");
@@ -414,6 +421,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		KT1::BloomGlow::GlowClear(); // KT1 hook: TCB-05
 		KT1::AsyncView::Opaque(true); // KT1 hook: opaque mesh snapshot
 		if (!SupComZoomLevel::Skip(SupComZoomLevel::Units)) unitDrawer->Draw(false);
+		KT1::Capture::SurfaceTap("units"); // KT1 hook: private surface depth
 		if (!SupComZoomLevel::Skip(SupComZoomLevel::Features)) featureDrawer->Draw(false);
 		KT1::AsyncView::Opaque(false); // KT1 hook: opaque mesh snapshot
 		KT1::BloomGlow::GlowSnapshot(); // KT1 hook: TCB-05

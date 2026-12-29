@@ -331,6 +331,84 @@ namespace Capture {
 			LuaPushRawNamedCFunc(L, "RibbonScheduleReplay", LuaRibbonScheduleReplay);
 		}
 	}
+#ifndef HEADLESS
+	namespace {
+		unsigned int surfaceDraw = 0;
+		int surfaceLast = -1;
+	}
+
+	void SurfaceBegin() {
+		surfaceDraw = 0;
+		const int f = gs->frameNum;
+		if (f != 524 && f != 1496) { surfaceLast = -1; return; }
+		if (surfaceLast == f) return;
+		surfaceLast = f;
+		if (ModOption("surface_depth") != "1" || ModOption("surface_trial") != "2" ||
+			ModOption("data") != "parity" || ModOption("fx_scale") != "2" || ModOption("kt1_capture") == "1") return;
+		if (gameServer == nullptr || gameSetup->GetPlayerStartingDataCont().size() != 1 ||
+			gameSetup->mapName != "M14 Narrows 0.0.5" || gu->spectating || gu->myTeam != 0) return;
+		const int id = f == 524 ? 12242 : 10818;
+		DrawView view;
+		view.BeginFrame(globalRendering->drawFrame);
+		UnitStatus u;
+		UnitDefView def;
+		if (!view.Status(id, u) || !u.readAsAlly || !u.inLos || u.team != 0 ||
+			!view.UnitDefInfo(u.defId, def) || def.name != "t1_land_tank_a" ||
+			globalRendering->viewPosX != 0 || globalRendering->viewPosY != 0 ||
+			globalRendering->viewSizeX != 1920 || globalRendering->viewSizeY != 1080 ||
+			globalRendering->winSizeX != 1920 || globalRendering->winSizeY != 1080) {
+			LOG("[SURFDEPTH] INVALID subject or view f=%d", f);
+			return;
+		}
+		surfaceDraw = globalRendering->drawFrame;
+		const auto eye = camera->GetPos();
+		const auto rot = camera->GetRot();
+		LOG("[SURFDEPTH] begin f=%d draw=%u u=%d off=%.6f eye=%.6f,%.6f,%.6f rot=%.7f,%.7f,%.7f vfov=%.5f zeroOne=%d",
+			f, surfaceDraw, id, globalRendering->timeOffset, eye.x, eye.y, eye.z, rot.x, rot.y, rot.z, camera->GetVFOV(),
+			int(globalRendering->supportClipSpaceControl));
+		LOG("[SURFDEPTH] unit f=%d draw=%u sim=%.6f,%.6f,%.6f drawn=%.6f,%.6f,%.6f ground=%.6f,%.6f",
+			f, surfaceDraw, u.pos.x, u.pos.y, u.pos.z, u.drawPos.x, u.drawPos.y, u.drawPos.z,
+			view.GroundHeight(u.pos.x, u.pos.z), view.GroundHeight(u.drawPos.x, u.drawPos.z));
+		const auto& vp = camera->GetViewProjectionMatrix();
+		for (int i = 0; i < 4; ++i)
+			LOG("[SURFDEPTH] vp f=%d draw=%u col=%d data=%.9g,%.9g,%.9g,%.9g", f, surfaceDraw, i,
+				vp.md[i][0], vp.md[i][1], vp.md[i][2], vp.md[i][3]);
+	}
+
+	void SurfaceTap(const char* pass) {
+		if (surfaceDraw == 0 || surfaceDraw != globalRendering->drawFrame) return;
+		// No GL state mutations. Decline non-direct, multisampled, redirected or packed reads.
+		const auto get = [](GLenum name) { GLint v = -1; glGetIntegerv(name, &v); return v; };
+		const auto back = [](GLint v) { return v == GL_BACK || v == GL_BACK_LEFT; };
+		GLfloat range[2] = {};
+		glGetFloatv(GL_DEPTH_RANGE, range);
+		GLint viewport[4] = {};
+		glGetIntegerv(GL_VIEWPORT, viewport);
+		if (get(GL_READ_FRAMEBUFFER_BINDING) != 0 || get(GL_DRAW_FRAMEBUFFER_BINDING) != 0 ||
+			!back(get(GL_READ_BUFFER)) || !back(get(GL_DRAW_BUFFER0)) || range[0] != 0.0f || range[1] != 1.0f ||
+			get(GL_DEPTH_BITS) < 16 || get(GL_SAMPLES) != 0 || get(GL_PIXEL_PACK_BUFFER_BINDING) != 0 ||
+			get(GL_PACK_SKIP_ROWS) || get(GL_PACK_SKIP_PIXELS) || get(GL_PACK_SWAP_BYTES) ||
+			viewport[0] || viewport[1] || viewport[2] != 1920 || viewport[3] != 1080) {
+			LOG("[SURFDEPTH] INVALID read state f=%d draw=%u pass=%s", gs->frameNum, surfaceDraw, pass);
+			surfaceDraw = 0;
+			return;
+		}
+		constexpr int points[][2] = {{320,174}, {320,185}, {320,196}, {400,190}};
+		for (const auto& pt : points) {
+			const int x = 640 + pt[0], y = 739 - pt[1];
+			GLfloat depth = -1.0f;
+			GLubyte rgba[4] = {};
+			glReadPixels(x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
+			glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+			LOG("[SURFDEPTH] pixel f=%d draw=%u pass=%s gl=%d,%d d=%.9g rgb=%d,%d,%d",
+				gs->frameNum, surfaceDraw, pass, x, y, depth, rgba[0], rgba[1], rgba[2]);
+		}
+	}
+#else
+	void SurfaceBegin() {}
+	void SurfaceTap(const char*) {}
+#endif
+
 }
 
 using CaptureRuleType = Capture::CaptureRule;
