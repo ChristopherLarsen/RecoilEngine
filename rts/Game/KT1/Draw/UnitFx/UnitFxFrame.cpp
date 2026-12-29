@@ -101,6 +101,7 @@ void System::RunStep(const DrawContext& ctx, int32_t step) {
 	Plants(ctx, f, e);
 	Gather(ctx);
 	EmitMovement(state, f, e, seen, ctx.facts.Step(), ctx.facts.StepFraction());
+	EmitHoverGlow(state, f, e, seen, clock.now - f.time.now);
 }
 
 // the units in view that are drawn as models (GetVisibleUnits without icons), once per drawn frame

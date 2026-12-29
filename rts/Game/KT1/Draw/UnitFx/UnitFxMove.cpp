@@ -375,4 +375,60 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 	}
 }
 
+// PARITY: which units, scale, layers and view width: Display.IdleEffects and MovementEffects of the paired blueprints
+// (AeonGroundFX01, AeonGroundFXT1Engineer and T2Engineer, SeraphimGroundFX01 and 02). The original births 20 to 40 short
+// flashes a second under the unit. DESIGN: the look is ours, ten soft discs a second that ride with it.
+enum class GlowKind : uint8_t { Grey, GreyEngineer, Hadean };
+struct HoverGlow { std::string_view name; GlowKind kind; float scale; bool water; };   // water: also over water
+constexpr HoverGlow HOVER_GLOWS[] = {
+	{"t1_land_scout_y", GlowKind::Grey, 0.75f, false}, {"t1_land_tank_y", GlowKind::Grey, 1.0f, false},
+	{"t2_land_aa_y", GlowKind::Grey, 1.15f, false}, {"t2_land_shield_y", GlowKind::Grey, 1.0f, false},
+	{"t3_land_assault_c_y", GlowKind::Grey, 1.0f, false}, {"t2_hover_tank_y", GlowKind::Grey, 1.2f, true},
+	{"t1_eng_y", GlowKind::GreyEngineer, 1.0f, true}, {"t2_eng_y", GlowKind::GreyEngineer, 1.0f, true},
+	{"t3_eng_y", GlowKind::GreyEngineer, 1.0f, true},
+	{"t1_land_arty_z", GlowKind::Hadean, 0.6f, true}, {"t3_land_shield_z", GlowKind::Hadean, 1.0f, true},
+	{"t1_eng_z", GlowKind::Hadean, 0.55f, true}, {"t2_eng_z", GlowKind::Hadean, 0.75f, true},
+	{"t3_eng_z", GlowKind::Hadean, 0.85f, true}, {"t2_hover_tank_z", GlowKind::Hadean, 1.0f, true},
+	{"t2_land_aa_z", GlowKind::Hadean, 1.0f, true}, {"t3_land_assault_z", GlowKind::Hadean, 1.0f, true}};
+
+void EmitHoverGlow(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, float drawAge) {
+	constexpr float EVERY = 0.1f, LIFE = 0.6f;           // DESIGN: six overlap, so the glow holds steady
+	constexpr float NEAR_WIDTH = 80.0f * 8.0f, FAR_WIDTH = 150.0f * 8.0f;   // PARITY: the emitters' LOD cutoffs
+	constexpr auto unavailable = Core::Fx::UnitFlag::BeingBuilt | Core::Fx::UnitFlag::Carried | Core::Fx::UnitFlag::Dead;
+	if (!e.gates.Open(Gate::Ambient) || f.scale <= 0.0f || !Made(s, Pool::HoverGlow)) return;
+	const int32_t every = std::max(1, Core::Rate::Every(EVERY));
+	const float hz = static_cast<float>(Core::Rate::StepsPerSecond());
+	for (const SeenUnit& u : seen) {
+		if ((f.time.step + u.unit) % every != 0 || u.def == nullptr || u.sample == nullptr || u.icon) continue;
+		if ((u.def->faction != Core::Fx::Faction::Grey && u.def->faction != Core::Fx::Faction::Hadean)
+			|| (u.def->flags & (DefFlag::Building | DefFlag::Immobile | DefFlag::CanFly)) != 0) continue;
+		const auto flags = u.sample->flags;
+		if ((flags & unavailable) != 0 || u.sample->build < 1.0f) continue;
+		if (!f.fullView && (!u.visible || (!u.allied && (flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
+		const std::string_view name = u.def->name;
+		const auto row = std::find_if(std::begin(HOVER_GLOWS), std::end(HOVER_GLOWS), [name](const HoverGlow& g) { return g.name == name; });
+		if (row == std::end(HOVER_GLOWS)) continue;
+		const bool water = u.groundY < 0.0f;
+		if (u.pos.y < SUBMERGED || (water && !row->water)) continue;
+		const float cut = row->kind == GlowKind::Hadean ? FAR_WIDTH : NEAR_WIDTH;
+		if (e.viewWidthKnown ? Core::MeshDissolve::WidthAt(e.viewWidth, u.pos.x, u.pos.y, u.pos.z) > cut : u.dist > cut) continue;
+		// DESIGN: half width at scale 1, colour and strength. The Hadean glow is uneven, as a field that crackles.
+		float size = 11.0f, alpha = 0.16f;
+		Rgb colour{0.72f, 1.0f, 0.78f};
+		if (row->kind == GlowKind::GreyEngineer) {
+			size = 9.0f;
+			colour = {0.35f, 0.6f, 1.0f};
+		} else if (row->kind == GlowKind::Hadean) {
+			Reseed(s, Seed::Ambient, u.unit, f.time.step);
+			size = 12.0f * (0.85f + 0.3f * s.random.Unit());
+			alpha = 0.1f + 0.16f * s.random.Unit();
+			colour = {0.51f, 0.6f, 1.0f};
+		}
+		const Vec3 vel{u.sample->vel.x * hz, u.sample->vel.y * hz, u.sample->vel.z * hz};
+		// the unit is placed at draw time and the birth is the step's: start where it was then
+		const Vec3 at{u.pos.x - vel.x * drawAge, (water ? WATER_LIFT : u.groundY + LAND_LIFT) - vel.y * drawAge, u.pos.z - vel.z * drawAge};
+		Mote(PoolIn(s, Pool::HoverGlow), at, vel, f.time.now, LIFE, size * row->scale, size * row->scale, colour, alpha);
+	}
+}
+
 } // namespace KT1::UnitFx
