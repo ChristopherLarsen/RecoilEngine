@@ -225,8 +225,12 @@ void ViewWorld::UpdateLook(const ViewNow& now) {
 	const View::GroundLookConfig& c = Shared().config.ground_look;
 	if (!haveLookBase) {
 		haveLookBase = true;
-		// as the Lua behaved: it asked for the map's strengths through a call the engine lacks, so it always wrote these
-		for (int i = 0; i < 4; ++i) lookBase.splat[i] = c.splat_default[i];   // DESIGN: four detail layers
+		// PARITY (W003): the original binds each map's own strata as authored, at every zoom. Start from the map's
+		// strengths; the old 0.4 default is kept only for a map that sets none.
+		const float4& t = mapRendering->splatTexMults;
+		const float m[4] = {t.x, t.y, t.z, t.w};
+		const bool mapSets = m[0] > 0.0f || m[1] > 0.0f || m[2] > 0.0f || m[3] > 0.0f;
+		for (int i = 0; i < 4; ++i) lookBase.splat[i] = mapSets ? m[i] : c.splat_default[i];   // DESIGN: four detail layers
 	}
 	View::SceneState& scene = Shared().scene;
 	const float far = View::LookFar(c, now.lookHeight), near = View::LookNear(c, now.lookHeight);
