@@ -66,7 +66,6 @@ void System::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
 	// Catch even a brief loss of sight between draws. UnitFinished alone is ally-only.
-	filmFinishes = OptionIs("buildfilm", "1") && OptionIs("flashtrial", "1");
 	using Kind = DrawFeed::Kind;
 	DrawFeed::Listen(DrawFeed::Bit(Kind::UnitLeftLos) | DrawFeed::Bit(Kind::UnitRemoved) |
 		DrawFeed::Bit(Kind::UnitTaken) | DrawFeed::Bit(Kind::UnitCloaked) | DrawFeed::Bit(Kind::UnitDestroyed),

@@ -323,9 +323,6 @@ void System::StepFinishes(const DrawContext& ctx) {
 		const Vec3 at{v.drawMidPos.x, v.drawMidPos.y, v.drawMidPos.z};
 		if (!KT1::FxDraw::AddBeam(beams.beams, at, at, half, {0.15f, 0.48f, 1.0f, alpha},
 			0.0f, BeamShape::SPRITE_GLOW, 0.0f, BeamShape::FORM_SPRITE)) return true;
-		if (!site.submitted && filmFinishes)
-			LOG_L(L_INFO, "[KT1] ZFINISH id=%d seen=%d start=%d end=%d first=%d", id,
-				site.last, site.start, site.start + life, step);
 		site.submitted = true;
 		++submitted;
 		return false;

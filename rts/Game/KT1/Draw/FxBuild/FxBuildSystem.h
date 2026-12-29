@@ -117,7 +117,6 @@ private:
 		int32_t def, team, last, start = -1;
 		bool submitted = false;
 	};
-	bool filmFinishes = false;
 	std::map<int32_t, FinishSite> finishing;
 	std::map<int32_t, uint32_t> spent;   // once per generation, including reverse construction
 	ReclaimState reclaim;
