@@ -380,6 +380,73 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 			}
 }
 
+KT1_CASE("HUD-CHAT-GLASS-MOVE", "the passive glass feed clears Move at every compact height without dropping extra rows") {
+	// DESIGN #652: Move reaches 47% of the view width. Its vertical clearance is 52dp each side of centre.
+	// hud_glass.rcss puts the feed 344dp above the bottom. ChatPage reserves 210dp above it for alerts.
+	for (int height = 720; height <= 1080; ++height) {
+		for (const int row: {17, 19, 23}) {  // min, default and max chatfont plus 5dp row padding
+			const auto page = GlassChatPage(1280, height, row, 0, false, false);
+			const int bottom = 344 + page.lift;
+			const int top = bottom + page.rows * row;
+			KT1_CHECK_MSG(2 * bottom >= height + 104 || 2 * top <= height - 104,
+				Fmt("Move obscured at height %d, row %d, feed %d..%d from bottom", height, row, bottom, top));
+			KT1_CHECK(page.rows >= 4 && page.rows <= FEED_LINES);
+			KT1_CHECK(top <= height - 210);
+			KT1_CHECK(page.rows == FEED_LINES || top + row > height - 210);
+		}
+	}
+	// DESIGN #652: smallest viewport, automatic scale, odd middle height, last compact width.
+	const auto small = GlassChatPage(1280, 720, 19, 0, false, false);
+	KT1_CHECK_EQ(small.lift, 68);
+	KT1_CHECK_EQ(small.rows, 5);
+	const auto scaled = GlassChatPage(1365, 768, 19, 0, false, false);
+	KT1_CHECK_EQ(scaled.lift, 92);
+	KT1_CHECK_EQ(scaled.rows, 6);
+	KT1_CHECK_EQ(GlassChatPage(1456, 819, 19, 0, false, false).lift, 118);
+	KT1_CHECK_EQ(GlassChatPage(1535, 864, 19, 0, false, false).lift, 140);
+	// Eight short rows clear Move from below until a small requested lift brings them into the band.
+	KT1_CHECK_EQ(GlassChatPage(1280, 1080, 17, 0, false, false).lift, 0);
+	KT1_CHECK_EQ(GlassChatPage(1280, 1080, 17, 10, false, false).lift, 248);
+}
+
+KT1_CASE("HUD-CHAT-GLASS-POSITION", "open chat, saved positions, clear screens and higher user lifts keep their page") {
+	// DESIGN #652: a saved chatwin owns its position even at the smallest viewport.
+	for (const bool open: {false, true}) {
+		for (const int lift: {0, 1, 100, 400}) {
+			const auto saved = GlassChatPage(1280, 720, 19, lift, open, true);
+			const auto manual = ChatPage(720, 19, lift, open);
+			KT1_CHECK_EQ(saved.lift, manual.lift);
+			KT1_CHECK_EQ(saved.rows, manual.rows);
+			const auto wide = GlassChatPage(1920, 1080, 19, lift, open, false);
+			const auto normal = ChatPage(1080, 19, lift, open);
+			KT1_CHECK_EQ(wide.lift, normal.lift);
+			KT1_CHECK_EQ(wide.rows, normal.rows);
+			const auto scaled = GlassChatPage(1536, 864, 19, lift, open, false);  // 1920 x 1080 at 125%
+			KT1_CHECK_EQ(scaled.lift, ChatPage(864, 19, lift, open).lift);
+			KT1_CHECK_EQ(scaled.rows, ChatPage(864, 19, lift, open).rows);
+		}
+		const auto higher = GlassChatPage(1280, 720, 19, 100, open, false);
+		KT1_CHECK_EQ(higher.lift, 100);
+		KT1_CHECK_EQ(higher.rows, 3);
+		const auto limited = GlassChatPage(1280, 720, 23, 400, open, false);
+		KT1_CHECK_EQ(limited.lift, 143);  // 720 - 344 controls - 210 alerts - one 23dp row
+		KT1_CHECK_EQ(limited.rows, 1);
+	}
+	const auto typing = GlassChatPage(1280, 720, 19, 0, true, false);
+	KT1_CHECK_EQ(typing.lift, 0);
+	KT1_CHECK_EQ(typing.rows, 8);
+}
+
+KT1_CASE("HUD-CHAT-GLASS-CAPTION", "a visible caption trims only old rows above the raised passive feed") {
+	const auto page = GlassChatPage(1280, 720, 19, 0, false, false);
+	KT1_CHECK_EQ(page.rows, 5);
+	KT1_CHECK_EQ(GlassCaptionRows(page, 720, 19, 0), page.rows);   // hidden
+	KT1_CHECK_EQ(GlassCaptionRows(page, 720, 19, 224), 4);         // one line
+	KT1_CHECK_EQ(GlassCaptionRows(page, 720, 19, 252), 2);         // wrapped
+	KT1_CHECK_EQ(GlassCaptionRows(page, 720, 19, 312), 1);         // keep the newest
+	KT1_CHECK_EQ(GlassCaptionRows(page, 720, 19, 0), 5);           // gone again
+}
+
 KT1_CASE("HUD-CHAT-CONSOLE-SHARED", "with other people in the match console mode runs display commands only (RR-10)") {
 	using K = Action::Kind;
 	Context ctx;

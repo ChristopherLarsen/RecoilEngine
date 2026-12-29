@@ -152,15 +152,22 @@ protected:
 			copyMode = copy;
 			dirty = true;
 		}
-		if (const bool now = Bulkhead() && Hovers(); now != hovers) {
+		const bool plainLook = Bulkhead();
+		if (const bool now = plainLook && Hovers(); now != hovers) {
 			hovers = now;
 			dirty = true;
+		}
+		if (!plainLook) {
+			const auto view = HudKit::ViewSize();
+			if (view.width != feedView.width || view.height != feedView.height || HudKit::DpRatio() != feedDp) dirty = true;
+			if ((copyMode || feedPositioned) && Positioned(HudKit::El("chatfeed")) != feedPositioned) dirty = true;
+			if (feedRaised && CaptionVisible(HudKit::El("caption")) != captionShown) dirty = true;
 		}
 		since += dt;
 		if (!dirty && since < REDRAW) return;
 		since = 0.0f;
 		dirty = false;
-		if (Bulkhead()) RenderPlain();
+		if (plainLook) RenderPlain();
 		else Render();
 	}
 	int Event(const std::string& name) override {
@@ -758,12 +765,20 @@ private:
 		}
 	}
 
+	// HudWindows sets top only while dragged or saved. A reset removes it and restores the skin anchor.
+	static bool Positioned(Rml::Element* feed) { return feed != nullptr && feed->GetLocalProperty("top") != nullptr; }
+	static bool CaptionVisible(Rml::Element* caption) { return caption != nullptr && !caption->IsClassSet("hidden"); }
+
 	void Render() {
 		auto* feed = HudKit::El("chatfeed");
+		feedPositioned = Positioned(feed);
+		feedView = HudKit::ViewSize();
+		feedDp = HudKit::DpRatio();
+		if (feedDp <= 0.0f) return;
 		const float now = HudKit::Now();
 		const float fade = Option("chatfade", C::FADE_MIN, C::FADE_MAX, C::FADE_DEFAULT);
 		const float font = Option("chatfont", C::FONT_MIN, C::FONT_MAX, C::FONT_DEFAULT);
-		const float dp = HudKit::DpRatio();
+		const float dp = feedDp;
 		const float width = feed == nullptr ? NO_WIDTH : feed->GetOffsetWidth();
 		const int cols = std::max(LEAST_COLUMNS, static_cast<int>(std::floor(width / (font * dp * CHARACTER))) - BADGE_ROOM);
 		columns = Fmt("%d (width %.1f, dp %.3f)", cols, width, dp);
@@ -771,9 +786,17 @@ private:
 		const bool echo = ProfileIs("showlog", true);
 		constexpr float LIFT_MAX = 400.0f;         // DESIGN: the largest lift the option offers
 		const int rowHeight = static_cast<int>(font + ROW_PADDING);
-		const auto page = C::ChatPage(static_cast<int>(HudKit::ViewSize().height / dp), rowHeight,
-			static_cast<int>(Option("chatlift", 0.0f, LIFT_MAX, 0.0f)), open);
+		const int height = static_cast<int>(feedView.height / dp);
+		const int requested = static_cast<int>(Option("chatlift", 0.0f, LIFT_MAX, 0.0f));
+		const auto page = C::GlassChatPage(static_cast<int>(feedView.width / dp), height, rowHeight, requested, open, feedPositioned);
 		pageRows = page.rows;
+		feedRaised = page.lift > requested;
+		auto* caption = feedRaised ? HudKit::El("caption") : nullptr;
+		captionShown = CaptionVisible(caption);
+		if (captionShown) {
+			const float bottom = caption->GetAbsoluteTop() + caption->GetOffsetHeight();
+			pageRows = C::GlassCaptionRows(page, height, rowHeight, static_cast<int>(std::ceil(bottom / dp)));
+		}
 		if (!open) back = 0;
 		// Filter before counting. A burst of trace messages must not displace
 		// the latest player message or become an invisible click target.
@@ -819,8 +842,8 @@ private:
 		Wire(shown);
 		const float alpha = open ? Option("chatopacity", 0.0f, 1.0f, WINDOW_ALPHA) : ProfileIs("chatfeedbg", true) ? FEED_ALPHA : 0.0f;
 		constexpr float BYTE = 255.0f;             // DESIGN: byte range
-		// 18-002 (ChatConfigModel window position): "chatlift" raises the feed, the hint rows and the line together, in dp
-		const std::string lift = Fmt(" margin-bottom: %ddp;", page.lift);
+		// 18-002: keep the input and hints at their opening position even while the passive feed is higher.
+		const std::string lift = Fmt(" margin-bottom: %ddp;", C::ChatPage(height, rowHeight, requested, true).lift);
 		// The window manager also sets inline position properties on the feed.
 		HudKit::Style(*feed, "background-color", Fmt("#0c1014%02x", static_cast<unsigned>(std::floor(alpha * BYTE))));
 		HudKit::Style(*feed, "margin-bottom", Fmt("%ddp", page.lift));
@@ -887,6 +910,9 @@ private:
 	float testAge = 0.0f;
 
 	std::deque<Line> lines;
+	HudKit::Size feedView{};
+	float feedDp = 0.0f;
+	bool feedPositioned = false, feedRaised = false, captionShown = false;
 	int giftView = -1;
 	int pageRows = C::WINDOW_LINES;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;

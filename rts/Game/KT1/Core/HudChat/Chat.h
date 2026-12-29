@@ -386,11 +386,32 @@ inline bool ShowLine(bool diagnostic, bool open, bool echo = false) { return ope
 // A page counts wrapped rows, not messages. Keep it clear of the controls
 // below and the newest alert above even with a raised chat window.
 struct Page { int rows, lift; };
+constexpr int CHAT_CONTROLS = 344;   // DESIGN: Glass layout C feed bottom, dp
 inline Page ChatPage(int height, int fontHeight, int lift, bool open) {
-	constexpr int controls = 344, alerts = 210;   // DESIGN: layout C, dp
-	const int available = std::max(fontHeight, height - controls - alerts);
+	constexpr int alerts = 210;   // DESIGN: layout C, dp
+	const int available = std::max(fontHeight, height - CHAT_CONTROLS - alerts);
 	const int offset = std::clamp(lift, 0, std::max(0, available - fontHeight));
 	return {std::min(open ? WINDOW_LINES : FEED_LINES, (available - offset) / fontHeight), offset};
+}
+
+// DESIGN #652, L25023. On compact Glass layouts the passive feed can cover the Move sign
+// left of centre. At 1536 dp across the feed starts at 728 dp, beyond its full pulse.
+// Reserve the pulse above mid-screen, budgeting a full page so incoming lines never move it.
+inline Page GlassChatPage(int width, int height, int fontHeight, int lift, bool open, bool positioned) {
+	constexpr int clearWidth = 1536, halfBand = 52;   // DESIGN: dp, including pixel rounding
+	const auto page = ChatPage(height, fontHeight, lift, open);
+	if (open || positioned || width >= clearWidth) return page;
+	const int middle = (height + 1) / 2;
+	const int bottom = height - CHAT_CONTROLS - page.lift;
+	if (bottom - page.rows * fontHeight > middle + halfBand) return page;
+	return ChatPage(height, fontHeight, std::max(lift, middle + halfBand - CHAT_CONTROLS), false);
+}
+
+// An active caption may run below the alert budget. Trim old rows from the raised feed first.
+inline int GlassCaptionRows(Page page, int height, int fontHeight, int captionBottom) {
+	constexpr int gap = 4;   // DESIGN: dp between the caption and the oldest message
+	const int room = height - CHAT_CONTROLS - page.lift - captionBottom - gap;
+	return std::clamp(room / fontHeight, 1, page.rows);
 }
 
 // dev and test runs keep the log lines
