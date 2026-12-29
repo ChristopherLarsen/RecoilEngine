@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -100,6 +101,27 @@ Shape Read(const LocalModel& lm) {
 }
 
 bool Overlap(const Box& a, const Box& b) { return a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z; }
+
+// T4-LAND-MEGA-Z R7: the heel and two hinged toes are disjoint low meshes on one ankle.
+// Keep the six authored pivots under their two ankle joints. Older four-legged rigs fall through.
+std::vector<int> AnkleFeet(const Shape& s, const LocalModel& lm) {
+	if (s.touch.size() != 8) return {};   // DESIGN: two sets of ankle, heel and two toes
+	const auto find = [&](std::string_view name) {
+		for (int t : s.touch) if (lm.pieces[t].original->name == name) return t;
+		return -1;
+	};
+	std::vector<int> feet;
+	for (const char side : {'1', '2'}) {
+		const int ankle = find(std::string("ankle") + side);
+		if (ankle < 0) return {};
+		for (const char* part : {"heel", "toe_inner", "toe_outer"}) {
+			const int t = find(std::string(part) + side);
+			if (t < 0 || s.p[t].parent != ankle) return {};
+		}
+		feet.push_back(ankle);
+	}
+	return feet;
+}
 
 // the pieces the legs end in: of several that touch the ground at one place (an ankle in its foot), the lowest, else the last in the leg
 std::vector<int> Feet(const Shape& s) {
@@ -216,7 +238,10 @@ Rig Make(const CUnit& u) {
 	const Shape s = Read(lm);
 	if (s.touch.empty()) return r;
 	r.kind = Rig::HULL;
-	const std::vector<int> feet = Feet(s);
+	std::vector<int> feet;
+	if (const auto model = d.customParams.find("art_model"); d.upright && model != d.customParams.end() && model->second == "t4_land_mega_z")
+		feet = AnkleFeet(s, lm);
+	if (feet.empty()) feet = Feet(s);
 	if (std::none_of(s.touch.begin(), s.touch.end(), [&](int t) { return Hull(t, lm.pieces[t].original->name); }) && feet.size() >= FEW_LEGS && (d.upright || feet.size() > FEW_LEGS)) {
 		r.kind = Rig::LEGS;
 		for (const int f : feet) r.legs.push_back(MakeLeg(lm, s, feet, f));
