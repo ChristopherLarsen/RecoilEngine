@@ -88,6 +88,7 @@ struct World {                            // every pointer may be null: the defa
 	// `flags` (EXHAUST_IDLE, EXHAUST_CRUISE: when the original beams from that bone); null or 0: none listed
 	int32_t (*exhaust)(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags) = nullptr;
 	Core::Fx::Tier (*weaponTier)(void* ctx, int32_t unit, int32_t weapon) = nullptr;     // S
+	int32_t (*nozzles)(void* ctx, int32_t unit, Vec3 (&out)[2]) = nullptr;               // the model's main engine outlets now: 0 to 2
 	// the weapon's own glow while it charges; false: this weapon shows none; null: every charge glows by config and faction
 	bool (*charge)(void* ctx, int32_t unit, int32_t weapon, ChargeLook& out) = nullptr;
 	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view

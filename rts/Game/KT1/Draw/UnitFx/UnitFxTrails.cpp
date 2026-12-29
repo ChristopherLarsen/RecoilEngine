@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string_view>
 #include <vector>
 
@@ -205,6 +206,43 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 	s.tails = std::move(next);
 }
 
+// M031: the puff some aircraft leave at their nozzles while they travel, apart from any beam or ribbon.
+// PARITY: which aircraft have one, and the Hadean scale: blueprint Display.MovementEffects.Air.Effects of the paired unit
+// (AirMoveExhaust01: a pale mist left behind; AirMoveExhaust03: a small blue glow that stays at the nozzle).
+struct AirPuff { std::string_view name; float glow; };   // glow: 0: mist, else the glow's scale
+constexpr AirPuff AIR_PUFFS[] = {
+	{"t1_air_bomb_y", 0.0f}, {"t2_air_bomb_y", 0.0f}, {"t2_air_fight_y", 0.0f}, {"t3_air_bomb_y", 0.0f},
+	{"t3_air_fight_y", 0.0f}, {"t3_air_hbomb_y", 0.0f}, {"t3_air_scout_y", 0.0f},
+	{"t3_air_fight_a", 0.0f}, {"t1_air_bomb_x", 0.0f}, {"t2_air_torp_x", 0.0f}, {"t3_air_scout_x", 0.0f},
+	{"t1_air_bomb_z", 1.0f}, {"t2_air_bomb_b_z", 0.5f}, {"t3_air_fight_z", 1.0f}, {"t3_air_hbomb_z", 1.0f},
+	{"t1_air_trans_z", 2.5f}, {"t2_air_trans_z", 2.5f}};
+
+static void EmitPuff(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u, const Vec3& travel, float socketAge) {
+	constexpr float MOVING = 0.1f;   // DESIGN: of the top speed; a hovering or lifting aircraft leaves none
+	constexpr auto unavailable = Core::Fx::UnitFlag::BeingBuilt | Core::Fx::UnitFlag::Carried;
+	if (e.world.nozzles == nullptr || f.scale <= 0.0f || (u.sample->flags & unavailable) != 0) return;
+	if (std::hypot(travel.x, travel.z) <= std::max(u.def->speed * MOVING, 1.0f)) return;
+	const std::string_view name = u.def->name;
+	const auto row = std::find_if(std::begin(AIR_PUFFS), std::end(AIR_PUFFS), [name](const AirPuff& p) { return p.name == name; });
+	if (row == std::end(AIR_PUFFS)) return;
+	const Pool pool = row->glow > 0.0f ? Pool::Glow : Pool::Smoke;
+	if (!Made(s, pool)) return;
+	Vec3 at[2];
+	const int32_t n = e.world.nozzles(e.world.ctx, u.unit, at);
+	for (int32_t i = 0; i < n; i++) {
+		// the nozzle is read at draw time: put the birth back to where it was at the step
+		const Vec3 from{at[i].x - travel.x * socketAge, at[i].y - travel.y * socketAge, at[i].z - travel.z * socketAge};
+		// DESIGN: our own look. Mist: half widths 1 to 4 elmos over 1.4 s, still in the air. Glow: it rides with the nozzle.
+		if (row->glow > 0.0f)
+			Mote(PoolIn(s, pool), from, travel, f.time.now, 0.13f, 1.6f * row->glow, 0.8f * row->glow, {0.32f, 0.64f, 1.0f}, 0.7f);
+		else
+			// PARITY: 20 puffs a second; the exhaust runs at half that, so each time also leaves the one from halfway back
+			for (const float back : {f.config.trails.exhaust_every_s * 0.5f, 0.0f})
+				Mote(PoolIn(s, pool), {from.x - travel.x * back, from.y - travel.y * back, from.z - travel.z * back}, {},
+					f.time.now - back, 1.4f, 1.0f, 4.0f, {0.92f, 0.94f, 0.96f}, 0.2f);
+	}
+}
+
 // 03-006: the exhaust and thruster glow of flying aircraft, behind the hull along the motion, larger with speed
 void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft, float socketAge) {
 	const TrailRules& t = f.config.trails;
@@ -225,6 +263,7 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		const float mul = t.exhaust_idle + (1.0f - t.exhaust_idle) * std::min(speed / full, 1.0f);
 		n++;
 		Reseed(s, Seed::Exhaust, u.unit, f.time.step);
+		EmitPuff(s, f, e, u, {v.x * perSecond, v.y * perSecond, v.z * perSecond}, socketAge);
 		// the original beams from the def's exhaust bones: a long cruise flame while moving, a short idle one otherwise, each only
 		// when the blueprint flags it; a def listing none keeps the single glow behind the hull
 		Vec3 none;
