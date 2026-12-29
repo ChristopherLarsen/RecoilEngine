@@ -348,7 +348,9 @@ struct RemnantBeam {                    // a death remnant strikes: the strips f
 	SeenMask seen = 0;                  // either end
 };
 
-constexpr int32_t EVENT_TYPES = 35;
+// Use the highest assigned TYPE, even when new payloads are grouped with related events above.
+// Add each new type to FXEV-ROUNDTRIP and the payload size checks below.
+constexpr int32_t EVENT_TYPES = CommanderWarp::TYPE - EVENT_BASE + 1;
 static_assert(EVENT_TYPES <= DisplayRange::SPAN, "EFFECTS events fit in the family's range");
 static_assert(sizeof(BuildSet) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(DeathSet) <= SimHost::DISPLAY_TEXT);

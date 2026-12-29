@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Draw/Decals/DecalSystem.h"
+#include "Game/KT1/Draw/FxCommon/CommanderFx.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawSight.h"
@@ -113,7 +114,8 @@ bool System::UnitAt(void* ctx, int32_t unit, UnitNow& out) {
 	if (!draw.view.Unit(unit, u) || u.hidden) return false;
 	out.pos = {u.drawPos.x, u.drawPos.y, u.drawPos.z};
 	const auto* defs = draw.view.Snapshots<Core::Fx::UnitDefFx>();
-	if (const Core::Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) {
+	const auto* def = defs != nullptr ? defs->Current(u.defId) : nullptr;
+	if (def != nullptr) {
 		out.faction = def->faction;
 		out.size = UnitSize(s.config, *def);
 		out.radius = def->radius;
@@ -127,6 +129,7 @@ bool System::UnitAt(void* ctx, int32_t unit, UnitNow& out) {
 		const auto* sample = samples != nullptr ? samples->Current(unit) : nullptr;
 		if (sample != nullptr && (sample->flags & Core::Fx::UnitFlag::Cloaked) != 0) out.visible = false;
 	}
+	out.commander = out.visible && def != nullptr ? KT1::FxDraw::CommanderFaction(*def) : out.faction;
 	return true;
 }
 
@@ -311,7 +314,7 @@ void System::Handle(const Ask& ask, const Frame& f, Env& e) {
 
 void System::HandleTeleport(const Core::Fx::Teleport& m, const Frame& f, const Env& e) {
 	UnitNow u;
-	const Core::Fx::Faction faction = UnitAt(this, m.unit, u) ? u.faction : Core::Fx::Faction::Human;
+	const Core::Fx::Faction faction = UnitAt(this, m.unit, u) ? u.TeleportFaction() : Core::Fx::Faction::Human;
 	OnTeleport(state, f, e, m, faction, m.allyTeam == e.allyTeam);
 }
 

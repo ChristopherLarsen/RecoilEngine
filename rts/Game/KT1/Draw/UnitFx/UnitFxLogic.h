@@ -68,6 +68,10 @@ struct UnitNow {                          // a unit as it is now (Spring.GetUnit
 	float dist = 0.0f;                    // camera distance
 	bool icon = false;
 	bool visible = false;                 // in the local ally team's sight, or a full view
+	Core::Fx::Faction commander = Core::Fx::Faction::Human;   // only for TELE, never replaces the sampled faction
+	Core::Fx::Faction TeleportFaction() const {
+		return visible && faction == Core::Fx::Faction::Human ? commander : faction;
+	}
 };
 struct ChargeLook { float size = 0.0f; KT1::FxDraw::Rgb colour; };   // a weapon's own charge glow: at full charge, elmos
 struct PlantNow { Vec3 pos; float rotX = 0.0f, rotZ = 0.0f, radius = 0.0f, dist = 0.0f; };
