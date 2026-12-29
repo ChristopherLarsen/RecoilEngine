@@ -5,6 +5,7 @@
 #include <cctype>
 
 #include "Game/ChatMessage.h"
+#include "Game/UI/MouseHandler.h"
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Core/HudChat/PublicLine.h"
@@ -22,6 +23,9 @@
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Sim/Misc/GlobalSynced.h"
+
+#include <SDL_keyboard.h>
+#include <SDL_mouse.h>
 
 #include <cmath>
 #include <deque>
@@ -100,7 +104,12 @@ protected:
 			if (refocus) {                        // Tab's default moves the focus: it stays in the field
 				refocus = false;
 				e->Focus();
-			} else if (open && !e->IsPseudoClassSet("focus")) Close();
+			} else if (open && !e->IsPseudoClassSet("focus")) {
+				Close();
+				// A feed press takes focus on down. Close the field now, but keep the
+				// actual row alive for Rml's click on up, including across panel steps.
+				feedBlur = true;
+			}
 		});
 		On("chat-input", "keydown", [this](const Rml::Dictionary& d) {
 			if (!open) return;
@@ -134,6 +143,7 @@ protected:
 		});
 	}
 	void Taken() override {
+		feedBlur = false;
 		dirty = true;
 		MapDrawing::Mutes(muted);
 	}
@@ -159,10 +169,13 @@ protected:
 		}
 		if (!plainLook) {
 			const auto view = HudKit::ViewSize();
-			if (view.width != feedView.width || view.height != feedView.height || HudKit::DpRatio() != feedDp) dirty = true;
-			if ((copyMode || feedPositioned) && Positioned(HudKit::El("chatfeed")) != feedPositioned) dirty = true;
+			const bool resized = view.width != feedView.width || view.height != feedView.height || HudKit::DpRatio() != feedDp;
+			const bool moved = (copyMode || feedPositioned || feedBlur) && Positioned(HudKit::El("chatfeed")) != feedPositioned;
+			if (resized || moved) dirty = true;
+			else if (feedBlur && !hidden && FeedPressed()) return;   // Close left dirty set, retry on the next step
 			if (feedRaised && CaptionVisible(HudKit::El("caption")) != captionShown) dirty = true;
 		}
+		feedBlur = false;
 		since += dt;
 		if (!dirty && since < REDRAW) return;
 		since = 0.0f;
@@ -182,6 +195,7 @@ protected:
 		else if (name == "cancel") Cancel();
 		else if (name == "settext") SetTyped(ArgString(0));
 		else if (name == "hide") {
+			if (hidden) feedBlur = false;
 			if (hidden && open) Close();
 			for (const char* id: {"chatfeed", "chat-chip"}) HudKit::Class(id, "hidden", hidden);
 		} else if (name == "camera") {            // R7
@@ -366,6 +380,7 @@ private:
 
 	void Open(bool allies, std::optional<std::string> ask) {
 		if (hidden) return;
+		feedBlur = false;
 		hints.clear();
 		cycle.reset();
 		hintOff = false;
@@ -383,6 +398,7 @@ private:
 		dirty = true;
 	}
 	void Close() {
+		feedBlur = false;
 		open = false;
 		closed = HudKit::Now();
 		prompt.reset();
@@ -394,6 +410,15 @@ private:
 		HudKit::Class("chatline", "hidden", true);
 		HudKit::Class("chat-hint", "hidden", true);
 		dirty = true;
+	}
+
+	static bool FeedPressed() {
+		const auto* feed = HudKit::El("chatfeed");
+		if (feed == nullptr || !feed->IsPseudoClassSet("active")) return false;
+		// Rml consumes down before gameplay records it. Check the actual button too:
+		// a lost window focus can leave :active behind without a matching Rml up.
+		return (mouse != nullptr && mouse->IsButtonEmulated(SDL_BUTTON_LEFT)) ||
+			(SDL_GetKeyboardFocus() != nullptr && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0);
 	}
 
 	// UI-355, UI-357: the command hint and Tab
@@ -437,6 +462,7 @@ private:
 		DrawHint();
 	}
 	void Cancel() {                               // UI-355 Esc: the hint first, then the text, then the window
+		feedBlur = false;
 		if (!hints.empty()) {
 			hintOff = true;
 			RefreshHint(Typed());
@@ -495,8 +521,8 @@ private:
 			case K::GiftUnits:
 			case K::GiftResources: {
 				if (a.kind == K::GiftUnits && a.name.empty()) {
-					const auto mouse = U::Mouse();
-					const auto unit = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+					const auto pointer = U::Mouse();
+					const auto unit = U::UnitAt(static_cast<int>(pointer.x), static_cast<int>(pointer.y));
 					const int team = unit ? U::TeamOf(*unit) : -1;
 					if (team < 0 || team == M::OwnTeam() || !M::Allied(team, M::OwnTeam())) System("Point to an allied unit or give a player name.");
 					else Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(team)});
@@ -913,6 +939,7 @@ private:
 	HudKit::Size feedView{};
 	float feedDp = 0.0f;
 	bool feedPositioned = false, feedRaised = false, captionShown = false;
+	bool feedBlur = false;
 	int giftView = -1;
 	int pageRows = C::WINDOW_LINES;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
