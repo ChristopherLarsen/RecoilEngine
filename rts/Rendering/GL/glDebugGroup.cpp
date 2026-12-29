@@ -4,6 +4,8 @@
 
 #include "myGL.h"
 #include "glDebugGroupTimers.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
+#include "Game/KT1/Prof/KT1GpuClock.h"
 #include "System/Misc/TracyGpu.h"
 
 GL::DebugGroupImpl::DebugGroupImpl(uint32_t id, const char* messsage)
@@ -38,6 +40,15 @@ namespace GL {
 	};
 }
 
+namespace GL {
+	// KT1 hook: FrameBench, a debug group on the benchmark's own GPU clock
+	class DebugGroupBenchImpl final : public DebugGroup {
+	public:
+		explicit DebugGroupBenchImpl(const char* message) { KT1::GpuClock::Begin(message); }
+		~DebugGroupBenchImpl() override final { KT1::GpuClock::End(); }
+	};
+}
+
 #ifdef TRACY_ENABLE
 namespace GL {
 	// A debug group that is also a Tracy GPU zone of the same name. Lives here so that
@@ -65,6 +76,9 @@ namespace GL {
 
 std::unique_ptr<GL::DebugGroup> GL::DebugGroup::GetScoped(uint32_t id, const char* messsage)
 {
+	if (KT1::FrameBench::Wants(KT1::FrameBench::Gpu)) // KT1 hook: FrameBench
+		return std::make_unique<GL::DebugGroupBenchImpl>(messsage);
+
 	if (DebugGroupTimers::Enabled())
 		return std::make_unique<GL::DebugGroupTimedImpl>(id, messsage, GLAD_GL_KHR_debug);
 

@@ -38,6 +38,7 @@
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/PreGame.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "Game/UI/KeyBindings.h"
 #include "Game/UI/KeyCodes.h"
@@ -918,6 +919,7 @@ bool SpringApp::Update()
 
 	// always swap by default, not doing so can upset some drivers
 	globalRendering->SwapBuffers(swap, false);
+	KT1::FrameBench::PictureEnd(); // KT1 hook: FrameBench
 	if (swap && KT1::FrontLoading::On()) KT1::FrontLoading::Presented(); // KT1 hook: FrontLaunch
 	return retc;
 }
@@ -943,6 +945,7 @@ int SpringApp::Run()
 
 		while (!gu->globalQuit) {
 			Watchdog::ClearTimer(WDT_MAIN);
+			KT1::FrameBench::LoopStart(); // KT1 hook: FrameBench
 			input.PushEvents();
 
 			// move to clear global data if a save is queued
