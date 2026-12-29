@@ -429,6 +429,21 @@ void System::GatherBuilders(const DrawContext& ctx) {
 					}
 				}
 			}
+			// #7. A Hadean builder on this stationary air factory. The sample is the base's own first vertex on every other step.
+			if (!target.icon && target.defId > 0 && u.defId > 0 && s->kind == Fx::BuildWork::Build && s->targetBuild < 1.0f && s->points > 0 &&
+					defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* site = defs->Current(target.defId);
+				const auto* unit = units->Current(s->target);
+				if (site != nullptr && unit != nullptr && unit->vel == Vec3{} && std::string_view(site->name) == "t1_fac_air_z") {
+					// DESIGN: verify the scale, orientation and sampled root vertex of final/t1_fac_air_z.s3o.
+					const float3 first = target.drawPos - target.axisX * 14.92f + target.axisZ * 18.71f;
+					const auto& p = s->targetPieces[0];
+					const float3 delta = first - float3{p.x, p.y, p.z};
+					const auto vec = [](const float3& v) { return Vec3{v.x, v.y, v.z}; };
+					if (delta.dot(delta) < 0.0004f)
+						b.hadeanFront = {vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ), true};
+				}
+			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
 				const auto* def = defs->Current(target.defId);
