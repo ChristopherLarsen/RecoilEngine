@@ -355,6 +355,22 @@ static constexpr int STRUCT_HANDOVER_TIME = GAME_SPEED * 2;
 // frames an idle allied unit must stay in contact in front of a mover before it is asked to make way (PTH-002 R3:
 // the yield bound is PLACEHOLDER 30 ticks, and the idle unit still has to clear the mover's way)
 static constexpr int YIELD_DELAY_FRAMES = KT1::Core::Rate::Of30(4, GAME_SPEED);
+// Private offline layout diagnostics, local engine config only. A wrong or absent layout emits nothing.
+CONFIG(int, SupComWallQA).defaultValue(0).description("Private QA. 1 or 7 for one crossing layout.");
+namespace WallQA {
+int Target(const CUnit* unit)
+{
+	const int id = unit->id;
+	if (id != 3498 && id != 314 && id != 22264) return -1;
+	const int f = gs->frameNum;
+	static const int layout = configHandler->GetInt("SupComWallQA");
+	if (layout == 7 && id == 3498 && f >= 2804 && f <= 2870 && unit->unitDef->name == "t2_eng_z") return 30205;
+	if (layout == 7 && id == 314 && f >= 4360 && f <= 4406 && unit->unitDef->name == "t3_land_arty_x") return 14279;
+	if (layout == 1 && id == 22264 && f >= 4025 && f <= 4050 && unit->unitDef->name == "t3_land_arty_a") return 17401;
+	return -1;
+}
+}
+
 CONFIG(bool, SupComYieldLog).defaultValue(false).description("supcom: log each make-way step of SupComGroundMoveType units (diagnosis; no effect on the game).");
 static bool yieldLogSquares = false;
 
@@ -2750,15 +2766,27 @@ float3 CSupComGroundMoveType::RoundCorner(const float3& fit, bool structures) co
 // is led round a building's corner with half its body's width, where there is that much room. Switch SupComStructureRoom, default 1
 void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 {
+	const int qaTarget = WallQA::Target(owner);
+	const float3 qaIn = step;
+	KT1::Core::Move::WallQASample qa;
+	int qaLane = -1;
+	float qaLeast = 0, qaW = 0, qaL = 0;
+	const auto note = [&](const char* skip) {
+		if (qaTarget < 0) return;
+		LOG("[WALLQA] f=%d id=%d b=%d phase=room push=%d skip=%s in=%.6f,%.6f out=%.6f,%.6f lane=%d least=%.6f half=%.6f,%.6f "
+			"full=%d way=%.6f reduced=%d rway=%.6f into=%.6f line=%d choice=%s changed=%d normal=%.6f,%.6f cell=%d,%d by=%.6f here=%.6f",
+			gs->frameNum, owner->id, qaTarget, int(pushed), skip, qaIn.x, qaIn.z, step.x, step.z, qaLane, qaLeast, qaW, qaL,
+			qa.full, qa.way, qa.reduced, qa.rway, qa.into, qa.line, qa.choice, int(qa.changed), qa.ahead.nx, qa.ahead.nz, qa.ahead.sx, qa.ahead.sz, qa.ahead.by, qa.here);
+	};
 	static const SupComSimSwitch::Switch on{"SupComStructureRoom", true};
 	const MoveDef* md = owner->moveDef;
 	if (!on || md == nullptr || md->xsize != 1 || md->zsize != 1 || owner->model == nullptr)
-		return;
+		return note("ineligible");
 	if (!pushed && progressState != Active)
-		return;
+		return note("inactive");
 	// on its own factory's platform the ramp's walls are nearer than that
 	if (owner->exitFactoryId >= 0)
-		return;
+		return note("exit");
 
 	constexpr float MOST = 1.0f * SQUARE_SIZE;             // DESIGN: no more, however wide the model
 	constexpr float LEAST = 0.5f * SQUARE_SIZE - 0.1f;     // what a gap one square wide leaves
@@ -2774,7 +2802,7 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		for (int x = int((to.x - MOST) / SQUARE_SIZE), x1 = int((to.x + MOST) / SQUARE_SIZE); x <= x1 && !close; x++)
 			close = structure(x, z);
 	if (!close)
-		return;
+		return note("far");
 
 	// the box round the parts of the model that are drawn, at its drawn size
 	float halfWidth = footprintX * 0.5f, halfLength = footprintZ * 0.5f;
@@ -2785,14 +2813,16 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		halfLength = std::max({halfLength, -(piece->goffset.z + piece->mins.z), piece->goffset.z + piece->maxs.z});
 	}
 	const float width = std::min(halfWidth, MOST), least = std::min(width, LEAST);
+	qaLeast = least; qaW = halfWidth; qaL = halfLength;
 	if (pushed) {
 		// other units push it no nearer to a building than a gap one square wide leaves
 		KT1::Core::Move::PushWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, float(SQUARE_SIZE), [&](float, float) { return least; }, structure);
-		return;
+		qa.choice = "push"; qa.changed = qaIn.x != step.x || qaIn.z != step.z;
+		return note("none");
 	}
 	// a goal beside a building is driven to
 	if (goalPos.SqDistance2D(owner->pos) < Square(width + SQUARE_SIZE))
-		return;
+		return note("goal");
 
 	// a unit that stands beside the building leaves a lane one square wide: more room would lead into it, a step the standing rules
 	// refuse, again and again (PTH-008-E2 on the grid, L24095)
@@ -2825,13 +2855,15 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 	static const SupComSimSwitch::Switch cornerRoom{"SupComCornerRoom", false};
 	const bool corner = cornerRoom;
 	const float turn = corner ? KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE)) : 0.0f;
+	qaLane = int(lane);
 	KT1::Core::Move::StepWithRoom(owner->pos.x, owner->pos.z, step.x, step.z, MOST, least, float(SQUARE_SIZE),
 		[&](float nx, float nz) {
 			if (lane) return least;
 			if (turn > 0.0f) return turn;
 			if (sideTurn > 0.0f && side.Faces(nx, nz)) return sideTurn;
 			return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST);
-		}, structure, corner);
+		}, structure, corner, qaTarget >= 0 ? &qa : nullptr);
+	note("none");
 }
 
 float CSupComGroundMoveType::GridStep(float p, float d)
@@ -4011,13 +4043,23 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			KT1::Core::Move::StepCap(moveRequest.x, moveRequest.z, std::max(stepTop, dist));
 	}
 
+	const int qaTarget = WallQA::Target(owner);
+	const auto qaRequest = [&](int keeps) {
+		if (qaTarget >= 0)
+			LOG("[WALLQA] f=%d id=%d b=%d phase=req pos=%.6f,%.6f heading=%d raw=%.6f,%.6f active=%d stop=%d dist=%.6f keeps=%d since=%d off=%d",
+				gs->frameNum, owner->id, qaTarget, owner->pos.x, owner->pos.z, int(owner->heading), moveRequest.x, moveRequest.z,
+				int(progressState == Active), int(stop), dist, keeps, roomSince, int(roomOff));
+	};
 	if (!stop && dist > 0.0f) {
 		KT1::Core::Move::RoomWait wait{roomPos.x, roomPos.z, roomSince, roomSeen, roomOff};
 		const bool keeps = wait.Keeps(owner->pos.x, owner->pos.z, gs->frameNum, GAME_SPEED, float(SQUARE_SIZE));
 		roomPos = float3(wait.x, 0.0f, wait.z);
 		roomSince = wait.since; roomSeen = wait.seen; roomOff = wait.off;
+		qaRequest(int(keeps));
 		if (keeps)
 			KeepOffStructures(moveRequest);
+	} else {
+		qaRequest(-1);
 	}
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
@@ -4326,6 +4368,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			if (!blocked && !drivesOut) {
 				float3 resultantMove;
 				UpdatePos(owner, moveRequest, resultantMove, ThreadPool::GetThreadNum());
+				if (qaTarget >= 0)
+					LOG("[WALLQA] f=%d id=%d b=%d phase=judge in=%.6f,%.6f out=%.6f,%.6f",
+						gs->frameNum, owner->id, qaTarget, moveRequest.x, moveRequest.z, resultantMove.x, resultantMove.z);
 				blocked = !resultantMove.same(moveRequest);
 				if (blocked && !headOnSlide && closedIn(SQUARE_SIZE)) {   // between two beside it there is no contact ahead
 					moveRequest = asked;
@@ -4534,6 +4579,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	}
 
 	ClipPlayableStep(owner, moveRequest);
+	if (qaTarget >= 0)
+		LOG("[WALLQA] f=%d id=%d b=%d phase=step pos=%.6f,%.6f out=%.6f,%.6f lined=%d blk=%d",
+			gs->frameNum, owner->id, qaTarget, owner->pos.x, owner->pos.z, moveRequest.x, moveRequest.z, int(linedUp), scBlockedFrames);
 	oldSpeed = owner->speed.dot(motionDir);
 	newSpeed = moveRequest.dot(motionDir);
 
@@ -5380,6 +5428,8 @@ bool CSupComGroundMoveType::Update()
 	CheckYield();
 	if (yieldMover >= 0)
 		UpdateYieldReturn();
+	if (const int b = WallQA::Target(owner); b >= 0)
+		LOG("[WALLQA] f=%d id=%d b=%d phase=end pos=%.6f,%.6f", gs->frameNum, owner->id, b, owner->pos.x, owner->pos.z);
 	return moved;
 }
 

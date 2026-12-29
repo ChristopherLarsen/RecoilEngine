@@ -93,6 +93,8 @@ LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_GMT)
 #endif
 #define LOG_SECTION_CURRENT LOG_SECTION_GMT
 
+namespace WallQA { int Target(const CUnit* unit); }
+
 
 // KT1 SIM-10HZ step 1d: the stock numbers of a step were set at 30 a second; these keep them the same a second
 namespace PerStep = KT1::Core::PerStep;
@@ -730,8 +732,13 @@ bool CGroundMoveType::UpdatePreCollisions()
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreMove);
 	if (owner->IsFalling())
 		resultantForces = ZeroVector;
+	const int qaBuilding = WallQA::Target(owner);
+	const float3 qaOrigin = owner->pos;
 	if (resultantForces.SqLength() > 0.f)
 		owner->Move(resultantForces, true);
+	if (qaBuilding >= 0)
+		LOG_S(LOG_SECTION_DEFAULT, "[WALLQA] f=%d id=%d b=%d phase=move pos=%.6f,%.6f delta=%.6f,%.6f end=%.6f,%.6f",
+			gs->frameNum, owner->id, qaBuilding, qaOrigin.x, qaOrigin.z, resultantForces.x, resultantForces.z, owner->pos.x, owner->pos.z);
 
 	SyncWaypoints();
 	}
@@ -949,8 +956,13 @@ bool CGroundMoveType::Update()
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GBaseMove);
 	KT1::StepCosts::Slice kt(KT1::StepCosts::GBMove, KT1::StepCosts::Sample(gs->frameNum, owner->id));
+	const int qaBuilding = WallQA::Target(owner);
+	const float3 qaOrigin = owner->pos;
 	if (resultantForces.SqLength() > 0.f)
 		owner->Move(resultantForces, true);
+	if (qaBuilding >= 0)
+		LOG_S(LOG_SECTION_DEFAULT, "[WALLQA] f=%d id=%d b=%d phase=push pos=%.6f,%.6f delta=%.6f,%.6f end=%.6f,%.6f",
+			gs->frameNum, owner->id, qaBuilding, qaOrigin.x, qaOrigin.z, resultantForces.x, resultantForces.z, owner->pos.x, owner->pos.z);
 	}
 
 	{
@@ -3373,6 +3385,10 @@ void CGroundMoveType::HandleUnitCollisions(
 		const bool isCollision = boxPair?
 			(boxOverlap >= KT1::Core::Move::BOX_CONTACT_MIN_PEN):
 			(checkCollisionFuncs[collisionFunc](separationVect, collider, collidee, colliderMD, collideeMD));
+		if (WallQA::Target(collider) == collidee->id && collidee->id >= 0)
+			LOG_S(LOG_SECTION_DEFAULT, "[WALLQA] f=%d id=%d b=%d phase=pair pos=%.6f,%.6f other=%.6f,%.6f radii=%.6f,%.6f box=%d sat=%d hit=%d",
+				gs->frameNum, collider->id, collidee->id, collider->pos.x, collider->pos.z, collidee->pos.x, collidee->pos.z,
+				colliderParams.y, collideeParams.y, int(boxPair), collisionFunc, int(isCollision));
 
 		// supcom: pathing fix 9 (L11611 PTH-002-J, PTH-004-B/F, PTH-006-E: a mover at a standing unit rocked, stepping into contact,
 		// bounced or separated out, stepping in again): a standing unit (not moving, no active move order) within half a square of
@@ -4082,7 +4098,12 @@ void CGroundMoveType::UpdatePos(const CUnit* unit, const float3& moveDir, float3
 	const int2 prevSquare = toMapSquare(prevPos);
 	const int2 newSquare = toMapSquare(newPos);
 	const int newPosStartSquare = toSquareId(newSquare);
-	if (!positionStuck && toSquareId(prevSquare) == newPosStartSquare) { return; }
+	const bool qaFast = !positionStuck && toSquareId(prevSquare) == newPosStartSquare;
+	if (const int b = WallQA::Target(unit); b >= 0)
+		LOG_S(LOG_SECTION_DEFAULT, "[WALLQA] f=%d id=%d b=%d phase=square pos=%.6f,%.6f in=%.6f,%.6f same=%d stuck=%d fast=%d",
+			gs->frameNum, unit->id, b, prevPos.x, prevPos.z, moveDir.x, moveDir.z,
+			int(prevSquare.x == newSquare.x && prevSquare.y == newSquare.y), int(positionStuck), int(qaFast));
+	if (qaFast) { return; }
 
 	bool isSquareBlocked = !isSquareOpen(newPos);
 	if (!isSquareBlocked) {
