@@ -300,6 +300,36 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-REST", "two idle pulses between travel and restart
 	}
 }
 
+KT1_RATE_CASE("UFXW-MOVE-SHIP-DEAD", "a killed ship makes no more wake or idle rings while its hull goes down") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	Water(rig);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 8;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveRipple), cfg);
+	rig.config.move.ripple.every_s = 2.0f;
+	rig.config.move.ripple.life = 6.0f;
+	rig.config.move.min_speed = 0.3f;
+	std::vector<Seen> ships{Seen(0, 100)};
+	auto& u = ships[0];
+	Sail(u, hz);
+	const Env e = rig.Ask();
+	for (int i = 0; i <= 2 * hz; ++i) {
+		if (i > 0) u.sample.vel = {};
+		EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+	}
+	KT1_CHECK_EQ(rig.counters.moveFoam, 1u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
+	u.sample.flags |= Fx::UnitFlag::Dead;
+	for (int i = 2 * hz + 1; i < 8 * hz; ++i) {
+		u.sample.vel = i < 4 * hz ? Vec3{48.0f / hz, 0, 0} : Vec3{};   // killed under way, it drifts on and stops
+		EmitMovement(rig.s, rig.At(i), e, Views(ships), i);
+	}
+	KT1_CHECK_EQ(rig.counters.moveFoam, 1u);
+	KT1_CHECK_EQ(rig.counters.moveBow, 1u);
+	KT1_CHECK_EQ(rig.counters.moveRipple, 1u);
+}
+
 KT1_RATE_CASE("UFXW-MOVE-SHIP-SHALLOW", "no new idle source for land, dry hover, submarine or excluded ships") {
 	const int hz = testCase.StepsPerSecond();
 	Rig rig(testCase, hz);

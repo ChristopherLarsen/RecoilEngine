@@ -150,6 +150,7 @@ constexpr uint16_t FieldOff = 1u << 7;         // private jammer or stealth stat
 constexpr uint16_t ExtractorOff = 1u << 8;     // private production switch, independent of activation
 constexpr uint16_t SelfStealth = 1u << 10;     // an installed upgrade's own stealth works, and no cloak upgrade replaced it
 constexpr uint16_t Surfacing = 1u << 9;        // a submarine on its ordered way up; false for a seabed-driven depth change
+constexpr uint16_t Dead = 1u << 11;            // killed, its hull still there for the death animation or the sinking
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit
