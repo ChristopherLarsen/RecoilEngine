@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/GameSetup.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/OrderLines/FactoryRally.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
@@ -126,6 +127,22 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		const bool routing = in.pathPreview && !ld.canFly;               // DESIGN: a flyer has no ground path, its line is straight
 		pvAt += 1;
 		const std::array<int, 4> rk{Floor(fx / ROUTE_STEP), Floor(fz / ROUTE_STEP), Floor(tx / ROUTE_STEP), Floor(tz / ROUTE_STEP)};
+		// Private P18 observation. Only the two stationary allied tails and two test-flat goals.
+		const auto& qaOptions = CGameSetup::GetModOptions();
+		const auto qaOn = [&](const char* opt) {
+			const auto it = qaOptions.find(opt);
+			return it != qaOptions.end() && it->second == "1";
+		};
+		const bool qa = ls.readAsAlly && qaOn("p18_route_trace") && qaOn("p18_film") && qaOn("m0_autotest") &&
+			std::abs(fx - 1938) < 2 && (std::abs(fz - 2068) < 2 || std::abs(fz - 1972) < 2) &&
+			std::abs(tx - 2192) < 3 && (std::abs(tz - 2064) < 3 || std::abs(tz - 1968) < 3);
+		const unsigned qaFrame = facts.Frame();
+		const auto qaPoints = [qaFrame](const char* stage, const auto& points) {
+			LOG("[P18RAW] d=%u stage=%s count=%u", qaFrame, stage, static_cast<unsigned>(points.size()));
+			for (size_t j = 0; j < points.size() && j < 64; ++j)
+				LOG("[P18RAW] d=%u %s %u %.9g %.9g %.9g", qaFrame, stage, static_cast<unsigned>(j), points[j].x, points[j].y, points[j].z);
+		};
+		bool qaAsked = false;
 		if (!routing) { hasRoute = false; hasRouteKey = false; route.clear(); }
 		else if ((!hasRouteKey || rk != routeKey) && pvAt >= ROUTE_EVERY) {
 			// The cursor may have stopped during the route throttle.
@@ -138,10 +155,19 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				for (const float3& p : wp) route.push_back(OG::P3{p.x, p.y, p.z});
 				hasRoute = true;
 			}
+			if (qa) {
+				qaAsked = true;
+				qaPoints("raw", wp);
+			}
 		}
 		// During the request throttle a previous route can belong to a different queue tail or pointer cell.
 		const bool currentRoute = hasRoute && hasRouteKey && rk == routeKey;
 		const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), (currentRoute ? 1 : 0) + (routing ? 2 : 0), in.oldHues ? 1 : 0};
+		if (qa) {
+			LOG("[P18RAW] d=%u f=%d u=%d def=%d from=%.9g,%.9g to=%.9g,%.9g asked=%d routing=%d current=%d rebuild=%d key=%d,%d,%d,%d cached=%d:%d,%d,%d,%d tol=%.9g",
+				qaFrame, facts.Step(), subject, ls.defId, fx, fz, tx, tz, int(qaAsked), int(routing), int(currentRoute), int(!hasKey || nk != key),
+				rk[0], rk[1], rk[2], rk[3], int(hasRouteKey), routeKey[0], routeKey[1], routeKey[2], routeKey[3], pl.smoothness);
+		}
 		if (!hasKey || nk != key) {
 			key = nk; hasKey = true;
 			LuaNumber radius = 16;                          // DESIGN: ThinHalf(nil)
@@ -155,11 +181,20 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 			} else if (currentRoute) {
 				pts.push_back(OG::P3{fx, H(fx, fz), fz});
 				for (size_t i = 1; i < route.size(); ++i) pts.push_back(route[i]);
+				if (qa) qaPoints("input", pts);
 				pts = OG::CurvePreview(pts, pl);
+				if (qa) qaPoints("curve", pts);
 				drewRoute = true;
 			}                                                // a path not (yet) found: nothing
 			move = OG::MovePreview(pts, OG::RibbonColour(OG::FamilyOf(cmd), in.oldHues), OG::Animated(cmd),
 			                       OG::ThinHalf(radius, look), H, look, pl, PW);
+			if (qa) {
+				LOG("[P18RAW] d=%u stage=instances count=%u", qaFrame, static_cast<unsigned>(move.size()));
+				for (size_t j = 0; j < move.size() && j < 64; ++j) {
+					const auto& a = move[j];
+					LOG("[P18RAW] d=%u instances %u %.9g %.9g %.9g %.9g %.9g %.9g", qaFrame, static_cast<unsigned>(j), a[0], a[1], a[2], a[4], a[5], a[6]);
+				}
+			}
 			moveEpoch = -1;
 		}
 	}
