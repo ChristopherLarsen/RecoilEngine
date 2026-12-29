@@ -50,6 +50,7 @@
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitTypes/SupComFactoryPad.h"
+#include "Game/KT1/Rules/Common/Doors.h" // KT1 hook: private saved return-pad marker
 #include "Game/KT1/Core/Move/StructureRoom.h" // KT1 hook: playtest bug 32
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
@@ -858,8 +859,42 @@ void CSupComGroundMoveType::PushLuaState(lua_State* L) const
 	LuaPushNamedNumber(L, "supcomRouteAimZ", rfAim.z);
 }
 
+// KT1 hook: bug 32. Use the existing saved, private unit parameters.
+// A pre-trial save has no marker and continues its original move.
+static constexpr char RETURN_PAD[] = "kt1_pad_return";
+
+static bool RearPadRoomOn()
+{
+	static const SupComSimSwitch::Switch on{"SupComRearFactoryRoom", true};
+	return on;
+}
+
+// KT1 hook: bug 32. Both arguments are live entries of unitHandler.
+// The saved active list appends births and erases in place, including
+// immediate ID reuse. A new factory cannot precede the old product.
+static bool ValidReturnPad(const CUnit* f, const CUnit* product)
+{
+	return f != nullptr && f->immobile && !f->beingBuilt && !f->isDead && f->unitDef->IsFactoryUnit()
+		&& KT1::Core::Move::EarlierPad(gs->frameNum, f->creationFrame, product->creationFrame, unitHandler.GetActiveUnits(), f, product);
+}
+
+static int ReturnPad(const CUnit* u)
+{
+	if (u == nullptr || u->unitDef == nullptr || !u->unitDef->IsMobileBuilderUnit() || !RearPadRoomOn())
+		return -1;
+	const float id = KT1::Doors::ParamOf(*u, RETURN_PAD, -1.0f);
+	return (id >= 0 && id < MAX_UNITS && id == float(int(id))) ? int(id) : -1;
+}
+
+static void SetReturnPad(CUnit* u, int id)
+{
+	if (id >= 0 || ReturnPad(u) >= 0)
+		KT1::Doors::Param(*u, RETURN_PAD, float(id), LuaRulesParams::RULESPARAMLOS_PRIVATE);
+}
+
 void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRadius)
 {
+	SetReturnPad(owner, -1);
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// MOV-020 R3: an advance moves on from a point the unit has (nearly) reached; a new order from elsewhere is no advance
 	// after a coast (the dip already taken at the soft stop) the next order is no second advance
@@ -948,6 +983,13 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
+	// KT1 hook: bug 32. SlowUpdate clears rawFromFactory before reissuing
+	// this same goal on a path. A fresh raw move or StopMoving clears the tag.
+	const bool handoff = owner->exitFactoryId < 0 && useRawMovement
+		&& !rawFromFactory && progressState == Active && goalPos.same(moveGoalPos);
+	const int pad = owner->exitFactoryId; // exclude incidental LetOut on this call
+	if (!handoff)
+		SetReturnPad(owner, -1);
 	SupComFactoryPad::LetOut(owner); // KT1 hook: playtest bug 32
 	// KT1 hook (FRM-006): in a formation move only the leader finds a path
 	if (!followOwn && !yieldInternal && KT1::FormationMoves::FollowsLeader(owner, moveGoalPos)) {
@@ -975,6 +1017,17 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 		crossAt = coverRouteAt;
 	}
 	CGroundMoveType::StartMoving(cross? coverCross: moveGoalPos, cross? COVER_CROSS_RADIUS: moveGoalRadius);
+	if (cross)
+		SetReturnPad(owner, -1);
+	else if (rawFromFactory && pad >= 0 && owner->unitDef->IsMobileBuilderUnit() && RearPadRoomOn()) {
+		const CUnit* f = unitHandler.GetUnit(pad);
+		if (ValidReturnPad(f, owner)) {
+			const float3 ramp = earlyCurrWayPoint - f->pos;
+			const float3 goal = goalPos - f->pos;
+			if (KT1::Core::Move::AcrossPad(ramp.x, ramp.z, goal.x, goal.z, f->xsize * SQUARE_SIZE * 0.5f, f->zsize * SQUARE_SIZE * 0.5f))
+				SetReturnPad(owner, pad);
+		}
+	}
 	ExactGoalRadius();
 	ResetForNewOrder();
 	if (cross) {
@@ -989,6 +1042,7 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 
 void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 {
+	SetReturnPad(owner, -1);
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	if (CornerLog())
 		LOG("[SupComStop] f=%d u=%d StopMoving(script %d, hard %d, raw %d) speed %.3f q %d progress %d further %d", gs->frameNum, owner->id, int(callScript), int(hardStop), int(cancelRaw), scSpeed, (owner->commandAI != nullptr)? int(owner->commandAI->commandQue.size()): -1, int(progressState), (owner->commandAI != nullptr)? int(HasFurtherPoint()): -1);
@@ -2755,6 +2809,17 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		lane = lane || (math::fabs(to.x - u->pos.x) < reach && math::fabs(to.z - u->pos.z) < reach);
 	}
 
+	KT1::Core::Move::ReturnSide side;
+	float sideTurn = 0.0f;
+	if (const int rearFactory = ReturnPad(owner); rearFactory >= 0 && !lane && !useRawMovement) {
+		const CUnit* f = unitHandler.GetUnit(rearFactory);
+		if (ValidReturnPad(f, owner)) {
+			const float3 p = to - f->pos;
+			const float3 g = goalPos - f->pos;
+			side = KT1::Core::Move::ReturningAlong(p.x, p.z, g.x, g.z, f->xsize * SQUARE_SIZE * 0.5f, f->zsize * SQUARE_SIZE * 0.5f, float(SQUARE_SIZE));
+			sideTurn = KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE));
+		}
+	}
 	const float3 front = GetVectorFromHeading(owner->heading);
 	// playtest bug 32, held for isolation (crossings of layouts 1 and 7 lost arrivals with it). Switch SupComCornerRoom, default 0
 	static const SupComSimSwitch::Switch cornerRoom{"SupComCornerRoom", false};
@@ -2764,6 +2829,7 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		[&](float nx, float nz) {
 			if (lane) return least;
 			if (turn > 0.0f) return turn;
+			if (sideTurn > 0.0f && side.Faces(nx, nz)) return sideTurn;
 			return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST);
 		}, structure, corner);
 }
@@ -5183,6 +5249,15 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 
 bool CSupComGroundMoveType::Update()
 {
+	// DESIGN: retire beyond three squares from the footprint, past the
+	// ordinary ramp target and first turn. Never extend exitFactoryId.
+	if (const int rearFactory = ReturnPad(owner); rearFactory >= 0) {
+		const CUnit* f = unitHandler.GetUnit(rearFactory);
+		if (progressState != Active || owner->GetTransporter() != nullptr || !ValidReturnPad(f, owner) ||
+		    math::fabs(owner->pos.x - f->pos.x) > (f->xsize * 0.5f + 3.0f) * SQUARE_SIZE ||
+		    math::fabs(owner->pos.z - f->pos.z) > (f->zsize * 0.5f + 3.0f) * SQUARE_SIZE)
+			SetReturnPad(owner, -1);
+	}
 	// diagnosis (PTH-004-E): with the footprint on impassable squares, where the unit was moved: between updates (the
 	// collision pass) or in this update
 	SyncSubCategory();
