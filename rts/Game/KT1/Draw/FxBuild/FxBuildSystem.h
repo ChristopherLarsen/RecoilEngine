@@ -91,6 +91,7 @@ private:
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);
+	void StepReclaimEnds(const DrawContext& ctx);
 	void StepFinishes(const DrawContext& ctx);
 	void GatherFrames(const DrawContext& ctx);
 	void PlaceMarks();
@@ -119,6 +120,8 @@ private:
 	};
 	std::map<int32_t, FinishSite> finishing;
 	std::map<int32_t, uint32_t> spent;   // once per generation, including reverse construction
+	struct EndPulse { Core::Fx::ReclaimEnd cue; int32_t start; };
+	std::vector<EndPulse> reclaimEnds;   // transient display only, fixed world points
 	ReclaimState reclaim;
 	ReclaimMemory reclaimMemory;
 	FogPuffState fog;

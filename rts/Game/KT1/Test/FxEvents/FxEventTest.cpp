@@ -43,7 +43,32 @@ KT1_CASE("FXEV-ROUNDTRIP", "every event struct round trips through the output, e
 		ShotStart, ShotEnd, Impact, Death, Blast, CritDeath, FogDeath, Teleport, Crash, Remnant, Sacrifice, ShieldState,
 		ShieldHit, CommanderBlast, CommanderWarp, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
 		StrategicInterceptorPos, StrategicInterceptorEnd, TacticalLaunch, TacticalPos, TacticalEnd, MissileRedirected,
-		RemnantBeam>(testCase);
+		RemnantBeam, ReclaimEnd>(testCase);
+}
+
+KT1_CASE("FXEV-RECLAIM-END", "the removed target is an immutable point, delivered once to an eligible viewer") {
+	using KT1::Core::SimHost::DisplayEvent;
+	KT1::Core::SimHost::DisplayQueue q;
+	ReclaimEnd cue;
+	cue.pos.x = 42.0f;
+	cue.seen = 1u << 2;
+	DisplayEvent e;
+	e.SetPayload(cue);
+	q.Emit(e);
+	q.Publish(8);
+	cue.pos.x = 90.0f;
+	int calls = 0;
+	auto play = [&](const DisplayEvent& raw) {
+		ReclaimEnd got;
+		KT1_CHECK(raw.Payload(got));
+		KT1_CHECK_EQ(raw.step, 8);
+		KT1_CHECK_EQ(got.pos.x, 42.0f);
+		KT1_CHECK(Sees(got.seen, 2, false) && !Sees(got.seen, 1, false) && Sees(got.seen, -1, true));
+		++calls;
+	};
+	q.Replay(play);
+	q.Replay(play);
+	KT1_CHECK_EQ(calls, 1);
 }
 
 KT1_CASE("FXEV-ORDER", "the output keeps the events in the order raised and Clear empties every list") {

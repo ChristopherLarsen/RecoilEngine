@@ -109,12 +109,16 @@ void System::Step(const DrawContext& ctx) {
 	view = &ctx.view;
 	sites.clear();
 	if (!Prepare() || frontend) {
+		reclaimEnds.clear();
 		finishing.clear();
 		asks.clear();
 		return;
 	}
 	KT1::FxDraw::FxView& view = KT1::FxDraw::View();
 	view.Frame(ctx.facts);
+	if (!reclaimEnds.empty() && (viewer.ally != view.LocalAllyTeam() || viewer.full != view.FullView() ||
+			ctx.facts.Step() < viewer.step || ctx.facts.Step() - viewer.step > Core::Rate::Every(0.1)))
+		reclaimEnds.clear();   // DESIGN: skip, rewind or a new viewer, including while paused
 	if (viewer.ally != view.LocalAllyTeam() || viewer.full != view.FullView() || ctx.facts.Step() < viewer.step) finishing.clear();
 	if (viewer.NeedsClear(view.LocalAllyTeam(), view.FullView(), ctx.facts.Step())) {
 		for (auto& pool : criteria.pools) KT1::FxDraw::ClearPool(pool);
@@ -218,6 +222,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	UnitArtShade::SetConstruction(buildOn);
 	limiting = state.limiting && state.guard;
 	if (!buildOn) {
+		reclaimEnds.clear();
 		finishing.clear();
 		pairs.clear();
 		beams.zaps.clear();
@@ -241,11 +246,36 @@ void System::StepBuild(const DrawContext& ctx) {
 	StepBands(beams, config.beams, frames, banded);
 	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
 	StepFinishes(ctx);
+	StepReclaimEnds(ctx);
 	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };
 	for (const int32_t unit : banded) {
 		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);
 		if (it != frames.end() && it->unit == unit) sites.push_back(framed[it - frames.begin()]);
 	}
+}
+
+// DESIGN: a brief warm core and expanding ring in spare beam slots. No shared
+// sparks or randomness. Losing sight drops the whole pulse, even on a pause.
+void System::StepReclaimEnds(const DrawContext& ctx) {
+	if (reclaimEnds.empty()) return;
+	const auto& fx = KT1::FxDraw::View();
+	const float scale = std::clamp(fx.Scale(), 0.0f, 1.0f);
+	const int life = Core::Rate::Every(0.2);
+	std::erase_if(reclaimEnds, [&](const EndPulse& pulse) {
+		const int age = ctx.facts.Step() - pulse.start;
+		const Vec3& p = pulse.cue.pos;
+		if (age < 0 || age >= life || limiting || !beamsDrawable || !beamTextures || scale <= 0.0f ||
+				!fx.Sees(pulse.cue.seen) || !DrawSight::PosSeen(p.x, p.y, p.z) ||
+				!camera->InView(float3(p.x, p.y, p.z)) ||
+				static_cast<int32_t>(beams.beams.items.size()) + 2 > beams.beams.max) return true;
+		const float t = (age + std::clamp(ctx.facts.StepFraction(), 0.0f, 1.0f)) / static_cast<float>(life);
+		const float alpha = scale * (1.0f - t);
+		KT1::FxDraw::AddBeam(beams.beams, p, p, 4.0f, {1.0f, 0.82f, 0.42f, alpha},
+			0.0f, BeamShape::SPRITE_GLOW, 0.0f, BeamShape::FORM_SPRITE);
+		KT1::FxDraw::AddBeam(beams.beams, p, p, 2.0f + 4.0f * t, {1.0f, 0.66f, 0.3f, 0.65f * alpha},
+			0.0f, BeamShape::SPRITE_RING, 0.0f, BeamShape::FORM_SPRITE);
+		return false;
+	});
 }
 
 // REQ WVFX-BLD-001-v6 R5. A visible, worked Z site must actually cross to its

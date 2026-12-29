@@ -74,12 +74,21 @@ void System::Start() {
 			finishing.erase(e.id);
 			if (e.kind == Kind::UnitRemoved) spent.erase(e.id);
 		});
+	// Use the queue's publication step. Never seed a pulse from a stale or replayed batch.
+	DisplaySink::ListenRaw(Core::Fx::ReclaimEnd::TYPE, [this](const Core::SimHost::DisplayEvent& raw) {
+		if (!Enabled() || !buildOn || viewer.step < 0 || raw.step <= viewer.step ||
+				static_cast<int32_t>(reclaimEnds.size()) >= config.beams.max_beams) return;
+		Core::Fx::ReclaimEnd cue;
+		if (raw.Payload(cue) && Core::Fx::Sees(cue.seen, viewer.ally, viewer.full))
+			reclaimEnds.push_back({cue, raw.step});
+	});
 	DisplaySink::Listen<Core::Fx::CritDeath>([this](const Core::Fx::CritDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::FogDeath>([this](const Core::Fx::FogDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::ShotStart>([this](const Core::Fx::ShotStart& m) { Push(FireAsk{m.pos, m.weaponDef}); });
 }
 
 void System::ConfigReloaded() {
+	reclaimEnds.clear();
 	finishing.clear();
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
@@ -93,6 +102,7 @@ unsigned System::Phases() const {
 int System::Order() const { return DRAW_ORDER; }
 
 void System::Resumed() {
+	reclaimEnds.clear();
 	finishing.clear();
 	asks.clear();
 	pairs.clear();
@@ -156,6 +166,7 @@ void System::Draw(const DrawContext& ctx) {
 }
 
 void System::Kill() {
+	reclaimEnds.clear();
 	finishing.clear();
 	spent.clear();
 	if (shaking) camera->posOffset = camera->tiltOffset = ZeroVector;

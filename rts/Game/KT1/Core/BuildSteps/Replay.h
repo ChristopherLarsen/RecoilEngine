@@ -72,6 +72,7 @@ public:
 	void SetMaxHealth(UnitId unit, float health) override;
 	void SetCapture(UnitId unit, float progress) override;
 	void Destroy(UnitId unit) override;
+	void ReclaimCue(UnitId b, int32_t target, bool feature) override { inner.ReclaimCue(b, target, feature); }
 	void DestroyReclaimed(UnitId unit) override;
 	UnitId Create(int32_t def, const Place& place, int32_t facing, int32_t team) override;
 	void DestroyFeature(int32_t feature) override;
