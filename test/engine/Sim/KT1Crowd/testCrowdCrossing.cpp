@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/StockRate.h"
+#include "Game/KT1/Core/Move/StructureRoom.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 
 #include <catch_amalgamated.hpp>
@@ -63,7 +64,7 @@ constexpr float COLLISION_DAMAGE_MULT = 0.02f, MAX_UNIT_SPEED = 1000.0f;
 struct DamageArray { explicit DamageArray(float) {} };
 struct ModInfo { bool allowUnitCollisionDamage = false; } modInfo;   // damage counts for itself (CUnit::DoDamage)
 struct MoveDef {};
-struct UnitDef { float minCollisionSpeed = 1.0f; bool IsImmobileUnit() const { return false; } } unitDef;
+struct UnitDef { float minCollisionSpeed = 1.0f; bool IsImmobileUnit() const { return false; } bool IsMobileBuilderUnit() const { return false; } } unitDef;
 struct CSolidObject {
 	static constexpr int CSTATE_BIT_SOLIDOBJECTS = 1, DAMAGE_COLLISION_OBJECT = 1;
 	int id = 0;
@@ -96,6 +97,7 @@ struct AMoveType {
 struct CUnit: CSolidObject {
 	int team = 0;
 	int mtTempNum[1] = {0};
+	int exitFactoryId = -1, xsize = 2, zsize = 2;   // no unit here comes from a factory
 	bool isDead = false, carried = false, flying = false, blocking = true, underWater = false;
 	AMoveType* moveType = nullptr;
 	CommandAI* commandAI = nullptr;
@@ -173,12 +175,18 @@ struct QuadField {
 	}
 };
 QuadField quadField;
-struct UnitHandler { int MaxUnits() const { return 4096; } } unitHandler;
+struct UnitHandler { int MaxUnits() const { return 4096; } const CUnit* GetUnit(int) const { return nullptr; } } unitHandler;
+// bug 32's return pad: these crowds hold no factory and no builder that left one
+bool RearPadRoomOn() { return false; }
+bool ValidReturnPad(const CUnit*, const CUnit*) { return false; }
+void SetReturnPad(CUnit*, int) {}
 
 constexpr float CROSS_MAX_COS = 0.71f, CROSS_MARGIN = 2.0f, CROSS_LOOK = 16.0f, CROSS_CREEP = 0.1f, HEAD_ON_KEEP = 0.25f;
 
 class CGroundMoveType: public AMoveType {
 public:
+	bool useRawMovement = false, rawFromFactory = false;
+	float3 earlyCurrWayPoint;
 	void CheckCollisionSkid();
 	void StartMovingRaw(const float3 goal, float) { goalPos = goal; progressState = Active; }
 	void StartMoving(float3 goal, float) { goalPos = goal; progressState = Active; }
