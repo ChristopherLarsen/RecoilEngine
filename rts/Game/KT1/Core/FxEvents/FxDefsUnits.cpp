@@ -92,6 +92,7 @@ SynUnitDef FxDefsPlan::Unit(const FxUnitFacts& unit) const {
 	out.buildSlot = BuildSlotOf(unit);
 	out.giant = !mods.frontend && Value(unit.params, "eco_tier") == config.blast.giant_tier;
 	out.structure = unit.speed == 0 && !unit.canFly;
+	out.deputy = Value(unit.params, "eco_code").starts_with("T3-LAND-DEPUTY");
 	out.footprintRadius = unit.radius / config.criteria.map_unit;
 	out.deathScript = DeathScriptOf(config.death, Value(unit.params, "eco_code"));
 	// PARITY: lua/defaultexplosions.lua:682-684: the wreck of a unit with a death animation does not smoke. wreck_smoke "0": it has one,

@@ -342,6 +342,8 @@ void System::StepFinishes(const DrawContext& ctx) {
 		const auto* def = defs->Current(v.defId);
 		const auto* serial = units->CurrentSerial(id);
 		if (!def || def->buildSlot != 4 || def->faction != Fx::Faction::Hadean || !serial) continue;
+		// PARITY: the closing light belongs to the growing thread (lua/EffectUtilitiesSeraphim.lua CreateSeraphimBuildThread)
+		if (!(def->flags & Fx::UnitDefFlag::SiteGrows)) continue;
 		if (auto it = spent.find(id); it != spent.end() && it->second == *serial) continue;
 		finishing.insert_or_assign(id, FinishSite{*serial, v.defId, v.team, step});
 	}

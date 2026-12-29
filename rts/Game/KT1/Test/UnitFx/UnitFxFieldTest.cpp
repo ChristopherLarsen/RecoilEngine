@@ -2,6 +2,7 @@
 // Ambient eligibility follows the installed, powered field. The hostile look stays public.
 
 #include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
+#include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
@@ -103,6 +104,43 @@ KT1_CASE("UFXFIELD-VIEW", "a private off state frees allied slots only, with hos
 	e.gates.why[size_t(Gate::Ambient)] = Why::Guard;
 	poll();
 	KT1_CHECK(rig.s.ambient.empty());
+}
+
+KT1_CASE("UFXFIELD-SELF", "a working stealth upgrade shows the stealth motes on a unit with no look of its own, and stops with the upgrade") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(0, 100)};
+	auto& u = units.front();
+	u.view.allied = true;
+	rig.scene.units[0] = Now(u);
+	const Env e = rig.Ask();
+	const auto beat = rig.At(0);
+	const auto births = [&](uint16_t flags) {
+		const auto before = rig.Total();
+		u.sample.flags = flags;
+		PollAmbient(rig.s, beat, e, Views(units));
+		EmitAmbient(rig.s, beat, e, Views(units));
+		return rig.Total() - before;
+	};
+	KT1_CHECK(births(Fx::UnitFlag::Active) == 0);
+	KT1_CHECK(births(Fx::UnitFlag::SelfStealth) > 0);
+	KT1_CHECK(births(Fx::UnitFlag::Active | Fx::UnitFlag::SelfStealth) > 0);
+	KT1_CHECK(births(Fx::UnitFlag::Active) == 0);
+	u.view.allied = false;                      // an enemy that sees the unit sees its effect, but never through a cloak
+	KT1_CHECK(births(Fx::UnitFlag::SelfStealth) > 0);
+	KT1_CHECK(births(Fx::UnitFlag::SelfStealth | Fx::UnitFlag::Cloaked) == 0);
+	u.view.visible = false;
+	KT1_CHECK(births(Fx::UnitFlag::SelfStealth) == 0);
+}
+
+KT1_CASE("UFXFIELD-WAIT", "asking whether a kind works changes no wait") {
+	using KT1::Core::Intel::Kind;
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
+	KT1::Core::Intel::UnitWait w;
+	KT1_CHECK(!w.Works(Kind::Stealth));
+	KT1_CHECK(w.Step(Kind::Stealth, true, true, 0, 30) && w.Works(Kind::Stealth));
+	KT1_CHECK(!w.Step(Kind::Stealth, true, false, 100, 30) && !w.Works(Kind::Stealth));
+	KT1_CHECK(!w.Step(Kind::Stealth, true, true, 200, 30) && !w.Works(Kind::Stealth) && w.until == 230);
+	KT1_CHECK(w.Step(Kind::Stealth, true, true, 230, 30) && w.Works(Kind::Stealth));
 }
 
 } // namespace

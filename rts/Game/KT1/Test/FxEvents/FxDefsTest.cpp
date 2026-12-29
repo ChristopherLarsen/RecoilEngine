@@ -353,6 +353,11 @@ KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprin
 	wall.params["wreck_smoke"] = "0";
 	CHECK(f.Unit(u).wreckSmokes && !f.Unit(clip).wreckSmokes && !f.Unit(wall).wreckSmokes, "no smoke after a death animation");
 	CHECK(f.Unit(clip).deathAnimS == 1.5f && f.Unit(u).deathAnimS == 0.0f, "the length of the death animation");
+	FxUnitFacts tank = u, deputy = u;
+	tank.speed = deputy.speed = 1.0f;
+	tank.params["eco_code"] = "T1-LAND-TANK-Z";
+	deputy.params["eco_code"] = "T3-LAND-DEPUTY-Z";
+	CHECK(f.Unit(u).SiteGrows() && !f.Unit(tank).SiteGrows() && f.Unit(deputy).SiteGrows(), "whose site glow grows");
 	u.params["eco_tier"] = "4";
 	CHECK(f.Unit(u).giant && !f.Unit(u, {true, false, false}).giant, "giant, but not in a front end");
 	const auto slot = [&](const std::string& name, const FxTextMap& params) {

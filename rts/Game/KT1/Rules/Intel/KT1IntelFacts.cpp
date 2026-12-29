@@ -246,6 +246,7 @@ public:
 		return ValidId(u) ? waits[u].Step(kind, built, on, frame, ticks) : built && on;
 	}
 	bool NativeKindSeen(int u, Core::Intel::Kind kind) const { return ValidId(u) && waits[u].Knows(kind); }
+	bool NativeKindWorks(int u, Core::Intel::Kind kind) const { return ValidId(u) && waits[u].Works(kind); }
 
 private:
 	// ---- circles (the index writes; never in shadow) ----
@@ -812,6 +813,7 @@ bool Recharge(int u, Core::Intel::Kind kind, bool built, bool on, int frame, int
 	return IntelFacts::live != nullptr ? IntelFacts::live->NativeRecharge(u, kind, built, on, frame, ticks) : built && on;
 }
 bool KindSeen(int u, Core::Intel::Kind kind) { return IntelFacts::live != nullptr && IntelFacts::live->NativeKindSeen(u, kind); }
+bool KindWorks(int u, Core::Intel::Kind kind) { return IntelFacts::live != nullptr && IntelFacts::live->NativeKindWorks(u, kind); }
 const C::Cfg* Config() { const IntelFacts* r = Native(); return r != nullptr ? &r->NativeCfg() : nullptr; }
 } // namespace IntelFactsApi
 

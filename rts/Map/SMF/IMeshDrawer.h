@@ -21,6 +21,10 @@ public:
 	virtual void Update() = 0;
 	virtual void DrawMesh(const DrawPass::e& drawPass) = 0;
 	virtual void DrawBorderMesh(const DrawPass::e& drawPass) = 0;
+
+	// KT1 hook (bug 31): the triangles the last normal pass drew, once more, for a layer over the ground. The caller's
+	// program is bound; `square` is its texSquare uniform. False: this drawer cannot (nothing was drawn).
+	virtual bool DrawAgain(int square) { return false; }
 };
 
 #endif // _MESH_DRAWER_H_

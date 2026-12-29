@@ -7,9 +7,9 @@
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
-#include "Game/KT1/Host/DrawView.h"
-#include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Map/SMF/IMeshDrawer.h"
+#include "Map/SMF/SMFGroundDrawer.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Shaders/Shader.h"
@@ -26,6 +26,50 @@ constexpr const char* NAME = "GroundShade";
 constexpr float OFFSET = -2.0f;           // DESIGN: the polygon offset's factor and units (gfx_ground_shade.lua)
 constexpr int UNITS = 2;                  // DESIGN: texture units 0 (scorch) and 1 (glow)
 constexpr int FOG_UNIT = 2;               // DESIGN: texture unit of the vision fog mask
+constexpr int HEIGHT_UNIT = 3;            // DESIGN: texture unit of the heightmap
+
+// Bug 31 (light, straight-edged patches on low ground): the shade had its own mesh, a point every 64 elmos. Where the ground
+// rose above it the depth test took the shade away, and the ground there stayed light. It is now laid on the triangles the
+// ground was drawn with, placed as SMFVertProg places them, so it fits at every zoom and after every change of the ground.
+// The outputs are those the fragment stage in the game archive reads.
+const char* const GROUND_VERT = R"(#version 130
+in vec3 vertexPos;
+uniform ivec2 texSquare;
+uniform vec2 specularTexGen;     // 1 / map size
+uniform sampler2D heightMapTex;
+uniform vec3 eye;
+out vec3 vWorld;
+out vec2 vUV;
+out float vSlope;                // 0 flat .. 1 vertical
+out float vDist;
+const float SMF_TEXSQR_SIZE = 1024.0;
+const float REACH = 16.0;        // DESIGN: elmos each way the slope is measured over
+float HeightAtWorldPos(vec2 wxz) {
+	const vec2 HM_TEXEL = vec2(8.0, 8.0);
+	vec2 mapSizeXZ = vec2(1.0) / specularTexGen;
+	wxz += -HM_TEXEL * (wxz * specularTexGen) + 0.5 * HM_TEXEL;
+	vec2 uvhm = clamp(wxz, HM_TEXEL, mapSizeXZ - HM_TEXEL) * specularTexGen;
+	return textureLod(heightMapTex, uvhm, 0.0).x;
+}
+void main() {
+	vec4 wp = vec4(vertexPos, 1.0);
+	wp.xz += vec2(texSquare) * SMF_TEXSQR_SIZE;
+	wp.y = HeightAtWorldPos(wp.xz);
+	float dx = HeightAtWorldPos(wp.xz + vec2(REACH, 0.0)) - HeightAtWorldPos(wp.xz - vec2(REACH, 0.0));
+	float dz = HeightAtWorldPos(wp.xz + vec2(0.0, REACH)) - HeightAtWorldPos(wp.xz - vec2(0.0, REACH));
+	vWorld = wp.xyz;
+	vUV = wp.xz * specularTexGen;
+	vSlope = 1.0 - normalize(vec3(-dx, 2.0 * REACH, -dz)).y;
+	vDist = distance(wp.xyz, eye);
+	gl_Position = gl_ModelViewProjectionMatrix * wp;
+	gl_ClipVertex = gl_ModelViewMatrix * wp;
+}
+)";
+
+IMeshDrawer* GroundTriangles() {
+	auto* ground = (readMap == nullptr) ? nullptr : dynamic_cast<CSMFGroundDrawer*>(readMap->GetGroundDrawer());
+	return (ground == nullptr) ? nullptr : ground->GetMeshDrawer();
+}
 
 bool ReadFile(const std::string& path, std::string& out) {
 	CFileHandler file(path, SPRING_VFS_ZIP);
@@ -64,14 +108,15 @@ size_t StripSize(const ShadeConfig& c) {
 
 bool Renderer::BuildShader(const ShadeConfig& config) {
 	if (shader != nullptr) return true;
-	std::string vertex, fragment;
-	if (!ReadFile(config.vertex_shader, vertex) || !ReadFile(config.fragment_shader, fragment)) {
+	std::string fragment;
+	if (!ReadFile(config.fragment_shader, fragment)) {
 		LOG_L(L_WARNING, "[GROUND-SHADE] shader sources missing");
 		return false;
 	}
 	shader = shaderHandler->CreateProgramObject("[KT1]", NAME);
-	shader->AttachShaderObject(shaderHandler->CreateShaderObject(vertex, "", GL_VERTEX_SHADER));
+	shader->AttachShaderObject(shaderHandler->CreateShaderObject(GROUND_VERT, "", GL_VERTEX_SHADER));
 	shader->AttachShaderObject(shaderHandler->CreateShaderObject(fragment, "", GL_FRAGMENT_SHADER));
+	shader->BindAttribLocation("vertexPos", 0);     // DESIGN: the ground mesh's attribute, as SMFRenderState
 	shader->Link();
 	if (!shader->IsValid()) {
 		LOG_L(L_WARNING, "[GROUND-SHADE] shader failed: %s", shader->GetLog().c_str());
@@ -83,38 +128,14 @@ bool Renderer::BuildShader(const ShadeConfig& config) {
 	shader->SetUniform("scorchTex", 0);
 	shader->SetUniform("glowTex", 1);
 	shader->SetUniform("fogMaskTex", FOG_UNIT);
+	shader->SetUniform("heightMapTex", HEIGHT_UNIT);
 	shader->Disable();
 	return true;
 }
 
-// one strip per row of cells, made once: later changes of the ground do not move it (as the widget's list)
-void Renderer::BuildMesh(const ShadeConfig& config, const DrawView& view) {
-	if (mesh != 0) glDeleteLists(mesh, 1);
+void Renderer::Measure() {
 	mapX = static_cast<float>(mapDims.mapx * SQUARE_SIZE);
 	mapZ = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
-	mesh = 0;
-	if (!(config.cell > 0.0f)) return;
-	const int nx = static_cast<int>(mapX / config.cell), nz = static_cast<int>(mapZ / config.cell);
-	mesh = glGenLists(1);
-	if (mesh == 0) return;
-	const auto vertex = [this, &config, &view](float x, float z) {
-		const float3& normal = CGround::GetSmoothNormal(x, z, false);   // GetGroundNormal's default
-		glNormal3f(normal.x, normal.y, normal.z);
-		glTexCoord2f(x / mapX, z / mapZ);
-		glVertex3f(x, view.GroundHeight(x, z) + config.lift, z);
-	};
-	glNewList(mesh, GL_COMPILE);
-	for (int j = 0; j < nz; ++j) {
-		const float z0 = static_cast<float>(j) * config.cell, z1 = static_cast<float>(j + 1) * config.cell;
-		glBegin(GL_TRIANGLE_STRIP);
-		for (int i = 0; i <= nx; ++i) {
-			const float x = static_cast<float>(i) * config.cell;
-			vertex(x, z0);
-			vertex(x, z1);
-		}
-		glEnd();
-	}
-	glEndList();
 }
 
 // RGBA8, linear, clamped, with its own framebuffer, cleared (gl.CreateTexture with fbo)
@@ -221,7 +242,8 @@ void Renderer::PaintGlow(const ShadeConfig& config, const std::vector<GlowDisc>&
 }
 
 void Renderer::Draw(const ShadeUniforms& u, bool alone) {
-	if (!Ready()) return;
+	IMeshDrawer* ground = GroundTriangles();
+	if (!Ready() || ground == nullptr) return;
 	GLint mode = 0;
 	glGetIntegerv(GL_MATRIX_MODE, &mode);
 	if (alone) {
@@ -232,7 +254,7 @@ void Renderer::Draw(const ShadeUniforms& u, bool alone) {
 	{
 		using namespace GL::State;
 		auto state = GL::SubState(DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL), DepthMask(GL_FALSE), PolygonOffsetFill(GL_TRUE),
-			PolygonOffsetLine(GL_TRUE), PolygonOffsetPoint(GL_TRUE), Culling(GL_FALSE), Blending(GL_TRUE),
+			PolygonOffsetLine(GL_TRUE), PolygonOffsetPoint(GL_TRUE), Culling(GL_TRUE), Blending(GL_TRUE),
 			BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA));
 		// the offset's values are not tracked by the state stack: read and put back
 		float factor = 0.0f, offsetUnits = 0.0f;
@@ -241,6 +263,7 @@ void Renderer::Draw(const ShadeUniforms& u, bool alone) {
 		glPolygonOffset(OFFSET, OFFSET);
 		shader->Enable();
 		shader->SetUniform("eye", u.eye[0], u.eye[1], u.eye[2]);
+		shader->SetUniform("specularTexGen", 1.0f / mapX, 1.0f / mapZ);
 		shader->SetUniform("level", u.level);
 		shader->SetUniform("waterLevel", u.waterLevel);
 		shader->SetUniform("wetBand", u.wetBand);
@@ -262,8 +285,14 @@ void Renderer::Draw(const ShadeUniforms& u, bool alone) {
 			glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[i]);
 			if (textures[i] != 0) glBindTexture(GL_TEXTURE_2D, textures[i]);
 		}
+		GLint heights = 0;
+		glActiveTexture(GL_TEXTURE0 + HEIGHT_UNIT);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &heights);
+		glBindTexture(GL_TEXTURE_2D, readMap->GetHeightMapTexture());
 		glActiveTexture(GL_TEXTURE0);
-		glCallList(mesh);
+		ground->DrawAgain(glGetUniformLocation(shader->GetObjID(), "texSquare"));
+		glActiveTexture(GL_TEXTURE0 + HEIGHT_UNIT);
+		glBindTexture(GL_TEXTURE_2D, heights);
 		for (int i = 0; i < UNITS; ++i) {
 			glActiveTexture(GL_TEXTURE0 + i);
 			glBindTexture(GL_TEXTURE_2D, bound[i]);
@@ -283,8 +312,7 @@ void Renderer::Draw(const ShadeUniforms& u, bool alone) {
 void Renderer::Kill() {
 	if (shader != nullptr) shaderHandler->ReleaseProgramObject("[KT1]", NAME);
 	shader = nullptr;
-	if (mesh != 0) glDeleteLists(mesh, 1);
-	mesh = 0;
+	mapX = mapZ = 0.0f;
 	KillTarget(scorch);
 	KillTarget(glow);
 }

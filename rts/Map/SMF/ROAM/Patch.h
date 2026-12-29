@@ -135,6 +135,7 @@ public:
 	void GenerateIndices();
 	void Upload();
 	void Draw() const;
+	void DrawTriangles() const; // KT1 hook (bug 31): Draw without the scene snapshot
 	void DrawBorder() const;
 	void SetSquareTexture(const DrawPass::e& drawPass) const;
 

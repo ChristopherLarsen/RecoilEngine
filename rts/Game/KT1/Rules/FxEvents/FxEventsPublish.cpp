@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaRulesParams.h"
@@ -244,6 +245,12 @@ void Publisher::Units(int step) {
 			Core::IntelCoverage::RingRadii reach;
 			const bool ready = IntelCoverageApi::ReadRadii(u->id, u->allyteam, reach);
 			if (CoreFx::FieldOff(need.field, ready || IntelCoverageApi::Active(), reach)) sample.flags |= CoreFx::UnitFlag::FieldOff;
+		}
+		if (need.builder && !u->beingBuilt) {
+			// PARITY: the stealth upgrade of a commander or deputy has a look of its own while it works. The cloak upgrade takes its place.
+			using Core::Toggles::Cap;
+			if (!Toggles::Test(u->id, Cap::Stealth) && Toggles::Working(u->id, Cap::Stealth) && !Toggles::Allowed(u->id, Cap::Cloak)
+				&& IntelFactsApi::KindWorks(u->id, Core::Intel::Kind::Stealth)) sample.flags |= CoreFx::UnitFlag::SelfStealth;
 		}
 		if (need.extractor) {
 			// Read the saved switch, not the button (locked during upgrade) or the income rate.

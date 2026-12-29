@@ -105,9 +105,7 @@ void System::Ensure() {
 	state.level = LevelAsked(ModOption(config.mod_option), setting);
 	debug = DebugOf(ModOption(config.mod_option + DEBUG_SUFFIX));
 	biome = BiomeOf(config, BiomeOfMap(ReadMapRows(), mapInfo->map.name));
-	const int cell = std::max(1, static_cast<int>(config.cell));
-	LOG("[GROUND-SHADE] ready: level %d, mesh %dx%d, biome amp %.2f", state.level, mapDims.mapx * SQUARE_SIZE / cell,
-		mapDims.mapy * SQUARE_SIZE / cell, biome.amp);
+	LOG("[GROUND-SHADE] ready: level %d, on the ground's triangles, biome amp %.2f", state.level, biome.amp);
 }
 
 // the widget's Setup: a shader that fails turns the shading off, textures that fail leave level 1
@@ -118,7 +116,7 @@ void System::Setup() {
 			state.level = 0;
 			return;
 		}
-		renderer.BuildMesh(config, *view);
+		renderer.Measure();
 	}
 	if (state.level > DETAIL_LEVEL && !renderer.HasTextures()) {
 		if (!renderer.BuildTextures(config)) {

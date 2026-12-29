@@ -84,6 +84,7 @@ constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail
 constexpr uint32_t FrigateCrest = 1u << 13;   // original KT1 tier-one frigate hulls, moving bow arc
 constexpr uint32_t SurfaceHull = 1u << 14;    // a_loco=wake, including shallow-draft ships
 constexpr uint32_t DestroyerCrest = 1u << 15; // Human T2 destroyer, moving bow arc
+constexpr uint32_t SiteGrows = 1u << 16;      // SynUnitDef::SiteGrows
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
@@ -147,6 +148,7 @@ constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of i
 constexpr uint16_t NoFuel = 1u << 6;           // uses fuel and the tank is empty: no contrail
 constexpr uint16_t FieldOff = 1u << 7;         // private jammer or stealth state, only for allied and full-view ambience
 constexpr uint16_t ExtractorOff = 1u << 8;     // private production switch, independent of activation
+constexpr uint16_t SelfStealth = 1u << 10;     // an installed upgrade's own stealth works, and no cloak upgrade replaced it
 constexpr uint16_t Surfacing = 1u << 9;        // a submarine on its ordered way up; false for a seabed-driven depth change
 }
 

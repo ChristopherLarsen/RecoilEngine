@@ -42,6 +42,7 @@ const IntelFactsCore::Cfg* Config();
 // several threads at once only for different units.
 bool Recharge(int unit, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks);
 bool KindSeen(int unit, Core::Intel::Kind kind);    // the kind was seen since the unit was built
+bool KindWorks(int unit, Core::Intel::Kind kind);   // Recharge's last answer for the kind; starts and ends no wait
 
 } // namespace KT1::IntelFactsApi
 
