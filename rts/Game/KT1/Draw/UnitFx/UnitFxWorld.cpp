@@ -191,10 +191,15 @@ int32_t System::ExhaustAt(void* ctx, int32_t unit, int32_t index, Vec3& out, int
 	const auto& params = u->unitDef->customParams;
 	const auto it = params.find("fx_exhaust_bones");
 	if (it == params.end()) return 0;
-	const std::vector<ListedBone> listed = ListedBones(it->second);
+	// M032 pilot. These sockets carry a movement effect. Preserve the no-beam flags in the game data.
+	const bool banks = u->unitDef->name == "t4_air_mega_z" && it->second == "base,0,0,0";
+	const std::vector<ListedBone> listed = banks
+		? ListedBones("socket_exhaust_l,0,0,0;socket_exhaust_r,0,0,0")
+		: ListedBones(it->second);
 	if (index < 0 || static_cast<size_t>(index) >= listed.size()) return static_cast<int32_t>(listed.size());
 	const auto off = [&](const char* key) { const auto f = params.find(key); return f != params.end() && f->second == "0"; };
 	flags = (off("fx_exhaust_idle") ? 0 : EXHAUST_IDLE) | (off("fx_exhaust_cruise") ? 0 : EXHAUST_CRUISE);
+	if (banks && flags == 0) flags = FLIGHT_BANK;
 	const ListedBone& b = listed[static_cast<size_t>(index)];
 	for (const LocalModelPiece& p : u->localModel.pieces) {
 		if (p.original->name != b.piece) continue;

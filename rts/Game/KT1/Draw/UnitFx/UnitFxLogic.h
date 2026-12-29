@@ -76,7 +76,7 @@ struct UnitNow {                          // a unit as it is now (Spring.GetUnit
 struct ChargeLook { float size = 0.0f; KT1::FxDraw::Rgb colour; };   // a weapon's own charge glow: at full charge, elmos
 struct PlantNow { Vec3 pos; float rotX = 0.0f, rotZ = 0.0f, radius = 0.0f, dist = 0.0f; };
 
-constexpr int32_t EXHAUST_IDLE = 1, EXHAUST_CRUISE = 2;
+constexpr int32_t EXHAUST_IDLE = 1, EXHAUST_CRUISE = 2, FLIGHT_BANK = 4;
 
 struct World {                            // every pointer may be null: the default of each is beside it
 	void* ctx = nullptr;
