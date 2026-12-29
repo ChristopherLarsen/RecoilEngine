@@ -120,6 +120,7 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 // DESIGN: at most twelve short boarding lights, after existing work and band allocation.
 constexpr int MAX_LIFTS = 12;
 bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to);
+void AddLiftGlows(BeamsState& s, std::span<const Vec3> sockets);
 
 } // namespace KT1::FxBuild
 

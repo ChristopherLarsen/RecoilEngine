@@ -477,4 +477,14 @@ bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to) {
 	return true;
 }
 
+// After all pairs, spend spare instances on one light per distinct admitted socket this draw.
+void AddLiftGlows(BeamsState& s, std::span<const Vec3> sockets) {
+	for (auto it = sockets.begin(); it != sockets.end(); ++it) {
+		if (static_cast<int32_t>(s.beams.items.size()) >= s.beams.max) break;
+		if (std::find(sockets.begin(), it, *it) != it) continue;
+		// DESIGN: build_glow's soft shoulder reaches the coupler across the Arachnid's 1.51 elmo offset.
+		Sprite(s, *it, 4.0f, {0.40f, 0.78f, 1.0f, 0.48f}, Shape::SPRITE_GLOW, 0.0f);
+	}
+}
+
 } // namespace KT1::FxBuild

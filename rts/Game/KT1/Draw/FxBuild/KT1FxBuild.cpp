@@ -72,7 +72,7 @@ void System::Start() {
 void System::ConfigReloaded() {
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
-	prepared = false;     // the pools are made again, empty
+	prepared = beamTextures = false;     // the pools are made again, empty
 }
 
 const char* System::Name() const { return NAME; }
@@ -126,8 +126,9 @@ bool System::Prepare() {
 	beamsDrawable = beamRenderer.Init("FxBuild.beams", beams.beams.max);
 	if (!beamsDrawable) LOG_L(L_WARNING, "[KT1] FxBuild: build beams off (no beam renderer)");
 	const BeamsConfig& b = config.beams;
-	if (beamsDrawable && !beamRenderer.SetTextures({b.tex_beam_human, b.tex_beam_arachnid, b.tex_beam_grey, b.tex_beam_hadean,
-			b.tex_spark, b.tex_glow, b.tex_ring, b.tex_plasma})) {
+	beamTextures = beamsDrawable && beamRenderer.SetTextures({b.tex_beam_human, b.tex_beam_arachnid, b.tex_beam_grey, b.tex_beam_hadean,
+			b.tex_spark, b.tex_glow, b.tex_ring, b.tex_plasma});
+	if (beamsDrawable && !beamTextures) {
 		LOG_L(L_WARNING, "[KT1] FxBuild: the textured construction look is off (a texture is missing)");
 		for (BeamForm& form : config.beams.forms) form.textured = false;
 	}
@@ -157,7 +158,7 @@ void System::Kill() {
 	unplaced.clear();
 	clock = {};
 	hitCalls = ghostsDrawn = 0;
-	prepared = shaking = buildOn = false;
+	prepared = shaking = buildOn = beamTextures = false;
 	view = nullptr;
 	hosted = 0;
 }

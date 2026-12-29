@@ -77,7 +77,7 @@ CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const Dra
 	return env;
 }
 
-void DrawBoarding(const DrawContext& ctx, BeamsState& beams) {
+void DrawBoarding(const DrawContext& ctx, BeamsState& beams, bool texturesReady) {
 	const auto* lifts = ctx.view.Snapshots<Fx::BoardingSample>();
 	if (lifts == nullptr || !lifts->Ready() || lifts->Step() != ctx.facts.Step() || lifts->Ids().empty()) return;
 	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
@@ -90,6 +90,7 @@ void DrawBoarding(const DrawContext& ctx, BeamsState& beams) {
 			&& ((sample->flags & Fx::UnitFlag::Carried) != 0) == carried && ctx.facts.IsVisible(id)
 			&& ctx.view.Unit(id, view) && view.inLos && !view.hidden && !view.icon;
 	};
+	Vec3 sockets[MAX_LIFTS];
 	int count = 0;
 	for (const int id : lifts->Ids()) {
 		const auto* lift = lifts->Current(id);
@@ -100,8 +101,11 @@ void DrawBoarding(const DrawContext& ctx, BeamsState& beams) {
 		Vec3 from = lift->offset;
 		Move(from, {host.drawPos.x, host.drawPos.y, host.drawPos.z});
 		const Vec3 to{rider.drawPos.x, rider.drawPos.y, rider.drawPos.z};
-		if (AddLift(beams, from, to) && ++count == MAX_LIFTS) break;
+		if (!AddLift(beams, from, to)) continue;
+		sockets[count++] = from;
+		if (count == MAX_LIFTS) break;
 	}
+	if (texturesReady) AddLiftGlows(beams, std::span<const Vec3>(sockets, static_cast<size_t>(count)));
 }
 
 } // namespace
@@ -250,7 +254,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	StepBeams(beams, config.beams, builders, env, clock.now);
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
-	if (!limiting) DrawBoarding(ctx, beams);
+	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
 	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };
 	for (const int32_t unit : banded) {
 		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);
