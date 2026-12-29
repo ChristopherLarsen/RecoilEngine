@@ -45,12 +45,14 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Units/Unit.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitTypes/SupComFactoryPad.h"
 #include "Game/KT1/Rules/Common/Doors.h" // KT1 hook: private saved return-pad marker
+#include "Game/KT1/Core/Move/BoxContact.h" // KT1 hook: playtest 32, fixed contact
 #include "Game/KT1/Core/Move/StructureRoom.h" // KT1 hook: playtest bug 32
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
@@ -1492,6 +1494,66 @@ bool CSupComGroundMoveType::HasFurtherPoint() const
 	return false;
 }
 
+// Playtest 32, L25119: a rigid base can enter a solid cell before either footprint circle touches.
+// Check the final proposed translation against the actual blocking map. No lookahead or extra margin.
+static bool DeepensFixedRoot(const CUnit* u, float length, const float3& step)
+{
+	const MoveDef* md = u->moveDef;
+	if (md == nullptr || md->speedModClass != MoveDef::Tank || md->xsize != 1 || md->zsize != 1 ||
+			step.SqLength2D() == 0.0f || u->exitFactoryId >= 0 || u->unitDef->IsMobileBuilderUnit() ||
+			u->beingBuilt || u->isDead || u->IsFlying() || u->GetTransporter() != nullptr ||
+			u->model == nullptr || u->model->pieceObjects.empty())
+		return false;
+	const S3DModelPiece* p = u->model->GetRootPiece();
+	if (p == nullptr || !p->HasGeometryData())
+		return false;
+	const float hx = (p->maxs.x - p->mins.x) * 0.5f;
+	const float hz = (p->maxs.z - p->mins.z) * 0.5f;
+	if (!KT1::Core::Move::LongRoot(hx, hz, length, float(SQUARE_SIZE)))
+		return false;
+
+	const float along = u->frontdir.Length2D();
+	if (along < 0.001f)
+		return false;
+	const float fx = u->frontdir.x / along, fz = u->frontdir.z / along;
+	// Preserve asymmetric ends. In model space +x points left.
+	const float ox = p->goffset.x + (p->mins.x + p->maxs.x) * 0.5f;
+	const float oz = p->goffset.z + (p->mins.z + p->maxs.z) * 0.5f;
+	const KT1::Core::Move::ContactBox root{u->pos.x + fz * ox + fx * oz, 0.0f, u->pos.z - fx * ox + fz * oz, fx, fz, hx, 0.0f, hz};
+	const float3 to = float3(root.x, 0.0f, root.z) + step;
+	const float reach = hx + hz;  // strictly under 1.5 squares, at most 4 x 4 cells
+	const int x0 = std::max(0, int((to.x - reach) / SQUARE_SIZE)), x1 = std::min(mapDims.mapxm1, int((to.x + reach) / SQUARE_SIZE));
+	const int z0 = std::max(0, int((to.z - reach) / SQUARE_SIZE)), z1 = std::min(mapDims.mapym1, int((to.z + reach) / SQUARE_SIZE));
+	for (int z = z0; z <= z1; ++z) {
+		for (int x = x0; x <= x1; ++x) {
+			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+			for (size_t i = 0; i < cell.size(); ++i) {
+				if (cell[i] == nullptr || !cell[i]->immobile)
+					continue;
+				const auto* site = dynamic_cast<const CUnit*>(cell[i]);
+				if (site == nullptr || site->isDead || site->beingBuilt || site->moveDef != nullptr)
+					continue;
+				const UnitDef* d = site->unitDef;
+				if (!d->IsBuildingUnit() || d->IsFactoryUnit() || !d->raisedPlatforms.empty())
+					continue;
+				// A full rectangle has exactly one first shared square. Never extend this to a partial yard.
+				if (x != std::max(x0, site->mapPos.x) || z != std::max(z0, site->mapPos.y))
+					continue;
+				const float w = site->xsize * (0.5f * SQUARE_SIZE), h = site->zsize * (0.5f * SQUARE_SIZE);
+				if (!KT1::Core::Move::DeepensFixedContact(root, step.x, step.z,
+						site->mapPos.x * SQUARE_SIZE + w, site->mapPos.y * SQUARE_SIZE + h, w, h))
+					continue;
+				if (!std::all_of(d->yardmap.begin(), d->yardmap.end(), [](YardMapStatus s) { return static_cast<YardmapStates>(s) == YARDMAP_BLOCKED; }))
+					continue;
+				const MoveTypes::CheckCollisionQuery query(u);
+				if (CMoveMath::ObjectBlockType(site, &query) == CMoveMath::BLOCK_STRUCTURE)
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
 // pathing fix 20 (PTH-004-E v3 "its path never crosses an impassable cell"; L11965 trace on kt1-big-1128: a unit held at a structure in a
 // one-cell gap crept 0.1 elmos every 20 frames into the wall corner, 0.72 elmos deep for 247 frames, though its own steps were refused):
 // the collision pass's push (the static block's strafe and bounce) is held to the rule the unit's own steps keep (the PTH-004-E step
@@ -1501,6 +1563,8 @@ void CSupComGroundMoveType::ClipCollisionForce(float3& force) const
 {
 	if (force.SqLength2D() > 0.0f)
 		KeepOffStructures(force, true);
+	if (DeepensFixedRoot(owner, footprintZ, force))
+		force = ZeroVector;
 	// SupComNoDeeper (default 1 since 2026-12-03, AL-1 matrix: PTH-004-E passes, no other verdict changes; 0: stock) gates every no-deeper clip of fixes 20 and 21;
 	// the per-clip switches below (default 1) only narrow it down when it is on
 	static const SupComSimSwitch::Switch on{"SupComNoDeeper", true};
@@ -4516,6 +4580,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					blocked = false;
 				}
 			}
+		}
+
+		// Same collision refusal as a step onto a blocked square, including a same-square step.
+		if (!blocked && DeepensFixedRoot(owner, footprintZ, moveRequest)) {
+			blocked = true;
+			byStructure = true;
 		}
 
 		if (blocked) {

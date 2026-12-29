@@ -284,3 +284,29 @@ KT1_CASE("MOVE-CONTACT-REACH", "PTH-002-J (pth_m1 seed 17): a neighbour whose bo
 	KT1_CHECK_EQ(CornerOut(3.0f, 4.0f, 5.0f), 0.0f);    // a radius that holds the box: the search as it was
 	KT1_CHECK_EQ(CornerOut(3.0f, 4.0f, 9.0f), 0.0f);
 }
+
+KT1_CASE("MOVE-32-FIXED-ROOT", "long base against permanently occupied cells, tangency and escape") {
+	KT1_CHECK(LongRoot(2.83528f, 7.52801f, 8.8f, 8.0f));
+	KT1_CHECK(LongRoot(2.50534f, 7.39829f, 6.4f, 8.0f));
+	KT1_CHECK(!LongRoot(2.0f, 6.0f, 8.0f, 8.0f));
+	KT1_CHECK(!LongRoot(2.0f, 7.0f, 10.0f, 8.0f));
+	KT1_CHECK(!LongRoot(4.0f, 8.0f, 8.0f, 8.0f));
+	KT1_CHECK(!LongRoot(2.0f, 8.1f, 8.0f, 8.0f));
+	// L25119. Use the logged pair position and pre-translation heading.
+	const ContactBox a{2181.91919f, 0, 2207.32690f, 0.24600f, -0.96926f, 2.83528f, 0, 7.52801f};
+	KT1_CHECK(DeepensFixedContact(a, 0.13208f, -0.57153f, 2188, 2196, 4, 4));
+	const ContactBox b{2071.83179f - 0.87136f * 0.3082f, 0, 1959.79016f - 0.49062f * 0.3082f, -0.87136f, -0.49062f, 2.50534f, 0, 7.09009f};
+	KT1_CHECK(!DeepensFixedContact(b, -0.52319f, -0.26563f, 2052, 1948, 12, 12));
+	const ContactBox c{2071.30859f - 0.89165f * 0.3082f, 0, 1959.52454f - 0.45271f * 0.3082f, -0.89165f, -0.45271f, 2.50534f, 0, 7.09009f};
+	KT1_CHECK(DeepensFixedContact(c, -0.53442f, -0.24207f, 2052, 1948, 12, 12));
+	// A reversed approach stays clear at this corner. Copying the nose length to the tail would block it.
+	const ContactBox back{-18.75f - 0.52319f + c.fx * 0.3082f, 0, -14.5f - 0.26563f + c.fz * 0.3082f, c.fx, c.fz, c.hx, 0, c.hz};
+	KT1_CHECK(!DeepensFixedContact(back, 0.52319f, 0.26563f, 0, 0, 12, 12));
+	const ContactBox lane{0, 0, 0, 0, 1, 2.8f, 0, 7.5f};
+	for (const float side: {-1.0f, 1.0f})
+		KT1_CHECK(!DeepensFixedContact(lane, 0, 1, 8 * side, 0, 4, 4));
+	KT1_CHECK(!DeepensFixedContact(lane, 0.2f, 0, 7, 0, 4, 4));
+	KT1_CHECK( DeepensFixedContact(lane, 0.3f, 0, 7, 0, 4, 4));
+	KT1_CHECK(!DeepensFixedContact(lane, -1, 0, 6, 0, 4, 4));
+	KT1_CHECK(!DeepensFixedContact(lane, 0, 1, 6, 0, 4, 4));
+}
