@@ -52,6 +52,22 @@ KT1_CASE("STANCE-CRAWLER", "support on a central crest, no extra lift over a pla
 	KT1_CHECK(CrawlerRise(soles, hollow, 0.02f) == 0.0f);
 }
 
+KT1_CASE("STANCE-CRAWLER-RIM", "a suspended chassis settles as one, until a tread or the overhang touches") {
+	const V3 soles[] = {{0, 0, -20}, {0, 0, 20}};
+	const auto clear = [](float, float z) { return -12.0f + 0.45f * std::fabs(z); };
+	const auto deep = [](float, float) { return -20.0f; };
+	const auto near = [](float, float) { return -0.01f; };
+	KT1_CHECK(Near(CrawlerRise(soles, clear, 0.02f), -3.0f));
+	KT1_CHECK(Near(CrawlerRise(soles, deep, 0.02f), -4.0f));
+	KT1_CHECK(CrawlerRise(soles, near, 0.02f) == 0.0f);
+	CrawlerRim rim;
+	rim.Add({0, 0, -20});
+	rim.Add({0, 0, 20});
+	rim.Add({0, 1.5f, -34});
+	rim.Add({0, 20, -40});
+	KT1_CHECK(Near(CrawlerRise(rim.point, clear, 0.02f), 1.8f));
+}
+
 KT1_CASE("STANCE-NORMAL", "level ground gives straight up to the bit, a slope its normal, and nothing leans past the steepest ground") {
 	const V3 flat = SlopeNormal(2.0f, 3.0f, {5.0f, 5.0f, 5.0f, 5.0f});
 	KT1_CHECK(flat.x == 0.0f && flat.y == 1.0f && flat.z == 0.0f);

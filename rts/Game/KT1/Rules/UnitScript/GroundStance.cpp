@@ -195,6 +195,19 @@ void CrawlerPoints(Rig& r, const Shape& s, const LocalModel& lm) {
 			r.under.push_back({b.lo.x + (b.hi.x - b.lo.x) * i / nx, b.lo.y, b.lo.z + (b.hi.z - b.lo.z) * j / nz});
 		}
 	}
+	if (r.under.empty()) return;
+	const S3DModelPiece* base = lm.pieces[0].original;
+	if (base == nullptr || base->name != "base" || !base->HasGeometryData()) return;
+	SC::CrawlerRim rim;
+	for (const SVertexData& v : base->GetVerticesVec()) {
+		const float3 p = base->bposeTransform * v.pos;
+		rim.Add({p.x, p.y, p.z});
+	}
+	if (!rim.any) return;
+	for (const V3& p : rim.point) {
+		r.under.push_back(p);
+		r.reach = std::max(r.reach, std::sqrt(p.x * p.x + p.z * p.z));
+	}
 }
 
 // L24333: the crest cut through the middle of the shin, away from the knee and sole.
