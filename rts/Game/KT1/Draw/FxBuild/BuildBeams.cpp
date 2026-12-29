@@ -381,7 +381,15 @@ Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age) {
 	return {spark.pos.x + spark.vel.x * age, spark.pos.y + spark.vel.y * age - fall, spark.pos.z + spark.vel.z * age};
 }
 
+// A late draw can run past the following step. Hold through offset corrections
+// without advancing past the next tick. A real rewind reinitializes this state.
+float BeamsState::AdvanceWeldTime(float now, float stepEnd) {
+	weldTime = std::min(stepEnd, std::max(weldTime, now));
+	return weldTime;
+}
+
 void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
+	s.weldTime = 0.0f;
 	const int32_t sparks = std::max(c.weld.max_sparks, 0);
 	// two ribbons a weld, a band round each framed unit, one a spark
 	// two ribbons a weld; textured, a beam, a glow and a lick a source and a glow, a lick and a ring at the hit point

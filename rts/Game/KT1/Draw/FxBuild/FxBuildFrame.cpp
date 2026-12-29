@@ -235,7 +235,8 @@ void System::StepBuild(const DrawContext& ctx) {
 	env.stream = reclaimVersion > 0 ? &pairs : nullptr;
 	env.memory = &beamsMemory;
 	if (env.stream == nullptr) pairs.clear();
-	StepBeams(beams, config.beams, builders, env, clock.now);
+	const float stepEnd = (static_cast<float>(clock.step) + 1.0f) * Core::Rate::StepSeconds();
+	StepBeams(beams, config.beams, builders, env, beams.AdvanceWeldTime(clock.now, stepEnd));
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
 	if (!limiting) DrawBoarding(ctx, beams, beamTextures);

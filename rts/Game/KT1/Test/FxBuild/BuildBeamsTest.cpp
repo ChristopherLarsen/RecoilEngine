@@ -87,6 +87,40 @@ KT1_CASE("FXB-BOARDING", "one pair per valid beam, no stale image on the next dr
 	KT1_CHECK(rig.s.beams.items.empty());
 }
 
+KT1_CASE("FXB-WELD-CLOCK", "draw offset corrections cannot restart a weld on a continuing target") {
+	for (const bool textured : {true, false}) {
+		Rig rig;
+		BeamForm& grey = rig.c.forms[static_cast<int>(Fx::Faction::Grey)];
+		grey.textured = textured;
+		grey.hold = 0.9f;
+		Fx::BuildSample w = Work(Fx::BuildWork::Build, 25900);
+		const auto step = [&](float frame, float offset) {
+			const float tick = 1.0f / 30.0f;  // recorded 30 Hz offsets
+			const float now = rig.s.AdvanceWeldTime((frame + offset) * tick, (frame + 1.0f) * tick);
+			rig.Step({Builder(6983, w, 1.0f, Fx::Faction::Grey)}, now);
+		};
+		if (textured) step(569, 0.035069428f);
+		step(595, 1.086758494f);
+		KT1_CHECK_EQ(rig.s.stats.welds, 1u);
+		step(596, 0.035485867f);
+		const unsigned expected = textured ? 2u : 1u;
+		KT1_CHECK_EQ(rig.s.stats.welds, expected);
+		KT1_CHECK_EQ(rig.s.zaps.size(), 1u);
+		if (rig.s.zaps.empty()) continue;
+		const float born = rig.s.zaps.front().born;
+		step(596, 0.0f);
+		KT1_CHECK_EQ(rig.s.stats.welds, expected);
+		KT1_CHECK(!rig.s.zaps.empty() && rig.s.zaps.front().born == born);
+		w.target++;
+		step(596, 0.0f);
+		KT1_CHECK_EQ(rig.s.stats.welds, expected + 1u);
+		InitBeamsState(rig.s, rig.c);
+		rig.memory = {};
+		step(24, 0.0f);
+		KT1_CHECK(!rig.s.zaps.empty() && Near(rig.s.zaps.front().born, 0.8f));
+	}
+}
+
 KT1_CASE("FXB-WELD", "building a unit welds it: a halo and a core to one point on its built part, five sparks") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Build);
