@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "Game/Camera.h"
+#include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
@@ -236,7 +237,89 @@ void System::StepBuild(const DrawContext& ctx) {
 	env.memory = &beamsMemory;
 	if (env.stream == nullptr) pairs.clear();
 	const float stepEnd = (static_cast<float>(clock.step) + 1.0f) * Core::Rate::StepSeconds();
+	// Private #7 fixture. GatherBuilders already rejected hidden actors and off-screen workers.
+	ZSiteWitness witness;
+	BuilderIn* watched = nullptr;
+	UnitView target;
+	if (traceZSite) {
+		const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
+		if (defs != nullptr && defs->Ready()) {
+			for (auto& b : builders) {
+				if (!b.visible || b.work == nullptr || b.faction != Fx::Faction::Hadean) continue;
+				const auto& w = *b.work;
+				if (w.targetIsFeature || w.kind != Fx::BuildWork::Build || !(w.targetBuild < 1.0f)) continue;
+				UnitView worker;
+				if (!ctx.view.Unit(b.builder, worker) || !ctx.facts.IsVisible(w.target) ||
+						!ctx.view.Unit(w.target, target) || target.icon ||
+						!ctx.view.SeenLiveModel(b.builder, worker.defId) || !ctx.view.SeenLiveModel(w.target, target.defId)) continue;
+				const auto* from = defs->Current(worker.defId);
+				const auto* to = defs->Current(target.defId);
+				if (!from || !to || std::string_view(from->name) != "z_cmd_01" || std::string_view(to->name) != "t1_fac_air_z") continue;
+				watched = &b;
+				b.zSite = &witness;
+				break;
+			}
+		}
+	}
+	const auto before = beams.stats.welds;
 	StepBeams(beams, config.beams, builders, env, beams.AdvanceWeldTime(clock.now, stepEnd));
+	if (watched != nullptr) {
+		watched->zSite = nullptr;
+		if (witness.pick != -2) {
+			const auto& w = *watched->work;
+			const Vec3 p = witness.pick < 0 ? Vec3{} : w.targetPieces[witness.pick];
+			const auto& e = witness.end;
+			const auto& o = target.drawPos;
+			const auto& x = target.axisX;
+			const auto& y = target.axisY;
+			const auto& z = target.axisZ;
+			LOG_L(L_INFO, "[KT1] ZSITE f=%d draw=%d w=%d t=%d first=%d ms=%u bp=%.9g radius=%.9g height=%.9g floor=%.9g "
+				"count=%d fit=%d pick=%d anchor=%.9g,%.9g,%.9g end=%.9g,%.9g,%.9g root=%.9g,%.9g,%.9g "
+				"X=%.9g,%.9g,%.9g Y=%.9g,%.9g,%.9g Z=%.9g,%.9g,%.9g",
+				static_cast<int>(ctx.facts.Step()), static_cast<int>(ctx.facts.Frame()), watched->builder, w.target,
+				static_cast<int>(witness.first), static_cast<unsigned>(beams.weldTime * 1000.0f),
+				w.targetBuild, w.targetRadius, w.targetHeight, w.targetBase, static_cast<int>(w.points), witness.fit, witness.pick,
+				p.x, p.y, p.z, e.x, e.y, e.z, o.x, o.y, o.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z);
+		}
+	}
+	// Private QA only. Distinguish a sampled arm from the actual submitted, posed endpoint.
+	if (clock.step >= 620 && clock.step <= 656 && (before != beams.stats.welds || clock.frame % 8u == 0u || clock.step == 649)) {
+		const auto& opts = CGameSetup::GetModOptions();
+		const auto on = [&](const char* key) { const auto it = opts.find(key); return it != opts.end() && it->second == "1"; };
+		if (on("m0_autotest") && on("bug7_site")) {
+			for (const auto& b : builders) {
+				if (b.builder != 6983 || b.work == nullptr || b.work->target != 25900 || b.work->points != 7 || b.work->moreSources != 2) continue;
+				const auto& w = *b.work;
+				const auto& arm = w.targetPieces[2];
+				const auto& nano = w.targetPieces[3];
+				const auto tip = [](const auto& z, bool to) {
+					if constexpr (requires { z.tipFrom; z.tipTo; }) return to ? z.tipTo : z.tipFrom;
+					return -2.0f; // Clock-only control has no binding fields.
+				};
+				for (const auto& z : beams.zaps) {
+					if (z.builder != b.builder) continue;
+					int mask = 0, count = 0;
+					Vec3 p;
+					for (const auto& item : beams.beams.items) {
+						if (item.params[2] != 5.0f) continue;
+						const Vec3 from{item.startW[0], item.startW[1], item.startW[2]};
+						const Vec3 end{item.endPhase[0], item.endPhase[1], item.endPhase[2]};
+						if (count && end != p) mask |= 8;
+						p = end;
+						++count;
+						if (from == w.source) mask |= 1;
+						if (from == w.more[0]) mask |= 2;
+						if (from == w.more[1]) mask |= 4;
+					}
+					LOG_L(L_INFO, "[BEAMTOOL] f=%d draw=%u now=%.9g born=%.9g ms=%u bp=%.9g hits=%d mask=%d tip=%.9g,%.9g "
+						"a=%.9g,%.9g,%.9g n=%.9g,%.9g,%.9g from=%.9g,%.9g,%.9g to=%.9g,%.9g,%.9g end=%.9g,%.9g,%.9g",
+						clock.step, clock.frame, beams.weldTime, z.born, static_cast<unsigned>(z.born * 1000.0f), w.targetBuild,
+						count, mask, tip(z, false), tip(z, true), arm.x, arm.y, arm.z, nano.x, nano.y, nano.z,
+						z.from.x, z.from.y, z.from.z, z.to.x, z.to.y, z.to.z, p.x, p.y, p.z);
+				}
+			}
+		}
+	}
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
 	if (!limiting) DrawBoarding(ctx, beams, beamTextures);

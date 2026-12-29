@@ -109,11 +109,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
-Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis) {
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, ZSiteWitness* zSite) {
 	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
 		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
-	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis);
+	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis, zSite);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
@@ -144,7 +144,11 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	if (!same || now < zap->born || now - zap->born >= hold) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
-		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis);
+		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, b.zSite);
+		if (b.zSite != nullptr) {
+			b.zSite->first = !same;
+			b.zSite->end = next;
+		}
 		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
@@ -322,7 +326,7 @@ void BandOf(float progress, float height, float& bandY, float& left) {
 }
 
 // a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
-Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis) {
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis, ZSiteWitness* zSite) {
 	const float base = work.targetBase;
 	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
 	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
@@ -339,6 +343,10 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	const Vec3* p = low;
 	if (n >= 2) p = fit[static_cast<int32_t>(random.Unit() * static_cast<float>(n)) % n];   // DESIGN: a choice needs two
 	else if (n == 1) p = fit[0];
+	if (zSite != nullptr) {
+		zSite->pick = p == nullptr ? -1 : static_cast<int>(p - work.targetPieces);
+		zSite->fit = n;
+	}
 	Vec3 out;
 	if (p == nullptr) {
 		out.x = work.targetMid.x + stray();

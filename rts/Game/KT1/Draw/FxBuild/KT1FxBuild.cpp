@@ -103,6 +103,7 @@ void System::Resumed() {
 
 // what the Lua gadgets read once, as they load
 void System::ReadSwitches() {
+	traceZSite = OptionIs("bug7_site", "1");
 	frontend = OptionIs("frontend", "1");
 	criteriaOn = !OptionIs(config.criteria.mod_option_off, "1");
 	drawCull = !OptionIs("draw_cut", "0");

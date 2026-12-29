@@ -192,6 +192,13 @@ struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // w
 // QA L001. A live, model-local deck strip in world space. Weight zero uses the untouched contact.
 struct LandDeck { Vec3 center, along; float weight = 0.0f; };
 
+// Private #7 witness. Only a textured birth can replace the untouched -2 sentinel.
+struct ZSiteWitness {
+	int pick = -2, fit = 0;
+	bool first = false;
+	Vec3 end = {};
+};
+
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
 	const Core::Fx::BuildSample* work = nullptr;
@@ -200,6 +207,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	bool visible = false;
 	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
 	LandDeck landDeck = {};
+	ZSiteWitness* zSite = nullptr;
 };
 
 struct BuildStats {
@@ -227,7 +235,7 @@ Vec3 SurfaceEnd(const BeamsConfig& c, const Vec3& source, const Vec3& target, fl
 // the band's height on a unit under construction and the share still to build
 void BandOf(float progress, float height, float& bandY, float& left);
 Vec3 WeldPoint(const BeamsConfig& c, const Core::Fx::BuildSample& work, KT1::FxDraw::Random& random, bool insetEdges = false,
-	const Vec3* capAxis = nullptr);
+	const Vec3* capAxis = nullptr, ZSiteWitness* zSite = nullptr);
 Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age);
 void InitBeamsState(BeamsState& s, const BeamsConfig& c);
 // writes the frame's beams, bands, zaps and sparks

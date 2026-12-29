@@ -10,6 +10,7 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildApi.h"
 
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
+#include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
@@ -52,6 +53,27 @@ template<size_t N> int PushRows(lua_State* L, const Row (&rows)[N]) {
 }
 
 float F(uint32_t v) { return static_cast<float>(v); }
+
+// QA only. Inspect one submitted Human feeder, never a predicted target or an attachment cache.
+int LHumanTrial(lua_State* L) {
+	const auto& opts = CGameSetup::GetModOptions();
+	const auto film = opts.find("buildfilm"), trial = opts.find("p01_human");
+	if (film == opts.end() || film->second != "1" || trial == opts.end() || trial->second != "1") return 0;
+	const System* s = System::Running();
+	const BeamsState* state = s ? s->TrialBeams() : nullptr;
+	if (!state) return 0;
+	const KT1::FxDraw::BeamInstance* first = nullptr;
+	int count = 0;
+	for (const auto& item : state->beams.items) {
+		if (item.params[2] != BeamShape::FORM_TEX_BEAM || item.params[1] != static_cast<float>(Core::Fx::Faction::Human)) continue;
+		if (++count == 1) first = &item;
+	}
+	lua_pushinteger(L, count);
+	if (count != 1) return 1;
+	for (int i = 0; i < 3; ++i) lua_pushnumber(L, first->startW[i]);
+	for (float v : first->endPhase) lua_pushnumber(L, v);
+	return 8;
+}
 
 int LStats(lua_State* L) {
 	const System* s = System::Running();
@@ -121,6 +143,7 @@ int LTakeMarks(lua_State* L) {
 void PushFxBuildBridge(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
 	LuaPushRawNamedCFunc(L, "Stats", LStats);
+	LuaPushRawNamedCFunc(L, "HumanTrial", LHumanTrial);
 	LuaPushRawNamedCFunc(L, "State", LState);
 	LuaPushRawNamedCFunc(L, "CriteriaStats", LCriteriaStats);
 	LuaPushRawNamedCFunc(L, "ReclaimStats", LReclaimStats);
