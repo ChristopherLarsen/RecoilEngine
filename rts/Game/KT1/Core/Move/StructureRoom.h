@@ -81,6 +81,7 @@ inline ReturnSide ReturningAlong(float x, float z, float gx, float gz, float hx,
 struct RoomShort {
 	float by = 0.0f, nx = 0.0f, nz = 0.0f;
 	bool inside = false;   // the middle is on a blocked square: no way out is known from here
+	int sx = -1, sz = -1;  // private QA, local to this query
 };
 
 template<typename Room, typename Blocked>
@@ -98,10 +99,11 @@ RoomShort ShortOfRoom(float x, float z, float most, float square, Room&& room, B
 				continue;
 			if (d < 1e-3f) {
 				worst.inside = true;
+				worst.sx = sx; worst.sz = sz;
 				return worst;
 			}
 			if (const float by = room(dx / d, dz / d) - d; by > worst.by)
-				worst = {by, dx / d, dz / d, false};
+				worst = {by, dx / d, dz / d, false, sx, sz};
 		}
 	}
 	return worst;
@@ -109,12 +111,13 @@ RoomShort ShortOfRoom(float x, float z, float most, float square, Room&& room, B
 
 // the place near (x, z) that is short of its room by no more than `slack`
 template<typename Room, typename Blocked>
-RoomPlace KeepRoom(float x, float z, float most, float slack, float square, Room&& room, Blocked&& blocked)
+RoomPlace KeepRoom(float x, float z, float most, float slack, float square, Room&& room, Blocked&& blocked, RoomShort* first = nullptr)
 {
 	constexpr int TRIES = 6;          // DESIGN: a wall, a corner and what stands opposite, twice
 	constexpr float EPS = 0.01f;
 	for (int t = 0; t < TRIES; t++) {
 		const RoomShort s = ShortOfRoom(x, z, most, square, room, blocked);
+		if (first != nullptr && t == 0) *first = s;
 		if (s.inside)
 			return {x, z, false};
 		if (s.by <= slack + EPS)
@@ -186,11 +189,21 @@ struct RoomWait {
 	}
 };
 
+// QA only. One stack sample. Neither the simulation nor the room policy reads a log or an earlier sample.
+struct WallQASample {
+	RoomShort ahead;
+	float here = 0, into = -2;
+	int full = 0, reduced = 0, line = -1;
+	float way = -9, rway = -9;
+	const char* choice = "raw";
+	bool changed = false;
+};
+
 // The step (dx, dz) from (x, z) led round blocked squares: the room it wants, or `least` on every side (what a gap one square wide leaves)
 // where the first gets it nowhere. One that is too near already works its way out as it goes on.
 // No longer than asked. False: the step stays as it was (nothing near, no room, or it leads straight at the wall, which the step rules settle)
 template<typename Room, typename Blocked>
-bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float least, float square, Room&& room, Blocked&& blocked, bool glance = true)
+bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float least, float square, Room&& room, Blocked&& blocked, bool glance = true, WallQASample* qa = nullptr)
 {
 	const float len = std::sqrt(dx * dx + dz * dz);
 	if (len <= 0.0f || most <= 0.0f)
@@ -199,26 +212,41 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 	constexpr float ENOUGH = 0.25f;      // DESIGN: of the step, kept on its way; less and the narrower room is asked too
 	constexpr float LEAST_WAY = 0.02f;   // DESIGN: less is straight at the wall
 	float best = LEAST_WAY, bx = 0.0f, bz = 0.0f;
-	const auto ask = [&](auto&& want) {
+	const auto ask = [&](auto&& want, bool reduced) {
 		const RoomShort here = ShortOfRoom(x, z, most, square, want, blocked);
+		if (qa != nullptr) {
+			if (!reduced) qa->here = here.by;
+			(reduced ? qa->reduced : qa->full) = here.inside ? 1 : 2;
+		}
 		if (here.inside)
 			return false;
-		const RoomPlace to = KeepRoom(x + dx, z + dz, most, std::max(0.0f, here.by - OUT * len), square, want, blocked);
+		const RoomPlace to = KeepRoom(x + dx, z + dz, most, std::max(0.0f, here.by - OUT * len), square, want, blocked,
+			(qa != nullptr && !reduced) ? &qa->ahead : nullptr);
 		if (!to.clear)
 			return false;
 		float sx = to.x - x, sz = to.z - z;
 		if (const float got = std::sqrt(sx * sx + sz * sz); got > len) { sx *= len / got; sz *= len / got; }
 		const float way = (sx * dx + sz * dz) / (len * len);
+		if (qa != nullptr) {
+			(reduced ? qa->reduced : qa->full) = 3;
+			(reduced ? qa->rway : qa->way) = way;
+			if (way >= best) qa->choice = reduced ? "reduced" : "full";
+		}
 		if (way >= best) { best = way; bx = sx; bz = sz; }
 		return way >= ENOUGH;
 	};
-	if (!ask(room)) {
+	if (!ask(room, false)) {
 		// a wall square ahead is no gap: the narrower room only brings it nearer
 		constexpr float SQUARE_AHEAD = 0.98f;   // DESIGN: the cosine
 		const RoomShort ahead = ShortOfRoom(x + dx, z + dz, most, square, room, blocked);
 		const float ux = dx / len, uz = dz / len, into = ahead.nx * ux + ahead.nz * uz;
+		if (qa != nullptr) { qa->into = into; qa->ahead = ahead; }
+		const auto noteLine = [qa](bool clear) {
+			if (qa != nullptr) qa->line = int(clear);
+			return clear;
+		};
 		bool aside = false;
-		if (ahead.by > 0.0f && !ahead.inside && LineFree(x, z, ux, uz, 2.0f * most, square, blocked)) {
+		if (ahead.by > 0.0f && !ahead.inside && noteLine(LineFree(x, z, ux, uz, 2.0f * most, square, blocked))) {
 			// its line passes beside the corner: aside until its box does too, as long as that brings it no nearer to anything else
 			float ax = ahead.nx - into * ux, az = ahead.nz - into * uz;
 			if (const float a = std::sqrt(ax * ax + az * az); a > 1e-4f) {
@@ -227,6 +255,7 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 				const RoomShort here = ShortOfRoom(x, z, most, square, whole, blocked), there = ShortOfRoom(x + ax, z + az, most, square, whole, blocked);
 				aside = !there.inside && there.by <= here.by + 0.01f;
 				if (aside) { bx = ax; bz = az; }
+				if (qa != nullptr && aside) qa->choice = "aside";
 			}
 		}
 		if (!aside && into > -SQUARE_AHEAD) {
@@ -242,16 +271,18 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 					if (!there.inside && there.by <= 0.01f) {
 						bx = ax; bz = az;
 						aside = true;
+						if (qa != nullptr) qa->choice = "glance";
 					}
 				}
 			}
 			if (!aside)
-				ask([least](float, float) { return least; });
+				ask([least](float, float) { return least; }, true);
 		}
 	}
 	if ((bx == 0.0f && bz == 0.0f) || std::fabs(bx - dx) + std::fabs(bz - dz) < 1e-4f)
 		return false;
 	dx = bx; dz = bz;
+	if (qa != nullptr) qa->changed = true;
 	return true;
 }
 
