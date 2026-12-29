@@ -3,6 +3,7 @@
 #ifdef THREADPOOL
 
 #include "ThreadPool.h"
+#include "Game/KT1/Prof/KT1WorkerBusy.h" // KT1 hook: FrameBench
 #include "System/Exceptions.h"
 #include "System/SpringMath.h"
 #if (!defined(UNITSYNC) && !defined(UNIT_TEST))
@@ -148,6 +149,12 @@ static bool DoTask(int tid, bool async)
 
 	ITaskGroup* tg = nullptr;
 
+	// KT1 hook: FrameBench. The denominator counts the synchronous pool only.
+	const auto execute = [tid, async](ITaskGroup* task) {
+		const KT1::WorkerBusy::Task busy(async ? 0 : tid);
+		return task->ExecuteLoop(tid, false);
+	};
+
 	// any external thread calling WaitForFinished will have
 	// id=0 and *only* processes tasks from the global queue
 	for (int idx = 0; idx <= tid; idx += std::max(tid, 1)) {
@@ -186,7 +193,7 @@ static bool DoTask(int tid, bool async)
 
 			#ifdef USE_TASK_STATS_TRACKING
 			const uint64_t wdt = tg->GetDeltaTime(spring_now());
-			const uint64_t edt = tg->ExecuteLoop(tid, false);
+			const uint64_t edt = execute(tg);
 
 			threadStats[async][tid].numTasksRun += 1;
 			threadStats[async][tid].sumExecTime += edt;
@@ -196,7 +203,7 @@ static bool DoTask(int tid, bool async)
 			threadStats[async][tid].minWaitTime  = std::min(threadStats[async][tid].minWaitTime, wdt);
 			threadStats[async][tid].maxWaitTime  = std::max(threadStats[async][tid].maxWaitTime, wdt);
 			#else
-			tg->ExecuteLoop(tid, false);
+			execute(tg);
 			#endif
 
 			if (reschedule)
@@ -214,7 +221,7 @@ static bool DoTask(int tid, bool async)
 
 			#ifdef USE_TASK_STATS_TRACKING
 			const uint64_t wdt = tg->GetDeltaTime(spring_now());
-			const uint64_t edt = tg->ExecuteLoop(tid, false);
+			const uint64_t edt = execute(tg);
 
 			threadStats[async][tid].numTasksRun += 1;
 			threadStats[async][tid].sumExecTime += edt;
@@ -224,7 +231,7 @@ static bool DoTask(int tid, bool async)
 			threadStats[async][tid].minWaitTime  = std::min(threadStats[async][tid].minWaitTime, wdt);
 			threadStats[async][tid].maxWaitTime  = std::max(threadStats[async][tid].maxWaitTime, wdt);
 			#else
-			tg->ExecuteLoop(tid, false);
+			execute(tg);
 			#endif
 
 			if (reschedule)
