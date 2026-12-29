@@ -63,13 +63,13 @@ inline char Side(std::string_view code) {
 	return FACTIONS.find(side) == std::string_view::npos ? 'A' : side;
 }
 inline std::string TarmacName(char side) { return std::string("kt1_tarmac_") + side + ".png"; }
-// DESIGN (bug 3), per faction style sheet: Human lumpy rounded square (CON-5/6), Arachnid ragged blob, Grey round, Hadean cut square.
+// DESIGN (bug 3), per faction style sheet: Human lumpy rounded square (CON-5/6), Arachnid ragged blob, Grey round, Hadean broken square.
 // The original fades its tarmac over about half its width (Tar6x alpha: solid to 24 %, gone by 52 % of the side).
 inline Tarmac TarmacOf(char side) {
 	switch (side) {
-		case 'X': return {128.0f, 0.40f, 0.34f,  2.6f};
-		case 'Y': return {128.0f, 0.50f, 0.10f,  2.2f};
-		case 'Z': return {128.0f, 0.56f, 0.07f, 10.0f};
+		case 'X': return {128.0f, 0.50f, 0.65f,  2.6f};
+		case 'Y': return {128.0f, 0.55f, 0.30f,  2.2f};
+		case 'Z': return {128.0f, 0.55f, 0.45f,  5.0f};
 		default:  return {128.0f, 0.55f, 0.55f,  4.0f};
 	}
 }
