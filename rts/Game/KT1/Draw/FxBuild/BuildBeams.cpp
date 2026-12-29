@@ -109,11 +109,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
-Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, ZSiteWitness* zSite) {
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, bool* basePick, ZSiteWitness* zSite) {
 	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
 		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
-	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis, zSite);
+	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis, basePick, zSite);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
@@ -134,6 +134,41 @@ Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const 
 	return point;
 }
 
+// #7. Project the normal random point onto a convex face of the same base.
+// The line between any two corrected contacts lies entirely in those two triangles.
+Vec3 OnPanel(const GreyPanel& panel, const Vec3& raw, float base, float top) {
+	const Vec3& a = panel.low;
+	const Vec3& d = panel.span;
+	const Vec3& u = panel.up;
+	const float length2 = d.x * d.x + d.y * d.y + d.z * d.z;
+	if (length2 <= 0.0f || u.y < 0.996f) return raw;
+	const float along = (raw.x - a.x) * d.x + (raw.y - a.y) * d.y + (raw.z - a.z) * d.z;
+	const float t = std::clamp(along / length2, 0.04f, 0.96f);   // DESIGN: margin at the panel seams
+	const Vec3 low{a.x + t * d.x, a.y + t * d.y, a.z + t * d.z};
+	if (low.y < base || low.y > top) return raw;
+	const float h = std::clamp((raw.y - low.y) / u.y, 0.0f, std::min(3.8f, (top - low.y) / u.y));
+	return {low.x + h * u.x, low.y + h * u.y, low.z + h * u.z};
+}
+
+// A long slide to a different piece should rejoin its original trajectory.
+// DESIGN: fade over twice the correction distance. The taper's derivative
+// along the raw segment is then bounded by one, with zero slope at rejoin.
+void PanelTransition(Zap& fresh, const Zap& prior) {
+	const bool before = !(prior.panelShift == Vec3{});
+	const bool after = !(fresh.panelShift == Vec3{});
+	if (before == after) return;
+	const Vec3 shift = before ? prior.panelShift : fresh.panelShift;
+	const float sign = before ? 1.0f : -1.0f;
+	const float dx = fresh.to.x - fresh.from.x + sign * shift.x;
+	const float dy = fresh.to.y - fresh.from.y + sign * shift.y;
+	const float dz = fresh.to.z - fresh.from.z + sign * shift.z;
+	const float length2 = dx * dx + dy * dy + dz * dz;
+	const float fade2 = 4.0f * (shift.x * shift.x + shift.y * shift.y + shift.z * shift.z);
+	if (length2 <= fade2 || fade2 <= 0.0f) return;
+	fresh.mixedShift = shift;
+	fresh.taper = sign * std::sqrt(length2 / fade2);
+}
+
 // the faction's textured construction beam: to a hit point that travels over the built part, with its glow, ring, licks and sparks
 void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const BeamForm& form, int32_t faction,
 		BeamsMemory* memory, float now) {
@@ -144,12 +179,20 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	if (!same || now < zap->born || now - zap->born >= hold) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
-		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, b.zSite);
+		bool basePick = false;
+		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick, b.zSite);
+		Vec3 next = raw;
+		if (basePick && b.faction == Core::Fx::Faction::Grey && b.greyPanel.up.y >= 0.996f) {
+			const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight + c.weld.over;
+			next = OnPanel(b.greyPanel, raw, w.targetBase, top);
+		}
 		if (b.zSite != nullptr) {
 			b.zSite->first = !same;
 			b.zSite->end = next;
 		}
-		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		fresh.panelShift = {next.x - raw.x, next.y - raw.y, next.z - raw.z};
+		if (same && b.faction == Core::Fx::Faction::Grey) PanelTransition(fresh, *zap);
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
 			zap = s.zaps.end() - 1;
@@ -165,6 +208,14 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		const float k = t * t * (3.0f - 2.0f * t);  // DESIGN: ease into the turn
 		at = {zap->from.x + (zap->to.x - zap->from.x) * k, zap->from.y + (zap->to.y - zap->from.y) * k,
 			zap->from.z + (zap->to.z - zap->from.z) * k};
+		if (zap->taper != 0.0f) {
+			const float distance = zap->taper > 0.0f ? k : 1.0f - k;
+			const float remain = std::max(0.0f, 1.0f - std::abs(zap->taper) * distance);
+			const float add = remain * remain - (1.0f - distance);
+			at.x += add * zap->mixedShift.x;
+			at.y += add * zap->mixedShift.y;
+			at.z += add * zap->mixedShift.z;
+		}
 	}
 	// QA L001. Keep the raw zap, turn choice and hold. Move the shared eased contact before any sparks or sprites.
 	const auto& deck = b.landDeck;
@@ -326,7 +377,7 @@ void BandOf(float progress, float height, float& bandY, float& left) {
 }
 
 // a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
-Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis, ZSiteWitness* zSite) {
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis, bool* basePick, ZSiteWitness* zSite) {
 	const float base = work.targetBase;
 	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
 	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
@@ -343,6 +394,7 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	const Vec3* p = low;
 	if (n >= 2) p = fit[static_cast<int32_t>(random.Unit() * static_cast<float>(n)) % n];   // DESIGN: a choice needs two
 	else if (n == 1) p = fit[0];
+	if (basePick != nullptr) *basePick = (p == work.targetPieces);
 	if (zSite != nullptr) {
 		zSite->pick = p == nullptr ? -1 : static_cast<int>(p - work.targetPieces);
 		zSite->fit = n;
