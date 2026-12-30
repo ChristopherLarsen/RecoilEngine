@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <string_view>
 
 #include "Game/Camera.h"
@@ -88,7 +89,7 @@ CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const Dra
 	return env;
 }
 
-void DrawBoarding(const DrawContext& ctx, BeamsState& beams, bool texturesReady) {
+void DrawBoarding(const DrawContext& ctx, BeamsState& beams, bool texturesReady, bool watch) {
 	const auto* lifts = ctx.view.Snapshots<Fx::BoardingSample>();
 	if (lifts == nullptr || !lifts->Ready() || lifts->Step() != ctx.facts.Step() || lifts->Ids().empty()) return;
 	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
@@ -117,6 +118,50 @@ void DrawBoarding(const DrawContext& ctx, BeamsState& beams, bool texturesReady)
 		if (count == MAX_LIFTS) break;
 	}
 	if (texturesReady) AddLiftGlows(beams, std::span<const Vec3>(sockets, static_cast<size_t>(count)));
+// QA only. Read the full eligible sequence even when the normal loop stopped at 12.
+	// No coordinates or identity of rejected endpoints go to the log.
+	if (!watch) return;
+	const int step = ctx.facts.Step();
+	if (step < 242 || step > 257) return;
+	const auto& out = beams.beams.items;
+	const int n = static_cast<int>(out.size());
+	bool ok = texturesReady && count == MAX_LIFTS && n == 3 * MAX_LIFTS;
+	int eligible = 0;
+	std::string order;
+	const auto at = [](const auto& data, const Vec3& v) {
+		return data[0] == v.x && data[1] == v.y && data[2] == v.z;
+	};
+	for (const int id : lifts->Ids()) {
+		const auto* lift = lifts->Current(id);
+		const auto* serial = lifts->CurrentSerial(id);
+		UnitView rider, host;
+		if (lift == nullptr || serial == nullptr || !seen(id, *serial, rider, true)
+			|| !seen(lift->host, lift->hostSerial, host, false) || !ctx.view.Carried(id)
+			|| rider.team != 0 || host.team != 0) continue;
+		Vec3 a = lift->offset;
+		Move(a, {host.drawPos.x, host.drawPos.y, host.drawPos.z});
+		const Vec3 b{rider.drawPos.x, rider.drawPos.y, rider.drawPos.z};
+		const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+		if (!(dx * dx + dy * dy + dz * dz > 0.25f)) continue;
+		order += std::to_string(id) + ":" + std::to_string(*serial) + "/" +
+			std::to_string(lift->host) + ":" + std::to_string(lift->hostSerial) + ",";
+		const int i = eligible++;
+		if (i >= MAX_LIFTS) {
+			if (std::find(sockets, sockets + count, a) != sockets + count) ok = false;
+			continue;
+		}
+		if (!ok) continue;
+		const auto& halo = out[2 * i];
+		const auto& core = out[2 * i + 1];
+		const auto& glow = out[2 * count + i];
+		ok = sockets[i] == a && at(halo.startW, a) && at(halo.endPhase, b)
+			&& at(core.startW, a) && at(core.endPhase, b) && at(glow.startW, a) && at(glow.endPhase, a)
+			&& halo.startW[3] == 2.0f && core.startW[3] == 0.55f && glow.startW[3] == 4.0f
+			&& halo.params[2] == 0 && core.params[2] == 0 && glow.params[2] == BeamShape::FORM_SPRITE
+			&& glow.params[1] == BeamShape::SPRITE_GLOW && glow.color[3] == 0.48f;
+	}
+	LOG_L(L_INFO, "[KT1] LIFTQA f=%d draw=%d eligible=%d pairs=%d instances=%d ok=%d order=%s",
+		step, static_cast<int>(ctx.facts.Frame()), eligible, count, n, static_cast<int>(ok), order.c_str());
 }
 
 } // namespace
@@ -274,7 +319,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	StepBeams(beams, config.beams, builders, env, beams.AdvanceWeldTime(clock.now, stepEnd));
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
-	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
+	if (!limiting) DrawBoarding(ctx, beams, beamTextures, liftQA && beamsDrawable);
 	StepFinishes(ctx);
 	StepReclaimEnds(ctx);
 	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };

@@ -113,6 +113,7 @@ void System::Resumed() {
 
 // what the Lua gadgets read once, as they load
 void System::ReadSwitches() {
+	liftQA = OptionIs("m0_autotest", "1") && OptionIs("p11_break", "1");
 	frontend = OptionIs("frontend", "1");
 	criteriaOn = !OptionIs(config.criteria.mod_option_off, "1");
 	drawCull = !OptionIs("draw_cut", "0");
