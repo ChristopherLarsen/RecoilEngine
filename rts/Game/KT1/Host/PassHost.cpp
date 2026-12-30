@@ -227,7 +227,7 @@ public:
 		});
 	}
 	void UnitCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
-		const auto args = [&](lua_State* L) { Order(L, u, c, player, fromSynced, fromLua); };
+		const auto args = [&](lua_State* L) { OrderAsk::Push(L, u, c, player, fromSynced, fromLua); };
 		if (!OrderAsk::Direct(c)) return Tell("UnitCommand", u, args);
 		const Only only(*this, Fakes::Is(u));        // as Tell
 		Orders("UnitCommand", OrderAsk::Of({u->id, u->unitDef->id, u->team}, c, player, fromSynced, fromLua), false, args);
@@ -278,7 +278,7 @@ public:
 	void FeatureDestroyed(const CFeature* f) override { Feature("FeatureDestroyed", *f); }
 
 	bool AllowCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
-		const auto args = [&](lua_State* L) { Order(L, u, c, player, fromSynced, fromLua); };
+		const auto args = [&](lua_State* L) { OrderAsk::Push(L, u, c, player, fromSynced, fromLua); };
 		if (!OrderAsk::Direct(c)) return Ask("AllowCommand", args).first;
 		return Orders("AllowCommand", OrderAsk::Of({u->id, u->unitDef->id, u->team}, c, player, fromSynced, fromLua), true, args);
 	}
@@ -312,12 +312,6 @@ private:
 		if (p.id < 0 || static_cast<size_t>(p.id) >= rules.size()) return nullptr;
 		Rule* r = rules[static_cast<size_t>(p.id)].get();
 		return r->Enabled() ? r : nullptr;
-	}
-	static void Order(lua_State* L, const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) {
-		LuaUtils::PushUnitAndCommand(L, u, c);
-		lua_pushnumber(L, player);
-		lua_pushboolean(L, fromSynced);
-		lua_pushboolean(L, fromLua);
 	}
 	static void Unit(lua_State* L, const CUnit& u) {
 		lua_pushnumber(L, u.id);
@@ -373,11 +367,16 @@ private:
 	void Shot(const char* callin, const CProjectile& p, int owner) {
 		const WeaponDef* wd = p.weapon ? static_cast<const CWeaponProjectile&>(p).GetWeaponDef() : nullptr;
 		if (wd == nullptr || !Watched(&Core::Registry::LayerPass::shots, shots, wd->id)) return;
-		Ask(callin, [&](lua_State* L) {
-			lua_pushnumber(L, p.id);
-			lua_pushnumber(L, owner);
-			lua_pushnumber(L, wd->id);
-		}, false);
+		const auto args = [&](lua_State* L) { for (const int v : {p.id, owner, wd->id}) lua_pushnumber(L, v); };
+		if ((Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_SHOTS) == 0) return (void)Ask(callin, args, false);
+		if (!missing.empty()) return;                // as Ask and Each, but a pass that can hears it in the engine
+		const CallIn& c = PassesOf(callin);
+		const bool fakesOnly = std::exchange(fake, false), made = c.name == "ProjectileCreated";
+		for (const Listed& l : c.list) {
+			Rule* rule = !fakesOnly || l.seesFakes ? Of(*l.pass) : nullptr;
+			if (rule == nullptr) continue;
+			if (PassWatch::Watched(l.pass->name, callin) || !rule->PassShot(l.pass->name, made, p.id, owner, wd->id)) One(c, l, rule, args);
+		}
 	}
 	// each pass gets the damage the one before returned; the last impulse given stands
 	template<class Args> bool Change(const char* callin, float damage, float* newDamage, float* impulse, Args args) {

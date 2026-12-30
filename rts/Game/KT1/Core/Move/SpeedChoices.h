@@ -41,6 +41,7 @@ struct SpeedChoices {
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	int orderAsk = 0;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
 	int orderSpread = 0;    // DESIGN: group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once
+	int ruleDirect = 0;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp)
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
 };
@@ -69,6 +70,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
 	c.orderSpread = read("kt1orderspread", c.orderSpread, 10000);
+	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 3);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;
 	return c;
@@ -76,6 +78,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 
 inline SpeedChoices matchSpeed;   // this match's choices
 
+enum RuleDirect : int { RULE_BOTS = 1, RULE_SHOTS = 2 };
 enum ListenAhead : int { LISTEN_REST = 1, LISTEN_LEAD = 2, LISTEN_TURN = 4, LISTEN_TRACK = 8, LISTEN_CHECK = 16, LISTEN_FX = 32, LISTEN_GIVERS = 64, LISTEN_TARGETS = 256, LISTEN_SHOTS = 512, LISTEN_REACH = 1024, LISTEN_DRIVES = 2048 };
 constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking the threads
 constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/SpeedChoices.h"
+#include "Lua/LuaUtils.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "System/SpringMath.h"
 
@@ -27,6 +28,13 @@ struct OrderAsk {
 		for (unsigned i = 0; i < c.GetNumParams(); ++i)
 			if (!math::isfinite(c.GetParam(i))) return false;
 		return true;
+	}
+	// the call-ins' arguments of the same order, for a pass asked through Lua
+	static void Push(lua_State* L, const CUnit* u, const ::Command& c, int player, bool fromSynced, bool fromLua) {
+		LuaUtils::PushUnitAndCommand(L, u, c);
+		lua_pushnumber(L, player);
+		lua_pushboolean(L, fromSynced);
+		lua_pushboolean(L, fromLua);
 	}
 	struct Unit { int32_t id, def, team; };
 	static OrderAsk Of(const Unit& u, const ::Command& c, int32_t player, bool fromSynced, bool fromLua) {
