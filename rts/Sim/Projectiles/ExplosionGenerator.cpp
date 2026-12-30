@@ -37,7 +37,7 @@ unsigned int CCustomExplosionGenerator::cegCulled = 0;
 int CCustomExplosionGenerator::cegFidelity = 1;
 void CCustomExplosionGenerator::ReloadCullConfig() {
 	cegCullOn = configHandler->GetBool("KardashevCegCull");
-	cegCullScale = configHandler->GetFloat("KardashevCegCullScale");
+	cegCullScale = configHandler->GetFloat("KardashevCegCullScale") * KT1::PictureCuts::Now().effectReach; // KT1 hook: AutoCut
 	cegFidelity = configHandler->GetInt("KardashevFidelity");
 	cutByWidth = configHandler->GetBool("KT1EffectCutByWidth");
 }
@@ -59,6 +59,7 @@ float CCustomExplosionGenerator::CutScale(float detail, const CCamera* cam) {
 #include "Rendering/Env/Particles/Classes/WreckProjectile.h"
 
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "Rendering/Env/Particles/Classes/SimpleParticleSystem.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"

@@ -7,6 +7,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/DrawHost/ShadowReach.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/IWater.h"
@@ -24,6 +25,7 @@ namespace {
 // DESIGN: elmos around the view that still count. The shadow's soft edge, a reflection camera that is one frame old and the
 // in-between pictures of a moving camera look past the exact view.
 constexpr float MARGIN = 128.0f;
+constexpr float LINES = 1080.0f;   // DESIGN: the picture height PictureCuts' sizes are given for
 
 using Planes = std::array<std::array<float, 4>, CCamera::FRUSTUM_PLANE_CNT>;   // DESIGN: a normal and its offset
 
@@ -31,6 +33,8 @@ struct Frame {
 	bool on = false, reflection = false;
 	Core::DrawHost::ShadowSweep sweep;
 	Planes view{}, mirror{};
+	float smallest = 0.0f;       // AutoCut: radius over distance under which nothing casts a shadow
+	float3 eye;
 } frame;
 
 Planes PlanesOf(uint32_t cameraType) {
@@ -51,6 +55,10 @@ bool Reaches(const Planes& planes, const float3& mid, float radius) {
 
 void Begin() {
 	frame = Frame{};
+	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	// a radius r at distance d is r / (d * tanHalfFov) of the picture's height wide
+	frame.smallest = PictureCuts::Now().shadowMinPx / LINES * player->GetTanHalfFov();
+	frame.eye = player->GetPos();
 	if (!configHandler->GetBool("KT1ShadowCull") || readMap == nullptr) return;
 	const auto& sky = ISky::GetSky();
 	if (sky == nullptr || sky->GetLight() == nullptr) return;
@@ -67,6 +75,7 @@ void Begin() {
 }
 
 bool Skip(const float3& mid, float radius) {
+	if (frame.smallest > 0.0f && radius < frame.smallest * mid.distance(frame.eye)) return true;
 	if (!frame.on) return false;
 	const float wide = radius + MARGIN;
 	return !Reaches(frame.view, mid, wide) && !(frame.reflection && Reaches(frame.mirror, mid, wide));
