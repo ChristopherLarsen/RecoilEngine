@@ -285,11 +285,30 @@ private:
 		if (added && !markFile.empty()) M::SetConfig("KardashevReplayMarks", marks.Saved(markFile));
 	}
 	void DrawMarks() {
-		if (!length || *length <= 0.0f || drawnMarks == marks.All().size()) return;
+		if (!length || *length <= 0.0f) return;
+		// Bulkhead's bar has a card on hover: the last four events up to here; what comes later is not in it
+		std::string card;
+		size_t seen = 0;
+		if (HudKit::El("tape") != nullptr) {
+			const float now = M::Seconds();
+			std::vector<std::string> lines;
+			for (const auto& mark: marks.All()) {
+				if (static_cast<float>(mark.t) > now) continue;
+				++seen;
+				const auto army = M::Army(mark.team);
+				lines.push_back("<div class=\"sv-ev\">" + B::Time(static_cast<float>(mark.t)) + "  " + Esc(army ? army->name : std::string())
+					+ (mark.kind == "commander" ? " lost a commander" : " was beaten") + "</div>");
+			}
+			card = "<div id=\"sv-card\">";
+			for (size_t i = lines.size() > 4 ? lines.size() - 4 : 0; i < lines.size(); ++i) card += lines[i];   // DESIGN (the plan): four
+			card += lines.empty() ? "<div class=\"sv-ev\">Nothing has happened yet</div></div>" : "</div>";
+		}
+		if (drawnMarks == marks.All().size() && drawnSeen == seen) return;
+		drawnSeen = seen;
 		auto* timeline = HudKit::El("sv-tl");
 		if (timeline == nullptr) return;
 		drawnMarks = marks.All().size();
-		timeline->SetInnerRML(marks.Rml(*length));
+		timeline->SetInnerRML(marks.Rml(*length) + card);
 	}
 
 	void Refresh() {
@@ -393,6 +412,7 @@ private:
 	std::optional<float> drag;                // the timeline knob held, 0..1
 	std::optional<int> slide;                 // the speed slider held, its position; the speed is set on release (UI-374)
 	std::optional<size_t> drawnMarks;
+	size_t drawnSeen = 0;
 	std::set<int> deadSeen;
 	std::string markFile, listDrawn;
 	bool listOpen = false;
