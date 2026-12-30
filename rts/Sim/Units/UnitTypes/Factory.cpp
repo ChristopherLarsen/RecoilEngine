@@ -31,6 +31,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/CommandAI/MobileCAI.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitLoader.h"
 #include "System/EventHandler.h"
@@ -641,9 +642,14 @@ bool CFactory::ChangeTeam(int newTeam, ChangeType type)
 
 CFactory::KT1Carry CFactory::KT1CarryOf(bool hostile) const
 {
+	const bool building = curBuild != nullptr && curBuild->beingBuilt;
+	// a build kept by an earlier capture may still wait for the pad: it is kept again
+	const Command* waits = building ? nullptr : KT1CarryOrder();
 	const KT1::Core::Orders::CaptureCarry c = KT1::Core::Orders::OnFactoryCapture(
-		hostile, curBuild != nullptr && curBuild->beingBuilt, KT1::EcoFrameApi::Upgrading(id));
-	return c.rebuild ? KT1Carry{curBuild->unitDef, curBuild->buildProgress, c.pause} : KT1Carry{};
+		hostile, building || waits != nullptr, KT1::EcoFrameApi::Upgrading(id));
+	if (!c.rebuild) return KT1Carry{};
+	return building ? KT1Carry{curBuild->unitDef, curBuild->buildProgress, c.pause}
+		: KT1Carry{unitDefHandler->GetUnitDefByID(-waits->GetID()), kt1CarryProgress, c.pause};
 }
 
 void CFactory::KT1TakeCarry(const KT1Carry& carry)
@@ -662,12 +668,13 @@ void CFactory::KT1TakeCarry(const KT1Carry& carry)
 		commandAI->GiveCommand(Command(CMD_WAIT));
 }
 
-bool CFactory::KT1CarryWaits() const
+const Command* CFactory::KT1CarryOrder() const
 {
 	if (!(kt1CarryProgress > 0.0f))
-		return false;
+		return nullptr;
 	const CCommandQueue& q = commandAI->commandQue;
-	return std::any_of(q.begin(), q.end(), [this](const Command& c) { return c.GetID() < 0 && c.GetTag() == kt1CarryTag; });
+	const auto it = std::find_if(q.begin(), q.end(), [this](const Command& c) { return c.GetID() < 0 && c.GetTag() == kt1CarryTag; });
+	return it == q.end() ? nullptr : &*it;
 }
 
 
