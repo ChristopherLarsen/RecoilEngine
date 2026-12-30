@@ -45,6 +45,7 @@ Cuts Toward(const Cuts& now, const Cuts& wanted, float seconds) {
 
 bool Controller::Look(float span, bool dropLongest, Figures& out) const {
 	Picture sum, longest;
+	out.extra = false;
 	sum.gpu = 0.0f;
 	int n = 0;
 	bool card = true;
@@ -52,6 +53,7 @@ bool Controller::Look(float span, bool dropLongest, Figures& out) const {
 		sum.wall += p->wall;
 		sum.sim += p->sim;
 		sum.idle += p->idle;
+		out.extra |= p->extra;
 		if (p->gpu < 0.0f) card = false;
 		else sum.gpu += p->gpu;
 		if (p->wall > longest.wall) longest = *p;
@@ -122,12 +124,13 @@ bool Controller::Frame(const Picture& p) {
 	Figures f;
 	if (level < TOP && Look(cfg.cutSpan, true, f)) {
 		last = f;
-		const bool drawing = f.gpu >= cfg.cardLimits || f.sim < cfg.simLight;
+		// extra pictures keep the card busy just while the steps run long, so then only the simulation's share tells
+		const bool drawing = (f.gpu >= cfg.cardLimits && !f.extra) || f.sim < cfg.simLight;
 		if (f.rate < cfg.cutBelow && f.room < cfg.cutBelow / cfg.busyShare && drawing) return Move(1);
 	}
 	if (level > 0 && clock - changed >= hold && Look(cfg.backSpan, false, f)) {
 		last = f;
-		const bool simulation = f.sim > cfg.simLimits && f.gpu < cfg.cardFree;
+		const bool simulation = f.sim > cfg.simLimits && (f.gpu < cfg.cardFree || f.extra);
 		if (f.room > cfg.backAbove || simulation) return Move(-1);
 	}
 	return false;

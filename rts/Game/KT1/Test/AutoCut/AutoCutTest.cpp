@@ -25,6 +25,7 @@ struct Play {
 	int turns = 0, lastBy = 0, deepest = 0;
 	double shortest = 1.0e9;             // between a cut and a look that came back, either way round
 	std::vector<double> back;
+	bool extra = false;                  // the display thread fills the card with pictures of its own during the steps
 
 	// a cut makes the card's part shorter; the picture only where the card is what it waits for
 	void Picture(const S::Row& r, const float (&saves)[Count] = SAVES) {
@@ -34,6 +35,8 @@ struct Play {
 		const float saved = p.gpu * share;
 		if (p.gpu > 0.8f * p.wall) p.wall -= std::min(saved, p.wall * 0.9f);
 		p.gpu -= saved;
+		if (extra) p.gpu = std::min(p.wall, p.gpu + p.sim);
+		p.extra = extra;
 		seconds += p.wall / 1000.0f;
 		const int was = c.Level();
 		if (!c.Frame(p)) return;
@@ -174,6 +177,25 @@ KT1_CASE("ACUT-NO-CARD", "without the card's times the simulation's share decide
 	}
 	KT1_CHECK(drawing.Level() > 0);
 	KT1_CHECK_EQ(simulation.Level(), 0);
+}
+
+KT1_CASE("ACUT-EXTRA", "extra pictures drawn during the steps make the card no limit; a slow base is still cut, and comes back") {
+	for (const auto rows : {std::span<const S::Row>(S::BIG_FIGHT), std::span<const S::Row>(S::BIG_MARCH), std::span<const S::Row>(S::BIG_ORDER)}) {
+		Play p;
+		p.extra = true;
+		p.Run(rows, 120.0f);
+		KT1_CHECK_EQ(p.c.CutCount(), 0);
+	}
+	Play base;
+	base.extra = true;
+	base.Run(S::BASE, 30.0f);
+	KT1_CHECK(base.firstCut > 0.0 && base.firstCut < 2.0);
+	base.Run(S::BIG_MARCH, 300.0f);
+	KT1_CHECK_EQ(base.c.Level(), 0);
+	Play fight;
+	fight.extra = true;
+	fight.Run(S::CLOSE_FIGHT, 30.0f);
+	KT1_CHECK(fight.firstCut > 0.0 && fight.firstCut < 5.0);
 }
 
 KT1_CASE("ACUT-OFF", "the player's switch gives everything back at once") {
