@@ -192,7 +192,7 @@ void main() {
 	if (layer == 5) {
 		// Reapply only the pixels painted between terrain and models. This
 		// preserves ground marks under moving units without baking them in.
-		ivec2 pixel = ivec2(gl_FragCoord.xy);
+		ivec2 pixel = ivec2(uv*vec2(textureSize(opaqueImage,0)));   // not gl_FragCoord: this pass may be upside down
 		// Only the intervening effect layer uses the previous depth image.
 		// Both the ground below and meshes above get new camera transforms.
 		if (travelling) {

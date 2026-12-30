@@ -26,7 +26,7 @@ struct Uniform {
 struct Value { GLfloat f[16]{}; GLint i[4]{}; };
 struct Pipeline {
 	GLuint program = 0;
-	GLint square = -1, eye = -1, color = 0;
+	GLint square = -1, eye = -1, color = 0, screenY = -1;
 	std::vector<Uniform> vars;
 	// Link a private instance of the driver's actual compiled shader. None
 	// of the worker's uniforms can change the producer's shader cache.
@@ -68,6 +68,7 @@ struct Pipeline {
 				continue;
 			}
 			if (std::strcmp(name,"texSquare")==0) square = to;
+			if (std::strcmp(name,"kt1ScreenY")==0) screenY = to;
 			if (std::strcmp(name,"cameraPos")==0 && type==GL_FLOAT_VEC3) eye = to;
 			bool integral = false;
 			switch (type) {
@@ -117,7 +118,7 @@ struct Material {
 		}
 		glActiveTexture(active);
 	}
-	void Bind() const {
+	void Bind(bool mirrored) const {
 		glUseProgram(pipeline->program);
 		if (culling) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
 		glCullFace(face); glFrontFace(winding); glDepthFunc(depth);
@@ -140,6 +141,7 @@ struct Material {
 				default: glUniform1i(u.output,v.i[0]); break;
 			}
 		}
+		if (mirrored && pipeline->screenY >= 0) glUniform1f(pipeline->screenY,-1.f);
 	}
 };
 struct Patch {
@@ -242,7 +244,10 @@ struct Renderer {
 	template<typename RestoreMarks>
 	bool Draw(const Frame& f,int w,int h,int samples,float at,bool zeroOne, const Core::DrawHost::CameraView* move, RestoreMarks restoreMarks) {
 		if (!BindTarget(w,h,samples)) return false;
-		if (zeroOne) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
+		// A window is stored top row first, a buffer bottom row first, and the card's sample points do not turn with it: the
+		// same edge covers other samples in each. Drawn upside down and turned by the resolve, both have the same picture.
+		const bool mirrored = samples>0 && zeroOne;
+		if (zeroOne) glClipControl(mirrored ? GL_UPPER_LEFT : GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glViewport(0,0,w,h);
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
 		glClearColor(f.clear[0],f.clear[1],f.clear[2],f.clear[3]);
@@ -256,7 +261,7 @@ struct Renderer {
 		glFogf(GL_FOG_START,f.fogStart); glFogf(GL_FOG_END,f.fogEnd); glFogf(GL_FOG_DENSITY,f.density);
 		glBindVertexArray(vao[0]);
 		glEnableVertexAttribArray(0);
-		f.ground.Bind();
+		f.ground.Bind(mirrored);
 		if (move && f.ground.pipeline->eye>=0)
 			glUniform3fv(f.ground.pipeline->eye,1,move->eye.data());
 		if (f.ground.pipeline->color==5) {
@@ -321,15 +326,16 @@ struct Renderer {
 		glVertexAttribDivisor(6,1);
 		for (size_t k=0; k<f.used; ++k) {
 			const auto& b=f.models[k];
-			b.material.Bind();
+			b.material.Bind(mirrored);
 			glBufferData(GL_ARRAY_BUFFER,b.instances.size()*sizeof(SInstanceData),b.instances.data(),GL_STREAM_DRAW);
 			glMultiDrawElementsIndirect(GL_TRIANGLES,GL_UNSIGNED_INT,b.draws.data(),GLsizei(b.draws.size()),sizeof(SDrawElementsIndirectCommand));
 		}
 		if (multi>0) {
 			glBindFramebuffer(GL_READ_FRAMEBUFFER,smooth);
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);
-			glBlitFramebuffer(0,0,w,h,0,0,w,h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+			glBlitFramebuffer(0,0,w,h,0,mirrored ? h : 0,w,mirrored ? 0 : h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
 		}
+		if (mirrored) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glBindFramebuffer(GL_FRAMEBUFFER,0);
 		glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);
