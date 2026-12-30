@@ -7,6 +7,7 @@
 #include "Camera.h"
 #include "GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: FrameBench
 #include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Damage/BlastArea.h"
 #include "Game/KT1/Core/Damage/FireRate.h"
@@ -215,6 +216,7 @@ void CGameHelper::DamageObjectsInExplosionRadius(
 
 void CGameHelper::Explosion(const CExplosionParams& params) {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const KT1::StepCosts::Outer cost(KT1::StepCosts::SPBlast); // KT1 hook: FrameBench
 	const DamageArray& damages = params.damages;
 
 	// if weaponDef is NULL, this is a piece-explosion

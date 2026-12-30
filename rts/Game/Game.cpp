@@ -1960,8 +1960,8 @@ void CGame::SimFrame() {
 
 		// Lua unit scripts change piece positions and orientations in eventHandler.GameFrame(gs->frameNum);
 		// so we need to save the previous unit state before it happened
-		unitHandler.UpdatePreFrame();
-		featureHandler.UpdatePreFrame();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPPreUnits); unitHandler.UpdatePreFrame(); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPPreWrecks); featureHandler.UpdatePreFrame(); }
 		KT1::StepCosts::Mark(KT1::StepCosts::Pre);
 
 		{
@@ -2011,8 +2011,8 @@ void CGame::SimFrame() {
 		pathManager->Update();
 		KT1::StepCosts::Mark(KT1::StepCosts::PathTail);
 		projectileHandler.Update();
-		NanoParticles::system.Update();
-		featureHandler.Update();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPNano); NanoParticles::system.Update(); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPWrecks); featureHandler.Update(); }
 		{
 			/* The default GAME_SPEED is 30, which doesn't divide 1000 well,
 			 * so scripts will perceive 990ms per second. But this is fine,
@@ -2025,9 +2025,10 @@ void CGame::SimFrame() {
 			SCOPED_TIMER("Sim::Script");
 			unitScriptEngine->Tick(tickMs);
 
+			const KT1::StepCosts::Slice t(KT1::StepCosts::SPStance);
 			unitHandler.UpdatePostAnimation();
 		}
-		envResHandler.Update();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPWind); envResHandler.Update(); }
 		KT1::StepCosts::Mark(KT1::StepCosts::Scripts);
 		losHandler->Update();
 		KT1::StepCosts::Mark(KT1::StepCosts::Los);

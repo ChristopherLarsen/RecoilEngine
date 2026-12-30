@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Move/LayerTransition.h"
 #include "Game/KT1/Host/DrawWrites.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
@@ -170,6 +171,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);
 	if (!s.aims.empty()) PollAims(f);
+	const KT1::StepCosts::Slice t(KT1::StepCosts::SPCharges, KT1::StepCosts::Sample(f, unit->id));
 	PollCharges(f);
 }
 

@@ -446,6 +446,8 @@ void CUnitHandler::UpdateUnits()
 
 	// units created during the loop get their first update next frame
 	const size_t activeUnitCount = activeUnits.size();
+	{
+	const KT1::StepCosts::Slice cost(KT1::StepCosts::SPUpdate);
 	for (size_t i = 0; i < activeUnitCount; ++i) {
 		CUnit* unit = activeUnits[i];
 
@@ -462,11 +464,13 @@ void CUnitHandler::UpdateUnits()
 
 		assert(activeUnits[i] == unit);
 	}
+	}
 
 	static std::array<unsigned int, MAX_UNITS> physicalStateChanges;
 
 	{
 		SCOPED_TIMER("Sim::Unit::UpdateWeaponVectors");
+		const KT1::StepCosts::Slice cost(KT1::StepCosts::SPVectors);
 
 		// one parallel pass for both, so the worker threads are woken only once
 		/* Unit list is ordered by creation, so stuff like windgens (which cost very
@@ -482,6 +486,7 @@ void CUnitHandler::UpdateUnits()
 		}, 1, 64);
 	}
 
+	const KT1::StepCosts::Slice cost(KT1::StepCosts::SPEvents);
 	// sent in unit order; flipping the changed bits back gives the previous state
 	for (size_t i = 0; i < activeUnitCount; ++i) {
 		if (physicalStateChanges[i] == 0)
@@ -535,8 +540,8 @@ void CUnitHandler::Update()
 	SupComUnitPass::Update(); // supcom: the unit pass (SupComUnitPass.h)
 	QueueDeleteUnits();
 	KT1::StepCosts::Mark(KT1::StepCosts::Pass);
-	UpdateUnitLosStates();
-	SlowUpdateUnits();
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPSight); UpdateUnitLosStates(); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPSlow); SlowUpdateUnits(); }
 	UpdateUnits();
 	KT1::StepCosts::Mark(KT1::StepCosts::Units);
 	UpdateUnitWeapons();
