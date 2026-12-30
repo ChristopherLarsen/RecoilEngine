@@ -127,6 +127,7 @@ private:
 		bool yawOnly = false;            // PARITY: YawOnlyOnTarget: its pitch never holds a shot back
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
+		bool guardFunnel = false;          // Kaufman R1 aft mount
 		bool aft = false;                // the model's turret stands facing the stern: its joints turn from there
 		float rangeMin = 0;              // elmos
 		float restDelayS = 0;            // anim-rest-delay: customParams scan_interval, seconds; 0: the unit-wide rest delay

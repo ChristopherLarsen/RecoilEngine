@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Core/UnitScript/Kaufman.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -519,9 +520,13 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		if (out.vtol.Active() && i == 1) travel = std::min(travel, US::RocketVtol::RECOIL);
 		// DESIGN: R4 trunnion clearance is 0.01725 m at 3 elmos/m.
 		if (deputy.Active()) travel = std::min(travel, 0.05f);
+		// The fore tubes have a separate slide under the pitch joint. The aft
+		// cradle recoils as one piece. Scale both speeds with the stroke.
+		const bool kaufman = def.name == "t1_nav_frig_a" && out.weapons.size() == 2;
+		if (kaufman) travel = std::min(travel, i == 0 ? US::Kaufman::FORE_STROKE : US::Kaufman::AFT_STROKE);
 		w.kick = {travel, travel * FAST, travel / RETURN_S, 0, KICK_MS};
 		w.kicks = travel > 0;
-		w.gunKick = kickPiece;
+		w.gunKick = (kaufman && i == 0) ? in.P("recoil1") : kickPiece;
 		// "piece:axis:degrees per second:degrees per second squared" (axis 0 x, 1 y, 2 z)
 		const std::string fire = D.Str("fire_spin" + n);
 		char name[32] = {};
@@ -563,6 +568,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			const auto* tip = def.LoadModel()->pieceObjects[w.muzzle];
 			const auto axis = tip->GetEmitDir();
 			w.aft = tip->GetVerticesVec().size() == 1 && -axis.z > math::fabs(axis.y) && -axis.z > math::fabs(axis.x);
+			// R0's empty muzzle2 was inside the shield. Only R1 has an aft-facing marker.
+			w.guardFunnel = kaufman && i == 1 && w.aft;
 			if (w.aft) w.kick.back = -w.kick.back;   // back along this barrel is towards the bow
 		}
 	}

@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "Game/KT1/Core/UnitScript/Kaufman.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
@@ -248,6 +249,16 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
 	if (HoldsFire(*w)) return true;   // before the charge: a held gun does not wind up
+	if (w->guardFunnel) {
+		// Work in the rocking hull frame. The model X axis points opposite
+		// rightdir. LaserCannon launches at the lead point from the live tip.
+		const auto hull = GetPieceTransform(definition->base).InvertAffine();
+		const auto tip = hull * GetPieceTransform(w->muzzle);
+		const float3 delta = unit->weapons[weapon]->GetCurrentTargetPos() - unit->pos;
+		const float3 aim(-delta.dot(unit->rightdir), delta.dot(unit->updir), delta.dot(unit->frontdir));
+		if (US::Kaufman::Blocked(tip.t, tip * (-FwdVector) - tip.t, tip * RgtVector - tip.t, hull * aim - tip.t))
+			return true;
+	}
 	if (KT1::StillHideApi::Hidden(unit->id)) return true;   // PARITY: XSL0101_script.lua: the hidden scout's gun is disabled
 	if (definition->surfaceGuns) {
 		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
@@ -371,7 +382,7 @@ void CKT1UnitScript::Kick(const WeaponDef& w, int piece, float reload) {
 	if (piece < 0) return;
 	const KickDef& k = w.kick;
 	// These barrels slide in the yaw parent's frame. Follow the current elevation.
-	const bool elevated = definition->pairedYaw >= 0 || (definition->vtol.Active() && w.mount == 2);
+	const bool elevated = w.guardFunnel || definition->pairedYaw >= 0 || (definition->vtol.Active() && w.mount == 2);
 	const float angle = elevated ? -SafeGetPiece(piece)->GetRotation().x : k.angle;
 	const float c = math::cos(angle), sn = math::sin(angle);
 	Move(piece, 2, k.out * c, -k.back * c);   // DESIGN: the z axis
