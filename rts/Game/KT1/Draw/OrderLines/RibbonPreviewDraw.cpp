@@ -21,6 +21,7 @@
 #include <cmath>
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Draw/OrderLines/FactoryRally.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
@@ -57,15 +58,19 @@ constexpr LuaNumber RALLY_RADIUS = 16;   // DESIGN: ThinHalf(nil), the thin line
 // OWNER CHOICE 2026-12-26 (bug 27): white, its edges grey (RibbonShader.cpp: a pale ribbon's edge darkens)
 constexpr std::array<float, 4> RALLY_COL{1.0f, 1.0f, 1.0f, 0.85f};
 
+// where a line drawn anew each frame meets a unit: blended between steps at another rate than 30
+const float3& LineEnd(const UnitStatus& s) { return Fx::STOCK ? s.pos : s.drawPos; }
+
 // hud_orderribbons Target: a queued order's place
-bool Target(const DrawView& view, const CommandView& c, LuaNumber& x, LuaNumber& z) {
+bool Target(const DrawView& view, const CommandView& c, LuaNumber& x, LuaNumber& z, bool drawn = false) {
 	if (c.nParams >= 3) { x = c.params[0]; z = c.params[2]; return true; }   // DESIGN: the Lua's #p >= 3
 	if (c.nParams != 1) return false;
 	const int id = static_cast<int>(c.params[0]);
 	if (view.Visible(id)) {
 		UnitStatus s;
 		if (!view.Status(id, s)) return false;
-		x = s.pos.x; z = s.pos.z;
+		const float3& at = drawn ? LineEnd(s) : s.pos;
+		x = at.x; z = at.z;
 		return true;
 	}
 	FeatureView fv;
@@ -203,10 +208,11 @@ int Previews::RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		cmds.clear();
 		if (!Draw::RallyCommands(view, u, -1, cmds)) continue;
 		OG::TheDragPreview().Apply(u, cmds, 0, true);
-		pts.assign(1, OG::P3{us.pos.x, 0, us.pos.z});
+		const float3& from = LineEnd(us);
+		pts.assign(1, OG::P3{from.x, 0, from.z});
 		for (const CommandView& c : cmds) {
 			LuaNumber x = 0, z = 0;
-			if (Target(view, c, x, z)) pts.push_back(OG::P3{x, 0, z});
+			if (Target(view, c, x, z, true)) pts.push_back(OG::P3{x, 0, z});
 		}
 		if (pts.size() < 2) continue;
 		LuaNumber u0 = 0;

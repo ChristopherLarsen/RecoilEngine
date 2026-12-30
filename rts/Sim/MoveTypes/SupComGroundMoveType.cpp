@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
+#include "Game/KT1/Core/Move/SteerNow.h"
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Core/Move/CrossField.h" // KT1 hook: march cost
 #include "Game/KT1/Host/StepCosts.h"
@@ -2131,6 +2132,12 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 	{
 		std::vector<int> starts;
 		pathManager->GetPathWayPoints(pathID, smoothPts, starts);
+		// KT1 hook: kept as a choice, a path not answered yet held for SMOOTH_RECHECK_FRAMES, 0.3 s at 10 steps a second. Never so at 30
+		if (KT1::Core::Move::PathPending(GAME_SPEED, smoothPts.empty())) {
+			smoothPathID = 0;
+			smoothReach = 0.0f;
+			return cwp;
+		}
 		smoothPathID = pathID;
 	}
 	smoothReach = 0.0f;

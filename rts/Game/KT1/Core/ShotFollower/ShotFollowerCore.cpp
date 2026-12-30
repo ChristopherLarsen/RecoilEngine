@@ -357,11 +357,12 @@ bool PuffBudget::Admit()
 // ---------------------------------------------------------------- path puffs
 
 PathPuffs PathPuffsFor(const ShotFollowerConfig& c, PathState& s, int32_t step, float perSecond, float speedElmosPerStep,
-	float packSpeedElmosPerS, int32_t readEverySteps)
+	float packSpeedElmosPerS, int32_t readEverySteps, bool forwardSweep)
 {
 	PathPuffs out;
 	const int32_t maxGap = std::max(Rate::Every(c.pathPuffMaxGapS), readEverySteps);   // a long absence counts as maxGapS
-	const float gap = s.lastStep < 0 ? FirstReachSteps() : static_cast<float>(std::clamp<int32_t>(step - s.lastStep, 1, maxGap));
+	const float gap = s.lastStep < 0 ? (forwardSweep ? 1.0f : FirstReachSteps())
+		: static_cast<float>(std::clamp<int32_t>(step - s.lastStep, 1, maxGap));
 	s.lastStep = step;
 	const float speed = speedElmosPerStep * Rate::StepsPerSecond();                  // elmos per second
 	const float k = (packSpeedElmosPerS > 0 && speed > packSpeedElmosPerS) ? speed / packSpeedElmosPerS : 1;

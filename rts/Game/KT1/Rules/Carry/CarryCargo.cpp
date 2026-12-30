@@ -133,7 +133,7 @@ bool AtUnloadPoint(const CUnit& u, const Command& order, float reach) {
 	const float ground = CGround::GetHeightAboveWater(u.pos);
 	const float hover = air->TransportHeight(u.pos, ground) - ground;
 	const float distance = std::sqrt(d2);
-	return Core::AbortNav::TransportMayDrop({}, u.speed.Length2D(), distance, distance, u.pos.y - ground, hover);
+	return Core::AbortNav::PacedTransportMayDrop(u.speed.Length2D(), distance, u.pos.y - ground, hover);
 }
 } // namespace
 

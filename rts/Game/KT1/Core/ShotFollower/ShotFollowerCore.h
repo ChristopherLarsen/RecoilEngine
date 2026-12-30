@@ -206,8 +206,9 @@ struct PathPuffs {
 };
 // rate per second; packSpeed (elmos per second, <= 0 none): a shot faster than it emits as many more per second, so the spacing in
 // space stays the pack's. readEverySteps: how often the adapter reads this shot (a gap up to that is never clamped). Puff i (1..count) lies at stepsBack x (i - 1/2) / slots steps of travel behind the shot.
+// A moving forward sweep covers one full interval on first sight without reaching behind the muzzle.
 PathPuffs PathPuffsFor(const ShotFollowerConfig& c, PathState& s, int32_t step, float perSecond, float speedElmosPerStep,
-	float packSpeedElmosPerS, int32_t readEverySteps);
+	float packSpeedElmosPerS, int32_t readEverySteps, bool forwardSweep = false);
 
 // ---------------------------------------------------------------- the end point of a shot gone this step
 
