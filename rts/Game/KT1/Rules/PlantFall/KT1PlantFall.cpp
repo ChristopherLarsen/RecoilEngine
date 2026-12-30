@@ -18,6 +18,7 @@
 #include <cmath>
 #include <utility>
 
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
@@ -81,6 +82,7 @@ CFeature* Make(int32_t def, float x, float y, float z, int32_t heading) {   // C
 	p.smokeTime = 0;
 	return featureHandler.LoadFeature(p);
 }
+constexpr int32_t ROOT_LIMIT = Core::PerStep::Budget(PF::RootQuota::LIMIT, GAME_SPEED);
 } // namespace
 
 PlantFall::PlantFall() : Rule({NAME, 1, true, "LuaRules/Gadgets/map_plants.lua", false, false, true, Core::Registry::Persist::Saved}) {}
@@ -91,7 +93,7 @@ PlantFall* PlantFall::Find() {
 }
 void PlantFall::ResetRoots() {
 	rootQuota = {};
-	roots.Init(PF::RootQuota::LIMIT);
+	roots.Init(ROOT_LIMIT);
 }
 void PlantFall::Start() {
 	ResetRoots();
@@ -396,7 +398,7 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f, float overlap) 
 	if (!state.fallen.contains(falls)) return;
 	const float3& base = t->pos;
 	if (base.y < CGround::GetWaterLevel(base.x, base.z, true)) return;
-	const int32_t slot = rootQuota.Take(gs->frameNum);
+	const int32_t slot = rootQuota.Take(gs->frameNum, ROOT_LIMIT);
 	if (slot < 0) return;
 	if (slot == 0) roots.Begin(gs->frameNum);
 	PF::RootDust dust{{base.x, base.y, base.z}, ux, uz, 0};

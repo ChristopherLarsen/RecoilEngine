@@ -77,6 +77,9 @@ float Gap(const Def& builder, const Def& target, float centreDist);
 // its navigator goal, and low above that goal
 bool TransportMayDrop(const Values& v, float speed, float orderDist, float goalDist, float height, float hover);
 
+// A paced unload uses the order point for both distances and a speed in current sim steps.
+bool PacedTransportMayDrop(float speed, float distance, float height, float hover);
+
 } // namespace KT1::Core::AbortNav
 
 #endif

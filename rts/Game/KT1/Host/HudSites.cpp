@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
+#include "Game/KT1/Core/Projectiles/EffectRate.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
@@ -26,6 +27,7 @@
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/BuildInfo.h"
@@ -335,6 +337,13 @@ std::optional<HudUnits::Spot> Place(lua_State* L, int id) {
 	if (!allied && !LuaUtils::IsUnitVisible(L, unit)) return std::nullopt;
 	const float3 at = unit->pos + (allied ? float3() : unit->GetLuaErrorVector(CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L)));
 	return HudUnits::Spot{at.x, at.y, at.z};
+}
+std::optional<HudUnits::Spot> LinePlace(lua_State* L, int id) {
+	auto at = Place(L, id);
+	if (Core::Projectiles::EffectRate::AtSet(GAME_SPEED) || !at) return at;
+	const auto* unit = unitHandler.GetUnit(id);
+	const float3 ahead = unit->drawPos - unit->pos;
+	return HudUnits::Spot{at->x + ahead.x, at->y + ahead.y, at->z + ahead.z};
 }
 std::vector<Structure> OwnInView(lua_State* L) {
 	std::vector<Structure> out;

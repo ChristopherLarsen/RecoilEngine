@@ -3,6 +3,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Core/AbortNav/AbortNavState.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 #include <algorithm>
 #include <set>
@@ -37,6 +38,12 @@ float Gap(const Def& builder, const Def& target, float centreDist) {
 
 bool TransportMayDrop(const Values& v, float speed, float orderDist, float goalDist, float height, float hover) {
 	return speed <= v.stillSpeed && orderDist <= v.orderMax && goalDist <= v.goalMax && height <= v.heightRatio * hover;
+}
+
+bool PacedTransportMayDrop(float speed, float distance, float height, float hover) {
+	Values limits;
+	limits.stillSpeed = Rate::Speed30(limits.stillSpeed);
+	return TransportMayDrop(limits, speed, distance, distance, height, hover);
 }
 
 } // namespace KT1::Core::AbortNav

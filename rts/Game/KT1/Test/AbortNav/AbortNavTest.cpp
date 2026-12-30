@@ -2,6 +2,7 @@
 // KT1 Core/AbortNav, engine-free, over a fake roster (TASK 03-090): the per-player guard and the
 // ENGINEER+COMMAND filter, the build gap, and the transport drop. Amounts are exact in float.
 
+#include <cmath>
 #include <vector>
 
 #include "Game/KT1/Core/AbortNav/AbortNavState.h"
@@ -90,6 +91,20 @@ KT1_CASE("ABORTNAV-DROP", "a stopped unloading transport close to its order poin
 	KT1_CHECK(!TransportMayDrop(v, 0, 20, 20, 50, 28));
 	KT1_CHECK(!TransportMayDrop(v, 0, 40, 40, 28, 28));
 	KT1_CHECK(!TransportMayDrop(v, 1, 20, 20, 28, 28));
+}
+
+KT1_RATE_CASE("ABORTNAV-PACED-DROP", "the paced unload gate uses the same physical speed at both rates") {
+	const int fps = testCase.StepsPerSecond();
+	const float limit = fps == 10 ? 0.156f : 0.052f;   // DESIGN: 1.56 elmos per second
+	const float approach = 1.2f / fps;
+	const float over = std::nextafter(limit, 1.0f);
+	KT1_CHECK(PacedTransportMayDrop(approach, 1, 28, 28));
+	KT1_CHECK(PacedTransportMayDrop(limit, 21, 28, 28));
+	KT1_CHECK(!PacedTransportMayDrop(over, 1, 28, 28));
+	KT1_CHECK(!PacedTransportMayDrop(0, 22, 28, 28));
+	KT1_CHECK(!PacedTransportMayDrop(0, 1, 50, 28));
+	// The raw predicate still takes its supplied per-step limit without rescaling it.
+	KT1_CHECK_EQ(TransportMayDrop({}, approach, 1, 1, 28, 28), fps != 10);
 }
 
 KT1_CASE("ABORTNAV-HOVER-KEY", "the hover height is the ground-hover key, else the air load height, else the fallback (03-090)") {

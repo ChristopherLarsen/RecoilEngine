@@ -35,11 +35,28 @@ KT1_RATE_CASE("SHOTT-LIT-PATH", "body trails light at the rendered crossing and 
 		const auto& pool = rig.state.puffs[1];
 		const int first = pool.used;
 		KT1_CHECK(first > 1);
+		const int backward = static_cast<int>(r.puffs.rate * Plan::FirstReachSteps() * Rate::StepSeconds());
 		if (control) {
+			KT1_CHECK_EQ(first, backward);
 			KT1_CHECK(pool.slots[0].color[3] == 0.75f && pool.slots[0].posBirth[0] < 0.0f);
 			continue;
 		}
-		KT1_CHECK(Near(pool.slots[0].posBirth[0], 0.0f));
+		// The luminous body covers a full moving interval ahead of the muzzle, even on first sight.
+		const int demand = static_cast<int>(r.puffs.rate * Rate::StepSeconds());
+		KT1_CHECK_EQ(first, std::min(demand, rig.config.plan.pathPuffMax));
+		for (int i = 0; i < first; ++i) {
+			const auto& puff = pool.slots[i];
+			const float when = static_cast<float>(i) * Rate::StepSeconds() / static_cast<float>(first);
+			KT1_CHECK(Near(puff.posBirth[3], when, 0.0001f));
+			KT1_CHECK(Near(puff.posBirth[0], when * 300.0f));
+		}
+		// A launch sample can have nonzero velocity but no displacement yet.
+		Rig still(testCase.StepsPerSecond());
+		still.config.recipes[0] = r;
+		auto& launch = still.Shot(0);
+		launch.preFramePos = launch.pos;
+		still.Step(1, true);
+		KT1_CHECK_EQ(still.state.puffs[1].used, backward);
 		// Miss one follow pass. The new interval covers the prior end to the current draw endpoint.
 		++rig.step;
 		shot.pos.x += shot.vel.x;
