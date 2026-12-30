@@ -61,6 +61,7 @@
 #include "Game/KT1/Rules/Builders/BuildersConfig.h"
 #include "Game/KT1/Core/Builders/BuildersState.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -240,7 +241,12 @@ private:
 
 		std::vector<int>& ids = this->ids;
 		ids.clear();
+		const bool botsOnly = (Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_BOTS) != 0;
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
+			if (botsOnly) {   // the walk below skips the others anyway
+				const Core::Builders::DefInfo& d = state.Of(u->unitDef->id);
+				if (!d.botEnabled || d.botDefId == 0) continue;
+			}
 			const CBuilder* b = dynamic_cast<const CBuilder*>(u);
 			const CFactory* fc = (b == nullptr) ? dynamic_cast<const CFactory*>(u) : nullptr;
 			if (b != nullptr || fc != nullptr) ids.push_back(u->id);

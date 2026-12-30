@@ -393,6 +393,12 @@ OrderAnswer Commander::PassAllow(const std::string& name, const OrderAsk& ask) {
 	return cmd == SHOT_AUTO || cmd == CMD_MANUALFIRE ? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
+bool Commander::PassShot(const std::string&, bool made, int projectile, int owner, int weapon) {
+	if (!made) ShotGone(projectile);
+	else if (IsShotWeapon(weapon)) ShotCreated(projectile, owner);
+	return true;
+}
+
 int Commander::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	using PassDoors::Answer;
 	if (name == CORE) return Answer(L, first, callin, {{"UnitCreated", LCreated, {0}}, {"UnitDestroyed", LDestroyed, {0}}, {"AllowCommand", LCoreAllow, {0, 3, 7, 9}}, {"UnitPreDamaged", LPod, {1}}});   // DESIGN: the call-ins' arguments
