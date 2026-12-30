@@ -29,4 +29,10 @@ struct KT1WorkQueue {
 	KT1WorkOrder<Cmd> operator[](size_t i) const { return {q[i]}; }
 };
 
+// an internal order a rule has just put at the front works for what the next one works for, or is
+template<class Queue>
+void KT1LinkFront(Queue& q) {
+	if (q.size() > 1 && q.front().IsInternalOrder()) q.front().SetKT1Works(KT1::Core::Orders::WorksFor(KT1WorkOrder<const Command>{q[1]}));
+}
+
 #endif

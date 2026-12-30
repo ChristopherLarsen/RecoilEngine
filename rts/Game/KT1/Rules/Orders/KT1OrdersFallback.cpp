@@ -195,7 +195,7 @@ void InsertAhead(int unit, int commandID, std::span<const float> params, CO::Own
 	auto& now = u->commandAI->commandQue;
 	Command& front = now.front();
 	if (front.GetID() != commandID) return;
-	if (now.size() > 1) front.SetKT1Works(CO::WorksFor(KT1WorkOrder<const Command>{now[1]}));   // DS-000042: it goes when that order goes
+	KT1LinkFront(now);   // DS-000042: it goes when that order goes
 	const auto slot = s->Track(unit, u->unitDef->id);
 	if (slot != Core::DenseIndex::NONE) s->own[slot] = CO::OwnStep{front.GetTag(), kind, target};
 }
