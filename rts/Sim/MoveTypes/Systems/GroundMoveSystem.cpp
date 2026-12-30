@@ -271,6 +271,13 @@ void GroundMoveSystem::Update() {
         SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround");
         auto view = Sim::registry.view<GroundMoveType>();
         CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
+        if (CSupComGroundMoveType::BeginLooksAhead()) { // KT1 hook: the give-way looks' lists, on all threads (kt1crowdfast 512)
+            for_mt_chunk(0, int(view.size()), [&view](const int i) {
+                const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
+                if (unit->supcomState->supcomPlanSkip) return;
+                if (const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->LookAhead();
+            }, 32); // DESIGN: units a turn
+        }
         view.each([&view](GroundMoveType& unitId){
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);

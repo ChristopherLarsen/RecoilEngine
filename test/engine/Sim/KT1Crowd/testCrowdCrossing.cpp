@@ -8,7 +8,9 @@
 
 #include "CrowdShim.h"
 
+#include <atomic>
 #include <optional>
+#include <thread>
 #include <typeinfo>
 
 #include "Game/KT1/Core/Move/Arrival.h"
@@ -34,11 +36,34 @@ constexpr int GAME_SPEED = 30;
 namespace PerStep = KT1::Core::PerStep;
 namespace StockRate = KT1::Core::Move::StockRate;
 
-struct ThreadPool { static int GetThreadNum() { return 0; } };
+constexpr int MOST_THREADS = 64;
+thread_local int threadNum = 0;
+struct ThreadPool { static int GetThreadNum() { return threadNum; } };
+// run(i) for 0..n-1 on so many threads, a few at a time in no fixed order, as the engine's pool does
+template<class Body> void OnThreads(int threads, int n, const Body& run) {
+	std::atomic<int> next{0};
+	const auto work = [&](int num) {
+		threadNum = num;
+		for (int from = next.fetch_add(7); from < n; from = next.fetch_add(7)) {
+			for (int i = from; i < std::min(n, from + 7); ++i)
+				run(i);
+			if (threads > 1)
+				std::this_thread::yield();
+		}
+		threadNum = 0;
+	};
+	std::vector<std::thread> pool;
+	for (int t = 1; t < threads; ++t)
+		pool.emplace_back(work, t);
+	work(0);
+	for (std::thread& t: pool)
+		t.join();
+}
+
 struct GlobalSynced {
 	int frameNum = 0;
-	int tempNum = 1;
-	int GetMtTempNum(int) { return tempNum++; }
+	int tempNum[MOST_THREADS] = {};
+	int GetMtTempNum(int thread) { return ++tempNum[thread]; }
 };
 GlobalSynced globalSynced;
 GlobalSynced* gs = &globalSynced;
@@ -96,7 +121,7 @@ struct AMoveType {
 
 struct CUnit: CSolidObject {
 	int team = 0;
-	int mtTempNum[1] = {0};
+	int mtTempNum[MOST_THREADS] = {};
 	int exitFactoryId = -1, xsize = 2, zsize = 2;   // no unit here comes from a factory
 	bool isDead = false, carried = false, flying = false, blocking = true, underWater = false;
 	AMoveType* moveType = nullptr;
@@ -207,6 +232,12 @@ public:
 	static void CrossUnitDone(const CUnit* u);
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
+	static bool BuildCrossField();
+	static bool BeginLooksAhead();
+	void LookAhead() const;
+	bool CrossingAhead(const KT1::Core::Move::CrossLook& look, int thread) const;
+	float CrossReach() const;
+	KT1::Core::Move::CrossLook CrossLookOf(const float3& dir, float reach) const;
 	void CrossingUnits(const float3& dir, float reach) const;
 	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
@@ -262,17 +293,23 @@ enum Fault { NONE, UNIT_NOT_NOTED, SCRIPT_NOT_COUNTED };
 // what happens inside a unit's own update, by the engine's functions: a script (any of its writes, counted as the engine counts the
 // script's run), a skid into other units, an arrival whose orders send units off a site or stop them
 enum Event { SCRIPT, SKID, ORDERS };
+// when a unit drives and turns: in its own update, or as in the engine before all of them, with a push and a tilt left for its own
+enum Drive { IN_UPDATE, BEFORE };
 
 struct Tally {
 	std::vector<std::tuple<int, float, int>> steps;   // each unit's crossYieldTo, crossCap and headOnTo, each step
 	long yields = 0, caps = 0, fieldLooks = 0, looks = 0, listed = 0, kept = 0, touched = 0;
+	std::vector<int> lists;     // every list made ahead: the unit, its length, its entries
+	long aheadLooks = 0, aheadWrong = 0, looseUnits = 0, pushed = 0;
 };
 
 // seen false: the engine's writers do not count (as before they called CrowdTouch)
-Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true)
+Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true,
+	Drive drive = IN_UPDATE, int threads = 1)
 {
 	constexpr int UNITS = 700, STEPS = 60;
 	crowdFast = fast;
+	crossLooksBefore = 0;
 	quadField = QuadField();
 	quadField.of.resize(UNITS + 1);
 	Dice dice(seed);
@@ -318,24 +355,63 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 
 	for (int step = 0; step < STEPS; ++step) {
 		gs->frameNum = step;
-		CSupComGroundMoveType::BeginCrossStep(true);
-		for (int i = 0; i < UNITS; ++i) {
+		const auto drives = [&](int i) {
 			CUnit& u = units[i];
 			CSupComGroundMoveType& m = moves[i];
-			CSupComGroundMoveType::BeginCrossUnit(&u);
-			// the unit's own update
 			const float want = m.crossCap >= 0.0f ? std::min(m.crossCap, m.maxSpeed) : m.maxSpeed;
 			m.scSpeed = m.progressState == AMoveType::Active ? std::clamp(want, m.scSpeed - m.accRate * 2.0f, m.scSpeed + m.accRate) : 0.0f;
 			const float3 turn = float3(dice.In(-0.2f, 0.2f), 0.0f, dice.In(-0.2f, 0.2f));
 			u.frontdir = (u.frontdir + (m.goalPos - u.pos).SafeNormalize2D() * 0.2f + turn).SafeNormalize2D();
 			u.speed = u.frontdir * (dice.Roll(15) == 0 ? -m.scSpeed : m.scSpeed);
+		};
+		if (drive == BEFORE) {
+			for (int i = 0; i < UNITS; ++i) {
+				drives(i);
+				units[i].pos = units[i].pos + units[i].speed;
+			}
+		}
+		CSupComGroundMoveType::BeginCrossStep(true);
+		if (CSupComGroundMoveType::BeginLooksAhead()) {
+			OnThreads(threads, UNITS, [&](int i) {
+				if (units[i].moveType == &moves[i])
+					moves[i].LookAhead();
+			});
+			for (int i = 0; i < UNITS; ++i) {
+				const CrossAhead& list = crossAhead[i + 1];
+				if (list.step != crossAheadStep)
+					continue;
+				tally.lists.push_back(i + 1);
+				tally.lists.push_back(list.count);
+				tally.lists.insert(tally.lists.end(), list.entries, list.entries + list.count);
+			}
+		}
+		for (int i = 0; i < UNITS; ++i) {
+			CUnit& u = units[i];
+			CSupComGroundMoveType& m = moves[i];
+			CSupComGroundMoveType::BeginCrossUnit(&u);
+			// the unit's own update
+			if (drive == IN_UPDATE) {
+				drives(i);
+			} else {
+				// the ground's tilt turns the line a little, now and then a lot; a push is short, now and then long
+				const float tilt = dice.Roll(60) == 0 ? 0.3f : 0.012f;
+				u.frontdir = (u.frontdir + float3(dice.In(-tilt, tilt), 0.0f, dice.In(-tilt, tilt))).SafeNormalize2D();
+				if (dice.Roll(3) == 0) {
+					const float push = dice.Roll(20) == 0 ? 6.0f : 0.9f;
+					u.pos = u.pos + float3(dice.In(-push, push), 0.0f, dice.In(-push, push));
+					tally.pushed++;
+				}
+				if (dice.Roll(40) == 0)
+					u.speed = ZeroVector;   // it came to a stop
+			}
 			// one pushed aside: no speed of its own while the push lasts
 			m.scPushBack = dice.Roll(12) == 0 ? float3(dice.In(-1.0f, 1.0f), 0.0f, dice.In(-1.0f, 1.0f)) : ZeroVector;
 			if (m.scPushBack.SqLength2D() > 0.0f) {
 				u.speed = ZeroVector;
 				u.pos = u.pos + m.scPushBack;
 			}
-			u.pos = u.pos + u.speed;
+			if (drive == IN_UPDATE)
+				u.pos = u.pos + u.speed;
 
 			const long listed = quadField.listed;
 			m.UpdateCrossing();
@@ -345,6 +421,19 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 				tally.kept += crossUnits.size();
 			}
 			tally.listed += quadField.listed - listed;
+			// what the list gives is what the copies give, unit for unit and in their order
+			if ((fast & 512) != 0 && KT1::Core::Move::CrossLine(TravelDirOf(&u).x, TravelDirOf(&u).z)) {
+				const float3 dir = TravelDirOf(&u);
+				crossUnits.clear();
+				if (u.moveType == &m && m.CrossingAhead(m.CrossLookOf(dir, m.CrossReach()), 0)) {
+					const std::vector<CUnit*> ahead = crossUnits;
+					crowdFast = fast & ~512;
+					m.CrossingUnits(dir, m.CrossReach());
+					crowdFast = fast;
+					tally.aheadLooks++;
+					tally.aheadWrong += ahead != crossUnits;
+				}
+			}
 			if (event != SCRIPT) {
 				if (!seen)
 					KT1::Core::Move::crowdUnit = KT1::Core::Move::NO_GROUND_STEP;
@@ -383,6 +472,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 					KT1::Core::Move::crowdOutside++;
 			}
 		}
+		tally.looseUnits += crossField.Loose();
 		CSupComGroundMoveType::BeginCrossStep(false);
 		for (int i = 0; i < UNITS; ++i) {
 			tally.steps.emplace_back(moves[i].crossYieldTo, moves[i].crossCap, moves[i].headOnTo);
@@ -415,6 +505,56 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CAPTURE(exact.kept);
 			CHECK(plain.steps == exact.steps);
 			CHECK(exact.kept < field.kept / 2);
+		}
+	}
+}
+
+TEST_CASE("KT1 crowd: the looks listed ahead decide as the plain one, on any number of threads")
+{
+	constexpr int AHEAD = 8 + 128 + 512;
+	const int all = std::clamp(int(std::thread::hardware_concurrency()), 8, MOST_THREADS);
+	for (const Crowd crowd: {COLUMN, CROSSING, HEAD_ON, MIXED}) {
+		for (const unsigned seed: {1u, 2u}) {
+			const Tally plain = Run(crowd, seed, 0, NONE, SCRIPT, true, BEFORE);
+			const Tally one = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, BEFORE, 1);
+			CAPTURE(crowd, seed, one.looks, one.fieldLooks, one.aheadLooks, one.kept, one.looseUnits, one.pushed, one.lists.size());
+			CHECK(plain.steps == one.steps);
+			CHECK(one.aheadWrong == 0);
+			CHECK(one.aheadLooks > one.looks / 4);
+			CHECK(one.looseUnits > 100);
+			CHECK(one.pushed > one.looks / 4);
+			CHECK(one.caps > 300);
+			for (const int threads: {2, 4, all}) {
+				CAPTURE(threads);
+				const Tally many = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, BEFORE, threads);
+				CHECK((many.steps == one.steps));
+				CHECK((many.lists == one.lists));
+				CHECK(many.aheadWrong == 0);
+				CHECK(many.aheadLooks == one.aheadLooks);
+				CHECK(many.looseUnits == one.looseUnits);
+				CHECK(many.kept == one.kept);
+			}
+		}
+	}
+}
+
+TEST_CASE("KT1 crowd: the looks listed ahead hold where units drive in their own update, skid, and are given orders")
+{
+	constexpr int AHEAD = 8 + 128 + 512;
+	for (const Crowd crowd: {CROSSING, MIXED}) {
+		for (const unsigned seed: {1u, 2u}) {
+			CAPTURE(crowd, seed);
+			const Tally drives = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, IN_UPDATE, 4);
+			CHECK(Run(crowd, seed, 0).steps == drives.steps);
+			CHECK(drives.aheadWrong == 0);
+			for (const Event event: {SKID, ORDERS}) {
+				const Tally ahead = Run(crowd, seed, AHEAD, NONE, event, true, BEFORE, 4);
+				CAPTURE(event, ahead.touched, ahead.aheadLooks);
+				CHECK(Run(crowd, seed, 0, NONE, event, true, BEFORE).steps == ahead.steps);
+				CHECK(ahead.aheadWrong == 0);
+				CHECK(ahead.aheadLooks > 0);
+				CHECK(ahead.touched > 20);
+			}
 		}
 	}
 }
@@ -481,6 +621,8 @@ TEST_CASE("KT1 crowd: a skid into other units and orders to other units are seen
 
 TEST_CASE("KT1 crowd: the comparison sees a unit whose update was not noted, and a script that was not counted")
 {
+	const Tally unnoted = Run(CROSSING, 1, 8 + 128 + 512, UNIT_NOT_NOTED, SCRIPT, true, BEFORE);
+	CHECK(Run(CROSSING, 1, 0, NONE, SCRIPT, true, BEFORE).steps != unnoted.steps);
 	CHECK(Run(CROSSING, 1, 0).steps != Run(CROSSING, 1, 8, UNIT_NOT_NOTED).steps);
 	CHECK(Run(MIXED, 1, 0, SCRIPT_NOT_COUNTED).steps != Run(MIXED, 1, 8, SCRIPT_NOT_COUNTED).steps);
 }

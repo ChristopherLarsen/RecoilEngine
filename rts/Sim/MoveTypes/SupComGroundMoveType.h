@@ -58,6 +58,9 @@ public:
 	/// KT1 march cost: the serial ground loop begins or ends, and a unit's own update in it is done (UpdateCrossing)
 	static void BeginCrossStep(bool on);
 	static void BeginCrossUnit(const CUnit* u);
+	/// kt1crowdfast 512: true: LookAhead for every unit, on any thread, before the loop's first unit
+	static bool BeginLooksAhead();
+	void LookAhead() const;
 	static void CrossUnitDone(const CUnit* u);
 
 	CSupComGroundMoveType(CUnit* owner);
@@ -236,6 +239,10 @@ private:
 	// KT1 march cost (Core/Move/CrossField.h)
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
+	static bool BuildCrossField();
+	bool CrossingAhead(const KT1::Core::Move::CrossLook& look, int thread) const;
+	float CrossReach() const;
+	KT1::Core::Move::CrossLook CrossLookOf(const float3& dir, float reach) const;
 	void CrossingUnits(const float3& dir, float reach) const;
 	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);

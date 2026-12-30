@@ -555,6 +555,8 @@ endif()
 		"|void CSupComGroundMoveType::BeginCrossUnit(|void CSupComGroundMoveType::StartMovingRaw("
 		"|void CSupComGroundMoveType::StartMoving(|void CSupComGroundMoveType::StopMoving("
 		"|void CSupComGroundMoveType::CrossUnitDone(|bool CSupComGroundMoveType::CrossFieldReady("
+		"|bool CSupComGroundMoveType::BuildCrossField(|bool CSupComGroundMoveType::BeginLooksAhead(|void CSupComGroundMoveType::LookAhead("
+		"|bool CSupComGroundMoveType::CrossingAhead(|float CSupComGroundMoveType::CrossReach(|KT1::Core::Move::CrossLook CSupComGroundMoveType::CrossLookOf("
 		"|void CSupComGroundMoveType::UpdateCrossing(|void CSupComGroundMoveType::CrossingUnits(|float CSupComGroundMoveType::BehindLook("
 		"|void CSupComGroundMoveType::GiveWayAmong(")
 	string(CONCAT crowd_line_starts
