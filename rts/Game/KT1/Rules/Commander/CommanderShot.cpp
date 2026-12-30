@@ -56,9 +56,9 @@ bool AtWork(const CUnit& u, const CCommandQueue& q) {   // R2: no shot while bui
 } // namespace
 
 const CO::Shot* Commander::ShotOfDef(int32_t def) const {
-	if (state.IsCommand(def)) return &state.values.shot;
-	const auto w = shotDefs.find(def);
-	return w != shotDefs.end() ? &shots.at(w->second) : nullptr;
+	// a Commander may have its own too: then its reload and its try on target are read from that weapon
+	if (const auto w = shotDefs.find(def); w != shotDefs.end()) return &shots.at(w->second);
+	return state.IsCommand(def) ? &state.values.shot : nullptr;
 }
 
 bool Commander::ShotOpen(const CUnit& u) const {
