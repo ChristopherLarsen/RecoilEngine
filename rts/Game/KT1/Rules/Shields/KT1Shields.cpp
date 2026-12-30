@@ -169,6 +169,12 @@ public:
 		Flush();
 	}
 	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override { return ask.Id() == CMD_DISCHARGE ? OrderAnswer::Ask : OrderAnswer::Nothing; }
+	bool PassShot(const std::string&, bool made, int projectile, int owner, int weapon) override {
+		if (made) book.Created(state, projectile, owner, AllyOf(owner), weapon, world, world);
+		else book.Destroyed(state, projectile, gs->frameNum, world, world);
+		Flush();
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (callin == "AllowCommand") {
 			const bool ours = lua_toint(L, first + 3) == CMD_DISCHARGE;   // DESIGN: the call-in's fourth argument
