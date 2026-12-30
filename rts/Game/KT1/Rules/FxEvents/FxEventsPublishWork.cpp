@@ -137,7 +137,7 @@ void Publisher::Boarding(const CUnit& rider) {
 		const auto& socket = host->localModel.pieces[link.piece];
 		if (socket.original == nullptr || !std::string_view(socket.original->name).starts_with("attach_point")) return;
 		const float3 from = host->GetObjectSpacePos(socket.GetAbsolutePos());
-		boarding.Put(rider.id, unitSerial[rider.id], {host->id, unitSerial[host->id], ToVec(from - host->pos)});
+		Put(boarding, boardingRows, rider.id, unitSerial[rider.id], CoreFx::BoardingSample{host->id, unitSerial[host->id], ToVec(from - host->pos)});
 		return;
 	}
 }
@@ -168,17 +168,21 @@ void Publisher::Build(const CUnit& u, const CoreFx::UnitNeed& need, int step) {
 		for (int32_t i = 0; i < n; ++i)
 			if (PiecePos(target, picks[i], s.targetPieces[s.points])) ++s.points;
 	}
-	builds.Put(u.id, unitSerial[u.id], s);
+	Put(builds, buildRows, u.id, unitSerial[u.id], s);
 }
 
-// KT1 hot
-void Publisher::Track(const CUnit& u) {
+void Publisher::FindFeet(const CUnit& u) {
 	UnitPieces& known = pieces[u.unitDef->id];
 	if (!known.feetKnown) {
 		PieceNames(u);
 		known.feet = static_cast<uint8_t>(CoreFx::FootPieces(pieceNames, needs[u.unitDef->id].legs, known.foot));
 		known.feetKnown = true;
 	}
+}
+
+// KT1 hot: reads and fills the caches of this unit's own pieces only, so each unit may have its own thread
+CoreFx::TrackSample Publisher::TrackOf(const CUnit& u) const {
+	const UnitPieces& known = pieces[u.unitDef->id];
 	CoreFx::TrackSample s;
 	for (int32_t leg = 0; leg < known.feet; ++leg) {
 		CoreFx::Vec3 at;
@@ -187,7 +191,13 @@ void Publisher::Track(const CUnit& u) {
 		s.footZ[leg] = at.z;
 		s.feet = static_cast<uint8_t>(leg + 1);
 	}
-	tracks.Put(u.id, unitSerial[u.id], s);
+	return s;
+}
+
+// KT1 hot
+void Publisher::Track(const CUnit& u) {
+	FindFeet(u);
+	tracks.Put(u.id, unitSerial[u.id], TrackOf(u));
 }
 
 // KT1 hot
@@ -199,7 +209,7 @@ void Publisher::Muzzle(const CUnit& u) {
 		if (def >= chargedWeapon.size() || chargedWeapon[def] == 0) continue;
 		if (!CoreFx::AddMuzzle(s, static_cast<int32_t>(i), ToVec(w->weaponMuzzlePos))) break;
 	}
-	if (s.count > 0) muzzles.Put(u.id, unitSerial[u.id], s);
+	if (s.count > 0) Put(muzzles, muzzleRows, u.id, unitSerial[u.id], s);
 }
 
 // KT1 hot
@@ -222,7 +232,7 @@ void Publisher::Contrail(const CUnit& u) {
 		if (PiecePos(u, known.contrail[i], s.point[s.count])) ++s.count;
 	// An incomplete pair falls back to the single hull trail. Keep authored contrails independent.
 	if (known.wingPair && s.count != WINGTIPS) return;
-	if (s.count > 0) contrails.Put(u.id, unitSerial[u.id], s);
+	if (s.count > 0) Put(contrails, contrailRows, u.id, unitSerial[u.id], s);
 }
 
 } // namespace KT1::Fx

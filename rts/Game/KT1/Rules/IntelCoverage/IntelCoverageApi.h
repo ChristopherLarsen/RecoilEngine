@@ -4,6 +4,9 @@
 #ifndef KT1_RULES_INTEL_COVERAGE_API_H
 #define KT1_RULES_INTEL_COVERAGE_API_H
 
+#include <cstdint>
+#include <vector>
+
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 #include "Game/KT1/Core/IntelCoverage/PointSight.h"
 #include "Game/KT1/Core/Targeting/FalseContact.h"
@@ -24,6 +27,7 @@ bool OrdinarySeen(int allyTeam, float x, float y, float z);   // by ordinary vis
 bool HasArmy(int allyTeam);
 const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; nullptr: none yet
 bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses
+void Sonars(std::vector<int32_t>& out);          // every unit with a sonar, working or not: SonarWorks is false for all others
 bool Cloaked(int unit, bool fallback);            // 12-005: actual cloak after upkeep and reactivation
 bool InCloakField(int unit);                     // 12-006: inside a live cloak field of its own army
 // IN2: the unit a gun judges its target by: the jammer of a false contact, else the unit itself (nullptr stays nullptr)
