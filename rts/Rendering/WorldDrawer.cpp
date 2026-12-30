@@ -345,7 +345,10 @@ void CWorldDrawer::Draw() const
 	// colour. RND-002 v7 R6 kept: it is not fog either.
 	(void) sky;
 	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+	{
+		SCOPED_GL_DEBUGGROUP("Draw::World::Clear"); // KT1 hook: graphics-card marks
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+	}
 
 	glDepthMask(GL_TRUE);
 	glEnable(GL_DEPTH_TEST);
@@ -381,7 +384,10 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			SCOPED_GL_DEBUGGROUP("Draw::World::Terrain");
 			gd->Draw(DrawPass::Normal);
 			KT1::AsyncView::AfterGround(); // KT1 hook: preserve pre-model effects
-			depthBufferCopy->MakeDepthBufferCopy();
+			{
+				SCOPED_GL_DEBUGGROUP("Draw::World::Terrain::DepthCopy"); // KT1 hook: graphics-card marks
+				depthBufferCopy->MakeDepthBufferCopy();
+			}
 		}
 		{
 			eventHandler.DrawPreDecals();
@@ -406,7 +412,10 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		selectedUnitsHandler.Draw();
 	}
 	KT1::DrawPhases::Run(KT1::DrawPhase::WorldPreUnit); // KT1 hook: DrawPhases
-	eventHandler.DrawWorldPreUnit();
+	{
+		SCOPED_GL_DEBUGGROUP("Draw::World::PreUnitEvent"); // KT1 hook: graphics-card marks
+		eventHandler.DrawWorldPreUnit();
+	}
 
 	{
 		SCOPED_TIMER("Draw::World::Models::Opaque");
@@ -516,6 +525,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 void CWorldDrawer::DrawMiscObjects() const
 {
 	SCOPED_TIMER("Draw::World::Misc"); // supcom: diagnosis timer (SupComProfiler)
+	SCOPED_GL_DEBUGGROUP("Draw::World::Misc"); // KT1 hook: graphics-card marks
 
 	{
 		// note: duplicated in CMiniMap::DrawWorldStuff()
