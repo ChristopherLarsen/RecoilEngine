@@ -388,11 +388,27 @@ void HudBuild::Rebuild() {
 	deck = Bulkhead() ? DeckKind(model, sel) : Deck::Plain;
 	upgradeItem.reset();
 	tierStep = -1;
-	if (deck == Deck::Factory) {                  // the next tier is its tier button, not a cell
+	if (deck == Deck::Factory) {
+		// A tier button has one destination. Leave mixed selections on their existing path.
+		const auto* source = U::Of(L, sel.front());
+		const bool same = source != nullptr && std::all_of(sel.begin(), sel.end(), [&](int u) { return U::Of(L, u) == source; });
+		const auto* next = same ? U::Named(source->Param("eco_upgrade_to")) : nullptr;
+		const auto* support = same ? U::Named(source->Param("eco_support_to")) : nullptr;
 		for (int tr = B::T1; tr < B::TEMPLATES; ++tr)
 			std::erase_if(model[B::BUILD][tr], [&](const Item& it) {
 				if (it.kind != Item::Kind::Step && it.kind != Item::Kind::TierUp && it.kind != Item::Kind::Arrow) return false;
-				if (it.kind != Item::Kind::Arrow && !upgradeItem) { upgradeItem = it; tierStep = tr; }
+				if (!same) {
+					if (it.kind != Item::Kind::Arrow && !upgradeItem) { upgradeItem = it; tierStep = tr; }
+					return true;
+				}
+				// Keep the support conversion as a normal step with its own card and explicit target.
+				if (support != nullptr && it.def == support) return false;
+				// UpgradeTab shifted the cell down. Promote only the offered immediate step to its actual tier.
+				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp)
+					&& B::MenuTier(*next) == B::MenuTier(*source) + 1) {
+					upgradeItem = it;
+					tierStep = B::MenuTier(*next);
+				}
 				return true;
 			});
 	}
