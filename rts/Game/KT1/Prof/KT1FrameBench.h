@@ -31,6 +31,7 @@ namespace KT1::FrameBench {
 	void Shown();                               // right after the swap
 	void PictureEnd();                          // after it, with every timer of the picture closed
 	void Extra(char kind, int tick, Clock::time_point sampled, Clock::time_point shown, float ageMs);   // the display thread's pictures
+	void Camera(char who, Clock::time_point shown, float x, float y, float z, float fov);   // where it stood in that picture
 	void OrderSent();
 	void OrderSeen(const uint8_t* packet, size_t length);
 	void Row(const std::string& row);           // any thread; without the line's end
