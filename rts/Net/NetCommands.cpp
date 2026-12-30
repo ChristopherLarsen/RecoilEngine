@@ -360,6 +360,7 @@ void CGame::ClientReadNet()
 				static bool logged = false;
 				if (!logged) LOG("[KT1Steps] engaged at %d limit=%d host=%d", gs->frameNum, stepLimit, int(gameServer != nullptr));
 				logged = true;
+				why = 'y';
 				break;
 			}
 			if (SupComFrameStep::Hold(peekPacket)) break; // supcom: SupComStep holds sim frames between steps
