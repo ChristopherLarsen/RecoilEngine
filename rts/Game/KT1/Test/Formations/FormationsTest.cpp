@@ -338,8 +338,8 @@ KT1_CASE("FRM-CORE-SPREAD", "group orders spread over steps start whole, in thei
 	KT1_CHECK(s.BatchesDue(0) == 4 && s.BatchesDue(10000) == 4);
 	KT1_CHECK(s.BatchesDue(1) == 1 && s.BatchesDue(349) == 1 && s.BatchesDue(350) == 2 && s.BatchesDue(650) == 3);
 	KT1_CHECK(s.BatchesThrough(1) == 1 && s.BatchesThrough(351) == 3 && s.BatchesThrough(id) == 4 && s.BatchesThrough(id + 1) == 0);
-	s.QueueFormation(1, 0, true, {7, 0, 0, 0, 1, 0});   // a second leg: both of its batches go
-	KT1_CHECK(s.BatchesThrough(1) == 2);
+	s.QueueFormation(1, 0, true, {7, 0, 0, 0, 1, 0});   // a second leg: the last in line, so all before it start too
+	KT1_CHECK(s.batches.size() == 5 && s.BatchesThrough(1) == 5);
 	KT1_CHECK(State().BatchesDue(5) == 0);
 }
 
