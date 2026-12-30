@@ -180,13 +180,6 @@
     "defaultValue": 1,
     "type": "bool"
   },
-  "BumpWaterEndlessOcean": {
-    "declarationFile": "/spring/rts/Rendering/Env/BumpWater.cpp",
-    "declarationLine": 52,
-    "description": "Sets whether Bumpmapped water will be drawn beyond the map edge.",
-    "defaultValue": 1,
-    "type": "bool"
-  },
   "BumpWaterOcclusionQuery": {
     "declarationFile": "/spring/rts/Rendering/Env/BumpWater.cpp",
     "declarationLine": 55,

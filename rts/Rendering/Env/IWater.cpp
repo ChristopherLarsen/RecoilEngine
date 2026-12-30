@@ -12,9 +12,11 @@
 #include "Map/ReadMap.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Rendering/Features/FeatureDrawer.h"
+#include "Rendering/GL/myGL.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleRenderer.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Projectiles/ExplosionListener.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
@@ -53,6 +55,33 @@ void IWater::SetModelClippingPlane(const double* planeEq) {
 	glLoadIdentity();
 	glClipPlane(GL_CLIP_PLANE2, planeEq);
 	glPopMatrix();
+}
+
+// planes 2 and 3 belong to the water passes and the drawing around them
+static constexpr std::array<GLenum, 4> MAP_CLIP_PLANES = {GL_CLIP_PLANE0, GL_CLIP_PLANE1, GL_CLIP_PLANE4, GL_CLIP_PLANE5};
+
+IWater::ScopedMapClip::ScopedMapClip()
+{
+	const double mapX = mapDims.mapx * SQUARE_SIZE;
+	const double mapZ = mapDims.mapy * SQUARE_SIZE;
+	const double planes[MAP_CLIP_PLANES.size()][4] = {
+		{ 1.0, 0.0,  0.0,  0.0},
+		{-1.0, 0.0,  0.0, mapX},
+		{ 0.0, 0.0,  1.0,  0.0},
+		{ 0.0, 0.0, -1.0, mapZ},
+	};
+
+	for (size_t i = 0; i < MAP_CLIP_PLANES.size(); ++i) {
+		glClipPlane(MAP_CLIP_PLANES[i], planes[i]);
+		glEnable(MAP_CLIP_PLANES[i]);
+	}
+}
+
+IWater::ScopedMapClip::~ScopedMapClip()
+{
+	for (const GLenum plane: MAP_CLIP_PLANES) {
+		glDisable(plane);
+	}
 }
 
 void IWater::SetWater(int rendererMode)

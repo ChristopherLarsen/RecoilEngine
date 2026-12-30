@@ -456,7 +456,7 @@ bool Draw() {
 	const spring_time t0 = spring_gettime();
 	// DESIGN: the map is the brightest layer at strategic scale. The full world
 	// has already cleared depth and stencil and no scene geometry has been drawn.
-	glClearColor(0.026f, 0.042f, 0.060f, 0.0f);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);   // owner 2026-12-29: black off the map, as WorldDrawer.cpp
 	glClear(GL_COLOR_BUFFER_BIT);
 	// PARITY (terrain-look-zoom): the original draws one terrain shader at every zoom, so the ground looks the same one step in
 	// and fully out. The automatic far view does too; only the player's cartographic toggle (or a forced test) keeps the mesh.

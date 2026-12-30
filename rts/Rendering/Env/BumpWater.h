@@ -77,7 +77,6 @@ private:
 	char  depthBits;    ///< depthBits for reflection/refraction RBO
 	bool  blurRefl;
 	bool  shoreWaves;
-	bool  endlessOcean; ///< render the water around the whole map
 	bool  dynWaves;     ///< only usable if bumpmap/normal texture is a TileSet
 
 	std::vector<uint8_t> tileOffsets; ///< used to randomize the wave/bumpmap/normal texture

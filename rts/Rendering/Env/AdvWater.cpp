@@ -135,6 +135,8 @@ void CAdvWater::Draw(bool useBlending)
 	if (!waterRendering->forceRendering && !readMap->HasVisibleWater())
 		return;
 
+	const ScopedMapClip mapClip;
+
 	float3 base = camera->CalcPixelDir(globalRendering->viewPosX, globalRendering->viewSizeY);
 	float3 dv   = camera->CalcPixelDir(globalRendering->viewPosX, 0) - camera->CalcPixelDir(globalRendering->viewPosX, globalRendering->viewSizeY);
 	float3 dh   = camera->CalcPixelDir(globalRendering->viewPosX + globalRendering->viewSizeX, 0) - camera->CalcPixelDir(globalRendering->viewPosX, 0);

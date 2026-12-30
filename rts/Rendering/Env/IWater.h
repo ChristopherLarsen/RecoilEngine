@@ -52,6 +52,15 @@ protected:
 	void DrawRefractions(const double* clipPlaneEqs, bool drawGround, bool drawSky);
 
 protected:
+	// KT1 (owner 2026-12-29): outside the map is black at every water setting. A renderer that covers the screen up to the
+	// horizon holds one of these while it draws; the fixed vertex stage cuts its surface at the map's edges.
+	struct ScopedMapClip {
+		ScopedMapClip();
+		~ScopedMapClip();
+		ScopedMapClip(const ScopedMapClip&) = delete;
+		ScopedMapClip& operator = (const ScopedMapClip&) = delete;
+	};
+
 	static std::unique_ptr<IWater> water;
 
 	bool drawReflection;

@@ -169,10 +169,6 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	const float rowBottom = top - H;
 	if (o.paletteChosen && b == HealthBand::Critical)   // REQ UI-GAP-002 v4 R7: a marker besides the hue
 		Rect(s, left - c.critical_mark[0], rowBottom, left - c.critical_mark[1], top, HealthColour(c, o, b), a);
-	for (int i = 1; i <= u.veterancy; ++i) {   // R3: one mark per level (KT1's own; the original shows none here)
-		const float mx = left + W + c.vet_offset + static_cast<float>(i - 1) * c.vet_pitch;
-		Rect(s, mx, rowBottom, mx + c.vet_width, top, c.veterancy, a);
-	}
 	const bool counting = u.selfDestructSeconds >= 0.0f;
 	const bool cancelled = !counting && u.selfDestructCancelAge >= 0.0f && u.selfDestructCancelAge < c.countdown_cancel_s;
 	if (u.allied && (counting || cancelled)) {   // whole seconds rounded up, above the bar; after a cancel the word fades out

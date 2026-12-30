@@ -179,7 +179,6 @@ KT1_CASE("BARS-ENEMY-HOVER", "18-045: full health, hover-only and fog all respec
 	o.hidden = false;
 	o.bars = o.enemyBars = true;
 	u.seen = false;
-	u.veterancy = 2;
 	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
 }
 
@@ -344,15 +343,6 @@ KT1_CASE("BARS-CRITICAL-PALETTE", "R7: with a colour-vision palette a bad unit a
 	const auto r = Draw(Own(20), o);
 	KT1_CHECK_EQ(r.size(), size_t(3));
 	KT1_CHECK(RectIs(r[2], 472, 298, 474, 302));
-}
-
-KT1_CASE("BARS-VET", "R3: veterancy marks right of the bar") {
-	BarUnitFacts u = Own();
-	u.veterancy = 2;
-	const auto r = Draw(u);
-	KT1_CHECK_EQ(r.size(), size_t(4));
-	KT1_CHECK(RectIs(r[2], 528, 298, 531, 302));
-	KT1_CHECK(RectIs(r[3], 533, 298, 536, 302));
 }
 
 KT1_CASE("BARS-COUNTDOWN", "ORD-010 R4: the self-destruct seconds, rounded up, above the bar") {

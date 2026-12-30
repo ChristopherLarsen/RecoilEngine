@@ -54,7 +54,6 @@
 // #define opt_depth
 // #define opt_blurreflection
 // #define opt_texrect
-// #define opt_endlessocean
 
 #line 10061
 

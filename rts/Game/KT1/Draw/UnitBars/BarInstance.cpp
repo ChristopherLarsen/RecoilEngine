@@ -56,7 +56,7 @@ namespace {
 
 constexpr const char* NAME = "UnitBars";
 constexpr float GAME_FPS = ::GAME_SPEED;  // the widget's SELFD_FPS = Game.gameSpeed, steps a second
-constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and the veterancy marks)
+constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and spare)
 constexpr int GROWTH = 2;                  // DESIGN: the instance room at least doubles when a frame needs more
 constexpr int ALL_TEAMS = -1;              // DESIGN: the engine's all-access team
 constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hovered units past the cap
@@ -74,7 +74,6 @@ const std::string CMD_UPGRADING = "cmd_upgrading";
 const std::string CMD_UPGRADE_PROGRESS = "cmd_upgrade_progress";
 const std::string ECO_UPGRADE_STATE = "eco_upgrade_state";
 const std::string ECO_UPGRADE_PROGRESS = "eco_upgrade_progress";
-const std::string VET_LEVEL = "vet_level";
 const std::string SELFD_FRAME = "selfd_frame";
 const std::string SELFD_CANCEL_FRAME = "selfd_cancel_frame";
 const std::string SHIELD_HEALTH = "shield_health";
@@ -364,7 +363,6 @@ private:
 				upgrade = view.UnitRulesParam(id, Param::CMD_UPGRADE_PROGRESS, v) ? v : 0.0f;
 			else if (u.allied && view.UnitRulesParam(id, Param::ECO_UPGRADE_STATE, v) && v == 2.0f)   // DESIGN: active structure upgrade
 				upgrade = view.UnitRulesParam(id, Param::ECO_UPGRADE_PROGRESS, v) ? v : 0.0f;
-			u.veterancy = view.UnitRulesParam(id, Param::VET_LEVEL, v) ? static_cast<int>(v) : 0;
 			if (u.allied && showCountdown) {   // PARITY:SELFD-TEXT hidden when zoomed far out
 				if (view.UnitRulesParam(id, Param::SELFD_FRAME, v) && v > 0.0f)
 					u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);

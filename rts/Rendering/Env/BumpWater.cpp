@@ -53,7 +53,6 @@ CONFIG(bool, BumpWaterUseDepthTexture).defaultValue(true).headlessValue(false);
 CONFIG(int, BumpWaterDepthBits).defaultValue(24).minimumValue(16).maximumValue(32);
 CONFIG(bool, BumpWaterBlurReflection).defaultValue(false);
 CONFIG(bool, BumpWaterShoreWaves).defaultValue(true).headlessValue(false).safemodeValue(false).description("Enables rendering of shorewaves.");
-CONFIG(bool, BumpWaterEndlessOcean).defaultValue(true).description("Sets whether Bumpmapped water will be drawn beyond the map edge.");
 CONFIG(bool, BumpWaterDynamicWaves).defaultValue(true);
 CONFIG(bool, BumpWaterUseUniforms).deprecated(true);
 CONFIG(bool, BumpWaterOcclusionQuery).deprecated(true);
@@ -116,57 +115,29 @@ static GLuint LoadTexture(const string& filename, const float anisotropy = 0.0f,
 }
 
 
-static TypedRenderBuffer<VA_TYPE_0> GenWaterPlaneBuffer(bool radial)
+static TypedRenderBuffer<VA_TYPE_0> GenWaterPlaneBuffer()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	auto rb = TypedRenderBuffer<VA_TYPE_0>(9 * 9 * 6, 0, IStreamBufferConcept::Types::SB_BUFFERDATA);
 
-	if (radial) {
-		// FIXME: more or less copied from SMFGroundDrawer
-		const float xsize = static_cast<float>((mapDims.mapx * SQUARE_SIZE) >> 2);
-		const float ysize = static_cast<float>((mapDims.mapy * SQUARE_SIZE) >> 2);
+	// KT1 (owner 2026-12-29): the map and no more; what lies outside it is black at every water setting
+	const int mapX = mapDims.mapx * SQUARE_SIZE;
+	const int mapZ = mapDims.mapy * SQUARE_SIZE;
 
-		const float alphainc = math::TWOPI / 32.0f;
-		const float size = std::min(xsize, ysize);
+	for (int z = 0; z < 9; z++) {
+		for (int x = 0; x < 9; x++) {
+			const float3 v0{ (x + 0) * (mapX / 9.0f), 0.0f, (z + 0) * (mapZ / 9.0f) };
+			const float3 v1{ (x + 0) * (mapX / 9.0f), 0.0f, (z + 1) * (mapZ / 9.0f) };
+			const float3 v2{ (x + 1) * (mapX / 9.0f), 0.0f, (z + 0) * (mapZ / 9.0f) };
+			const float3 v3{ (x + 1) * (mapX / 9.0f), 0.0f, (z + 1) * (mapZ / 9.0f) };
 
-		float3 p; p.y = 0.0f;
+			rb.AddVertex({ v0 });
+			rb.AddVertex({ v1 });
+			rb.AddVertex({ v2 });
 
-		for (int n = 0; n < 4; ++n) {
-			const float k = (n == 3) ? 0.5f : 1.0f;
-
-			const float r1 = (n + 0) * (n + 0) * size;
-			const float r2 = (n + k) * (n + k) * size;
-
-			for (float alpha = 0.0f; (alpha - math::TWOPI) < alphainc; alpha += alphainc) {
-				p.x = r1 * fastmath::sin(alpha) + 2 * xsize;
-				p.z = r1 * fastmath::cos(alpha) + 2 * ysize;
-				rb.AddVertex({ p });
-
-				p.x = r2 * fastmath::sin(alpha) + 2 * xsize;
-				p.z = r2 * fastmath::cos(alpha) + 2 * ysize;
-				rb.AddVertex({ p });
-			}
-		}
-	}
-	else {
-		const int mapX = mapDims.mapx * SQUARE_SIZE;
-		const int mapZ = mapDims.mapy * SQUARE_SIZE;
-
-		for (int z = 0; z < 9; z++) {
-			for (int x = 0; x < 9; x++) {
-				const float3 v0{ (x + 0) * (mapX / 9.0f), 0.0f, (z + 0) * (mapZ / 9.0f) };
-				const float3 v1{ (x + 0) * (mapX / 9.0f), 0.0f, (z + 1) * (mapZ / 9.0f) };
-				const float3 v2{ (x + 1) * (mapX / 9.0f), 0.0f, (z + 0) * (mapZ / 9.0f) };
-				const float3 v3{ (x + 1) * (mapX / 9.0f), 0.0f, (z + 1) * (mapZ / 9.0f) };
-
-				rb.AddVertex({ v0 });
-				rb.AddVertex({ v1 });
-				rb.AddVertex({ v2 });
-
-				rb.AddVertex({ v1 });
-				rb.AddVertex({ v3 });
-				rb.AddVertex({ v2 });
-			}
+			rb.AddVertex({ v1 });
+			rb.AddVertex({ v3 });
+			rb.AddVertex({ v2 });
 		}
 	}
 
@@ -217,8 +188,6 @@ void CBumpWater::InitResources(bool loadShader)
 	depthBits    = std::min(depthBits, static_cast<char>(globalRendering->supportDepthBufferBitDepth));
 	blurRefl     = configHandler->GetBool("BumpWaterBlurReflection");
 	shoreWaves   = (configHandler->GetBool("BumpWaterShoreWaves")) && waterRendering->shoreWaves;
-	endlessOcean = (configHandler->GetBool("BumpWaterEndlessOcean")) && waterRendering->hasWaterPlane
-	               && ((readMap->HasVisibleWater()) || (waterRendering->forceRendering));
 	dynWaves     = (configHandler->GetBool("BumpWaterDynamicWaves")) && (waterRendering->numTiles > 1);
 
 	shoreWaves = shoreWaves && (FBO::IsSupported());
@@ -430,7 +399,6 @@ void CBumpWater::InitResources(bool loadShader)
 	if (depthCopy)    definitions += "#define opt_depth\n";
 	if (globalRendering->supportClipSpaceControl) definitions += "#define DEPTH_CLIP01\n";
 	if (blurRefl)     definitions += "#define opt_blurreflection\n";
-	if (endlessOcean) definitions += "#define opt_endlessocean\n";
 
 	GLSLDefineConstf3(definitions, "MapMid",                    float3(mapDims.mapx * SQUARE_SIZE * 0.5f, 0.0f, mapDims.mapy * SQUARE_SIZE * 0.5f));
 	GLSLDefineConstf2(definitions, "ScreenInverse",             1.0f / globalRendering->viewSizeX, 1.0f / globalRendering->viewSizeY);
@@ -526,7 +494,7 @@ void CBumpWater::InitResources(bool loadShader)
 		}
 	}
 
-	rb = GenWaterPlaneBuffer(endlessOcean);
+	rb = GenWaterPlaneBuffer();
 }
 
 void CBumpWater::FreeResources()
@@ -990,7 +958,7 @@ void CBumpWater::Draw()
 	waterShader->SetUniform("fogWaterLead", ISky::GetSky()->fogWaterLead); // KT1 (RND-002 v7 R6)
 
 	glPolygonMode(GL_FRONT_AND_BACK, wireFrameMode ? GL_LINE : GL_FILL);
-	rb.DrawArrays(endlessOcean ? GL_TRIANGLE_STRIP : GL_TRIANGLES);
+	rb.DrawArrays(GL_TRIANGLES);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
 	waterShader->Disable();

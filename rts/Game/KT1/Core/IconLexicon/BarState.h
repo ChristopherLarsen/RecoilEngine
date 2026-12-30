@@ -31,9 +31,6 @@ struct BarConfig {
 	float min_fill = 2.0f;                    // PARITY:BAR-ROW kLifebarMinFillHeight, px
 	float fuel_blink_rate = 0.1f;             // PARITY:BAR-FUEL ui_FuelEmptyBlinkRate, cycles per sim tick (10 a second)
 	float critical_mark[2] = {4.0f, 2.0f};    // REQ UI-GAP-002 v4 R7: with a colour-vision palette only, the marker's left and right, px left of the bar
-	float vet_offset = 4.0f;                  // DESIGN: first veterancy mark right of the bar, px
-	float vet_pitch = 5.0f;                   // DESIGN
-	float vet_width = 3.0f;                   // DESIGN
 	float text_size = 12.0f;                  // DESIGN: the self-destruct countdown
 	float text_offset = 4.0f;                 // DESIGN: above the bar
 	float backdrop[4] = {0.0f, 0.0f, 0.0f, 1.0f};    // PARITY:BAR-COLOUR kLifebarBackdropColor 0xFF000000
@@ -44,7 +41,6 @@ struct BarConfig {
 	float fuel[3] = {0.9569f, 0.9255f, 0.3020f};     // PARITY:BAR-COLOUR ui_FuelBarColor 0xFFF4EC4D
 	float fuel_low[3] = {1.0f, 0.0f, 0.0f};          // PARITY:BAR-COLOUR ui_FuelWarningColor 0xFFFF0000 (an empty tank's blink)
 	float progress[3] = {1.0f, 0.6f, 0.0f};          // PARITY:BAR-COLOUR ui_ProgressBarColor 0xFFFF9900
-	float veterancy[3] = {0.95f, 0.85f, 0.3f};    // PLACEHOLDER
 	float countdown[3] = {1.0f, 0.4980f, 0.0f};   // PARITY:SELFD-TEXT unittext.lua colour ffff7f00 (orange)
 	float countdown_hide_zoom = 1040.0f;          // PARITY:SELFD-TEXT the original hides the number past zoom 130 map units: 0.65 of hide_zoom
 	float countdown_cancel_s = 1.0f;              // PARITY:SELFD-TEXT 'Cancelled' fades out over about a second
@@ -62,9 +58,6 @@ struct BarConfig {
 		s.Field("min_fill", min_fill);
 		s.Field("fuel_blink_rate", fuel_blink_rate);
 		s.Field("critical_mark", critical_mark);
-		s.Field("vet_offset", vet_offset);
-		s.Field("vet_pitch", vet_pitch);
-		s.Field("vet_width", vet_width);
 		s.Field("text_size", text_size);
 		s.Field("text_offset", text_offset);
 		s.Field("backdrop", backdrop);
@@ -75,7 +68,6 @@ struct BarConfig {
 		s.Field("fuel", fuel);
 		s.Field("fuel_low", fuel_low);
 		s.Field("progress", progress);
-		s.Field("veterancy", veterancy);
 		s.Field("countdown", countdown);
 		s.Field("countdown_hide_zoom", countdown_hide_zoom);
 		s.Field("countdown_cancel_s", countdown_cancel_s);
@@ -115,7 +107,6 @@ struct BarUnitFacts {
 	                                   // drawn from the values frozen at last sight (GhostBar.h)
 	bool selected = false, hovered = false;
 	float health = 0.0f, maxHealth = 0.0f;
-	int veterancy = 0;                 // Core::Veterancy::VetMark, rules param vet_level
 	float selfDestructSeconds = -1.0f; // left of a countdown (selfd_frame); below 0: none
 	float selfDestructCancelAge = -1.0f; // seconds since a countdown was cancelled (selfd_cancel_frame); below 0: none
 	bool hasShield = false;            // shd_max_health and a shield_health value

@@ -112,12 +112,11 @@ vec3 GetShadowOcclusion(vec3 worldPos) {
   uniform sampler2D infotex;
 #endif
 
-vec3 GetInfoTex(float outside) {
+vec3 GetInfoTex() {
 	vec3 info = vec3(0.0);
 #ifdef opt_infotex
 	vec2 clampedPotCoords = ShadingPlane.xy * clampedWorldPos;
 	info = (texture2D(infotex, clampedPotCoords).rgb - 0.5) * 0.5;
-	info = mix(info, vec3(0.0), outside);
 #endif
 	return info;
 }
@@ -126,21 +125,14 @@ vec3 GetInfoTex(float outside) {
 //////////////////////////////////////////////////
 // Helpers
 
-void GetWaterHeight(out float waterdepth, out float invwaterdepth, out float outside, inout vec2 coastdist)
+void GetWaterHeight(out float waterdepth, out float invwaterdepth, inout vec2 coastdist)
 {
-	outside = 0.0;
-
 #ifdef opt_shorewaves
 	vec3 coast = texture2D(coastmap, texCoords[0].st).rgb;
 	coastdist = coast.rg;
 	invwaterdepth = coast.b;
 #else
 	invwaterdepth = texture2D(heightmap, texCoords[0].st).a; // heightmap in alpha channel
-#endif
-
-#ifdef opt_endlessocean
-	outside = min(1., distance(clampedWorldPos, worldPos.xz));
-	invwaterdepth = mix(invwaterdepth, 1.0, step(0.5, outside));
 #endif
 
 	waterdepth = 1.0 - invwaterdepth;
@@ -283,10 +275,9 @@ void main()
 
 
   // GET WATERDEPTH
-    float outside = 0.0;
     vec2 coast = vec2(0.0, 0.0);
     float waterdepth, invwaterdepth;
-    GetWaterHeight(waterdepth, invwaterdepth, outside, coast);
+    GetWaterHeight(waterdepth, invwaterdepth, coast);
     float shallowScale = GetWaterDepthFromDepthBuffer(waterdepth);
 
   // NORMALMAP
@@ -311,7 +302,7 @@ void main()
     float refractDistortion = 60.0 * (1.0 - pow(gl_FragCoord.z, 80.0)) * shallowScale;
 
   // INFOTEX
-    waterSurface += GetInfoTex(outside);
+    waterSurface += GetInfoTex();
 
   // REFRACTION
 #ifdef opt_refraction
