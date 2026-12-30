@@ -232,10 +232,15 @@ static void EmitPuff(UnitFxState& s, const Frame& f, const Env& e, const SeenUni
 	for (int32_t i = 0; i < n; i++) {
 		// the nozzle is read at draw time: put the birth back to where it was at the step
 		const Vec3 from{at[i].x - travel.x * socketAge, at[i].y - travel.y * socketAge, at[i].z - travel.z * socketAge};
-		// DESIGN: our own look. Mist: half widths 1 to 4 elmos over 1.4 s, still in the air. Glow: it rides with the nozzle.
-		if (row->glow > 0.0f)
-			Mote(PoolIn(s, pool), from, travel, f.time.now, 0.13f, 1.6f * row->glow, 0.8f * row->glow, {0.32f, 0.64f, 1.0f}, 0.7f);
-		else
+		// DESIGN: our own look. Mist: half widths 1 to 4 elmos over 1.4 s, still in the air. Glow: it rides just behind the
+		// nozzle. A glow's light sits in the inner third of its disc, so the disc is wider than the original's sprite; two or
+		// three overlap and keep it steady.
+		if (row->glow > 0.0f) {
+			const float size = 1.4f + 2.6f * row->glow;
+			const float behind = 0.35f * size / std::hypot(travel.x, travel.y, travel.z);
+			Mote(PoolIn(s, pool), {from.x - travel.x * behind, from.y - travel.y * behind, from.z - travel.z * behind}, travel,
+				f.time.now, 0.25f, size, 0.7f * size, {0.32f, 0.64f, 1.0f}, 0.9f);
+		} else
 			// PARITY: 20 puffs a second; the exhaust runs at half that, so each time also leaves the one from halfway back
 			for (const float back : {f.config.trails.exhaust_every_s * 0.5f, 0.0f})
 				Mote(PoolIn(s, pool), {from.x - travel.x * back, from.y - travel.y * back, from.z - travel.z * back}, {},
