@@ -3,7 +3,8 @@
 // match poses every piece as before.
 //  KT1PosePauseHidden: a unit no pass draws (out of the picture, an icon) doesn't keep the pose of the step before, which only
 //    smooths the picture between two steps. In its first picture back it stands in its pose of now.
-//  KT1PosePausePixels: below this size on screen the legs, wheels, rotors, wings, lamps and spinners of a unit stand still.
+//  KT1PosePausePixels: below this size on screen the legs, wheels, rotors, wings, lamps and spinners of a unit stand still
+//    on the nearest piece above them that goes on moving (Core/DrawHost/PosePause.h, which also says which pieces of a model may).
 #ifndef KT1_HOST_POSE_PAUSE_H
 #define KT1_HOST_POSE_PAUSE_H
 

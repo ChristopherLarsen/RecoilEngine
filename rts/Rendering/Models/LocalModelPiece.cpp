@@ -1,7 +1,6 @@
 #include "LocalModelPiece.hpp"
 
 #include "3DModelPiece.hpp"
-#include "Game/KT1/Core/DrawHost/PosePause.h" // KT1 hook: pieces no one can see moving
 #include "LocalModel.hpp"
 #include "Rendering/GL/myGL.h"
 #include "System/Misc/TracyDefs.h"
@@ -24,8 +23,8 @@ CR_REG_METADATA(LocalModelPiece, (
 	CR_MEMBER(colvol),
 
 	CR_IGNORED(wasUpdated),
-	CR_IGNORED(pictureOnly),
-	CR_IGNORED(stood),
+	CR_IGNORED(mayStand),
+	CR_IGNORED(rest),
 	CR_MEMBER(noInterpolation),
 	CR_MEMBER(dirty),
 
@@ -78,7 +77,13 @@ LocalModelPiece::LocalModelPiece(const S3DModelPiece* piece)
 	NamePiece();
 }
 
-void LocalModelPiece::NamePiece() { pictureOnly = KT1::Core::DrawHost::PosePause::PictureOnly(original->name); }
+void LocalModelPiece::NamePiece()
+{
+	if (original->kt1MayRest < 0)
+		original->kt1MayRest = KT1::Core::DrawHost::PosePause::MayRest(*original);
+
+	mayStand = (original->kt1MayRest > 0);
+}
 
 LocalModelPiece::~LocalModelPiece()
 {

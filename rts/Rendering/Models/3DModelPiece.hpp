@@ -44,6 +44,7 @@ struct S3DModelPiece {
 		vertIndex = ~0u;
 		indxStart = ~0u;
 		indxCount = ~0u;
+		kt1MayRest = -1;
 	}
 
 	virtual float3 GetEmitPos() const;
@@ -101,6 +102,8 @@ public:
 	std::string name;
 	std::vector<S3DModelPiece*> children;
 	std::array<S3DModelPiecePart, S3DModelPiecePart::SHATTER_VARIATIONS> shatterParts;
+
+	mutable int8_t kt1MayRest = -1; // KT1 hook: Game/KT1/Core/DrawHost/PosePause.h MayRest, found once; -1: not yet
 
 	S3DModelPiece* parent = nullptr;
 	CollisionVolume colvol;

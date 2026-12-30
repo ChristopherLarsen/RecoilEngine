@@ -184,17 +184,45 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 	// KT1 hook: PosePause
 	const bool still = KT1::PosePause::Still(o);
 	const bool earlier = KT1::PosePause::EarlierPose(o);
+	struct Sent { Transform earlier; bool moved; };
+	static thread_local std::vector<Sent> sent; // a still unit's moving pieces, for what rests on them
+	if (still)
+		sent.resize(o->localModel.pieces.size());
 
 	for (int i = 0; i < o->localModel.pieces.size(); ++i) {
 		const LocalModelPiece& lmp = o->localModel.pieces[i];
 
-		const bool stands = still && lmp.PictureOnly(); // KT1 hook: PosePause
-		if (stands && lmp.Stood() && lmp.GetScriptVisible())
+		// KT1 hook: PosePause. A resting piece is sent again only when what it stands on has moved, or it is hidden or shown
+		if (still && lmp.MayStand()) {
+			auto& rest = lmp.GetRest();
+			const bool visible = lmp.GetScriptVisible();
+			const bool first = !rest.stood;
+			if (first) {
+				lmp.GetModelSpaceTransform(); // its own place, and those above it, are of now
+				KT1::Core::DrawHost::PosePause::ComeToRest(lmp);
+			}
+			if (!first && visible == rest.shown && !sent[rest.on].moved)
+				continue;
+
+			rest.shown = visible;
+			const Transform& on = o->localModel.pieces[rest.on].GetModelSpaceTransform();
+			stma.UpdatePiece(2 * (1 + i) + 0, visible ? (sent[rest.on].moved ? sent[rest.on].earlier : on) * rest.place : Transform::Zero());
+			stma.UpdatePiece(2 * (1 + i) + 1, visible ? on * rest.place : Transform::Zero());
 			continue;
+		}
+		const bool rested = lmp.MayStand() && lmp.GetRest().stood; // it moves again
+		if (rested)
+			lmp.GetRest().stood = false;
 
 		const auto& lmpTransform = lmp.GetModelSpaceTransform(); //forces dirty / wasUpdated recalculation if no other method called it yet
 
-		if likely(!lmp.GetWasUpdated())
+		if (still) {
+			sent[i].moved = lmp.GetWasUpdated();
+			if (sent[i].moved)
+				sent[i].earlier = earlier ? lmp.GetEffectivePrevModelSpaceTransform() : lmpTransform;
+		}
+
+		if likely(!lmp.GetWasUpdated() && !rested)
 			continue;
 
 		// KT1 hook: UpdatePiece
@@ -202,13 +230,11 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 			stma.UpdatePiece(2 * (1 + i) + 0, Transform::Zero());
 			stma.UpdatePiece(2 * (1 + i) + 1, Transform::Zero());
 			lmp.ResetWasUpdated();
-			lmp.SetStood(false);
 			continue;
 		}
 
-		stma.UpdatePiece(2 * (1 + i) + 0, (earlier && !stands) ? lmp.GetEffectivePrevModelSpaceTransform() : lmpTransform);
+		stma.UpdatePiece(2 * (1 + i) + 0, earlier ? lmp.GetEffectivePrevModelSpaceTransform() : lmpTransform);
 		stma.UpdatePiece(2 * (1 + i) + 1, lmpTransform);
-		lmp.SetStood(stands);
 
 		lmp.ResetWasUpdated();
 	}
