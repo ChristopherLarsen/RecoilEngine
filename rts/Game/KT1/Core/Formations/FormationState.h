@@ -59,7 +59,11 @@ struct Later {                         // kt1orderspread: an order queued (Shift
 };
 // kt1orderspread over SPREAD_SPLITS: a group too large for one step. Its places are worked out in one step; its units get them over the next ones
 constexpr int32_t SPREAD_SPLITS = 10000;   // DESIGN: 10400: at most 400 units a step, also of one group; 400: whole groups, one at least
-constexpr bool SpreadSplits(int32_t choice) { return choice > SPREAD_SPLITS; }
+// The third rule (Christopher, 30 Dec 2026: "max 2 steps though, half + half"). 20400: when one army orders more than 400 units in a step, one
+// group or many, every other unit starts now and all the others in the next step; an order to fewer starts at once
+constexpr int32_t SPREAD_HALVES = 20000;   // DESIGN: 20001 on
+constexpr int32_t SpreadHalvesOver(int32_t choice) { return choice > SPREAD_HALVES ? choice - SPREAD_HALVES : 0; }   // 0: another rule
+constexpr bool SpreadSplits(int32_t choice) { return choice > SPREAD_SPLITS && choice <= SPREAD_HALVES; }
 constexpr int32_t SpreadUnits(int32_t choice) { return SpreadSplits(choice) ? choice - SPREAD_SPLITS : choice; }
 struct Planned {                       // a unit's place in the group, before its order is given
 	Slot slot;
@@ -99,6 +103,17 @@ struct Batch {                         // the units that got the same order in o
 		        params.size() > P_LAY_Z, at(P_LAY_X), at(P_LAY_Z)};
 	}
 	BatchKey Key() const { return KeyOf(team, Params(), shift); }
+};
+// One army's big order while its first half starts. A unit's half is settled once, by the units before it in the plans, so it is the same on
+// every machine; the halves stay equal through the ranks and over many small groups. A leader with followers is in the first
+struct Halves {
+	size_t now = 0, later = 0;
+	std::map<int32_t, bool> first;     // a unit with two orders in the step (Shift) keeps their order: both in the same half
+	bool Now(int32_t unit, bool leads) {
+		const auto [it, fresh] = first.try_emplace(unit, leads || now <= later);
+		if (fresh) ++(it->second ? now : later);
+		return it->second;
+	}
 };
 struct Guards {                        // one target's guard orders of a frame; in saves before 10 only
 	int32_t frame = 0;
@@ -322,10 +337,16 @@ struct State {
 		batches.erase(batches.begin(), batches.begin() + static_cast<std::ptrdiff_t>(n));
 		return out;
 	}
-	// The next units of the first batch, which is laid: at least one, at most `most` orders with those queued behind them. They come out as a
-	// batch of their own; the rest stays first in line
-	Batch TakeChunk(size_t most) {
-		Batch& b = batches.front();
+	// one batch, out of the line
+	Batch TakeAt(size_t at) {
+		Batch out = std::move(batches[at]);
+		batches.erase(batches.begin() + static_cast<std::ptrdiff_t>(at));
+		return out;
+	}
+	// The units of a laid batch that `pick` says yes to, with the orders queued behind them, as a batch of their own; the rest keep their place in
+	// line. pick(place, orders): asked once for each unit still waiting, in the plan's order
+	template<class Pick> Batch TakePart(size_t at, const Pick& pick) {
+		Batch& b = batches[at];
 		std::vector<UnitId> wait = b.units, now;   // sorted
 		std::sort(wait.begin(), wait.end());
 		std::map<UnitId, size_t> queued;
@@ -333,26 +354,46 @@ struct State {
 		Batch out{b.team, b.shift, b.params, {}};
 		out.laid = true;
 		out.facts = b.facts;
-		size_t orders = 0, n = 0;
-		for (; n < b.plan.size(); ++n) {
-			const UnitId id = b.plan[n].slot.id;
+		std::vector<Planned> stay;
+		for (const Planned& p: b.plan) {
+			const UnitId id = p.slot.id;
 			if (!std::binary_search(wait.begin(), wait.end(), id)) continue;
 			const auto q = queued.find(id);
-			const size_t more = 1 + (q == queued.end() ? 0 : q->second);
-			if (orders != 0 && orders + more > most) break;
-			orders += more;
-			out.units.push_back(id);
-			out.plan.push_back(b.plan[n]);
+			if (pick(p, 1 + (q == queued.end() ? 0 : q->second))) {
+				out.units.push_back(id);
+				out.plan.push_back(p);
+			} else {
+				stay.push_back(p);
+			}
 		}
-		b.plan.erase(b.plan.begin(), b.plan.begin() + static_cast<std::ptrdiff_t>(n));
+		b.plan = std::move(stay);
 		now = out.units;
 		std::sort(now.begin(), now.end());
 		const auto taken = [&now](UnitId id) { return std::binary_search(now.begin(), now.end(), id); };
 		std::erase_if(b.units, taken);
 		for (const Later& o: b.after) if (taken(o.unit)) out.after.push_back(o);
 		std::erase_if(b.after, [&](const Later& o) { return taken(o.unit); });
-		if (b.plan.empty() || b.units.empty()) batches.erase(batches.begin());
+		if (b.plan.empty() || b.units.empty()) batches.erase(batches.begin() + static_cast<std::ptrdiff_t>(at));
 		return out;
+	}
+	// the next units of the first batch, which is laid: at least one, at most `most` orders with those queued behind them
+	Batch TakeChunk(size_t most) {
+		size_t orders = 0;
+		bool full = false;
+		return TakePart(0, [&](const Planned&, size_t more) {
+			full = full || (orders != 0 && orders + more > most);
+			if (!full) orders += more;
+			return !full;
+		});
+	}
+	// the first half of a laid batch, one of the big order that `halves` counts
+	Batch TakeHalf(size_t at, Halves& halves) {
+		std::map<int32_t, size_t> size;
+		for (const Planned& p: batches[at].plan) ++size[p.group];
+		return TakePart(at, [&](const Planned& p, size_t) {
+			const auto g = groups.find(p.group);
+			return halves.Now(p.slot.id, size[p.group] > 1 && g != groups.end() && g->second.leader == p.slot.id);
+		});
 	}
 	// units of this group still wait for their places
 	bool Starting(int32_t group) const {
