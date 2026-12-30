@@ -17,6 +17,7 @@ CR_REG_METADATA(Command, (
 	CR_MEMBER(options),
 	CR_MEMBER(kt1Issue),
 	CR_MEMBER(kt1After),
+	CR_MEMBER(kt1Works),
 
 	CR_IGNORED(params),
 	CR_SERIALIZER(Serialize)
