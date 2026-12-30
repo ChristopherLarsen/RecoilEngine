@@ -126,7 +126,10 @@ void Start() {
 	wants = configHandler->GetInt("KT1FrameBench");
 	if (wants == 0) return;
 	wants |= Report;
-	const std::string path = dataDirLocater.GetWriteDirPath() + "kt1-frames.txt.gz";
+	// a network client starts in the front end and its match is a second game: each gets a file of its own
+	static int files = 0;
+	const std::string path = dataDirLocater.GetWriteDirPath() + (files == 0 ? "kt1-frames.txt.gz" : "kt1-frames-" + std::to_string(files + 1) + ".txt.gz");
+	++files;
 	const gzFile file = gzopen(path.c_str(), "wb1");
 	if (file == nullptr) {
 		LOG_L(L_ERROR, "[KT1Bench] cannot write %s", path.c_str());
@@ -392,6 +395,7 @@ void Stop() {
 	if (writer->failed) LOG_L(L_ERROR, "[KT1Bench] incomplete ledger (gzip write failed)");
 	delete writer;
 	writer = nullptr;
+	started = false;                           // the next game opens the next file
 }
 
 } // namespace KT1::FrameBench
