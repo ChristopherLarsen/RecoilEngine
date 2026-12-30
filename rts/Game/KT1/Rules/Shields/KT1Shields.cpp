@@ -175,6 +175,11 @@ public:
 		Flush();
 		return true;
 	}
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		Gone(gone.unit);
+		Flush();
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (callin == "AllowCommand") {
 			const bool ours = lua_toint(L, first + 3) == CMD_DISCHARGE;   // DESIGN: the call-in's fourth argument
@@ -505,15 +510,15 @@ private:
 		return 1;
 	}
 
+	void Gone(int32_t unit) {
+		if (CUnit* u = unitHandler.GetUnit(unit)) RestoreBubble(*u, unit);   // best effort: the unit is going
+		loadedSpheres.erase(unit);
+		state.UnitDestroyed(unit, gs->frameNum);
+		look.erase(unit);
+	}
 	static int LUnitDestroyed(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		if (r != nullptr) {
-			const int32_t unit = luaL_checkint(L, 1);
-			if (CUnit* u = unitHandler.GetUnit(unit)) r->RestoreBubble(*u, unit);   // best effort: the unit is going
-			r->loadedSpheres.erase(unit);
-			r->state.UnitDestroyed(unit, gs->frameNum);
-			r->look.erase(unit);
-		}
+		if (r != nullptr) r->Gone(luaL_checkint(L, 1));
 		return Pending(L, r);
 	}
 

@@ -144,6 +144,11 @@ OrderAnswer Rally::PassAllow(const std::string& name, const OrderAsk& ask) {
 	return u == nullptr || !Factory(*u) ? OrderAnswer::Nothing : OrderAnswer::Ask;
 }
 
+bool Rally::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == RALLY) Destroyed(gone.unit);
+	return true;
+}
+
 int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const int unit = luaL_checkint(L, first);
 	if (callin == "AllowCommand") {

@@ -254,6 +254,15 @@ OrderAnswer Abilities::PassAllow(const std::string& name, const OrderAsk& ask) {
 	return ours ? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
+bool Abilities::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == UPGRADES) UpgradeDestroyed(gone.unit);
+	else {
+		Destroyed(gone.unit);
+		Flush();
+	}
+	return true;
+}
+
 int Abilities::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	return name == UPGRADES ? UpgradeCallIn(callin, L, first) : SpecialCallIn(callin, L, first);
 }

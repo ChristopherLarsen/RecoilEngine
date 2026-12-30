@@ -411,6 +411,10 @@ public:
 		else ShotGone(projectile);
 		return true;
 	}
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		state.DefenderGone(gone.unit);
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},   // DESIGN: the call-ins' arguments
 			{"UnitCreated", LUnitCreated, {0, 1}}, {"UnitDestroyed", LUnitDestroyed, {0}}});

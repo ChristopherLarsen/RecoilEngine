@@ -39,6 +39,7 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassGone(const std::string& name, const UnitGone& gone) override;
 	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	void PushLua(lua_State* L) override;

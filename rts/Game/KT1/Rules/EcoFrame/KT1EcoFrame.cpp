@@ -120,6 +120,18 @@ OrderAnswer EcoFrame::PassAllow(const std::string& name, const OrderAsk& ask) {
 		? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
+bool EcoFrame::PassGone(const std::string& name, const UnitGone& gone) {
+	EconomyRules::System* rules = EconomyRules::Running();
+	if (name == UPGRADES) rules->upgrades.Destroyed(gone.unit);
+	else if (name == T36) rules->scouts.Destroyed(gone.unit);
+	else if (name == CANCEL) rules->cancels.Destroyed(gone.unit);
+	else if (name == REASONS) rules->reasons.Destroyed(gone.unit);
+	else if (name == ECONOMY) Destroyed(gone.unit);
+	else if (name == ADJACENCY) rules->Remove(gone.unit, config.adjGap);
+	else return false;
+	return true;
+}
+
 int EcoFrame::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	if (name == UPGRADES) return UpgradeCallIn(callin, L, first);
 	if (name == TECH) return TechCallIn(callin, L, first);

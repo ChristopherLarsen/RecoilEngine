@@ -304,6 +304,11 @@ void Silo::Refused(int32_t unit, int32_t answer) {
 	if (answer == REFUSE_BUILD) Doors::Refuse(*u, "silobuild");
 }
 
+bool Silo::PassGone(const std::string& name, const UnitGone& gone) {
+	Destroyed(gone.unit);
+	return true;
+}
+
 int Silo::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), cmd = lua_toint(L, first + 3);   // DESIGN: the call-in's arguments
 	if (callin == "UnitCreated") {

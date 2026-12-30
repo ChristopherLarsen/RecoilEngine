@@ -111,6 +111,15 @@ int LHeld(lua_State* L) {
 
 } // namespace
 
+bool Formations::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == "Group guard rings") Orders::Internal::DropRing(gone.unit);
+	else {
+		state.CancelPending(gone.unit);
+		state.DropHold(gone.unit);
+	}
+	return true;
+}
+
 int Formations::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	constexpr int TEAM = 2, COMMAND = 3, PLAYER = 7;   // DESIGN: AllowCommand's arguments after the unit
 	const int unit = luaL_checkint(L, first);

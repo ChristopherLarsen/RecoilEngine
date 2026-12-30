@@ -200,11 +200,15 @@ public:
 		});
 	}
 	void UnitDestroyed(const CUnit* u, const CUnit* attacker, int weapon) override {
-		Tell("UnitDestroyed", u, [&](lua_State* L) {
+		const auto args = [&](lua_State* L) {
 			Unit(L, *u);
 			LuaUtils::PushAttackerInfo(L, attacker);
 			lua_pushnumber(L, weapon);
-		});
+		};
+		if ((Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_DEATHS) == 0) return Tell("UnitDestroyed", u, args);
+		const Only only(*this, Fakes::Is(u));        // as Tell
+		const Rule::UnitGone gone{u->id, u->unitDef->id, u->team, weapon};
+		Direct("UnitDestroyed", [&](Rule* rule, const std::string& name) { return rule->PassGone(name, gone); }, args);
 	}
 	void UnitTaken(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitTaken", u, oldTeam, newTeam); }
 	void UnitGiven(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitGiven", u, newTeam, oldTeam); }
@@ -369,13 +373,18 @@ private:
 		if (wd == nullptr || !Watched(&Core::Registry::LayerPass::shots, shots, wd->id)) return;
 		const auto args = [&](lua_State* L) { for (const int v : {p.id, owner, wd->id}) lua_pushnumber(L, v); };
 		if ((Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_SHOTS) == 0) return (void)Ask(callin, args, false);
-		if (!missing.empty()) return;                // as Ask and Each, but a pass that can hears it in the engine
+		const bool made = std::string_view(callin) == "ProjectileCreated";
+		Direct(callin, [&](Rule* rule, const std::string& name) { return rule->PassShot(name, made, p.id, owner, wd->id); }, args);
+	}
+	// a call-in without an answer, as Ask and Each, but a pass that can hears it in the engine
+	template<class Hears, class Args> void Direct(const char* callin, Hears hears, Args args) {
+		if (!missing.empty()) return;
 		const CallIn& c = PassesOf(callin);
-		const bool fakesOnly = std::exchange(fake, false), made = c.name == "ProjectileCreated";
+		const bool fakesOnly = std::exchange(fake, false);
 		for (const Listed& l : c.list) {
 			Rule* rule = !fakesOnly || l.seesFakes ? Of(*l.pass) : nullptr;
 			if (rule == nullptr) continue;
-			if (PassWatch::Watched(l.pass->name, callin) || !rule->PassShot(l.pass->name, made, p.id, owner, wd->id)) One(c, l, rule, args);
+			if (PassWatch::Watched(l.pass->name, callin) || !hears(rule, l.pass->name)) One(c, l, rule, args);
 		}
 	}
 	// each pass gets the damage the one before returned; the last impulse given stands

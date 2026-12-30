@@ -297,6 +297,11 @@ bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fr
 	    || (t->unitDef->IsImmobileUnit() && (t->losStatus[army] & LOS_PREVLOS) != 0);
 }
 
+bool IntelCoverage::PassGone(const std::string& name, const UnitGone& gone) {
+	Destroyed(gone.unit);
+	return true;
+}
+
 int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	constexpr int DEF = 1, TEAM = 2, CARGO = 3, SYNCED = 8;   // DESIGN: the call-ins' arguments after the first
 	const int32_t id = luaL_checkint(L, first);

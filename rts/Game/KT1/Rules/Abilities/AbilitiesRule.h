@@ -35,6 +35,7 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassGone(const std::string& name, const UnitGone& gone) override;
 	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	void Flush();                                            // does what the notes ask
 	std::map<int32_t, float> fixed;                          // by army: a development build's build seconds; not saved

@@ -119,6 +119,11 @@ public:
 	}
 	void RunPass(const std::string&, int f) override { Frame(f, f % MatchFacts::Every(PUBLISH_S) == 0); }
 	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override { return ask.Id() == CMD_CAPTURE ? OrderAnswer::Ask : OrderAnswer::Nothing; }
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		if (name == SCORE_PASS) return false;
+		cap.Destroyed(gone.unit);
+		return true;
+	}
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override {
 		const auto I = [L, first](size_t i) { return luaL_checkint(L, first + static_cast<int>(i)); };
 		if (pass == SCORE_PASS) {

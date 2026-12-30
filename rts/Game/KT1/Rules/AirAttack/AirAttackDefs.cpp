@@ -99,6 +99,12 @@ bool AirAttack::PassHears(const std::string&, const OrderAsk& order) {
 	if (!order.fromLua) PassOrdered(order.unit);
 	return true;
 }
+bool AirAttack::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == CIRCLING) CircleDestroyed(gone.unit);
+	else state.passes.erase(gone.unit);
+	return true;
+}
+
 int AirAttack::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first);
 	const bool circles = name == CIRCLING;

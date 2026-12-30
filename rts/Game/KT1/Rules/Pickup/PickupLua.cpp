@@ -136,6 +136,11 @@ OrderAnswer Pickup::PassAllow(const std::string&, const OrderAsk& ask) {
 	return OrderSays(Allow(ask.unit, ask.team, ask.Id(), ask.params, ask.Shift(), ask.Internal(), ferry));
 }
 
+bool Pickup::PassGone(const std::string& name, const UnitGone& gone) {
+	Destroyed(gone.unit);
+	return true;
+}
+
 int Pickup::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	constexpr int TEAM = 2, CMD = 3, PARAMS = 4, TRANSPORT = 3;   // DESIGN: the call-ins' arguments after the unit
 	const int unit = luaL_checkint(L, first);

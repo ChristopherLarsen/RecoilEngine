@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Projectiles/ProjectileState.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Projectiles/FiringSpread.h"
 
 namespace KT1::Core::Projectiles {
@@ -20,6 +21,7 @@ constexpr float LOFT_STEEP = 1.3f; // DESIGN: the steepest launch, radians
 constexpr int32_t LOFT_OVER = 2;   // DESIGN: steps of travel, at 30 a second, within which the top counts as reached
 constexpr int32_t RISE_WAIT = 2;   // DESIGN: the Lua's 2 steps, at 30 a second, before a shell can be back at its launch height
 
+bool ByUnit() { return (Move::matchSpeed.ruleDirect & Move::RULE_DEATHS) != 0; }   // a unit's end looks at its own passes, not at every one
 float Length(const V3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 int32_t CountOf(const std::map<int32_t, int32_t>& m, int32_t u) { const auto it = m.find(u); return it == m.end() ? 0 : it->second; }
 void Less(std::map<int32_t, int32_t>& m, int32_t u) {
@@ -320,6 +322,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 		// enemy the segment crosses keeps colliding; allies pass on the engine's CollideFriendly. e.list stays empty here
 		// and is kept for older saves, whose passes EndPass still undoes.
 		passList[pro] = e;
+		if (ByUnit()) Passes(pro, e.target);
 		if (e.target != NONE) { ++pins[e.target]; Refresh(e.target, world); }
 		for (const int32_t u : e.list) { ++passes[u]; Refresh(u, world); }
 	}
@@ -406,6 +409,25 @@ void ProjectileState::Followed(int32_t pro, int32_t unit) {
 void ProjectileState::FollowedAll() {
 	followers.clear();
 	for (const auto& [pro, f] : flights) Followed(pro, f.unit);
+	passers.clear();
+	if (!ByUnit()) return;
+	for (const auto& [pro, p] : passList) {
+		Passes(pro, p.target);
+		for (const int32_t u : p.list) Passes(pro, u);
+	}
+}
+
+void ProjectileState::Passes(int32_t pro, int32_t unit) {
+	if (unit == NONE) return;
+	std::vector<int32_t>& list = passers[unit];
+	if (list.size() == list.capacity()) {   // before it grows: the passes that ended
+		std::erase_if(list, [&](int32_t id) {
+			const auto it = passList.find(id);
+			return it == passList.end() || (it->second.target != unit && std::find(it->second.list.begin(), it->second.list.end(), unit) == it->second.list.end());
+		});
+		if (list.size() * 2 > list.capacity()) list.reserve(std::max<size_t>(8, list.capacity() * 2));
+	}
+	list.push_back(pro);
 }
 
 void ProjectileState::UnitGone(int32_t unit) {
@@ -419,15 +441,20 @@ void ProjectileState::UnitGone(int32_t unit) {
 	}
 	// An old instance ending later must not restore its cached flag on a
 	// replacement unit, or decrement a count belonging to that replacement.
+	const auto leave = [unit](Pass& pass) {
+		if (pass.target == unit) pass.target = NONE;
+		std::erase(pass.list, unit);
+	};
+	const auto mine = passers.extract(unit);
 	if (!passes.count(unit) && !pins.count(unit) && !origCollide.count(unit)) return;
 	passes.erase(unit);
 	pins.erase(unit);
 	origCollide.erase(unit);
-	for (auto& entry : passList) {
-		Pass& pass = entry.second;
-		if (pass.target == unit) pass.target = NONE;
-		std::erase(pass.list, unit);
-	}
+	if (ByUnit()) {
+		if (mine.empty()) return;
+		for (const int32_t pro : mine.mapped())
+			if (const auto it = passList.find(pro); it != passList.end()) leave(it->second);
+	} else for (auto& entry : passList) leave(entry.second);
 }
 
 // a high shell's step: the gravity made up, and what the tests read

@@ -298,6 +298,15 @@ int Carry::StagingCallIn(const std::string& callin, lua_State* L, int first) {
 	return 0;
 }
 
+void Carry::CarrierGone(int32_t unit) {
+	CargoDeath* death = state.StoredCount(unit) > 0 ? CargoDeath::Find() : nullptr;   // ORD-014 v3 R4
+	if (death != nullptr) {
+		death->RemoveStored(unit);
+		death->Flush();
+	}
+	CargoDestroyed(unit);
+}
+
 int Carry::CargoCallIn(const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first);
 	if (callin == "UnitLoaded") {
@@ -323,14 +332,15 @@ int Carry::CargoCallIn(const std::string& callin, lua_State* L, int first) {
 		lua_pushnumber(L, PreDamaged(unit, damage) ? 0.0f : damage);
 		return 1;
 	} else if (callin == "UnitDestroyed") {
-		CargoDeath* death = state.StoredCount(unit) > 0 ? CargoDeath::Find() : nullptr;   // ORD-014 v3 R4
-		if (death != nullptr) {
-			death->RemoveStored(unit);
-			death->Flush();
-		}
-		CargoDestroyed(unit);
+		CarrierGone(unit);
 	}
 	return 0;
+}
+
+bool Carry::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == STAGING) PadsDestroyed(gone.unit);
+	else CarrierGone(gone.unit);
+	return true;
 }
 
 int Carry::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {

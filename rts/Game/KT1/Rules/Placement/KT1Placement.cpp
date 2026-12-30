@@ -212,6 +212,13 @@ OrderAnswer PlacementRule::PassAllow(const std::string& name, const OrderAsk& as
 	return OrderSays(Command(ask.unit, ask.team, ask.Id(), ask.params, ask.Shift(), ask.order.GetOpts()));
 }
 
+bool PlacementRule::PassGone(const std::string& name, const UnitGone& gone) {
+	if (Check::InCheck(NAME)) return false;
+	const Check::Running running(NAME, false);
+	UnitDestroyed(gone.unit);
+	return true;
+}
+
 int PlacementRule::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const bool check = Check::InCheck(NAME);
 	const Check::Running running(NAME, check);

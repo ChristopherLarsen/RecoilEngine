@@ -113,6 +113,9 @@ namespace KT1 {
 		virtual bool PassHears(const std::string& name, const OrderAsk& order) { return false; }
 		// ProjectileCreated (made) or ProjectileDestroyed without Lua (kt1ruledirect): as PassHears
 		virtual bool PassShot(const std::string& name, bool made, int projectile, int owner, int weapon) { return false; }
+		// UnitDestroyed without Lua (kt1ruledirect): as PassHears. A rule answers for what its call-in reads of these four
+		struct UnitGone { int unit, def, team, weapon; };
+		virtual bool PassGone(const std::string& name, const UnitGone& gone) { return false; }
 		// a player's message to the rules (LuaRules' RecvLuaMsg), before Lua sees it; true: handled, nothing else gets it
 		virtual bool PlayerMessage(const std::string& msg, int player) { return false; }
 		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on
