@@ -18,10 +18,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
@@ -815,6 +817,9 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 		return false;
 	}
 	const bool shift = cmd != CMD_STOP && (c.GetOpts() & SHIFT_KEY) != 0;
+	// kt1orderspread: an order queued behind a group order that still waits its turn: that one starts now, or it would replace this one
+	if (shift && !issuing && player >= 0 && Core::Move::matchSpeed.orderSpread > 0 && !state.batches.empty())
+		if (const size_t due = state.BatchesThrough(u.id); due > 0) Serve(gs->frameNum, due);
 	if (shift && !issuing) Advance(u);   // a hold just due is the one the order queues behind
 	const auto held = state.held.find(u.id);
 	if (held == state.held.end() || issuing) return true;
@@ -865,7 +870,7 @@ void Formations::RunPass(const std::string& name, int frame) {
 		if (hasGuard && frame % Core::Rate::Every(GUARD_STEP_S) == 0) GuardFrame();
 		return;
 	}
-	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); Serve(frame); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); Serve(frame, state.BatchesDue(Core::PerStep::Budget(Core::Move::matchSpeed.orderSpread, GAME_SPEED))); }
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLead); LeadPass(frame); }
 	if (frame % Core::Rate::Every(LAG_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLags); Lags(); }
 	const KT1::StepCosts::Slice rest(KT1::StepCosts::FORest);
@@ -911,10 +916,15 @@ void Formations::RestAhead(int32_t frame) {
 	}
 }
 
-void Formations::Serve(int frame) {
-	const std::vector<F::Batch> list = std::move(state.batches);
+void Formations::Serve(int frame, size_t due) {
+	std::vector<F::Batch> list = std::move(state.batches);
 	state.batches.clear();
-	uint32_t batch = 0;
+	if (due < list.size()) {   // kt1orderspread: the rest keep their order and start in the next steps
+		state.batches.assign(std::make_move_iterator(list.begin() + static_cast<std::ptrdiff_t>(due)), std::make_move_iterator(list.end()));
+		list.resize(due);
+	}
+	if (frame != servedAt) servedNow = 0;
+	servedAt = frame;
 	for (const F::Batch& b : list) {
 		const F::FormationParams p = b.Params();
 		MoveOrder o;
@@ -931,9 +941,10 @@ void Formations::Serve(int frame) {
 		o.originZ = p.originZ;
 		// MO3b (PARITY:DS-000029): one group order is one command, so its units do not push each other. The order comes here without
 		// the player's mark; each batch gets its own, apart from those of the player's orders of this frame
-		Command::kt1IssueScope = Core::Move::BatchIssueId(frame, batch++);
+		const uint64_t before = Command::kt1IssueScope;
+		Command::kt1IssueScope = Core::Move::BatchIssueId(frame, servedNow++);
 		Move(b.units, o);
-		Command::kt1IssueScope = 0;
+		Command::kt1IssueScope = before;
 		++state.served;
 		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
 		Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);

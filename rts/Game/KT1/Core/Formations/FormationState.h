@@ -256,6 +256,19 @@ struct State {
 		for (Batch& b: batches) std::erase(b.units, id);
 		std::erase_if(batches, [](const Batch& b) { return b.units.empty(); });
 	}
+	// how many of the batches start this step, for at most `most` units: whole groups in their order, one at least; 0 or less: all
+	size_t BatchesDue(int32_t most) const {
+		if (most <= 0) return batches.size();
+		size_t n = 0;
+		for (size_t units = 0; n < batches.size() && (n == 0 || units + batches[n].units.size() <= static_cast<size_t>(most)); ++n) units += batches[n].units.size();
+		return n;
+	}
+	// the batches up to the last one the unit is in; 0: it waits in none
+	size_t BatchesThrough(UnitId id) const {
+		size_t n = batches.size();
+		while (n > 0 && std::find(batches[n - 1].units.begin(), batches[n - 1].units.end(), id) == batches[n - 1].units.end()) --n;
+		return n;
+	}
 	void QueueFormation(UnitId id, int32_t team, bool shift, std::vector<float> params) {
 		if (!shift) CancelPending(id);
 		Batch order{team, shift, std::move(params), {}};
