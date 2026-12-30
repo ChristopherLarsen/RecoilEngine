@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "TieBreak.h"
 
 namespace KT1::Core::Orders {
 
@@ -136,37 +137,29 @@ bool DrivesAhead(Pass& w, const Mover& u, const MoveTrack& m) {
 
 // ---- the redirect --------------------------------------------------------------------------------------------------
 
+int32_t Squares(const Pass& w, const FillAnswer& a) { return (a.cost >= 0) ? a.cost : a.hasVisited ? static_cast<int32_t>(a.visited) : w.p.fillSquares; }
+
 void Charge(Pass& w, const FillAnswer& a) {
 	constexpr int32_t ENOUGH = 1000000000;   // DESIGN: the sum stays within 32 bits; the next pass keeps one whole fill of it
-	const int32_t squares = (a.cost >= 0) ? a.cost : a.hasVisited ? static_cast<int32_t>(a.visited) : w.p.fillSquares;
 	if (w.state.fillSquaresUsed < ENOUGH)
-		w.state.fillSquaresUsed += squares;
+		w.state.fillSquaresUsed += Squares(w, a);
 }
 
-// Lua ApplyRedirect, R1 ties: of the reachable points as near the goal as (nx, nz), the one nearest the unit
-void BreakTies(Pass& w, const Mover& u, const MoveTrack& m, bool exact, float& nx, float& nz) {
+// Lua ApplyRedirect, R1 ties: of the reachable points as near the goal as (nx, nz), the one nearest the unit (TieBreak.h).
+// first: the fill that led here. Where it ran to its limit, fewer fills change nothing else: the debt is past the cap the next pass puts on it
+// already, and an area larger than the limit is never kept as closed
+void BreakTies(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer& first, bool exact, float& nx, float& nz) {
+	const TieAsk t{m.gx, m.gz, u.f.x, u.f.z, w.set.mapX, w.set.mapZ, w.p.tieTolerance, w.p.tiePoints, exact};
 	const float r = DetMath::Dist2(nx - m.gx, nz - m.gz);
-	float bd = Gap2(nx, nz, u.f.x, u.f.z);
-	for (int32_t k = 0; k < w.p.tiePoints; ++k) {
-		float px = 0;
-		float pz = 0;
-		TiePoint(k, m.gx, m.gz, r, w.p, px, pz);
-		if (!(px > 0 && pz > 0 && px < w.set.mapX && pz < w.set.mapZ))
-			continue;
-		const FillAnswer a = w.port.Probe(u.f.unit, k, px, pz);
+	const auto point = [&](int32_t k, float& px, float& pz) { TiePoint(k, m.gx, m.gz, r, w.p, px, pz); };
+	const auto answer = [&](const FillAnswer& a) {
 		Charge(w, a);
-		const bool ok = a.verdict == Reach::Reachable;
-		if (ok && a.hasNearest && exact) {
-			px = a.nx;
-			pz = a.nz;
-		}
-		const float d = Gap2(px, pz, u.f.x, u.f.z);
-		if (ok && d < bd && TieNear(px, pz, m.gx, m.gz, r, w.p.tieTolerance)) {
-			nx = px;
-			nz = pz;
-			bd = d;
-		}
-	}
+		return TieAnswer{a.verdict == Reach::Reachable, a.hasNearest, a.nx, a.nz};
+	};
+	if (w.p.tiesNearest && first.verdict == Reach::Undecided && Squares(w, first) >= w.p.fillSquares)
+		BreakTiesNearest(t, r, point, [&](int32_t k, float& px, float& pz) { return answer(w.port.ProbeTie(u.f.unit, k, px, pz)); }, nx, nz);
+	else
+		BreakTiesInTurn(t, r, point, [&](int32_t k, float& px, float& pz) { return answer(w.port.Probe(u.f.unit, k, px, pz)); }, nx, nz);
 }
 
 // the redirect's move put in front: INSERT at the queue's head
@@ -190,7 +183,7 @@ void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer
 	// A completed exact fill has already ranked every reachable footprint centre against
 	// the player's point. Probing a circle with a tolerance can only replace it with a worse stop.
 	if (!exact || answer.verdict != Reach::Unreachable)
-		BreakTies(w, u, m, exact, nx, nz);
+		BreakTies(w, u, m, answer, exact, nx, nz);
 	const int32_t tries = m.tries;
 	float tx = 0;
 	float tz = 0;
