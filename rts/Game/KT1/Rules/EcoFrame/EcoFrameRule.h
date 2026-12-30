@@ -19,6 +19,8 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 
+struct Command;
+
 namespace KT1 {
 
 class EcoFrame : public Rule {
