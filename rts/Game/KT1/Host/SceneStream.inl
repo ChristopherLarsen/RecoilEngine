@@ -26,7 +26,7 @@ struct Uniform {
 struct Value { GLfloat f[16]{}; GLint i[4]{}; };
 struct Pipeline {
 	GLuint program = 0;
-	GLint square = -1, eye = -1, color = 0;
+	GLint square = -1, eye = -1, color = 0, screenY = -1;
 	std::vector<Uniform> vars;
 	// Link a private instance of the driver's actual compiled shader. None
 	// of the worker's uniforms can change the producer's shader cache.
@@ -68,6 +68,7 @@ struct Pipeline {
 				continue;
 			}
 			if (std::strcmp(name,"texSquare")==0) square = to;
+			if (std::strcmp(name,"kt1ScreenY")==0) screenY = to;
 			if (std::strcmp(name,"cameraPos")==0 && type==GL_FLOAT_VEC3) eye = to;
 			bool integral = false;
 			switch (type) {
@@ -117,7 +118,7 @@ struct Material {
 		}
 		glActiveTexture(active);
 	}
-	void Bind() const {
+	void Bind(bool mirrored) const {
 		glUseProgram(pipeline->program);
 		if (culling) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
 		glCullFace(face); glFrontFace(winding); glDepthFunc(depth);
@@ -140,6 +141,7 @@ struct Material {
 				default: glUniform1i(u.output,v.i[0]); break;
 			}
 		}
+		if (mirrored && pipeline->screenY >= 0) glUniform1f(pipeline->screenY,-1.f);
 	}
 };
 struct Patch {
@@ -187,17 +189,13 @@ struct Frame {
 	}
 };
 
-struct CameraMove {
-	Core::DrawHost::PanStep eye{}, delta{};
-	Matrix view{}, vp{}, inverse{}, inverseVP{};
-};
-
 // Geometry, color target, instance stream and presentation-time UBO belong
 // to this context. Source vertex/index buffers are only read until release.
 struct Renderer {
 	GLuint target=0, color=0, depth=0, vao[2]={}, buf[3]={};
-	int width=0, height=0;
-	bool BindTarget(int w, int h) {
+	GLuint smooth=0, smoothColor=0;   // with anti-aliasing the scene is drawn here and resolved into target
+	int width=0, height=0, multi=0;
+	bool BindTarget(int w, int h, int samples) {
 		if (!target) {
 			glGenVertexArrays(2,vao);
 			glGenBuffers(3,buf);
@@ -206,50 +204,66 @@ struct Renderer {
 			glGenRenderbuffers(1,&depth);
 		}
 		glBindFramebuffer(GL_FRAMEBUFFER,target);
-		if (w!=width || h!=height) {
+		if (w!=width || h!=height || samples!=multi) {
+			if (samples>0 && !smooth) {
+				glGenFramebuffers(1,&smooth);
+				glGenRenderbuffers(1,&smoothColor);
+			}
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D,color);
 			glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
 			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
 			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 			glBindRenderbuffer(GL_RENDERBUFFER,depth);
-			glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,w,h);
+			glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_DEPTH_COMPONENT24,w,h);
 			glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);
-			glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,samples>0 ? 0 : depth);
 			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
-			width=w; height=h;
+			if (samples>0) {
+				glBindRenderbuffer(GL_RENDERBUFFER,smoothColor);
+				glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_RGBA8,w,h);
+				glBindFramebuffer(GL_FRAMEBUFFER,smooth);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,smoothColor);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
+				if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+			}
+			width=w; height=h; multi=samples;
 		}
+		if (samples>0) glBindFramebuffer(GL_FRAMEBUFFER,smooth);
 		return true;
 	}
 	void Destroy() {
 		if (!target) return;
 		glDeleteFramebuffers(1,&target);
+		if (smooth) { glDeleteFramebuffers(1,&smooth); glDeleteRenderbuffers(1,&smoothColor); }
 		glDeleteTextures(1,&color);
 		glDeleteRenderbuffers(1,&depth);
 		glDeleteBuffers(3,buf);
 		glDeleteVertexArrays(2,vao);
 	}
 	template<typename RestoreMarks>
-	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, const CameraMove* panView, RestoreMarks restoreMarks) {
-		if (!BindTarget(w,h)) return false;
-		if (zeroOne) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
+	bool Draw(const Frame& f,int w,int h,int samples,float at,bool zeroOne, const Core::DrawHost::CameraView* move, RestoreMarks restoreMarks) {
+		if (!BindTarget(w,h,samples)) return false;
+		// A window is stored top row first, a buffer bottom row first, and the card's sample points do not turn with it: the
+		// same edge covers other samples in each. Drawn upside down and turned by the resolve, both have the same picture.
+		const bool mirrored = samples>0 && zeroOne;
+		if (zeroOne) glClipControl(mirrored ? GL_UPPER_LEFT : GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glViewport(0,0,w,h);
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
 		glClearColor(f.clear[0],f.clear[1],f.clear[2],f.clear[3]);
 		glEnable(GL_DEPTH_TEST);
 		glDepthMask(GL_TRUE);
 		glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-		glMatrixMode(GL_PROJECTION); glLoadMatrixf(f.proj.data());
+		glMatrixMode(GL_PROJECTION); glLoadMatrixf(move ? move->proj.data() : f.proj.data());
 		glMatrixMode(GL_MODELVIEW);
-		if (panView) glLoadMatrixf(Core::DrawHost::ShiftView(f.view,panView->delta).data());
-		else glLoadMatrixf(f.view.data());
+		glLoadMatrixf(move ? move->view.data() : f.view.data());
 		glFogfv(GL_FOG_COLOR,f.fog.data());
 		glFogf(GL_FOG_START,f.fogStart); glFogf(GL_FOG_END,f.fogEnd); glFogf(GL_FOG_DENSITY,f.density);
 		glBindVertexArray(vao[0]);
 		glEnableVertexAttribArray(0);
-		f.ground.Bind();
-		if (panView && f.ground.pipeline->eye>=0)
-			glUniform3f(f.ground.pipeline->eye,panView->eye[0]+panView->delta[0],panView->eye[1]+panView->delta[1],panView->eye[2]+panView->delta[2]);
+		f.ground.Bind(mirrored);
+		if (move && f.ground.pipeline->eye>=0)
+			glUniform3fv(f.ground.pipeline->eye,1,move->eye.data());
 		if (f.ground.pipeline->color==5) {
 			const GLenum mrt[] = {GL_NONE,GL_NONE,GL_NONE,GL_NONE,GL_NONE,GL_COLOR_ATTACHMENT0};
 			glDrawBuffers(6,mrt);
@@ -265,8 +279,8 @@ struct Renderer {
 		}
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
 		if (f.marks) restoreMarks();
-		if (panView) {
-			// Preserve the entire source range. Patch only the four player
+		if (move) {
+			// Preserve the entire source range. Patch only the player
 			// transforms on a private buffer in the worker context.
 			const auto& source=f.ubo[0];
 			glBindBuffer(GL_COPY_READ_BUFFER,source.id);
@@ -276,11 +290,12 @@ struct Renderer {
 			auto patch=[](size_t offset,const Matrix& value) {
 				glBufferSubData(GL_COPY_WRITE_BUFFER,offset,sizeof(Matrix),value.data());
 			};
-			const auto& d=panView->delta;
-			patch(offsetof(UniformMatricesBuffer,cameraView),Core::DrawHost::ShiftView(panView->view,d));
-			patch(offsetof(UniformMatricesBuffer,cameraViewProj),Core::DrawHost::ShiftView(panView->vp,d));
-			patch(offsetof(UniformMatricesBuffer,cameraViewInv),Core::DrawHost::ShiftInverse(panView->inverse,d));
-			patch(offsetof(UniformMatricesBuffer,cameraViewProjInv),Core::DrawHost::ShiftInverse(panView->inverseVP,d));
+			patch(offsetof(UniformMatricesBuffer,cameraView),move->view);
+			patch(offsetof(UniformMatricesBuffer,cameraProj),move->proj);
+			patch(offsetof(UniformMatricesBuffer,cameraViewProj),move->vp);
+			patch(offsetof(UniformMatricesBuffer,cameraViewInv),move->viewInv);
+			patch(offsetof(UniformMatricesBuffer,cameraProjInv),move->projInv);
+			patch(offsetof(UniformMatricesBuffer,cameraViewProjInv),move->vpInv);
 			glBindBufferBase(GL_UNIFORM_BUFFER,0,buf[2]);
 		} else f.ubo[0].Bind(GL_UNIFORM_BUFFER,0);
 		// UniformParamsBuffer starts with a 16-byte header, then vec4 timeInfo.
@@ -311,10 +326,16 @@ struct Renderer {
 		glVertexAttribDivisor(6,1);
 		for (size_t k=0; k<f.used; ++k) {
 			const auto& b=f.models[k];
-			b.material.Bind();
+			b.material.Bind(mirrored);
 			glBufferData(GL_ARRAY_BUFFER,b.instances.size()*sizeof(SInstanceData),b.instances.data(),GL_STREAM_DRAW);
 			glMultiDrawElementsIndirect(GL_TRIANGLES,GL_UNSIGNED_INT,b.draws.data(),GLsizei(b.draws.size()),sizeof(SDrawElementsIndirectCommand));
 		}
+		if (multi>0) {
+			glBindFramebuffer(GL_READ_FRAMEBUFFER,smooth);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);
+			glBlitFramebuffer(0,0,w,h,0,mirrored ? h : 0,w,mirrored ? 0 : h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+		}
+		if (mirrored) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glBindFramebuffer(GL_FRAMEBUFFER,0);
 		glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);

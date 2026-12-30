@@ -53,6 +53,8 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <tuple>
+#include <utility>
 #include <SDL_keyboard.h>
 
 #include <algorithm>
@@ -284,6 +286,17 @@ void CKardashevCamera::Pan(float dRight, float dFwd)
 	pos = ClampFocus(pos, curW);
 }
 
+// a pan that goes on while the key or the edge is held: this frame's share, less what the pictures in between have shown
+void CKardashevCamera::HeldPan(float dRight, float dFwd, float frameMs)
+{
+	if (frameMs > 0.0f) {
+		heldRight += dRight * 1000.0f / frameMs;
+		heldFwd += dFwd * 1000.0f / frameMs;
+	}
+	const float left = KT1::Core::DrawHost::HoldLeft(settledMs, frameMs);
+	Pan(dRight * left, dFwd * left);
+}
+
 void CKardashevCamera::KeyMove(float3 move)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -300,7 +313,7 @@ void CKardashevCamera::KeyMove(float3 move)
 	const auto step = CI::GatePan({move.x * rate, move.y * rate}, CI::PanRuns(arrowPan, KeyInput::GetKeyModState(KMOD_ALT)));
 	if (step == CI::PanStep{})
 		return;
-	Pan(step.right, step.forward);
+	HeldPan(step.right, step.forward, camHandler->GetActiveCamera()->GetFrameTime());
 	Update();
 }
 
@@ -376,7 +389,7 @@ void CKardashevCamera::ScreenEdgeMove(float3 move)
 		return;
 
 	const float rate = KeyRate() * edgeSpeed * globalRendering->lastFrameTime * 0.001f;   // 19-010: edge speed option
-	Pan(dx * rate, dy * rate);
+	HeldPan(dx * rate, dy * rate, globalRendering->lastFrameTime);
 	Update();
 }
 
@@ -419,6 +432,7 @@ void CKardashevCamera::ResetView()
 void CKardashevCamera::Wide()
 {
 	StopTrack(END_KEY);
+	course.on = false;
 	rotY = 0.0f;
 	rotated = reverting = false;
 	diveOn = false;
@@ -435,6 +449,7 @@ void CKardashevCamera::ZoomPop(float scale)
 		if (!PointerGround(g))
 			return;
 		StopTrack(END_PAN);
+		course.on = false;
 		pos = float3(g.x, 0.0f, g.z);
 		curW = tgtW = std::clamp(feel.popWidth * kcam::ELMOS_A_UNIT * scale, lim.wMin, lim.wMax);
 		rotY = 0.0f;
@@ -451,6 +466,7 @@ void CKardashevCamera::Frame(float x0, float z0, float x1, float z1, bool tight)
 {
 	const float e = tight? 0.0f: feel.frameExpand * kcam::ELMOS_A_UNIT;
 	StopTrack(END_SCRIPT);
+	course.on = false;
 	diveOn = false;
 	pos = float3((x0 + x1) * 0.5f, 0.0f, (z0 + z1) * 0.5f);
 	curW = tgtW = std::clamp(std::max(std::abs(x1 - x0), std::abs(z1 - z0)) + 2.0f * e, lim.wMin, lim.wMax);
@@ -719,11 +735,59 @@ void CKardashevCamera::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float now = spring_gettime().toSecsf();
 	const float dt = (lastTick < 0.0f)? 0.0f: std::clamp(now - lastTick, 0.0f, 0.1f);
-	lastTick = now;
+	lastTick = std::max(now, lastTick);   // Settle may have gone past now
 
 	if (refitNeeded || std::abs(Aspect() - fitAspect) > 1e-3f)
 		Refit(); // the zoom keeps its width
 
+	Advance(dt);
+}
+
+// what the pictures since the last frame showed of its course is done: the next step starts there
+void CKardashevCamera::Settle(float shownMs)
+{
+	settledMs = 0.0f;
+	heldRight = heldFwd = 0.0f;
+	if (!std::exchange(course.on, false) || shownMs <= 0.0f)
+		return;
+
+	const auto from = course.at[0], to = course.At(shownMs);
+	pos.x += to.x - from.x;
+	pos.z += to.z - from.z;
+	curW *= to.width / from.width;
+	rotY += KT1::Core::DrawHost::Turned(from.heading, to.heading);
+	spinElev += to.elevation - from.elevation;
+	settledMs = shownMs;
+	lastTick += shownMs * 0.001f;
+}
+
+bool CKardashevCamera::Course(KT1::Core::DrawHost::CameraCourse& out)
+{
+	course.on = false;
+	if (trackMode != TRACK_NONE || looking || (heldRight == 0.0f && heldFwd == 0.0f && curW == tgtW && !(rotated && reverting)))
+		return false;
+
+	// the same steps as the next frames would take, and then everything back
+	const auto was = std::make_tuple(pos, dir, curW, tgtW, curDist, curMeasure, fov, rotX, rotY, spinElev, rotated, reverting, diveOn, SupComCamFar::maxNear);
+	for (size_t i = 0; i < course.at.size(); i++) {
+		if (i > 0) {
+			constexpr float dt = KT1::Core::DrawHost::CameraCourse::STEP_MS * 0.001f;
+			const float3 h = Heading();
+			pos = ClampFocus(pos + (float3(-h.z, 0.0f, h.x) * heldRight + h * heldFwd) * dt, curW);
+			Advance(dt);
+		}
+		const float3 eye = GetPos();
+		course.at[i] = {{eye.x, eye.y, eye.z}, rotX, rotY, fov, pos.x, pos.z, curW, spinElev};
+	}
+	std::tie(pos, dir, curW, tgtW, curDist, curMeasure, fov, rotX, rotY, spinElev, rotated, reverting, diveOn, SupComCamFar::maxNear) = was;
+	course.on = true;
+	out = course;
+	return true;
+}
+
+// the view dt seconds on
+void CKardashevCamera::Advance(float dt)
+{
 	const float w0 = curW;
 
 	// C-5: the zoom glides in log2 space, the rest times k plus a floor a second (wall time: it runs while paused too).
@@ -810,12 +874,14 @@ void CKardashevCamera::SetPos(const float3& newPos)
 	if (std::abs(newPos.x - pos.x) + std::abs(newPos.z - pos.z) > kcam::PAN_TOL)
 		StopTrack(END_SCRIPT);
 	diveOn = false;
+	course.on = false;
 	pos = ClampFocus(newPos, curW);
 	Update();
 }
 
 void CKardashevCamera::SetRot(const float3& newRot)
 {
+	course.on = false;
 	const bool pitched = std::abs(newRot.x - rotX) > 0.005f;
 	Orient(newRot.y, pitched? newRot.x - math::HALFPI: -100.0f, -1);
 	Update();
@@ -923,6 +989,7 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const auto Has = [&](const char* k) { return sm.find(k) != sm.cend(); };
+	course.on = false;
 
 	{
 		bool refit = false;

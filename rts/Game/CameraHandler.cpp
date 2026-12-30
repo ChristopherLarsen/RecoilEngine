@@ -6,6 +6,7 @@
 #include <cstdarg> // va_start
 
 #include "CameraHandler.h"
+#include "Game/KT1/Core/DrawHost/CameraCourse.h"
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 
 #include "Action.h"
@@ -281,6 +282,8 @@ void CCameraHandler::UpdateController(CPlayer* player, bool fpsMode)
 	const bool fusEdgeMove = ( globalRendering->fullScreen && fullscreenEdgeMove);
 	const bool winEdgeMove = (!globalRendering->fullScreen && windowedEdgeMove);
 
+	camCon.Settle(KT1::AsyncView::TakeShown()); // KT1 hook: AsyncView
+
 	// We have to update transition both before and after updating the controller:
 	// before: if the controller makes a new begincam, it needs to take into account previous transitions
 	// after: apply changes made by the controller with 0 time transition.
@@ -299,6 +302,12 @@ void CCameraHandler::UpdateController(CPlayer* player, bool fpsMode)
 	camCon.Update();
 
 	UpdateTransition();
+
+	if (!fpsMode && KT1::AsyncView::WantsCourse()) { // KT1 hook: AsyncView (only while the controller alone places the view)
+		KT1::Core::DrawHost::CameraCourse course;
+		if (camera->GetPos() == camCon.GetPos() && camera->GetRot() == camCon.GetRot() && camera->GetVFOV() == camCon.GetFOV() && camCon.Course(course))
+			KT1::AsyncView::Course(course, *camera);
+	}
 
 	const float3& newRot = camera->GetRot();
 	if (!newRot.equals(lastCamRot, 0.001f)) { // 0.001 rad tolerance ~0.057°
