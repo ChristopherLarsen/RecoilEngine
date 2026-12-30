@@ -546,11 +546,12 @@ endif()
 		"static std::pair<float, float> TerrainBox(|bool CSupComGroundMoveType::FootprintBlocked("
 		"|bool CSupComGroundMoveType::FootprintBox(|bool CSupComGroundMoveType::SquaresImpassable("
 		"|static const std::vector<float3>& NearOffsets(|int CSupComGroundMoveType::FindGap(|int CSupComGroundMoveType::FindTwoWide("
-		"|int CSupComGroundMoveType::RememberedGap(|bool CSupComGroundMoveType::NoWallNear(|bool CSupComGroundMoveType::GapAt("
+		"|int CSupComGroundMoveType::RememberedGap(|bool CSupComGroundMoveType::NoWallNear(|int CSupComGroundMoveType::GapAxisAt(|bool CSupComGroundMoveType::GapAt("
 		"|int CSupComGroundMoveType::StructGapOpen(|bool CSupComGroundMoveType::NoStructureNear(|bool CSupComGroundMoveType::StructureGapAt(")
 	string(CONCAT crowd_crossing_starts
-		"static const CSupComGroundMoveType* TrafficMover(|static float3 TravelDirOf("
-		"|KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf("
+		"static const CSupComGroundMoveType* TrafficMover(|static float3 TravelDirBy("
+		"|static float3 TravelDirOf(const CUnit* u)|KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf("
+		"|KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartBy("
 		"|static KT1::Core::Move::CrossField<CUnit> crossField|void CSupComGroundMoveType::BeginCrossStep("
 		"|void CSupComGroundMoveType::BeginCrossUnit(|void CSupComGroundMoveType::StartMovingRaw("
 		"|void CSupComGroundMoveType::StartMoving(|void CSupComGroundMoveType::StopMoving("
@@ -558,7 +559,10 @@ endif()
 		"|bool CSupComGroundMoveType::BuildCrossField(|bool CSupComGroundMoveType::BeginLooksAhead(|void CSupComGroundMoveType::LookAhead("
 		"|bool CSupComGroundMoveType::CrossingAhead(|float CSupComGroundMoveType::CrossReach(|KT1::Core::Move::CrossLook CSupComGroundMoveType::CrossLookOf("
 		"|void CSupComGroundMoveType::UpdateCrossing(|void CSupComGroundMoveType::CrossingUnits(|float CSupComGroundMoveType::BehindLook("
-		"|void CSupComGroundMoveType::GiveWayAmong("
+		"|KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverBy(|template<class Faces> KT1::Core::Move::CrossChoice CSupComGroundMoveType::GiveWay("
+		"|struct CSupComGroundMoveType::LiveFaces {|// kt1hashonce 16: that look on all threads before the serial loop|struct CSupComGroundMoveType::FaceReader {"
+		"|void CSupComGroundMoveType::NoteStepped(|void CSupComGroundMoveType::NoteStanding(|bool CSupComGroundMoveType::BeginLooksRoundAhead("
+		"|void CSupComGroundMoveType::LookRoundAhead(|bool CSupComGroundMoveType::LookedAhead(|bool CSupComGroundMoveType::FaceHolds(|void CSupComGroundMoveType::LookTurnOver("
 		"|std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead("
 		"|void CSupComGroundMoveType::WorkOutStep(|bool CSupComGroundMoveType::StepWorkedOut(")
 	string(CONCAT crowd_line_starts

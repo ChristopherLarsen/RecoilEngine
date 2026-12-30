@@ -57,7 +57,7 @@ private:
 
 inline HashOnce hashOnce;
 
-enum HashOnceBits : int { HASH_ONCE = 1, HASH_HEADINGS = 2, HASH_CHECK = 4, HASH_STEPS = 8 };
+enum HashOnceBits : int { HASH_ONCE = 1, HASH_HEADINGS = 2, HASH_CHECK = 4, HASH_STEPS = 8, HASH_LOOKS = 16 };
 
 } // namespace KT1::Core::Move
 

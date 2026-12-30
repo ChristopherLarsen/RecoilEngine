@@ -29,7 +29,8 @@ struct SpeedChoices {
 	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField, off until measured),
 	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured)
 	int crowdFast = 251;
-	int hashOnce = 0;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2 and 8 against the serial turn and log a difference,
+	int hashOnce = 0;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
+	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
 	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum; off until measured
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
@@ -61,7 +62,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
-	c.hashOnce = read("kt1hashonce", c.hashOnce, 15);
+	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 2047);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);

@@ -62,6 +62,7 @@ public:
 
 	// something other than the units' own turns has written, or may have: no note holds for the rest of this step
 	void Stale() { stale = true; }
+	bool IsStale() const { return stale; }
 
 	bool Holds(int id) const
 	{

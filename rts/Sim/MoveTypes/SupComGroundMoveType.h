@@ -65,6 +65,10 @@ public:
 	/// kt1hashonce 8: true: WorkOutStep for every unit, on any thread, before the loop and before BeginCrossStep
 	static bool BeginStepsAhead(int units);
 	void WorkOutStep();
+	/// kt1hashonce 16, after BeginStepsAhead and before WorkOutStep; then after BeginCrossStep: true: LookRoundAhead for every unit, on any thread
+	static bool BeginFacesAhead(const std::vector<int>& turns);
+	static bool BeginLooksRoundAhead();
+	void LookRoundAhead() const;
 	/// kt1crowdfast 2048: true: WaterLineAhead for every unit, on any thread, before the loop's first unit
 	static bool BeginWaterLineAhead();
 	void WaterLineAhead() const;
@@ -253,6 +257,7 @@ private:
 	void UpdateCrossing();
 	// KT1 march cost (Core/Move/CrossField.h)
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
+	static KT1::Core::Move::CrossMover CrossMoverBy(const CUnit* u, bool& line);
 	static bool CrossFieldReady();
 	static bool BuildCrossField();
 	bool CrossingAhead(const KT1::Core::Move::CrossLook& look, int thread) const;
@@ -261,8 +266,19 @@ private:
 	void CrossingUnits(const float3& dir, float reach) const;
 	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
+	struct LiveFaces;
+	struct FacesAhead;
+	template<class Faces> KT1::Core::Move::CrossChoice GiveWay(const std::vector<CUnit*>& units, const float3& dir, int held, const Faces& faces) const;
+	struct FaceReader;
+	void NoteStanding() const;
+	void NoteStepped() const;
+	bool FaceHolds() const;
+	bool LookedAhead(KT1::Core::Move::CrossChoice& choice) const;
+	static void LookTurnOver(const CUnit* u);
+	static KT1::Core::Move::HeadOn HeadOnPartBy(const KT1::Core::Move::PriorityFacts& own, const KT1::Core::Move::PriorityFacts& other, bool sameTeam, bool arrives);
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
+	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos, const float3& theirs) const;
 	/// PTH-009-D: aim, or while a structure refuses the unit's steps the way off its corner (Core/Move/TrafficChecks.h OffWallAim)
 	void ForgetSlideSide();
 	float3 OffWall(const float3& aim, const float3& plain, const float3& opos) const;
@@ -397,6 +413,7 @@ private:
 	/// 03-023: recompute the cached role from the def (a load constructs through the null-owner bind, not this one's ctor body)
 	void RefreshPriorityRole();
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;   ///< MO3
+	bool ArrivingFrom(const float3& pos) const;
 	bool Arriving() const;   ///< within 4 footprints of its goal
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }

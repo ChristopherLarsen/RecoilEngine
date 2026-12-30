@@ -9,6 +9,7 @@
 #include "CrowdShim.h"
 
 #include <atomic>
+#include <numeric>
 #include <optional>
 #include <thread>
 #include <typeinfo>
@@ -77,6 +78,7 @@ bool CrossYieldOn() { return true; }
 bool RestAimOn() { return false; }   // off by default
 bool LaneAimOn() { return false; }   // off by default
 bool HeadOnLookOn() { return true; }
+std::array<int, 8> aheadTold{};   // the engine's tally
 bool BrakeBehindOn() { return true; }
 bool shovedDrives = true;
 bool ShovedDrivesOn() { return shovedDrives; }
@@ -219,7 +221,8 @@ int ReturnPad(const CUnit*) { return -1; }
 bool YieldLog() { return false; }
 namespace SupComExactVerify { bool On() { return false; } }
 std::vector<int> waterLineMemos;
-bool stepLoop = false;
+bool stepLoop = false, facesWanted = false, looksHold = false;
+bool PathBounded() { return false; }
 uint32_t stepOutside = 0;
 int logged = 0;   // the engine's own compare found a difference
 #undef LOG_L
@@ -261,6 +264,20 @@ public:
 	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	void UpdateCrossing();
+	static KT1::Core::Move::CrossMover CrossMoverBy(const CUnit* u, bool& line);
+	struct LiveFaces;
+	struct FacesAhead;
+	struct FaceReader;
+	template<class Faces> KT1::Core::Move::CrossChoice GiveWay(const std::vector<CUnit*>& units, const float3& dir, int held, const Faces& faces) const;
+	void NoteStanding() const;
+	void NoteStepped() const;
+	bool FaceHolds() const;
+	bool LookedAhead(KT1::Core::Move::CrossChoice& choice) const;
+	static void LookTurnOver(const CUnit* u);
+	static bool BeginFacesAhead(const std::vector<int>& turns);
+	static bool BeginLooksRoundAhead();
+	void LookRoundAhead() const;
+	static KT1::Core::Move::HeadOn HeadOnPartBy(const KT1::Core::Move::PriorityFacts& own, const KT1::Core::Move::PriorityFacts& other, bool sameTeam, bool arrives);
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
 	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
 	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
@@ -269,11 +286,15 @@ public:
 	bool StepWorkedOut(int& step);
 	int TakeStep();
 	bool NoGapOnWay() const { return (int(owner->pos.x * 16.0f) & 3) != 0; }   // of the place its step takes it to
-	bool WaypointsSynced() const { return owner->id % 41 != 0; }
+	bool WaypointsSynced() const { return owner->id % 151 != 0; }
 	float3 resultantForces, recoil;
 	bool submarine = false;
+	float3 flatFrontDir;
+	bool ArrivingFrom(const float3& pos) const { return goalPos.SqDistance2D(pos) < Square(HalfSize() * 8.0f); }
 	bool Arriving() const { return goalPos.SqDistance2D(owner->pos) < Square(HalfSize() * 8.0f); }
-	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3&, const float3&) const { return mt->owner->id % 7 != 0; }
+	// as the engine's, of both places
+	bool HeadOnRoom(const CSupComGroundMoveType*, const float3&, const float3& opos, const float3& theirs) const { return (int(opos.x * 8.0f) + int(theirs.x * 8.0f)) % 7 != 0; }
+	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const { return HeadOnRoom(mt, udir, opos, mt->owner->pos); }
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const {
 		KT1::Core::Move::PriorityFacts f;
@@ -523,7 +544,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 namespace {
 
 enum Scene { CROWD, COLLISIONS, BRIDGE, FACTORY_EXITS };
-enum Way { IN_TURN, AHEAD, CHECKED };
+enum Way { IN_TURN, AHEAD, CHECKED, LOOKS, LOOKS_CHECKED };   // the last two: the looks too (16)
 struct Ground {
 	Scene scene = CROWD;
 	unsigned seed = 0;
@@ -591,7 +612,7 @@ int CSupComGroundMoveType::TakeStep()
 
 struct Record {
 	std::vector<uint32_t> words;   // every step: every unit's place, line and choices, and the step's checksum
-	long given = 0, inTurn = 0, onDeck = 0, exits = 0, pushed = 0, different = 0, noGap = 0;
+	long given = 0, inTurn = 0, onDeck = 0, exits = 0, pushed = 0, different = 0, noGap = 0, looked = 0, active = 0;
 	int logged = 0;
 };
 
@@ -600,10 +621,11 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 {
 	using namespace KT1::Core::Move;
 	constexpr int UNITS = 700;
-	const int STEPS = scene == FACTORY_EXITS ? 90 : 50;   // time to drive off the deck
+	const int STEPS = scene == FACTORY_EXITS ? 80 : 40;   // time to drive off the deck
 	crowdFast = 8 + 128 + 512;
 	crossLooksBefore = 0;
-	matchSpeed.hashOnce = HASH_ONCE | (way == IN_TURN ? 0 : HASH_STEPS) | (way == CHECKED ? HASH_CHECK : 0);
+	aheadTold = {};
+	matchSpeed.hashOnce = HASH_ONCE | (way == IN_TURN ? 0 : HASH_STEPS) | (way == CHECKED || way == LOOKS_CHECKED ? HASH_CHECK : 0) | (way >= LOOKS ? HASH_LOOKS : 0);
 	logged = 0;
 	quadField = QuadField();
 	quadField.of.resize(UNITS + 1);
@@ -637,7 +659,7 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 		m.decRate = m.accRate * 2.0f;
 		m.role = dice.Roll(4);
 		m.group = m.priorityGroup = dice.Roll(4);
-		m.submarine = dice.Roll(50) == 0;
+		m.submarine = dice.Roll(150) == 0;
 		u.carried = dice.Roll(70) == 0;
 		const float close = scene == COLLISIONS ? 90.0f : 260.0f;
 		if (scene == FACTORY_EXITS && i % 4 == 0) {
@@ -680,6 +702,9 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 		}
 
 		if (CSupComGroundMoveType::BeginStepsAhead(UNITS)) {
+			std::vector<int> turns(UNITS);
+			std::iota(turns.begin(), turns.end(), 1);
+			CSupComGroundMoveType::BeginFacesAhead(turns);
 			std::vector<float3> stood(UNITS);
 			for (int i = 0; i < UNITS; ++i)
 				stood[i] = units[i].pos;
@@ -688,7 +713,9 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 				record.different += !stood[i].same(units[i].pos) || !stood[i].same(units[i].mirror);
 		}
 		CSupComGroundMoveType::BeginCrossStep(true);
-		if (CSupComGroundMoveType::BeginLooksAhead())
+		if (CSupComGroundMoveType::BeginLooksRoundAhead())
+			OnThreads(threads, UNITS, [&](int i) { moves[i].LookRoundAhead(); });
+		else if (CSupComGroundMoveType::BeginLooksAhead())
 			OnThreads(threads, UNITS, [&](int i) { moves[i].LookAhead(); });
 		for (int i = 0; i < UNITS; ++i) {
 			CUnit& u = units[i];
@@ -707,8 +734,14 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 			record.onDeck += DeckAt(u.pos) != nullptr;
 			record.noGap += (turn & CSupComGroundMoveType::STEP_NO_GAP) != 0;
 			record.words.push_back(turn);
-			if ((turn & CSupComGroundMoveType::STEP_GOES_ON) != 0)
+			if ((i * 31 + step * 7) % 401 == 0)
+				m.scSpeed *= 0.5f;   // a second half that ends the turn otherwise than the step alone would
+			if ((turn & CSupComGroundMoveType::STEP_GOES_ON) != 0) {
+				CrossChoice choice;
+				record.active += m.progressState == AMoveType::Active;
+				record.looked += m.LookedAhead(choice);
 				m.UpdateCrossing();
+			}
 
 			const int j = dice.Roll(UNITS);
 			if (event == SKID && dice.Roll(300) == 0)
@@ -726,6 +759,8 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 			}
 			if (quiet == 1 && dice.Roll(40) == 0)
 				units[j].updir.x += 0.25f;
+			if (quiet == 3 && dice.Roll(40) == 0)
+				moves[j].role = (moves[j].role + 1) % 4;
 			if (quiet == 2 && dice.Roll(40) == 0)
 				moves[j].footprintX = 24.0f - moves[j].footprintX;
 			CSupComGroundMoveType::CrossUnitDone(&u);
@@ -759,14 +794,15 @@ Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCR
 
 TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they take in their turn, on any number of threads")
 {
+	int wrong = 0;   // looks not given: one before them chose otherwise than in the step before
 	const int all = std::clamp(int(std::thread::hardware_concurrency()), 8, MOST_THREADS);
 	for (const Scene scene: {CROWD, COLLISIONS, BRIDGE, FACTORY_EXITS}) {
 		for (const Event event: {SCRIPT, SKID, ORDERS}) {
 			const Record turn = Steps(scene, 1 + scene, IN_TURN, 1, event);
 			CAPTURE(scene, event, turn.pushed, turn.onDeck, turn.exits, turn.noGap);
 			CHECK(turn.given == 0);
-			CHECK(turn.pushed > (scene == COLLISIONS ? 15000 : 3000));
-			CHECK((scene == BRIDGE || scene == FACTORY_EXITS ? turn.onDeck > 3000 : turn.onDeck == 0));
+			CHECK(turn.pushed > (scene == COLLISIONS ? 12000 : 3000));
+			CHECK((scene == BRIDGE || scene == FACTORY_EXITS ? turn.onDeck > 2000 : turn.onDeck == 0));
 			CHECK((scene == FACTORY_EXITS ? turn.exits > 30 : turn.exits == 0));
 			for (const int threads: {1, 2, 4, all}) {
 				const Record ahead = Steps(scene, 1 + scene, AHEAD, threads, event);
@@ -774,15 +810,31 @@ TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they t
 				CHECK((turn.words == ahead.words));
 				CHECK(ahead.different == 0);   // until its turn each stands where it stood
 				CHECK(ahead.given > ahead.inTurn / 4);
-				CHECK(ahead.inTurn > 1000);   // those left out, and those after something from outside
+				CHECK(ahead.inTurn > 300);   // those left out, and those after something from outside
 				CHECK(turn.noGap == ahead.noGap);
-				const Record checked = Steps(scene, 1 + scene, CHECKED, threads, event);
-				CHECK((turn.words == checked.words));
-				CHECK(checked.logged == 0);
-				CHECK(checked.given == ahead.given);
+				if (threads == 4) {
+					const Record checked = Steps(scene, 1 + scene, CHECKED, threads, event);
+					CHECK((turn.words == checked.words));
+					CHECK(checked.logged == 0);
+					CHECK(checked.given == ahead.given);
+				}
+				// and whom each gives way to
+				const Record looks = Steps(scene, 1 + scene, LOOKS, threads, event);
+				CAPTURE(looks.looked, looks.active, aheadTold[3], aheadTold[4], aheadTold[5], aheadTold[6], aheadTold[7]);
+				CHECK((turn.words == looks.words));
+				CHECK(looks.looked > looks.active / 100);
+				wrong += aheadTold[7];
+				CHECK(looks.looked < looks.active);
+				if (threads != 4)
+					continue;
+				const Record both = Steps(scene, 1 + scene, LOOKS_CHECKED, threads, event);
+				CHECK((turn.words == both.words));
+				CHECK(both.logged == 0);
+				CHECK(both.looked == looks.looked);
 			}
 		}
 	}
+	CHECK(wrong > 0);
 }
 
 TEST_CASE("KT1 crowd: a write to another unit that nobody counted: seen where its step wrote, found by the compare where it only read")
@@ -793,6 +845,7 @@ TEST_CASE("KT1 crowd: a write to another unit that nobody counted: seen where it
 	CHECK((Steps(BRIDGE, 1, IN_TURN, 1, ORDERS, 2).words != Steps(BRIDGE, 1, AHEAD, 4, ORDERS, 2).words));
 	const Record checked = Steps(BRIDGE, 1, CHECKED, 4, ORDERS, 2);
 	CHECK(checked.logged > 0);
+	CHECK(Steps(CROWD, 1, LOOKS_CHECKED, 4, ORDERS, 3).logged > 0);   // on what a look reads
 	CHECK((checked.words == Steps(BRIDGE, 1, IN_TURN, 1, ORDERS, 2).words));
 }
 

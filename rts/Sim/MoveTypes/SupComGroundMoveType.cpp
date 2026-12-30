@@ -1343,6 +1343,8 @@ static int CrowdFast()
 	return KT1::Core::Move::matchSpeed.crowdFast;
 }
 
+static bool PathBounded() { return KT1::Core::TerrainTypes::PathBounds().bounded; }
+
 static std::pair<float, float> TerrainBox(const MoveDef* md, float x, float z)
 {
 	return {KT1::Core::Move::ShipStepSide(x, md->xsize, SQUARE_SIZE), KT1::Core::Move::ShipStepSide(z, md->zsize, SQUARE_SIZE)};
@@ -1794,15 +1796,19 @@ static const CSupComGroundMoveType* TrafficMover(const AMoveType* m)
 // recheck 03-019: the line a mover travels along is its velocity, not its facing (a reversing unit or a facing-rate hover
 // moves along another line); the facing stands in at rest or while it differs from the velocity by under about 45 degrees
 // (DESIGN: keeps the normal driving case unchanged)
-static float3 TravelDirOf(const CUnit* u)
+static float3 TravelDirBy(const float3& front, const float3& speed)
 {
-	const float3 facing = (u->frontdir * XZVector).SafeNormalize2D();
+	const float3 facing = (front * XZVector).SafeNormalize2D();
 
-	if (!KT1::Core::Move::Moves(u->speed.SqLength2D(), GAME_SPEED))
+	if (!KT1::Core::Move::Moves(speed.SqLength2D(), GAME_SPEED))
 		return facing;
 
-	const float3 vel = (u->speed * XZVector).SafeNormalize2D();
+	const float3 vel = (speed * XZVector).SafeNormalize2D();
 	return (vel.dot(facing) < 0.7f)? vel: facing;
+}
+static float3 TravelDirOf(const CUnit* u)
+{
+	return TravelDirBy(u->frontdir, u->speed);
 }
 
 // 03-023: one unit's facts for KT1::Core::Move::ComparePriority; mt (may be null) supplies the cached role, the
@@ -1865,26 +1871,30 @@ KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUni
 // MO3: what this unit does about u coming at it (Core/Move/TrafficChecks.h)
 KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const
 {
-	const KT1::Core::Move::PriorityFacts other = PriorityFactsOf(u, mt);
-	return KT1::Core::Move::HeadOnPart(u->team == owner->team, KT1::Core::Move::HigherPriority(own, other),
-		own.formation != 0 && own.formation == other.formation, (own.naval && !other.naval) || (own.ignoreStructures && !other.ignoreStructures),
-		Arriving() || mt == nullptr || mt->Arriving());
+	return HeadOnPartBy(own, PriorityFactsOf(u, mt), u->team == owner->team, Arriving() || mt == nullptr || mt->Arriving());
+}
+KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartBy(const KT1::Core::Move::PriorityFacts& own, const KT1::Core::Move::PriorityFacts& other, bool sameTeam, bool arrives)
+{
+	return KT1::Core::Move::HeadOnPart(sameTeam, KT1::Core::Move::HigherPriority(own, other),
+		own.formation != 0 && own.formation == other.formation, (own.naval && !other.naval) || (own.ignoreStructures && !other.ignoreStructures), arrives);
 }
 
 // within 4 footprints of its goal (PTH-006 rows, FRM-004)
-bool CSupComGroundMoveType::Arriving() const
+bool CSupComGroundMoveType::Arriving() const { return ArrivingFrom(owner->pos); }
+bool CSupComGroundMoveType::ArrivingFrom(const float3& pos) const
 {
-	return goalPos.SqDistance2D(owner->pos) < Square(HalfSize() * 8.0f);
+	return goalPos.SqDistance2D(pos) < Square(HalfSize() * 8.0f);
 }
 
-bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const
+bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const { return HeadOnRoom(mt, udir, opos, mt->owner->pos); }
+bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos, const float3& theirs) const
 {
 	// the point TrafficAim gives the other (its own offset and side), tested with its own footprint as it does itself: the two agree,
 	// whatever their sizes. Its facing is read only: it changes in the serial heading pass (GroundMoveSystem), not beside this one
 	const float fp = HalfSize() * 2.0f;
 	const float otherFp = mt->HalfSize() * 2.0f;
 	const float3 uright = float3(-udir.z, 0.0f, udir.x);
-	const float side = KT1::Core::Move::HeadOnSide(((opos - mt->owner->pos) * XZVector).dot(uright), otherFp, fp);
+	const float side = KT1::Core::Move::HeadOnSide(((opos - theirs) * XZVector).dot(uright), otherFp, fp);
 	return !mt->FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 }
 
@@ -5231,6 +5241,11 @@ void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
 	AdjustCornersToWaterLine(hover, factory);
 }
 
+static bool facesWanted = false;     // kt1hashonce 16 in this step
+static bool looksHold = false;       // and its notes hold, but for those near oddTurns
+// kt1hashonce 4: how the turns went since the last line of the log: own steps given and asked for; looks given; why not: no note, notes over,
+// one near ended its turn otherwise, itself did, a guess was wrong
+static std::array<int, 8> aheadTold{};
 static bool stepLoop = false;        // inside the serial ground loop
 static uint32_t stepOutside = 0;     // crowdOutside at its start
 
@@ -5479,9 +5494,13 @@ void CSupComGroundMoveType::WorkOutStep()
 	if (check)
 		whole.assign(unit, unit + sizeof(CUnit));
 
+	NoteStanding();
 	stepAhead.Take(owner->id, ThreadPool::GetThreadNum(), spans, [this] {
-		const int step = TakeStep();
-		return ((step & STEP_GOES_ON) != 0 && NoGapOnWay())? step | STEP_NO_GAP: step;
+		int step = TakeStep();
+		if ((step & STEP_GOES_ON) != 0 && NoGapOnWay())
+			step |= STEP_NO_GAP;
+		NoteStepped();
+		return step;
 	});
 	owner->Kt1Mirror();   // it stands where it stood, for the others
 
@@ -5503,8 +5522,12 @@ void CSupComGroundMoveType::WorkOutStep()
 bool CSupComGroundMoveType::StepWorkedOut(int& step)
 {
 	using namespace KT1::Core::Move;
-	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !stepLoop || stepOutside != crowdOutside || !stepAhead.Holds(owner->id))
+	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !stepLoop)
 		return false;
+	aheadTold[1]++;
+	if (stepOutside != crowdOutside || !stepAhead.Holds(owner->id))
+		return false;
+	aheadTold[0]++;
 	if ((matchSpeed.hashOnce & HASH_CHECK) != 0) {
 		bool same = false;
 		step = stepAhead.Check(owner->id, StepSpans(), [this] {
@@ -6672,6 +6695,17 @@ constexpr int CROSS_AHEAD_LOOKS = 256;
 
 KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 {
+	bool line = true;
+	const KT1::Core::Move::CrossMover m = CrossMoverBy(u, line);
+	// no line to test with: no copy this step
+	if (!line)
+		KT1::Core::Move::crowdOutside++;
+	return m;
+}
+
+// line: whether it has one to test with
+KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverBy(const CUnit* u, bool& line)
+{
 	KT1::Core::Move::CrossMover m;
 	m.x = u->pos.x;
 	m.z = u->pos.z;
@@ -6686,16 +6720,22 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 	m.dirX = dir.x;
 	m.dirZ = dir.z;
 	m.half = mt->HalfSize();
-	// no line to test with: no copy this step
-	if (!KT1::Core::Move::CrossLine(m.dirX, m.dirZ))
-		KT1::Core::Move::crowdOutside++;
+	line = KT1::Core::Move::CrossLine(m.dirX, m.dirZ);
 	return m;
 }
 
 void CSupComGroundMoveType::BeginCrossStep(bool on)
 {
-	if (!on)
+	if (!on) {
 		crossLooksBefore = crossLooks;
+		facesWanted = looksHold = false;
+		constexpr int TELL_EVERY = 300;   // DESIGN: frames
+		if ((KT1::Core::Move::matchSpeed.hashOnce & KT1::Core::Move::HASH_CHECK) != 0 && gs->frameNum % TELL_EVERY == 0) {
+			const std::array<int, 8>& t = aheadTold;
+			LOG("[KT1HashOnce] ahead f=%d steps=%d of %d looks=%d not: nonote=%d over=%d near=%d itself=%d guess=%d", gs->frameNum, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
+			aheadTold = {};
+		}
+	}
 	stepLoop = on;
 	stepOutside = KT1::Core::Move::crowdOutside;
 	crossStep = on && (CrowdFast() & 8) != 0;
@@ -6713,6 +6753,7 @@ void CSupComGroundMoveType::BeginCrossUnit(const CUnit* u)
 
 void CSupComGroundMoveType::CrossUnitDone(const CUnit* u)
 {
+	LookTurnOver(u);
 	if (crossBuilt && crossField.Fresh() && crossField.Has(u->id))
 		crossField.Set(u->id, CrossMoverOf(u));
 }
@@ -6870,6 +6911,18 @@ void CSupComGroundMoveType::UpdateCrossing()
 	if (owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetID() == CMD_GUARD)
 		return;
 
+	KT1::Core::Move::CrossChoice ahead;
+	const bool looked = LookedAhead(ahead);
+	if (looked) {
+		crossLooks++;   // BeginLooksAhead counts them
+		if ((KT1::Core::Move::matchSpeed.hashOnce & KT1::Core::Move::HASH_CHECK) == 0) {
+			crossCap = ahead.cap;
+			crossYieldTo = ahead.yieldTo;
+			headOnTo = ahead.headOnTo;
+			return;
+		}
+	}
+
 	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
 	const float reach = CrossReach();
 
@@ -6909,6 +6962,8 @@ void CSupComGroundMoveType::UpdateCrossing()
 	}
 
 	GiveWayAmong(few? crossUnits: *q.units, dir, held);
+	if (looked && (ahead.cap != crossCap || ahead.yieldTo != crossYieldTo || ahead.headOnTo != headOnTo))
+		LOG_L(L_WARNING, "[KT1HashOnce] MISMATCH look f=%d unit=%d to=%d ahead=%d cap=%f ahead=%f", gs->frameNum, owner->id, crossYieldTo, ahead.yieldTo, crossCap, ahead.cap);
 }
 
 // into crossUnits: of the units GetUnitsExact(reach) finds, in its order, those that GiveWayAmong may not leave out at once
@@ -6940,10 +6995,13 @@ float CSupComGroundMoveType::BehindLook() const
 	return BrakeBehindOn()? (maxSpeed * maxSpeed / (2.0f * std::max(decRate, 0.001f)) + HalfSize() + CROSS_MARGIN + 0.1f): -1.0f;
 }
 
-void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
+template<class Faces> KT1::Core::Move::CrossChoice CSupComGroundMoveType::GiveWay(const std::vector<CUnit*>& units, const float3& dir, int held, const Faces& faces) const
 {
-	const float3 pos = owner->pos * XZVector;
-	float headOnAlong = 0.0f;   // the way to headOnTo
+	KT1::Core::Move::CrossChoice choice;
+	const float3 ownPos = faces.Pos(owner);
+	const float ownSpeed = faces.Drive(this);
+	const float3 pos = ownPos * XZVector;
+	float headOnAlong = 0.0f;   // the way to choice.headOnTo
 
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
@@ -6959,39 +7017,39 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 
 		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 
-		if (mt == nullptr || mt->progressState != Active || mt->maxSpeed <= 0.0f || mt->crossYieldTo == owner->id)
+		if (mt == nullptr || mt->progressState != Active || mt->maxSpeed <= 0.0f || faces.YieldsTo(mt) == owner->id)
 			continue;
 		// one standing for any other reason is an obstacle, not a crossing mover. Not one that is pushed aside: its speed is zero while the push
 		// lasts, but it is on its way. Left out, its follower and the crossing column drove into it and pushed it again (PROBE-MOVE2-COLUMNS-CROSSING
 		// seed 8, L23385). PARITY: faf-re CAiSteeringImpl.cpp:545-582, whoever has a path is a unit to yield to, whatever its speed
-		if (u->speed.SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && mt->crossYieldTo < 0
-			&& !(mt->scPushBack.SqLength2D() > 0.0f && ShovedDrivesOn()))
+		if (faces.Speed(u).SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && faces.YieldsTo(mt) < 0
+			&& !(faces.Push(mt).SqLength2D() > 0.0f && ShovedDrivesOn()))
 			continue;
 
-		const float3 odir = TravelDirOf(u);
+		const float3 odir = TravelDirBy(faces.Front(u), faces.Speed(u));
 
 		// MO3, head-on: the one that keeps its line brakes until the lower one has swung out of it
 		// (PARITY: faf-re CAiSteeringImpl.cpp:376-398; ours to a quarter of its speed, so that two that find no room do not stand for ever)
 		if (dir.dot(odir) < -0.7f) {
-			const float3 to = (u->pos - owner->pos) * XZVector;
+			const float3 to = (faces.Pos(u) - ownPos) * XZVector;
 			const float along = to.dot(dir);
 			const float lat = to.dot(float3(-dir.z, 0.0f, dir.x));
 			if (along > 0.0f && along < HalfSize() * 10.0f && math::fabs(lat) < HalfSize() + mt->HalfSize()) {
-				if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+				if (!ownFacts) ownFacts.emplace(faces.Facts(*this, owner, this));
 				const float slow = maxSpeed * HEAD_ON_KEEP;
-				if ((crossCap < 0.0f || slow < crossCap) && HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Brake
-					&& HeadOnRoom(mt, odir, owner->pos))   // no room for its wide step: both take the short one (PTH-002-E)
-					crossCap = slow;
+				if ((choice.cap < 0.0f || slow < choice.cap) && HeadOnPartBy(*ownFacts, faces.Facts(*this, u, mt), u->team == owner->team, ArrivingFrom(ownPos) || mt->ArrivingFrom(faces.Pos(u))) == KT1::Core::Move::HeadOn::Brake
+					&& HeadOnRoom(mt, odir, ownPos, faces.Pos(u)))   // no room for its wide step: both take the short one (PTH-002-E)
+					choice.cap = slow;
 			}
 			// the same from further off, by the other's line: this one's own turns while it steps aside
 			const float way = -to.dot(odir);
-			if (HeadOnLookOn() && (headOnTo < 0 || way < headOnAlong)
+			if (HeadOnLookOn() && (choice.headOnTo < 0 || way < headOnAlong)
 				&& math::fabs(to.dot(float3(-odir.z, 0.0f, odir.x))) < HalfSize() + mt->HalfSize() + KT1::Core::Move::MEET_BESIDE
 				&& KT1::Core::Move::MeetsAhead(way, maxSpeed * GAME_SPEED, mt->maxSpeed * GAME_SPEED,
-					((goalPos - owner->pos) * XZVector).Length2D(), ((mt->goalPos - u->pos) * XZVector).Length2D())) {
-				if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
-				if (HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Aside) {
-					headOnTo = u->id;
+					((goalPos - ownPos) * XZVector).Length2D(), ((mt->goalPos - faces.Pos(u)) * XZVector).Length2D())) {
+				if (!ownFacts) ownFacts.emplace(faces.Facts(*this, owner, this));
+				if (HeadOnPartBy(*ownFacts, faces.Facts(*this, u, mt), u->team == owner->team, ArrivingFrom(ownPos) || mt->ArrivingFrom(faces.Pos(u))) == KT1::Core::Move::HeadOn::Aside) {
+					choice.headOnTo = u->id;
 					headOnAlong = way;
 				}
 			}
@@ -7002,12 +7060,12 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 		// (PROBE-MOVE2-COLUMNS-CROSSING, L23360). Not for a mate of its formation, nor for one it outranks, as in the original
 		if (dir.dot(odir) > CROSS_MAX_COS) {
 			if (BrakeBehindOn() && (priorityGroup == 0 || priorityGroup != mt->priorityGroup)) {
-				const float3 to = (u->pos - owner->pos) * XZVector;
-				const float cap = KT1::Core::Move::BehindCap(to.dot(dir), to.dot(float3(-dir.z, 0.0f, dir.x)), HalfSize() + mt->HalfSize(), CROSS_MARGIN, mt->scSpeed, maxSpeed, decRate);
-				if (cap >= 0.0f && (crossCap < 0.0f || cap < crossCap)) {
-					if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
-					if (u->team != owner->team || !KT1::Core::Move::HigherPriority(*ownFacts, PriorityFactsOf(u, mt)))
-						crossCap = cap;
+				const float3 to = (faces.Pos(u) - ownPos) * XZVector;
+				const float cap = KT1::Core::Move::BehindCap(to.dot(dir), to.dot(float3(-dir.z, 0.0f, dir.x)), HalfSize() + mt->HalfSize(), CROSS_MARGIN, faces.Drive(mt), maxSpeed, decRate);
+				if (cap >= 0.0f && (choice.cap < 0.0f || cap < choice.cap)) {
+					if (!ownFacts) ownFacts.emplace(faces.Facts(*this, owner, this));
+					if (u->team != owner->team || !KT1::Core::Move::HigherPriority(*ownFacts, faces.Facts(*this, u, mt)))
+						choice.cap = cap;
 				}
 			}
 			continue;
@@ -7016,7 +7074,7 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 			continue;
 
 		// distances along each heading to where the two lines meet
-		const float3 rel = (u->pos * XZVector) - pos;
+		const float3 rel = (faces.Pos(u) * XZVector) - pos;
 		const float det = dir.x * odir.z - dir.z * odir.x;
 		const float a = (rel.x * odir.z - rel.z * odir.x) / det;
 		const float b = (rel.x * dir.z - rel.z * dir.x) / det;
@@ -7024,8 +7082,8 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 		const float room = a - need;  // this unit's way to the conflict
 
 		// recheck 03-019: a path ending before the crossing never reaches it.
-		const auto ownDistance = [&]{ return ((goalPos - owner->pos) * XZVector).Length2D(); };
-		const auto otherDistance = [&]{ return ((mt->goalPos - u->pos) * XZVector).Length2D(); };
+		const auto ownDistance = [&]{ return ((goalPos - ownPos) * XZVector).Length2D(); };
+		const auto otherDistance = [&]{ return ((mt->goalPos - faces.Pos(u)) * XZVector).Length2D(); };
 		if (lazy) {
 			if (!KT1::Core::Move::ReachableCrossing(room, CROSS_LOOK, need, a, b, ownDistance, otherDistance))
 				continue;
@@ -7043,8 +7101,8 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 		const float mine = room / maxSpeed;
 		const float theirs = (b - need) / mt->maxSpeed;
 
-		if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
-		const int priority = (u->team != owner->team)? -1: KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));   // MO3
+		if (!ownFacts) ownFacts.emplace(faces.Facts(*this, owner, this));
+		const int priority = (u->team != owner->team)? -1: KT1::Core::Move::ComparePriority(*ownFacts, faces.Facts(*this, u, mt));   // MO3
 
 		if (priority > 0 && held != u->id)
 			continue;
@@ -7053,10 +7111,10 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 
 		// frames until the other is out of the conflict, and until this one would be in it, speeding up from now
 		const float clear = (b + need) / mt->maxSpeed;
-		const float t1 = std::max(0.0f, (maxSpeed - scSpeed) / accRate);
-		const float d1 = scSpeed * t1 + 0.5f * accRate * t1 * t1;
+		const float t1 = std::max(0.0f, (maxSpeed - ownSpeed) / accRate);
+		const float d1 = ownSpeed * t1 + 0.5f * accRate * t1 * t1;
 		const float arrive = (d1 >= room)?
-			((math::sqrt(scSpeed * scSpeed + 2.0f * accRate * room) - scSpeed) / accRate):
+			((math::sqrt(ownSpeed * ownSpeed + 2.0f * accRate * room) - ownSpeed) / accRate):
 			(t1 + (room - d1) / maxSpeed);
 
 		if (arrive >= clear)
@@ -7064,11 +7122,329 @@ void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const
 
 		const float cap = std::max(room / clear, maxSpeed * CROSS_CREEP);
 
-		if (crossCap < 0.0f || cap < crossCap) {
-			crossCap = cap;
-			crossYieldTo = u->id;
+		if (choice.cap < 0.0f || cap < choice.cap) {
+			choice.cap = cap;
+			choice.yieldTo = u->id;
 		}
 	}
+	return choice;
+}
+
+// the units as they stand: the plain look, in this unit's turn
+struct CSupComGroundMoveType::LiveFaces {
+	static float3 Pos(const CUnit* u) { return u->pos; }
+	static float3 Speed(const CUnit* u) { return u->speed; }
+	static float3 Front(const CUnit* u) { return u->frontdir; }
+	static float3 Push(const CSupComGroundMoveType* mt) { return mt->scPushBack; }
+	static float Drive(const CSupComGroundMoveType* mt) { return mt->scSpeed; }
+	static int YieldsTo(const CSupComGroundMoveType* mt) { return mt->crossYieldTo; }
+	static KT1::Core::Move::PriorityFacts Facts(const CSupComGroundMoveType& own, const CUnit* u, const CSupComGroundMoveType* mt) { return own.PriorityFactsOf(u, mt); }
+};
+
+void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
+{
+	const KT1::Core::Move::CrossChoice choice = GiveWay(units, dir, held, LiveFaces{});
+	crossCap = choice.cap;
+	crossYieldTo = choice.yieldTo;
+	headOnTo = choice.headOnTo;
+}
+
+// kt1hashonce 16: that look on all threads before the serial loop. In its turn a unit sees those before it in the loop's order as their own steps
+// left them (StepAhead noted that) and those after it as they are now, so both are known beforehand, but for one thing: whom one before it
+// chooses to give way to in this very loop. The look guesses last step's choice and notes each guess that it asked about; in the turn it holds
+// only if every guess came true. Nor does it hold once a unit has ended its turn otherwise than noted, or anything from outside has happened.
+namespace {
+	// all of a unit that others look at and its own turn may change
+	struct Face {
+		float3 pos, speed, front, push, goal;
+		float drive = 0.0f, maxSpeed = 0.0f, radius = 0.0f, half = 0.0f;
+		float flatX = 0.0f, flatZ = 0.0f;   // its footprint's way (FootprintBox)
+		int state = 0;
+		bool operator==(const Face& o) const { return std::memcmp(this, &o, sizeof(Face)) == 0; }
+	};
+	static_assert(sizeof(Face) == 22 * 4); // no holes
+	struct LookNote {
+		static constexpr int MOST = 24;   // DESIGN: guesses; a look with more is taken in the turn
+		uint32_t step = 0;
+		KT1::Core::Move::CrossChoice choice;
+		int guesses = 0;
+		int of[MOST] = {};
+		bool me[MOST] = {}, none[MOST] = {};   // gives way to this unit; to nobody
+	};
+	enum StepKnown : uint8_t { STEP_IN_TURN, STEP_NOTED };
+	std::vector<Face> facesAfter;                             // by unit id, as the others below: after its own step
+	std::vector<KT1::Core::Move::CrossMover> moversBefore, moversAfter;
+	std::vector<uint8_t> stepKnown;
+	std::vector<int> loopTurn;                                // its place in the loop's order; -1: not in it
+	std::vector<int> yieldNow;                                // whom it gives way to, once its turn is over
+	std::vector<LookNote> lookNotes;
+	struct OddTurn { float x, z, r; };
+	std::vector<OddTurn> oddTurns;                            // where units stood that ended their turn otherwise than noted
+	constexpr size_t ODD_MOST = 128;   // DESIGN: with more the looks are taken in the turn
+	std::vector<int> looseEntries;                            // of the units Wide's lists may miss
+	uint32_t looksStep = 0;
+	// DESIGN: further than any step takes a unit that is left to its turn; one that goes further ends the notes of this loop
+	constexpr float IN_TURN_SHIFT = 16.0f;
+	constexpr int LOOSE_MOST = 512;   // DESIGN: entries; with more the looks are taken in the turn
+}
+
+struct CSupComGroundMoveType::FaceReader {
+	static Face Of(const CSupComGroundMoveType& m)
+	{
+		Face f;
+		std::memset(static_cast<void*>(&f), 0, sizeof(f));
+		const CUnit* u = m.owner;
+		f.pos = u->pos;
+		f.speed = u->speed;
+		f.front = u->frontdir;
+		f.push = m.scPushBack;
+		f.goal = m.goalPos;
+		f.drive = m.scSpeed;
+		f.maxSpeed = m.maxSpeed;
+		f.radius = u->radius;
+		f.half = m.HalfSize();
+		f.flatX = m.flatFrontDir.x;
+		f.flatZ = m.flatFrontDir.z;
+		f.state = int(m.progressState) * 2 + int(m.scYielding);
+		return f;
+	}
+	// what the looks read of the unit as it stands, whichever side of its step they want: a step that changes it is not noted
+	static bool SameRest(const Face& a, const Face& b)
+	{
+		return std::memcmp(&a.goal, &b.goal, sizeof(a.goal)) == 0 && a.maxSpeed == b.maxSpeed && a.radius == b.radius && a.half == b.half
+			&& a.flatX == b.flatX && a.flatZ == b.flatZ && a.state == b.state;
+	}
+};
+
+// the units before the unit that looks as their steps left them, the others as they are
+struct CSupComGroundMoveType::FacesAhead {
+	LookNote& note;
+	int me = 0, turn = 0;
+	bool Before(const CUnit* u) const { return u->id == me || (loopTurn[u->id] >= 0 && loopTurn[u->id] < turn && stepKnown[u->id] == STEP_NOTED); }
+	float3 Pos(const CUnit* u) const { return Before(u)? facesAfter[u->id].pos: float3(u->pos); }
+	float3 Speed(const CUnit* u) const { return Before(u)? facesAfter[u->id].speed: float3(u->speed); }
+	float3 Front(const CUnit* u) const { return Before(u)? facesAfter[u->id].front: float3(u->frontdir); }
+	float3 Push(const CSupComGroundMoveType* mt) const { return Before(mt->owner)? facesAfter[mt->owner->id].push: float3(mt->scPushBack); }
+	float Drive(const CSupComGroundMoveType* mt) const { return Before(mt->owner)? facesAfter[mt->owner->id].drive: mt->scSpeed; }
+	int YieldsTo(const CSupComGroundMoveType* mt) const
+	{
+		const int id = mt->owner->id, to = mt->crossYieldTo;
+		if (loopTurn[id] < 0 || loopTurn[id] > turn)
+			return to;
+		if (note.guesses > 0 && note.of[std::min(note.guesses, LookNote::MOST) - 1] == id)
+			return to;   // asked twice in a row
+		if (note.guesses < LookNote::MOST) {
+			note.of[note.guesses] = id;
+			note.me[note.guesses] = to == me;
+			note.none[note.guesses] = to < 0;
+		}
+		note.guesses++;
+		return to;
+	}
+	KT1::Core::Move::PriorityFacts Facts(const CSupComGroundMoveType& own, const CUnit* u, const CSupComGroundMoveType* mt) const
+	{
+		KT1::Core::Move::PriorityFacts f = own.PriorityFactsOf(u, mt);
+		const float3 pos = Pos(u), front = Front(u);
+		f.moving = mt->progressState == Active && KT1::Core::Move::Moves(Speed(u).SqLength2D(), GAME_SPEED);
+		f.x = pos.x;
+		f.z = pos.z;
+		f.dirX = front.x;
+		f.dirZ = front.z;
+		return f;
+	}
+};
+
+// before WorkOutStep: whether it is to note what a look asks. turns: the units' ids in the loop's order
+bool CSupComGroundMoveType::BeginFacesAhead(const std::vector<int>& turns)
+{
+	using namespace KT1::Core::Move;
+	looksHold = false;
+	// where a boundary holds the units in, a footprint's test reads where its unit stands (HeadOnRoom)
+	constexpr int NEEDS = 8 | 128;
+	facesWanted = (matchSpeed.hashOnce & HASH_LOOKS) != 0 && (CrowdFast() & NEEDS) == NEEDS && crossLooksBefore >= CROSS_AHEAD_LOOKS && !PathBounded();
+	if (!facesWanted)
+		return false;
+	const size_t ids = unitHandler.MaxUnits();
+	facesAfter.resize(ids);
+	moversAfter.resize(ids);
+	moversBefore.resize(ids);
+	yieldNow.resize(ids);
+	lookNotes.resize(ids);
+	stepKnown.assign(ids, STEP_IN_TURN);
+	loopTurn.assign(ids, -1);
+	for (size_t i = 0; i < turns.size(); ++i)
+		loopTurn[turns[i]] = int(i);
+	looksStep++;
+	return true;
+}
+
+// within WorkOutStep: this unit is as its step leaves it
+void CSupComGroundMoveType::NoteStepped() const
+{
+	if (!facesWanted)
+		return;
+	const int id = owner->id;
+	bool line = true;
+	moversAfter[id] = CrossMoverBy(owner, line);
+	const Face before = facesAfter[id];
+	facesAfter[id] = FaceReader::Of(*this);
+	if (line && FaceReader::SameRest(before, facesAfter[id]))
+		stepKnown[id] = STEP_NOTED;
+}
+void CSupComGroundMoveType::NoteStanding() const
+{
+	if (facesWanted)
+		facesAfter[owner->id] = FaceReader::Of(*this);
+}
+
+// after BeginCrossStep and every WorkOutStep: true: LookRoundAhead for every unit, on any thread
+bool CSupComGroundMoveType::BeginLooksRoundAhead()
+{
+	if (!facesWanted || !crossStep || !BuildCrossField())
+		return false;
+	BrakeBehindOn();
+	HeadOnLookOn();
+	ShovedDrivesOn();
+	looseEntries.clear();
+	oddTurns.clear();
+	for (size_t id = 0; id < loopTurn.size(); ++id) {
+		if (!crossField.Has(id))
+			continue;
+		moversBefore[id] = crossField.MoverOf(id);
+		if (loopTurn[id] >= 0 && (stepKnown[id] != STEP_NOTED || !KT1::Core::Move::CrossField<CUnit>::Within(moversBefore[id], moversAfter[id])))
+			crossField.EntriesOf(id, [&](int entry) { looseEntries.push_back(entry); });
+	}
+	std::sort(looseEntries.begin(), looseEntries.end());
+	looksHold = looseEntries.size() <= LOOSE_MOST;
+	return looksHold;
+}
+
+// writes this unit's own note and nothing else
+void CSupComGroundMoveType::LookRoundAhead() const
+{
+	using namespace KT1::Core::Move;
+	const int id = owner->id;
+	if (id >= int(stepKnown.size()) || stepKnown[id] != STEP_NOTED || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
+		return;
+	const Face& own = facesAfter[id];
+	const float3 dir = TravelDirBy(own.front, own.speed);
+	if (!CrossLine(dir.x, dir.z))
+		return;
+
+	CrossLook look = CrossLookOf(dir, CrossReach());
+	look.x = own.pos.x;
+	look.z = own.pos.z;
+	LookNote& note = lookNotes[id];
+	note.step = 0;
+	note.guesses = 0;
+	const FacesAhead faces{note, id, loopTurn[id]};
+
+	QuadFieldQuery in;
+	in.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetQuads(in, own.pos, look.reach);
+	std::vector<int> entries;
+	std::vector<CUnit*> units;
+	CrossField<CUnit>::One one;
+	const int seen = gs->GetMtTempNum(in.threadOwner);
+	for (const int quad: *in.quads) {
+		entries.clear();
+		crossField.Wide(quad, look, [&](int entry) { entries.push_back(entry); });
+		const auto [from, to] = crossField.EntriesIn(quad);
+		const auto loose = std::lower_bound(looseEntries.begin(), looseEntries.end(), from);
+		if (loose != looseEntries.end() && *loose < to) {
+			for (auto it = loose; it != looseEntries.end() && *it < to; ++it)
+				entries.push_back(*it);
+			std::sort(entries.begin(), entries.end());
+			entries.erase(std::unique(entries.begin(), entries.end()), entries.end());
+		}
+		for (const int entry: entries) {
+			CUnit* u = crossField.UnitAt(entry);
+			const bool before = loopTurn[u->id] >= 0 && loopTurn[u->id] < loopTurn[id];
+			const CrossMover& was = moversBefore[u->id];
+			if (before && stepKnown[u->id] != STEP_NOTED) {
+				// it takes its step in its turn, before this one's: where that leads is not known
+				if (was.half >= 0.0f && Square(was.x - look.x) + Square(was.z - look.z) < Square(look.reach + was.r + IN_TURN_SHIFT * 1.5f))
+					return;
+				continue;
+			}
+			if (u->mtTempNum[in.threadOwner] == seen || !one.Keeps((before || u == owner)? moversAfter[u->id]: was, look))
+				continue;
+			u->mtTempNum[in.threadOwner] = seen;
+			units.push_back(u);
+		}
+	}
+	note.choice = GiveWay(units, dir, crossYieldTo, faces);
+	if (note.guesses <= LookNote::MOST)
+		note.step = looksStep;
+}
+
+// in this unit's turn, after its step: whom it gives way to, if that was worked out and still holds
+bool CSupComGroundMoveType::LookedAhead(KT1::Core::Move::CrossChoice& choice) const
+{
+	using namespace KT1::Core::Move;
+	const int id = owner->id;
+	if ((matchSpeed.hashOnce & HASH_LOOKS) == 0)
+		return false;
+	const auto no = [](int why) {
+		aheadTold[why]++;
+		return false;
+	};
+	if (!looksHold || stepAhead.IsStale() || stepOutside != crowdOutside)
+		return no(4);
+	if (id >= int(lookNotes.size()) || lookNotes[id].step != looksStep)
+		return no(3);
+	if (!FaceHolds())
+		return no(6);
+	const float reach = CrossReach();
+	for (const OddTurn& odd: oddTurns) {
+		if (Square(odd.x - owner->pos.x) + Square(odd.z - owner->pos.z) < Square(reach + odd.r + 1.0f))
+			return no(5);
+	}
+	const LookNote& note = lookNotes[id];
+	for (int i = 0; i < note.guesses; ++i) {
+		const int to = yieldNow[note.of[i]];
+		if ((to == id) != note.me[i] || (to < 0) != note.none[i])
+			return no(7);
+	}
+	choice = note.choice;
+	aheadTold[2]++;
+	return true;
+}
+
+bool CSupComGroundMoveType::FaceHolds() const
+{
+	return facesAfter[owner->id] == FaceReader::Of(*this);
+}
+
+// a unit's turn is over: what the later ones' notes took for granted of it. One that ended otherwise is kept: no look near it holds
+void CSupComGroundMoveType::LookTurnOver(const CUnit* u)
+{
+	if (!looksHold)
+		return;
+	const int id = u->id;
+	const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+	yieldNow[id] = (mt != nullptr)? mt->crossYieldTo: -1;
+	bool line = true;
+	const KT1::Core::Move::CrossMover is = CrossMoverBy(u, line);
+	const bool noted = stepKnown[id] == STEP_NOTED, listed = crossField.Has(id);
+	bool holds = line;
+	if (noted)
+		holds = holds && mt != nullptr && mt->FaceHolds();
+	else if (!listed)
+		holds = holds && is.half < 0.0f;
+	else
+		holds = holds && moversBefore[id].half == is.half && moversBefore[id].r == is.r
+			&& math::fabs(moversBefore[id].x - is.x) <= IN_TURN_SHIFT && math::fabs(moversBefore[id].z - is.z) <= IN_TURN_SHIFT;
+	if (holds)
+		return;
+	if (!line || !listed || oddTurns.size() >= ODD_MOST) {
+		looksHold = false;
+		return;
+	}
+	const KT1::Core::Move::CrossMover& was = noted? moversAfter[id]: moversBefore[id];
+	const float r = std::max(was.r, is.r);
+	oddTurns.push_back({was.x, was.z, r});
+	oddTurns.push_back({is.x, is.z, r});
 }
 
 // A path planned over a factory's open yard kept leading there after the yard had closed: the unit drove against the factory, and its order

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Move/CrowdOutside.h"
@@ -35,6 +36,12 @@ struct CrossLook {
 	bool exact = false;   // kt1crowdfast 128
 	float behindLook = -1.0f;   // how far ahead one driving the same way is looked at, less its half; negative: not at all (SupComBrakeBehind)
 	float farLook = 0.0f, beside = 0.0f;   // the long look at one coming the other way: how far, and how far off its line beyond the two halves
+};
+
+// what a unit's look at the crossing ones ends in
+struct CrossChoice {
+	float cap = -1.0f;
+	int yieldTo = -1, headOnTo = -1;
 };
 
 // whether a line's direction is one; the bounds below need length 1
@@ -151,6 +158,47 @@ public:
 		}
 	}
 
+	// one unit as it will be, tested as the copies are
+	struct Block {
+		float x[BLOCK] = {}, z[BLOCK] = {}, r[BLOCK] = {}, dirX[BLOCK] = {}, dirZ[BLOCK] = {};
+		float half[BLOCK] = {-1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f};
+		Unit* unit[BLOCK] = {};
+	};
+	class One {
+	public:
+		bool Keeps(const CrossMover& m, const CrossLook& l)
+		{
+			b.x[0] = m.x;
+			b.z[0] = m.z;
+			b.r[0] = m.r;
+			b.dirX[0] = m.dirX;
+			b.dirZ[0] = m.dirZ;
+			b.half[0] = m.half;
+			int keep = 0;
+			MeetingOf(b, 0, l, keep);
+			return keep != 0;
+		}
+	private:
+		Block b;
+	};
+	Unit* UnitAt(int at) const { return blocks[at / BLOCK].unit[at % BLOCK]; }
+	int QuadOf(int at) const { return int(std::upper_bound(first.begin(), first.end(), at / BLOCK) - first.begin()) - 1; }
+	std::pair<int, int> EntriesIn(int quad) const { return {first[quad] * BLOCK, first[quad + 1] * BLOCK}; }
+	CrossMover MoverOf(int id) const { return At(head[id]); }
+	template<class Found> void EntriesOf(int id, const Found& found) const
+	{
+		for (int i = head[id]; i >= 0; i = next[i])
+			found(i);
+	}
+	// whether a unit that is now `is` is in the lists Wide makes from its copy `was`
+	static bool Within(const CrossMover& was, const CrossMover& is)
+	{
+		if (is.half < 0.0f)
+			return true;   // left out by every look
+		return was.half == is.half && was.r == is.r && std::fabs(was.x - is.x) <= CROSS_SHIFT && std::fabs(was.z - is.z) <= CROSS_SHIFT
+			&& std::fabs(was.dirX - is.dirX) <= CROSS_TURN && std::fabs(was.dirZ - is.dirZ) <= CROSS_TURN;
+	}
+
 	// found(unit) as Near finds them quad by quad, from a list made by Wide. l: the look now; inQuads(quad): whether the look reads that quad.
 	// entries go up, as the quads of a look do
 	template<class InQuads, class Found> void Again(const int* entries, int count, const CrossLook& l, const InQuads& inQuads, const Found& found) const
@@ -218,11 +266,6 @@ public:
 	}
 
 private:
-	struct Block {
-		float x[BLOCK] = {}, z[BLOCK] = {}, r[BLOCK] = {}, dirX[BLOCK] = {}, dirZ[BLOCK] = {};
-		float half[BLOCK] = {-1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f};
-		Unit* unit[BLOCK] = {};
-	};
 	// the units that went further or turned more than a list made ahead allows for: every later look tests them itself
 	struct LooseUnits {
 		static constexpr int MOST = 64;   // DESIGN: more cost as much as the look they save
@@ -253,15 +296,6 @@ private:
 		const int i = at % BLOCK;
 		return {b.x[i], b.z[i], b.r[i], b.dirX[i], b.dirZ[i], b.half[i]};
 	}
-	static bool Within(const CrossMover& was, const CrossMover& is)
-	{
-		if (is.half < 0.0f)
-			return true;   // left out by every look
-		return was.half == is.half && was.r == is.r && std::fabs(was.x - is.x) <= CROSS_SHIFT && std::fabs(was.z - is.z) <= CROSS_SHIFT
-			&& std::fabs(was.dirX - is.dirX) <= CROSS_TURN && std::fabs(was.dirZ - is.dirZ) <= CROSS_TURN;
-	}
-	Unit* UnitAt(int at) const { return blocks[at / BLOCK].unit[at % BLOCK]; }
-	int QuadOf(int at) const { return int(std::upper_bound(first.begin(), first.end(), at / BLOCK) - first.begin()) - 1; }
 
 	template<class Found> static void Pass(const Block& b, const int (&keep)[BLOCK], const Found& found)
 	{

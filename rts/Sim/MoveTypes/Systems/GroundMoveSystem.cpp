@@ -358,6 +358,10 @@ void GroundMoveSystem::Update() {
         auto view = Sim::registry.view<GroundMoveType>();
         const bool steps = CSupComGroundMoveType::BeginStepsAhead(int(view.size()));
         if (steps) { // KT1 hook: each unit's own step, on all threads (kt1hashonce 8)
+            static std::vector<int> turns;
+            turns.clear();
+            view.each([](GroundMoveType& unitId) { turns.push_back(unitId.value); });
+            CSupComGroundMoveType::BeginFacesAhead(turns);
             const bool trace = std::exchange(KT1::StepCosts::trace, false);  // the split times are the main thread's
             const bool timers = std::exchange(SupComMoveTimers::on, false);
             for_mt_chunk(0, int(view.size()), [&view](const int i) {
@@ -369,7 +373,15 @@ void GroundMoveSystem::Update() {
             SupComMoveTimers::on = timers;
         }
         CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
-        const bool looks = CSupComGroundMoveType::BeginLooksAhead();        // KT1 hook: the give-way looks' lists, on all threads (kt1crowdfast 512)
+        const bool rounds = steps && CSupComGroundMoveType::BeginLooksRoundAhead(); // KT1 hook: whom each gives way to (kt1hashonce 16)
+        if (rounds) {
+            for_mt_chunk(0, int(view.size()), [&view](const int i) {
+                const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
+                if (unit->supcomState->supcomPlanSkip) return;
+                if (const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->LookRoundAhead();
+            }, 32, 32); // DESIGN: units a turn
+        }
+        const bool looks = !rounds && CSupComGroundMoveType::BeginLooksAhead();        // KT1 hook: the give-way looks' lists, on all threads (kt1crowdfast 512)
         const bool heights = !steps && CSupComGroundMoveType::BeginWaterLineAhead();  // KT1 hook: the ground under each unit (kt1crowdfast 2048)
         if (looks || heights) {
             for_mt_chunk(0, int(view.size()), [&view, looks, heights](const int i) {
