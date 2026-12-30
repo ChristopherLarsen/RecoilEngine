@@ -43,14 +43,14 @@ bool LeadIsLinked(const Queue& q) {
 }
 
 // A patrol point dragged elsewhere comes as a new point just before the old one, which then goes. The old one's work passes to the new
-// one, and a drive to the old spot goes to the new spot. A new point is the newest order of the queue and newer than the drive; if it was
+// one, and a drive to the old spot goes to the new spot. A new point is the newest patrol point of the queue and newer than the drive; if it was
 // refused, or an older point stands there, nothing passes on and the drive goes with its point. True: the drive under way has changed (the first order, or the one behind a pause)
 template<class Queue, class Selected>
 bool MovePatrolWork(Queue& q, Selected selected) {
 	bool drives = false;
 	uint32_t newest = 0;
 	for (size_t i = 0; i < q.size(); ++i)
-		if (!q[i].Internal()) newest = std::max(newest, q[i].Tag());
+		if (!q[i].Internal() && q[i].Patrol()) newest = std::max(newest, q[i].Tag());
 	for (size_t i = 1; i < q.size(); ++i) {
 		const auto& to = q[i - 1];
 		const auto& from = q[i];
