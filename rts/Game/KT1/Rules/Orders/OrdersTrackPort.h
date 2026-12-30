@@ -21,14 +21,16 @@ bool ReadTrackFacts(Core::Orders::UnitId unit, Core::Orders::TrackFacts& out);
 // the same with its front order already read; nullptr: it has none
 void ReadTrackFacts(const CUnit& unit, const Core::Orders::OrderView* front, Core::Orders::TrackFacts& out);
 
-// two of the walk's questions about a unit, answered before the walk
+// some of the walk's questions about a unit, answered before the walk
 struct TrackAhead {
 	Core::Orders::UnitId unit = Core::Orders::NO_UNIT;   // NO_UNIT: not asked
 	bool inside = false;
 	Core::Orders::RouteFacts route;
+	bool looked = false, drives = false;   // DrivesKnown for the circle at (x, z)
+	float x = 0, z = 0;
 };
 // by index of `facts`, on all threads; only reads
-void ReadTrackAhead(const Core::Orders::State& state, const Core::Orders::ProbeParams& probes, std::span<const Core::Orders::TrackFacts> facts,
+void ReadTrackAhead(const Core::Orders::State& state, const Core::Orders::ProbeParams& probes, const Core::Orders::TrackParams& params, std::span<const Core::Orders::TrackFacts> facts,
                     std::vector<TrackAhead>& out);
 
 class EngineProbeWorld final : public Core::Orders::ProbeWorld {
@@ -50,6 +52,7 @@ public:
 	bool BoxedIn(const Core::Orders::TrackFacts& f) override;
 	bool InsideStructure(const Core::Orders::TrackFacts& f) override;
 	std::span<const Core::Orders::AheadUnit> Ahead(Core::Orders::UnitId unit, float x, float z, float radius) override;
+	std::optional<bool> DrivesKnown(Core::Orders::UnitId unit, float x, float z, float radius, float over) override;
 	Core::Orders::FillAnswer Fill(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillKind kind) override;
 	bool FillKnown(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillAnswer& answer) override;
 	Core::Orders::FillAnswer Probe(Core::Orders::UnitId unit, int32_t k, float& x, float& z) override;

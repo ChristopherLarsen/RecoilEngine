@@ -8,6 +8,7 @@
 
 #include "OrdersInternal.h"
 
+#include "Game/KT1/Core/Common/MidRect.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
@@ -163,12 +164,28 @@ const TrackAhead* EngineTrackPort::Known(CO::UnitId unit) const {
 	return next > 0 && next <= answers.size() && answers[next - 1].unit == unit ? &answers[next - 1] : nullptr;
 }
 
-void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, std::span<const CO::TrackFacts> facts, std::vector<TrackAhead>& out) {
+// Ahead's units, any but the mover faster than `over`; only reads, so on several threads too
+static bool AnyDrives(const CUnit& mover, float x, float z, float radius, float over) {
+	const float3 at(x, 0.0f, z), mins(x - radius, 0.0f, z - radius), maxs(x + radius, 0.0f, z + radius);
+	QuadFieldQuery query;
+	quadField.GetQuadsRectangle(query, mins, maxs);
+	for (const int q : *query.quads) {
+		for (const CUnit* v : quadField.GetQuad(q).units) {   // a unit in two quads may be looked at twice
+			if (!(v->speed.w > over) || v == &mover) continue;
+			if (!Core::Common::InRect(v->midPos.x, v->midPos.z, mins.x, mins.z, maxs.x, maxs.z) || v->midPos.SqDistance2D(at) > radius * radius) continue;
+			if (teamHandler.AlliedTeams(v->team, mover.team) && v->unitDef->canmove) return true;
+		}
+	}
+	return false;
+}
+
+void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, const CO::TrackParams& params, std::span<const CO::TrackFacts> facts, std::vector<TrackAhead>& out) {
 	out.assign(facts.size(), {});
 	if (facts.empty()) return;
 	CSupComGroundMoveType::NudgesCount();
 	CSupComGroundMoveType::TrafficWaits();
 	CSupComGroundMoveType::ExactGoalEnabled();   // its first question reads the match option: not on several threads
+	const bool looks = (Core::Move::matchSpeed.listenAhead & Core::Move::LISTEN_DRIVES) != 0;
 	for_mt_chunk(0, static_cast<int>(facts.size()), [&](const int i) {
 		const CO::TrackFacts& f = facts[i];
 		if (!f.hasCommand || f.kind != CO::CommandKind::Move || f.internal || f.carried) return;   // the walk follows no move of it
@@ -177,6 +194,13 @@ void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, std::
 		out[i].inside = CO::InsideStructure(state, world, probes, f.unit, f.x, f.z, around);
 		out[i].route = RouteOf(f.unit);
 		out[i].unit = f.unit;
+		const CUnit* u = looks && out[i].route.waitsForTraffic ? unitHandler.GetUnit(f.unit) : nullptr;
+		if (u == nullptr) return;
+		const auto slot = state.SlotOf(f.unit);   // the goal as the walk will hold it: another one is asked for then
+		const bool tracked = slot != Core::DenseIndex::NONE && state.move[slot].active && state.move[slot].tag == f.tag;
+		if (!CO::AheadPoint(f.x, f.z, tracked ? state.move[slot].gx : f.goalX, tracked ? state.move[slot].gz : f.goalZ, params, out[i].x, out[i].z)) return;
+		out[i].drives = AnyDrives(*u, out[i].x, out[i].z, params.aheadRadius, params.movingSpeed);
+		out[i].looked = true;
 	}, Core::Move::LISTEN_CHUNK);
 }
 
@@ -187,6 +211,16 @@ bool EngineTrackPort::InsideStructure(const CO::TrackFacts& f) {
 	const bool inside = CO::InsideStructure(state, world, probes, f.unit, f.x, f.z, scratch);
 	if (known != nullptr && known->inside != inside) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH inside structure f=%d unit=%d", gs->frameNum, f.unit);
 	return inside;
+}
+
+std::optional<bool> EngineTrackPort::DrivesKnown(CO::UnitId unit, float x, float z, float radius, float over) {
+	const TrackAhead* known = Known(unit);
+	if (known == nullptr || !known->looked || known->x != x || known->z != z) return std::nullopt;
+	if (!Core::Move::ListenChecks()) return known->drives;
+	bool drives = false;
+	for (const CO::AheadUnit& v : Ahead(unit, x, z, radius)) drives = drives || (v.unit != unit && v.speed > over);
+	if (known->drives != drives) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH drives ahead f=%d unit=%d", gs->frameNum, unit);
+	return drives;
 }
 
 // Spring.GetUnitsInCylinder, filtered as QueuedBehind and AheadMoving filter it
