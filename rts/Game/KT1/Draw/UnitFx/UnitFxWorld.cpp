@@ -344,8 +344,11 @@ void System::Handle(const Ask& ask, const Frame& f, Env& e) {
 
 void System::HandleTeleport(const Core::Fx::Teleport& m, const Frame& f, const Env& e) {
 	UnitNow u;
-	const Core::Fx::Faction faction = UnitAt(this, m.unit, u) ? u.TeleportFaction() : Core::Fx::Faction::Human;
-	OnTeleport(state, f, e, m, faction, m.allyTeam == e.allyTeam);
+	const bool allied = m.allyTeam == e.allyTeam;
+	const bool depart = allied || Core::Fx::Sees(m.seenFrom, e.allyTeam, f.fullView);
+	// Start and Cancel need no unit. An arrival from fog uses the ordinary fallback.
+	if (m.kind == Core::Fx::TeleportKind::Jump && depart) UnitAt(this, m.unit, u);
+	OnTeleport(state, f, e, m, u.TeleportFaction(), allied);
 }
 
 std::string_view System::BiomeAt(const Vec3& at) const {

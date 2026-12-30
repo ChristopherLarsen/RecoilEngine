@@ -69,8 +69,9 @@ struct Teleporting {
 	int32_t unit = -1;
 	Vec3 from, to;
 	float start = 0.0f, seconds = 0.0f, next = 0.0f;
-	bool seeTo = false, allied = false;
+	bool seeTo = false, allied = false, destinationOnly = false;
 	float nextTo = 0.0f;
+	bool AwaitingWarning() const { return destinationOnly && nextTo == 0.0f; }
 };
 struct Flow { Vec3 from, to; float start = 0.0f; };          // sacrifice and remnant runs
 struct Falling { int32_t unit = -1; float next = 0.0f; };

@@ -231,6 +231,105 @@ KT1_RATE_CASE("UFXA-DEST-SIGHT", "destination charge needs initial permission an
 	KT1_CHECK_EQ(rig.Added(Pool::Glow), 12u);
 }
 
+KT1_RATE_CASE("UFXA-DEST-ONLY", "a visible destination warns without acquiring an unseen origin") {
+	const int rate = testCase.StepsPerSecond();
+	Rig rig(testCase, rate);
+	Env e = rig.Ask();
+	e.world.unit = [](void* ctx, int32_t, UnitNow&) { ++static_cast<Scene*>(ctx)->asked; return false; };
+	e.world.seen = [](void* ctx, const Vec3& at) { return at.x == 900 && static_cast<Scene*>(ctx)->sees; };
+	auto m = Jump(Fx::TeleportKind::Start, 10);
+	m.seenFrom = 0;
+	OnTeleport(rig.s, rig.At(0), e, m, Faction::Grey, false);
+	KT1_CHECK(rig.s.teleports.empty());
+	m.seenTo = 1;
+	OnTeleport(rig.s, rig.At(0), e, m, Faction::Grey, false);
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(1));
+	if (rig.s.teleports.empty()) return;
+	const auto& t = rig.s.teleports.front();
+	KT1_CHECK(t.destinationOnly && t.from.x == 0 && t.from.y == 0 && t.from.z == 0);
+	EmitTeleports(rig.s, rig.At(4 * rate - 1), e);
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	KT1_CHECK_EQ(rig.counters.charges, 0u);
+	EmitTeleports(rig.s, rig.At(4 * rate), e);
+	KT1_CHECK_EQ(rig.counters.charges, 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 6u);
+	for (uint32_t i = 0; i < rig.Added(Pool::Glow); ++i) {
+		const auto& mote = rig.P(Pool::Glow).slots[i];
+		KT1_CHECK(mote.posBirth[0] > 800 && Coloured(mote, 0.5f, 0.83f, 1.0f));
+	}
+	rig.scene.sees = false;
+	EmitTeleports(rig.s, rig.At(5 * rate), e);
+	rig.scene.sees = true;
+	e.gates.why[size_t(Gate::Abilities)] = Why::Switch;
+	EmitTeleports(rig.s, rig.At(6 * rate), e);
+	KT1_CHECK_EQ(rig.Total(), 6u);
+	e.gates.why[size_t(Gate::Abilities)] = Why::Open;
+	EmitTeleports(rig.s, rig.At(7 * rate), e);
+	KT1_CHECK_EQ(rig.Total(), 12u);
+	KT1_CHECK_EQ(rig.counters.charges, 1u);
+	KT1_CHECK_EQ(rig.scene.asked, 0);
+	m.kind = Fx::TeleportKind::Cancel;
+	OnTeleport(rig.s, rig.At(8 * rate), e, m, Faction::Grey, false);
+	KT1_CHECK(rig.s.teleports.empty());
+	m.kind = Fx::TeleportKind::Start;
+	OnTeleport(rig.s, rig.At(9 * rate), e, m, Faction::Grey, false);
+	UnitGone(rig.s, m.unit);
+	KT1_CHECK(rig.s.teleports.empty());
+	OnTeleport(rig.s, rig.At(10 * rate), e, m, Faction::Grey, false);
+	m.kind = Fx::TeleportKind::Jump;
+	OnTeleport(rig.s, rig.At(20 * rate), e, m, Faction::Human, false);
+	KT1_CHECK(rig.s.teleports.empty());
+	KT1_CHECK_EQ(rig.counters.arrivals, 1u);
+	KT1_CHECK_EQ(rig.counters.lines + rig.counters.departs, 0u);
+	KT1_CHECK_EQ(rig.counters.charges, 1u);
+	// Same visible arrival, different hidden traveller. The spark velocities must match.
+	m.unit = 12;
+	m.from.x += 300;
+	OnTeleport(rig.s, rig.At(20 * rate), e, m, Faction::Human, false);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 40u);
+	if (rig.Added(Pool::Spark) != 40u) return;
+	const auto& sparks = rig.P(Pool::Spark).slots;
+	for (int i = 0; i < 20; ++i)
+		for (int k = 0; k < 3; ++k)
+			KT1_CHECK_EQ(sparks[i].velLife[k], sparks[i + 20].velLife[k]);
+}
+
+KT1_RATE_CASE("UFXA-DEST-PRIVATE", "unannounced charges stay private and yield to ordinary charges") {
+	const int rate = testCase.StepsPerSecond();
+	Rig rig(testCase, rate);
+	Env e = rig.Ask();
+	auto m = Jump(Fx::TeleportKind::Start, 10);
+	m.seenFrom = 0;
+	m.seenTo = 1;
+	OnTeleport(rig.s, rig.At(0), e, m, Faction::Human, false);
+	rig.scene.sees = false;
+	EmitTeleports(rig.s, rig.At(4 * rate), e);
+	rig.scene.sees = true;
+	e.gates.why[size_t(Gate::Abilities)] = Why::Switch;
+	EmitTeleports(rig.s, rig.At(5 * rate), e);
+	e.gates.why[size_t(Gate::Abilities)] = Why::Open;
+	m.kind = Fx::TeleportKind::Cancel;
+	OnTeleport(rig.s, rig.At(6 * rate), e, m, Faction::Human, false);
+	KT1_CHECK(rig.s.teleports.empty());
+	KT1_CHECK_EQ(rig.counters.charges + rig.counters.chargeMotes, 0u);
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	m.kind = Fx::TeleportKind::Start;
+	for (int id = 0; id < 9; ++id) {
+		m.unit = id;
+		OnTeleport(rig.s, rig.At(7 * rate), e, m, Faction::Human, false);
+	}
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(8));
+	KT1_CHECK_EQ(rig.counters.charges, 0u);
+	for (int id = 10; id < 18; ++id) {
+		m.unit = id;
+		OnTeleport(rig.s, rig.At(7 * rate), e, m, Faction::Human, true);
+	}
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(8));
+	for (const auto& t : rig.s.teleports) KT1_CHECK(t.allied && !t.destinationOnly);
+	KT1_CHECK_EQ(rig.counters.charges, 8u);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cap)], 0u);
+}
+
 KT1_CASE("UFXA-FOG-BUDGET", "a hidden unit on visible ground consumes no flash budget") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();

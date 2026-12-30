@@ -463,7 +463,11 @@ void EmitDamage(UnitFxState& s, const Frame& f, const Env& e) {
 	for (const int32_t unit : s.damaged.AscendingIds()) EmitUnit(s, f, e, unit, s.damaged.SlotOf(unit));
 }
 
-void UnitGone(UnitFxState& s, int32_t unit) { Forget(s, unit); }
+void UnitGone(UnitFxState& s, int32_t unit) {
+	Forget(s, unit);
+	// A destination-only charge cannot detect removal by polling its source.
+	std::erase_if(s.teleports, [unit](const Teleporting& t) { return t.destinationOnly && t.unit == unit; });
+}
 
 void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, const Vec3& pos, float radius, float height,
 	Faction faction, uint32_t serial) {

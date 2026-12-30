@@ -88,11 +88,18 @@ std::vector<Teleporting>::iterator Charge(UnitFxState& s, int32_t unit) {
 	return std::find_if(s.teleports.begin(), s.teleports.end(), [unit](const Teleporting& t) { return t.unit == unit; });
 }
 
-void StartCharge(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, bool seenArrive, bool allied) {
-	if (static_cast<int32_t>(s.teleports.size()) >= f.config.teleport.max_charging) return CountSkip(e, Skip::Cap);
-	s.teleports.push_back({m.unit, m.from, m.to, f.time.now, std::max(Shape::TELEPORT_MIN_S, m.value),
-		TimeOfStep(f.time.step), seenArrive, allied, 0.0f});
-	Count(e, &Counters::charges);
+void StartCharge(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, bool depart, bool arrive, bool allied) {
+	if (static_cast<int32_t>(s.teleports.size()) >= f.config.teleport.max_charging) {
+		// Unannounced warnings are private and yield their slots to ordinary charges.
+		if (!depart) return;
+		const auto pending = std::find_if(s.teleports.begin(), s.teleports.end(), [](const Teleporting& t) { return t.AwaitingWarning(); });
+		if (pending == s.teleports.end()) return CountSkip(e, Skip::Cap);
+		s.teleports.erase(pending);
+	}
+	// Never retain an unseen origin. For a local warning the unit is only a retirement key.
+	s.teleports.push_back({m.unit, depart ? m.from : Vec3{}, m.to, f.time.now, std::max(Shape::TELEPORT_MIN_S, m.value),
+		TimeOfStep(f.time.step), arrive, allied, !depart, 0.0f});
+	if (depart) Count(e, &Counters::charges);
 }
 
 // motes drawn in on a tightening ring and a rising glow
@@ -127,14 +134,12 @@ void OnTeleport(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Te
 	const bool own = f.fullView || allied;     // the owner's side sees both ends and the line
 	const bool depart = own || Core::Fx::Sees(m.seenFrom, e.allyTeam, f.fullView);
 	const bool arrive = own || Core::Fx::Sees(m.seenTo, e.allyTeam, f.fullView);
-	if (m.kind == TeleportKind::Start) {
-		if (!depart) return CountSkip(e, Skip::Los);
-		return StartCharge(s, f, e, m, arrive, allied);
-	}
 	if (!depart && !arrive) return CountSkip(e, Skip::Los);
+	// PARITY: EffectUtilities.lua:1069-1084 creates a separate emitter at the destination.
+	if (m.kind == TeleportKind::Start) return StartCharge(s, f, e, m, depart, arrive, allied);
 	if (!AdmitOrSkip(e, Priority::State)) return;
 	const Rgb colour = Energy(f, faction);
-	Reseed(s, Seed::Teleport, m.unit, f.time.step);
+	Reseed(s, Seed::Teleport, depart ? m.unit : 0, f.time.step);
 	if (depart) Depart(s, f, e, m.from, colour);
 	if (arrive) Arrive(s, f, e, m.to, m.value, colour);
 	if (own) Line(s, f, e, m.from, m.to, colour);
@@ -145,13 +150,13 @@ void EmitTeleports(UnitFxState& s, const Frame& f, const Env& e) {
 		Teleporting& t = s.teleports[i];
 		UnitNow u;
 		u.pos = t.from;
-		const bool known = e.world.unit == nullptr || e.world.unit(e.world.ctx, t.unit, u);
+		const bool known = t.destinationOnly || e.world.unit == nullptr || e.world.unit(e.world.ctx, t.unit, u);
 		if (!known || f.time.now > t.start + t.seconds + Shape::TELEPORT_AFTER_S) {
 			s.teleports.erase(s.teleports.begin() + static_cast<std::ptrdiff_t>(i));
 			continue;
 		}
 		const bool enabled = e.gates.Open(Gate::Abilities);
-		if (enabled && f.time.step >= StepOfTime(t.next) &&
+		if (enabled && !t.destinationOnly && f.time.step >= StepOfTime(t.next) &&
 			(f.fullView || (e.world.unit != nullptr ? u.visible : SeenAt(f, e, t.from)))) {
 			t.next = TimeOfStep(f.time.step + Core::Rate::Every(f.config.teleport.charge_every_s));
 			Reseed(s, Seed::Teleport, t.unit, f.time.step);
@@ -162,8 +167,10 @@ void EmitTeleports(UnitFxState& s, const Frame& f, const Env& e) {
 		// A visible destination at the start can be under fog by the first pulse. Allies keep both ends.
 		if (enabled && t.seeTo && f.time.now >= t.start + Shape::TELEPORT_DEST_AT * t.seconds &&
 			f.time.step >= StepOfTime(t.nextTo) && (t.allied || SeenAt(f, e, t.to))) {
+			// Stats().charges becomes public at the first permitted pulse. Only then advance nextTo.
+			if (t.AwaitingWarning()) Count(e, &Counters::charges);
 			t.nextTo = TimeOfStep(f.time.step + Core::Rate::Every(f.config.teleport.charge_every_s));
-			Reseed(s, Seed::Teleport, t.unit, f.time.step);
+			Reseed(s, Seed::Teleport, t.destinationOnly ? 0 : t.unit, f.time.step);
 			UnitNow d = u;
 			d.pos = t.to;
 			ChargePulse(s, f, e, d, (f.time.now - t.start) / t.seconds);
