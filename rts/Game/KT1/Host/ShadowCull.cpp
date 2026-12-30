@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "ShadowCull.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -8,6 +9,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/DrawHost/ShadowReach.h"
 #include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/Env/SkyLight.h"
@@ -16,6 +18,7 @@
 #include "System/float4.h"
 
 CONFIG(bool, KT1ShadowCull).defaultValue(true).description("Keep units and features out of the shadow map when their shadow can't fall into the picture.");
+CONFIG(bool, KT1ShadowCullNear).defaultValue(false).description("With KT1ShadowCull: follow a shadow down to the lowest ground on its way, not of the whole map, so more of those that fall beside the picture are left out.");
 
 namespace KT1::ShadowCull {
 
@@ -24,11 +27,12 @@ namespace {
 // DESIGN: elmos around the view that still count. The shadow's soft edge, a reflection camera that is one frame old and the
 // in-between pictures of a moving camera look past the exact view.
 constexpr float MARGIN = 128.0f;
+constexpr float GROUND_MARGIN = 16.0f;   // DESIGN: elmos; ground drawn coarser than its height data, and craters of this step
 
 using Planes = std::array<std::array<float, 4>, CCamera::FRUSTUM_PLANE_CNT>;   // DESIGN: a normal and its offset
 
 struct Frame {
-	bool on = false, reflection = false;
+	bool on = false, reflection = false, nearby = false;
 	Core::DrawHost::ShadowSweep sweep;
 	Planes view{}, mirror{};
 } frame;
@@ -43,8 +47,20 @@ Planes PlanesOf(uint32_t cameraType) {
 	return out;
 }
 
-bool Reaches(const Planes& planes, const float3& mid, float radius) {
-	return frame.sweep.Reaches(planes, static_cast<int>(planes.size()), mid.x, mid.y, mid.z, radius);
+bool Reaches(const Planes& planes, const float3& mid, float radius, float length) {
+	return frame.sweep.Reaches(planes, static_cast<int>(planes.size()), mid.x, mid.y, mid.z, radius, length);
+}
+
+// no higher than the ground anywhere in the box; ground past the map's edge is as low as the edge's own patches
+float LowestIn(float x0, float z0, float x1, float z1) {
+	constexpr float PATCH = CReadMap::PATCH_SIZE * SQUARE_SIZE;
+	const int wide = mapDims.mapx / CReadMap::PATCH_SIZE, deep = mapDims.mapy / CReadMap::PATCH_SIZE;
+	const auto patch = [](float at, int count) { return static_cast<int>(std::clamp(at / PATCH, 0.0f, count - 1.0f)); };
+	float lowest = readMap->GetCurrMaxHeight();
+	for (int z = patch(z0, deep); z <= patch(z1, deep); ++z)
+		for (int x = patch(x0, wide); x <= patch(x1, wide); ++x)
+			lowest = std::min(lowest, readMap->GetUnsyncedHeightInfo(x, z).x);
+	return lowest;
 }
 
 } // namespace
@@ -63,13 +79,16 @@ void Begin() {
 	frame.view = PlanesOf(CCamera::CAMTYPE_PLAYER);
 	frame.reflection = IWater::GetWater() != nullptr && IWater::GetWater()->CanDrawReflectionPass();
 	if (frame.reflection) frame.mirror = PlanesOf(CCamera::CAMTYPE_UWREFL);
+	frame.nearby = configHandler->GetBool("KT1ShadowCullNear");
 	frame.on = true;
 }
 
 bool Skip(const float3& mid, float radius) {
 	if (!frame.on) return false;
 	const float wide = radius + MARGIN;
-	return !Reaches(frame.view, mid, wide) && !(frame.reflection && Reaches(frame.mirror, mid, wide));
+	// nearby: the margin widens the view, not the sweep as well
+	const float length = frame.nearby ? frame.sweep.LengthOver(mid.x, mid.y, mid.z, radius + GROUND_MARGIN, LowestIn) : frame.sweep.Length(mid.y, wide);
+	return !Reaches(frame.view, mid, wide, length) && !(frame.reflection && Reaches(frame.mirror, mid, wide, length));
 }
 
 } // namespace KT1::ShadowCull
