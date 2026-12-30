@@ -104,6 +104,22 @@ inline std::pair<int, int> Place(const Box& el, float tipWidth, float tipHeight,
 	return {static_cast<int>(std::floor(left)), static_cast<int>(std::floor(top))};
 }
 
+// Keep the tip horizontally aligned with its control but clear of the open panel.
+// Use measured pixels so extra lines, UI scale and a moved clock are handled together.
+inline std::pair<int, int> PlaceFlyout(Box anchor, const Box& menu, float w, float h, float scale, float vw, float vh) {
+	const float bottom = std::max(anchor.top + anchor.height, menu.top + menu.height);
+	anchor.top = std::min(anchor.top, menu.top);
+	anchor.height = bottom - anchor.top;
+	auto [left, top] = Place(anchor, w, h, scale, vw, vh);
+	if (top + h <= anchor.top || top >= bottom) return {left, top};
+
+	// Short windows can lack space above and below. Use the roomier side of both boxes.
+	const float lo = std::min(menu.left, anchor.left);
+	const float hi = std::max(menu.left + menu.width, anchor.left + anchor.width);
+	const float x = lo > vw - hi ? std::floor(lo - w - GAP * scale) : std::ceil(hi + GAP * scale);
+	return {static_cast<int>(std::max(0.0f, std::min(vw - w, x))), top};
+}
+
 } // namespace KT1::Core::HudTooltips
 
 #endif

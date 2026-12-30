@@ -35,6 +35,13 @@ Rml::Element* Hovered() {
 	return context == nullptr ? nullptr : WithTip(context->GetHoverElement());
 }
 
+// Bulkhead's builder tabs sit below the open grid. Other decks use ordinary tips.
+Rml::Element* OpenBuilder(Rml::Element& el) {
+	if (!el.IsClassSet("gtab")) return nullptr;
+	auto* deck = HudKit::El("build");
+	return deck && deck->IsClassSet("deck-build") && deck->IsClassSet("sub-open") && !deck->IsClassSet("show-selection") ? deck : nullptr;
+}
+
 class HudTooltips final: public HudKit::Panel {
 public:
 	HudTooltips(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_tooltips.lua")) {}
@@ -82,7 +89,9 @@ protected:
 			return;
 		}
 		Write(*el, ArgNil(0) ? Key(*el) : ArgString(0));
-		Fade(T::FadeIn(alpha, dt));
+		// Let the Bulkhead flyout and tooltip lay out before showing the first frame.
+		if (placed != 0 || (OpenBuilder(*el) == nullptr && (el->GetId() != "cb-clock" || HudKit::El("clk-more") == nullptr)))
+			Fade(T::FadeIn(alpha, dt));
 		// the size is known a frame after the text changes: place on the next frames
 		if (++placed >= 2) Place(*el);   // DESIGN: argument place or text format
 	}
@@ -157,8 +166,24 @@ private:
 		in.vsx = vsx;
 		in.vsy = vsy;
 		in.uiscale = ProfileNumber("uiscale", 0.0f);
-		const auto [left, top] = T::Place({el.GetAbsoluteLeft(), el.GetAbsoluteTop(), el.GetOffsetWidth(), el.GetOffsetHeight()},
-			tip->GetOffsetWidth(), tip->GetOffsetHeight(), Core::HudHost::ChosenScale(in), vsx, vsy);
+		const auto bounds = [](Rml::Element& e) {
+			return T::Box{e.GetAbsoluteLeft(), e.GetAbsoluteTop(), e.GetOffsetWidth(), e.GetOffsetHeight()};
+		};
+		const auto scale = Core::HudHost::ChosenScale(in);
+		const auto w = tip->GetOffsetWidth(), h = tip->GetOffsetHeight();
+		auto* deck = OpenBuilder(el);
+		auto* menu = deck ? HudKit::El("build-grid") : el.GetId() == "cb-clock" ? HudKit::El("clk-more") : nullptr;
+		auto anchor = bounds(el);
+		if (deck) {
+			anchor.top = deck->GetAbsoluteTop();
+			anchor.height = deck->GetOffsetHeight();
+		} else if (menu) {
+			if (auto* time = HudKit::El("clk-time")) anchor = bounds(*time);
+			else menu = nullptr;
+		}
+		const auto [left, top] = menu && menu->IsVisible(true) && menu->GetOffsetHeight() > 0.0f
+			? T::PlaceFlyout(anchor, bounds(*menu), w, h, scale, vsx, vsy)
+			: T::Place(bounds(el), w, h, scale, vsx, vsy);
 		HudKit::Style(*tip, "left", Core::HudKit::Fmt("%dpx", left));
 		HudKit::Style(*tip, "top", Core::HudKit::Fmt("%dpx", top));
 	}

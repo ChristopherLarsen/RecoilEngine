@@ -87,7 +87,14 @@ inline void Figures(const HudScoreRow& row, const Look& look) {
 	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode)));
 	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode)));
 	char count[64] = {};
-	if (row.count) lua_number2str(count, *row.count);
+	if (row.count) {
+		const float n = *row.count;
+		// The player list includes walls at one tenth. Keep finer cap costs and whole counts intact.
+		if (Bulkhead() && !look.observer && std::trunc(n) != n && std::round(n * 10.0f) / 10.0f == n)
+			spring_lua_ftoa(n, count, 1);
+		else
+			lua_number2str(count, n);
+	}
 	HudKit::Text("sb-u-" + team, count);
 	if (!look.observer) return;
 	HudKit::Text("sb-k-" + team, row.stats ? std::to_string(row.stats->unitsKilled) : "");

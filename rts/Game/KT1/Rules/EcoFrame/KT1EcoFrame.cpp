@@ -29,6 +29,7 @@
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
@@ -124,6 +125,19 @@ int EcoFrame::PassCallIn(const std::string& name, const std::string& callin, lua
 
 namespace EcoFrameApi {
 bool Active() { return EcoFrame::Find() != nullptr; }
+std::optional<bool> SupportNeedsHQ(int32_t unit, int32_t target) {
+	const EcoFrame* r = EcoFrame::Find();
+	const auto* rules = EconomyRules::Running();
+	if (r == nullptr || rules == nullptr || rules->Checking()) return std::nullopt;
+	const CUnit* source = Doors::Living(unit);
+	if (source == nullptr || source->beingBuilt || source->buildProgress < 1.0f) return std::nullopt;
+	const auto* d = rules->upgrades.Def(source->unitDef->id);
+	if (d == nullptr || !d->plant || d->to == Core::EconomyRules::NONE || (target != d->support && target != d->to)) return std::nullopt;
+	const auto* step = rules->tech.Def(target);
+	if (step == nullptr || step->role != Core::EconomyRules::Tech::Role::Secondary) return std::nullopt;
+	// Same target and current owner as UpgradeCallIn. This is never a cancellation test.
+	return rules->tech.Frozen(target, source->team) && !r->state.Free(source->team);
+}
 bool CanStartFactoryBuild(int32_t unit, int32_t team) {
 	const EcoFrame* r = EcoFrame::Find();
 	return r == nullptr || Core::EconomyRules::Tech::Start(false, r->state.Free(team), r->Upgrading(unit)).allow;

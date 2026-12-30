@@ -43,3 +43,27 @@ KT1_CASE("HUD-TOOLTIPS-ACTIONS", "18-119/120: mouse gestures and the live order 
 		KT1_CHECK(!Description(id).empty());
 	KT1_CHECK(Description("movestate").empty());   // audit-order-panel: no movement stance, as the original
 }
+
+KT1_CASE("HUD-TOOLTIPS-CLOCK", "Bulkhead: keep the time tip clear of both directions of the speed panel") {
+	// L25542, moved to the right edge below the score. The old tip started at y76.
+	auto [l, t] = PlaceFlyout({1813, 34, 66, 38}, {1620, 72, 300, 81}, 198, 66, 1, 1920, 1080);
+	KT1_CHECK(l == 1722 && t == 159);
+	std::tie(l, t) = PlaceFlyout({41, 1042, 66, 38}, {0, 915, 300, 127}, 198, 66, 1, 1920, 1080);
+	KT1_CHECK(l == 0 && t == 843);
+	std::tie(l, t) = PlaceFlyout({590, 145, 99, 57}, {415, 202, 450, 238}, 297, 132, 1.5f, 1280, 720);
+	KT1_CHECK(l == 491 && t == 4);
+	// A short viewport at high display scale has room to the right.
+	std::tie(l, t) = PlaceFlyout({90, 120, 99, 57}, {0, 177, 450, 238}, 297, 132, 1.5f, 1920, 540);
+	KT1_CHECK(l == 459 && t == 408);
+}
+
+KT1_CASE("HUD-TOOLTIPS-BUILDER", "Bulkhead: leave the open build rows and work line clear") {
+	// L25547, 1920. The same Economy tab with its submenu closed and open.
+	auto [l, t] = Place({1074, 984, 46, 42}, 105, 46, 1, 1920, 1080);
+	KT1_CHECK(l == 1044 && t == 932);
+	std::tie(l, t) = PlaceFlyout({1074, 976, 46, 104}, {1018, 876, 502, 96}, 105, 46, 1, 1920, 1080);
+	KT1_CHECK(l == 1044 && t == 824);
+	// Tall grid, large text on a compact screen.
+	std::tie(l, t) = PlaceFlyout({753, 616, 46, 104}, {697, 180, 502, 432}, 164, 62, 2, 1280, 720);
+	KT1_CHECK(l == 694 && t == 106);
+}

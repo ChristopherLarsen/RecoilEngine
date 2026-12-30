@@ -95,7 +95,9 @@ void HudBuild::DeckTabs(const Model& model, const std::vector<int>& sel) {
 			const bool can = usable[B::BUILD][t] > 0;
 			const bool up = !can && upgradeItem && t == std::max<int>(B::T1, tierStep);
 			if (t == B::SUPER && !can) continue;
-			tiers += B::Tab("bt-t" + std::to_string(t + 1), t == tier, can || up, B::TIER_LABEL[t], up ? "Upgrade the factory" : can ? nullptr : "Upgrade the factory first");
+			const bool blocked = up && !upgradeItem->why.empty();
+			const char* tip = blocked ? upgradeItem->why.c_str() : up ? "Upgrade the factory" : can ? nullptr : "Upgrade the factory first";
+			tiers += B::Tab("bt-t" + std::to_string(t + 1), t == tier, can || (up && !blocked), B::TIER_LABEL[t], tip);
 		}
 		if (usable[B::BUILD][B::TEMPLATES] > 0) tiers += B::Tab("bt-t" + std::to_string(B::TEMPLATES + 1), tier == B::TEMPLATES, true, "TPL", "Templates");
 	}

@@ -80,6 +80,10 @@ private:
 	std::string DeckOrders(int unit);             // a builder's waiting structures
 	std::string CellMarkup(const std::vector<Item>& items, int i, int place, const std::string& shortcut);
 	void CellListeners(int first, int last);
+	std::string SupportReason() const;
+	void RefreshSupport();
+	const Def* supportTarget = nullptr;
+	int supportUnit = -1, supportCell = 0;
 	Deck deck = Deck::Plain;
 	int group = -1, tierStep = -1;
 	std::array<bool, Core::HudBuild::GROUPS> groupUsable{};

@@ -365,8 +365,34 @@ void HudBuild::ChooseTier(const std::vector<int>& sel, const Model& model) {
 	if (before != type) firstCell = 0;
 }
 
+// Only the one offered support conversion on a homogeneous Bulkhead factory deck.
+std::string HudBuild::SupportReason() const {
+	const auto blocked = U::SupportNeedsHQ(L, supportUnit, supportTarget->id);
+	if (!blocked.has_value()) return "Cannot verify factory upgrade";
+	if (!*blocked) return {};
+	return B::MenuTier(*supportTarget) == B::T3 ? "Needs a matching T3 factory HQ" : "Needs a matching T2 or T3 factory HQ";
+}
+
+// Keep the grid and its live press targets intact when only this dependency changes.
+void HudBuild::RefreshSupport() {
+	if (supportTarget == nullptr) return;
+	if (supportCell == 0) {
+		if (upgradeItem && (upgradeItem->def == supportTarget || upgradeItem->kind == Item::Kind::TierUp)
+			&& upgradeItem->why != SupportReason()) dirty = true;
+		return;
+	}
+	auto& it = cells[supportCell - 1];
+	it.why = SupportReason();
+	Class(CellId(supportCell), "off", !it.why.empty());
+	if (detail && cardDef == supportTarget && cardFrom != nullptr && cardWhy != it.why) HoverCell(supportCell);
+}
+
 void HudBuild::Rebuild() {
 	dirty = false;
+	if (supportCell != 0) Class(CellId(supportCell), "off", false);
+	supportTarget = nullptr;
+	supportCell = 0;
+	supportUnit = -1;
 	const auto sel = M::Selection();
 	const bool any = !sel.empty() && !M::Spectating();   // observers never see these panels (INT-09, L2)
 	Call("WG.hudBuildData.Templates");
@@ -402,15 +428,21 @@ void HudBuild::Rebuild() {
 					return true;
 				}
 				// Keep the support conversion as a normal step with its own card and explicit target.
-				if (support != nullptr && it.def == support) return false;
+				if (support != nullptr && it.def == support) { supportTarget = support; return false; }
 				// UpgradeTab shifted the cell down. Promote only the offered immediate step to its actual tier.
 				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp)
 					&& B::MenuTier(*next) == B::MenuTier(*source) + 1) {
 					upgradeItem = it;
 					tierStep = B::MenuTier(*next);
+					if (next->Param("eco_code").find("-SFAC-") != std::string::npos) supportTarget = next;
 				}
 				return true;
 			});
+		if (supportTarget != nullptr) {
+			const auto unit = std::find_if(sel.begin(), sel.end(), Upgradable);
+			if (unit != sel.end()) supportUnit = *unit;
+			if (supportTarget == next && upgradeItem) upgradeItem->why = SupportReason();
+		}
 	}
 	for (int ty = 0; ty < B::TYPES; ++ty)
 		for (int tr = 0; tr < B::TIERS; ++tr) usable[ty][tr] = static_cast<int>(model[ty][tr].size());
@@ -457,6 +489,14 @@ void HudBuild::Rebuild() {
 	else {
 		Class("build", "sub-open", false);
 		if (type && tier) Grid(std::move(model[*type][*tier]));
+		if (supportTarget != nullptr && type == B::BUILD && tier) {
+			for (int i = firstCell; i < static_cast<int>(cells.size()) && i < firstCell + barSize; ++i) {
+				if (cells[i].kind != Item::Kind::Step || cells[i].def != supportTarget) continue;
+				supportCell = i + 1;
+				RefreshSupport();
+				break;
+			}
+		}
 	}
 	Queue();
 }
@@ -552,6 +592,7 @@ bool HudBuild::UpgradeKey() {
 		if (source == nullptr || !Upgradable(u)) continue;
 		next = U::Named(source->Param("eco_upgrade_to"));
 		if (next == nullptr || TakenOut(*next)) return false;
+		if (next == supportTarget && U::SupportNeedsHQ(L, u, next->id).value_or(true)) return false;
 		structures.push_back(u);
 	}
 	if (structures.empty()) return false;
@@ -788,6 +829,8 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 		case Item::Kind::Arrow: return;
 		case Item::Kind::TierUp:
 		case Item::Kind::Step: {
+			if (button != 1 && supportTarget != nullptr && !it.why.empty()) { Denied(); return; }
+			const bool replace = button != 1 && U::Keys().alt;
 			for (const int u: M::Selection()) {
 				const auto* source = U::Of(L, u);
 				if (source == nullptr || !Upgradable(u)) continue;
@@ -795,9 +838,32 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 					const auto chain = B::UpgradeChain(*source, U::Named);
 					if (std::find(chain.begin(), chain.end(), it.def) == chain.end()) continue;
 				}
+				if (!replace && button != 1 && supportTarget != nullptr && (it.def == supportTarget || it.kind == Item::Kind::TierUp)
+					&& U::SupportNeedsHQ(L, u, supportTarget->id).value_or(true)) {
+					dirty = true;
+					Denied();
+					return;
+				}
+				// Alt removes production in a separate command. Check each support target before any reset.
+				if (replace && source->factory) {
+					const auto* target = it.def != nullptr ? it.def : U::Named(source->Param("eco_upgrade_to"));
+					if (target == nullptr) return;
+					if (target->Param("eco_code").find("-SFAC-") != std::string::npos) {
+						const auto blocked = U::SupportNeedsHQ(L, u, target->id);
+						if (blocked.value_or(true)) {
+							const char* reason = blocked.has_value() ? "Needs a matching factory headquarters" : "Cannot verify factory upgrade";
+							LOG("[HUD] %s", reason);
+							ShowDetail(*target, true, reason, source);
+							return;
+						}
+					}
+				}
 				structures.push_back(u);
 			}
-			if (button != 1 && U::Keys().alt) ClearProduction(Producers(), true);   // REQ UI-218
+			if (replace) {
+				if (structures.empty()) return;
+				ClearProduction(Producers(), true);   // REQ UI-218
+			}
 			const bool shift = U::Keys().shift;   // 10-082: Shift queues the upgrade; a plain click on a flagged def clears first
 			const unsigned char opts = static_cast<unsigned char>(option | (shift ? U::SHIFT : U::NONE));
 			if (it.def != nullptr) U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(it.def->id)}, opts);
@@ -1001,6 +1067,7 @@ void HudBuild::Update(float dt) {
 	if (progress > QUEUE_EVERY) {
 		progress = 0.0f;
 		if (shown && !hidden) {
+			if (!dirty && type != B::SELECTION) RefreshSupport();
 			if (type != B::SELECTION || Bulkhead()) Queue();
 			Controls();
 		}
