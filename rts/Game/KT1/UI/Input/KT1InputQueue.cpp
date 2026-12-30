@@ -923,7 +923,7 @@ private:
 	// the order in place i of a queue, given again with other params
 	void Replace(int unit, const I::Order& c, size_t i, const std::vector<float>& params) const {
 		Input::Give(L, {unit}, Input::INSERT, I::InsertAt(i, c, params), Input::ALT);
-		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)}, c.id == Input::PATROL ? Input::META : 0);   // META: its drive goes on to the new place
 	}
 	// the playable area, or the whole map
 	static I::Area Playable() {

@@ -169,6 +169,7 @@ public:
 		SetFlags(c.timeOut, c.tag, c.options);
 		kt1Issue = c.kt1Issue;
 		kt1After = c.kt1After;
+		kt1Works = c.kt1Works;
 		CopyParams(c);
 		return *this;
 	}
@@ -431,6 +432,9 @@ public:
 	// KT1 hook IN2: what is left of a target that is gone (Core/Orders/LostContact.h), 0 = a plain order
 	int GetKT1After() const { return kt1After; }
 	void SetKT1After(int after) { kt1After = after; }
+	// KT1 hook DS-000042: an internal order's own order, by tag (Core/Orders/WorkLink.h), 0 = none known
+	uint32_t GetKT1Works() const { return kt1Works; }
+	void SetKT1Works(uint32_t forTag) { kt1Works = forTag; }
 	static uint64_t kt1IssueScope;   // set only while CSelectedUnitsHandler::GiveCommandNet runs
 
 	void Serialize(creg::ISerializer* s);
@@ -463,6 +467,7 @@ private:
 
 	uint64_t kt1Issue = 0;   // KT1 hook DS-000029
 	int kt1After = 0;        // KT1 hook IN2
+	uint32_t kt1Works = 0;
 
 	/// inline command parameters, used if numParams <= MAX_COMMAND_PARAMS
 	float params[MAX_COMMAND_PARAMS];

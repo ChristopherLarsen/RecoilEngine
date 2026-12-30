@@ -5,6 +5,29 @@
 
 #include <deque>
 #include "Command.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Orders/WorkLink.h"
+
+// KT1 hook DS-000042: a queued command as Core/Orders/WorkLink.h reads it
+template<class Cmd>
+struct KT1WorkOrder {
+	Cmd& c;
+	uint32_t Tag() const { return c.GetTag(); }
+	uint32_t Works() const { return c.GetKT1Works(); }
+	void SetWorks(uint32_t tag) const { c.SetKT1Works(tag); }
+	bool Internal() const { return c.IsInternalOrder(); }
+	bool Owns() const { return c.GetID() == CMD_GUARD || c.GetID() == CMD_PATROL || c.GetID() == CMD_FIGHT || c.GetID() == KT1::Core::Orders::CUSTOM_GUARD_GROUND; }
+	bool Patrol() const { return c.GetID() == CMD_PATROL && c.GetNumParams() >= 3; }
+	bool Wait() const { return c.GetID() == CMD_WAIT; }
+	template<class O> bool SameSpot(const O& o) const { return c.GetID() == CMD_FIGHT && c.GetNumParams() >= 3 && c.GetPos(0) == o.c.GetPos(0); }
+	template<class O> void MoveTo(const O& o) const { for (int i = 0; i < 3; ++i) c.SetParam(i, o.c.GetParam(i)); }
+};
+template<class Queue, class Cmd>
+struct KT1WorkQueue {
+	Queue& q;
+	size_t size() const { return q.size(); }
+	KT1WorkOrder<Cmd> operator[](size_t i) const { return {q[i]}; }
+};
 
 /// A wrapper class for std::deque<Command> to keep track of commands
 class CCommandQueue {
@@ -133,12 +156,17 @@ inline void CCommandQueue::push_back(const Command& cmd)
 	queue.push_back(cmd);
 	queue.back().SetTag(GetNextTag());
 	queue.back().KT1StampIssue();
+	queue.back().SetKT1Works(0);   // work goes to the front only
 }
 
 
 inline void CCommandQueue::push_front(const Command& cmd)
 {
+	// KT1 hook DS-000042: internal work is put ahead of the order it is for
+	const bool work = cmd.IsInternalOrder() && cmd.GetID() != CMD_WAIT;
+	const uint32_t works = !work ? 0 : cmd.GetKT1Works() != 0 || queue.empty() ? cmd.GetKT1Works() : KT1::Core::Orders::WorksFor(KT1WorkOrder<const Command>{queue.front()});
 	queue.push_front(cmd);
+	queue.front().SetKT1Works(works);
 	queue.front().SetTag(GetNextTag());
 	queue.front().KT1StampIssue();
 }
@@ -149,6 +177,7 @@ inline CCommandQueue::iterator CCommandQueue::insert(iterator pos, const Command
 	Command tmpCmd = cmd;
 	tmpCmd.SetTag(GetNextTag());
 	tmpCmd.KT1StampIssue();
+	tmpCmd.SetKT1Works(0);   // whose it is, the caller knows (Orders::Internal::InsertAhead)
 	return queue.insert(pos, tmpCmd);
 }
 
