@@ -10,6 +10,8 @@
 #include "System/float3.h"
 
 
+namespace KT1::Core::DrawHost { struct CameraCourse; }
+
 class CCameraController
 {
 public:
@@ -100,6 +102,10 @@ public:
 	virtual void MouseWheelMove(float move, const float3& dir) = 0;
 
 	virtual void Update() {}
+	// KT1 hook: AsyncView. Settle: the pictures since the last frame went this far along its course (ms), so the camera goes on
+	// from there. Course: where it goes from here if the player changes nothing; false: it stands, or cannot tell.
+	virtual void Settle(float shownMs) {}
+	virtual bool Course(KT1::Core::DrawHost::CameraCourse& course) { return false; }
 
 	float GetFOV() const { return fov; } //< In degrees!
 
