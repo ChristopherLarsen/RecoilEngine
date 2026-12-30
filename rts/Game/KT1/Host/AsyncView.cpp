@@ -665,6 +665,7 @@ void Run(State* ptr) {
 				s.last = Clock::now();
 				const char kind = drawn ? (travel ? 'H' : 'G') : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C'));
 				FrameBench::Extra(kind, s.tick, now, s.last, age);
+				if (rides) FrameBench::Camera('x', s.last, next.eye[0], next.eye[1], next.eye[2], f.course.At(t).fov);
 				if (timed) GpuClock::PictureEnd('x', FrameBench::Us(s.last));
 				if (measure && s.samples.size() < 262144) s.samples.push_back({s.last, kind, serial, s.tick, age, animate ? pose : t});
 				fraction = t;
@@ -1216,6 +1217,7 @@ void WindowOpen() {
 void Presented() {
 	if (!state) return;
 	state->last = state->presented = Clock::now();
+	if (camera) FrameBench::Camera('m', state->last, camera->GetPos().x, camera->GetPos().y, camera->GetPos().z, camera->GetVFOV());
 	if (measure && state->samples.size() < 262144) state->samples.push_back({state->last, 'F', state->serial, state->tick, 0.f, 0.f});
 }
 
