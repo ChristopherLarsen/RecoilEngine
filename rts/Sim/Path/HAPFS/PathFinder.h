@@ -109,6 +109,11 @@ private:
 		IPath::Path& foundPath
 	) const;
 
+	// KT1 hook: W021. The ground between the node being opened and its neighbours, looked at when a step there would better the path;
+	// one answer a direction (bit: PATHOPT direction)
+	bool StepGroundShut(const MoveDef& moveDef, const int2& from, unsigned int pathOptDir);
+	struct { bool on, startBlocked; unsigned int seen, shut; } stepGround{};
+
 	CPathCache::CacheItem dummyCacheItem;
 };
 
