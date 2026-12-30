@@ -349,10 +349,10 @@ namespace Move = KT1::Core::Move;
 // a synced script that hears of sight could change what a later unit's state is found from
 bool Kt1LuaHearsSight()
 {
-	if (luaGaia != nullptr) return true;
-	if (luaRules == nullptr) return false;
-	for (const char* name : {"UnitEnteredLos", "UnitLeftLos", "UnitEnteredRadar", "UnitLeftRadar"})
-		if (luaRules->syncedLuaHandle.HasXCall(name)) return true;
+	for (const char* name : {"UnitEnteredLos", "UnitLeftLos", "UnitEnteredRadar", "UnitLeftRadar"}) {
+		if (luaRules != nullptr && luaRules->syncedLuaHandle.HasXCall(name)) return true;
+		if (luaGaia != nullptr && luaGaia->syncedLuaHandle.HasXCall(name)) return true;
+	}
 	return false;
 }
 
