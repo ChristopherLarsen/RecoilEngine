@@ -292,6 +292,8 @@ CO::FillAnswer EngineTrackPort::ProbeTie(CO::UnitId unit, int32_t k, float& x, f
 	CO::FillAnswer a;
 	if (!shut || check) a = Probe(unit, k, x, z);
 	if (!shut) return a;
+	static int answered = 0;   // over the process; a log line only
+	if (check && ++answered % 16 == 1) LOG("[KT1Light] tie points answered without a fill: %d, now f=%d unit=%d", answered, gs->frameNum, unit);
 	if (check && a.verdict == CO::Reach::Reachable) LOG_L(L_ERROR, "[KT1Light] MISMATCH tie point f=%d unit=%d (%.0f, %.0f)", gs->frameNum, unit, x, z);
 	a = {};
 	a.verdict = CO::Reach::Unreachable;
