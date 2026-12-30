@@ -17,6 +17,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Map/MapInfo.h"
+#include "Game/KT1/Host/WaterSeen.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/ShadowHandler.h"
@@ -495,6 +496,9 @@ void CBumpWater::InitResources(bool loadShader)
 	}
 
 	rb = GenWaterPlaneBuffer();
+
+	KT1::WaterSeen::Reset(); // KT1 hook: WaterSeen (without shore waves nothing asked for the event yet)
+	if (!shoreWaves) eventHandler.InsertEvent(this, "UnsyncedHeightMapUpdate");
 }
 
 void CBumpWater::FreeResources()
@@ -548,6 +552,12 @@ void CBumpWater::UpdateWater(const CGame* game)
 	if (!waterRendering->forceRendering && !readMap->HasVisibleWater())
 		return;
 
+	seen = KT1::WaterSeen::Now(); // KT1 hook: WaterSeen
+	if (!seen.any) {
+		if (reflection > 0 && waterRendering->reflectionStrength > 0.0f) MoveReflectionCamera();
+		return;
+	}
+
 	glPushAttrib(GL_FOG_BIT);
 	if (refraction > 1) DrawRefraction(game);
 	if (reflection > 0 && waterRendering->reflectionStrength > 0.0f) DrawReflection(game);
@@ -585,6 +595,7 @@ CBumpWater::CoastAtlasRect::CoastAtlasRect(const SRectangle& rect)
 void CBumpWater::UnsyncedHeightMapUpdate(const SRectangle& rect)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::WaterSeen::HeightsChanged(rect); // KT1 hook: WaterSeen
 	if (!shoreWaves || !readMap->HasVisibleWater())
 		return;
 
@@ -885,12 +896,25 @@ void CBumpWater::Draw()
 	if (!waterRendering->forceRendering && !readMap->HasVisibleWater())
 		return;
 
+	// KT1 hook: WaterSeen. No water in the picture: leave the GL state as the pass does, and nothing else
+	if (!seen.any) {
+		glDisable(GL_ALPHA_TEST);
+		if (refraction < 2) glDepthMask(GL_TRUE);
+		if (refraction > 0) glEnable(GL_BLEND);
+		glActiveTexture(GL_TEXTURE0);
+		return;
+	}
+	// the shader looks up to 60 pixels aside for what is under the waves (refractDistortion in BumpWaterFS.glsl)
+	constexpr int LOOK_ASIDE = 64; // DESIGN: pixels
+	const auto copied = seen.Grown(LOOK_ASIDE, globalRendering->viewSizeX, globalRendering->viewSizeY);
+	const bool partly = (seen.Width() < globalRendering->viewSizeX || seen.Height() < globalRendering->viewSizeY);
+
 	ScopedSceneReadResolve sceneRead;
 
 	if (refraction == 1) {
 		// _SCREENCOPY_ REFRACT TEXTURE
 		glBindTexture(target, refractTexture);
-		glCopyTexSubImage2D(target, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, globalRendering->viewSizeX, globalRendering->viewSizeY);
+		glCopyTexSubImage2D(target, 0, copied.x0, copied.y0, globalRendering->viewPosX + copied.x0, globalRendering->viewPosY + copied.y0, copied.Width(), copied.Height()); // KT1 hook: WaterSeen
 	}
 
 	if (depthCopy) {
@@ -902,7 +926,7 @@ void CBumpWater::Draw()
 			glTexImage2D(target, 0, depthTextureFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
 		}
 
-		glCopyTexSubImage2D(target, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, globalRendering->viewSizeX, globalRendering->viewSizeY);
+		glCopyTexSubImage2D(target, 0, copied.x0, copied.y0, globalRendering->viewPosX + copied.x0, globalRendering->viewPosY + copied.y0, copied.Width(), copied.Height()); // KT1 hook: WaterSeen
 	}
 
 	glDisable(GL_ALPHA_TEST);
@@ -958,7 +982,13 @@ void CBumpWater::Draw()
 	waterShader->SetUniform("fogWaterLead", ISky::GetSky()->fogWaterLead); // KT1 (RND-002 v7 R6)
 
 	glPolygonMode(GL_FRONT_AND_BACK, wireFrameMode ? GL_LINE : GL_FILL);
+	if (partly) { // KT1 hook: WaterSeen, outside it the copies are old
+		glPushAttrib(GL_SCISSOR_BIT);
+		glEnable(GL_SCISSOR_TEST);
+		glScissor(globalRendering->viewPosX + seen.x0, globalRendering->viewPosY + seen.y0, seen.Width(), seen.Height());
+	}
 	rb.DrawArrays(GL_TRIANGLES);
+	if (partly) glPopAttrib();
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
 	waterShader->Disable();
@@ -1011,6 +1041,22 @@ void CBumpWater::DrawRefraction(const CGame* game)
 
 	sunLighting->modelDiffuseColor = oldsun;
 	sunLighting->modelAmbientColor = oldambient;
+}
+
+
+// KT1 hook: WaterSeen. What is drawn for the reflection is chosen with this camera a picture ahead, so it moves on also
+// while no water is seen; else the first picture with water would reflect what the camera saw then.
+void CBumpWater::MoveReflectionCamera()
+{
+	CCamera* prvCam = CCameraHandler::GetSetActiveCamera(CCamera::CAMTYPE_UWREFL);
+	CCamera* curCam = CCameraHandler::GetActiveCamera();
+
+	curCam->CopyStateReflect(prvCam);
+	curCam->UpdateLoadViewport(0, 0, reflTexSize, reflTexSize);
+
+	CCameraHandler::SetActiveCamera(prvCam->GetCamType());
+	prvCam->Update();
+	globalRendering->LoadViewport();
 }
 
 
