@@ -343,6 +343,25 @@ KT1_CASE("FRM-CORE-SPREAD", "group orders spread over steps start whole, in thei
 	KT1_CHECK(State().BatchesDue(5) == 0);
 }
 
+KT1_CASE("FRM-CORE-CHOSEN", "a chosen order that replaces the queue ends the wait for a group order; a toggle and an automatic order do not") {
+	State s;
+	ChosenOrder c;
+	for (UnitId id: {1, 2, 3}) s.QueueFormation(id, 0, false, {50, 0, 0, 0, 1, 0});
+	const auto replaced = [&](UnitId id) { if (c.Replaces(id)) s.CancelPending(id); };
+	c.Given(1, true);      // a dock: chosen, and it replaces the queue
+	replaced(1);
+	KT1_CHECK(s.batches.size() == 1 && s.batches[0].units == (std::vector<UnitId>{2, 3}));
+	c.Given(2, true);      // a toggle: replaces nothing; the automatic order after it is not chosen
+	c.Given(2, false);
+	replaced(2);
+	c.Given(3, true);      // another unit's queue
+	replaced(2);
+	KT1_CHECK(s.batches[0].units == (std::vector<UnitId>{2, 3}));
+	replaced(3);
+	replaced(3);           // counts once
+	KT1_CHECK(s.batches[0].units == std::vector<UnitId>{2} && !ChosenOrder().Replaces(-1));
+}
+
 KT1_CASE("FRM-CORE-RETURN", "11-017: a shift-queued return to the same formation follows the intervening order") {
 	State s;
 	for (UnitId id: {9, 3}) {

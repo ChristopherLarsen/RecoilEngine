@@ -67,6 +67,18 @@ struct Guards {                        // one target's guard orders of a frame; 
 	std::vector<int32_t> units;
 	template<class A> void Walk(A& a) { a(frame, units); }
 };
+// kt1orderspread: the order last given to a unit, when a player or the computer player chose it. If it replaces the unit's queue, the unit
+// leaves the group orders that still wait. A toggle replaces nothing, and a rule's automatic order is not chosen: neither ends the wait
+struct ChosenOrder {
+	UnitId unit = -1;   // DESIGN: -1 none
+	void Given(UnitId id, bool chosen) { unit = chosen ? id : -1; }
+	bool Replaces(UnitId id) {
+		const bool same = id >= 0 && unit == id;
+		if (same) unit = -1;
+		return same;
+	}
+};
+
 struct State {
 	UnitMap<HoldRecord> held;   // by unit
 	std::map<int32_t, Group> groups;

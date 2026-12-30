@@ -61,6 +61,7 @@ public:
 	bool OrderOver(const CUnit& u) const;
 	void EndOrder(const CUnit& u);                         // its move order is over with the group's
 	bool WaitsForRow(const CUnit& u) const;                 // MO2b (KT1Formations.cpp)
+	void QueueReplaced(int32_t unit);                       // an order has just replaced the unit's queue (FormationsApi.h)
 
 	Core::Formations::State state;
 	Core::Formations::GuardValues guard;
@@ -136,6 +137,9 @@ private:
 	bool leaderOn = true;                    // FRM-006's switch, read by Start
 	int32_t servedAt = -1;                   // DESIGN: -1 never; the frame of `servedNow`, the batches started in it: one mark each
 	uint32_t servedNow = 0;
+	void Heard(int32_t unit, const Command& c, int32_t player);   // an order all rules let through
+	bool Chosen(int32_t unit, int32_t player) const;        // a player's order, one a rule gives in its place, or the computer player's
+	Core::Formations::ChosenOrder chosen;    // kt1orderspread; not kept between calls
 	bool issuing = false;                    // inside its own orders; not kept between calls
 	int giveNoAlloc = -1;                    // SupComGiveNoAlloc (mod option, default off), read once on first use
 	struct {
