@@ -65,13 +65,14 @@ void PathPuffs(Ctx& c, Slot slot, const ShotRecipe& r, int32_t every, Random& ra
 	const PuffStream& p = r.puffs;
 	ShotTracks& t = c.s.tracks;
 	const Vec3 pos = t.pos[slot], vel = t.vel[slot];
-	const Plan::PathPuffs laid = Plan::PathPuffsFor(c.in.config.plan, t.path[slot], c.in.step, p.rate, Length(vel),
-		p.pack_speed, every);
 	// DESIGN: these two trails are the luminous body itself. Sample the same swept interval
 	// as the mesh. A delayed draw spreads its bounded share across the missed steps too.
 	// Keep the primary smoke, other recipes, timed streams and pooled layers on their own clocks.
-	if (p.body && p.pool == "glow" && p.pfx.empty() && !p.made_unseen
-		&& (r.name == "art_f.gry.s" || r.name == "pls_m.had.s.t2")) {
+	const bool litTrail = p.body && p.pool == "glow" && p.pfx.empty() && !p.made_unseen
+		&& (r.name == "art_f.gry.s" || r.name == "pls_m.had.s.t2");
+	const Plan::PathPuffs laid = Plan::PathPuffsFor(c.in.config.plan, t.path[slot], c.in.step, p.rate, Length(vel),
+		p.pack_speed, every, litTrail && t.drawFrom[slot] != t.drawTo[slot]);
+	if (litTrail) {
 		const Vec3 delta = Sub(t.drawTo[slot], t.drawFrom[slot]);
 		const float span = std::max(1.0f, laid.stepsBack);
 		for (int32_t i = 0; i < laid.count; ++i) {
