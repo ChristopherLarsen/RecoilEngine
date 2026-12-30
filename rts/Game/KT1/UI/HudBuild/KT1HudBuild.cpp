@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 
 #include "Game/KT1/KT1Register.h"
@@ -848,6 +849,15 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 				if (replace && source->factory) {
 					const auto* target = it.def != nullptr ? it.def : U::Named(source->Param("eco_upgrade_to"));
 					if (target == nullptr) return;
+					// A non-immediate plant with a native task ignores another left upgrade, even with Shift.
+					// Check the offered source before clearing any producer, including while the task waits.
+					if (source->Param("plant") == "1" && source->Param("eco_immediate_upgrade") != "1"
+						&& !M::Spectating() && U::Valid(u) && EcoFrameApi::Upgrading(u)) {
+						const char* reason = "Factory upgrade already in progress";
+						LOG("[HUD] %s", reason);
+						ShowDetail(*target, true, reason, source);
+						return;
+					}
 					if (target->Param("eco_code").find("-SFAC-") != std::string::npos) {
 						const auto blocked = U::SupportNeedsHQ(L, u, target->id);
 						if (blocked.value_or(true)) {

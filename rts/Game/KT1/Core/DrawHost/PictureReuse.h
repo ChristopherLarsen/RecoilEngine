@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -13,15 +14,24 @@ namespace KT1::Core::DrawHost {
 	public:
 		void Begin(bool allowed) {
 			calls.clear();
+			change = SIZE_MAX;
 			holding = allowed && lastValid;
 			keep = allowed;
 		}
 		template<typename Draw> void Add(const Call& call, Draw&& draw) {
 			const size_t at = calls.size();
-			if (holding && !(at < last.size() && last[at] == call)) DrawHeld(draw);
+			if (holding && !(at < last.size() && last[at] == call)) {
+				change = at;
+				DrawHeld(draw);
+			}
 			calls.push_back(call);
 			if (!holding) draw(calls.back());
 		}
+		// For the log, after End: this frame's calls and the last one's, and the first call that differed (SIZE_MAX: none did
+		// while held, so the frame was forgotten or only its length changed).
+		const std::vector<Call>& Now() const { return last; }
+		const std::vector<Call>& Before() const { return calls; }
+		size_t Change() const { return change; }
 		// From here on this frame draws at once: something the held calls need is about to change.
 		template<typename Draw> void DrawHeld(Draw&& draw) {
 			if (!holding) return;
@@ -40,6 +50,7 @@ namespace KT1::Core::DrawHost {
 		}
 	private:
 		std::vector<Call> calls, last;
+		size_t change = SIZE_MAX;
 		bool lastValid = false, holding = false, keep = false;
 	};
 }

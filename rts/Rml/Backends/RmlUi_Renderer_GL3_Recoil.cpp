@@ -52,6 +52,7 @@
 #include "RmlUi/Core/SystemInterface.h"
 #include "RmlUi/Core/DecorationTypes.h"
 
+CONFIG(bool, KT1HudReuseLog).defaultValue(false).description("Log how often the HUD picture is drawn anew and which call changed.");
 CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
 CONFIG(bool, KT1HudKeepGLState).defaultValue(false).description("Read the GL state the interface has to restore once in 60 frames instead of every frame.");
 
@@ -711,6 +712,8 @@ struct RenderInterface_GL3_Recoil::HeldCall {
 };
 
 struct RenderInterface_GL3_Recoil::HudReuse {
+	bool log = false;
+	int logged = 0, changed = 0;
 	KT1::Core::DrawHost::PictureReuse<HeldCall> picture;
 	bool allowed = false;
 	bool inFrame = false;
@@ -725,6 +728,7 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 	: reuse(std::make_unique<HudReuse>())
 {
 	reuse->allowed = configHandler->GetBool("KT1HudReuse");
+	reuse->log = configHandler->GetBool("KT1HudReuseLog");
 	reuse->keepState = configHandler->GetBool("KT1HudKeepGLState");
 	auto mut_program_data = Rml::MakeUnique<Gfx::ProgramData>();
 	if (Gfx::CreateShaders(*mut_program_data)) {
@@ -875,6 +879,23 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	// KT1 hook: HUD picture reuse. The postprocess framebuffer still holds the last frame's picture
 	const bool reused = reuse->picture.End([this](const HeldCall& call) { Draw(call); });
 	reuse->inFrame = false;
+	if (reuse->log) {
+		constexpr int EVERY = 50; // DESIGN: redrawn pictures a line
+		reuse->logged += 1;
+		if (!reused && ++reuse->changed % EVERY == 0) {
+			const auto& now = reuse->picture.Now();
+			const auto& before = reuse->picture.Before();
+			const size_t at = reuse->picture.Change();
+			const auto text = [at](const auto& calls) {
+				if (at >= calls.size()) return std::string("none");
+				const HeldCall& c = calls[at];
+				return "kind=" + std::to_string(static_cast<int>(c.kind)) + " x=" + std::to_string(static_cast<int>(c.translation.x))
+					+ " y=" + std::to_string(static_cast<int>(c.translation.y)) + " geometry=" + std::to_string(c.geometrySerial);
+			};
+			LOG("[HUDREUSE] anew %d of %d; call %d of %d (was %d): now %s, before %s", reuse->changed, reuse->logged,
+				at == SIZE_MAX ? -1 : static_cast<int>(at), static_cast<int>(now.size()), static_cast<int>(before.size()), text(now).c_str(), text(before).c_str());
+		}
+	}
 	if (KT1::UiLooks::Now() == KT1::UiLooks::CHECK) {
 		reuse->anew += !reused;
 		if (++reuse->pictures == 500) { // DESIGN: frames a line

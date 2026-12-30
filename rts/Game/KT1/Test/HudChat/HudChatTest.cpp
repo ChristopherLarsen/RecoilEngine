@@ -401,6 +401,26 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 			}
 }
 
+KT1_CASE("HUD-CHAT-GLASS-ANCHOR", "compact Glass keeps linked lines stationary through press, blur and rebuild") {
+	for (int height: {720, 768, 864, 960}) {
+		for (int row: {17, 19, 23}) {
+			const auto opened = GlassChatPage(1280, height, row, 0, true, false, 0);
+			for (int caption: {0, 226, 252}) {
+				const auto closed = GlassChatPage(1280, height, row, 0, false, false, caption);
+				const int bottom = height - closed.page.lift;
+				KT1_CHECK_EQ(opened.page.lift, closed.page.lift);
+				KT1_CHECK((bottom - 300) * 100 <= 45 * height);
+				KT1_CHECK(closed.page.rows >= 1 && closed.hints >= 1);
+				KT1_CHECK(bottom - 344 - row * closed.page.rows >= std::max(210, caption + 4));
+				KT1_CHECK(bottom - 348 - 18 * closed.hints >= std::max(210, caption + 4));
+			}
+			KT1_CHECK_EQ(GlassChatPage(1536, height, row, 0, true, false, 0).page.lift, 0);
+			KT1_CHECK_EQ(GlassChatPage(1280, height, row, 0, false, true, 0).page.lift, 0);
+			KT1_CHECK_EQ(GlassChatPage(1280, height, row, 400, false, false, 0).page.lift, ChatPage(height, row, 400, false).lift);
+		}
+	}
+}
+
 KT1_CASE("HUD-CHAT-CONSOLE-SHARED", "with other people in the match console mode runs display commands only (RR-10)") {
 	using K = Action::Kind;
 	Context ctx;

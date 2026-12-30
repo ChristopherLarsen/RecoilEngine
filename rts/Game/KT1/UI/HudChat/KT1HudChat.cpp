@@ -162,17 +162,24 @@ protected:
 			copyMode = copy;
 			dirty = true;
 		}
-		if (const bool now = Bulkhead() && Hovers(); now != hovers) {
+		const bool plainLook = Bulkhead();
+		if (const bool now = plainLook && Hovers(); now != hovers) {
 			hovers = now;
 			dirty = true;
 		}
 		if (feedBlur && !hidden && FeedPressed()) return;   // Close left dirty set for the first step after release
 		feedBlur = false;
+		if (!plainLook) {
+			const auto view = HudKit::ViewSize();
+			if (view.width != feedView.width || view.height != feedView.height || HudKit::DpRatio() != feedDp) dirty = true;
+			if ((copyMode || feedPositioned) && Positioned(HudKit::El("chatfeed")) != feedPositioned) dirty = true;
+			if ((Caption() != nullptr) != captionShown) dirty = true;
+		}
 		since += dt;
 		if (!dirty && since < REDRAW) return;
 		since = 0.0f;
 		dirty = false;
-		if (Bulkhead()) RenderPlain();
+		if (plainLook) RenderPlain();
 		else Render();
 	}
 	int Event(const std::string& name) override {
@@ -197,7 +204,11 @@ protected:
 		} else if (name == "console") Console(ArgString(0));
 		else if (name == "wheel") {               // over the open window the wheel scrolls it, not the camera
 			const bool over = (open || hovers) && OverFeed();
-			if (over) Scroll(ArgBool(0) ? WHEEL_LINES : -WHEEL_LINES);
+			if (over) {
+				// A caption can leave Glass with fewer rows than one notch. Keep every row reachable.
+				const int step = Bulkhead() ? WHEEL_LINES : std::min(WHEEL_LINES, pageRows);
+				Scroll(ArgBool(0) ? step : -step);
+			}
 			lua_pushboolean(L, over);
 			return 1;
 		}
@@ -421,8 +432,9 @@ private:
 	void DrawHint() {
 		std::string rml;
 		const int n = static_cast<int>(hints.size());
-		const int first = std::max(0, std::min(hintAt - C::HINT_ROWS + 1, n - C::HINT_ROWS));
-		for (int i = first; i < std::min(first + C::HINT_ROWS, n); ++i) {
+		const int count = Bulkhead() ? C::HINT_ROWS : glassHints;
+		const int first = std::max(0, std::min(hintAt - count + 1, n - count));
+		for (int i = first; i < std::min(first + count, n); ++i) {
 			const auto& c = hints[i];
 			rml += std::string("<div class=\"chathint") + (i == hintAt ? " sel" : "") + "\">/" + Esc(c.name) + " " + Esc(c.args) + ": " + Esc(c.desc) + "</div>";
 		}
@@ -790,6 +802,12 @@ private:
 		}
 	}
 
+	static bool Positioned(Rml::Element* feed) { return feed != nullptr && feed->GetLocalProperty("top") != nullptr; }
+	static Rml::Element* Caption() {
+		auto* e = HudKit::El("caption");
+		return e != nullptr && !e->IsClassSet("hidden") ? e : nullptr;
+	}
+
 	void Render() {
 		auto* feed = HudKit::El("chatfeed");
 		const float now = HudKit::Now();
@@ -803,9 +821,17 @@ private:
 		const bool echo = ProfileIs("showlog", true);
 		constexpr float LIFT_MAX = 400.0f;         // DESIGN: the largest lift the option offers
 		const int rowHeight = static_cast<int>(font + ROW_PADDING);
-		const auto page = C::ChatPage(static_cast<int>(HudKit::ViewSize().height / dp), rowHeight,
-			static_cast<int>(Option("chatlift", 0.0f, LIFT_MAX, 0.0f)), open);
+		const auto view = HudKit::ViewSize();
+		auto* caption = Caption();
+		captionShown = caption != nullptr;
+		const int bottom = captionShown ? static_cast<int>(std::ceil((caption->GetAbsoluteTop() + caption->GetOffsetHeight()) / dp)) : 0;
+		const auto [page, hintCount] = C::GlassChatPage(static_cast<int>(view.width / dp), static_cast<int>(view.height / dp), rowHeight,
+			static_cast<int>(Option("chatlift", 0.0f, LIFT_MAX, 0.0f)), open, Positioned(feed), bottom);
 		pageRows = page.rows;
+		if (glassHints != hintCount) {
+			glassHints = hintCount;
+			if (open && !hints.empty()) DrawHint();
+		}
 		if (!open) back = 0;
 		// Filter before counting. A burst of trace messages must not displace
 		// the latest player message or become an invisible click target.
@@ -926,6 +952,8 @@ private:
 	float feedDp = 0.0f;
 	bool feedPositioned = false, feedBlur = false;
 	int giftView = -1;
+	bool captionShown = false;
+	int glassHints = C::HINT_ROWS;
 	int pageRows = C::WINDOW_LINES;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
