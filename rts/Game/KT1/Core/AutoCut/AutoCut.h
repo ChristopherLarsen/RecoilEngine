@@ -34,7 +34,7 @@ struct Config {
 	float settle = 0.25f;       // DESIGN: seconds left out after a change
 	float hold = 6.0f;          // DESIGN: seconds a step is kept at least before a look comes back
 	float holdMost = 120.0f;    // DESIGN: doubled up to this when a look that came back had to go again
-	float relapse = 30.0f;      // DESIGN: seconds in which a new cut counts as that
+	float relapse = 30.0f;      // DESIGN: seconds in which a new cut counts as that   // KT1 lint: allow frame-literal seconds
 	float gap = 1000.0f;        // DESIGN: ms; a longer picture is a pause or another window, not a slow one
 	float busyShare = 0.6f;     // DESIGN: less work than this share of a picture: a cap or the display sets the rate
 	// Shares of the time, from the benchmark's windows: bases and close fights have the simulation at 0.25 to 0.52 and the card at
@@ -66,7 +66,7 @@ private:
 	int level = 0, cuts = 0, backs = 0;
 	std::deque<Picture> seen;
 	float held = 0.0f;                               // seconds in seen
-	double clock = 0.0, changed = -1.0e9, back = -1.0e9;
+	double clock = 0.0, changed = -1.0e9, back = -1.0e9;   // KT1 lint: allow double a clock, never synced
 	bool cameBack = false;
 	float hold = cfg.hold;
 	Figures last;

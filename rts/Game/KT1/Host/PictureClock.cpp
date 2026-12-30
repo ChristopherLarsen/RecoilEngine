@@ -12,7 +12,7 @@ namespace KT1::PictureClock {
 namespace {
 
 constexpr size_t UNDER_WAY = 8;      // DESIGN: pictures the card may be behind; more are left untimed
-constexpr double NS_OF_MS = 1.0e6;   // DESIGN: nanoseconds
+constexpr double NS_OF_MS = 1.0e6;   // DESIGN: nanoseconds   // KT1 lint: allow double a timer
 
 struct Slot { GLuint from = 0, to = 0; bool out = false; float idle = 0.0f; };   // idle: a cap's wait between the two, no work
 std::array<Slot, UNDER_WAY> slots;
@@ -31,7 +31,7 @@ void ReadCard() {
 		GLuint64 from = 0, to = 0;
 		glGetQueryObjectui64v(s.from, GL_QUERY_RESULT, &from);
 		glGetQueryObjectui64v(s.to, GL_QUERY_RESULT, &to);
-		const float ms = to > from ? static_cast<float>(static_cast<double>(to - from) / NS_OF_MS) : 0.0f;
+		const float ms = to > from ? static_cast<float>(static_cast<double>(to - from) / NS_OF_MS) : 0.0f;   // KT1 lint: allow double a timer
 		card = std::max(0.0f, ms - s.idle);
 		s.out = false;
 		read = (read + 1) % UNDER_WAY;
