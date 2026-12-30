@@ -79,7 +79,7 @@ bool Controller::Move(int by) {
 	level += by;
 	(by > 0 ? cuts : backs) += 1;
 	if (by > 0) {
-		if (cameBack) hold = clock - back < cfg.relapse ? std::min(hold * 2.0f, cfg.holdMost) : cfg.hold;
+		if (cameBack) hold = clock - back < cfg.relapse ? std::min(hold * 2.0f, cfg.holdMost) : cfg.hold;   // DESIGN: twice as long each time
 		cameBack = false;
 	} else {
 		cameBack = true;
