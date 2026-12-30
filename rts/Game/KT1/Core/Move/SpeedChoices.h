@@ -36,7 +36,10 @@ struct SpeedChoices {
 	// DESIGN: savings under trial, off until measured: 1 a unit's script looks at its charges only while a gun may stand charged,
 	// 2 what is near each shot is found on all threads (Projectiles/ShotsAhead.h), 4 the sync hashes take whole numbers, units on all threads
 	// (another checksum, so never a setting of one machine), 8 check 1, 2 and 16 against the plain way and log a difference,
-	// 16 a look whether a place is seen tries the circle that last showed it first (Lua/SupComIntIndex.cpp)
+	// 16 a look whether a place is seen tries the circle that last showed it first (Lua/SupComIntIndex.cpp), 32 the pieces of a model that
+	// did not stir are not saved again for the picture (CUnitHandler::UpdatePreFrame), 64 a walk clip finds its turns by table and a model's
+	// pieces are placed in one pass (CUnitScript), 128 feet are set on the ground on all threads (GroundStance), 256 all threads look which
+	// units' sight states change (CUnitHandler::UpdateUnitLosStates). 8 checks these too
 	int stepLight = 0;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
@@ -66,7 +69,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 511);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 4095);
-	c.stepLight = read("kt1steplight", c.stepLight, 31);
+	c.stepLight = read("kt1steplight", c.stepLight, 511);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
@@ -85,7 +88,7 @@ constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking 
 constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes
 inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.listenAhead & part) != 0 && units >= LISTEN_FEW; }
 inline bool ReachesInRows() { return (matchSpeed.listenAhead & LISTEN_REACH) != 0; }
-enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16 };
+enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16, LIGHT_SAVED = 32, LIGHT_CLIPS = 64, LIGHT_FEET = 128, LIGHT_SEEN = 256 };
 inline bool Light(StepLight part) { return (matchSpeed.stepLight & part) != 0; }
 inline bool ListenChecks() { return (matchSpeed.listenAhead & LISTEN_CHECK) != 0; }
 

@@ -199,6 +199,7 @@ public:
 	void SetLosStatus(int allyTeam, unsigned short newStatus);
 	unsigned short CalcLosStatus(int allyTeam);
 	void UpdateLosStatus(int allyTeam);
+	bool Kt1LosChanges(int allyTeam); // KT1: would UpdateLosStatus change anything? Reads only
 
 	void SetLeavesGhost(bool newLeavesGhost, bool leaveDeadGhost);
 
