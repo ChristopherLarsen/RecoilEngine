@@ -342,7 +342,7 @@ enum Crowd { COLUMN, CROSSING, HEAD_ON, MIXED };
 enum Fault { NONE, UNIT_NOT_NOTED, SCRIPT_NOT_COUNTED };
 // what happens inside a unit's own update, by the engine's functions: a script (any of its writes, counted as the engine counts the
 // script's run), a skid into other units, an arrival whose orders send units off a site or stop them
-enum Event { SCRIPT, SKID, ORDERS };
+enum Event { SCRIPT, SKID, ORDERS, NOTHING };
 // when a unit drives and turns: in its own update, or as in the engine before all of them, with a push and a tilt left for its own
 enum Drive { IN_UPDATE, BEFORE };
 
@@ -797,7 +797,7 @@ TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they t
 	int wrong = 0;   // looks not given: one before them chose otherwise than in the step before
 	const int all = std::clamp(int(std::thread::hardware_concurrency()), 8, MOST_THREADS);
 	for (const Scene scene: {CROWD, COLLISIONS, BRIDGE, FACTORY_EXITS}) {
-		for (const Event event: {SCRIPT, SKID, ORDERS}) {
+		for (const Event event: {SCRIPT, SKID, ORDERS, NOTHING}) {
 			const Record turn = Steps(scene, 1 + scene, IN_TURN, 1, event);
 			CAPTURE(scene, event, turn.pushed, turn.onDeck, turn.exits, turn.noGap);
 			CHECK(turn.given == 0);
@@ -810,7 +810,7 @@ TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they t
 				CHECK((turn.words == ahead.words));
 				CHECK(ahead.different == 0);   // until its turn each stands where it stood
 				CHECK(ahead.given > ahead.inTurn / 4);
-				CHECK(ahead.inTurn > 300);   // those left out, and those after something from outside
+				CHECK(ahead.inTurn > (event == NOTHING ? 0 : 300));   // those left out, and those after something from outside
 				CHECK(turn.noGap == ahead.noGap);
 				if (threads == 4) {
 					const Record checked = Steps(scene, 1 + scene, CHECKED, threads, event);
@@ -822,7 +822,7 @@ TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they t
 				const Record looks = Steps(scene, 1 + scene, LOOKS, threads, event);
 				CAPTURE(looks.looked, looks.active, aheadTold[3], aheadTold[4], aheadTold[5], aheadTold[6], aheadTold[7]);
 				CHECK((turn.words == looks.words));
-				CHECK(looks.looked > looks.active / 100);
+				CHECK(looks.looked > looks.active / (event == NOTHING && scene != FACTORY_EXITS ? 10 : 100));
 				wrong += aheadTold[7];
 				CHECK(looks.looked < looks.active);
 				if (threads != 4)
