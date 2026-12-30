@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 
@@ -157,8 +158,16 @@ private:
 		in.vsx = vsx;
 		in.vsy = vsy;
 		in.uiscale = ProfileNumber("uiscale", 0.0f);
-		const auto [left, top] = T::Place({el.GetAbsoluteLeft(), el.GetAbsoluteTop(), el.GetOffsetWidth(), el.GetOffsetHeight()},
+		auto [left, top] = T::Place({el.GetAbsoluteLeft(), el.GetAbsoluteTop(), el.GetOffsetWidth(), el.GetOffsetHeight()},
 			tip->GetOffsetWidth(), tip->GetOffsetHeight(), Core::HudHost::ChosenScale(in), vsx, vsy);
+		// The Bulkhead clock opens its menu where the tip would stand: the tip goes beside the menu.
+		if (Bulkhead() && el.GetId() == "cb-clock") {
+			if (auto* menu = HudKit::El("clk-more"); menu != nullptr && menu->GetOffsetWidth() > 0.0f) {
+				const float before = menu->GetAbsoluteLeft() - tip->GetOffsetWidth();
+				left = static_cast<int>(before >= 0.0f ? before : menu->GetAbsoluteLeft() + menu->GetOffsetWidth());
+				top = static_cast<int>(menu->GetAbsoluteTop());
+			}
+		}
 		HudKit::Style(*tip, "left", Core::HudKit::Fmt("%dpx", left));
 		HudKit::Style(*tip, "top", Core::HudKit::Fmt("%dpx", top));
 	}
