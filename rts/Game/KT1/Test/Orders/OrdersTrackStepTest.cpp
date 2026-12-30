@@ -630,6 +630,33 @@ KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is r
 	KT1_CHECK(late.w.fills.empty() && late.orders.empty() && late.failed.empty() && late.s->moveUnits.Empty());
 }
 
+// kt1steplight 512: fewer fills, and nothing else of the match changes, the budget of the later passes neither
+KT1_RATE_CASE("ORD-TRK-STEP-TIES", "the tie points asked nearest first: the same orders and stop, and from the next pass on the same state") {
+	const auto run = [&](bool nearest, Reach verdict) {
+		auto sim = std::make_unique<Sim>(testCase.StepsPerSecond());
+		sim->run.params.tiesNearest = nearest;
+		sim->Mover(3);
+		sim->Pass(0);
+		sim->w.units[3].queue.clear();
+		sim->w.units[3].fill = Fill(verdict, 900, 700, SQUARES);   // beside the goal: tie points lie nearer the unit
+		sim->Pass(sim->run.params.period);
+		return sim;
+	};
+	for (const Reach verdict: {Reach::Undecided, Reach::Unreachable}) {
+		const auto turns = run(false, verdict), nearest = run(true, verdict);
+		KT1_CHECK(turns->w.probes > 1 && nearest->w.probes > 0);
+		KT1_CHECK((nearest->w.probes < turns->w.probes) == (verdict == Reach::Undecided));   // after another verdict the budget would tell
+		KT1_CHECK(turns->orders.size() == nearest->orders.size() && turns->orders.size() == 2u);
+		KT1_CHECK(turns->orders[0].x == nearest->orders[0].x && turns->orders[0].z == nearest->orders[0].z);
+		for (int pass = 2; pass < 9; ++pass) {
+			turns->Pass(pass * turns->run.params.period);
+			nearest->Pass(pass * nearest->run.params.period);
+			KT1_CHECK_EQ(turns->s->fillSquaresUsed, nearest->s->fillSquaresUsed);
+			KT1_CHECK_EQ(turns->s->fillTurn, nearest->s->fillTurn);
+		}
+	}
+}
+
 // PROBE-MOVE3-GOROUND-STOP: the stopped tank drove off again
 KT1_RATE_CASE("ORD-TRK-STEP-STOPPED", "a move to a closed goal that the player stops is not given again, redirected already or not") {
 	for (const bool redirected: {false, true}) {
