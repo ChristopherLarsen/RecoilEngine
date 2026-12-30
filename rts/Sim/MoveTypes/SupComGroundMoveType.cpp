@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -5253,6 +5254,8 @@ static bool looksHold = false;       // and its notes hold, but for those near o
 // kt1hashonce 4: how the turns went since the last line of the log: own steps given and asked for; looks given; why not: no note, notes over,
 // one near ended its turn otherwise, itself did, a guess was wrong
 static std::array<int, 8> aheadTold{};
+static bool stepsMade = false;       // kt1hashonce 8 in this step: a note is of this step only
+static std::atomic<bool> standsFast{false};   // a ground mover that others may not push away
 static bool stepLoop = false;        // inside the serial ground loop
 static uint32_t stepOutside = 0;     // crowdOutside at its start
 
@@ -5476,12 +5479,23 @@ std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans()
 bool CSupComGroundMoveType::BeginStepsAhead(int units)
 {
 	using namespace KT1::Core::Move;
-	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !hashOnce.On() || (units < LISTEN_FEW && (matchSpeed.hashOnce & HASH_CHECK) == 0) || SupComExactVerify::On() || YieldLog())
+	stepsMade = false;
+	// without the step's copies (kt1crowdfast 8) nobody counts the writes to other units
+	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || (CrowdFast() & 8) == 0 || !hashOnce.On() || (units < LISTEN_FEW && (matchSpeed.hashOnce & HASH_CHECK) == 0) || SupComExactVerify::On() || YieldLog())
 		return false;
 	stepAhead.Begin(unitHandler.MaxUnits(), ThreadPool::MAX_THREADS);
 	if (waterLineMemos.size() < unitHandler.MaxUnits())
 		waterLineMemos.resize(unitHandler.MaxUnits());
+	standsFast = false;
+	stepsMade = true;
 	return true;
+}
+
+// any thread. A unit that others may not push away counts as a structure in their steps (CMoveMath::ObjectBlockType), and it moves itself:
+// this ground step is taken in turns
+void CSupComGroundMoveType::StandsFast()
+{
+	standsFast = true;
 }
 
 // any thread. The units left out take their step in their turn: it may write more than the spans, a synced value outside HashOnce, or something shared
@@ -5529,7 +5543,7 @@ void CSupComGroundMoveType::WorkOutStep()
 bool CSupComGroundMoveType::StepWorkedOut(int& step)
 {
 	using namespace KT1::Core::Move;
-	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !stepLoop)
+	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !stepLoop || !stepsMade)
 		return false;
 	aheadTold[1]++;
 	if (stepOutside != crowdOutside || !stepAhead.Holds(owner->id))
@@ -6731,11 +6745,19 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverBy(const CUnit* u, 
 	return m;
 }
 
+// a match or a loaded game begins: what this program played before picks no route
+void CSupComGroundMoveType::BeginCrossMatch()
+{
+	crossLooks = crossLooksBefore = 0;
+}
+
 void CSupComGroundMoveType::BeginCrossStep(bool on)
 {
+	if (on && stepsMade && standsFast)
+		KT1::Core::Move::stepAhead.Stale();
 	if (!on) {
 		crossLooksBefore = crossLooks;
-		facesWanted = looksHold = false;
+		facesWanted = looksHold = stepsMade = false;
 		constexpr int TELL_EVERY = 300;   // DESIGN: frames
 		if ((KT1::Core::Move::matchSpeed.hashOnce & KT1::Core::Move::HASH_CHECK) != 0 && gs->frameNum % TELL_EVERY == 0) {
 			const std::array<int, 8>& t = aheadTold;
