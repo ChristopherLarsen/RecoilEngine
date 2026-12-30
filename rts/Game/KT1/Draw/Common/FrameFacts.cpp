@@ -7,6 +7,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/MiniMap.h"
+#include "Game/KT1/Host/ReadAhead.h"
 #include "System/Input/KeyInput.h"
 #include "Game/UI/MouseHandler.h"
 #include "Rendering/GlobalRendering.h"
@@ -45,6 +46,7 @@ void FrameFacts::Refresh(uint32_t drawFrame, const DrawView& view, bool walkVisi
 	frame = drawFrame;
 	valid = true;
 
+	ReadAhead::NextPicture();
 	ReadCamera();
 	ReadZoom();
 	step = view.Step();
@@ -105,10 +107,22 @@ void FrameFacts::ReadPointer(const DrawView& view) {
 
 void FrameFacts::ReadVisible(const DrawView& view) {   // KT1 hot
 	visibleBits.Clear();
-	UnitView u;
-	for (const int id : view.UnitIds()) {
-		if (!view.Unit(id, u) || u.hidden || !u.inLos) continue;
-		if (CCamera::GetActive()->InView(u.drawMidPos, u.drawRadius)) visibleBits.Set(id);
+	const std::vector<int>& ids = view.UnitIds();
+	const CCamera* cam = CCamera::GetActive();
+	const auto shows = [&view, cam](int id) {
+		UnitView u;
+		return view.Unit(id, u) && !u.hidden && u.inLos && cam->InView(u.drawMidPos, u.drawRadius);
+	};
+	if (ReadAhead::For(ids.size())) {
+		inView.resize(ids.size());
+		ReadAhead::Each(ids.size(), [&](size_t i) { inView[i] = shows(ids[i]) ? 1 : 0; });
+		for (size_t i = 0; i < ids.size(); ++i) {
+			if (inView[i] != 0) visibleBits.Set(ids[i]);
+			if (ReadAhead::Checks() && shows(ids[i]) != (inView[i] != 0)) ReadAhead::Mismatch("units in view", i);
+		}
+	} else {
+		for (const int id : ids)
+			if (shows(id)) visibleBits.Set(id);
 	}
 	visible.clear();
 	visibleBits.AppendTo(visible);

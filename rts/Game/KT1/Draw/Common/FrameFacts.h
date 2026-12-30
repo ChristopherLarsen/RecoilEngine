@@ -77,6 +77,7 @@ private:
 	SelectionTracker selection;
 	IdBits visibleBits;
 	std::vector<int> visible;
+	std::vector<uint8_t> inView;   // ReadVisible's, by place in the view's unit ids
 	int zoomLevel = ZOOM_UNKNOWN;
 	float zoomDist = -1.0f;
 	int step = 0;
