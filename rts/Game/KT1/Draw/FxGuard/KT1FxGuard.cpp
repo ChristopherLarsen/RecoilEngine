@@ -124,7 +124,7 @@ public:
 	std::unique_ptr<G::Ladder> ladder;
 
 private:
-	static void Store(const std::string& command) {   // "shadows <on> [<size>]" as settings
+	static void Store(const std::string& command) {   // "shadows <on> [<size>]", "water <mode>" as settings
 		const size_t space = command.find(' ');
 		const std::string rest = command.substr(space + 1);
 		const size_t next = rest.find(' ');
