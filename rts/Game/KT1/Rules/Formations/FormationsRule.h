@@ -43,14 +43,14 @@ public:
 	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
-	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 12
+	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 13
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Formations* Find();   // the running rule, else nullptr
 	bool PreviewMember(int32_t def, Core::Formations::Member& member) const;
 
 	// GG.Frm.Move: gives the units their slots
-	std::vector<Core::Formations::Slot> Move(const std::vector<int32_t>& units, const MoveOrder& o);
+	std::vector<Core::Formations::Slot> Move(const std::vector<int32_t>& units, const MoveOrder& o, Core::Formations::Batch* lay = nullptr);   // lay: only works the places out, into it
 	void UseFixture(const std::string& name);   // "": the running data set's (tests)
 	bool ShareLane(const CUnit& a, const CUnit& b) const;   // FRM-005 v1: same formation lane (dev reader)
 
@@ -77,6 +77,12 @@ private:
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
 	void Accepted(int32_t unit, const Command& c);
 	void Serve(int frame, const std::vector<Core::Formations::Batch>& list);   // starts these batches
+	void ServeSplit(int frame, int32_t most);               // kt1orderspread 10001 on: at most so many orders, one group's too
+	void LayFirst(int frame);                               // the first batch gets its places
+	void GiveLaid(const Core::Formations::Batch& b);
+	static MoveOrder OrderOf(const Core::Formations::Batch& b);
+	Core::Formations::Planned Place(CUnit& u, const Core::Formations::Slot& s, int32_t group, const MoveOrder& o, Core::Formations::AssignedGrid& assigned) const;
+	void GivePlace(const Core::Formations::Planned& p, const Core::Formations::MoveFacts& facts, const MoveOrder& o);
 	void GiveLater(const Core::Formations::Later& order);
 	bool WaitsBehind(const Command& c, const CUnit& u, int32_t player);   // kt1orderspread: the order waits behind the unit's batch
 	void Lags();
