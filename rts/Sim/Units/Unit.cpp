@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: FrameBench
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Game/KT1/Rules/UnitScript/GroundStance.h" // KT1 hook: feet on uneven ground
@@ -554,6 +555,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	if (isDead)
 		return;
 
+	const KT1::StepCosts::Outer cost(KT1::StepCosts::SPDeath); // KT1 hook: FrameBench
 	removedNotKilled = KT1::Core::Lifecycle::RemovedNotKilled(reclaimed, weaponDefID,
 		-CSolidObject::DAMAGE_NEGATIVE_HEALTH, -CSolidObject::DAMAGE_SELFD_EXPIRED); // KT1 hook: DS-000180
 	goesQuietly = KT1::Core::Lifecycle::GoesQuietly(removedNotKilled, weaponDefID, -CSolidObject::DAMAGE_FACTORY_KILLED);

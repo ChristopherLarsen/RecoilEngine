@@ -1,3 +1,4 @@
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "ModelsDataUploader.h"
 
 #include <limits>
@@ -83,6 +84,9 @@ namespace Impl {
 			ul.SetNeedUpdateAll();
 		}
 
+		const auto* whole = memStorage.GetData().data(); // KT1 hook: FrameBench
+		KT1::FrameBench::Upload(className, whole, 0, 0, sizeof(*whole), storageElemCount);
+
 		if (!ul.NeedUpdate()) {
 			// No upload or rotation, but draws still read the last bound slot.
 			ssbo->MarkBoundBufferUsed();
@@ -98,6 +102,7 @@ namespace Impl {
 		// iterate over contiguous regions of values that need update on the GPU
 		for (auto itPair = ul.GetNext(); itPair.has_value(); itPair = ul.GetNext(itPair)) {
 			auto [idxOffset, idxSize] = ul.GetOffsetAndSize(itPair.value());
+			KT1::FrameBench::Upload(className, whole, idxOffset, idxSize, sizeof(*whole), storageElemCount); // KT1 hook: FrameBench
 
 			auto* mappedPtr = ssbo->Map(clientPtr, idxOffset, idxSize);
 

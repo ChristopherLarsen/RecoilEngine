@@ -180,6 +180,7 @@ template<bool synced>
 void CProjectileHandler::UpdateProjectilesImpl()
 {
 	SCOPED_TIMER("Sim::Projectiles::Update");
+	const KT1::StepCosts::Slice cost(synced ? KT1::StepCosts::SPMove : KT1::StepCosts::SPEffects);
 
 	auto& pc = projectiles[synced];
 	// WARNING:
@@ -325,7 +326,10 @@ void CProjectileHandler::CreateProjectile(CProjectile* p)
 	p->createMe = false;
 
 	if (p->synced || PH_UNSYNCED_PROJECTILE_EVENTS == 1)
+	{
+		const KT1::StepCosts::Outer t(KT1::StepCosts::SPShotNew);
 		eventHandler.ProjectileCreated(p, p->GetAllyteamID());
+	}
 
 	eventHandler.RenderProjectileCreated(p);
 }
@@ -351,7 +355,7 @@ void CProjectileHandler::DestroyProjectile(CProjectile* p)
 	if (p->synced) {
 		//modelUniformsStorage.DelObject(p);
 
-		eventHandler.ProjectileDestroyed(p, p->GetAllyteamID());
+		{ const KT1::StepCosts::Outer t(KT1::StepCosts::SPShotEnd); eventHandler.ProjectileDestroyed(p, p->GetAllyteamID()); }
 
 		projectiles[true].Del(p->id);
 
@@ -376,9 +380,10 @@ void CProjectileHandler::Update()
 		SCOPED_TIMER("Sim::Projectiles");
 
 		// check if any projectiles have collided since the previous update
-		CheckCollisions();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPHits); CheckCollisions(); }
 		UpdateProjectiles();
 
+		const KT1::StepCosts::Slice t(KT1::StepCosts::SPEffects); // flashes and pieces; the particles add theirs in UpdateProjectilesImpl
 		UPDATE_PTR_CONTAINER(groundFlashes);
 		steppedFlashes = groundFlashes.size(); // KT1
 
