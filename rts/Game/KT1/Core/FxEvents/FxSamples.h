@@ -192,6 +192,7 @@ struct BuildSample {                           // keyed by builder unit id: buil
 	uint8_t points = 0;                        // entries used of targetPieces
 	int32_t target = -1;
 	uint8_t moreSources = 0;                   // entries used of more
+	uint8_t targetHull = 0;                    // the target is a ship: narrow, a hit point strays towards its middle only
 	Vec3 source;                               // the first nano piece, else near the builder's top
 	Vec3 more[NANO_SOURCES - 1];               // the other nano pieces: a beam from each
 	Vec3 targetMid;
