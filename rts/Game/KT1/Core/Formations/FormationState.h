@@ -19,7 +19,8 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 11;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2; 11: how far from its place counts as there, by group, R9)
+constexpr uint32_t SAVE_VERSION = 12;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2; 11: how far from its place counts as there, by group, R9; 12: the orders that wait behind a batch, kt1orderspread)
+constexpr uint32_t SAVE_VERSION_NO_LATER = 11;  // still read: none waits
 constexpr uint32_t SAVE_VERSION_NO_REACH = 10;  // still read: worked out again at the next leader step
 constexpr uint32_t SAVE_VERSION_NO_FORMS = 9;  // still read: the guard formations are laid anew at the next update
 constexpr uint32_t SAVE_VERSION_NO_ROWS = 8;   // still read: nobody waits for a turn
@@ -48,12 +49,21 @@ struct Group {                         // the Lua's grp: one formation move's un
 		kind = static_cast<Kind>(k);
 	}
 };
+struct Later {                         // kt1orderspread: an order queued (Shift) behind a batch that still waits, given once that has started
+	int32_t unit = -1, cmd = 0, options = 0, player = -1;   // DESIGN: -1 none
+	uint32_t issueLow = 0, issueHigh = 0;                   // the order's mark (GroupOrder.h)
+	std::vector<float> params;
+	template<class A> void Walk(A& a) { a(unit, cmd, options, player, issueLow, issueHigh, params); }
+};
 struct Batch {                         // the units that got the same order in one frame
 	int32_t team = 0;
 	bool shift = false;
 	std::vector<float> params;
 	std::vector<int32_t> units;        // in the order they came, each once
-	template<class A> void Walk(A& a) { a(team, shift, params, units); }
+	std::vector<Later> after;          // of its units, in the order they came
+	template<class A> void Walk(A& a) { a(team, shift, params, units); a.Since(12, after); }   // DESIGN: SAVE_VERSION
+	bool Has(int32_t id) const { return std::find(units.begin(), units.end(), id) != units.end(); }
+	size_t Orders() const { return units.size() + after.size(); }   // what starting it gives
 	FormationParams Params() const {
 		constexpr size_t P_X = 0, P_Z = 2, P_FX = 3, P_FZ = 4, P_KIND = 5, P_TRAVEL = 6, P_ORDER = 7, P_LAY_X = 8, P_LAY_Z = 9;   // DESIGN: the order's parameters
 		const auto at = [this](size_t i) { return i < params.size() ? params[i] : 0.0f; };
@@ -265,21 +275,51 @@ struct State {
 	// 11-017: a formation order waits for the next frame. A replacement before then
 	// supersedes just this member's pending orders, including any queued waypoints.
 	void CancelPending(UnitId id) {
-		for (Batch& b: batches) std::erase(b.units, id);
+		for (Batch& b: batches) {
+			std::erase(b.units, id);
+			std::erase_if(b.after, [id](const Later& o) { return o.unit == id; });
+		}
 		std::erase_if(batches, [](const Batch& b) { return b.units.empty(); });
 	}
-	// how many of the batches start this step, for at most `most` units: whole groups in their order, one at least; 0 or less: all
+	// how many of the batches start this step, for at most `most` orders: whole groups in their order, one at least; 0 or less: all
 	size_t BatchesDue(int32_t most) const {
 		if (most <= 0) return batches.size();
 		size_t n = 0;
-		for (size_t units = 0; n < batches.size() && (n == 0 || units + batches[n].units.size() <= static_cast<size_t>(most)); ++n) units += batches[n].units.size();
+		for (size_t units = 0; n < batches.size() && (n == 0 || units + batches[n].Orders() <= static_cast<size_t>(most)); ++n) units += batches[n].Orders();
 		return n;
 	}
-	// the batches up to the last one the unit is in; 0: it waits in none
-	size_t BatchesThrough(UnitId id) const {
-		size_t n = batches.size();
-		while (n > 0 && std::find(batches[n - 1].units.begin(), batches[n - 1].units.end(), id) == batches[n - 1].units.end()) --n;
-		return n;
+	// the first `n` batches, out of the line
+	std::vector<Batch> TakeFirst(size_t n) {
+		std::vector<Batch> out(std::make_move_iterator(batches.begin()), std::make_move_iterator(batches.begin() + static_cast<std::ptrdiff_t>(n)));
+		batches.erase(batches.begin(), batches.begin() + static_cast<std::ptrdiff_t>(n));
+		return out;
+	}
+	// the batches the unit waits in, out of the line, with every earlier one that shares a unit with them: each unit keeps its own order of
+	// orders. The other groups wait on
+	std::vector<Batch> TakeFor(UnitId id) {
+		std::vector<UnitId> ids{id};   // sorted
+		std::vector<uint8_t> take(batches.size());
+		bool any = false;
+		for (size_t i = batches.size(); i-- > 0;) {
+			const Batch& b = batches[i];
+			if (!std::any_of(b.units.begin(), b.units.end(), [&](UnitId u) { return std::binary_search(ids.begin(), ids.end(), u); })) continue;
+			take[i] = any = true;
+			ids.insert(ids.end(), b.units.begin(), b.units.end());
+			std::sort(ids.begin(), ids.end());
+			ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+		}
+		std::vector<Batch> out, rest;
+		if (!any) return out;
+		for (size_t i = 0; i < batches.size(); ++i) (take[i] ? out : rest).push_back(std::move(batches[i]));
+		batches = std::move(rest);
+		return out;
+	}
+	// an order queued behind the last batch its unit waits in; false: it waits in none
+	bool Defer(Later order) {
+		const auto b = std::find_if(batches.rbegin(), batches.rend(), [&](const Batch& x) { return x.Has(order.unit); });
+		if (b == batches.rend()) return false;
+		b->after.push_back(std::move(order));
+		return true;
 	}
 	void QueueFormation(UnitId id, int32_t team, bool shift, std::vector<float> params) {
 		if (!shift) CancelPending(id);
@@ -291,7 +331,8 @@ struct State {
 			const auto prev = std::find_if(batches.rbegin(), batches.rend(), [id](const Batch& b) {
 				return std::find(b.units.begin(), b.units.end(), id) != b.units.end();
 			});
-			if (prev != batches.rend() && prev->Key() == key) return;
+			const bool more = prev != batches.rend() && std::any_of(prev->after.begin(), prev->after.end(), [id](const Later& o) { return o.unit == id; });
+			if (prev != batches.rend() && prev->Key() == key && !more) return;
 			first = prev.base();
 		}
 		auto it = std::find_if(first, batches.end(), [&key](const Batch& b) { return b.Key() == key; });
