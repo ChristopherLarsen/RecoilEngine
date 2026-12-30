@@ -231,6 +231,7 @@ void SetUpState(const CO::TrackInput& in) {
 	track.state = track.own.get();
 	track.run.params.trig = {TrigCos, TrigSin, nullptr};
 	CO::ApplyTrackInit(in.init, *track.state, track.run);
+	track.run.params.tiesNearest = Core::Move::Light(Core::Move::LIGHT_TIES);
 	track.state->defs = Internal::Defs();   // the probes read more of a def than the walk's init carries
 	for (const CO::TrackEvent& event : in.events)
 		CO::ApplyTrackEvent(*track.state, event);
