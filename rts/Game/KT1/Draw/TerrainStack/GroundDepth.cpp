@@ -1,6 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "GroundDepth.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 #include "Map/ReadMap.h"
 #include "Map/SMF/IMeshDrawer.h"
 #include "Map/SMF/SMFGroundDrawer.h"
@@ -15,7 +19,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
-CONFIG(bool, KT1DepthRedraw).defaultValue(false).description("Draw the ground's depth a second time for ground marks and soft particles instead of copying it out of the anti-aliased window. AMD cards with 4x anti-aliasing only; elsewhere the copy stays.");
+CONFIG(int, KT1DepthRedraw).defaultValue(0).minimumValue(0).maximumValue(2).description("0 off, 1 on, 2 test only: on, with the copy made too now and then and the difference logged. Draw the ground's depth a second time for ground marks and soft particles instead of copying it out of the anti-aliased window. AMD cards with 4x anti-aliasing only; elsewhere the copy stays.");
 
 namespace KT1::GroundDepth {
 namespace {
@@ -73,10 +77,51 @@ bool Build() {
 	return false;
 }
 
+std::vector<float> Read(unsigned target, int w, int h) {
+	std::vector<float> depth(static_cast<size_t>(w) * h);
+	GLint before = 0, pack = 0;
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &before);
+	glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, target);
+	glReadPixels(0, 0, w, h, GL_DEPTH_COMPONENT, GL_FLOAT, depth.data());
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, before);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
+	return depth;
+}
+
+// test only: drawn against copied, as a share of the depth's own step from pixel to pixel; leaves the copy in place
+void Check(unsigned target, int w, int h) {
+	constexpr float EMPTY = 0.999999f;                       // DESIGN: nothing was drawn there
+	constexpr float LEAST = 1.0f / (1 << 22);                // DESIGN: flat ground: four steps of 24-bit depth count as none
+	const std::vector<float> drawn = Read(target, w, h);
+	depthBufferCopy->MakeDepthBufferCopy();
+	const std::vector<float> copied = Read(target, w, h);
+	size_t ground = 0, holes = 0, small = 0, large = 0, whole = 0;
+	for (int y = 1; y < h; ++y) {
+		for (int x = 1; x < w; ++x) {
+			const size_t i = static_cast<size_t>(y) * w + x;
+			const bool a = drawn[i] < EMPTY, b = copied[i] < EMPTY;
+			holes += (a != b);
+			if (!a || !b) continue;
+			++ground;
+			const float step = std::max({std::fabs(copied[i] - copied[i - 1]), std::fabs(copied[i] - copied[i - w]), LEAST});
+			const float share = std::fabs(drawn[i] - copied[i]) / step;
+			small += share > 0.01f;
+			large += share > 0.1f;
+			whole += share > 1.0f;
+		}
+	}
+	const double part = 100.0 / std::max<size_t>(ground, 1);
+	LOG("[KT1DEPTH] picture=%u ground=%.1f%% holes=%u over1=%.4f%% over10=%.4f%% over100=%.4f%%", globalRendering->drawFrame,
+		100.0 * ground / (static_cast<double>(w) * h), static_cast<unsigned>(holes), small * part, large * part, whole * part);
+}
+
 } // namespace
 
 bool Draw() {
-	if (!configHandler->GetBool("KT1DepthRedraw")) return false;
+	const int mode = configHandler->GetInt("KT1DepthRedraw");
+	if (mode == 0) return false;
 	const CGlobalRendering& gr = *globalRendering;
 	if (!gr.haveAMD || gr.haveMesa || gr.msaaLevel != SAMPLES || sceneTarget.IsHDRActive()) return false;
 	if (!GLAD_GL_ARB_viewport_array) return false;
@@ -95,9 +140,9 @@ bool Draw() {
 	// picture at half: a viewport is cut to whole pixels, so one of the exact size, moved, loses a row at the edge.
 	const float w = static_cast<float>(gr.viewSizeX), h = static_cast<float>(gr.viewSizeY);
 	glViewportIndexedf(0, 0.5f - PLACE_X - w * 0.5f, 0.5f - PLACE_Y - h * 0.5f, w * 2.0f, h * 2.0f);
-	GLint mode = 0;
+	GLint matrix = 0;
 	GLfloat projection[16];
-	glGetIntegerv(GL_MATRIX_MODE, &mode);
+	glGetIntegerv(GL_MATRIX_MODE, &matrix);
 	glGetFloatv(GL_PROJECTION_MATRIX, projection);
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
@@ -117,7 +162,7 @@ bool Draw() {
 		if (drawn) ground->DrawBorderAgain();
 		glMatrixMode(GL_PROJECTION);
 		glPopMatrix();
-		glMatrixMode(mode);
+		glMatrixMode(matrix);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glViewport(gr.viewPosX, gr.viewPosY, gr.viewSizeX, gr.viewSizeY);
 		glActiveTexture(GL_TEXTURE0);
@@ -126,6 +171,8 @@ bool Draw() {
 	}
 	if (!told) LOG("[KT1] the ground's depth is drawn again, not copied");
 	told = true;
+	constexpr unsigned EVERY = 97;                           // DESIGN: pictures between two checks
+	if (mode == 2 && gr.drawFrame % EVERY == 0) Check(target, gr.viewSizeX, gr.viewSizeY);
 	return true;
 }
 
