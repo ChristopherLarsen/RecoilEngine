@@ -5,6 +5,7 @@
 #include <cstring>
 #include <algorithm>
 
+#include "Game/KT1/Core/DrawHost/PosePause.h" // KT1 hook: pieces no one can see moving
 #include "System/creg/creg_cond.h"
 #include "System/Transform.hpp"
 #include "Sim/Misc/CollisionVolume.h"
@@ -102,10 +103,11 @@ struct LocalModelPiece
 	bool GetScriptVisible() const { return scriptSetVisible; }
 	void SetScriptVisible(bool b);
 
-	// KT1 hook: picture only (Game/KT1/Host/PosePause.h). Its name is one of a leg, a wheel, a rotor...; it was last sent to the graphics card standing still
-	bool PictureOnly() const { return pictureOnly; }
-	bool Stood() const { return stood; }
-	void SetStood(bool b) const { stood = b; }
+	// KT1 hook: picture only (Game/KT1/Host/PosePause.h). A leg, a wheel, a rotor... that may stand still, and where it stands while it does
+	bool MayStand() const { return mayStand; }
+	KT1::Core::DrawHost::PosePause::Rest<Transform>& GetRest() const { return rest; }
+	const Transform& OwnPlace() const { return pieceSpaceTra; } // right once GetModelSpaceTransform was called
+	int Number() const { return lmodelPieceIndex; }
 	void NamePiece();
 
 	void SavePrevModelSpaceTransform();
@@ -135,8 +137,8 @@ private:
 	float3 dir;      // cached copy of original->GetEmitDir()
 
 	mutable std::array<bool, 2> wasUpdated; // currFrame, prevFrame
-	bool pictureOnly = false;     // KT1 hook: PosePause, not saved
-	mutable bool stood = false;
+	bool mayStand = false;     // KT1 hook: PosePause, not saved
+	mutable KT1::Core::DrawHost::PosePause::Rest<Transform> rest;
 	bool scriptSetVisible; // TODO: add (visibility) maxradius!
 public:
 	bool blockScriptAnims; // if true, Set{Position,Rotation} are ignored for this piece
