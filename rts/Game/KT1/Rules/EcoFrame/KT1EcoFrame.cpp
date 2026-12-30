@@ -16,6 +16,7 @@
 
 #include <cstdlib>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -107,6 +108,16 @@ void EcoFrame::RunPass(const std::string& name, int frame) {
 	else if (name == CANCEL) CancelFrame(frame);
 	else if (name == REASONS) ReasonsFrame(frame);
 	else if (name == ECONOMY) Construction(frame);
+}
+
+OrderAnswer EcoFrame::PassAllow(const std::string& name, const OrderAsk& ask) {
+	const int32_t cmd = ask.Id();
+	if (name == ECONOMY) return OrderSays(EconomyOrder(ask.unit, ask.order));
+	if (name == CANCEL) return cmd < 0 && (ask.order.GetOpts() & RIGHT_MOUSE_KEY) != 0 ? OrderAnswer::Ask : OrderAnswer::Nothing;
+	if (name != UPGRADES) return OrderAnswer::Ask;
+	const auto& s = EconomyRules::Running()->upgrades.Values();
+	return cmd == s.upgradeCommand || cmd == s.enhanceCommand || cmd == s.waitCommand || cmd == s.stopCommand || cmd == s.guardCommand
+		? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
 int EcoFrame::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {

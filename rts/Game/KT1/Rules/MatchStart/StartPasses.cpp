@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/MatchStart/Seats.h"
 #include "Game/KT1/Core/MatchStart/Showcase.h"
 #include "Game/KT1/Core/Placement/TerrainHeights.h"
@@ -285,6 +286,10 @@ int MatchStart::PassCallIn(const std::string& pass, const std::string& callin, l
 		return 1;
 	}
 	return 0;
+}
+
+OrderAnswer MatchStart::PassAllow(const std::string&, const OrderAsk&) {   // R9: only while the start is protected
+	return state.protectSteps > static_cast<float>(gs->GetLuaSimFrame()) ? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
 void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout

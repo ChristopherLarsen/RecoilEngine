@@ -12,6 +12,7 @@
 #include <tuple>
 #include <vector>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
@@ -383,6 +384,13 @@ void Commander::RunPass(const std::string& name, int frame) {
 	float mass = 0, energy = 0;
 	std::tie(mass, energy) = MatchOptionsApi::StartExtra();
 	Frame(frame, incomeTick, mass, energy);
+}
+
+OrderAnswer Commander::PassAllow(const std::string& name, const OrderAsk& ask) {
+	const int32_t cmd = ask.Id();
+	if (name == CORE) return OrderSays(Allow(ask.unit, cmd, CO::PlayerOrder(playerOrder, ask.player, ask.fromLua)));
+	if (name == MOVES) return OrderSays(MoveAllow(ask.unit, cmd, ask.params, ask.Shift()));
+	return cmd == SHOT_AUTO || cmd == CMD_MANUALFIRE ? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
 int Commander::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {

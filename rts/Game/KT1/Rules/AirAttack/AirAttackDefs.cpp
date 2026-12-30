@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
@@ -93,6 +94,10 @@ void AirAttack::RunPass(const std::string& name, int frame) {
 	ScopedTimer t(hashString("KT1::AirAttack"));
 	if (name == CIRCLING) CircleFrame(frame);
 	else PassFrame(frame);
+}
+bool AirAttack::PassHears(const std::string&, const OrderAsk& order) {
+	if (!order.fromLua) PassOrdered(order.unit);
+	return true;
 }
 int AirAttack::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first);

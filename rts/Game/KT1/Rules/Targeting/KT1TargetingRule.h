@@ -41,6 +41,7 @@ public:
 	void ReplayPreGame();
 	void SetAtPlace(bool on);
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	void SetRules(float insetMu, float skipS, float overkill, int32_t extraTicks, bool lineFriends);   // dev fixtures
 	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
