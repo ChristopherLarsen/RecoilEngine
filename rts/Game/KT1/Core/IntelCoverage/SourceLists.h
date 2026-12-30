@@ -26,6 +26,14 @@ public:
 		}
 	}
 	const std::vector<int32_t>& Sonar() const { return sonar; }
+	// the sonars as they are now, for a reader outside the pass: reads the sources itself while the list is old, and leaves it so
+	template<class Sources>
+	void SonarNow(const Sources& sources, std::vector<int32_t>& out) const {
+		if (!old) { out = sonar; return; }
+		out.clear();
+		for (const auto& [id, src] : sources)
+			if (src.has[SONAR]) out.push_back(id);
+	}
 	bool Cloak() const { return cloak; }
 };
 

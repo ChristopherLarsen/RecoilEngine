@@ -63,6 +63,7 @@ public:
 	const std::vector<JamAction>& Begin(int32_t f);          // the unit list and the jammers' decisions
 	const std::vector<Note>& Run(int32_t f, bool changed);   // the pass; changed: fakes were made or removed since Begin
 	bool SonarWorks(int32_t unit) const;                     // 12-053: it has a sonar and that sonar is on, built, carried by none, not stunned
+	void Sonars(std::vector<int32_t>& out) const { sourceLists.SonarNow(state.sources, out); }
 	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
 	Core::Targeting::FalseContact FalseContactOf(int32_t army, int32_t fake) const;   // IN2
 	bool OrderHoldsOn(int32_t fake) const;   // IN2: an ordered attack on it lasts

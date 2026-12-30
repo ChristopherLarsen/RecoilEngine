@@ -381,6 +381,11 @@ bool IntelCoverageApi::SonarWorks(int unit) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr && r->SonarWorks(unit);
 }
+void IntelCoverageApi::Sonars(std::vector<int32_t>& out) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	out.clear();
+	if (r != nullptr) r->Sonars(out);
+}
 bool IntelCoverageApi::InCloakField(int unit) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr && r->InCloakField(unit);
