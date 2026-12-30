@@ -407,7 +407,9 @@ KT1_RATE_CASE("UFXW-MOVE-RING-FADE", "a unit that sets off takes its idle rings 
 	rig.config.move.ripple.every_s = 2.0f;
 	rig.config.move.ripple.life = 6.0f;
 	rig.config.move.min_speed = 0.3f;
-	std::vector<Seen> units{Seen(0, 100), Seen(1, 200)};
+	std::vector<Seen> units{Seen(0, 100), Seen(1, 100)};
+	units[0].view.pos.x = 100;
+	units[1].view.pos.x = 200;
 	for (auto& u : units) {
 		u.def.loco = Fx::Locomotion::Hover;
 		u.view.radius = 12;
