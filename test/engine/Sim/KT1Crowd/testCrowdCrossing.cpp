@@ -8,14 +8,20 @@
 
 #include "CrowdShim.h"
 
+#include <atomic>
+#include <numeric>
 #include <optional>
+#include <thread>
 #include <typeinfo>
 
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/CrossField.h"
+#include "Game/KT1/Core/Move/HashOnce.h"
 #include "Game/KT1/Core/Move/Priority.h"
+#include "Game/KT1/Core/Move/RaisedPlatform.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
+#include "Game/KT1/Core/Move/StepAhead.h"
 #include "Game/KT1/Core/Move/StockRate.h"
 #include "Game/KT1/Core/Move/StructureRoom.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -34,11 +40,34 @@ constexpr int GAME_SPEED = 30;
 namespace PerStep = KT1::Core::PerStep;
 namespace StockRate = KT1::Core::Move::StockRate;
 
-struct ThreadPool { static int GetThreadNum() { return 0; } };
+constexpr int MOST_THREADS = 64;
+thread_local int threadNum = 0;
+struct ThreadPool { static constexpr int MAX_THREADS = MOST_THREADS; static int GetThreadNum() { return threadNum; } };
+// run(i) for 0..n-1 on so many threads, a few at a time in no fixed order, as the engine's pool does
+template<class Body> void OnThreads(int threads, int n, const Body& run) {
+	std::atomic<int> next{0};
+	const auto work = [&](int num) {
+		threadNum = num;
+		for (int from = next.fetch_add(7); from < n; from = next.fetch_add(7)) {
+			for (int i = from; i < std::min(n, from + 7); ++i)
+				run(i);
+			if (threads > 1)
+				std::this_thread::yield();
+		}
+		threadNum = 0;
+	};
+	std::vector<std::thread> pool;
+	for (int t = 1; t < threads; ++t)
+		pool.emplace_back(work, t);
+	work(0);
+	for (std::thread& t: pool)
+		t.join();
+}
+
 struct GlobalSynced {
 	int frameNum = 0;
-	int tempNum = 1;
-	int GetMtTempNum(int) { return tempNum++; }
+	int tempNum[MOST_THREADS] = {};
+	int GetMtTempNum(int thread) { return ++tempNum[thread]; }
 };
 GlobalSynced globalSynced;
 GlobalSynced* gs = &globalSynced;
@@ -49,6 +78,7 @@ bool CrossYieldOn() { return true; }
 bool RestAimOn() { return false; }   // off by default
 bool LaneAimOn() { return false; }   // off by default
 bool HeadOnLookOn() { return true; }
+std::array<int, 8> aheadTold{};   // the engine's tally
 bool BrakeBehindOn() { return true; }
 bool shovedDrives = true;
 bool ShovedDrivesOn() { return shovedDrives; }
@@ -68,12 +98,16 @@ struct UnitDef { float minCollisionSpeed = 1.0f; bool IsImmobileUnit() const { r
 struct CSolidObject {
 	static constexpr int CSTATE_BIT_SOLIDOBJECTS = 1, DAMAGE_COLLISION_OBJECT = 1;
 	int id = 0;
-	float3 pos, midPos, aimPos, speed, frontdir;
+	float3 pos, speed;   // the order of the engine's: a unit's own step writes these two spans
+	float3 frontdir, rightdir, updir, midPos, aimPos;
+	int creationFrame = -1;
+	static void Unhashed(float3& to, const float3& v) { to = v; }
 	float radius = 8.0f, mass = 100.0f;
 	const MoveDef* moveDef = nullptr;
 	const UnitDef* unitDef = &::unitDef;
 	void Move(const float3& v, bool relative);
-	void Kt1Mirror() {}
+	void Kt1Mirror() { mirror = pos; }
+	float3 mirror;
 	void Kt1Placed() const {}   // no shots here
 	void CondUpdatePrevTransform() {}
 	bool HasCollidableStateBit(int) const { return true; }
@@ -96,8 +130,11 @@ struct AMoveType {
 
 struct CUnit: CSolidObject {
 	int team = 0;
-	int mtTempNum[1] = {0};
+	int mtTempNum[MOST_THREADS] = {};
 	int exitFactoryId = -1, xsize = 2, zsize = 2;   // no unit here comes from a factory
+	bool requestRemoveUnloadTransportId = false;
+	bool IsSkidding() const { return false; }
+	bool IsFalling() const { return false; }
 	bool isDead = false, carried = false, flying = false, blocking = true, underWater = false;
 	AMoveType* moveType = nullptr;
 	CommandAI* commandAI = nullptr;
@@ -175,11 +212,22 @@ struct QuadField {
 	}
 };
 QuadField quadField;
-struct UnitHandler { int MaxUnits() const { return 4096; } const CUnit* GetUnit(int) const { return nullptr; } } unitHandler;
+struct UnitHandler { unsigned MaxUnits() const { return 4096; } const CUnit* GetUnit(int) const { return nullptr; } } unitHandler;
 // bug 32's return pad: these crowds hold no factory and no builder that left one
 bool RearPadRoomOn() { return false; }
 bool ValidReturnPad(const CUnit*, const CUnit*) { return false; }
 void SetReturnPad(CUnit*, int) {}
+int ReturnPad(const CUnit*) { return -1; }
+bool YieldLog() { return false; }
+namespace SupComExactVerify { bool On() { return false; } }
+std::vector<int> waterLineMemos;
+bool stepLoop = false, facesWanted = false, looksHold = false, stepsMade = false;
+std::atomic<bool> standsFast{false};
+bool PathBounded() { return false; }
+uint32_t stepOutside = 0;
+int logged = 0;   // the engine's own compare found a difference
+#undef LOG_L
+#define LOG_L(...) (++logged)
 
 constexpr float CROSS_MAX_COS = 0.71f, CROSS_MARGIN = 2.0f, CROSS_LOOK = 16.0f, CROSS_CREEP = 0.1f, HEAD_ON_KEEP = 0.25f;
 
@@ -207,13 +255,48 @@ public:
 	static void CrossUnitDone(const CUnit* u);
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
+	static bool BuildCrossField();
+	static bool BeginLooksAhead();
+	void LookAhead() const;
+	bool CrossingAhead(const KT1::Core::Move::CrossLook& look, int thread) const;
+	float CrossReach() const;
+	KT1::Core::Move::CrossLook CrossLookOf(const float3& dir, float reach) const;
 	void CrossingUnits(const float3& dir, float reach) const;
 	float BehindLook() const;
 	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	void UpdateCrossing();
+	static KT1::Core::Move::CrossMover CrossMoverBy(const CUnit* u, bool& line);
+	struct LiveFaces;
+	struct FacesAhead;
+	struct FaceReader;
+	template<class Faces> KT1::Core::Move::CrossChoice GiveWay(const std::vector<CUnit*>& units, const float3& dir, int held, const Faces& faces) const;
+	void NoteStanding() const;
+	void NoteStepped() const;
+	bool FaceHolds() const;
+	bool LookedAhead(KT1::Core::Move::CrossChoice& choice) const;
+	static void LookTurnOver(const CUnit* u);
+	static bool BeginFacesAhead(const std::vector<int>& turns);
+	static bool BeginLooksRoundAhead();
+	void LookRoundAhead() const;
+	static KT1::Core::Move::HeadOn HeadOnPartBy(const KT1::Core::Move::PriorityFacts& own, const KT1::Core::Move::PriorityFacts& other, bool sameTeam, bool arrives);
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
+	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
+	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
+	static bool BeginStepsAhead(int units);
+	static void StandsFast();
+	void WorkOutStep();
+	bool StepWorkedOut(int& step);
+	int TakeStep();
+	bool NoGapOnWay() const { return (int(owner->pos.x * 16.0f) & 3) != 0; }   // of the place its step takes it to
+	bool WaypointsSynced() const { return owner->id % 151 != 0; }
+	float3 resultantForces, recoil;
+	bool submarine = false;
+	float3 flatFrontDir;
+	bool ArrivingFrom(const float3& pos) const { return goalPos.SqDistance2D(pos) < Square(HalfSize() * 8.0f); }
 	bool Arriving() const { return goalPos.SqDistance2D(owner->pos) < Square(HalfSize() * 8.0f); }
-	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3&, const float3&) const { return mt->owner->id % 7 != 0; }
+	// as the engine's, of both places
+	bool HeadOnRoom(const CSupComGroundMoveType*, const float3&, const float3& opos, const float3& theirs) const { return (int(opos.x * 8.0f) + int(theirs.x * 8.0f)) % 7 != 0; }
+	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const { return HeadOnRoom(mt, udir, opos, mt->owner->pos); }
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const {
 		KT1::Core::Move::PriorityFacts f;
@@ -261,18 +344,24 @@ enum Crowd { COLUMN, CROSSING, HEAD_ON, MIXED };
 enum Fault { NONE, UNIT_NOT_NOTED, SCRIPT_NOT_COUNTED };
 // what happens inside a unit's own update, by the engine's functions: a script (any of its writes, counted as the engine counts the
 // script's run), a skid into other units, an arrival whose orders send units off a site or stop them
-enum Event { SCRIPT, SKID, ORDERS };
+enum Event { SCRIPT, SKID, ORDERS, NOTHING };
+// when a unit drives and turns: in its own update, or as in the engine before all of them, with a push and a tilt left for its own
+enum Drive { IN_UPDATE, BEFORE };
 
 struct Tally {
 	std::vector<std::tuple<int, float, int>> steps;   // each unit's crossYieldTo, crossCap and headOnTo, each step
 	long yields = 0, caps = 0, fieldLooks = 0, looks = 0, listed = 0, kept = 0, touched = 0;
+	std::vector<int> lists;     // every list made ahead: the unit, its length, its entries
+	long aheadLooks = 0, aheadWrong = 0, looseUnits = 0, pushed = 0;
 };
 
 // seen false: the engine's writers do not count (as before they called CrowdTouch)
-Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true)
+Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true,
+	Drive drive = IN_UPDATE, int threads = 1)
 {
 	constexpr int UNITS = 700, STEPS = 60;
 	crowdFast = fast;
+	crossLooksBefore = 0;
 	quadField = QuadField();
 	quadField.of.resize(UNITS + 1);
 	Dice dice(seed);
@@ -318,24 +407,63 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 
 	for (int step = 0; step < STEPS; ++step) {
 		gs->frameNum = step;
-		CSupComGroundMoveType::BeginCrossStep(true);
-		for (int i = 0; i < UNITS; ++i) {
+		const auto drives = [&](int i) {
 			CUnit& u = units[i];
 			CSupComGroundMoveType& m = moves[i];
-			CSupComGroundMoveType::BeginCrossUnit(&u);
-			// the unit's own update
 			const float want = m.crossCap >= 0.0f ? std::min(m.crossCap, m.maxSpeed) : m.maxSpeed;
 			m.scSpeed = m.progressState == AMoveType::Active ? std::clamp(want, m.scSpeed - m.accRate * 2.0f, m.scSpeed + m.accRate) : 0.0f;
 			const float3 turn = float3(dice.In(-0.2f, 0.2f), 0.0f, dice.In(-0.2f, 0.2f));
 			u.frontdir = (u.frontdir + (m.goalPos - u.pos).SafeNormalize2D() * 0.2f + turn).SafeNormalize2D();
 			u.speed = u.frontdir * (dice.Roll(15) == 0 ? -m.scSpeed : m.scSpeed);
+		};
+		if (drive == BEFORE) {
+			for (int i = 0; i < UNITS; ++i) {
+				drives(i);
+				units[i].pos = units[i].pos + units[i].speed;
+			}
+		}
+		CSupComGroundMoveType::BeginCrossStep(true);
+		if (CSupComGroundMoveType::BeginLooksAhead()) {
+			OnThreads(threads, UNITS, [&](int i) {
+				if (units[i].moveType == &moves[i])
+					moves[i].LookAhead();
+			});
+			for (int i = 0; i < UNITS; ++i) {
+				const CrossAhead& list = crossAhead[i + 1];
+				if (list.step != crossAheadStep)
+					continue;
+				tally.lists.push_back(i + 1);
+				tally.lists.push_back(list.count);
+				tally.lists.insert(tally.lists.end(), list.entries, list.entries + list.count);
+			}
+		}
+		for (int i = 0; i < UNITS; ++i) {
+			CUnit& u = units[i];
+			CSupComGroundMoveType& m = moves[i];
+			CSupComGroundMoveType::BeginCrossUnit(&u);
+			// the unit's own update
+			if (drive == IN_UPDATE) {
+				drives(i);
+			} else {
+				// the ground's tilt turns the line a little, now and then a lot; a push is short, now and then long
+				const float tilt = dice.Roll(60) == 0 ? 0.3f : 0.012f;
+				u.frontdir = (u.frontdir + float3(dice.In(-tilt, tilt), 0.0f, dice.In(-tilt, tilt))).SafeNormalize2D();
+				if (dice.Roll(3) == 0) {
+					const float push = dice.Roll(20) == 0 ? 6.0f : 0.9f;
+					u.pos = u.pos + float3(dice.In(-push, push), 0.0f, dice.In(-push, push));
+					tally.pushed++;
+				}
+				if (dice.Roll(40) == 0)
+					u.speed = ZeroVector;   // it came to a stop
+			}
 			// one pushed aside: no speed of its own while the push lasts
 			m.scPushBack = dice.Roll(12) == 0 ? float3(dice.In(-1.0f, 1.0f), 0.0f, dice.In(-1.0f, 1.0f)) : ZeroVector;
 			if (m.scPushBack.SqLength2D() > 0.0f) {
 				u.speed = ZeroVector;
 				u.pos = u.pos + m.scPushBack;
 			}
-			u.pos = u.pos + u.speed;
+			if (drive == IN_UPDATE)
+				u.pos = u.pos + u.speed;
 
 			const long listed = quadField.listed;
 			m.UpdateCrossing();
@@ -345,6 +473,19 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 				tally.kept += crossUnits.size();
 			}
 			tally.listed += quadField.listed - listed;
+			// what the list gives is what the copies give, unit for unit and in their order
+			if ((fast & 512) != 0 && KT1::Core::Move::CrossLine(TravelDirOf(&u).x, TravelDirOf(&u).z)) {
+				const float3 dir = TravelDirOf(&u);
+				crossUnits.clear();
+				if (u.moveType == &m && m.CrossingAhead(m.CrossLookOf(dir, m.CrossReach()), 0)) {
+					const std::vector<CUnit*> ahead = crossUnits;
+					crowdFast = fast & ~512;
+					m.CrossingUnits(dir, m.CrossReach());
+					crowdFast = fast;
+					tally.aheadLooks++;
+					tally.aheadWrong += ahead != crossUnits;
+				}
+			}
 			if (event != SCRIPT) {
 				if (!seen)
 					KT1::Core::Move::crowdUnit = KT1::Core::Move::NO_GROUND_STEP;
@@ -383,6 +524,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 					KT1::Core::Move::crowdOutside++;
 			}
 		}
+		tally.looseUnits += crossField.Loose();
 		CSupComGroundMoveType::BeginCrossStep(false);
 		for (int i = 0; i < UNITS; ++i) {
 			tally.steps.emplace_back(moves[i].crossYieldTo, moves[i].crossCap, moves[i].headOnTo);
@@ -396,6 +538,366 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event 
 	return tally;
 }
 
+}
+
+// the units' own steps (kt1hashonce 8): Core/Move/StepAhead.h and the engine's own functions round it, on a step made for the test: a push out of
+// a collision, the map's or a bridge's edge, the lift of a deck, the tilt, a recoil that dies away. Then each looks at the others, by the engine's
+// functions, and now and then something happens to other units in the middle of the loop
+namespace {
+
+enum Scene { CROWD, COLLISIONS, BRIDGE, FACTORY_EXITS };
+enum Way { IN_TURN, AHEAD, CHECKED, LOOKS, LOOKS_CHECKED };   // the last two: the looks too (16)
+struct Ground {
+	Scene scene = CROWD;
+	unsigned seed = 0;
+	std::vector<float3> centres;   // of bridges and factories
+} ground;
+constexpr float HALF_X = 60.0f, HALF_Z = 26.0f;   // of a deck
+// one ramp up, a level bed, one ramp down: x, z, height of four corners each
+const float DECK[36] = {
+	-60, -26, 0, -30, -26, 9, -60, 26, 0, -30, 26, 9,
+	-30, -26, 9, 30, -26, 9, -30, 26, 9, 30, 26, 9,
+	30, -26, 9, 60, -26, 0, 30, 26, 9, 60, 26, 0};
+float GroundAt(float x, float z) { return 3.0f * std::sin(x * 0.02f) * std::cos(z * 0.017f); }
+const float3* DeckAt(const float3& p)
+{
+	for (const float3& c: ground.centres) {
+		if (std::fabs(p.x - c.x) < HALF_X + 8.0f && std::fabs(p.z - c.z) < HALF_Z + 8.0f)
+			return &c;
+	}
+	return nullptr;
+}
+
+int CSupComGroundMoveType::TakeStep()
+{
+	CUnit& u = *owner;
+	Dice dice(ground.seed * 7919u + unsigned(gs->frameNum) * 104729u + unsigned(u.id));
+	const float3* deck = DeckAt(u.pos);
+	if (u.exitFactoryId >= 0 && deck == nullptr)
+		u.exitFactoryId = -1;   // outside the spans: such a unit is left to its turn
+	if (dice.Roll(90) == 0) {   // held
+		u.speed = ZeroVector;
+		return 0;
+	}
+	const float3 from = u.pos;
+	if (resultantForces.SqLength() > 0.0f)
+		u.Move(resultantForces, true);
+	if (deck != nullptr && ground.scene == BRIDGE) {   // it does not fall off
+		const float z = std::clamp(u.pos.z, deck->z - HALF_Z + footprintX * 0.5f, deck->z + HALF_Z - footprintX * 0.5f);
+		if (z != u.pos.z)
+			u.Move({0.0f, 0.0f, z - u.pos.z}, true);
+	}
+	const auto height = [&](float x, float z) {
+		return GroundAt(x, z) + (deck != nullptr ? KT1::Core::Move::Lift(DECK, 36, deck->x, deck->z, x, z) : 0.0f);
+	};
+	u.Move({0.0f, height(u.pos.x, u.pos.z) - u.pos.y, 0.0f}, true);
+	recoil = recoil * 0.8f;
+	if (dice.Roll(20) == 0)
+		recoil = {dice.In(-0.1f, 0.1f), 0.0f, dice.In(-0.1f, 0.1f)};
+	const float across = height(u.pos.x + 4.0f, u.pos.z) - height(u.pos.x - 4.0f, u.pos.z);
+	const float along = height(u.pos.x, u.pos.z + 4.0f) - height(u.pos.x, u.pos.z - 4.0f);
+	u.updir = (float3(-across, 8.0f, -along) + recoil).SafeNormalize();
+	u.frontdir = (u.frontdir + float3(dice.In(-0.01f, 0.01f), 0.0f, dice.In(-0.01f, 0.01f))).SafeNormalize2D();
+	u.rightdir = float3(-u.frontdir.z, 0.0f, u.frontdir.x);
+	KT1::Core::Move::hashOnce.Takes(u.id, &u);
+	KT1::Core::Move::CrowdTouch(u.id);
+	u.midPos = u.pos + u.updir * 4.0f;
+	u.aimPos = u.midPos + u.frontdir;
+	scPushBack = dice.Roll(12) == 0 ? resultantForces * 0.5f : ZeroVector;
+	if (dice.Roll(40) == 0) {
+		scSpeed = 0.0f;
+		u.speed = ZeroVector;
+	}
+	resultantForces = ZeroVector;
+	return STEP_GOES_ON | (from.SqDistance2D(u.pos) > 0.0f ? STEP_MOVED : 0);
+}
+
+struct Record {
+	std::vector<uint32_t> words;   // every step: every unit's place, line and choices, and the step's checksum
+	long given = 0, inTurn = 0, onDeck = 0, exits = 0, pushed = 0, different = 0, noGap = 0, looked = 0, active = 0;
+	int logged = 0;
+};
+
+// quiet: a write to another unit that nobody counts, on a word its step changes (1) or only reads (2)
+Record Steps(Scene scene, unsigned seed, Way way, int threads, Event event = SCRIPT, int quiet = 0)
+{
+	using namespace KT1::Core::Move;
+	constexpr int UNITS = 700;
+	const int STEPS = scene == FACTORY_EXITS ? 80 : 40;   // time to drive off the deck
+	crowdFast = 8 + 128 + 512;
+	crossLooksBefore = 0;
+	aheadTold = {};
+	matchSpeed.hashOnce = HASH_ONCE | (way == IN_TURN ? 0 : HASH_STEPS) | (way == CHECKED || way == LOOKS_CHECKED ? HASH_CHECK : 0) | (way >= LOOKS ? HASH_LOOKS : 0);
+	logged = 0;
+	quadField = QuadField();
+	quadField.of.resize(UNITS + 1);
+	ground = {scene, seed, {}};
+	if (scene == BRIDGE || scene == FACTORY_EXITS) {
+		for (int i = 0; i < 6; ++i)
+			ground.centres.emplace_back(1850.0f + 150.0f * (i % 3), 0.0f, 1900.0f + 200.0f * (i / 3));
+	}
+	Dice dice(seed);
+	std::vector<CUnit> units(UNITS);
+	std::vector<CSupComGroundMoveType> moves(UNITS);
+	std::vector<CommandAI> orders(UNITS);
+	Record record;
+
+	for (int i = 0; i < UNITS; ++i) {
+		CUnit& u = units[i];
+		CSupComGroundMoveType& m = moves[i];
+		u.id = i + 1;
+		u.team = dice.Roll(6) == 0;
+		u.moveType = &m;
+		u.commandAI = &orders[i];
+		orders[i].commandQue = {{CMD_MOVE}};
+		m.owner = &u;
+		if (dice.Roll(6) == 0) {
+			m.footprintX = 16.0f;
+			m.footprintZ = 24.0f;
+		}
+		u.radius = m.HalfSize() * 1.4f;
+		m.maxSpeed = dice.In(1.0f, 2.4f);
+		m.accRate = dice.In(0.02f, 0.2f);
+		m.decRate = m.accRate * 2.0f;
+		m.role = dice.Roll(4);
+		m.group = m.priorityGroup = dice.Roll(4);
+		m.submarine = dice.Roll(150) == 0;
+		u.carried = dice.Roll(70) == 0;
+		const float close = scene == COLLISIONS ? 90.0f : 260.0f;
+		if (scene == FACTORY_EXITS && i % 4 == 0) {
+			const float3& c = ground.centres[dice.Roll(6)];
+			u.pos = c + float3(dice.In(-66.0f, 66.0f), 0.0f, dice.In(-20.0f, 20.0f));
+			u.exitFactoryId = 7;
+		} else {
+			u.pos = {2000.0f + dice.In(-close, close), 0.0f, 2000.0f + dice.In(-close, close)};
+		}
+		m.goalPos = {2000.0f + (dice.Roll(2) ? 900.0f : -900.0f), 0.0f, u.pos.z + dice.In(-60.0f, 60.0f)};
+		u.frontdir = (m.goalPos - u.pos).SafeNormalize2D();
+		quadField.MovedUnit(&u);
+	}
+
+	for (int step = 0; step < STEPS; ++step) {
+		gs->frameNum = step;
+		hashOnce.Begin(unitHandler.MaxUnits());
+		for (const CUnit& u: units)
+			hashOnce.Add(u.id, &u);
+		for (int i = 0; i < UNITS; ++i) {
+			CUnit& u = units[i];
+			CSupComGroundMoveType& m = moves[i];
+			const float want = m.crossCap >= 0.0f ? std::min(m.crossCap, m.maxSpeed) : m.maxSpeed;
+			m.scSpeed = m.progressState == AMoveType::Active ? std::clamp(want, m.scSpeed - m.accRate * 2.0f, m.scSpeed + m.accRate) : 0.0f;
+			u.frontdir = (u.frontdir + (m.goalPos - u.pos).SafeNormalize2D() * 0.2f).SafeNormalize2D();
+			u.speed = u.frontdir * m.scSpeed;
+			u.Move(u.speed, true);
+		}
+		// the collisions: each pushed out of those it stands in, all from the same places
+		for (int i = 0; i < UNITS; ++i) {
+			QuadFieldQuery q;
+			quadField.GetUnitsExact(q, units[i].pos, moves[i].HalfSize(), false);
+			for (const CUnit* o: *q.units) {
+				const float3 away = (units[i].pos - o->pos) * XZVector;
+				const float in = moves[i].HalfSize() + static_cast<const CSupComGroundMoveType*>(o->moveType)->HalfSize() - away.Length2D();
+				if (o != &units[i] && in > 0.0f)
+					moves[i].resultantForces += (away + float3(0.001f * (units[i].id - o->id), 0.0f, 0.0f)).SafeNormalize2D() * std::min(in * 0.25f, 2.0f);
+			}
+			record.pushed += moves[i].resultantForces.SqLength() > 0.0f;
+		}
+
+		if (CSupComGroundMoveType::BeginStepsAhead(UNITS)) {
+			std::vector<int> turns(UNITS);
+			std::iota(turns.begin(), turns.end(), 1);
+			CSupComGroundMoveType::BeginFacesAhead(turns);
+			std::vector<float3> stood(UNITS);
+			for (int i = 0; i < UNITS; ++i)
+				stood[i] = units[i].pos;
+			OnThreads(threads, UNITS, [&](int i) { moves[i].WorkOutStep(); });
+			for (int i = 0; i < UNITS; ++i)
+				record.different += !stood[i].same(units[i].pos) || !stood[i].same(units[i].mirror);
+		}
+		CSupComGroundMoveType::BeginCrossStep(true);
+		if (CSupComGroundMoveType::BeginLooksRoundAhead())
+			OnThreads(threads, UNITS, [&](int i) { moves[i].LookRoundAhead(); });
+		else if (CSupComGroundMoveType::BeginLooksAhead())
+			OnThreads(threads, UNITS, [&](int i) { moves[i].LookAhead(); });
+		for (int i = 0; i < UNITS; ++i) {
+			CUnit& u = units[i];
+			CSupComGroundMoveType& m = moves[i];
+			CSupComGroundMoveType::BeginCrossUnit(&u);
+			const bool exits = u.exitFactoryId >= 0;
+			int turn = 0;
+			if (m.StepWorkedOut(turn)) {
+				record.given++;
+			} else {
+				turn = m.TakeStep();
+				turn |= ((turn & CSupComGroundMoveType::STEP_GOES_ON) != 0 && m.NoGapOnWay()) ? CSupComGroundMoveType::STEP_NO_GAP : 0;
+				record.inTurn++;
+			}
+			record.exits += exits && u.exitFactoryId < 0;
+			record.onDeck += DeckAt(u.pos) != nullptr;
+			record.noGap += (turn & CSupComGroundMoveType::STEP_NO_GAP) != 0;
+			record.words.push_back(turn);
+			if ((i * 31 + step * 7) % 401 == 0)
+				m.scSpeed *= 0.5f;   // a second half that ends the turn otherwise than the step alone would
+			if ((turn & CSupComGroundMoveType::STEP_GOES_ON) != 0) {
+				CrossChoice choice;
+				record.active += m.progressState == AMoveType::Active;
+				record.looked += m.LookedAhead(choice);
+				m.UpdateCrossing();
+			}
+
+			const int j = dice.Roll(UNITS);
+			if (event == SKID && dice.Roll(300) == 0)
+				m.CheckCollisionSkid();
+			if (event == ORDERS && dice.Roll(300) == 0 && j != i) {
+				if (moves[j].progressState != AMoveType::Active)
+					moves[j].StartMoving(units[j].pos + float3(dice.In(-300.0f, 300.0f), 0.0f, 100.0f), 8.0f);
+				else
+					moves[j].StopMoving();
+			}
+			if (event == SCRIPT && dice.Roll(700) == 0) {
+				units[j].pos = units[j].pos + float3(dice.In(-20.0f, 20.0f), 0.0f, dice.In(-20.0f, 20.0f));
+				moves[j].footprintX = 24.0f - moves[j].footprintX;
+				crowdOutside++;
+			}
+			if (quiet == 1 && dice.Roll(40) == 0)
+				units[j].updir.x += 0.25f;
+			if (quiet == 3 && dice.Roll(40) == 0)
+				moves[j].role = (moves[j].role + 1) % 4;
+			if (quiet == 2 && dice.Roll(40) == 0)
+				moves[j].footprintX = 24.0f - moves[j].footprintX;
+			CSupComGroundMoveType::CrossUnitDone(&u);
+		}
+		CSupComGroundMoveType::BeginCrossStep(false);
+		uint32_t sum = 0;
+		hashOnce.End([&](const void* object) {
+			const CUnit& u = *static_cast<const CUnit*>(static_cast<const CSolidObject*>(object));
+			for (const float3& v: {u.pos, u.midPos, u.frontdir, u.updir}) {
+				for (const float f: {v.x, v.y, v.z})
+					sum = (sum ^ std::bit_cast<uint32_t>(f)) * 16777619u + uint32_t(u.id);
+			}
+		});
+		record.words.push_back(sum);
+		for (int i = 0; i < UNITS; ++i) {
+			const CUnit& u = units[i];
+			for (const float f: {u.pos.x, u.pos.y, u.pos.z, u.frontdir.x, u.frontdir.z, u.updir.x, u.speed.x, u.speed.z, moves[i].crossCap, moves[i].scPushBack.x, moves[i].recoil.x})
+				record.words.push_back(std::bit_cast<uint32_t>(f));
+			record.words.push_back(moves[i].crossYieldTo);
+			record.words.push_back(moves[i].headOnTo);
+			if (dice.Roll(3) != 0)
+				quadField.MovedUnit(&units[i]);
+		}
+	}
+	matchSpeed.hashOnce = 0;
+	record.logged = logged;
+	return record;
+}
+
+}
+
+TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they take in their turn, on any number of threads")
+{
+	int wrong = 0;   // looks not given: one before them chose otherwise than in the step before
+	const int all = std::clamp(int(std::thread::hardware_concurrency()), 8, MOST_THREADS);
+	for (const Scene scene: {CROWD, COLLISIONS, BRIDGE, FACTORY_EXITS}) {
+		for (const Event event: {SCRIPT, SKID, ORDERS, NOTHING}) {
+			const Record turn = Steps(scene, 1 + scene, IN_TURN, 1, event);
+			CAPTURE(scene, event, turn.pushed, turn.onDeck, turn.exits, turn.noGap);
+			CHECK(turn.given == 0);
+			CHECK(turn.pushed > (scene == COLLISIONS ? 12000 : 3000));
+			CHECK((scene == BRIDGE || scene == FACTORY_EXITS ? turn.onDeck > 2000 : turn.onDeck == 0));
+			CHECK((scene == FACTORY_EXITS ? turn.exits > 30 : turn.exits == 0));
+			for (const int threads: {1, 2, 4, all}) {
+				const Record ahead = Steps(scene, 1 + scene, AHEAD, threads, event);
+				CAPTURE(threads, ahead.given, ahead.inTurn);
+				CHECK((turn.words == ahead.words));
+				CHECK(ahead.different == 0);   // until its turn each stands where it stood
+				CHECK(ahead.given > ahead.inTurn / 4);
+				CHECK(ahead.inTurn > (event == NOTHING ? 0 : 300));   // those left out, and those after something from outside
+				CHECK(turn.noGap == ahead.noGap);
+				if (threads == 4) {
+					const Record checked = Steps(scene, 1 + scene, CHECKED, threads, event);
+					CHECK((turn.words == checked.words));
+					CHECK(checked.logged == 0);
+					CHECK(checked.given == ahead.given);
+				}
+				// and whom each gives way to
+				const Record looks = Steps(scene, 1 + scene, LOOKS, threads, event);
+				CAPTURE(looks.looked, looks.active, aheadTold[3], aheadTold[4], aheadTold[5], aheadTold[6], aheadTold[7]);
+				CHECK((turn.words == looks.words));
+				CHECK(looks.looked > looks.active / (event == NOTHING && scene != FACTORY_EXITS ? 10 : 100));
+				wrong += aheadTold[7];
+				CHECK(looks.looked < looks.active);
+				if (threads != 4)
+					continue;
+				const Record both = Steps(scene, 1 + scene, LOOKS_CHECKED, threads, event);
+				CHECK((turn.words == both.words));
+				CHECK(both.logged == 0);
+				CHECK(both.looked >= looks.looked);   // checking starts with the first step
+			}
+		}
+	}
+	CHECK(wrong > 0);
+}
+
+TEST_CASE("KT1 crowd: a write to another unit that nobody counted: seen where its step wrote, found by the compare where it only read")
+{
+	// on a word the step changed: the note no longer holds, and the unit takes its step in its turn
+	CHECK((Steps(CROWD, 1, IN_TURN, 1, ORDERS, 1).words == Steps(CROWD, 1, AHEAD, 4, ORDERS, 1).words));
+	// on one it only read: another step than in its turn, and the compare says so
+	CHECK((Steps(BRIDGE, 1, IN_TURN, 1, ORDERS, 2).words != Steps(BRIDGE, 1, AHEAD, 4, ORDERS, 2).words));
+	const Record checked = Steps(BRIDGE, 1, CHECKED, 4, ORDERS, 2);
+	CHECK(checked.logged > 0);
+	CHECK(Steps(CROWD, 1, LOOKS_CHECKED, 4, ORDERS, 3).logged > 0);   // on what a look reads
+	CHECK((checked.words == Steps(BRIDGE, 1, IN_TURN, 1, ORDERS, 2).words));
+}
+
+TEST_CASE("KT1 crowd: steps worked out in one ground step are not given in a later one that made none")
+{
+	using namespace KT1::Core::Move;
+	crowdFast = 251;
+	matchSpeed.hashOnce = HASH_ONCE | HASH_STEPS;
+	ground = {};
+	CUnit u;
+	CSupComGroundMoveType m;
+	u.id = 1;
+	u.moveType = &m;
+	m.owner = &u;
+	const auto step = [&](int units) {
+		hashOnce.Begin(unitHandler.MaxUnits());
+		hashOnce.Add(u.id, &u);
+		const bool made = CSupComGroundMoveType::BeginStepsAhead(units);
+		if (made)
+			m.WorkOutStep();
+		CSupComGroundMoveType::BeginCrossStep(true);
+		return made;
+	};
+	int turn = 0;
+	REQUIRE(step(700));
+	crowdOutside++;   // a script: everybody takes the step in the turn, the notes are left over
+	CHECK_FALSE(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	REQUIRE_FALSE(step(10));   // the army has shrunk
+	CHECK_FALSE(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	REQUIRE(step(700));
+	CHECK(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	// without the count of writes to other units (kt1crowdfast 8) none are made
+	crowdFast = 251 - 8;
+	CHECK_FALSE(step(700));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	// one that others may not push away counts as a structure in their steps
+	crowdFast = 251;
+	REQUIRE(step(700));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	hashOnce.Begin(unitHandler.MaxUnits());
+	REQUIRE(CSupComGroundMoveType::BeginStepsAhead(700));
+	m.WorkOutStep();
+	CSupComGroundMoveType::StandsFast();
+	CSupComGroundMoveType::BeginCrossStep(true);
+	CHECK_FALSE(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	matchSpeed.hashOnce = 0;
 }
 
 TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain one")
@@ -415,6 +917,56 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CAPTURE(exact.kept);
 			CHECK(plain.steps == exact.steps);
 			CHECK(exact.kept < field.kept / 2);
+		}
+	}
+}
+
+TEST_CASE("KT1 crowd: the looks listed ahead decide as the plain one, on any number of threads")
+{
+	constexpr int AHEAD = 8 + 128 + 512;
+	const int all = std::clamp(int(std::thread::hardware_concurrency()), 8, MOST_THREADS);
+	for (const Crowd crowd: {COLUMN, CROSSING, HEAD_ON, MIXED}) {
+		for (const unsigned seed: {1u, 2u}) {
+			const Tally plain = Run(crowd, seed, 0, NONE, SCRIPT, true, BEFORE);
+			const Tally one = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, BEFORE, 1);
+			CAPTURE(crowd, seed, one.looks, one.fieldLooks, one.aheadLooks, one.kept, one.looseUnits, one.pushed, one.lists.size());
+			CHECK(plain.steps == one.steps);
+			CHECK(one.aheadWrong == 0);
+			CHECK(one.aheadLooks > one.looks / 4);
+			CHECK(one.looseUnits > 100);
+			CHECK(one.pushed > one.looks / 4);
+			CHECK(one.caps > 300);
+			for (const int threads: {2, 4, all}) {
+				CAPTURE(threads);
+				const Tally many = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, BEFORE, threads);
+				CHECK((many.steps == one.steps));
+				CHECK((many.lists == one.lists));
+				CHECK(many.aheadWrong == 0);
+				CHECK(many.aheadLooks == one.aheadLooks);
+				CHECK(many.looseUnits == one.looseUnits);
+				CHECK(many.kept == one.kept);
+			}
+		}
+	}
+}
+
+TEST_CASE("KT1 crowd: the looks listed ahead hold where units drive in their own update, skid, and are given orders")
+{
+	constexpr int AHEAD = 8 + 128 + 512;
+	for (const Crowd crowd: {CROSSING, MIXED}) {
+		for (const unsigned seed: {1u, 2u}) {
+			CAPTURE(crowd, seed);
+			const Tally drives = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, IN_UPDATE, 4);
+			CHECK(Run(crowd, seed, 0).steps == drives.steps);
+			CHECK(drives.aheadWrong == 0);
+			for (const Event event: {SKID, ORDERS}) {
+				const Tally ahead = Run(crowd, seed, AHEAD, NONE, event, true, BEFORE, 4);
+				CAPTURE(event, ahead.touched, ahead.aheadLooks);
+				CHECK(Run(crowd, seed, 0, NONE, event, true, BEFORE).steps == ahead.steps);
+				CHECK(ahead.aheadWrong == 0);
+				CHECK(ahead.aheadLooks > 0);
+				CHECK(ahead.touched > 20);
+			}
 		}
 	}
 }
@@ -481,6 +1033,8 @@ TEST_CASE("KT1 crowd: a skid into other units and orders to other units are seen
 
 TEST_CASE("KT1 crowd: the comparison sees a unit whose update was not noted, and a script that was not counted")
 {
+	const Tally unnoted = Run(CROSSING, 1, 8 + 128 + 512, UNIT_NOT_NOTED, SCRIPT, true, BEFORE);
+	CHECK(Run(CROSSING, 1, 0, NONE, SCRIPT, true, BEFORE).steps != unnoted.steps);
 	CHECK(Run(CROSSING, 1, 0).steps != Run(CROSSING, 1, 8, UNIT_NOT_NOTED).steps);
 	CHECK(Run(MIXED, 1, 0, SCRIPT_NOT_COUNTED).steps != Run(MIXED, 1, 8, SCRIPT_NOT_COUNTED).steps);
 }

@@ -35,6 +35,7 @@ struct MoveDef {
 	unsigned pathType = 0;
 };
 struct UnitDef { int xsize = 2, zsize = 2; };
+struct ThreadPool { static constexpr int MAX_THREADS = 2; static int GetThreadNum() { return 0; } };
 struct CSolidObject {
 	bool immobile = false;
 	bool ignored = false;   // a structure that the move class ignores
@@ -96,6 +97,7 @@ struct CSupComGroundMoveType {
 	int RememberedGap(const float3& wp, float3& at) const;
 	bool GapAt(const float3& wp, float3& at, float3& dir, bool passing = false) const;
 	bool NoWallNear(const float3& p, float within) const;
+	int GapAxisAt(const float3& wp, float3& at, bool passing) const;
 	int StructGapOpen() const;
 	bool NoStructureNear(const float3& p, float within) const;
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;

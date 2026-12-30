@@ -39,5 +39,12 @@ KT1_CASE("MOVE-SPEED-BAD-VALUE", "text that is no whole number is the default; a
 	// bits 4 and 8 are the drawing trials of one machine: never a match option
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1patrolprobe", "15"}}).patrol == 3);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "-1"}}).crowdFast == 0);
-	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "999"}}).crowdFast == 511);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "9999"}}).crowdFast == 4095);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "999"}}).crowdFast == 999);
+}
+
+KT1_CASE("MOVE-SPEED-HASH-ONCE", "the ground step on threads is off, and is a choice of the match") {
+	KT1_CHECK(ReadSpeedChoices(Options{}).hashOnce == 0);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "27"}}).hashOnce == 27);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "99"}}).hashOnce == 31);
 }

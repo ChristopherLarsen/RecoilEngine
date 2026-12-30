@@ -609,6 +609,7 @@ void CGame::LoadMap(const std::string& mapFileName)
 			speed.pathProbe, speed.crowdFast, speed.patrol, int(speed.field), speed.pathFast, int(speed.earlyStop), speed.amoveAhead, speed.listenAhead, speed.stepLight, speed.orderAsk, speed.orderSpread, speed.ruleDirect);
 	}
 
+	LOG("[KT1Speed] kt1hashonce=%d", KT1::Core::Move::matchSpeed.hashOnce); // KT1 hook: march cost
 	{
 		SCOPED_ONCE_TIMER("Game::LoadMap");
 		loadscreen->SetLoadMessage("Parsing Map Information");

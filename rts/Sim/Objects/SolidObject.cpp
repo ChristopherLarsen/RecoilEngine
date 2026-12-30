@@ -167,8 +167,13 @@ void CSolidObject::Move(const float3& v, bool relative)
 	const float3& dv = relative ? v : (v - pos);
 
 	pos    += dv;
-	midPos += dv;
-	aimPos += dv;
+	if (KT1::Core::Move::hashOnce.Takes(id, this)) { // KT1 hook: march cost
+		Unhashed(midPos, midPos + dv);
+		Unhashed(aimPos, aimPos + dv);
+	} else {
+		midPos += dv;
+		aimPos += dv;
+	}
 	Kt1Mirror(); // KT1 hook
 	Kt1Placed(); // KT1 hook: shot test cost
 	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
@@ -176,6 +181,23 @@ void CSolidObject::Move(const float3& v, bool relative)
 	CondUpdatePrevTransform();
 }
 
+
+void CSolidObject::HashPlace() const
+{
+#ifdef SYNCCHECK
+	const float3 v[6] = {pos, midPos, aimPos, frontdir, rightdir, updir};
+	struct { float f[18]; int32_t id; int32_t heading; } words;
+	static_assert(sizeof(words) == 20 * 4); // no holes: the bytes are hashed
+	for (int i = 0; i < 6; ++i) {
+		words.f[i * 3 + 0] = v[i].x;
+		words.f[i * 3 + 1] = v[i].y;
+		words.f[i * 3 + 2] = v[i].z;
+	}
+	words.id = id;
+	words.heading = short(heading);
+	CSyncChecker::Sync(&words, sizeof(words));
+#endif
+}
 
 bool CSolidObject::SetVoidState()
 {
@@ -460,7 +482,7 @@ void CSolidObject::UpdateDirVectors(bool useGroundNormal, bool useObjectNormal, 
 }
 
 // the front and right vectors of a heading tilted to uDir
-static std::pair<float3, float3> TiltedDirs(short heading, const float3& uDir)
+std::pair<float3, float3> CSolidObject::TiltedDirs(short heading, const float3& uDir)
 {
 	// set initial rotation of the object around updir=UpVector first
 	const float3 fDir = GetVectorFromHeading(heading);
@@ -480,9 +502,7 @@ void CSolidObject::UpdateDirVectors(const float3& uDir)
 	RECOIL_DETAILED_TRACY_ZONE;
 	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 	const auto [fDir, rDir] = TiltedDirs(heading, uDir);
-	frontdir = fDir;
-	rightdir = rDir;
-	updir = uDir;
+	SetDirs(fDir, rDir, uDir);
 }
 
 bool CSolidObject::SupComDirVectorsSettled(bool useGroundNormal, bool useObjectNormal, float dirSmoothing) const
