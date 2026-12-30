@@ -52,7 +52,8 @@ struct SpeedChoices {
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	int orderAsk = 0;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
 	int orderSpread = 0;    // DESIGN: group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once;
-	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits)
+	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits);
+	                        // over 20000: one army's order to more units than that starts half now, half in the next step, at any step rate (SPREAD_HALVES)
 	int ruleDirect = 0;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
@@ -82,7 +83,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
-	c.orderSpread = read("kt1orderspread", c.orderSpread, 20000);
+	c.orderSpread = read("kt1orderspread", c.orderSpread, 30000);
 	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 7);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;

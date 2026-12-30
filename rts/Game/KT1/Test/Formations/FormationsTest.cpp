@@ -442,6 +442,64 @@ KT1_CASE("FRM-CORE-SPLIT-LEADER", "a group that starts in steps has a living lea
 	s.LeadStarted(n, living);
 	KT1_CHECK(s.groups[n].leader == 1);
 }
+namespace {
+// a laid order of `size` units in one group, from unit `from` on; its first unit leads
+void AddLaid(State& s, UnitId from, int32_t size, int32_t team = 0) {
+	Batch b{team, false, {static_cast<float>(from), 0, 0, 0, 1, 0}, {}};
+	const int32_t group = s.NewGroup(0, 1, {}, 0, from);
+	b.laid = true;
+	for (UnitId id = from; id < from + size; ++id) {
+		Planned p;
+		p.slot.id = id;
+		p.group = group;
+		b.units.push_back(id);
+		b.plan.push_back(p);
+	}
+	s.batches.push_back(std::move(b));
+}
+} // namespace
+KT1_CASE("FRM-CORE-HALVES", "a big order starts half and half: every other unit of one group, and evenly over many small ones") {
+	KT1_CHECK(SpreadHalvesOver(0) == 0 && SpreadHalvesOver(400) == 0 && SpreadHalvesOver(20000) == 0 && SpreadHalvesOver(20400) == 400);
+	KT1_CHECK(!SpreadSplits(20400) && SpreadSplits(20000) && SpreadUnits(20000) == 10000);
+	State s;
+	AddLaid(s, 1, 9);
+	const auto later = [](UnitId id, int32_t cmd) { Later o; o.unit = id; o.cmd = cmd; return o; };
+	KT1_CHECK(s.Defer(later(2, 16)) && s.Defer(later(3, 16)));
+	const int32_t group = s.batches[0].plan[0].group;
+	Halves one;
+	const Batch now = s.TakeHalf(0, one);
+	KT1_CHECK(now.laid && now.units == (std::vector<UnitId>{1, 3, 5, 7, 9}) && now.plan.size() == 5 && now.after.size() == 1 && now.after[0].unit == 3);
+	KT1_CHECK(s.batches[0].units == (std::vector<UnitId>{2, 4, 6, 8}) && s.batches[0].plan.size() == 4 && s.batches[0].after.size() == 1);
+	KT1_CHECK(s.Starting(group) && !s.batches[0].Has(1));                // the next step gives all that is left
+
+	for (const int32_t size : {1, 2, 3, 100}) {                          // 40 groups of this size are one order
+		State many;
+		Halves halves;
+		size_t at = 0, starts = 0;
+		for (int32_t g = 0; g < 40; ++g) {
+			AddLaid(many, 1 + g * size, size);
+			const size_t before = many.batches.size();
+			const Batch b = many.TakeHalf(at, halves);
+			starts += b.units.size();
+			if (many.batches.size() == before) ++at;                     // some of it waits
+			KT1_CHECK(size == 1 || b.Has(1 + g * size));                 // its leader starts first
+			KT1_CHECK(size < 100 || (b.units.size() >= 49 && b.units.size() <= 51));
+		}
+		const size_t all = static_cast<size_t>(40 * size);
+		KT1_CHECK(starts == halves.now && halves.now + halves.later == all && halves.now >= halves.later && halves.now - halves.later <= 1);
+	}
+}
+KT1_CASE("FRM-CORE-HALVES-ORDERS", "a unit with two orders in the step gets them in their order, and one that left the first half's rest gets no place") {
+	State s;
+	AddLaid(s, 1, 4);
+	Halves halves;
+	KT1_CHECK(s.TakeHalf(0, halves).units == (std::vector<UnitId>{1, 3}));
+	AddLaid(s, 2, 2);                                                    // the next leg of 2 and 3, 2 leading: 2 still waits for its first
+	KT1_CHECK(s.TakeHalf(1, halves).units == (std::vector<UnitId>{3}) && s.batches.size() == 2 && s.batches[1].units == (std::vector<UnitId>{2}));
+	KT1_CHECK(halves.now == 2 && halves.later == 2);
+	s.CancelPending(2);                                                  // a new order to 2 replaces both
+	KT1_CHECK(s.batches.size() == 1 && s.batches[0].units == (std::vector<UnitId>{4}));
+}
 KT1_CASE("FRM-CORE-LATER", "an order queued behind a waiting group waits with it, in the unit's own order of orders") {
 	State s;
 	const auto form = [&s](UnitId id, float x, bool shift) { s.QueueFormation(id, 0, shift, {x, 0, 0, 0, 1, 0}); };

@@ -23,6 +23,7 @@ KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
 	KT1_CHECK(c.orderAsk == 2 && c.orderSpread == 400 && c.ruleDirect == 7);
 	KT1_CHECK(c.stepLight == 1013 && c.listenAhead == 4095 && c.amoveAhead == 2 && c.hashOnce == 3 && c.pathProbe == 128 && c.crowdFast == 15 && c.patrol == 1 && c.pathFast == 2 && !c.field && !c.earlyStop);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1orderspread", "10400"}}).orderSpread == 10400);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1orderspread", "20400"}}).orderSpread == 20400);
 }
 
 KT1_CASE("MOVE-SPEED-NEXT-MATCH", "a later match does not keep an earlier match's choices") {
