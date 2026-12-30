@@ -19,6 +19,7 @@
 #include "OrdersInternal.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h"
+#include "Game/KT1/Rules/Orders/WorkOrder.h"
 
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 
