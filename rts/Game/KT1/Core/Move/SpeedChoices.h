@@ -25,13 +25,13 @@ struct SpeedChoices {
 	// 64 a look for a gap in the terrain along the way leaves out open ground (OpenGround.h),
 	// 128 the give-way look works out on its copies where the lines meet (CrossField.h, with 8),
 	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h),
-	// 512 what each give-way look has to test is listed on all threads before the ground step (CrossField.h, with 8 and 128; off until measured),
-	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField, off until measured),
+	// 512 what each give-way look has to test is listed on all threads before the ground step (CrossField.h, with 8 and 128),
+	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField),
 	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured)
-	int crowdFast = 251;
-	int hashOnce = 0;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
+	int crowdFast = 1787;
+	int hashOnce = 27;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
 	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
-	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum; off until measured
+	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum, not the match
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
@@ -39,20 +39,20 @@ struct SpeedChoices {
 	// 256 the guns' visits (Targeting/VisitsAhead.h, needs supcomscanfast), 512 the shots that meet nothing (Projectiles/ShotsAhead.h),
 	// 1024 the reach fill goes over rows of bits (Move/ReachRows.h), 2048 the move tracking's look for traffic that drives ahead (needs 8)
 	int listenAhead = 1903;
-	// DESIGN: savings under trial, off until measured: 1 a unit's script looks at its charges only while a gun may stand charged,
+	// DESIGN: savings of the step: 1 a unit's script looks at its charges only while a gun may stand charged,
 	// 2 what is near each shot is found on all threads (Projectiles/ShotsAhead.h), 4 the sync hashes take whole numbers, units on all threads
 	// (another checksum, so never a setting of one machine), 8 check 1, 2 and 16 against the plain way and log a difference,
 	// 16 a look whether a place is seen tries the circle that last showed it first (Lua/SupComIntIndex.cpp), 32 the pieces of a model that
 	// did not stir are not saved again for the picture (CUnitHandler::UpdatePreFrame), 64 a walk clip finds its turns by table and a model's
 	// pieces are placed in one pass (CUnitScript), 128 feet are set on the ground on all threads (GroundStance), 256 all threads look which
 	// units' sight states change (CUnitHandler::UpdateUnitLosStates). 8 checks these too
-	int stepLight = 0;
+	int stepLight = 503;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
-	int orderAsk = 0;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
+	int orderAsk = 1;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
 	int orderSpread = 0;    // DESIGN: group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once;
 	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits)
-	int ruleDirect = 0;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
+	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
 };

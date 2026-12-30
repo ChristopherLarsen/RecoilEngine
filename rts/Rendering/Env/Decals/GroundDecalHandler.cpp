@@ -70,7 +70,7 @@
 
 CONFIG(int, GroundScarAlphaFade).deprecated(true);
 CONFIG(bool, KardashevTarmacs).defaultValue(true).description("Draw KT1 structure pads.");
-CONFIG(bool, KT1DecalEarlyOut).defaultValue(false).description("Ground decals skip light and shadow at pixels where they are fully transparent. The picture stays the same.");
+CONFIG(bool, KT1DecalEarlyOut).defaultValue(true).description("Ground decals skip light and shadow at pixels where they are fully transparent. The picture stays the same.");
 CONFIG(bool, HighQualityDecals).defaultValue(false).description("Forces MSAA processing of decals. Improves decals quality, but may ruin the performance.");
 
 CR_BIND(CGroundDecalHandlerData::UnitMinMaxHeight, )

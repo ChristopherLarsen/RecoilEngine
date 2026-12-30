@@ -35,7 +35,7 @@
 #include "System/TimeProfiler.h"
 #include "System/float3.h"
 
-CONFIG(int, KT1FxLate).defaultValue(0).minimumValue(0).maximumValue(2).description("What the effects read of units and shots: 0 every step puts it into their tables, 1 a step only leaves rows and a picture puts the last two steps' into the tables, 2 as 1 with every row checked against 0. The effects are the same.");
+CONFIG(int, KT1FxLate).defaultValue(1).minimumValue(0).maximumValue(2).description("What the effects read of units and shots: 0 every step puts it into their tables, 1 a step only leaves rows and a picture puts the last two steps' into the tables, 2 as 1 with every row checked against 0. The effects are the same.");
 
 namespace KT1::Fx {
 

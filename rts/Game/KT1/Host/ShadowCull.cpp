@@ -18,7 +18,7 @@
 #include "System/float4.h"
 
 CONFIG(bool, KT1ShadowCull).defaultValue(true).description("Keep units and features out of the shadow map when their shadow can't fall into the picture.");
-CONFIG(bool, KT1ShadowCullNear).defaultValue(false).description("With KT1ShadowCull: follow a shadow down to the lowest ground on its way, not of the whole map, so more of those that fall beside the picture are left out.");
+CONFIG(bool, KT1ShadowCullNear).defaultValue(true).description("With KT1ShadowCull: follow a shadow down to the lowest ground on its way, not of the whole map, so more of those that fall beside the picture are left out.");
 
 namespace KT1::ShadowCull {
 

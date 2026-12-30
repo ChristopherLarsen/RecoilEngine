@@ -12,7 +12,7 @@
 #include "Sim/Units/Unit.h"
 #include "System/Config/ConfigHandler.h"
 
-CONFIG(bool, KT1PosePauseHidden).defaultValue(false).description("Don't keep the pose of the step before for units that aren't drawn; it only smooths the picture.");
+CONFIG(bool, KT1PosePauseHidden).defaultValue(true).description("Don't keep the pose of the step before for units that aren't drawn; it only smooths the picture.");
 CONFIG(float, KT1PosePausePixels).defaultValue(0.0f).minimumValue(0.0f).description("Units shorter than this many pixels on screen don't move their legs, wheels, rotors, wings, lamps and spinners. 0: they always move.");
 
 namespace KT1::PosePause {

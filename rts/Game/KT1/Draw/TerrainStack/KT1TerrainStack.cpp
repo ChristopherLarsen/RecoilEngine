@@ -55,7 +55,7 @@
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 
-CONFIG(bool, KT1TerrainSkip).defaultValue(false).description("Leave out what can't show at a pixel of the ground: layers with no weight there, layers under a full one, detail that has faded to its mean colour. Same picture either way.");
+CONFIG(bool, KT1TerrainSkip).defaultValue(true).description("Leave out what can't show at a pixel of the ground: layers with no weight there, layers under a full one, detail that has faded to its mean colour. Same picture either way.");
 
 namespace KT1 {
 namespace TerrainStack {

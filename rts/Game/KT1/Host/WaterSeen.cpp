@@ -8,7 +8,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/Rectangle.h"
 
-CONFIG(bool, KT1WaterSeen).defaultValue(false).description("Copy the picture and draw the reflection for the water only where water can be seen, and not at all when none is in the picture. Same picture either way.");
+CONFIG(bool, KT1WaterSeen).defaultValue(true).description("Copy the picture and draw the reflection for the water only where water can be seen, and not at all when none is in the picture. Same picture either way.");
 
 namespace KT1::WaterSeen {
 
