@@ -6,7 +6,9 @@
 
 #include "BumpWater.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/DrawHost/WaveClock.h"
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
+#include "Game/KT1/Host/Capture/KT1Capture.h"
 #include "Rendering/GL/SceneTarget.h"
 
 #include "ISky.h"
@@ -19,6 +21,7 @@
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/IVideoCapturing.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Rendering/SupComFogMask.h"
@@ -54,6 +57,7 @@ CONFIG(int, BumpWaterDepthBits).defaultValue(24).minimumValue(16).maximumValue(3
 CONFIG(bool, BumpWaterBlurReflection).defaultValue(false);
 CONFIG(bool, BumpWaterShoreWaves).defaultValue(true).headlessValue(false).safemodeValue(false).description("Enables rendering of shorewaves.");
 CONFIG(bool, BumpWaterDynamicWaves).defaultValue(true);
+CONFIG(int, KT1WaterClock).defaultValue(1).minimumValue(0).maximumValue(2).description("KT1: 1 = the waves run on evenly while a game step is late and when several come at once; 0 = they follow the game step; 2 = as 1, and both times are logged for each picture");
 CONFIG(bool, BumpWaterUseUniforms).deprecated(true);
 CONFIG(bool, BumpWaterOcclusionQuery).deprecated(true);
 
@@ -879,6 +883,25 @@ void CBumpWater::UpdateDynWaves(const bool initialize)
 ///  DRAW FUNCTIONS
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// KT1: the time the water is drawn at, in steps. It outlives the renderer: water built again (a changed setting) goes on from where
+// it was. A capture and a video keep the game's own time: the same step, the same picture.
+static double WaterTime()
+{
+	static KT1::Core::DrawHost::WaveClock clock;
+	static spring_time last = spring_notime;
+	static const int mode = configHandler->GetInt("KT1WaterClock");
+
+	const double game = static_cast<double>(gs->frameNum) + globalRendering->timeOffset;
+	if (mode == 0 || KT1::Capture::PointerHidden() || videoCapturing->AllowRecord()) return game;
+
+	const spring_time now = globalRendering->lastFrameStart;
+	const float seconds = spring_istime(last) ? (now - last).toSecsf() : 0.0f;
+	last = now;
+	const double drawn = clock.Draw(game, gs->paused ? 0.0f : seconds, GAME_SPEED, gs->speedFactor);
+	if (mode == 2 && seconds > 0.0f) LOG("[WCLOCK] ms=%.2f game=%.3f drawn=%.3f speed=%.3f", seconds * 1000.0f, game, drawn, gs->speedFactor);
+	return drawn;
+}
+
 void CBumpWater::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -930,7 +953,8 @@ void CBumpWater::Draw()
 	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
 	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
-	waterShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) * KT1::Fx::FRAMES / 15000.0f);
+	const double waterTime = WaterTime();
+	waterShader->SetUniform("frame", static_cast<float>(waterTime * KT1::Fx::FRAMES / 15000.0));
 
 	if (shadowHandler.ShadowsLoaded()) {
 		waterShader->SetUniform("waterShadowDensity", sunLighting->groundShadowDensity);
@@ -940,7 +964,7 @@ void CBumpWater::Draw()
 		glActiveTexture(GL_TEXTURE11); glBindTexture(GL_TEXTURE_2D, shadowHandler.GetColorTextureID());
 	}
 
-	const int causticTexNum = ((gs->frameNum * KT1::Fx::Rate::FramesAStep(GAME_SPEED) + (KT1::Fx::STOCK ? 0 : static_cast<int>(globalRendering->timeOffset * KT1::Fx::FRAMES))) % caustTextures.size());   // KT1: 30 pictures a second
+	const int causticTexNum = static_cast<int>(std::max(static_cast<int64_t>(waterTime * KT1::Fx::FRAMES), int64_t(0)) % static_cast<int64_t>(caustTextures.size()));   // KT1: 30 pictures a second
 	glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, readMap->GetShadingTexture());
 	glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, caustTextures[causticTexNum]);
 	glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, foamTexture);
