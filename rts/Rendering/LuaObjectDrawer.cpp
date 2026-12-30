@@ -248,7 +248,7 @@ void LuaObjectDrawer::Init()
 	featureDrawFuncs[false] = &CFeatureDrawer::DrawFeatureNoTrans;
 	featureDrawFuncs[ true] = &CFeatureDrawer::DrawFeatureTrans;
 
-	drawDeferredAllowed = configHandler->GetBool("AllowDeferredModelRendering");
+	drawDeferredAllowed = configHandler->GetBool("AllowDeferredModelRendering") && configHandler->GetBool("KT1DeferredData"); // KT1 hook: only Lua reads it
 	bufferClearAllowed = configHandler->GetBool("AllowDeferredModelBufferClear");
 
 	assert(geomBuffer == nullptr);

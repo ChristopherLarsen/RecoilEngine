@@ -45,6 +45,7 @@ CONFIG(int, MaxDynamicMapLights)
 
 CONFIG(bool, AdvMapShading).defaultValue(true).safemodeValue(false).description("Enable shaders for terrain rendering.");
 CONFIG(bool, AllowDeferredMapRendering).defaultValue(false).safemodeValue(false).description("Enable rendering the map to the map deferred buffers.");
+CONFIG(bool, KT1DeferredData).defaultValue(true).safemodeValue(false).description("Draw the ground and the models a second time into the deferred buffers when AllowDeferredMapRendering or AllowDeferredModelRendering ask for it. Only Lua can read these buffers, so without Lua 0 gives the same picture for less work. Counts from the next match.");
 CONFIG(bool, AllowCombinedMapRendering).defaultValue(false).safemodeValue(false).description("Rasterize the map only once when both forward and deferred map rendering are enabled: the deferred pass also produces the lit forward color, which is composited into the main framebuffer instead of drawing the mesh a second time. Requires AllowDeferredMapRendering. Trade-offs: ground-interior pixels are not multi-sampled (unit and feature silhouettes against the ground keep their MSAA), and the G-buffer diffuse contains what is on screen, info-texture overlay included, instead of the plain albedo.");
 CONFIG(bool, AllowDrawMapPostDeferredEvents).defaultValue(false).description("Enable DrawGroundPostDeferred Lua callin.");
 CONFIG(bool, AllowDrawMapDeferredEvents).defaultValue(false).description("Enable DrawGroundDeferred Lua callin.");
@@ -120,6 +121,7 @@ CSMFGroundDrawer::CSMFGroundDrawer(CSMFReadMap* rm)
 		compositeShader->Validate();
 	}
 
+	deferredAllowed = configHandler->GetBool("AllowDeferredMapRendering") && configHandler->GetBool("KT1DeferredData");
 	drawForward = true;
 	drawDeferred = geomBuffer.Valid();
 	drawMapEdges = configHandler->GetBool("MapBorder");
@@ -578,7 +580,8 @@ void CSMFGroundDrawer::SunChanged() {
 bool CSMFGroundDrawer::UpdateGeometryBuffer(bool init)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	static const bool drawDeferredAllowed = configHandler->GetBool("AllowDeferredMapRendering");
+	// KT1 hook: KT1DeferredData turns the pass off whatever a saved settings file asks for
+	const bool drawDeferredAllowed = deferredAllowed;
 
 	if (!drawDeferredAllowed)
 		return false;
