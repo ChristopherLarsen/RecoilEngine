@@ -22,6 +22,19 @@ inline bool PassDue(const std::map<int, LoopPass>& next, int def, float now) {
 	return at == next.end() || !(now < at->second.next);
 }
 
+// When the loops look for passes to start: 10 times a second, not on every picture. A pass that falls due before the middle of
+// the way to the next look starts now, so that passes follow each other as closely as with a look on every picture.
+struct LookTurn {
+	static constexpr float EVERY = 0.1f, AHEAD = EVERY / 2;   // DESIGN: seconds
+	float next = 0.0f;
+	// whether it is time; a late look does not shift the ones after it, and a clock set back starts anew
+	bool Take(float now) {
+		if (now < next && next - now <= EVERY) return false;
+		next = (now - next < EVERY && now >= next) ? next + EVERY : now + EVERY;
+		return true;
+	}
+};
+
 struct Heard { int def = 0; float distance = 0.0f; };   // squared
 // matters(unit): false for one whose kind starts nothing now: it is not read. read(unit): nothing when it is not heard; reach 0: any distance
 template<class Matters, class Read>

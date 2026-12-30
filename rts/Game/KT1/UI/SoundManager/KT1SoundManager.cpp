@@ -207,9 +207,13 @@ protected:
 		queue->Step();
 		if (!player.Over()) {
 			player.Ambience(now);
-			MoveLoops(now);
-			LaneLoops(now);
-			BarrelLoops(now);
+			const bool every = UiLooks::Light() == UiLooks::PLAIN;
+			if (every || turn.Take(now)) {
+				const float due = every ? now : now + C::LookTurn::AHEAD;
+				MoveLoops(now, due);
+				LaneLoops(now, due);
+				BarrelLoops(now, due);
+			}
 		}
 		Subtitles();
 		if (player.debug && now - summary > SUMMARY) {
@@ -479,7 +483,8 @@ private:
 	// A reach over 0 (the lane passes) also bounds the actors, nearest first; a budget over 0 kinds started (one
 	// shared across a LaneLoops() sweep) caps what the viewer is started on, per kind actually started.
 	// variants (23-007): a unit's own variant for its passes, where its start derived one
-	void Shared(std::map<int, C::LoopPass>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f, int* budget = nullptr,
+	// by: a pass due until then starts now
+	void Shared(std::map<int, C::LoopPass>& next, const std::vector<int>& units, const std::string& event, float now, float by, float reach = 0.0f, int* budget = nullptr,
 	            const std::map<int, std::string>* variants = nullptr) {
 		const auto camera = HudMarks::CameraPos();
 		using Group = C::LoopKind;
@@ -491,21 +496,21 @@ private:
 		};
 		const auto due = [&](int unit) {       // a kind that waits for its next pass needs no nearest unit
 			const int def = SoundReads::KindOf(unit).def;
-			return def >= 0 && C::PassDue(next, def, now);
+			return def >= 0 && C::PassDue(next, def, by);
 		};
 		const auto all = [](int) { return true; };
 		const auto looks = UiLooks::Now();
 		const auto kinds = looks == UiLooks::PLAIN ? C::GatherKinds(units, reach, all, read) : C::GatherKinds(units, reach, due, read);   // by definition
 		if (looks == UiLooks::CHECK) {
 			auto plain = C::GatherKinds(units, reach, all, read);
-			std::erase_if(plain, [&](const auto& k) { return !C::PassDue(next, k.first, now); });
+			std::erase_if(plain, [&](const auto& k) { return !C::PassDue(next, k.first, by); });
 			UiLooks::Compared("loop kinds", plain == kinds);
 		}
 		std::vector<std::pair<int, Group>> ordered(kinds.begin(), kinds.end());
 		if (reach > 0.0f)
 			std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.second.near.distance < b.second.near.distance; });
 		for (const auto& [def, g]: ordered) {
-			if (!C::PassDue(next, def, now)) continue;
+			if (!C::PassDue(next, def, by)) continue;
 			if (budget != nullptr && *budget <= 0) continue;   // the viewer's lane kinds are all started: this one is dropped
 			Options o;
 			o.volume = SHARED_ONE + (1.0f - SHARED_ONE) * std::min(1.0f, static_cast<float>(g.count - 1) / SHARED_FULL);
@@ -536,7 +541,7 @@ private:
 		return false;
 	}
 	// moving units' loops: short passes, each after the last, until they stop
-	void MoveLoops(float now) {
+	void MoveLoops(float now, float by) {
 		const auto looks = UiLooks::Now();
 		std::map<std::string, std::vector<int>> moving;   // by event: the layer's own loop or the plain one
 		std::map<int, bool> due;                          // by definition, for this look
@@ -544,35 +549,35 @@ private:
 		std::erase_if(loops, [&](const auto& l) {
 			const auto kind = SoundReads::KindOf(l.first);
 			if (!kind.alive) return true;
-			if (now < l.second) return false;
+			if (by < l.second) return false;
 			if (looks != UiLooks::PLAIN) {                // most frames no kind of an army starts a pass
 				bool starts = false;
 				if (kind.def >= 0) {
 					const auto [at, unknown] = due.try_emplace(kind.def, false);
-					if (unknown) at->second = MoveDue(kind.def, now);
+					if (unknown) at->second = MoveDue(kind.def, by);
 					starts = at->second;
 				}
 				if (looks == UiLooks::CHECK) {
 					const auto u = SoundReads::Unit(l.first);
-					const bool plain = u && u->audible && C::PassDue(moveNext[MoveEventOf(l.first, "loop")], u->def, now);
+					const bool plain = u && u->audible && C::PassDue(moveNext[MoveEventOf(l.first, "loop")], u->def, by);
 					same = same && (u ? u->def : -1) == kind.def && (starts || !plain);
 				}
 				if (!starts) return false;
 			}
 			const auto event = MoveEventOf(l.first, "loop");
 			// a kind with a sound of its own on some layer: the one it is on now may still wait
-			if (looks == UiLooks::PLAIN || C::PassDue(moveNext[event], kind.def, now)) moving[event].push_back(l.first);
+			if (looks == UiLooks::PLAIN || C::PassDue(moveNext[event], kind.def, by)) moving[event].push_back(l.first);
 			return false;
 		});
 		if (looks == UiLooks::CHECK) UiLooks::Compared("move loops", same);
-		for (const auto& [event, units]: moving) Shared(moveNext[event], units, event, now);
+		for (const auto& [event, units]: moving) Shared(moveNext[event], units, event, now, by);
 	}
 	// port 23-001: the units sounding one lane (a unit gone from the world leaves its lane here; a late joiner
 	// starts with none, as with the build loops before)
 	// one shared pass per lane, exactly like the build loops were; the sim's lanes replace the old structure scan.
 	// The budget is the viewer's pool: kinds still sounding (a pass time still in the future, in any lane) are
 	// charged against it first, so at most LANE_MOST lane kinds sound at once however often the sweep retries.
-	void LaneLoops(float now) {
+	void LaneLoops(float now, float by) {
 		static constexpr const char* EVENTS[] = {"", "active_loop", "build_loop", "capture_loop",
 		                                         "reclaim_loop", "enhance_loop", "teleport_loop"};
 		int sounding = 0;
@@ -581,18 +586,18 @@ private:
 		int budget = std::max(0, static_cast<int>(LANE_MOST) - sounding);
 		const auto groups = C::LoopGroups(laneOf, beamUnits, [](int id) { return U::Valid(id); });
 		for (uint8_t kind = 1; kind <= 6; ++kind)
-			Shared(laneNext[kind], groups[kind], EVENTS[kind], now, LANE_REACH, &budget);
-		Shared(laneNext[7], groups.back(), "beam_loop", now, LANE_REACH, &budget);
+			Shared(laneNext[kind], groups[kind], EVENTS[kind], now, by, LANE_REACH, &budget);
+		Shared(laneNext[7], groups.back(), "beam_loop", now, by, LANE_REACH, &budget);
 	}
 	// port 23-007: units tracking a target are heard while they track
-	void BarrelLoops(float now) {
+	void BarrelLoops(float now, float by) {
 		std::erase_if(barrelLoops, [](const auto& l) { return !U::Valid(l.first); });
 		std::vector<int> tracking;
 		std::map<int, std::string> variants;
 		const bool some = UiLooks::Now() == UiLooks::SHORT;   // only kinds that may start a pass now
 		for (const auto& [unit, start] : barrelLoops)
-			if (now >= start.from && (!some || C::PassDue(barrelNext, SoundReads::KindOf(unit).def, now))) { tracking.push_back(unit); variants[unit] = start.variant; }
-		Shared(barrelNext, tracking, "barrel_loop", now, 0.0f, nullptr, &variants);
+			if (by >= start.from && (!some || C::PassDue(barrelNext, SoundReads::KindOf(unit).def, by))) { tracking.push_back(unit); variants[unit] = start.variant; }
+		Shared(barrelNext, tracking, "barrel_loop", now, by, 0.0f, nullptr, &variants);
 	}
 
 	std::string Caption(const std::string& key) const {
@@ -628,6 +633,7 @@ private:
 	std::vector<Sounds::Voice> lines;
 	std::map<std::string, std::string> captions;
 	std::vector<std::string> steps;            // the tutorial's
+	C::LookTurn turn;                          // the loops' looks, with KT1HudLight
 	std::map<int, float> loops;                // unit -> when its move loop starts
 	std::map<std::string, std::map<int, C::LoopPass>> moveNext;   // event -> definition -> the move loop's next pass
 	std::map<std::string, C::UnitKeys> unitKeys;   // by unit code, gamedata/snd_roster

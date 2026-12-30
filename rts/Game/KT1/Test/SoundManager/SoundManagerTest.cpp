@@ -116,6 +116,30 @@ KT1_CASE("SOUND-LOOP-BUDGET", "a refused loop backs off without reserving a voic
 	KT1_CHECK(played.Sounding(1.0f) && !played.Sounding(played.next));
 }
 
+KT1_CASE("SOUND-LOOP-TURN", "ten looks a second at any picture rate, and a pass is started as closely after the last as with a look on every picture") {
+	for (const float rate: {12.0f, 25.0f, 60.0f, 144.0f}) {
+		LookTurn turn;
+		int looks = 0;
+		float pass = 0.0f, latest = 0.0f, earliest = 0.0f;
+		for (int i = 0; i < static_cast<int>(rate * 20.0f); ++i) {
+			const float now = 5.0f + static_cast<float>(i) / rate;
+			if (!turn.Take(now)) continue;
+			looks++;
+			if (pass == 0.0f) pass = now;
+			if (now + LookTurn::AHEAD < pass) continue;
+			latest = std::max(latest, now - pass);
+			earliest = std::max(earliest, pass - now);
+			pass = now + 0.73f;
+		}
+		KT1_CHECK(looks >= 198 && looks <= 202);
+		KT1_CHECK(latest <= LookTurn::AHEAD + 1.0f / rate + 0.001f && earliest <= LookTurn::AHEAD + 0.001f);
+	}
+	LookTurn turn;
+	KT1_CHECK(turn.Take(100.0f) && !turn.Take(100.05f) && turn.Take(100.11f) && !turn.Take(100.19f) && turn.Take(100.21f));
+	KT1_CHECK(turn.Take(140.0f) && !turn.Take(140.05f));   // after a long gap: one look, not all the missed ones
+	KT1_CHECK(turn.Take(3.0f) && !turn.Take(3.05f));       // a clock set back
+}
+
 KT1_CASE("SOUND-LOOP-GROUPS", "keep live loop requests across sight changes and prune stopped or destroyed sources") {
 	std::map<int, uint8_t> lanes{{3, 1}, {4, 2}, {7, 6}, {9, 0}};
 	std::map<int, int> beams{{3, 2}, {4, 1}, {8, 0}};

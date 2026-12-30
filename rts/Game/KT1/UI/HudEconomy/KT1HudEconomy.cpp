@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudEconomyReads.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudStores.h"
+#include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -54,11 +55,21 @@ struct CardElements {
 };
 
 std::optional<CardElements> FindCard(Rml::Element& panel, const Rml::String& id) {
-	auto* card = panel.GetElementById(id);
+	// kept: the parts are found once and answered from HudKit's memory, not searched for on every refresh
+	const auto looks = UiLooks::Light();
+	bool same = true;
+	const auto find = [&](Rml::Element& in, const Rml::String& name) {
+		if (looks == UiLooks::PLAIN) return in.GetElementById(name);
+		auto* kept = HudKit::El(name);
+		if (looks == UiLooks::CHECK) same = same && kept == in.GetElementById(name);
+		return kept;
+	};
+	auto* card = find(panel, id);
 	if (card == nullptr) return std::nullopt;
-	const auto part = [&](const char* suffix) { return card->GetElementById(id + suffix); };
+	const auto part = [&](const char* suffix) { return find(*card, id + suffix); };
 	const CardElements row{card, part("-cur"), part("-max"), part("-fill"), part("-rate"), part("-unit"),
 		part("-inc"), part("-exp"), part("-recl"), part("-balin"), part("-balout"), part("-status"), part("-eta"), part("-word")};
+	if (looks == UiLooks::CHECK) UiLooks::Compared("economy card", same);
 	if (!row.store || !row.capacity || !row.fill || !row.rate || !row.income || !row.expense || !row.reclaim
 		|| !row.balanceIn || !row.balanceOut || !row.status || !row.eta || !row.word)
 		return std::nullopt;

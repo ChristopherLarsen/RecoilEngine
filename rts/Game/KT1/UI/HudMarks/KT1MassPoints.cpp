@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
+#include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Rendering/GL/myGL.h"
@@ -16,7 +17,10 @@
 #include "System/SpringMath.h"
 
 #include <array>
+#include <cstdint>
 #include <cstdlib>
+#include <utility>
+#include <vector>
 
 namespace KT1 {
 namespace {
@@ -119,7 +123,18 @@ bool IsHydro(int def) {
 	const auto* d = U::Find(def);
 	return d != nullptr && d->name.find("_hydro_") != std::string::npos;
 }
-bool OnSpot(int def) { return NeedsPoint(def) || IsHydro(def); }
+bool SearchOnSpot(int def) { return NeedsPoint(def) || IsHydro(def); }
+std::vector<int8_t> onSpot;   // KT1HudLight: by definition, -1: not asked yet; emptied with every load; the interface is one thread
+bool onSpotSame = true;          // with KT1HudLight 2: every kept answer since the last scan was right
+bool OnSpot(int def) {   // asked for every unit in view of the player: the answer is kept, a definition keeps its name and values
+	const auto looks = UiLooks::Light();
+	if (looks == UiLooks::PLAIN || def < 0) return SearchOnSpot(def);
+	auto& known = onSpot;
+	if (static_cast<size_t>(def) >= known.size()) known.resize(def + 1, -1);
+	if (known[def] < 0) known[def] = SearchOnSpot(def) ? 1 : 0;
+	if (looks == UiLooks::CHECK) onSpotSame = onSpotSame && (known[def] != 0) == SearchOnSpot(def);
+	return known[def] != 0;
+}
 
 enum class Taken { No, Own, Enemy };
 struct Point {
@@ -184,6 +199,7 @@ private:
 	void Load() {
 		loaded = true;
 		scanAt = -1;
+		onSpot.clear();
 		cell = HudSites::Cell();
 		points.clear();
 		const auto map = HudMarks::Map();
@@ -211,6 +227,7 @@ private:
 	}
 	void Scan() {
 		const auto units = HudMarks::Units(L, OnSpot);
+		if (UiLooks::Light() == UiLooks::CHECK) UiLooks::Compared("deposit kinds", std::exchange(onSpotSame, true));
 		for (auto& p: points) {
 			p.taken = Taken::No;
 			for (const auto& u: units) {
