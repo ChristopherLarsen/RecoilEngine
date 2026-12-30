@@ -1112,6 +1112,17 @@ KT1_CASE("ORD-DS42-LINK-PATROL", "a patrol point's drive goes with its own point
 	KT1_CHECK(WorksFor(q[1]) == 1 && WorksFor(q[2]) == 2 && WorksFor(Linked{'M', 4}) == 0 && WorksFor(Linked{'R', 5, true}) == 0);
 }
 
+KT1_CASE("ORD-DS42-LINK-SITE", "a deleted building takes the reclaim it put ahead of itself along, never the player's own") {
+	const auto pick = [](uint32_t t) { return [t](const Linked& o) { return o.tag == t; }; };
+	std::deque<Linked> q{{'C', 9, false, 1}, {'B', 1}, {'B', 2}};
+	KT1_CHECK(LinkedWork(q, pick(1)) == Tags{9} && LinkedWork(q, pick(2)).empty());
+	q.push_front({'W', 11});                                            // behind a pause, and with the player's reclaim of the same rock after it
+	q.push_back({'C', 12});
+	KT1_CHECK(LinkedWork(q, pick(1)) == Tags{9});
+	q[1].works = 0;                                                     // the player's own
+	KT1_CHECK(LinkedWork(q, pick(1)).empty());
+}
+
 KT1_CASE("ORD-DS42-LINK-GUARD", "a paused builder's assist goes with its Guard; an independent repair in the same place stays") {
 	const auto guard = [](const Linked& o) { return o.tag == 1; };
 	std::deque<Linked> q{{'W', 4}, {'R', 2, true, 1}, {'G', 1}, {'G', 3}};

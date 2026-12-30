@@ -2,6 +2,7 @@
 // KT1 Orders core: which order a unit's own work belongs to. A Guard, Patrol or attack-move puts internal orders ahead of itself (an assist, the
 // drive to a patrol point, an attack on the way). Each keeps the tag of the order it works for, so that taking that order out of the queue
 // takes its work too, wherever either stands: behind a pause, or with the patrol point already at the queue's end. 0: no known order.
+// A building's order does so too with the reclaim of what stands on its site: that is a plain order, only its link tells it from the player's own.
 //
 // An order type here has Tag(), Works() (the tag it works for), SetWorks(tag), Internal(), Owns() (its kind has such work), Patrol(), Wait(),
 // SameSpot(order) and MoveTo(order). No engine include.
@@ -30,7 +31,7 @@ std::vector<uint32_t> LinkedWork(const Queue& q, Selected selected) {
 	for (size_t i = 0; i < q.size(); ++i)
 		if (!q[i].Internal() && selected(q[i])) gone.push_back(q[i].Tag());
 	for (size_t i = 0; i < q.size(); ++i)
-		if (q[i].Internal() && q[i].Works() != 0 && std::find(gone.begin(), gone.end(), q[i].Works()) != gone.end()) work.push_back(q[i].Tag());
+		if (q[i].Works() != 0 && std::find(gone.begin(), gone.end(), q[i].Works()) != gone.end()) work.push_back(q[i].Tag());
 	return work;
 }
 

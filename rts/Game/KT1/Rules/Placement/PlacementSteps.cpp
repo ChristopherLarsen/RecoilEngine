@@ -332,8 +332,15 @@ CFeature* PlacementRule::NextProp(int def, const P::Rect& site, int builder, int
 bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int keep) {
 	const CFeature* f = NextProp(def, site, builder, keep);
 	if (f == nullptr) return false;
-	Give(unitHandler.GetUnit(builder), CMD_INSERT,   // Give asks MayWrite
-		{0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(f->id + unitHandler.MaxUnits())}, ALT_KEY);
+	CUnit* u = unitHandler.GetUnit(builder);
+	const float prop = static_cast<float>(f->id + unitHandler.MaxUnits());
+	CCommandQueue* q = u != nullptr ? &u->commandAI->commandQue : nullptr;
+	const uint32_t build = (q != nullptr && !q->empty() && q->front().GetID() < 0) ? q->front().GetTag() : 0;
+	const bool given = Give(u, CMD_INSERT, {0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, prop}, ALT_KEY);   // Give asks MayWrite
+	// the reclaim goes with the building's order (Core/Orders/WorkLink.h)
+	if (given && build != 0 && q->size() > 1 && (*q)[1].GetTag() == build && q->front().GetID() == CMD_RECLAIM &&
+			q->front().GetNumParams() == 1 && q->front().GetParam(0) == prop)
+		q->front().SetKT1Works(build);   // KT1 lint: allow direct-write the order Give has just put there
 	return true;
 }
 

@@ -942,7 +942,9 @@ void CBuilderCAI::ReclaimFeature(CFeature* f)
 		// in the first place (in this case).
 		StopMoveAndFinishCommand();
 	} else {
+		const uint32_t site = (!commandQue.empty() && commandQue.front().GetID() < 0) ? commandQue.front().GetTag() : 0;
 		commandQue.push_front(Command(CMD_RECLAIM, 0, f->id + unitHandler.MaxUnits()));
+		commandQue.front().SetKT1Works(site); // KT1 hook DS-000042: it goes with the building's order
 		// this assumes that the reclaim command can never return directly
 		// without having reclaimed the target
 		SlowUpdate();
