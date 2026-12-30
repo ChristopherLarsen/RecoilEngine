@@ -8,6 +8,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/DrawHost/ShadowReach.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/Env/ISky.h"
@@ -36,6 +37,13 @@ struct Frame {
 	Core::DrawHost::ShadowSweep sweep;
 	Planes view{}, mirror{};
 } frame;
+
+// AutoCut: what is too small on screen casts no shadow
+constexpr float LINES = 1080.0f;   // DESIGN: the picture height PictureCuts' sizes are given for
+struct TooSmall {
+	float share = 0.0f;   // radius over distance
+	float3 eye;
+} tooSmall;
 
 Planes PlanesOf(uint32_t cameraType) {
 	const CCamera* cam = CCameraHandler::GetCamera(cameraType);
@@ -67,6 +75,10 @@ float LowestIn(float x0, float z0, float x1, float z1) {
 
 void Begin() {
 	frame = Frame{};
+	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	// a radius r at distance d is r / (d * tanHalfFov) of the picture's height wide
+	tooSmall.share = PictureCuts::Now().shadowMinPx / LINES * player->GetTanHalfFov();
+	tooSmall.eye = player->GetPos();
 	if (!configHandler->GetBool("KT1ShadowCull") || readMap == nullptr) return;
 	const auto& sky = ISky::GetSky();
 	if (sky == nullptr || sky->GetLight() == nullptr) return;
@@ -84,6 +96,7 @@ void Begin() {
 }
 
 bool Skip(const float3& mid, float radius) {
+	if (tooSmall.share > 0.0f && radius < tooSmall.share * mid.distance(tooSmall.eye)) return true;
 	if (!frame.on) return false;
 	const float wide = radius + MARGIN;
 	// nearby: the margin widens the view, not the sweep as well
