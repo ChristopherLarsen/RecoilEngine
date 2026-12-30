@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Core/DrawHost/SunRelief.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
 #include "Rendering/GL/myGL.h"
@@ -185,6 +186,24 @@ bool LoadTextures(const Stack& s, Textures& t, std::string& why) {
 	                (s.water.empty() || Make2D(s.water, 1, GL_CLAMP_TO_EDGE, false, t.water, t.waterBytes, why));
 	if (!ok) FreeTextures(t);
 	return ok;
+}
+
+bool BakeSun(const Stack& s, const Textures& t, const float (&sun)[3], float (&low)[MAX_LAYERS], float (&span)[MAX_LAYERS], std::string& why) {
+	std::vector<CBitmap> colours(s.layers.size());
+	for (size_t k = 0; k < s.layers.size(); ++k) {
+		CBitmap normal;
+		if (!colours[k].Load(MAP_DIR + s.layers[k].file, 1.0f, RGBA) || !normal.Load(MAP_DIR + s.layers[k].normal, 1.0f, RGBA)) { why = "cannot load layer " + s.layers[k].rule; return false; }
+		if (colours[k].xsize != normal.xsize || colours[k].ysize != normal.ysize) { why = "colour and normal of " + s.layers[k].rule + " differ in size"; return false; }
+		const auto r = Core::DrawHost::SunRelief::Bake(colours[k].GetRawMem(), normal.GetRawMem(), static_cast<size_t>(normal.xsize) * normal.ysize, sun);
+		low[k] = r.low;
+		span[k] = r.span;
+	}
+	glBindTexture(GL_TEXTURE_2D_ARRAY, t.layers);
+	for (size_t k = 0; k < colours.size(); ++k)
+		glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast<GLint>(k), colours[k].xsize, colours[k].ysize, 1, GL_RGBA, GL_UNSIGNED_BYTE, colours[k].GetRawMem());
+	glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+	glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+	return true;
 }
 
 void FreeTextures(Textures& t) {
