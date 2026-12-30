@@ -329,6 +329,20 @@ KT1_CASE("FRM-CORE-PENDING", "11-017: replacement before dispatch detaches one m
 	KT1_CHECK(s.batches.empty());
 }
 
+KT1_CASE("FRM-CORE-SPREAD", "group orders spread over steps start whole, in their order, and one at least") {
+	State s;
+	UnitId id = 0;
+	for (int n: {100, 250, 300, 10}) {
+		for (int i = 0; i < n; ++i) s.QueueFormation(++id, 0, false, {static_cast<float>(n), 0, 0, 0, 1, 0});
+	}
+	KT1_CHECK(s.BatchesDue(0) == 4 && s.BatchesDue(10000) == 4);
+	KT1_CHECK(s.BatchesDue(1) == 1 && s.BatchesDue(349) == 1 && s.BatchesDue(350) == 2 && s.BatchesDue(650) == 3);
+	KT1_CHECK(s.BatchesThrough(1) == 1 && s.BatchesThrough(351) == 3 && s.BatchesThrough(id) == 4 && s.BatchesThrough(id + 1) == 0);
+	s.QueueFormation(1, 0, true, {7, 0, 0, 0, 1, 0});   // a second leg: both of its batches go
+	KT1_CHECK(s.BatchesThrough(1) == 2);
+	KT1_CHECK(State().BatchesDue(5) == 0);
+}
+
 KT1_CASE("FRM-CORE-RETURN", "11-017: a shift-queued return to the same formation follows the intervening order") {
 	State s;
 	for (UnitId id: {9, 3}) {
