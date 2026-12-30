@@ -64,6 +64,7 @@ public:
 	void LookAhead() const;
 	/// kt1hashonce 8: true: WorkOutStep for every unit, on any thread, before the loop and before BeginCrossStep
 	static bool BeginStepsAhead(int units);
+	static void StandsFast();
 	void WorkOutStep();
 	/// kt1hashonce 16, after BeginStepsAhead and before WorkOutStep; then after BeginCrossStep: true: LookRoundAhead for every unit, on any thread
 	static bool BeginFacesAhead(const std::vector<int>& turns);
