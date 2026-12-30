@@ -27,6 +27,7 @@ namespace KT1::AsyncView {
 	void Course(const Core::DrawHost::CameraCourse& course, const CCamera& view);   // of the view about to be drawn
 	bool ComesIntoView(const float3& middle, float radius);   // by the end of that course
 	bool ComesIntoView(const AABB& box);
+	const CCamera* Ahead();   // the view at the end of that course; none while the camera stays
 	void Effects();       // the world and the effects over it are painted, the interface is not
 	void Overlay(int x, int y);
 	void SoftwareCursor();

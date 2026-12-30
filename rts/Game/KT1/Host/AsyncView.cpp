@@ -881,6 +881,7 @@ void Course(const Core::DrawHost::CameraCourse& next, const CCamera& view) {
 }
 bool ComesIntoView(const float3& middle, float radius) { return coming && ahead->InView(middle, radius); }
 bool ComesIntoView(const AABB& box) { return coming && ahead->InView(box); }
+const CCamera* Ahead() { return coming ? ahead.get() : nullptr; }
 void Effects() {
 	if (!state || !state->staged || !state->frame.course.on) return;
 	Copy(*state, 9);
@@ -1256,6 +1257,7 @@ namespace KT1::AsyncView {
 	void Course(const Core::DrawHost::CameraCourse&, const CCamera&) {}
 	bool ComesIntoView(const float3&, float) { return false; }
 	bool ComesIntoView(const AABB&) { return false; }
+	const CCamera* Ahead() { return nullptr; }
 	void Effects() {}
 	void Overlay(int, int) {}
 	void SoftwareCursor() {}
