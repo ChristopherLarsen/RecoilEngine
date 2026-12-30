@@ -6738,6 +6738,12 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverBy(const CUnit* u, 
 	return m;
 }
 
+// a match or a loaded game begins: what this program played before picks no route
+void CSupComGroundMoveType::BeginCrossMatch()
+{
+	crossLooks = crossLooksBefore = 0;
+}
+
 void CSupComGroundMoveType::BeginCrossStep(bool on)
 {
 	if (on && stepsMade && standsFast)
