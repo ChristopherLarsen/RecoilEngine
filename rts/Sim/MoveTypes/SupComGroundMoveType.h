@@ -56,6 +56,7 @@ class CSupComGroundMoveType : public CGroundMoveType
 
 public:
 	/// KT1 march cost: the serial ground loop begins or ends, and a unit's own update in it is done (UpdateCrossing)
+	static void BeginCrossMatch();
 	static void BeginCrossStep(bool on);
 	static void BeginCrossUnit(const CUnit* u);
 	/// kt1crowdfast 512: true: LookAhead for every unit, on any thread, before the loop's first unit

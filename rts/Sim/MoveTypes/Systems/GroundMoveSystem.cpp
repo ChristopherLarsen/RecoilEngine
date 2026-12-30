@@ -33,7 +33,7 @@
 
 using namespace MoveTypes;
 
-void GroundMoveSystem::Init() {}
+void GroundMoveSystem::Init() { CSupComGroundMoveType::BeginCrossMatch(); } // KT1 hook: march cost
 
 template<typename T, typename F>
 void issue_events(F func)
