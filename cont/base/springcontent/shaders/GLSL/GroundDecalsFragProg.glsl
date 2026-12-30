@@ -494,6 +494,15 @@ void main() {
 		return;
 	}
 	mainCol *= 2.0 * vTintColor;
+#ifdef KT1_EARLY_OUT
+	// KT1: a pixel this decal can't change skips the ground's light and shadow. Every later factor of the alpha is at most 1,
+	// and 0.001 is far under half a step of 8 bits. A return, not a discard, and after both atlas reads: anything else
+	// changed the neighbours' mip levels (QA/2026-12-30/frame-rate/card/gl_decals.py).
+	if (!cutout && mainCol.a * alpha < 0.001) {
+		fragColor = vec4(0.0);
+		return;
+	}
+#endif
 
 	vec3 mapDiffuse = textureLod(miniMapTex, worldPos.xz * mapDims.zw, 0.0).rgb;
 	#if 0
