@@ -41,6 +41,7 @@ std::string Text(float v) {
 
 std::string Back(const std::string& now, const char* def) { return Number(now) ? now : std::string(def); }
 
+// the water is kept only for Recover: an earlier version that did not end well may have stepped it down
 struct Saved { std::string water, shadows, size; };
 std::string Encode(const Saved& s) { return "Water:" + s.water + ",Shadows:" + s.shadows + ",ShadowMapSize:" + s.size; }
 std::optional<Saved> Decode(const std::string& text) {
@@ -68,11 +69,9 @@ void PutBack(const Saved& s, bool shadows, bool water, const SettingsIo& io) {
 constexpr int SMALL_MAP = 2048;   // DESIGN: the stepped shadow map
 
 struct StepRow { const char* id; const char* command; bool (*applies)(const Engine&); void (*after)(Engine&); };
-const std::array<StepRow, 4> STEPS = {{   // DESIGN 2026-10-28: by expected saving
+const std::array<StepRow, 2> STEPS = {{   // DESIGN 2026-10-28: by expected saving; never the water (owner 2026-12-30)
 	{"shadow_size", "shadows 1 2048", [](const Engine& e) { return e.shadows && e.size > SMALL_MAP; }, [](Engine& e) { e.size = SMALL_MAP; }},
-	{"water_reflective", "water 1", [](const Engine& e) { return e.water > 1; }, [](Engine& e) { e.water = 1; }},
 	{"shadows_off", "shadows 0", [](const Engine& e) { return e.shadows; }, [](Engine& e) { e.shadows = false; }},
-	{"water_basic", "water 0", [](const Engine& e) { return e.water > 0; }, [](Engine& e) { e.water = 0; }},
 }};
 
 } // namespace
@@ -181,7 +180,7 @@ std::string Ladder::Step(const SettingsIo& io) {
 	const Engine now = expect ? *expect : ReadEngine(io);
 	for (const StepRow& step: STEPS) {
 		if (std::find(taken.begin(), taken.end(), step.id) != taken.end() || !step.applies(now)) continue;
-		// Ultra still steps down the shadow map and water, but retains the player's ground shadows.
+		// Ultra still steps down the shadow map, but retains the player's ground shadows.
 		if (std::string_view(step.id) == "shadows_off" && io.get("KardashevGfxPreset") == "ultra") continue;
 		if (saved.empty()) {
 			saved = Encode({std::to_string(Int(io.get("Water"), 1)), std::to_string(Int(io.get("Shadows"), 1)),
@@ -203,8 +202,7 @@ size_t Ladder::Restore(const SettingsIo& io) {
 	if (!saved.empty()) {
 		const Engine now = ReadEngine(io);
 		if (const auto s = Decode(saved)) {
-			PutBack(*s, !expect || (now.shadows == expect->shadows && now.size == expect->size),
-				!expect || now.water == expect->water, io);
+			PutBack(*s, !expect || (now.shadows == expect->shadows && now.size == expect->size), false, io);
 		}
 		io.set(RESTORE_KEY, "");
 	}

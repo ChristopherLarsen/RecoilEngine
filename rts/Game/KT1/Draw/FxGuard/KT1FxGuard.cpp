@@ -127,10 +127,9 @@ private:
 	static void Store(const std::string& command) {   // "shadows <on> [<size>]", "water <mode>" as settings
 		const size_t space = command.find(' ');
 		const std::string rest = command.substr(space + 1);
-		const bool water = command.compare(0, space, "water") == 0;
 		const size_t next = rest.find(' ');
-		configHandler->SetString(water ? "Water" : "Shadows", rest.substr(0, next));
-		if (!water && next != std::string::npos) configHandler->SetString("ShadowMapSize", rest.substr(next + 1));
+		configHandler->SetString("Shadows", rest.substr(0, next));
+		if (next != std::string::npos) configHandler->SetString("ShadowMapSize", rest.substr(next + 1));
 	}
 
 	void Begin() {

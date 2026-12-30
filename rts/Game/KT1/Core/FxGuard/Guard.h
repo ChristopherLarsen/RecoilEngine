@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 FxGuard Core, engine-free: the frame rate guard (a rolling average and its decision), the effect settings it
-// lowers, and the step-down of shadows and water at the start of a match. Values DESIGN unless a line says otherwise.
+// lowers, and the step-down of shadows at the start of a match. Values DESIGN unless a line says otherwise.
 
 #ifndef KT1_CORE_FX_GUARD_H
 #define KT1_CORE_FX_GUARD_H

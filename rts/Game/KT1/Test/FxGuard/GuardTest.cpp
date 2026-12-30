@@ -93,7 +93,7 @@ KT1_CASE("FXG-OVERLAY-OLD-KEY", "a scale saved under the old key is the player's
 	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.25");
 }
 
-KT1_CASE("FXG-LADDER", "steps down in order, once each, and puts back what the player kept") {
+KT1_CASE("FXG-LADDER", "steps the shadows down in order, once each, never the water, and puts back what the player kept") {
 	Fake f;
 	f.set = {{"Water", "4"}, {"Shadows", "1"}, {"ShadowMapSize", "8192"}};
 	Ladder l;
@@ -102,10 +102,12 @@ KT1_CASE("FXG-LADDER", "steps down in order, once each, and puts back what the p
 		const std::string s = l.Update(1.0f, 40.0f, static_cast<float>(t), f.Io());
 		if (!s.empty()) got += s + ";";
 	}
-	KT1_CHECK_EQ(got, "shadow_size;water_reflective;shadows_off;water_basic;");
+	KT1_CHECK_EQ(got, "shadow_size;shadows_off;");
+	KT1_CHECK_EQ(f.set["Water"], "4");       // owner 2026-12-30: the water is never cut
+	for (const std::string& c: f.commands) KT1_CHECK(c.rfind("water", 0) != 0);
 	KT1_CHECK_EQ(f.set["KardashevGfxLadderRestore"], "Water:4,Shadows:1,ShadowMapSize:8192");
 	f.set["Water"] = "2";                    // the player's, since
-	KT1_CHECK_EQ(static_cast<int>(l.Restore(f.Io())), 4);
+	KT1_CHECK_EQ(static_cast<int>(l.Restore(f.Io())), 2);
 	KT1_CHECK_EQ(f.set["Water"], "2");
 	KT1_CHECK_EQ(f.set["ShadowMapSize"], "8192");
 	KT1_CHECK_EQ(f.set["KardashevGfxLadderRestore"], "");
@@ -128,7 +130,7 @@ KT1_CASE("FXG-ULTRA", "Ultra retains the player's shadow choice under sustained 
 			l.Update(1.0f, 40.0f, static_cast<float>(t), f.Io());
 			KT1_CHECK_EQ(f.set["Shadows"], shadows);
 		}
-		KT1_CHECK_EQ(f.set["Water"], "0");
+		KT1_CHECK_EQ(f.set["Water"], "4");
 		KT1_CHECK_EQ(f.set["ShadowMapSize"], shadows == "1" ? "2048" : "8192");
 		l.Restore(f.Io());
 		KT1_CHECK_EQ(f.set["Shadows"], shadows);
