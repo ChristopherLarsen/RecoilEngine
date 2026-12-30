@@ -6,6 +6,7 @@
 
 #include "Game/Camera.h"
 #include "Game/KT1/Core/DrawHost/PosePause.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -40,7 +41,7 @@ bool Small(const CUnit* unit, bool still) {
 
 void Begin() {
 	hidden = configHandler->GetBool("KT1PosePauseHidden");
-	limit = configHandler->GetFloat("KT1PosePausePixels");
+	limit = configHandler->GetFloat("KT1PosePausePixels") * PictureCuts::Now().animScale;   // AutoCut: larger units rest too when drawing is too slow
 }
 
 bool Wanted(int unitID) { return !hidden || units[unitID].drawn; }
