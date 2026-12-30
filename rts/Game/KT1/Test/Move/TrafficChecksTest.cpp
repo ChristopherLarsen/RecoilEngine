@@ -410,6 +410,17 @@ KT1_CASE("MOVE-STEP-GAP", "a standing unit is met by the search from every start
 	KT1_CHECK(!PlansRound(193 - 179, 0, 1, 3.4f));
 }
 
+KT1_CASE("MOVE-GAP-GROUND", "W021: a cliff one square wide between two nodes refuses the step; bad ground can be left") {
+	using namespace KT1::Core::Move;
+	const auto cliff = [](int x, int) { return x == 277 ? 0.0f : 1.0f; };   // the squares at 2212 and 2228 elmos in L25309
+	KT1_CHECK(GroundBetweenBlocks(276, 256, 278, 256, 1, 1, 1.0f, cliff));
+	KT1_CHECK(GroundBetweenBlocks(278, 256, 276, 258, 1, 1, 1.0f, cliff));    // the other way and across
+	KT1_CHECK(!GroundBetweenBlocks(274, 256, 276, 256, 1, 1, 1.0f, cliff));
+	KT1_CHECK(!GroundBetweenBlocks(276, 256, 276, 258, 1, 1, 1.0f, cliff));   // along its foot
+	KT1_CHECK(!GroundBetweenBlocks(276, 256, 278, 256, 1, 1, 0.0f, cliff));   // stands on ground it may not enter: it may leave
+	KT1_CHECK(!GroundBetweenBlocks(276, 256, 278, 256, 3, 3, 1.0f, cliff));   // a wide class tests all its squares already
+}
+
 KT1_CASE("MOVE-GAP-OWN-STAND", "PTH-002-B: who waits beside the lane has a place of its own there, off the lane (L23362)") {
 	using namespace KT1::Core::Move;
 	const float w = 8.0f, hold = 20.0f, far = 1000.0f;
