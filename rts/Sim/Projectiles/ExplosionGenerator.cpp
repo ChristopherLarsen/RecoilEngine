@@ -14,6 +14,7 @@
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "ExpGenSpawner.h" //!!
 #include "ExpGenSpawnable.h"
 #include "ExpGenSpawnableMemberInfo.h"
@@ -59,7 +60,6 @@ float CCustomExplosionGenerator::CutScale(float detail, const CCamera* cam) {
 #include "Rendering/Env/Particles/Classes/WreckProjectile.h"
 
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
-#include "Game/KT1/Host/PictureCuts.h"
 #include "Rendering/Env/Particles/Classes/SimpleParticleSystem.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
