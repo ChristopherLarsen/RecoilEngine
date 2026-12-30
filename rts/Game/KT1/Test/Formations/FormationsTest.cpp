@@ -337,10 +337,132 @@ KT1_CASE("FRM-CORE-SPREAD", "group orders spread over steps start whole, in thei
 	}
 	KT1_CHECK(s.BatchesDue(0) == 4 && s.BatchesDue(10000) == 4);
 	KT1_CHECK(s.BatchesDue(1) == 1 && s.BatchesDue(349) == 1 && s.BatchesDue(350) == 2 && s.BatchesDue(650) == 3);
-	KT1_CHECK(s.BatchesThrough(1) == 1 && s.BatchesThrough(351) == 3 && s.BatchesThrough(id) == 4 && s.BatchesThrough(id + 1) == 0);
 	s.QueueFormation(1, 0, true, {7, 0, 0, 0, 1, 0});   // a second leg: the last in line, so all before it start too
-	KT1_CHECK(s.batches.size() == 5 && s.BatchesThrough(1) == 5);
+	KT1_CHECK(s.TakeFor(id + 1).empty() && s.batches.size() == 5);
+	const std::vector<Batch> own = s.TakeFor(1);        // its two legs start; the other groups wait on
+	KT1_CHECK(own.size() == 2 && own[0].Params().x == 100 && own[1].Params().x == 7 && s.batches.size() == 3 && s.batches[0].Params().x == 250);
+	const std::vector<Batch> first = s.TakeFirst(1);
+	KT1_CHECK(first.size() == 1 && first[0].Params().x == 250 && s.batches.size() == 2);
 	KT1_CHECK(State().BatchesDue(5) == 0);
+}
+
+namespace {
+// ten units of one order, laid: unit n goes to x = 100 n
+State LaidGroup(int32_t& group) {
+	State s;
+	for (UnitId id = 1; id <= 10; ++id) s.QueueFormation(id, 0, false, {50, 0, 0, 0, 1, 0});
+	group = s.NewGroup(0, 1);
+	Batch& b = s.batches[0];
+	b.laid = true;
+	b.facts.count = 10;
+	for (UnitId id = 1; id <= 10; ++id) {
+		Planned p;
+		p.slot.id = id;
+		p.group = group;
+		p.x = static_cast<float>(100 * id);
+		b.plan.push_back(p);
+	}
+	return s;
+}
+} // namespace
+KT1_CASE("FRM-CORE-SPLIT", "one large group gets its places over several steps: each unit once, in a fixed order, with what is queued behind it") {
+	KT1_CHECK(!SpreadSplits(0) && !SpreadSplits(400) && !SpreadSplits(10000) && SpreadSplits(10400));
+	KT1_CHECK(SpreadUnits(400) == 400 && SpreadUnits(10000) == 10000 && SpreadUnits(10400) == 400);
+	int32_t group = 0;
+	State s = LaidGroup(group);
+	const auto later = [](UnitId id, int32_t cmd) { Later o; o.unit = id; o.cmd = cmd; return o; };
+	KT1_CHECK(s.Defer(later(3, 16)) && s.Defer(later(9, 16)) && s.Defer(later(3, 20)));
+	const Batch one = s.TakeChunk(4);                                   // 1 and 2; with its two queued orders 3 makes five
+	KT1_CHECK(one.laid && one.units == (std::vector<UnitId>{1, 2}) && one.plan.size() == 2 && one.after.empty() && one.facts.count == 10);
+	KT1_CHECK(s.batches.size() == 1 && s.batches[0].units.size() == 8 && !s.Defer(later(1, 16)) && s.Starting(group));   // 1 is under way: its next order goes straight to it
+	s.CancelPending(5);                                                 // a new order to 5: it gets no place
+	const Batch two = s.TakeChunk(5);
+	KT1_CHECK(two.units == (std::vector<UnitId>{3, 4, 6}));
+	KT1_CHECK(two.after.size() == 2 && two.after[0].cmd == 16 && two.after[1].cmd == 20 && two.plan[0].x == 300);
+	std::vector<UnitId> rest;
+	while (!s.batches.empty()) {
+		const Batch b = s.TakeChunk(1);
+		KT1_CHECK(b.units.size() == 1);
+		rest.push_back(b.units[0]);
+		KT1_CHECK(b.after.size() == (b.units[0] == 9 ? 1u : 0u));
+	}
+	KT1_CHECK(rest == (std::vector<UnitId>{7, 8, 9, 10}) && !s.Starting(group));
+}
+KT1_CASE("FRM-CORE-SPLIT-ORDERS", "while a large group starts, a new order for the same place is a group of its own, and the group stays") {
+	int32_t group = 0;
+	State s = LaidGroup(group);
+	s.TakeChunk(4);
+	s.QueueFormation(2, 0, false, {50, 0, 0, 0, 1, 0});                 // the same click again, by one under way and by one that waits
+	s.QueueFormation(7, 0, false, {50, 0, 0, 0, 1, 0});
+	KT1_CHECK(s.batches.size() == 2 && !s.batches[0].Has(7) && !s.batches[1].laid && s.batches[1].units == (std::vector<UnitId>{2, 7}));
+	KT1_CHECK(s.TakeFor(7).size() == 1 && s.batches.size() == 1);
+	s.groups[group].ids = {1};                                          // its only unit so far is lost: the others still need the group
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.count(group) == 1);
+	for (UnitId id = 5; id <= 10; ++id) s.CancelPending(id);
+	s.DropEmptyGroups();
+	KT1_CHECK(s.batches.empty() && s.groups.empty());
+}
+KT1_CASE("FRM-CORE-SPLIT-POSE", "a group moved on in steps keeps its places; the old group stands until each unit's turn") {
+	State s;
+	const int32_t g = s.NewGroup(0, 1, {}, 0, 2);
+	s.groups[g].ids = {1, 2};
+	s.leads[g].form = true;
+	s.leads[g].priority = {{1, 5}, {2, 3}};
+	for (UnitId id: {1, 2}) {
+		s.held[id].group = g;
+		s.held[id].x = static_cast<float>(id);
+	}
+	const int32_t n = s.CopyGroupPose(g, 40, 50, 0, 1);
+	s.LeadCopy(n, {1, 2});
+	KT1_CHECK(n == g + 1 && s.groups[n].cx == 40 && s.groups[n].leader == 2 && s.groups[n].ids.empty() && s.leads[n].priority.size() == 2 && !s.leads[n].arrived);
+	KT1_CHECK(s.groups[g].cx == 0 && s.groups[g].ids.size() == 2 && s.held[1].x == 1);
+	KT1_CHECK(s.CopyGroupPose(g, 40, 50, 0, -1) == 0 && s.CopyGroupPose(99, 40, 50, 0, 1) == 0);   // about face: a new plan
+}
+KT1_CASE("FRM-CORE-SPLIT-LEADER", "a group that starts in steps has a living leader of its own from the first one on") {
+	State s;
+	const int32_t ground = s.NewGroup(0, 1, {}, 0, 7), g = s.NewGroup(0, 1, {}, 0, 7, Layer::Air);
+	s.leads[ground].form = s.leads[g].form = s.leads[g].arrived = true;
+	s.leads[g].follows = ground;                                        // it flew over the ground group, whose leader 7 it had
+	s.leads[g].priority = {{1, 3}, {2, 5}, {3, 4}};
+	const int32_t n = s.CopyGroupPose(g, 40, 50, 0, 1);
+	s.LeadCopy(n, {1, 2, 3});
+	KT1_CHECK(s.groups[n].leader == 2 && s.leads[n].follows == 0);
+	s.LeadCopy(n, {1, 3});                                              // 2 is dead or not ordered on
+	KT1_CHECK(s.groups[n].leader == 3);
+	s.leads[n].form = true;
+	bool lost = false;
+	const auto living = [&lost](UnitId id) { return id != 3 || !lost; };
+	s.LeadStarted(n, living);                                           // nobody has a place yet: the planned one stays
+	KT1_CHECK(s.groups[n].leader == 3);
+	s.held[3].group = s.held[1].group = n;
+	s.LeadStarted(n, living);
+	KT1_CHECK(s.groups[n].leader == 3);
+	lost = true;                                                        // between two steps
+	s.LeadStarted(n, living);
+	KT1_CHECK(s.groups[n].leader == 1);
+}
+KT1_CASE("FRM-CORE-LATER", "an order queued behind a waiting group waits with it, in the unit's own order of orders") {
+	State s;
+	const auto form = [&s](UnitId id, float x, bool shift) { s.QueueFormation(id, 0, shift, {x, 0, 0, 0, 1, 0}); };
+	const auto later = [](UnitId id, int32_t cmd) { Later o; o.unit = id; o.cmd = cmd; return o; };
+	for (UnitId id: {1, 2}) form(id, 10, false);
+	for (UnitId id: {3, 4}) form(id, 20, false);
+	KT1_CHECK(s.Defer(later(1, 20)) && s.Defer(later(2, 20)) && !s.Defer(later(9, 20)));
+	KT1_CHECK(s.batches[0].after.size() == 2 && s.batches[1].after.empty());      // nobody else is started or moved
+	form(1, 10, true);                                                             // the same place again, after the attack: not the same leg
+	KT1_CHECK(s.batches.size() == 3 && s.batches[2].shift && s.batches[2].units == std::vector<UnitId>{1});
+	s.Defer(later(1, 16));
+	KT1_CHECK(s.batches[2].after.size() == 1 && s.batches[2].after[0].cmd == 16);
+	KT1_CHECK(s.BatchesDue(4) == 1 && s.BatchesDue(5) == 1 && s.BatchesDue(6) == 2);  // the queued orders count: 2 + 2, 2, 1 + 1
+	form(3, 10, true);                                                             // 3 joins the leg of 1, so 1's first group goes with it
+	State all = s;
+	const std::vector<Batch> out = all.TakeFor(4);
+	KT1_CHECK(out.size() == 1 && out[0].Params().x == 20 && all.batches.size() == 2);
+	KT1_CHECK(State(s).TakeFor(3).size() == 3);
+	s.CancelPending(1);                                                            // a new order: its queued ones go too
+	KT1_CHECK(s.batches[0].after.size() == 1 && s.batches[0].after[0].unit == 2 && s.batches[2].after.empty());
+	KT1_CHECK(s.batches[0].Orders() == 2);
 }
 
 KT1_CASE("FRM-CORE-CHOSEN", "a chosen order that replaces the queue ends the wait for a group order; a toggle and an automatic order do not") {

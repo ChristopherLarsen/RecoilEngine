@@ -276,17 +276,21 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	s.held[8].group = a;
 	s.held[9].group = a;                                   // moved on to the first group
 	s.batches.push_back({1, true, {1, 2, 3}, {7, 8}});
+	s.batches[0].after.push_back({8, 16, 32, 2, 5, 6, {70, 0, 80}});   // an attack-move queued behind it, with its mark
 	s.guards[10] = {30, {11}};
 	s.leads[a].form = s.leads[a].arrived = true;           // FRM-006: the leader record and a follower's place
 	s.leads[a].priority = {{7, 4}, {8, 2}};
 	s.leads[a].counted = {8};
 	s.follow[8].MovePlace({5, 6});
 	s.follow[8].ownUntil = 900;
-	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 11u && KT1::Core::Formations::SAVE_VERSION_NO_REACH == 10u && KT1::Core::Formations::SAVE_VERSION_NO_FORMS == 9u
+	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 13u && KT1::Core::Formations::SAVE_VERSION_NO_LAID == 12u && KT1::Core::Formations::SAVE_VERSION_NO_LATER == 11u && KT1::Core::Formations::SAVE_VERSION_NO_REACH == 10u && KT1::Core::Formations::SAVE_VERSION_NO_FORMS == 9u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_ROWS == 8u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_AIM == 7u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_LEAD == 6u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_NEXT == 5u);
+	s.batches[0].laid = true;                              // its start is under way
+	s.batches[0].plan.push_back({{KT1::Core::Formations::Category::Front, 8, 1, 2, 3, 4, true, 5, 6}, a, 9, 10, true});
+	s.batches[0].facts = {1, 2, 3, 0, -1, 7, 8, 40, 11, 12};
 	Writer w;
 	WalkOut out(w);
 	out(s);
@@ -296,6 +300,9 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	in(t);
 	KT1_CHECK(in.Ok() && rd.AtEnd() && t.groups[a].leader == 7 && t.groups[a].layer == Layer::Ground && t.groups[b].leader == 9 && t.groups[b].layer == Layer::Air);
 	KT1_CHECK(t.leads[a].form && t.leads[a].arrived && t.leads[a].priority[7] == 4 && t.leads[a].Counted(8) && t.follow[8].x == 5 && t.follow[8].ownUntil == 900);
+	KT1_CHECK(t.batches[0].after.size() == 1 && t.batches[0].after[0].player == 2 && t.batches[0].after[0].issueHigh == 6 && t.batches[0].after[0].params[2] == 80);
+	KT1_CHECK(t.batches[0].laid && t.batches[0].plan.size() == 1 && t.batches[0].plan[0].slot == s.batches[0].plan[0].slot && t.batches[0].plan[0].group == a
+	       && t.batches[0].plan[0].z == 10 && t.batches[0].plan[0].fallback && t.batches[0].facts.count == 40 && t.batches[0].facts.issueHigh == 12);
 	Writer old;                                            // a version 6 save: no leaders, so its moves go on without
 	WalkOut before(old);
 	s.WalkNoLead(before);
@@ -307,6 +314,7 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	KT1_CHECK(Same(s));
 	s.DropEmptyGroups();
 	KT1_CHECK(s.groups.size() == 1 && s.groups.count(a) == 1);
+	s.batches.clear();                                     // no start under way needs the group either
 	s.held.clear();
 	s.DropEmptyGroups();
 	KT1_CHECK(s.leads.empty());                            // and its leader record with it

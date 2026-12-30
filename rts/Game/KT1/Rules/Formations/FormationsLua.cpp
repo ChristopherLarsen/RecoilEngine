@@ -2,10 +2,13 @@
 // KT1 rule Formations: its call-ins, and Spring.KT1.Formations, synced callers only (tests).
 //   Move(units, x, z, fx, fz, kind[, travel = true[, shift[, order]]]) -> { { id, x, z, front }, ... }   UseFixture(name | nil)
 //   GuardValues([first ring, ring places, squeeze, spacing]) -> the four now; nil: no rings   Ring(unit) -> guarded, dx, dz | nil
+//   Waits(unit) -> the group orders it still waits for (kt1orderspread), all those waiting   AiOrder(unit, cmd, params[, options]): as the computer player gives it
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Orders/AiOrder.h"
 #include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/ScriptIssue.h"
@@ -15,6 +18,7 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 
 namespace KT1 {
@@ -85,6 +89,29 @@ int LRing(lua_State* L) {
 	lua_pushnumber(L, dx);
 	lua_pushnumber(L, dz);
 	return A3;
+}
+
+int LWaits(lua_State* L) {
+	const auto& batches = Self(L)->state.batches;
+	const int32_t unit = luaL_checkint(L, A1);
+	lua_pushnumber(L, static_cast<float>(std::count_if(batches.begin(), batches.end(), [unit](const auto& b) { return b.Has(unit); })));
+	lua_pushnumber(L, static_cast<float>(batches.size()));
+	return A2;
+}
+int LAiOrder(lua_State* L) {
+	Self(L);
+	CUnit* u = Doors::Unit(luaL_checkint(L, A1));
+	luaL_checktype(L, A3, LUA_TTABLE);
+	if (u == nullptr) return 0;
+	Command c(luaL_checkint(L, A2), static_cast<unsigned char>(luaL_optint(L, A4, 0)));
+	for (int i = 1, n = static_cast<int>(lua_objlen(L, A3)); i <= n; ++i) {
+		lua_rawgeti(L, A3, i);
+		c.PushParam(luaL_checkfloat(L, -1));
+		lua_pop(L, 1);
+	}
+	const Core::Orders::AiOrder chosen(u->id);
+	u->commandAI->GiveCommand(c, -1, true, true);   // KT1 lint: allow direct-write,number-label a test's order; no player
+	return 0;
 }
 
 // dev reader (FRM-005 v1): do the two units share a formation lane? A missing unit shares none
@@ -168,7 +195,7 @@ bool Formations::PassHears(const std::string&, const OrderAsk& order) {
 }
 
 void Formations::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}, {"Held", LHeld}, {"ShareLane", LShareLane}};
+	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}, {"Held", LHeld}, {"ShareLane", LShareLane}, {"Waits", LWaits}, {"AiOrder", LAiOrder}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

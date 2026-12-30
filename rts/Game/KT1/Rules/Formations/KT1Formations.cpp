@@ -404,7 +404,7 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_REACH && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_LAID && version != F::SAVE_VERSION_NO_LATER && version != F::SAVE_VERSION_NO_REACH && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r, version);
 	state.next.clear();
 	state.leads.clear();
@@ -565,7 +565,7 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 
 // ------------------------------------------------------------------ the move
 
-std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o) {
+std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o, F::Batch* lay) {
 	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
 	const Num layX = o.hasOrigin ? o.originX : o.x, layZ = o.hasOrigin ? o.originZ : o.z;   // DS-000095
 	const StepCosts::Slice timeMove(StepCosts::MMove);   // [KT1Move]: timing only, when the step trace is on
@@ -637,7 +637,16 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (git != state.groups.end() && heldCount == members.size()
 		    && F::KindOf(o.kind) == git->second.kind && !std::isnan(layX) && !std::isnan(layZ)
 		    && (layX != git->second.cx || layZ != git->second.cz || nfx != git->second.fx || nfz != git->second.fz)
-		    && state.SetGroupPose(heldGroup, layX, layZ, nfx, nfz, MU)) {
+		    && (state.batches.empty() || !state.Starting(heldGroup))) {
+			if (lay == nullptr) {
+				if (!state.SetGroupPose(heldGroup, layX, layZ, nfx, nfz, MU)) heldGroup = 0;
+			} else {
+				heldGroup = state.CopyGroupPose(heldGroup, layX, layZ, nfx, nfz);
+			}
+		} else {
+			heldGroup = 0;
+		}
+		if (heldGroup > 0) {
 			F::Group& g = state.groups[heldGroup];
 			Num dx = 0, dz = 0;   // the move itself is new, as on the plan path below
 			F::RouteDirection(members, layX, layZ, dx, dz);
@@ -653,9 +662,15 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			state.aims.erase(heldGroup);
 			lead.follows = 0;                              // on its own now
 			for (const F::Member& m : members) lead.priority.emplace(m.id, 0);
-			state.LeaderNow(heldGroup, [](int32_t id) { return Doors::Living(id) != nullptr; });
 			std::vector<F::Member> ordered = members;
 			std::sort(ordered.begin(), ordered.end(), [](const F::Member& a, const F::Member& b) { return a.id < b.id; });
+			if (lay == nullptr) {
+				state.LeaderNow(heldGroup, [](int32_t id) { return Doors::Living(id) != nullptr; });
+			} else {
+				std::vector<int32_t> ids;
+				for (const F::Member& m : ordered) ids.push_back(m.id);
+				state.LeadCopy(heldGroup, ids);
+			}
 			for (const F::Member& m : ordered) {
 				const F::HoldRecord& h = state.held[m.id];
 				F::Slot s;
@@ -725,88 +740,113 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	for (const F::Member& m : members) { meanX += static_cast<float>(m.x); meanZ += static_cast<float>(m.z); }
 	if (!members.empty()) { meanX /= static_cast<float>(members.size()); meanZ /= static_cast<float>(members.size()); }
 	F::AssignedGrid assigned(MU * 4);   // the slots this move has handed out, for the spiral below (a grid: was a scan per probe)
+	const F::MoveFacts facts{groundSlowest, airSlowest, mergedSlowest, faceX, faceZ, meanX, meanZ, static_cast<int32_t>(slots.size())};
 	const StepCosts::Slice timeLoop(StepCosts::MLoop);
+	if (lay != nullptr) {
+		for (size_t si = 0; si < slots.size(); ++si) {
+			if (CUnit* u = Doors::Unit(slots[si].id); u != nullptr) lay->plan.push_back(Place(*u, slots[si], slotGroup[si], o, assigned));
+		}
+		// a leader goes first, so that its group has it from the first step on
+		std::stable_partition(lay->plan.begin(), lay->plan.end(), [this](const F::Planned& p) { return state.groups[p.group].leader == p.slot.id; });
+		lay->laid = true;
+		lay->facts = facts;
+		return slots;
+	}
 	for (size_t si = 0; si < slots.size(); ++si) {
-		const F::Slot& s = slots[si];
-		const int32_t sg = slotGroup[si];
-		CUnit* u = Doors::Unit(s.id);
-		if (u == nullptr) continue;
-		float px = s.x, pz = s.z;
-		const bool fly = InfoOf(*u).fly;
-		bool fallback = false;
-		if (fly) {   // air keeps its slot as it stands
-			const StepCosts::Slice timeCan(StepCosts::MCan);
-			fallback = !CanStand(*u->unitDef, px, pz);
-		} else {   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): blocked, or given to a unit before it: the first free cell round it
-			const StepCosts::Slice timeFall(StepCosts::MFall);
-			const F::FreeSlotFn canStand = [&u](Num x, Num z) { return CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z)); };
-			Num qx = px, qz = pz;
-			fallback = !F::TakeSlot(px, pz, InfoOf(*u).member.footprint, MU, canStand, assigned, qx, qz);
-			px = static_cast<float>(qx);
-			pz = static_cast<float>(qz);
-		}
-		if (fallback) {                     // section F item 6; the HUD tells the player
-			// PARITY:faf-re CAiFormationInstance.cpp:4090-4101 (MO3b): no free place within the search: the unit stays where it is. A
-			// queued order starts elsewhere later and an aircraft has no such search: those keep the destination
-			const bool stay = !fly && !o.shift;
-			px = stay ? u->pos.x : static_cast<float>(o.x);
-			pz = stay ? u->pos.z : static_cast<float>(o.z);
-			const auto& params = teamHandler.Team(u->team)->modParams;
-			const auto it = params.find("frm_unplaced");
-			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
-			Doors::TeamParam(u->team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
-		}
-		const float startX = u->pos.x, startZ = u->pos.z;
-		const bool started = order == CMD_PATROL && !o.leg && PatrolStart(*u, o.shift);   // R25
-		if (started) centres.Note(s.id, startX, startZ, meanX, meanZ, o.shift);
-		if (started) u = Doors::Unit(s.id);
-		if (u == nullptr) continue;
-		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
-		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
-		pending = {s.id, sg, px, pz, order, s.startRow};   // FRM-006: the move can start inside the order
-		{
-			const StepCosts::Slice timeGive(StepCosts::MGive);
-			Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
-		}
-		pending = {};
-		u = Doors::Unit(s.id);
-		if (u == nullptr) continue;
-		const Num slowest = mergedSlowest >= 0 ? mergedSlowest : (fly ? airSlowest : groundSlowest);
-		const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11, per layer
-		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(slots.size()), fly, pace, InfoOf(*u).member.speed);
-		F::HoldRecord m;
-		m.x = px;
-		m.z = pz;
-		m.across = s.across;
-		m.behind = s.behind;
-		m.fx = faceX;
-		m.fz = faceZ;
-		m.front = s.front;
-		m.queued = o.shift;
-		m.order = order;
-		m.retries = fallback ? NO_RETRY : 0;
-		m.group = sg;
-		m.slowest = cap ? slowest : 0;   // only a pace-matched move may resume after combat
-		m.start.row = s.startRow;
-		state.groups[sg].ids.push_back(s.id);
-		if (o.shift) {
-			Advance(*u);
-			if (state.HoldRuns(s.id, InQueue(*u))) {   // DS-000128: the move under way keeps its hold; this one's waits
-				m.capPending = cap;
-				state.next[s.id].push_back(m);
-				continue;
-			}
-		}
-		state.next.erase(s.id);
-		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
-		if (cap && o.shift) m.capPending = true;                              // from when this order is next
-		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; no move type or a refused member leaves it uncapped
-		state.held[s.id] = m;
-		state.follow.erase(s.id);
-		Hold(s.id, true);
+		if (CUnit* u = Doors::Unit(slots[si].id); u != nullptr) GivePlace(Place(*u, slots[si], slotGroup[si], o, assigned), facts, o);
 	}
 	state.DropEmptyGroups();
 	return slots;
+}
+
+// where the unit goes: its slot, or a free place near it
+F::Planned Formations::Place(CUnit& u, const F::Slot& s, int32_t group, const MoveOrder& o, F::AssignedGrid& assigned) const {
+	float px = s.x, pz = s.z;
+	const bool fly = InfoOf(u).fly;
+	bool fallback = false;
+	if (fly) {   // air keeps its slot as it stands
+		const StepCosts::Slice timeCan(StepCosts::MCan);
+		fallback = !CanStand(*u.unitDef, px, pz);
+	} else {   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): blocked, or given to a unit before it: the first free cell round it
+		const StepCosts::Slice timeFall(StepCosts::MFall);
+		const F::FreeSlotFn canStand = [&u](Num x, Num z) { return CanStand(*u.unitDef, static_cast<float>(x), static_cast<float>(z)); };
+		Num qx = px, qz = pz;
+		fallback = !F::TakeSlot(px, pz, InfoOf(u).member.footprint, MU, canStand, assigned, qx, qz);
+		px = static_cast<float>(qx);
+		pz = static_cast<float>(qz);
+	}
+	if (fallback) {                     // section F item 6; the HUD tells the player
+		// PARITY:faf-re CAiFormationInstance.cpp:4090-4101 (MO3b): no free place within the search: the unit stays where it is. A
+		// queued order starts elsewhere later and an aircraft has no such search: those keep the destination
+		const bool stay = !fly && !o.shift;
+		px = stay ? u.pos.x : static_cast<float>(o.x);
+		pz = stay ? u.pos.z : static_cast<float>(o.z);
+		const auto& params = teamHandler.Team(u.team)->modParams;
+		const auto it = params.find("frm_unplaced");
+		const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
+		Doors::TeamParam(u.team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
+	}
+	return {s, group, px, pz, fallback};
+}
+
+// the unit's order to its place, and its hold
+void Formations::GivePlace(const F::Planned& p, const F::MoveFacts& facts, const MoveOrder& o) {
+	const F::Slot& s = p.slot;
+	CUnit* u = Doors::Unit(s.id);
+	if (u == nullptr) return;
+	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
+	const bool fly = InfoOf(*u).fly;
+	const bool stay = p.fallback && !fly && !o.shift;   // where it stands now, not where it stood when the places were worked out
+	const float px = stay ? u->pos.x : static_cast<float>(p.x), pz = stay ? u->pos.z : static_cast<float>(p.z);
+	auto& centres = Core::OrderGeom::FormationCentres::Shared();
+	const float startX = u->pos.x, startZ = u->pos.z;
+	const bool started = order == CMD_PATROL && !o.leg && PatrolStart(*u, o.shift);   // R25
+	if (started) centres.Note(s.id, startX, startZ, facts.meanX, facts.meanZ, o.shift);
+	if (started) u = Doors::Unit(s.id);
+	if (u == nullptr) return;
+	// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
+	if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
+	pending = {s.id, p.group, px, pz, order, s.startRow};   // FRM-006: the move can start inside the order
+	{
+		const StepCosts::Slice timeGive(StepCosts::MGive);
+		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
+	}
+	pending = {};
+	u = Doors::Unit(s.id);
+	if (u == nullptr) return;
+	const Num slowest = facts.mergedSlowest >= 0 ? facts.mergedSlowest : (fly ? facts.airSlowest : facts.groundSlowest);
+	const Num pace = F::GroupPace(slowest, layouts[layout].values.speed);           // FRM-001 v8 R11, per layer
+	const bool cap = F::CapOnMove(o.travel, facts.count, fly, pace, InfoOf(*u).member.speed);
+	F::HoldRecord m;
+	m.x = px;
+	m.z = pz;
+	m.across = s.across;
+	m.behind = s.behind;
+	m.fx = facts.faceX;
+	m.fz = facts.faceZ;
+	m.front = s.front;
+	m.queued = o.shift;
+	m.order = order;
+	m.retries = p.fallback ? NO_RETRY : 0;
+	m.group = p.group;
+	m.slowest = cap ? slowest : 0;   // only a pace-matched move may resume after combat
+	m.start.row = s.startRow;
+	state.groups[p.group].ids.push_back(s.id);
+	if (o.shift) {
+		Advance(*u);
+		if (state.HoldRuns(s.id, InQueue(*u))) {   // DS-000128: the move under way keeps its hold; this one's waits
+			m.capPending = cap;
+			state.next[s.id].push_back(m);
+			return;
+		}
+	}
+	state.next.erase(s.id);
+	if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
+	if (cap && o.shift) m.capPending = true;                              // from when this order is next
+	else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; no move type or a refused member leaves it uncapped
+	state.held[s.id] = m;
+	state.follow.erase(s.id);
+	Hold(s.id, true);
 }
 
 bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t player) {
@@ -819,9 +859,13 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 		return false;
 	}
 	const bool shift = cmd != CMD_STOP && (c.GetOpts() & SHIFT_KEY) != 0;
-	// kt1orderspread: an order that joins the queue (Shift, Wait, Insert) while a group order still waits its turn: that one starts now, or it would replace this one
+	// kt1orderspread: an order that joins the queue while the unit's group order still waits its turn, which would replace it: a plain Shift
+	// order waits behind that one; for any other (Wait, Insert, a queued building) the unit's groups start now
 	if ((shift || cmd == CMD_WAIT || cmd == CMD_INSERT) && !issuing && Core::Move::matchSpeed.orderSpread > 0 && !state.batches.empty() && Chosen(u.id, player))
-		if (const size_t due = state.BatchesThrough(u.id); due > 0) Serve(gs->frameNum, due);
+		if (giving != u.id) {   // another unit's order, given by a rule in answer to it, still waits
+			if (WaitsBehind(c, u, player)) return false;
+			Serve(gs->frameNum, state.TakeFor(u.id));
+		}
 	if (shift && !issuing) Advance(u);   // a hold just due is the one the order queues behind
 	const auto held = state.held.find(u.id);
 	if (held == state.held.end() || issuing) return true;
@@ -830,6 +874,29 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 	if (shift && Ends(cmd) && F::QueuedBehind(shift, SlotToDo(u, held->second), onSlot)) return true;   // Rest ends it once passed
 	if (F::OrderEndsHold(Ends(cmd), point, point ? p[0] : 0, point ? p[2] : 0, held->second, MU, player >= 0)) EndHold(u.id);   // DESIGN: x, z
 	return true;
+}
+
+// Only orders an army gets, and which no rule notes down before this one is asked: given again later, they go the whole way like a new click
+bool Formations::WaitsBehind(const Command& c, const CUnit& u, int32_t player) {
+	const int32_t cmd = c.GetID();
+	if (c.GetOpts() != SHIFT_KEY || !(Positional(cmd) || cmd == CMD_ATTACK || cmd == CMD_GUARD)) return false;
+	F::Later order{u.id, cmd, c.GetOpts(), player, static_cast<uint32_t>(Command::kt1IssueScope), static_cast<uint32_t>(Command::kt1IssueScope >> 32), {}};   // DESIGN: the halves of 64 bits
+	for (unsigned i = 0; i < c.GetNumParams(); ++i) order.params.push_back(c.GetParam(i));
+	return state.Defer(std::move(order));
+}
+
+void Formations::GiveLater(const F::Later& order) {
+	CUnit* u = Doors::Unit(order.unit);
+	if (u == nullptr) return;
+	Command c(order.cmd, static_cast<unsigned char>(order.options));
+	for (const float p : order.params) c.PushParam(p);
+	const uint64_t before = Command::kt1IssueScope;
+	Command::kt1IssueScope = (static_cast<uint64_t>(order.issueHigh) << 32) | order.issueLow;   // DESIGN: the halves of 64 bits
+	const int32_t outer = giving;
+	giving = order.unit;
+	u->commandAI->GiveCommand(c, order.player, true, order.player < 0);   // KT1 lint: allow direct-write the rule has no check mode
+	giving = outer;
+	Command::kt1IssueScope = before;
 }
 
 bool Formations::Chosen(int32_t unit, int32_t player) const {
@@ -885,7 +952,8 @@ void Formations::RunPass(const std::string& name, int frame) {
 		if (hasGuard && frame % Core::Rate::Every(GUARD_STEP_S) == 0) GuardFrame();
 		return;
 	}
-	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); Serve(frame, state.BatchesDue(Core::PerStep::Budget(Core::Move::matchSpeed.orderSpread, GAME_SPEED))); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); const int32_t spread = Core::Move::matchSpeed.orderSpread, most = Core::PerStep::Budget(F::SpreadUnits(spread), GAME_SPEED);
+	  if (F::SpreadSplits(spread)) ServeSplit(frame, most); else Serve(frame, state.TakeFirst(state.BatchesDue(most))); }
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLead); LeadPass(frame); }
 	if (frame % Core::Rate::Every(LAG_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLags); Lags(); }
 	const KT1::StepCosts::Slice rest(KT1::StepCosts::FORest);
@@ -931,29 +999,15 @@ void Formations::RestAhead(int32_t frame) {
 	}
 }
 
-void Formations::Serve(int frame, size_t due) {
-	std::vector<F::Batch> list = std::move(state.batches);
-	state.batches.clear();
-	if (due < list.size()) {   // kt1orderspread: the rest keep their order and start in the next steps
-		state.batches.assign(std::make_move_iterator(list.begin() + static_cast<std::ptrdiff_t>(due)), std::make_move_iterator(list.end()));
-		list.resize(due);
-	}
+void Formations::Serve(int frame, const std::vector<F::Batch>& list) {   // kt1orderspread: the rest keep their order and start in the next steps
 	if (frame != servedAt) servedNow = 0;
 	servedAt = frame;
 	for (const F::Batch& b : list) {
-		const F::FormationParams p = b.Params();
-		MoveOrder o;
-		o.x = p.x;
-		o.z = p.z;
-		o.fx = p.fx;
-		o.fz = p.fz;
-		o.kind = p.kind;
-		o.travel = F::Travel(p.hasTravel, p.travel);
-		o.shift = b.shift;
-		o.order = static_cast<int32_t>(p.order);
-		o.hasOrigin = p.hasOrigin;
-		o.originX = p.originX;
-		o.originZ = p.originZ;
+		if (b.laid) {
+			GiveLaid(b);
+			continue;
+		}
+		const MoveOrder o = OrderOf(b);
 		// MO3b (PARITY:DS-000029): one group order is one command, so its units do not push each other. The order comes here without
 		// the player's mark; each batch gets its own, apart from those of the player's orders of this frame
 		const uint64_t before = Command::kt1IssueScope;
@@ -964,7 +1018,85 @@ void Formations::Serve(int frame, size_t due) {
 		++state.served;
 		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
 		Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);
+		for (const F::Later& order : b.after) GiveLater(order);
 	}
+}
+
+Formations::MoveOrder Formations::OrderOf(const F::Batch& b) {
+	const F::FormationParams p = b.Params();
+	MoveOrder o;
+	o.x = p.x;
+	o.z = p.z;
+	o.fx = p.fx;
+	o.fz = p.fz;
+	o.kind = p.kind;
+	o.travel = F::Travel(p.hasTravel, p.travel);
+	o.shift = b.shift;
+	o.order = static_cast<int32_t>(p.order);
+	o.hasOrigin = p.hasOrigin;
+	o.originX = p.originX;
+	o.originZ = p.originZ;
+	return o;
+}
+
+void Formations::ServeSplit(int frame, int32_t most) {
+	for (int32_t left = most; left > 0 && !state.batches.empty();) {
+		const F::Batch& first = state.batches.front();
+		if (!first.laid && first.Orders() <= static_cast<size_t>(left)) {
+			left -= static_cast<int32_t>(first.Orders());
+			Serve(frame, state.TakeFirst(1));
+			continue;
+		}
+		if (!first.laid) {
+			LayFirst(frame);
+			if (state.batches.empty() || !state.batches.front().laid) return;   // it started whole, or nobody of it is left
+		}
+		const F::Batch now = state.TakeChunk(static_cast<size_t>(left));   // out of the line before any order: a rule's answer sees who still waits
+		left -= static_cast<int32_t>(now.Orders());
+		GiveLaid(now);
+	}
+}
+
+void Formations::LayFirst(int frame) {
+	F::Batch b = std::move(state.TakeFirst(1).front());
+	const uint64_t before = Command::kt1IssueScope, mark = Core::Move::BatchIssueId(frame, static_cast<uint32_t>(state.served));
+	Command::kt1IssueScope = mark;
+	Move(b.units, OrderOf(b), &b);
+	Command::kt1IssueScope = before;
+	++state.served;
+	Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
+	Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);
+	std::vector<F::Later> rest;                      // of units without a place (carried by another, or a patrol, which starts whole)
+	b.units.clear();
+	for (const F::Planned& p : b.plan) b.units.push_back(p.slot.id);
+	std::vector<int32_t> ids = b.units;
+	std::sort(ids.begin(), ids.end());
+	const auto waits = [&ids](const F::Later& l) { return std::binary_search(ids.begin(), ids.end(), l.unit); };
+	std::copy_if(b.after.begin(), b.after.end(), std::back_inserter(rest), std::not_fn(waits));
+	std::erase_if(b.after, std::not_fn(waits));
+	b.facts.issueLow = static_cast<uint32_t>(mark);
+	b.facts.issueHigh = static_cast<uint32_t>(mark >> 32);   // DESIGN: the halves of 64 bits
+	if (!b.plan.empty()) state.batches.insert(state.batches.begin(), std::move(b));
+	for (const F::Later& order : rest) GiveLater(order);
+}
+
+void Formations::GiveLaid(const F::Batch& b) {
+	const MoveOrder o = OrderOf(b);
+	const uint64_t before = Command::kt1IssueScope;
+	Command::kt1IssueScope = (static_cast<uint64_t>(b.facts.issueHigh) << 32) | b.facts.issueLow;   // DESIGN: the halves of 64 bits
+	{
+		const Core::OrderGeom::FormationCentres::Answer answer(Core::OrderGeom::FormationCentres::Shared());
+		std::vector<int32_t> ids = b.units;          // a unit that has left the group since gets no place
+		std::sort(ids.begin(), ids.end());
+		int32_t group = 0;
+		for (const F::Planned& p : b.plan) {
+			if (p.group != group) state.LeadStarted(p.group, [](int32_t id) { return Doors::Living(id) != nullptr; });
+			group = p.group;
+		}
+		for (const F::Planned& p : b.plan) if (std::binary_search(ids.begin(), ids.end(), p.slot.id)) GivePlace(p, b.facts, o);
+	}
+	Command::kt1IssueScope = before;
+	for (const F::Later& order : b.after) GiveLater(order);
 }
 
 // FRM-001 v8 R11 to R14: each capped member's place is the group's median lag along the route; ahead of it a member slows,
@@ -1006,7 +1138,7 @@ void Formations::Lags() {
 		// member the route swapped across takes the slot on its side. Not with a leader: the original lays its plan again only for
 		// a unit that joins or a new scale or facing, never on a timer, and each exchange gave its members (the leader too, which
 		// shifts every place) new orders in mid-march
-		if (F::ReplansOnTimer(form) && F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED, Core::Rate::Every(LAG_S)) && ids.size() > 1) Replan(g, ids);
+		if (F::ReplansOnTimer(form) && (state.batches.empty() || !state.Starting(key)) && F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED, Core::Rate::Every(LAG_S)) && ids.size() > 1) Replan(g, ids);
 		Num cx = 0, cz = 0;
 		for (const int32_t id : ids) {
 			cx = cx + state.held[id].x;
