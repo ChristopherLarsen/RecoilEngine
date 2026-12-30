@@ -17,6 +17,7 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/BuildSteps/BuildStepsSystem.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Sim/Units/UnitTypes/Factory.h"
 
 namespace KT1 {
 
@@ -115,6 +116,7 @@ private:
 		float xp = 0, maxHealth = 0, base = 0, silo = -1, siloProg = 0, shield = 1, fuel = -1;
 		std::optional<bool> shieldOn;
 		std::optional<Core::Abilities::CarriedUpgrades> upgrades;
+		CFactory::KT1Carry product;
 	} carried;   // a captured unit's, within the call
 	bool carrying = false;
 };

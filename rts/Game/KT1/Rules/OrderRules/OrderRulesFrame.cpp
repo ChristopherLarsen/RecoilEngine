@@ -156,6 +156,12 @@ CUnit* BuiltFrame(CUnit& u) {
 	return (factory != nullptr) ? factory->curBuild : nullptr;
 }
 
+// R6: it has an item to keep: its frame, or the one an enemy took over with it that has not started again (the pad may still be blocked)
+bool KeepsItem(CUnit& u) {
+	const auto* factory = dynamic_cast<const CFactory*>(&u);
+	return BuiltFrame(u) != nullptr || (factory != nullptr && factory->KT1CarryWaits());
+}
+
 // R6: every queued item but the one in progress; the frame goes with its factory
 void TrimFactory(const SimContext& c, CUnit& u, int newTeam) {
 	const CCommandQueue* q = FactoryQueue(u);
@@ -170,7 +176,7 @@ void TrimFactory(const SimContext& c, CUnit& u, int newTeam) {
 	}
 	const int32_t builds = Builds(u);
 	if (!tags.empty()) Internal::Give(u.id, CMD_REMOVE, tags, CONTROL_KEY);
-	const int32_t keep = Rows::TransferKeep(frame != nullptr, builds);
+	const int32_t keep = Rows::TransferKeep(KeepsItem(u), builds);
 	for (int32_t i = 0; i < builds - keep; ++i) {
 		int32_t left = 0;
 		int last = 0;
@@ -217,7 +223,7 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 	if (u->unitDef->IsFactoryUnit()) {
 		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);   // factory stop clears inherited rally orders, preserving production
 		const CCommandQueue* q = FactoryQueue(*u);
-		const int32_t keep = (BuiltFrame(*u) != nullptr && q != nullptr && !q->empty()) ? 1 : 0;
+		const int32_t keep = (KeepsItem(*u) && q != nullptr && !q->empty()) ? 1 : 0;
 		factoryBuilding = keep == 1;
 		TrimFactory(c, *u, newTeam);
 		// the engine may still be moving the factory between teams: the trim is repeated until only the item stays
