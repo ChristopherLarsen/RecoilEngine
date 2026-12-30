@@ -8,6 +8,7 @@
 #include "Rendering/GL/RenderBuffers.h"
 #include "IWater.h"
 #include "Game/KT1/Draw/TerrainStack/CoastSchedule.h"
+#include "Game/KT1/Core/DrawHost/WaterWindow.h"
 
 #include "System/EventClient.h"
 #include "System/Misc/RectangleOverlapHandler.h"
@@ -36,6 +37,7 @@ public:
 	void Update() override;
 	void UpdateWater(const CGame* game) override;
 	void DrawReflection(const CGame* game);
+	void MoveReflectionCamera(); // KT1 hook: WaterSeen
 	void DrawRefraction(const CGame* game);
 	void Draw() override;
 	WATER_RENDERER GetID() const override { return WATER_RENDERER_BUMPMAPPED; }
@@ -105,6 +107,7 @@ private:
 	GLuint coastTexture;
 	GLuint coastUpdateTexture;
 	WaterCoast::Schedule coastSchedule;
+	KT1::Core::DrawHost::WaterWindow seen; // KT1 hook: WaterSeen, this picture's
 	std::vector<GLuint> caustTextures;
 
 	Shader::IProgramObject* waterShader;

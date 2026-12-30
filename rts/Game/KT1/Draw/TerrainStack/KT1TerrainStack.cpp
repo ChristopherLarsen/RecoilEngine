@@ -57,6 +57,8 @@
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 
+CONFIG(bool, KT1TerrainSkip).defaultValue(false).description("Leave out what can't show at a pixel of the ground: layers with no weight there, layers under a full one, detail that has faded to its mean colour. Same picture either way.");
+
 namespace KT1 {
 namespace TerrainStack {
 namespace {
@@ -161,7 +163,7 @@ public:
 private:
 	struct Loc { GLint lightDir = -1, ambient = -1, diffuse = -1, density = -1, cameraPos = -1, shadowsOn = -1, mapSize = -1,
 	             shadowTex = -1, shadowMat = -1, waterBase = -1, waterMin = -1, waterAbsorb = -1, infoTex = -1, infoGen = -1,
-	             infoMul = -1, infoOn = -1, fidelity = -1, playableRect = -1; bool mapSizeVec4 = false; };
+	             infoMul = -1, infoOn = -1, fidelity = -1, skipUnseen = -1, playableRect = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
 
@@ -256,6 +258,7 @@ private:
 		uniforms.infoMul = loc("infoTexIntensityMul");
 		uniforms.infoOn = loc("infoTexOn");
 		uniforms.fidelity = loc("fidelity");             // RND-001 20-070: the level-of-detail tier (Tier())
+		uniforms.skipUnseen = loc("skipUnseen");         // KT1TerrainSkip; an older game's shader has none
 		// Stack shaders declare vec2 or vec4. Only our hook writes mapSize, using the linked type.
 		GLint count = 0;
 		glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &count);
@@ -327,6 +330,7 @@ private:
 		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
+		if (u.skipUnseen >= 0) glUniform1i(u.skipUnseen, s->SkipUnseen() ? 1 : 0);
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
@@ -344,10 +348,17 @@ private:
 		return std::min(tier + PictureCuts::Now().groundTier, 2);   // DESIGN: 2 is the lowest path
 	}
 
+	// read again every 64th ground draw, as Tier()
+	bool SkipUnseen() {
+		if ((skipDraws++ & 63u) == 0) skip = configHandler->GetBool("KT1TerrainSkip");     // DESIGN: 64 draws, about one second
+		return skip;
+	}
+
 	Stack stack;
 	Textures tex;
 	Loc uniforms;
-	unsigned tierDraws = 0;
+	unsigned tierDraws = 0, skipDraws = 0;
+	bool skip = false;
 	int tier = 1;
 	Shader::IProgramObject* program = nullptr;
 	bool tried = false;

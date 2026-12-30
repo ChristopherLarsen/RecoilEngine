@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
 #include "Game/KT1/Core/FxEvents/FxWorld.h"
 #include "Game/KT1/Host/Snapshot.h"
+#include "Game/KT1/Host/StepRows.h"
 
 class CFeature;
 class CProjectile;
@@ -27,6 +28,11 @@ namespace KT1::Fx {
 
 class Publisher {
 public:
+	Publisher() = default;
+	~Publisher();
+	Publisher(const Publisher&) = delete;
+	Publisher& operator=(const Publisher&) = delete;
+
 	// game setup: sizes every buffer, commits the def tables and puts every snapshot on the board
 	void Start(const Core::Fx::FxDrawDefs& defs, const Core::Fx::BuildWorkConfig& work, int step, bool sampleShotVelocities);
 	void CaptureShotVelocities(int step);                                    // after Lua GameFrame
@@ -55,16 +61,28 @@ private:
 
 	void Defs(const Core::Fx::FxDrawDefs& defs, int step);
 	void Units(int step);                                                    // FxEventsPublish.cpp
+	void AddRuleFlags(const CUnit& unit, const Core::Fx::UnitNeed& need, Core::Fx::UnitFxSample& sample) const;
+	// KT1FxLate (FxEventsPublishLate.cpp): the step leaves rows, a picture that reads puts the last two steps' into the snapshots
+	void UnitsLate(int step);
+	void ShotsLate(int step, const Core::Fx::WorldQuery& world);
+	void CheckLate(int step, const Core::Fx::WorldQuery& world);
+	void Settle();
+	template<class T> void Put(Snapshot<T>& shown, StepRows<T>& rows, int id, uint32_t serial, const T& value) {
+		if (lateStep) rows.Add(id, serial, value);
+		else shown.Put(id, serial, value);
+	}
 	void Shots(int step, const Core::Fx::WorldQuery& world);
 	void Features(int step);
 	void AddFeature(const CFeature& feature);
 	void ReadUnits();                                                        // `unitAhead`, on all threads
 	Core::Fx::ShotSample ShotOf(const CProjectile& p, int step, const Core::Fx::WorldQuery& world) const;
 	Core::Fx::UnitNeed NeedOf(const CUnit& unit) const;
-	Core::Fx::UnitFxSample SampleOf(const CUnit& unit, const Core::Fx::UnitNeed& need) const;
+	Core::Fx::UnitFxSample SampleOf(const CUnit& unit, const Core::Fx::UnitNeed& need, bool askSonar = true) const;
 	void Boarding(const CUnit& unit);
 	void Build(const CUnit& unit, const Core::Fx::UnitNeed& need, int step);   // FxEventsPublishWork.cpp
 	void Track(const CUnit& unit);
+	void FindFeet(const CUnit& unit);                                        // its def's foot pieces, once
+	Core::Fx::TrackSample TrackOf(const CUnit& unit) const;                  // after FindFeet
 	void Muzzle(const CUnit& unit);
 	void Contrail(const CUnit& unit);
 	bool Aim(const Core::Fx::BuildTarget& work, Core::Fx::BuildSample& out) const;
@@ -102,6 +120,18 @@ private:
 	std::vector<int> featureGone;                   // sampled features destroyed since the last step: removed from `features` (RND-003-A)
 	Core::DenseIndex sampled;                       // the features that get a sample
 	std::vector<std::string_view> pieceNames;       // scratch: a model's piece names
+	StepRows<Core::Fx::UnitFxSample> unitRows;      // KT1FxLate: by place in the list of active units
+	StepRows<Core::Fx::ShotSample> shotRows;        // by place in the list of active projectiles
+	StepRows<Core::Fx::BuildSample> buildRows;
+	StepRows<Core::Fx::BoardingSample> boardingRows;
+	StepRows<Core::Fx::TrackSample> trackRows;
+	StepRows<Core::Fx::MuzzleSample> muzzleRows;
+	StepRows<Core::Fx::ContrailSample> contrailRows;
+	std::vector<uint8_t> unitMore;                  // scratch, by place: the unit needs more than its sample
+	std::vector<int32_t> unitPlace;                 // by unit id: its place in this step's list
+	std::vector<int32_t> sonars;                    // scratch
+	std::vector<const CUnit*> legged;               // scratch: this step's walkers
+	bool lateStep = false;                          // this step leaves rows
 	bool swept = false;                             // the features made before the event client are in `sampled`
 };
 

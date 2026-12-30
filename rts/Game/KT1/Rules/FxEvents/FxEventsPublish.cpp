@@ -28,11 +28,14 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
 #include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "System/float3.h"
+
+CONFIG(int, KT1FxLate).defaultValue(0).minimumValue(0).maximumValue(2).description("What the effects read of units and shots: 0 every step puts it into their tables, 1 a step only leaves rows and a picture puts the last two steps' into the tables, 2 as 1 with every row checked against 0. The effects are the same.");
 
 namespace KT1::Fx {
 
@@ -107,6 +110,15 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	sampled.Init(MAX_FEATURES);
 	pieceNames.reserve(PIECE_NAMES);
 	swept = false;
+	unitRows.Init(0);     // grown by the first steps that use them (KT1FxLate)
+	shotRows.Init(0);
+	buildRows.Init(0);
+	boardingRows.Init(0);
+	trackRows.Init(0);
+	muzzleRows.Init(0);
+	contrailRows.Init(0);
+	unitPlace.assign(maxUnits, -1);
+	SnapshotBoard::Get().SetSettle([](void* self) { static_cast<Publisher*>(self)->Settle(); }, this);
 }
 
 // the def tables, and what a step needs to know of each def
@@ -179,12 +191,17 @@ void Publisher::Step(int step, const CoreFx::WorldQuery& world) {
 		for (const int id : featureHandler.GetActiveFeatureIDs())
 			if (const CFeature* f = featureHandler.GetFeature(id)) { AddFeature(*f); SupComFeaturePre::Wake(id); }   // put once (carry mode)
 	}
-	{ SCOPED_TIMER("KT1::FxEvents::Units"); Units(step); }
-	{ SCOPED_TIMER("KT1::FxEvents::Shots"); Shots(step, world); }
+	const int late = configHandler->GetInt("KT1FxLate");
+	if (late == 0) Settle();     // rows of the steps before the switch was turned off
+	lateStep = late != 0;
+	{ SCOPED_TIMER("KT1::FxEvents::Units"); if (lateStep) UnitsLate(step); else Units(step); }
+	{ SCOPED_TIMER("KT1::FxEvents::Shots"); if (lateStep) ShotsLate(step, world); else Shots(step, world); }
+	if (late == 2) CheckLate(step, world);
+	lateStep = false;
 	{ SCOPED_TIMER("KT1::FxEvents::Features"); Features(step); }
 }
 
-CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed& need) const {
+CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed& need, bool askSonar) const {
 	CoreFx::UnitFxSample s;
 	s.pos = ToVec(u.pos);
 	s.vel = ToVec(u.speed);
@@ -200,7 +217,7 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	if (u.beingBuilt) s.flags |= CoreFx::UnitFlag::BeingBuilt;
 	if (u.isDead) s.flags |= CoreFx::UnitFlag::Dead;
 	if (u.GetTransporter() != nullptr) s.flags |= CoreFx::UnitFlag::Carried;
-	if (IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053
+	if (askSonar && IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053
 	if (IntelCoverageApi::InCloakField(u.id)) s.flags |= CoreFx::UnitFlag::InCloakField;   // 12-006
 	if (float fuel = 0.0f; u.unitDef->canfly && FuelApi::Get(u.id, fuel) && fuel <= 0.0f) s.flags |= CoreFx::UnitFlag::NoFuel;   // empty tank: no contrail
 	if (need.submarine) {
@@ -224,6 +241,27 @@ void Publisher::ReadUnits() {
 	for_mt_chunk(0, static_cast<int>(list.size()), [&](const int i) { unitAhead[i] = SampleOf(*list[i], NeedOf(*list[i])); }, Core::Move::LISTEN_CHUNK);
 }
 
+// what other rules say of the unit; reads their tables, so after the parallel pass
+void Publisher::AddRuleFlags(const CUnit& u, const CoreFx::UnitNeed& need, CoreFx::UnitFxSample& sample) const {
+	if (need.field != CoreFx::AmbientKind::None) {
+		// Read the owner's stamped reach after the parallel pass. Never advance a recharge timer here.
+		Core::IntelCoverage::RingRadii reach;
+		const bool ready = IntelCoverageApi::ReadRadii(u.id, u.allyteam, reach);
+		if (CoreFx::FieldOff(need.field, ready || IntelCoverageApi::Active(), reach)) sample.flags |= CoreFx::UnitFlag::FieldOff;
+	}
+	if (need.builder && !u.beingBuilt) {
+		// PARITY: the stealth upgrade of a commander or deputy has a look of its own while it works. The cloak upgrade takes its place.
+		using Core::Toggles::Cap;
+		if (!Toggles::Test(u.id, Cap::Stealth) && Toggles::Working(u.id, Cap::Stealth) && !Toggles::Allowed(u.id, Cap::Cloak)
+			&& IntelFactsApi::KindWorks(u.id, Core::Intel::Kind::Stealth)) sample.flags |= CoreFx::UnitFlag::SelfStealth;
+	}
+	if (need.extractor) {
+		// Read the saved switch, not the button (locked during upgrade) or the income rate.
+		const auto cap = Core::Toggles::Cap::Production;
+		if (Toggles::Test(u.id, cap) && !Toggles::Working(u.id, cap)) sample.flags |= CoreFx::UnitFlag::ExtractorOff;
+	}
+}
+
 // KT1 hot
 void Publisher::Units(int step) {
 	units.Begin(step);
@@ -241,23 +279,7 @@ void Publisher::Units(int step) {
 		const CoreFx::UnitNeed need = NeedOf(*u);
 		if (ahead && Core::Move::ListenChecks() && !(unitAhead[i] == SampleOf(*u, need))) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH fxunit f=%d unit=%d", step, u->id);
 		auto sample = ahead ? unitAhead[i] : SampleOf(*u, need);
-		if (need.field != CoreFx::AmbientKind::None) {
-			// Read the owner's stamped reach after the parallel pass. Never advance a recharge timer here.
-			Core::IntelCoverage::RingRadii reach;
-			const bool ready = IntelCoverageApi::ReadRadii(u->id, u->allyteam, reach);
-			if (CoreFx::FieldOff(need.field, ready || IntelCoverageApi::Active(), reach)) sample.flags |= CoreFx::UnitFlag::FieldOff;
-		}
-		if (need.builder && !u->beingBuilt) {
-			// PARITY: the stealth upgrade of a commander or deputy has a look of its own while it works. The cloak upgrade takes its place.
-			using Core::Toggles::Cap;
-			if (!Toggles::Test(u->id, Cap::Stealth) && Toggles::Working(u->id, Cap::Stealth) && !Toggles::Allowed(u->id, Cap::Cloak)
-				&& IntelFactsApi::KindWorks(u->id, Core::Intel::Kind::Stealth)) sample.flags |= CoreFx::UnitFlag::SelfStealth;
-		}
-		if (need.extractor) {
-			// Read the saved switch, not the button (locked during upgrade) or the income rate.
-			const auto cap = Core::Toggles::Cap::Production;
-			if (Toggles::Test(u->id, cap) && !Toggles::Working(u->id, cap)) sample.flags |= CoreFx::UnitFlag::ExtractorOff;
-		}
+		AddRuleFlags(*u, need, sample);
 		units.Put(u->id, SerialOf(unitSerial, u->id), sample);
 		if (need.builder) Build(*u, need, step);
 		if ((sample.flags & CoreFx::UnitFlag::Carried) != 0) Boarding(*u);

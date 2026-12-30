@@ -195,14 +195,20 @@ public:
 		entries.emplace_back(Key<T>(), &s);
 	}
 
+	// a publisher that leaves its steps as rows (StepRows.h) puts them here, before any reader gets a snapshot
+	using Settle = void (*)(void* owner);
+	void SetSettle(Settle call, void* owner) { settle = call; settleOwner = owner; }
+	void DropSettle(const void* owner) { if (settleOwner == owner) SetSettle(nullptr, nullptr); }
+
 	template<typename T> const Snapshot<T>* Find() const {
+		if (settle != nullptr) settle(settleOwner);
 		for (const auto& e : entries) {
 			if (e.first == Key<T>()) return static_cast<const Snapshot<T>*>(e.second);
 		}
 		return nullptr;
 	}
 
-	void Clear() { entries.clear(); }
+	void Clear() { entries.clear(); SetSettle(nullptr, nullptr); }
 
 private:
 	template<typename T> static const void* Key() {
@@ -211,6 +217,8 @@ private:
 	}
 
 	std::vector<std::pair<const void*, const void*>> entries;
+	Settle settle = nullptr;
+	void* settleOwner = nullptr;
 };
 
 } // namespace KT1
