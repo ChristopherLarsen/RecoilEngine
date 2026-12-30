@@ -43,6 +43,7 @@ CONFIG(int, KT1LocalMotionOnDemand).defaultValue(0).minimumValue(0).maximumValue
 CONFIG(int, KT1LocalMotionSamples).defaultValue(-2).minimumValue(-2).maximumValue(8).description("In a window with anti-aliasing: samples of the extra pictures KT1LocalMotion draws. -1 as the window, 0 none, -2 no extra pictures there.");
 CONFIG(int, KT1LocalMotionCamera).defaultValue(0).minimumValue(0).maximumValue(1).description("The extra pictures of KT1LocalMotion move the camera on while a pan key or the screen edge is held and while the zoom glides.");
 CONFIG(int, KT1StepsPerPicture).defaultValue(0).minimumValue(0).maximumValue(3).description("Most simulation steps between two full pictures, on this machine, while KT1LocalMotion can draw pictures during a step. 0 sets no limit.");
+CONFIG(int, KT1SmoothCamera).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1LocalMotion with the window's own anti-aliasing, moving the camera too, and at most this many simulation steps between two full pictures. 0: as KT1LocalMotionSamples, KT1LocalMotionCamera and KT1StepsPerPicture say. Can be changed in a match.");
 CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
 namespace KT1::AsyncView {
@@ -103,6 +104,7 @@ struct State {
 	float shownAhead = 0;            // ms along the course; the display thread's until AwaitRead
 	WindowCopy::Resolver resolver;   // main context
 	int multi = 0;                   // the window's samples
+	bool following = false;          // whether tex 9 has its storage
 	bool readable = true;            // false: no copy of the window's depth works
 	Scene::Frame scene;
 	bool record = false;
@@ -474,9 +476,9 @@ void Run(State* ptr) {
 				glUniform1i(glGetUniformLocation(p, "softCursor"), f.cursor);
 				const bool compareMesh = geometry && f.check && (mode==7 || mode==9) && !s.reference.empty() && previous==f.base;
 				bool drawn = false;
-				const auto render = [&](float at,bool advance,bool diagnostics=false) {
+				const auto render = [&](float at,bool advance,bool diagnostics=false,bool standing=false) {
 					const Vec4 zero{};
-					glUniform1i(glGetUniformLocation(p,"travelling"),rides && advance);
+					glUniform1i(glGetUniformLocation(p,"travelling"),rides && (advance || standing));
 					if (geometry && travel)
 						glUniform4fv(glGetUniformLocation(p,"shift"),1,(advance ? delta : zero).data());
 					if (geometry) {
@@ -550,6 +552,24 @@ void Run(State* ptr) {
 				if (audit || compareMesh) {
 					render(previous,false);
 					sample(still);
+				}
+				if (compareMesh && rides && s.composite.size()==still.size()) {
+					// The course's own pass with the camera where it was: the recorded picture again, effects and interface included.
+					constexpr std::array<float,16> same{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+					glUniformMatrix4fv(glGetUniformLocation(p,"reproject"),1,GL_FALSE,same.data());
+					render(previous,false,true,true);
+					sample(advanced);
+					glUniformMatrix4fv(glGetUniformLocation(p,"reproject"),1,GL_FALSE,next.reproject.data());
+					int apart=0, severe=0, pinned=0;
+					for (size_t i=0; i<advanced.size(); i+=4) {
+						int d=0;
+						for (int c=0;c<3;++c) d=std::max(d,std::abs(int(advanced[i+c])-int(s.composite[i+c])));
+						apart+=d>2; severe+=d>16;
+					}
+					render(pose,true,true);
+					sample(advanced);
+					for (size_t i=0; i<advanced.size(); i+=4) pinned+=std::equal(advanced.begin()+i,advanced.begin()+i+3,s.composite.begin()+i);
+					LOG("[KT1Course] tick=%d ahead=%.1f diff=%d severe=%d unmoved=%d",s.tick,t,apart,severe,pinned);
 				}
 				if (compareMesh && travel) {
 					// Isolate displacement with the model phase held fixed.
@@ -673,6 +693,13 @@ void Run(State* ptr) {
 	if (bound) s.bindContext(nullptr, nullptr);
 }
 
+// Not while the display thread reads a scene.
+void ReadSettings() {
+	const bool smooth = configHandler->GetInt("KT1SmoothCamera") != 0;
+	extraSamples = smooth ? -1 : configHandler->GetInt("KT1LocalMotionSamples");
+	followCamera = mode >= 8 && (smooth || configHandler->GetInt("KT1LocalMotionCamera") != 0);
+}
+
 void Init() {
 	initialized = true;
 	const int probe = configHandler->GetInt("KT1AsyncPresent");
@@ -682,8 +709,7 @@ void Init() {
 	mode = Core::DrawHost::Presentation(probe, enabled, replay);
 	measure = probe != 0;
 	separateEffects = configHandler->GetInt("KT1SplitEffects") != 0;
-	extraSamples = configHandler->GetInt("KT1LocalMotionSamples");
-	followCamera = mode >= 8 && configHandler->GetInt("KT1LocalMotionCamera") != 0;
+	ReadSettings();
 	onDemand = probe == 0 && configHandler->GetInt("KT1LocalMotionOnDemand") != 0;
 	LOG("[KT1Motion] option=%d layers=%d effective=%d ondemand=%d camera=%d", int(enabled), int(separateEffects), mode, int(onDemand), int(followCamera));
 	if (mode == 0) return;
@@ -788,7 +814,8 @@ void World(const CCamera& view, int tick) {
 	auto& f = s.frame;
 	f.cursor = false;
 	if (f.ready) { glDeleteSync(f.ready); f.ready = nullptr; }
-	if (w != s.width || h != s.height || samples != s.multi) {
+	if (w != s.width || h != s.height || samples != s.multi || followCamera != s.following) {
+		s.following = followCamera;
 		s.multi = samples;
 		Allocate(s, w, h);
 		LOG("[KT1Present] surface %dx%d samples=%d extra=%d depth=%x readable=%d", w, h, samples, extraSamples, s.resolver.depthFormat, int(s.readable));
@@ -1144,7 +1171,8 @@ bool HasGeometry() {
 }
 // Read once a turn of the main loop, so it can be changed in a match. The pose clock goes by the same number.
 int StepsWanted() {
-	stepsWanted = configHandler->GetInt("KT1StepsPerPicture");
+	stepsWanted = configHandler->GetInt("KT1SmoothCamera");
+	if (stepsWanted == 0) stepsWanted = configHandler->GetInt("KT1StepsPerPicture");
 	return stepsWanted;
 }
 
@@ -1169,6 +1197,7 @@ void SceneOpen() {
 	if (!state || !state->worker.joinable()) return;
 	Prof::ScopeTimer timer("KT1::AsyncView::SceneOpen");   // the wait for the display thread's reads
 	state->turn.AwaitRead();
+	ReadSettings();
 	if (state->released) {
 		// on the graphics card too: this frame's uploads come after the picture's draws
 		glWaitSync(state->released, 0, GL_TIMEOUT_IGNORED);
