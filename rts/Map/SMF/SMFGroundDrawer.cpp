@@ -404,6 +404,7 @@ void CSMFGroundDrawer::Draw(const DrawPass::e& drawPass)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// must be here because water renderers also call us
+	if (drawPass == DrawPass::Normal) drewPlainly = false; // KT1 hook: KT1DepthRedraw
 	if (!globalRendering->drawGround)
 		return;
 	// if entire map is under voidwater, no need to draw *ground*
@@ -424,6 +425,9 @@ void CSMFGroundDrawer::Draw(const DrawPass::e& drawPass)
 		// the entire map deferred
 		DrawDeferredPass(drawPass, alphaTest, combinedPass);
 	}
+
+	if (drawPass == DrawPass::Normal) // KT1 hook: KT1DepthRedraw
+		drewPlainly = drawForward && !combinedPass && !alphaTest && !wireframe && SelectRenderState(drawPass)->CanDrawForward(this);
 
 	if (drawForward && !combinedPass) {
 		DrawForwardPass(drawPass, alphaTest);
@@ -486,6 +490,13 @@ void CSMFGroundDrawer::DrawBorder(const DrawPass::e drawPass)
 	smfRenderStates[RENDER_STATE_SEL] = prvState;
 }
 
+
+// KT1 hook: KT1DepthRedraw
+void CSMFGroundDrawer::DrawBorderAgain()
+{
+	if (drawMapEdges)
+		DrawBorder(DrawPass::Normal);
+}
 
 void CSMFGroundDrawer::DrawShadowPass()
 {

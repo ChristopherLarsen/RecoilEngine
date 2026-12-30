@@ -30,6 +30,7 @@ public:
 
 	void MakeDepthBufferCopy();
 	uint32_t GetDepthBufferTexture(bool ms) const { return depthTextures[ms]; }
+	uint32_t PlainTarget() const; // KT1 hook: KT1DepthRedraw; the framebuffer of the plain copy if that is the only one wanted, else 0
 private:
 	// to be accessed with ScopedDepthBufferCopy
 	void AddConsumer(bool ms);
