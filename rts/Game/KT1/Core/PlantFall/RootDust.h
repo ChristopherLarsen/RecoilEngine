@@ -14,15 +14,15 @@ struct RootDust {
 
 // DESIGN: bound sight queries before they happen, independent of the viewer and the draw rate.
 struct RootQuota {
-	static constexpr int32_t LIMIT = 4;
+	static constexpr int32_t LIMIT = 4;   // a step of 30 a second; the rule passes the same load a second at another rate
 	int32_t step = -1, count = 0;
 
-	int32_t Take(int32_t now) {
+	int32_t Take(int32_t now, int32_t limit = LIMIT) {
 		if (step != now) {
 			step = now;
 			count = 0;
 		}
-		return count < LIMIT ? count++ : -1;
+		return count < limit ? count++ : -1;
 	}
 };
 
