@@ -26,8 +26,11 @@ struct SpeedChoices {
 	// 128 the give-way look works out on its copies where the lines meet (CrossField.h, with 8),
 	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h),
 	// 512 what each give-way look has to test is listed on all threads before the ground step (CrossField.h, with 8 and 128; off until measured),
-	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField, off until measured)
+	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField, off until measured),
+	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured)
 	int crowdFast = 251;
+	int hashOnce = 0;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2 and 8 against the serial turn and log a difference,
+	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum; off until measured
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
@@ -57,7 +60,8 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	};
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
-	c.crowdFast = read("kt1crowdfast", c.crowdFast, 2047);
+	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
+	c.hashOnce = read("kt1hashonce", c.hashOnce, 15);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 2047);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);

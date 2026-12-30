@@ -558,7 +558,9 @@ endif()
 		"|bool CSupComGroundMoveType::BuildCrossField(|bool CSupComGroundMoveType::BeginLooksAhead(|void CSupComGroundMoveType::LookAhead("
 		"|bool CSupComGroundMoveType::CrossingAhead(|float CSupComGroundMoveType::CrossReach(|KT1::Core::Move::CrossLook CSupComGroundMoveType::CrossLookOf("
 		"|void CSupComGroundMoveType::UpdateCrossing(|void CSupComGroundMoveType::CrossingUnits(|float CSupComGroundMoveType::BehindLook("
-		"|void CSupComGroundMoveType::GiveWayAmong(")
+		"|void CSupComGroundMoveType::GiveWayAmong("
+		"|std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead("
+		"|void CSupComGroundMoveType::WorkOutStep(|bool CSupComGroundMoveType::StepWorkedOut(")
 	string(CONCAT crowd_line_starts
 		"static std::pair<float, float> TerrainBox(|static bool AnyObjectOn("
 		"|bool CSupComGroundMoveType::FootprintFitsAt("

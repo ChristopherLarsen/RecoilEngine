@@ -31,11 +31,16 @@
 #include <limits>
 #include <vector>
 #include <string>
+#include <tuple>
+#include <typeinfo>
 #include <utility>
 
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Map/SupComHeightStamp.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h"
+#include "Game/KT1/Core/Move/HashOnce.h"
+#include "Game/KT1/Core/Move/StepAhead.h"
 #include "MoveDefHandler.h"
 #include "MoveMath/MoveMath.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -5171,9 +5176,7 @@ void CSupComGroundMoveType::SnapToLayer()
 		float3 dirs[3];
 		static_assert(sizeof(dirs) == sizeof(wlMemo.dirs));
 		std::memcpy(dirs, wlMemo.dirs.data(), sizeof(dirs));
-		owner->frontdir = dirs[0];
-		owner->rightdir = dirs[1];
-		owner->updir = dirs[2];
+		owner->SetDirs(dirs[0], dirs[1], dirs[2]);
 		onTerrain = !hover;
 		return;
 	}
@@ -5228,12 +5231,85 @@ void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
 	AdjustCornersToWaterLine(hover, factory);
 }
 
+static bool stepLoop = false;        // inside the serial ground loop
+static uint32_t stepOutside = 0;     // crowdOutside at its start
+
+// kt1crowdfast 2048: the ground under each unit's footprint and the way it tilts the unit, read on all threads before the serial ground
+// loop, for the place its step takes it to. The water line step takes them only where it finds the unit at that very place, with that
+// heading and footprint, and no height changed since: then they are what it would read itself. By unit id; not saved
+namespace {
+	struct WaterAhead {
+		int step = 0;
+		float x = 0.0f, z = 0.0f, footprintX = 0.0f, footprintZ = 0.0f;
+		short heading = 0;
+		float centre = 0.0f, corner[4] = {};
+		float3 up, front, right;   // of the plain tilt; up 0: none worked out
+	};
+	std::vector<WaterAhead> waterAhead;
+	int waterAheadStep = 0;
+	std::uint64_t waterAheadStamp = 0;
+	constexpr int WATER_AHEAD = 2048;
+
+	bool SameBits(const float3& a, const float3& b) { return std::memcmp(&a, &b, sizeof(float3)) == 0; }
+
+	// front right, front left, rear right, rear left
+	std::array<float3, 4> FootCorners(const float3& pos, short heading, float footprintX, float footprintZ)
+	{
+		const float3 fDir = GetVectorFromHeading(heading);
+		const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
+		const float3 fOff = fDir * (footprintZ * 0.5f);
+		const float3 rOff = rDir * (footprintX * 0.5f);
+		return {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
+	}
+	// the normal of the plane spanned by the two diagonals, not of length 1; zero: none
+	float3 CornerNormal(const std::array<float3, 4>& corners)
+	{
+		const float3 normal = (corners[0] - corners[3]).cross(corners[1] - corners[2]);
+		return (normal.y < 0.0f)? -normal: normal;
+	}
+}
+
+bool CSupComGroundMoveType::BeginWaterLineAhead()
+{
+	if ((CrowdFast() & WATER_AHEAD) == 0)
+		return false;
+	waterAheadStep++;
+	waterAheadStamp = SupComHeightStamp::Now();
+	if (int(waterAhead.size()) < int(unitHandler.MaxUnits()))
+		waterAhead.resize(unitHandler.MaxUnits());
+	return true;
+}
+
+// writes this unit's own entry and nothing else. A unit that stands is left to its water line record (SnapToLayer)
+void CSupComGroundMoveType::WaterLineAhead() const
+{
+	if (resultantForces.SqLength() <= 0.0f || submarine || footprintX <= 0.0f || footprintZ <= 0.0f
+			|| owner->GetTransporter() != nullptr || owner->IsSkidding() || owner->IsFalling() || owner->IsFlying())
+		return;
+	WaterAhead& w = waterAhead[owner->id];
+	const float3 pos = owner->pos + resultantForces;
+	w.x = pos.x;
+	w.z = pos.z;
+	w.footprintX = footprintX;
+	w.footprintZ = footprintZ;
+	w.heading = owner->heading;
+	w.centre = CGround::GetHeightReal(pos.x, pos.z);
+	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
+	std::array<float3, 4> corners = FootCorners(pos, w.heading, footprintX, footprintZ);
+	for (int i = 0; i < 4; ++i) {
+		w.corner[i] = CGround::GetHeightReal(corners[i].x, corners[i].z);
+		corners[i].y = hover? std::max(w.corner[i], 0.0f): w.corner[i];
+	}
+	w.up = ZeroVector;
+	if (float3 normal = CornerNormal(corners); !owner->upright && normal.SqLength() > 0.0f) {
+		w.up = normal.Normalize();
+		std::tie(w.front, w.right) = CSolidObject::TiltedDirs(w.heading, w.up);
+	}
+	w.step = waterAheadStep;
+}
+
 void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* factory, bool lookForDeck)
 {
-	const float3 fDir = GetVectorFromHeading(owner->heading);
-	const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
-	const float3 fOff = fDir * (footprintZ * 0.5f);
-	const float3 rOff = rDir * (footprintX * 0.5f);
 	const float3& pos = owner->pos;
 
 	// The recoil spring (03-068) does not run on the ground, nor for a hover unit (RecoilTilt.h). A hover unit's lean and wobble
@@ -5246,7 +5322,26 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 		KT1::Core::Move::HoverLean::StepFrame(hoverLean, recoilTilt, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 
 	// footprint corners: front right, front left, rear right, rear left
-	float3 corners[4] = {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
+	std::array<float3, 4> corners = FootCorners(pos, owner->heading, footprintX, footprintZ);
+
+	const WaterAhead* ahead = nullptr;
+	if ((CrowdFast() & WATER_AHEAD) != 0 && size_t(owner->id) < waterAhead.size()) {
+		const WaterAhead& w = waterAhead[owner->id];
+		if (w.step == waterAheadStep && w.x == pos.x && w.z == pos.z && w.heading == owner->heading && w.footprintX == footprintX
+				&& w.footprintZ == footprintZ && waterAheadStamp == SupComHeightStamp::Now())
+			ahead = &w;
+		if (ahead != nullptr && (CrowdFast() & 4) != 0) {
+			bool same = ahead->centre == CGround::GetHeightReal(pos.x, pos.z);
+			for (int i = 0; i < 4; ++i)
+				same = same && ahead->corner[i] == CGround::GetHeightReal(corners[i].x, corners[i].z);
+			if (ahead->up.y > 0.0f) {
+				const auto [front, right] = CSolidObject::TiltedDirs(owner->heading, ahead->up);
+				same = same && SameBits(front, ahead->front) && SameBits(right, ahead->right);
+			}
+			if (!same)
+				LOG_L(L_WARNING, "[KT1Crowd] MISMATCH water line f=%d unit=%d", gs->frameNum, owner->id);
+		}
+	}
 
 	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
 	// every snap (no saved state); each corner and the centre sample that one deck only
@@ -5254,16 +5349,17 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 		CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f), owner);
 
 	float hMean = 0.0f;
-	const float centreGround = CGround::GetHeightReal(pos.x, pos.z);
+	const float centreGround = (ahead != nullptr)? ahead->centre: CGround::GetHeightReal(pos.x, pos.z);
 	const float centreLift = deck.Lift(pos.x, pos.z);
 	const float centreHeight = (hover? std::max(centreGround, 0.0f): centreGround) + centreLift;
 	bool supported = centreLift > 0.0f;
 	float hMin = centreHeight;
 	float hMax = hMin;
 
-	for (float3& c: corners) {
+	for (int i = 0; i < 4; ++i) {
+		float3& c = corners[i];
 		// hover units: the higher of the terrain and the water surface (height 0) under each corner
-		c.y = CGround::GetHeightReal(c.x, c.z);
+		c.y = (ahead != nullptr)? ahead->corner[i]: CGround::GetHeightReal(c.x, c.z);
 		c.y = hover? std::max(c.y, 0.0f): c.y;
 		const float lift = deck.Lift(c.x, c.z);
 		supported |= lift > 0.0f;
@@ -5310,10 +5406,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 		return;
 
 	// tilt: the normal of the plane spanned by the two diagonals
-	float3 normal = (corners[0] - corners[3]).cross(corners[1] - corners[2]);
-
-	if (normal.y < 0.0f)
-		normal = -normal;
+	float3 normal = CornerNormal(corners);
 
 	if (normal.SqLength() <= 0.0f)
 		return;
@@ -5325,12 +5418,109 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	if (shown.rx != 0.0f || shown.rz != 0.0f)
 		upDir = (upDir + float3{shown.rx, 0.0f, shown.rz}).Normalize();
 
-	owner->UpdateDirVectors(upDir);
+	if (ahead != nullptr && SameBits(upDir, ahead->up)) {
+		KT1::Core::Move::CrowdTouch(owner->id);   // as UpdateDirVectors
+		owner->SetDirs(ahead->front, ahead->right, upDir);
+	} else {
+		owner->UpdateDirVectors(upDir);
+	}
 	owner->UpdateMidAndAimPos();
 }
 
 
+// The serial turn of a unit has two halves. TakeStep is its own step: it reads this unit, the ground, and what does not move (structures,
+// the factory it leaves), and writes this unit only, so it may be worked out ahead (StepAhead.h). LookRound reads the other movers as they are
+// by this unit's turn: those before it in the loop's order have had theirs, those after it have not.
 bool CSupComGroundMoveType::Update()
+{
+	int step = 0;
+	if (!StepWorkedOut(step))
+		step = TakeStep();
+	return (step & STEP_GOES_ON) != 0 && LookRound((step & STEP_MOVED) != 0, (step & STEP_NO_GAP) != 0);
+}
+
+// the memory a unit's own step writes: its place and speed, its directions and points, its mover (which holds no memory elsewhere that the step
+// changes). Not the marks of the quad field's searches, which other threads write
+std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans()
+{
+	const auto span = [](void* first, void* last, size_t lastSize) {
+		return KT1::Core::Move::StepSpan{first, size_t(static_cast<char*>(last) - static_cast<char*>(first)) + lastSize};
+	};
+	static_assert(sizeof(CSupComGroundMoveType) % 4 == 0);
+	return {span(&owner->pos, &owner->speed, sizeof(owner->speed)), span(&owner->frontdir, &owner->aimPos, sizeof(owner->aimPos)),
+		KT1::Core::Move::StepSpan{static_cast<void*>(this), sizeof(CSupComGroundMoveType)}};
+}
+
+bool CSupComGroundMoveType::BeginStepsAhead(int units)
+{
+	using namespace KT1::Core::Move;
+	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !hashOnce.On() || units < LISTEN_FEW || SupComExactVerify::On() || YieldLog())
+		return false;
+	stepAhead.Begin(unitHandler.MaxUnits(), ThreadPool::MAX_THREADS);
+	if (waterLineMemos.size() < unitHandler.MaxUnits())
+		waterLineMemos.resize(unitHandler.MaxUnits());
+	return true;
+}
+
+// any thread. The units left out take their step in their turn: it may write more than the spans, a synced value outside HashOnce, or something shared
+void CSupComGroundMoveType::WorkOutStep()
+{
+	using namespace KT1::Core::Move;
+	if (typeid(*this) != typeid(CSupComGroundMoveType) || submarine || owner->GetTransporter() != nullptr || owner->IsSkidding()
+			|| owner->IsFalling() || owner->IsFlying() || owner->exitFactoryId >= 0 || owner->requestRemoveUnloadTransportId || ReturnPad(owner) >= 0
+			|| gs->frameNum == owner->creationFrame || !WaypointsSynced())
+		return;
+
+	const auto spans = StepSpans();
+	const bool check = (matchSpeed.hashOnce & HASH_CHECK) != 0;
+	// checking: nothing else of the unit changes either
+	const unsigned char* unit = reinterpret_cast<const unsigned char*>(static_cast<const CUnit*>(owner));
+	std::vector<unsigned char> whole;
+	if (check)
+		whole.assign(unit, unit + sizeof(CUnit));
+
+	stepAhead.Take(owner->id, ThreadPool::GetThreadNum(), spans, [this] {
+		const int step = TakeStep();
+		return ((step & STEP_GOES_ON) != 0 && NoGapOnWay())? step | STEP_NO_GAP: step;
+	});
+	owner->Kt1Mirror();   // it stands where it stood, for the others
+
+	if (!check)
+		return;
+	const auto in = [&](size_t i, const void* first, size_t bytes) {
+		const size_t from = static_cast<const unsigned char*>(first) - unit;
+		return i >= from && i < from + bytes;
+	};
+	for (size_t i = 0; i < sizeof(CUnit); ++i) {
+		if (unit[i] != whole[i] && !in(i, &owner->mtTempNum, sizeof(owner->mtTempNum))) {
+			LOG_L(L_WARNING, "[KT1HashOnce] MISMATCH step outside f=%d unit=%d byte=%d of %d", gs->frameNum, owner->id, int(i), int(sizeof(CUnit)));
+			break;
+		}
+	}
+}
+
+// in this unit's turn: its step as it was worked out, if that still holds
+bool CSupComGroundMoveType::StepWorkedOut(int& step)
+{
+	using namespace KT1::Core::Move;
+	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !stepLoop || stepOutside != crowdOutside || !stepAhead.Holds(owner->id))
+		return false;
+	if ((matchSpeed.hashOnce & HASH_CHECK) != 0) {
+		bool same = false;
+		step = stepAhead.Check(owner->id, StepSpans(), [this] {
+			const int now = TakeStep();
+			return ((now & STEP_GOES_ON) != 0 && NoGapOnWay())? now | STEP_NO_GAP: now;
+		}, same);
+		if (!same)
+			LOG_L(L_WARNING, "[KT1HashOnce] MISMATCH step f=%d unit=%d", gs->frameNum, owner->id);
+		return true;
+	}
+	step = stepAhead.Give(owner->id);
+	owner->Kt1Mirror();
+	return true;
+}
+
+int CSupComGroundMoveType::TakeStep()
 {
 	// DESIGN: retire beyond three squares from the footprint, past the
 	// ordinary ramp target and first turn. Never extend exitFactoryId.
@@ -5379,7 +5569,7 @@ bool CSupComGroundMoveType::Update()
 	if (LayerTransitionActive() && owner->GetTransporter() == nullptr) {
 		owner->SetVelocityAndSpeed(ZeroVector);
 		AdjustPosToWaterLine();
-		return false;
+		return 0;
 	}
 
 	bool moved;
@@ -5387,7 +5577,15 @@ bool CSupComGroundMoveType::Update()
 		KT1::StepCosts::Slice timer(KT1::StepCosts::GBase, KT1::StepCosts::Sample(gs->frameNum, owner->id));
 		moved = CGroundMoveType::Update();
 	}
+	if (YieldLog() && FootprintBlocked(owner->pos) && owner->pos.SqDistance2D(updStart) > 1e-4f)
+		LOG("[SupComYield] f=%d unit %d on impassable squares: moved in its update (%.2f, %.2f) to (%.1f, %.1f) brk %d ho %d blk %d", gs->frameNum, owner->id, owner->pos.x - updStart.x, owner->pos.z - updStart.z, owner->pos.x, owner->pos.z, int(scBraking), scHandoverFrames, scBlockedFrames);
+	dbgEndPos = owner->pos;
+	return STEP_GOES_ON | (moved? STEP_MOVED: 0);
+}
 
+// noGap: UpdateGapQueue's look for a gap has been made already and found none
+bool CSupComGroundMoveType::LookRound(bool moved, bool noGap)
+{
 	// MOV-020 R1 (courses L6087, commander course 3 advance 1.1 elmos): while a unit with the waypoint dip coasts between
 	// queued points, the game's inserted waypoint step is first polled at the command AI's slow update (up to 15 frames
 	// later, the unit long past the advance radius); the command AI is polled every frame of the coast, as an arrival does
@@ -5404,10 +5602,6 @@ bool CSupComGroundMoveType::Update()
 	    owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius) && ArrivalAllowed() && HasFurtherPoint())
 		arrivePolls.push_back(owner->id);
 
-	if (YieldLog() && FootprintBlocked(owner->pos) && owner->pos.SqDistance2D(updStart) > 1e-4f)
-		LOG("[SupComYield] f=%d unit %d on impassable squares: moved in its update (%.2f, %.2f) to (%.1f, %.1f) brk %d ho %d blk %d", gs->frameNum, owner->id, owner->pos.x - updStart.x, owner->pos.z - updStart.z, owner->pos.x, owner->pos.z, int(scBraking), scHandoverFrames, scBlockedFrames);
-	dbgEndPos = owner->pos;
-
 	// Keep the saved layer snapshot current. Live queries also work before this first update (03-074).
 	if (seabedSwitchDepth > 0.0f) {
 		SupComMoveTimers::Section st(SupComMoveTimers::GSeabed);
@@ -5418,8 +5612,10 @@ bool CSupComGroundMoveType::Update()
 
 	// a ship on dry ground is on a layer its movement cannot use: 1% of its max health per tick (03-078/083)
 	if (owner->moveDef != nullptr && owner->moveDef->speedModClass == MoveDef::Ship && !submarine &&
-	    CGround::GetHeightReal(owner->pos.x, owner->pos.z) > 0.0f && !owner->isDead)
+	    CGround::GetHeightReal(owner->pos.x, owner->pos.z) > 0.0f && !owner->isDead) {
+		KT1::Core::Move::stepAhead.Stale(); // KT1 hook: march cost; whatever listens may do anything
 		owner->DoDamage(DamageArray(owner->maxHealth * 0.01f), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);
+	}
 
 	// arrived (or stopped) after making way: an ordinary idle unit again
 	if (scYielding && progressState != Active) {
@@ -5437,7 +5633,7 @@ bool CSupComGroundMoveType::Update()
 	const bool sample=KT1::StepCosts::Sample(gs->frameNum,owner->id);
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Gap,sample);
-		UpdateGapQueue();
+		UpdateGapQueue(noGap);
 	}
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
@@ -5615,7 +5811,8 @@ int CSupComGroundMoveType::RememberedGap(const float3& wp, float3& at) const
 // It tests the footprint at the place and at its width beside it. In the serial loop only: it fills the tiles
 bool CSupComGroundMoveType::NoWallNear(const float3& p, float within) const
 {
-	static KT1::Core::Move::OpenGround open;
+	static std::array<KT1::Core::Move::OpenGround, ThreadPool::MAX_THREADS> opens;   // each thread reads the ground for itself
+	KT1::Core::Move::OpenGround& open = opens[ThreadPool::GetThreadNum()];
 	const MoveDef* md = owner->moveDef;
 	const float span = std::max(md->xsize, md->zsize) * SQUARE_SIZE;
 	const auto [stepX, stepZ] = TerrainBox(md, footprintX, footprintZ);
@@ -5634,17 +5831,7 @@ bool CSupComGroundMoveType::NoWallNear(const float3& p, float within) const
 // passing: a place on the way, another one at each look. Remembering it would only push out the waypoints' gaps
 bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir, bool passing) const
 {
-	const int fast = CrowdFast();
-	const bool open = passing && (fast & 64) != 0;
-	const int axis = open? (NoWallNear(wp, 0.0f)? -1: FindGap(wp, at)): (fast & 2)? RememberedGap(wp, at): FindGap(wp, at);
-
-	if ((fast & 4) != 0 && (open || (fast & 2) != 0)) {
-		float3 freshAt;
-		const int fresh = FindGap(wp, freshAt);
-		if (fresh != axis || (fresh >= 0 && (freshAt.x != at.x || freshAt.z != at.z)))
-			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH gap f=%d unit=%d axis=%d fresh=%d", gs->frameNum, owner->id, axis, fresh);
-	}
-
+	const int axis = GapAxisAt(wp, at, passing);
 	if (axis < 0)
 		return false;
 
@@ -5856,7 +6043,76 @@ bool CSupComGroundMoveType::WaitsForOpposed() const
 	return gqOpposed && gqKey >= 0 && gqFrame >= 0 && (gs->frameNum - gqBestFrame) < SGAP_WAIT_MAX;
 }
 
-void CSupComGroundMoveType::UpdateGapQueue()
+// the axis of a gap in the terrain at the waypoint, else -1; reads no unit
+int CSupComGroundMoveType::GapAxisAt(const float3& wp, float3& at, bool passing) const
+{
+	const int fast = CrowdFast();
+	const bool open = passing && (fast & 64) != 0;
+	const int axis = open? (NoWallNear(wp, 0.0f)? -1: FindGap(wp, at)): (fast & 2)? RememberedGap(wp, at): FindGap(wp, at);
+
+	if ((fast & 4) != 0 && (open || (fast & 2) != 0)) {
+		float3 freshAt;
+		const int fresh = FindGap(wp, freshAt);
+		if (fresh != axis || (fresh >= 0 && (freshAt.x != at.x || freshAt.z != at.z)))
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH gap f=%d unit=%d axis=%d fresh=%d", gs->frameNum, owner->id, axis, fresh);
+	}
+	return axis;
+}
+
+// true: UpdateGapQueue would look for a new gap and find none, whoever stands about: there is none in the terrain and none between structures
+// at any place it looks. Reads this unit, its path, the ground and the structures; the places are UpdateGapQueue's own, in its order
+bool CSupComGroundMoveType::NoGapOnWay() const
+{
+	if (gqKey >= 0 || !GapQueueOn() || progressState != Active || scYielding)
+		return false;
+	const float3& pos = owner->pos;
+	const float queueReach = GapRouteOn()? KT1::Core::Move::GapQueueReach(HalfSize() * 2.0f, SQUARE_SIZE): GAPQ_REACH;
+	const float queueLook = std::max(GAPQ_REACH * 3.0f, queueReach * 1.4f);
+	float3 at, dir;
+	float depth = 0.0f;
+	bool found = false;
+
+	for (const float3& wp: {static_cast<float3>(currWayPoint), static_cast<float3>(nextWayPoint)}) {
+		if (wp.SqDistance2D(pos) <= Square(queueLook) && GapAxisAt(wp, at, false) >= 0)
+			return false;
+	}
+	if (GapRouteOn() && ((gs->frameNum + owner->id) % GAPQ_SCAN_EVERY) == 0 && !((CrowdFast() & 64) != 0 && NoWallNear(pos, queueLook))) {
+		std::vector<float3> route;
+		RouteAhead(route);
+		if (SteersAhead())
+			KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
+		KT1::Core::Move::AlongRoute(int(route.size()), KT1::Core::Move::AimPoint{pos.x, pos.z},
+			[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, queueLook, [&](KT1::Core::Move::AimPoint p) {
+				return found = GapAxisAt(float3(p.x, pos.y, p.z), at, true) >= 0;
+			});
+		if (found)
+			return false;
+	}
+	if (StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0 && !NoStructureNear(pos, SGAP_LOOK)) {
+		for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
+			float3 way = (to - pos) * XZVector;
+			const float len = std::min(way.Length2D(), SGAP_LOOK);
+			const float3 step = way.SafeNormalize2D();
+			for (float d = SQUARE_SIZE; d <= len; d += SQUARE_SIZE) {
+				if (StructureGapAt(pos + step * d, at, dir, depth))
+					return false;
+			}
+		}
+		if (pathID != 0 && !useRawMovement) {   // SupComGapPathPoints or not: a gap found here only leaves the look to the turn
+			std::vector<float3> route;
+			RouteAhead(route);
+			KT1::Core::Move::AlongRoute(int(route.size()), KT1::Core::Move::AimPoint{pos.x, pos.z},
+				[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, SGAP_LOOK, [&](KT1::Core::Move::AimPoint p) {
+					return found = StructureGapAt(float3(p.x, pos.y, p.z), at, dir, depth);
+				});
+			if (found)
+				return false;
+		}
+	}
+	return true;
+}
+
+void CSupComGroundMoveType::UpdateGapQueue(bool noGap)
 {
 	// runs in the serial move type update: it reads other units' queue state, written here or in the parallel phase
 	// 03-023: the held queue wait (gqHeld from the speed step, gqAhead from this call's last run) snapshotted
@@ -5884,6 +6140,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 	// a new gap: the current or the next waypoint, at least half a footprint ahead with the goal beyond it, not the one
 	// passed on this order
+	const bool check = noGap && (KT1::Core::Move::matchSpeed.hashOnce & KT1::Core::Move::HASH_CHECK) != 0;
+	if (gqKey < 0 && noGap && !check)
+		return;
 	if (gqKey < 0) {
 		{
 			KT1::StepCosts::Slice timer(KT1::StepCosts::Waypoints,KT1::StepCosts::Sample(gs->frameNum,owner->id));
@@ -5985,6 +6244,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 		if (gqKey < 0)
 			return;
+		if (check)
+			LOG_L(L_WARNING, "[KT1HashOnce] MISMATCH gap f=%d unit=%d key=%d", gs->frameNum, owner->id, gqKey);
 	}
 
 	// one that came to stand in it since: out of the queue as well (GapHasStander)
@@ -6435,6 +6696,8 @@ void CSupComGroundMoveType::BeginCrossStep(bool on)
 {
 	if (!on)
 		crossLooksBefore = crossLooks;
+	stepLoop = on;
+	stepOutside = KT1::Core::Move::crowdOutside;
 	crossStep = on && (CrowdFast() & 8) != 0;
 	KT1::Core::Move::crowdUnit = crossStep ? KT1::Core::Move::BETWEEN_UNITS : KT1::Core::Move::NO_GROUND_STEP;
 	crossBuilt = false;
@@ -7050,6 +7313,7 @@ void CSupComGroundMoveType::UpdateYieldReturn()
 		LOG("[SupComYield] f=%d unit %d returns towards its place (%.0f, %.0f) via (%.0f, %.0f), from (%.0f, %.0f)", gs->frameNum, owner->id, yieldHome.x, yieldHome.z, best.x, best.z, owner->pos.x, owner->pos.z);
 
 	yieldInternal = true;
+	KT1::Core::Move::stepAhead.Stale(); // KT1 hook: march cost
 	StartMoving(best, SQUARE_SIZE * 0.5f);
 	yieldInternal = false;
 	scYielding = true;

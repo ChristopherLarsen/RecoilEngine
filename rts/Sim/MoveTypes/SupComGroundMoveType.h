@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Game/KT1/Core/Move/StepAhead.h" // KT1 hook: march cost
 #include "GroundMoveType.h"
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
@@ -61,6 +62,12 @@ public:
 	/// kt1crowdfast 512: true: LookAhead for every unit, on any thread, before the loop's first unit
 	static bool BeginLooksAhead();
 	void LookAhead() const;
+	/// kt1hashonce 8: true: WorkOutStep for every unit, on any thread, before the loop and before BeginCrossStep
+	static bool BeginStepsAhead(int units);
+	void WorkOutStep();
+	/// kt1crowdfast 2048: true: WaterLineAhead for every unit, on any thread, before the loop's first unit
+	static bool BeginWaterLineAhead();
+	void WaterLineAhead() const;
 	static void CrossUnitDone(const CUnit* u);
 
 	CSupComGroundMoveType(CUnit* owner);
@@ -234,7 +241,15 @@ private:
 	void CoveredStopOnContact();
 	void CoverCrossHold();
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
-	void UpdateGapQueue();
+	// Update's two halves, and the first one ahead of its turn (kt1hashonce 8)
+	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
+	int TakeStep();
+	bool LookRound(bool moved, bool noGap);
+	bool StepWorkedOut(int& step);
+	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
+	int GapAxisAt(const float3& wp, float3& at, bool passing) const;
+	bool NoGapOnWay() const;
+	void UpdateGapQueue(bool noGap);
 	void UpdateCrossing();
 	// KT1 march cost (Core/Move/CrossField.h)
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);

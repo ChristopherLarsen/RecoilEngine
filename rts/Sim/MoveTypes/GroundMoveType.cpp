@@ -54,6 +54,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/creg/STL_Tuple.h"
 #include "System/EventHandler.h"
+#include "Game/KT1/Core/Move/StepAhead.h" // KT1 hook: march cost
 #include "System/Log/ILog.h"
 #include "System/FastMath.h"
 #include "System/SpringMath.h"
@@ -2766,6 +2767,7 @@ void CGroundMoveType::StopEngine(bool callScript, bool hardStop) {
 /* Called when the unit arrives at its goal. */
 void CGroundMoveType::Arrived(bool callScript)
 {
+	KT1::Core::Move::stepAhead.Stale(); // KT1 hook: march cost; the order's end may start or stop others
 	RECOIL_DETAILED_TRACY_ZONE;
 	// can only "arrive" if the engine is active
 	if (progressState == Active) {
@@ -2791,6 +2793,7 @@ No more trials will be done before a new goal is given.
 */
 void CGroundMoveType::Fail(bool callScript)
 {
+	KT1::Core::Move::stepAhead.Stale(); // KT1 hook: march cost; the order's end may start or stop others
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!ThreadPool::IsInMultiThreadedSection());
 	LOG_L(L_DEBUG, "[%s] unit %i failed", __func__, owner->id);
@@ -3865,6 +3868,35 @@ void CGroundMoveType::KT1FaceBody(const float3& pos) {
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 }
 
+
+// otherwise a turn may ask weapon[0] whether it reaches its point
+bool CGroundMoveType::SupComTurnsAlone() const { return kt1FaceBody || !useMainHeading || owner->weapons.empty(); }
+
+CGroundMoveType::TurnWords CGroundMoveType::GetTurnWords() const
+{
+	TurnWords w;
+	size_t i = 0;
+	const auto V = [&](const float3& v) { for (const float f: {v.x, v.y, v.z}) w.words[i++] = std::bit_cast<std::uint32_t>(f); };
+	V(owner->midPos); V(owner->aimPos); V(owner->frontdir); V(owner->rightdir); V(owner->updir); V(flatFrontDir);
+	w.words[i++] = std::bit_cast<std::uint32_t>(turnSpeed);
+	w.words[i++] = std::uint32_t(std::uint16_t(short(owner->heading))) | std::uint32_t(std::uint16_t(wantedHeading)) << 16;
+	return w;
+}
+
+void CGroundMoveType::SetTurnWords(const TurnWords& w)
+{
+	size_t i = 0;
+	const auto V = [&]() { float3 v; for (float* f: {&v.x, &v.y, &v.z}) *f = std::bit_cast<float>(w.words[i++]); return v; };
+	CSolidObject::Unhashed(owner->midPos, V());
+	CSolidObject::Unhashed(owner->aimPos, V());
+	CSolidObject::Unhashed(owner->frontdir, V());
+	CSolidObject::Unhashed(owner->rightdir, V());
+	CSolidObject::Unhashed(owner->updir, V());
+	flatFrontDir = V();
+	turnSpeed = std::bit_cast<float>(w.words[i++]);
+	CSolidObject::Unhashed(owner->heading, short(w.words[i] & 0xffff));
+	wantedHeading = short(w.words[i] >> 16);
+}
 
 /**
 * @brief Orients owner so that weapon[0]'s arc includes mainHeadingPos
