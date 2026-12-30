@@ -32,6 +32,16 @@ namespace KT1::Core::DrawHost {
 			&& !replay && !spectator && !paused && !skipping && geometry;
 	}
 
+	// How many simulation steps may run before the next full picture (setting KT1StepsPerPicture); 0 sets no limit. It never
+	// changes a step, only when it runs. It holds in a network match too, where a slow machine then falls behind and the
+	// server's pace rule answers as it does today. A client CATCH_UP_S behind (joining, reconnecting, an observer nobody waits
+	// for) is not limited, so it can close the gap.
+	inline constexpr int CATCH_UP_S = 2;   // DESIGN: over the 1 s a counted player can be behind
+	inline int StepsBeforePicture(int wanted, int stepsBehind, int stepsPerSecond, bool replay, bool paused, bool skipping, bool geometry) {
+		if (wanted <= 0 || replay || paused || skipping || !geometry) return 0;
+		return stepsBehind > CATCH_UP_S * stepsPerSecond ? 0 : wanted;
+	}
+
 	// The display thread shows a picture only when a step is still running this long after the last one, so while every recent
 	// step ended well before, nobody looks at the copies made for it. The first long step after a calm stretch then shows
 	// none in between; the frames after it have their copies again.
@@ -54,8 +64,10 @@ namespace KT1::Core::DrawHost {
 		float interval = Nominal();
 		bool smooth = false;
 
-		void Next(int frame, float elapsedMs, bool playing) {
-			smooth = playing && tick >= 0 && frame == tick + 1 && elapsedMs > 0 && elapsedMs < std::max(150.f, 1.5f * Nominal() + 50.f);
+		// steps: how many may have run since the last picture. After more than one, the last step's movement is spread over the
+		// whole time, and what the earlier ones moved shows as a jump.
+		void Next(int frame, float elapsedMs, bool playing, int steps = 1) {
+			smooth = playing && tick >= 0 && frame > tick && frame - tick <= std::max(1, steps) && elapsedMs > 0 && elapsedMs < std::max(150.f, 1.5f * Nominal() + 50.f);
 			tick = frame;
 			interval = smooth ? std::clamp(interval + (elapsedMs - interval) * 0.25f, 16.f, std::max(100.f, 1.5f * Nominal())) : Nominal();
 		}
