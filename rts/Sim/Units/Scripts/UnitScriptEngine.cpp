@@ -8,6 +8,7 @@
 #include "CobFileHandler.h"
 #include "UnitScript.h"
 #include "UnitScriptFactory.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: FrameBench
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -150,19 +151,24 @@ void CUnitScriptEngine::NativeFrame(int frame)
 	// by index: a script may make units, which add theirs to the list; those start at the next frame
 	const size_t n = nativeScripts.size();
 	for (size_t i = 0; i < n && i < nativeScripts.size(); ++i)
+	{
+		const KT1::StepCosts::Slice t(KT1::StepCosts::SPNative, (frame + i) % 13 == 0);
 		nativeScripts[i]->NativeFrame(frame);
+	}
 }
 
 void CUnitScriptEngine::Tick(int deltaTime)
 {
 	SCOPED_TIMER("CUnitScriptEngine::Tick");
 
-	NativeFrame(gs->GetLuaSimFrame());
+	using KT1::StepCosts::Slice;
+	{ const Slice t(KT1::StepCosts::SPScripts); NativeFrame(gs->GetLuaSimFrame()); }
 	cobEngine->Tick(deltaTime);
 
 	// tick all (COB or LUS) script instances that have registered themselves as animating
 	{
 		ZoneScopedN("CUnitScriptEngine::Tick(MT)");
+		const Slice t(KT1::StepCosts::SPAnim);
 
 		// setting currentScript = animating[i]; is not required here, only in ST section below
 		for_mt(0, animating.size(), [&](const int i) {
@@ -171,6 +177,7 @@ void CUnitScriptEngine::Tick(int deltaTime)
 	}
 	{
 		ZoneScopedN("CUnitScriptEngine::Tick(ST)");
+		const Slice t(KT1::StepCosts::SPAnimEnd);
 
 		uint32_t cs = 0;
 		for (size_t i = 0; i < animating.size(); /*NO-OP*/) {

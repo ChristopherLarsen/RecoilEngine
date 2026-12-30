@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle/peace music
 #include "Game/KT1/Host/Patrol.h"
 #include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
@@ -1095,6 +1096,7 @@ void CGame::KillRendering()
 	icon::iconHandler.Kill();
 	spring::SafeDelete(geometricObjects);
 	KT1::AsyncView::Shutdown(); // KT1 hook: AsyncView
+	KT1::FrameBench::Stop(); // KT1 hook: FrameBench (no more extra pictures)
 	worldDrawer.Kill();
 	sceneTarget.Kill();
 
@@ -1880,7 +1882,7 @@ void CGame::SimFrame() {
 	const int patrolMode = localTrials | KT1::Core::Move::matchSpeed.patrol;
 	KT1::Patrol::mode = patrolMode;
 	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", patrolMode);
-	KT1::StepCosts::trace = profile;
+	KT1::StepCosts::trace = profile || KT1::FrameBench::Wants(KT1::FrameBench::Ledger); // KT1 hook: FrameBench
 	KT1::StepCosts::width = group;
 	if (gs->frameNum==0) LOG("[KT1Group] width=%d profile=%d",group,int(profile));
 	KT1::StepCosts::StartStep();
@@ -1956,8 +1958,8 @@ void CGame::SimFrame() {
 
 		// Lua unit scripts change piece positions and orientations in eventHandler.GameFrame(gs->frameNum);
 		// so we need to save the previous unit state before it happened
-		unitHandler.UpdatePreFrame();
-		featureHandler.UpdatePreFrame();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPPreUnits); unitHandler.UpdatePreFrame(); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPPreWrecks); featureHandler.UpdatePreFrame(); }
 		KT1::StepCosts::Mark(KT1::StepCosts::Pre);
 
 		{
@@ -2007,8 +2009,8 @@ void CGame::SimFrame() {
 		pathManager->Update();
 		KT1::StepCosts::Mark(KT1::StepCosts::PathTail);
 		projectileHandler.Update();
-		NanoParticles::system.Update();
-		featureHandler.Update();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPNano); NanoParticles::system.Update(); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPWrecks); featureHandler.Update(); }
 		{
 			/* The default GAME_SPEED is 30, which doesn't divide 1000 well,
 			 * so scripts will perceive 990ms per second. But this is fine,
@@ -2021,9 +2023,10 @@ void CGame::SimFrame() {
 			SCOPED_TIMER("Sim::Script");
 			unitScriptEngine->Tick(tickMs);
 
+			const KT1::StepCosts::Slice t(KT1::StepCosts::SPStance);
 			unitHandler.UpdatePostAnimation();
 		}
-		envResHandler.Update();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::SPWind); envResHandler.Update(); }
 		KT1::StepCosts::Mark(KT1::StepCosts::Scripts);
 		losHandler->Update();
 		KT1::StepCosts::Mark(KT1::StepCosts::Los);
