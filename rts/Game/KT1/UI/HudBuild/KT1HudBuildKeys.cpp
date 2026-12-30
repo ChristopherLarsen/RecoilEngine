@@ -27,10 +27,12 @@ void HudBuild::MarkKeys() {
 	if (on == keysShown) return;
 	keysShown = on;
 	Class("hud", "bkeys", on);
+	if (deck == Deck::Builder) dirty = true;      // the submenu follows the mode
 }
 bool HudBuild::BuildKeys() {
 	if (hidden || M::Selection().empty() || !shown || !OpenType(B::BUILD)) return false;
 	keys = ProfileString("buildkeyscheme") == "ours" ? Keys::Types : Keys::Tiers;   // REQ BATCH4 #12: the original starts at the tier
+	if (keys == Keys::Types && deck == Deck::Factory) keys = Keys::Items;   // the tier is open: the letters are its units
 	return true;
 }
 bool HudBuild::OpenType(int t) {
@@ -58,7 +60,7 @@ void HudBuild::NextType() {
 }
 bool HudBuild::PickItem(int n, bool shift) {      // the n-th cell of the shown page; keys go off after a pick unless Shift is held
 	const int i = firstCell + n;
-	if (n > barSize || i > static_cast<int>(cells.size()) || cells[i - 1].kind == Item::Kind::Arrow) return false;
+	if ((deck != Deck::Builder && n > barSize) || n < 1 || i > static_cast<int>(cells.size()) || cells[i - 1].kind == Item::Kind::Arrow) return false;
 	ClickItem(Item(cells[i - 1]), 0, 0);
 	if (!shift) keys = Keys::Off;
 	return true;
@@ -139,6 +141,8 @@ bool HudBuild::Key(int key, bool ctrl, bool alt, bool shift, bool blocked) {
 	if (key == ESCAPE) {                          // an armed placement first, then one level up
 		if (U::ActiveCommand()) return false;
 		keys = keys == Keys::Items ? Keys::Tiers : keys == Keys::Tiers ? Keys::Types : Keys::Off;
+		if (deck == Deck::Factory) keys = Keys::Off;
+		if (deck == Deck::Builder && keys == Keys::Tiers) { keys = Keys::Types; group = -1; dirty = true; }
 		MarkKeys();
 		return true;
 	}
@@ -159,9 +163,16 @@ bool HudBuild::Key(int key, bool ctrl, bool alt, bool shift, bool blocked) {
 		return true;
 	}
 	if (keys == Keys::Tiers) return letter;       // the order keys are paused
-	const auto place = letter ? B::KEYS.find(static_cast<char>(key)) : std::string_view::npos;
+	const auto letters = deck == Deck::Builder ? (keys == Keys::Types ? B::GROUP_KEYS : B::ITEM_KEYS) : B::KEYS;
+	const auto place = letter ? letters.find(static_cast<char>(key)) : std::string_view::npos;
 	if (place == std::string_view::npos) return letter;
-	if (keys == Keys::Types) {
+	if (keys == Keys::Types && deck == Deck::Builder) {
+		if (groupUsable[place]) {
+			OpenGroup(static_cast<int>(place));
+			keys = Keys::Items;
+			if (dirty) Rebuild();
+		} else Denied();
+	} else if (keys == Keys::Types) {
 		if (place < static_cast<size_t>(B::TYPES) && OpenType(static_cast<int>(place)) && type != B::SELECTION) keys = Keys::Items;
 	} else if (Live(blocked)) {
 		PickItem(static_cast<int>(place) + 1, shift);

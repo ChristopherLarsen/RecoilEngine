@@ -64,6 +64,38 @@ KT1_CASE("HUD-KEYS-FOCUS", "text input blocks both native orders and HUD actions
 	KT1_CHECK(Route('s', false, {}, {}) == KeyRoute::Actions);
 }
 
+KT1_CASE("HUD-KEYS-BULKHEAD", "Escape belongs to the panel editor and the selected-types dialog blocks mapped and native orders") {
+	for (const std::string preset: {"default", "hotbuild", "alternative"}) {
+		auto m = Sample();
+		m.actions.push_back({"stop", "Orders", "", "Stop", {"s"}});
+		m.actions.push_back({"softstop", "Orders", "", "Soft stop", {}});
+		if (preset != "default") {
+			m.SetKeys("stop", {"escape"});
+			m.SetKeys("softstop", {"shift+escape"});
+		}
+		m.Build();
+		const auto esc = m.Pressed(ESCAPE, {}, 41);
+		const auto shiftEsc = m.Pressed(ESCAPE, {false, true, false}, 41);
+		const auto s = m.Pressed('s', {}, 22);
+		const auto menu = m.Pressed(291, {}, 67);
+		KT1_CHECK((preset == "default" ? s : esc) == Specs({"stop"}));
+		KT1_CHECK(preset == "default" || shiftEsc == Specs({"softstop"}));
+		KT1_CHECK(menu == Specs({"menu"}));
+		KT1_CHECK(Route(ESCAPE, false, {}, esc, true) == KeyRoute::Places);
+		KT1_CHECK(Route(ESCAPE, false, {}, shiftEsc, true) == KeyRoute::Places);
+		KT1_CHECK(Route(ESCAPE, true, {}, esc, true) == KeyRoute::CancelText);
+		KT1_CHECK(Route(ESCAPE, false, "options", esc, true) == KeyRoute::CloseModal);
+		KT1_CHECK(Route(ESCAPE, false, "ss-modal", esc) == KeyRoute::CloseModal);
+		KT1_CHECK(Route('s', false, "ss-modal", s) == KeyRoute::Consume);
+		KT1_CHECK(Route(291, false, "ss-modal", menu) == KeyRoute::Consume);
+		KT1_CHECK(Route('m', false, "ss-modal", m.Pressed('m', {}, 16)) == KeyRoute::Consume);
+		// Outside edit/chooser, including Glass, the bindings still work.
+		KT1_CHECK(Route(ESCAPE, false, {}, esc) == KeyRoute::Actions);
+		KT1_CHECK(Route('s', false, {}, s) == KeyRoute::Actions);
+		KT1_CHECK(Route(291, false, {}, menu) == KeyRoute::Actions);
+	}
+}
+
 KT1_CASE("HUD-KEYS-REBIND", "navigation, keypad and plus binds survive the key file, engine twins follow changes and reset removes all other owners") {
 	auto m = Sample();
 	const Mods ctrl{true, false, false};

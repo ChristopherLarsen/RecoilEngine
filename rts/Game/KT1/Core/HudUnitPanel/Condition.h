@@ -69,6 +69,19 @@ struct Condition {
 	std::string state;
 };
 
+// What hudUnitPanel.Band may report. A portrait can arrive before its
+// aggregate, and a missing or rebuilt band has no reading until painted.
+class BandCache {
+	std::array<int, 3> lit{-1, -1, -1};
+public:
+	void Clear() { lit.fill(-1); }
+	void Set(size_t i, int on, bool painted) { lit[i] = painted ? on : -1; }
+	std::optional<int> Get(size_t i) const {
+		if (i >= lit.size() || lit[i] < 0) return std::nullopt;
+		return lit[i];
+	}
+};
+
 Condition Read(const Selection& selection, const Activity& activity, int segments);
 
 } // namespace KT1::Core::HudUnitPanel

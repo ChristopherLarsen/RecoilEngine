@@ -231,7 +231,7 @@ std::string Modal(lua_State* L) {
 	return open;
 }
 struct Pressed { int key = 0, scan = 0; A::Mods mods; bool repeat = false; };
-bool Press(lua_State* L, const Pressed& p) {
+bool Press(lua_State* L, const Pressed& p, bool editEscape) {
 	auto& taken = state->taken;
 	if (state->capture != LUA_NOREF) {
 		taken = "capture";
@@ -240,7 +240,13 @@ bool Press(lua_State* L, const Pressed& p) {
 	}
 	const auto actions = Map().Pressed(p.key, p.mods, p.scan);
 	const bool focused = Focus(L);
-	const auto route = A::Route(p.key, focused, Modal(L), actions);
+	const auto route = A::Route(p.key, focused, Modal(L), actions, editEscape);
+	// Leave the first press to HudPlaces::KeyPress: it rolls back an active
+	// drag before exiting edit. Do not let a held key do both in one press.
+	if (route == A::KeyRoute::Places) {
+		taken = "edit";
+		return p.repeat;
+	}
 	if (route != A::KeyRoute::Actions) {
 		taken = focused ? "text focus" : "modal";
 		if (route == A::KeyRoute::CancelText && PushFunction(L, "textFocus", "cancel")) lua_call(L, 0, 0);
@@ -292,11 +298,16 @@ int LKeyPress(lua_State* L) {
 	state->taken.clear();
 	if (lua_type(L, KEY) == LUA_TNUMBER) {
 		lua_checkstack(L, SCAN);
-		if (Intercepted(L, KEY, MODS)) lua_pushboolean(L, true);
+		// While moving panels, Escape must not answer an offer or step the
+		// build grid. Press still gives capture, text and actual dialogs priority.
+		const int key = static_cast<int>(lua_tonumber(L, KEY));
+		const auto* hud = key == A::ESCAPE ? HudKit::El("hud") : nullptr;
+		const bool editEscape = hud && hud->IsClassSet("edit");
+		if (!editEscape && Intercepted(L, KEY, MODS)) lua_pushboolean(L, true);
 		else {
-			const Pressed p{static_cast<int>(lua_tonumber(L, KEY)), static_cast<int>(lua_tonumber(L, SCAN)),
+			const Pressed p{key, static_cast<int>(lua_tonumber(L, SCAN)),
 				{Mod(L, MODS, "ctrl"), Mod(L, MODS, "shift"), Mod(L, MODS, "alt")}, lua_toboolean(L, REPEAT) != 0};
-			lua_pushboolean(L, state->ready && On() && Press(L, p));
+			lua_pushboolean(L, state->ready && On() && Press(L, p, editEscape));
 		}
 	} else lua_pushboolean(L, false);                     // a caller passing the widget twice
 	return 1;

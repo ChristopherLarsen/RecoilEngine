@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "System/Log/ILog.h"
 
@@ -32,7 +33,7 @@ constexpr float CLOSEST = 300.0f;               // PLACEHOLDER: elmos, a camera 
 constexpr float DOUBLE = 0.35f;           // REQ UI-SPEC 11.2: the double click window, seconds
 constexpr float BLINK = 1.5f;             // PLACEHOLDER (UI-SPEC 5.5 "briefly"): the idle badge's blink, seconds
 constexpr float BLINK_RATE = 4.0f;        // DESIGN: half-cycles a second
-constexpr int ICON = 32;                  // DESIGN: dp inside the 44 dp button
+constexpr int ICON = 32, SMALL_ICON = 20; // DESIGN: dp inside the 44 dp button, and in the Bulkhead look's 46 x 30
 constexpr int LEFT = 0, RIGHT = 1, MIDDLE = 2;   // DESIGN: RmlUi's buttons
 
 struct Press { int button = LEFT; bool known = false, shift = false, ctrl = false; };
@@ -84,13 +85,14 @@ protected:
 		if (auto* strip = HudKit::El("quick")) strip->SetAttribute("data-kt1-hud-quick-owner", "native");
 	}
 	void Update(float dt) override {
-		SlideStrip(dt);
+		if (!Bulkhead()) SlideStrip(dt);
 		since += dt;
 		const int frame = M::Frame();
 		if (frame == lastFrame && since < REFRESH) return;   // UI-173: refresh each simulation step, keep blinking when paused
 		lastFrame = frame;
 		since = 0.0f;
 		Scan();
+		if (Bulkhead()) return Render();   // idle state is steady here, no blink timer
 		const auto& cmd = lists["cmd"];
 		if (cmd.empty() || !Idle(cmd.front())) idleSince.reset();
 		else if (!idleSince) idleSince = HudKit::Now();
@@ -385,8 +387,9 @@ private:
 	std::string Face(int unit) {
 		const auto* d = U::Of(L, unit);
 		if (d == nullptr) return {};
-		const auto lex = HudIcons::Lexicon(d->id, ICON);
-		return lex.empty() ? HudIcons::Image(d->id, Core::HudKit::Fmt("style=\"width: %ddp; height: %ddp;\"", ICON, ICON)) : lex;
+		const int size = Bulkhead() ? SMALL_ICON : ICON;
+		const auto lex = HudIcons::Lexicon(d->id, size);
+		return lex.empty() ? HudIcons::Image(d->id, Core::HudKit::Fmt("style=\"width: %ddp; height: %ddp;\"", size, size)) : lex;
 	}
 	int Shown(const std::string& kind) {  // the unit whose icon the button shows
 		const auto& list = lists[kind];
@@ -408,12 +411,17 @@ private:
 
 	std::string Markup(std::vector<std::string>& shown) {
 		std::string out;
+		const bool deck = Bulkhead();
 		for (const auto& kind: Kinds()) {
 			const std::string id = kind.id;
 			const auto& list = lists[id];
 			const bool cmd = id == "cmd";
 			if (list.empty() || (!cmd && limit && static_cast<float>(shown.size()) >= *limit)) continue;
 			shown.push_back(id);
+			if (deck && cmd) {
+				out += Q::CommanderButton(list.size(), Idle(clicks[id].NextFocus(list)));
+				continue;
+			}
 			auto tip = Q::KindTip(kind, list.size(), Ours());
 			std::string inner;
 			bool idle = false;
@@ -432,9 +440,9 @@ private:
 				inner += "<div class=\"qexpand\" id=\"qe-" + id + "\" tip=\"Show idle groups\">" + (flyout == id ? "&gt;" : "&lt;") + "</div>";
 				if (flyout == id) inner += Q::Flyout(Entries(id));
 			}
-			out += Q::Button(kind, tip, cmd && !idle, Face(Shown(id)), inner);
+			out += Q::Button(kind, tip, cmd && !idle, deck ? std::string() : Face(Shown(id)), inner, false, deck && flyout == id);
 		}
-		if (out.empty()) return out;
+		if (deck || out.empty()) return out;
 		if (fold.Gone()) shown.clear();      // UI24: folded, the arrow alone
 		return "<div class=\"qfold\" id=\"qb-fold\" tip=\"Hide or show the idle strip\">" + std::string(fold.Arrow(true)) + "</div>" + (fold.Gone() ? std::string() : out);
 	}
@@ -450,10 +458,15 @@ private:
 	}
 
 	bool expandPressed = false;
+	static bool Editing() {
+		const auto* hud = HudKit::El("hud");
+		return Bulkhead() && hud && hud->IsClassSet("edit");
+	}
 	void Wire(const std::string& kind) {
 		// The small edge button opens the list without changing the selection.
 		if (kind != "cmd") On("qe-" + kind, "mousedown", [this](const Rml::Dictionary&) { expandPressed = true; });
 		On("qb-" + kind, "mousedown", [this, kind](const Rml::Dictionary& ev) {
+			if (Editing()) { expandPressed = inFlyout = false; return; }
 			if (std::exchange(inFlyout, false)) return;   // a press in the flyout is the flyout's
 			Press p{Rml::Get(ev, "button", 0), ev.find("shift_key") != ev.end() || ev.find("ctrl_key") != ev.end(), Rml::Get(ev, "shift_key", 0) != 0, Rml::Get(ev, "ctrl_key", 0) != 0};
 			if (std::exchange(expandPressed, false) || (p.button == RIGHT && kind != "cmd" && Ours())) {
@@ -465,11 +478,19 @@ private:
 			if (p.button == RIGHT && Ours()) p.button = LEFT;   // the original's right is its own gesture
 			Click(kind, p);
 		});
-		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) { clicks.erase(kind); });
+		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) {
+			if (Bulkhead() && kind == "cmd") clicks[kind].Leave();
+			else clicks.erase(kind);
+		});
 	}
 
 	void Render() {
 		if (!flyout.empty() && lists[flyout].empty()) flyout.clear();
+		if (Bulkhead()) {
+			const bool split = ProfileIs("idlefacsplit", true);
+			HudKit::Class("quick", "split", split);
+			if (split ? flyout == "factories" : flyout.starts_with("fac_")) flyout.clear();
+		}
 		std::vector<std::string> shown;
 		auto text = Markup(shown);
 		Show("quick", !text.empty() && !M::Spectating());
@@ -478,9 +499,9 @@ private:
 		if (lastMarkup != text) {
 			strip->SetInnerRML(text);
 			lastMarkup = std::move(text);
-			HudKit::Slide("quick", "qb-fold", fold.Px(true));   // UI24: new items stand where the slide is
+			if (!Bulkhead()) HudKit::Slide("quick", "qb-fold", fold.Px(true));   // UI24: new items stand where the slide is
 			for (const auto& kind: shown) Wire(kind);
-			On("qb-fold", "mousedown", [this](const Rml::Dictionary&) {
+			if (!Bulkhead()) On("qb-fold", "mousedown", [this](const Rml::Dictionary&) {
 				Call("WG.sound.UI", {std::string(fold.Toggle())});
 				fold.Step(0.0f, Animate());
 				flyout.clear();
@@ -496,6 +517,7 @@ private:
 					const auto cell = "qf-" + std::to_string(i);
 					On(cell, "mouseout", [this, id = flyout + "/" + e.key](const Rml::Dictionary&) { clicks.erase(id); });
 					On(cell, "mousedown", [this, key = e.key](const Rml::Dictionary& ev) {
+						if (Editing()) return;
 						FlyClick(key, Rml::Get(ev, "button", 0), Rml::Get(ev, "shift_key", 0) != 0);
 					});
 				}
@@ -524,6 +546,7 @@ private:
 	void Place() {
 		auto* strip = HudKit::El("quick");
 		if (strip == nullptr || strip->IsClassSet("hidden") || strip->GetOffsetWidth() <= 0.0f) return;
+		if (Bulkhead()) return;           // it stands in the groups' panel, with every kind
 		// Always try the skin's original edge first, including after a panel moves away.
 		const float width = HudKit::ViewSize().width, dp = HudKit::DpRatio(), edge = width - 4.0f * dp;
 		// The expand arrows project about 22dp to the left of the buttons.

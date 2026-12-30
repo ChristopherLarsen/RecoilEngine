@@ -93,6 +93,10 @@ inline std::string_view NextPreset(std::string_view now, int step) {
 	return ORDER[((at + step) % COUNT + COUNT) % COUNT];
 }
 
+// A horizontal scroll can carry an explicit zero vertical amount. A missing amount
+// remains a direction-only call, which the map treats as one notch.
+constexpr bool EmptyWheel(bool numeric, float amount) { return numeric && amount == 0.0f; }
+
 // UI28: the original has no card over a wreck or a prop (faf-re sim/CCommandLuaFunctionRegistrations.cpp
 // GetRolloverInfo: units only). Ours is an extra, the option wreckcard, off unless the profile says true.
 inline bool HoverDescribes(std::string_view kind, bool wreckCard) { return wreckCard || kind != "feature"; }

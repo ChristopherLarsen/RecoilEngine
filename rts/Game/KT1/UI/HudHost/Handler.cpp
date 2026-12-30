@@ -4,6 +4,7 @@
 
 #include "../Front/FrontData.h"
 #include "Glue.h"
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -25,7 +26,7 @@ namespace {
 namespace M = HudMatch;
 
 // what a call-in does with the widgets' results
-enum Mode { ALL, UNIT, UNTIL_TRUE, FIRST, DEV };            // UNIT: none about a known fake; DEV: test widgets only
+enum Mode { ALL, UNIT, UNTIL_TRUE, FIRST, DEV, WHEEL };            // UNIT: none about a known fake; DEV: test widgets only
 
 struct State {
 	int widgets = LUA_NOREF, lists = LUA_NOREF, wg = LUA_NOREF, spring = LUA_NOREF, mouseOwner = LUA_NOREF, dev = LUA_NOREF;
@@ -213,7 +214,11 @@ int LForward(lua_State* L) {                                // upvalues: the cal
 	const auto mode = static_cast<Mode>(lua_tointeger(L, lua_upvalueindex(2)));
 	const int count = lua_gettop(L);
 	if (mode == UNIT && count > 0 && HudUnits::KnownFake(static_cast<int>(lua_tonumber(L, 1)))) return 0;
-	if (mode == UNTIL_TRUE) {
+	if (mode == UNTIL_TRUE || mode == WHEEL) {
+		if (mode == WHEEL && Core::HudHost::EmptyWheel(lua_type(L, 2) == LUA_TNUMBER, lua_tonumber(L, 2))) {
+			lua_pushboolean(L, true);  // consume before chat, map, startup glide and native fallback
+			return 1;
+		}
 		const bool taken = Each(L, name, count, false, [&] { return lua_toboolean(L, -1) != 0; }) != 0;
 		if (!taken) lua_pushboolean(L, false);
 		return 1;
@@ -519,7 +524,8 @@ void CallIns(lua_State* L) {
 		"FeatureCreated", "FeatureDestroyed", "CommandsChanged", "SelectionChanged", "RecvLuaMsg", "AddConsoleLine", "MapDrawCmd"}) SetForward(L, name, ALL);
 	for (const char* name: {"UnitCreated", "UnitFinished", "UnitFromFactory", "UnitDestroyed", "UnitIdle", "UnitCommand", "UnitCmdDone", "UnitDamaged", "UnitGiven", "UnitTaken",
 		"UnitEnteredLos", "UnitLeftLos", "UnitEnteredRadar", "UnitLeftRadar", "UnitLoaded", "UnitUnloaded", "UnitExperience"}) SetForward(L, name, UNIT);
-	for (const char* name: {"KeyRelease", "TextInput", "CommandNotify", "MouseWheel", "IsAbove"}) SetForward(L, name, UNTIL_TRUE);
+	for (const char* name: {"KeyRelease", "TextInput", "CommandNotify", "IsAbove"}) SetForward(L, name, UNTIL_TRUE);
+	SetForward(L, "MouseWheel", WHEEL);
 	SetForward(L, "DefaultCommand", FIRST);
 	for (const auto& [name, fn]: {std::pair<const char*, lua_CFunction>{"Update", LUpdate}, {"KeyPress", LKeyPress}, {"AllowQuit", LAllowQuit}, {"MousePress", LMousePress},
 		{"MouseMove", LMouseMove}, {"MouseRelease", LMouseRelease}, {"Shutdown", LShutdown}}) {

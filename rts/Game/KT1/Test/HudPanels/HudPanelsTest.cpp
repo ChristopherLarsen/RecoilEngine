@@ -19,6 +19,21 @@ KT1_CASE("HUD-PANELS-PING-CUE", "each ping kind has its own cue and a renewed pi
 	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
 	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
 	KT1_CHECK(std::string(PingCue("move", true)).empty() && std::string(PingCue("marker", true)).empty());
+	KT1_CHECK(std::string(PingCue("need")) == "ui_ping" && std::string(PingSign("need", 1.0f)) != "" && PingLife("need") == PingLife("alert") && ScoreFlash("need"));
+	KT1_CHECK(PingColour("need") != PingColour("alert") && PingColour("need") != PingColour("move"));
+}
+
+KT1_CASE("HUD-PANELS-NEED-SIGN", "only the two-colour resource ground sign bypasses the ping tint") {
+	const std::array<float, 3> white{1.0f, 1.0f, 1.0f};
+	const std::array<float, 3> need{0.55f, 0.75f, 1.0f};
+	KT1_CHECK(std::string(PingSign("need", 0.0f)) == "LuaUI/skin/img/ping_need.png");
+	KT1_CHECK(std::string(PingSign("need", -1.0f)).empty() && std::string(PingSign("need", PingLife("need"))).empty());
+	KT1_CHECK(PingSignColour("need") == white && PingColour("need") == need);
+	for (const char* kind: {"alert", "move", "attack", "launch"}) {
+		KT1_CHECK(PingSignColour(kind) == PingColour(kind));
+		KT1_CHECK(std::string(PingSign(kind, 0.0f)) == std::string("LuaUI/skin/img/ping_") + kind + ".png");
+	}
+	KT1_CHECK(std::string(PingSign("marker", 0.0f)).empty());
 }
 
 KT1_CASE("HUD-PANELS-FPS", "the graph's top, the newest bar on the right, the least and the mean") {
@@ -51,6 +66,25 @@ KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while
 	w.expanded = true;
 	w.Move(50, 0, 1000, 800);
 	KT1_CHECK(w.place->x == 0);
+}
+KT1_CASE("HUD-PANELS-MAP-LOOKS", "Glass and Bulkhead keep separate minimap visibility across the first look switch") {
+	for (const bool legacyClosed: {true, false}) for (const bool away: {true, false}) {
+		MapWindow w;
+		KT1_CHECK(!w.LoadClosed(false, std::nullopt, legacyClosed, away).has_value());
+		KT1_CHECK(w.closed == legacyClosed);
+		const auto saved = w.LoadClosed(true, std::nullopt, legacyClosed, away);
+		KT1_CHECK(saved == legacyClosed && w.closed == away);
+		KT1_CHECK(w.SetClosed(!away, false));
+		const bool runtime = w.closed;
+		KT1_CHECK(!w.LoadClosed(true, saved, runtime, runtime).has_value());
+		KT1_CHECK(w.closed == runtime);
+		KT1_CHECK(!w.LoadClosed(false, saved, runtime, runtime).has_value());
+		KT1_CHECK(w.closed == legacyClosed);
+		KT1_CHECK(!w.LoadClosed(true, !legacyClosed, legacyClosed, away).has_value());
+		KT1_CHECK(w.closed == away);
+		KT1_CHECK(!w.LoadClosed(false, !legacyClosed, legacyClosed, away).has_value());
+		KT1_CHECK(w.closed == !legacyClosed);
+	}
 }
 KT1_CASE("HUD-PANELS-MAP-RESTORE", "18-054: a saved rectangle on a larger display keeps its drag strip reachable") {
 	MapWindow w;

@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/HudChat/PublicLine.h" // KT1 hook: HudChat
 #include "InfoConsole.h"
 #include "GuiHandler.h"
 #include "Rendering/Fonts/glFont.h"
@@ -201,6 +202,7 @@ void CInfoConsole::PushNewLinesToEventHandler()
 	}
 
 	for (const RawLine& rawLine: tmpLines) {
+		const KT1::Core::HudChat::PublicDelivery publicChat(rawLine.kt1PublicChat, rawLine.text); // KT1 hook: HudChat
 		eventHandler.AddConsoleLine(rawLine.text, rawLine.section, rawLine.level);
 	}
 }
@@ -231,6 +233,7 @@ void CInfoConsole::RecordLogMessage(int level, const std::string& section, const
 		rawLines.pop_front();
 
 	rawLines.emplace_back(prvMessage = message, prvSection = section, level, rawId++);
+	rawLines.back().kt1PublicChat = KT1::Core::HudChat::PublicLog::Matches(message); // KT1 hook: HudChat
 
 	if (smallFont == nullptr)
 		return;

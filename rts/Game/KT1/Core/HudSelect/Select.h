@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 
 namespace KT1::Core::HudSelect {
@@ -18,6 +20,41 @@ namespace KT1::Core::HudSelect {
 inline bool UnfinishedSelectable(bool factory, bool carrier, bool queues) { return queues || (factory && !carrier); }
 
 using Units = std::vector<int>;
+
+// DESIGN: Bulkhead groups show the five largest types. Stable ties matter when
+// a group is refreshed in a different membership order while the pointer rests.
+struct GroupMix {
+	static constexpr size_t LIMIT = 5;
+	int count = 0;
+	std::map<int, int> byDef;
+	bool Wide() const { return count >= 1000; }   // DESIGN: four digits need the small type
+
+	void Add(int def) { ++count; ++byDef[def]; }
+	template<class Name>
+	std::string Tip(Name name) const {
+		std::vector<std::pair<int, int>> types(byDef.begin(), byDef.end());
+		const auto n = std::min(LIMIT, types.size());
+		std::partial_sort(types.begin(), types.begin() + n, types.end(), [](const auto& a, const auto& b) {
+			return a.second != b.second ? a.second > b.second : a.first < b.first;
+		});
+		std::string out;
+		for (size_t i = 0; i < n; ++i) {
+			if (i) out += ", ";
+			out += std::to_string(types[i].second) + " x " + name(types[i].first);
+		}
+		return types.size() > n ? out + ", ..." : out;
+	}
+};
+
+// DESIGN: Glass uses the space above the card and the open order tray.
+// The top 160dp, two 3dp insets and the fixed 24dp arrow precede 42dp rows.
+constexpr int GLASS_PAIRED = 2, GLASS_PACKED = 4;
+inline int GlassGroupColumns(size_t count, float lowerEdge) {
+	constexpr float START = 190.0f, PITCH = 42.0f, GAP = 4.0f;
+	const auto fits = [=](size_t rows) { return START + PITCH * static_cast<float>(rows) + GAP <= lowerEdge; };
+	if (fits(count)) return 1;
+	return fits((count + GLASS_PAIRED - 1) / GLASS_PAIRED) ? GLASS_PAIRED : GLASS_PACKED;   // DESIGN: four columns stay left of the economy details
+}
 
 // Quiet scripted changes name the actual resulting selection. If a player
 // clicks before the next SelectionChanged callback, their click still speaks.

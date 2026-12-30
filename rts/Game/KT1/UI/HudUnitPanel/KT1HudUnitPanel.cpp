@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <iterator>
@@ -54,6 +55,11 @@ protected:
 			{"on", "layout", "layout"},
 			{"on", "hidden", "hidden"},
 			{"on", "keys", "keys"},
+			{"callin", "UnitCreated", "started"},
+			{"callin", "UnitFinished", "finished"},
+			{"callin", "UnitFromFactory", "sent"},
+			{"callin", "UnitDestroyed", "forget"},
+			{"callin", "UnitTaken", "forget"},
 			{"api", "hudUnitPanel.Hint", "hint"},
 			{"api", "hudUnitPanel.Lead", "lead"},
 			{"api", "hudUnitPanel.RefreshEpoch", "epoch"},
@@ -66,6 +72,13 @@ protected:
 		On("orders-grid", "mouseout", [this](const Rml::Dictionary&) { SetHint(std::nullopt); });
 	}
 	void Taken() override {
+		output = {};
+		bandsRead.Clear();
+		totalsClock = {};
+		cardDirty = false;
+		fullView = M::FullView();
+		lastFrame = -1;
+		lastTeam = M::MyTeam();
 		shownSig.reset();
 		lastVeteran.reset();
 		hint.reset();
@@ -97,26 +110,73 @@ protected:
 			alt = held;
 			Class("hud", "alt-keys", held);
 		}
-		since += dt;
-		if (!KT1::Core::HudUnitPanel::RefreshDue(since, REFRESH, seenOrders, KT1::Core::HudUnitPanel::OrderStamp())) return;
-		seenOrders = KT1::Core::HudUnitPanel::OrderStamp();
-		since = 0.0f;
+		bool portrait = false;
+		if (Bulkhead()) {
+			const int frame = M::Frame();
+			const int team = M::MyTeam();
+			const bool full = M::FullView();
+			if (frame < lastFrame || team != lastTeam) output = {};
+			if (frame < lastFrame || team != lastTeam || full != fullView) {
+				shownSig.reset();
+				cardDirty = true;
+			}
+			lastFrame = frame;
+			lastTeam = team;
+			fullView = full;
+			const auto pass = totalsClock.Tick(dt, std::exchange(cardDirty, false));
+			if (pass == P::SummaryClock::Pass::Skip) return;
+			portrait = pass == P::SummaryClock::Pass::Portrait;
+		} else {
+			since += dt;
+			if (!P::RefreshDue(since, REFRESH, seenOrders, P::OrderStamp())) return;
+			seenOrders = P::OrderStamp();
+			since = 0.0f;
+		}
 		const auto selection = M::Selection();
 		const auto sig = Signature(selection);
 		if (sig != shownSig) {
 			shownSig = sig;
 			Card(selection);
+			if (portrait) Class("bands", "hidden", true);
 		}
 		// something else may have shown the card since
 		if (const auto* card = HudKit::El("ucard"); card != nullptr && sig.empty() && !card->IsClassSet("hidden")) Show("ucard", false);
+		if (portrait) return;
 		Condition(selection);
 		++epoch;
 	}
 
 	int Event(const std::string& name) override {
+		if (name == "started" || name == "finished" || name == "sent" || name == "forget") {
+			if (!Bulkhead()) return 0;
+			enum Place { UNIT, KIND, TEAM, FACTORY };   // DESIGN: UnitCreated's builder or UnitFromFactory's source
+			const int id = static_cast<int>(ArgNumber(UNIT));
+			if (name == "started" || name == "forget") output.Forget(id);
+			if (name == "forget" || static_cast<int>(ArgNumber(TEAM)) != M::MyTeam()) return 0;
+			if (name == "started") {
+				const auto* product = U::Find(static_cast<int>(ArgNumber(KIND)));
+				if (product && product->ProductionFactory()) output.CreatedFactory(id);
+				if (ArgNil(FACTORY)) return 0;
+				const int builder = static_cast<int>(ArgNumber(FACTORY));
+				const auto* maker = U::Of(L, builder);
+				if (!maker || !maker->ProductionFactory() || U::TeamOf(builder) != M::MyTeam()) return 0;
+				if (maker->factory) output.Started(id, builder);
+				// SPC-015: CBuilder::KT1StartProduct creates an unfinished mobile
+				// unit. A recall or resurrection isn't a product from its bay.
+				else if (product && !product->immobile && U::Seen(id).beingBuilt) output.Started(id, builder, true);
+			} else if (name == "finished") {
+				output.Finished(id);
+			} else output.Sent(id, static_cast<int>(ArgNumber(FACTORY)));
+			return 0;
+		}
 		if (name == "selection" || name == "layout") {
-			shownSig.reset();
-			since = REFRESH;
+			if (Bulkhead()) {
+				cardDirty = true;
+				if (name == "layout") shownSig.reset();
+			} else {
+				shownSig.reset();
+				since = REFRESH;
+			}
 			SetHint(std::nullopt);
 		} else if (name == "hidden") SetHint(std::nullopt);
 		else if (name == "keys" && hint) Hint();
@@ -134,8 +194,10 @@ protected:
 		} else if (name == "band") {
 			const auto id = ArgString(0);
 			for (size_t i = 0; i < BAND_NAMES.size(); ++i) {
-				if (id != BAND_NAMES[i] || lit[i] < 0) continue;
-				lua_pushnumber(L, lit[i]);
+				if (id != BAND_NAMES[i]) continue;
+				const auto on = bandsRead.Get(i);
+				if (!on) return 0;
+				lua_pushnumber(L, *on);
 				return 1;
 			}
 		}
@@ -146,28 +208,31 @@ private:
 	// the card's markup depends on the lead and on one, one kind or mixed
 	std::string Signature(const std::vector<int>& selection) const {
 		if (selection.empty()) return {};
+		if (Bulkhead()) return std::to_string(selection.front()) + (selection.size() > 1 ? ":many" : ":one");
 		const auto* first = U::Of(L, selection.front());
 		const bool mixed = std::any_of(selection.begin() + 1, selection.end(), [&](int u) { return U::Of(L, u) != first; });
 		return std::to_string(selection.front()) + (mixed ? ":mix" : selection.size() > 1 ? ":many" : ":one");
 	}
 
 	void Card(const std::vector<int>& selection) {
+		if (Bulkhead()) bandsRead.Clear();
 		const auto* def = selection.empty() ? nullptr : U::Of(L, selection.front());
 		Show("ucard", def != nullptr);
 		Class("bands", "hidden", def == nullptr);
 		lead.reset();
 		lastVeteran.reset();
 		if (def == nullptr) {
+			if (Bulkhead() && !selection.empty()) shownSig.reset(); // retry a temporarily unreadable lead
 			if (auto* card = HudKit::El("ucard")) card->SetInnerRML("");
 			return;
 		}
 		lead = selection.front();
 		const auto picture = "unitpics/" + def->name + ".png";
-		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>");
+		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>", selection);
 		else {
 			constexpr int ICON = 72;      // DESIGN: dp, the card's icon
 			const auto lex = HudIcons::OfUnit(*lead, ICON);
-			Draw(lex.empty() ? HudIcons::Image(def->id, "class=\"face\"") : lex);
+			Draw(lex.empty() ? HudIcons::Image(def->id, "class=\"face\"") : lex, selection);
 		}
 	}
 	void Answer() {
@@ -179,14 +244,20 @@ private:
 			if (hintAction == what) SetHint(bound.empty() ? hintName : hintName + "  " + bound);
 		}
 	}
-	void Draw(const std::string& face) {
+	void Draw(const std::string& face, const std::vector<int>& selection) {
 		auto* card = HudKit::El("ucard");
-		const auto selection = M::Selection();
 		const auto* def = lead ? U::Of(L, *lead) : nullptr;
 		if (card == nullptr || def == nullptr) return;
 		auto name = HudData::UnitText(def->name, "name");
 		if (name.empty()) name = def->title;
 		if (const auto given = U::GivenName(*lead); !given.empty() && selection.size() == 1) name = given;
+		if (Bulkhead()) {
+			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-name\" id=\"uc-name\">"
+				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div><div id=\"uc-state\"></div><div id=\"uc-nums\"></div>"
+				"<div id=\"uc-vet\"></div><div id=\"uc-stats\"></div>");
+			if (selection.size() == 1) if (auto* el = HudKit::El("uc-name")) HudKit::Attribute(*el, "tip", name);
+			return;   // Update computes this selection once after Card
+		}
 		auto kind = HudData::UnitText(def->name, "class");
 		std::vector<const U::Def*> kinds;
 		for (const int u: selection) if (const auto* d = U::Of(L, u); d != nullptr && std::find(kinds.begin(), kinds.end(), d) == kinds.end()) kinds.push_back(d);
@@ -201,9 +272,9 @@ private:
 	}
 
 	void BuildBands() {
+		bandsRead.Clear();
 		auto* bands = HudKit::El("bands");
 		if (bands == nullptr || segments <= 0) return;
-		lit.fill(-1);
 		std::string rml;
 		for (const char* name: BAND_NAMES) {
 			rml += std::string("<div class=\"band hidden\" id=\"band-") + name + "\">";
@@ -214,18 +285,56 @@ private:
 	}
 	void Band(size_t i, int on) {
 		auto* band = HudKit::El(std::string("band-") + BAND_NAMES[i]);
-		if (band == nullptr || band->GetNumChildren() != segments) return;
-		lit[i] = on;
+		const bool ready = band != nullptr && segments > 0 && band->GetNumChildren() == segments;
+		bandsRead.Set(i, on, ready);
+		if (!ready) return;
 		band->SetClass("hidden", on < 0);
 		for (int k = 0; on >= 0 && k < segments; ++k) band->GetChild(k)->SetClass("f", k < on);
 	}
 
+	void Deck(const HudUnitPanelFacts& facts, const std::string& state) {
+		const auto& s = facts.summary;
+		const bool single = facts.selection.count == 1;
+		const auto label = [](const char* key, int n) { return HudData::T(key, {{"n", std::to_string(n)}}); };
+		const auto field = [](const char* id, const std::string& value, const std::string& detail = {}) {
+			Text(id, Esc(value));
+			if (auto* el = HudKit::El(id)) HudKit::Attribute(*el, "tip", value + detail);
+		};
+		if (!single) field("uc-name", label("hud.unit.units", facts.selection.count));
+		const auto line = single && state != "Active" && state != "Idle" ? state : s.ActivityLine(single);
+		field("uc-state", line);
+		Class("uc-state", "idle", line == "idle");
+		if (!facts.knownStats) {
+			Text("uc-vet", "");
+			field("uc-stats", "");
+			return;
+		}
+		Text("uc-vet", single ? s.Chevrons() : Esc(label("hud.unit.veterans", s.veterans)));
+		const auto* def = single ? U::Of(L, *lead) : nullptr;
+		if (def && def->ProductionFactory()) {
+			const auto total = output.Read(*lead);
+			if (U::TeamOf(*lead) != M::MyTeam()) field("uc-stats", "");
+			else field("uc-stats", label(total.complete ? "hud.unit.built" : "hud.unit.seenbuilt", total.count),
+				total.complete ? "" : " (since this view started)");
+		} else field("uc-stats", label("hud.unit.kills", s.kills));
+	}
 	void Condition(const std::vector<int>& selection) {
-		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) return;
-		const auto facts = ReadHudUnitPanel(L, *lead);
-		if (!facts) return;
+		if (!lead || selection.empty() || HudKit::El("uc-nums") == nullptr) {
+			if (Bulkhead()) bandsRead.Clear();
+			return;
+		}
+		const bool deck = Bulkhead();
+		const auto facts = ReadHudUnitPanel(L, *lead, deck);
+		if (!facts) {
+			if (deck) {
+				Card({});                 // never retain the previous view's counters when access is lost
+				shownSig.reset();
+			}
+			return;
+		}
+		if (deck) Class("bands", "hidden", false);
 		const auto c = P::Read(facts->selection, facts->activity, segments);
-		std::string numbers = std::string(DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
+		std::string numbers = std::string(deck ? "" : DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
 		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + Short(facts->selection.shield);
 		if (const auto* d = U::Of(L, *lead); d != nullptr && selection.size() == 1) {   // leaf 18-158: the tank
 			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f) {   // seconds (SPC-012)
@@ -238,12 +347,17 @@ private:
 		}
 		if (c.jobPercent) numbers += std::string(DOT) + "JOB " + std::to_string(*c.jobPercent) + "%";
 		Text("uc-nums", numbers);
-		Text("uc-state", Esc(c.state));
-		if (selection.size() > 1) Text("uc-cnt", "x" + std::to_string(selection.size()));
+		if (deck) if (auto* el = HudKit::El("uc-nums")) HudKit::Attribute(*el, "tip", numbers);
+		if (!deck) {
+			Text("uc-state", Esc(c.state));
+			if (selection.size() > 1) Text("uc-cnt", "x" + std::to_string(selection.size()));
+		}
 		for (size_t i = 0; i < BAND_NAMES.size(); ++i) Band(i, c.lit[i]);
 		Class("band-hp", "bad", c.critical);
-		if (auto* shield = HudKit::El("band-sh"); shield != nullptr && c.lit[1] >= 0)
+		if (deck) Class("band-sh", "dim", c.dimShield);
+		else if (auto* shield = HudKit::El("band-sh"); shield != nullptr && c.lit[1] >= 0)
 			HudKit::Style(*shield, "opacity", c.dimShield ? "0.4" : "1");   // DESIGN (2026-10-30 shields review)
+		if (deck) return Deck(*facts, c.state);
 		const auto* def = U::Of(L, *lead);
 		if (selection.size() != 1 || def == nullptr) {
 			Text("uc-rate", "");
@@ -312,7 +426,7 @@ private:
 		e->SetClass("hidden", !text);
 	}
 
-	std::array<int, 3> lit{-1, -1, -1};   // lit segments a band; -1: hidden
+	P::BandCache bandsRead;
 	std::map<std::string, std::string> keys;
 	std::optional<std::string> shownSig, lastVeteran, hint;
 	std::optional<float> hintSince;
@@ -322,6 +436,10 @@ private:
 	int segments = 0, wanted = 0, epoch = 0;
 	float since = REFRESH;
 	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
+	P::FactoryOutput output;
+	P::SummaryClock totalsClock;
+	bool cardDirty = false, fullView = false;
+	int lastFrame = -1, lastTeam = -1;
 };
 
 } // namespace

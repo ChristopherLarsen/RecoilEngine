@@ -11,6 +11,39 @@
 
 using namespace KT1::Core::HudSelect;
 
+KT1_CASE("HUD-SELECT-GROUP-MIX", "Bulkhead groups rank five types by count and stabilize ties by definition") {
+	const auto name = [](int id) { return std::to_string(id); };
+	GroupMix mix;
+	KT1_CHECK(mix.Tip(name).empty() && mix.count == 0);
+	mix.Add(9);
+	KT1_CHECK(mix.Tip(name) == "1 x 9" && mix.count == 1);
+	for (int id: {2, 3, 5, 4, 2, 5}) mix.Add(id);
+	KT1_CHECK(mix.Tip(name) == "2 x 2, 2 x 5, 1 x 3, 1 x 4, 1 x 9");
+	for (int id: {7, 7, 7}) mix.Add(id);
+	KT1_CHECK(mix.count == 10 && mix.Tip(name) == "3 x 7, 2 x 2, 2 x 5, 1 x 3, 1 x 4, ...");
+	mix.Add(9);
+	KT1_CHECK(mix.count == 11 && mix.Tip(name) == "3 x 7, 2 x 2, 2 x 5, 2 x 9, 1 x 3, ...");
+	GroupMix changed;
+	for (int id: {3, 4, 2, 5, 5, 9, 2, 7, 7, 7, 9}) changed.Add(id);
+	KT1_CHECK(changed.count == mix.count && changed.Tip(name) == mix.Tip(name));
+	for (int i = mix.count; i < 999; ++i) mix.Add(3);
+	KT1_CHECK(!mix.Wide());
+	mix.Add(3);
+	KT1_CHECK(mix.Wide());
+}
+
+KT1_CASE("HUD-SELECT-GLASS-GROUPS", "make room for all ten groups above the card, hover and order tray") {
+	KT1_CHECK(GlassGroupColumns(5, 404) == 1);
+	KT1_CHECK(GlassGroupColumns(6, 404) == 2);
+	KT1_CHECK(GlassGroupColumns(10, 404) == 2);
+	KT1_CHECK(GlassGroupColumns(10, 548) == 2);
+	KT1_CHECK(GlassGroupColumns(10, 764) == 1);
+	KT1_CHECK(GlassGroupColumns(10, 403) == 4);
+	KT1_CHECK(GlassGroupColumns(10, 320) == 4);
+	KT1_CHECK(GlassGroupColumns(10, 614) == 1);
+	KT1_CHECK(GlassGroupColumns(10, 613) == 2);
+}
+
 KT1_CASE("HUD-CARRIED-MARKS", "UI20 the marked units of the whole selection go down at one click, carrier by carrier, and the rest stay aboard") {
 	using namespace KT1::Core::HudSelect;
 	const std::vector<Aboard> list{{1, 10}, {1, 11}, {1, 12}, {2, 20}, {3, 30}};

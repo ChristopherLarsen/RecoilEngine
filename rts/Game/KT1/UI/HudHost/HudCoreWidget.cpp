@@ -141,7 +141,7 @@ void StartLayout(lua_State* L) {         // one in-match layout (owner 2026-11-0
 	lua_pushstring(L, LAYOUT);
 	lua_setfield(L, -2, "layout");
 	lua_pop(L, 1);
-	HudKit::Class("hud", "layout-c", true);
+	HudKit::Class("hud", "layout-c", !Bulkhead());
 	SaveProfile(L);
 	ApplyScale(L);
 	lua_pushstring(L, LAYOUT);
@@ -158,10 +158,19 @@ int LInitialize(lua_State* L) {
 	Ref(L, state->hud);
 	const int hud = lua_gettop(L);
 	if (Rml(L, "GetContext") || Rml(L, "CreateContext")) lua_setfield(L, hud, "ctx");
-	ApplyScale(L);
-	if (!OpenHudDocument(L, 1)) {
-		LOG_L(L_ERROR, "[HUD] could not load LuaUI/hud/hud.rml");
+	const auto saved = ProfileValue(L, H::LOOK_KEY);
+	const auto* word = std::get_if<std::string>(&saved);
+	const auto wanted = H::LookOf(word == nullptr ? std::string_view() : std::string_view(*word));
+	state->rules = H::RulesOf(wanted);
+	ApplyScale(L);                       // before the document, so that it is laid out once
+	if (!OpenHudDocument(L, 1, wanted)) {
+		LOG_L(L_ERROR, "[HUD] could not load %s", H::DocumentPath(H::Look::Glass));
 		return Remove(L);
+	}
+	if (HudLook() != wanted) {
+		LOG_L(L_ERROR, "[HUD] could not load %s: the glass look instead", H::DocumentPath(wanted));
+		state->rules = H::RulesOf(HudLook());
+		ApplyScale(L);
 	}
 	lua_getfield(L, hud, "ctx");
 	lua_getfield(L, -1, "GetDocument");
@@ -182,7 +191,7 @@ int LInitialize(lua_State* L) {
 	Register(L, "minimap", LMinimapKey);
 	Register(L, "layout_next", LNextLayout);
 	Register(L, "layout_prev", LPreviousLayout);
-	LOG("[HUD] core ready: layout %s, scale %d%%", LAYOUT, static_cast<int>(H::ChosenScale(ScaleInputs(L)) * 100.0f));   // DESIGN: percent
+	LOG("[HUD] core ready: %s, layout %s, scale %d%%", H::DocumentPath(HudLook()), LAYOUT, static_cast<int>(H::ChosenScale(ScaleInputs(L)) * 100.0f));   // DESIGN: percent
 	return 0;
 }
 int LShutdown(lua_State* L) {
@@ -208,6 +217,7 @@ int LViewResize(lua_State* L) {
 
 // the economy panel's height: layout C's height budget
 bool EcoChanged(lua_State* L) {
+	if (Bulkhead()) return false;        // its panels do not share a column
 	const float ratio = HudKit::DpRatio();
 	auto* eco = HudKit::El("eco");
 	if (eco == nullptr || ratio <= 0.0f || eco->GetOffsetHeight() <= 0.0f) return false;
@@ -265,19 +275,26 @@ int LUpdate(lua_State* L) {              // the widget, dt
 } // namespace
 
 // the engine's minimap in its frame
-void UpdateMinimap(lua_State* L) {
+void UpdateMinimap(lua_State* L, const std::array<int, 4>* pending) {
 	auto* view = HudKit::El("minimap-view");
-	if (view == nullptr) return;
+	if (view == nullptr || !state) return;
 	if (Flag(L, "hidden") || ProfileFlag(L, "minimapHidden")) {   // GAP5-01: a closed minimap stays closed through a layout change
 		Panel::RunCommand("minimap minimize 1");
 		return;
 	}
 	Panel::RunCommand("minimap minimize 0");
-	const auto whole = [](float v) { return static_cast<int>(std::floor(v)); };
-	const int w = whole(view->GetOffsetWidth()), h = whole(view->GetOffsetHeight());
+	const auto measured = [&]() -> std::array<int, 4> {
+		const auto whole = [](float v) { return static_cast<int>(std::floor(v)); };
+		const float left = view->GetAbsoluteLeft(), top = view->GetAbsoluteTop();
+		const float width = view->GetOffsetWidth(), height = view->GetOffsetHeight();
+		if (!Bulkhead()) return {whole(left), whole(top), whole(width), whole(height)};
+		return {whole(left), whole(top), static_cast<int>(std::ceil(left + width)) - whole(left),
+			static_cast<int>(std::ceil(top + height)) - whole(top)};
+	};
+	const auto [x, y, w, h] = pending ? *pending : measured();
 	constexpr int LEAST = 8;             // DESIGN: pixels
 	if (w <= LEAST || h <= LEAST) return;
-	Panel::RunCommand("minimap geometry " + std::to_string(whole(view->GetAbsoluteLeft())) + " " + std::to_string(whole(view->GetAbsoluteTop()))
+	Panel::RunCommand("minimap geometry " + std::to_string(x) + " " + std::to_string(y)
 		+ " " + std::to_string(w) + " " + std::to_string(h));
 }
 

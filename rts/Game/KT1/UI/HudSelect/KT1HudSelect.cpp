@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Platform/Misc.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -581,45 +582,88 @@ private:
 	}
 	void RefreshBar() {
 		entries.clear();
+		const bool deck = Bulkhead();
+		std::string rml;
 		for (int n = 1; n <= GROUPS; ++n) {
 			const int g = n % GROUPS;
+			S::GroupMix mix;
 			const U::Def* best = nullptr;
 			float score = 0.0f;
 			for (const int u: Members(g)) {
 				const auto* d = U::Of(L, u);
-				if (d == nullptr || (best != nullptr && S::FaceScore(*d) <= score)) continue;
+				if (d == nullptr) continue;
+				if (deck) mix.Add(d->id);
+				if (best != nullptr && S::FaceScore(*d) <= score) continue;
 				best = d;
 				score = S::FaceScore(*d);
 			}
-			if (best != nullptr) entries.push_back({g, best->id});
+			if (best == nullptr) continue;
+			entries.push_back({g, best->id});
+			if (deck) {
+				const auto tip = mix.Tip([](int def) {
+					const auto* d = U::Find(def);
+					return d->title.empty() ? d->name : d->title;
+				});
+				rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(entries.size()) + "\" tip=\"Group " + std::to_string(g)
+					+ "\" tipdesc=\"" + Core::HudKit::Esc(tip) + "\"><span class=\"gnum\">" + std::to_string(g)
+					+ "</span><span class=\"gcount" + (mix.Wide() ? " wide" : "") + "\">" + std::to_string(mix.count) + "</span></div>";
+			}
 		}
 		Show("groups", !entries.empty());
-		HudKit::Class("groups", "folded", fold.Gone());   // UI24: the collapse arrow
-		std::string rml = "<div class=\"gfold\" id=\"gb-fold\" tip=\"Hide or show the control groups\">" + std::string(fold.Arrow(false)) + "</div>";
-		for (size_t i = 0; !fold.Gone() && i < entries.size(); ++i) {
+		if (!deck) {
+			HudKit::Class("groups", "folded", fold.Gone());   // UI24: the collapse arrow
+			rml = "<div class=\"gfold\" id=\"gb-fold\" tip=\"Hide or show the control groups\">" + std::string(fold.Arrow(false)) + "</div>";
+		}
+		for (size_t i = 0; !deck && !fold.Gone() && i < entries.size(); ++i) {
 			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
 				+ std::to_string(entries[i].group) + "</span>" + Face(entries[i].def) + "</div>";
 		}
 		if (rml == markup) return;
 		markup = rml;
-		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
-		HudKit::Slide("groups", "gb-fold", fold.Px(false));   // UI24: new tiles stand where the slide is
+		if (auto* e = HudKit::El("groups")) {
+			if (!deck) FitRail(*e);
+			e->SetInnerRML(rml);
+		}
+		if (!deck) HudKit::Slide("groups", "gb-fold", fold.Px(false));   // UI24: new tiles stand where the slide is
 		// HudKit queues the callback. A refresh may reorder tiles and keys may be released before it runs.
-		On("gb-fold", "mousedown", [this](const Rml::Dictionary&) {
+		if (!deck) On("gb-fold", "mousedown", [this](const Rml::Dictionary&) {
 			Call("WG.sound.UI", {std::string(fold.Toggle())});
 			fold.Step(0.0f, Animate());
 			markup.reset();
 			RefreshBar();
 		});
-		for (size_t i = 0; !fold.Gone() && i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
+		for (size_t i = 0; (deck || !fold.Gone()) && i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
+			if (const auto* hud = HudKit::El("hud"); Bulkhead() && hud && hud->IsClassSet("edit")) return;
 			Bar(group, Rml::Get(d, "button", 0), {Rml::Get(d, "shift_key", 0) != 0, Rml::Get(d, "ctrl_key", 0) != 0});
 			RefreshBar();
 		});
 	}
 
 	bool Animate() const { return !ProfileIs("uianim", false); }
+	void FitRail(Rml::Element& bar) const {
+		if (entries.empty() || fold.Gone()) return;
+		constexpr float CARD = 316.0f;   // DESIGN: the Glass unit card ends 170dp from the bottom and is 146dp high
+		const float dp = HudKit::DpRatio();
+		float edge = HudKit::ViewSize().height - CARD * dp;
+		const auto reserve = [&](Rml::Element* tile) {
+			if (tile && tile->IsVisible(true) && tile->GetOffsetHeight() > 0.0f && tile->GetAbsoluteTop() > 0.0f)
+				edge = std::min(edge, static_cast<float>(tile->GetAbsoluteTop()));
+		};
+		reserve(HudKit::El("info"));
+		if (const auto* hud = HudKit::El("hud"); hud && hud->IsClassSet("orders-expanded")) {
+			if (auto* grid = HudKit::El("orders-grid"))
+				for (int i = 0; i < grid->GetNumChildren(); ++i) reserve(grid->GetChild(i));
+		}
+		const int columns = S::GlassGroupColumns(entries.size(), edge / dp);
+		bar.SetClass("paired", columns == S::GLASS_PAIRED);
+		bar.SetClass("packed", columns == S::GLASS_PACKED);
+	}
 	void SlideBar(float dt) {             // UI24: the groups slide to the left edge and back
-		if (auto* bar = HudKit::El("groups")) fold.Measure(bar->GetOffsetWidth());
+		if (Bulkhead()) return;
+		if (auto* bar = HudKit::El("groups")) {
+			FitRail(*bar);
+			fold.Measure(bar->GetOffsetWidth());
+		}
 		if (!fold.Step(dt, Animate())) return;
 		HudKit::Slide("groups", "gb-fold", fold.Px(false));
 		if (fold.Moving()) return;
@@ -628,8 +672,8 @@ private:
 	}
 
 	static std::string Face(int def) {    // a group tile: the lexicon's icon, the engine's image, the name
-		constexpr int ICON = 32;          // DESIGN: dp
-		const auto lex = HudIcons::Lexicon(def, ICON);
+		constexpr int ICON = 32, SMALL_ICON = 28;   // DESIGN: dp, and in the Bulkhead look's 41 x 38 tile
+		const auto lex = HudIcons::Lexicon(def, Bulkhead() ? SMALL_ICON : ICON);
 		if (!lex.empty()) return "<div class=\"gicon\">" + lex + "</div>";
 		const auto image = HudIcons::Image(def, "class=\"gicon\"");
 		return image.empty() ? Core::HudKit::Esc(U::Find(def)->title) : image;

@@ -159,11 +159,28 @@ void HudBuild::Queue() {
 	std::string rml;
 	if (single) rml = producers.empty() ? CommandQueue() : FactoryQueue(producers.front());
 	if (single && rml.empty() && !producers.empty()) rml = "<div class=\"qnote\">Queue empty</div>";
+	if (deck != Deck::Plain) {
+		const auto sel = M::Selection();
+		if (single && rml.empty()) rml = DeckOrders(sel.front());
+		if (!single && !producers.empty()) {          // several factories: the queue they share, or a note
+			const auto first = Counts(Runs(producers.front()));
+			const bool shared = std::all_of(producers.begin(), producers.end(), [&](int f) {
+				const auto other = Counts(Runs(f));
+				return std::equal(first.begin(), first.end(), other.begin(), other.end(), [](const auto& a, const auto& b) { return a.def == b.def && a.n == b.n; });
+			});
+			if (!shared) rml = "<div class=\"qnote\">Several queues</div>";
+			else for (const auto& run: first) {
+				const auto* def = U::Find(run.def);
+				rml += "<div class=\"bcell ghost\">" + (run.n > 1 ? Fmt("<span class=\"count\">%d</span>", run.n) : std::string()) + Image(def, ICON, true) + "</div>";
+			}
+		}
+	}
 	if (lastQueue != rml) {
 		lastQueue = rml;
 		if (auto* e = HudKit::El("build-queue")) e->SetInnerRML(rml);
 		QueueListeners();
 	}
+	if (deck != Deck::Plain) DeckNow();
 	auto* bar = HudKit::El("bq-prog");
 	if (!single || producers.empty() || bar == nullptr) return;
 	const auto job = U::Building(L, producers.front());

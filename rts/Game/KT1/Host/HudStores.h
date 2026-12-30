@@ -20,6 +20,8 @@ inline std::vector<int> hudInspected;
 // the HUD's new alert rows since the sound manager's last step (it clears them)
 struct HudAlertRow { std::string text, level; bool placed = false; float x = 0.0f, z = 0.0f; };
 inline std::vector<HudAlertRow> hudAlertFeed;
+// the last few of them, the newest first, for the clock's hover box
+inline std::vector<std::string> hudNews;
 
 } // namespace KT1
 

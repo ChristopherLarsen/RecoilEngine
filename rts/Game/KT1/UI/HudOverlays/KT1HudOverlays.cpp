@@ -388,7 +388,7 @@ private:
 			const auto at = S::OnScreen({p->x, p->y, p->z});
 			if (at.z <= 1.0f && at.x >= 0.0f && at.y >= 0.0f && at.x <= view.width && at.y <= view.height) continue;
 			if (arrows.empty()) {
-				for (const auto* id: {"session", "pingbar", "score", "quick", "vis-drawer", "relpanel", "clockbar", "minimap",
+				for (const auto* id: {"session", "pingbar", "score", "sc-line", "chat-chip", "quick", "vis-drawer", "relpanel", "clockbar", "minimap",
 						"eco", "orders", "build", "ucard", "info", "selstrip", "groups", "alerts", "chatfeed"}) {
 					if (const auto r = HudKit::PanelRect(id)) panels.push_back({r->x, r->y, r->width, r->height});
 				}

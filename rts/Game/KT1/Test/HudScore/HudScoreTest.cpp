@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Score.h"
+#include "Game/KT1/Core/HudScore/Line.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/HudScore/Rows.h"
 
@@ -185,4 +186,45 @@ KT1_CASE("HUD-SCORE-QUICK", "Shift gives, Ctrl asks, and only to an ally of a pl
 	KT1_CHECK_EQ(GiftShare(100, 10), 0.1f);
 	KT1_CHECK_EQ(GiftShare(100, 0), 0.0f);
 	KT1_CHECK_EQ(GiftShare(0, 100), 0.0f);
+}
+
+KT1_CASE("HUD-SCORE-MARKS", "the line's marks fit beside the place on every screen, as large as they can be and never narrower than 6") {
+	const auto wide = [](const MarkSize& s, int marks, int teams) { return marks * s.width + (marks - 1) * s.gap + (teams - 1) * s.apart; };
+	const auto usual = FitMarks(16, 2, 228, false);
+	KT1_CHECK(usual.width == 9 && usual.gap == 4 && usual.apart == 8);   // the mock-up's late match
+	const auto small = FitMarks(2, 2, 164, true);
+	KT1_CHECK(small.width == 7 && small.gap == 2);
+	for (const int marks: {2, 4, 8, 12, 16}) for (const int teams: {2, 3, 4, 8, 16}) for (const bool slim: {false, true}) {
+		if (teams > marks) continue;
+		const float room = slim ? 88.0f : 152.0f;     // with a place and a countdown
+		const auto s = FitMarks(marks, teams, room, slim);
+		KT1_CHECK(s.width >= 6);
+		if (marks <= 12) KT1_CHECK(wide(s, marks, teams) <= room);
+	}
+	KT1_CHECK(wide(FitMarks(16, 16, 164, true), 16, 16) <= 164);
+}
+
+KT1_CASE("HUD-SCORE-PLACE", "one's place among all armies: ties share it, the beaten do not count, and a withheld score hides it") {
+	std::vector<Mark> marks{{0, 0, false, 100.0f}, {1, 0, false, 300.0f}, {2, 1, false, 100.0f}, {3, 1, true, 200.0f}};
+	KT1_CHECK_EQ(PlaceOf(marks, 1).value_or(0), 1);
+	KT1_CHECK_EQ(PlaceOf(marks, 0).value_or(0), 2);     // 200 of the beaten one does not push it down
+	KT1_CHECK_EQ(PlaceOf(marks, 2).value_or(0), 2);
+	KT1_CHECK(!PlaceOf(marks, 3));
+	KT1_CHECK(!PlaceOf(marks, 9));                    // one who watches all has none
+	marks[3].score.reset();                           // a beaten army without a score changes nothing
+	KT1_CHECK_EQ(PlaceOf(marks, 0).value_or(0), 2);
+	marks[2].score.reset();
+	KT1_CHECK(!PlaceOf(marks, 1));
+	std::vector<Mark> order{{0, 0}, {1, 2}, {2, 1}, {3, 2}, {4, 0}};
+	std::sort(order.begin(), order.end(), [](const Mark& a, const Mark& b) { return MarkBefore(a, b, 3, 2); });
+	std::vector<int> teams;
+	for (const auto& m: order) teams.push_back(m.team);
+	KT1_CHECK(teams == (std::vector<int>{3, 1, 0, 4, 2}));   // one's own, its ally, then team by team
+	KT1_CHECK(TeamStarts({{0, 0}, {1, 0}, {2, 1}, {3, 1}}) == (std::vector<bool>{false, false, true, false}));
+	KT1_CHECK(TeamStarts({{0, 0}, {1, 1}}) == (std::vector<bool>{false, true}));
+	KT1_CHECK(TeamStarts({{0, 0}, {1, 1}, {2, 2}}) == std::vector<bool>(3, false));   // each for itself
+	KT1_CHECK_EQ(InThousands(412800), std::string("412,800"));
+	KT1_CHECK_EQ(InThousands(1000000), std::string("1,000,000"));
+	KT1_CHECK_EQ(InThousands(999), std::string("999"));
+	KT1_CHECK_EQ(InThousands(-1500), std::string("-1,500"));
 }

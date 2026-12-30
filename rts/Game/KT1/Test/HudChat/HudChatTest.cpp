@@ -1,11 +1,63 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudChat/PublicLine.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Core/HudChat/Said.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 
 using namespace KT1::Core::HudChat;
 using K = Action::Kind;
+
+KT1_CASE("HUD-CHAT-PUBLIC", "the public channel travels with the console row, even for identical private text") {
+	const std::string raw = "<Ann> Private: wire-public";
+	bool recorded = false;
+	{
+		const PublicLog producer("<Ann> ", "Private: wire-public");
+		recorded = PublicLog::Matches(raw);
+		KT1_CHECK(recorded && !PublicLog::Matches("<Ann> other") && !PublicLog::Matches("<Bob> Private: wire-public"));
+		{
+			const PublicLog nested("<Bob> ", "nested");
+			KT1_CHECK(!PublicLog::Matches(raw) && PublicLog::Matches("<Bob> nested"));
+		}
+		KT1_CHECK(PublicLog::Matches(raw));
+	}
+	KT1_CHECK(!PublicLog::Matches(raw) && !PublicDelivery::Matches(raw));
+	std::map<std::string, Link> sent;
+	const auto line = [&](const std::string& text, bool tagged, const char* kind, const char* heading, Link::Kind link) {
+		const PublicDelivery delivery(tagged, text);
+		const bool isPublic = PublicDelivery::Matches(text);
+		const auto channel = Classify(text, isPublic);
+		const auto shown = Head(text, isPublic);
+		KT1_CHECK(channel.name == "Ann" && channel.kind == kind && shown.sender == "Ann" && shown.line == heading);
+		KT1_CHECK(TakeLink(sent, channel.name, channel.kind).kind == link);
+	};
+	using L = Link::Kind;
+	sent["Ann"] = MarkerView("kardashev", 1, 2, 3);
+	line("<Ann> wire-control", true, "chat", "Ann to all: wire-control", L::View);
+	sent["Ann"] = MarkerView("kardashev", 4, 5, 6);
+	{
+		const PublicDelivery outer(recorded, raw);
+		KT1_CHECK(PublicDelivery::Matches(raw) && !PublicDelivery::Matches("<Bob> test"));
+		line(raw, false, "whisper", "Ann to you: wire-public", L::None);
+		KT1_CHECK(PublicDelivery::Matches(raw) && sent.size() == 1);
+	}
+	KT1_CHECK(!PublicDelivery::Matches(raw));
+	line(raw, recorded, "chat", "Ann to all: Private: wire-public", L::View);
+	line("<Ann> wire-next", true, "chat", "Ann to all: wire-next", L::None);
+	KT1_CHECK(sent.empty());
+	line("<Ann> Allies: hi", true, "chat", "Ann to all: Allies: hi", L::None);
+	line("<Ann> Allies: hi", false, "ally", "Ann to allies: hi", L::None);
+	line("<Ann> Spectators: hi", true, "chat", "Ann to all: Spectators: hi", L::None);
+	line("<Ann> Spectators: hi", false, "spec", "Ann to observers: hi", L::None);
+	line("<Ann>  whispered Bob Li: hi", true, "chat", "Ann to all:  whispered Bob Li: hi", L::None);
+	line("<Ann> whispered Bob Li: hi", true, "chat", "Ann to all: whispered Bob Li: hi", L::None);
+	KT1_CHECK(Classify("<Ann>  whispered Bob Li: hi", false).kind == "whisper");
+	KT1_CHECK(Classify("You whispered Bob: hi", false).kind == "whisper");
+	KT1_CHECK(Head("You whispered Bob: hi", false).line == "You whispered Bob: hi");
+	KT1_CHECK(ObserverLine("[Ann (replay)] Spectators: hi", "Ann") == "<Ann> Spectators: hi");
+	KT1_CHECK(Head("<Ann> ordinary", true).line == Head("<Ann> ordinary").line);
+}
 
 KT1_CASE("HUD-CHAT-MARKER-CAMERA", "a marker link cancels follow and pending zoom and restores a fixed view") {
 	const auto link = MarkerView("kardashev", 300, 7, 900);
@@ -209,6 +261,8 @@ KT1_CASE("HUD-CHAT-NAME", "fresh commands prefer unique literal names and never 
 }
 
 KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
+	KT1_CHECK(TargetLabel({}, true) == "Observers:" && TargetLabel({Target::Kind::Allies}, true) == "Observers:");
+	KT1_CHECK(TargetLabel({Target::Kind::Player, "Ann", 1, 4}, true) == "To Ann:");
 	const std::vector<std::string> p = {"Ann", "Bob"};
 	Target t;
 	t = NextTarget(t, p, false);
@@ -361,4 +415,50 @@ KT1_CASE("HUD-CHAT-CONSOLE-SHARED", "with other people in the match console mode
 	ctx.multiplayer = true;
 	for (const char* line: {"fps", "/FPS", "screenshot png", "vsync 1"}) KT1_CHECK(Parse(line, ctx).kind == K::Engine);
 	KT1_CHECK(Parse("console", ctx).kind == K::Console && Parse("help", ctx).kind == K::Help);
+}
+
+KT1_CASE("HUD-CHAT-PARTS", "a line in its parts: for whom, by whom, and the words, wrapped with room for the first two") {
+	const auto observed = Head("<Ann>  whispered Bob Li: hi");
+	const auto plain = InParts(observed.line, observed.sender, 60);
+	const auto glass = Rows(observed.line, 60, false, observed.sender);
+	KT1_CHECK(observed.line == "Ann whispered Bob Li: hi" && observed.sender == "Ann");
+	KT1_CHECK(plain.name == "Ann" && plain.to.empty() && plain.rows.front() == "whispered Bob Li: hi");
+	KT1_CHECK(glass.front().name == "Ann" && glass.front().text == "whispered Bob Li: hi");
+	const auto echo = Head("You whispered Bob: hi");
+	KT1_CHECK(!echo.sender && InParts(echo.line, echo.sender, 60).rows.front() == "You whispered Bob: hi");
+	KT1_CHECK(Head("<Ann> whispered a secret").line == "Ann to all: whispered a secret");
+	const auto visible = Classify("<Ann> whispered a secret");
+	KT1_CHECK(visible.kind == "chat" && visible.name == "Ann");
+	std::map<std::string, Link> sent{{"Ann", MarkerView("kardashev", 1, 2, 3)}};
+	const auto privateLine = Classify("<Ann>  whispered Bob Li: hi");
+	KT1_CHECK(TakeLink(sent, privateLine.name, privateLine.kind).kind == Link::Kind::None && sent.size() == 1);
+	KT1_CHECK(TakeLink(sent, visible.name, visible.kind).kind == Link::Kind::View && sent.empty());
+	KT1_CHECK(TakeLink(sent, visible.name, visible.kind).kind == Link::Kind::None);
+	const auto ally = InParts(Head("<Ann> Allies: second shield is up, push the crossing").line, "Ann", 31);
+	KT1_CHECK_EQ(ally.to, std::string("allies"));
+	KT1_CHECK_EQ(ally.name, std::string("Ann"));
+	KT1_CHECK_EQ(ally.rows.size(), size_t{2});
+	KT1_CHECK_EQ(ally.rows[0], std::string("second shield is up,"));   // 10 for "allies Ann", then at most 31 in all
+	KT1_CHECK_EQ(ally.rows[1], std::string("push the crossing"));
+	for (const auto& [raw, to]: {std::pair{"<Ann> hi", "all"}, {"<Ann> Spectators: hi", "observers"}, {"<Ann> Private: hi", "you"}}) {
+		const auto said = InParts(Head(raw).line, "Ann", 60);
+		KT1_CHECK_EQ(said.to, std::string(to));
+		KT1_CHECK_EQ(said.rows.front(), std::string("hi"));
+	}
+	const auto note = InParts("Ann paused the match", std::nullopt, 60);
+	KT1_CHECK(note.to.empty() && note.name.empty());
+	KT1_CHECK_EQ(note.rows.front(), std::string("Ann paused the match"));
+	const auto marker = InParts(MarkerLine("Ann", "ridge"), "Ann", 60);
+	KT1_CHECK(marker.to == "allies" && marker.name == "Ann" && !marker.rows.front().starts_with("x"));
+	const auto longName = InParts("Abcdefghijklmnopqrstuvwxyz to all: hello there", "Abcdefghijklmnopqrstuvwxyz", 20);
+	KT1_CHECK(longName.rows == (std::vector<std::string>{"hello", "there"}));   // the name takes half a row at most
+}
+
+KT1_CASE("HUD-CHAT-ROOM", "the lines keep clear of the panels at the screen's edge, on every screen, with the map at its largest") {
+	KT1_CHECK_EQ(RoomRows(790, 818, 1080, true, 0, 32, FEED_LINES), FEED_LINES);
+	KT1_CHECK_EQ(RoomRows(790, 818, 1080, true, 38, 32, WINDOW_LINES), 19);
+	const int small = RoomRows(214, 242, 720, true, 38, 32, WINDOW_LINES);   // 1280 x 720, the map at 420
+	KT1_CHECK(small >= 1 && 214 - 38 - small * 32 >= 0);
+	KT1_CHECK_EQ(RoomRows(40, 68, 1080, false, 0, 32, WINDOW_LINES), WINDOW_LINES);
+	KT1_CHECK_EQ(RoomRows(10, 38, 720, true, 0, 32, WINDOW_LINES), 1);
 }

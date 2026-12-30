@@ -14,11 +14,13 @@
 #include "Game/KT1/Core/HudPanels/Fold.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <cmath>
@@ -61,7 +63,7 @@ protected:
 	void Attach() override {
 		armed.clear();
 		Refresh();
-		for (const char* kind: {"alert", "move", "attack", "marker"})
+		for (const char* kind: {"alert", "move", "attack", "marker", "need"})
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
 		OnClick("png-fold", [this] {         // UI24: the ping and overlay bar's collapse arrow
 			Call("WG.sound.UI", {std::string(fold.Toggle())});
@@ -73,11 +75,20 @@ protected:
 	Core::HudPanels::Fold fold;
 	bool Animate() const { return !ProfileIs("uianim", false); }
 	void FoldShown() {
+		if (Bulkhead()) return;           // no arrow there: the pings always stay
 		HudKit::Class("pingbar", "folded", fold.Gone());
 		HudKit::Text("png-fold", fold.Arrow(false));
 		HudKit::Slide("pingbar", "png-fold", fold.Px(false));
 	}
+	void Lit(bool on) {                   // the armed button
+		auto* e = armed.empty() ? nullptr : HudKit::El("png-" + armed);
+		if (e == nullptr) return;
+		if (Bulkhead()) e->SetClass("armed", on);
+		else if (on) e->SetProperty("background-color", "#364f61");
+		else e->RemoveProperty("background-color");
+	}
 	void SlideBar(float dt) {             // UI24: the bar slides to the left edge and back
+		if (Bulkhead()) return;
 		if (auto* bar = HudKit::El("pingbar")) fold.Measure(bar->GetOffsetWidth());
 		if (fold.Step(dt, Animate())) FoldShown();
 	}
@@ -101,9 +112,9 @@ protected:
 		SlideBar(dt);
 		Refresh();
 		if (pingButton.Kind() != armed) {
-			if (auto* old = armed.empty() ? nullptr : HudKit::El("png-" + armed)) old->RemoveProperty("background-color");
+			Lit(false);
 			armed = pingButton.Kind();
-			if (auto* now = armed.empty() ? nullptr : HudKit::El("png-" + armed)) now->SetProperty("background-color", "#364f61");
+			Lit(true);
 		}
 		for (const auto& n: PingInbox::Take()) {
 			if (n.recipient >= 0 && n.recipient != M::OwnTeam()) continue;
@@ -300,8 +311,10 @@ private:
 		if (!Allied(team, kind == "launch")) return;
 		const U::Spot at{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
+		const bool need = kind == "need";
+		if (need) Call("WG.hudChat.Marker", {static_cast<float>(team), HudData::T("hud.chat.need"), at.x, at.y, at.z});   // every ally's chat has the words, with a link to the place
 		if (C::ScoreFlash(kind)) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row, own pings too
-		Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team), kind});   // port 18-078, UI17: an arrow a ping
+		Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + (need ? "need resources" : kind), static_cast<float>(team), kind});   // port 18-078, UI17: an arrow a ping
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string(C::PingCue(kind)), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
@@ -371,7 +384,8 @@ private:
 			const float age = now - p.at;
 			const std::string sign = C::PingSign(p.kind, age);
 			if (sign.empty()) continue;
-			S::GroundSprite(sign, Colour(p.kind, 1.0f), {p.place.x, p.place.y + C::SIGN_OVER * UNIT, p.place.z}, C::SignHalf(age, still) * UNIT);
+			const auto [r, g, b] = C::PingSignColour(p.kind);
+			S::GroundSprite(sign, {r, g, b, 1.0f}, {p.place.x, p.place.y + C::SIGN_OVER * UNIT, p.place.z}, C::SignHalf(age, still) * UNIT);
 		}
 		S::End();
 	}

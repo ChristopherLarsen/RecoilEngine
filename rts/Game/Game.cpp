@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/Core/DrawHost/StepClock.h" // KT1 hook: drawing between steps
+#include "Game/KT1/Core/HudChat/PublicLine.h" // KT1 hook: HudChat
 #include "Game/KT1/Core/MatchObservers/Observers.h" // KT1 hook: who hears a chat line
 #include "SupComLocalView.h"
 #include "Game/KT1/UI/Front/FrontLoading.h"
@@ -2235,6 +2236,7 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 				if (specsOnly) {
 					LOG("%sSpectators: %s", label.c_str(), s.c_str());
 				} else {
+					const KT1::Core::HudChat::PublicLog publicChat(label, s); // KT1 hook: HudChat
 					LOG("%s%s", label.c_str(), s.c_str());
 				}
 			}

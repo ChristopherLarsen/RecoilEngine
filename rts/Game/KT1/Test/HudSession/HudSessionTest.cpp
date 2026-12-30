@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudSession/Controls.h"
+#include "Game/KT1/Core/HudSession/Menu.h"
 #include "Game/KT1/Core/HudSession/LineKeeper.h"
 #include "Game/KT1/Core/HudSession/PaceRule.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
@@ -54,6 +55,56 @@ KT1_CASE("HUD-SESSION-CONTROLS", "18-040: the tab row and map controls retain th
 	KT1_CHECK(visible(true) == none && visible(false) == map);
 	KT1_CHECK(controls.Toggle(Group::Map, false) && visible(false) == none);
 	KT1_CHECK(controls.Toggle(Group::Map, false) && visible(false) == initial);
+}
+
+KT1_CASE("HUD-SESSION-MENU", "Bulkhead: the menu's button unfolds the row, the key opens the list with its row and takes both away again") {
+	Menu menu;
+	menu.List(true);
+	KT1_CHECK(menu.row && menu.list);
+	menu.List(false);
+	KT1_CHECK(!menu.row && !menu.list);
+	menu.Row(true);
+	menu.List(true);
+	menu.List(false);                     // the player opened the row: it stays
+	KT1_CHECK(menu.row && !menu.list);
+	menu.List(true);
+	menu.Row(false);
+	KT1_CHECK(!menu.row && !menu.list);
+	menu.List(false);
+	KT1_CHECK(!menu.row && !menu.list);
+}
+
+KT1_CASE("HUD-SESSION-CLOCK-MODAL", "Bulkhead: queued clock clicks do not outlive a modal even if it closed before delivery") {
+	Menu menu;
+	menu.List(true);
+	menu.ModalOpened();
+	KT1_CHECK(!menu.row && !menu.list);
+	int edits = 0;
+	const auto clicks = [&](bool blocked) {
+		if (menu.AcceptClick(blocked)) menu.Row(!menu.row);
+		if (menu.AcceptClick(blocked)) menu.List(!menu.list);
+		if (menu.AcceptClick(blocked)) ++edits;
+	};
+	clicks(false);                        // already dismissed, but these clicks predate it
+	KT1_CHECK(!menu.row && !menu.list && edits == 0);
+	menu.List(true);                     // a fresh direct key does not wait for the mouse
+	clicks(false);                        // stale clicks must not undo it either
+	KT1_CHECK(menu.row && menu.list && edits == 0);
+	menu.ModalOpened();
+	menu.ClicksDrained();
+	clicks(true);                         // a modal or field still has focus
+	KT1_CHECK(!menu.row && !menu.list && edits == 0);
+	clicks(false);                        // a fresh batch after dismissal
+	KT1_CHECK(menu.row && menu.list && edits == 1);
+}
+
+KT1_CASE("HUD-SESSION-UNFOLD", "Bulkhead: the row goes right, or left where the right has no room; the hover box stays on the screen") {
+	KT1_CHECK(!UnfoldsLeft(886, 148, 1920) && !UnfoldsLeft(1628, 148, 1920));
+	KT1_CHECK(UnfoldsLeft(1629, 148, 1920) && UnfoldsLeft(1772, 148, 1920));
+	KT1_CHECK(!UnfoldsLeft(100, 148, 300));
+	KT1_CHECK_EQ(Centred(960, 300, 1920), 810.0f);
+	KT1_CHECK_EQ(Centred(74, 300, 1920), 0.0f);
+	KT1_CHECK_EQ(Centred(1846, 300, 1920), 1620.0f);
 }
 
 KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {

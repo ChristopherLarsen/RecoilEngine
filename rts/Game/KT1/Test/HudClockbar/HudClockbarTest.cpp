@@ -61,6 +61,20 @@ KT1_CASE("HUD-CLOCKBAR-RETRY", "15-034: a delayed reset retries the exact speed 
 	KT1_CHECK(p.Tick(RETRY, 1.5f) == Pending::Act::None);
 }
 
+KT1_CASE("HUD-CLOCKBAR-TIMES", "Bulkhead: the multiplier has one place, two below 1; counts have a comma every three digits") {
+	KT1_CHECK_EQ(Times(1.0f), "1.0\u00d7");
+	KT1_CHECK_EQ(Times(SpeedOfRate(1)), "1.3\u00d7");
+	KT1_CHECK_EQ(Times(SpeedOfRate(-3)), "0.50\u00d7");
+	KT1_CHECK_EQ(Times(10.0f), "10.0\u00d7");
+	KT1_CHECK(Times(0.96f) != Times(1.0f));
+	using KT1::Core::HudKit::Thousands;
+	KT1_CHECK_EQ(Thousands(312), "312");
+	KT1_CHECK_EQ(Thousands(1000), "1,000");
+	KT1_CHECK_EQ(Thousands(1234567), "1,234,567");
+	KT1_CHECK_EQ(Thousands(-1000), "-1,000");
+	KT1_CHECK_EQ(Thousands(-100), "-100");
+}
+
 KT1_CASE("HUD-CLOCKBAR-CENTRE", "the shift to the bar's middle settles and ignores an unsettled layout") {
 	KT1_CHECK(Shift(std::nullopt, 20.0f, 17.3f) == 2.5f);
 	KT1_CHECK(!Shift(2.5f, 20.0f, 20.1f));

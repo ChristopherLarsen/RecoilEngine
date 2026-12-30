@@ -39,6 +39,7 @@
 
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
+#include "Game/KT1/UI/HudPlaces/PlateDecorator.h" // KT1 hook: HudPlaces
 #include "System/Log/ILog.h"
 #include "Lua/LuaUI.h"
 #include "Rendering/GlobalRendering.h"
@@ -117,6 +118,7 @@ public:
 
 	RmlGui::SVG::DynamicSVGPlugin* svgPlugin;
 	Rml::UniquePtr<Rml::ElementInstancerGeneric<RmlGui::ElementLuaTexture>> element_lua_texture_instancer;
+	Rml::UniquePtr<Rml::DecoratorInstancer> plate; // KT1 hook: HudPlaces (the decorator lives as long as the style sheets)
 
 	// Deferred element deletion: elements removed during event processing are kept alive here
 	std::vector<Rml::ElementPtr> pending_deletes;
@@ -169,6 +171,7 @@ bool RmlGui::Initialize()
 
 	state->element_lua_texture_instancer = Rml::MakeUnique<Rml::ElementInstancerGeneric<ElementLuaTexture>>();
 	Rml::Factory::RegisterElementInstancer("texture", state->element_lua_texture_instancer.get());
+	Rml::Factory::RegisterDecoratorInstancer("plate", (state->plate = KT1::PlateInstancer()).get()); // KT1 hook: HudPlaces
 
 	state->svgPlugin = RmlGui::SVG::Initialise();
 	Rml::RegisterPlugin(state->svgPlugin);

@@ -3,11 +3,15 @@
 // true / false to stand in for the pointer over the bar.
 
 #include "Game/KT1/Core/HudClockbar/Speed.h"
+#include "Game/KT1/Core/HudSession/Menu.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -25,6 +29,7 @@ constexpr char NAME[] = "HudClockbar";
 constexpr char OWNER[] = "data-kt1-hud-clockbar";
 constexpr float REFRESH = 1.0f, CENTRE = 0.25f;   // DESIGN: seconds, as the Lua
 constexpr float OVER_PAD = 12.0f;         // DESIGN: pixels of margin around the bar and up to the screen top
+constexpr float BOX = 300.0f;             // DESIGN: dp, the hover box's width in the sheet
 constexpr int HOVER_DEPTH = 8;            // DESIGN: levels of the hovered element's parents
 constexpr std::array BOXES{"sc-menu", "cb-pause", "cb-slower", "cb-faster"};
 
@@ -198,11 +203,39 @@ private:
 		Class("cb-faster", "off", out.fixed);
 		Class("clockbar", "paused", out.paused);
 		Class("cb-pause", "on", out.paused);
+		if (Bulkhead()) DrawBox(out);
+	}
+
+	// Bulkhead: the multiplier under the time at any speed but 1.0, and the box that opens on it
+	void DrawBox(const C::Readout& out) {
+		const std::string times = C::Times(out.speed);
+		const bool off = times != C::Times(1.0f);
+		Class("clk-time", "off", off);
+		Class("clk-mult", "lag", out.lag);
+		HudKit::Text("clk-mult", off ? times : "");
+		HudKit::Text("cb-speed", out.paused ? HudData::T("hud.clock.paused") : times);
+		const auto part = [this](const char* key) {
+			const auto v = M::TeamParam(L, M::MyTeam(), key);
+			const auto* n = std::get_if<float>(&v);
+			return n == nullptr || *n < 0.0f ? std::string() : Core::HudKit::Thousands(static_cast<int>(*n));
+		};
+		const std::string count = part("mch_count"), cap = part("mch_cap");
+		const bool all = M::Spectating() && M::FullView();
+		HudKit::Text("clk-units", all || count.empty() || cap.empty() ? "" : HudData::T("hud.clock.units", {{"n", count}, {"cap", cap}}));
+		std::string news;
+		for (const auto& line: hudNews) news += "<p>" + Core::HudKit::Esc(line) + "</p>";
+		HudKit::Text("clk-news", news);
+		auto* time = HudKit::El("clk-time");
+		auto* box = HudKit::El("clk-more");
+		if (time == nullptr || box == nullptr) return;
+		const float left = time->GetAbsoluteLeft(), dp = HudKit::DpRatio();   // the box stays on the screen
+		HudKit::Style(*box, "left", HudKit::Number(Core::HudSession::Centred(left + time->GetOffsetWidth() / 2.0f, BOX * dp, HudKit::ViewSize().width) - left, "%.0f") + "px");   // DESIGN: half
 	}
 
 	// Only reposition the buttons. The fixed-height readouts use line-height for centering.
 	// A replaced text node can report an unset baseline until the next layout pass.
 	void Centre() {
+		if (Bulkhead()) return;           // the sheet centres them, and the speed has a line of its own
 		auto* bar = HudKit::El("clockbar");
 		if (bar == nullptr || bar->GetOffsetHeight() <= 0.0f) return;
 		const float middle = bar->GetAbsoluteTop() + bar->GetOffsetHeight() / 2.0f;   // DESIGN: the middle

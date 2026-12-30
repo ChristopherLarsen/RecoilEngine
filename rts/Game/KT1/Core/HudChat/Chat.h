@@ -274,7 +274,8 @@ inline float FeedOpacity(float age, float fade) {
 }
 // PARITY (ChatController.ActivateChat): the default channel flips with Shift; Enter is the default, Shift+Enter the other
 inline bool ToAllies(bool defaultAllies, bool shift) { return defaultAllies != shift; }
-inline std::string TargetLabel(const Target& t) {
+inline std::string TargetLabel(const Target& t, bool liveObserver = false) {
+	if (liveObserver && t.kind != Target::Kind::Player) return "Observers:";
 	return t.kind == Target::Kind::All ? "All:" : t.kind == Target::Kind::Allies ? "Allies:" : "To " + t.name + ":";
 }
 
@@ -416,10 +417,16 @@ inline std::optional<Split> Sender(const std::string& msg) {
 	return Split{msg.substr(1, end - 1), msg.substr(i)};
 }
 struct Classified { std::string kind = "system", name = {}; };
-inline Classified Classify(const std::string& msg) {
+// Game.cpp appends " whispered " to the already space-terminated sender
+// label. A public line beginning with "whispered " has only one space.
+inline bool ObservedWhisper(std::string_view msg, const Split& sender) {
+	return msg.substr(sender.first.size() + 2).starts_with("  whispered ");
+}
+inline Classified Classify(const std::string& msg, bool isPublic = false) {
 	const auto s = Sender(msg);
 	if (!s) return msg.starts_with("You whispered ") ? Classified{"whisper", {}} : Classified{};
-	if (s->rest.starts_with("Private:") || s->rest.starts_with("whispered ")) return {"whisper", s->first};   // the second: read by an observer or in a replay
+	if (isPublic) return {"chat", s->first};
+	if (s->rest.starts_with("Private:") || ObservedWhisper(msg, *s)) return {"whisper", s->first};
 	return {s->rest.starts_with("Allies:") ? "ally" : s->rest.starts_with("Spectators:") ? "spec" : "chat", s->first};
 }
 // RR-17: a console line as the feed shows it, or nothing: chat, and the few notes of the match a player needs, in our words.
@@ -493,9 +500,16 @@ inline bool Gift(const std::string& msg) {
 }
 // UI-GAP-027 v3 R2: "name to allies: text"; a line without a sender comes back unchanged
 struct Heading { std::string line; std::optional<std::string> sender; };
-inline Heading Head(const std::string& msg) {
+inline Heading Head(const std::string& msg, bool isPublic = false) {
 	const auto s = Sender(msg);
 	if (!s) return {msg, std::nullopt};
+	if (isPublic) {
+		// Remove just the sender label's separator. Keep the entire literal body.
+		size_t body = s->first.size() + 2;   // <name>
+		if (body < msg.size() && msg[body] == ' ') ++body;
+		return {s->first + " to all: " + msg.substr(body), s->first};
+	}
+	if (ObservedWhisper(msg, *s)) return {s->first + " " + s->rest, s->first};
 	size_t i = 0;
 	while (i < s->rest.size() && std::isalpha(static_cast<unsigned char>(s->rest[i])) != 0) ++i;
 	if (i > 0 && i < s->rest.size() && s->rest[i] == ':') {
@@ -574,6 +588,14 @@ struct Link {
 	std::string camera = {};                // a view's camera kind
 	View view = {};
 };
+inline Link TakeLink(std::map<std::string, Link>& sent, const std::string& name, const std::string& kind) {
+	if (kind == "whisper") return {};
+	const auto it = sent.find(name);
+	if (it == sent.end()) return {};
+	Link link = std::move(it->second);
+	sent.erase(it);
+	return link;
+}
 // R7: the sender's view as a short message for the other clients, and back
 inline std::string EncodeView(const std::string& camera, const View& view) {
 	std::string out = "chv:";

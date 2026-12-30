@@ -62,6 +62,13 @@ inline std::optional<ClickPlan> Click(Cursor cursor, Button button, bool origina
 // Main buttons and individual flyout rows each have their own cursor.
 class ClickState {
 public:
+	// The commander icon advertises the next ordinary click, even if the last
+	// focus died or the pointer left the tile between clicks. Lists sort by ID.
+	int NextFocus(const std::vector<int>& units) const {
+		const auto next = std::upper_bound(units.begin(), units.end(), after);
+		return next == units.end() ? units.front() : *next;
+	}
+	void Leave() { last.reset(); }
 	std::optional<ClickPlan> Take(const std::vector<int>& units, Button button, bool original, bool shift, bool middle, float now, float window) {
 		if (units.empty()) return std::nullopt;
 		Cursor cursor;

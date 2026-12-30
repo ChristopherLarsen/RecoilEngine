@@ -107,8 +107,9 @@ UnitRates Ledger::Rates(UnitId unit, float incomeScale, bool freeArmy) const {
 	out.used = u.displayDraw;
 	if (UpkeepEnergy(unit, out.powerDemand) && u.upkeep.pay && !freeArmy) {
 		const float share = u.upkeep.hasShare ? u.upkeep.share : 0.0f;
-		out.used.m += u.upkeep.perSecond.m * share;
-		out.used.e += out.powerDemand * share;
+		out.upkeep = {u.upkeep.perSecond.m * share, out.powerDemand * share};
+		out.used.m += out.upkeep.m;
+		out.used.e += out.upkeep.e;
 	}
 	return out;
 }

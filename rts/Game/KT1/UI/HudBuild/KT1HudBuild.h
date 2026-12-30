@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudBuild/Types.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -66,6 +67,25 @@ private:
 	std::string Image(const Def* def, int px, bool option);
 	std::string Corner(const Def* def, int picture);
 	const std::vector<std::string>* Ask(const char* kind, int def, int arg = 0);
+
+	// Bulkhead stage 6 (KT1HudBuildBulkhead.cpp). Deck: a builder's types and submenu, or a factory's tiers and units.
+	enum class Deck { Plain, Builder, Factory };
+	Deck DeckKind(const Model& model, const std::vector<int>& sel) const;
+	std::vector<std::pair<std::string, std::vector<Item>>> DeckRows(const Model& model, int g) const;
+	void DeckTabs(const Model& model, const std::vector<int>& sel);
+	void DeckGrid(const Model& model);
+	bool OpenGroup(int g);
+	bool TierKeys() const;                        // the original scheme's tier page stands in the submenu
+	void DeckNow();                               // the work line
+	std::string DeckOrders(int unit);             // a builder's waiting structures
+	std::string CellMarkup(const std::vector<Item>& items, int i, int place, const std::string& shortcut);
+	void CellListeners(int first, int last);
+	Deck deck = Deck::Plain;
+	int group = -1, tierStep = -1;
+	std::array<bool, Core::HudBuild::GROUPS> groupUsable{};
+	std::optional<Item> upgradeItem;             // a factory's next tier
+	struct Job { int unit = 0; float share = 0, at = 0, rate = 0; } job;
+	std::optional<std::string> lastNow;
 
 	// card
 	void ShowDetail(const Def& def, bool builder, const std::string& why, const Def* from = nullptr);

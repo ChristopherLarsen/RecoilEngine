@@ -9,6 +9,30 @@
 
 using namespace KT1::Core::HudQuick;
 
+KT1_CASE("HUD-QUICK-COMMANDER-BUTTON", "Bulkhead shows one button with the next commander's state") {
+	KT1_CHECK(CommanderButton(0, false).empty());
+	const auto one = CommanderButton(1, true);
+	KT1_CHECK(one.find("qb-cmd") != std::string::npos && one.find("busy") == std::string::npos && one.find("qcount") == std::string::npos);
+	const auto many = CommanderButton(3, false);
+	KT1_CHECK(many.find("qbtn busy many") != std::string::npos && many.find("qcount\">3<") != std::string::npos);
+	KT1_CHECK(CommanderButton(3, true) != many);
+	KT1_CHECK(Button(KINDS_ONE.back(), {}, false, {}, {}, false, true).find("qbtn fly") != std::string::npos);
+}
+
+KT1_CASE("HUD-QUICK-COMMANDER-STEP", "Bulkhead's next commander survives pointer exit, commander death and wrap") {
+	ClickState clicks;
+	const auto take = [&](std::vector<int> ids, int expected) {
+		KT1_CHECK(clicks.NextFocus(ids) == expected);
+		const auto action = clicks.Take(ids, Button::Left, false, false, false, 1.0f, 0.35f);
+		KT1_CHECK(action && action->focus == expected && !action->all && action->zoom);
+		clicks.Leave();
+	};
+	take({0, 4, 8}, 0);
+	take({0, 8}, 8);
+	take({0, 4}, 0);
+	take({0, 4}, 4);
+}
+
 KT1_CASE("HUD-QUICK-CLASS-KEYS", "role selection separates air and factory classes and recognises roster variants") {
 	namespace I = KT1::Core::Input;
 	I::PickFacts p;

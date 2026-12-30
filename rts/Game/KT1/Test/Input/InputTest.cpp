@@ -1001,6 +1001,21 @@ KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	KT1_CHECK(std::string(ShotCursor(nullptr, 1.0f, ShotTarget::Mobile, 1)) == "SpShotUnknown");
 }
 
+KT1_CASE("INPUT-MINIMAP-PIXEL", "Move, drag and wheel use the native top row and all four turns") {
+	// L24926: a press at (143,385) in a moved 306px box starting at (9,165).
+	const auto [x, y] = MapPixelFractions(143 - 9, 385 - 165, 306, 306);
+	const auto [wx, wz] = MapFractions(x, y, 0);
+	KT1_CHECK(std::abs(wx * 4096 - 1793.673f) < 0.01f && std::abs(wz * 4096 - 1137.778f) < 0.01f);
+	KT1_CHECK(MapPixelFractions(0, 7, 16, 8) == std::make_pair(0.0f, 1.0f));
+	KT1_CHECK(MapPixelFractions(15, 0, 16, 8) == std::make_pair(0.9375f, 0.125f));
+	KT1_CHECK(MapPixelFractions(-1, 9, 16, 8) == std::make_pair(0.0f, 1.0f));
+	KT1_CHECK(MapPixelFractions(16, -1, 16, 8) == std::make_pair(1.0f, 0.0f));
+	const auto [a, b] = MapPixelFractions(4, 6, 16, 8);
+	KT1_CHECK(MapFractions(a, b, 0) == std::make_pair(0.25f, 0.125f));
+	KT1_CHECK(MapFractions(a, b, 1) == std::make_pair(0.875f, 0.25f));
+	KT1_CHECK(MapFractions(a, b, 2) == std::make_pair(0.75f, 0.875f));
+	KT1_CHECK(MapFractions(a, b, 3) == std::make_pair(0.125f, 0.75f));
+}
 KT1_CASE("INPUT-MINIMAP-ROTATION", "18-050 and 18-053: a click maps back to the same unit under all quarter turns") {
 	const auto point = std::pair{0.25f, 0.125f};
 	KT1_CHECK(MapFractions(0.25f, 0.875f, 0) == point);

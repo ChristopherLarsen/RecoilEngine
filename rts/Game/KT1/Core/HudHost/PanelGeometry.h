@@ -6,6 +6,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace KT1::Core::HudHost {
@@ -22,17 +23,21 @@ inline std::optional<PanelRect> VisiblePanelRect(float left, float top, float wi
 
 // DESIGN (hud_core.lua MAP_CLEAR_IDS): the fixed frame-panel order is part of the camera signature.
 inline constexpr std::array CLEAR_PANEL_IDS{"eco", "minimap", "rcol", "clockbar", "orders"};
+// DESIGN: the same of the Bulkhead look, whose panels have no columns
+inline constexpr std::array BULKHEAD_CLEAR_IDS{"eco", "bars", "minimap", "score", "clockbar", "ucard", "orders", "build"};
 using ClearBounds = std::array<float, 4>;
 struct PanelClearance {
-	std::array<ClearBounds, CLEAR_PANEL_IDS.size()> bounds;
+	std::array<ClearBounds, BULKHEAD_CLEAR_IDS.size()> bounds;   // the longer of the two lists
 	std::size_t count = 0;
 	std::string signature;
 };
 
 template<class Read, class Format>
-PanelClearance CollectPanelClearance(Read read, Format format, float viewWidth, float viewHeight) {
+PanelClearance CollectPanelClearance(Read read, Format format, float viewWidth, float viewHeight, bool bulkhead = false) {
+	static_assert(BULKHEAD_CLEAR_IDS.size() >= CLEAR_PANEL_IDS.size());
 	PanelClearance out;
-	for (const char* id : CLEAR_PANEL_IDS) {
+	const std::span<const char* const> ids = bulkhead ? std::span<const char* const>(BULKHEAD_CLEAR_IDS) : std::span<const char* const>(CLEAR_PANEL_IDS);
+	for (const char* id : ids) {
 		const auto rect = read(id);
 		if (!rect || !(rect->width > 0.0f && rect->height > 0.0f)) continue;
 		// DESIGN (hud_core.lua MapClear): map pixel coordinates to -1..1, with y up.

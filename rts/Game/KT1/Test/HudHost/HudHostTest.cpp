@@ -2,6 +2,8 @@
 // Core/HudHost/HudHostRules.h, engine-free. Cases as tools/test/cases/ui_scale_fit.lua and
 // tools/ui/hudstyle/test_layout_default.py give them for the Lua.
 
+#include <limits>
+
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
@@ -9,6 +11,16 @@
 #include "Game/KT1/Core/HudHost/Status.h"
 
 using namespace KT1::Core::HudHost;
+
+KT1_CASE("HUDHOST-WHEEL-ZERO", "ignore only explicit zero vertical scroll, preserving direction-only calls and trackpad steps") {
+	KT1_CHECK(EmptyWheel(true, 0.0f));
+	KT1_CHECK(EmptyWheel(true, -0.0f));
+	KT1_CHECK(!EmptyWheel(false, 0.0f));
+	for (const float step: {std::numeric_limits<float>::min(), 0.00001f, 0.125f, 1.0f, 3.0f}) {
+		KT1_CHECK(!EmptyWheel(true, step));
+		KT1_CHECK(!EmptyWheel(true, -step));
+	}
+}
 
 KT1_CASE("HUDHOST-HOVER-WRECK", "ui-scan PAN-079: a wreck or prop is described only with the option on; units and contacts always") {
 	KT1_CHECK(!HoverDescribes("feature", false) && HoverDescribes("feature", true));

@@ -1,11 +1,16 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U02: the economy bar (code/LuaUI/Widgets/hud_economy.lua).
 
+#include "Game/KT1/Core/HudEconomy/Levels.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
+#include "Game/KT1/Core/HudHost/HudLook.h"
+#include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudEconomyReads.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
@@ -24,6 +29,7 @@ constexpr char NAME[] = "HudEconomy";
 constexpr float REFRESH = 1.0f / 10.0f;   // DESIGN: seconds, UI-SPEC 5.2 E6
 constexpr char OWNER[] = "data-kt1-hud-economy";
 constexpr char DOT[] = " \xC2\xB7 ";
+constexpr float BOX_REFRESH = 0.5f;       // DESIGN: seconds, the box reads every own unit
 constexpr float SLIDE_TIME = 0.32f;       // DESIGN (2026-12-11): seconds for the bar to slide fully in or out (UI-308)
 
 constexpr const char* WARNING_NAMES[] = {"clear", "caution", "alert", "full"};
@@ -89,6 +95,13 @@ std::string Net(float value, bool compact = true) {
 	return (value > 0.0f ? "+" : "") + Amount(value, compact);
 }
 
+// Bulkhead: a sign on every change, zero too, and thousands separated
+std::string Signed(float value) {
+	const std::string digits = Amount(std::min(std::abs(value), FACE_MAX), false);
+	return (value < 0.0f && digits != "0" ? "\xE2\x88\x92" : "+") + digits;
+}
+std::string Spent(float value) { return "\xE2\x88\x92" + Amount(std::clamp(value, 0.0f, FACE_MAX), false); }
+
 std::string Flow(float value, const char* maxText, float maxValue) {
 	if (maxText != nullptr && value >= maxValue) return maxText;
 	return Amount(std::max(0.0f, value));
@@ -111,20 +124,35 @@ void Role(Rml::Element* element, const char* prefix, const char* const (&names)[
 }
 
 std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Readout& row,
-		bool efficiency, bool warningsOff, const char* flash, const char* forcedEta, const char* maxText, float maxValue) {
-	const bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= 10000.0f;
+		bool bulkhead, bool efficiency, bool warningsOff, const char* flash, const char* forcedEta, const char* maxText, float maxValue) {
+	bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= 10000.0f;
+	if (bulkhead) {                          // the top line's place is fixed: smaller figures when it holds more than this
+		constexpr size_t FITS = 23;          // DESIGN: characters, as in 885,600 / 1,152,000 +10,350
+		dense = Amount(row.store, false).size() + Amount(row.capacity, false).size() + Amount(std::abs(row.net), false).size() + 1 > FITS;
+	}
 	el.card->SetClass("dense", dense);
-	Text(el.store, Amount(row.store));
-	Text(el.capacity, Amount(row.capacity));
-	Width(el.fill, row.fill);
-	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : Net(row.net));
+	if (bulkhead) {
+		Text(el.store, Amount(std::clamp(row.store, 0.0f, FACE_MAX), false));
+		Text(el.capacity, Amount(std::clamp(row.capacity, 0.0f, FACE_MAX), false));
+	} else {
+		Text(el.store, Amount(row.store));
+		Text(el.capacity, Amount(row.capacity));
+	}
+	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : bulkhead ? Signed(row.net) : Net(row.net));   // DESIGN: percent
 	Text(el.unit, efficiency ? "eff." : "/s");
 	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(row.rateRole));
 	if (flash != nullptr) HudKit::Style(*el.rate, "color", flash);
 	else el.rate->RemoveProperty("color");
 	const auto spend = Flow(row.spend, maxText, maxValue);
-	Text(el.income, "+" + Flow(row.income, maxText, maxValue));
-	Text(el.expense, std::string(row.requested ? "REQ " : "") + "-" + spend);   // PARITY: economy.lua "-%d", "-0" too
+	const bool capped = maxText != nullptr && std::max(row.income, row.spend) >= maxValue;
+	if (bulkhead && !capped) {
+		Text(el.income, Signed(row.income));
+		Text(el.expense, Spent(row.spend));
+		HudKit::Class(el.card->GetId() + "-rec", "hidden", E::PlainInt(raw.reclaim) == "0");
+	} else {
+		Text(el.income, "+" + Flow(row.income, maxText, maxValue));
+		Text(el.expense, std::string(row.requested ? "REQ " : "") + "-" + spend);   // PARITY: economy.lua "-%d", "-0" too
+	}
 	el.expense->SetClass("requested", row.requested);
 	Text(el.reclaim, "+" + Amount(raw.reclaim));   // PARITY: economy.lua '+' .. fmtnum(reclaimRate)
 	Width(el.balanceIn, row.balanceIn);
@@ -221,6 +249,32 @@ std::string Inspector(const Focus& focus, const E::Resource& raw, const E::Reado
 }
 constexpr std::array<const char*, 2> KEYS{"r1", "r2"};
 
+// Bulkhead's box over a resource: where its income and spending come from. Without the units' figures: the two totals
+std::string SourcesBox(size_t resource, const E::Resource& raw, const E::Readout& row, const std::optional<E::Sources>& from) {
+	const bool material = resource == 0;
+	std::string out = std::string("<div class=\"eco-detail-title ") + (material ? "material" : "power") + "\">"
+		+ HudData::T(material ? "hud.eco.material_each" : "hud.eco.power_each") + "</div>";
+	const auto line = [&](const std::string& label, const std::string& value) {
+		out += "<div class=\"eco-detail-line\"><span>" + value + "</span>" + label + "</div>";
+	};
+	if (!from) {
+		line(HudData::T("hud.eco.income"), Signed(row.income));
+		if (E::PlainInt(row.reclaim) != "0") line(HudData::T("hud.eco.reclaim"), Signed(row.reclaim));
+		line(HudData::T("hud.eco.spending"), Spent(row.spend));
+		return out;
+	}
+	for (const auto& one: E::Lines(*from, material, raw)) {
+		std::string label = HudData::T(std::string("hud.eco.") + one.text);
+		if (std::string_view(one.text) == "converters")
+			label = HudData::T(from->convertersOff > 0 ? "hud.eco.converters_off" : "hud.eco.converters",
+				{{"n", std::to_string(from->convertersOn)}, {"off", std::to_string(from->convertersOff)}});
+		line(label, one.amount > 0.0f || (material && one.amount == 0.0f && std::string_view(one.text) == "converters") ? Signed(one.amount) : Spent(-one.amount));
+	}
+	if (!material && from->convertersOff > 0)
+		out += "<div class=\"eco-detail-note\">" + HudData::T("hud.eco.converters_need", {{"n", Amount(from->convertersNeed, false)}}) + "</div>";
+	return out;
+}
+
 class HudEconomy final: public HudKit::Panel {
 public:
 	HudEconomy(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_economy.lua")) {}
@@ -240,6 +294,20 @@ protected:
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const std::string id = std::string("eco-") + KEYS[i], name = i == 0 ? "Material" : "Power";
 			HudKit::Text(id + "-name", name);
+			if (Bulkhead()) {                 // the whole row opens its box, and only the rate can be clicked
+				const Focus focus{i, 0};
+				On(id, "mouseover", [this, focus](const Rml::Dictionary&) { hover = focus; since = REFRESH; });
+				On(id, "mouseout", [this, focus](const Rml::Dictionary&) {
+					if (hover == focus) hover.reset();
+					since = REFRESH;
+				});
+				OnClick(id + "-net", [this, i] {
+					Call("WG.hudEconomy.ToggleRateMode", {std::string(KEYS[i])});
+					Call("WG.sound.UI", {std::string("click")});
+					since = REFRESH;
+				});
+				continue;
+			}
 			for (size_t j = 0; j < std::size(FIELDS); ++j) {
 				auto target = id + "-" + FIELDS[j].id;
 				const bool toggle = std::string_view(FIELDS[j].id) == "net";
@@ -268,6 +336,8 @@ protected:
 		pinned.reset();
 		drawn = -1.0f;
 		since = REFRESH;
+		levels.Reset();
+		sources.reset();
 		for (auto& row: rows) row.warning = E::Level::Clear;
 		if (auto* panel = HudKit::El("eco")) panel->SetAttribute(OWNER, true);
 	}
@@ -284,8 +354,13 @@ protected:
 			if (!ArgNil(0)) forced[i].reset();
 			if (!ArgNil(2 + static_cast<int>(i))) forced[i] = ArgString(2 + static_cast<int>(i));   // DESIGN: argument places
 		}
-		Slide(dt);
+		bulkhead = Bulkhead();
+		if (bulkhead) {
+			levels.Pass(dt);
+			Flash();
+		} else Slide(dt);
 		since += dt;
+		sourcesAge += dt;
 		if (since >= REFRESH) Refresh();
 	}
 	int Event(const std::string& name) override {   // "state", key -> the row's figures
@@ -354,6 +429,7 @@ private:
 		const auto viewed = ReadViewedHudEconomy(L);
 		if (panel == nullptr || !viewed) return;
 		for (size_t i = 0; i < KEYS.size(); ++i) rows[i] = E::Read(viewed->resources[i], i == 0, rows[i].warning);
+		if (bulkhead) return Plates(*panel, *viewed);
 		const auto focus = hover && !ProfileIs("tooltips", false) ? hover : pinned;
 		const bool inspect = open && !viewed->hidden && focus && shown >= 1.0f;
 		if (auto* detail = HudKit::El("eco-detail")) {
@@ -366,21 +442,78 @@ private:
 			}
 		}
 		panel->SetClass("viewhidden", viewed->hidden);
+		Figures(*panel, *viewed);
+	}
+
+	void Figures(Rml::Element& panel, const ViewedHudEconomy& viewed) {
 		if (!ArgNil(0)) limit = ArgNil(4) ? std::optional<std::string>() : ArgString(4);   // DESIGN: argument place
 		hudStores.emplace();
 		for (size_t i = 0; i < KEYS.size(); ++i) (*hudStores)[i] = {rows[i].store, rows[i].capacity, rows[i].spend, rows[i].net};
 		for (size_t i = 0; i < KEYS.size(); ++i) {
-			const auto card = FindCard(*panel, std::string("eco-") + KEYS[i]);
+			const auto card = FindCard(panel, std::string("eco-") + KEYS[i]);
 			if (!card) continue;
 			const bool warningsOff = ProfileIs("ecowarn", false);
 			// the low Power flash, and the full Material store's (UI27)
 			const char* blink = i == 0 ? fullFlash.Next(rows[i].storeFull && !warningsOff, rows[i].net < 0.0f)
 				: lowFlash.Next(rows[i].lowFlash && !warningsOff);
-			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], efficiency[i], warningsOff, blink,
+			reclaim[i] = ApplyRow(*card, viewed.resources[i], rows[i], bulkhead, efficiency[i], warningsOff, bulkhead && !classic ? nullptr : blink,
 				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f);
 		}
 	}
 
+	// Bulkhead: the figures (new or classic), the levels beside them and the box over a resource
+	void Plates(Rml::Element& panel, const ViewedHudEconomy& viewed) {
+		classic = Core::HudHost::ClassicResources(ProfileString(Core::HudHost::RESOURCES_KEY));
+		const bool shows = open && !viewed.hidden;
+		HudKit::Class("pan-eco", "classic", classic);
+		HudKit::Class("eco", "hidden", !shows);
+		HudKit::Class("bars", "hidden", !shows || classic);
+		Figures(panel, viewed);
+		const int speed = E::BuildSpeed(rows[0], rows[1]), deficit = E::Deficit(rows[1]);
+		constexpr int ALL = 100;             // DESIGN: percent
+		HudKit::Text("eco-speed", std::to_string(speed) + "%");
+		HudKit::Class("eco-r1-lack", "bad", speed < ALL);
+		HudKit::Text("eco-deficit", std::to_string(deficit) + "%");
+		HudKit::Class("eco-r2-lack", "hidden", deficit == 0);
+
+		if (viewed.team != team) {
+			team = viewed.team;
+			levels.Reset();
+			sources.reset();
+		}
+		if (shows) levels.Read(rows[0], rows[1], !classic && !Truthy("reducemotion") && !ProfileIs("ecowarn", false));
+		else levels.Reset();
+		HudKit::Class("bars", "is-low", levels.Border() == E::Alarm::Low);
+		HudKit::Class("bars", "is-over", levels.Border() == E::Alarm::Over);
+		constexpr std::array<const char*, 2> FILLS{"lv-material", "lv-power"};
+		for (size_t i = 0; i < FILLS.size(); ++i)
+			if (auto* fill = HudKit::El(FILLS[i])) HudKit::Style(*fill, "height", Decimal(rows[i].fill) + "%");
+
+		const bool inspect = shows && hover && !ProfileIs("tooltips", false);
+		HudKit::Class("eco-detail", "hidden", !inspect);
+		if (!inspect) {
+			sources.reset();
+			return;
+		}
+		if (!sources || sourcesAge >= BOX_REFRESH) {
+			sources = ReadHudEconomySources(L);
+			sourcesAge = 0.0f;
+		}
+		const auto i = hover->resource;
+		HudKit::Text("eco-detail", SourcesBox(i, viewed.resources[i], rows[i], *sources));
+	}
+	void Flash() {
+		auto* flash = HudKit::El("lv-flash");
+		if (flash == nullptr) return;
+		HudKit::Class("lv-flash", "over", levels.FlashColour() == E::Alarm::Over);
+		HudKit::Style(*flash, "opacity", HudKit::Number(levels.Flash(), "%.3f"));
+	}
+
+	bool bulkhead = false, classic = false;
+	int team = -1;
+	E::Levels levels;
+	std::optional<std::optional<E::Sources>> sources;   // while the box is open; inside: nothing when the units may not be read
+	float sourcesAge = 0.0f;
 	std::array<E::Readout, 2> rows{};
 	E::FullFlash fullFlash;                     // Material
 	E::LowFlash lowFlash;                       // Power

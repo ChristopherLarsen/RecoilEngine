@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <cmath>
@@ -23,6 +24,7 @@ using Core::HudPanels::MapWindow;
 using Core::HudKit::Fmt;
 
 constexpr const char* TABLE = "mmwin";    // of the profile
+constexpr const char* AWAY = "away";      // of the same table: closed in the Bulkhead look, whose map starts open; HudPlaces has its place
 constexpr const char* CUE = "open";       // UI-GAP-022 R1: one cue, the same for every show and hide; DESIGN which
 
 class HudMmWindow final: public HudKit::Panel {
@@ -79,7 +81,7 @@ protected:
 			if (closed) Call("WG.hudMinimapInput.ResetClick");
 			Commit();
 			Call("WG.sound.UI", {std::string(CUE)});
-		} else if (name == "move" || name == "resize") {
+		} else if ((name == "move" || name == "resize") && !Bulkhead()) {
 			Base();
 			Shift(name == "move", ArgNumber(X), ArgNumber(Y));
 			Commit();
@@ -97,19 +99,22 @@ private:
 			const auto* f = std::get_if<float>(&v);
 			return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
 		};
-		const auto flag = [this](const char* field, bool fallback) {
+		const auto flag = [this](const char* field) -> std::optional<bool> {
 			const auto v = ProfileField(TABLE, field);
-			const auto* b = std::get_if<bool>(&v);
-			return b != nullptr ? *b : fallback;
+			if (const auto* b = std::get_if<bool>(&v)) return *b;
+			return std::nullopt;
 		};
+		// UI-433: Glass starts closed unless an old profile explicitly opened it.
+		const auto remember = win.LoadClosed(Bulkhead(), flag("closed"), !ProfileIs("minimapHidden", false), flag(AWAY).value_or(false));
+		if (remember.has_value()) SetProfileField(TABLE, "closed", *remember);
+		if (Bulkhead()) return;
 		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
 		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};
-		win.expanded = flag("expanded", false);
-		// UI-433: fresh profiles start closed. A partial or legacy profile may have only the old visibility flag.
-		win.closed = flag("closed", !ProfileIs("minimapHidden", false));
+		win.expanded = flag("expanded").value_or(false);
 	}
 	// the window to the panel's style (screen pixels, not dp); the core re-reads the engine's geometry
 	void Geometry(Rml::Element* map) {
+		if (Bulkhead()) return;
 		const auto view = HudKit::ViewSize();
 		constexpr float STRIP_DP = 16.0f;   // DESIGN: #mm-bar in hud.rcss
 		win.Keep(view.width, view.height, std::ceil(STRIP_DP * HudKit::DpRatio()));
@@ -143,6 +148,11 @@ private:
 		using HudKit::Value;
 		const auto field = [this](const char* name, const Value& value) { SetProfileField(TABLE, name, value); };
 		const auto place = [&](float MapWindow::Place::* of) { return win.place ? Value((*win.place).*of) : Value(); };
+		if (Bulkhead()) {                 // the glass look's own fields stay as they are
+			field(AWAY, win.closed);
+			Call("WG.hud.SaveProfile");
+			return;
+		}
 		field("expanded", win.expanded);
 		field("closed", win.closed);
 		field("x", place(&MapWindow::Place::x));
@@ -168,7 +178,7 @@ private:
 	}
 	bool Press(float x, float y, int button) {
 		if (hidden || win.closed) return false;
-		if (button != 1 || win.expanded || !(Inside("mm-grip", x, y) || Inside("mm-size", x, y))) {
+		if (button != 1 || win.expanded || Bulkhead() || !(Inside("mm-grip", x, y) || Inside("mm-size", x, y))) {
 			// The frame outside the engine map is inert, including blank margins on a rectangular map.
 			return Inside("minimap", x, y) && !Input::AboveMinimap(x, y);
 		}

@@ -3,8 +3,111 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudUnitPanel/Condition.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
+#include "Game/KT1/Core/HudUnitPanel/Summary.h"
 
 using namespace KT1::Core::HudUnitPanel;
+
+KT1_CASE("HUD-UNIT-FREQUENCY", "changing selections and layout refresh the portrait but never accelerate totals") {
+	SummaryClock totals;
+	using Pass = SummaryClock::Pass;
+	int scans = 0, sampled = 0;
+	for (int tick = 0; tick < 64; ++tick) {
+		const bool changed = tick < 32;
+		const uint32_t seen = OrderStamp();
+		OrderGiven();
+		KT1_CHECK(RefreshDue(0.0f, 0.25f, seen, OrderStamp()));  // Glass receives an order every tick
+		const auto pass = totals.Tick(1.0f / 64, changed);
+		if (tick % 16 == 0) {
+			KT1_CHECK(pass == Pass::Totals);
+			++scans;
+			const int n = 1500 - std::min(tick, 32);
+			Summary s;
+			for (int i = 0; i < n; ++i) {
+				s.Add(i % 2 ? Task::Move : Task::Attack, i % 2, i % 2);
+				++sampled;
+			}
+			KT1_CHECK(s.kills == n / 2 && s.veterans == n / 2);
+			KT1_CHECK(s.ActivityLine(false) == std::to_string(n / 2) + " attacking, " + std::to_string(n / 2) + " moving");
+		} else KT1_CHECK(pass == (changed ? Pass::Portrait : Pass::Skip));
+	}
+	KT1_CHECK(scans == 4 && sampled == 5920);
+}
+
+KT1_CASE("HUD-UNIT-SUMMARY", "count veterans once, sum kills and show the largest activity first") {
+	Summary s;
+	s.Add(Task::Move, 2, 3);
+	KT1_CHECK(s.level == 3 && s.ActivityLine(true) == "moving");
+	s.Add(Task::Attack, 4, 0);
+	s.Add(Task::Attack, 0, 2);
+	s.Add(Task::Idle, 0, 0);
+	KT1_CHECK(s.veterans == 2 && s.kills == 6);
+	KT1_CHECK(s.ActivityLine(false) == "2 attacking, 1 moving, 1 idle");
+	const auto marks = s.Chevrons();
+	KT1_CHECK(std::count(marks.begin(), marks.end(), '^') == 5);
+	KT1_CHECK(marks.starts_with("<span class=\"uc-chevron lit\">^</span>"));
+	KT1_CHECK(marks.ends_with("<span class=\"uc-chevron\">^</span>"));
+}
+
+KT1_CASE("HUD-UNIT-OUTPUT", "factory production excludes transfers, repeat send-offs, destroyed products and recycled IDs") {
+	FactoryOutput o;
+	o.CreatedFactory(15);
+	o.Sent(3, 15);
+	o.Started(4, 15);
+	o.Sent(4, 17);
+	KT1_CHECK(o.Read(15).complete && o.Read(15).count == 0);
+	o.Sent(4, 15);
+	o.Sent(4, 15);
+	o.Started(6, 15);
+	o.Forget(6);
+	o.Sent(6, 15);
+	KT1_CHECK(o.Read(15).count == 1);
+	o.Started(8, 15);
+	o.Forget(15);
+	o.CreatedFactory(15);
+	o.Sent(8, 15);
+	KT1_CHECK(o.Read(15).count == 0);
+	o.Started(12, 17);    // reloaded partway through a match
+	o.Sent(12, 17);
+	KT1_CHECK(!o.Read(17).complete && o.Read(17).count == 1);
+}
+
+KT1_CASE("HUD-UNIT-OUTPUT-MOBILE", "mobile completion, normal handoff and unbuilt transfers cannot credit one another") {
+	FactoryOutput o;
+	o.CreatedFactory(20);
+	o.Started(1, 20, true);
+	o.Sent(1, 20);                // no credit for an unrelated send-off
+	KT1_CHECK(o.Read(20).count == 0);
+	o.Finished(1);
+	o.Finished(1);
+	o.Finished(2);                // stored or recalled without a witnessed build
+	o.Sent(1, 20);
+	KT1_CHECK(o.Read(20).count == 1);
+	o.Started(3, 20, true);
+	o.Forget(20);                 // ownership changed during construction
+	o.Finished(3);
+	o.Started(4, 20, true);
+	o.Finished(4);
+	KT1_CHECK(!o.Read(20).complete && o.Read(20).count == 1);
+	o.Started(5, 21);
+	o.Finished(5);                // ordinary factory must still wait for handoff
+	KT1_CHECK(o.Read(21).count == 0);
+	o.Sent(5, 21);
+	KT1_CHECK(o.Read(21).count == 1);
+}
+
+KT1_CASE("HUD-UNIT-BANDS-RESET", "unreadable cards and pending portraits have no stale readings, including zero-valued bands") {
+	BandCache shown;
+	shown.Set(0, 12, true);
+	shown.Set(1, 0, true);
+	shown.Set(2, 7, true);
+	KT1_CHECK(shown.Get(0) == 12 && shown.Get(1) == 0 && shown.Get(2) == 7);
+	shown.Clear();
+	KT1_CHECK(!shown.Get(0) && !shown.Get(1) && !shown.Get(2));
+	shown.Set(0, 12, true);
+	shown.Set(0, 8, false);
+	shown.Set(1, -1, true);
+	KT1_CHECK(!shown.Get(0) && !shown.Get(1));
+}
 
 KT1_CASE("HUD-UNIT-BANDS", "a selected builder shows critical health, a dimmed shield and the live job") {
 	// DESIGN: fixtures exercise the original layout's 18 segments and the UI-SPEC §5.7 low-health edge.

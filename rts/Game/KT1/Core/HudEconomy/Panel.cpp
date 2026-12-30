@@ -52,8 +52,14 @@ std::optional<std::string> Eta(float store, float capacity, float net, bool full
 		+ (remainder < 10 ? ":0" : ":") + std::to_string(remainder);
 }
 
+} // namespace
+
+bool Empty(float store) { return store <= EMPTY; }
+
+namespace {
+
 std::optional<float> Limiting(const Resource& in) {
-	if (!in.store || !in.request || !in.granted || *in.store > EMPTY || *in.request <= 0.0f) return std::nullopt;
+	if (!in.store || !in.request || !in.granted || !Empty(*in.store) || *in.request <= 0.0f) return std::nullopt;
 	const float share = std::clamp(*in.granted / *in.request, 0.0f, 1.0f);
 	if (share >= FULL_SHARE) return std::nullopt;
 	return share;
@@ -87,6 +93,14 @@ int WorkPercent(float share) {
 	return std::min(99, static_cast<int>(std::floor(100.0f * share + 0.5f)));
 }
 
+int BuildSpeed(const Readout& material, const Readout& power) {
+	constexpr int ALL = 100;             // DESIGN: percent
+	const auto of = [](const Readout& r) { return r.limiting ? WorkPercent(*r.limiting) : ALL; };
+	return std::min(of(material), of(power));
+}
+
+int Deficit(const Readout& power) { return power.limiting ? 100 - WorkPercent(*power.limiting) : 0; }   // DESIGN: percent
+
 Readout Read(const Resource& in, bool material, Level previous) {
 	Readout out;
 	out.store = in.store.value_or(0.0f);
@@ -95,7 +109,7 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	out.reclaim = in.reclaim;
 	const float granted = in.granted.value_or(0.0f);
 	const float request = in.request.value_or(0.0f);
-	const bool empty = out.store <= EMPTY;
+	const bool empty = out.empty = Empty(out.store);
 	const bool full = in.capacity > 0.0f && out.store >= in.capacity - EMPTY;
 	out.storeFull = full;
 	out.spend = empty ? std::max(request, granted) : granted;

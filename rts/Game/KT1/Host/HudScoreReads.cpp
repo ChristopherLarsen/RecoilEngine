@@ -94,6 +94,7 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		row.team = id;
 		row.ally = ally;
 		row.dead = team->isDead;
+		row.allyTeam = teamHandler.AllyTeam(id);
 		for (size_t channel = 0; channel < row.color.size(); ++channel) {
 			// DESIGN: stock GetTeamColor returns byte / 255.0f and Lua floors the rescaled channel.
 			const float normalized = (originalColours ? team->origColor[channel] : team->color[channel]) / 255.0f;

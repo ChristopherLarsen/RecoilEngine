@@ -39,6 +39,7 @@ struct Readout {
 	RateRole rateRole = RateRole::Healthy;
 	bool lowFlash = false;   // Power below the warning store and falling: the rate flashes
 	bool storeFull = false;
+	bool empty = false;      // nothing to spend from the store
 	std::optional<float> limiting;
 	std::optional<std::string> eta;
 	bool showEta = true;
@@ -76,7 +77,11 @@ struct FullFlash {
 };
 
 Readout Read(const Resource& resource, bool material, Level previous);
+bool Empty(float store);
 int WorkPercent(float share);
+// 100 while there is any in store, else the share of what was asked that was granted; work is as slow as the scarcer resource
+int BuildSpeed(const Readout& material, const Readout& power);
+int Deficit(const Readout& power);   // the missing part, in percent; 0: none
 std::string PlainInt(float value);
 std::string SignedNet(float net);
 std::string OverlayRate(float net);

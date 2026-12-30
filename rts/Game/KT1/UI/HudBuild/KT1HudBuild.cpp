@@ -3,6 +3,7 @@
 #include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "KT1HudBuild.h"
+#include "../HudHost/HudDocument.h"
 
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
@@ -80,6 +81,7 @@ void HudBuild::Taken() {
 	lastGrid.reset();
 	lastQueue.reset();
 	lastControls.reset();
+	lastNow.reset();
 	answers.clear();
 	asked.clear();
 	dirty = true;
@@ -379,9 +381,37 @@ void HudBuild::Rebuild() {
 		HideDetail();
 		keys = Keys::Off;
 		selectionKnown = false;
+		group = -1;
 		return;
 	}
 	auto model = MenuModel(sel);
+	deck = Bulkhead() ? DeckKind(model, sel) : Deck::Plain;
+	upgradeItem.reset();
+	tierStep = -1;
+	if (deck == Deck::Factory) {
+		// A tier button has one destination. Leave mixed selections on their existing path.
+		const auto* source = U::Of(L, sel.front());
+		const bool same = source != nullptr && std::all_of(sel.begin(), sel.end(), [&](int u) { return U::Of(L, u) == source; });
+		const auto* next = same ? U::Named(source->Param("eco_upgrade_to")) : nullptr;
+		const auto* support = same ? U::Named(source->Param("eco_support_to")) : nullptr;
+		for (int tr = B::T1; tr < B::TEMPLATES; ++tr)
+			std::erase_if(model[B::BUILD][tr], [&](const Item& it) {
+				if (it.kind != Item::Kind::Step && it.kind != Item::Kind::TierUp && it.kind != Item::Kind::Arrow) return false;
+				if (!same) {
+					if (it.kind != Item::Kind::Arrow && !upgradeItem) { upgradeItem = it; tierStep = tr; }
+					return true;
+				}
+				// Keep the support conversion as a normal step with its own card and explicit target.
+				if (support != nullptr && it.def == support) return false;
+				// UpgradeTab shifted the cell down. Promote only the offered immediate step to its actual tier.
+				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp)
+					&& B::MenuTier(*next) == B::MenuTier(*source) + 1) {
+					upgradeItem = it;
+					tierStep = B::MenuTier(*next);
+				}
+				return true;
+			});
+	}
 	for (int ty = 0; ty < B::TYPES; ++ty)
 		for (int tr = 0; tr < B::TIERS; ++tr) usable[ty][tr] = static_cast<int>(model[ty][tr].size());
 	usable[B::SELECTION][0] = static_cast<int>(sel.size());
@@ -393,13 +423,23 @@ void HudBuild::Rebuild() {
 		tier.reset();
 		type.reset();
 		firstCell = 0;
+		group = -1;
 		CountKinds(sel);
 	}
+	if (deck == Deck::Builder && type == B::UPGRADES) {   // Tab and hudBuild.SetCategory reach the slots as a type
+		type = B::BUILD;
+		group = B::SLOTS;
+	}
 	ChooseTier(sel, model);
-	Tabs();
+	if (deck == Deck::Builder && type != B::SELECTION) type = B::BUILD;
+	Class("build", "deck-build", deck == Deck::Builder);
+	Class("build", "deck-factory", deck == Deck::Factory);
+	if (deck != Deck::Plain) DeckTabs(model, sel);
+	else Tabs();
 	const bool selection = type == B::SELECTION;
 	Class("build", "show-selection", selection);
-	const bool queueVisible = !selection && B::SingleQueue(sel.size()) && (!Producers().empty() || CommandQueueUnit().has_value());
+	const bool queueVisible = !selection && (deck != Deck::Plain
+		|| (B::SingleQueue(sel.size()) && (!Producers().empty() || CommandQueueUnit().has_value())));
 	Class("build-queue", "hidden", !queueVisible);
 	Class("queue-pager", "hidden", !queueVisible);
 	Class("build-foot", "hidden", !queueVisible && PausableUnits().empty());
@@ -409,9 +449,15 @@ void HudBuild::Rebuild() {
 		cells.clear();
 		firstCell = lastStart = 0;
 		Pager();
+		Class("build", "sub-open", false);
+		Queue();
 		return;
 	}
-	if (type && tier) Grid(std::move(model[*type][*tier]));
+	if (deck == Deck::Builder) DeckGrid(model);
+	else {
+		Class("build", "sub-open", false);
+		if (type && tier) Grid(std::move(model[*type][*tier]));
+	}
 	Queue();
 }
 
@@ -522,51 +568,25 @@ void HudBuild::Grid(std::vector<Item> items) {
 	Pager();
 	std::string rml;
 	const bool original = ProfileString("buildkeyscheme") != "ours";
-	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
 	const auto letters = original ? Letters(items) : std::vector<char>{};
 	for (int k = 1; k <= barSize; ++k) {
 		const int i = first + k - 1;
-		B::Cell c;
-		if (i <= last) {
-			const auto& it = items[i - 1];
-			c.empty = false;
-			c.shortcut = !original ? B::Shortcut(k, false) : letters[i - 1] == 0 ? std::string() : std::string(1, static_cast<char>(letters[i - 1] - 'a' + 'A'));
-			c.off = !it.why.empty();
-			c.divider = it.kind == Item::Kind::Arrow;
-			c.option = it.builder && it.def != nullptr;
-			c.count = it.count;
-			c.label = it.label;
-			const bool step = it.kind == Item::Kind::Step;
-			c.image = Image(it.def, CELL_ICON, it.builder || step);
-			if (it.kind == Item::Kind::Option || step) c.corner = Corner(it.def, PICTURE);   // PARITY:UI20 a template's icon has none
-			if (it.kind == Item::Kind::Upgrade) {
-				const auto icon = Core::HudOrders::InstallIcon(Core::HudKit::Lower(it.name));
-				c.image = "<div class=\"ti ic-" + icon + "\"></div><div class=\"plabel\">" + Core::HudKit::Esc(it.label) + "</div>";
-			}
-			c.tpl = it.kind == Item::Kind::Template;
-			if (c.tpl) {   // option tplnamecut, a whole number of characters; empty: 0
-				c.showName = ProfileIs("tplnames", true);
-				const auto cut = ProfileString("tplnamecut");
-				c.nameCut = cut.empty() ? 0 : std::max(0, std::atoi(cut.c_str()));
-			}
-			if (keyLetters && it.builder && it.def != nullptr && it.kind == Item::Kind::Option)   // leaf 17-081: UI-T5's option
-				if (const auto* key = Ask("key", it.def->id)) if (!key->front().empty()) {
-					c.letter = key->front();
-					for (auto& ch: c.letter) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-				}
-			if (it.def != nullptr) {
-				const auto n = kindCount.find(it.def->id);
-				c.some = n != kindCount.end() && n->second < kinds;
-				if (decorated && it.builder) if (const auto* d = Ask("decor", it.def->id)) c.edge = d->at(1);
-			}
+		if (i > last) {
+			rml += B::CellRml(B::Cell{}, i, k);
+			continue;
 		}
-		rml += B::CellRml(c, i, k);
+		const auto shortcut = !original ? B::Shortcut(k, false) : letters[i - 1] == 0 ? std::string() : std::string(1, static_cast<char>(letters[i - 1] - 'a' + 'A'));
+		rml += CellMarkup(items, i, k, shortcut);
 	}
 	cells = std::move(items);
 	if (lastGrid == rml) return;
 	HideDetail();
 	lastGrid = rml;
 	if (auto* e = HudKit::El("build-grid")) e->SetInnerRML(rml);
+	CellListeners(first, last);
+}
+
+void HudBuild::CellListeners(int first, int last) {
 	for (int i = first; i <= last; ++i) {
 		// BLD-007 v5 D: the left button acts on the release over the same cell (click), so a press dragged away, onto the queue, queues
 		// nothing; the other buttons act on the press as before (RmlUi sends click for the left button only)
@@ -580,6 +600,43 @@ void HudBuild::Grid(std::vector<Item> items) {
 		On(CellId(i), "mouseover", [this, i](const Rml::Dictionary&) { HoverCell(i); });
 		On(CellId(i), "mouseout", [this](const Rml::Dictionary&) { HideDetail(); });
 	}
+}
+
+std::string HudBuild::CellMarkup(const std::vector<Item>& items, int i, int place, const std::string& shortcut) {
+	const auto& it = items[i - 1];
+	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
+	B::Cell c;
+	c.empty = false;
+	c.shortcut = shortcut;
+	c.off = !it.why.empty();
+	c.divider = it.kind == Item::Kind::Arrow;
+	c.option = it.builder && it.def != nullptr;
+	c.count = it.count;
+	c.label = it.label;
+	const bool step = it.kind == Item::Kind::Step;
+	c.image = Image(it.def, CELL_ICON, it.builder || step);
+	if (it.kind == Item::Kind::Option || step) c.corner = Corner(it.def, PICTURE);   // PARITY:UI20 a template's icon has none
+	if (it.kind == Item::Kind::Upgrade) {
+		const auto icon = Core::HudOrders::InstallIcon(Core::HudKit::Lower(it.name));
+		c.image = "<div class=\"ti ic-" + icon + "\"></div><div class=\"plabel\">" + Core::HudKit::Esc(it.label) + "</div>";
+	}
+	c.tpl = it.kind == Item::Kind::Template;
+	if (c.tpl) {   // option tplnamecut, a whole number of characters; empty: 0
+		c.showName = ProfileIs("tplnames", true);
+		const auto cut = ProfileString("tplnamecut");
+		c.nameCut = cut.empty() ? 0 : std::max(0, std::atoi(cut.c_str()));
+	}
+	if (keyLetters && it.builder && it.def != nullptr && it.kind == Item::Kind::Option)   // leaf 17-081: UI-T5's option
+		if (const auto* key = Ask("key", it.def->id)) if (!key->front().empty()) {
+			c.letter = key->front();
+			for (auto& ch: c.letter) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		}
+	if (it.def != nullptr) {
+		const auto n = kindCount.find(it.def->id);
+		c.some = n != kindCount.end() && n->second < kinds;
+		if (decorated && it.builder) if (const auto* d = Ask("decor", it.def->id)) c.edge = d->at(1);
+	}
+	return B::CellRml(c, i, place);
 }
 
 void HudBuild::HoverCell(int i) {
@@ -715,7 +772,9 @@ void HudBuild::PlaceCard() {
 	const auto view = HudKit::ViewSize();
 	const float left = menu->GetAbsoluteLeft();
 	HudKit::Style(*card, "left", Fmt("%dpx", static_cast<int>(std::floor(std::max(0.0f, std::min(view.width - CARD_WIDTH * ratio, left))))));
-	HudKit::Style(*card, "bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - menu->GetAbsoluteTop() + CARD_GAP * ratio))));
+	float top = menu->GetAbsoluteTop();
+	if (auto* grid = HudKit::El("build-grid"); grid != nullptr && menu->IsClassSet("sub-open")) top = std::min(top, grid->GetAbsoluteTop());
+	HudKit::Style(*card, "bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - top + CARD_GAP * ratio))));
 }
 
 void HudBuild::ClickItem(const Item& it, int button, int forced) {
@@ -780,6 +839,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 			if (b.id != id || b.disabled) continue;
 			ClearProduction(targets.reset, true);
 			U::Arm(b.index);
+			if (deck == Deck::Builder && !mods.shift) group = -1;   // the map is free to place on
 			break;
 		}
 	} else {
@@ -908,7 +968,7 @@ void HudBuild::SelectionChanged() {
 void HudBuild::Update(float dt) {
 	// Match the skin's side margins and the cell pitch. Use the actual
 	// available grid width so changing UI scale keeps the last cell clickable.
-	if (auto* strip = HudKit::El("build-grid"); strip && strip->GetClientWidth() > 0) {
+	if (auto* strip = HudKit::El("build-grid"); deck != Deck::Builder && strip && strip->GetClientWidth() > 0) {
 		const int capacity = std::max(1, static_cast<int>(strip->GetClientWidth() / (52.0f * HudKit::DpRatio())));
 		if (capacity != barSize) { barSize = capacity; dirty = true; }
 	}
@@ -941,7 +1001,7 @@ void HudBuild::Update(float dt) {
 	if (progress > QUEUE_EVERY) {
 		progress = 0.0f;
 		if (shown && !hidden) {
-			if (type != B::SELECTION) Queue();
+			if (type != B::SELECTION || Bulkhead()) Queue();
 			Controls();
 		}
 	}

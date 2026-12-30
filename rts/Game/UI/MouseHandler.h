@@ -163,6 +163,7 @@ public:
 
 	struct ButtonPressEvt {
 		bool pressed = false;
+		bool kt1Trim = false; // KT1 hook: pair a swallowed minimap press with only its own release
 		bool emulated = false;
 		bool chorded = false;
 		bool kt1OrderPress = false; // KT1 hook: this press already issued an order before the selection poll
