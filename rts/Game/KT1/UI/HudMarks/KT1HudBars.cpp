@@ -15,6 +15,8 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Prof/KT1BenchCut.h"
+
 namespace KT1 {
 namespace {
 
@@ -40,7 +42,7 @@ protected:
 	void Update(float) override {
 		auto& o = UnitBars::Options();
 		o.hidden = hidden;
-		o.bars = On();
+		o.bars = On() && !BenchCut::On(BenchCut::Bars);
 		o.enemyBars = ProfileIs("enemybars", true);
 		o.attachedBars = !ProfileIs("lifebars_attached", false);
 		o.uiScale = Scale();

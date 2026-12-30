@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "KT1FrameBench.h"
+#include "KT1BenchCut.h"
 #include "KT1GpuClock.h"
 #include "KT1StackSampler.h"
 #include "KT1WorkerBusy.h"
@@ -43,6 +44,7 @@
 #include "System/TimeProfiler.h"
 
 CONFIG(int, KT1FrameBench).defaultValue(0).minimumValue(0).maximumValue(31).description("KT1 frame benchmark, trial engines only. A sum: 1 frame report, 2 frame ledger, 4 GPU clock, 8 waste count, 16 stack samples. Rows go to kt1-frames.txt.gz in the write folder.");
+CONFIG(int, KT1BenchCut).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 frame benchmark, trial engines only: work left out while its cost is measured. A sum: 1 animation of units off the screen on 3 of 4 steps, 2 the sound manager's search for loops, 4 every second shadow picture, 8 unit bars except under the pointer.");
 
 namespace KT1::FrameBench {
 namespace {
@@ -284,6 +286,7 @@ void Row(const std::string& row) {
 void LoopStart() {
 	if (!started) Start();
 	if (wants == 0) return;
+	BenchCut::mask = configHandler->GetInt("KT1BenchCut");
 	now = {};
 	now.input = Now();
 	now.busyFrom = WorkerBusy::Sum();

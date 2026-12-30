@@ -51,6 +51,7 @@
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/LoadScreen.h"
+#include "Game/KT1/Prof/KT1BenchCut.h"
 #include "Game/UI/CommandColors.h"
 #include "Game/UI/GuiHandler.h"
 #include "System/EventHandler.h"
@@ -285,7 +286,9 @@ void CWorldDrawer::Update(bool newSimFrame)
 void CWorldDrawer::GenerateIBLTextures() const
 {
 
-	if (shadowHandler.ShadowsLoaded()) {
+	static bool keepShadows = false;   // KT1 hook: BenchCut: the map and its camera stay as the last picture left them
+	keepShadows = KT1::BenchCut::On(KT1::BenchCut::HalfShadows) && !keepShadows;
+	if (shadowHandler.ShadowsLoaded() && !keepShadows) {
 		SCOPED_TIMER("Draw::World::CreateShadows");
 		SCOPED_GL_DEBUGGROUP("Draw::World::CreateShadows");
 

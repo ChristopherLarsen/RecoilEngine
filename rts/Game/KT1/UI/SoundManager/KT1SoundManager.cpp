@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Prof/KT1BenchCut.h"
 #include "SoundPlayer.h"
 #include "Sounds.h"
 #include "System/Log/ILog.h"
@@ -206,10 +207,12 @@ protected:
 		}));
 		queue->Step();
 		if (!player.Over()) {
+			if (!BenchCut::On(BenchCut::SoundSearch)) {
 			player.Ambience(now);
 			MoveLoops(now);
 			LaneLoops(now);
 			BarrelLoops(now);
+			}
 		}
 		Subtitles();
 		if (player.debug && now - summary > SUMMARY) {

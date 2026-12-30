@@ -8,6 +8,8 @@
 #include "CobFileHandler.h"
 #include "UnitScript.h"
 #include "UnitScriptFactory.h"
+#include "Game/Camera.h"
+#include "Game/KT1/Prof/KT1BenchCut.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -21,6 +23,13 @@
 #include "System/Threading/ThreadPool.h"
 
 CONFIG(bool, AnimationMT).deprecated(true);
+
+// KT1 hook: BenchCut. A unit off the screen that waits for its turn; it is not measured with other players
+static bool Rests(const CUnitScript* script, int frame)
+{
+	const CUnit* u = script->GetUnit();
+	return (frame + u->id) % KT1::BenchCut::EVERY != 0 && !camera->InView(u->drawMidPos, u->GetDrawRadius());
+}
 
 static CCobEngine gCobEngine;
 static CCobFileHandler gCobFileHandler;
@@ -150,7 +159,10 @@ void CUnitScriptEngine::NativeFrame(int frame)
 	// by index: a script may make units, which add theirs to the list; those start at the next frame
 	const size_t n = nativeScripts.size();
 	for (size_t i = 0; i < n && i < nativeScripts.size(); ++i)
+	{
+		if (KT1::BenchCut::On(KT1::BenchCut::Animation) && Rests(nativeScripts[i], gs->frameNum)) continue;   // KT1 hook: BenchCut
 		nativeScripts[i]->NativeFrame(frame);
+	}
 }
 
 void CUnitScriptEngine::Tick(int deltaTime)
@@ -166,6 +178,11 @@ void CUnitScriptEngine::Tick(int deltaTime)
 
 		// setting currentScript = animating[i]; is not required here, only in ST section below
 		for_mt(0, animating.size(), [&](const int i) {
+			if (KT1::BenchCut::On(KT1::BenchCut::Animation)) {   // KT1 hook: BenchCut; the whole way in one step
+				const CUnit* u = animating[i]->GetUnit();
+				if (Rests(animating[i], gs->frameNum)) return;
+				if (!camera->InView(u->drawMidPos, u->GetDrawRadius())) return animating[i]->TickAllAnims(deltaTime * KT1::BenchCut::EVERY);
+			}
 			animating[i]->TickAllAnims(deltaTime);
 		});
 	}
@@ -175,6 +192,7 @@ void CUnitScriptEngine::Tick(int deltaTime)
 		uint32_t cs = 0;
 		for (size_t i = 0; i < animating.size(); /*NO-OP*/) {
 			currentScript = animating[i];
+			if (KT1::BenchCut::On(KT1::BenchCut::Animation) && Rests(currentScript, gs->frameNum)) { i++; continue; }   // KT1 hook: BenchCut; what its last tick finished was told then
 			// deal with synced checksum here, before animating is possibly popped below
 			cs = spring::hash_combine(currentScript->GetAnimArrayChecksum(), cs);
 
