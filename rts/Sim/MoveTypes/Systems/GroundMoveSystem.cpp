@@ -366,6 +366,7 @@ void GroundMoveSystem::Update() {
             const bool timers = std::exchange(SupComMoveTimers::on, false);
             for_mt_chunk(0, int(view.size()), [&view](const int i) {
                 const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
+                if (unit->moveType->IsPushResistant()) CSupComGroundMoveType::StandsFast();
                 if (unit->supcomState->supcomPlanSkip) return;
                 if (auto* mover = dynamic_cast<CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->WorkOutStep();
             }, 32, 32); // DESIGN: units a turn

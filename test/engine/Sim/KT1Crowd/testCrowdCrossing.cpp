@@ -221,7 +221,8 @@ int ReturnPad(const CUnit*) { return -1; }
 bool YieldLog() { return false; }
 namespace SupComExactVerify { bool On() { return false; } }
 std::vector<int> waterLineMemos;
-bool stepLoop = false, facesWanted = false, looksHold = false;
+bool stepLoop = false, facesWanted = false, looksHold = false, stepsMade = false;
+std::atomic<bool> standsFast{false};
 bool PathBounded() { return false; }
 uint32_t stepOutside = 0;
 int logged = 0;   // the engine's own compare found a difference
@@ -282,6 +283,7 @@ public:
 	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
 	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
 	static bool BeginStepsAhead(int units);
+	static void StandsFast();
 	void WorkOutStep();
 	bool StepWorkedOut(int& step);
 	int TakeStep();
@@ -847,6 +849,55 @@ TEST_CASE("KT1 crowd: a write to another unit that nobody counted: seen where it
 	CHECK(checked.logged > 0);
 	CHECK(Steps(CROWD, 1, LOOKS_CHECKED, 4, ORDERS, 3).logged > 0);   // on what a look reads
 	CHECK((checked.words == Steps(BRIDGE, 1, IN_TURN, 1, ORDERS, 2).words));
+}
+
+TEST_CASE("KT1 crowd: steps worked out in one ground step are not given in a later one that made none")
+{
+	using namespace KT1::Core::Move;
+	crowdFast = 251;
+	matchSpeed.hashOnce = HASH_ONCE | HASH_STEPS;
+	ground = {};
+	CUnit u;
+	CSupComGroundMoveType m;
+	u.id = 1;
+	u.moveType = &m;
+	m.owner = &u;
+	const auto step = [&](int units) {
+		hashOnce.Begin(unitHandler.MaxUnits());
+		hashOnce.Add(u.id, &u);
+		const bool made = CSupComGroundMoveType::BeginStepsAhead(units);
+		if (made)
+			m.WorkOutStep();
+		CSupComGroundMoveType::BeginCrossStep(true);
+		return made;
+	};
+	int turn = 0;
+	REQUIRE(step(700));
+	crowdOutside++;   // a script: everybody takes the step in the turn, the notes are left over
+	CHECK_FALSE(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	REQUIRE_FALSE(step(10));   // the army has shrunk
+	CHECK_FALSE(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	REQUIRE(step(700));
+	CHECK(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	// without the count of writes to other units (kt1crowdfast 8) none are made
+	crowdFast = 251 - 8;
+	CHECK_FALSE(step(700));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	// one that others may not push away counts as a structure in their steps
+	crowdFast = 251;
+	REQUIRE(step(700));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	hashOnce.Begin(unitHandler.MaxUnits());
+	REQUIRE(CSupComGroundMoveType::BeginStepsAhead(700));
+	m.WorkOutStep();
+	CSupComGroundMoveType::StandsFast();
+	CSupComGroundMoveType::BeginCrossStep(true);
+	CHECK_FALSE(m.StepWorkedOut(turn));
+	CSupComGroundMoveType::BeginCrossStep(false);
+	matchSpeed.hashOnce = 0;
 }
 
 TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain one")
