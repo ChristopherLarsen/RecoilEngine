@@ -1967,6 +1967,7 @@ void CBuilderCAI::ExecuteResurrect(Command& c)
 
 				if (ownerBuilder->lastResurrected && unitHandler.GetUnitUnsafe(ownerBuilder->lastResurrected) != nullptr && owner->unitDef->canRepair) {
 					// resurrection finished, start repair (by overwriting the current order)
+					const uint32_t works = c.GetKT1Works(); // KT1 hook DS-000042
 					if (c.GetNumParams() == 5) {
 						float3 pos = c.GetPos(1);
 						float radius = c.GetParam(4);
@@ -1975,6 +1976,7 @@ void CBuilderCAI::ExecuteResurrect(Command& c)
 					} else {
 						c = Command(CMD_REPAIR, c.GetOpts() | INTERNAL_ORDER, ownerBuilder->lastResurrected);
 					}
+					c.SetKT1Works(works);
 					ownerBuilder->lastResurrected = 0;
 					inCommand = CMD_STOP;
 					SlowUpdate();

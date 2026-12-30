@@ -1124,7 +1124,7 @@ KT1_CASE("ORD-DS42-LINK-GUARD", "a paused builder's assist goes with its Guard; 
 
 KT1_CASE("ORD-DS42-LINK-DRAG", "a dragged patrol point takes the drive to it along; dragging another point leaves the drive") {
 	const auto pick = [](uint32_t t) { return [t](const Linked& o) { return o.tag == t; }; };
-	const std::deque<Linked> start{{'F', 8, true, 1, 100}, {'P', 2, false, 0, 200}, {'P', 3, false, 0, 300}, {'P', 7, false, 0, 150}, {'P', 1, false, 0, 100}};
+	const std::deque<Linked> start{{'F', 5, true, 1, 100}, {'P', 2, false, 0, 200}, {'P', 3, false, 0, 300}, {'P', 7, false, 0, 150}, {'P', 1, false, 0, 100}};
 	std::deque<Linked> q = start;                                       // 7 is the new place of 1
 	KT1_CHECK(MovePatrolWork(q, pick(1)) && q[0].at == 150 && q[0].works == 7 && LinkedWork(q, pick(1)).empty());
 	q = start;
@@ -1132,9 +1132,12 @@ KT1_CASE("ORD-DS42-LINK-DRAG", "a dragged patrol point takes the drive to it alo
 	q = start;                                                          // behind a pause it is the drive too; behind a side job it is changed for later
 	q.push_front({'W', 11});
 	KT1_CHECK(MovePatrolWork(q, pick(1)) && q[1].at == 150);
-	q[0] = {'R', 12, true, 1};
+	q[0] = {'R', 6, true, 1};
 	q[1] = start[0];
 	KT1_CHECK(!MovePatrolWork(q, pick(1)) && q[0].works == 7 && q[1].at == 150);
+	q = start;                                                          // the new point was refused: 3 stands before 1 and is not its new place
+	q.erase(q.begin() + 3);
+	KT1_CHECK(!MovePatrolWork(q, pick(1)) && q[0].at == 100 && LinkedWork(q, pick(1)) == Tags{5});
 }
 
 KT1_CASE("ORD-DS42-PATROL-REMOVE-CLEARS-RECLAIM", "DS-000042: removing a Patrol or Fight takes its leading internal reclaim/repair too") {

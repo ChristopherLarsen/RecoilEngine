@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Game/KT1/Rules/Orders/WorkOrder.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
@@ -444,6 +445,7 @@ bool EngineActPort::Insert(CO::UnitId unit, const CO::StepOrderSpec& order, uint
 	Internal::ReadQueue(unit, 1, read);
 	if (read.empty() || read.front().id != id) return false;
 	tag = read.front().tag;
+	KT1LinkFront(unitHandler.GetUnit(unit)->commandAI->commandQue);   // DS-000042: an assist, a walk round, a side job goes with its order
 	return true;
 }
 
