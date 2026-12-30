@@ -49,8 +49,8 @@ KT1_CASE("MOVE-SPEED-BAD-VALUE", "text that is no whole number is the default; a
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "999"}}).crowdFast == 999);
 }
 
-KT1_CASE("MOVE-SPEED-HASH-ONCE", "the ground step on threads is off, and is a choice of the match") {
-	KT1_CHECK(ReadSpeedChoices(Options{}).hashOnce == 0);
-	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "27"}}).hashOnce == 27);
+KT1_CASE("MOVE-SPEED-HASH-ONCE", "the ground step on threads is on, and is a choice of the match") {
+	KT1_CHECK(ReadSpeedChoices(Options{}).hashOnce == 27);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "0"}}).hashOnce == 0);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "99"}}).hashOnce == 31);
 }
