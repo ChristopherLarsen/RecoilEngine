@@ -19,6 +19,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -112,6 +113,7 @@ void CKT1UnitScript::Created() {
 		state->unit.t = gsRNG.NextFloat() * PHASE_S;
 		state->unit.lastFrame = gs->frameNum;
 		if (d.hasRoleClips) ClipFrame();   // the clip's first pose, before anyone sees the unit
+		if (d.tacticalRear >= 0) TacticalLids(true);
 		Tick(f);   // the Loop thread runs to its first Sleep inside Create
 		if (d.hasRam) RamStart(f);
 		if (d.hasRadar) RadarStart(f);
@@ -152,6 +154,8 @@ void CKT1UnitScript::NativeFrame(int f) {
 			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
 		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
 		else StrideFrame(f);
+		if (definition->tacticalRear >= 0) TacticalLids(false);
+		if (definition->tiltedGauge) GaugeFrame();   // reveal arrivals during the existing sweep, even while asleep
 		if (definition->hasFoldArm) FoldArmFrame();   // every frame: it folds before the product may leave
 		if (!Upgraded()) {   // their pieces are the clip's
 			if (definition->hasRam) RamFrame(f);
@@ -405,6 +409,26 @@ void CKT1UnitScript::PitchUpdated(int piece, float angle) {
 	}
 }
 
+// DESIGN: both model manifests specify raised at rest in the mesh and opposite X turns to close.
+// Read the accepted launch even when Tick sleeps. The saved rear pose is the only travel state.
+void CKT1UnitScript::TacticalLids(bool spawn) {
+	const Definition& d = *definition;
+	const float closed = Rad(95.0f);   // DESIGN: Human R3 and Grey R2 model manifests, closed X angle
+	const bool open = !spawn && !unit->beingBuilt && KT1::SiloApi::Launching(unit->id, d.holdS, unit->creationFrame);
+	const float step = closed / std::max(1, KT1::Core::Rate::Steps(d.func.d.openS));
+	const float current = pieces[d.tacticalRear]->GetRotation().x;
+	const float angle = spawn ? closed : (open ? std::max(0.0f, current - step) : std::min(closed, current + step));
+	for (const int index : {d.weapons.front().lid, d.tacticalRear}) {
+		auto* p = pieces[index];
+		float3 rotation = p->GetRotation();
+		const float x = index == d.tacticalRear ? angle : -angle;
+		if (rotation.x == x) continue;
+		rotation.x = x;
+		p->SetRotation(rotation);
+		p->SetRotationNoInterpolation(spawn);
+	}
+}
+
 // pm/aim.lua Tick, R7: a weapon that unpacks before it fires
 void CKT1UnitScript::AimPose(int f) {
 	constexpr float LID = 1.4f, LID_SPEED = 4;   // DESIGN: the lid's turn; the unpack and repack times are per weapon (ShotDef)
@@ -427,7 +451,7 @@ void CKT1UnitScript::AimPose(int f) {
 			const float angle = -deploy * US::CraneBattery::LID_OPEN;
 			for (const int lid : {w.lid, rig.secondLid}) Turn(lid, 0, US::CraneBattery::LID_OPEN / std::max(w.shot.unpackS, s.unit.dt), angle);
 			SetVisibility(rig.secondGlow, s.unit.W[i].charging);
-		} else if (w.lid >= 0 && !clip) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
+		} else if (w.lid >= 0 && !clip && definition->tacticalRear < 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		// CO1: the unit is busy while a weapon unpacks, and from the loss of its target until it is packed
 		if (i < unit->weapons.size() && deploy > 0 && (deploy < 1 || !unit->weapons[i]->HaveTarget()))
 			unit->weapons[i]->Kt1HoldBusy(gs->frameNum + 2);

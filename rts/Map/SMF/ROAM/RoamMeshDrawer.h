@@ -53,6 +53,7 @@ public:
 
 	void DrawMesh(const DrawPass::e& drawPass);
 	void DrawBorderMesh(const DrawPass::e& drawPass);
+	bool DrawAgain(int square) override; // KT1 hook (bug 31)
 
 	static void ForceNextTesselation(bool normal, bool shadow) {
 		forceNextTesselation[MESH_NORMAL] = normal;

@@ -30,6 +30,7 @@
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/SubState.h"
+#include "Game/KT1/UI/HudSelect/SelectionFill.h" // KT1 hook: HudSelect
 #include "Rendering/Textures/Bitmap.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Units/Unit.h"
@@ -356,6 +357,7 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
 	bp.chorded  = (buttons[SDL_BUTTON_LEFT].pressed || buttons[SDL_BUTTON_RIGHT].pressed);
 	bp.pressed  = true;
+	bp.kt1OrderPress = false; // KT1 hook: a fresh press has no order owner yet
 	bp.time     = gu->gameTime;
 	bp.x        = x;
 	bp.y        = y;
@@ -695,6 +697,7 @@ void CMouseHandler::DrawSelectionBox() const
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
 	auto& sh = rb.GetShader();
 
+	if (kt1SelectionPixels > 0.0f) KT1::DrawSelectionFill(rb, cmdColors.mouseBox, btLeft, btRight, tpRight, tpLeft); // KT1 hook: HudSelect
 	rb.AddVertices({
 		{btLeft , cmdColors.mouseBox},
 		{btRight, cmdColors.mouseBox},

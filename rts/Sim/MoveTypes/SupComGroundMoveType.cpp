@@ -50,6 +50,8 @@
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitTypes/SupComFactoryPad.h"
+#include "Game/KT1/Rules/Common/Doors.h" // KT1 hook: private saved return-pad marker
+#include "Game/KT1/Core/Move/BoxContact.h" // KT1 hook: #32 definition contact
 #include "Game/KT1/Core/Move/StructureRoom.h" // KT1 hook: playtest bug 32
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
@@ -858,8 +860,42 @@ void CSupComGroundMoveType::PushLuaState(lua_State* L) const
 	LuaPushNamedNumber(L, "supcomRouteAimZ", rfAim.z);
 }
 
+// KT1 hook: bug 32. Use the existing saved, private unit parameters.
+// A pre-trial save has no marker and continues its original move.
+static constexpr char RETURN_PAD[] = "kt1_pad_return";
+
+static bool RearPadRoomOn()
+{
+	static const SupComSimSwitch::Switch on{"SupComRearFactoryRoom", true};
+	return on;
+}
+
+// KT1 hook: bug 32. Both arguments are live entries of unitHandler.
+// The saved active list appends births and erases in place, including
+// immediate ID reuse. A new factory cannot precede the old product.
+static bool ValidReturnPad(const CUnit* f, const CUnit* product)
+{
+	return f != nullptr && f->immobile && !f->beingBuilt && !f->isDead && f->unitDef->IsFactoryUnit()
+		&& KT1::Core::Move::EarlierPad(gs->frameNum, f->creationFrame, product->creationFrame, unitHandler.GetActiveUnits(), f, product);
+}
+
+static int ReturnPad(const CUnit* u)
+{
+	if (u == nullptr || u->unitDef == nullptr || !u->unitDef->IsMobileBuilderUnit() || !RearPadRoomOn())
+		return -1;
+	const float id = KT1::Doors::ParamOf(*u, RETURN_PAD, -1.0f);
+	return (id >= 0 && id < MAX_UNITS && id == float(int(id))) ? int(id) : -1;
+}
+
+static void SetReturnPad(CUnit* u, int id)
+{
+	if (id >= 0 || ReturnPad(u) >= 0)
+		KT1::Doors::Param(*u, RETURN_PAD, float(id), LuaRulesParams::RULESPARAMLOS_PRIVATE);
+}
+
 void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRadius)
 {
+	SetReturnPad(owner, -1);
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// MOV-020 R3: an advance moves on from a point the unit has (nearly) reached; a new order from elsewhere is no advance
 	// after a coast (the dip already taken at the soft stop) the next order is no second advance
@@ -948,6 +984,13 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
+	// KT1 hook: bug 32. SlowUpdate clears rawFromFactory before reissuing
+	// this same goal on a path. A fresh raw move or StopMoving clears the tag.
+	const bool handoff = owner->exitFactoryId < 0 && useRawMovement
+		&& !rawFromFactory && progressState == Active && goalPos.same(moveGoalPos);
+	const int pad = owner->exitFactoryId; // exclude incidental LetOut on this call
+	if (!handoff)
+		SetReturnPad(owner, -1);
 	SupComFactoryPad::LetOut(owner); // KT1 hook: playtest bug 32
 	// KT1 hook (FRM-006): in a formation move only the leader finds a path
 	if (!followOwn && !yieldInternal && KT1::FormationMoves::FollowsLeader(owner, moveGoalPos)) {
@@ -975,6 +1018,17 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 		crossAt = coverRouteAt;
 	}
 	CGroundMoveType::StartMoving(cross? coverCross: moveGoalPos, cross? COVER_CROSS_RADIUS: moveGoalRadius);
+	if (cross)
+		SetReturnPad(owner, -1);
+	else if (rawFromFactory && pad >= 0 && owner->unitDef->IsMobileBuilderUnit() && RearPadRoomOn()) {
+		const CUnit* f = unitHandler.GetUnit(pad);
+		if (ValidReturnPad(f, owner)) {
+			const float3 ramp = earlyCurrWayPoint - f->pos;
+			const float3 goal = goalPos - f->pos;
+			if (KT1::Core::Move::AcrossPad(ramp.x, ramp.z, goal.x, goal.z, f->xsize * SQUARE_SIZE * 0.5f, f->zsize * SQUARE_SIZE * 0.5f))
+				SetReturnPad(owner, pad);
+		}
+	}
 	ExactGoalRadius();
 	ResetForNewOrder();
 	if (cross) {
@@ -989,6 +1043,7 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 
 void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 {
+	SetReturnPad(owner, -1);
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	if (CornerLog())
 		LOG("[SupComStop] f=%d u=%d StopMoving(script %d, hard %d, raw %d) speed %.3f q %d progress %d further %d", gs->frameNum, owner->id, int(callScript), int(hardStop), int(cancelRaw), scSpeed, (owner->commandAI != nullptr)? int(owner->commandAI->commandQue.size()): -1, int(progressState), (owner->commandAI != nullptr)? int(HasFurtherPoint()): -1);
@@ -1422,6 +1477,80 @@ bool CSupComGroundMoveType::HasFurtherPoint() const
 	return false;
 }
 
+// Playtest 32, L25119: a long chassis can enter a solid cell before either footprint circle touches.
+// Check the final proposed translation against the actual blocking map. No lookahead or extra margin.
+static bool DeepensFixedProxy(const CUnit* u, float width, float length, const float3& step)
+{
+	using KT1::Core::Move::ContactRoot;
+	if (u == nullptr || u->unitDef == nullptr)
+		return false;
+	const ContactRoot& mobile = u->unitDef->GetContactRoot();
+	if (mobile.role != ContactRoot::Rigid && mobile.role != ContactRoot::Veto)
+		return false;
+	const MoveDef* md = u->moveDef;
+	if (md == nullptr || md->speedModClass != MoveDef::Tank || md->xsize != 1 || md->zsize != 1 ||
+			step.SqLength2D() == 0.0f || u->exitFactoryId >= 0 || u->unitDef->IsMobileBuilderUnit() ||
+			u->beingBuilt || u->isDead || u->IsFlying() || u->GetTransporter() != nullptr)
+		return false;
+	const float hx = (mobile.maxs[0] - mobile.mins[0]) * 0.5f;
+	const float hz = (mobile.maxs[2] - mobile.mins[2]) * 0.5f;
+	if (!KT1::Core::Move::LongRoot(hx, hz, length, float(SQUARE_SIZE)))
+		return false;
+
+	const float along = u->frontdir.Length2D();
+	if (along < 0.001f)
+		return false;
+	const float fx = u->frontdir.x / along, fz = u->frontdir.z / along;
+	// Preserve asymmetric ends. In model space +x points left.
+	const float ox = (mobile.mins[0] + mobile.maxs[0]) * 0.5f;
+	const float oz = (mobile.mins[2] + mobile.maxs[2]) * 0.5f;
+	const KT1::Core::Move::ContactBox root{u->pos.x + fz * ox + fx * oz, 0.0f, u->pos.z - fx * ox + fz * oz, fx, fz, hx, 0.0f, hz};
+	const float3 to = float3(root.x, 0.0f, root.z) + step;
+	const auto rootLength = [](float squared) { return math::sqrt(squared); };
+	const float reach = hx + hz;  // strictly under 1.5 squares, at most 4 x 4 cells
+	const int x0 = std::max(0, int((to.x - reach) / SQUARE_SIZE)), x1 = std::min(mapDims.mapxm1, int((to.x + reach) / SQUARE_SIZE));
+	const int z0 = std::max(0, int((to.z - reach) / SQUARE_SIZE)), z1 = std::min(mapDims.mapym1, int((to.z + reach) / SQUARE_SIZE));
+	for (int z = z0; z <= z1; ++z) {
+		for (int x = x0; x <= x1; ++x) {
+			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+			for (size_t i = 0; i < cell.size(); ++i) {
+				if (cell[i] == nullptr || !cell[i]->immobile)
+					continue;
+				const auto* site = dynamic_cast<const CUnit*>(cell[i]);
+				if (site == nullptr || site->isDead || site->beingBuilt || site->moveDef != nullptr)
+					continue;
+				const UnitDef* d = site->unitDef;
+				if (d == nullptr || !d->IsBuildingUnit() || d->IsFactoryUnit() || !d->raisedPlatforms.empty())
+					continue;
+				// A full rectangle has exactly one first shared square. Never extend this to a partial yard.
+				if (x != std::max(x0, site->mapPos.x) || z != std::max(z0, site->mapPos.y))
+					continue;
+				const float w = site->xsize * (0.5f * SQUARE_SIZE), h = site->zsize * (0.5f * SQUARE_SIZE);
+				if (!KT1::Core::Move::DeepensFixedContact(rootLength, root, step.x, step.z,
+						site->mapPos.x * SQUARE_SIZE + w, site->mapPos.y * SQUARE_SIZE + h, w, h))
+					continue;
+				if (!std::all_of(d->yardmap.begin(), d->yardmap.end(), [](YardMapStatus s) { return static_cast<YardmapStates>(s) == YARDMAP_BLOCKED; }))
+					continue;
+				// MoveMath::IsNonBlocking tests model height for a submerged pair. Leave
+				// those pairs entirely to the existing collision rules.
+				if (u->IsInWater() && site->IsInWater())
+					continue;
+				const MoveTypes::CheckCollisionQuery query(u);
+				if (!query.IsHeightChecksEnabled())
+					continue;
+				if (CMoveMath::ObjectBlockType(site, &query) != CMoveMath::BLOCK_STRUCTURE)
+					continue;
+				if (w == h && site->pos.x == site->mapPos.x * SQUARE_SIZE + w && site->pos.z == site->mapPos.y * SQUARE_SIZE + h &&
+						KT1::Core::Move::SeparatedProxyCorner(rootLength, mobile, d->GetContactRoot(),
+								site->pos.x - u->pos.x, site->pos.z - u->pos.z, step.x, step.z, width, length, w, float(SQUARE_SIZE)))
+					continue;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 // pathing fix 20 (PTH-004-E v3 "its path never crosses an impassable cell"; L11965 trace on kt1-big-1128: a unit held at a structure in a
 // one-cell gap crept 0.1 elmos every 20 frames into the wall corner, 0.72 elmos deep for 247 frames, though its own steps were refused):
 // the collision pass's push (the static block's strafe and bounce) is held to the rule the unit's own steps keep (the PTH-004-E step
@@ -1431,6 +1560,8 @@ void CSupComGroundMoveType::ClipCollisionForce(float3& force) const
 {
 	if (force.SqLength2D() > 0.0f)
 		KeepOffStructures(force, true);
+	if (DeepensFixedProxy(owner, footprintX, footprintZ, force))
+		force = ZeroVector;
 	// SupComNoDeeper (default 1 since 2026-12-03, AL-1 matrix: PTH-004-E passes, no other verdict changes; 0: stock) gates every no-deeper clip of fixes 20 and 21;
 	// the per-clip switches below (default 1) only narrow it down when it is on
 	static const SupComSimSwitch::Switch on{"SupComNoDeeper", true};
@@ -2755,6 +2886,17 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		lane = lane || (math::fabs(to.x - u->pos.x) < reach && math::fabs(to.z - u->pos.z) < reach);
 	}
 
+	KT1::Core::Move::ReturnSide side;
+	float sideTurn = 0.0f;
+	if (const int rearFactory = ReturnPad(owner); rearFactory >= 0 && !lane && !useRawMovement) {
+		const CUnit* f = unitHandler.GetUnit(rearFactory);
+		if (ValidReturnPad(f, owner)) {
+			const float3 p = to - f->pos;
+			const float3 g = goalPos - f->pos;
+			side = KT1::Core::Move::ReturningAlong(p.x, p.z, g.x, g.z, f->xsize * SQUARE_SIZE * 0.5f, f->zsize * SQUARE_SIZE * 0.5f, float(SQUARE_SIZE));
+			sideTurn = KT1::Core::Move::TurnRoom(halfWidth, halfLength, float(SQUARE_SIZE));
+		}
+	}
 	const float3 front = GetVectorFromHeading(owner->heading);
 	// playtest bug 32, held for isolation (crossings of layouts 1 and 7 lost arrivals with it). Switch SupComCornerRoom, default 0
 	static const SupComSimSwitch::Switch cornerRoom{"SupComCornerRoom", false};
@@ -2764,6 +2906,7 @@ void CSupComGroundMoveType::KeepOffStructures(float3& step, bool pushed) const
 		[&](float nx, float nz) {
 			if (lane) return least;
 			if (turn > 0.0f) return turn;
+			if (sideTurn > 0.0f && side.Faces(nx, nz)) return sideTurn;
 			return KT1::Core::Move::BoxRoom(halfWidth, halfLength, front.x, front.z, nx, nz, MOST);
 		}, structure, corner);
 }
@@ -4407,6 +4550,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			}
 		}
 
+		// Same collision refusal as a step onto a blocked square, including a same-square step.
+		if (!blocked && DeepensFixedProxy(owner, footprintX, footprintZ, moveRequest)) {
+			blocked = true;
+			byStructure = true;
+		}
+
 		if (blocked) {
 			if (YieldLog() && scBlockedFrames == 0 && !stop) {
 				const float3 next = owner->pos + moveRequest;
@@ -5183,6 +5332,15 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 
 bool CSupComGroundMoveType::Update()
 {
+	// DESIGN: retire beyond three squares from the footprint, past the
+	// ordinary ramp target and first turn. Never extend exitFactoryId.
+	if (const int rearFactory = ReturnPad(owner); rearFactory >= 0) {
+		const CUnit* f = unitHandler.GetUnit(rearFactory);
+		if (progressState != Active || owner->GetTransporter() != nullptr || !ValidReturnPad(f, owner) ||
+		    math::fabs(owner->pos.x - f->pos.x) > (f->xsize * 0.5f + 3.0f) * SQUARE_SIZE ||
+		    math::fabs(owner->pos.z - f->pos.z) > (f->zsize * 0.5f + 3.0f) * SQUARE_SIZE)
+			SetReturnPad(owner, -1);
+	}
 	// diagnosis (PTH-004-E): with the footprint on impassable squares, where the unit was moved: between updates (the
 	// collision pass) or in this update
 	SyncSubCategory();

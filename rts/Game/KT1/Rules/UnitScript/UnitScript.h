@@ -93,6 +93,12 @@ public:
 	static constexpr size_t WRECK_POSE_EACH = 6;
 	std::vector<float> WreckPose() const;   // what a death clip leaves its wreck: x, y, z, then the three turns, by piece; empty: none
 	bool ProductBay(float3& at, bool& open) const;   // UnitScriptClips.cpp: UnitScriptApi.h, ProductBay
+	// Read the saved gait that drove this frame. No second clock or remembered stance.
+	std::array<float, 2> ContactWeights() const {
+		if (!definition || !state || !state->started || state->dead || state->deathFrame >= 0 ||
+			!definition->walk.Active() || Stowed()) return {};
+		return {state->gait.walkWeight, state->gait.turnWeight};
+	}
 	int LetOut(const CUnit& product);   // UnitScriptLayers.cpp: UnitScriptApi.h, LetOut
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
@@ -187,6 +193,8 @@ private:
 		KT1::Core::UnitAnim::FuncSaved func;
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
+		bool radarIdle = false;           // T1 X uses its tentacle loop while radar coverage is live
+		bool radarClip = false;           // the activation layer owns the mast instead of the PM thread
 		KT1::Core::UnitAnim::LinkSaved link;
 		int shield = -1;                 // the shield piece of a unit whose descriptor has a shield
 		bool hasShield = false;          // the descriptor has a shield: the look is stepped
@@ -198,6 +206,7 @@ private:
 		KT1::Core::UnitAnim::Work::ArmLimits armLimits;
 		float buildS = 0;          // descriptor a_build_s: seconds of one build cycle; 0: the shared rates
 		float holdS = 0;           // descriptor a_hold_s: seconds a silo's door stays open after a launch; 0: the shared hold
+		int tacticalRear = -1;   // the second hinge of the paired tactical doors
 		bool launchDoor = false;   // the function door opens for a missile launch
 		bool hatchery = false;     // an Arachnid land factory: narrow arm stops
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders, arm_yaw_b and arm_b on the Arachnid land factories
@@ -206,6 +215,7 @@ private:
 		bool hasFoldArm = false;                 // all its pieces are there
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
 		float gaugeSpan = 0.0f;
+		bool tiltedGauge = false;     // derived from the model, no per-unit state
 		std::vector<int32_t> spinPieces, spinAxes;
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
@@ -267,6 +277,7 @@ private:
 	void StrideFrame(int frame);   // between two ticks: the pose of a walk or turn too quick for them
 	bool ClipsWait() const;        // the walk clips wait while a weapon stands unpacked
 	void AimPose(int frame);
+	void TacticalLids(bool spawn);
 	void Crawlers();
 	void Scrollers(int f);
 	void HullFrame(int f);
@@ -309,6 +320,7 @@ private:
 	// UnitScriptLayers.cpp
 	void LayerFrame();
 	void LayerStart();
+	void RadarLayer(bool resumed);
 	void FoldStep();
 	bool LayerWants(int role) const;
 	bool LayerDown() const;
@@ -317,6 +329,7 @@ private:
 	void ReloadFired(int weapon);
 	void ReloadStep();
 	void ShowCarried();
+	bool RunningUpgrade() const;   // the upgrade no longer waits for the current product
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
 	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat
 	bool Striding() const;   // the walk or a turn clip has the legs
@@ -326,6 +339,7 @@ private:
 	void MiscTick(int frame);
 	void FuncTick(bool operating);
 	void Blink(KT1::Core::UnitAnim::FuncIn& in);
+	void GaugeFrame();
 	void ShieldLook();
 	void LinkTick();
 	uint32_t DockBusy() const;

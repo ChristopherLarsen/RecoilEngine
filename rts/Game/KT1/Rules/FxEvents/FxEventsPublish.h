@@ -37,6 +37,8 @@ public:
 	void ProjectileCreated(int id);
 	void FeatureCreated(const CFeature& feature);
 	void FeatureDestroyed(int id);
+	void Placed(int unit, int deathStep, int feature);
+	void NoteDeath(int unit, int step);
 
 private:
 	// piece numbers of a unit def, found at its first unit that needs them
@@ -46,7 +48,7 @@ private:
 		uint8_t nanos = 0;
 		std::array<int32_t, Core::Fx::CONTRAIL_POINTS> contrail{};
 		uint8_t feet = 0, contrails = 0;
-		bool nanoKnown = false, feetKnown = false, contrailKnown = false;
+		bool nanoKnown = false, feetKnown = false, contrailKnown = false, wingPair = false;
 	};
 	struct ShotVelocity { Core::Fx::Vec3 velocity; int step = -1; };
 	struct FeatureRot { std::array<float, 9> basis{}; float x = 0.0f, z = 0.0f; };   // DESIGN: a 3 x 3 rotation
@@ -60,6 +62,7 @@ private:
 	Core::Fx::ShotSample ShotOf(const CProjectile& p, int step, const Core::Fx::WorldQuery& world) const;
 	Core::Fx::UnitNeed NeedOf(const CUnit& unit) const;
 	Core::Fx::UnitFxSample SampleOf(const CUnit& unit, const Core::Fx::UnitNeed& need) const;
+	void Boarding(const CUnit& unit);
 	void Build(const CUnit& unit, const Core::Fx::UnitNeed& need, int step);   // FxEventsPublishWork.cpp
 	void Track(const CUnit& unit);
 	void Muzzle(const CUnit& unit);
@@ -75,7 +78,14 @@ private:
 	Snapshot<Core::Fx::ShotSample> shots;
 	Snapshot<Core::Fx::UnitFxSample> units;
 	Snapshot<Core::Fx::FeatureFxSample> features;
+	Snapshot<Core::Fx::PlacedWreckSample> placed;
+	struct Placement { int unit; Core::Fx::PlacedWreckSample wreck; };
+	std::vector<Placement> placements;
+	// A unit slot can die twice in a single step. Never resolve an ambiguous placement by last writer.
+	struct DeathStamp { int last = -1, ambiguousThrough = -1; };
+	std::vector<DeathStamp> deathStamps;
 	Snapshot<Core::Fx::BuildSample> builds;
+	Snapshot<Core::Fx::BoardingSample> boarding;
 	Snapshot<Core::Fx::TrackSample> tracks;
 	Snapshot<Core::Fx::MuzzleSample> muzzles;
 	Snapshot<Core::Fx::ContrailSample> contrails;

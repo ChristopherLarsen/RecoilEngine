@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 
 namespace KT1::Core::Fx {
 
@@ -34,7 +35,7 @@ WeaponType WeaponTypeOf(std::string_view name);
 bool ReadMuzzleColour(std::string_view text, float (&rgb)[3]);
 // gamedata/fx_unit_fx.lua U.Faction: the eco code's last letter, else the name's prefix, else Human
 Faction UnitFactionOf(std::string_view ecoCode, bool hasEcoCode, std::string_view name);
-// U.AmbientKind: a jammer by spc_jam_radius, else power or extractor by the eco code's class
+// U.AmbientKind: a jammer by spc_jam_radius, else power, extractor or radar by the eco code's class
 AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField = false);
 uint8_t AmbientTierOf(std::string_view ecoCode);     // UnitDefFx::ambientTier
 // the movement descriptor (customParams pm_desc, "key=value;..."): fills loco, legs, parts, desc*, and the TreadMarks and
@@ -55,8 +56,20 @@ struct UnitNeed {
 	bool mayCloak = false;             // its rules param int_cloak is asked
 	bool contrail = false;             // flies: may have a ContrailSample
 	bool charged = false;              // has a charged weapon: may have a MuzzleSample (the caller sets it)
+	AmbientKind field = AmbientKind::None;  // only field emitters need live coverage
+	bool extractor = false;           // only extractor ambience reads the production switch
+	bool submarine = false;           // its mover is asked whether it is surfacing
 };
 UnitNeed NeedOf(const UnitDefFx& def);
+
+// A disabled coverage rule leaves the legacy activation check in charge.
+inline bool FieldOff(AmbientKind kind, bool coverage, const IntelCoverage::RingRadii& reach) {
+	if (!coverage) return false;
+	if (kind == AmbientKind::Jammer) return reach.jam <= 0;
+	if (kind == AmbientKind::Stealth) return reach.stealthRadar <= 0 && reach.stealthSonar <= 0;
+	if (kind == AmbientKind::Radar) return reach.radar <= 0 && reach.omni <= 0;
+	return false;
+}
 
 // horizontal speed above the reclaim stream's limit (gfx_reclaim_particles.lua); velocity in elmos per step
 bool BuilderMoving(float velX, float velZ, float stepSeconds);
@@ -74,6 +87,8 @@ int32_t SpreadPieces(int32_t pieces, int32_t step, std::array<int32_t, BUILD_POI
 int32_t FootPieces(std::span<const std::string_view> pieces, int32_t legs, std::array<int32_t, TRACK_FEET>& out);
 // the pieces whose names start "contrail" (any case), in model order, at most CONTRAIL_POINTS. Returns the entries used.
 int32_t ContrailPieces(std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out);
+// Fill an otherwise empty contrail binding from a complete, unambiguous pair of wingtip sockets.
+bool FighterWingPair(const UnitDefFx& def, std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out);
 // appends weapon number `index + 1` to the sample; false: the sample is full
 bool AddMuzzle(MuzzleSample& sample, int32_t index, const Vec3& muzzle);
 

@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
 
+#include <iterator>
 #include <algorithm>
 #include <charconv>
 
@@ -81,6 +82,31 @@ int32_t ContrailPieces(std::span<const std::string_view> pieces, std::array<int3
 		if (match) out[n++] = static_cast<int32_t>(i);
 	}
 	return n;
+}
+
+bool FighterWingPair(const UnitDefFx& def, std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out) {
+	constexpr auto required = UnitDefFlag::CanFly | UnitDefFlag::Contrail;
+	// PARITY: UEA0102, UAA0101, UAA0102, UAA0303, UAA0304, XAA0202 and XSA0102 each list a left and a right contrail bone.
+	// Only models with a wingtip socket pair and no contrail pieces of their own are named here.
+	constexpr std::string_view PAIRED[] = {"t1_air_fight_a", "t1_air_scout_y", "t1_air_fight_y", "t2_air_fight_y",
+		"t3_air_fight_y", "t3_air_hbomb_y", "t1_air_fight_z"};
+	if (out[0] >= 0 || (def.flags & required) != required) return false;
+	if (std::find(std::begin(PAIRED), std::end(PAIRED), std::string_view(def.name)) == std::end(PAIRED)) return false;
+	int32_t left = -1, right = -1;
+	for (size_t i = 0; i < pieces.size(); ++i) {
+		if (pieces[i] == "socket_wingtip_l") {
+			if (left >= 0) return false;
+			left = static_cast<int32_t>(i);
+		}
+		if (pieces[i] == "socket_wingtip_r") {
+			if (right >= 0) return false;
+			right = static_cast<int32_t>(i);
+		}
+	}
+	if (left < 0 || right < 0) return false;
+	out[0] = left;
+	out[1] = right;
+	return true;
 }
 
 bool AddMuzzle(MuzzleSample& sample, int32_t index, const Vec3& muzzle) {

@@ -36,6 +36,17 @@ Why WhyNot(const KT1::FxDraw::SwitchState& state);
 // ---------------------------------------------------------------- counters (the Lua's stats)
 
 enum class Skip : uint8_t { Guard, Switch, EffectsOff, Cap, Budget, Far, Los, Cloak, Count };
+// Opt-in dev scenes only. Count pulses around admission and particle births around the whole recipe.
+struct AmbientLane {
+	int32_t unit = -1;
+	uint32_t serial = 0, eligible = 0, admitted = 0, actual = 0;
+	int32_t first = -1, last = -1;
+};
+struct AmbientTrace {
+	std::vector<AmbientLane> lanes;
+	const uint32_t* (*identity)(int32_t unit) = nullptr;   // nullptr result: no longer readable
+	AmbientLane* Get(int32_t unit, bool reset = false);
+};
 struct Counters {
 	uint32_t units = 0, smoke = 0, fire = 0, sparks = 0, glows = 0, bursts = 0, wreck = 0, foot = 0, footUnits = 0,
 		charges = 0, chargeMotes = 0, departs = 0, arrivals = 0, lines = 0, sacrifices = 0, remnants = 0, ambUnits = 0,
@@ -44,6 +55,7 @@ struct Counters {
 		treesLit = 0, treeFire = 0, charred = 0;
 	std::array<uint32_t, static_cast<size_t>(Skip::Count)> skipped{};
 	uint32_t moveDust = 0, moveSpray = 0, moveFoam = 0, moveBow = 0, moveRipple = 0, moveBubble = 0, moveCatchup = 0;
+	AmbientTrace trace;
 };
 
 // ---------------------------------------------------------------- what is asked of the caller
@@ -56,11 +68,15 @@ struct UnitNow {                          // a unit as it is now (Spring.GetUnit
 	float dist = 0.0f;                    // camera distance
 	bool icon = false;
 	bool visible = false;                 // in the local ally team's sight, or a full view
+	Core::Fx::Faction commander = Core::Fx::Faction::Human;   // only for TELE, never replaces the sampled faction
+	Core::Fx::Faction TeleportFaction() const {
+		return visible && faction == Core::Fx::Faction::Human ? commander : faction;
+	}
 };
 struct ChargeLook { float size = 0.0f; KT1::FxDraw::Rgb colour; };   // a weapon's own charge glow: at full charge, elmos
 struct PlantNow { Vec3 pos; float rotX = 0.0f, rotZ = 0.0f, radius = 0.0f, dist = 0.0f; };
 
-constexpr int32_t EXHAUST_IDLE = 1, EXHAUST_CRUISE = 2;
+constexpr int32_t EXHAUST_IDLE = 1, EXHAUST_CRUISE = 2, FLIGHT_BANK = 4;
 
 struct World {                            // every pointer may be null: the default of each is beside it
 	void* ctx = nullptr;
@@ -72,6 +88,7 @@ struct World {                            // every pointer may be null: the defa
 	// `flags` (EXHAUST_IDLE, EXHAUST_CRUISE: when the original beams from that bone); null or 0: none listed
 	int32_t (*exhaust)(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags) = nullptr;
 	Core::Fx::Tier (*weaponTier)(void* ctx, int32_t unit, int32_t weapon) = nullptr;     // S
+	int32_t (*nozzles)(void* ctx, int32_t unit, Vec3 (&out)[2]) = nullptr;               // the model's main engine outlets now: 0 to 2
 	// the weapon's own glow while it charges; false: this weapon shows none; null: every charge glows by config and faction
 	bool (*charge)(void* ctx, int32_t unit, int32_t weapon, ChargeLook& out) = nullptr;
 	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view
@@ -112,7 +129,10 @@ void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
 // wakes, ripples, bubbles, spray and dust of the seen units that move on or under water or over land (UnitFxMove.cpp)
-void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, int32_t drawnStep);
+void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, int32_t drawnStep,
+	float drawFraction = 0.0f);
+// the glow some Grey and Hadean hover units keep on the ground or water under them, at rest and moving (M014)
+void EmitHoverGlow(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> seen, float drawAge = 0.0f);
 // a unit died
 void UnitGone(UnitFxState& s, int32_t unit);     // its smoke ends; the wreck has its own (SmokeWreck)
 void EmitLingering(UnitFxState& s, const Frame& f, const Env& e);
@@ -149,13 +169,22 @@ void EmitPieceTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	std::span<const int32_t> ids);
 void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::FeatureFxSample> wrecks);
 void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);
-void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);     // 03-006
+void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft, float socketAge = 0.0f);     // 03-006
+void OnPlantFire(UnitFxState& s, const Frame& f, const Env& e, const BurnCandidate& p);
 void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std::span<const BurnCandidate> plants,
 	DecalOut& out);
 void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);
 void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out);
+// No fresh puffs after the source disappears or leaves sight. Already emitted particles finish normally.
+enum class WreckSight : uint8_t { Lost, Hidden, Shown };
+template<class Sight>
+void RetireWreckSmoke(UnitFxState& s, const Sight& sight) {
+	std::erase_if(s.lingering, [&](const Lingering& spot) {
+		return spot.feature >= 0 && sight(spot.feature, spot.serial) != WreckSight::Shown;
+	});
+}
 void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, const Vec3& pos, float radius, float height,
-	Core::Fx::Faction faction);     // a new unit wreck starts to smoke
+	Core::Fx::Faction faction, uint32_t serial = 0);     // a new unit wreck starts to smoke
 void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out);
 void FeatureGone(UnitFxState& s, int32_t feature);
 float IgniteReach(const UnitFxConfig& c, Core::Fx::BlastClass cls);   // plants this near a blast catch fire; 0: none

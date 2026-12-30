@@ -47,6 +47,11 @@ public:
 	int32_t SizeClass(int32_t unitDefId) const { return state.Of(unitDefId).size; }   // 0 small, 1 medium, 2 large, -1 none
 	// A13 13-069: where a boarding cargo stands this frame, between its boarding spot and `attach`; false when it is not gliding
 	bool GlideAt(int32_t c, float3& attach) const;
+	bool LiftActive(int32_t c, int32_t hostDef) const {
+		if (!boarding.contains(c)) return false;
+		const auto& d = state.Of(hostDef);
+		return d.hasSlots && !d.storage.has_value() && !d.padSlots.has_value();
+	}
 
 	// CarryCargo.cpp: spc_cargo.lua
 	Core::Cargo::Transport View(const CUnit& t) const;

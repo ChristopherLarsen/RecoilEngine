@@ -228,6 +228,24 @@ void main() {
 }
 )";
 
+// two thin bows, left and right of the centre: a signal going out
+inline constexpr const char* PARTICLE_ARCS_FS = R"(#version 330
+in vec2 vUV;
+in vec4 vColor;
+in float vAge;
+out vec4 frag;
+void main() {
+	if (vAge >= 1.0) discard;
+	float r = length(vUV);
+	if (r >= 1.0) discard;
+	float rim = smoothstep(0.88, 0.94, r) * (1.0 - smoothstep(0.95, 1.0, r));
+	float side = smoothstep(0.80, 0.92, abs(vUV.x) / max(r, 0.001));
+	float a = rim * side * vColor.a * smoothstep(0.0, 0.08, vAge) * (1.0 - vAge);
+	if (a < 0.002) discard;
+	frag = vec4(vColor.rgb * a, a);
+}
+)";
+
 inline constexpr const char* PARTICLE_BUBBLE_FS = R"(#version 330
 in vec2 vUV;
 in vec4 vColor;

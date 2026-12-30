@@ -67,9 +67,9 @@ bool Spawn(std::string_view name, const float3& pos, const float3& dir, Core::Fx
 	return s != nullptr && SpawnRef(*s, s->Ref(name), pos, dir, priority, length, end);
 }
 
-bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos) {
+bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos, bool quadPads) {
 	System* s = Live();
-	return s != nullptr && s->MoveEffect(kind, size, ToVec(pos));
+	return s != nullptr && s->MoveEffect(kind, size, ToVec(pos), quadPads);
 }
 
 bool Intercept(const float3& pos, const float3* from) {
@@ -156,10 +156,11 @@ Core::Fx::BlastFamily FamilyOf(int32_t weaponDef) {
 	return (w != nullptr && w->blastClass != Core::Fx::BlastClass::None) ? w->blastFamily : Core::Fx::BlastFamily::None;
 }
 
-void WreckPlaced(int32_t feature) {
+void WreckPlaced(int32_t feature, int32_t unit, int32_t deathStep) {
 	System* s = Live();
 	if (s == nullptr) return;
 	Core::Fx::PlaceWreck(s->state.wrecks, s->config.wreck, feature, s->world);
+	if (s->publisher != nullptr) s->publisher->Placed(unit, deathStep, feature);
 }
 
 bool WreckMoving(int32_t feature) {

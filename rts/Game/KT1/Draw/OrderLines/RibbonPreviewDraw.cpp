@@ -115,8 +115,12 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		}
 		std::vector<CommandView> cmds;                                  // from the subject's last queued place
 		if (view.UnitCommands(subject, -1, cmds)) {
-			if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(subject, -1, cmds, Draw::FactoryRallyCommands(view, subject, -1, cmds));
-			OG::TheDragPreview().Apply(subject, cmds);                   // bug 26: a dragged last waypoint is read at the pointer
+			bool rallyList = false;
+			if (const auto* port = OrderLinesPort::Get()) {
+				rallyList = Draw::FactoryRallyCommands(view, subject, -1, cmds);
+				port->pending.Apply(subject, -1, cmds, rallyList);
+			}
+			OG::TheDragPreview().Apply(subject, cmds, 0, rallyList);    // bug 26: a dragged last waypoint is read at the pointer
 		}
 		OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
 		const bool routing = in.pathPreview && !ld.canFly;               // DESIGN: a flyer has no ground path, its line is straight
@@ -135,7 +139,9 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				hasRoute = true;
 			}
 		}
-		const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), (hasRoute ? 1 : 0) + (routing ? 2 : 0), in.oldHues ? 1 : 0};
+		// During the request throttle a previous route can belong to a different queue tail or pointer cell.
+		const bool currentRoute = hasRoute && hasRouteKey && rk == routeKey;
+		const std::array<int, 7> nk{cmd, Floor(fx), Floor(fz), Floor(tx), Floor(tz), (currentRoute ? 1 : 0) + (routing ? 2 : 0), in.oldHues ? 1 : 0};
 		if (!hasKey || nk != key) {
 			key = nk; hasKey = true;
 			LuaNumber radius = 16;                          // DESIGN: ThinHalf(nil)
@@ -146,7 +152,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				// straight: from the pointer to the subject, so the arrowhead is at the subject's end
 				pts = {OG::P3{tx, 0, tz}, OG::P3{fx, 0, fz}};
 				drewRoute = false;
-			} else if (hasRoute) {
+			} else if (currentRoute) {
 				pts.push_back(OG::P3{fx, H(fx, fz), fz});
 				for (size_t i = 1; i < route.size(); ++i) pts.push_back(route[i]);
 				pts = OG::CurvePreview(pts, pl);
@@ -196,7 +202,7 @@ int Previews::RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		if (!view.Status(u, us) || us.team != team) continue;
 		cmds.clear();
 		if (!Draw::RallyCommands(view, u, -1, cmds)) continue;
-		OG::TheDragPreview().Apply(u, cmds);
+		OG::TheDragPreview().Apply(u, cmds, 0, true);
 		pts.assign(1, OG::P3{us.pos.x, 0, us.pos.z});
 		for (const CommandView& c : cmds) {
 			LuaNumber x = 0, z = 0;

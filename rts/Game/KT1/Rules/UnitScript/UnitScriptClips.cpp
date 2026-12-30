@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "Game/KT1/Rules/Common/Doors.h"
-#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -70,10 +69,10 @@ void CKT1UnitScript::ClipFrame() {
 			break;
 		case CP::BUILD_LOOP:   // a pause stops it, a stall does not; an upgrade does not play it
 			if (building) {
-				forwardLoop = !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id);
+				forwardLoop = !KT1::Doors::Paused(*unit) && !RunningUpgrade();
 				CP::StepLoop(h, clip, step, forwardLoop);
 			} else if (definition->parkBerthLoop && h.time > 0.0f && !s.building && !unit->beingBuilt &&
-			           !Upgraded() && !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id)) {
+			           !Upgraded() && !KT1::Doors::Paused(*unit) && !RunningUpgrade()) {
 				forwardLoop = CP::ParkLoop(h, clip, step, 1.0f / GAME_SPEED);
 			}
 			break;

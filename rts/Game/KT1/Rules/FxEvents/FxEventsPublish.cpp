@@ -11,13 +11,16 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
@@ -42,6 +45,7 @@ constexpr size_t PIECE_NAMES = 256;     // DESIGN: room for a model's piece name
 // the rules params the draw files read (made once: a step builds no string)
 const std::string CLOAK_PARAM = "int_cloak";
 const std::string IGNITE_PARAM = "plant_can_ignite";
+const std::string BURNING_PARAM = "plant_burning";
 
 // the rules param is the number `value` (a boolean or a string is not, as in the Lua's comparison)
 bool ParamIs(const LuaRulesParams::Params& params, const std::string& key, float value) {
@@ -82,12 +86,18 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Defs(defs, step);
 	Samples(units, maxUnits);
 	Samples(builds, maxUnits);
+	Samples(boarding, maxUnits);
 	Samples(tracks, maxUnits);
 	Samples(muzzles, maxUnits);
 	Samples(contrails, maxUnits);
 	Samples(shots, MAX_PROJECTILES);
 	features.SetCarry(true);   // RND-003-A: only changed features are put (FeaturesChanged)
 	Samples(features, MAX_FEATURES);
+	placed.SetCarry(true);
+	Samples(placed, maxUnits);
+	placements.clear();
+	placements.reserve(maxUnits);
+	deathStamps.assign(maxUnits, {});
 	featureGone.clear();
 	unitSerial.assign(maxUnits, 0u);
 	shotSerial.assign(MAX_PROJECTILES, 0u);
@@ -139,6 +149,19 @@ void Publisher::FeatureCreated(const CFeature& feature) {
 	AddFeature(feature);
 }
 
+void Publisher::NoteDeath(int unit, int step) {
+	if (unit < 0 || unit >= placed.Capacity()) return;
+	auto& stamp = deathStamps[unit];
+	if (stamp.last == step) stamp.ambiguousThrough = step;
+	stamp.last = step;
+}
+
+void Publisher::Placed(int unit, int deathStep, int feature) {
+	if (unit < 0 || unit >= placed.Capacity() || deathStep < 0 || !sampled.Has(feature)) return;
+	// Latch the generation at placement, even if this slot is reused before the next publication.
+	placements.push_back({unit, {deathStep, feature, SerialOf(featureSerial, feature)}});
+}
+
 void Publisher::FeatureDestroyed(int id) {
 	if (sampled.Has(id)) featureGone.push_back(id);
 	sampled.Remove(id);
@@ -175,10 +198,15 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	if ((need.mayCloak || u.isCloaked) && IntelCoverageApi::Cloaked(u.id, u.isCloaked || ParamIs(u.modParams, CLOAK_PARAM, 1.0f)))
 		s.flags |= CoreFx::UnitFlag::Cloaked;
 	if (u.beingBuilt) s.flags |= CoreFx::UnitFlag::BeingBuilt;
+	if (u.isDead) s.flags |= CoreFx::UnitFlag::Dead;
 	if (u.GetTransporter() != nullptr) s.flags |= CoreFx::UnitFlag::Carried;
 	if (IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053
 	if (IntelCoverageApi::InCloakField(u.id)) s.flags |= CoreFx::UnitFlag::InCloakField;   // 12-006
 	if (float fuel = 0.0f; u.unitDef->canfly && FuelApi::Get(u.id, fuel) && fuel <= 0.0f) s.flags |= CoreFx::UnitFlag::NoFuel;   // empty tank: no contrail
+	if (need.submarine) {
+		const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+		if (mover != nullptr && mover->IsSubmarine() && !mover->IsSubmergedOrdered() && mover->IsDiving()) s.flags |= CoreFx::UnitFlag::Surfacing;
+	}
 	s.facing = static_cast<uint8_t>(static_cast<int>(u.buildFacing));
 	return s;
 }
@@ -200,6 +228,7 @@ void Publisher::ReadUnits() {
 void Publisher::Units(int step) {
 	units.Begin(step);
 	builds.Begin(step);
+	boarding.Begin(step);
 	tracks.Begin(step);
 	muzzles.Begin(step);
 	contrails.Begin(step);
@@ -211,14 +240,34 @@ void Publisher::Units(int step) {
 		if (Fakes::Is(u)) continue;
 		const CoreFx::UnitNeed need = NeedOf(*u);
 		if (ahead && Core::Move::ListenChecks() && !(unitAhead[i] == SampleOf(*u, need))) LOG_L(L_ERROR, "[KT1Crowd] MISMATCH fxunit f=%d unit=%d", step, u->id);
-		units.Put(u->id, SerialOf(unitSerial, u->id), ahead ? unitAhead[i] : SampleOf(*u, need));
+		auto sample = ahead ? unitAhead[i] : SampleOf(*u, need);
+		if (need.field != CoreFx::AmbientKind::None) {
+			// Read the owner's stamped reach after the parallel pass. Never advance a recharge timer here.
+			Core::IntelCoverage::RingRadii reach;
+			const bool ready = IntelCoverageApi::ReadRadii(u->id, u->allyteam, reach);
+			if (CoreFx::FieldOff(need.field, ready || IntelCoverageApi::Active(), reach)) sample.flags |= CoreFx::UnitFlag::FieldOff;
+		}
+		if (need.builder && !u->beingBuilt) {
+			// PARITY: the stealth upgrade of a commander or deputy has a look of its own while it works. The cloak upgrade takes its place.
+			using Core::Toggles::Cap;
+			if (!Toggles::Test(u->id, Cap::Stealth) && Toggles::Working(u->id, Cap::Stealth) && !Toggles::Allowed(u->id, Cap::Cloak)
+				&& IntelFactsApi::KindWorks(u->id, Core::Intel::Kind::Stealth)) sample.flags |= CoreFx::UnitFlag::SelfStealth;
+		}
+		if (need.extractor) {
+			// Read the saved switch, not the button (locked during upgrade) or the income rate.
+			const auto cap = Core::Toggles::Cap::Production;
+			if (Toggles::Test(u->id, cap) && !Toggles::Working(u->id, cap)) sample.flags |= CoreFx::UnitFlag::ExtractorOff;
+		}
+		units.Put(u->id, SerialOf(unitSerial, u->id), sample);
 		if (need.builder) Build(*u, need, step);
+		if ((sample.flags & CoreFx::UnitFlag::Carried) != 0) Boarding(*u);
 		if (need.legs > 0) Track(*u);
 		if (need.charged) Muzzle(*u);
 		if (need.contrail) Contrail(*u);
 	}
 	units.Commit();
 	builds.Commit();
+	boarding.Commit();
 	tracks.Commit();
 	muzzles.Commit();
 	contrails.Commit();
@@ -306,9 +355,17 @@ void Publisher::Features(int step) {
 		s.rotZ = rot.z;
 		const bool plant = featureKind[s.defId] > 1;
 		s.canIgnite = (plant && ParamIs(f->modParams, IGNITE_PARAM, 0.0f)) ? 0 : 1;
+		s.burning = plant && ParamIs(f->modParams, BURNING_PARAM, 1.0f);
 		features.Put(id, featureSerial[id], s);
 	}
 	features.Commit();
+	placed.Begin(step);
+	for (const Placement& p : placements) {
+		if (p.wreck.deathStep <= deathStamps[p.unit].ambiguousThrough) continue;
+		placed.Put(p.unit, p.wreck.serial, p.wreck);
+	}
+	placed.Commit();
+	placements.clear();
 }
 
 } // namespace KT1::Fx

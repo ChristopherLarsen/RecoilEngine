@@ -35,10 +35,13 @@ bool PosSeen(float x, float y, float z) {
 	return PosSeenBy(gu->myAllyTeam, float3(x, y, z));
 }
 
-bool UnderWater(int unitID) {
+std::string_view MovementLayer(int unitID) {
 	const CUnit* u = unitHandler.GetUnit(unitID);
-	if (u == nullptr) return false;
-	const std::string_view layer = SupComLayer::Name(*u);
+	return u != nullptr ? SupComLayer::Name(*u) : "";
+}
+
+bool UnderWater(int unitID) {
+	const auto layer = MovementLayer(unitID);
 	return layer == "sub" || layer == "seabed";
 }
 

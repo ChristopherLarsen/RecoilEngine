@@ -31,7 +31,7 @@ struct ParticleInstance {
 };
 static_assert(sizeof(ParticleInstance) == 64);
 
-enum class ParticleLook : uint8_t { Smoke, Spark, Bubble, Glow };
+enum class ParticleLook : uint8_t { Smoke, Spark, Bubble, Glow, Arcs };
 
 constexpr int32_t RAMP_KEYS = 5;      // DESIGN: pool colour ramps have keys at each quarter of life
 
@@ -46,7 +46,7 @@ struct GradeKey {
 
 struct ParticlePoolConfig {
 	int max = 4096;                   // DESIGN: particles alive
-	std::string look = "smoke";       // DESIGN: smoke, spark, bubble, glow
+	std::string look = "smoke";       // DESIGN: smoke, spark, bubble, glow, arcs
 	bool depth = true;                // DESIGN: false: seen through smoke and terrain (a flash)
 	bool flat = false;                // DESIGN: the squares lie on the ground
 	float pull = 0.0f;                // DESIGN: each quad moves this many times its size towards the camera
@@ -128,7 +128,7 @@ int32_t AddParticle(ParticlePool& pool, const ParticleAdd& p);   // its slot; -1
 class BirthGate {
 public:
 	using Visible = std::function<bool(const Vec3& emitter, float cutoff)>;
-	void Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds);   // cutoff <= 0: never asked for
+	int32_t Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds);   // cutoff <= 0: never asked for
 	void Run(float now, const Visible& visible);                                             // once a frame, before the pools are drawn
 	void Clear() { waiting.clear(); }                                                        // before the pools are cleared or destroyed
 	size_t Waiting() const { return waiting.size(); }

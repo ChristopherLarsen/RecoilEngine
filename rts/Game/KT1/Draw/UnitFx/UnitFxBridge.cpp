@@ -9,12 +9,32 @@
 #include <string_view>
 
 #include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/InputWorld.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1::UnitFx {
+
+AmbientLane* System::TraceAmbient(int32_t unit, bool reset) {
+	auto& trace = counters.trace;
+	if (unit == -1) {
+		trace.lanes.clear();
+		return nullptr;
+	}
+	trace.identity = [](int32_t id) -> const uint32_t* {
+		const System* s = System::Running();
+		if (s == nullptr || !s->prepared || s->view == nullptr || !HudMatch::Cheating() || HudMatch::Spectating()) return nullptr;
+		UnitView u;
+		if (!s->view->Unit(id, u) || u.hidden || !u.inLos || u.team != HudMatch::OwnTeam()) return nullptr;
+		const auto* samples = s->view->Snapshots<Core::Fx::UnitFxSample>();
+		return samples != nullptr ? samples->CurrentSerial(id) : nullptr;
+	};
+	return trace.Get(unit, reset);
+}
+
 namespace {
 
 float Number(lua_State* L, int i) { return static_cast<float>(luaL_checknumber(L, i)); }
@@ -53,6 +73,30 @@ int LStats(lua_State* L) {
 	LuaPushNamedNumber(L, "water", c.craterWater);
 	LuaPushNamedNumber(L, "air", c.craterAir);
 	lua_rawset(L, -3);   // DESIGN: the table under the key and value
+	return 1;
+}
+
+// Unsynced dev scene: (id, true) starts a fresh window, (id) reads, (-1) clears all.
+int LTraceAmbient(lua_State* L) {
+	System* s = System::Running();
+	const AmbientLane* lane = s != nullptr && HudMatch::Cheating() ? s->TraceAmbient(Whole(L, 1), lua_toboolean(L, 2)) : nullptr;
+	if (lane == nullptr) {
+		lua_pushnil(L);
+		return 1;
+	}
+	lua_newtable(L);
+	LuaPushNamedNumber(L, "eligible", lane->eligible);
+	LuaPushNamedNumber(L, "admitted", lane->admitted);
+	LuaPushNamedNumber(L, "actual", lane->actual);
+	LuaPushNamedNumber(L, "first", lane->first);
+	LuaPushNamedNumber(L, "last", lane->last);
+	if (const auto reach = KT1::Input::LiveRadii(Whole(L, 1))) {
+		LuaPushNamedNumber(L, "radar", reach->radar);
+		LuaPushNamedNumber(L, "omni", reach->omni);
+		LuaPushNamedNumber(L, "jam", reach->jam);
+		LuaPushNamedNumber(L, "stealthRadar", reach->stealthRadar);
+		LuaPushNamedNumber(L, "stealthSonar", reach->stealthSonar);
+	}
 	return 1;
 }
 
@@ -152,6 +196,7 @@ void PushUnitFxBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
 	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 	LuaPushRawNamedCFunc(L, "Stats", LStats);
+	LuaPushRawNamedCFunc(L, "TraceAmbient", LTraceAmbient);
 	LuaPushRawNamedCFunc(L, "Active", LActive);
 	LuaPushRawNamedCFunc(L, "State", LState);
 	LuaPushRawNamedCFunc(L, "SetWreckPass", LSetWreckPass);

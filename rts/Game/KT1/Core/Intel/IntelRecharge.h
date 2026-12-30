@@ -57,6 +57,7 @@ struct UnitWait {
 		return (waiting & bit) == 0;
 	}
 	constexpr bool Knows(Kind kind) const { return ((off | live) & static_cast<uint8_t>(kind)) != 0; }   // seen since built
+	constexpr bool Works(Kind kind) const { return (live & ~waiting & static_cast<uint8_t>(kind)) != 0; }   // the last answer of Step, asked without a step
 	constexpr bool Sound() const { return (off & live) == 0 && (waiting & ~live) == 0 && (off | live) <= KINDS_ALL && until >= IDLE && (until == IDLE || waiting != 0); }
 
 private:

@@ -87,7 +87,8 @@ void Mote(KT1::FxDraw::ParticlePool& pool, const Vec3& pos, const Vec3& vel, flo
 }
 
 // KT1 hot
-void EmitPart(UnitFxState& s, const Frame& f, const Part& p, const Vec3& pos, const Rgb& colour, float mul) {
+void EmitPart(UnitFxState& s, const Frame& f, const Part& p, const Vec3& pos, const Rgb& colour, float mul,
+	const Vec3* inherited) {
 	const Pool pool = Made(s, p.sprite) ? p.sprite : p.pool;
 	if (!Made(s, pool)) return;
 	KT1::FxDraw::Random& r = s.random;
@@ -104,7 +105,13 @@ void EmitPart(UnitFxState& s, const Frame& f, const Part& p, const Vec3& pos, co
 		c = {c.r + (grey - c.r) * t, c.g + (grey - c.g) * t, c.b + (grey - c.b) * t};
 	}
 	const float rise = p.rise * (Shape::RISE_MIN + Shape::RISE_VAR * r.Unit()) * std::sqrt(std::max(mul, 1.0f));
-	Mote(PoolIn(s, pool), pos, {std::cos(angle) * speed, rise, std::sin(angle) * speed}, f.time.now, life, p.size0 * mul,
+	Vec3 vel{std::cos(angle) * speed, rise, std::sin(angle) * speed};
+	if (inherited != nullptr) {
+		vel.x += inherited->x;
+		vel.y += inherited->y;
+		vel.z += inherited->z;
+	}
+	Mote(PoolIn(s, pool), pos, vel, f.time.now, life, p.size0 * mul,
 		p.size1 * mul, c, p.alpha, p.gravity, p.drag);
 }
 

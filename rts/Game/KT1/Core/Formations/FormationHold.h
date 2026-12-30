@@ -148,6 +148,15 @@ bool FirstIsOwn(int32_t front, int32_t held, int32_t move, int32_t waypoint, int
 bool QueuedCapDue(bool capPending, size_t queued, bool atFront);
 // a retry is due at frame f (sets retries and retryAt)
 bool RetryDue(HoldRecord& m, int32_t f, int32_t fps);
+// Rest looks only at the first two commands. An internal attack over a patrol's
+// internal fight can hide the whole route. A retry can replace the queue, so
+// check it before spending a try. No extra scan on the ordinary march path.
+template<class Queue> bool RetryFromQueue(HoldRecord& m, int32_t f, int32_t fps, const Queue& q) {
+	if (f < m.retryAt) return false;
+	for (const auto& order: q)
+		if (!order.IsInternalOrder()) return false;
+	return RetryDue(m, f, fps);
+}
 // the retry: true: the waypoint step to the slot; false: the back point (out), then the slot
 bool RetryByWaypoint(Num off, Num mu);
 void BackPoint(const HoldRecord& m, Num mu, Num& bx, Num& bz);

@@ -89,6 +89,27 @@ inline bool StockSelectSound(bool managed, bool spectating) { return !managed ||
 // engine's own box has all in it selected by the time the button is up; the change is told after HudSelect has put its own in place.
 inline bool SelectionWaits(bool pressHeld, bool buttonDown) { return pressHeld && !buttonDown; }
 
+// An armed left click can issue and disarm before the first selection update.
+// Its ownership lives on the button event, so a release and new press between
+// polls do not leave a stale latch behind. Other exclusions latch as before.
+class BandGesture {
+public:
+	enum class Phase { Idle, Begin, Holding, Released, Cancelled };
+	Phase Sample(bool left, bool orderPress, bool noBand) {
+		if (left && orderPress) {
+			if (!down) return Phase::Idle;
+			down = false;
+			return Phase::Cancelled;
+		}
+		if (left == down) return left ? Phase::Holding : Phase::Idle;
+		down = left;
+		if (!left) return Phase::Released;
+		return noBand ? Phase::Idle : Phase::Begin;
+	}
+private:
+	bool down = false;
+};
+
 // The replay camera setting scales its own click tolerance. Both the engine
 // preview and HUD release use displacement from the press, never path length.
 inline float DragThreshold(float pixels, float scale, float multiplier = 1.0f) {

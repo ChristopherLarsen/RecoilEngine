@@ -2,6 +2,8 @@
 // KT1 UnitFx Core tests: footfalls, trails, craters, burning plants, heavy hits, wreck scorches and the header's own
 // functions (LUA-FREE D03).
 
+#include <algorithm>
+
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
 using namespace UnitFxTest;
@@ -53,6 +55,86 @@ KT1_CASE("UFXW-MOVE-GAP", "a half-second draw stall spaces the local dust along 
 	for (int step = 23; step <= 27; ++step) EmitMovement(rig.s, rig.At(step), e, views, 27);
 	KT1_CHECK_EQ(rig.counters.moveCatchup, 14u);
 	KT1_CHECK_EQ(rig.counters.moveDust, 8u);
+}
+
+KT1_RATE_CASE("UFXW-MOVE-CRAWLER", "one dry wheel per existing heavy dust beat, including a turn and backing") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	const int period = KT1::Core::Rate::Every(0.1f);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 16;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveDust), cfg);
+	auto& dust = rig.config.move.dust;
+	dust.every_s = 0.1f;
+	dust.life = 3.0f;
+	auto& local = rig.config.move.dust_types.emplace_back();
+	local.biome = "meadow";
+	local.look = dust;
+	local.look.rgb[0] = 0.7f;
+	local.look.life = 6.0f;
+	Env e = rig.Ask();
+	e.world.biomeAt = [](void*, const Vec3& p) -> std::string_view { return p.z > 100 ? "meadow" : "other"; };
+	e.world.ground = [](void*, float x, float z) { return 0.1f * x + 0.2f * z; };
+	Seen u(0, 100);
+	constexpr char NAME[] = "t4_land_mega_a";
+	std::copy_n(NAME, sizeof(NAME), u.def.name);
+	u.def.loco = Fx::Locomotion::Treads;
+	u.view.pos = {100, 30, 100};
+	u.view.groundY = 30;
+	u.view.radius = 30.417675f * 1.262f;
+	const float speed = 14.0f / hz;
+	u.sample.front = {0, 0, 1};
+	u.sample.vel = {0, 0, speed};
+	auto emit = [&](int step) { EmitMovement(rig.s, rig.At(step), e, {&u.Get(), 1}, step); };
+	for (int i = 0; i < period * 4; ++i) emit(i);
+	KT1_CHECK_EQ(rig.counters.moveDust, 4u);
+	const auto& slots = rig.P(Pool::MoveDust).slots;
+	const float xs[] = {96.3402f, 107.4458f, 103.6598f, 92.5542f};
+	for (int i = 0; i < 4; ++i) {
+		const float z = i % 2 == 0 ? 124.7352f : 81.3224f;
+		const auto& p = slots[i];
+		KT1_CHECK(Near(p.posBirth[0], xs[i]) && Near(p.posBirth[2], z));
+		KT1_CHECK(Near(p.posBirth[1], 0.1f * xs[i] + 0.2f * z + 1.5f));
+		KT1_CHECK(Near(p.velLife[2], -3) && Near(p.velLife[3], 3));
+	}
+	KT1_CHECK(Coloured(slots[0], 0.7f, 1, 1));
+	u.sample.front = {1, 0, 0};
+	u.sample.vel = {-speed, 0, 0};
+	emit(period * 4);
+	KT1_CHECK_EQ(rig.counters.moveDust, 5u);
+	KT1_CHECK(Near(slots[4].posBirth[0], 81.3224f) && Near(slots[4].posBirth[2], 92.5542f));
+	KT1_CHECK(Near(slots[4].velLife[0], 3));
+	e.world.ground = [](void*, float x, float) { return x > 80 ? -1.0f : 2.0f; };
+	emit(period * 5);  // dry stern, wet wheel
+	e.world.ground = [](void*, float, float) { return 0.0f; };
+	local.look.every_s = 0.0f;
+	emit(period * 6);  // disabled wheel biome
+	local.look.every_s = 0.1f;
+	e.world.ground = [](void*, float x, float) { return x < 80 ? -1.0f : 2.0f; };
+	emit(period * 7);  // wet stern, dry wheel
+	e.world.ground = [](void*, float, float) { return 0.0f; };
+	dust.every_s = 0.0f;
+	emit(period * 8);  // disabled stern
+	dust.every_s = 0.1f;
+	u.sample.vel = {};
+	emit(period * 9);
+	u.sample.vel = {speed, 0, 0};
+	u.view.visible = false;
+	emit(period * 10);
+	u.view.visible = true;
+	u.sample.flags |= Fx::UnitFlag::Carried;
+	emit(period * 11);
+	u.sample.flags = Fx::UnitFlag::Active;
+	KT1_CHECK_EQ(rig.counters.moveDust, 5u);
+	u.def.name[0] = 'x';
+	emit(period * 12);
+	KT1_CHECK_EQ(rig.counters.moveDust, 6u);
+	KT1_CHECK(Near(slots[5].posBirth[0], 100 - u.view.radius) && Near(slots[5].posBirth[2], 100));
+	u.def.name[0] = 't';
+	cfg.max = 0;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveDust), cfg);
+	emit(period * 13);
+	KT1_CHECK_EQ(rig.counters.moveDust, 6u);
 }
 
 KT1_CASE("UFXW-MOVE-WATER", "ship, shallow hover, idle hull and submarine get distinct movement layers") {
@@ -475,6 +557,33 @@ KT1_CASE("UFXW-CRATER-CAP", "over the cap the oldest mark goes; a death leaves n
 	e.criteriaDeaths = true;
 	OnBlast(rig.s, rig.At(9), e, At(Fx::BlastClass::BuildingDeath, 0, 20), {}, out);
 	KT1_CHECK_EQ(rig.counters.craters, 3u);
+}
+
+KT1_RATE_CASE("UFXW-IGNITION", "accepted fire needs no blast, shares the latch and respects sight and feature reuse") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	const Env e = rig.Ask();
+	DecalOut out;
+	std::vector<BurnCandidate> plants{{5, 3, {10, 0, 10}, 40, 0}};
+	rig.scene.sees = false;
+	OnPlantFire(rig.s, rig.At(0), e, plants[0]);
+	KT1_CHECK(rig.s.burning.empty() && rig.s.burnt.empty());
+	rig.scene.sees = true;
+	OnPlantFire(rig.s, rig.At(1), e, plants[0]);
+	EmitTrees(rig.s, rig.At(1), e, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 3u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 3u);
+	KT1_CHECK(out.wanted.empty());
+	OnPlantFire(rig.s, rig.At(2), e, plants[0]);
+	OnBlast(rig.s, rig.At(2), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 1u);
+	plants[0].serial = 1;
+	OnBlast(rig.s, rig.At(3), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	OnPlantFire(rig.s, rig.At(3), e, plants[0]);
+	KT1_CHECK_EQ(rig.counters.treesLit, 2u);
+	KT1_CHECK_EQ(rig.s.burning.size(), size_t(1));
+	FeatureGone(rig.s, 5);
+	KT1_CHECK(rig.s.burning.empty() && rig.s.burnt.empty());
 }
 
 KT1_RATE_CASE("UFXW-TREES", "a blast lights each plant once; it burns, leaves a ring and smoulders ten seconds") {

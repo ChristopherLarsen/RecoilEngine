@@ -52,6 +52,22 @@ KT1_CASE("STANCE-CRAWLER", "support on a central crest, no extra lift over a pla
 	KT1_CHECK(CrawlerRise(soles, hollow, 0.02f) == 0.0f);
 }
 
+KT1_CASE("STANCE-CRAWLER-RIM", "a suspended chassis settles as one, until a tread or the overhang touches") {
+	const V3 soles[] = {{0, 0, -20}, {0, 0, 20}};
+	const auto clear = [](float, float z) { return -12.0f + 0.45f * std::fabs(z); };
+	const auto deep = [](float, float) { return -20.0f; };
+	const auto near = [](float, float) { return -0.01f; };
+	KT1_CHECK(Near(CrawlerRise(soles, clear, 0.02f), -3.0f));
+	KT1_CHECK(Near(CrawlerRise(soles, deep, 0.02f), -4.0f));
+	KT1_CHECK(CrawlerRise(soles, near, 0.02f) == 0.0f);
+	CrawlerRim rim;
+	rim.Add({0, 0, -20});
+	rim.Add({0, 0, 20});
+	rim.Add({0, 1.5f, -34});
+	rim.Add({0, 20, -40});
+	KT1_CHECK(Near(CrawlerRise(rim.point, clear, 0.02f), 1.8f));
+}
+
 KT1_CASE("STANCE-NORMAL", "level ground gives straight up to the bit, a slope its normal, and nothing leans past the steepest ground") {
 	const V3 flat = SlopeNormal(2.0f, 3.0f, {5.0f, 5.0f, 5.0f, 5.0f});
 	KT1_CHECK(flat.x == 0.0f && flat.y == 1.0f && flat.z == 0.0f);
@@ -157,4 +173,25 @@ KT1_CASE("STANCE-SHIN-LIMIT", "an ankle stays put when clear or when a lift make
 	KT1_CHECK(ShinLift(12, [](float y) { return 1.0f + y; }, 0.02f) == 0.0f);
 	KT1_CHECK(ShinLift(12, [](float y) { return 5.0f - y; }, 0.02f) == 3.0f);
 	KT1_CHECK(ShinLift(12, [](float y) { return std::fabs(1.0f - y) + 0.5f; }, 0.02f) == 1.5f);
+}
+
+KT1_CASE("STANCE-CONTACT-START", "only a rising straight walk can receive the Hadean contact correction") {
+	KT1_CHECK(StartFade(0.0f, 0.0f, 1.0f) == 0.0f && StartFade(1.0f, 0.0f, 1.0f) == 0.0f);
+	KT1_CHECK(StartFade(0.5f, 0.125f, 1.0f) == 0.0f && StartFade(0.5f, 0.0f, 0.05f) == 0.0f);
+	KT1_CHECK(Near(StartFade(0.125f, 0.0f, 1.0f), 0.25f) && Near(StartFade(0.5f, 0.0f, 1.0f), 1.0f));
+	KT1_CHECK(Near(ContactLift(0.213f / 0.9f, 0.02f, 1.0f) * 0.9f, 0.195f));
+	KT1_CHECK(ContactLift(0.00337f / 0.9f, 0.02f, 1.0f) == 0.0f);
+	KT1_CHECK(Near(ContactLift(1.0f, 0.02f, 0.5f), 0.15f));
+}
+
+KT1_CASE("STANCE-CONTACT-GUARD", "a crest correction keeps support, knee continuity and shin clearance") {
+	constexpr float depth = 0.228f / 1.95f;   // L24488 X braking witness in model units
+	const float after = depth - ContactLift(depth, 0.02f, 1.0f);
+	KT1_CHECK(Near(after * 1.95f, 0.039f));
+	KT1_CHECK(ContactSafe(depth, after, 0.0f, 0.01f, 0.03f, 0.02f));
+	KT1_CHECK(!ContactSafe(depth, -0.01f, 0.0f, 0.0f, 0.03f, 0.02f));
+	KT1_CHECK(!ContactSafe(depth, depth, 0.0f, 0.0f, 0.03f, 0.02f));
+	KT1_CHECK(!ContactSafe(depth, after, 0.0f, 0.03f, 0.03f, 0.02f));
+	KT1_CHECK(!ContactSafe(depth, after, 0.05f, 0.06f, 0.03f, 0.02f));
+	KT1_CHECK(!ContactSafe(depth, after, 0.0f, 0.0f, 0.31f, 0.02f));
 }

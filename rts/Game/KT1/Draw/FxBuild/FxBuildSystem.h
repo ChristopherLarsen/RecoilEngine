@@ -7,6 +7,7 @@
 #define KT1_FX_BUILD_SYSTEM_H
 
 #include <array>
+#include <map>
 #include <variant>
 #include <vector>
 
@@ -90,6 +91,8 @@ private:
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);
+	void StepReclaimEnds(const DrawContext& ctx);
+	void StepFinishes(const DrawContext& ctx);
 	void GatherFrames(const DrawContext& ctx);
 	void PlaceMarks();
 
@@ -109,6 +112,16 @@ private:
 	CriteriaBook book;
 	BeamsState beams;
 	BeamsMemory beamsMemory;
+	// Only active sites and their short completion window. No saved world coordinates.
+	struct FinishSite {
+		uint32_t serial;
+		int32_t def, team, last, start = -1;
+		bool submitted = false;
+	};
+	std::map<int32_t, FinishSite> finishing;
+	std::map<int32_t, uint32_t> spent;   // once per generation, including reverse construction
+	struct EndPulse { Core::Fx::ReclaimEnd cue; int32_t start; };
+	std::vector<EndPulse> reclaimEnds;   // transient display only, fixed world points
 	ReclaimState reclaim;
 	ReclaimMemory reclaimMemory;
 	FogPuffState fog;
@@ -129,6 +142,7 @@ private:
 	KT1::FxDraw::EffectView viewer;
 	int32_t reclaimVersion = 0;
 	uint32_t hitCalls = 0, ghostsDrawn = 0;
+	bool beamTextures = false;
 	bool beamsDrawable = false, buildOn = false, limiting = false, criteriaOn = true, shaking = false;
 	bool drawCull = true, frontend = false, prepared = false, warned = false;
 };

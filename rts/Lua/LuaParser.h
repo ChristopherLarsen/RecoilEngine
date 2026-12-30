@@ -133,7 +133,9 @@ public:
 
 	void SetupLua(bool isSyncedCtxt, bool isDefsParser);
 
-	bool Execute();
+	// KT1 hook: optional per-execution check of the raw root at stack index 1. Leave that table alone.
+	using RawRootCheck = bool (*)(lua_State*, std::string&);
+	bool Execute(RawRootCheck checkRoot = nullptr);
 	// Unitsync may build the root in C++ while executing included user chunks in this parser.
 	bool ExecuteRootFunction(int (*build)(lua_State*), void* context);
 	// Supply an already-resolved root file and retain its filename and VFS access modes.
@@ -201,7 +203,7 @@ private:
 	const FileView* fileView = nullptr;
 
 	void SetupEnv(bool isSyncedCtxt, bool isDefsParser);
-	bool RunRootChunk();
+	bool RunRootChunk(RawRootCheck checkRoot = nullptr);
 	void PushParam();
 
 	void AddTable(LuaTable* tbl);

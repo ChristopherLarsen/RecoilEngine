@@ -81,10 +81,14 @@ constexpr uint32_t TreadMarks = 1u << 9;       // pm_desc a_trail has tread_mark
 constexpr uint32_t AnimatedDeath = 1u << 10;   // fx_criteria.lua ANIMATED
 constexpr uint32_t Submarine = 1u << 11;       // supcom_submarine 1
 constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail (the original: only units with contrail bones)
+constexpr uint32_t FrigateCrest = 1u << 13;   // original KT1 tier-one frigate hulls, moving bow arc
+constexpr uint32_t SurfaceHull = 1u << 14;    // a_loco=wake, including shallow-draft ships
+constexpr uint32_t DestroyerCrest = 1u << 15; // Human T2 destroyer, moving bow arc
+constexpr uint32_t SiteGrows = 1u << 16;      // SynUnitDef::SiteGrows
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
-enum class AmbientKind : uint8_t { None, Power, Extract, Jammer, Stealth, MusterGate };   // MusterGate has its own pad layout
+enum class AmbientKind : uint8_t { None, Power, Extract, Jammer, Stealth, MusterGate, Radar };   // MusterGate and Radar are drawn by code, not by a recipe
 
 struct UnitDefFx {
 	char name[NAME_LEN] = {0};
@@ -142,6 +146,11 @@ constexpr uint16_t Carried = 1u << 3;
 constexpr uint16_t SonarWorks = 1u << 4;       // a sonar that is on, built and not carried (12-053): it pulses
 constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of its own army (12-006)
 constexpr uint16_t NoFuel = 1u << 6;           // uses fuel and the tank is empty: no contrail
+constexpr uint16_t FieldOff = 1u << 7;         // private jammer or stealth state, only for allied and full-view ambience
+constexpr uint16_t ExtractorOff = 1u << 8;     // private production switch, independent of activation
+constexpr uint16_t SelfStealth = 1u << 10;     // an installed upgrade's own stealth works, and no cloak upgrade replaced it
+constexpr uint16_t Surfacing = 1u << 9;        // a submarine on its ordered way up; false for a seabed-driven depth change
+constexpr uint16_t Dead = 1u << 11;            // killed, its hull still there for the death animation or the sinking
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit
@@ -153,11 +162,25 @@ struct UnitFxSample {                          // keyed by unit id: every unit
 	bool operator==(const UnitFxSample&) const = default;
 };
 
+// One slot per external rider only while it is boarding. The snapshot serial identifies the rider.
+struct BoardingSample {
+	int32_t host = -1;
+	uint32_t hostSerial = 0;
+	Vec3 offset;   // from the transport origin to the assigned attachment in world axes
+};
+
+// Latest placed wreck for a source unit. Never use the recycled unit id alone.
+struct PlacedWreckSample {
+	int32_t deathStep = -1, feature = -1;
+	uint32_t serial = 0;
+};
+
 struct FeatureFxSample {                       // keyed by feature id: plants and unit wrecks only
 	Vec3 pos;
 	float rotX = 0.0f, rotZ = 0.0f;            // radians
 	int32_t defId = -1;
 	uint8_t canIgnite = 1;                     // feature rules param plant_can_ignite (absent: yes)
+	uint8_t burning = 0;                       // accepted plant fire, independent of any blast
 };
 
 enum class BuildWork : uint8_t { Build, Repair, Reclaim, Capture };

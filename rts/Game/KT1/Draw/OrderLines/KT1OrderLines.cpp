@@ -443,7 +443,7 @@ private:
 		out.clear();
 		rallyCmds.clear();
 		Draw::RallyCommands(view, fac, -1, rallyCmds);
-		OG::TheDragPreview().Apply(fac, rallyCmds);
+		OG::TheDragPreview().Apply(fac, rallyCmds, 0, true);
 		const int maxUnits = view.UnitCapacity();
 		for (const CommandView& c : rallyCmds) {
 			OG::RallyOrder o;

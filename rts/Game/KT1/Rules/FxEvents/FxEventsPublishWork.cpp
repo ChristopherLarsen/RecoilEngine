@@ -6,7 +6,10 @@
 
 #include "Game/KT1/Rules/FxEvents/FxEventsPublish.h"
 
+#include <string_view>
+
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -121,6 +124,24 @@ bool Publisher::Aim(const CoreFx::BuildTarget& t, CoreFx::BuildSample& out) cons
 	return true;
 }
 
+// Read only the current external boarding pair, after the parallel pass. QueryTransport returns
+// indices into the local model in KT1. As in UpdateTransportees, use the pivot, not a mesh emitter.
+void Publisher::Boarding(const CUnit& rider) {
+	const CUnit* host = rider.GetTransporter();
+	if (host == nullptr || host->isDead || rider.isDead || !host->unitDef->canfly ||
+		!CarryGlide::LiftActive(rider.id, host->unitDef->id)) return;
+	if (std::string_view(host->unitDef->name).find("_air_trans_") == std::string_view::npos) return;
+	for (const auto& link : host->transportedUnits) {
+		if (link.unit != &rider) continue;
+		if (link.piece <= 0 || static_cast<size_t>(link.piece) >= host->localModel.pieces.size()) return;
+		const auto& socket = host->localModel.pieces[link.piece];
+		if (socket.original == nullptr || !std::string_view(socket.original->name).starts_with("attach_point")) return;
+		const float3 from = host->GetObjectSpacePos(socket.GetAbsolutePos());
+		boarding.Put(rider.id, unitSerial[rider.id], {host->id, unitSerial[host->id], ToVec(from - host->pos)});
+		return;
+	}
+}
+
 // KT1 hot
 void Publisher::Build(const CUnit& u, const CoreFx::UnitNeed& need, int step) {
 	const int32_t maxUnits = static_cast<int32_t>(unitHandler.MaxUnits());
@@ -183,16 +204,24 @@ void Publisher::Muzzle(const CUnit& u) {
 
 // KT1 hot
 void Publisher::Contrail(const CUnit& u) {
+	constexpr uint8_t WINGTIPS = 2; // DESIGN: one left and one right socket, or a single hull fallback
 	UnitPieces& known = pieces[u.unitDef->id];
 	if (!known.contrailKnown) {
 		PieceNames(u);
 		known.contrails = static_cast<uint8_t>(CoreFx::ContrailPieces(pieceNames, known.contrail));
+		if (known.contrails == 0) {
+			const auto* def = unitDefs.Current(u.unitDef->id);
+			known.wingPair = def != nullptr && CoreFx::FighterWingPair(*def, pieceNames, known.contrail);
+			if (known.wingPair) known.contrails = WINGTIPS;
+		}
 		known.contrailKnown = true;
 	}
 	if (known.contrails == 0) return;
 	CoreFx::ContrailSample s;
 	for (int32_t i = 0; i < known.contrails; ++i)
 		if (PiecePos(u, known.contrail[i], s.point[s.count])) ++s.count;
+	// An incomplete pair falls back to the single hull trail. Keep authored contrails independent.
+	if (known.wingPair && s.count != WINGTIPS) return;
 	if (s.count > 0) contrails.Put(u.id, unitSerial[u.id], s);
 }
 

@@ -122,10 +122,14 @@ const Core::Fx::SynWeapon* System::Weapon(int32_t weaponDef) const {
 	return &defs.weapons[weaponDef];
 }
 
-bool System::MoveEffect(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const Core::Fx::Vec3& pos) {
+bool System::MoveEffect(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const Core::Fx::Vec3& pos, bool quadPads) {
 	const size_t k = static_cast<size_t>(kind);
 	if (k >= moveKnown.size() || !moveKnown[k] || state.budget.ScaleValue() < moveMinScale[k]) return false;
-	const Core::Fx::EffectRef ref = Ref(Core::Fx::MoveName(kind, size));
+	// A small four-pad hover overlaps four rings per beat. Older game archives have only the shared wash.
+	Core::Fx::EffectRef ref;
+	if (quadPads && kind == Core::Fx::MoveKind::Downwash && size == Core::Fx::SizeBucket::S)
+		ref = Ref("sp_mv_downwash_s_quad");
+	if (ref.effect == Core::Fx::NO_EFFECT) ref = Ref(Core::Fx::MoveName(kind, size));
 	return Run([&](const Core::Fx::FxEnv& env) {
 		return Core::Fx::Spawn(env, ref, pos, {0.0f, 1.0f, 0.0f}, Core::Fx::Priority::State);
 	});

@@ -954,8 +954,11 @@ void CBumpWater::Draw()
 	waterShader->SetFlag("opt_infotex", infoTextureHandler->IsEnabled());
 
 	waterShader->Enable();
+	// PARITY (W004): the shader adds x + y * pow(1 - cos, power). The original's lookup is Schlick,
+	// bias + (1 - bias) * pow(1 - cos, power), so y is the span from fresnelMin up to fresnelMax.
 	if (reflection > 0)
-		waterShader->SetUniform("waterFresnel", waterRendering->fresnelMin, waterRendering->fresnelMax);
+		waterShader->SetUniform("waterFresnel", waterRendering->fresnelMin,
+			std::max(waterRendering->fresnelMax - waterRendering->fresnelMin, 0.0f));
 	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
 	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);

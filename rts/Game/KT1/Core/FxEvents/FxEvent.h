@@ -163,6 +163,7 @@ struct CritDeath {                      // [crit_death] a finished unit died (th
 	uint8_t marks = 1;                  // the ordinary marks it leaves on the ground; 0 off the original's Land layer
 	float size[3] = {};                 // map units: the width, height and length its sets were chosen by (with mainS)
 	SeenMask seen = 0;
+	int32_t fxDeathStep = -1;             // paired with unit, independent of the wreck placement clock
 };
 
 struct FogDeath {                       // [vis_fog_puff] a finished unit died (drawn only for a viewer without sight)
@@ -348,7 +349,16 @@ struct RemnantBeam {                    // a death remnant strikes: the strips f
 	SeenMask seen = 0;                  // either end
 };
 
-constexpr int32_t EVENT_TYPES = 35;
+// Only the witnessed point survives removal. No lookups by recycled unit or feature ID.
+struct ReclaimEnd {
+	static constexpr int32_t TYPE = EVENT_BASE + 36;
+	Vec3 pos;
+	SeenMask seen = 0;
+};
+
+// Use the highest assigned TYPE, even when new payloads are grouped with related events above.
+// Add each new type to FXEV-ROUNDTRIP and the payload size checks below.
+constexpr int32_t EVENT_TYPES = ReclaimEnd::TYPE - EVENT_BASE + 1;
 static_assert(EVENT_TYPES <= DisplayRange::SPAN, "EFFECTS events fit in the family's range");
 static_assert(sizeof(BuildSet) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(DeathSet) <= SimHost::DISPLAY_TEXT);
@@ -385,6 +395,7 @@ static_assert(sizeof(TacticalLaunch) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(TacticalPos) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(TacticalEnd) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(MissileRedirected) <= SimHost::DISPLAY_TEXT);
+static_assert(sizeof(ReclaimEnd) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(CommanderWarp) <= SimHost::DISPLAY_TEXT);
 
 } // namespace KT1::Core::Fx

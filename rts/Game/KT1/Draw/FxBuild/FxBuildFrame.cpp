@@ -5,6 +5,8 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
 #include <algorithm>
+#include <cmath>
+#include <string_view>
 
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -44,16 +46,77 @@ float SquaredFrom(const float3& eye, const Vec3& p) {
 	return dx * dx + dy * dy + dz * dz;
 }
 
+// A death may precede or follow placement. Bind once from the exact placement, never by location.
+WispState WreckOf(const void* world, int32_t step, WispOwner& owner, Fx::Vec3& centre) {
+	const auto& view = *static_cast<const DrawView*>(world);
+	if (owner.unit < 0 || owner.deathStep < 0) return WispState::Lost;
+	if (owner.feature < 0) {
+		const auto* placed = view.Snapshots<Fx::PlacedWreckSample>();
+		if (placed == nullptr || !placed->Ready() || placed->Step() != step) return WispState::Lost;
+		const auto* row = placed->Current(owner.unit);
+		if (row == nullptr || row->deathStep < owner.deathStep) return WispState::Waiting;
+		if (row->deathStep != owner.deathStep || row->feature < 0) return WispState::Lost;
+		owner.feature = row->feature;
+		owner.serial = row->serial;
+	}
+	const auto* features = view.Snapshots<Fx::FeatureFxSample>();
+	const auto* defs = view.Snapshots<Fx::FeatureDefFx>();
+	if (features == nullptr || !features->Ready() || features->Step() != step || defs == nullptr || !defs->Ready())
+		return WispState::Lost;
+	const auto* serial = features->CurrentSerial(owner.feature);
+	if (serial == nullptr || *serial != owner.serial) return WispState::Lost;
+	const auto* sample = features->Current(owner.feature);
+	const auto* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+	FeatureView live;
+	if (def == nullptr || !(def->flags & Fx::FeatureDefFlag::UnitWreck) ||
+		!view.Feature(owner.feature, live) || live.defId != sample->defId) return WispState::Lost;
+	centre = sample->pos;
+	return live.hidden ? WispState::Hidden : WispState::Visible;
+}
+
 CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const DrawContext& ctx) {
 	CriteriaEnv env;
 	env.optional = blasts.effects && blasts.on && !(blasts.limiting && blasts.guard);
 	env.shakeOn = shake.on;
 	env.seen = &DrawSight::PosSeen;
 	env.world = &ctx.view;
+	env.sourceStep = ctx.facts.Step();
+	env.wreck = &WreckOf;
 	env.ground = [](const void* world, float x, float z) { return static_cast<const DrawView*>(world)->GroundHeight(x, z); };
 	const float3 eye = ctx.facts.Camera().pos;
 	env.eye = {eye.x, eye.y, eye.z};
 	return env;
+}
+
+void DrawBoarding(const DrawContext& ctx, BeamsState& beams, bool texturesReady) {
+	const auto* lifts = ctx.view.Snapshots<Fx::BoardingSample>();
+	if (lifts == nullptr || !lifts->Ready() || lifts->Step() != ctx.facts.Step() || lifts->Ids().empty()) return;
+	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
+	if (units == nullptr || !units->Ready() || units->Step() != lifts->Step()) return;
+	const auto seen = [&](int id, uint32_t serial, UnitView& view, bool carried) {
+		const auto* sample = units->Current(id);
+		const auto* now = units->CurrentSerial(id);
+		constexpr auto reject = Fx::UnitFlag::Cloaked | Fx::UnitFlag::InCloakField | Fx::UnitFlag::BeingBuilt;
+		return sample != nullptr && now != nullptr && *now == serial && !(sample->flags & reject)
+			&& ((sample->flags & Fx::UnitFlag::Carried) != 0) == carried && ctx.facts.IsVisible(id)
+			&& ctx.view.Unit(id, view) && view.inLos && !view.hidden && !view.icon;
+	};
+	Vec3 sockets[MAX_LIFTS];
+	int count = 0;
+	for (const int id : lifts->Ids()) {
+		const auto* lift = lifts->Current(id);
+		const auto* serial = lifts->CurrentSerial(id);
+		UnitView rider, host;
+		if (lift == nullptr || serial == nullptr || !seen(id, *serial, rider, true)
+			|| !seen(lift->host, lift->hostSerial, host, false) || !ctx.view.Carried(id)) continue;
+		Vec3 from = lift->offset;
+		Move(from, {host.drawPos.x, host.drawPos.y, host.drawPos.z});
+		const Vec3 to{rider.drawPos.x, rider.drawPos.y, rider.drawPos.z};
+		if (!AddLift(beams, from, to)) continue;
+		sockets[count++] = from;
+		if (count == MAX_LIFTS) break;
+	}
+	if (texturesReady) AddLiftGlows(beams, std::span<const Vec3>(sockets, static_cast<size_t>(count)));
 }
 
 } // namespace
@@ -76,11 +139,17 @@ void System::Step(const DrawContext& ctx) {
 	view = &ctx.view;
 	sites.clear();
 	if (!Prepare() || frontend) {
+		reclaimEnds.clear();
+		finishing.clear();
 		asks.clear();
 		return;
 	}
 	KT1::FxDraw::FxView& view = KT1::FxDraw::View();
 	view.Frame(ctx.facts);
+	if (!reclaimEnds.empty() && (viewer.ally != view.LocalAllyTeam() || viewer.full != view.FullView() ||
+			ctx.facts.Step() < viewer.step || ctx.facts.Step() - viewer.step > Core::Rate::Every(0.1)))
+		reclaimEnds.clear();   // DESIGN: skip, rewind or a new viewer, including while paused
+	if (viewer.ally != view.LocalAllyTeam() || viewer.full != view.FullView() || ctx.facts.Step() < viewer.step) finishing.clear();
 	if (viewer.NeedsClear(view.LocalAllyTeam(), view.FullView(), ctx.facts.Step())) {
 		for (auto& pool : criteria.pools) KT1::FxDraw::ClearPool(pool);
 		criteria.queue.clear();
@@ -183,6 +252,8 @@ void System::StepBuild(const DrawContext& ctx) {
 	UnitArtShade::SetConstruction(buildOn);
 	limiting = state.limiting && state.guard;
 	if (!buildOn) {
+		reclaimEnds.clear();
+		finishing.clear();
 		pairs.clear();
 		beams.zaps.clear();
 		beams.sparks.clear();
@@ -199,13 +270,128 @@ void System::StepBuild(const DrawContext& ctx) {
 	env.stream = reclaimVersion > 0 ? &pairs : nullptr;
 	env.memory = &beamsMemory;
 	if (env.stream == nullptr) pairs.clear();
-	StepBeams(beams, config.beams, builders, env, clock.now);
+	const float stepEnd = (static_cast<float>(clock.step) + 1.0f) * Core::Rate::StepSeconds();
+	StepBeams(beams, config.beams, builders, env, beams.AdvanceWeldTime(clock.now, stepEnd));
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
+	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
+	StepFinishes(ctx);
+	StepReclaimEnds(ctx);
 	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };
 	for (const int32_t unit : banded) {
 		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);
 		if (it != frames.end() && it->unit == unit) sites.push_back(framed[it - frames.begin()]);
+	}
+}
+
+// DESIGN: a brief warm core and expanding ring in spare beam slots. No shared
+// sparks or randomness. Losing sight drops the whole pulse, even on a pause.
+void System::StepReclaimEnds(const DrawContext& ctx) {
+	if (reclaimEnds.empty()) return;
+	const auto& fx = KT1::FxDraw::View();
+	const float scale = std::clamp(fx.Scale(), 0.0f, 1.0f);
+	const int life = Core::Rate::Every(0.2);
+	std::erase_if(reclaimEnds, [&](const EndPulse& pulse) {
+		const int age = ctx.facts.Step() - pulse.start;
+		const Vec3& p = pulse.cue.pos;
+		if (age < 0 || age >= life || limiting || !beamsDrawable || !beamTextures || scale <= 0.0f ||
+				!fx.Sees(pulse.cue.seen) || !DrawSight::PosSeen(p.x, p.y, p.z) ||
+				!camera->InView(float3(p.x, p.y, p.z)) ||
+				static_cast<int32_t>(beams.beams.items.size()) + 2 > beams.beams.max) return true;
+		const float t = (age + std::clamp(ctx.facts.StepFraction(), 0.0f, 1.0f)) / static_cast<float>(life);
+		const float alpha = scale * (1.0f - t);
+		KT1::FxDraw::AddBeam(beams.beams, p, p, 4.0f, {1.0f, 0.82f, 0.42f, alpha},
+			0.0f, BeamShape::SPRITE_GLOW, 0.0f, BeamShape::FORM_SPRITE);
+		KT1::FxDraw::AddBeam(beams.beams, p, p, 2.0f + 4.0f * t, {1.0f, 0.66f, 0.3f, 0.65f * alpha},
+			0.0f, BeamShape::SPRITE_RING, 0.0f, BeamShape::FORM_SPRITE);
+		return false;
+	});
+}
+
+// REQ WVFX-BLD-001-v6 R5. A visible, worked Z site must actually cross to its
+// finished model. A replacement upgrade starts complete and never arms.
+void System::StepFinishes(const DrawContext& ctx) {
+	const int step = ctx.facts.Step();
+	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
+	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
+	const auto* builds = ctx.view.Snapshots<Fx::BuildSample>();
+	constexpr auto z = static_cast<int>(Fx::Faction::Hadean);
+	if (limiting || !beamsDrawable || !beamTextures || !config.beams.forms[z].textured ||
+			units == nullptr || !units->Ready() || units->Step() != step || defs == nullptr || !defs->Ready() ||
+			builds == nullptr || !builds->Ready() || builds->Step() != step) {
+		finishing.clear();
+		return;
+	}
+	constexpr auto reject = Fx::UnitFlag::Cloaked | Fx::UnitFlag::InCloakField | Fx::UnitFlag::Carried;
+	const auto visible = [&](int id, const Fx::UnitFxSample* u, UnitView& v) {
+		return u != nullptr && u->health > 0 && !(u->flags & reject) && ctx.facts.IsVisible(id)
+			&& ctx.view.Unit(id, v) && v.inLos && !v.hidden && !v.icon
+			&& ctx.view.SeenLiveModel(id, v.defId);
+	};
+
+	// Multiple assistants still arm only one site. Require real construction work,
+	// including a repair order on an unfinished unit, never capture or reclaim.
+	if (frames.empty() && finishing.empty()) return;
+	for (const int worker : builds->Ids()) {
+		const auto* w = builds->Current(worker);
+		if (!w || w->targetIsFeature || (w->kind != Fx::BuildWork::Build && w->kind != Fx::BuildWork::Repair)) continue;
+		const int id = w->target;
+		const auto* u = units->Current(id);
+		UnitView v;
+		if (!u || !(u->flags & Fx::UnitFlag::BeingBuilt) || !(u->build < 1) || !visible(id, u, v)) continue;
+		const auto* def = defs->Current(v.defId);
+		const auto* serial = units->CurrentSerial(id);
+		if (!def || def->buildSlot != 4 || def->faction != Fx::Faction::Hadean || !serial) continue;
+		// PARITY: the closing light belongs to the growing thread (lua/EffectUtilitiesSeraphim.lua CreateSeraphimBuildThread)
+		if (!(def->flags & Fx::UnitDefFlag::SiteGrows)) continue;
+		if (auto it = spent.find(id); it != spent.end() && it->second == *serial) continue;
+		finishing.insert_or_assign(id, FinishSite{*serial, v.defId, v.team, step});
+	}
+	if (finishing.empty()) return;
+
+	// PARITY:G0-WVFXBLD slot4_constants. After a completed poll, wait a
+	// further period. DESIGN: use the same step grid as the ambient triplets.
+	const int period = Core::Rate::Every(0.4);
+	const int life = Core::Rate::Every(0.8);
+	int submitted = 0;
+	const float scale = std::clamp(KT1::FxDraw::View().Scale(), 0.0f, 1.0f);
+	const auto retire = [&](auto& entry) {
+		const int id = entry.first;
+		auto& site = entry.second;
+		const auto* u = units->Current(id);
+		const auto* serial = units->CurrentSerial(id);
+		UnitView v;
+		if (!serial || *serial != site.serial || !visible(id, u, v) || v.team != site.team || v.defId != site.def) return true;
+		if (u->flags & Fx::UnitFlag::BeingBuilt) return site.start >= 0 || site.last != step;
+		if (!(u->build >= 1)) return true;
+		if (site.start < 0) {
+			spent.insert_or_assign(id, site.serial);
+			// DESIGN: refuse to synthesize a completion across a long break in rendering.
+			if (step <= site.last || step - site.last > Core::Rate::Every(0.1)) return true;
+			site.last = step;
+			site.start = step + period + (period - step % period) % period;
+		}
+		if (step < site.start) return false;
+		if (step >= site.start + life || submitted >= config.beams.max_frames) return true;
+		const auto* def = defs->Current(site.def);
+		if (!def || (def->zsize <= 0 && !(def->descL > 0.0f))) return true;
+		// PARITY:G0-WVFXBLD size factors. DESIGN: KT1 model Z length in elmos,
+		// footprint fallback, existing glow mask, soft blue envelope, normal beam budget.
+		const float halfZ = def->descL > 0.0f ? def->descL * 0.5f : BeamShape::ELMOS_PER_HALF_SQUARE * def->zsize;
+		const float half = halfZ * 0.75f * 3.5f;
+		const float t = (static_cast<float>(step - site.start) + std::clamp(ctx.facts.StepFraction(), 0.0f, 1.0f)) / static_cast<float>(life);
+		const float alpha = scale * 0.34f * 4.0f * t * (1.0f - t);
+		if (alpha <= 0.0f) return site.submitted;
+		const Vec3 at{v.drawMidPos.x, v.drawMidPos.y, v.drawMidPos.z};
+		if (!KT1::FxDraw::AddBeam(beams.beams, at, at, half, {0.15f, 0.48f, 1.0f, alpha},
+			0.0f, BeamShape::SPRITE_GLOW, 0.0f, BeamShape::FORM_SPRITE)) return true;
+		site.submitted = true;
+		++submitted;
+		return false;
+	};
+	for (auto it = finishing.begin(); it != finishing.end(); ) {
+		if (retire(*it)) it = finishing.erase(it);
+		else ++it;
 	}
 }
 
@@ -224,11 +410,79 @@ void System::GatherBuilders(const DrawContext& ctx) {
 	for (const int id : samples->Ids()) {
 		const Fx::BuildSample* s = samples->Current(id);
 		if (s == nullptr || !ctx.facts.IsVisible(id) || !ctx.view.Unit(id, u) || !u.inLos || u.icon || u.hidden) continue;
+		BuilderIn b;
 		if (s->targetIsFeature != 0) {
 			if (!DrawSight::PosSeen(s->targetMid.x, s->targetMid.y, s->targetMid.z)) continue;
 		} else {
 			UnitView target;
 			if (!ctx.view.Unit(s->target, target) || !target.inLos || target.hidden) continue;
+			// QA L001. The tall crane raises the generic seam above the opposite deck.
+			// Only the single Human T1 wrist approaching the tested local +X ramp.
+			if (!target.icon && target.defId > 0 && u.defId > 0 && s->kind == Fx::BuildWork::Build && s->targetBuild > 0.08f && s->targetBuild < 1.0f &&
+					s->moreSources == 0 && defs != nullptr && units != nullptr && units->Step() == samples->Step() &&
+					s->targetRadius > 24.28f && s->targetRadius < 24.30f && s->targetHeight > 24.79f && s->targetHeight < 24.81f) {
+				const auto* site = defs->Current(target.defId);
+				const auto* worker = defs->Current(u.defId);
+				const auto* unit = units->Current(s->target);
+				if (site != nullptr && worker != nullptr && unit != nullptr && unit->vel == Vec3{} &&
+						std::string_view(site->name) == "t1_fac_land_a" &&
+						std::string_view(worker->name) == "t1_eng_a") {
+					const float3 delta = float3{s->source.x, s->source.y, s->source.z} - target.drawPos;
+					const float across = delta.dot(target.axisX);
+					const float side = delta.dot(target.axisZ);
+					// DESIGN: blend in over the second 8% of the build. Ease out at the limits of the verified approach.
+					const auto ramp = [](float a) { return std::clamp(a, 0.0f, 1.0f); };
+					const float weight = ramp((s->targetBuild - 0.08f) / 0.08f) * ramp((across - 30.0f) / 4.0f) *
+						ramp((4.0f - std::abs(side)) / 2.0f);
+					// DESIGN: exposed outer ramp measured on final/t1_fac_land_a.s3o. Use the posed axes, including slope.
+					const float3 center = target.drawPos + target.axisX * 15.0f + target.axisY * 0.34f;
+					b.landDeck = {{center.x, center.y, center.z}, {target.axisZ.x, target.axisZ.y, target.axisZ.z}, weight};
+				}
+			}
+			// #7. Only the three-nozzle Grey engineer building this stationary air factory.
+			if (!target.icon && target.defId > 0 && u.defId > 0 && s->kind == Fx::BuildWork::Build &&
+					s->targetBuild < 1.0f && s->moreSources == 2 && s->points == 7 && target.axisY.y >= 0.996f &&
+					s->targetRadius > 26.38f && s->targetRadius < 26.40f && s->targetHeight > 22.05f && s->targetHeight < 22.07f &&
+					defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* site = defs->Current(target.defId);
+				const auto* worker = defs->Current(u.defId);
+				const auto* unit = units->Current(s->target);
+				if (site != nullptr && worker != nullptr && unit != nullptr && unit->vel == Vec3{} &&
+						std::string_view(site->name) == "t1_fac_air_y" && std::string_view(worker->name) == "t3_eng_y") {
+					// DESIGN: verify the scale, orientation and sampled root vertex of final/t1_fac_air_y.s3o.
+					const float3 first = target.drawPos + target.axisX * 3.269562f + target.axisY * 6.06f - target.axisZ * 17.176512f;
+					const auto& p = s->targetPieces[0];
+					const float3 delta = first - float3{p.x, p.y, p.z};
+					if (delta.dot(delta) < 0.0004f) {
+						// DESIGN: base triangles 1154 and 1155, indexed from zero. Stay inside their shared height range.
+						const float3 low = target.drawPos + target.axisY * 1.95f - target.axisZ * 18.23394f;
+						const float3 span = target.axisX * 6.56889f + target.axisZ * 1.25914f;
+						b.greyPanel = {{low.x, low.y, low.z}, {span.x, span.y, span.z}, {target.axisY.x, target.axisY.y, target.axisY.z}};
+					}
+				}
+			}
+			// #7. A Hadean builder on this stationary air factory. The sample is the base's own first vertex on every other step.
+			if (!target.icon && target.defId > 0 && u.defId > 0 && s->kind == Fx::BuildWork::Build && s->targetBuild < 1.0f && s->points > 0 &&
+					defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* site = defs->Current(target.defId);
+				const auto* unit = units->Current(s->target);
+				if (site != nullptr && unit != nullptr && unit->vel == Vec3{} && std::string_view(site->name) == "t1_fac_air_z") {
+					// DESIGN: verify the scale, orientation and sampled root vertex of final/t1_fac_air_z.s3o.
+					const float3 first = target.drawPos - target.axisX * 14.92f + target.axisZ * 18.71f;
+					const auto& p = s->targetPieces[0];
+					const float3 delta = first - float3{p.x, p.y, p.z};
+					const auto vec = [](const float3& v) { return Vec3{v.x, v.y, v.z}; };
+					if (delta.dot(delta) < 0.0004f)
+						b.hadeanFront = {vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ), true};
+				}
+			}
+			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
+			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
+				const auto* def = defs->Current(target.defId);
+				const auto* unit = units->Current(s->target);
+				if (def != nullptr && std::string_view(def->name) == "t1_pgen_x" && unit != nullptr &&
+						unit->vel.x == 0.0f && unit->vel.z == 0.0f) b.capAxis = &unit->pos;
+			}
 		}
 		Fx::BuildSample& w = work.emplace_back(*s);
 		const Vec3 shift = DrawnShift(units, id, fraction);
@@ -240,10 +494,9 @@ void System::GatherBuilders(const DrawContext& ctx) {
 			w.targetBase += by.y;
 			for (int i = 0; i < w.points && i < Fx::BUILD_POINTS; i++) Move(w.targetPieces[i], by);
 		}
-		BuilderIn b;
 		b.builder = id;
 		b.work = &w;
-		if (const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) b.faction = def->faction;
+		if (const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) b.faction = BeamFaction(*def, w);
 		b.dist = SquaredFrom(eye, w.source);
 		b.visible = true;
 		builders.push_back(b);

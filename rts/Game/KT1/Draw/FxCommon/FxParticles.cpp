@@ -34,6 +34,7 @@ ParticleLook LookOf(const std::string& name) {
 	if (name == "spark") return ParticleLook::Spark;
 	if (name == "bubble") return ParticleLook::Bubble;
 	if (name == "glow") return ParticleLook::Glow;
+	if (name == "arcs") return ParticleLook::Arcs;
 	return ParticleLook::Smoke;
 }
 
@@ -80,9 +81,10 @@ int32_t AddParticle(ParticlePool& pool, const ParticleAdd& p) {
 	return slot;
 }
 
-void BirthGate::Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds) {
+int32_t BirthGate::Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds) {
 	const int32_t slot = AddParticle(pool, p);
 	if (cutoff > 0.0f && slot >= 0) waiting.push_back({&pool, slot, pool.added, p.birth, p.life, cutoff, emitterEnds, false, emitter});
+	return slot;
 }
 
 void BirthGate::Run(float now, const Visible& visible) {

@@ -95,7 +95,8 @@ Rgb DustColour(const Frame& f, std::string_view biome);
 void Mote(KT1::FxDraw::ParticlePool& pool, const Vec3& pos, const Vec3& vel, float birth, float life, float size0,
 	float size1, const Rgb& colour, float alpha, float gravity = 0.0f, float drag = 0.0f);
 // one particle of a part (the textured pool when it was made), its size times `mul` (the Lua's Emit)
-void EmitPart(UnitFxState& s, const Frame& f, const Part& p, const Vec3& pos, const Rgb& colour, float mul);
+void EmitPart(UnitFxState& s, const Frame& f, const Part& p, const Vec3& pos, const Rgb& colour, float mul,
+	const Vec3* inherited = nullptr);
 
 } // namespace KT1::UnitFx
 

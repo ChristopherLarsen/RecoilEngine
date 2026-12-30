@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
 
@@ -39,13 +40,14 @@ void System::Genesis(const DrawContext& ctx) {
 	auto& fxView = KT1::FxDraw::View();
 	fxView.Frame(ctx.facts);
 	if (viewer.NeedsClear(fxView.LocalAllyTeam(), fxView.FullView(), ctx.facts.Step())) {
-		for (auto& pool : state.pools) KT1::FxDraw::ClearPool(pool);
+		ClearViewPools(state);
 		ClearDamaged(state);
 		state.ambient.clear();
 		state.charging.clear();
 		state.teleports.clear();
 		state.falling.clear();
 		state.lingering.clear();
+		wrecksKnown = false;
 		state.burning.clear();
 		state.burnt.clear();
 		std::fill(state.motion.begin(), state.motion.end(), MoveHistory{});
@@ -98,7 +100,8 @@ void System::RunStep(const DrawContext& ctx, int32_t step) {
 	Pulse(ctx, f, e);
 	Plants(ctx, f, e);
 	Gather(ctx);
-	EmitMovement(state, f, e, seen, ctx.facts.Step());
+	EmitMovement(state, f, e, seen, ctx.facts.Step(), ctx.facts.StepFraction());
+	EmitHoverGlow(state, f, e, seen, clock.now - f.time.now);
 }
 
 // the units in view that are drawn as models (GetVisibleUnits without icons), once per drawn frame
@@ -130,6 +133,20 @@ void System::Gather(const DrawContext& ctx) {
 		s.groundY = ctx.view.GroundHeight(u.drawPos.x, u.drawPos.z);
 		s.visible = u.inLos;
 		s.allied = u.allyTeam == allyTeam;
+		if (s.visible && !s.icon && s.dist <= config.move.near_dist && ShoreReady(*s.sample)) {
+			if ((s.def->flags & Core::Fx::UnitDefFlag::Submarine) != 0 && samples->Ready() && samples->Step() == ctx.facts.Step()) {
+				if (const auto* serial = samples->CurrentSerial(id)) {
+					s.subTeam = u.team;
+					s.subSerial = *serial;
+				}
+			}
+			if (const auto from = ShoreFrom(*s.def); !from.empty()) {
+				const bool fresh = samples->Ready() && samples->Step() == ctx.facts.Step();
+				const auto layer = fresh ? DrawSight::MovementLayer(id) : std::string_view{};
+				const bool pair = fresh && samples->HasPrevious() && samples->PrevStep() == samples->Step() - 1;
+				s.shore = ShoreOf(from, layer, u.team, pair ? samples->Previous(id) : nullptr, *s.sample);
+			}
+		}
 		seen.push_back(s);
 	}
 }
@@ -181,29 +198,57 @@ void System::Pulse(const DrawContext& ctx, const Frame& f, const Env& e) {
 void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
 	const auto* defs = ctx.view.Snapshots<Core::Fx::FeatureDefFx>();
-	if (features == nullptr || defs == nullptr || !features->Ready()) return;
+	const bool ready = features != nullptr && features->Ready() && features->Step() == ctx.facts.Step() && defs != nullptr && defs->Ready();
+	const auto sight = [&](int32_t id, uint32_t serial) {
+		const auto* current = ready ? features->CurrentSerial(id) : nullptr;
+		if (current == nullptr || *current != serial) return WreckSight::Lost;
+		const auto* sample = features->Current(id);
+		const auto* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+		FeatureView live;
+		if (sample == nullptr || def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0 ||
+			!ctx.view.Feature(id, live) || live.defId != sample->defId || !SeenAt(f, e, sample->pos)) return WreckSight::Lost;
+		return live.hidden ? WreckSight::Hidden : WreckSight::Shown;
+	};
+	RetireWreckSmoke(state, sight);
+	if (!ready) {
+		wrecksKnown = false;
+		return;
+	}
 	std::vector<Wreck> now;
 	for (const int id : features->Ids()) {
 		const Core::Fx::FeatureFxSample* sample = features->Current(id);
 		const Core::Fx::FeatureDefFx* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+		// Share the feature pass. Newest step only, never backdate an ignition over draw catch-up.
+		if (sample != nullptr && sample->burning && sample->canIgnite && def != nullptr && def->treePoints > 0 &&
+			f.time.step == ctx.facts.Step() && features->Step() == f.time.step && defs->Ready()) {
+			const auto* key = features->CurrentSerial(id);
+			FeatureView live;
+			if (key != nullptr && ctx.view.Feature(id, live) && !live.hidden && live.defId == sample->defId)
+				OnPlantFire(state, f, e, {id, def->treePoints, sample->pos, def->height, *key});
+		}
 		if (def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0) continue;
-		now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS, def->wreckLook});
+		const auto* serial = features->CurrentSerial(id);
+		if (serial != nullptr) now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS, *serial, def->wreckLook});
 	}
 	const auto byId = [](const Wreck& a, const Wreck& b) { return a.feature < b.feature; };
 	std::sort(now.begin(), now.end(), byId);
-	for (const Wreck& w : now) {
-		if (std::binary_search(wrecks.begin(), wrecks.end(), w, byId)) continue;
-		Tint(w);
-		if (!wrecksKnown) continue;
+	for (Wreck& w : now) {
+		const auto prior = std::lower_bound(wrecks.begin(), wrecks.end(), w, byId);
+		const bool fresh = prior == wrecks.end() || prior->feature != w.feature || prior->serial != w.serial;
+		if (fresh) Tint(w);
+		if (!wrecksKnown || (!fresh && !prior->waiting)) continue;
+		// A hidden wreck may start once on reveal, only while continuously observed. Never replay on return from fog.
+		const WreckSight source = sight(w.feature, w.serial);
+		w.waiting = source == WreckSight::Hidden;
+		if (source != WreckSight::Shown) continue;
 		DecalOut out;
 		const Core::Fx::FeatureFxSample& made = *features->Current(w.feature);
 		const Core::Fx::FeatureDefFx* def = defs->Current(made.defId);
-		SmokeWreck(state, f, e, w.feature, made.pos, w.radius, def != nullptr ? def->height : 0.0f, Core::Fx::Faction::Human);
+		SmokeWreck(state, f, e, w.feature, made.pos, w.radius, def != nullptr ? def->height : 0.0f, Core::Fx::Faction::Human, w.serial);
 		OnUnitWreck(state, f, e, made.pos, w.radius, out);
 		Apply(out);
 	}
-	for (const Wreck& w : wrecks)
-		if (!std::binary_search(now.begin(), now.end(), w, byId)) FeatureGone(state, w.feature);
+	// Plants retires absent or replaced sources by serial. An old wreck id may now be a new tree.
 	wrecks = std::move(now);
 	wrecksKnown = true;
 }
@@ -235,7 +280,7 @@ void System::Trails(const DrawContext& ctx, const Frame& f, const Env& e) {
 	}
 	if (Due(f.time.step, t.exhaust_every_s)) {
 		Gather(ctx);
-		EmitExhaust(state, f, e, seen);
+		EmitExhaust(state, f, e, seen, clock.now - f.time.now);
 	}
 }
 
@@ -244,11 +289,22 @@ void System::Plants(const DrawContext& ctx, const Frame& f, const Env& e) {
 	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
 	if (features != nullptr && features->Ready()) {
 		std::vector<int32_t> gone;
-		for (const int32_t id : state.burnt)
-			if (features->Current(id) == nullptr) gone.push_back(id);
+		for (const auto& key : state.burnt) {
+			const auto* serial = features->CurrentSerial(key.feature);
+			if (serial == nullptr || *serial != key.serial) gone.push_back(key.feature);
+		}
 		for (const int32_t id : gone) FeatureGone(state, id);
 	}
 	DecalOut out;
+	// Late sight must not extend an accepted fire beyond the plant's lifetime.
+	std::erase_if(state.burning, [&](const BurningPlant& fire) {
+		if (!fire.direct) return false;
+		if (features == nullptr || !features->Ready() || features->Step() != ctx.facts.Step()) return true;
+		const auto* sample = features->Current(fire.feature);
+		FeatureView live;
+		return sample == nullptr || !sample->burning || !ctx.view.Feature(fire.feature, live) ||
+			live.hidden || live.defId != sample->defId;
+	});
 	EmitTrees(state, f, e, out);
 	Apply(out);
 }

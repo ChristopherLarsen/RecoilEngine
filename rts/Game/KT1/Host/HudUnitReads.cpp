@@ -871,11 +871,16 @@ void DragThresholds(float selection, float reclaim) {
 	mouse->kt1SelectionPixels = selection;
 	mouse->kt1ReclaimPixels = reclaim;
 }
+void ClaimLeftOrder() {
+	if (mouse == nullptr) return;
+	auto& left = mouse->buttons[SDL_BUTTON_LEFT];
+	if (left.pressed) left.kt1OrderPress = true;
+}
 MouseAt Mouse() {
 	if (mouse == nullptr) return {};
 	const auto& left = mouse->buttons[SDL_BUTTON_LEFT];
 	return {static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty), left.pressed, mouse->buttons[SDL_BUTTON_RIGHT].pressed,
-		static_cast<float>(left.x), static_cast<float>(left.y)};
+		static_cast<float>(left.x), static_cast<float>(left.y), left.pressed && left.kt1OrderPress};
 }
 bool FileExists(const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_ALL); }
 

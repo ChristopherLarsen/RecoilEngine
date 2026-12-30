@@ -8,6 +8,27 @@
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
 
 namespace KT1::UnitFx {
+
+AmbientLane* AmbientTrace::Get(int32_t unit, bool reset) {
+	constexpr size_t LIMIT = 32;   // DESIGN: 24 PGEN/MEX variants and eight controls
+	if (unit < 0 || identity == nullptr) return nullptr;
+	for (auto it = lanes.begin(); it != lanes.end(); ++it) {
+		if (it->unit != unit) continue;
+		const auto* serial = identity(unit);
+		if (serial == nullptr || (!reset && *serial != it->serial)) {
+			lanes.erase(it);
+			return nullptr;
+		}
+		if (reset) *it = AmbientLane{unit, *serial};
+		return &*it;
+	}
+	if (!reset || lanes.size() >= LIMIT) return nullptr;
+	const auto* serial = identity(unit);
+	if (serial == nullptr) return nullptr;
+	lanes.push_back({unit, *serial});
+	return &lanes.back();
+}
+
 namespace {
 
 using Core::Fx::AmbientKind;
@@ -188,6 +209,14 @@ AmbientKind AmbientOf(const Core::Fx::UnitDefFx& def) {
 	return (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth || IsStructure(def)) ? def.ambient : AmbientKind::None;
 }
 
+bool SelfStealth(const Core::Fx::UnitFxSample& sample) { return (sample.flags & UnitFlag::SelfStealth) != 0; }
+
+// a unit with no look of its def shows the stealth field's motes while its own stealth upgrade works
+AmbientKind AmbientOf(const SeenUnit& u) {
+	const AmbientKind kind = AmbientOf(*u.def);
+	return kind == AmbientKind::None && SelfStealth(*u.sample) ? AmbientKind::Stealth : kind;
+}
+
 bool EconomyIndicator(AmbientKind kind, DetailBand detail) {
 	return detail != DetailBand::None && (kind == AmbientKind::Power || kind == AmbientKind::Extract);
 }
@@ -241,6 +270,31 @@ bool GateLit(const Frame& f, const Env& e, const SeenUnit& u) {
 		&& DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::Full;
 }
 
+// PARITY: Display.IntelEffects of the original's radars and omnis (Radar01): shown while the intel works, gone from 150 map
+// units of view width. Decoration, so it needs open effects and a whole model in sight, as the gate's lights.
+bool RadarLit(const Frame& f, const Env& e, const SeenUnit& u) {
+	constexpr float VIEW_WIDTH = 150.0f * 8.0f;
+	const auto flags = u.sample->flags;
+	if (!e.gates.Open(Gate::Ambient) || f.scale <= 0.0f || u.icon || u.sample->build < 1.0f) return false;
+	if ((flags & (UnitFlag::BeingBuilt | UnitFlag::Carried | UnitFlag::Dead)) != 0) return false;
+	if (!f.fullView && (!u.visible || (!u.allied && (flags & UnitFlag::Cloaked) != 0))) return false;
+	if (e.viewWidthKnown) return Core::MeshDissolve::WidthAt(e.viewWidth, u.pos.x, u.pos.y, u.pos.z) <= VIEW_WIDTH;
+	return DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::Full;
+}
+
+// a faint pair of bows going out from the top of the mast. It marks no range and stays by the building.
+void EmitRadar(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
+	constexpr float LIFE = 7.7f;                      // PARITY: one a second, 7.7 s each, growing evenly
+	constexpr float FROM = 1.0f, TO = 12.0f;          // PARITY: 0.246 to 3.048 map units across
+	const int32_t period = Core::Rate::Every(1.0f);
+	if ((f.time.step + u.unit * Shape::AMBIENT_STAGGER) % period != 0 || !RadarLit(f, e, u)) return;
+	if (!Made(s, Pool::Signal) || !AdmitOrSkip(e, Priority::Ambient)) return;
+	Vec3 at{u.pos.x, u.pos.y + u.def->height, u.pos.z}, top;
+	if (e.world.bone != nullptr && e.world.bone(e.world.ctx, u.unit, -1, top)) at = top;
+	Mote(PoolIn(s, Pool::Signal), at, {}, f.time.now, LIFE, FROM, TO, {0.9f, 0.95f, 1.0f}, 0.15f);   // DESIGN (owner, 2026-12-29): faint
+	Count(e, &Counters::ambient);
+}
+
 // DESIGN: offsets in elmos from the centred pad pieces in objects3d/final/t3_gate_{a,x,y,z}.s3o.
 // One ambient request every 0.3 s. At most four small glows per pulse and two pulses alive.
 void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
@@ -284,18 +338,27 @@ void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 	Count(e, &Counters::ambient, pool.added - before);
 }
 
+// An enemy in sight keeps the public look. Never expose a private switch through births or cap occupancy.
+bool AmbientSuppressed(const Frame& f, const SeenUnit& u) {
+	if (!f.fullView && !u.allied) return false;
+	const auto flags = u.sample->flags;
+	return (flags & UnitFlag::FieldOff) != 0 || (u.def->ambient == AmbientKind::Extract && (flags & UnitFlag::ExtractorOff) != 0);
+}
+
 void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& seen) {
 	if (seen.def == nullptr || seen.sample == nullptr) return;
+	if (AmbientSuppressed(f, seen)) return;   // power or switch can change between polls
 	if (!f.fullView && (!seen.visible || (!seen.allied && (seen.sample->flags & UnitFlag::Cloaked) != 0))) return;
-	const AmbientKind kind = AmbientOf(*seen.def);
+	const AmbientKind kind = AmbientOf(seen);
 	if (kind == AmbientKind::None) return;
 	if (kind == AmbientKind::MusterGate) return EmitGate(s, f, e, seen);
+	if (kind == AmbientKind::Radar) return EmitRadar(s, f, e, seen);
 	const Recipe& recipe = AmbientRecipe(*e.book, *seen.def, kind);
 	if (recipe.parts.empty() || recipe.period <= 0) return;   // a book without this recipe (older game data)
 	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
 	const DetailBand detail = DetailOf(f.config, seen.dist, seen.icon, e.fullOpen, e.anyOpen);
 	if (e.gates.Of(Gate::Ambient) == Why::Guard && !EconomyIndicator(kind, detail)) return;
-	if ((seen.sample->flags & UnitFlag::Active) == 0 || detail == DetailBand::None) return;
+	if (((seen.sample->flags & UnitFlag::Active) == 0 && !SelfStealth(*seen.sample)) || detail == DetailBand::None) return;
 	const Faction faction = seen.def->faction;
 	const bool smoky = faction == Faction::Human || faction == Faction::Arachnid;     // DESIGN: U.AmbientParts' factions
 	const auto shows = [smoky, detail](const Part& p) { return PartShows(p, smoky, detail); };
@@ -306,7 +369,18 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	u.height = seen.def->height;
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, seen.unit, u)) return;
 	if (!f.fullView && e.world.unit != nullptr && !u.visible) return;
+	AmbientLane* lane = nullptr;
+	if (e.counters != nullptr && !e.counters->trace.lanes.empty() && seen.allied && seen.visible
+		&& (EconomyIndicator(kind, detail) || kind == AmbientKind::Stealth || kind == AmbientKind::Jammer))
+		lane = e.counters->trace.Get(seen.unit);
+	if (lane != nullptr) ++lane->eligible;
 	if (!Admit(e, Priority::Ambient)) return;
+	const auto births = [&s]() {
+		uint32_t total = 0;
+		for (const auto& pool : s.pools) total += pool.added;
+		return total;
+	};
+	const uint32_t before = lane != nullptr ? births() : 0;
 	const float gy = GroundAt(e, u.pos.x, u.pos.z);
 	Reseed(s, Seed::Ambient, seen.unit, f.time.step);
 	for (const Part& p : recipe.parts) {
@@ -322,6 +396,14 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 		}
 		Pulse(s, f, p, from, AmbientColour(f, e, faction, p, gy), y);
 		Count(e, &Counters::ambient, static_cast<uint32_t>(p.count));
+	}
+	if (lane != nullptr) {
+		++lane->admitted;
+		const uint32_t added = births() - before;
+		if (added == 0) return;
+		if (lane->first < 0) lane->first = f.time.step;
+		lane->last = f.time.step;
+		lane->actual += added;
 	}
 }
 
@@ -384,7 +466,7 @@ void EmitDamage(UnitFxState& s, const Frame& f, const Env& e) {
 void UnitGone(UnitFxState& s, int32_t unit) { Forget(s, unit); }
 
 void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, const Vec3& pos, float radius, float height,
-	Faction faction) {
+	Faction faction, uint32_t serial) {
 	const UnitFxConfig& c = f.config;
 	if (!e.gates.Open(Gate::Damage) || !SeenAt(f, e, Up(pos, height))) return;
 	const float sizes = (4.0f * radius * Shape::WRECK_SIDE + height) / std::max(c.elmos_per_u, 1.0f);     // length, width and height, U
@@ -396,7 +478,7 @@ void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, c
 		const float seconds = c.lingering_min_s + (c.lingering_s - c.lingering_min_s) * k;
 		const float size = c.lingering_size_min + (c.lingering_size_max - c.lingering_size_min) * k;
 		s.lingering.push_back({at, size, TimeOfStep(f.time.step + Core::Rate::Steps(seconds)), TimeOfStep(f.time.step),
-			TimeOfStep(f.time.step), faction});
+			TimeOfStep(f.time.step), faction, feature, serial});
 	}
 }
 
@@ -443,14 +525,19 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 	}
 	std::vector<Candidate> found, gates;
 	for (const SeenUnit& u : structures) {
-		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;   // an icon takes no place
+		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(u) == AmbientKind::None) continue;   // an icon takes no place
+		if (AmbientSuppressed(f, u)) continue;
 		if (u.def->ambient == AmbientKind::MusterGate) {
 			if (GateLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
 			continue;
 		}
+		if (u.def->ambient == AmbientKind::Radar) {
+			if (RadarLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
+			continue;
+		}
 		if (e.gates.Of(Gate::Ambient) == Why::Guard) {
 			if ((u.sample->flags & UnitFlag::Active) == 0 || (!f.fullView && !u.allied && (u.sample->flags & UnitFlag::Cloaked) != 0)) continue;
-			if (!EconomyIndicator(AmbientOf(*u.def), DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen))) continue;
+			if (!EconomyIndicator(AmbientOf(u), DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen))) continue;
 		}
 		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
 	}

@@ -7,6 +7,7 @@
 #ifndef KT1_UNIT_FX_STATE_H
 #define KT1_UNIT_FX_STATE_H
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
 #include "Game/KT1/Draw/UnitFx/EmitterKey.h"
+#include "Game/KT1/Draw/UnitFx/ShoreExit.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxConfig.h"
 
 namespace KT1::UnitFx {
@@ -28,7 +30,7 @@ namespace KT1::UnitFx {
 using Core::Fx::Vec3;
 
 enum class Pool : uint8_t { Smoke, Spark, Glow, Wreck, SpriteSmoke, SpriteFire, SpriteSpark, SpriteDust, SpriteFlash,
-	MoveFoam, MoveBow, MoveRipple, MoveBubble, MoveSpray, MoveDust, Count };
+	MoveFoam, MoveBow, MoveRipple, MoveBubble, MoveSpray, MoveDust, Signal, HoverGlow, Count };
 
 // a unit as the caller sees it this frame
 struct SeenUnit {
@@ -41,6 +43,9 @@ struct SeenUnit {
 	const Core::Fx::UnitFxSample* sample = nullptr;
 	const Core::Fx::UnitDefFx* def = nullptr;
 	const Core::Fx::ContrailSample* contrail = nullptr;   // its contrail pieces; nullptr: none published
+	ShoreSample shore;
+	int32_t subTeam = -1;   // fresh, visible submarine sample only
+	uint32_t subSerial = 0; // zero is a valid lifetime
 };
 
 struct Frame {                        // what every call needs
@@ -52,7 +57,13 @@ struct Frame {                        // what every call needs
 	float playerScale = -1.0f;        // before the guard overlay, negative if unavailable
 };
 
-struct Lingering { Vec3 pos; float size = 0.0f, until = 0.0f, next = 0.0f, from = 0.0f; Core::Fx::Faction faction{}; };
+struct Lingering {
+	Vec3 pos;
+	float size = 0.0f, until = 0.0f, next = 0.0f, from = 0.0f;
+	Core::Fx::Faction faction{};
+	int32_t feature = -1;      // only wreck smoke is tied to a feature
+	uint32_t serial = 0;
+};
 struct Charging { int32_t unit = -1, weapon = 0; float progress = 0.0f, last = 0.0f, stopped = -1.0f; Vec3 muzzle; };
 struct Teleporting {
 	int32_t unit = -1;
@@ -64,7 +75,12 @@ struct Teleporting {
 struct Flow { Vec3 from, to; float start = 0.0f; };          // sacrifice and remnant runs
 struct Falling { int32_t unit = -1; float next = 0.0f; };
 struct Crater { Vec3 pos; int32_t decal = -1; float born = 0.0f, life = 0.0f; };
-struct BurningPlant { int32_t feature = -1, points = 1; Vec3 pos; float height = 0.0f, start = 0.0f, burn = 0.0f; uint8_t charred = 0; };
+struct BurnKey {
+	int32_t feature = -1;
+	uint32_t serial = 0;
+	bool operator<(int32_t id) const { return feature < id; }
+};
+struct BurningPlant { int32_t feature = -1, points = 1; Vec3 pos; float height = 0.0f, start = 0.0f, burn = 0.0f; uint8_t charred = 0, direct = 0; };
 
 // one aircraft's contrail ribbons: where each ended at its last look
 struct ContrailTail {
@@ -76,9 +92,21 @@ struct ContrailTail {
 };
 
 struct MoveHistory {
+	// A frigate crest lives at most two beats. A slot can be reused by a different hull.
+	struct Crest { int32_t slot = -1; uint32_t serial = 0; };
+	std::array<Crest, 2> crests{};
+	std::array<Crest, 4> rings{};   // its idle rings still on the water: three at the shipped beat and life
 	Vec3 pos;
 	int32_t step = -1, defId = -1;
 	uint8_t medium = 0;
+	int32_t wetTeam = -1;
+	int32_t surfaceTeam = -1;  // last observed submarine at the physical waterline
+	uint32_t surfaceSerial = 0;
+	int32_t restTeam = -1;     // last observed submarine at depth without a surfacing order
+	uint32_t restSerial = 0;
+	int32_t riseTeam = -1;     // its timed surfacing effects, kept through a short cut in the view
+	uint32_t riseSerial = 0;
+	int32_t riseStep = -1;
 };
 
 struct UnitFxState {
@@ -104,7 +132,7 @@ struct UnitFxState {
 	std::vector<Falling> falling;
 	std::vector<Crater> craters;
 	std::vector<BurningPlant> burning;
-	std::vector<int32_t> burnt;                  // plants that burned once, sorted
+	std::vector<BurnKey> burnt;                  // plants that burned once, sorted
 	int32_t dotTicksThisFrame = 0;
 	uint32_t dotFrame = 0;
 	KT1::FxDraw::RibbonPool contrails;
@@ -112,6 +140,7 @@ struct UnitFxState {
 };
 
 void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits);
+void ClearViewPools(UnitFxState& s);
 // every config.poll_s: which units draw damage states, nearest first up to the cap; lingering smoke of the ones gone
 void PollDamage(UnitFxState& s, const Frame& f, std::span<const SeenUnit> units);
 void PollAmbient(UnitFxState& s, const Frame& f, std::span<const SeenUnit> structures);
@@ -146,7 +175,7 @@ struct BlastIn {
 	float groundY = 0.0f;
 	const Core::Fx::WeaponFx* weapon = nullptr;
 };
-struct BurnCandidate { int32_t feature = -1, points = 0; Vec3 pos; float height = 0.0f; };
+struct BurnCandidate { int32_t feature = -1, points = 0; Vec3 pos; float height = 0.0f; uint32_t serial = 0; };
 struct MarkAsk { float x = 0.0f, z = 0.0f, size = 0.0f, life = 0.0f; };
 void OnBlast(UnitFxState& s, const Frame& f, const BlastIn& in, std::span<const BurnCandidate> plants,
 	std::vector<MarkAsk>& marks, std::vector<int32_t>& newCraters);

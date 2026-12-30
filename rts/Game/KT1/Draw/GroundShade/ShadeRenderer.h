@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 GroundShade: the GL half: the shader, the terrain mesh (a display list, as the widget's), the scorch and glow
+// KT1 GroundShade: the GL half: the shader, the ground's own triangles drawn once more (bug 31), the scorch and glow
 // textures and the calls that paint and draw them. The calls, their values and their order are those the widget made
 // through gl.*, so the pictures are the same.
 //
@@ -19,16 +19,14 @@ namespace Shader { struct IProgramObject; }
 
 namespace KT1 {
 
-class DrawView;
-
 namespace GroundShade {
 
 class Renderer {
 public:
 	bool BuildShader(const ShadeConfig& config);                    // false: logged
 	bool HasShader() const { return shader != nullptr; }
-	void BuildMesh(const ShadeConfig& config, const DrawView& view);
-	bool Ready() const { return shader != nullptr && mesh != 0; }
+	void Measure();                                                 // the map's size
+	bool Ready() const { return shader != nullptr && mapX > 0.0f && mapZ > 0.0f; }
 	bool BuildTextures(const ShadeConfig& config);                  // both, cleared; false: neither
 	bool HasTextures() const { return scorch.texture != 0 && glow.texture != 0; }
 
@@ -50,9 +48,8 @@ private:
 	template<class Paint> void Into(const Target& target, bool alone, Paint paint) const;
 
 	Shader::IProgramObject* shader = nullptr;
-	GLuint mesh = 0;
 	Target scorch, glow;
-	float mapX = 0.0f, mapZ = 0.0f;     // elmos, as of the mesh
+	float mapX = 0.0f, mapZ = 0.0f;     // elmos
 };
 
 } // namespace GroundShade

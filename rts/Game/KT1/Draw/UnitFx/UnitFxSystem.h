@@ -35,7 +35,13 @@ struct BlastAsk {
 using Ask = std::variant<Core::Fx::Teleport, Core::Fx::Sacrifice, Core::Fx::Remnant, Core::Fx::Crash, Core::Fx::Death,
 	Core::TimedRules::ChargeProgress, Core::TimedRules::ChargeFired, Core::Damage::DotTick, FootAsk, BlastAsk>;
 
-struct Wreck { int32_t feature = -1; float radius = 0.0f; uint8_t look = 0; };     // look: FeatureDefFx::wreckLook
+struct Wreck {
+	int32_t feature = -1;
+	float radius = 0.0f;
+	uint32_t serial = 0;
+	uint8_t look = 0;     // FeatureDefFx::wreckLook
+	bool waiting = false; // observed at creation, still hidden behind the death animation
+};
 
 class System final : public Rule, public DrawSystem {
 public:
@@ -67,6 +73,7 @@ public:
 	uint32_t Particles() const;
 	void SetWreckPass(bool oldPass);
 	const Counters& Stats() const { return counters; }
+	AmbientLane* TraceAmbient(int32_t unit, bool reset);
 	int32_t Damaged() const { return state.damaged.Size(); }
 	int32_t Walking() const { return walkers.counted; }
 
@@ -104,6 +111,7 @@ private:
 	static bool ChargeAt(void* ctx, int32_t unit, int32_t weapon, ChargeLook& out);
 	static bool BoneAt(void* ctx, int32_t unit, int32_t pick, Vec3& out);
 	static int32_t ExhaustAt(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags);
+	static int32_t NozzlesAt(void* ctx, int32_t unit, Vec3 (&out)[2]);
 	static float GroundOf(void* ctx, float x, float z);
 	static bool PlantAt(void* ctx, int32_t feature, PlantNow& out);
 

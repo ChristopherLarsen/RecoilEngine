@@ -2,6 +2,7 @@
 // KT1 UnitAnim core cases (LUA-FREE S36): the function parts of scripts/pm/work.lua (ANM-004): door, activation, deploy, lights,
 // cargo door, carried pose and gear approach and move as the Lua's, in its order, and the saved part reads back the same.
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -12,6 +13,45 @@
 
 namespace {
 using namespace KT1::Core::UnitAnim;
+}
+
+KT1_CASE("ANM-FACTORY-STOCK", "shortage survives either recovery order, including a same-step swap") {
+	for (const float m: {0.0f, 0.099f, 0.1f, 0.899f, 0.9f, 1.0f}) {
+		for (const float e: {0.0f, 0.099f, 0.1f, 0.899f, 0.9f, 1.0f}) {
+			KT1_CHECK(Function::FactoryStockLow(m, e) == (std::min(m, e) < 0.1f));
+		}
+	}
+	for (const float invalid: {-1.0f, 1.1f, std::nanf("")}) {
+		KT1_CHECK(!Function::FactoryStockLow(0.0f, invalid));
+		KT1_CHECK(!Function::FactoryStockLow(invalid, 0.0f));
+	}
+}
+
+KT1_CASE("ANM-STORAGE-WINK", "21-025 a slow wake preserves low, half and full storage, respecting shutdown") {
+	FuncSpec spec;
+	spec.lights = true;
+	FuncState state;
+	std::vector<FuncCall> calls;
+	for (const int period: {15, 45}) {   // DESIGN: 1.5 seconds at both supported rates
+		const int slow = period / 3;   // DESIGN: maximum 0.5 second tick
+		for (int phase = 0; phase < period; ++phase) {
+			for (const float share: {0.1f, 0.5f, 1.0f}) {   // DESIGN: empty, half, full
+				FuncIn in;
+				in.blinkAt = static_cast<float>(phase) / period;
+				in.blinkLit = share;
+				if (in.blinkAt >= share) Function::CatchStorageWink(in, phase, slow, period);
+				in.built = in.operating = true;
+				calls.clear();
+				Function::AfterShield(state, spec, in, calls);
+				const bool lit = phase < slow || (share >= 0.5f && phase < slow * 2) || share == 1.0f;
+				KT1_CHECK(calls.size() == 1 && calls[0].piece == FP_LAMP && calls[0].op == (lit ? FUNC_SHOW : FUNC_HIDE));
+				in.operating = false;
+				calls.clear();
+				Function::AfterShield(state, spec, in, calls);
+				KT1_CHECK(calls.size() == 1 && calls[0].op == FUNC_HIDE);
+			}
+		}
+	}
 }
 
 KT1_CASE("ANM-STORAGE-GAUGE", "22-029 empty, partial and full team storage move the gauge within the model's span") {

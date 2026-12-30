@@ -26,6 +26,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
+#include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "System/Config/ConfigHandler.h"
@@ -64,15 +65,34 @@ Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictne
 void System::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
+	// Catch even a brief loss of sight between draws. UnitFinished alone is ally-only.
+	using Kind = DrawFeed::Kind;
+	DrawFeed::Listen(DrawFeed::Bit(Kind::UnitLeftLos) | DrawFeed::Bit(Kind::UnitRemoved) |
+		DrawFeed::Bit(Kind::UnitTaken) | DrawFeed::Bit(Kind::UnitCloaked) | DrawFeed::Bit(Kind::UnitDestroyed),
+		[this](const DrawFeed::Event& e) {
+			if (e.kind == Kind::UnitLeftLos && (viewer.full || e.allyTeam != viewer.ally)) return;
+			finishing.erase(e.id);
+			if (e.kind == Kind::UnitRemoved) spent.erase(e.id);
+		});
+	// Use the queue's publication step. Never seed a pulse from a stale or replayed batch.
+	DisplaySink::ListenRaw(Core::Fx::ReclaimEnd::TYPE, [this](const Core::SimHost::DisplayEvent& raw) {
+		if (!Enabled() || !buildOn || viewer.step < 0 || raw.step <= viewer.step ||
+				static_cast<int32_t>(reclaimEnds.size()) >= config.beams.max_beams) return;
+		Core::Fx::ReclaimEnd cue;
+		if (raw.Payload(cue) && Core::Fx::Sees(cue.seen, viewer.ally, viewer.full))
+			reclaimEnds.push_back({cue, raw.step});
+	});
 	DisplaySink::Listen<Core::Fx::CritDeath>([this](const Core::Fx::CritDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::FogDeath>([this](const Core::Fx::FogDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::ShotStart>([this](const Core::Fx::ShotStart& m) { Push(FireAsk{m.pos, m.weaponDef}); });
 }
 
 void System::ConfigReloaded() {
+	reclaimEnds.clear();
+	finishing.clear();
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
-	prepared = false;     // the pools are made again, empty
+	prepared = beamTextures = false;     // the pools are made again, empty
 }
 
 const char* System::Name() const { return NAME; }
@@ -82,6 +102,8 @@ unsigned System::Phases() const {
 int System::Order() const { return DRAW_ORDER; }
 
 void System::Resumed() {
+	reclaimEnds.clear();
+	finishing.clear();
 	asks.clear();
 	pairs.clear();
 	sites.clear();
@@ -126,8 +148,9 @@ bool System::Prepare() {
 	beamsDrawable = beamRenderer.Init("FxBuild.beams", beams.beams.max);
 	if (!beamsDrawable) LOG_L(L_WARNING, "[KT1] FxBuild: build beams off (no beam renderer)");
 	const BeamsConfig& b = config.beams;
-	if (beamsDrawable && !beamRenderer.SetTextures({b.tex_beam_human, b.tex_beam_arachnid, b.tex_beam_grey, b.tex_beam_hadean,
-			b.tex_spark, b.tex_glow, b.tex_ring, b.tex_plasma})) {
+	beamTextures = beamsDrawable && beamRenderer.SetTextures({b.tex_beam_human, b.tex_beam_arachnid, b.tex_beam_grey, b.tex_beam_hadean,
+			b.tex_spark, b.tex_glow, b.tex_ring, b.tex_plasma});
+	if (beamsDrawable && !beamTextures) {
 		LOG_L(L_WARNING, "[KT1] FxBuild: the textured construction look is off (a texture is missing)");
 		for (BeamForm& form : config.beams.forms) form.textured = false;
 	}
@@ -143,6 +166,9 @@ void System::Draw(const DrawContext& ctx) {
 }
 
 void System::Kill() {
+	reclaimEnds.clear();
+	finishing.clear();
+	spent.clear();
 	if (shaking) camera->posOffset = camera->tiltOffset = ZeroVector;
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
@@ -157,7 +183,7 @@ void System::Kill() {
 	unplaced.clear();
 	clock = {};
 	hitCalls = ghostsDrawn = 0;
-	prepared = shaking = buildOn = false;
+	prepared = shaking = buildOn = beamTextures = false;
 	view = nullptr;
 	hosted = 0;
 }

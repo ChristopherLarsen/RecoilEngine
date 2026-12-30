@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Core/UnitScript/SaveTail.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -24,6 +25,51 @@ struct In {
 	void F(float& v) { v = r.F32(); }
 	void B(bool& v) { v = r.Bool(); }
 };
+}
+
+KT1_RATE_CASE("ANM-RADAR-CLIP", "the saved activation stroke reverses, releases yaw only when deployed and retakes Upgrade at its open pose") {
+	namespace LC = UnitAnim::LayerClips;
+	namespace R = UnitAnim::RadarClip;
+	using R::Action;
+	constexpr float END = 5.7f;   // DESIGN: T1-RADAR-A RadarDeploy, the reverse of RadarRetract
+	const int rate = testCase.StepsPerSecond();
+	const float dt = 1.0f / rate;
+	LC::State state;
+	state.layers.resize(LC::N_ROLE);
+	LC::Layer& start = state.layers[LC::ACTIVATE];
+	start.posed = true;
+	KT1_CHECK(R::Step(start, END, dt, false, false, false, false) == Action::Pose && start.time == 0);
+	for (int i = 0; i < rate; ++i) KT1_CHECK(R::Step(start, END, dt, true, false, false, false) == Action::Pose);
+	Writer w;
+	Out out{w};
+	LC::Walk(out, state);
+	const std::string bytes = w.Bytes();
+	Reader r(bytes);
+	In in{r};
+	LC::State restored;
+	LC::Walk(in, restored);
+	KT1_CHECK(r.Ok() && r.AtEnd() && restored.layers.size() == LC::N_ROLE);
+	if (restored.layers.size() != LC::N_ROLE) return;
+	LC::Layer& l = restored.layers[LC::ACTIVATE];
+	KT1_CHECK(l.time == start.time && l.posed);
+	auto tick = [&](bool on, bool spin = false, bool turn = false, bool resumed = false) {
+		return R::Step(l, END, dt, on, spin, turn, resumed);
+	};
+	KT1_CHECK(tick(false) == Action::Pose && l.time < start.time);
+	KT1_CHECK(tick(true) == Action::Pose && l.time == start.time);
+	const int steps = static_cast<int>(std::lround(END * rate));
+	for (int i = rate; i < steps; ++i) KT1_CHECK(tick(true) == Action::Pose);
+	KT1_CHECK(l.time == END && tick(true) == Action::Sweep);
+	KT1_CHECK(tick(false, true) == Action::Home && tick(false, false, true) == Action::Wait && l.time == END);
+	KT1_CHECK(tick(true, false, true) == Action::Sweep);
+	KT1_CHECK(tick(false, true) == Action::Home);
+	for (int i = 0; i < steps; ++i) KT1_CHECK(tick(false) == Action::Pose);
+	KT1_CHECK(l.time == 0);
+	KT1_CHECK(tick(true, false, false, true) == Action::Pose && l.time == END);
+	l.from = {12.0f};   // a quick cancel left some of the old pose
+	KT1_CHECK(tick(true) == Action::Pose);
+	l.age = UnitAnim::ClipPlayer::BLEND_S;
+	KT1_CHECK(tick(true) == Action::Sweep);
 }
 
 KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 13 read to their end; what one lacks starts as in a new unit") {

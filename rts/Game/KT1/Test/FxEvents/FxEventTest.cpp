@@ -30,6 +30,7 @@ template<class T> void RoundTrip(KT1::Test::Case& testCase, std::set<int32_t>& t
 }
 
 template<class... T> void All(KT1::Test::Case& testCase) {
+	static_assert(sizeof...(T) == EVENT_TYPES, "FXEV-ROUNDTRIP must cover the whole EFFECTS range");
 	std::set<int32_t> types;
 	(RoundTrip<T>(testCase, types), ...);
 	KT1_CHECK_EQ(static_cast<int32_t>(types.size()), EVENT_TYPES);
@@ -40,9 +41,34 @@ template<class... T> void All(KT1::Test::Case& testCase) {
 KT1_CASE("FXEV-ROUNDTRIP", "every event struct round trips through the output, each with its own type") {
 	All<BuildSet, DeathSet, WreckImpulse, WreckThud, ScriptBlast, DepthHit, DepthIntercept, DepthLaunch, Scorch, Scale,
 		ShotStart, ShotEnd, Impact, Death, Blast, CritDeath, FogDeath, Teleport, Crash, Remnant, Sacrifice, ShieldState,
-		ShieldHit, CommanderBlast, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
+		ShieldHit, CommanderBlast, CommanderWarp, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
 		StrategicInterceptorPos, StrategicInterceptorEnd, TacticalLaunch, TacticalPos, TacticalEnd, MissileRedirected,
-		RemnantBeam>(testCase);
+		RemnantBeam, ReclaimEnd>(testCase);
+}
+
+KT1_CASE("FXEV-RECLAIM-END", "the removed target is an immutable point, delivered once to an eligible viewer") {
+	using KT1::Core::SimHost::DisplayEvent;
+	KT1::Core::SimHost::DisplayQueue q;
+	ReclaimEnd cue;
+	cue.pos.x = 42.0f;
+	cue.seen = 1u << 2;
+	DisplayEvent e;
+	e.SetPayload(cue);
+	q.Emit(e);
+	q.Publish(8);
+	cue.pos.x = 90.0f;
+	int calls = 0;
+	auto play = [&](const DisplayEvent& raw) {
+		ReclaimEnd got;
+		KT1_CHECK(raw.Payload(got));
+		KT1_CHECK_EQ(raw.step, 8);
+		KT1_CHECK_EQ(got.pos.x, 42.0f);
+		KT1_CHECK(Sees(got.seen, 2, false) && !Sees(got.seen, 1, false) && Sees(got.seen, -1, true));
+		++calls;
+	};
+	q.Replay(play);
+	q.Replay(play);
+	KT1_CHECK_EQ(calls, 1);
 }
 
 KT1_CASE("FXEV-ORDER", "the output keeps the events in the order raised and Clear empties every list") {
@@ -61,4 +87,38 @@ KT1_CASE("FXEV-ORDER", "the output keeps the events in the order raised and Clea
 	out.Clear();
 	KT1_CHECK(out.events.empty() && out.spawns.empty() && out.wreckWrites.empty());
 	KT1_CHECK(out.releaseWrecks.empty() && out.hideFeatures.empty() && out.showFeatures.empty());
+}
+
+// L033: display replay can follow several sim steps. A warp ignored on delivery is never delivered again.
+KT1_CASE("FXEV-WARP-QUEUE", "the first delayed delivery keeps the release step and consumes a rejected warp once") {
+	using KT1::Core::SimHost::DisplayEvent;
+	using KT1::Core::SimHost::DisplayQueue;
+	constexpr int32_t release = 153;   // DESIGN: test steps
+	DisplayQueue queue;
+	DisplayEvent event;
+	event.SetPayload(CommanderWarp{42, 7, 3, 2, {100.0f, 0.0f, 50.0f}});
+	queue.Emit(event);
+	KT1_CHECK_EQ(queue.Pending(), size_t(0));
+	queue.Publish(release);
+	queue.Publish(release + 1);
+	KT1_CHECK_EQ(queue.Pending(), size_t(1));
+
+	int delivered = 0;
+	queue.Replay([&](const DisplayEvent& e) {
+		CommanderWarp warp;
+		CommanderBlast wrong;
+		KT1_CHECK(e.Payload(warp));
+		KT1_CHECK(!e.Payload(wrong));
+		KT1_CHECK_EQ(e.step, release);
+		KT1_CHECK_EQ(warp.unit, 42);
+		KT1_CHECK_EQ(warp.allyTeam, 2);
+		KT1_CHECK_EQ(warp.pos.x, 100.0f);
+		++delivered;
+		// Deliberately consume without creating a blast, as when the point is hidden.
+	});
+	KT1_CHECK_EQ(delivered, 1);
+	KT1_CHECK_EQ(queue.Pending(), size_t(0));
+	queue.Publish(release + 2);
+	queue.Replay([&](const DisplayEvent&) { ++delivered; });
+	KT1_CHECK_EQ(delivered, 1);
 }

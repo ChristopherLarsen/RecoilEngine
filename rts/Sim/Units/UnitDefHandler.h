@@ -14,10 +14,12 @@ class LuaTable;
 struct UnitDef;
 struct GuiSoundSet;
 
+struct lua_State;
 class LuaParser;
 class CUnitDefHandler : CommonDefHandler
 {
 public:
+	static bool CheckRawContactRoots(lua_State* L, std::string& error);
 	void Init(LuaParser* defsParser);
 	void Kill() {
 		unitDefsVector.clear();

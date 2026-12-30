@@ -166,6 +166,7 @@ public:
 		bool kt1Trim = false; // KT1 hook: pair a swallowed minimap press with only its own release
 		bool emulated = false;
 		bool chorded = false;
+		bool kt1OrderPress = false; // KT1 hook: this press already issued an order before the selection poll
 		int x = 0;
 		int y = 0;
 		float3 camPos;

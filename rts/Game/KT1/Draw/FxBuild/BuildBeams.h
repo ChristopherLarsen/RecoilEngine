@@ -186,8 +186,25 @@ struct BeamLook {
 
 struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; };   // size 0: a plain streak
 // a welding arc, or in the textured look the hit point's travel from one place to the next
-struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; float life = 0.0f; float sparked = 0.0f; };   // life 0: the weld's
+struct Zap {
+	Vec3 from, to;
+	float born = 0.0f;
+	int32_t builder = -1;
+	float life = 0.0f;
+	float sparked = 0.0f;
+	Vec3 panelShift{}, mixedShift{};
+	float taper = 0.0f;
+};   // life 0: the weld's
 struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
+
+// QA L001. A live, model-local deck strip in world space. Weight zero uses the untouched contact.
+struct LandDeck { Vec3 center, along; float weight = 0.0f; };
+
+// t1_fac_air_y. Lower edge, tangent and local up for a planar panel of the base.
+struct GreyPanel { Vec3 low{}, span{}, up{}; };
+
+// t1_fac_air_z. The posed model axes that place the sloped front of its base; off leaves the contact alone.
+struct HadeanFront { Vec3 origin{}, x{}, y{}, z{}; bool on = false; };
 
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
@@ -195,6 +212,10 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
 	float dist = 0.0f;                // camera distance
 	bool visible = false;
+	const Vec3* capAxis = nullptr;    // stationary generator origin in this frame's unit samples
+	LandDeck landDeck = {};
+	GreyPanel greyPanel = {};
+	HadeanFront hadeanFront = {};
 };
 
 struct BuildStats {
@@ -212,6 +233,8 @@ struct BeamsState {
 	std::vector<int32_t> order;       // scratch: nearest first
 	KT1::FxDraw::Random random;
 	BuildStats stats;
+	float weldTime = 0.0f;
+	float AdvanceWeldTime(float now, float stepEnd);
 };
 
 BeamLook LookOfBeam(const BeamsConfig& c, Core::Fx::BuildWork kind, bool limiting, Core::Fx::Faction faction);
@@ -219,7 +242,8 @@ bool Welds(Core::Fx::BuildWork kind);
 Vec3 SurfaceEnd(const BeamsConfig& c, const Vec3& source, const Vec3& target, float targetRadius);
 // the band's height on a unit under construction and the share still to build
 void BandOf(float progress, float height, float& bandY, float& left);
-Vec3 WeldPoint(const BeamsConfig& c, const Core::Fx::BuildSample& work, KT1::FxDraw::Random& random, bool insetEdges = false);
+Vec3 WeldPoint(const BeamsConfig& c, const Core::Fx::BuildSample& work, KT1::FxDraw::Random& random, bool insetEdges = false,
+	const Vec3* capAxis = nullptr, bool* basePick = nullptr);
 Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age);
 void InitBeamsState(BeamsState& s, const BeamsConfig& c);
 // writes the frame's beams, bands, zaps and sparks

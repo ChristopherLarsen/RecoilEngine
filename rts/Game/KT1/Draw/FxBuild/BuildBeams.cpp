@@ -109,10 +109,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
-Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random) {
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, bool* basePick) {
+	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
-		w.kind == BuildWork::Build && w.targetBuild < 1.0f;
-	Vec3 point = WeldPoint(c, w, random, insetEdges);
+		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
+	Vec3 point = WeldPoint(c, w, random, insetEdges, capAxis, basePick);
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
@@ -133,6 +134,58 @@ Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const 
 	return point;
 }
 
+// #7. Project the normal random point onto a convex face of the same base.
+// The line between any two corrected contacts lies entirely in those two triangles.
+Vec3 OnPanel(const GreyPanel& panel, const Vec3& raw, float base, float top) {
+	const Vec3& a = panel.low;
+	const Vec3& d = panel.span;
+	const Vec3& u = panel.up;
+	const float length2 = d.x * d.x + d.y * d.y + d.z * d.z;
+	if (length2 <= 0.0f || u.y < 0.996f) return raw;
+	const float along = (raw.x - a.x) * d.x + (raw.y - a.y) * d.y + (raw.z - a.z) * d.z;
+	const float t = std::clamp(along / length2, 0.04f, 0.96f);   // DESIGN: margin at the panel seams
+	const Vec3 low{a.x + t * d.x, a.y + t * d.y, a.z + t * d.z};
+	if (low.y < base || low.y > top) return raw;
+	const float h = std::clamp((raw.y - low.y) / u.y, 0.0f, std::min(3.8f, (top - low.y) / u.y));
+	return {low.x + h * u.x, low.y + h * u.y, low.z + h * u.z};
+}
+
+// #7. A point strayed past the corner or the sloped front of the base goes to that slope. Points over the base stay.
+Vec3 OnFront(const HadeanFront& front, const Vec3& raw) {
+	// DESIGN: base triangles 24 and 25 of final/t1_fac_air_z.s3o, the only faces across this strip
+	constexpr float CORNER_X = -14.92f, LEFT = -13.2f, RIGHT = -9.76f, LOW = 0.29f, HIGH = 4.19f;
+	constexpr float FOOT_Y = 0.19f, FOOT_Z = 18.71f, SLOPE = 2.28f / 4.10f;
+	const Vec3 d{raw.x - front.origin.x, raw.y - front.origin.y, raw.z - front.origin.z};
+	const auto along = [&d](const Vec3& axis) { return d.x * axis.x + d.y * axis.y + d.z * axis.z; };
+	const float x = along(front.x), y = std::clamp(along(front.y), LOW, HIGH), z = along(front.z);
+	const float faceZ = FOOT_Z - (y - FOOT_Y) * SLOPE;
+	if (x >= CORNER_X && z <= faceZ) return raw;
+	const float side = std::clamp(x, LEFT, RIGHT);
+	const auto world = [&](float Vec3::* axis) {
+		return front.origin.*axis + side * front.x.*axis + y * front.y.*axis + faceZ * front.z.*axis;
+	};
+	return {world(&Vec3::x), world(&Vec3::y), world(&Vec3::z)};
+}
+
+// A long slide to a different piece should rejoin its original trajectory.
+// DESIGN: only a slide longer than twice the correction tapers. It then fades over
+// 0.75 of the correction distance, before the path leaves the base wall for the gap.
+void PanelTransition(Zap& fresh, const Zap& prior) {
+	const bool before = !(prior.panelShift == Vec3{});
+	const bool after = !(fresh.panelShift == Vec3{});
+	if (before == after) return;
+	const Vec3 shift = before ? prior.panelShift : fresh.panelShift;
+	const float sign = before ? 1.0f : -1.0f;
+	const float dx = fresh.to.x - fresh.from.x + sign * shift.x;
+	const float dy = fresh.to.y - fresh.from.y + sign * shift.y;
+	const float dz = fresh.to.z - fresh.from.z + sign * shift.z;
+	const float length2 = dx * dx + dy * dy + dz * dz;
+	const float shift2 = shift.x * shift.x + shift.y * shift.y + shift.z * shift.z;
+	if (length2 <= 4.0f * shift2 || shift2 <= 0.0f) return;
+	fresh.mixedShift = shift;
+	fresh.taper = sign * std::sqrt(length2 / (0.5625f * shift2));
+}
+
 // the faction's textured construction beam: to a hit point that travels over the built part, with its glow, ring, licks and sparks
 void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const BeamForm& form, int32_t faction,
 		BeamsMemory* memory, float now) {
@@ -143,8 +196,17 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 	if (!same || now < zap->born || now - zap->born >= hold) {
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
-		const Vec3 next = Contact(c, w, faction, same ? &*zap : nullptr, s.random);
-		const Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		bool basePick = false;
+		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick);
+		Vec3 next = raw;
+		if (basePick && b.faction == Core::Fx::Faction::Grey && b.greyPanel.up.y >= 0.996f) {
+			const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight + c.weld.over;
+			next = OnPanel(b.greyPanel, raw, w.targetBase, top);
+		}
+		if (basePick && b.faction == Core::Fx::Faction::Hadean && b.hadeanFront.on) next = OnFront(b.hadeanFront, raw);
+		Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		fresh.panelShift = {next.x - raw.x, next.y - raw.y, next.z - raw.z};
+		if (same && b.faction == Core::Fx::Faction::Grey) PanelTransition(fresh, *zap);
 		if (zap == s.zaps.end()) {
 			s.zaps.push_back(fresh);
 			zap = s.zaps.end() - 1;
@@ -160,6 +222,27 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		const float k = t * t * (3.0f - 2.0f * t);  // DESIGN: ease into the turn
 		at = {zap->from.x + (zap->to.x - zap->from.x) * k, zap->from.y + (zap->to.y - zap->from.y) * k,
 			zap->from.z + (zap->to.z - zap->from.z) * k};
+		if (zap->taper != 0.0f) {
+			const float distance = zap->taper > 0.0f ? k : 1.0f - k;
+			const float remain = std::max(0.0f, 1.0f - std::abs(zap->taper) * distance);
+			const float add = remain * remain - (1.0f - distance);
+			at.x += add * zap->mixedShift.x;
+			at.y += add * zap->mixedShift.y;
+			at.z += add * zap->mixedShift.z;
+		}
+	}
+	// QA L001. Keep the raw zap, turn choice and hold. Move the shared eased contact before any sparks or sprites.
+	const auto& deck = b.landDeck;
+	if (deck.weight > 0.0f && b.faction == Core::Fx::Faction::Human && w.kind == BuildWork::Build &&
+			!w.targetIsFeature && w.targetBuild < 1.0f && w.moreSources == 0) {
+		const auto& a = deck.along;
+		const auto& p = deck.center;
+		const float along = (at.x - p.x) * a.x + (at.y - p.y) * a.y + (at.z - p.z) * a.z;
+		// DESIGN: reduce the existing 0.38 radius sweep to the unobstructed four-elmo half span.
+		const float z = 4.0f * std::clamp(along / (0.38f * RadiusOf(w)), -1.0f, 1.0f);
+		at.x += deck.weight * (p.x + a.x * z - at.x);
+		at.y += deck.weight * (p.y + a.y * z - at.y);
+		at.z += deck.weight * (p.z + a.z * z - at.z);
 	}
 	const Rgb colour{form.rgb[0], form.rgb[1], form.rgb[2]};   // DESIGN: red, green, blue
 	// DESIGN: the luminous contact is brighter than the feeder. Split the light
@@ -308,7 +391,7 @@ void BandOf(float progress, float height, float& bandY, float& left) {
 }
 
 // a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
-Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges) {
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bool insetEdges, const Vec3* capAxis, bool* basePick) {
 	const float base = work.targetBase;
 	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
 	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
@@ -325,6 +408,7 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	const Vec3* p = low;
 	if (n >= 2) p = fit[static_cast<int32_t>(random.Unit() * static_cast<float>(n)) % n];   // DESIGN: a choice needs two
 	else if (n == 1) p = fit[0];
+	if (basePick != nullptr) *basePick = (p == work.targetPieces);
 	Vec3 out;
 	if (p == nullptr) {
 		out.x = work.targetMid.x + stray();
@@ -342,6 +426,23 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 	out.x = lateral(p->x, work.targetMid.x);
 	out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
 	out.z = lateral(p->z, work.targetMid.z);
+
+	// A two-piece body with a small cap above a low base. At the cap the body's
+	// full jitter would overshoot the roof (L24830). Keep the same three draws.
+	if (capAxis != nullptr && insetEdges && work.targetBuild >= 1.0f && points == 2 &&
+			low != nullptr && low->y < work.targetMid.y && p->y > work.targetMid.y) {
+		const float dx = p->x - capAxis->x, dz = p->z - capAxis->z;
+		const float gap = base + work.targetHeight - p->y;
+		const float lift = reach * Shape::WELD_Y_JITTER;
+		const float radius2 = dx * dx + dz * dz;
+		if (gap >= 0.0f && gap < lift && radius2 > 0.0f && radius2 + gap * gap < lift * lift) {
+			// DESIGN: a square one cap radius wide fits inside the sampled rim at every rotation.
+			const float scale = 0.5f * std::sqrt(radius2) / reach;
+			out.x = capAxis->x + (out.x - p->x) * scale;
+			out.y = p->y;
+			out.z = capAxis->z + (out.z - p->z) * scale;
+		}
+	}
 	return out;
 }
 
@@ -350,7 +451,15 @@ Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age) {
 	return {spark.pos.x + spark.vel.x * age, spark.pos.y + spark.vel.y * age - fall, spark.pos.z + spark.vel.z * age};
 }
 
+// A late draw can run past the following step. Hold through offset corrections
+// without advancing past the next tick. A real rewind reinitializes this state.
+float BeamsState::AdvanceWeldTime(float now, float stepEnd) {
+	weldTime = std::min(stepEnd, std::max(weldTime, now));
+	return weldTime;
+}
+
 void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
+	s.weldTime = 0.0f;
 	const int32_t sparks = std::max(c.weld.max_sparks, 0);
 	// two ribbons a weld, a band round each framed unit, one a spark
 	// two ribbons a weld; textured, a beam, a glow and a lick a source and a glow, a lick and a ring at the hit point
@@ -423,6 +532,28 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 		Line(s, b, e, c.band_width, colour);
 		Line(s, e, d, c.band_width, colour);
 		Line(s, d, a, c.band_width, colour);
+	}
+}
+
+// The list is rebuilt for every draw. No timed ribbon, glow or retained world position.
+bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to) {
+	const float dx = from.x - to.x, dy = from.y - to.y, dz = from.z - to.z;
+	constexpr float LEAST = 0.5f;   // DESIGN: omit a sub-elmo stub at contact
+	if (!(dx * dx + dy * dy + dz * dz > LEAST * LEAST)) return false;
+	if (static_cast<int32_t>(s.beams.items.size()) + 2 > s.beams.max) return false;   // DESIGN: both instances or neither
+	// DESIGN: a cool halo and an untextured white core, separate from stream and weapon beams.
+	Line(s, from, to, 2.0f, {0.25f, 0.65f, 1.0f, 0.32f});   // DESIGN: halo
+	Line(s, from, to, 0.55f, {0.83f, 0.96f, 1.0f, 0.86f});   // DESIGN: core
+	return true;
+}
+
+// After all pairs, spend spare instances on one light per distinct admitted socket this draw.
+void AddLiftGlows(BeamsState& s, std::span<const Vec3> sockets) {
+	for (auto it = sockets.begin(); it != sockets.end(); ++it) {
+		if (static_cast<int32_t>(s.beams.items.size()) >= s.beams.max) break;
+		if (std::find(sockets.begin(), it, *it) != it) continue;
+		// DESIGN: build_glow's soft shoulder reaches the coupler across the Arachnid's 1.51 elmo offset.
+		Sprite(s, *it, 4.0f, {0.40f, 0.78f, 1.0f, 0.48f}, Shape::SPRITE_GLOW, 0.0f);
 	}
 }
 

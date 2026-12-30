@@ -8,7 +8,9 @@
 #ifndef KT1_CORE_MOVE_BOX_CONTACT_H
 #define KT1_CORE_MOVE_BOX_CONTACT_H
 
+#include <algorithm>
 #include <cmath>
+#include "Game/KT1/Core/Move/ContactRoot.h"
 
 namespace KT1::Core::Move {
 
@@ -60,6 +62,87 @@ inline float BoxOverlap(const ContactBox& a, const ContactBox& b) {
 // DESIGN (pr-move-89): a step into a unit that stays where it is, the overlap before and after it. Such a step is put back by the push below,
 // so it counts as no step: in the original the unit then stands (faf-re ai/CAiPathNavigator.cpp:1833-1888, no step possible).
 inline bool StepPutBack(float before, float after) { return after >= BOX_CONTACT_MIN_PEN && after > before; }
+
+// Playtest 32, DESIGN: a single-cell chassis with an end projecting far beyond both the cell and
+// the authored body. The centre of a circle that fits across that end must itself lie outside both.
+inline bool LongRoot(float across, float along, float bodyLength, float square) {
+	return across > 0.0f && across * 2.0f < square && along <= square && bodyLength > 0.0f &&
+		along - across > square * 0.5f && along - across > bodyLength * 0.5f;
+}
+
+// MOV-018: the fixed rectangle is the union of permanently occupied squares, without the skirt.
+// DESIGN: round off the two empty corners at each end of the long base (L25119, X7 f4370).
+// Signed overlap of this capsule with a rectangle. If the centre segment crosses the rectangle,
+// use the shortest separating translation plus radius. Otherwise find the closest endpoint on
+// the rectangle or the closest corner projecting onto the segment, including parallel edges.
+template<typename RootLength>
+inline float FixedRootOverlap(RootLength rootLength, const ContactBox& root, float cx, float cz, float hx, float hz) {
+	const float x = root.x - cx, z = root.z - cz;
+	const float arm = root.hz - root.hx;
+	const float ax = std::fabs(root.fx), az = std::fabs(root.fz);
+	const float inside = std::min({
+		hx + ax * arm - std::fabs(x), hz + az * arm - std::fabs(z),
+		hx * az + hz * ax - std::fabs(x * root.fz - z * root.fx)
+	});
+	if (inside >= 0.0f)
+		return root.hx + inside;
+	const auto endGap = [&](float t) {
+		const float a = std::max(0.0f, std::fabs(x + t * root.fx) - hx);
+		const float b = std::max(0.0f, std::fabs(z + t * root.fz) - hz);
+		return a * a + b * b;
+	};
+	float gap = std::min(endGap(arm), endGap(-arm));
+	for (const float a: {x - hx, x + hx}) {
+		for (const float b: {z - hz, z + hz}) {
+			if (std::fabs(a * root.fx + b * root.fz) > arm)
+				continue;
+			const float across = a * root.fz - b * root.fx;
+			gap = std::min(gap, across * across);
+		}
+	}
+	return root.hx - rootLength(gap);
+}
+
+// Compare a proposed translation at one orientation. A step out or parallel stays available.
+template<typename RootLength>
+inline bool DeepensFixedContact(RootLength rootLength, ContactBox root, float dx, float dz, float cx, float cz, float hx, float hz) {
+	const float old = FixedRootOverlap(rootLength, root, cx, cz, hx, hz);
+	root.x += dx;
+	root.z += dz;
+	return StepPutBack(old, FixedRootOverlap(rootLength, root, cx, cz, hx, hz));
+}
+
+// Playtest 32. Require a common clear side for the planning cell and nominal body.
+// Both endpoints must also stay within the same corner region.
+inline bool OutsideFixedSide(float x, float z, float tx, float tz, float half, float width, float length, float cell) {
+	const float nearX = std::min(x, tx), nearZ = std::min(z, tz);
+	if (std::min(nearX, nearZ) <= half - 0.5f * cell) // even the planner cell stays short of one edge: a side
+		return false;
+	const float gap = std::max(nearX, nearZ) - half - BOX_CONTACT_MIN_PEN;
+	return gap > 0.0f && 4.0f * gap * gap > std::max(width * width + length * length, 2.0f * cell * cell);
+}
+
+// Only the centered A capsule vs the centered Y square has this additional fixed proxy.
+// Its segment ends at hz - hx, so every yaw fits within hz. The site's square is clipped
+// to its definition disk for this supplementary test only. A single separating axis for
+// both endpoints also separates every intervening point. No animation or pose contract.
+template<typename RootLength>
+inline bool SeparatedProxyCorner(RootLength rootLength, const ContactRoot& mobile, const ContactRoot& site,
+		float x, float z, float dx, float dz, float width, float length, float half, float cell) {
+	if (mobile.role != ContactRoot::Rigid || site.role != ContactRoot::Site || half != 1.5f * cell ||
+			mobile.mins[0] != -mobile.maxs[0] || mobile.mins[2] != -mobile.maxs[2] ||
+			!(site.radiusSq >= half * half && site.radiusSq < 2.0f * half * half))
+		return false;
+	const float sx = x < 0.0f ? -1.0f : 1.0f, sz = z < 0.0f ? -1.0f : 1.0f;
+	const float tx = x - dx, tz = z - dz;
+	if (!OutsideFixedSide(sx * x, sz * z, sx * tx, sz * tz, half, width, length, cell))
+		return false;
+	const float distance = rootLength(x * x + z * z);
+	if (!(distance > 0.0f))
+		return false;
+	const float nx = x / distance, nz = z / distance;
+	return std::min(nx * x + nz * z, nx * tx + nz * tz) > mobile.maxs[2] + rootLength(site.radiusSq) + BOX_CONTACT_MIN_PEN;
+}
 
 // The length of one unit's push in one frame while the pair touches. The original gives the pair one impulse a tick, a velocity
 // of max(half the owner's longer side, penetration) + the owner's step (at most its top speed's), split by mass; the owner is

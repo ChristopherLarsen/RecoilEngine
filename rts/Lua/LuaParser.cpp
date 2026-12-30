@@ -226,7 +226,7 @@ bool LuaParser::LoadTable(const std::string& label, const void* input,
 	return (valid = true);
 }
 
-bool LuaParser::Execute()
+bool LuaParser::Execute(RawRootCheck checkRoot)
 {
 	if (!IsValid()) {
 		errorLog = "could not initialize Lua library";
@@ -250,6 +250,10 @@ bool LuaParser::Execute()
 			return false;
 		}
 		if (baked > 0) {
+			if (checkRoot != nullptr && !checkRoot(L, errorLog)) {
+				LUA_CLOSE(&L);
+				return false;
+			}
 			if (lowerKeys)
 				LuaUtils::LowerKeys(L, 1);
 			LuaUtils::CheckTableForNaNs(L, 1, fileName);
@@ -303,7 +307,7 @@ bool LuaParser::Execute()
 		return false;
 	}
 
-	return RunRootChunk();
+	return RunRootChunk(checkRoot);
 }
 
 #ifdef UNITSYNC
@@ -321,7 +325,7 @@ bool LuaParser::ExecuteRootFunction(int (*build)(lua_State*), void* context)
 }
 #endif
 
-bool LuaParser::RunRootChunk()
+bool LuaParser::RunRootChunk(RawRootCheck checkRoot)
 {
 	int errorNum = 0;
 	char errorBuf[4096] = {0};
@@ -359,6 +363,10 @@ bool LuaParser::RunRootChunk()
 		}
 		#endif
 
+		if (checkRoot != nullptr && !checkRoot(L, errorLog)) {
+			LUA_CLOSE(&L);
+			return false;
+		}
 		if (lowerKeys)
 			LuaUtils::LowerKeys(L, 1);
 

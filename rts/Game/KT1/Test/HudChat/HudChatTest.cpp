@@ -273,6 +273,27 @@ KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
 	KT1_CHECK(TargetLabel(t) == "All:" && TargetLabel(NextTarget({Target::Kind::Allies}, p, true)) == "All:");
 }
 
+KT1_CASE("HUD-CHAT-STALE", "a saved private draft cannot become public or redirect a gift after the roster changes") {
+	const Target ann{Target::Kind::Player, "Ann", 4, 1};
+	Context ctx{ann, false, {"Ann", "Anna"}};
+	const auto pick = Parse("/pm Ann", ctx);
+	KT1_CHECK(pick.kind == K::Recipient && Deliverable(pick, ann, true));
+	KT1_CHECK(WhisperCommands(ann.id, pick.text, 100).empty());
+	const auto secret = Parse("a:quiet", ctx);
+	KT1_CHECK(secret.kind == K::Whisper && Deliverable(secret, ann, false));
+	KT1_CHECK(WhisperCommands(ann.id, secret.text, 100) == std::vector<std::string>{"wbynum 4 a:quiet"});
+	const auto gift = Parse("/gift-resources 20 mass", ctx);
+	KT1_CHECK(gift.kind == K::GiftResources && Deliverable(gift, ann, true));
+	KT1_CHECK(!Deliverable(gift, {Target::Kind::Player, "Ann", 4, 8}, true));
+	ctx.players = {"Anna"};
+	for (const auto* line: {"", " \t "}) KT1_CHECK(Parse(line, ctx).kind == K::None);
+	for (const auto* line: {"a:quiet", "s:quiet", "/", "/gift-resources 20 mass"}) {
+		const auto failed = Parse(line, ctx);
+		KT1_CHECK(failed.kind == K::Error && !failed.Addressed());
+	}
+	KT1_CHECK(Parse("/all ready", ctx).kind == K::Say);   // public only by explicit request
+}
+
 KT1_CASE("HUD-CHAT-HINT", "the command hint and Tab") {
 	KT1_CHECK(Hints("/").size() == COMMANDS.size() && Hints("/gift").size() == 2 && Hints("/all x").empty() && Hints("x").empty());
 	auto c = Complete("hi a", {"Ann", "Anton"}, std::nullopt);

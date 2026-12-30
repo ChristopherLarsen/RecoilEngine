@@ -120,6 +120,7 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	}
 	contacts.clear();
 	const size_t first = out.requests.size();
+	tracks.printAt = &Engine::TakesTracks;
 	StepTracksOver(tracks, config.tracks, walkers, from, to, contacts, out);
 	Tint(first);
 	const bool native = UnitEffectsOn();

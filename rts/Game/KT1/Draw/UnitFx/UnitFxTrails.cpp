@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
@@ -204,8 +206,50 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 	s.tails = std::move(next);
 }
 
+// M031: the puff some aircraft leave at their nozzles while they travel, apart from any beam or ribbon.
+// PARITY: which aircraft have one, and the Hadean scale: blueprint Display.MovementEffects.Air.Effects of the paired unit
+// (AirMoveExhaust01: a pale mist left behind; AirMoveExhaust03: a small blue glow that stays at the nozzle).
+struct AirPuff { std::string_view name; float glow; };   // glow: 0: mist, else the glow's scale
+constexpr AirPuff AIR_PUFFS[] = {
+	{"t1_air_bomb_y", 0.0f}, {"t2_air_bomb_y", 0.0f}, {"t2_air_fight_y", 0.0f}, {"t3_air_bomb_y", 0.0f},
+	{"t3_air_fight_y", 0.0f}, {"t3_air_hbomb_y", 0.0f}, {"t3_air_scout_y", 0.0f},
+	{"t3_air_fight_a", 0.0f}, {"t1_air_bomb_x", 0.0f}, {"t2_air_torp_x", 0.0f}, {"t3_air_scout_x", 0.0f},
+	{"t1_air_bomb_z", 1.0f}, {"t2_air_bomb_b_z", 0.5f}, {"t3_air_fight_z", 1.0f}, {"t3_air_hbomb_z", 1.0f},
+	{"t1_air_trans_z", 2.5f}, {"t2_air_trans_z", 2.5f}};
+
+static void EmitPuff(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u, const Vec3& travel, float socketAge) {
+	constexpr float MOVING = 0.1f;   // DESIGN: of the top speed; a hovering or lifting aircraft leaves none
+	constexpr auto unavailable = Core::Fx::UnitFlag::BeingBuilt | Core::Fx::UnitFlag::Carried;
+	if (e.world.nozzles == nullptr || f.scale <= 0.0f || (u.sample->flags & unavailable) != 0) return;
+	if (std::hypot(travel.x, travel.z) <= std::max(u.def->speed * MOVING, 1.0f)) return;
+	const std::string_view name = u.def->name;
+	const auto row = std::find_if(std::begin(AIR_PUFFS), std::end(AIR_PUFFS), [name](const AirPuff& p) { return p.name == name; });
+	if (row == std::end(AIR_PUFFS)) return;
+	const Pool pool = row->glow > 0.0f ? Pool::Glow : Pool::Smoke;
+	if (!Made(s, pool)) return;
+	Vec3 at[2];
+	const int32_t n = e.world.nozzles(e.world.ctx, u.unit, at);
+	for (int32_t i = 0; i < n; i++) {
+		// the nozzle is read at draw time: put the birth back to where it was at the step
+		const Vec3 from{at[i].x - travel.x * socketAge, at[i].y - travel.y * socketAge, at[i].z - travel.z * socketAge};
+		// DESIGN: our own look. Mist: half widths 1 to 4 elmos over 1.4 s, still in the air. Glow: it rides just behind the
+		// nozzle. A glow's light sits in the inner third of its disc, so the disc is wider than the original's sprite; two or
+		// three overlap and keep it steady.
+		if (row->glow > 0.0f) {
+			const float size = 1.4f + 2.6f * row->glow;
+			const float behind = 0.35f * size / std::hypot(travel.x, travel.y, travel.z);
+			Mote(PoolIn(s, pool), {from.x - travel.x * behind, from.y - travel.y * behind, from.z - travel.z * behind}, travel,
+				f.time.now, 0.25f, size, 0.7f * size, {0.32f, 0.64f, 1.0f}, 0.9f);
+		} else
+			// PARITY: 20 puffs a second; the exhaust runs at half that, so each time also leaves the one from halfway back
+			for (const float back : {f.config.trails.exhaust_every_s * 0.5f, 0.0f})
+				Mote(PoolIn(s, pool), {from.x - travel.x * back, from.y - travel.y * back, from.z - travel.z * back}, {},
+					f.time.now - back, 1.4f, 1.0f, 4.0f, {0.92f, 0.94f, 0.96f}, 0.2f);
+	}
+}
+
 // 03-006: the exhaust and thruster glow of flying aircraft, behind the hull along the motion, larger with speed
-void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft) {
+void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft, float socketAge) {
 	const TrailRules& t = f.config.trails;
 	const Recipe& recipe = e.book->exhaust;
 	if (!e.gates.Open(Gate::Damage) || f.time.step % Core::Rate::Every(t.exhaust_every_s) != 0 || recipe.parts.empty()) return;
@@ -224,20 +268,51 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		const float mul = t.exhaust_idle + (1.0f - t.exhaust_idle) * std::min(speed / full, 1.0f);
 		n++;
 		Reseed(s, Seed::Exhaust, u.unit, f.time.step);
+		EmitPuff(s, f, e, u, {v.x * perSecond, v.y * perSecond, v.z * perSecond}, socketAge);
 		// the original beams from the def's exhaust bones: a long cruise flame while moving, a short idle one otherwise, each only
 		// when the blueprint flags it; a def listing none keeps the single glow behind the hull
 		Vec3 none;
 		int32_t noFlags = 0;
 		const int32_t bones = e.world.exhaust != nullptr ? e.world.exhaust(e.world.ctx, u.unit, -1, none, noFlags) : 0;
 		if (bones > 0) {
-			const bool cruise = speed >= full * t.exhaust_cruise_ratio;
-			const float beam = cruise ? 1.0f : t.exhaust_idle;
+			const float threshold = full * t.exhaust_cruise_ratio;
+			const bool fast = speed >= threshold;
+			// M029: this cruise-only VTOL tops out below the common threshold. Use the
+			// planar top-speed test for its cruise sockets only, never for vertical lift.
+			constexpr auto unavailable = Core::Fx::UnitFlag::BeingBuilt | Core::Fx::UnitFlag::Carried | Core::Fx::UnitFlag::NoFuel;
+			const bool levelCruise = !fast && u.def->speed > 0.0f && u.def->speed < threshold
+				&& t.contrail_top_ratio > 0.0f && flat * perSecond > u.def->speed * t.contrail_top_ratio
+				&& (u.sample->flags & unavailable) == 0 && std::string_view(u.def->name) == "t4_air_mega_x";
+			const Vec3 travel{v.x * perSecond, v.y * perSecond, v.z * perSecond};
 			for (int32_t b = 0; b < bones; b++) {
 				Vec3 where;
 				int32_t flags = 0;
 				if (e.world.exhaust(e.world.ctx, u.unit, b, where, flags) <= 0) continue;
+				// M032. A co-moving hot centre and a cooler expanding wake per bank.
+				// DESIGN pilot values. Require horizontal travel and the two actual sockets.
+				if (flags == FLIGHT_BANK) {
+					if (bones != 2 || std::string_view(u.def->name) != "t4_air_mega_z"
+						|| (u.sample->flags & unavailable) != 0 || flat * perSecond < threshold
+						|| f.scale <= 0.0f || !Made(s, Pool::Glow)) continue;
+					const Vec3 at{where.x - travel.x * socketAge, where.y - travel.y * socketAge, where.z - travel.z * socketAge};
+					auto& pool = PoolIn(s, Pool::Glow);
+					Mote(pool, at, travel, f.time.now, 0.13f, 6, 4, {0.92f, 0.95f, 1.0f}, 0.78f);
+					Mote(pool, at, travel, f.time.now, 0.22f, 5, 10, {0.32f, 0.64f, 1.0f}, 0.42f, 0, 4);
+					continue;
+				}
+				const bool cruise = fast || (levelCruise && flags == EXHAUST_CRUISE);
 				if ((flags & (cruise ? EXHAUST_CRUISE : EXHAUST_IDLE)) == 0) continue;
-				for (const Part& p : recipe.parts) EmitPart(s, f, p, where, PartColour(f, Faction::Human, p), beam);
+				const float beam = cruise ? 1.0f : t.exhaust_idle;
+				// ExhaustAt returns the nozzle at draw time. Backdate the origin by the same displacement
+				// the shader will apply, including fractional steps and any catch-up births in this draw.
+				const Vec3 origin{where.x - travel.x * socketAge, where.y - travel.y * socketAge, where.z - travel.z * socketAge};
+				for (const Part& p : recipe.parts) {
+					const Rgb colour = PartColour(f, Faction::Human, p);
+					if (p.pool == Pool::Glow && p.sprite == Pool::Count && p.drag == 0.0f)
+						EmitPart(s, f, p, origin, colour, beam, &travel);
+					else
+						EmitPart(s, f, p, where, colour, beam);
+				}
 			}
 			Count(e, &Counters::exhaust);
 			continue;

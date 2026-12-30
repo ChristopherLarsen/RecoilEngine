@@ -1,5 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "SceneDraw.h"
+#include "ViewerRules.h"
+
+#include <string>
+
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModel.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 #include "Game/Camera.h"
@@ -53,10 +60,45 @@ bool Economy(int unitId, Flow& out) {
 	return true;
 }
 
+bool StockModelVisible(int unitId, int defId, int team) {
+	const CUnit* u = unitHandler.GetUnit(unitId);
+	if (u == nullptr || !u->model || u->isDead || u->beingBuilt || u->noDraw || u->IsInVoid() || u->GetIsIcon()) return false;
+	if (u->team != team || u->unitDef->id != defId || !ViewerRules::ReadsAsAlly(*u) || !ViewerRules::InSight(*u)) return false;
+	// Do not mark a suppressed model, a shadow-only pass or a cloaked structure.
+	return u->HasDrawFlag(DrawFlags::SO_OPAQUE_FLAG) && (u->engineDrawMask & DrawFlags::SO_OPAQUE_FLAG) != 0;
+}
+
 Store StoreOf(int defId) {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
-	if (def == nullptr || !def->IsImmobileUnit() || def->HasWeapons() || !def->buildOptions.empty()) return {};
-	return {def->storage.metal > 0.0f, def->storage.energy > 0.0f};
+	if (def == nullptr || !def->IsImmobileUnit()) return {};
+	if (def->IsFactoryUnit() && def->IsBuildingUnit() && !def->buildOptions.empty() && def->name.starts_with("t")) {
+		const auto it = def->customParams.find("pm_desc");
+		if (it != def->customParams.end() && it->second.find(";a_lights=1;") != std::string::npos)
+			return {false, false, true};
+	}
+	if (def->HasWeapons() || !def->buildOptions.empty()) return {};
+	return {def->storage.metal > 0.0f, def->storage.energy > 0.0f && !def->customParams.contains("kt1_visionpoints_rv_r")};
+}
+
+void DrawFactoryLamp(int unitId, int defId, int team) {
+	if (!StockModelVisible(unitId, defId, team)) return;
+	const CUnit* u = unitHandler.GetUnit(unitId);
+	if (u == nullptr || !u->activated) return;
+	for (const LocalModelPiece& lamp: u->localModel.pieces) {
+		if (!lamp.original || lamp.original->name != "lamp1") continue;
+		if (!lamp.GetScriptVisible() || !lamp.original->HasGeometryData()) return;
+		// The normal model owns the blink and the pose. Only tint the lit geometry.
+		glPushAttrib(GL_CURRENT_BIT | GL_ENABLE_BIT | GL_POLYGON_BIT);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(-1.0f, -1.0f); // DESIGN: avoid coplanar depth fighting
+		glColor4f(1.0f, 0.08f, 0.03f, 0.85f); // DESIGN: red shortage tint
+		glPushMatrix();
+		glMultMatrixf(u->GetTransformMatrix());
+		lamp.Draw();
+		glPopMatrix();
+		glPopAttrib();
+		return;
+	}
 }
 
 } // namespace KT1::SceneDraw

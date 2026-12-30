@@ -523,6 +523,20 @@ void CRoamMeshDrawer::DrawBorderMesh(const DrawPass::e& drawPass)
 	}
 }
 
+// KT1 hook (bug 31): no update here, so the tessellation is the one the ground was just drawn with
+bool CRoamMeshDrawer::DrawAgain(int square)
+{
+	const CCamera* cam = CCameraHandler::GetActiveCamera();
+	for (const Patch& p: patchMeshGrid[MESH_NORMAL]) {
+		if (!p.IsVisible(cam))
+			continue;
+
+		glUniform2i(square, p.coors.x / PATCH_SIZE, p.coors.y / PATCH_SIZE);
+		p.DrawTriangles();
+	}
+	return true;
+}
+
 void CRoamMeshDrawer::DrawInMiniMap()
 {
 	RECOIL_DETAILED_TRACY_ZONE;

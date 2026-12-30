@@ -256,30 +256,101 @@ inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos, st
 			queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
 	return std::nullopt;
 }
-// Q1-H1, Q1-H2 parity: the original edits a group order by its shared command id, so every unit given the same order
-// loses it, wherever its own offset point is, and only that order even when the queue visits the point twice. Ours:
-// the order at the grabbed marker's place (index in the grabbed unit's queue) when this queue holds the same commands
-// up to and including it; else the first order of that command at pos.
-inline std::optional<size_t> SharedWaypoint(const Queue& queue, const Point& pos, int command, const Queue& grabbed, size_t index) {
-	if (index < grabbed.size() && grabbed[index].id == command && index < queue.size()) {
-		bool same = true;
-		for (size_t k = 0; k <= index && same; ++k) same = queue[k].id == grabbed[k].id;
-		if (same) return index;
+// Q1-H1/H2, W020: equal command ids are not a shared order. Match point orders by the marker they show.
+// Different slots share a marker only when both have recorded formation centres. Count visits from the end
+// as in MoveAtMark: some holders may already have completed the first part of the route.
+struct WaypointKey {
+	int command = 0;
+	Point mark{};
+	bool formation = false;
+	size_t after = 0;
+
+	template<class Centres> bool Matches(const Order& c, int unit, const Centres& centres, unsigned internal) const {
+		if (!command || c.id != command || (c.options & internal) != 0 || c.params.size() < QueueDetail::PLACE) return false;
+		if (!QueueDetail::AtPoint(command)) return SamePlace(c.params, mark);
+		float x = c.params[0], z = c.params[2];
+		if (centres.Centre(unit, x, z, x, z) != formation) return false;
+		return std::abs(x - mark.x) <= QueueDetail::SAME && std::abs(z - mark.z) <= QueueDetail::SAME;
 	}
-	return WaypointIn(queue, pos, command);
+};
+
+template<class Centres> WaypointKey PointKey(const Queue& grabbed, size_t index, int unit, const Centres& centres, unsigned internal) {
+	if (index >= grabbed.size()) return {};
+	const auto& c = grabbed[index];
+	if (c.params.size() < QueueDetail::PLACE || (c.options & internal) != 0) return {};
+	WaypointKey key{c.id, {c.params[0], c.params[1], c.params[2]}};
+	auto& p = key.mark;
+	key.formation = QueueDetail::AtPoint(c.id) && centres.Centre(unit, p.x, p.z, p.x, p.z);
+	for (size_t i = index + 1; i < grabbed.size(); ++i)
+		if (key.Matches(grabbed[i], unit, centres, internal)) ++key.after;
+	return key;
+}
+
+struct HeldPoint {
+	int unit;
+	size_t index;
+	unsigned tag;
+	Point slot;
+	size_t later = 0;
+
+	// Draw commands have no tags. Count exact later copies of this slot, not nearby points or other formation slots.
+	static HeldPoint Capture(const Queue& queue, int unit, size_t i, unsigned internal) {
+		const auto& c = queue[i];
+		HeldPoint held{unit, i, c.tag, {c.params[0], c.params[1], c.params[2]}};
+		for (++i; i < queue.size(); ++i) {
+			const auto& next = queue[i];
+			if (next.id == c.id && !(next.options & internal) && next.params.size() >= QueueDetail::PLACE &&
+			    next.params[0] == held.slot.x && next.params[2] == held.slot.z) ++held.later;
+		}
+		return held;
+	}
+
+	// Tags belong to one unit. A replacement at the same index, even of the same kind, is not the held order.
+	std::optional<size_t> Find(const Queue& queue, int command) const {
+		for (size_t i = 0; i < queue.size(); ++i) {
+			const auto& c = queue[i];
+			if (c.tag == tag && c.id == command && c.params.size() >= QueueDetail::PLACE && SamePlace(c.params, slot)) return i;
+		}
+		return std::nullopt;
+	}
+};
+template<class Centres> std::optional<HeldPoint> SharedWaypoint(const Queue& queue, int unit, const WaypointKey& key, const Centres& centres, unsigned internal) {
+	size_t after = key.after;
+	for (size_t i = queue.size(); i-- > 0;) {
+		const auto& c = queue[i];
+		if (!key.Matches(c, unit, centres, internal)) continue;
+		if (after > 0) { --after; continue; }
+		return HeldPoint::Capture(queue, unit, i, internal);
+	}
+	return std::nullopt;
 }
 // PARITY:DS-000208 the original gives a selection of factories one order, and a unit they make takes that same order, so
 // an edit reaches every holder. Ours are copies at the same place: the holders of the order, by unit and place in its
 // list. A list index says nothing here: a unit has already finished the orders in front.
-struct Holder {
-	int unit = 0;
-	size_t index = 0;
+// Published points are direct positions, even on mobile factories with formation slots of their own.
+struct RallyPositions {
+	bool Centre(int, float, float, float&, float&) const { return false; }
 };
-inline std::vector<Holder> OrderHolders(const std::vector<std::pair<int, Queue>>& lists, const Point& pos, int command) {
-	std::vector<Holder> out;
-	for (const auto& [unit, list]: lists)
-		if (const auto i = WaypointIn(list, pos, command)) out.push_back({unit, *i});
-	return out;
+// Published factory rallies have no command tags. A guard can die during a drag and shift
+// another order into the grabbed slot, even a later visit to the very same point.
+struct HeldRally {
+	int unit;
+	size_t index;
+	Queue orders;
+
+	bool Unchanged(const Queue& now) const {
+		if (index >= orders.size() || orders[index].params.size() < QueueDetail::PLACE || now.size() != orders.size()) return false;
+		for (size_t i = 0; i < orders.size(); ++i)
+			if (now[i].id != orders[i].id || now[i].params != orders[i].params) return false;
+		return true;
+	}
+};
+// An inherited move may drag the factory's marker, but deleting the product's copy keeps future launches intact.
+inline bool EditsRallies(bool factoryMarker, bool removing) { return factoryMarker || !removing; }
+inline std::optional<HeldRally> SharedRally(Queue orders, int unit, const WaypointKey& key) {
+	if (const auto h = SharedWaypoint(orders, unit, key, RallyPositions{}, 0))
+		return HeldRally{unit, h->index, std::move(orders)};
+	return std::nullopt;
 }
 // Which marker a press takes: the nearest within reach; at the same distance the first one found. A ferry route's point goes before
 // a queued order at the same place, such as its transport's own flight there (PARITY:faf-re CWldSession.cpp:4195-4265, a slight bonus)

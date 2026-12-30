@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/FxBones.h"   // airfx-hover-naval-bones
@@ -290,6 +291,12 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		d.gaugeBars = in.List("gauge_bar_");
 		if (!d.gaugeBars.empty())
 			d.gaugeSpan = model->pieceObjects[d.gaugeBars.back()]->offset.y - model->pieceObjects[d.gaugeBars.front()]->offset.y;
+		if (d.animated && def.name == "t1_mstor_z" && d.gaugeBars.size() == 5 && d.gaugeSpan > 0.0f) {
+			const auto& lo = *model->pieceObjects[d.gaugeBars.front()];
+			const auto& hi = *model->pieceObjects[d.gaugeBars.back()];
+			d.tiltedGauge = lo.offset.x != hi.offset.x && lo.offset.z != hi.offset.z
+				&& std::all_of(d.gaugeBars.begin(), d.gaugeBars.end(), [&](int i) { return model->pieceObjects[i]->parent == lo.parent; });
+		}
 	}
 	d.hullFloor = std::max(0.0f, Param(cp, "supcom_hull_floor", 0.0f));
 	d.hullDrop = std::max(0.0f, Param(cp, "supcom_hull_drop", 0.0f));
@@ -348,6 +355,18 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	}
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
+	// DESIGN: Human R3 and Grey R2 tactical silos. Only the matching leaf pair, never an authored clip.
+	if ((def.name == "t2_tml_a" || def.name == "t2_tml_y") && modelName != cp.end() && modelName->second == def.name
+		&& d.launchDoor && d.func.d.openS > 0 && in.desc.Str("a_work") == "none" && def.IsImmobileUnit()
+		&& !d.upgrade && !d.hasLayers && !d.hasRoleClips && !d.crane.Active() && cp.find("clips") == cp.end()
+		&& !def.collisionVolume.DefaultToPieceTree() && !def.selectionVolume.DefaultToPieceTree()
+		&& d.weapons.size() == 1 && d.weapons.front().shot.unpack) {
+		const int base = in.P("base"), front = in.P("lid1"), rear = in.P("lid2");
+		const auto leaf = [&](int i) {
+			return i >= 0 && model->pieceObjects[i]->parent == model->pieceObjects[base] && model->pieceObjects[i]->children.empty();
+		};
+		if (base >= 0 && front != rear && front == d.weapons.front().lid && leaf(front) && leaf(rear)) d.tacticalRear = rear;
+	}
 	return d;
 }
 
@@ -744,8 +763,47 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	namespace LC = UA::LayerClips;
 	LC::Set& set = out.layers;
 	const std::string cls = in.desc.Str("cls");
-	if (const auto file = def.customParams.find("clips"); file != def.customParams.end())
+	if (const auto file = def.customParams.find("clips"); file != def.customParams.end()) {
 		ReadClips(file->second, in.scale, LC::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+		// DESIGN: T1 X has a segmented antenna instead of spin1. Only its authored loop may use this empty slot.
+		if (def.name == "t1_radar_x" && cls == "radar" && out.sensorSpin && out.sensor && out.sensorPiece < 0 &&
+		    in.P("radar_tentacle_rig") >= 0 && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
+			constexpr const char* IDLE[] = {"Idle"};
+			CP::Clip idle;
+			ReadClips(file->second, in.scale, IDLE, false, [&](const std::string& n) { return in.P(n); }, &idle);
+			CP::Clip& upgrade = set.clips[LC::UPGRADE];
+			// The loop turns segments 2..8 in X and Z. Upgrade bends 1..8 in X only.
+			constexpr int SEGMENTS = 8;   // DESIGN: radar_tentacle_rig
+			bool fits = idle.Active() && idle.loop && idle.tracks.size() == 2 * (SEGMENTS - 1) &&
+			            upgrade.Active() && !upgrade.loop && upgrade.tracks.size() == SEGMENTS;
+			for (int k = 1; fits && k <= SEGMENTS; ++k) {
+				const std::string segment = "arm1_" + std::to_string(k);
+				const int x = in.P(segment + "_x");
+				fits = CP::Find(upgrade, x, 0, true) != nullptr;
+				if (k > 1) fits = fits && CP::Find(idle, x, 0, true) && CP::Find(idle, in.P(segment), 2, true);
+			}
+			if (fits) {
+				// Fade idle-only bends to bind pose on takeover. Append so older Upgrade blend offsets keep their indices.
+				for (const CP::Track& t : idle.tracks)
+					if (t.axis == 2) upgrade.tracks.push_back({t.piece, t.axis, true, {{0.0f, 0.0f}}});
+				set.clips[LC::ACTIVATE] = std::move(idle);
+				out.radarIdle = true;
+			}
+		}
+		// Only a complete radar rig with its own mast clip can replace the PM thread. Keep spin1 in both clips.
+		if (out.hasRadar && !out.spinners && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
+			constexpr const char* MAST[] = {"RadarDeploy"};
+			CP::Clip mast;
+			ReadClips(file->second, in.scale, MAST, false, [&](const std::string& n) { return in.P(n); }, &mast);
+			const UA::RadarClip::Head head{in.P("lift"), in.P("tilt"), in.P("feed"),
+				{in.P("slide1"), in.P("slide2"), in.P("slide3"), in.P("slide4"), in.P("slide5"), in.P("slide6")}};
+			if (UA::RadarClip::Fits(mast, out.radar, head)) {
+				set.clips[LC::ACTIVATE] = std::move(mast);
+				out.radarClip = true;
+				out.hasRadar = false;
+			}
+		}
+	}
 	// an Open clip that is the unit's weapon unpacking or its arm folding out is the main clip of that job
 	CP::Clip& open = set.clips[LC::OPEN];
 	const bool unpacks = cls == "counter" || std::any_of(out.weapons.begin(), out.weapons.end(), [](const WeaponDef& w) { return w.shot.unpack; });

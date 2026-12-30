@@ -545,6 +545,130 @@ struct TrackRig {
 };
 } // namespace
 
+KT1_RATE_CASE("DEC-PRINT-CELL", "the planted foot selects the ground cell, while both steps still make dust contacts") {
+	const int hz = testCase.StepsPerSecond();
+	TrackRig rig(hz, Locomotion::Legs, 2);
+	auto& u = rig.units.front();
+	KT1::Core::Fx::TrackSample feet;
+	feet.feet = 2;
+	feet.footX[0] = 12;
+	feet.footX[1] = 20;
+	u.feet = &feet;
+	rig.state.printAt = [](float x, float) { return x >= 16.0f; };
+	const int every = Rate::Every(rig.config.walk_every_s);
+	// Half a stride per look. First the hull is eligible and the foot isn't.
+	// Then invert the hull gate while the opposite foot lands on enabled ground.
+	for (int i = 0; i < 2; ++i) {
+		u.z += 6;
+		u.x = i == 0 ? 17.0f : 15.0f;
+		u.takesTracks = u.x >= 16;
+		feet.footZ[0] = feet.footZ[1] = u.z;
+		StepTracks(rig.state, rig.config, rig.units, i * every, i * 0.1f, rig.contacts, rig.out);
+	}
+	KT1_CHECK_EQ(rig.contacts.size(), 2u);
+	KT1_CHECK_EQ(rig.out.requests.size(), 1u);
+	if (rig.contacts.size() == 2 && rig.out.requests.size() == 1) {
+		KT1_CHECK(Near(rig.contacts[0].x, 12) && Near(rig.contacts[1].x, 20));
+		const auto& print = rig.out.requests[0];
+		KT1_CHECK(Near(print.x, 20) && Near(print.z, 12) && Near(print.lifeS, 4));
+	}
+
+	// One draw spanning several steps. The first projected foot is behind the
+	// boundary, though both latest piece positions are on receiving terrain.
+	TrackRig grouped(hz, Locomotion::Legs, 2);
+	grouped.state.printAt = [](float, float z) { return z >= 16.0f; };
+	auto& end = grouped.units.front();
+	end.z = 18.0f;
+	feet.footZ[0] = feet.footZ[1] = end.z;
+	end.feet = &feet;
+	StepTracksOver(grouped.state, grouped.config, grouped.units, 1, every * 3, grouped.contacts, grouped.out);
+	KT1_CHECK_EQ(grouped.contacts.size(), 3u);
+	KT1_CHECK_EQ(grouped.out.requests.size(), 1u);
+	if (grouped.out.requests.size() == 1) KT1_CHECK(Near(grouped.out.requests[0].z, 18));
+}
+
+KT1_RATE_CASE("DEC-PRINT-LAST-SLOT", "mixed terrain changes prints while preserving contact admission at the last slot") {
+	const int hz = testCase.StepsPerSecond();
+	for (const int slots : {1, 2}) {
+		for (const bool finalCell : {false, true}) {
+			for (const bool allowFirst : {false, true}) {
+				TrackRig rig(hz, Locomotion::Legs, 2);
+				rig.state.budget.perStep = slots;
+				if (finalCell) rig.state.printAt = [](float x, float) { return x >= 16.0f; };
+				KT1::Core::Fx::TrackSample foot;
+				foot.feet = 2;
+				foot.footX[0] = allowFirst ? 20.0f : 12.0f;
+				foot.footZ[0] = 6.0f;
+				auto& first = rig.units.front();
+				first.feet = &foot;
+				first.x = allowFirst ? 15.0f : 17.0f;
+				first.z = 6.0f;
+				first.takesTracks = !allowFirst;
+				WalkerIn second = first;
+				second.unit = 3;  // same stagger at both rates
+				second.feet = nullptr;
+				second.x = 1.0f;
+				second.takesTracks = false;
+				rig.units.push_back(second);
+				AddUnit(rig.state, rig.config, second.unit, 1, rig.def, second.x, 0.0f);
+				StepTracks(rig.state, rig.config, rig.units, 0, 0.0f, rig.contacts, rig.out);
+				const bool marked = finalCell ? allowFirst : !allowFirst;
+				KT1_CHECK_EQ(rig.out.requests.size(), marked ? 1u : 0u);
+				KT1_CHECK_EQ(rig.state.made, marked ? 1 : 0);
+				KT1_CHECK_EQ(rig.contacts.size(), !allowFirst && slots == 1 ? 1u : 2u);
+				if (rig.contacts.size() == 2) KT1_CHECK_EQ(rig.contacts[1].unit, second.unit);
+			}
+		}
+	}
+}
+
+KT1_RATE_CASE("DEC-PRINT-ADMISSION", "mixed lanes respect visibility, height, slot limits and the next step") {
+	const int hz = testCase.StepsPerSecond();
+	TrackRig rig(hz, Locomotion::Legs, 2);
+	rig.state.budget.perStep = 1;
+	rig.state.printAt = [](float x, float) { return x >= 16.0f; };
+	KT1::Core::Fx::TrackSample foot;
+	foot.feet = 2;
+	foot.footX[0] = 15.99f;
+	foot.footX[1] = 16.0f;
+	foot.footZ[0] = 6.0f;
+	foot.footZ[1] = 12.0f;
+	rig.units.front().feet = &foot;
+	rig.units.front().x = 17.0f;
+	rig.units.front().z = 6.0f;
+	WalkerIn second = rig.units.front();
+	second.feet = nullptr;
+	second.unit = 3;
+	second.x = 25.0f;
+	rig.units.push_back(second);
+	AddUnit(rig.state, rig.config, second.unit, 1, rig.def, second.x, 0.0f);
+	// A rejected footprint leaves room for the next print. The first contact is retained.
+	StepTracks(rig.state, rig.config, rig.units, 0, 0.0f, rig.contacts, rig.out);
+	KT1_CHECK_EQ(rig.contacts.size(), 1u);
+	if (!rig.contacts.empty()) KT1_CHECK_EQ(rig.contacts.front().unit, 0);
+	KT1_CHECK_EQ(rig.out.requests.size(), 1u);
+	if (!rig.out.requests.empty()) KT1_CHECK(Near(rig.out.requests.front().x, 31.0f));
+	for (WalkerIn& u : rig.units) u.z += 6.0f;
+	const int every = Rate::Every(rig.config.walk_every_s);
+	StepTracks(rig.state, rig.config, rig.units, every, rig.config.walk_every_s, rig.contacts, rig.out);
+	KT1_CHECK_EQ(rig.contacts.size(), 2u);
+	KT1_CHECK_EQ(rig.out.requests.size(), 2u);
+	if (rig.out.requests.size() == 2) KT1_CHECK(Near(rig.out.requests.back().x, 16.0f));
+
+	for (int mode = 0; mode < 3; ++mode) {
+		TrackRig blocked(hz, Locomotion::Legs, 2);
+		blocked.state.printAt = [](float, float) { return true; };
+		WalkerIn& u = blocked.units.front();
+		u.z = 6.0f;
+		u.takesTracks = false;
+		if (mode == 0) u.showable = false;
+		if (mode == 1) u.y = u.groundY + blocked.config.contact_height;
+		if (mode == 2) blocked.state.budget.perStep = 0;
+		StepTracks(blocked.state, blocked.config, blocked.units, 0, 0.0f, blocked.contacts, blocked.out);
+		KT1_CHECK(blocked.out.requests.empty() && blocked.contacts.empty());
+	}
+}
+
 KT1_CASE("DEC-MIXED-EXPIRY", "expired downwash frees capacity before older scuffs or footprints are evicted") {
 	TrackState state;
 	DecalOutput out;

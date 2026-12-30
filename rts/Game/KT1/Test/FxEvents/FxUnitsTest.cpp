@@ -485,6 +485,66 @@ KT1_RATE_CASE("FXEV-BUILD-SIZE", "a build set takes its size from the unit: the 
 	KT1_CHECK(std::fabs(foot.length - 1.75f) < 1e-4f);                                             // 1 + 0.75 of 2, half done
 	KT1_CHECK(foot.pos.x == u.pos.x && foot.pos.z == u.pos.z);                                     // at its foot, over the middle
 	KT1_CHECK(foot.pos.y >= u.pos.y && foot.pos.y <= u.pos.y + 0.5f * 1.75f * unit);
+	r.defs.units[1].structure = r.defs.units[1].giant = false;                                      // built by a factory: size 1 at any progress
+	StepFx(r.Env(24));
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
+	KT1_CHECK(std::fabs(r.out.spawns[2].length - 1.0f) < 1e-4f);
+	KT1_CHECK(r.out.spawns[2].pos.x == u.pos.x && r.out.spawns[2].pos.z == u.pos.z);
+	r.defs.units[1].deputy = true;
+	StepFx(r.Env(30));
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(4));
+	KT1_CHECK(std::fabs(r.out.spawns[3].length - 1.75f) < 1e-4f);
+}
+
+KT1_RATE_CASE("FXEV-BUILD-P02", "slot four grows through 80 percent and stops on finish or quiet site removal") {
+	const int period = Rate::Every(0.4f);
+	for (const bool large: {false, true}) {
+		for (const bool cancel: {false, true}) {
+			Rig r;
+			Units(r);
+			r.defs.units[1].buildSlot = 4;
+			r.defs.units[1].giant = large;
+			r.defs.buildSlots[4] = {{Ref(40), Ref(41), Ref(40)}, period, false, 0.0f, 1.0f};
+			r.Init();
+			UnitNow& u = r.world.units[3];
+			u = Land(1);
+			u.beingBuilt = true;
+			u.box[2] = large ? 16.0f : 6.0f;
+			u.build = 0.8f;
+			OnUnitCreated(r.Env(1), 3, 1, u.build);
+			StepFx(r.Env(period - 1));
+			KT1_CHECK_EQ(r.Count<BuildSet>(), 0);
+			StepFx(r.Env(period));
+			KT1_CHECK_EQ(r.Count<BuildSet>(), 3);
+			KT1_CHECK_EQ(r.Get<BuildSet>(0).effect, 40);
+			KT1_CHECK_EQ(r.Get<BuildSet>(1).effect, 41);
+			KT1_CHECK_EQ(r.Get<BuildSet>(2).effect, 40);
+			const float at80 = large ? 2.6f : 1.6f;
+			for (const auto& s: r.out.spawns)
+				KT1_CHECK(std::fabs(s.length - at80) < 1e-4f);
+			u.build = 0.98f;
+			StepFx(r.Env(2 * period));
+			KT1_CHECK_EQ(r.Count<BuildSet>(), 6);
+			KT1_CHECK_EQ(r.out.spawns.size(), size_t(6));
+			if (r.out.spawns.size() == 6) KT1_CHECK(r.out.spawns.back().length > at80);
+			if (cancel) {
+				OnUnitDestroyed(r.Env(2 * period + 1), {3, u, false, true});
+			} else {
+				u.build = 1.0f;
+				u.beingBuilt = false;
+				StepFx(r.Env(3 * period));
+				KT1_CHECK_EQ(r.Count<BuildSet>(), 6);
+				OnUnitFinished(r.Env(3 * period + 1), 3);
+			}
+			KT1_CHECK_EQ(r.state.building.Size(), 0);
+			// Keep an incomplete fake at the same ID without another create.
+			// A stale membership would produce another triplet at this boundary.
+			u.build = 0.8f;
+			u.beingBuilt = true;
+			StepFx(r.Env(4 * period));
+			KT1_CHECK_EQ(r.Count<BuildSet>(), 6);
+		}
+	}
 }
 
 KT1_RATE_CASE("FXEV-STEP-ORDER", "a step: the Scale event, then build sets, due death sets and damage states") {

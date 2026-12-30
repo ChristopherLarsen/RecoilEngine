@@ -45,6 +45,82 @@ struct Rig {
 
 } // namespace
 
+KT1_CASE("FXB-BOARDING-GLOW", "lift pairs take priority, one frame-local glow per admitted socket") {
+	Rig rig;
+	const Vec3 a{10, 20, 30}, b{12, 20, 30}, rider{10, 0, 30};
+	const Vec3 sockets[] = {a, a, b};
+	for (int cap = 6; cap <= 9; ++cap) {
+		rig.Step({}, 1.0f);
+		rig.s.beams.max = cap;
+		KT1_CHECK(!AddLift(rig.s, a, Vec3{10, 19.5f, 30}));
+		for (const Vec3& at : sockets) KT1_CHECK(AddLift(rig.s, at, rider));
+		AddLiftGlows(rig.s, sockets);
+		const auto& items = rig.s.beams.items;
+		KT1_CHECK_EQ(items.size(), static_cast<size_t>(std::min(cap, 8)));
+		for (size_t i = 0; i < items.size(); ++i) {
+			const auto& item = items[i];
+			if (i < 6) {
+				KT1_CHECK(Near(item.params[2], 0) && Near3(item.endPhase, 10, 0, 30));
+				continue;
+			}
+			const float x = i == 6 ? a.x : b.x;
+			KT1_CHECK(Near3(item.startW, x, 20, 30) && Near3(item.endPhase, x, 20, 30));
+			KT1_CHECK(Near(item.params[2], BeamShape::FORM_SPRITE) && Near(item.params[1], BeamShape::SPRITE_GLOW));
+			KT1_CHECK(Near(item.startW[3], 4.0f) && Near(item.color[3], 0.48f));
+		}
+	}
+	rig.Step({}, 1.0f);
+	KT1_CHECK(rig.s.beams.items.empty());
+}
+
+KT1_CASE("FXB-BOARDING", "one pair per valid beam, no stale image on the next draw even paused") {
+	Rig rig;
+	const Vec3 socket{10, 20, 10}, rider{10, 0, 10};
+	rig.Step({}, 1.0f);
+	KT1_CHECK(!AddLift(rig.s, socket, socket));
+	KT1_CHECK(AddLift(rig.s, socket, rider));
+	KT1_CHECK_EQ(rig.s.beams.items.size(), 2u);
+	rig.s.beams.max = 3;
+	KT1_CHECK(!AddLift(rig.s, socket, rider));
+	KT1_CHECK_EQ(rig.s.beams.items.size(), 2u);
+	rig.Step({}, 1.0f);
+	KT1_CHECK(rig.s.beams.items.empty());
+}
+
+KT1_CASE("FXB-WELD-CLOCK", "draw offset corrections cannot restart a weld on a continuing target") {
+	for (const bool textured : {true, false}) {
+		Rig rig;
+		BeamForm& grey = rig.c.forms[static_cast<int>(Fx::Faction::Grey)];
+		grey.textured = textured;
+		grey.hold = 0.9f;
+		Fx::BuildSample w = Work(Fx::BuildWork::Build, 25900);
+		const auto step = [&](float frame, float offset) {
+			const float tick = 1.0f / 30.0f;  // recorded 30 Hz offsets
+			const float now = rig.s.AdvanceWeldTime((frame + offset) * tick, (frame + 1.0f) * tick);
+			rig.Step({Builder(6983, w, 1.0f, Fx::Faction::Grey)}, now);
+		};
+		if (textured) step(569, 0.035069428f);
+		step(595, 1.086758494f);
+		KT1_CHECK_EQ(rig.s.stats.welds, 1u);
+		step(596, 0.035485867f);
+		const unsigned expected = textured ? 2u : 1u;
+		KT1_CHECK_EQ(rig.s.stats.welds, expected);
+		KT1_CHECK_EQ(rig.s.zaps.size(), 1u);
+		if (rig.s.zaps.empty()) continue;
+		const float born = rig.s.zaps.front().born;
+		step(596, 0.0f);
+		KT1_CHECK_EQ(rig.s.stats.welds, expected);
+		KT1_CHECK(!rig.s.zaps.empty() && rig.s.zaps.front().born == born);
+		w.target++;
+		step(596, 0.0f);
+		KT1_CHECK_EQ(rig.s.stats.welds, expected + 1u);
+		InitBeamsState(rig.s, rig.c);
+		rig.memory = {};
+		step(24, 0.0f);
+		KT1_CHECK(!rig.s.zaps.empty() && Near(rig.s.zaps.front().born, 0.8f));
+	}
+}
+
 KT1_CASE("FXB-WELD", "building a unit welds it: a halo and a core to one point on its built part, five sparks") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Build);
@@ -81,6 +157,40 @@ KT1_CASE("FXB-TEXTURED", "a textured form draws a beam, a glow at both ends and 
 	rig.Step({Builder(3, w)}, 10.0f + human.hold);
 	KT1_CHECK(Near(rig.s.beams.items[0].endPhase[0], x));
 	KT1_CHECK_EQ(rig.s.stats.welds, 2u);
+}
+
+KT1_CASE("FXB-LAND-DECK", "one Human wrist sweeps the low deck, leaving the raw zap and ordinary beam alone") {
+	Rig trial, control;
+	for (Rig* rig : {&trial, &control}) {
+		rig->c.forms[0].textured = true;
+		rig->c.forms[0].hold = 0.8f;
+	}
+	auto work = Work(Fx::BuildWork::Build);
+	work.source = {137, 3, 0};
+	work.targetHeight = 24.8f;
+	work.targetRadius = 24.287f;
+	work.targetBuild = 0.81f;
+	auto builder = Builder(1, work);
+	builder.landDeck = {{115.0f, 0.34f, 0}, {0, 0, 1}, 1.0f};
+	float first = 0.0f;
+	for (const float now : {0.0f, 0.8f, 1.2f, 1.6f}) {
+		trial.Step({builder}, now);
+		control.Step({Builder(1, work)}, now);
+		KT1_CHECK_EQ(trial.s.beams.items.size(), control.s.beams.items.size());
+		KT1_CHECK_EQ(trial.s.stats.welds, control.s.stats.welds);
+		KT1_CHECK(!trial.s.beams.items.empty() && !trial.s.zaps.empty() && !control.s.zaps.empty());
+		if (trial.s.beams.items.empty() || control.s.beams.items.empty() || trial.s.zaps.empty() || control.s.zaps.empty()) return;
+		const auto& shot = trial.s.beams.items.front();
+		KT1_CHECK(Near3(shot.startW, 137, 3, 0));
+		KT1_CHECK(Near(shot.endPhase[0], 115.0f) && Near(shot.endPhase[1], 0.34f));
+		KT1_CHECK(Near(control.s.beams.items.front().endPhase[1], 0.81f * 24.8f));
+		KT1_CHECK(trial.s.zaps.front().to == control.s.zaps.front().to);
+		if (now == 0.0f) first = shot.endPhase[2];
+		if (now == 1.2f) KT1_CHECK(Near(shot.endPhase[2], 0));
+		if (now == 1.6f) KT1_CHECK(Near(std::fabs(first), 4) && Near(shot.endPhase[2], -first));
+	}
+	trial.Step({}, 1.7f);
+	KT1_CHECK(trial.s.beams.items.empty());
 }
 
 KT1_CASE("FXB-SEAM", "Human welds traverse the visible construction seam and change targets without a fly-through") {
@@ -164,6 +274,98 @@ KT1_CASE("FXB-ARACHNID-AXES", "central coordinates and the random sequence retai
 	}
 	KT1_CHECK(reflected);
 	KT1_CHECK(Near(plain.Unit(), inset.Unit()));
+}
+
+KT1_CASE("FXB-ATTACHED-SWITCH", "a posed tip follows its worker through two target changes, sight rejection and cancellation") {
+	for (int i = 0; i < static_cast<int>(Fx::Faction::Count); ++i) {
+		Rig rig;
+		const auto faction = static_cast<Fx::Faction>(i);
+		auto& form = rig.c.forms[i];
+		form.textured = true;
+		form.sparks = 1;
+		form.spark_every = 0.15f;
+		rig.c.weld.jitter = 0.0f;
+		Fx::BuildSample w = Work(Fx::BuildWork::Repair);
+		w.targetBuild = 1.0f;
+		w.points = 1;
+		w.targetPieces[0] = {93, 7, 2};
+		w.source = {3, 9, 1};
+		BuilderIn b = Builder(1, w, 1.0f, faction);
+		rig.Step({b}, 0.0f);
+		const float wait = form.start_s;
+		if (wait > 0.0f) {
+			KT1_CHECK(rig.s.beams.items.empty());
+			rig.Step({b}, wait + 0.01f);
+		}
+		KT1_CHECK_EQ(rig.s.stats.textured[i], 1u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], 1u);
+		if (rig.s.beams.items.empty()) { KT1_CHECK(false); continue; }
+		KT1_CHECK(Near3(rig.s.beams.items.front().startW, 3, 9, 1));
+		KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, 93, 7, 2));
+		w.source = {5, 8, 2};
+		float now = wait + 0.04f;
+		rig.Step({b}, now);
+		KT1_CHECK_EQ(rig.s.stats.textured[i], 2u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], 1u);
+		if (rig.s.beams.items.empty()) { KT1_CHECK(false); continue; }
+		KT1_CHECK(Near3(rig.s.beams.items.front().startW, 5, 8, 2));
+		KT1_CHECK(Near3(rig.s.beams.items.front().endPhase, 93, 7, 2));
+		for (int visit : {1, 0}) {
+			w.target = 50 + visit;
+			w.targetMid.x = 100.0f + 80.0f * visit;
+			w.targetPieces[0].x = w.targetMid.x - 7.0f;
+			const auto before = rig.s.stats.textured[i];
+			const auto showers = rig.s.stats.showers[i];
+			now += 0.03f;
+			rig.Step({b}, now);
+			if (wait > 0.0f) {
+				KT1_CHECK_EQ(rig.s.stats.textured[i], before);
+				KT1_CHECK_EQ(rig.s.stats.showers[i], showers);
+				KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+				now += wait + 0.01f;
+				rig.Step({b}, now);
+			}
+			KT1_CHECK_EQ(rig.s.stats.textured[i], before + 1u);
+			KT1_CHECK_EQ(rig.s.stats.showers[i], showers + 1u);
+			if (rig.s.beams.items.empty()) { KT1_CHECK(false); continue; }
+			const auto& beam = rig.s.beams.items.front();
+			KT1_CHECK(Near3(beam.startW, 5, 8, 2));
+			KT1_CHECK(Near3(beam.endPhase, w.targetMid.x - 7.0f, 7, 2));
+		}
+		const auto beams = rig.s.stats.textured[i];
+		const auto showers = rig.s.stats.showers[i];
+		b.visible = false;
+		rig.Step({b}, now + 0.02f);
+		KT1_CHECK(!rig.s.sparks.empty());
+		KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], showers);
+		b.visible = true;
+		rig.Step({b}, now + 0.04f);
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 1u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], showers);
+		rig.Step({}, now + 0.06f);
+		KT1_CHECK(rig.s.starts.empty() && !rig.s.sparks.empty());
+		KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+		// An omitted input is the frame adapter's actual LOS gate. Delay the first return again.
+		now += 0.08f;
+		rig.Step({b}, now);
+		if (wait > 0.0f) {
+			KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 1u);
+			KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+			now += wait + 0.01f;
+			rig.Step({b}, now);
+		}
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 2u);
+		const auto resumed = rig.s.stats.showers[i];
+		rig.Step({}, now + 0.01f);
+		KT1_CHECK(rig.s.starts.empty());
+		KT1_CHECK_EQ(rig.s.beams.items.size(), rig.s.sparks.size());
+		rig.Step({}, now + rig.c.weld.spark_life + 0.1f);
+		KT1_CHECK(rig.s.beams.items.empty() && rig.s.sparks.empty());
+		KT1_CHECK_EQ(rig.s.stats.textured[i], beams + 2u);
+		KT1_CHECK_EQ(rig.s.stats.showers[i], resumed);
+	}
 }
 
 KT1_CASE("FXB-HEAT", "all textured forms register separately and the spark thins and cools after work stops") {

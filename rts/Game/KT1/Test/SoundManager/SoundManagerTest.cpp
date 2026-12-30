@@ -10,21 +10,22 @@
 #include "Game/KT1/Audio/Sounds/LoopLook.h"
 #include "Game/KT1/Audio/Sounds/Policy.h"
 #include "Game/KT1/Audio/Sounds/UnitKeys.h"
+#include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Data/Json.h"
 
 using namespace KT1::Audio::Rules;
 
 namespace {
 
-constexpr char TABLE[] = R"({"channels":{"ui":{"engine":"ui","max_voices":8}},"tiers":{"combat":{"budget_per_s":30,"priority":0,"zoom_cut":3500},"ui":{"budget_per_s":0,"priority":60}},
-"events":{"fire":{"channel":"ui","los":true,"rate_s":0.2}},"items":{"a":{"length_s":0.4,"tier":"combat"},"b":{}},
-"sliders":{"master":{"cvar":"m","default":100},"effects":{"cvar":"e","also":["x"],"default":90},"music":{"cvar":"u","default":100},"voice":{"cvar":"v","default":100}},
+constexpr char TABLE[] = R"({"channels":{"alerts":{"engine":"unitreply","max_voices":1,"slider":"voice"},"ui":{"engine":"ui","max_voices":8}},"tiers":{"combat":{"budget_per_s":30,"priority":0,"zoom_cut":3500},"ui":{"budget_per_s":0,"priority":60}},
+"events":{"alert_norush_end":{"channel":"alerts","default":["alert_norush_end"]},"fire":{"channel":"ui","los":true,"rate_s":0.2}},"items":{"alert_norush_end":{"tier":"alert","length_s":1.408,"palette":false},"a":{"length_s":0.4,"tier":"combat"},"b":{}},
+"sliders":{"master":{"cvar":"m","default":100},"effects":{"cvar":"e","also":["x"],"default":90},"music":{"cvar":"u","default":100},"voice":{"cvar":"snd_volunitreply","default":100}},
 "density":{"default":"normal","low":0.5,"normal":1},"palettes":{"default":"human","human":{"prefix":["hum_"]},"grey":{"prefix":["y_"]}},
 "families":{"factions":{"A":"human","X":"arachnid"},"classes":{"AA":["defence_aa","defence"],"AIR-BOMB":["air_bomber","mobile_air"],"LAND-TANK":["land_tank","mobile_ground"],"MEX":["eco_mass","eco"]},
 "tier_size":{"T1":"s","T3":"l"},"one_band_arch":["eco"],"struct_arch":["defence","eco"]},
 "ambience":{"layers":{"wind":{"gain":0.5,"height":[[0,0.5],[3000,1]],"item":"w"},"shore":{"gain":0.4,"height":[[0,1]],"needs":"water","item":"s"},"far":{"gain":0.4,"height":[[0,1]],"driver":"battle","item":"f"}},
 "biomes":{"meadow":["wind"]},"common":["shore","far"],"fade_s":1,"length_s":8,"battle_driver":{"cues_per_s_full":150}},
-"alerts":{"stale_s":6,"merge_radius_mu":30,"merge_window_s":10,"gap_s":0.15,"severities":["low","high"],"kinds":{"attack":{"event":"alert_attack","severity":"high"},"base_attack":{"event":"alert_base","severity":"high"},"built":{"event":"alert_complete","severity":"low"},"commander_attack":{"event":"alert_commander","severity":"high"},"commander_health":{"event":"","severity":"high"},"commander_lost":{"event":"alert_lost","severity":"high"},"defeat":{"event":"alert_defeat","severity":"high"},"energy_critical":{"event":"alert_energy_low","severity":"high"},"energy_low":{"event":"alert_energy_low","severity":"low"},"experimental":{"event":"alert_experimental","severity":"low"},"mass_critical":{"event":"alert_mass_empty","severity":"high"},"mass_low":{"event":"alert_mass_low","severity":"low"},"norush_end":{"event":"","severity":"low"},"resource":{"event":"alert_resource","severity":"low"},"shot_ready":{"event":"alert_shot_ready","severity":"low"},"storage_full":{"event":"alert_storage_full","severity":"low"},"transfer_failed":{"event":"alert_unit_cap","severity":"low"},"unit_lost":{"event":"alert_unit_lost","severity":"low"},"victory":{"event":"alert_victory","severity":"low"}}}})";
+"alerts":{"stale_s":6,"merge_radius_mu":30,"merge_window_s":10,"gap_s":0.15,"severities":["low","high"],"kinds":{"attack":{"event":"alert_attack","severity":"high"},"base_attack":{"event":"alert_base","severity":"high"},"built":{"event":"alert_complete","severity":"low"},"commander_attack":{"event":"alert_commander","severity":"high"},"commander_health":{"event":"","severity":"high"},"commander_lost":{"event":"alert_lost","severity":"high"},"defeat":{"event":"alert_defeat","severity":"high"},"energy_critical":{"event":"alert_energy_low","severity":"high"},"energy_low":{"event":"alert_energy_low","severity":"low"},"experimental":{"event":"alert_experimental","severity":"low"},"mass_critical":{"event":"alert_mass_empty","severity":"high"},"mass_low":{"event":"alert_mass_low","severity":"low"},"norush_end":{"event":"alert_norush_end","severity":"low"},"resource":{"event":"alert_resource","severity":"low"},"shot_ready":{"event":"alert_shot_ready","severity":"low"},"storage_full":{"event":"alert_storage_full","severity":"low"},"transfer_failed":{"event":"alert_unit_cap","severity":"low"},"unit_lost":{"event":"alert_unit_lost","severity":"low"},"victory":{"event":"alert_victory","severity":"low"}}}})";
 
 SoundData Read() {
 	KT1::Data::Node root;
@@ -258,7 +259,71 @@ KT1_CASE("SOUND-VOICE-KINDS", "every requested alert kind has its row") {
 	KT1_CHECK_EQ(d.alerts.kinds.at("experimental").event, "alert_experimental");
 	KT1_CHECK_EQ(d.alerts.kinds.at("shot_ready").event, "alert_shot_ready");
 	KT1_CHECK_EQ(d.alerts.kinds.at("energy_critical").event, "alert_energy_low");
-	KT1_CHECK(d.alerts.kinds.at("commander_health").event.empty() && d.alerts.kinds.at("norush_end").event.empty());
+	KT1_CHECK(d.alerts.kinds.at("commander_health").event.empty());
+	KT1_CHECK_EQ(d.alerts.kinds.at("norush_end").event, "alert_norush_end");
+}
+
+KT1_CASE("SOUND-NORUSH-EXPIRY", "UI18: one expiry event under both extra-voice options, two horn pulses in the single asset") {
+	namespace A = KT1::Audio;
+	namespace H = KT1::Core::HudScore;
+	const auto data = Read();
+	const auto& slider = data.sliders.at(3);
+	KT1_CHECK(slider.id == "voice" && slider.cvar == "snd_volunitreply");
+	KT1_CHECK(AlertOfText("No-rush period over").empty());   // the banner cannot trigger a second warning
+
+	// DESIGN: synthetic clock and player callback, no device or replay. Mute is channel gain, not a queue veto.
+	const auto check = [&](bool extra, bool muted, float minutes, float seconds, float end, bool transmission) {
+		H::TruceClock clock;
+		const float duration = H::NoRushSeconds(minutes, seconds);
+		KT1_CHECK_EQ(duration, end);
+		int notices = 0, requests = 0, callbacks = 0;
+		double now = 0.0;
+		A::AlertHooks hooks;
+		hooks.now = [&] { return now; };
+		hooks.transmission = [&] { return transmission && now <= end; };
+		hooks.play = [&](const A::AlertEntry& entry) -> std::optional<double> {
+			++callbacks;
+			KT1_CHECK(now == end && entry.kind == "norush_end" && entry.count == 1);
+			KT1_CHECK(entry.event && *entry.event == "alert_norush_end");
+			if (!entry.event) return {};
+			const auto& event = data.events.at(*entry.event);
+			KT1_CHECK(event.channel == "alerts" && data.channels.at(event.channel).engine == "unitreply");
+			const auto& item = data.items.at(*entry.event);
+			KT1_CHECK(item.tier == "alert" && item.length > 0);
+			return item.length;
+		};
+		A::AlertQueue queue(data.alerts, hooks);
+		for (const float t: {0.0f, end > 0 ? end - 0.25f : 0.0f, end, end, end + 1.0f, end + 12.0f}) {
+			now = t;
+			const float gain = SliderVolume(muted && t <= end ? 0.0f : 100.0f, 100, slider.def);
+			if (clock.Update(duration, t)) {
+				++notices;
+				KT1_CHECK(t == end && clock.left == 0 && (gain == 0) == muted);
+				if (extra || OriginalVoice("norush_end")) {
+					++requests;
+					queue.Request({"norush_end", {}, {}});
+				}
+			}
+			queue.Step();
+		}
+		const int expected = end > 0 ? 1 : 0;
+		KT1_CHECK_EQ(notices, expected);
+		KT1_CHECK_EQ(requests, expected);
+		KT1_CHECK_EQ(callbacks, transmission ? 0 : expected);
+		KT1_CHECK_EQ(queue.Log().size(), static_cast<size_t>(expected));
+		if (!queue.Log().empty())
+			KT1_CHECK(queue.Log().front().status == (transmission ? A::AlertStatus::DroppedTransmission : A::AlertStatus::Played));
+	};
+	for (bool extra: {false, true}) {
+		for (bool muted: {false, true}) {
+			check(extra, muted, 0, 0, 0, false);
+			check(extra, muted, 0, 10, 10, false);
+			check(extra, muted, 1, 0, 60, false);
+			check(extra, muted, 1, 90, 90, false);
+			check(extra, muted, 2, 30, 120, false);
+		}
+	}
+	check(false, false, 0, 10, 10, true);
 }
 
 KT1_CASE("SOUND-UNIT-KEYS", "a unit's sound keys come from the table by code, else from its kind") {

@@ -52,7 +52,7 @@ void StrategicRule::DrawDecals() {
 	State state;
 	KT1::FxBuild::WorldMatrices matrices;
 	Blend(false);
-	glDepthMask(GL_TRUE);
+	// Keep State's depth writes off. Even a transparent scorch rim would occlude later units.
 	const int viewer = ViewerKey();
 	for (const Blast& b: blasts) {
 		if (b.plan.decals == nullptr) continue;
@@ -133,6 +133,7 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 }
 
 void StrategicRule::DrawPools(const DrawContext& ctx) {
+	CheckWarps();   // includes viewer changes between Genesis and World
 	const auto draw = [&](const std::string& name) {
 		if (const auto at = pools.find(name); at != pools.end()) at->second->renderer.Draw(at->second->pool, ctx.facts, now);
 	};

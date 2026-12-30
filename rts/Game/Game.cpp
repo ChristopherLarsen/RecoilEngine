@@ -669,7 +669,7 @@ void CGame::LoadDefs(LuaParser* defsParser)
 		#undef LSR_ADDFUNC
 
 		// run the parser
-		if (!defsParser->Execute())
+		if (!defsParser->Execute(&CUnitDefHandler::CheckRawContactRoots)) // KT1 hook: #32, before key normalization
 			throw content_error("Defs-Parser: " + defsParser->GetErrorLog());
 
 		const LuaTable& root = defsParser->GetRoot();

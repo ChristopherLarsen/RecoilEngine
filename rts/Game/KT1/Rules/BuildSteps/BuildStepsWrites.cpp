@@ -3,6 +3,9 @@
 // MayWrite() first: in check mode nothing is written. The economy is spent only through EconomyApi.h.
 
 #include "BuildStepsSystem.h"
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -103,6 +106,36 @@ void EngineWorld::Destroy(CB::UnitId unit) {
 	if (CUnit* u = Writable(unit))
 		u->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write Writable asks MayWrite
 }
+
+// A feature step can still settle after STOP. Only a current, single-target
+// order gets the cue. Keep the reward and removal independent of presentation.
+void EngineWorld::ReclaimCue(CB::UnitId builder, int32_t target, bool feature) {
+	if (!Check::MayWrite()) return;
+	const auto visibleObject = [](const CUnit* u) {
+		return u && !u->isDead && !u->noDraw && !u->IsInVoid() && !u->IsCloaked() &&
+			!IntelCoverageApi::Cloaked(u->id, false) && !IntelCoverageApi::InCloakField(u->id);
+	};
+	const CUnit* worker = unitHandler.GetUnit(builder);
+	if (!visibleObject(worker) || Paused(builder)) return;
+	const auto order = Order(builder);
+	const int arg = target + (feature ? static_cast<int>(unitHandler.MaxUnits()) : 0);
+	if (!order.reclaim || order.params != 1 || order.first != static_cast<float>(arg)) return;
+
+	const CFeature* f = feature ? featureHandler.GetFeature(target) : nullptr;
+	const CUnit* u = feature ? nullptr : unitHandler.GetUnit(target);
+	if (feature ? (!f || f->deleteMe || f->noDraw || f->IsInVoid()) : !visibleObject(u)) return;
+	const float3& at = feature ? f->midPos : u->midPos;
+	Core::Fx::ReclaimEnd cue;
+	cue.pos = {at.x, at.y, at.z};
+	const int count = std::min(teamHandler.ActiveAllyTeams(), Core::Fx::SEEN_ALLY_TEAMS);
+	for (int i = 0; i < count; ++i) {
+		if (!worker->IsInLosForAllyTeam(i) || (u && !u->IsInLosForAllyTeam(i))) continue;
+		if (f && !IntelCoverageApi::OrdinarySeen(i, at.x, at.y, at.z)) continue;
+		if (IntelCoverageApi::PointSeen(i, at.x, at.y, at.z, true)) cue.seen |= 1u << i;
+	}
+	DisplayEvents::Send(cue);
+}
+
 // The cause tells the rules that a reclaim took it: Rules/Exp leaves a giant's energy being at once (XSL0401_Script.lua:38-44)
 void EngineWorld::DestroyReclaimed(CB::UnitId unit) {
 	if (CUnit* u = Writable(unit))

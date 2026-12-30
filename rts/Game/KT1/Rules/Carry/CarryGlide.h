@@ -10,6 +10,7 @@
 
 namespace KT1::CarryGlide {
 void At(int32_t unit, float3& attach);
+bool LiftActive(int32_t unit, int32_t hostDef);
 }
 
 namespace KT1::CarryPads {

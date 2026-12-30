@@ -14,6 +14,7 @@
 
 #include "Game/KT1/Draw/FxBuild/BuildBeams.h"
 #include "Game/KT1/Draw/FxBuild/ReclaimStream.h"
+#include "Game/KT1/Draw/FxCommon/CommanderFx.h"
 
 namespace KT1::FxBuild {
 
@@ -49,6 +50,13 @@ constexpr float MUZZLE_GLOW = 0.5f;          // DESIGN: the muzzle's glow, of th
 constexpr float TEX_SPARK_TRAIL = 2.0f;      // DESIGN: a textured spark's streak, of the plain one
 }
 
+// Unit welds and captures use faction forms. Keep feature work and every reclaim backend unchanged.
+inline Core::Fx::Faction BeamFaction(const Core::Fx::UnitDefFx& def, const Core::Fx::BuildSample& w)
+{
+	if (w.targetIsFeature != 0 || !(Welds(w.kind) || w.kind == Core::Fx::BuildWork::Capture)) return def.faction;
+	return KT1::FxDraw::CommanderFaction(def);
+}
+
 struct ZapTarget { int32_t builder = -1, target = -1; };
 
 struct BeamsMemory {
@@ -76,6 +84,11 @@ struct FrameIn {                         // a unit under construction, in view a
 void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> builders, const BeamsEnv& env, float now);
 // the band of the nearest max_frames of them, added to the same list; `drawn`: their ids, nearest first (cleared first)
 void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> frames, std::vector<int32_t>& drawn);
+
+// DESIGN: at most twelve short boarding lights, after existing work and band allocation.
+constexpr int MAX_LIFTS = 12;
+bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to);
+void AddLiftGlows(BeamsState& s, std::span<const Vec3> sockets);
 
 } // namespace KT1::FxBuild
 

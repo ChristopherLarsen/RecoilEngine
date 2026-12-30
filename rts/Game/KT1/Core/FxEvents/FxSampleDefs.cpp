@@ -216,20 +216,23 @@ AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField
 	while (end < ecoCode.size() && std::isupper(static_cast<unsigned char>(ecoCode[end])) != 0) ++end;
 	const std::string_view cls = ecoCode.substr(at, end - at);
 	if (cls == "PGEN" || cls == "HYDRO") return AmbientKind::Power;
+	if (cls == "RADAR" || cls == "OMNI") return AmbientKind::Radar;
 	return cls == "MEX" ? AmbientKind::Extract : AmbientKind::None;
 }
 
 uint8_t AmbientTierOf(std::string_view ecoCode) {
 	constexpr uint8_t HYDRO = 4, TOP = 3;
 	const AmbientKind kind = AmbientKindOf(ecoCode, false);
-	if (kind == AmbientKind::None) return 0;
+	if (kind != AmbientKind::Power && kind != AmbientKind::Extract) return 0;
 	if (ecoCode.find("-HYDRO") != std::string_view::npos) return HYDRO;
 	return static_cast<uint8_t>(std::clamp(ecoCode[1] - '0', 1, static_cast<int>(TOP)));
 }
 
 void ReadMoveDesc(std::string_view desc, UnitDefFx& out) {
 	bool found = false;
-	out.loco = LocomotionOf(DescValue(desc, "a_loco", found));
+	const auto loco = DescValue(desc, "a_loco", found);
+	out.loco = LocomotionOf(loco);
+	Flag(out.flags, UnitDefFlag::SurfaceHull, loco == "wake");
 	out.legs = Byte(DescNumber(desc, "a_legs", DescNumber(desc, "legs", 0.0f)));
 	out.descW = DescNumber(desc, "w", 0.0f);
 	out.descL = DescNumber(desc, "l", 0.0f);
@@ -259,6 +262,10 @@ UnitNeed NeedOf(const UnitDefFx& def) {
 	need.builder = (def.flags & UnitDefFlag::Builder) != 0;
 	need.mayCloak = (def.flags & UnitDefFlag::CanCloak) != 0;
 	need.contrail = (def.flags & UnitDefFlag::CanFly) != 0;
+	need.submarine = (def.flags & UnitDefFlag::Submarine) != 0;
+	if (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth || def.ambient == AmbientKind::Radar)
+		need.field = def.ambient;
+	need.extractor = def.ambient == AmbientKind::Extract;
 	return need;
 }
 
@@ -312,6 +319,18 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 		|| Value(p, "kt1_stillhide_on") == "1");
 	Flag(out.flags, UnitDefFlag::CloakByDef, byDef);
 	Flag(out.flags, UnitDefFlag::Submarine, Value(p, "supcom_submarine") == "1");
+	// M001: the tier-one frigate art family and one verified Human destroyer. Exclude shared placeholders.
+	constexpr std::string_view FRIGATE = "t1_nav_frig_";
+	const auto model = Value(p, "art_model");
+	const bool frigate = model.size() == FRIGATE.size() + 1 && model.starts_with(FRIGATE);
+	if (frigate || model == "t2_nav_dest_a") {
+		const auto desc = Value(p, "pm_desc");
+		bool found = false;
+		Flag(out.flags, frigate ? UnitDefFlag::FrigateCrest : UnitDefFlag::DestroyerCrest,
+			DescValue(desc, "a_loco", found) == "wake"
+			&& DescValue(desc, "a_class", found) == "light_ship");
+	}
+	Flag(out.flags, UnitDefFlag::SiteGrows, synced.SiteGrows());
 	Flag(out.flags, UnitDefFlag::Giant, Value(p, "eco_tier") == config.blast.giant_tier);
 	out.radius = unit.radius;
 	out.height = unit.height;

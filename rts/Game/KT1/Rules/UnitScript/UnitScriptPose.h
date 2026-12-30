@@ -70,7 +70,9 @@ struct Pose {
 			for (const int b : *bones) {
 				Core::UnitScript::FootPoint w;
 				if (!PiecePos(u, b, w)) continue;
-				Event(kind, w.x, water ? 0.0f : std::max(CGround::GetHeightReal(w.x, w.z, false), 0.0f), w.z);
+				const float y = water ? 0.0f : std::max(CGround::GetHeightReal(w.x, w.z, false), 0.0f);
+				const bool quadPads = !water && U.loco == L_HOVER && kind == MoveKind::Downwash && bones->size() == 4;
+				Fx::Move(kind, size, float3(w.x, y, w.z), quadPads);
 				++n;
 			}
 		}

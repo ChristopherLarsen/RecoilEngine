@@ -87,7 +87,7 @@ void Pip(float x, float y, const Rgb& c, float radius) {
 	}
 }
 // the deposit prop (PLACEHOLDER look): three shaded crystal spikes
-void Prop() {
+void Prop(float alpha) {   // PARITY (W032): alpha is the stage share, so the crystal hands over to the far icon smoothly
 	constexpr float LEAN = 0.9f, BASE = 0.55f, SIDE = 0.45f;   // DESIGN: faces lit from one side
 	glBegin(GL_TRIANGLES);
 	for (const auto& s: SPIKES) {
@@ -97,7 +97,7 @@ void Prop() {
 			const auto& a = base[k];
 			const auto& b = base[(k + 1) % 4];     // DESIGN
 			const float shade = BASE + SIDE * (k % 2 == 1 ? 1.0f : SIDE);   // DESIGN
-			glColor4f(0.35f * shade, 0.85f * shade, 0.45f * shade, 1.0f);   // DESIGN
+			glColor4f(0.35f * shade, 0.85f * shade, 0.45f * shade, alpha);   // DESIGN
 			glVertex3f(a[0], 0.0f, a[1]);
 			glVertex3f(b[0], 0.0f, b[1]);
 			glVertex3f(x * LEAN, h, z * LEAN);
@@ -290,7 +290,7 @@ private:
 				glTranslatef(p.x, p.y, p.z);
 				glRotatef(p.heading, 0.0f, 1.0f, 0.0f);
 				glScalef(r, r * (p.y < 0.0f ? SEA_PROP : 1.0f), r);
-				Prop();
+				Prop(p.stage.prop);
 				glPopMatrix();
 			}
 		}
