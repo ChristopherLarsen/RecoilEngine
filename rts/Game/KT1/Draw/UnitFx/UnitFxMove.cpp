@@ -99,6 +99,29 @@ void StopCrests(MoveHistory& h, KT1::FxDraw::ParticlePool& pool, float now) {
 	h.crests = {};
 }
 
+// DESIGN (owner, 2026-12-29): a unit that sets off takes its idle rings with it. They fade over the first half second or so
+// of travel, so none stays behind on the water. The same share a second at every step rate.
+void FadeRings(MoveHistory& h, KT1::FxDraw::ParticlePool& pool, float now) {
+	constexpr float PER_SECOND = 8.0f, GONE = 0.01f;
+	const float keep = std::exp(-PER_SECOND * Core::Rate::StepSeconds());
+	for (auto& ref : h.rings) {
+		const int32_t i = ref.slot;
+		if (i < 0) continue;
+		if (i >= static_cast<int32_t>(pool.slots.size()) || pool.serials[i] != ref.serial || pool.ends[i] <= now) {
+			ref = {};
+			continue;
+		}
+		float& alpha = pool.slots[i].color[3];
+		alpha *= keep;
+		if (alpha < GONE) {
+			alpha = 0.0f;
+			ref = {};
+		}
+		pool.dirtyLo = pool.dirtyHi <= pool.dirtyLo ? i : std::min(pool.dirtyLo, i);
+		pool.dirtyHi = std::max(pool.dirtyHi, i + 1);
+	}
+}
+
 // DESIGN: a fast light ship outruns a stationary arc before it brightens. Move it along the hull axis
 // for two bow beats at most. Preserve the original width at every age.
 void MovingBow(UnitFxState& s, MoveHistory& h, const Frame& f, const Env& e, const MoveLook& bow, const Vec3& at, float fx, float fz,
@@ -132,6 +155,7 @@ bool Advance(SeenUnit& u, MoveHistory& h, const Env& e, int32_t step, int32_t dr
 		h.surfaceTeam = -1;
 		h.restTeam = -1;
 		h.crests = {};
+		h.rings = {};
 	}
 	if (step < drawnStep) {
 		if (!continuous) return false;
@@ -236,6 +260,7 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 		const Core::Fx::UnitDefFx& def = *u.def;
 		const Vec3& v = u.sample->vel;
 		const bool moving = v.x * v.x + v.z * v.z > threshold * threshold;
+		if (moving && history.rings[0].slot >= 0) FadeRings(history, PoolIn(s, Pool::MoveRipple), f.time.now);
 		const float flat = std::hypot(u.sample->front.x, u.sample->front.z);
 		const float fx = flat > 0.0f ? u.sample->front.x / flat : 0.0f, fz = flat > 0.0f ? u.sample->front.z / flat : 1.0f;
 		const Vec3 forward{fx * HEADING_SPEED, 0.0f, fz * HEADING_SPEED};
@@ -337,7 +362,11 @@ void EmitMovement(UnitFxState& s, const Frame& f, const Env& e, std::span<const 
 				Put(s, f, e, Pool::MoveSpray, rules.spray, {stern.x, WATER_LIFT, stern.z}, {-fx * 6.0f, SPRAY_UP, -fz * 6.0f},
 					scale, white, SPRAY_FALL);
 			} else if (Due(rules.ripple, f.time.step, u.unit)) {
-				Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
+				const int32_t slot = Put(s, f, e, Pool::MoveRipple, rules.ripple, {u.pos.x, WATER_LIFT, u.pos.z}, forward, scale, white);
+				if (slot >= 0) {
+					std::move_backward(history.rings.begin(), history.rings.end() - 1, history.rings.end());
+					history.rings[0] = {slot, PoolIn(s, Pool::MoveRipple).serials[slot]};
+				}
 			}
 		} else if (moving && !water && (hover || def.loco == Locomotion::Treads || def.loco == Locomotion::Wheels)) {
 			const auto lookup = [&](std::string_view key) -> const MoveLook* {

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // M001 draw trial. Rate checks use the live movement recipe and a 48 elmo/s heading.
 
+#include <algorithm>
 #include <string_view>
 
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
@@ -395,4 +396,45 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-LIMITS", "only a surface hull in navigable water c
 	KT1_CHECK(rig.counters.moveBubble > 0u);
 	const auto& bubbles = rig.P(Pool::MoveBubble);
 	for (int i = 0; i < bubbles.used; ++i) KT1_CHECK(Near(bubbles.slots[i].posBirth[1], -12.0f));
+}
+
+KT1_RATE_CASE("UFXW-MOVE-RING-FADE", "a unit that sets off takes its idle rings with it; one at rest keeps its own") {
+	const int hz = testCase.StepsPerSecond();
+	Rig rig(testCase, hz);
+	KT1::FxDraw::ParticlePoolConfig cfg;
+	cfg.max = 16;
+	KT1::FxDraw::InitPool(PoolIn(rig.s, Pool::MoveRipple), cfg);
+	rig.config.move.ripple.every_s = 2.0f;
+	rig.config.move.ripple.life = 6.0f;
+	rig.config.move.min_speed = 0.3f;
+	std::vector<Seen> units{Seen(0, 100), Seen(1, 200)};
+	for (auto& u : units) {
+		u.def.loco = Fx::Locomotion::Hover;
+		u.view.radius = 12;
+		u.view.groundY = -30;
+		u.view.pos.y = 6;
+	}
+	const Env e = rig.Ask();
+	const auto run = [&](int from, int to) {
+		for (int i = from; i < to; ++i) EmitMovement(rig.s, rig.At(i), e, Views(units), i);
+	};
+	const auto& rings = rig.P(Pool::MoveRipple);
+	const auto alpha = [&](float x) {      // the strongest ring at a unit's place
+		float most = 0.0f;
+		for (int32_t i = 0; i < rings.used; ++i)
+			if (Near(rings.slots[i].posBirth[0], x)) most = std::max(most, rings.slots[i].color[3]);
+		return most;
+	};
+	const float full = rig.config.move.ripple.alpha;
+	run(0, 3 * hz);
+	const auto born = rig.counters.moveRipple;
+	KT1_CHECK(born >= 3u && Near(alpha(100), full) && Near(alpha(200), full));
+	units[0].sample.vel = {24.0f / hz, 0, 0};
+	run(3 * hz, 3 * hz + hz / 10);
+	KT1_CHECK(alpha(100) > 0.0f && alpha(100) < full);     // it fades, it doesn't blink out
+	run(3 * hz + hz / 10, 4 * hz - 1);
+	KT1_CHECK(alpha(100) == 0.0f && Near(alpha(200), full));
+	units[0].sample.vel = {};
+	run(4 * hz - 1, 6 * hz);
+	KT1_CHECK(rig.counters.moveRipple > born && Near(alpha(100), full));     // at rest again: a new ring
 }
