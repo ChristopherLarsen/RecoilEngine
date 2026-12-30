@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/AI/AiApi.h"
@@ -245,6 +246,21 @@ int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first)
 	Flush();
 	if (CUnit* u = Doors::Unit(unit); u != nullptr && static_cast<size_t>(set) < tips.size()) UpgradeButtons(*u, set);
 	return 0;
+}
+
+OrderAnswer Abilities::PassAllow(const std::string& name, const OrderAsk& ask) {
+	const int32_t cmd = ask.Id();
+	const bool ours = name == SPECIAL ? cmd == SACRIFICE || cmd == REBUILD || cmd == ASSIST : cmd < 0 || UpgradeReason(cmd) != nullptr;
+	return ours ? OrderAnswer::Ask : OrderAnswer::Nothing;
+}
+
+bool Abilities::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == UPGRADES) UpgradeDestroyed(gone.unit);
+	else {
+		Destroyed(gone.unit);
+		Flush();
+	}
+	return true;
 }
 
 int Abilities::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <string>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
@@ -258,6 +259,10 @@ void Silo::BuildDefs() {
 void Silo::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({"Missile silos", 5, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});   // DESIGN: the gadget layer
 }
+OrderAnswer Silo::PassAllow(const std::string&, const OrderAsk& ask) {
+	const int32_t cmd = ask.Id();
+	return cmd == CMD_TACTICAL || cmd == CMD_STRATEGIC || cmd == CMD_BUILD || cmd == CMD_STOP ? OrderAnswer::Ask : OrderAnswer::Nothing;
+}
 void Silo::RunPass(const std::string&, int frame) {
 	ScopedTimer t(hashString("KT1::Silo"));
 	Frame(frame);
@@ -297,6 +302,11 @@ void Silo::Refused(int32_t unit, int32_t answer) {
 	if (answer == REFUSE_LAUNCH) Doors::Refuse(*u, "launch");
 	if (answer == REFUSE_RANGE) Doors::Refuse(*u, "launch_range");
 	if (answer == REFUSE_BUILD) Doors::Refuse(*u, "silobuild");
+}
+
+bool Silo::PassGone(const std::string& name, const UnitGone& gone) {
+	Destroyed(gone.unit);
+	return true;
 }
 
 int Silo::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {

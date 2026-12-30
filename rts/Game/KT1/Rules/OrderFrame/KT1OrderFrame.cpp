@@ -21,6 +21,7 @@
 #include <variant>
 #include <vector>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/SubDive/DiveState.h"
@@ -146,6 +147,10 @@ public:
 		Take();
 		OI::StepTurn();
 		OI::StepAutoSurface();
+	}
+	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override {
+		Take();
+		return OrderRules::AskRow(ask, ROWS);
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		Take();

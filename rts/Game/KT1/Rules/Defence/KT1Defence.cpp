@@ -406,6 +406,15 @@ public:
 		if (!taken) world.entries.clear();
 		DF::Step(state, frame, values, world);
 	}
+	bool PassShot(const std::string&, bool made, int projectile, int owner, int weapon) override {
+		if (made) ShotMade(projectile, true, owner, weapon);
+		else ShotGone(projectile);
+		return true;
+	}
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		state.DefenderGone(gone.unit);
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},   // DESIGN: the call-ins' arguments
 			{"UnitCreated", LUnitCreated, {0, 1}}, {"UnitDestroyed", LUnitDestroyed, {0}}});
@@ -554,26 +563,27 @@ private:
 	static int LProjectileCreated(lua_State* L) {
 		DefenceRule* r = Self(L);
 		const int wd = luaL_checkint(L, 3);
-		if (r == nullptr || wd < 0 || static_cast<size_t>(wd) >= r->state.flareWeapons.size()) return 0;
-		const int32_t owner = lua_isnumber(L, 2) ? lua_toint(L, 2) : NONE;
-		const int32_t ally = lua_isnumber(L, 2) ? r->world.AllyTeam(owner) : NONE;
-		if (r->state.isFlare[static_cast<size_t>(wd)])
-			r->state.FlareCreated(luaL_checkint(L, 1), ally, owner, wd);
-		if (r->state.isCharge[static_cast<size_t>(wd)])
-			r->state.ChargeCreated(luaL_checkint(L, 1), ally, owner, wd);
-		if (!r->missiles[static_cast<size_t>(wd)].known) return 0;
-		const MissileDef& m = r->missiles[static_cast<size_t>(wd)];
-		r->state.MissileCreated(luaL_checkint(L, 1), ally, m.health, m.kind);
+		if (r != nullptr) r->ShotMade(luaL_checkint(L, 1), lua_isnumber(L, 2), lua_toint(L, 2), wd);
 		return 0;
+	}
+	void ShotMade(int32_t pro, bool owned, int32_t by, int wd) {
+		if (wd < 0 || static_cast<size_t>(wd) >= state.flareWeapons.size()) return;
+		const int32_t owner = owned ? by : NONE;
+		const int32_t ally = owned ? world.AllyTeam(owner) : NONE;
+		if (state.isFlare[static_cast<size_t>(wd)]) state.FlareCreated(pro, ally, owner, wd);
+		if (state.isCharge[static_cast<size_t>(wd)]) state.ChargeCreated(pro, ally, owner, wd);
+		const MissileDef& m = missiles[static_cast<size_t>(wd)];
+		if (m.known) state.MissileCreated(pro, ally, m.health, m.kind);
+	}
+	void ShotGone(int32_t pro) {
+		state.MissileGone(pro);
+		state.FlareGone(pro);
+		state.ChargeGone(pro);
+		state.InterceptorGone(pro);
 	}
 
 	static int LProjectileDestroyed(lua_State* L) {
-		if (DefenceRule* r = Self(L)) {
-			r->state.MissileGone(luaL_checkint(L, 1));
-			r->state.FlareGone(luaL_checkint(L, 1));
-			r->state.ChargeGone(luaL_checkint(L, 1));
-			r->state.InterceptorGone(luaL_checkint(L, 1));
-		}
+		if (DefenceRule* r = Self(L)) r->ShotGone(luaL_checkint(L, 1));
 		return 0;
 	}
 
