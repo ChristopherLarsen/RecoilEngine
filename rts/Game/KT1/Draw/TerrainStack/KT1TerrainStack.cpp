@@ -165,7 +165,7 @@ public:
 private:
 	struct Loc { GLint lightDir = -1, ambient = -1, diffuse = -1, density = -1, cameraPos = -1, shadowsOn = -1, mapSize = -1,
 	             shadowTex = -1, shadowMat = -1, waterBase = -1, waterMin = -1, waterAbsorb = -1, infoTex = -1, infoGen = -1,
-	             infoMul = -1, infoOn = -1, fidelity = -1, skipUnseen = -1, share = -1, sunLow = -1, sunSpan = -1, playableRect = -1; bool mapSizeVec4 = false; };
+	             infoMul = -1, infoOn = -1, fidelity = -1, groundEase = -1, skipUnseen = -1, share = -1, sunLow = -1, sunSpan = -1, playableRect = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
 
@@ -260,6 +260,7 @@ private:
 		uniforms.infoMul = loc("infoTexIntensityMul");
 		uniforms.infoOn = loc("infoTexOn");
 		uniforms.fidelity = loc("fidelity");             // RND-001 20-070: the level-of-detail tier (Tier())
+		uniforms.groundEase = loc("groundEase");         // KT1GroundEase; an older game's shader has none
 		uniforms.skipUnseen = loc("skipUnseen");         // KT1TerrainSkip; an older game's shader has none
 		uniforms.share = loc("shareReads");              // KT1TerrainShare
 		uniforms.sunLow = loc("sunLow");
@@ -337,6 +338,7 @@ private:
 		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
+		if (u.groundEase >= 0) glUniform1f(u.groundEase, PictureCuts::Now().groundEase);     // the shader reads it on the full path only
 		if (u.skipUnseen >= 0) glUniform1i(u.skipUnseen, skipUnseen ? 1 : 0);
 		if (u.share >= 0) glUniform1i(u.share, share);
 		if ((share & 1) != 0) {

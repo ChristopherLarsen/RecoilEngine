@@ -5,6 +5,7 @@
 
 #include "AutoCutSeries.h"
 #include "Game/KT1/Core/AutoCut/AutoCut.h"
+#include "Game/KT1/Core/AutoCut/GroundEase.h"
 
 #include <algorithm>
 #include <span>
@@ -224,4 +225,87 @@ KT1_CASE("ACUT-STEPS", "no step is the player's own picture, each one only takes
 	KT1_CHECK(c.markReach > 0.9f && c.markReach < 1.0f);
 	for (int i = 0; i < 20; ++i) c = Toward(c, At(TOP), 0.1f);
 	KT1_CHECK(c == At(TOP));
+}
+
+namespace {
+
+constexpr float CLOSE = 600.0f;   // elmos across: a close fight
+// seconds of pictures with a wait for a display or a cap of `every` ms; true if the rule turned
+bool Run(GroundEase& g, float seconds, float work, float every, float width = CLOSE) {
+	bool turned = false;
+	for (float t = 0.0f; t < seconds * 1000.0f; ) {
+		const float wall = std::max(work, every);
+		turned |= g.Frame({wall, 0.0f, wall - work, work}, width);
+		t += wall;
+	}
+	return turned;
+}
+
+} // namespace
+
+KT1_CASE("ACUT-GROUND-ZOOM", "zoomed out the ground fades to the 60 path, never jumps, and is full again close up") {
+	GroundEase g;
+	const GroundConfig c;
+	float before = 0.0f, most = 0.0f;
+	for (float w = 300.0f; w < 8000.0f; w *= 1.02f) {
+		g.Frame({10.0f, 0.0f, 5.0f, 5.0f}, w);
+		KT1_CHECK(g.Now() >= before);
+		most = std::max(most, g.Now() - before);
+		before = g.Now();
+		if (w <= c.wideFrom) KT1_CHECK_EQ(g.Now(), 0.0f);
+		if (w >= c.wideTo) KT1_CHECK_EQ(g.Now(), 1.0f);
+	}
+	KT1_CHECK(most < 0.1f);
+	g.Frame({10.0f, 0.0f, 5.0f, 5.0f}, CLOSE);
+	KT1_CHECK_EQ(g.Now(), 0.0f);
+}
+
+KT1_CASE("ACUT-GROUND-RATE", "under 60 pictures a second it goes at every zoom, whatever is slow, and comes back only with clear room") {
+	GroundEase g;
+	KT1_CHECK(!Run(g, 20.0f, 16.0f, 16.667f));          // a display at 60, just reached
+	KT1_CHECK(!Run(g, 20.0f, 5.0f, 16.683f));           // one at 59.94
+	KT1_CHECK(Run(g, 2.0f, 18.0f, 0.0f));               // 55
+	KT1_CHECK(g.Slow() && g.Now() > 0.0f && g.Now() < 1.0f);
+	Run(g, 4.0f, 18.0f, 0.0f);
+	KT1_CHECK_EQ(g.Now(), 1.0f);
+	KT1_CHECK(!Run(g, 20.0f, 15.0f, 0.0f));             // 66: above 60, no clear room
+	KT1_CHECK(Run(g, 5.0f, 12.0f, 16.667f));            // room for 83 on a display at 60
+	Run(g, 4.0f, 12.0f, 16.667f);
+	KT1_CHECK_EQ(g.Now(), 0.0f);
+	GroundEase simulation;                              // the simulation is the limit
+	for (int i = 0; i < 40; ++i) simulation.Frame({100.0f, 85.0f, 0.0f, 10.0f}, CLOSE);
+	KT1_CHECK(simulation.Slow());
+	GroundEase capped;                                  // a cap at 30: the rate alone counts, and it does not swing
+	Run(capped, 60.0f, 5.0f, 33.3f);
+	KT1_CHECK(capped.Slow());
+	KT1_CHECK_EQ(capped.Changes(), 1);
+}
+
+KT1_CASE("ACUT-GROUND-CALM", "one hitch or a pause turns nothing; a rate that swings turns it less and less often") {
+	GroundEase g;
+	Run(g, 5.0f, 8.0f, 0.0f);
+	g.Frame({300.0f, 0.0f, 0.0f, 8.0f}, CLOSE);
+	KT1_CHECK(!Run(g, 5.0f, 8.0f, 0.0f));
+	g.Frame({5000.0f, 0.0f, 0.0f, 8.0f}, CLOSE);
+	KT1_CHECK(!Run(g, 5.0f, 8.0f, 0.0f));
+	for (int i = 0; i < 40; ++i) {                      // ten minutes, slow and quick in turn
+		Run(g, 5.0f, 20.0f, 0.0f);
+		Run(g, 10.0f, 10.0f, 0.0f);
+	}
+	KT1_CHECK(g.Changes() >= 2 && g.Changes() <= 30);
+}
+
+KT1_CASE("ACUT-GROUND-PARTS", "each rule has its own switch; off, the player's own ground is back") {
+	GroundEase g;
+	g.SetParts(ByZoom);
+	KT1_CHECK(!Run(g, 10.0f, 30.0f, 0.0f));
+	KT1_CHECK_EQ(g.Now(), 0.0f);
+	g.SetParts(ByRate);
+	Run(g, 10.0f, 8.0f, 0.0f, 8000.0f);
+	KT1_CHECK_EQ(g.Now(), 0.0f);
+	Run(g, 10.0f, 30.0f, 0.0f);
+	KT1_CHECK_EQ(g.Now(), 1.0f);
+	g.SetParts(0);
+	Run(g, 10.0f, 30.0f, 0.0f, 8000.0f);
+	KT1_CHECK_EQ(g.Now(), 0.0f);
 }

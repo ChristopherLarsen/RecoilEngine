@@ -46,6 +46,10 @@ struct Config {
 	float simLimits = 0.60f;    // DESIGN: and the simulation more than this: the simulation is the limit
 };
 
+struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
+// the newest pictures of a span of seconds, without their longest one if asked; false: not enough pictures yet
+bool Look(const std::deque<Picture>& seen, float span, bool dropLongest, Figures& out);
+
 class Controller {
 public:
 	explicit Controller(const Config& config = {}): cfg(config) {}
@@ -55,12 +59,10 @@ public:
 	int Level() const { return level; }
 	int CutCount() const { return cuts; }
 	int BackCount() const { return backs; }
-	struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
 	const Figures& Last() const { return last; }     // of the last look
 	float Hold() const { return hold; }
 
 private:
-	bool Look(float span, bool dropLongest, Figures& out) const;   // false: not enough pictures yet
 	bool Move(int by);
 	Config cfg;
 	bool on = true;
