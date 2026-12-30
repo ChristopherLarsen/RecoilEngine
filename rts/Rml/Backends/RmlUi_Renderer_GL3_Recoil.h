@@ -122,7 +122,7 @@ private:
 
 	void Add(const HeldCall& call);
 	void Draw(const HeldCall& call);
-	void DrawAndForget();
+	void DrawAndForget(int line = __builtin_LINE()); // the line: for KT1HudReuseLog
 	void DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation, Rml::TextureHandle texture);
 	void DrawShader(Rml::CompiledShaderHandle shader_handle, Rml::CompiledGeometryHandle geometry_handle, Rml::Vector2f translation);
 	void DrawToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation);

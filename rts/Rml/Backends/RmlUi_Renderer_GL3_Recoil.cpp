@@ -713,7 +713,7 @@ struct RenderInterface_GL3_Recoil::HeldCall {
 
 struct RenderInterface_GL3_Recoil::HudReuse {
 	bool log = false;
-	int logged = 0, changed = 0;
+	int logged = 0, changed = 0, forgot = 0;
 	KT1::Core::DrawHost::PictureReuse<HeldCall> picture;
 	bool allowed = false;
 	bool inFrame = false;
@@ -755,7 +755,7 @@ RenderInterface_GL3_Recoil::~RenderInterface_GL3_Recoil()
 void RenderInterface_GL3_Recoil::SetViewport(int width, int height, int offset_x, int offset_y)
 {
 	if (Rml::Math::Max(width, 1) != viewport_width || Rml::Math::Max(height, 1) != viewport_height)
-		reuse->picture.Forget(); // KT1 hook: HUD picture reuse
+		reuse->picture.Forget(), reuse->forgot = __LINE__; // KT1 hook: HUD picture reuse
 	viewport_width = Rml::Math::Max(width, 1);
 	viewport_height = Rml::Math::Max(height, 1);
 	viewport_offset_x = offset_x;
@@ -892,10 +892,11 @@ void RenderInterface_GL3_Recoil::EndFrame()
 				return "kind=" + std::to_string(static_cast<int>(c.kind)) + " x=" + std::to_string(static_cast<int>(c.translation.x))
 					+ " y=" + std::to_string(static_cast<int>(c.translation.y)) + " geometry=" + std::to_string(c.geometrySerial);
 			};
-			LOG("[HUDREUSE] anew %d of %d; call %d of %d (was %d): now %s, before %s", reuse->changed, reuse->logged,
+			LOG("[HUDREUSE] anew %d of %d; forgotten by line %d; call %d of %d (was %d): now %s, before %s", reuse->changed, reuse->logged, reuse->forgot,
 				at == SIZE_MAX ? -1 : static_cast<int>(at), static_cast<int>(now.size()), static_cast<int>(before.size()), text(now).c_str(), text(before).c_str());
 		}
 	}
+	reuse->forgot = 0;
 	if (KT1::UiLooks::Now() == KT1::UiLooks::CHECK) {
 		reuse->anew += !reused;
 		if (++reuse->pictures == 500) { // DESIGN: frames a line
@@ -1068,8 +1069,9 @@ void RenderInterface_GL3_Recoil::DrawHeldCalls()
 }
 
 // For what a list of calls cannot describe: the frame draws at once and the next one does not compare itself with it
-void RenderInterface_GL3_Recoil::DrawAndForget()
+void RenderInterface_GL3_Recoil::DrawAndForget(int line)
 {
+	reuse->forgot = line;
 	DrawHeldCalls();
 	reuse->picture.Forget();
 }

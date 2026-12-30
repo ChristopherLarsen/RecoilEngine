@@ -354,9 +354,38 @@ private:
 			for (const auto& row: view->rows) Wire(row);
 		}
 		for (const auto& row: view->rows) Figures(row, look);
+		if (Bulkhead()) ReplayHead(*view);
 		Class("sb-spec", "hidden", !M::Spectating());
 		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
 		HudKit::Text("sb-mode", "Material / Power: " + (look.mode == Score::Mode::Stored ? std::string("stored") : modeText));
+	}
+
+	// Bulkhead, watching: both teams' figures over the game, or the viewed army's own while watching as that player
+	void ReplayHead(const HudScoreView& view) {
+		Class("replayhead", "hidden", !look.observer || hidden);
+		if (!look.observer) return;
+		struct Side { std::string name; std::string colour; std::array<float, 2> income{}, stored{}; float units = 0.0f; };
+		std::map<int, Side> sides;
+		for (const auto& row: view.rows) {
+			if (look.player >= 0 && row.team != look.player) continue;
+			auto& side = sides[row.allyTeam];
+			if (side.colour.empty()) side.colour = Colour(row);
+			side.name += (side.name.empty() ? "" : ", ") + row.name;
+			for (size_t i = 0; i < side.income.size(); ++i) {
+				side.income[i] += Score::Figure(row.resources[i], Score::Mode::Income).value_or(0.0f);
+				side.stored[i] += Score::Figure(row.resources[i], Score::Mode::Stored).value_or(0.0f);
+			}
+			side.units += row.count.value_or(0.0f);
+		}
+		std::string out;
+		for (const auto& [ally, side]: sides) {
+			out += "<div class=\"rh-side\"><div class=\"rh-name\" style=\"color: " + side.colour + ";\">" + Esc(side.name) + "</div>";
+			static constexpr const char* KIND[] = {"rh-r1", "rh-r2"};
+			for (size_t i = 0; i < side.income.size(); ++i)
+				out += std::string("<span class=\"") + KIND[i] + "\">+" + Format(side.income[i]) + (look.player >= 0 ? " (" + Format(side.stored[i]) + ")" : std::string()) + "</span>";
+			out += "<span class=\"rh-u\">" + Whole(side.units) + " units</span></div>";
+		}
+		HudKit::Text("replayhead", out);
 	}
 
 	std::string List(const HudScoreView& view) {   // in the order of the marks, a line between two teams
