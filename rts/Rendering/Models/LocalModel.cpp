@@ -63,6 +63,7 @@ void LocalModel::SetModel(const S3DModel* model, bool initialize)
 			S3DModelPiece* omp = model->GetPiece(n);
 
 			pieces[n].original = omp;
+			pieces[n].NamePiece(); // KT1 hook: PosePause
 		}
 
 		pieces[0].UpdateChildTransformRec(true);

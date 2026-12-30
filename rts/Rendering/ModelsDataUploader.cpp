@@ -157,6 +157,9 @@ namespace Impl {
 			ssbo = std::move(IStreamBuffer<DataType>::CreateInstance(p));
 		}
 
+		// KT1 hook: a new buffer holds nothing yet, and slots marked before it was made were marked for another count of buffers
+		ul.SetNeedUpdateAll();
+
 		ssbo->BindBufferRange(bindingIdx);
 	}
 

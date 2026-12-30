@@ -21,6 +21,7 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Game/KT1/Host/PosePause.h" // KT1 hook: earlier poses only for units in the picture
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Rules/UnitScript/GroundStance.h" // KT1 hook: feet on uneven ground
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: who may carry a deck
@@ -466,7 +467,14 @@ void CUnitHandler::UpdatePreFrame()
 	// same values a serial pass computes); nothing synced reads them. Same chunking as UpdateUnitWeaponVectors.
 	for_mt_chunk(0, activeUnits.size(), [this](const int idx) {
 		CUnit* unit = activeUnits[idx];
-		if (!SupComUnitUnchanged(unit)) unit->UpdatePrevFrameTransform(); // supcom: SupComUnitStatic.h
+		if (!SupComUnitUnchanged(unit)) { // supcom: SupComUnitStatic.h
+			if (!KT1::PosePause::Wanted(unit->id)) { // KT1 hook: PosePause. Its place is kept, its pieces are not
+				unit->preFrameTra = Transform{ CQuaternion::MakeFrom(unit->GetTransformMatrix(true)), unit->pos };
+				return;
+			}
+			unit->UpdatePrevFrameTransform();
+		}
+		KT1::PosePause::Kept(unit->id, gs->frameNum);
 	}, 1, 64);
 
 	inUpdateCall = false;

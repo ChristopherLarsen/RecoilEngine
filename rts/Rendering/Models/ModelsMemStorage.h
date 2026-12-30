@@ -25,6 +25,7 @@ public:
 	void Reset();
 
 	size_t Allocate(size_t numElems);
+	bool onlyChanged = false; // KT1 hook: KT1TransformsOnChange, set per drawn frame
 
 	void Free(size_t firstElem, size_t numElems, const MyType* T0 = nullptr);
 
@@ -135,6 +136,15 @@ public:
 		assert(offset >= 0 && offset < numElems);
 
 		return transformsMemStorage.UpdateIfChanged(firstElem + offset, std::forward<MyTypeLike>(newValue), EqCmp);
+	}
+
+	// KT1 hook: a piece that a script touched but left where it was is not sent again
+	template<typename MyTypeLike = TransformsMemStorage::MyType>
+	void UpdatePiece(std::size_t offset, MyTypeLike&& newValue) {
+		if (transformsMemStorage.onlyChanged)
+			UpdateIfChanged(offset, std::forward<MyTypeLike>(newValue));
+		else
+			UpdateForced(offset, std::forward<MyTypeLike>(newValue));
 	}
 
 	template<typename MyTypeLike = TransformsMemStorage::MyType> // to force universal references

@@ -87,6 +87,7 @@ private:
 	bool UpdateGeometryBuffer(bool init);
 
 	bool alwaysDispatchEvents = false;
+	bool deferredAllowed = false; // KT1 hook: KT1DeferredData
 	bool combinedAllowed = false;
 protected:
 	CSMFReadMap* smfMap;
