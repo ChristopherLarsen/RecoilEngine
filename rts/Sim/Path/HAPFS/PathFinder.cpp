@@ -290,6 +290,13 @@ static bool StepGapStandersOn()
 	return on;
 }
 
+// KT1 hook: W021 (TrafficChecks.h GroundBetweenBlocks). Synced mod option SupComStepGapGround (default 1), 0: the ground of the nodes alone
+static bool StepGapGroundOn()
+{
+	static const SupComSimSwitch::Switch on{"SupComStepGapGround", true};
+	return on;
+}
+
 // KT1 hook: PTH-008-E3. Synced mod option SupComStanderAcross (default 1), 0: a standing unit counts on the squares of the ground map alone
 static bool StanderAcrossOn()
 {
@@ -335,6 +342,9 @@ void CPathFinder::TestNeighborSquares(
 			return CMoveMath::GetPosSpeedMod(moveDef, sq.x, sq.y);
 		return CMoveMath::GetPathSpeedMod(moveDef, sq.x, sq.y);
 	};
+	// KT1 hook: W021, the ground between two nodes. Directional classes keep the stock test: their slopes differ by the way they go
+	const bool groundBetween = !moveDef.allowDirectionalPathing && StepGapGroundOn();
+	const float hereSpeed = groundBetween ? CMoveMath::GetPosSpeedMod(moveDef, squarePos.x, squarePos.y) : 0.0f;
 	const auto empty = [](int x, int z) { // KT1 hook: movement field
 		const unsigned i = z * mapDims.mapx + x;
 		return KT1::field.Active() ? KT1::field.Empty(i) : groundBlockingObjectMap.GetCellUnsafeConst(i).empty();
@@ -382,6 +392,12 @@ void CPathFinder::TestNeighborSquares(
 			// PTH-009-B: a standing unit there makes the step dear, as one on the node does; it counts by its own square's distance
 			if ((between & MMBT::BLOCK_MOBILE) && StepGapStandersOn() && StanderCounts(owner, (squarePos + ngbSquareCoors) / 2, pfDef))
 				sqState.blockMask |= MMBT::BLOCK_MOBILE_BETWEEN;
+		}
+
+		if (groundBetween && KT1::Core::Move::GroundBetweenBlocks(squarePos.x, squarePos.y, ngbSquareCoors.x, ngbSquareCoors.y,
+				moveDef.xsize, moveDef.zsize, hereSpeed, [&moveDef](int x, int z) { return CMoveMath::GetPosSpeedMod(moveDef, x, z); })) {
+			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
+			continue;
 		}
 
 		// PTH-008-E3: a standing unit closes every square it really stands on, not only the one the ground map holds it on. Near the start only
