@@ -1,6 +1,7 @@
 #include "LocalModelPiece.hpp"
 
 #include "3DModelPiece.hpp"
+#include "Game/KT1/Core/DrawHost/PosePause.h" // KT1 hook: pieces no one can see moving
 #include "LocalModel.hpp"
 #include "Rendering/GL/myGL.h"
 #include "System/Misc/TracyDefs.h"
@@ -23,6 +24,8 @@ CR_REG_METADATA(LocalModelPiece, (
 	CR_MEMBER(colvol),
 
 	CR_IGNORED(wasUpdated),
+	CR_IGNORED(pictureOnly),
+	CR_IGNORED(stood),
 	CR_MEMBER(noInterpolation),
 	CR_MEMBER(dirty),
 
@@ -72,7 +75,10 @@ LocalModelPiece::LocalModelPiece(const S3DModelPiece* piece)
 	children.reserve(piece->children.size());
 
 	colvol = new CollisionVolume(piece->GetCollisionVolume());
+	NamePiece();
 }
+
+void LocalModelPiece::NamePiece() { pictureOnly = KT1::Core::DrawHost::PosePause::PictureOnly(original->name); }
 
 LocalModelPiece::~LocalModelPiece()
 {

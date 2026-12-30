@@ -20,6 +20,7 @@
 #include "Map/ReadMap.h"
 #include "Game/Camera.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: visual model scale
+#include "Game/KT1/Host/PosePause.h" // KT1 hook: pieces no one can see moving
 #include "Game/GlobalUnsynced.h"
 #include "Game/CameraHandler.h"
 #include "Sim/Objects/SolidObject.h"
@@ -167,7 +168,7 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 	// check if already uploaded
 	auto lastUploadFrameIt = lastSyncedFrameUpload.find(o);
 	assert(lastUploadFrameIt != lastSyncedFrameUpload.end());
-	if (lastUploadFrameIt->second >= gs->frameNum)
+	if (lastUploadFrameIt->second >= gs->frameNum && !KT1::PosePause::Overdue(o)) // KT1 hook: PosePause
 		return;
 
 	ScopedTransformMemAlloc& stma = GetObjectTransformMemAlloc(o);
@@ -180,8 +181,16 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 	stma.UpdateIfChanged(0, tmPrev);
 	stma.UpdateIfChanged(1, tmCurr);
 
+	// KT1 hook: PosePause
+	const bool still = KT1::PosePause::Still(o);
+	const bool earlier = KT1::PosePause::EarlierPose(o);
+
 	for (int i = 0; i < o->localModel.pieces.size(); ++i) {
 		const LocalModelPiece& lmp = o->localModel.pieces[i];
+
+		const bool stands = still && lmp.PictureOnly(); // KT1 hook: PosePause
+		if (stands && lmp.Stood() && lmp.GetScriptVisible())
+			continue;
 
 		const auto& lmpTransform = lmp.GetModelSpaceTransform(); //forces dirty / wasUpdated recalculation if no other method called it yet
 
@@ -193,11 +202,13 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 			stma.UpdatePiece(2 * (1 + i) + 0, Transform::Zero());
 			stma.UpdatePiece(2 * (1 + i) + 1, Transform::Zero());
 			lmp.ResetWasUpdated();
+			lmp.SetStood(false);
 			continue;
 		}
 
-		stma.UpdatePiece(2 * (1 + i) + 0, lmp.GetEffectivePrevModelSpaceTransform());
+		stma.UpdatePiece(2 * (1 + i) + 0, (earlier && !stands) ? lmp.GetEffectivePrevModelSpaceTransform() : lmpTransform);
 		stma.UpdatePiece(2 * (1 + i) + 1, lmpTransform);
+		lmp.SetStood(stands);
 
 		lmp.ResetWasUpdated();
 	}
@@ -230,7 +241,9 @@ inline void CModelDrawerDataBase<T>::UpdateCommon(T* o)
 	o->previousDrawFlag = o->drawFlag;
 	UpdateObjectDrawFlags(o);
 
-	if (o->alwaysUpdateMat || (o->drawFlag > DrawFlags::SO_NODRAW_FLAG && o->drawFlag < DrawFlags::SO_DRICON_FLAG))
+	const bool drawn = o->alwaysUpdateMat || (o->drawFlag > DrawFlags::SO_NODRAW_FLAG && o->drawFlag < DrawFlags::SO_DRICON_FLAG);
+	KT1::PosePause::Drawn(o, drawn); // KT1 hook: PosePause
+	if (drawn)
 		UpdateObjectTrasform(o);
 
 	UpdateObjectUniforms(o);

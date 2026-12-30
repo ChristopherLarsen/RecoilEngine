@@ -102,6 +102,12 @@ struct LocalModelPiece
 	bool GetScriptVisible() const { return scriptSetVisible; }
 	void SetScriptVisible(bool b);
 
+	// KT1 hook: picture only (Game/KT1/Host/PosePause.h). Its name is one of a leg, a wheel, a rotor...; it was last sent to the graphics card standing still
+	bool PictureOnly() const { return pictureOnly; }
+	bool Stood() const { return stood; }
+	void SetStood(bool b) const { stood = b; }
+	void NamePiece();
+
 	void SavePrevModelSpaceTransform();
 	Transform GetEffectivePrevModelSpaceTransform() const;
 
@@ -129,6 +135,8 @@ private:
 	float3 dir;      // cached copy of original->GetEmitDir()
 
 	mutable std::array<bool, 2> wasUpdated; // currFrame, prevFrame
+	bool pictureOnly = false;     // KT1 hook: PosePause, not saved
+	mutable bool stood = false;
 	bool scriptSetVisible; // TODO: add (visibility) maxradius!
 public:
 	bool blockScriptAnims; // if true, Set{Position,Rotation} are ignored for this piece
