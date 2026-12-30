@@ -20,6 +20,7 @@
 //               Take() -> {{what, ...}}   what the screens asked since: go, back, restart, quit, remember, echo, focus
 // Doc:        game-build docs/engine/rules/front.md
 
+#include "Game/KT1/Core/HudHost/HudLook.h"
 #include "FrontData.h"
 #include "FrontLua.h"
 #include "FrontScreens.h"
@@ -93,6 +94,8 @@ public:
 		if (s == nullptr) return;
 		if (profile.IsTable()) host->profile = std::move(profile);
 		current = s;
+		// every screen takes the player's look (bulkhead.rcss); those without their own arrangement get its plates and buttons
+		host->Class("fe-body", "bulkhead", Core::HudHost::LookOf(host->Recall(Core::HudHost::LOOK_KEY).Text()) == Core::HudHost::Look::Bulkhead);
 		s->Enter();
 	}
 	void Leave() {
