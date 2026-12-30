@@ -36,10 +36,10 @@ struct Frame {
 
 // AutoCut: what is too small on screen casts no shadow
 constexpr float LINES = 1080.0f;   // DESIGN: the picture height PictureCuts' sizes are given for
-struct Small {
+struct TooSmall {
 	float share = 0.0f;   // radius over distance
 	float3 eye;
-} small;
+} tooSmall;
 
 Planes PlanesOf(uint32_t cameraType) {
 	const CCamera* cam = CCameraHandler::GetCamera(cameraType);
@@ -61,8 +61,8 @@ void Begin() {
 	frame = Frame{};
 	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	// a radius r at distance d is r / (d * tanHalfFov) of the picture's height wide
-	small.share = PictureCuts::Now().shadowMinPx / LINES * player->GetTanHalfFov();
-	small.eye = player->GetPos();
+	tooSmall.share = PictureCuts::Now().shadowMinPx / LINES * player->GetTanHalfFov();
+	tooSmall.eye = player->GetPos();
 	if (!configHandler->GetBool("KT1ShadowCull") || readMap == nullptr) return;
 	const auto& sky = ISky::GetSky();
 	if (sky == nullptr || sky->GetLight() == nullptr) return;
@@ -79,7 +79,7 @@ void Begin() {
 }
 
 bool Skip(const float3& mid, float radius) {
-	if (small.share > 0.0f && radius < small.share * mid.distance(small.eye)) return true;
+	if (tooSmall.share > 0.0f && radius < tooSmall.share * mid.distance(tooSmall.eye)) return true;
 	if (!frame.on) return false;
 	const float wide = radius + MARGIN;
 	return !Reaches(frame.view, mid, wide) && !(frame.reflection && Reaches(frame.mirror, mid, wide));
