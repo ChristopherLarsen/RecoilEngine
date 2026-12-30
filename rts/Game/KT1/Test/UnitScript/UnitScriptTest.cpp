@@ -1138,3 +1138,19 @@ KT1_CASE("US-CHARGE-WATCH", "the step looks at a unit's charges only while a gun
 	}
 	KT1_CHECK(looks < 70 && !ChargeWatch::Charged(watched));
 }
+
+KT1_CASE("UNITSCRIPT-RAISED-FLASH", "the flash of a gun modelled raised leaves along its barrel at every bearing, not below it") {
+	struct Dir { float x, y, z; };
+	constexpr float REST = 0.698f;   // 40 degrees
+	for (const float bearing : {0.0f, 1.0f, 2.5f, -2.0f}) {
+		for (const float aim : {0.1f, 0.698f, 1.17f, 1.5f}) {
+			const float turned = aim - REST;   // what the pitch piece is turned by
+			const Dir piece{std::sin(bearing) * std::cos(turned), std::sin(turned), std::cos(bearing) * std::cos(turned)};
+			const Dir d = AlongBarrel(piece, std::cos(REST), std::sin(REST));
+			KT1_CHECK(std::fabs(d.y - std::sin(aim)) < 1e-5f);
+			KT1_CHECK(std::fabs(d.x - std::sin(bearing) * std::cos(aim)) < 1e-5f && std::fabs(d.z - std::cos(bearing) * std::cos(aim)) < 1e-5f);
+		}
+	}
+	const Dir up = AlongBarrel(Dir{0, 1, 0}, std::cos(REST), std::sin(REST));
+	KT1_CHECK(up.x == 0 && up.y == 1 && up.z == 0);
+}
