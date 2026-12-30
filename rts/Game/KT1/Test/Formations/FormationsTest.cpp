@@ -404,7 +404,6 @@ KT1_CASE("FRM-CORE-SPLIT-ORDERS", "while a large group starts, a new order for t
 	KT1_CHECK(s.batches.empty() && s.groups.empty());
 }
 KT1_CASE("FRM-CORE-SPLIT-POSE", "a group moved on in steps keeps its places; the old group stands until each unit's turn") {
-	const auto living = [](UnitId) { return true; };
 	State s;
 	const int32_t g = s.NewGroup(0, 1, {}, 0, 2);
 	s.groups[g].ids = {1, 2};
@@ -414,10 +413,34 @@ KT1_CASE("FRM-CORE-SPLIT-POSE", "a group moved on in steps keeps its places; the
 		s.held[id].group = g;
 		s.held[id].x = static_cast<float>(id);
 	}
-	const int32_t n = s.CopyGroupPose(g, 40, 50, 0, 1, living);
+	const int32_t n = s.CopyGroupPose(g, 40, 50, 0, 1);
+	s.LeadCopy(n, {1, 2});
 	KT1_CHECK(n == g + 1 && s.groups[n].cx == 40 && s.groups[n].leader == 2 && s.groups[n].ids.empty() && s.leads[n].priority.size() == 2 && !s.leads[n].arrived);
 	KT1_CHECK(s.groups[g].cx == 0 && s.groups[g].ids.size() == 2 && s.held[1].x == 1);
-	KT1_CHECK(s.CopyGroupPose(g, 40, 50, 0, -1, living) == 0 && s.CopyGroupPose(99, 40, 50, 0, 1, living) == 0);   // about face: a new plan
+	KT1_CHECK(s.CopyGroupPose(g, 40, 50, 0, -1) == 0 && s.CopyGroupPose(99, 40, 50, 0, 1) == 0);   // about face: a new plan
+}
+KT1_CASE("FRM-CORE-SPLIT-LEADER", "a group that starts in steps has a living leader of its own from the first one on") {
+	State s;
+	const int32_t ground = s.NewGroup(0, 1, {}, 0, 7), g = s.NewGroup(0, 1, {}, 0, 7, Layer::Air);
+	s.leads[ground].form = s.leads[g].form = s.leads[g].arrived = true;
+	s.leads[g].follows = ground;                                        // it flew over the ground group, whose leader 7 it had
+	s.leads[g].priority = {{1, 3}, {2, 5}, {3, 4}};
+	const int32_t n = s.CopyGroupPose(g, 40, 50, 0, 1);
+	s.LeadCopy(n, {1, 2, 3});
+	KT1_CHECK(s.groups[n].leader == 2 && s.leads[n].follows == 0);
+	s.LeadCopy(n, {1, 3});                                              // 2 is dead or not ordered on
+	KT1_CHECK(s.groups[n].leader == 3);
+	s.leads[n].form = true;
+	bool lost = false;
+	const auto living = [&lost](UnitId id) { return id != 3 || !lost; };
+	s.LeadStarted(n, living);                                           // nobody has a place yet: the planned one stays
+	KT1_CHECK(s.groups[n].leader == 3);
+	s.held[3].group = s.held[1].group = n;
+	s.LeadStarted(n, living);
+	KT1_CHECK(s.groups[n].leader == 3);
+	lost = true;                                                        // between two steps
+	s.LeadStarted(n, living);
+	KT1_CHECK(s.groups[n].leader == 1);
 }
 KT1_CASE("FRM-CORE-LATER", "an order queued behind a waiting group waits with it, in the unit's own order of orders") {
 	State s;
