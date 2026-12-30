@@ -37,7 +37,7 @@
 #include <memory>
 
 CONFIG(bool, KT1AutoCut).defaultValue(false).description("The switch KardashevFxGuard gives up looks one by one to stay above 30 pictures a second, never water. Off: it is the older limit at 60. Read when a match starts.");
-CONFIG(int, KT1GroundEase).defaultValue(3).minimumValue(0).maximumValue(3).description("Ground detail 120 fades to the look of 60, added up: 1 when zoomed out, 2 while there are fewer than 60 pictures a second. 0: never.");
+CONFIG(int, KT1GroundEase).defaultValue(0).minimumValue(0).maximumValue(3).description("Ground detail 120 fades to the look of 60, added up: 1 when zoomed out, 2 while there are fewer than 60 pictures a second. 0: never.");
 
 namespace KT1 {
 namespace FxGuard {
