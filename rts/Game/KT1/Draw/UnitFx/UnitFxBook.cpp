@@ -12,7 +12,7 @@ namespace KT1::UnitFx {
 namespace {
 
 constexpr const char* POOL_NAMES[] = {"smoke", "spark", "glow", "wreck", "sprite_smoke", "sprite_fire", "sprite_spark",
-	"sprite_dust", "sprite_flash", "move_foam", "move_bow", "move_ripple", "move_bubble", "move_spray", "move_dust", "hover_glow"};
+	"sprite_dust", "sprite_flash", "move_foam", "move_bow", "move_ripple", "move_bubble", "move_spray", "move_dust", "signal", "hover_glow"};
 static_assert(std::size(POOL_NAMES) == static_cast<size_t>(Pool::Count));
 constexpr const char* FACTION_NAMES[] = {"hum", "arachnid", "gry", "hadean"};
 static_assert(std::size(FACTION_NAMES) == static_cast<size_t>(FACTIONS));

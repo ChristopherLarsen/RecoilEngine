@@ -270,6 +270,31 @@ bool GateLit(const Frame& f, const Env& e, const SeenUnit& u) {
 		&& DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::Full;
 }
 
+// PARITY: Display.IntelEffects of the original's radars and omnis (Radar01): shown while the intel works, gone from 150 map
+// units of view width. Decoration, so it needs open effects and a whole model in sight, as the gate's lights.
+bool RadarLit(const Frame& f, const Env& e, const SeenUnit& u) {
+	constexpr float VIEW_WIDTH = 150.0f * 8.0f;
+	const auto flags = u.sample->flags;
+	if (!e.gates.Open(Gate::Ambient) || f.scale <= 0.0f || u.icon || u.sample->build < 1.0f) return false;
+	if ((flags & (UnitFlag::BeingBuilt | UnitFlag::Carried | UnitFlag::Dead)) != 0) return false;
+	if (!f.fullView && (!u.visible || (!u.allied && (flags & UnitFlag::Cloaked) != 0))) return false;
+	if (e.viewWidthKnown) return Core::MeshDissolve::WidthAt(e.viewWidth, u.pos.x, u.pos.y, u.pos.z) <= VIEW_WIDTH;
+	return DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::Full;
+}
+
+// a faint pair of bows going out from the top of the mast. It marks no range and stays by the building.
+void EmitRadar(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
+	constexpr float LIFE = 7.7f;                      // PARITY: one a second, 7.7 s each, growing evenly
+	constexpr float FROM = 1.0f, TO = 12.0f;          // PARITY: 0.246 to 3.048 map units across
+	const int32_t period = Core::Rate::Every(1.0f);
+	if ((f.time.step + u.unit * Shape::AMBIENT_STAGGER) % period != 0 || !RadarLit(f, e, u)) return;
+	if (!Made(s, Pool::Signal) || !AdmitOrSkip(e, Priority::Ambient)) return;
+	Vec3 at{u.pos.x, u.pos.y + u.def->height, u.pos.z}, top;
+	if (e.world.bone != nullptr && e.world.bone(e.world.ctx, u.unit, -1, top)) at = top;
+	Mote(PoolIn(s, Pool::Signal), at, {}, f.time.now, LIFE, FROM, TO, {0.9f, 0.95f, 1.0f}, 0.15f);   // DESIGN (owner, 2026-12-29): faint
+	Count(e, &Counters::ambient);
+}
+
 // DESIGN: offsets in elmos from the centred pad pieces in objects3d/final/t3_gate_{a,x,y,z}.s3o.
 // One ambient request every 0.3 s. At most four small glows per pulse and two pulses alive.
 void EmitGate(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
@@ -327,6 +352,7 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	const AmbientKind kind = AmbientOf(seen);
 	if (kind == AmbientKind::None) return;
 	if (kind == AmbientKind::MusterGate) return EmitGate(s, f, e, seen);
+	if (kind == AmbientKind::Radar) return EmitRadar(s, f, e, seen);
 	const Recipe& recipe = AmbientRecipe(*e.book, *seen.def, kind);
 	if (recipe.parts.empty() || recipe.period <= 0) return;   // a book without this recipe (older game data)
 	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
@@ -503,6 +529,10 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		if (AmbientSuppressed(f, u)) continue;
 		if (u.def->ambient == AmbientKind::MusterGate) {
 			if (GateLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
+			continue;
+		}
+		if (u.def->ambient == AmbientKind::Radar) {
+			if (RadarLit(f, e, u)) gates.push_back({u.dist, u.unit, 0});
 			continue;
 		}
 		if (e.gates.Of(Gate::Ambient) == Why::Guard) {

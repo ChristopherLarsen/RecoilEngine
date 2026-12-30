@@ -31,7 +31,7 @@ struct ParticleInstance {
 };
 static_assert(sizeof(ParticleInstance) == 64);
 
-enum class ParticleLook : uint8_t { Smoke, Spark, Bubble, Glow };
+enum class ParticleLook : uint8_t { Smoke, Spark, Bubble, Glow, Arcs };
 
 constexpr int32_t RAMP_KEYS = 5;      // DESIGN: pool colour ramps have keys at each quarter of life
 
@@ -46,7 +46,7 @@ struct GradeKey {
 
 struct ParticlePoolConfig {
 	int max = 4096;                   // DESIGN: particles alive
-	std::string look = "smoke";       // DESIGN: smoke, spark, bubble, glow
+	std::string look = "smoke";       // DESIGN: smoke, spark, bubble, glow, arcs
 	bool depth = true;                // DESIGN: false: seen through smoke and terrain (a flash)
 	bool flat = false;                // DESIGN: the squares lie on the ground
 	float pull = 0.0f;                // DESIGN: each quad moves this many times its size towards the camera
