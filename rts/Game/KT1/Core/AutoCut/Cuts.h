@@ -9,6 +9,7 @@ namespace KT1::Core::AutoCut {
 // what the drawing code leaves out now; the defaults are the player's own settings
 struct Cuts {
 	int groundTier = 0;         // steps the ground's shader goes down from the player's level of detail
+	float groundEase = 0.0f;    // 0 to 1: how far the full ground path has faded to the 60 one (Core/AutoCut/GroundEase.h)
 	float shadowMinPx = 0.0f;   // units and wrecks narrower than this cast no shadow; pixels of a 1080 line picture
 	float markReach = 1.0f;     // share of the zoom distance up to which ground marks are drawn
 	float effectReach = 1.0f;   // share of the distance up to which particles are made

@@ -69,6 +69,11 @@ bool DepthBufferCopy::IsValid(bool ms) const {
 	return depthFBO && depthFBO->IsValid() && depthTextures[ms] > 0;
 }
 
+uint32_t DepthBufferCopy::PlainTarget() const
+{
+	return (consumersCount[true] == 0 && consumersCount[false] > 0 && IsValid(false)) ? depthFBOs[false]->GetId() : 0;
+}
+
 void DepthBufferCopy::MakeDepthBufferCopy()
 {
 	if (consumersCount[false] == 0 && consumersCount[true] == 0)

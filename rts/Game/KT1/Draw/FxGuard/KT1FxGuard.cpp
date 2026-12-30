@@ -16,6 +16,7 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/AutoCut/AutoCut.h"
+#include "Game/KT1/Core/AutoCut/GroundEase.h"
 #include "Game/KT1/Core/FxGuard/Guard.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -24,6 +25,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/SupComZoomLevel.h"
 #include "Sim/Misc/GlobalConstants.h"   // KT1 lint: allow draw-sim-include the step rate constant
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
@@ -35,6 +37,7 @@
 #include <memory>
 
 CONFIG(bool, KT1AutoCut).defaultValue(false).description("The switch KardashevFxGuard gives up looks one by one to stay above 30 pictures a second, never water. Off: it is the older limit at 60. Read when a match starts.");
+CONFIG(int, KT1GroundEase).defaultValue(0).minimumValue(0).maximumValue(3).description("Ground detail 120 fades to the look of 60, added up: 1 when zoomed out, 2 while there are fewer than 60 pictures a second. 0: never.");
 
 namespace KT1 {
 namespace FxGuard {
@@ -81,7 +84,7 @@ public:
 		const float dt = last < 0.0f ? 0.0f : now - last;
 		if (!guard) Begin();
 		last = now;
-		if (cutter) Cut(dt);
+		if (cutter || ground.Parts() != 0) Cut(dt);
 		guard->Frame(dt);
 		sinceRead += dt;
 		if (sinceRead >= POLL) Read();
@@ -109,7 +112,9 @@ public:
 			LOG("[GFXLADDER] shutdown: %d step(s) put back", static_cast<int>(ladder->Restore(io)));
 		}
 		if (cutter) LOG("[AUTOCUT] end: level %d, %d cuts, %d back", cutter->Level(), cutter->CutCount(), cutter->BackCount());
+		if (ground.Changes() > 0) LOG("[GROUNDEASE] end: %d changes", ground.Changes());
 		cutter.reset();
+		ground = Core::AutoCut::GroundEase();
 		PictureCuts::now = {};
 		PictureClock::Watch(false);
 		guard.reset();
@@ -122,10 +127,10 @@ public:
 		if (!guard) return;
 		const bool on = Looks::SettingOn("KardashevFxGuard", true);
 		guard->SetEnabled(on && !cutter);
-		if (cutter) {
-			PictureClock::Watch(on);
-			if (cutter->SetOn(on)) LOG("[AUTOCUT] switched off: everything back");
-		}
+		ground.SetParts(configHandler->GetInt("KT1GroundEase"));   // its own rule: the option of the other looks doesn't stop it
+		PictureClock::Watch((cutter && on) || (ground.Parts() & Core::AutoCut::ByRate) != 0);
+		if (cutter && cutter->SetOn(on)) LOG("[AUTOCUT] switched off: everything back");
+		if (ground.Parts() == 0 && !cutter) PictureCuts::now = {};
 		const bool limiting = guard->Limiting();
 		if (!told || *told != limiting) {
 			told = limiting;
@@ -139,13 +144,17 @@ public:
 	std::unique_ptr<G::Guard> guard;
 	std::unique_ptr<G::Ladder> ladder;
 	std::unique_ptr<Core::AutoCut::Controller> cutter;
+	Core::AutoCut::GroundEase ground;
 
 private:
 	void Cut(float dt) {
 		namespace A = Core::AutoCut;
 		const A::Picture p = PictureClock::Take();
-		if (cutter->Frame(p)) Say("change");
-		PictureCuts::now = A::Toward(PictureCuts::now, cutter->On() ? A::At(cutter->Level()) : A::Cuts{}, dt);
+		if (cutter && cutter->Frame(p)) Say("change");
+		PictureCuts::now = A::Toward(PictureCuts::now, cutter && cutter->On() ? A::At(cutter->Level()) : A::Cuts{}, dt);
+		if (ground.Frame(p, SupComZoomLevel::Dist())) LOG("[GROUNDEASE] %s: %.1f fps, room for %.1f", ground.Slow() ? "60 path" : "full path back",
+			ground.Last().rate, ground.Last().room);
+		PictureCuts::now.groundEase = ground.Now();
 	}
 	void Say(const char* why) const {
 		const auto& f = cutter->Last();
