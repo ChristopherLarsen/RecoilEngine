@@ -78,7 +78,7 @@ void Copy(lua_State* from, int i, lua_State* to, int depth) {
 
 bool Watched(const std::string& pass, const char* callin) {
 	const Watch& w = Live();
-	return w.L != nullptr && w.keys.count(Key(pass, callin)) != 0;
+	return w.L != nullptr && !w.keys.empty() && w.keys.count(Key(pass, callin)) != 0;
 }
 
 void Tell(bool before, const std::string& pass, const char* callin, lua_State* from, int first, int last, int answersFrom, int answersTo) {

@@ -29,6 +29,7 @@
 // Determinism: flights ascending projectile id; shields ascending unit id; units in a sphere in the engine's quad order.
 // Doc:        game-build docs/engine/rules/shields.md
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Data/Check.h"
 #include "ShieldsWorld.h"
 
@@ -167,6 +168,7 @@ public:
 		Step(frame);
 		Flush();
 	}
+	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override { return ask.Id() == CMD_DISCHARGE ? OrderAnswer::Ask : OrderAnswer::Nothing; }
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (callin == "AllowCommand") {
 			const bool ours = lua_toint(L, first + 3) == CMD_DISCHARGE;   // DESIGN: the call-in's fourth argument

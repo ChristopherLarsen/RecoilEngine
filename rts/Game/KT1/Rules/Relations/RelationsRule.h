@@ -23,6 +23,7 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;    // RelationsPasses.cpp
 	void RunPass(const std::string& pass, int f) override;
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	void OwnValues();                                            // the game's values, after a test's
 	uint32_t SaveVersion() const override { return Core::Relations::SAVE_VERSION; }
 	uint32_t MinLoadVersion() const override { return Core::Relations::MIN_SAVE_VERSION; }

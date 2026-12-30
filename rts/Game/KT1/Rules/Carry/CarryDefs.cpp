@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Carry/HoverHeight.h"
 #include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Data/Config.h"
@@ -251,6 +252,18 @@ void Carry::Buttons(CUnit& u) {
 	c.action = "callcarrier";
 	c.tooltip = "Call the nearest free transport to load this unit";
 	Doors::InsertDesc(u, c);
+}
+
+OrderAnswer Carry::PassAllow(const std::string& name, const OrderAsk& ask) {
+	if (name != STAGING) return ask.Id() == CMD_LOAD_UNITS || ask.Id() == CMD_UNLOAD_UNITS || ask.Id() == CMD_UNLOAD_UNIT ? OrderAnswer::Ask : OrderAnswer::Nothing;
+	const Allow r = AllowOrder({ask.unit, ask.def, ask.team, ask.Id(), ask.params, ask.Shift(), ask.player >= 0});
+	CUnit* u = r == Allow::Refuse ? Doors::Unit(ask.unit) : nullptr;
+	if (u != nullptr) Doors::Refuse(*u, ask.Id() == CMD_CALL ? "callcarrier" : "dock");
+	return OrderSays(r == Allow::Yes);
+}
+bool Carry::PassHears(const std::string& name, const OrderAsk& order) {
+	if (name == STAGING) Ordered(order.unit, order.Id());
+	return true;
 }
 
 int Carry::StagingCallIn(const std::string& callin, lua_State* L, int first) {
