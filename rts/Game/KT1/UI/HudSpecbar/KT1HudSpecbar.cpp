@@ -295,6 +295,7 @@ private:
 	void Refresh() {
 		const bool replay = M::Replay();
 		Class("sb-drive", "hidden", !(M::Spectating() || replay));
+		Class("tape", "hidden", !replay || hidden);   // Bulkhead's replay bar; the glass page has none
 		if (!(M::Spectating() || replay) || hidden) {
 			listOpen = false;
 			DrawList();
