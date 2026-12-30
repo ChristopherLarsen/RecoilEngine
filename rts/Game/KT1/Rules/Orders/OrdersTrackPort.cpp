@@ -284,6 +284,21 @@ uint8_t EngineTrackPort::Shape(CO::UnitId unit) {
 
 CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z, regions); }
 
+CO::FillAnswer EngineTrackPort::ProbeTie(CO::UnitId unit, int32_t k, float& x, float& z) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	const bool shut = u != nullptr && GetUnitReachShut(*u, x, z, UnitReachPoint::DEFAULT_SQUARES, tieUnit != unit);
+	tieUnit = unit;
+	const bool check = Core::Move::Light(Core::Move::LIGHT_CHECK);
+	CO::FillAnswer a;
+	if (!shut || check) a = Probe(unit, k, x, z);
+	if (!shut) return a;
+	if (check && a.verdict == CO::Reach::Reachable) LOG_L(L_ERROR, "[KT1Light] MISMATCH tie point f=%d unit=%d (%.0f, %.0f)", gs->frameNum, unit, x, z);
+	a = {};
+	a.verdict = CO::Reach::Unreachable;
+	a.cost = 0;
+	return a;
+}
+
 CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
 	const TrackAhead* known = Known(unit);
 	if (known != nullptr && !Core::Move::ListenChecks()) return known->route;
@@ -304,6 +319,7 @@ void EngineTrackPort::SetStopPoint(CO::UnitId unit, float x, float z) {
 void EngineTrackPort::Give(const CO::TrackOrder& order) {
 	if (!write) return;
 	answers = {};   // an order can change what was read
+	tieUnit = CO::NO_UNIT;
 	// a push-resistant unit blocks like a structure while it stands: an order can change that
 	const CUnit* u = unitHandler.GetUnit(order.unit);
 	if (u != nullptr && u->moveType->IsPushResistant()) {
