@@ -641,7 +641,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			if (lay == nullptr) {
 				if (!state.SetGroupPose(heldGroup, layX, layZ, nfx, nfz, MU)) heldGroup = 0;
 			} else {
-				heldGroup = state.CopyGroupPose(heldGroup, layX, layZ, nfx, nfz, [](int32_t id) { return Doors::Living(id) != nullptr; });
+				heldGroup = state.CopyGroupPose(heldGroup, layX, layZ, nfx, nfz);
 			}
 		} else {
 			heldGroup = 0;
@@ -662,9 +662,15 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			state.aims.erase(heldGroup);
 			lead.follows = 0;                              // on its own now
 			for (const F::Member& m : members) lead.priority.emplace(m.id, 0);
-			if (lay == nullptr) state.LeaderNow(heldGroup, [](int32_t id) { return Doors::Living(id) != nullptr; });   // a copy has its leader
 			std::vector<F::Member> ordered = members;
 			std::sort(ordered.begin(), ordered.end(), [](const F::Member& a, const F::Member& b) { return a.id < b.id; });
+			if (lay == nullptr) {
+				state.LeaderNow(heldGroup, [](int32_t id) { return Doors::Living(id) != nullptr; });
+			} else {
+				std::vector<int32_t> ids;
+				for (const F::Member& m : ordered) ids.push_back(m.id);
+				state.LeadCopy(heldGroup, ids);
+			}
 			for (const F::Member& m : ordered) {
 				const F::HoldRecord& h = state.held[m.id];
 				F::Slot s;
@@ -789,8 +795,9 @@ void Formations::GivePlace(const F::Planned& p, const F::MoveFacts& facts, const
 	CUnit* u = Doors::Unit(s.id);
 	if (u == nullptr) return;
 	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
-	const float px = static_cast<float>(p.x), pz = static_cast<float>(p.z);
 	const bool fly = InfoOf(*u).fly;
+	const bool stay = p.fallback && !fly && !o.shift;   // where it stands now, not where it stood when the places were worked out
+	const float px = stay ? u->pos.x : static_cast<float>(p.x), pz = stay ? u->pos.z : static_cast<float>(p.z);
 	auto& centres = Core::OrderGeom::FormationCentres::Shared();
 	const float startX = u->pos.x, startZ = u->pos.z;
 	const bool started = order == CMD_PATROL && !o.leg && PatrolStart(*u, o.shift);   // R25
@@ -1081,6 +1088,11 @@ void Formations::GiveLaid(const F::Batch& b) {
 		const Core::OrderGeom::FormationCentres::Answer answer(Core::OrderGeom::FormationCentres::Shared());
 		std::vector<int32_t> ids = b.units;          // a unit that has left the group since gets no place
 		std::sort(ids.begin(), ids.end());
+		int32_t group = 0;
+		for (const F::Planned& p : b.plan) {
+			if (p.group != group) state.LeadStarted(p.group, [](int32_t id) { return Doors::Living(id) != nullptr; });
+			group = p.group;
+		}
 		for (const F::Planned& p : b.plan) if (std::binary_search(ids.begin(), ids.end(), p.slot.id)) GivePlace(p, b.facts, o);
 	}
 	Command::kt1IssueScope = before;

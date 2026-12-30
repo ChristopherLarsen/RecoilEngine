@@ -86,7 +86,7 @@ struct Batch {                         // the units that got the same order in o
 	std::vector<float> params;
 	std::vector<int32_t> units;        // in the order they came, each once
 	std::vector<Later> after;          // of its units, in the order they came
-	bool laid = false;                 // its start is under way: `units` are those still without their place
+	bool laid = false;                 // its start is under way: `units` are those still without their place, in the plan's order
 	std::vector<Planned> plan;         // their places, in giving order; a unit that has left `units` gets none
 	MoveFacts facts;
 	template<class A> void Walk(A& a) { a(team, shift, params, units); a.Since(12, after); a.Since(13, laid, plan, facts); }   // DESIGN: SAVE_VERSION
@@ -356,9 +356,17 @@ struct State {
 	}
 	// units of this group still wait for their places
 	bool Starting(int32_t group) const {
-		return std::any_of(batches.begin(), batches.end(), [group](const Batch& b) {
-			return b.laid && std::any_of(b.plan.begin(), b.plan.end(), [&](const Planned& p) { return p.group == group && b.Has(p.slot.id); });
-		});
+		for (const Batch& b: batches) {
+			if (!b.laid) continue;
+			size_t next = 0;   // `units` stands in the plan's order, without those that have left
+			for (const Planned& p: b.plan) {
+				if (next == b.units.size()) break;
+				if (b.units[next] != p.slot.id) continue;
+				if (p.group == group) return true;
+				++next;
+			}
+		}
+		return false;
 	}
 	// the batches the unit waits in, out of the line, with every earlier one that shares a unit with them: each unit keeps its own order of
 	// orders. The other groups wait on
@@ -438,14 +446,13 @@ struct State {
 		return dot > Num(-0.30901699f);              // cos(108 degrees)
 	}
 	// kt1orderspread: the same turn or shift as SetGroupPose, but as a new group with the old one's places, so that the units still on the old
-	// order keep theirs until their turn; 0: it needs a new plan
-	template<class L> int32_t CopyGroupPose(int32_t id, Num x, Num z, Num fx, Num fz, const L& living) {
+	// order keep theirs until their turn; 0: it needs a new plan. Its leader is still to be chosen (LeadCopy)
+	int32_t CopyGroupPose(int32_t id, Num x, Num z, Num fx, Num fz) {
 		const auto it = groups.find(id);
 		if (it == groups.end() || std::isnan(x) || std::isnan(z) || std::isnan(fx) || std::isnan(fz)) return 0;
 		const bool turned = fx != it->second.fx || fz != it->second.fz;
 		if (turned && !RigidTurn(it->second.fx, it->second.fz, fx, fz)) return 0;
 		Group g = it->second;
-		g.leader = LeaderOf(id, living);
 		g.ids.clear();
 		g.cx = x;
 		g.cz = z;
@@ -460,6 +467,16 @@ struct State {
 		groups[++lastGroup] = std::move(g);
 		leads[lastGroup] = std::move(lead);
 		return lastGroup;
+	}
+	// the leader of a copy, before any unit holds a place in it: the old one while it is one of the members, else as when a leader is lost
+	void LeadCopy(int32_t id, const std::vector<UnitId>& members) {   // members: sorted
+		const auto in = [&members](UnitId u) { return std::binary_search(members.begin(), members.end(), u); };
+		Group& g = groups[id];
+		if (!in(g.leader)) g.leader = NextLeader(leads[id].priority, in);
+	}
+	// before more units get their places: the leader may be lost since the last ones did
+	template<class L> void LeadStarted(int32_t id, const L& living) {
+		if (LeaderOf(id, living) != -1) LeaderNow(id, living);   // DESIGN: -1 nobody holds a place yet: the planned one stays
 	}
 	bool SetGroupPose(int32_t id, Num x, Num z, Num fx, Num fz, Num mu) {
 		const auto it = groups.find(id);
