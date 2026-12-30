@@ -33,10 +33,10 @@ std::string Div(const char* base, const std::string& cls, const std::string& id,
 	return std::string("<div class=\"") + base + (cls.empty() ? "" : " " + cls) + "\" id=\"" + id + "\">" + Esc(text) + "</div>";
 }
 
-// The in-game document normally sits behind the HUD. While the Bulkhead
+// The in-game document normally sits behind the HUD. While the game
 // menu is open its last buttons and scrollbar must also take the mouse.
 void LayoutMenu(const Host& host, bool show) {
-	if (!Bulkhead()) return;
+	if (!host.overlay) return;
 	auto* box = host.El(host.ids.dialog);
 	if (box == nullptr) return;
 	box->SetScrollTop(0);

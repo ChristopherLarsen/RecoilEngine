@@ -393,6 +393,22 @@ inline Page ChatPage(int height, int fontHeight, int lift, bool open) {
 	return {std::min(open ? WINDOW_LINES : FEED_LINES, (available - offset) / fontHeight), offset};
 }
 
+// DESIGN: Glass C spans x=[width-808,width-404] dp. At 1536 dp its left edge
+// clears the paired Move. Below that width keep the entire stack above the
+// middle tenth of the view. The anchor never depends on focus, rows or hover.
+struct GlassPage { Page page; int hints; };
+inline GlassPage GlassChatPage(int width, int height, int fontHeight, int lift, bool open, bool positioned, int captionBottom) {
+	constexpr int clearWidth = 1536, input = 300, feed = 344, hint = 340;
+	constexpr int hintRow = 18, padding = 8, gap = 4, alerts = 210;
+	if (positioned || width >= clearWidth)
+		return {ChatPage(height, fontHeight, lift, open), HINT_ROWS};
+	const int offset = (height * 55 + 99) / 100 - input;   // ceil(55% of height) above the bottom
+	auto page = ChatPage(height, fontHeight, std::max(lift, offset), open);
+	const int room = height - page.lift - std::max(alerts, captionBottom + gap);
+	page.rows = std::clamp((room - feed) / fontHeight, 1, page.rows);
+	return {page, std::clamp((room - hint - padding) / hintRow, 1, HINT_ROWS)};
+}
+
 // dev and test runs keep the log lines
 inline bool LogOption(const std::string& key, const std::string& value) {
 	return !value.empty() && value != "0" && (key.ends_with("_test") || key.starts_with("dev") || key == "e2e" || key.starts_with("ui_test"));

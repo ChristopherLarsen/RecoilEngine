@@ -361,6 +361,7 @@ HudKit::Value Param(lua_State* L, int id, const std::string& key) {
 	}, found->second.value);
 }
 
+bool CanReadOrders(lua_State* L, int id) { return Ally(L, id) != nullptr; }
 std::vector<Order> Orders(lua_State* L, int id, int most) {
 	const auto* unit = Ally(L, id);
 	if (unit == nullptr) return {};

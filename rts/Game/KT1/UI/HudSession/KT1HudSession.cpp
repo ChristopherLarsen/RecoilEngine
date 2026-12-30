@@ -51,8 +51,9 @@ protected:
 		paused = M::Paused();
 		PaintControls();
 		OnClick("sc-menu", [this] {
-			if (!Bulkhead()) SetMenu(!menu.list);
-			else if (ClockClick()) SetRow(!menu.row);
+			if (!ClockClick()) return;
+			if (Bulkhead()) SetRow(!menu.row);
+			else SetMenu(!menu.list);
 		});
 		OnClick("gm-resume", [this] { SetMenu(false); });
 		// menu items run only once the drop-down has closed (RE UI-516)

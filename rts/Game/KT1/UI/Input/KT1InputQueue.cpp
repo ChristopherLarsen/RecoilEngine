@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Input/DragSite.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -1188,6 +1189,11 @@ private:
 		Echo("[HUD] Copied the rally to " + std::to_string(factories.size() + units.size()) + " units");
 		return true;
 	}
+	void QueueUnavailable() {
+		auto reason = HudData::Plain("hud.refused.queue_view");
+		if (reason.empty()) reason = "this view cannot read orders for that unit";   // PLACEHOLDER for earlier language tables
+		Echo("[HUD] " + HudData::T("hud.refused", {{"reason", reason}}));
+	}
 	// PARITY: lua.nx2:lua/ui/game/hotkeys/copy-queue.lua:24-33, keyactions.lua:1680-1688 (OR15, ORD-062): both copy actions append
 	void Copy() {                          // UI-152; wording PLACEHOLDER
 		constexpr bool append = true;
@@ -1199,6 +1205,7 @@ private:
 		const auto targets = M::Selection();
 		if (targets.empty()) return Echo("[HUD] Copy orders: select the units that should get the orders");
 		if (CopyRally(t.id, targets, append)) return;
+		if (!U::CanReadOrders(L, t.id)) return QueueUnavailable();
 		const auto queue = I::Reissued(Copyable(L, t.id));
 		if (queue.empty()) return Echo("[HUD] Copy orders: that unit has no orders");
 		GiveAll(I::CopyPlan(queue, targets, false, append));
@@ -1243,6 +1250,7 @@ private:
 			if (p && (!source || distance < source->first)) source = {distance, u};
 		}
 		if (!source) return Echo("[HUD] Distribute orders: select units (factories are left out)");
+		if (context && !U::CanReadOrders(L, under.id)) return QueueUnavailable();
 		const bool pointed = under.kind == Input::Hit::Unit && (context || std::find(units.begin(), units.end(), under.id) != units.end());
 		auto queue = Copyable(L, pointed ? under.id : source->second);
 		auto load = I::LoadFirst(queue);
