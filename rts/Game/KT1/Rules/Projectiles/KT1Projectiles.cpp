@@ -129,6 +129,15 @@ public:
 		out.push_back(std::move(p));
 	}
 	void RunPass(const std::string&, int frame) override { state.GameFrame(frame, world); }
+	bool PassShot(const std::string&, bool made, int projectile, int owner, int weapon) override {
+		if (made) state.Created(projectile, owner, weapon, gs->frameNum, world);
+		else state.Destroyed(projectile, world);
+		return true;
+	}
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		state.UnitGone(gone.unit);
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (callin == "UnitDestroyed") {
 			state.UnitGone(luaL_checkint(L, first));

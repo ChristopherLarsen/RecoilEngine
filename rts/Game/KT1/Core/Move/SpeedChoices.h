@@ -33,14 +33,18 @@ struct SpeedChoices {
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
 	// 32 the samples of units and shots for the effects (Fx::Publisher), 64 a structure's bonuses are summed over the structures that give (Adjacency),
 	// 256 the guns' visits (Targeting/VisitsAhead.h, needs supcomscanfast), 512 the shots that meet nothing (Projectiles/ShotsAhead.h),
-	// 1024 the reach fill goes over rows of bits (Move/ReachRows.h)
+	// 1024 the reach fill goes over rows of bits (Move/ReachRows.h), 2048 the move tracking's look for traffic that drives ahead (needs 8)
 	int listenAhead = 1903;
 	// DESIGN: savings under trial, off until measured: 1 a unit's script looks at its charges only while a gun may stand charged,
 	// 2 what is near each shot is found on all threads (Projectiles/ShotsAhead.h), 4 the sync hashes take whole numbers, units on all threads
-	// (another checksum, so never a setting of one machine), 8 check 1 and 2 against the plain way and log a difference
+	// (another checksum, so never a setting of one machine), 8 check 1, 2 and 16 against the plain way and log a difference,
+	// 16 a look whether a place is seen tries the circle that last showed it first (Lua/SupComIntIndex.cpp)
 	int stepLight = 0;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
+	int orderAsk = 0;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
+	int orderSpread = 0;    // DESIGN: group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once
+	int ruleDirect = 0;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
 };
@@ -63,10 +67,13 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 2047);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
-	c.listenAhead = read("kt1listenahead", c.listenAhead, 2047);
-	c.stepLight = read("kt1steplight", c.stepLight, 15);
+	c.listenAhead = read("kt1listenahead", c.listenAhead, 4095);
+	c.stepLight = read("kt1steplight", c.stepLight, 31);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
+	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
+	c.orderSpread = read("kt1orderspread", c.orderSpread, 10000);
+	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 7);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;
 	return c;
@@ -74,12 +81,13 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 
 inline SpeedChoices matchSpeed;   // this match's choices
 
-enum ListenAhead : int { LISTEN_REST = 1, LISTEN_LEAD = 2, LISTEN_TURN = 4, LISTEN_TRACK = 8, LISTEN_CHECK = 16, LISTEN_FX = 32, LISTEN_GIVERS = 64, LISTEN_TARGETS = 256, LISTEN_SHOTS = 512, LISTEN_REACH = 1024 };
+enum RuleDirect : int { RULE_BOTS = 1, RULE_SHOTS = 2, RULE_DEATHS = 4 };
+enum ListenAhead : int { LISTEN_REST = 1, LISTEN_LEAD = 2, LISTEN_TURN = 4, LISTEN_TRACK = 8, LISTEN_CHECK = 16, LISTEN_FX = 32, LISTEN_GIVERS = 64, LISTEN_TARGETS = 256, LISTEN_SHOTS = 512, LISTEN_REACH = 1024, LISTEN_DRIVES = 2048 };
 constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking the threads
 constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes
 inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.listenAhead & part) != 0 && units >= LISTEN_FEW; }
 inline bool ReachesInRows() { return (matchSpeed.listenAhead & LISTEN_REACH) != 0; }
-enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8 };
+enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16 };
 inline bool Light(StepLight part) { return (matchSpeed.stepLight & part) != 0; }
 inline bool ListenChecks() { return (matchSpeed.listenAhead & LISTEN_CHECK) != 0; }
 

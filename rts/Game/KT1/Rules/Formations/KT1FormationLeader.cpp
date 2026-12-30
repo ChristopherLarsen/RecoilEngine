@@ -208,6 +208,10 @@ bool WaitsForRow(const CUnit* unit) {
 	const Formations* rule = Formations::Find();
 	return rule != nullptr && unit != nullptr && rule->WaitsForRow(*unit);
 }
+void QueueReplaced(int unit) {
+	if (Core::Move::matchSpeed.orderSpread <= 0) return;
+	if (Formations* rule = Formations::Find(); rule != nullptr) rule->QueueReplaced(unit);
+}
 
 } // namespace FormationMoves
 

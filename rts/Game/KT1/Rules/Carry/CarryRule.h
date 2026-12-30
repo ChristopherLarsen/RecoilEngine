@@ -37,6 +37,9 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassGone(const std::string& name, const UnitGone& gone) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
+	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Carry::SAVE_VERSION; }
 	uint32_t MinLoadVersion() const override { return Core::Carry::MIN_SAVE_VERSION; }
@@ -84,6 +87,7 @@ public:
 	bool PreDamaged(int32_t u, float damage);   // true: the unit is aboard and this hit does not reach it
 	void CargoFrame(int32_t f);
 	void CargoDestroyed(int32_t u);
+	void CarrierGone(int32_t unit);
 
 	// CarryPads.cpp: spc_staging.lua's pads and orders
 	float Size(int32_t a) const;

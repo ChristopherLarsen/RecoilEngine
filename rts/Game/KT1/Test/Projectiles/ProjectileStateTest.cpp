@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
 #include "Game/KT1/Core/Silo/MissilePath.h"
@@ -172,6 +173,44 @@ KT1_CASE("HIT-CORR-OLD-SAVE", "a pass from a save made before HIT-CORR still giv
 	w.units[3].collides = false;   // as the older build left it
 	s.Destroyed(10, w);
 	KT1_CHECK(w.units[3].collides && s.passes.empty() && s.pins.empty() && s.origCollide.empty() && s.passList.empty());
+}
+
+KT1_CASE("PRJ-GONE-BY-UNIT", "kt1ruledirect 4: a unit's end that looks at its own passes alone leaves the same state as the walk over all, also with recycled ids, an older save's lists and after a load") {
+	namespace Move = KT1::Core::Move;
+	const Move::SpeedChoices before = Move::matchSpeed;
+	ProjectileState plain = Make(), fast = Make();
+	Field a, b;
+	uint32_t seed = 7;
+	const auto roll = [&seed](uint32_t n) { seed = seed * 1664525u + 1013904223u; return static_cast<int32_t>((seed >> 8) % n); };
+	const auto both = [&](const auto& step) {
+		Move::matchSpeed.ruleDirect = 0;
+		step(plain, a);
+		Move::matchSpeed.ruleDirect = Move::RULE_DEATHS;
+		step(fast, b);
+	};
+	for (int32_t u = 0; u < 12; ++u) a.units[u] = b.units[u] = {{static_cast<float>(u * 20), 0, 0}, {}, u % 2};
+	bool same = true;
+	int32_t cleared = 0;
+	for (int32_t i = 0; i < 4000; ++i) {
+		const int32_t what = roll(10), pro = roll(40), unit = roll(12), other = roll(12);
+		if (what < 6) both([&](ProjectileState& s, Field& w) {
+			w.shots[pro] = {{0, 0, 0}, {5, 0, 0}, {unit, {}}};
+			s.Created(pro, 1, DIRECT, i, w);
+		});
+		else if (what < 8) both([&](ProjectileState& s, Field& w) { s.Destroyed(pro, w); });
+		else {
+			cleared += static_cast<int32_t>(plain.pins.count(unit));
+			both([&](ProjectileState& s, Field&) { s.UnitGone(unit); });
+		}
+		if (i % 500 == 499) both([&](ProjectileState& s, Field&) {   // an older save's pass, then a load
+			if (const auto it = s.passList.find(pro); it != s.passList.end() && it->second.list.empty()) { it->second.list = {other}; ++s.passes[other]; }
+			ProjectileState loaded = Make();
+			if (Loads(Bytes(s), loaded)) s = std::move(loaded);
+		});
+		same = same && Bytes(plain) == Bytes(fast);
+	}
+	Move::matchSpeed = before;
+	KT1_CHECK(same && cleared > 100);
 }
 
 KT1_CASE("PRJ-REUSE", "recycling entity ids before the sweep cannot transfer cached flags across instances or saves") {

@@ -275,7 +275,7 @@ public:
 		ReplaceTarget(f, {unit, {}});
 		Followed(pro, unit);
 	}
-	void FollowedAll();   // after a load
+	void FollowedAll();   // after a load, once passList stands
 	void GameFrame(int32_t step, World& world);
 	bool Slowing(int32_t pro) const {   // it lost its target and slows down: nothing may speed it up
 		const auto it = flights.find(pro);
@@ -291,6 +291,9 @@ private:
 	// by unit: the flights that took it as their target, ended ones and ones that turned elsewhere among them, so a unit's
 	// end need not walk every flight. Looked up only, never walked; not saved
 	std::unordered_map<int32_t, std::vector<int32_t>> followers;
+	// the same for the passes a unit has a part in, as their target or in their list; kept where kt1ruledirect has 4
+	std::unordered_map<int32_t, std::vector<int32_t>> passers;
+	void Passes(int32_t pro, int32_t unit);
 	void Refresh(int32_t unit, World& world);
 	void EndPass(int32_t pro, World& world);
 	std::optional<V3> GroundPoint(const Spec& w, const Flight& f, World& world);

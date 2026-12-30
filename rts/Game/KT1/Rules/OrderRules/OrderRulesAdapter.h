@@ -26,6 +26,7 @@
 #include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/KT1Rule.h"
 
 struct Command;
 struct lua_State;
@@ -95,6 +96,7 @@ void RegisterFrameWork(Table& table);
 
 // ---- for OrderFrame, at its place and at a game's start (the rows' answer is yes while the rule is off)
 bool AskRows(lua_State* L, std::string_view gadget, std::string_view callIn, int first);
+OrderAnswer AskRow(const OrderAsk& ask, std::string_view gadget);   // the same of an order, without Lua
 struct HandedRows { float shortOrderMu = 0, goalCellMu = 0, restShortMu = 0, reclaimLatencyS = 0; };
 void HandValues(const HandedRows& values);
 void HandPickupReach(int unitDefId, float elmos);

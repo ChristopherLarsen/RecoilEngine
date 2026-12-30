@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/ScriptIssue.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
@@ -110,6 +111,15 @@ int LHeld(lua_State* L) {
 
 } // namespace
 
+bool Formations::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == "Group guard rings") Orders::Internal::DropRing(gone.unit);
+	else {
+		state.CancelPending(gone.unit);
+		state.DropHold(gone.unit);
+	}
+	return true;
+}
+
 int Formations::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	constexpr int TEAM = 2, COMMAND = 3, PLAYER = 7;   // DESIGN: AllowCommand's arguments after the unit
 	const int unit = luaL_checkint(L, first);
@@ -131,10 +141,12 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 		return 0;
 	}
 	if (callin == "UnitCommand") {
-		if (issuing) return 0;
-		const bool marker = state.held.contains(unit) && lua_tointeger(L, first + COMMAND) == CMD_REMOVE;
-		if ((!state.batches.empty() || marker) && luaL_optint(L, first + PLAYER, -1) >= 0)
-			Accepted(unit, PlacedAsk::ReadCommand(L, first));
+		if (issuing) {
+			chosen = {};
+			return 0;
+		}
+		if (!state.batches.empty() || (state.held.contains(unit) && lua_tointeger(L, first + COMMAND) == CMD_REMOVE))
+			Heard(unit, PlacedAsk::ReadCommand(L, first), luaL_optint(L, first + PLAYER, -1));
 		return 0;
 	}
 	if (callin != "AllowCommand" || rings) return 0;
@@ -143,6 +155,16 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 	const Command c = PlacedAsk::ReadCommand(L, first);
 	lua_pushboolean(L, Allow(c, *u, luaL_checkint(L, first + TEAM), luaL_optint(L, first + PLAYER, -1)));
 	return 1;
+}
+
+OrderAnswer Formations::PassAllow(const std::string& name, const OrderAsk& ask) {
+	const CUnit* u = name == "Group guard rings" ? nullptr : Doors::Unit(ask.unit);
+	return u == nullptr ? OrderAnswer::Nothing : OrderSays(Allow(ask.order, *u, ask.team, ask.player));
+}
+bool Formations::PassHears(const std::string&, const OrderAsk& order) {
+	if (issuing) chosen = {};
+	else if (!state.batches.empty() || (order.Id() == CMD_REMOVE && state.held.contains(order.unit))) Heard(order.unit, order.order, order.player);
+	return true;
 }
 
 void Formations::PushLua(lua_State* L) {

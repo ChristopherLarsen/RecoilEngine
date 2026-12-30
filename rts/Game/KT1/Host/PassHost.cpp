@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "PassHost.h"
+#include "OrderAsk.h"
 #include "PassWatch.h"
 #include "StepCosts.h"
 
@@ -14,6 +15,7 @@
 #include "Fakes.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Data/Required.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
@@ -49,6 +51,7 @@ constexpr const char* HANDED[] = {"Initialize", "GameStart", "GameFrame", "RecvL
 	"UnitCommand", "UnitLoaded", "UnitUnloaded", "FeatureCreated", "FeatureDestroyed", "FeaturePreDamaged", "ProjectileCreated",
 	"ProjectileDestroyed", "Explosion", "CommandFallback", "AllowCommand", "AllowUnitCreation", "AllowUnitTransfer", "AllowUnitTransport",
 	"AllowUnitTransportLoad", "AllowUnitTransportUnload", "AllowUnitBuildStep", "AllowUnitCaptureStep", "AllowFeatureBuildStep"};
+constexpr int ORDER_CHECK = 2;                   // DESIGN: kt1orderask: on and checked
 constexpr int STACK = 24;                        // DESIGN: room for a call-in's arguments and answers
 
 bool Exists(const char* file) { return CFileHandler::FileExists(file, SPRING_VFS_MOD); }
@@ -72,14 +75,14 @@ struct Stack {
 	lua_State* L = nullptr;
 };
 
-struct Asked {
+struct Question {
 	Rule* rule;
 	const Core::Registry::LayerPass* pass;
 	const std::string* callin;
 	int results;
 };
 int Run(lua_State* L) {                          // the question, then the arguments
-	auto& q = *static_cast<Asked*>(lua_touserdata(L, 1));
+	auto& q = *static_cast<Question*>(lua_touserdata(L, 1));
 	q.results = q.rule->PassCallIn(q.pass->name, *q.callin, L, 2);   // DESIGN: the first argument's place
 	return lua_gettop(L) >= q.results ? q.results : 0;
 }
@@ -197,11 +200,15 @@ public:
 		});
 	}
 	void UnitDestroyed(const CUnit* u, const CUnit* attacker, int weapon) override {
-		Tell("UnitDestroyed", u, [&](lua_State* L) {
+		const auto args = [&](lua_State* L) {
 			Unit(L, *u);
 			LuaUtils::PushAttackerInfo(L, attacker);
 			lua_pushnumber(L, weapon);
-		});
+		};
+		if ((Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_DEATHS) == 0) return Tell("UnitDestroyed", u, args);
+		const Only only(*this, Fakes::Is(u));        // as Tell
+		const Rule::UnitGone gone{u->id, u->unitDef->id, u->team, weapon};
+		Direct("UnitDestroyed", [&](Rule* rule, const std::string& name) { return rule->PassGone(name, gone); }, args);
 	}
 	void UnitTaken(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitTaken", u, oldTeam, newTeam); }
 	void UnitGiven(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitGiven", u, newTeam, oldTeam); }
@@ -224,12 +231,10 @@ public:
 		});
 	}
 	void UnitCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
-		Tell("UnitCommand", u, [&](lua_State* L) {
-			LuaUtils::PushUnitAndCommand(L, u, c);
-			lua_pushnumber(L, player);
-			lua_pushboolean(L, fromSynced);
-			lua_pushboolean(L, fromLua);
-		});
+		const auto args = [&](lua_State* L) { OrderAsk::Push(L, u, c, player, fromSynced, fromLua); };
+		if (!OrderAsk::Direct(c)) return Tell("UnitCommand", u, args);
+		const Only only(*this, Fakes::Is(u));        // as Tell
+		Orders("UnitCommand", OrderAsk::Of({u->id, u->unitDef->id, u->team}, c, player, fromSynced, fromLua), false, args);
 	}
 	void UnitLoaded(const CUnit* u, const CUnit* t) override { Cargo("UnitLoaded", u, *t); }
 	void UnitUnloaded(const CUnit* u, const CUnit* t) override { Cargo("UnitUnloaded", u, *t); }
@@ -277,12 +282,9 @@ public:
 	void FeatureDestroyed(const CFeature* f) override { Feature("FeatureDestroyed", *f); }
 
 	bool AllowCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
-		return Ask("AllowCommand", [&](lua_State* L) {
-			LuaUtils::PushUnitAndCommand(L, u, c);
-			lua_pushnumber(L, player);
-			lua_pushboolean(L, fromSynced);
-			lua_pushboolean(L, fromLua);
-		}).first;
+		const auto args = [&](lua_State* L) { OrderAsk::Push(L, u, c, player, fromSynced, fromLua); };
+		if (!OrderAsk::Direct(c)) return Ask("AllowCommand", args).first;
+		return Orders("AllowCommand", OrderAsk::Of({u->id, u->unitDef->id, u->team}, c, player, fromSynced, fromLua), true, args);
 	}
 	std::pair<bool, bool> AllowUnitCreation(const UnitDef* def, const CUnit* builder, const BuildInfo* site) override {
 		return Ask("AllowUnitCreation", [&](lua_State* L) {
@@ -369,11 +371,21 @@ private:
 	void Shot(const char* callin, const CProjectile& p, int owner) {
 		const WeaponDef* wd = p.weapon ? static_cast<const CWeaponProjectile&>(p).GetWeaponDef() : nullptr;
 		if (wd == nullptr || !Watched(&Core::Registry::LayerPass::shots, shots, wd->id)) return;
-		Ask(callin, [&](lua_State* L) {
-			lua_pushnumber(L, p.id);
-			lua_pushnumber(L, owner);
-			lua_pushnumber(L, wd->id);
-		}, false);
+		const auto args = [&](lua_State* L) { for (const int v : {p.id, owner, wd->id}) lua_pushnumber(L, v); };
+		if ((Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_SHOTS) == 0) return (void)Ask(callin, args, false);
+		const bool made = std::string_view(callin) == "ProjectileCreated";
+		Direct(callin, [&](Rule* rule, const std::string& name) { return rule->PassShot(name, made, p.id, owner, wd->id); }, args);
+	}
+	// a call-in without an answer, as Ask and Each, but a pass that can hears it in the engine
+	template<class Hears, class Args> void Direct(const char* callin, Hears hears, Args args) {
+		if (!missing.empty()) return;
+		const CallIn& c = PassesOf(callin);
+		const bool fakesOnly = std::exchange(fake, false);
+		for (const Listed& l : c.list) {
+			Rule* rule = !fakesOnly || l.seesFakes ? Of(*l.pass) : nullptr;
+			if (rule == nullptr) continue;
+			if (PassWatch::Watched(l.pass->name, callin) || !hears(rule, l.pass->name)) One(c, l, rule, args);
+		}
 	}
 	// each pass gets the damage the one before returned; the last impulse given stands
 	template<class Args> bool Change(const char* callin, float damage, float* newDamage, float* impulse, Args args) {
@@ -432,6 +444,41 @@ private:
 		lists.push_back(std::move(made));
 		return *lists.back();
 	}
+	// An order without Lua (kt1orderask): every pass in its order answers or hears it in the engine; one that cannot, and one a watcher
+	// asked for, gets the call-in as before. The first no ends it, as in Ask. 2: a pass that says it has no part in the order is asked
+	// through Lua as well, and a no there is logged.
+	template<class Args> bool Orders(const char* callinName, const OrderAsk& ask, bool allow, Args args) {
+		if (!missing.empty()) return !allow;         // a refused match: no orders
+		const CallIn& callin = PassesOf(callinName);
+		const bool fakesOnly = std::exchange(fake, false);
+		const bool check = Core::Move::matchSpeed.orderAsk == ORDER_CHECK;
+		for (const Listed& l : callin.list) {
+			const auto& p = *l.pass;
+			Rule* rule = !fakesOnly || l.seesFakes ? Of(p) : nullptr;
+			if (rule == nullptr) continue;
+			if (!PassWatch::Watched(p.name, callinName)) {
+				if (!allow) {
+					if (rule->PassHears(p.name, ask)) continue;
+				} else if (const OrderAnswer said = rule->PassAllow(p.name, ask); said == OrderAnswer::No) return false;
+				else if (said == OrderAnswer::Nothing && check) {
+					if (!One(callin, l, rule, args)) LOG_L(L_ERROR, "[KT1Passes] MISMATCH pass %s: no part in order %d of unit %d, but its call-in refuses", p.name.c_str(), ask.Id(), ask.unit);
+					continue;
+				} else if (said != OrderAnswer::Ask) continue;
+			}
+			if (!One(callin, l, rule, args) && allow) return false;
+		}
+		return true;
+	}
+	// one pass asked through Lua; false: it says no
+	template<class Args> bool One(const CallIn& callin, const Listed& l, Rule* rule, Args args) {
+		lua_State* L = stack.L;
+		bool yes = true;
+		Call(callin, l, rule, lua_gettop(L), [&] { args(L); }, [&](lua_State*, int first) {
+			yes = lua_isnil(L, first) || lua_toboolean(L, first) != 0;
+			return false;
+		});
+		return yes;
+	}
 	// every pass with the call-in in order; answer(state, the first answer's place), where there is one, ends it with true
 	// The arguments are made once and copied to each pass (a pass only reads them), or for each pass where `anew`
 	template<class Args, class Answer> void Each(const char* callinName, Args args, Answer answer, bool anew = false) {
@@ -453,37 +500,42 @@ private:
 			else for (int i = base + 1; i <= top; ++i) lua_pushvalue(L, i);
 		};
 		for (const Listed& l : callin.list) {
-			const auto& p = *l.pass;
-			Rule* rule = !fakesOnly || l.seesFakes ? Of(p) : nullptr;
+			Rule* rule = !fakesOnly || l.seesFakes ? Of(*l.pass) : nullptr;
 			if (rule == nullptr) continue;
-			ScopedTimer t(l.timer);
-			Asked q{rule, &p, &callin.name, 0};
-			const bool watched = PassWatch::Watched(p.name, callinName);
-			lua_checkstack(L, STACK);
-			if (watched) {
-				give();
-				Watcher(true, p, callinName, top + 1, 0);
-				lua_settop(L, top);
-			}
-			lua_rawgeti(L, LUA_REGISTRYINDEX, runRef);
-			lua_pushlightuserdata(L, &q);
-			give();
-			if (lua_pcall(L, lua_gettop(L) - top - 1, LUA_MULTRET, 0) != 0) {
-				LOG_L(L_ERROR, "[KT1] pass %s, %s: %s", p.name.c_str(), callinName, lua_isstring(L, -1) ? lua_tostring(L, -1) : "error");
-				lua_settop(L, top);
-				continue;
-			}
-			if (watched) {
-				const int answers = lua_gettop(L);
-				give();
-				Watcher(false, p, callinName, answers + 1, answers - top);
-				lua_settop(L, answers);
-			}
-			const bool end = lua_gettop(L) > top && answer(L, top + 1);
-			lua_settop(L, top);
-			if (end) break;
+			if (Call(callin, l, rule, top, give, answer)) break;
 		}
 		lua_settop(L, base);
+	}
+	// one pass's call-in: the arguments are given above stack place `top`; true: the answer ends the round
+	template<class Give, class Answer> bool Call(const CallIn& callin, const Listed& l, Rule* rule, int top, Give give, Answer answer) {
+		lua_State* L = stack.L;
+		const auto& p = *l.pass;
+		ScopedTimer t(l.timer);
+		Question q{rule, &p, &callin.name, 0};
+		const bool watched = PassWatch::Watched(p.name, callin.name.c_str());
+		lua_checkstack(L, STACK);
+		if (watched) {
+			give();
+			Watcher(true, p, callin.name.c_str(), top + 1, 0);
+			lua_settop(L, top);
+		}
+		lua_rawgeti(L, LUA_REGISTRYINDEX, runRef);
+		lua_pushlightuserdata(L, &q);
+		give();
+		if (lua_pcall(L, lua_gettop(L) - top - 1, LUA_MULTRET, 0) != 0) {
+			LOG_L(L_ERROR, "[KT1] pass %s, %s: %s", p.name.c_str(), callin.name.c_str(), lua_isstring(L, -1) ? lua_tostring(L, -1) : "error");
+			lua_settop(L, top);
+			return false;
+		}
+		if (watched) {
+			const int answers = lua_gettop(L);
+			give();
+			Watcher(false, p, callin.name.c_str(), answers + 1, answers - top);
+			lua_settop(L, answers);
+		}
+		const bool end = lua_gettop(L) > top && answer(L, top + 1);
+		lua_settop(L, top);
+		return end;
 	}
 
 	// development: a watcher is told; the arguments are the stack's from `first` up, the answers the `answers` values below them

@@ -14,6 +14,7 @@
 #define KT1_CORE_ORDERS_TRACK_STEP_H
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -111,6 +112,8 @@ public:
 	virtual bool InsideStructure(const TrackFacts& facts) = 0;
 	// the units of AheadUnit's kind in the circle; valid until the next call
 	virtual std::span<const AheadUnit> Ahead(UnitId unit, float x, float z, float radius) = 0;
+	// whether one of them, not the unit itself, is faster than `over`, where the port knows it beforehand; nullopt: ask Ahead
+	virtual std::optional<bool> DrivesKnown(UnitId unit, float x, float z, float radius, float over) { return std::nullopt; }
 	virtual FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) = 0;
 	// Fill's answer, when an earlier fill of this pass found the unit's closed area; false: not known, nothing was filled
 	virtual bool FillKnown(UnitId unit, float gx, float gz, FillAnswer& answer) = 0;
