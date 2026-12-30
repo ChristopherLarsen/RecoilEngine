@@ -822,7 +822,7 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 	// kt1orderspread: an order that joins the queue while the unit's group order still waits its turn, which would replace it: a plain Shift
 	// order waits behind that one; for any other (Wait, Insert, a queued building) the unit's groups start now
 	if ((shift || cmd == CMD_WAIT || cmd == CMD_INSERT) && !issuing && Core::Move::matchSpeed.orderSpread > 0 && !state.batches.empty() && Chosen(u.id, player))
-		if (!giving) {
+		if (giving != u.id) {   // another unit's order, given by a rule in answer to it, still waits
 			if (WaitsBehind(c, u, player)) return false;
 			Serve(gs->frameNum, state.TakeFor(u.id));
 		}
@@ -852,9 +852,10 @@ void Formations::GiveLater(const F::Later& order) {
 	for (const float p : order.params) c.PushParam(p);
 	const uint64_t before = Command::kt1IssueScope;
 	Command::kt1IssueScope = (static_cast<uint64_t>(order.issueHigh) << 32) | order.issueLow;   // DESIGN: the halves of 64 bits
-	giving = true;
+	const int32_t outer = giving;
+	giving = order.unit;
 	u->commandAI->GiveCommand(c, order.player, true, order.player < 0);   // KT1 lint: allow direct-write the rule has no check mode
-	giving = false;
+	giving = outer;
 	Command::kt1IssueScope = before;
 }
 
