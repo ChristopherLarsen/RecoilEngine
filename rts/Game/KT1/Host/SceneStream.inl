@@ -196,8 +196,9 @@ struct CameraMove {
 // to this context. Source vertex/index buffers are only read until release.
 struct Renderer {
 	GLuint target=0, color=0, depth=0, vao[2]={}, buf[3]={};
-	int width=0, height=0;
-	bool BindTarget(int w, int h) {
+	GLuint smooth=0, smoothColor=0;   // with anti-aliasing the scene is drawn here and resolved into target
+	int width=0, height=0, multi=0;
+	bool BindTarget(int w, int h, int samples) {
 		if (!target) {
 			glGenVertexArrays(2,vao);
 			glGenBuffers(3,buf);
@@ -206,32 +207,46 @@ struct Renderer {
 			glGenRenderbuffers(1,&depth);
 		}
 		glBindFramebuffer(GL_FRAMEBUFFER,target);
-		if (w!=width || h!=height) {
+		if (w!=width || h!=height || samples!=multi) {
+			if (samples>0 && !smooth) {
+				glGenFramebuffers(1,&smooth);
+				glGenRenderbuffers(1,&smoothColor);
+			}
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D,color);
 			glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
 			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
 			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 			glBindRenderbuffer(GL_RENDERBUFFER,depth);
-			glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,w,h);
+			glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_DEPTH_COMPONENT24,w,h);
 			glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);
-			glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,samples>0 ? 0 : depth);
 			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
-			width=w; height=h;
+			if (samples>0) {
+				glBindRenderbuffer(GL_RENDERBUFFER,smoothColor);
+				glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_RGBA8,w,h);
+				glBindFramebuffer(GL_FRAMEBUFFER,smooth);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,smoothColor);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
+				if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+			}
+			width=w; height=h; multi=samples;
 		}
+		if (samples>0) glBindFramebuffer(GL_FRAMEBUFFER,smooth);
 		return true;
 	}
 	void Destroy() {
 		if (!target) return;
 		glDeleteFramebuffers(1,&target);
+		if (smooth) { glDeleteFramebuffers(1,&smooth); glDeleteRenderbuffers(1,&smoothColor); }
 		glDeleteTextures(1,&color);
 		glDeleteRenderbuffers(1,&depth);
 		glDeleteBuffers(3,buf);
 		glDeleteVertexArrays(2,vao);
 	}
 	template<typename RestoreMarks>
-	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, const CameraMove* panView, RestoreMarks restoreMarks) {
-		if (!BindTarget(w,h)) return false;
+	bool Draw(const Frame& f,int w,int h,int samples,float at,bool zeroOne, const CameraMove* panView, RestoreMarks restoreMarks) {
+		if (!BindTarget(w,h,samples)) return false;
 		if (zeroOne) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glViewport(0,0,w,h);
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
@@ -314,6 +329,11 @@ struct Renderer {
 			b.material.Bind();
 			glBufferData(GL_ARRAY_BUFFER,b.instances.size()*sizeof(SInstanceData),b.instances.data(),GL_STREAM_DRAW);
 			glMultiDrawElementsIndirect(GL_TRIANGLES,GL_UNSIGNED_INT,b.draws.data(),GLsizei(b.draws.size()),sizeof(SDrawElementsIndirectCommand));
+		}
+		if (multi>0) {
+			glBindFramebuffer(GL_READ_FRAMEBUFFER,smooth);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);
+			glBlitFramebuffer(0,0,w,h,0,0,w,h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
 		}
 		glBindFramebuffer(GL_FRAMEBUFFER,0);
 		glDisable(GL_DEPTH_TEST);

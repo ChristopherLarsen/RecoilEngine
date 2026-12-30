@@ -23,6 +23,7 @@ namespace KT1::AsyncView {
 	void SoftwareCursor();
 	void Complete();
 	bool HasGeometry();
+	int StepsWanted();    // the setting KT1StepsPerPicture, live
 	void BeginStep();
 	void EndStep();       // waits for nothing
 	void SceneOpen();     // first thing in a drawn frame: the last scene is no longer read

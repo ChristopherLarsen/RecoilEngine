@@ -36,6 +36,8 @@
 CONFIG(int, KT1LocalMotion).defaultValue(1).minimumValue(0).maximumValue(1).description("Draw extra terrain and model frames on this Windows client during live matches.");
 CONFIG(int, KT1SplitEffects).defaultValue(1).minimumValue(0).maximumValue(1).description("Separate world effects from fixed HUD paint during local 3D camera pans.");
 CONFIG(int, KT1LocalMotionOnDemand).defaultValue(0).minimumValue(0).maximumValue(1).description("Copy the picture for KT1LocalMotion only while recent simulation steps were long enough to show one in between.");
+CONFIG(int, KT1LocalMotionSamples).defaultValue(-2).minimumValue(-2).maximumValue(8).description("In a window with anti-aliasing: samples of the extra pictures KT1LocalMotion draws. -1 as the window, 0 none, -2 no extra pictures there.");
+CONFIG(int, KT1StepsPerPicture).defaultValue(0).minimumValue(0).maximumValue(3).description("Most simulation steps between two full pictures, on this machine, while KT1LocalMotion can draw pictures during a step. 0 sets no limit.");
 CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
 namespace KT1::AsyncView {
@@ -44,6 +46,8 @@ using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 using Time = Clock::time_point;
 using Vec4 = std::array<float, 4>;
+
+#include "WindowCopy.inl"
 
 using Icon = Core::IconLexicon::IconInstance;
 struct Pose {
@@ -63,6 +67,7 @@ struct Snapshot {
 	std::array<float,16> view{}, projection{};
 	std::vector<Pose> poses;
 	int w = 0, h = 0, x = 0, y = 0;
+	int samples = 0;   // of the window
 	Vec4 shift{}, inverseW{};
 	Scene::CameraMove panView;
 	bool translation = false;
@@ -89,6 +94,9 @@ struct State {
 	bool valid = false, staged = false;
 	int tick = -1, serial = 0, width = 0, height = 0;
 	GLuint tex[9] = {};
+	WindowCopy::Resolver resolver;   // main context
+	int multi = 0;                   // the window's samples
+	bool readable = true;            // false: no copy of the window's depth works
 	Scene::Frame scene;
 	bool record = false;
 	int rendered=0, meshTests=0, motionTests=0;
@@ -114,6 +122,8 @@ struct State {
 };
 State* state = nullptr;
 int mode = 0;
+int extraSamples = -2;
+int stepsWanted = 0;
 bool initialized = false;
 bool measure = false;
 bool separateEffects = false;
@@ -276,6 +286,7 @@ void Run(State* ptr) {
 	std::vector<unsigned char> still, advanced;
 	Scene::Renderer scene;
 	std::vector<unsigned char> initialMesh, nextMesh;
+	WindowCopy::PixelReader reader;
 	if (p && mode >= 4) {
 		constexpr float quad[] = {-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1};
 		glGenVertexArrays(1, &mesh);
@@ -394,7 +405,7 @@ void Run(State* ptr) {
 					if (geometry && travel)
 						glUniform4fv(glGetUniformLocation(p,"shift"),1,(advance ? delta : zero).data());
 					if (geometry) {
-						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,(advance && travel ? &panView : nullptr),[&] {
+						drawn = scene.Draw(s.scene,f.w,f.h,extraSamples<0 ? f.samples : std::min(extraSamples,f.samples),at,f.zeroOne,(advance && travel ? &panView : nullptr),[&] {
 							glDisable(GL_DEPTH_TEST);
 							glDisable(GL_CULL_FACE);
 							glBindVertexArray(vao);
@@ -453,7 +464,7 @@ void Run(State* ptr) {
 				const bool audit = f.check && animate && mode == 5 && f.w >= 1024 && f.h >= 512;
 				auto sample = [&](std::vector<unsigned char>& pixels) {
 					pixels.resize(1024*512*4);
-					glReadPixels((f.w-1024)/2,(f.h-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+					reader.Read((f.w-1024)/2,(f.h-512)/2,1024,512,f.samples,pixels.data());
 				};
 				if (audit || compareMesh) {
 					render(previous,false);
@@ -526,7 +537,7 @@ void Run(State* ptr) {
 				}
 				if (f.check && (pan || animate)) {
 					decltype(f.pixels) result{};
-					glReadPixels((f.w-128)/2, f.h/2, 128, 1, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
+					reader.Read((f.w-128)/2,f.h/2,128,1,f.samples,result.data());
 					int changed = 0;
 					for (int k = 0; k < 128*4; k += 4) {
 						for (int j = 0; j < 3; ++j) {
@@ -564,6 +575,7 @@ void Run(State* ptr) {
 	lock.unlock();
 	if (p) {
 		scene.Destroy();
+		reader.Destroy();
 		if (mesh) {
 			glDeleteVertexArrays(1, &mesh);
 			glDeleteBuffers(2, buffers);
@@ -584,6 +596,7 @@ void Init() {
 	mode = Core::DrawHost::Presentation(probe, enabled, replay);
 	measure = probe != 0;
 	separateEffects = configHandler->GetInt("KT1SplitEffects") != 0;
+	extraSamples = configHandler->GetInt("KT1LocalMotionSamples");
 	onDemand = probe == 0 && configHandler->GetInt("KT1LocalMotionOnDemand") != 0;
 	LOG("[KT1Motion] option=%d layers=%d effective=%d ondemand=%d", int(enabled), int(separateEffects), mode, int(onDemand));
 	if (mode == 0) return;
@@ -625,6 +638,7 @@ void Init() {
 }
 
 void Copy(State& s, int i) {
+	if (s.multi > 0) { s.resolver.Copy(s.tex[i], i == 1, s.width, s.height); return; }
 	GLint saved;
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &saved);
 	glBindTexture(GL_TEXTURE_2D, s.tex[i]);
@@ -648,6 +662,7 @@ void Allocate(State& s, int w, int h) {
 		glTexImage2D(GL_TEXTURE_2D, 0, i == 1 ? GL_DEPTH_COMPONENT24 : GL_RGBA8, w, h, 0,
 			i == 1 ? GL_DEPTH_COMPONENT : GL_RGBA, i == 1 ? GL_UNSIGNED_INT : GL_UNSIGNED_BYTE, nullptr);
 	}
+	s.readable = s.multi == 0 || s.resolver.FitDepth(s.tex[1], w, h);
 	glBindTexture(GL_TEXTURE_2D, saved);
 	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
 	s.width = w;
@@ -673,7 +688,7 @@ void World(const CCamera& view, int tick) {
 	GLint src = 0, samples = 0;
 	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &src);
 	glGetIntegerv(GL_SAMPLES, &samples);
-	if (src || samples || w <= 0 || h <= 0 || globalRendering->dualScreenMode || !globalRendering->active) {
+	if (src || (samples && extraSamples < -1) || w <= 0 || h <= 0 || globalRendering->dualScreenMode || !globalRendering->active) {
 		if (!s.fail) LOG("[KT1Present] unsupported surface framebuffer=%d samples=%d", src, samples);
 		s.fail = -5;
 		return;
@@ -686,14 +701,19 @@ void World(const CCamera& view, int tick) {
 	auto& f = s.frame;
 	f.cursor = false;
 	if (f.ready) { glDeleteSync(f.ready); f.ready = nullptr; }
-	if (w != s.width || h != s.height) Allocate(s, w, h);
-	f.w = w; f.h = h;
+	if (w != s.width || h != s.height || samples != s.multi) {
+		s.multi = samples;
+		Allocate(s, w, h);
+		LOG("[KT1Present] surface %dx%d samples=%d extra=%d depth=%x readable=%d", w, h, samples, extraSamples, s.resolver.depthFormat, int(s.readable));
+	}
+	if (!s.readable) return;
+	f.w = w; f.h = h; f.samples = samples;
 	f.captured = Clock::now();
 	f.strategic = false;
 	if (mode >= 4) {
 		if (f.clock.tick != tick) {
 			const float elapsed = std::chrono::duration<float,std::milli>(f.captured - f.completed).count();
-			f.clock.Next(tick, elapsed, !gs->paused && s.liveViewer == gu->myAllyTeam && s.liveFull == gu->spectatingFullView);
+			f.clock.Next(tick, elapsed, !gs->paused && s.liveViewer == gu->myAllyTeam && s.liveFull == gu->spectatingFullView, stepsWanted);
 			f.completed = f.captured;
 		}
 		if (gs->paused || s.liveViewer != gu->myAllyTeam || s.liveFull != gu->spectatingFullView) f.clock.smooth = false;
@@ -742,7 +762,7 @@ float ModelPhase(int tick,float normal) {
 	const auto now=Clock::now();
 	if (f.clock.tick!=tick) {
 		const float ms=std::chrono::duration<float,std::milli>(now-f.completed).count();
-		f.clock.Next(tick,ms,!gs->paused && s.liveViewer==gu->myAllyTeam && s.liveFull==gu->spectatingFullView);
+		f.clock.Next(tick,ms,!gs->paused && s.liveViewer==gu->myAllyTeam && s.liveFull==gu->spectatingFullView,stepsWanted);
 		f.completed=now;
 	}
 	f.base=f.clock.Sample(std::chrono::duration<float,std::milli>(now-f.completed).count());
@@ -766,7 +786,7 @@ void SceneStart() {
 	GLint src=0, samples=0;
 	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&src);
 	glGetIntegerv(GL_SAMPLES,&samples);
-	f.failed = src || samples || !s.tex[0] || globalRendering->dualScreenMode ||
+	f.failed = src || samples != s.multi || !s.readable || (samples && extraSamples < -1) || !s.tex[0] || globalRendering->dualScreenMode ||
 		!globalRendering->active || s.width!=globalRendering->viewSizeX || s.height!=globalRendering->viewSizeY;
 	if (!f.failed && s.released) {
 		glWaitSync(s.released,0,GL_TIMEOUT_IGNORED);
@@ -846,7 +866,7 @@ void Opaque(bool active) {
 			glGetIntegerv(GL_PACK_SKIP_ROWS,&y);
 			if (!pack && !row && !x && !y) {
 				s.reference.resize(1024*512*4);
-				glReadPixels((s.width-1024)/2,(s.height-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,s.reference.data());
+				s.resolver.reader.Read((s.width-1024)/2,(s.height-512)/2,1024,512,s.multi,s.reference.data());
 			}
 		}
 		f.sealed=true;
@@ -987,13 +1007,13 @@ void Complete() {
 		glGetIntegerv(GL_PACK_SKIP_PIXELS, &skipX);
 		glGetIntegerv(GL_PACK_SKIP_ROWS, &skipY);
 		if (!pack && !row && !skipX && !skipY)
-			glReadPixels((s.width-128)/2, s.height/2, 128, 1, GL_RGBA, GL_UNSIGNED_BYTE, s.frame.pixels.data());
+			s.resolver.reader.Read((s.width-128)/2, s.height/2, 128, 1, s.multi, s.frame.pixels.data());
 		else
 			s.frame.check = false;
 	}
 	if ((mode==7 || mode==9) && s.frame.check && s.scene.sealed && !s.reference.empty()) {
 		s.composite.resize(s.reference.size());
-		glReadPixels((s.width-1024)/2,(s.height-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,s.composite.data());
+		s.resolver.reader.Read((s.width-1024)/2,(s.height-512)/2,1024,512,s.multi,s.composite.data());
 	}
 	s.frame.ready = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 	glFlush();
@@ -1005,6 +1025,11 @@ void Complete() {
 bool HasGeometry() {
 	return mode >= 6 && state && state->ok && (state->valid || state->resting) && globalRendering->active
 		&& state->geometry;
+}
+// Read once a turn of the main loop, so it can be changed in a match. The pose clock goes by the same number.
+int StepsWanted() {
+	stepsWanted = configHandler->GetInt("KT1StepsPerPicture");
+	return stepsWanted;
 }
 
 void BeginStep() {
@@ -1062,6 +1087,7 @@ void Shutdown() {
 	if (s.released) glDeleteSync(s.released);
 	if (s.tex[0]) glDeleteTextures(9, s.tex);
 	s.scene.Clear();
+	s.resolver.Destroy();
 	LOG("[KT1Mesh] draws=%d invalid=%d tests=%d moving=%d diff=%lld abs=%lld motion=%lld",s.rendered,s.scene.invalid,s.meshTests,s.motionTests,s.replayDelta,s.replayError,s.motionDelta);
 	LOG("[KT1PoseCheck] sampled=%d different=%d changed=%d", s.audits, s.different, s.changedArea);
 	LOG("[KT1Layer] native=%d moving=%d peak=%d skipped=%d", s.nativeDraws, s.movingDraws, s.maxMoving, s.poseSkips);
@@ -1091,6 +1117,7 @@ namespace KT1::AsyncView {
 	void SoftwareCursor() {}
 	void Complete() {}
 	bool HasGeometry() { return false; }
+	int StepsWanted() { return 0; }
 	void BeginStep() {}
 	void EndStep() {}
 	void SceneOpen() {}

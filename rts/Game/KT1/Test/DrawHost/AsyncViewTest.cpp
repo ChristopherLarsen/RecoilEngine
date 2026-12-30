@@ -59,6 +59,32 @@ KT1_CASE("ASYNCVIEW-YIELD", "only the solo speed 2 host with an active geometry 
 	}
 }
 
+KT1_CASE("ASYNCVIEW-STEPS", "steps before a picture: the setting, in any live match with a scene to draw again, unless the client is far behind") {
+	using KT1::Core::DrawHost::StepsBeforePicture;
+	for (int rate: {10, 30}) {
+		for (int wanted=0; wanted<=3; ++wanted) {
+			for (int behind: {0, 1, rate, 2*rate, 2*rate+1, 20*rate}) {
+				for (int flags=0; flags<16; ++flags) {
+					const int steps = StepsBeforePicture(wanted, behind, rate, flags&1, flags&2, flags&4, !(flags&8));
+					KT1_CHECK(steps == (flags == 0 && behind <= 2*rate ? wanted : 0));
+				}
+			}
+		}
+	}
+}
+
+KT1_CASE("ASYNCVIEW-POSE-STEPS", "a picture after several steps is smooth only within the allowed number") {
+	for (int allowed=0; allowed<=3; ++allowed) {
+		for (int ran=0; ran<=5; ++ran) {
+			KT1::Core::DrawHost::PoseClock clock;
+			clock.Next(700, 40, true, allowed);
+			clock.Next(700+ran, 80, true, allowed);
+			KT1_CHECK(clock.smooth == (ran >= 1 && ran <= std::max(1, allowed)));
+			KT1_CHECK(clock.Sample(0) == (clock.smooth ? 0.f : 1.f));
+		}
+	}
+}
+
 KT1_CASE("ASYNCVIEW-POSE", "completed steps only, no extrapolation or cross-pause interpolation") {
 	KT1::Core::DrawHost::PoseClock clock;
 	clock.Next(700, 50, true);
