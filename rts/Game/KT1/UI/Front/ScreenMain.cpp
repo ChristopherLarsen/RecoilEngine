@@ -5,10 +5,15 @@
 #include "FrontScreens.h"
 #include "GameFiles.h"
 
+#include "Game/KT1/Core/Front/Launch.h"
+#include "Game/KT1/Core/HudHost/HudLook.h"
+
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/UI/HudHost/HudProfile.h"
 
+#include <algorithm>
 #include <ctime>
+#include <optional>
 
 namespace KT1::Front {
 namespace {
@@ -133,7 +138,115 @@ private:
 		return "<div class=\"th-glass mm-card\" id=\"mm-rejoin-card\"><div class=\"th-label\">" + TE("main.rejoin_title") + "</div><div class=\"mm-line\">"
 			+ TE("main.rejoin_text", Two(address, join.At("name").Text())) + "</div>" + th.Btn("mm-rejoin", T("main.rejoin"), "wide") + "</div>";
 	}
+	bool Bulkhead() const {
+		return Core::HudHost::LookOf(host.Recall(Core::HudHost::LOOK_KEY).Text()) == Core::HudHost::Look::Bulkhead;
+	}
+	// DESIGN (the mock-up menu.html): the four cards; the names are the units' own
+	struct Card { const char* side; const char* picture; const char* commander; const char* tank; const char* giant; };
+	static constexpr Card CARDS[] = {{"Human", "hum_cmd_01", "Strider", "Hammer", "Earthmover"}, {"Arachnid", "ara_cmd_01", "Matriarch", "Biter", "Old Mother"},
+		{"The Grey", "y_cmd_01", "Cantor", "Chime", "Choir"}, {"Hadean", "z_cmd_01", "Pluton", "Basalt", "Batholith"}};
+	std::optional<F::Config> Last() const {
+		const auto& last = host.Recall("lastMatch");
+		if (!last.IsTable()) return std::nullopt;
+		return F::Config::FromValue(last);
+	}
+	static std::string Fact(const std::string& key, const char* value) {
+		return "<div class=\"bk-fact\"><span class=\"k\">" + TE(key) + "</span><span>" + Esc(value) + "</span></div>";
+	}
+	// the last match again, as the chosen side; without one, the skirmish setup
+	void Play(const std::string& side) {
+		auto cfg = Last();
+		if (!cfg) return host.Go("skirmish");
+		for (auto& s: cfg->slots) if (s.kind == "me") s.faction = side;
+		const auto& catalog = host.data.Catalog();
+		if (!F::Check(*cfg, catalog, true).ok) return host.Go("skirmish");
+		const auto match = F::Resolve(*cfg, catalog, [](int n) { return Facts::Pick(n); });
+		host.Remember("lastMatch", match.ToValue());
+		host.RememberFolders();
+		host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
+	}
+	std::string Races() {
+		const auto& sides = host.data.Catalog().sides;
+		if (std::find(sides.begin(), sides.end(), race) == sides.end()) race = FirstSide(host);
+		std::string t;
+		int at = 0;
+		for (const auto& c: CARDS) {
+			if (std::find(sides.begin(), sides.end(), c.side) == sides.end()) continue;
+			const std::string id = "mm-race-" + std::to_string(at);
+			th.Focusable(id);
+			host.screen.On(id, [this, side = std::string(c.side)] {
+				race = side;
+				Render();
+			});
+			// DESIGN (the mock-up), percent of the width: the first card's left edge and the cards' pitch
+			constexpr float LEFT = 31.667f, PITCH = 15.9375f;
+			t += "<div class=\"bk-race" + std::string(race == c.side ? " on" : "") + "\" id=\"" + id + "\" style=\"left: " + std::to_string(LEFT + PITCH * at) + "%;\">"
+				+ "<img src=\"../../unitpics/" + c.picture + ".png\"/><div class=\"bk-name\">" + Esc(c.side) + "</div><div class=\"bk-bar\"></div><div class=\"bk-facts\">"
+				+ Fact("main.bk_commander", c.commander) + Fact("main.bk_tank", c.tank) + Fact("main.bk_giant", c.giant) + "</div></div>";
+			++at;
+		}
+		return t;
+	}
+	std::string Strip() {
+		const auto cfg = Last();
+		std::string t = "<div class=\"bk-last\">";
+		if (cfg) {
+			const auto* map = host.data.Catalog().Find(cfg->map);
+			if (map != nullptr && !map->preview.empty() && Facts::Exists(map->preview)) t += "<img src=\"../../" + map->preview + "\"/>";
+			t += "<div class=\"bk-what\"><div class=\"bk-small\">" + TE("main.last_skirmish") + "</div><div class=\"bk-map\">" + Esc(cfg->map) + "</div><div class=\"bk-sides\">";
+			int mine = 0;
+			for (const auto& s: cfg->slots) if (s.kind == "me") mine = s.team;
+			int slot = 0;
+			const auto army = [&slot](const F::Slot& s, const std::string& label) {
+				return std::string("<span><span class=\"sw\" style=\"background-color: ") + F::ColourOf(s.colour, slot).hex + ";\"></span>" + Esc(label) + "</span>";
+			};
+			for (const auto& s: cfg->slots) {
+				++slot;
+				if (s.Army() && s.team == mine) t += army(s, s.kind == "me" ? T("main.bk_you", One(race)) : s.faction);
+			}
+			t += "<span class=\"bk-small\">" + TE("main.bk_against") + "</span>";
+			slot = 0;
+			for (const auto& s: cfg->slots) {
+				++slot;
+				if (s.Army() && s.team != mine) t += army(s, s.faction);
+			}
+			t += "</div></div>";
+		} else {
+			t += "<div class=\"bk-what\"><div class=\"bk-small\">" + TE("main.last_skirmish") + "</div><div class=\"bk-map\">" + TE("main.no_match") + "</div></div>";
+		}
+		t += "<div class=\"bk-go\">" + th.Btn("mm-setup", T("main.bk_setup")) + th.Btn("mm-play", T("main.bk_play", One(race)), "primary") + "</div></div>";
+		host.screen.On("mm-setup", [this] { host.Go("skirmish"); });
+		host.screen.On("mm-play", [this] { Play(race); });
+		return t;
+	}
+	void RenderBulkhead() {
+		th.Begin();
+		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"bk-title\">" + TE("main.game_name") + "<div class=\"bk-bar\"></div></div>"
+			+ "<div class=\"bk-stamp\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div><div class=\"bk-nav\">";
+		int at = 0;
+		for (const auto& e: ENTRIES) {
+			const std::string key = std::string("main.") + e.word;
+			// DESIGN (the mock-up), percent of the plate's height: the first entry and the pitch
+			constexpr float TOP = 4.6f, STEP = 10.2f;
+			t += "<div class=\"mm-item\" style=\"top: " + std::to_string(TOP + STEP * at++) + "%;\">" + th.Btn(e.id, T(key), "mm-btn") + "<div class=\"mm-hint\">"
+				+ TE(key + "_help") + "</div></div>";
+			host.screen.On(e.id, [this, target = std::string(e.target)] { Choose(target); });
+		}
+		t += "</div>" + Races();
+		if (const auto rejoin = RejoinCard(); !rejoin.empty()) t += "<div class=\"bk-extra\">" + rejoin + "</div>";
+		t += Strip();
+		// the profile and the two pages of the extras stay one press away
+		t += "<div class=\"bk-links\">" + th.Btn("mm-profile", T("profiles.change")) + th.Btn("mm-credits", T("extras.credits")) + th.Btn("mm-licence", T("extras.licence")) + "</div>";
+		host.screen.On("mm-profile", [this] { host.Go("profiles"); });
+		host.screen.On("mm-credits", [this] { host.Go("credits"); });
+		host.screen.On("mm-licence", [this] { host.Go("licence"); });
+		t += Theme::Layer() + "</div>";
+		host.screen.Html(t);
+		th.Apply();
+	}
 	void Render() {
+		host.Class("fe-body", "bulkhead", Bulkhead());
+		if (Bulkhead()) return RenderBulkhead();
 		th.Begin();
 		// Register controls in visual order so Tab starts at Skirmish on every compiler.
 		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"mm-brand\"><div class=\"mm-logo\">" + TE("main.game_name")
@@ -175,6 +288,7 @@ private:
 	Theme th;
 	GameFiles files;
 	bool offered = false, armed = true;
+	std::string race;                     // the card chosen in the Bulkhead menu
 };
 
 class Credits final: public Screen {

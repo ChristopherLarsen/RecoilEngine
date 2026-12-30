@@ -3,6 +3,10 @@
 // their ready flags, chat, map and option votes, the host's start. The room keeps running behind the other screens.
 
 #include "FrontScreens.h"
+
+#include "Game/KT1/Core/HudHost/HudLook.h"
+
+#include <set>
 #include "LobbyNet.h"
 
 #include "Game/GameVersion.h"
@@ -329,7 +333,9 @@ private:
 	void RenderRoom() {
 		view = View::Room;
 		const auto& r = *lobby->Now();
-		host.screen.Html("<div class=\"th-screen th\" id=\"lb-root\"><div class=\"fe-page\"><div class=\"fe-title\">" + Esc(r.name) + "</div><div class=\"fe-sub\">"
+		host.Class("fe-body", "bulkhead", Bulkhead());
+		if (Bulkhead()) host.screen.Html(Plates(r));
+		else host.screen.Html("<div class=\"th-screen th\" id=\"lb-root\"><div class=\"fe-page\"><div class=\"fe-title\">" + Esc(r.name) + "</div><div class=\"fe-sub\">"
 			+ SayE("lobby.room_sub_direct", {r.host, std::to_string(r.players.size()), std::to_string(r.max)})
 			+ "</div><div class=\"fe-col-a\"><div id=\"lb-propose\"></div><div id=\"lb-votes\"></div></div><div class=\"fe-col-b\"><div id=\"lb-players\"></div><div style=\"height: 8dp;\"></div>"
 			"<div class=\"fe-chatlog\" id=\"lb-chat\"></div><div style=\"height: 4dp;\"></div><input id=\"lb-input\" type=\"text\" maxlength=\"200\" value=\"\"/></div>"
@@ -348,6 +354,61 @@ private:
 		RefreshVotes();
 		RefreshFoot();
 	}
+	bool Bulkhead() const {
+		return Core::HudHost::LookOf(host.Recall(Core::HudHost::LOOK_KEY).Text()) == Core::HudHost::Look::Bulkhead;
+	}
+	// The room in the Bulkhead look (the mock-up lobby.html): the map, the seats by team, the options and the chat, and the bar.
+	// The same panes under the same ids as the glass page; the sheet bulkhead.rcss places them.
+	std::string Plates(const F::Room& r) const {
+		return "<div class=\"th-screen th\" id=\"lb-root\"><div class=\"bk-head\">" + Esc(r.name) + "<div class=\"bk-bar\"></div></div><div class=\"bk-sub\">"
+			+ SayE("lobby.room_sub_direct", {r.host, std::to_string(r.players.size()), std::to_string(r.max)}) + "</div>"
+			"<div class=\"bk-plate bk-lmap\"><div id=\"lb-preview\"></div><div id=\"lb-propose\"></div></div>"
+			"<div class=\"bk-plate bk-seats\"><div id=\"lb-players\"></div><div id=\"lb-votes\"></div></div>"
+			"<div class=\"bk-plate bk-side\"><div id=\"lb-options\"></div><div class=\"bk-h2\">" + TE("lobby.bk_chat") + "</div><div class=\"fe-chatlog\" id=\"lb-chat\"></div>"
+			"<input id=\"lb-input\" type=\"text\" maxlength=\"200\" value=\"\"/></div>"
+			"<div class=\"bk-foot\"><div id=\"lb-foot\"></div></div></div>";
+	}
+	// the commander's render for a race; the random choice and an unknown race have none
+	static const char* Picture(const std::string& faction) {
+		static constexpr std::pair<const char*, const char*> OF[] = {{"Human", "hum_cmd_01"}, {"Arachnid", "ara_cmd_01"}, {"The Grey", "y_cmd_01"}, {"Hadean", "z_cmd_01"}};
+		for (const auto& [side, unit]: OF) if (faction == side) return unit;
+		return nullptr;
+	}
+	void Seats(const F::Room& r) {
+		std::set<int> teams;
+		for (const auto& p: r.players) teams.insert(p.team);
+		std::string t;
+		for (const int team: teams) {
+			t += "<div class=\"bk-h2\">" + SayE("lobby.team", {std::to_string(team)}) + "</div>";
+			int i = 0;
+			for (const auto& p: r.players) {
+				const auto n = std::to_string(++i);
+				if (p.team != team) continue;
+				const bool mine = p.name == lobby->Me();
+				const bool movable = !mine && r.host == lobby->Me() && r.status == "waiting";
+				const char* picture = Picture(p.faction);
+				t += std::string("<div class=\"bk-seat") + (mine ? " me" : "") + "\"><div class=\"bk-c\" id=\"rp-c" + n + "\" style=\"background-color: " + F::ColourOf(p.colour, 1).hex
+					+ ";\"></div><div class=\"bk-u\">" + (picture == nullptr ? std::string() : std::string("<img src=\"../../unitpics/") + picture + ".png\"/>") + "</div><div class=\"bk-who\">"
+					+ (p.name == r.host ? SayE("lobby.player_host", {p.name}) : Esc(p.name)) + "</div><div class=\"bk-rc" + (mine ? " pick" : "") + "\" id=\"rp-f" + n + "\">"
+					+ Esc(FactionLabel(p.faction)) + "</div>";
+				if (mine) t += "<div class=\"bk-rc pick bk-tm\" id=\"rp-t" + n + "\">" + SayE("lobby.team", {std::to_string(p.team)}) + "</div>";
+				else if (movable) t += "<div class=\"bk-rc pick bk-tm\" id=\"rp-o" + n + "\">" + TE("lobby.to_observer") + "</div>";
+				else t += "<div class=\"bk-tm\"></div>";
+				t += "<div class=\"bk-ms\">" + (mine ? std::string() : SayE("lobby.ms", {std::to_string(p.ping)})) + "</div><div class=\"bk-rd" + (p.ready ? " y" : "") + "\">"
+					+ TE(p.ready ? "lobby.ready" : "lobby.not_ready") + "</div></div>";
+				if (movable) players.On("rp-o" + n, [this, name = p.name] { lobby->Send("observe", Field("name", name)); });
+				if (mine) BindMine(r, p, n);
+			}
+		}
+		for (int i = static_cast<int>(r.players.size()); i < r.max; ++i) t += "<div class=\"bk-seat open\"><div class=\"bk-who\">" + TE("lobby.bk_open") + "</div></div>";
+		if (!r.observers.empty()) t += Note(Say("lobby.observers", {Joined(r.observers)}), "6dp 4dp");
+		players.Html(t);
+		if (auto* e = host.El("lb-preview")) {
+			const auto* m = host.data.Catalog().Find(r.map);
+			e->SetInnerRML((m != nullptr && !m->preview.empty() && Facts::Exists(m->preview) ? "<img class=\"bk-pic\" src=\"../../" + m->preview + "\"/>" : std::string())
+				+ "<div class=\"bk-map\">" + Esc(r.map) + "</div>");
+		}
+	}
 	std::vector<std::string> Races() const {
 		std::vector<std::string> out = {RANDOM};
 		for (const auto& s: host.data.Catalog().sides) out.push_back(s);
@@ -356,6 +417,7 @@ private:
 	void RefreshPlayers() {
 		const auto* r = lobby->Now();
 		if (r == nullptr) return;
+		if (Bulkhead()) return Seats(*r);
 		static constexpr std::pair<const char*, int> COLUMNS[] = {{"lobby.col_ready", 70}, {"lobby.col_player", 150}, {"lobby.col_faction", 110}, {"lobby.col_team", 70}, {"lobby.col_colour", 80}, {"lobby.col_ping", 60}, {"lobby.col_map", 80}};   // DESIGN: dp, the column's width
 		const auto width = [](int c) { return COLUMNS[c].second; };
 		std::string t = "<div class=\"fe-table-head\">";
@@ -496,9 +558,15 @@ private:
 		const Value now = kept == wanted.end() ? option(choice) : kept->second;
 		std::string t = Head(Say("lobby.room_map", {r->map, std::to_string(r->max)})) + Stepper("pm-map", T("lobby.propose_map"), map.empty() ? "-" : map) + "<div class=\"fe-row\">"
 			+ Button("pm-map-go", T("lobby.propose_map_go")) + "</div>" + Head(T("lobby.options"));
+		// Bulkhead lists the options in force in the side plate; the pickers stay with the map
+		if (auto* side = Bulkhead() ? host.El("lb-options") : nullptr) {
+			std::string list = "<div class=\"bk-h2\">" + TE("lobby.options") + "</div>";
+			for (const auto& c: choices) list += "<div class=\"bk-op\"><span>" + TE(c.label) + "</span><span class=\"v\">" + Esc(Shown(c, option(c))) + "</span></div>";
+			side->SetInnerRML(list);
+		}
 		if (r->rated) t += Note(T("match.rated.label") + ": " + T(*r->rated ? "match.rated.yes" : "match.rated.no"));
 		if (r->Frozen()) t += "<div class=\"fe-warn\" style=\"padding: 1dp 6dp;\">" + TE("lobby.frozen_note") + "</div>";
-		for (const auto& c: choices) t += Note(Say("lobby.option_line", {T(c.label), Shown(c, option(c))}));
+		if (!Bulkhead()) for (const auto& c: choices) t += Note(Say("lobby.option_line", {T(c.label), Shown(c, option(c))}));
 		t += Stepper("pm-key", T("lobby.propose_option"), T(choice.label)) + Stepper("pm-val", T("lobby.to"), Shown(choice, now)) + "<div class=\"fe-row\">"
 			+ Button("pm-opt-go", T("lobby.propose_option_go")) + "</div>";
 		propose.Step("pm-map", [this, count](int by) {
