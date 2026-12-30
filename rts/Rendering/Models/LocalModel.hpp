@@ -80,9 +80,13 @@ struct LocalModel
 	bool GetBoundariesNeedsRecalc() const { return needsBoundariesRecalc; }
 
 	// supcom: a piece changed since the pre-frame pass last found every piece as it was saved (SupComPiecesSame)
-	void SupComStirPieces() { supcomPiecesStirred = true; }
+	void SupComStirPieces() { supcomPiecesStirred = true; kt1PiecesSaved = false; }
 	bool SupComPiecesStirred() const { return supcomPiecesStirred; }
 	void SupComPiecesAtRest() { supcomPiecesStirred = false; }
+	// KT1: every piece is as the pre-frame pass last saved it. Not the flag above, which also says that nothing stirred since the feet were
+	// set (GroundStance): a piece may stir between the feet and the save
+	void Kt1PiecesSaved() { kt1PiecesSaved = true; }
+	bool Kt1ArePiecesSaved() const { return kt1PiecesSaved; }
 private:
 	LocalModelPiece* CreateLocalModelPieces(const S3DModelPiece* mpParent);
 
@@ -101,4 +105,5 @@ private:
 
 	bool needsBoundariesRecalc = true;
 	bool supcomPiecesStirred = true;   // not saved: a loaded model is compared in full once
+	bool kt1PiecesSaved = false;       // not saved: a loaded model saves its pieces once
 };

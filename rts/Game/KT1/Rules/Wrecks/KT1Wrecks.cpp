@@ -92,6 +92,10 @@ public:
 		out.push_back({"Wrecks", 10, {"GameFrame", "UnitDamaged", "UnitDestroyed", "FeaturePreDamaged", "FeatureDestroyed"}, {}, {}});   // DESIGN: the gadget layer
 	}
 	void RunPass(const std::string&, int frame) override { if (system) system->Step(frame); }
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		if (system) system->UnitDestroyed(gone.unit, gone.def, gone.weapon);
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (!system) return 0;
 		const int id = luaL_checkint(L, first);

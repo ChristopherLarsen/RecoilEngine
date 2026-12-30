@@ -7,6 +7,7 @@
 #include "CrowdShim.h"
 #include "Game/KT1/Core/Common/MidRect.h"
 #include "Game/KT1/Core/Placement/CellAt.h"
+#include "Game/KT1/Core/Projectiles/ShotsAhead.h"
 #include "System/ContainerUtil.h"
 
 #include <catch_amalgamated.hpp>

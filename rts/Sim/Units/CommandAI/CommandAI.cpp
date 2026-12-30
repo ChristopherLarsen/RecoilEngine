@@ -30,6 +30,7 @@
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
+#include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: kt1orderspread
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
@@ -1113,6 +1114,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 		if (auto* builder = dynamic_cast<CBuilderCAI*>(this))
 			builder->InterruptWork();
 		KT1::Orders::QueueReplaced(owner->id);
+		KT1::FormationMoves::QueueReplaced(owner->id); // KT1 hook: kt1orderspread
 		waitCommandsAI.ClearUnitQueue(owner, commandQue);
 		ClearTargetLock((commandQue.empty())? Command(CMD_STOP): commandQue.front());
 		ClearCommandDependencies();

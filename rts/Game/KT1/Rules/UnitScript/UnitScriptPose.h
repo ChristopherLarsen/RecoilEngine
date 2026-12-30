@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/UnitScript/Burster.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
@@ -218,18 +219,27 @@ struct Pose {
 		if (clipsOff || (clipsKeep && which == WC::REST)) return;
 		const WC::Clip& clip = set.clips[which == WC::REST ? WC::WALK : which];
 		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, phase, clock, set.TurnPace());
+		const bool table = Core::Move::Light(Core::Move::LIGHT_CLIPS);
+		if (table) S->PoseBegin();
 		const auto put = [&](const auto& tr, float offset) {   // tr: a track or a joint
 			const LocalModelPiece& piece = u->localModel.pieces[tr.piece];
 			if (tr.turn) {
 				const float to = Rad(offset);
-				S->Turn(tr.piece, tr.axis, std::max(1.0f, WC::TurnWay(to, piece.GetRotation()[tr.axis]) / dt * 1.2f), to);   // DESIGN: the leg swing's margin
+				const float speed = std::max(1.0f, WC::TurnWay(to, piece.GetRotation()[tr.axis]) / dt * 1.2f);   // DESIGN: the leg swing's margin
+				if (table) S->PoseTurn(tr.piece, tr.axis, speed, to); else S->Turn(tr.piece, tr.axis, speed, to);
 			} else {
 				const float now = piece.GetPosition()[tr.axis] - piece.original->offset[tr.axis];
-				S->Move(tr.piece, tr.axis, std::max(1.0f, math::fabs(offset - now) / dt * 1.2f), offset);   // DESIGN: the leg swing's margin
+				const float speed = std::max(1.0f, math::fabs(offset - now) / dt * 1.2f);   // DESIGN: the leg swing's margin
+				if (table) S->PoseMove(tr.piece, tr.axis, speed, offset); else S->Move(tr.piece, tr.axis, speed, offset);
 			}
 		};
 		if (set.HasWater()) {
 			for (const WC::Joint& joint : set.joints) put(joint, WC::Offset(set, joint, which, time, phase, U.transP));
+			return;
+		}
+		if (table && which != WC::REST) {
+			size_t hint = 0;
+			for (const WC::Track& tr : clip.tracks) put(tr, Core::UnitAnim::AraCommander::SampleNear(tr.keys, time, hint));
 			return;
 		}
 		for (const WC::Track& tr : clip.tracks) put(tr, which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time));

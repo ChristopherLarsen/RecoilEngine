@@ -44,6 +44,12 @@ namespace KT1::Core::Registry { class Writer; class Reader; }
 namespace KT1::Data { class Values; struct Report; enum class Strictness; }
 
 namespace KT1 {
+	struct OrderAsk;   // Host/OrderAsk.h
+	// a pass's answer to an order asked without Lua: Ask, only its AllowCommand call-in can say; Nothing, the pass has no part in it
+	// (yes, and running the call-in would change nothing); Yes and No, answered and done, the call-in must not run as well
+	enum class OrderAnswer { Ask, Nothing, Yes, No };
+	inline OrderAnswer OrderSays(bool allow) { return allow ? OrderAnswer::Yes : OrderAnswer::No; }
+
 	struct RuleInfo {
 		const char* name;        // "Census": the API table Spring.KT1.Census, the config data/kt1/census.json, the timer KT1::Census
 		int version;             // bump when the rule's behaviour changes (logged; listed by Spring.KT1.Rules)
@@ -101,6 +107,15 @@ namespace KT1 {
 		// a listed call-in other than GameFrame: its arguments are on the stack from index first; returns how many results it
 		// pushed. None (0) is "no answer": the pass gadget then answers an Allow* call-in yes and returns nothing from others.
 		virtual int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) { return 0; }
+		// the same question as the AllowCommand call-in, without Lua (kt1orderask): the same answer and the same changes, or Ask
+		virtual OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) { return OrderAnswer::Ask; }
+		// UnitCommand without Lua: true when the rule has heard it here, false when its call-in must run
+		virtual bool PassHears(const std::string& name, const OrderAsk& order) { return false; }
+		// ProjectileCreated (made) or ProjectileDestroyed without Lua (kt1ruledirect): as PassHears
+		virtual bool PassShot(const std::string& name, bool made, int projectile, int owner, int weapon) { return false; }
+		// UnitDestroyed without Lua (kt1ruledirect): as PassHears. A rule answers for what its call-in reads of these four
+		struct UnitGone { int unit, def, team, weapon; };
+		virtual bool PassGone(const std::string& name, const UnitGone& gone) { return false; }
 		// a player's message to the rules (LuaRules' RecvLuaMsg), before Lua sees it; true: handled, nothing else gets it
 		virtual bool PlayerMessage(const std::string& msg, int player) { return false; }
 		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on

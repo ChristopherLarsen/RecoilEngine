@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <tuple>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
@@ -129,6 +130,23 @@ void Rally::Created(CUnit& u, bool guardOnly) {
 	if (guardOnly) d.tooltip = "Order a factory to build from another factory's queue";
 	else d.mouseicon = "Guard";
 	Buttons::Add(u, std::move(d));
+}
+
+OrderAnswer Rally::PassAllow(const std::string& name, const OrderAsk& ask) {
+	const int32_t id = ask.Id();
+	if (name == GUARD) return id == CMD_GUARD ? OrderSays(GuardAllow(ask.unit, id, ask.params, ask.fromLua)) : OrderAnswer::Nothing;
+	if (id == Core::Orders::CUSTOM_FACTORY_PATROL || id == Core::Orders::CUSTOM_FACTORY_RALLY) return OrderAnswer::Ask;
+	if (!ask.fromLua && !ask.Internal()) {
+		if (id == CMD_STOP && !ask.Shift()) return OrderAnswer::Ask;
+		if (id != CMD_STOP && ask.order.IsMoveCommand()) state.leaving.erase(ask.unit);
+	}
+	const CUnit* u = KindOf(id) == RallyKind::Other ? nullptr : Doors::Unit(ask.unit);
+	return u == nullptr || !Factory(*u) ? OrderAnswer::Nothing : OrderAnswer::Ask;
+}
+
+bool Rally::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == RALLY) Destroyed(gone.unit);
+	return true;
 }
 
 int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {

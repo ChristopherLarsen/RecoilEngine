@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
@@ -127,6 +128,17 @@ void Pickup::LuaPasses(std::vector<LuaPass>& out) const {
 void Pickup::RunPass(const std::string&, int frame) {
 	const ScopedTimer t(hashString("KT1::Pickup"));
 	Frame(frame);
+}
+
+OrderAnswer Pickup::PassAllow(const std::string&, const OrderAsk& ask) {
+	if (HoldAdded(ask.unit, ask.order, ask.params)) return OrderAnswer::No;
+	const bool ferry = ask.Id() == CMD_LOAD_UNITS && Orders::HasFerry(Doors::Now(), ask.unit);
+	return OrderSays(Allow(ask.unit, ask.team, ask.Id(), ask.params, ask.Shift(), ask.Internal(), ferry));
+}
+
+bool Pickup::PassGone(const std::string& name, const UnitGone& gone) {
+	Destroyed(gone.unit);
+	return true;
 }
 
 int Pickup::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {

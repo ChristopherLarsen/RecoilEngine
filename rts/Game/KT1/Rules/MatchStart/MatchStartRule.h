@@ -29,6 +29,7 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;    // StartPasses.cpp
 	void RunPass(const std::string& pass, int f) override;
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	void OptionLayout();                                         // the options' layout, and its values again after a test's
 	uint32_t SaveVersion() const override { return Core::MatchStart::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;

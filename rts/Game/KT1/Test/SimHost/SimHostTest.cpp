@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/SimHost/WriteGate.h"
 #include "Game/KT1/Core/SimProbe/SimProbeCore.h"
 
+#include <cstring>
 #include <functional>
 #include <initializer_list>
 #include <string>
@@ -431,6 +432,50 @@ KT1_CASE("SIMHOST-SYNC-UNITS", "the step sees unit identity, stationary health, 
 		}
 	}
 	KT1_CHECK(digest(u) == ref);
+}
+
+KT1_CASE("SIMHOST-HASH-WORDS", "whole numbers: every bit of every field of every unit still counts, and the blocks cover each id once") {
+	struct V { float x, y, z; };
+	struct Unit {
+		int id, heading;
+		float health;
+		V pos, frontdir, rightdir, updir;
+	};
+	constexpr int IDS = 600;   // two blocks and a part
+	std::vector<Unit> units;
+	for (int i = 0; i < IDS; ++i) units.push_back({i, i * 7, 100.0f + i, {float(i), 32, 700}, {0, 0, 1}, {-1, 0, 0}, {0, 1, 0}});
+	KT1_CHECK(HashBlocks(IDS) == 3 && HashBlocks(512) == 2 && HashBlocks(0) == 0);
+	const auto digest = [&] {
+		std::vector<uint32_t> out;
+		for (int b = 0; b < HashBlocks(IDS); ++b)
+			out.push_back(HashUnitBlock(b, IDS, [&](int id) -> const Unit* { return id % 5 == 3 ? nullptr : &units[id]; }));
+		return out;
+	};
+	const auto ref = digest();
+	KT1_CHECK(digest() == ref);
+	for (const int id : {0, 255, 256, 511, 512, 599}) {
+		const auto differs = [&] {
+			const auto now = digest();
+			int n = 0;
+			for (size_t b = 0; b < now.size(); ++b) n += (now[b] != ref[b]) ? (b == size_t(id / HASH_BLOCK) ? 1 : 100) : 0;
+			return n;
+		};
+		Unit& u = units[id];
+		const Unit saved = u;
+		for (int bit = 0; bit < 32; ++bit) {
+			uint32_t v;
+			std::memcpy(&v, &u.pos.y, sizeof(v));
+			v ^= 1u << bit;
+			std::memcpy(&u.pos.y, &v, sizeof(v));
+			KT1_CHECK(differs() == 1);   // its own block and no other
+			u = saved;
+		}
+		u.heading ^= 1; KT1_CHECK(differs() == 1); u = saved;
+		u.health += 0.125f; KT1_CHECK(differs() == 1); u = saved;
+	}
+	StateHash a(true), b(true), c;
+	a.Add(1); a.Add(2); b.Add(2); b.Add(1); c.Add(1); c.Add(2);
+	KT1_CHECK(a.Get() != b.Get() && a.Get() != c.Get());   // order counts; the two ways differ
 }
 
 KT1_CASE("SIMHOST-SYNC-RNG", "the step's RNG hash sees the state and the stream word (recheck 01-005)") {

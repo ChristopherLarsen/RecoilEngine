@@ -7,6 +7,7 @@
 #include <charconv>
 
 #include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
@@ -175,6 +176,10 @@ bool Relations::AllowOrder(lua_State* L, int first) const {
 	lua_pop(L, 1);
 	const int32_t team = luaL_checkint(L, first + TEAM);
 	return u == nullptr || u->team == team || !Allied(team, u->team);
+}
+
+OrderAnswer Relations::PassAllow(const std::string&, const OrderAsk& ask) {
+	return ask.Id() == CMD_CAPTURE ? OrderAnswer::Ask : OrderAnswer::Nothing;
 }
 
 // 02-089: "unm:<unit>:<name>" names a unit of the sender's army, for its side to read; an empty name takes it away

@@ -21,6 +21,9 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: kt1steplight
+#include "Lua/LuaGaia.h"
+#include "Lua/LuaRules.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Rules/UnitScript/GroundStance.h" // KT1 hook: feet on uneven ground
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: who may carry a deck
@@ -340,9 +343,49 @@ void CUnitHandler::UpdateUnitMoveTypes()
 	UnitTrapCheckSystem::Update();
 }
 
+namespace {
+namespace Move = KT1::Core::Move;
+
+// a synced script that hears of sight could change what a later unit's state is found from
+bool Kt1LuaHearsSight()
+{
+	for (const char* name : {"UnitEnteredLos", "UnitLeftLos", "UnitEnteredRadar", "UnitLeftRadar"}) {
+		if (luaRules != nullptr && luaRules->syncedLuaHandle.HasXCall(name)) return true;
+		if (luaGaia != nullptr && luaGaia->syncedLuaHandle.HasXCall(name)) return true;
+	}
+	return false;
+}
+
+// KT1 (kt1steplight 256): all threads look whose sight state changes (they only read the units and the sight maps), then those few are set
+// one after the other, in unit order and by the plain function, with their events. Who hears of them in the engine only draws or sounds.
+// False: not used, the plain walk does it
+bool Kt1LosStates(const std::vector<CUnit*>& units)
+{
+	if (!Move::Light(Move::LIGHT_SEEN) || units.size() < size_t(Move::LISTEN_FEW) || Kt1LuaHearsSight()) return false;
+	static std::vector<char> changes;   // by place in the list
+	changes.assign(units.size(), 0);
+	const int sides = teamHandler.ActiveAllyTeams();
+	for_mt_chunk(0, int(units.size()), [&units, sides](const int i) {
+		char any = 0;
+		for (int at = 0; at < sides && any == 0; ++at) any = units[i]->Kt1LosChanges(at);
+		changes[i] = any;
+	}, 1, 64);
+	const bool check = Move::Light(Move::LIGHT_CHECK);
+	for (size_t i = 0; i < units.size(); ++i) {
+		if (check && changes[i] == 0)
+			for (int at = 0; at < sides; ++at)
+				if (units[i]->Kt1LosChanges(at)) LOG_L(L_ERROR, "[KT1Light] MISMATCH sight state of unit %d for side %d", units[i]->id, at);
+		if (changes[i] == 0) continue;
+		for (int at = 0; at < sides; ++at) units[i]->UpdateLosStatus(at);
+	}
+	return true;
+}
+} // namespace
+
 void CUnitHandler::UpdateUnitLosStates()
 {
 	ZoneScopedC(tracy::Color::Goldenrod);
+	if (Kt1LosStates(activeUnits)) return;
 	for (CUnit* unit: activeUnits) {
 		for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at) {
 			unit->UpdateLosStatus(at);
@@ -464,9 +507,10 @@ void CUnitHandler::UpdatePreFrame()
 	// supcom (SIM-CUTS-RANKED #2, 2026-11-24): in parallel. Each task writes only its own unit's render-only fields
 	// (supcomSavedMat, preFrameTra, its pieces' prevModelSpaceTra, and lazily refreshed piece matrices that hold the
 	// same values a serial pass computes); nothing synced reads them. Same chunking as UpdateUnitWeaponVectors.
-	for_mt_chunk(0, activeUnits.size(), [this](const int idx) {
+	const bool light = Move::Light(Move::LIGHT_SAVED), check = Move::Light(Move::LIGHT_CHECK);
+	for_mt_chunk(0, activeUnits.size(), [this, light, check](const int idx) {
 		CUnit* unit = activeUnits[idx];
-		if (!SupComUnitUnchanged(unit)) unit->UpdatePrevFrameTransform(); // supcom: SupComUnitStatic.h
+		if (!SupComUnitUnchanged(unit)) Kt1SavePrevFrame(unit, light, check); // supcom: SupComUnitStatic.h
 	}, 1, 64);
 
 	inUpdateCall = false;
@@ -498,8 +542,10 @@ void CUnitHandler::UpdatePostAnimation()
 	SCOPED_TIMER("Sim::Unit::UpdatePostAnimation");
 	inUpdateCall = true;
 
-	for (auto* unit : activeUnits) {
-		KT1::GroundStance::Update(*unit); // KT1 hook: feet on uneven ground, before anything rides on a piece
+	const std::vector<char>* done = KT1::GroundStance::UpdateAhead(activeUnits); // KT1 hook: kt1steplight 128
+	for (size_t i = 0; i < activeUnits.size(); ++i) {
+		CUnit* unit = activeUnits[i];
+		if (done == nullptr || (*done)[i] == 0) KT1::GroundStance::Update(*unit); // KT1 hook: feet on uneven ground, before anything rides on a piece
 		unit->UpdateTransportees();
 	}
 

@@ -23,7 +23,9 @@ public:
 	// the places of unit_cmd_core, unit_cmd_death, unit_cmd_move and unit_cmd_shot among the gadgets
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
+	bool PassShot(const std::string& name, bool made, int projectile, int owner, int weapon) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	bool PlayerMessage(const std::string& msg, int player) override;
 	void PushLua(lua_State* L) override;
 	uint32_t MinLoadVersion() const override { return Core::Commander::SAVE_VERSION; }   // the state alone

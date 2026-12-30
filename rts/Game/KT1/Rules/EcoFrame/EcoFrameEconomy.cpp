@@ -278,21 +278,25 @@ void EcoFrame::Destroyed(int unit) {
 	BuildSteps::Live()->Do(BuildSteps::System::Change(CB::Op::Destroyed, unit));
 }
 
+bool EcoFrame::EconomyOrder(int unit, const ::Command& c) {
+	CB::CommandAsk ask;
+	ask.unit = unit;
+	ask.command = c.GetID();
+	ask.queued = (c.GetOpts() & (SHIFT_KEY | INTERNAL_ORDER)) != 0;
+	ask.params = static_cast<int32_t>(c.GetNumParams());
+	for (int i = 0; i < std::min<int>(ask.params, static_cast<int>(ask.p.size())); ++i) ask.p[i] = c.GetParam(i);
+	if (ask.command == CMD_RECLAIM && ask.params == 1) {
+		const CUnit* target = Doors::Unit(static_cast<int>(ask.p[0]));
+		if (target && Doors::ParamOf(*target, "eco_reclaimable", 1) == 0) return false;
+	}
+	return BuildSteps::Live()->AllowCommand(ask);
+}
+
 int EcoFrame::EconomyAllow(const std::string& callin, lua_State* L, int first) {
 	BuildSteps::System* build = BuildSteps::Live();
 	if (callin == "AllowCommand") {
 		const ::Command c = PlacedAsk::ReadCommand(L, first);
-		CB::CommandAsk ask;
-		ask.unit = luaL_checkint(L, first);
-		ask.command = c.GetID();
-		ask.queued = (c.GetOpts() & (SHIFT_KEY | INTERNAL_ORDER)) != 0;
-		ask.params = static_cast<int32_t>(c.GetNumParams());
-		for (int i = 0; i < std::min<int>(ask.params, static_cast<int>(ask.p.size())); ++i) ask.p[i] = c.GetParam(i);
-		if (ask.command == CMD_RECLAIM && ask.params == 1) {
-			const CUnit* target = Doors::Unit(static_cast<int>(ask.p[0]));
-			if (target && Doors::ParamOf(*target, "eco_reclaimable", 1) == 0) return Yes(L, false);
-		}
-		return Yes(L, build->AllowCommand(ask));
+		return Yes(L, EconomyOrder(luaL_checkint(L, first), c));
 	}
 	if (callin == "AllowUnitCreation") {
 		CB::CreationAsk ask;

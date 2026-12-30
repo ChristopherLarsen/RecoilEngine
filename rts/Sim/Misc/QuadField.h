@@ -103,6 +103,8 @@ public:
 	);
 	/// KT1: would GetUnitsAndFeaturesColVol(pos, radius, ..) list nothing at all? Marks nothing, so all threads may ask at once
 	bool NothingNearColVol(const float3& pos, float radius);
+	/// KT1: adds what GetUnitsAndFeaturesColVol(pos, radius, ..) lists, in the same order. Marks nothing, so all threads may ask at once
+	void ListNearColVol(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>& repulsers);
 	/// the candidates of an area blast, the ones only its cube reaches included (KT1 Core/Damage/BlastArea.h)
 	void GetBlastTargets(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features);
 

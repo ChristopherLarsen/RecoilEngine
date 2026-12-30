@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/Targeting/FalseContact.h"
@@ -296,6 +297,11 @@ bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fr
 	    || (t->unitDef->IsImmobileUnit() && (t->losStatus[army] & LOS_PREVLOS) != 0);
 }
 
+bool IntelCoverage::PassGone(const std::string& name, const UnitGone& gone) {
+	Destroyed(gone.unit);
+	return true;
+}
+
 int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	constexpr int DEF = 1, TEAM = 2, CARGO = 3, SYNCED = 8;   // DESIGN: the call-ins' arguments after the first
 	const int32_t id = luaL_checkint(L, first);
@@ -320,6 +326,11 @@ int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua
 		return 1;
 	}
 	return 0;
+}
+
+OrderAnswer IntelCoverage::PassAllow(const std::string&, const OrderAsk& ask) {
+	CUnit* u = Doors::Unit(ask.unit);
+	return u == nullptr ? OrderAnswer::Nothing : OrderSays(AllowOrder(*u, ask.team, ask.order, ask.fromSynced));
 }
 
 } // namespace KT1

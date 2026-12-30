@@ -30,6 +30,8 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassGone(const std::string& name, const UnitGone& gone) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	bool PlayerMessage(const std::string& msg, int player) override;
 	uint32_t SaveVersion() const override { return Core::EcoFrame::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -86,6 +88,7 @@ private:
 	void Settle();
 	void Destroyed(int unit);
 	int EconomyCallIn(const std::string& callin, lua_State* L, int first);
+	bool EconomyOrder(int unit, const ::Command& c);
 	int EconomyAllow(const std::string& callin, lua_State* L, int first);
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);
 	// EcoFrameRules.cpp

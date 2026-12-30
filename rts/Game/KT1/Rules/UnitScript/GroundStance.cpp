@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/GroundStance.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Placement/HeightCell.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -29,7 +30,9 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/SupComExactVerify.h"
+#include "System/Log/ILog.h"
 #include "System/SupComMatch.h"
+#include "System/Threading/ThreadPool.h"
 
 namespace KT1::GroundStance {
 namespace {
@@ -46,6 +49,7 @@ constexpr float JOINT = 0.15f;          // DESIGN: a joint nearer to either end 
 constexpr float NEAR_KNEE = 0.125f;     // DESIGN: the share of the shin that counts as its knee
 constexpr float HALF = 0.5f;            // DESIGN: the middle of two
 constexpr size_t FEW_LEGS = 2;          // DESIGN: a model that lies on the slope sets its feet only with more legs than this
+constexpr size_t FEW_WALKERS = 16;      // DESIGN: fewer cost less than waking the threads
 constexpr int BELLY = 3;                // DESIGN: points along each side of a walker's body that stay out of the ground
 
 struct Leg {
@@ -646,11 +650,12 @@ bool Refine(const Rig& r, const Leg& leg, const Pose& pose, const Level& ground,
 	return true;
 }
 
-void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose, float fade) {
+struct Scratch { Pose pose; std::vector<Step> steps; std::vector<SC::Range> ranges; };   // one a thread
+
+void Solve(const Rig& r, const CUnit& u, int deck, Scratch& scratch, float fade) {
+	auto& [pose, steps, ranges] = scratch;
 	const Level ground{u, KT1::FactoryDeck(deck >= 0 ? unitHandler.GetUnit(deck) : nullptr, &u)};
 	ReadPose(r, u.localModel, pose);
-	static std::vector<Step> steps;
-	static std::vector<SC::Range> ranges;
 	steps.resize(r.legs.size());
 	ranges.clear();
 	bool uneven = false;
@@ -729,12 +734,18 @@ bool LiesOnSlope(const CUnit& unit) {
 	return params.find("pm_desc") != params.end() && RigOf(unit).kind == Rig::HULL;
 }
 
-void Update(CUnit& u) {
-	if (u.isDead || u.moveDef == nullptr) return;
+namespace {
+
+bool HasStance(const CUnit& u) {
+	if (u.isDead || u.moveDef == nullptr) return false;
+	const Rig& r = RigOf(u);
+	return (r.kind == Rig::LEGS || !r.under.empty()) && r.pieces == u.localModel.pieces.size();
+}
+
+// u has a stance and its memo a place. again: computed whatever the memo says. True: a piece's stance changed
+bool Set(CUnit& u, Scratch& scratch, bool again) {
 	const Rig& r = RigOf(u);
 	LocalModel& lm = u.localModel;
-	if ((r.kind != Rig::LEGS && r.under.empty()) || r.pieces != lm.pieces.size()) return;
-	if (size_t(u.id) >= memos.size()) memos.resize(u.id + 1);
 	Memo& m = memos[u.id];
 	const auto [on, deck] = Beneath(u);
 	float fade = 0.0f;
@@ -747,12 +758,12 @@ void Update(CUnit& u) {
 	const float reach = r.reach * std::max(1.0f, u.unitDef->kt1MuzzleScale) * 2.0f + SQUARE_SIZE;   // DESIGN: a leg at full stride
 	const bool hit = m.valid && m.match == SupComMatch::Number() && m.on == on && m.deck == deck && m.fade == fade && !lm.SupComPiecesStirred() && m.pos.same(u.pos) && m.front.same(u.frontdir)
 		&& m.right.same(u.rightdir) && m.up.same(u.updir) && SupComHeightStamp::Latest(u.pos.x - reach, u.pos.z - reach, u.pos.x + reach, u.pos.z + reach) <= m.stamp;
-	if (hit && !SupComExactVerify::On()) return;
+	if (hit && !again && !SupComExactVerify::On()) return false;
 	const std::uint64_t stamp = SupComHeightStamp::Now();
 
-	static Pose pose;
+	Pose& pose = scratch.pose;
 	pose.set.assign(r.pieces, {});
-	if (on && r.kind == Rig::LEGS) Solve(r, u, deck, pose, fade);
+	if (on && r.kind == Rig::LEGS) Solve(r, u, deck, scratch, fade);
 	if (on && r.kind == Rig::HULL && deck < 0) {
 		const Level ground{u, KT1::FactoryDeck(nullptr, &u)};
 		pose.set[0].lift.y = SC::CrawlerRise(r.under, ground, LEVEL);
@@ -762,6 +773,45 @@ void Update(CUnit& u) {
 	if (hit) SupComExactVerify::Check(SupComExactVerify::STANCE, !changed, u.id);
 	if (changed) lm.pieces[0].UpdateChildTransformRec(false);
 	m = {u.pos, u.frontdir, u.rightdir, u.updir, stamp, SupComMatch::Number(), deck, true, on, fade};
+	return changed;
+}
+
+Scratch scratches[ThreadPool::MAX_THREADS];
+
+} // namespace
+
+void Update(CUnit& u) {
+	if (!HasStance(u)) return;
+	if (size_t(u.id) >= memos.size()) memos.resize(u.id + 1);
+	Set(u, scratches[0], false);
+}
+
+const std::vector<char>* UpdateAhead(const std::vector<CUnit*>& units) {
+	namespace Move = Core::Move;
+	if (!Move::Light(Move::LIGHT_FEET) || SupComExactVerify::On()) return nullptr;
+	static std::vector<char> done;   // by place in the list
+	static std::vector<int> work;
+	work.clear();
+	size_t ids = memos.size();
+	for (size_t i = 0; i < units.size(); ++i) {   // here, so that every def's rig is made and every memo has its place before the threads start
+		const CUnit& u = *units[i];
+		if (!HasStance(u) || u.GetTransporter() != nullptr) continue;   // cargo waits for its turn: its carrier reads its pieces
+		work.push_back(int(i));
+		ids = std::max(ids, size_t(u.id) + 1);
+	}
+	if (work.size() < FEW_WALKERS) return nullptr;
+	memos.resize(ids);
+	done.assign(units.size(), 0);
+	for_mt_chunk(0, int(work.size()), [&units](const int k) {
+		CUnit& u = *units[work[k]];
+		if (Beneath(u).deck >= 0) return;   // a platform is another unit's: in turn
+		Set(u, scratches[ThreadPool::GetThreadNum()], false);
+		done[work[k]] = 1;
+	}, 1, 16);
+	if (Move::Light(Move::LIGHT_CHECK))
+		for (const int i : work)
+			if (done[i] != 0 && Set(*units[i], scratches[0], true)) LOG_L(L_ERROR, "[KT1Light] MISMATCH feet of unit %d", units[i]->id);
+	return &done;
 }
 
 } // namespace KT1::GroundStance
