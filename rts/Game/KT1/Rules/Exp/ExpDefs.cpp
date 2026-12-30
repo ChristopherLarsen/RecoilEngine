@@ -5,6 +5,7 @@
 #include <cctype>
 #include <string>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
@@ -104,6 +105,7 @@ void Exp::RunPass(const std::string&, int frame) {
 	Glow(frame);
 	Flush();
 }
+OrderAnswer Exp::PassAllow(const std::string&, const OrderAsk& ask) { return state.Of(ask.def).builder ? OrderAnswer::Ask : OrderAnswer::Nothing; }
 int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), team = lua_toint(L, first + 2);
 	if (callin == "AllowCommand") {

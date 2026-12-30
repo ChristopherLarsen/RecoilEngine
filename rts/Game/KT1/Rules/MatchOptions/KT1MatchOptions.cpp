@@ -31,6 +31,7 @@
 //   PropsKeep(choice)       -> the fraction kept        PropRemoved(x, z, keep) -> bool
 // Determinism: sorted maps throughout; the props test in lua_Number (float) as the Lua.
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsSave.h"
@@ -138,6 +139,9 @@ public:
 	void RunPass(const std::string& pass, int f) override {
 		OptionsPasses::Book b = Passes();
 		OptionsPasses::Frame(b, pass, f);
+	}
+	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override {
+		return MO::AllowCommand(Passes().setup, ask.def, ask.Id()) ? OrderAnswer::Nothing : OrderAnswer::No;
 	}
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override {
 		OptionsPasses::Book b = Passes();
