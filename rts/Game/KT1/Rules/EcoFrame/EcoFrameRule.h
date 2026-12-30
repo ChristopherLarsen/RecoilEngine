@@ -18,6 +18,8 @@
 #include "Game/KT1/Rules/BuildSteps/BuildStepsSystem.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
+struct Command;
+
 namespace KT1 {
 
 class EcoFrame : public Rule {
