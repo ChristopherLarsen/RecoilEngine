@@ -119,6 +119,8 @@ public:
 	virtual bool FillKnown(UnitId unit, float gx, float gz, FillAnswer& answer) = 0;
 	// the fill toward tie point k at (x, z); a replay puts the recorded point there (its trig is not the engine's)
 	virtual FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) = 0;
+	// Probe, where only reached and its place count: a point surely out of reach may be answered so without a fill (TrackParams::tiesNearest)
+	virtual FillAnswer ProbeTie(UnitId unit, int32_t k, float& x, float& z) { return Probe(unit, k, x, z); }
 	// how the footprint lies: 0 the same both ways, 1 its length along z, 2 along x
 	virtual uint8_t Shape(UnitId unit) = 0;
 	virtual RouteFacts Route(UnitId unit) = 0;
