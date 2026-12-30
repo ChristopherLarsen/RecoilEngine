@@ -47,7 +47,7 @@ public:
 	void ShotCreated(int32_t projectile, int32_t owner);
 	void ShotGone(int32_t projectile);
 	void Impact(int32_t projectile, const float (&p)[3], int32_t attacker, int32_t weapon = Doors::NO_UNIT);   // weapon: a deputy's own shot
-	// the shot of a unit: the Commander's, or a deputy's own overcharge weapon (customParams cmd_shot = 1); nullptr: none
+	// the shot of a unit: its own overcharge weapon (customParams cmd_shot = 1; a deputy's, the Hadean Commander's), else the Commander's shared one; nullptr: none
 	const Core::Commander::Shot* ShotOfDef(int32_t def) const;
 	bool ShotOpen(const CUnit& u) const;        // a Commander's always; a deputy's while the upgrade that brings the weapon is fitted
 	bool IsShotWeapon(int32_t weapon) const { return weapon == static_cast<int32_t>(state.values.shot.weapon) || shots.count(weapon) != 0; }
