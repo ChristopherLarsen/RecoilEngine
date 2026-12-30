@@ -156,6 +156,8 @@ private:
 	std::vector<int32_t> followedIds;               // those ids, ascending
 	std::vector<WalkerIn> walkers;
 	std::vector<Core::Fx::TrackSample> feet;        // as walkers: their feet at the step's start
+	std::vector<uint8_t> walks;                     // FeedTracks: whether the followed unit at this place gave a walker
+	std::vector<int32_t> defNow;                    // FeedUnits: by unit id, its def as read ahead; empty: nothing was
 	std::vector<Contact> contacts;
 	struct Stepper { float x = 0, y = 0, z = 0; };      // a walker whose last footfall shook the camera: the stop tail is owed
 	std::unordered_map<int32_t, Stepper> steppers;

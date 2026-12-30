@@ -36,6 +36,7 @@ struct Lit {
 		if (index <= 0) return {r, 0.0f, x, z};
 		return {r, static_cast<float>(index), 0.0f, 0.0f};
 	}
+	bool operator==(const Lit&) const = default;
 };
 
 // the ground's level: outside every circle one level, seen before or never

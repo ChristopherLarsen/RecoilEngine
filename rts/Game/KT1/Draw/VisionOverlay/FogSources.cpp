@@ -3,6 +3,8 @@
 
 #include "FogSources.h"
 
+#include "Game/KT1/Host/ReadAhead.h"
+
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -90,11 +92,36 @@ void Sources::ReadUnits(const DrawView& view) {
 void Sources::ReadLit(const DrawView& view, std::vector<Lit>& out) {
 	out.clear();
 	ReadUnits(view);
-	for (const int id: units) {
+	const auto plain = [&](int id) {
 		UnitStatus s;
-		if (view.Carried(id) || !view.Status(id, s) || s.defId <= 0) continue;
+		if (view.Carried(id) || !view.Status(id, s) || s.defId <= 0) return;
 		if (const float r = Radius(view, id, s.defId); r > 0.0f) out.push_back(Lit::From(r, s.uniformSlot, s.pos.x, s.pos.z));
+	};
+	if (!ReadAhead::For(units.size())) {
+		for (const int id: units) plain(id);
+		return;
 	}
+	rows.resize(units.size());
+	ReadAhead::Each(units.size(), [&](size_t i) { rows[i] = ReadRow(view, units[i]); });
+	for (size_t i = 0; i < units.size(); ++i) {
+		const size_t before = out.size();
+		if (rows[i].found == Found::Ask) { plain(units[i]); continue; }
+		if (ReadAhead::Checks()) {
+			plain(units[i]);
+			const bool lights = out.size() > before;
+			if (lights != (rows[i].found == Found::Lights) || (lights && !(out.back() == rows[i].lit))) ReadAhead::Mismatch("a unit's sight circle", i);
+			out.resize(before);
+		}
+		if (rows[i].found == Found::Lights) out.push_back(rows[i].lit);
+	}
+}
+
+Sources::Row Sources::ReadRow(const DrawView& view, int id) {
+	UnitStatus s;
+	if (view.Carried(id) || !view.Status(id, s) || s.defId <= 0) return {};
+	if (static_cast<size_t>(s.defId) >= defs.size() || defs[s.defId].radius < 0.0f) return {Found::Ask, {}};   // Radius would fill it in
+	const float r = Radius(view, id, s.defId);
+	return r > 0.0f ? Row{Found::Lights, Lit::From(r, s.uniformSlot, s.pos.x, s.pos.z)} : Row{};
 }
 
 void Sources::ReadCircles(const DrawView& view) {

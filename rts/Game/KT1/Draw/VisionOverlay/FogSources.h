@@ -48,6 +48,10 @@ private:
 	std::vector<int> units, teamUnits;
 	std::vector<bool> sharedTeams;
 	std::vector<Source> circles;
+	enum class Found : uint8_t { Nothing, Lights, Ask };            // Ask: its def's radius is not known yet
+	struct Row { Found found = Found::Nothing; Lit lit; };
+	Row ReadRow(const DrawView& view, int id);                      // on several threads: changes nothing
+	std::vector<Row> rows;                                          // ReadLit's, by place in `units`
 };
 
 class Ghosts {

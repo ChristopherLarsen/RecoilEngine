@@ -5,10 +5,12 @@
 #include "Game/KT1/Draw/Decals/DecalSystem.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildApi.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
+#include "Game/KT1/Host/ReadAhead.h"
 #include "Game/KT1/KT1Registry.h"
 
 namespace KT1::FxDecals {
@@ -40,10 +42,27 @@ void System::DropUnits() {
 
 // UnitCreated and UnitDestroyed of the gadget, from the units the draw view holds
 void System::FeedUnits(const DrawContext& ctx) {
+	constexpr int32_t NOT_READ = -2, NONE = -1;     // DESIGN: no def's id
+	const std::vector<int>& ids = ctx.view.UnitIds();
+	const auto live = [&view = ctx.view](int id) {
+		UnitView u;
+		return view.Unit(id, u) ? u.defId : NONE;
+	};
+	defNow.clear();
+	if (ReadAhead::For(ids.size())) {
+		defNow.assign(followed.size(), NOT_READ);
+		ReadAhead::Each(ids.size(), [&](size_t i) {
+			if (ids[i] < static_cast<int>(defNow.size())) defNow[ids[i]] = live(ids[i]);
+		});
+	}
+	const auto defOf = [&](int id) {
+		if (defNow.empty() || defNow[id] == NOT_READ) return live(id);
+		if (ReadAhead::Checks() && defNow[id] != live(id)) ReadAhead::Mismatch("a unit's type for its tracks", id);
+		return defNow[id];
+	};
 	size_t kept = 0;
-	UnitView u;
 	for (const int32_t id : followedIds) {
-		if (ctx.view.Unit(id, u) && u.defId == followed[id]) {
+		if (defOf(id) == followed[id]) {
 			followedIds[kept++] = id;
 			continue;
 		}
@@ -52,9 +71,12 @@ void System::FeedUnits(const DrawContext& ctx) {
 	}
 	followedIds.resize(kept);
 	bool added = false;
-	for (const int id : ctx.view.UnitIds()) {
-		if (id >= static_cast<int>(followed.size()) || followed[id] >= 0 || !ctx.view.Unit(id, u)) continue;
-		if (u.defId < 0 || u.defId >= static_cast<int>(unitDefs.size()) || KindOf(unitDefs[u.defId]) == TrackKind::None) continue;
+	for (const int id : ids) {
+		if (id >= static_cast<int>(followed.size()) || followed[id] >= 0) continue;
+		const int32_t def = defOf(id);
+		if (def < 0 || def >= static_cast<int>(unitDefs.size()) || KindOf(unitDefs[def]) == TrackKind::None) continue;
+		UnitView u;
+		if (!ctx.view.Unit(id, u)) continue;
 		AddUnit(tracks, config.tracks, id, u.defId, unitDefs[u.defId], u.drawPos.x, u.drawPos.z);
 		followed[id] = u.defId;
 		followedIds.push_back(id);
@@ -79,21 +101,27 @@ void System::Tint(size_t from) {
 namespace {
 constexpr float STOP_TAIL_SHARE = 0.25f;     // the original: a quarter of the footfall shake ...
 constexpr float STOP_TAIL_TIME_S = 1.0f;     // ... for one second
+
+bool SameWalker(const WalkerIn& a, const WalkerIn& b) {     // as FeedTracks reads them
+	if (a.unit != b.unit || a.x != b.x || a.y != b.y || a.z != b.z || a.frontX != b.frontX || a.frontZ != b.frontZ || a.groundY != b.groundY
+		|| a.showable != b.showable || a.takesTracks != b.takesTracks || a.def != b.def || (a.feet == nullptr) != (b.feet == nullptr)) return false;
+	return a.feet == nullptr || (a.feet->feet == b.feet->feet && std::equal(std::begin(a.feet->footX), std::end(a.feet->footX), std::begin(b.feet->footX))
+		&& std::equal(std::begin(a.feet->footZ), std::end(a.feet->footZ), std::begin(b.feet->footZ)));
+}
 }
 
 // KT1 hot
 void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 	const auto* legs = ctx.view.Snapshots<Core::Fx::TrackSample>();
-	walkers.clear();
-	feet.clear();
-	feet.reserve(followedIds.size());     // the walkers point into it
-	UnitView u;
-	for (const int32_t id : followedIds) {
+	if (feet.size() < followedIds.size()) feet.resize(followedIds.size());     // by place in followedIds; the walkers point into it
+	const auto read = [&](size_t i, WalkerIn& w, Core::Fx::TrackSample& f) {   // on several threads: writes its two rows only
+		const int32_t id = followedIds[i];
+		UnitView u;
 		const Core::Fx::UnitFxSample* s = samples->Current(id);
-		if (s == nullptr || !ctx.view.Unit(id, u)) continue;
+		if (s == nullptr || !ctx.view.Unit(id, u)) return false;
 		// a unit's place at the step's start, as drawn and as the gadget read it in GameFrame: the sample is the step's end
-		WalkerIn w;
+		w = WalkerIn{};
 		w.unit = id;
 		w.x = s->pos.x - s->vel.x;
 		w.y = s->pos.y - s->vel.y;
@@ -108,15 +136,39 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 		w.def = &unitDefs[followed[id]];
 		const Core::Fx::TrackSample* t = legs != nullptr ? legs->Current(id) : nullptr;
 		if (t != nullptr) {
-			feet.push_back(*t);
-			Core::Fx::TrackSample& f = feet.back();
+			f = *t;
 			for (int k = 0; k < f.feet && k < Core::Fx::TRACK_FEET; ++k) {
 				f.footX[k] -= s->vel.x;
 				f.footZ[k] -= s->vel.z;
 			}
 			w.feet = &f;
 		}
-		walkers.push_back(w);
+		return true;
+	};
+	const size_t n = followedIds.size();
+	if (ReadAhead::For(n)) {
+		walkers.resize(n);
+		walks.resize(n);
+		ReadAhead::Each(n, [&](size_t i) { walks[i] = read(i, walkers[i], feet[i]) ? 1 : 0; });
+		if (ReadAhead::Checks()) {
+			for (size_t i = 0; i < n; ++i) {
+				WalkerIn w;
+				Core::Fx::TrackSample f;
+				const bool walk = read(i, w, f);
+				if (walk != (walks[i] != 0) || (walk && !SameWalker(w, walkers[i]))) ReadAhead::Mismatch("a unit's tracks", i);
+			}
+		}
+		size_t kept = 0;
+		for (size_t i = 0; i < n; ++i) {
+			if (walks[i] == 0) continue;
+			if (kept != i) walkers[kept] = walkers[i];
+			++kept;
+		}
+		walkers.resize(kept);
+	} else {
+		walkers.clear();
+		for (size_t i = 0; i < n; ++i)
+			if (WalkerIn w; read(i, w, feet[i])) walkers.push_back(w);
 	}
 	contacts.clear();
 	const size_t first = out.requests.size();
