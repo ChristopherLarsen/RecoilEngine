@@ -21,6 +21,9 @@ KT1_CASE("FAC-PROD-CAPTURE", "an enemy capture keeps one build of the half-built
 	KT1_CHECK(!c.rebuild);                                 // mid-upgrade: nothing carries
 	const CaptureCarry d = OnFactoryCapture(false, true, false);
 	KT1_CHECK(!d.rebuild && !d.pause);                     // ally gift: the engine keeps it all
+	KT1_CHECK(TakesCarry(0.4f, 7, 7));
+	KT1_CHECK(!TakesCarry(0.4f, 7, 8));                    // another product, or the same one ordered anew
+	KT1_CHECK(!TakesCarry(0.0f, 7, 7));                    // given once
 	KT1_CHECK(CarriedHealth(10, 1000, 0.4f) == 400);
 	KT1_CHECK(CarriedHealth(500, 1000, 0.4f) == 500);
 	KT1_CHECK(CarriedHealth(0, 1000, 2.0f) == 1000);

@@ -8,6 +8,7 @@
 // nothing. A gift to an ally keeps everything (the engine already keeps it).
 
 #include <algorithm>
+#include <cstdint>
 
 namespace KT1::Core::Orders {
 
@@ -24,6 +25,11 @@ inline CaptureCarry OnFactoryCapture(bool hostile, bool building, bool upgrading
 	c.rebuild = building;
 	c.pause = building;
 	return c;
+}
+
+// the kept progress belongs to the kept order: another build that starts first, or after that order was cancelled, gets none of it
+inline bool TakesCarry(float progress, uint32_t keptOrder, uint32_t startedOrder) {
+	return progress > 0.0f && keptOrder == startedOrder;
 }
 
 // a nanoframe restarted with carried progress keeps at least that share of its health

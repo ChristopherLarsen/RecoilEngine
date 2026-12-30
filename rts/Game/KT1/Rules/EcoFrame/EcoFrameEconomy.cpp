@@ -161,6 +161,9 @@ void EcoFrame::Pause(const CB::Pending& p) {
 				carried.shieldOn = Toggles::Working(p.a, Core::Toggles::Cap::Shield);
 			carried.upgrades = AbilitiesApi::CaptureUpgrades(p.a);
 			if (!FuelApi::Get(p.a, carried.fuel)) carried.fuel = -1;   // PARITY:10-038: fuel survives capture too
+			// ORD-012 R6: a factory keeps the unit it was building; the capture makes a new factory, which starts it again
+			const auto* factory = dynamic_cast<const CFactory*>(u);
+			carried.product = factory != nullptr ? factory->KT1CarryOf(true) : CFactory::KT1Carry{};
 			carrying = true;
 			NoRemains(p.a, true);
 			break;
@@ -181,8 +184,10 @@ void EcoFrame::Pause(const CB::Pending& p) {
 				if (carried.shieldOn.has_value()) Toggles::Set(p.b, Core::Toggles::Cap::Shield, *carried.shieldOn);
 				if (carried.shield < 1) ShieldsApi::SetFraction(p.b, carried.shield);
 				if (carried.fuel >= 0) FuelApi::Set(p.b, carried.fuel);
+				if (auto* factory = dynamic_cast<CFactory*>(Doors::Unit(p.b))) factory->KT1TakeCarry(carried.product);
 			}
 			if (Doors::Unit(p.b) != nullptr) Cues::CaptureDone(p.a, p.b);
+			carried.product = {};
 			carrying = false;
 			break;
 		case CB::Await::Remove:

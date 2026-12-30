@@ -41,6 +41,12 @@ public:
 	void PreInit(const UnitLoadParams& params);
 	bool ChangeTeam(int newTeam, ChangeType type);
 
+	// KT1 hook ORD-012 R6: an enemy that takes a factory gets the unit it was building, at its progress and paused
+	struct KT1Carry { const UnitDef* def = nullptr; float progress = 0.0f; bool pause = false; };
+	KT1Carry KT1CarryOf(bool hostile) const;   // def nullptr: it carries none
+	void KT1TakeCarry(const KT1Carry& carry);
+	bool KT1CarryWaits() const;                // the kept build is still queued and has not started again
+
 	const NanoPieceCache& GetNanoPieceCache() const { return nanoPieceCache; }
 	      NanoPieceCache& GetNanoPieceCache()       { return nanoPieceCache; }
 
@@ -71,7 +77,8 @@ private:
 	const UnitDef* curBuildDef;
 	int lastBuildUpdateFrame;
 	int kt1NextAsk; // RR-13: the frame it next asks the units on its build spot to step aside
-	float kt1CarryProgress; // PARITY:FAC-PROD-2 progress carried to the first build after an enemy capture
+	float kt1CarryProgress; // PARITY:FAC-PROD-2 progress carried to the build an enemy capture keeps
+	uint32_t kt1CarryTag; // that build's order: its progress goes to no other
 
 	Command finishedBuildCommand;
 

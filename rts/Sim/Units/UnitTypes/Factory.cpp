@@ -66,6 +66,7 @@ CR_REG_METADATA(CFactory, (
 	CR_MEMBER(curBuild),
 	CR_MEMBER(kt1NextAsk),
 	CR_MEMBER(kt1CarryProgress),
+	CR_MEMBER(kt1CarryTag),
 	CR_MEMBER(finishedBuildCommand),
 	CR_MEMBER(nanoPieceCache)
 ))
@@ -99,6 +100,7 @@ CFactory::CFactory()
 	, curBuildDef(nullptr)
 	, kt1NextAsk(0)
 	, kt1CarryProgress(0.0f)
+	, kt1CarryTag(0)
 	, lastBuildUpdateFrame(-1)
 { }
 
@@ -270,7 +272,7 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	curBuild = buildee;
 	curBuildDef = nullptr;
 
-	if (kt1CarryProgress > 0.0f) { // PARITY:FAC-PROD-2 a captured factory restarts its unit with the carried progress
+	if (KT1::Core::Orders::TakesCarry(kt1CarryProgress, kt1CarryTag, finishedBuildCommand.GetTag())) { // PARITY:FAC-PROD-2 a captured factory restarts its unit with the carried progress
 		buildee->buildProgress = std::min(kt1CarryProgress, 1.0f);
 		buildee->health = KT1::Core::Orders::CarriedHealth(buildee->health, buildee->maxHealth, buildee->buildProgress);
 		kt1CarryProgress = 0.0f;
@@ -625,10 +627,7 @@ bool CFactory::ChangeTeam(int newTeam, ChangeType type)
 	RECOIL_DETAILED_TRACY_ZONE;
 	// PARITY:FAC-PROD-2 an enemy capture keeps one build of the half-built unit, paused; the rest of the queue is lost
 	const bool hostile = !teamHandler.AlliedTeams(team, newTeam);
-	const KT1::Core::Orders::CaptureCarry carry = KT1::Core::Orders::OnFactoryCapture(
-		hostile, curBuild != nullptr && curBuild->beingBuilt, KT1::EcoFrameApi::Upgrading(id));
-	const UnitDef* carryDef = carry.rebuild ? curBuild->unitDef : nullptr;
-	const float carryProgress = carry.rebuild ? curBuild->buildProgress : 0.0f;
+	const KT1Carry carry = KT1CarryOf(hostile);
 
 	if (!CUnit::ChangeTeam(newTeam, type))
 		return false;
@@ -636,14 +635,39 @@ bool CFactory::ChangeTeam(int newTeam, ChangeType type)
 	if (curBuild)
 		curBuild->ChangeTeam(newTeam, type);
 
-	if (carryDef != nullptr && !isDead) {
-		commandAI->GiveCommand(Command(-carryDef->id));
-		kt1CarryProgress = carryProgress;
-		if (carry.pause)
-			commandAI->GiveCommand(Command(CMD_WAIT));
-	}
-
+	KT1TakeCarry(carry);
 	return true;
+}
+
+CFactory::KT1Carry CFactory::KT1CarryOf(bool hostile) const
+{
+	const KT1::Core::Orders::CaptureCarry c = KT1::Core::Orders::OnFactoryCapture(
+		hostile, curBuild != nullptr && curBuild->beingBuilt, KT1::EcoFrameApi::Upgrading(id));
+	return c.rebuild ? KT1Carry{curBuild->unitDef, curBuild->buildProgress, c.pause} : KT1Carry{};
+}
+
+void CFactory::KT1TakeCarry(const KT1Carry& carry)
+{
+	if (carry.def == nullptr || isDead)
+		return;
+	kt1CarryProgress = 0.0f; // one kept before is gone with its order
+	const size_t before = commandAI->commandQue.size();
+	commandAI->GiveCommand(Command(-carry.def->id));
+	if (commandAI->commandQue.size() <= before) // refused: nothing is kept
+		return;
+	kt1CarryProgress = carry.progress;
+	kt1CarryTag = commandAI->commandQue.back().GetTag();
+	inBuildStance = true; // it was at work a step ago: the unit is back on the pad at once, not after an opening move (the original: two ticks)
+	if (carry.pause)
+		commandAI->GiveCommand(Command(CMD_WAIT));
+}
+
+bool CFactory::KT1CarryWaits() const
+{
+	if (!(kt1CarryProgress > 0.0f))
+		return false;
+	const CCommandQueue& q = commandAI->commandQue;
+	return std::any_of(q.begin(), q.end(), [this](const Command& c) { return c.GetID() < 0 && c.GetTag() == kt1CarryTag; });
 }
 
 
