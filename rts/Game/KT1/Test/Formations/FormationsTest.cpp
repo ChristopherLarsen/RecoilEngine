@@ -337,10 +337,36 @@ KT1_CASE("FRM-CORE-SPREAD", "group orders spread over steps start whole, in thei
 	}
 	KT1_CHECK(s.BatchesDue(0) == 4 && s.BatchesDue(10000) == 4);
 	KT1_CHECK(s.BatchesDue(1) == 1 && s.BatchesDue(349) == 1 && s.BatchesDue(350) == 2 && s.BatchesDue(650) == 3);
-	KT1_CHECK(s.BatchesThrough(1) == 1 && s.BatchesThrough(351) == 3 && s.BatchesThrough(id) == 4 && s.BatchesThrough(id + 1) == 0);
 	s.QueueFormation(1, 0, true, {7, 0, 0, 0, 1, 0});   // a second leg: the last in line, so all before it start too
-	KT1_CHECK(s.batches.size() == 5 && s.BatchesThrough(1) == 5);
+	KT1_CHECK(s.TakeFor(id + 1).empty() && s.batches.size() == 5);
+	const std::vector<Batch> own = s.TakeFor(1);        // its two legs start; the other groups wait on
+	KT1_CHECK(own.size() == 2 && own[0].Params().x == 100 && own[1].Params().x == 7 && s.batches.size() == 3 && s.batches[0].Params().x == 250);
+	const std::vector<Batch> first = s.TakeFirst(1);
+	KT1_CHECK(first.size() == 1 && first[0].Params().x == 250 && s.batches.size() == 2);
 	KT1_CHECK(State().BatchesDue(5) == 0);
+}
+
+KT1_CASE("FRM-CORE-LATER", "an order queued behind a waiting group waits with it, in the unit's own order of orders") {
+	State s;
+	const auto form = [&s](UnitId id, float x, bool shift) { s.QueueFormation(id, 0, shift, {x, 0, 0, 0, 1, 0}); };
+	const auto later = [](UnitId id, int32_t cmd) { Later o; o.unit = id; o.cmd = cmd; return o; };
+	for (UnitId id: {1, 2}) form(id, 10, false);
+	for (UnitId id: {3, 4}) form(id, 20, false);
+	KT1_CHECK(s.Defer(later(1, 20)) && s.Defer(later(2, 20)) && !s.Defer(later(9, 20)));
+	KT1_CHECK(s.batches[0].after.size() == 2 && s.batches[1].after.empty());      // nobody else is started or moved
+	form(1, 10, true);                                                             // the same place again, after the attack: not the same leg
+	KT1_CHECK(s.batches.size() == 3 && s.batches[2].shift && s.batches[2].units == std::vector<UnitId>{1});
+	s.Defer(later(1, 16));
+	KT1_CHECK(s.batches[2].after.size() == 1 && s.batches[2].after[0].cmd == 16);
+	KT1_CHECK(s.BatchesDue(4) == 1 && s.BatchesDue(5) == 1 && s.BatchesDue(6) == 2);  // the queued orders count: 2 + 2, 2, 1 + 1
+	form(3, 10, true);                                                             // 3 joins the leg of 1, so 1's first group goes with it
+	State all = s;
+	const std::vector<Batch> out = all.TakeFor(4);
+	KT1_CHECK(out.size() == 1 && out[0].Params().x == 20 && all.batches.size() == 2);
+	KT1_CHECK(State(s).TakeFor(3).size() == 3);
+	s.CancelPending(1);                                                            // a new order: its queued ones go too
+	KT1_CHECK(s.batches[0].after.size() == 1 && s.batches[0].after[0].unit == 2 && s.batches[2].after.empty());
+	KT1_CHECK(s.batches[0].Orders() == 2);
 }
 
 KT1_CASE("FRM-CORE-CHOSEN", "a chosen order that replaces the queue ends the wait for a group order; a toggle and an automatic order do not") {
