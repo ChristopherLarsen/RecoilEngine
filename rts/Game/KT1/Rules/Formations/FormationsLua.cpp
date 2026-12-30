@@ -132,10 +132,12 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 		return 0;
 	}
 	if (callin == "UnitCommand") {
-		if (issuing) return 0;
-		const bool marker = state.held.contains(unit) && lua_tointeger(L, first + COMMAND) == CMD_REMOVE;
-		if ((!state.batches.empty() || marker) && luaL_optint(L, first + PLAYER, -1) >= 0)
-			Accepted(unit, PlacedAsk::ReadCommand(L, first));
+		if (issuing) {
+			chosen = {};
+			return 0;
+		}
+		if (!state.batches.empty() || (state.held.contains(unit) && lua_tointeger(L, first + COMMAND) == CMD_REMOVE))
+			Heard(unit, PlacedAsk::ReadCommand(L, first), luaL_optint(L, first + PLAYER, -1));
 		return 0;
 	}
 	if (callin != "AllowCommand" || rings) return 0;
@@ -151,8 +153,8 @@ OrderAnswer Formations::PassAllow(const std::string& name, const OrderAsk& ask) 
 	return u == nullptr ? OrderAnswer::Nothing : OrderSays(Allow(ask.order, *u, ask.team, ask.player));
 }
 bool Formations::PassHears(const std::string&, const OrderAsk& order) {
-	if (issuing || order.player < 0) return true;
-	if (!state.batches.empty() || (order.Id() == CMD_REMOVE && state.held.contains(order.unit))) Accepted(order.unit, order.order);
+	if (issuing) chosen = {};
+	else if (!state.batches.empty() || (order.Id() == CMD_REMOVE && state.held.contains(order.unit))) Heard(order.unit, order.order, order.player);
 	return true;
 }
 
