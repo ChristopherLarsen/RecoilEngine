@@ -30,7 +30,6 @@
 #include "SupComPushCap.h"
 #include "Game/KT1/Core/Move/IdleStep.h"
 #include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
-#include "Game/KT1/Core/Move/SteerNow.h" // KT1 hook: the heading of this step
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Move/SteerCaps.h"
@@ -169,7 +168,6 @@ CR_REG_METADATA(CGroundMoveType, (
 	CR_MEMBER(waypointDir),
 	CR_MEMBER(flatFrontDir),
 	CR_MEMBER(lastAvoidanceDir),
-	CR_MEMBER(avoidanceFor),
 	CR_MEMBER(mainHeadingPos),
 	CR_MEMBER(skidRotVector),
 
@@ -566,7 +564,6 @@ CGroundMoveType::CGroundMoveType(CUnit* owner):
 
 	flatFrontDir(FwdVector),
 	lastAvoidanceDir(ZeroVector),
-	avoidanceFor(ZeroVector),
 	mainHeadingPos(ZeroVector),
 	skidRotVector(UpVector),
 
@@ -1362,8 +1359,7 @@ void CGroundMoveType::UpdateObstacleAvoidance() {
 	auto wantReverse = WantReverse(waypointDir, ffd);
 	const float3  rawWantedDir = waypointDir * Sign(int(!wantReverse));
 
-	avoidanceFor = WantToStop()? ffd: mix(ffd, rawWantedDir, !atGoal);   // stopping, the answer is its nose
-	GetObstacleAvoidanceDir(avoidanceFor);
+	GetObstacleAvoidanceDir(mix(ffd, rawWantedDir, !atGoal));
 }
 
 bool CGroundMoveType::FollowPath(int thread)
@@ -1516,11 +1512,7 @@ bool CGroundMoveType::FollowPath(int thread)
 		// ChangeSpeed(maxWantedSpeed, wantReverse);
 		setHeading = HEADING_CHANGED_MOVE;
 		auto& event = Sim::registry.get<ChangeHeadingEvent>(owner->entityReference);
-		// KT1 hook: the avoidance was worked out before this step's waypoint: for a new order that is the last one's direction, or none, which
-		// reads as a heading of its own, and the first step turned the wrong way (3 degrees at 30 steps a second, 9 at 10). The turn it
-		// asks for is kept, from this step's direction. PARITY: faf-re CAiPathSpline.cpp:1395-1430 steers by the same tick's target
-		const float3 steer = mix(ffd, waypointDir * Sign(int(!wantReverse)), !atGoal);
-		event.deltaHeading = KT1::Core::Move::SteerHeading(avoidanceFor, modWantedDir, steer, ffd, [](const float3& d) { return GetHeadingFromVector(d.x, d.z); });
+		event.deltaHeading = GetHeadingFromVector(modWantedDir.x, modWantedDir.z);
 		event.changed = true;
 		// setHeadingDir = GetHeadingFromVector(modWantedDir.x, modWantedDir.z);
 
