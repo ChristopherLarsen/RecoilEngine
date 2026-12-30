@@ -32,6 +32,7 @@
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: kt1orderspread
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Rules/Orders/WorkOrder.h" // KT1 hook: DS-000042
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
@@ -1335,6 +1336,22 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		return;
 
 	SlowUpdate();
+}
+
+
+// KT1 hook DS-000042: internal work is put ahead of the order it is for, and keeps that order's tag
+void CCommandQueue::push_front(const Command& cmd)
+{
+	uint32_t works = 0;
+	if (cmd.IsInternalOrder() && cmd.GetID() != CMD_WAIT) {
+		works = cmd.GetKT1Works();
+		if (works == 0 && !queue.empty())
+			works = KT1::Core::Orders::WorksFor(KT1WorkOrder<const Command>{queue.front()});
+	}
+	queue.push_front(cmd);
+	queue.front().SetKT1Works(works);
+	queue.front().SetTag(GetNextTag());
+	queue.front().KT1StampIssue();
 }
 
 
