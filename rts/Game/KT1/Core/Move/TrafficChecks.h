@@ -89,6 +89,16 @@ inline constexpr bool StepLeavesGap(int dx, int dz, int xsize, int zsize)
 	return (dx < 0 ? -dx : dx) > xsize || (dz < 0 ? -dz : dz) > zsize;
 }
 
+// W021. The ground of the square between two nodes: a cliff one square wide lies on no node, so a one-square class was led straight
+// over it. fromSpeed: the ground speed where the step begins; 0: the unit stands on bad ground and may leave it. speedAt(x, z): the
+// ground speed of a square. True: this step is refused; its end stays open to its other neighbours.
+// PARITY: faf-re COGrid occupancy: the original plans over every cell, so no cell is passed unseen.
+template<typename SpeedAt>
+inline bool GroundBetweenBlocks(int x, int z, int toX, int toZ, int xsize, int zsize, float fromSpeed, const SpeedAt& speedAt)
+{
+	return StepLeavesGap(toX - x, toZ - z, xsize, zsize) && fromSpeed != 0.0f && speedAt((x + toX) / 2, (z + toZ) / 2) == 0.0f;
+}
+
 // PTH-008-E3. A unit stands on every square its footprint really covers. The ground map holds whole squares, so a tank in the middle of a gap two
 // squares wide is on one of them only, and the search led the next tank through the other. at: its middle along one axis, half: half its
 // footprint, first..last: the squares asked about, all in squares; less than a tenth of a square over an edge does not count (DESIGN).
