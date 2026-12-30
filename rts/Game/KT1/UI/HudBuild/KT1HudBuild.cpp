@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 
 #include "Game/KT1/KT1Register.h"
@@ -788,6 +789,7 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 		case Item::Kind::Arrow: return;
 		case Item::Kind::TierUp:
 		case Item::Kind::Step: {
+			const bool replace = button != 1 && U::Keys().alt;
 			for (const int u: M::Selection()) {
 				const auto* source = U::Of(L, u);
 				if (source == nullptr || !Upgradable(u)) continue;
@@ -795,9 +797,35 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 					const auto chain = B::UpgradeChain(*source, U::Named);
 					if (std::find(chain.begin(), chain.end(), it.def) == chain.end()) continue;
 				}
+				// Alt removes production in a separate command. Check each support target before any reset.
+				if (replace && source->factory) {
+					const auto* target = it.def != nullptr ? it.def : U::Named(source->Param("eco_upgrade_to"));
+					if (target == nullptr) return;
+					// A non-immediate plant with a native task ignores another left upgrade, even with Shift.
+					// Check the offered source before clearing any producer, including while the task waits.
+					if (source->Param("plant") == "1" && source->Param("eco_immediate_upgrade") != "1"
+						&& !M::Spectating() && U::Valid(u) && EcoFrameApi::Upgrading(u)) {
+						const char* reason = "Factory upgrade already in progress";
+						LOG("[HUD] %s", reason);
+						ShowDetail(*target, true, reason, source);
+						return;
+					}
+					if (target->Param("eco_code").find("-SFAC-") != std::string::npos) {
+						const auto blocked = U::SupportNeedsHQ(L, u, target->id);
+						if (blocked.value_or(true)) {
+							const char* reason = blocked.has_value() ? "Needs a matching factory headquarters" : "Cannot verify factory upgrade";
+							LOG("[HUD] %s", reason);
+							ShowDetail(*target, true, reason, source);
+							return;
+						}
+					}
+				}
 				structures.push_back(u);
 			}
-			if (button != 1 && U::Keys().alt) ClearProduction(Producers(), true);   // REQ UI-218
+			if (replace) {
+				if (structures.empty()) return;
+				ClearProduction(Producers(), true);   // REQ UI-218
+			}
 			const bool shift = U::Keys().shift;   // 10-082: Shift queues the upgrade; a plain click on a flagged def clears first
 			const unsigned char opts = static_cast<unsigned char>(option | (shift ? U::SHIFT : U::NONE));
 			if (it.def != nullptr) U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(it.def->id)}, opts);

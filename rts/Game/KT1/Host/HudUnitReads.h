@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "HudKit.h"
+#include <optional>
 
 struct WeaponDef;
 
@@ -18,6 +19,8 @@ int DisplaySalvo(const WeaponDef& def);                 // number shown on the b
 
 const Def* Find(int def);                               // UnitDefs[id]; null: none. The reference lives for the match
 const Def* Named(const std::string& name);
+// True if a new support conversion lacks its HQ, false if this gate passes, no answer otherwise.
+std::optional<bool> SupportNeedsHQ(lua_State* L, int unit, int target);
 bool ProductionLocked(int unit);
 std::vector<int> BuildOptions(int def);                 // UnitDefs[id].buildOptions
 int Count();                                            // UnitDefs' highest id

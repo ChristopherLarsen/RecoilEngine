@@ -4,6 +4,7 @@
 #include "HudUnitReads.h"
 #include "Game/KT1/Core/Orders/VisibleQueue.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Builders/BuildersApi.h"
 #include <set>
 #include "Game/KT1/UI/HudHost/Handler.h"
@@ -501,6 +502,12 @@ std::vector<int> BuildOptions(int id) {
 int Facing(lua_State* L, int id) {
 	const auto* unit = Ally(L, id);
 	return unit == nullptr ? 0 : static_cast<int>(unit->buildFacing);
+}
+std::optional<bool> SupportNeedsHQ(lua_State* L, int unit, int target) {
+	if (unit < 0 || gu->spectating || !MayOrder(L)) return std::nullopt;
+	const CUnit* source = Ally(L, unit);
+	if (source == nullptr || source->team != gu->myTeam || !gu->GetMyPlayer()->CanControlTeam(source->team)) return std::nullopt;
+	return EcoFrameApi::SupportNeedsHQ(unit, target);
 }
 std::vector<Button> Buttons(int id) {
 	std::vector<Button> out;
