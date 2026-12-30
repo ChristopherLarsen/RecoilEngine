@@ -84,6 +84,7 @@ Env System::MakeEnv(const DrawContext& ctx) {
 	e.world.charge = &System::ChargeAt;
 	e.world.bone = &System::BoneAt;
 	e.world.exhaust = &System::ExhaustAt;
+	e.world.nozzles = &System::NozzlesAt;
 	e.world.seen = &SeenPlace;
 	e.world.ground = &System::GroundOf;
 	e.world.plant = &System::PlantAt;
@@ -205,6 +206,30 @@ int32_t System::ExhaustAt(void* ctx, int32_t unit, int32_t index, Vec3& out, int
 		const float3 world = u->GetObjectSpacePos(p.GetAbsolutePos() + b.offset) + (seen.drawPos - u->pos);
 		out = {world.x, world.y, world.z};
 		return static_cast<int32_t>(listed.size());
+	}
+	return 0;
+}
+
+// M031: the innermost pair of exhaust sockets the model has, or its single one
+int32_t System::NozzlesAt(void* ctx, int32_t unit, Vec3 (&out)[2]) {
+	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
+	UnitView seen;
+	const CUnit* u = draw.view.Unit(unit, seen) ? unitHandler.GetUnit(unit) : nullptr;
+	if (u == nullptr) return 0;
+	constexpr const char* NAMES[][2] = {{"socket_exhaust_l", "socket_exhaust_r"},
+		{"socket_exhaust_lower_l", "socket_exhaust_lower_r"}, {"socket_exhaust", nullptr}};
+	for (const auto& pair : NAMES) {
+		int32_t n = 0;
+		for (const char* name : pair) {
+			if (name == nullptr) continue;
+			for (const LocalModelPiece& p : u->localModel.pieces) {
+				if (p.original->name != name) continue;
+				const float3 world = u->GetObjectSpacePos(p.GetAbsolutePos()) + (seen.drawPos - u->pos);
+				out[n++] = {world.x, world.y, world.z};
+				break;
+			}
+		}
+		if (n > 0) return n;
 	}
 	return 0;
 }
