@@ -13,13 +13,15 @@
 #include <vector>
 
 #include "FormationHold.h"
+#include "FormationLayout.h"
 #include "FormationLeader.h"
 #include "GuardRings.h"
 #include "UnitMap.h"
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 12;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2; 11: how far from its place counts as there, by group, R9; 12: the orders that wait behind a batch, kt1orderspread)
+constexpr uint32_t SAVE_VERSION = 13;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b; 10: the guard formations, IN2; 11: how far from its place counts as there, by group, R9; 12: the orders that wait behind a batch, kt1orderspread; 13: a large group whose start is under way)
+constexpr uint32_t SAVE_VERSION_NO_LAID = 12;   // still read: no start is under way
 constexpr uint32_t SAVE_VERSION_NO_LATER = 11;  // still read: none waits
 constexpr uint32_t SAVE_VERSION_NO_REACH = 10;  // still read: worked out again at the next leader step
 constexpr uint32_t SAVE_VERSION_NO_FORMS = 9;  // still read: the guard formations are laid anew at the next update
@@ -55,13 +57,39 @@ struct Later {                         // kt1orderspread: an order queued (Shift
 	std::vector<float> params;
 	template<class A> void Walk(A& a) { a(unit, cmd, options, player, issueLow, issueHigh, params); }
 };
+// kt1orderspread over SPREAD_SPLITS: a group too large for one step. Its places are worked out in one step; its units get them over the next ones
+constexpr int32_t SPREAD_SPLITS = 10000;   // DESIGN: 10400: at most 400 units a step, also of one group; 400: whole groups, one at least
+constexpr bool SpreadSplits(int32_t choice) { return choice > SPREAD_SPLITS; }
+constexpr int32_t SpreadUnits(int32_t choice) { return SpreadSplits(choice) ? choice - SPREAD_SPLITS : choice; }
+struct Planned {                       // a unit's place in the group, before its order is given
+	Slot slot;
+	int32_t group = 0;
+	Num x = 0, z = 0;                  // where it goes: the slot, or the free place near it
+	bool fallback = false;             // no free place: where it stands, or the group's point
+	template<class A> void Walk(A& a) {
+		int32_t cat = static_cast<int32_t>(slot.cat);
+		a(cat, slot.id, slot.across, slot.behind, slot.x, slot.z, slot.front, slot.leaderPriority, slot.startRow, group, x, z, fallback);
+		slot.cat = static_cast<Category>(cat);
+	}
+};
+struct MoveFacts {                     // what all units of one move share
+	Num groundSlowest = 0, airSlowest = 0, mergedSlowest = -1;   // DESIGN: -1 the layers go apart (03-035)
+	Num faceX = 0, faceZ = 1;
+	float meanX = 0, meanZ = 0;
+	int32_t count = 0;                 // slots of the whole group
+	uint32_t issueLow = 0, issueHigh = 0;   // the group's mark: one command, however many steps it takes
+	template<class A> void Walk(A& a) { a(groundSlowest, airSlowest, mergedSlowest, faceX, faceZ, meanX, meanZ, count, issueLow, issueHigh); }
+};
 struct Batch {                         // the units that got the same order in one frame
 	int32_t team = 0;
 	bool shift = false;
 	std::vector<float> params;
 	std::vector<int32_t> units;        // in the order they came, each once
 	std::vector<Later> after;          // of its units, in the order they came
-	template<class A> void Walk(A& a) { a(team, shift, params, units); a.Since(12, after); }   // DESIGN: SAVE_VERSION
+	bool laid = false;                 // its start is under way: `units` are those still without their place
+	std::vector<Planned> plan;         // their places, in giving order; a unit that has left `units` gets none
+	MoveFacts facts;
+	template<class A> void Walk(A& a) { a(team, shift, params, units); a.Since(12, after); a.Since(13, laid, plan, facts); }   // DESIGN: SAVE_VERSION
 	bool Has(int32_t id) const { return std::find(units.begin(), units.end(), id) != units.end(); }
 	size_t Orders() const { return units.size() + after.size(); }   // what starting it gives
 	FormationParams Params() const {
@@ -294,6 +322,44 @@ struct State {
 		batches.erase(batches.begin(), batches.begin() + static_cast<std::ptrdiff_t>(n));
 		return out;
 	}
+	// The next units of the first batch, which is laid: at least one, at most `most` orders with those queued behind them. They come out as a
+	// batch of their own; the rest stays first in line
+	Batch TakeChunk(size_t most) {
+		Batch& b = batches.front();
+		std::vector<UnitId> wait = b.units, now;   // sorted
+		std::sort(wait.begin(), wait.end());
+		std::map<UnitId, size_t> queued;
+		for (const Later& o: b.after) ++queued[o.unit];
+		Batch out{b.team, b.shift, b.params, {}};
+		out.laid = true;
+		out.facts = b.facts;
+		size_t orders = 0, n = 0;
+		for (; n < b.plan.size(); ++n) {
+			const UnitId id = b.plan[n].slot.id;
+			if (!std::binary_search(wait.begin(), wait.end(), id)) continue;
+			const auto q = queued.find(id);
+			const size_t more = 1 + (q == queued.end() ? 0 : q->second);
+			if (orders != 0 && orders + more > most) break;
+			orders += more;
+			out.units.push_back(id);
+			out.plan.push_back(b.plan[n]);
+		}
+		b.plan.erase(b.plan.begin(), b.plan.begin() + static_cast<std::ptrdiff_t>(n));
+		now = out.units;
+		std::sort(now.begin(), now.end());
+		const auto taken = [&now](UnitId id) { return std::binary_search(now.begin(), now.end(), id); };
+		std::erase_if(b.units, taken);
+		for (const Later& o: b.after) if (taken(o.unit)) out.after.push_back(o);
+		std::erase_if(b.after, [&](const Later& o) { return taken(o.unit); });
+		if (b.plan.empty() || b.units.empty()) batches.erase(batches.begin());
+		return out;
+	}
+	// units of this group still wait for their places
+	bool Starting(int32_t group) const {
+		return std::any_of(batches.begin(), batches.end(), [group](const Batch& b) {
+			return b.laid && std::any_of(b.plan.begin(), b.plan.end(), [&](const Planned& p) { return p.group == group && b.Has(p.slot.id); });
+		});
+	}
 	// the batches the unit waits in, out of the line, with every earlier one that shares a unit with them: each unit keeps its own order of
 	// orders. The other groups wait on
 	std::vector<Batch> TakeFor(UnitId id) {
@@ -335,7 +401,7 @@ struct State {
 			if (prev != batches.rend() && prev->Key() == key && !more) return;
 			first = prev.base();
 		}
-		auto it = std::find_if(first, batches.end(), [&key](const Batch& b) { return b.Key() == key; });
+		auto it = std::find_if(first, batches.end(), [&key](const Batch& b) { return !b.laid && b.Key() == key; });   // a start under way takes no more in
 		if (it == batches.end()) it = batches.insert(it, std::move(order));
 		it->units.push_back(id);
 	}
@@ -370,6 +436,30 @@ struct State {
 	static bool RigidTurn(Num ofx, Num ofz, Num nfx, Num nfz) {
 		const Num dot = ofx * nfx + ofz * nfz;      // both normalised
 		return dot > Num(-0.30901699f);              // cos(108 degrees)
+	}
+	// kt1orderspread: the same turn or shift as SetGroupPose, but as a new group with the old one's places, so that the units still on the old
+	// order keep theirs until their turn; 0: it needs a new plan
+	template<class L> int32_t CopyGroupPose(int32_t id, Num x, Num z, Num fx, Num fz, const L& living) {
+		const auto it = groups.find(id);
+		if (it == groups.end() || std::isnan(x) || std::isnan(z) || std::isnan(fx) || std::isnan(fz)) return 0;
+		const bool turned = fx != it->second.fx || fz != it->second.fz;
+		if (turned && !RigidTurn(it->second.fx, it->second.fz, fx, fz)) return 0;
+		Group g = it->second;
+		g.leader = LeaderOf(id, living);
+		g.ids.clear();
+		g.cx = x;
+		g.cz = z;
+		if (turned) {
+			g.fx = fx;
+			g.fz = fz;
+			g.rx = fz;
+			g.rz = -fx;
+		}
+		LeadState lead;
+		if (const auto l = leads.find(id); l != leads.end()) lead.priority = l->second.priority;
+		groups[++lastGroup] = std::move(g);
+		leads[lastGroup] = std::move(lead);
+		return lastGroup;
 	}
 	bool SetGroupPose(int32_t id, Num x, Num z, Num fx, Num fz, Num mu) {
 		const auto it = groups.find(id);
@@ -407,6 +497,7 @@ struct State {
 				const auto n = next.find(id);
 				used = used || (n != next.end() && std::any_of(n->second.begin(), n->second.end(), [&](const HoldRecord& m) { return m.group == it->first; }));
 			}
+			used = used || (!batches.empty() && Starting(it->first));
 			if (!used) {
 				leads.erase(it->first);
 				aims.erase(it->first);

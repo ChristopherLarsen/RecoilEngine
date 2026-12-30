@@ -325,7 +325,7 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 		}
 	}
 	const bool counts = !ahead || std::any_of(led.begin(), led.end(), [](const Led& l) { return l.fly; });
-	if (lead.formed || !LegReady(key, g, lead, frame, counts)) return;
+	if (lead.formed || (!state.batches.empty() && state.Starting(key)) || !LegReady(key, g, lead, frame, counts)) return;
 	lead.formed = true;
 	for (const Led& l : led) if (!l.fly) formedUp.push_back(l.unit->id);
 }
