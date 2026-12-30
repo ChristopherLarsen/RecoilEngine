@@ -46,6 +46,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Data/Check.h"
 #include "PlacementAdapter.h"
 #include "PlacementApi.h"
@@ -202,6 +203,20 @@ void PlacementRule::LuaPasses(std::vector<LuaPass>& out) const {
 void PlacementRule::RunPass(const std::string&, int frame) {
 	const Check::Running running(NAME, Check::InCheck(NAME));
 	Frame(frame);
+}
+
+OrderAnswer PlacementRule::PassAllow(const std::string& name, const OrderAsk& ask) {
+	if (Check::InCheck(NAME)) return OrderAnswer::Ask;
+	if (name == PROPS_PASS) return ask.Id() == CMD_RECLAIM ? OrderAnswer::Ask : OrderAnswer::Nothing;
+	const Check::Running running(NAME, false);
+	return OrderSays(Command(ask.unit, ask.team, ask.Id(), ask.params, ask.Shift(), ask.order.GetOpts()));
+}
+
+bool PlacementRule::PassGone(const std::string& name, const UnitGone& gone) {
+	if (Check::InCheck(NAME)) return false;
+	const Check::Running running(NAME, false);
+	UnitDestroyed(gone.unit);
+	return true;
 }
 
 int PlacementRule::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {

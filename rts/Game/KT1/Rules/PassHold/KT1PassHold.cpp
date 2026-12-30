@@ -69,6 +69,11 @@ public:
 		const std::vector<int32_t> events = OwnPassApi::Run();
 		for (const int32_t light : Frame(frame, events)) OwnPassApi::Closed(light);   // it may be opened again
 	}
+	bool PassGone(const std::string& name, const UnitGone& gone) override {
+		state.open.erase(gone.unit);
+		OwnPassApi::Destroyed(gone.unit);
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		const int32_t unit = lua_toint(L, first);
 		if (callin == "UnitCreated") OwnPassApi::Created(unit);

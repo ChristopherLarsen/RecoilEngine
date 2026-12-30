@@ -39,6 +39,9 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassGone(const std::string& name, const UnitGone& gone) override;
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
+	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
 	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 11
@@ -73,7 +76,7 @@ private:
 	};
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
 	void Accepted(int32_t unit, const Command& c);
-	void Serve(int frame);
+	void Serve(int frame, size_t due);       // starts the first `due` batches
 	void Lags();
 	void Backup(Core::Formations::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place);
 	void RestAhead(int32_t frame);           // the frame's Rest of every held unit, those under way found on all threads
@@ -132,6 +135,8 @@ private:
 	std::vector<int32_t> formedUp;           // LeadPass's: the members of groups that have just formed up
 	std::vector<Led> led;                    // LeadGroup's, the same
 	bool leaderOn = true;                    // FRM-006's switch, read by Start
+	int32_t servedAt = -1;                   // DESIGN: -1 never; the frame of `servedNow`, the batches started in it: one mark each
+	uint32_t servedNow = 0;
 	bool issuing = false;                    // inside its own orders; not kept between calls
 	int giveNoAlloc = -1;                    // SupComGiveNoAlloc (mod option, default off), read once on first use
 	struct {

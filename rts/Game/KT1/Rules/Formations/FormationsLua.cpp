@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/ScriptIssue.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
@@ -110,6 +111,15 @@ int LHeld(lua_State* L) {
 
 } // namespace
 
+bool Formations::PassGone(const std::string& name, const UnitGone& gone) {
+	if (name == "Group guard rings") Orders::Internal::DropRing(gone.unit);
+	else {
+		state.CancelPending(gone.unit);
+		state.DropHold(gone.unit);
+	}
+	return true;
+}
+
 int Formations::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	constexpr int TEAM = 2, COMMAND = 3, PLAYER = 7;   // DESIGN: AllowCommand's arguments after the unit
 	const int unit = luaL_checkint(L, first);
@@ -143,6 +153,16 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 	const Command c = PlacedAsk::ReadCommand(L, first);
 	lua_pushboolean(L, Allow(c, *u, luaL_checkint(L, first + TEAM), luaL_optint(L, first + PLAYER, -1)));
 	return 1;
+}
+
+OrderAnswer Formations::PassAllow(const std::string& name, const OrderAsk& ask) {
+	const CUnit* u = name == "Group guard rings" ? nullptr : Doors::Unit(ask.unit);
+	return u == nullptr ? OrderAnswer::Nothing : OrderSays(Allow(ask.order, *u, ask.team, ask.player));
+}
+bool Formations::PassHears(const std::string&, const OrderAsk& order) {
+	if (issuing || order.player < 0) return true;
+	if (!state.batches.empty() || (order.Id() == CMD_REMOVE && state.held.contains(order.unit))) Accepted(order.unit, order.order);
+	return true;
 }
 
 void Formations::PushLua(lua_State* L) {
