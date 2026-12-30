@@ -404,7 +404,7 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_REACH && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_LATER && version != F::SAVE_VERSION_NO_REACH && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r, version);
 	state.next.clear();
 	state.leads.clear();
@@ -819,9 +819,13 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 		return false;
 	}
 	const bool shift = cmd != CMD_STOP && (c.GetOpts() & SHIFT_KEY) != 0;
-	// kt1orderspread: an order that joins the queue (Shift, Wait, Insert) while a group order still waits its turn: that one starts now, or it would replace this one
+	// kt1orderspread: an order that joins the queue while the unit's group order still waits its turn, which would replace it: a plain Shift
+	// order waits behind that one; for any other (Wait, Insert, a queued building) the unit's groups start now
 	if ((shift || cmd == CMD_WAIT || cmd == CMD_INSERT) && !issuing && Core::Move::matchSpeed.orderSpread > 0 && !state.batches.empty() && Chosen(u.id, player))
-		if (const size_t due = state.BatchesThrough(u.id); due > 0) Serve(gs->frameNum, due);
+		if (giving != u.id) {   // another unit's order, given by a rule in answer to it, still waits
+			if (WaitsBehind(c, u, player)) return false;
+			Serve(gs->frameNum, state.TakeFor(u.id));
+		}
 	if (shift && !issuing) Advance(u);   // a hold just due is the one the order queues behind
 	const auto held = state.held.find(u.id);
 	if (held == state.held.end() || issuing) return true;
@@ -830,6 +834,29 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 	if (shift && Ends(cmd) && F::QueuedBehind(shift, SlotToDo(u, held->second), onSlot)) return true;   // Rest ends it once passed
 	if (F::OrderEndsHold(Ends(cmd), point, point ? p[0] : 0, point ? p[2] : 0, held->second, MU, player >= 0)) EndHold(u.id);   // DESIGN: x, z
 	return true;
+}
+
+// Only orders an army gets, and which no rule notes down before this one is asked: given again later, they go the whole way like a new click
+bool Formations::WaitsBehind(const Command& c, const CUnit& u, int32_t player) {
+	const int32_t cmd = c.GetID();
+	if (c.GetOpts() != SHIFT_KEY || !(Positional(cmd) || cmd == CMD_ATTACK || cmd == CMD_GUARD)) return false;
+	F::Later order{u.id, cmd, c.GetOpts(), player, static_cast<uint32_t>(Command::kt1IssueScope), static_cast<uint32_t>(Command::kt1IssueScope >> 32), {}};   // DESIGN: the halves of 64 bits
+	for (unsigned i = 0; i < c.GetNumParams(); ++i) order.params.push_back(c.GetParam(i));
+	return state.Defer(std::move(order));
+}
+
+void Formations::GiveLater(const F::Later& order) {
+	CUnit* u = Doors::Unit(order.unit);
+	if (u == nullptr) return;
+	Command c(order.cmd, static_cast<unsigned char>(order.options));
+	for (const float p : order.params) c.PushParam(p);
+	const uint64_t before = Command::kt1IssueScope;
+	Command::kt1IssueScope = (static_cast<uint64_t>(order.issueHigh) << 32) | order.issueLow;   // DESIGN: the halves of 64 bits
+	const int32_t outer = giving;
+	giving = order.unit;
+	u->commandAI->GiveCommand(c, order.player, true, order.player < 0);   // KT1 lint: allow direct-write the rule has no check mode
+	giving = outer;
+	Command::kt1IssueScope = before;
 }
 
 bool Formations::Chosen(int32_t unit, int32_t player) const {
@@ -885,7 +912,7 @@ void Formations::RunPass(const std::string& name, int frame) {
 		if (hasGuard && frame % Core::Rate::Every(GUARD_STEP_S) == 0) GuardFrame();
 		return;
 	}
-	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); Serve(frame, state.BatchesDue(Core::PerStep::Budget(Core::Move::matchSpeed.orderSpread, GAME_SPEED))); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); Serve(frame, state.TakeFirst(state.BatchesDue(Core::PerStep::Budget(Core::Move::matchSpeed.orderSpread, GAME_SPEED)))); }
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLead); LeadPass(frame); }
 	if (frame % Core::Rate::Every(LAG_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLags); Lags(); }
 	const KT1::StepCosts::Slice rest(KT1::StepCosts::FORest);
@@ -931,13 +958,7 @@ void Formations::RestAhead(int32_t frame) {
 	}
 }
 
-void Formations::Serve(int frame, size_t due) {
-	std::vector<F::Batch> list = std::move(state.batches);
-	state.batches.clear();
-	if (due < list.size()) {   // kt1orderspread: the rest keep their order and start in the next steps
-		state.batches.assign(std::make_move_iterator(list.begin() + static_cast<std::ptrdiff_t>(due)), std::make_move_iterator(list.end()));
-		list.resize(due);
-	}
+void Formations::Serve(int frame, const std::vector<F::Batch>& list) {   // kt1orderspread: the rest keep their order and start in the next steps
 	if (frame != servedAt) servedNow = 0;
 	servedAt = frame;
 	for (const F::Batch& b : list) {
@@ -964,6 +985,7 @@ void Formations::Serve(int frame, size_t due) {
 		++state.served;
 		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
 		Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);
+		for (const F::Later& order : b.after) GiveLater(order);
 	}
 }
 

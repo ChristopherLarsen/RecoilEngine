@@ -44,7 +44,7 @@ public:
 	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
-	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 11
+	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 12
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Formations* Find();   // the running rule, else nullptr
@@ -77,7 +77,9 @@ private:
 	};
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
 	void Accepted(int32_t unit, const Command& c);
-	void Serve(int frame, size_t due);       // starts the first `due` batches
+	void Serve(int frame, const std::vector<Core::Formations::Batch>& list);   // starts these batches
+	void GiveLater(const Core::Formations::Later& order);
+	bool WaitsBehind(const Command& c, const CUnit& u, int32_t player);   // kt1orderspread: the order waits behind the unit's batch
 	void Lags();
 	void Backup(Core::Formations::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place);
 	void RestAhead(int32_t frame);           // the frame's Rest of every held unit, those under way found on all threads
@@ -141,6 +143,7 @@ private:
 	void Heard(int32_t unit, const Command& c, int32_t player);   // an order all rules let through
 	bool Chosen(int32_t unit, int32_t player) const;        // a player's order, one a rule gives in its place, or the computer player's
 	Core::Formations::ChosenOrder chosen;    // kt1orderspread; not kept between calls
+	int32_t giving = -1;                     // the unit GiveLater gives an order to now, -1 none; not kept between calls
 	bool issuing = false;                    // inside its own orders; not kept between calls
 	int giveNoAlloc = -1;                    // SupComGiveNoAlloc (mod option, default off), read once on first use
 	struct {
