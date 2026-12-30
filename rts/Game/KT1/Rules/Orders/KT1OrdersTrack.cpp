@@ -428,6 +428,7 @@ void Run(const SimContext& context) {
 	if (!track.ready) {
 		track.run.params.trig = {TrigCos, TrigSin, nullptr};
 		CO::MakeTrackRun(MakeInit(track.values), track.run);
+		track.run.params.tiesNearest = Core::Move::Light(Core::Move::LIGHT_TIES);   // no part of the init: MakeTrackRun makes the values anew
 		track.probes = CO::MakeProbeParams(Internal::Config(), MapX(), MapZ());
 		track.probes.trig = track.run.params.trig;
 		track.ready = true;
