@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Game/UI/MiniMap.h"
+#include "Rendering/GL/glDebugGroup.hpp"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/EventClient.h"
@@ -117,7 +118,9 @@ void AddClients() {
 
 void CallSystems(DrawContext& ctx) {
 	State().systems.ForPhase(ctx.phase, [&ctx](const PhaseList<DrawSystem>::Entry& e) {
-		ScopedTimer timer(hashString(TimerName(e.name.c_str())));
+		const char* const name = TimerName(e.name.c_str());
+		ScopedTimer timer(hashString(name));
+		SCOPED_GL_DEBUGGROUP(name);   // the same name on the graphics card's clock: without it a system's card time had no name
 		e.system->Draw(ctx);
 	});
 }
