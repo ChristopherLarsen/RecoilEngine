@@ -9,11 +9,16 @@
 #ifndef KT1_RULES_GROUND_STANCE_H
 #define KT1_RULES_GROUND_STANCE_H
 
+#include <vector>
+
 class CUnit;
 
 namespace KT1::GroundStance {
 
 void Update(CUnit& unit);               // after the unit scripts' tick, for every unit; a function of its pose, place and the ground only
+// kt1steplight 128, before Update's walk: sets the feet of all units but cargo and those on another unit's platform, on all threads. Each
+// writes only its own pieces and reads only its own state and the ground. By place in the list: 1 done, Update does the rest; null: none are
+const std::vector<char>* UpdateAhead(const std::vector<CUnit*>& units);
 bool SetsFeet(const CUnit& unit);       // its feet are set here
 // a unit whose data keeps it upright but whose model has no legs to set (wheels, tracks, or a body and legs in one mesh). DESIGN: it lies
 // on the slope as a tank does. The original keeps it level (StandUpright), with its uphill side in the ground

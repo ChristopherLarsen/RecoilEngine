@@ -14,6 +14,9 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: TurnStep
+#include "Game/KT1/Core/UnitScript/AnimTable.h" // KT1 hook: PoseTurn
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: kt1steplight
+#include "Rendering/Models/LocalModel.hpp"
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
@@ -189,6 +192,26 @@ bool CUnitScript::DoSpin(float& cur, float dest, float& speed, float accel, int 
 	return false;
 }
 
+namespace {
+// KT1 (kt1steplight 64): the walk over the tree at the end of TickAllAnims in one pass: a model lists every piece after its parent, so the
+// parent's place is known when a piece is reached. False: a piece hangs from a later one or from none (Lua may hang pieces elsewhere);
+// what is placed by then is right, the walk does the rest
+bool Kt1PlacePieces(LocalModel& lm, const LocalModelPiece* root)
+{
+	if (lm.pieces.empty() || root != &lm.pieces[0]) return false;
+	for (LocalModelPiece& piece : lm.pieces) {
+		if (!piece.GetDirty()) continue;
+		const LocalModelPiece* parent = piece.parent;
+		if (&piece != root && (parent == nullptr || parent >= &piece)) return false;
+		piece.SetDirtyRaw(false);
+		piece.SetWasUpdatedRaw(true);
+		piece.UpdatePieceSpaceTransform();
+		piece.UpdateModelSpaceTransform(&piece == root ? Transform{} : parent->GetModelSpaceTransformRaw());
+	}
+	return true;
+}
+} // namespace
+
 /**
  * @brief The multithreaded first half of the original CUnitScript::Tick function first does the heavy lifting of calculating all
 			  new piece positions according to the animations
@@ -223,6 +246,7 @@ void CUnitScript::TickAllAnims(int deltaTime)
 	}
 
 	spring::VectorEraseIfAll(anims, [](const auto& ai) { return ai.done; });
+	if (KT1::Core::Move::Light(KT1::Core::Move::LIGHT_CLIPS) && Kt1PlacePieces(unit->localModel, rootPiece)) return; // KT1 hook
 #if 1
 	// BFS pass
 	std::deque<std::pair<LocalModelPiece*, Transform>> q;
@@ -481,6 +505,51 @@ void CUnitScript::AddAnim(AnimType type, int piece, int axis, float speed, float
 	ai->accel = accel;
 	ai->done = false;
 }
+
+
+// KT1 hook (kt1steplight 64): AddAnim for one joint after the other of a clip. The list ends up as AddAnim leaves it, entry for entry; only
+// the two searches through it for every joint are gone
+namespace { KT1::Core::UnitScript::AnimTable poseTable; }
+
+void CUnitScript::PoseBegin()
+{
+	poseTable.Begin(pieces.size());
+	for (size_t i = 0; i < anims.size(); ++i)
+		poseTable.Put(anims[i].animType, anims[i].piece, anims[i].axis, int(i));
+}
+
+void CUnitScript::PoseAnim(AnimType type, int piece, int axis, float speed, float dest)
+{
+	const auto* p = SafeGetPiece(piece);
+	if (p == nullptr || (type == ATurn && poseTable.Find(ASpin, piece, axis) >= 0)) {   // an error, or a spin that has to end first
+		AddAnim(type, piece, axis, speed, dest, 0);
+		PoseBegin();
+		return;
+	}
+	const int found = poseTable.Find(type, piece, axis);
+	if (KT1::Core::Move::Light(KT1::Core::Move::LIGHT_CHECK)) {
+		const auto plain = FindAnim(type, piece, axis);
+		if ((plain == anims.end() ? -1 : int(plain - anims.begin())) != found || (type == ATurn && FindAnim(ASpin, piece, axis) != anims.end()))
+			LOG_L(L_ERROR, "[KT1Light] MISMATCH clip joint of unit %d, piece %d axis %d", unit->id, piece, axis);
+	}
+	if (found < 0) {
+		if (!HaveAnimations())
+			unitScriptEngine->AddInstance(this);
+		poseTable.Put(type, piece, axis, int(anims.size()));
+		AnimInfo& made = anims.emplace_back();
+		made.animType = type;
+		made.axis = axis;
+		made.piece = piece;
+	}
+	AnimInfo& ai = found < 0 ? anims.back() : anims[found];
+	ai.dest = (type == AMove) ? p->original->offset[axis] + dest : mix(dest, ClampRad(dest), true);   // as AddAnim, to the bit
+	ai.speed = speed;
+	ai.accel = 0;
+	ai.done = false;
+}
+
+void CUnitScript::PoseTurn(int piece, int axis, float speed, float destination) { PoseAnim(ATurn, piece, axis, math::fabs(speed), ClampRad(destination)); }
+void CUnitScript::PoseMove(int piece, int axis, float speed, float destination) { PoseAnim(AMove, piece, axis, math::fabs(speed), destination); }
 
 
 void CUnitScript::Spin(int piece, int axis, float speed, float accel)

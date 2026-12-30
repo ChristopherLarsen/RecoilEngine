@@ -49,6 +49,19 @@ inline float Sample(std::span<const Key> keys, float time)
 	return a.value + (b.value - a.value) * f;
 }
 
+// the same, for tracks asked one after the other at one time: most of a clip's tracks have their keys at the same times, so the key found
+// for the last one (`hint`) is tried first. Any hint gives Sample's result
+inline float SampleNear(std::span<const Key> keys, float time, size_t& hint)
+{
+	if (time <= keys.front().time) return keys.front().value;
+	if (hint == 0 || hint >= keys.size() || keys[hint].time < time || (hint > 1 && !(keys[hint - 1].time < time)))
+		hint = std::lower_bound(keys.begin() + 1, keys.end(), time, [](Key key, float t) { return key.time < t; }) - keys.begin();
+	if (hint >= keys.size()) return keys.back().value;
+	const Key a = keys[hint - 1], b = keys[hint];
+	const float f = (b.time > a.time) ? (time - a.time) / (b.time - a.time) : 0.0f;
+	return a.value + (b.value - a.value) * f;
+}
+
 struct Gait {
 	float walkPhase = 0.0f;
 	float turnPhase = 0.0f;
