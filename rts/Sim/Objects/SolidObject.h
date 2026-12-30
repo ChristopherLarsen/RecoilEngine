@@ -4,9 +4,11 @@
 #define SOLID_OBJECT_H
 
 #include <bit>
+#include <utility>
 
 #include "WorldObject.h"
 #include "Game/KT1/Core/Projectiles/ShotsAhead.h" // KT1 hook: shot test cost
+#include "Game/KT1/Core/Move/HashOnce.h" // KT1 hook: march cost
 #include "Lua/LuaRulesParams.h"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Sim/Misc/CollisionVolume.h"
@@ -154,8 +156,13 @@ public:
 	// vectors are changed (ie. after a rotation) in
 	// eg. movetype code
 	void UpdateMidAndAimPos() {
-		midPos = GetMidPos();
-		aimPos = GetAimPos();
+		if (KT1::Core::Move::hashOnce.Takes(id, this)) {
+			Unhashed(midPos, GetMidPos());
+			Unhashed(aimPos, GetAimPos());
+		} else {
+			midPos = GetMidPos();
+			aimPos = GetAimPos();
+		}
 		Kt1Placed();
 	}
 	// KT1 hook: the solid stands, faces or is shaped otherwise than before; the shots still to be tested this step hear of it
@@ -180,8 +187,32 @@ public:
 	}
 
 	void AddHeading(short deltaHeading, bool useGroundNormal, bool useObjectNormal, float dirSmoothing) { SetHeading(heading + deltaHeading, useGroundNormal, useObjectNormal, dirSmoothing); }
+	// KT1 hook: march cost. Writes without the sync checksum: only where hashOnce.Takes says so
+	static void Unhashed(SyncedSshort& to, short v) { const_cast<short&>(static_cast<const short&>(to)) = v; }
+	static void Unhashed(SyncedFloat3& to, const float3& v) {
+		const_cast<float&>(static_cast<const float&>(to.x)) = v.x;
+		const_cast<float&>(static_cast<const float&>(to.y)) = v.y;
+		const_cast<float&>(static_cast<const float&>(to.z)) = v.z;
+	}
+	void SetDirs(const float3& front, const float3& right, const float3& up) {
+		if (KT1::Core::Move::hashOnce.Takes(id, this)) {
+			Unhashed(frontdir, front);
+			Unhashed(rightdir, right);
+			Unhashed(updir, up);
+		} else {
+			frontdir = front;
+			rightdir = right;
+			updir = up;
+		}
+	}
+	// what hashOnce leaves out while the step runs
+	void HashPlace() const;
+
 	void SetHeading(short worldHeading, bool useGroundNormal, bool useObjectNormal, float dirSmoothing) {
-		heading = worldHeading;
+		if (KT1::Core::Move::hashOnce.Takes(id, this))
+			Unhashed(heading, worldHeading);
+		else
+			heading = worldHeading;
 
 		UpdateDirVectors(useGroundNormal, useObjectNormal, dirSmoothing);
 		UpdateMidAndAimPos();
@@ -197,6 +228,8 @@ public:
 	// NOTE: movetypes call this directly
 	void UpdateDirVectors(bool useGroundNormal, bool useObjectNormal, float dirSmoothing);
 	void UpdateDirVectors(const float3& uDir);
+	/// KT1 hook: the front and right vectors UpdateDirVectors(uDir) gives for this heading
+	static std::pair<float3, float3> TiltedDirs(short heading, const float3& uDir);
 	/// supcom: UpdateDirVectors with these arguments would write every direction vector as it is, bit for bit
 	bool SupComDirVectorsSettled(bool useGroundNormal, bool useObjectNormal, float dirSmoothing) const;
 

@@ -5,6 +5,8 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 #include "Sim/Units/SupComUnitState.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
@@ -14,6 +16,9 @@
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "GroundMoveSystem.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h" // KT1 hook: march cost
+#include "Game/KT1/Core/Move/HashOnce.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
+#include "Sim/Units/Scripts/LuaUnitScript.h"
 #include "Sim/MoveTypes/SupComHalfRate.h"
 #include "Sim/MoveTypes/SupComAvoidSnapshot.h"
 
@@ -26,6 +31,7 @@
 #include "Sim/Units/UnitHandler.h"
 
 #include "System/EventHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
@@ -58,7 +64,82 @@ static void MovementJobs(int n,Run run) {
 	});
 }
 
+// KT1 hook: march cost (kt1hashonce 1): the ground movers' places are hashed once, when the step is over (HashOnce.h)
+namespace {
+struct HashOnceStep {
+	HashOnceStep()
+	{
+		using namespace KT1::Core::Move;
+		if ((matchSpeed.hashOnce & HASH_ONCE) == 0)
+			return;
+		hashOnce.Begin(unitHandler.MaxUnits());
+		Sim::registry.view<GroundMoveType>().each([](GroundMoveType& unitId) {
+			hashOnce.Add(unitId.value, static_cast<const CSolidObject*>(unitHandler.GetUnit(unitId.value)));
+		});
+	}
+	~HashOnceStep()
+	{
+		if (KT1::Core::Move::hashOnce.On())
+			KT1::Core::Move::hashOnce.End([](const void* object) { static_cast<const CSolidObject*>(object)->HashPlace(); });
+	}
+};
+
+// kt1hashonce 2: with the places unhashed a turn writes only its own unit, so the units may turn in any order. Not with a Lua unit
+// script, which is told of the turn and may do anything
+bool TurnsOnThreads(int units)
+{
+	using namespace KT1::Core::Move;
+	if ((matchSpeed.hashOnce & HASH_HEADINGS) == 0 || !hashOnce.On() || (units < LISTEN_FEW && (matchSpeed.hashOnce & HASH_CHECK) == 0) || SupComExactVerify::On())
+		return false;
+	std::atomic<bool> lua{false};
+	auto view = Sim::registry.view<GroundMoveType>();
+	for_mt_chunk(0, units, [&view, &lua](const int i) {
+		const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
+		if (dynamic_cast<const CLuaUnitScript*>(unit->script) != nullptr) lua.store(true, std::memory_order_relaxed);
+	}, LISTEN_CHUNK);
+	return !lua.load(std::memory_order_relaxed);
+}
+
+// the turns of all units that turn by themselves; the others are left with event.changed set, for the serial pass
+template<class Event, class Turn>
+void TurnOnThreads(const Turn& turn)
+{
+	auto view = Sim::registry.view<Event>();
+	const int units = int(view.size());
+	const auto each = [&view](int i, const auto& run) {
+		Event& event = view.template get<Event>((*view.template storage<Event>())[i]);
+		if (!event.changed) return;
+		CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unitHandler.GetUnit(event.unitId)->moveType);
+		if (moveType->SupComTurnsAlone()) run(event, moveType);
+	};
+	const bool check = (KT1::Core::Move::matchSpeed.hashOnce & KT1::Core::Move::HASH_CHECK) != 0;
+	std::vector<CGroundMoveType::TurnWords> before(check ? units : 0);
+
+	for_mt_chunk(0, units, [&](const int i) {
+		each(i, [&](Event& event, CGroundMoveType* moveType) {
+			if (check) before[i] = moveType->GetTurnWords();
+			turn(moveType, event);
+			if (!check) event.changed = false;
+		});
+	}, KT1::Core::Move::LISTEN_CHUNK);
+	if (!check) return;
+
+	// again from the same start, one after the other: that result is kept
+	for (int i = 0; i < units; ++i) {
+		each(i, [&](Event& event, CGroundMoveType* moveType) {
+			const auto threads = moveType->GetTurnWords();
+			moveType->SetTurnWords(before[i]);
+			turn(moveType, event);
+			if (!(moveType->GetTurnWords() == threads))
+				LOG_L(L_WARNING, "[KT1HashOnce] MISMATCH heading f=%d unit=%d", gs->frameNum, event.unitId);
+			event.changed = false;
+		});
+	}
+}
+}
+
 void GroundMoveSystem::Update() {
+	const HashOnceStep hashOnceStep; // KT1 hook: march cost
     // TODO: GroundMove could become a component (or series of components) and then the extra indirection wouldn't be
     // needed. Though that will be a bigger change.
 	{
@@ -125,6 +206,9 @@ void GroundMoveSystem::Update() {
 		SCOPED_TIMER("Sim::Unit::MoveType::2::UpdatePreCollisions");
 
         // These two sections are ST due to the numerous synced vars being changed.
+        const bool turnsOnThreads = TurnsOnThreads(int(Sim::registry.view<GroundMoveType>().size())); // KT1 hook: march cost
+        if (turnsOnThreads)
+            TurnOnThreads<ChangeHeadingEvent>([](CGroundMoveType* moveType, const ChangeHeadingEvent& event) { moveType->ChangeHeading(event.deltaHeading); });
         {
             auto view = Sim::registry.view<ChangeHeadingEvent>();
             view.each([](ChangeHeadingEvent& event){
@@ -136,6 +220,8 @@ void GroundMoveSystem::Update() {
                 }
             });
         }
+        if (turnsOnThreads)
+            TurnOnThreads<ChangeMainHeadingEvent>([](CGroundMoveType* moveType, const ChangeMainHeadingEvent&) { moveType->SetMainHeading(); });
         {
             auto view = Sim::registry.view<ChangeMainHeadingEvent>();
             view.each([](ChangeMainHeadingEvent& event){
@@ -270,12 +356,41 @@ void GroundMoveSystem::Update() {
         KT1::StepCosts::Mark(KT1::StepCosts::Events);
         SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround");
         auto view = Sim::registry.view<GroundMoveType>();
-        CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
-        if (CSupComGroundMoveType::BeginLooksAhead()) { // KT1 hook: the give-way looks' lists, on all threads (kt1crowdfast 512)
+        const bool steps = CSupComGroundMoveType::BeginStepsAhead(int(view.size()));
+        if (steps) { // KT1 hook: each unit's own step, on all threads (kt1hashonce 8)
+            static std::vector<int> turns;
+            turns.clear();
+            view.each([](GroundMoveType& unitId) { turns.push_back(unitId.value); });
+            CSupComGroundMoveType::BeginFacesAhead(turns);
+            const bool trace = std::exchange(KT1::StepCosts::trace, false);  // the split times are the main thread's
+            const bool timers = std::exchange(SupComMoveTimers::on, false);
             for_mt_chunk(0, int(view.size()), [&view](const int i) {
                 const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
                 if (unit->supcomState->supcomPlanSkip) return;
-                if (const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->LookAhead();
+                if (auto* mover = dynamic_cast<CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->WorkOutStep();
+            }, 32, 32); // DESIGN: units a turn
+            KT1::StepCosts::trace = trace;
+            SupComMoveTimers::on = timers;
+        }
+        CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
+        const bool rounds = steps && CSupComGroundMoveType::BeginLooksRoundAhead(); // KT1 hook: whom each gives way to (kt1hashonce 16)
+        if (rounds) {
+            for_mt_chunk(0, int(view.size()), [&view](const int i) {
+                const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
+                if (unit->supcomState->supcomPlanSkip) return;
+                if (const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->LookRoundAhead();
+            }, 32, 32); // DESIGN: units a turn
+        }
+        const bool looks = !rounds && CSupComGroundMoveType::BeginLooksAhead();        // KT1 hook: the give-way looks' lists, on all threads (kt1crowdfast 512)
+        const bool heights = !steps && CSupComGroundMoveType::BeginWaterLineAhead();  // KT1 hook: the ground under each unit (kt1crowdfast 2048)
+        if (looks || heights) {
+            for_mt_chunk(0, int(view.size()), [&view, looks, heights](const int i) {
+                const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
+                if (unit->supcomState->supcomPlanSkip) return;
+                if (const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); mover != nullptr) {
+                    if (looks) mover->LookAhead();
+                    if (heights) mover->WaterLineAhead();
+                }
             }, 32); // DESIGN: units a turn
         }
         view.each([&view](GroundMoveType& unitId){

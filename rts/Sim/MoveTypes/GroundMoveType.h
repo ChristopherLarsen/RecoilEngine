@@ -4,6 +4,7 @@
 #define GROUNDMOVETYPE_H
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <tuple>
 
@@ -147,6 +148,13 @@ public:
 	bool SupComHeadingSettled() const;         // SetMainHeading would change nothing but wantedHeading
 	bool SupComPreChangesNothing(bool idle);   // UpdatePreCollisions would change nothing (idle: SupComHalfRate's test)
 	std::array<std::uint32_t, 16> SupComPreWords() const;   // what UpdatePreCollisions may write, for SupComExactVerify
+
+	bool WaypointsSynced() const { return currWayPoint.bitExactEquals(earlyCurrWayPoint) && nextWayPoint.bitExactEquals(earlyNextWayPoint); }   // KT1 hook: SyncWaypoints writes nothing
+	// KT1 hook: the headings on all threads (kt1hashonce 2)
+	bool SupComTurnsAlone() const;   // turning it reads and writes nothing but the unit itself and the ground
+	struct TurnWords { std::array<std::uint32_t, 20> words{}; bool operator==(const TurnWords&) const = default; };   // all a turn may write
+	TurnWords GetTurnWords() const;
+	void SetTurnWords(const TurnWords& w);
 
 	const SyncedFloat3& GetCurrWayPoint() const { return currWayPoint; }
 	const SyncedFloat3& GetNextWayPoint() const { return nextWayPoint; }
