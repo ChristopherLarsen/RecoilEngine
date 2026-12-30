@@ -339,6 +339,13 @@ void Extra(char kind, int tick, Clock::time_point sampled, Clock::time_point sho
 	Row(text);
 }
 
+void Camera(char who, Clock::time_point shown, float x, float y, float z, float fov) {
+	if (wants == 0) return;
+	char text[128];
+	std::snprintf(text, sizeof(text), "C %c %lld %.3f %.3f %.3f %.4f", who, static_cast<long long>(Us(shown)), x, y, z, fov);
+	Row(text);
+}
+
 void OrderSent() { if (wants != 0) Row("O sent " + std::to_string(Now())); }
 void OrderSeen(const uint8_t* packet, size_t length) {
 	if (wants == 0 || length < 4) return;
