@@ -50,3 +50,17 @@ KT1_CASE("SHOT-AHEAD-NAN", "a place that is no number counts as near") {
 	p.Note(std::numeric_limits<float>::quiet_NaN(), 0.0f, 1.0f);
 	KT1_CHECK(p.Any(9000.0f, 9000.0f, 1.0f));
 }
+
+KT1_CASE("SHOT-AHEAD-LISTS", "what was listed near a shot holds until something leaves the field, and again the next step") {
+	PlacedNear p;
+	p.Shuffled();   // outside the turns: nobody holds a list
+	p.Begin();
+	KT1_CHECK(p.ListsHold());
+	p.Note(0.0f, 0.0f, 10.0f);
+	KT1_CHECK(p.ListsHold());   // a move is told apart by place
+	p.Shuffled();
+	KT1_CHECK(!p.ListsHold() && !p.Any(500.0f, 0.0f, 1.0f));
+	p.End();
+	p.Begin();
+	KT1_CHECK(p.ListsHold());
+}
