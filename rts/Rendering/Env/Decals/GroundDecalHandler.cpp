@@ -70,6 +70,7 @@
 
 CONFIG(int, GroundScarAlphaFade).deprecated(true);
 CONFIG(bool, KardashevTarmacs).defaultValue(true).description("Draw KT1 structure pads.");
+CONFIG(bool, KT1DecalEarlyOut).defaultValue(false).description("Ground decals skip light and shadow at pixels where they are fully transparent. The picture stays the same.");
 CONFIG(bool, HighQualityDecals).defaultValue(false).description("Forces MSAA processing of decals. Improves decals quality, but may ruin the performance.");
 
 CR_BIND(CGroundDecalHandlerData::UnitMinMaxHeight, )
@@ -102,6 +103,7 @@ CR_REG_METADATA(CGroundDecalHandlerData, (
 	CR_MEMBER_UN(smfDrawer),
 
 	CR_MEMBER_UN(highQuality),
+	CR_MEMBER_UN(earlyOut),
 	CR_MEMBER_UN(sdbc),
 
 	CR_POSTLOAD(PostLoad)
@@ -115,6 +117,7 @@ CGroundDecalHandlerData::CGroundDecalHandlerData()
 	, decalsUpdateList{ }
 	, smfDrawer{ nullptr }
 	, highQuality{ configHandler->GetBool("HighQualityDecals") && (globalRendering->msaaLevel > 0) }
+	, earlyOut{ configHandler->GetBool("KT1DecalEarlyOut") }
 	, sdbc{ highQuality }
 {
 }
@@ -135,7 +138,7 @@ CGroundDecalHandler::CGroundDecalHandler()
 	eventHandler.AddClient(this);
 	CExplosionCreator::AddExplosionListener(this);
 
-	configHandler->NotifyOnChange(this, { "HighQualityDecals", "UnitGhostIconsDimming" });
+	configHandler->NotifyOnChange(this, { "HighQualityDecals", "UnitGhostIconsDimming", "KT1DecalEarlyOut" });
 
 	smfDrawer = dynamic_cast<CSMFGroundDrawer*>(readMap->GetGroundDrawer());
 
@@ -846,6 +849,7 @@ void CGroundDecalHandler::Draw()
 	decalShader->SetFlag("HAVE_SHADOWS", shadowHandler.ShadowsLoaded());
 	decalShader->SetFlag("HAVE_INFOTEX", infoTextureHandler->IsEnabled());
 	decalShader->SetFlag("SMF_WATER_ABSORPTION", visWater);
+	decalShader->SetFlag("KT1_EARLY_OUT", earlyOut); // KT1
 	decalShader->Enable();
 	SupComFogMask::SetUniforms(decalShader, fogMaskBound); // supcom
 	KT1::TerrainStack::SetDecalRing(decalShader); // KT1 hook: terrain inset
@@ -1933,6 +1937,7 @@ void CGroundDecalHandler::ConfigNotify(const std::string& key, const std::string
 		highQuality = newHQ;
 		ReloadDecalShaders();
 	}
+	earlyOut = configHandler->GetBool("KT1DecalEarlyOut"); // KT1: the next Draw sets the shader's flag
 }
 
 void CGroundDecalHandler::RenderUnitCreated(const CUnit* unit, int cloaked) { AddSolidObject(unit); }

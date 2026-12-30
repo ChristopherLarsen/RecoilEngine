@@ -109,6 +109,7 @@ protected:
 	CSMFGroundDrawer* smfDrawer;
 
 	bool highQuality = false;
+	bool earlyOut = false;   // KT1DecalEarlyOut
 	ScopedDepthBufferCopy sdbc;
 };
 
