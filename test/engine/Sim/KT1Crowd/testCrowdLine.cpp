@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Move/LineSquares.h"
 #include "Game/KT1/Core/Move/PathAhead.h"
 #include "Game/KT1/Core/Move/ShipDepth.h"
+#include "Game/KT1/Core/Move/SteerNow.h" // the cut SmoothedWaypoint asks PathPending
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
 #include <catch_amalgamated.hpp>
