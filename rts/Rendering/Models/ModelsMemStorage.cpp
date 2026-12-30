@@ -132,7 +132,8 @@ size_t TransformsMemStorage::Allocate(size_t numElems)
 	auto lock = CModelsLock::GetScopedLock();
 
 	auto res = storage.Allocate(numElems);
-	updateList.Resize(storage.GetSize());
+	// KT1 hook: with onlyChanged a new object no longer sends every other object's transforms again
+	updateList.ResizeAllocated(res, (res == INVALID_INDEX) ? 0 : numElems, storage.GetSize(), onlyChanged);
 
 	return res;
 }

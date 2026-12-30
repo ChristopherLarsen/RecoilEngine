@@ -188,15 +188,16 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 		if likely(!lmp.GetWasUpdated())
 			continue;
 
+		// KT1 hook: UpdatePiece
 		if unlikely(!lmp.GetScriptVisible()) {
-			stma.UpdateForced(2 * (1 + i) + 0, Transform::Zero());
-			stma.UpdateForced(2 * (1 + i) + 1, Transform::Zero());
+			stma.UpdatePiece(2 * (1 + i) + 0, Transform::Zero());
+			stma.UpdatePiece(2 * (1 + i) + 1, Transform::Zero());
 			lmp.ResetWasUpdated();
 			continue;
 		}
 
-		stma.UpdateForced(2 * (1 + i) + 0, lmp.GetEffectivePrevModelSpaceTransform());
-		stma.UpdateForced(2 * (1 + i) + 1, lmpTransform);
+		stma.UpdatePiece(2 * (1 + i) + 0, lmp.GetEffectivePrevModelSpaceTransform());
+		stma.UpdatePiece(2 * (1 + i) + 1, lmpTransform);
 
 		lmp.ResetWasUpdated();
 	}

@@ -41,6 +41,7 @@ public:
 
 	void Trim(size_t newLessThanOrEqualSize);
 	void Resize(size_t newSize) { updateList.resize(newSize); SetNeedUpdateAll(); }
+	void ResizeAllocated(size_t first, size_t count, size_t newSize, bool onlyNew); // KT1 hook: marks the new slots only
 	void Reserve(size_t reservedSize) { updateList.reserve(reservedSize); }
 	void Clear() { *this = std::move(UpdateList()); }
 
