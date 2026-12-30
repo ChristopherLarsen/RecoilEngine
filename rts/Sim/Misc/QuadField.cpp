@@ -6,6 +6,7 @@
 #include "QuadField.h"
 #include "Game/KT1/Core/Placement/CellAt.h"
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: march cost
 #include "Map/ReadMap.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -918,6 +919,27 @@ void CQuadField::GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const
 	GetQuadsRectangle(qfQuery, mins, maxs);
 	const int tempNum = gs->GetMtTempNum(curThread);
 	qfq.units = tempUnits[curThread].ReserveVector();
+
+	// kt1crowdfast 1024: the copies by unit id leave out who is too far, without reading the unit (as GetUnitsNearMid)
+	if ((KT1::Core::Move::matchSpeed.crowdFast & 1024) != 0) {
+		for (const int qi: *qfQuery.quads) {
+			const Quad& quad = baseQuads[qi];
+
+			for (size_t i = 0, n = quad.unitIds.size(); i < n; ++i) {
+				if (KT1::Core::Move::HullOutside(unitMirrors[quad.unitIds[i]], mins.x, mins.z, maxs.x, maxs.z))
+					continue;
+
+				CUnit* unit = quad.units[i];
+				if (unit->mtTempNum[curThread] == tempNum)
+					continue;
+
+				unit->mtTempNum[curThread] = tempNum;
+				if (KT1::Core::Common::InRect(unit->midPos.x, unit->midPos.z, mins.x, mins.z, maxs.x, maxs.z))
+					qfq.units->push_back(unit);
+			}
+		}
+		return;
+	}
 
 	for (const int qi: *qfQuery.quads) {
 		for (CUnit* unit: baseQuads[qi].units) {

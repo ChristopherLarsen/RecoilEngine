@@ -6396,6 +6396,19 @@ static int crossBuilds = 0;
 constexpr int CROSS_FEW_LOOKS = 32;   // fewer cost less than a copy
 constexpr int CROSS_MAX_BUILDS = 4;
 
+// kt1crowdfast 512: what each look will have to test, worked out on all threads before the serial ground loop, from the units as they
+// stood then. The loop tests a list's entries again as they are by its turn, so the lists save time and decide nothing. By unit id; not saved
+struct CrossAhead {
+	static constexpr int MOST = 23;   // DESIGN: the struct takes two cache lines; a look with more on its list reads the copies as before
+	float x, z, dirX, dirZ, reach, behindLook;   // the look as it was
+	int step = -1, count = 0;
+	int entries[MOST + 1];
+};
+static std::vector<CrossAhead> crossAhead;
+static int crossAheadStep = 0;     // which step the lists are of
+static int crossLooksBefore = 0;   // of the step before: only whether the lists are worth it
+constexpr int CROSS_AHEAD_LOOKS = 256;
+
 KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 {
 	KT1::Core::Move::CrossMover m;
@@ -6420,6 +6433,8 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 
 void CSupComGroundMoveType::BeginCrossStep(bool on)
 {
+	if (!on)
+		crossLooksBefore = crossLooks;
 	crossStep = on && (CrowdFast() & 8) != 0;
 	KT1::Core::Move::crowdUnit = crossStep ? KT1::Core::Move::BETWEEN_UNITS : KT1::Core::Move::NO_GROUND_STEP;
 	crossBuilt = false;
@@ -6441,13 +6456,17 @@ void CSupComGroundMoveType::CrossUnitDone(const CUnit* u)
 
 bool CSupComGroundMoveType::CrossFieldReady()
 {
-	if (!crossStep || ++crossLooks <= CROSS_FEW_LOOKS)
+	if (!crossStep || (++crossLooks <= CROSS_FEW_LOOKS && !crossBuilt))
 		return false;
 	if (crossBuilt && crossField.Fresh())
 		return true;
 	if (crossBuilds >= CROSS_MAX_BUILDS)
 		return false;
+	return BuildCrossField();
+}
 
+bool CSupComGroundMoveType::BuildCrossField()
+{
 	const int quads = quadField.GetNumQuadsX() * quadField.GetNumQuadsZ();
 	crossBuilds++;
 	crossBuilt = true;
@@ -6462,6 +6481,110 @@ bool CSupComGroundMoveType::CrossFieldReady()
 		crossField.EndQuad();
 	}
 	return crossField.Fresh();
+}
+
+// after BeginCrossStep: whether LookAhead is to run for each unit, on any thread, before the first unit's own update
+bool CSupComGroundMoveType::BeginLooksAhead()
+{
+	constexpr int NEEDS = 8 | 128 | 512;
+	if (!crossStep || (CrowdFast() & NEEDS) != NEEDS || crossLooksBefore < CROSS_AHEAD_LOOKS || !BuildCrossField())
+		return false;
+	BrakeBehindOn();   // their first question reads the match option: not on several threads
+	HeadOnLookOn();
+	crossAheadStep++;
+	if (int(crossAhead.size()) < int(unitHandler.MaxUnits()))
+		crossAhead.resize(unitHandler.MaxUnits());
+	crossField.Freeze();
+	return true;
+}
+
+// what UpdateCrossing is going to look at, or a little more. Writes this unit's own list and nothing else
+void CSupComGroundMoveType::LookAhead() const
+{
+	if (progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
+		return;
+	const float3 dir = TravelDirOf(owner);
+	if (!KT1::Core::Move::CrossLine(dir.x, dir.z))
+		return;
+
+	const KT1::Core::Move::CrossLook look = CrossLookOf(dir, CrossReach());
+	CrossAhead& list = crossAhead[owner->id];
+	QuadFieldQuery in;
+	in.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetQuads(in, owner->pos, look.reach);
+
+	int count = 0;
+	for (const int i: *in.quads) {
+		crossField.Wide(i, look, [&](int entry) {
+			list.entries[std::min(count, CrossAhead::MOST)] = entry;
+			count++;
+		});
+	}
+	if (count > CrossAhead::MOST)
+		return;
+	list.x = look.x;
+	list.z = look.z;
+	list.dirX = look.dirX;
+	list.dirZ = look.dirZ;
+	list.reach = look.reach;
+	list.behindLook = look.behindLook;
+	list.count = count;
+	list.step = crossAheadStep;
+}
+
+// into crossUnits, from this unit's list; false: it has none that holds
+bool CSupComGroundMoveType::CrossingAhead(const KT1::Core::Move::CrossLook& look, int thread) const
+{
+	using namespace KT1::Core::Move;
+	if ((CrowdFast() & 512) == 0 || !crossField.Holds() || owner->id >= int(crossAhead.size()))
+		return false;
+	const CrossAhead& list = crossAhead[owner->id];
+	if (list.step != crossAheadStep || list.reach != look.reach || look.behindLook > list.behindLook)
+		return false;
+	if (math::fabs(look.x - list.x) > CROSS_SHIFT || math::fabs(look.z - list.z) > CROSS_SHIFT ||
+		math::fabs(look.dirX - list.dirX) > CROSS_TURN || math::fabs(look.dirZ - list.dirZ) > CROSS_TURN)
+		return false;
+
+	QuadFieldQuery now;
+	now.threadOwner = thread;
+	bool asked = false;
+	const auto readQuads = [&] {
+		if (!asked)
+			quadField.GetQuads(now, owner->pos, look.reach);
+		asked = true;
+	};
+	if (look.x != list.x || look.z != list.z) {
+		// pushed since: the list is of the quads it saw then
+		QuadFieldQuery then;
+		then.threadOwner = thread;
+		quadField.GetQuads(then, float3(list.x, owner->pos.y, list.z), look.reach);
+		readQuads();
+		if (*then.quads != *now.quads)
+			return false;
+	}
+
+	const int seen = gs->GetMtTempNum(thread);
+	crossField.Again(list.entries, list.count, look, [&](int quad) {
+		readQuads();
+		return std::find(now.quads->begin(), now.quads->end(), quad) != now.quads->end();
+	}, [&](CUnit* u) {
+		if (u->mtTempNum[thread] == seen)
+			return;
+		u->mtTempNum[thread] = seen;
+		crossUnits.push_back(u);
+	});
+	return true;
+}
+
+float CSupComGroundMoveType::CrossReach() const
+{
+	return CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
+}
+
+KT1::Core::Move::CrossLook CSupComGroundMoveType::CrossLookOf(const float3& dir, float reach) const
+{
+	return {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0,
+		BehindLook(), HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
 }
 
 void CSupComGroundMoveType::UpdateCrossing()
@@ -6485,7 +6608,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 		return;
 
 	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
-	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
+	const float reach = CrossReach();
 
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
@@ -6529,14 +6652,15 @@ void CSupComGroundMoveType::UpdateCrossing()
 void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
 {
 	const int thread = ThreadPool::GetThreadNum();
+	const KT1::Core::Move::CrossLook look = CrossLookOf(dir, reach);
+
+	crossUnits.clear();
+	if (CrossingAhead(look, thread))
+		return;
 	QuadFieldQuery in;
 	in.threadOwner = thread;
 	quadField.GetQuads(in, owner->pos, reach);
 	const int seen = gs->GetMtTempNum(thread);
-	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK, (CrowdFast() & 128) != 0,
-		BehindLook(), HeadOnLookOn()? reach * 2.0f: 0.0f, KT1::Core::Move::MEET_BESIDE};
-
-	crossUnits.clear();
 	for (const int i: *in.quads) {
 		crossField.Near(i, look, [&](CUnit* u) {
 			if (u->mtTempNum[thread] == seen)

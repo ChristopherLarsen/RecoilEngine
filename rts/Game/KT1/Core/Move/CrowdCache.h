@@ -25,6 +25,12 @@ inline bool HullFar(const QuadMirror& m, float x, float z, float radius, float b
 	return dx * dx + dz * dz >= reach * reach;
 }
 
+// the same for a rectangle: no part of the volume, so not its mid point either, is in it
+inline bool HullOutside(const QuadMirror& m, float minX, float minZ, float maxX, float maxZ) {
+	const float reach = m.hull * 1.001f + 2.0f;
+	return (m.x < minX - reach) | (m.x > maxX + reach) | (m.z < minZ - reach) | (m.z > maxZ + reach);
+}
+
 // counts changes of the terrain a footprint test reads (heights, terrain types); a test remembered under an older count is
 // dropped
 inline uint32_t terrainVersion = 1;

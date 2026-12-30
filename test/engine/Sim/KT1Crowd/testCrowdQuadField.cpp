@@ -6,6 +6,7 @@
 
 #include "CrowdShim.h"
 #include "Game/KT1/Core/Common/MidRect.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Placement/CellAt.h"
 #include "System/ContainerUtil.h"
 
@@ -153,7 +154,7 @@ struct QuadFieldQuery {
 
 struct Tally {
 	long lists = 0, found = 0, different = 0, badIds = 0;
-	long scans = 0, scanned = 0, scanDifferent = 0;
+	long scans = 0, scanned = 0, scanDifferent = 0, rectDifferent = 0, rectFound = 0;
 };
 
 // skipMirror: now and then a unit moves and its copy is not told
@@ -271,6 +272,14 @@ std::vector<CUnit*> ScanList(const float3& at, float radius, bool nearMid) {
 	return out;
 }
 
+// the whole list of a rectangle, read from the units or left out on the copies first (kt1crowdfast 1024)
+std::vector<CUnit*> RectList(const float3& mins, const float3& maxs, bool copies) {
+	KT1::Core::Move::matchSpeed.crowdFast = copies ? 1024 : 0;
+	QuadFieldQuery query;
+	quadField.GetUnitsExactMid(query, mins, maxs);
+	return *query.units;
+}
+
 // silent: now and then a volume grows and the field is not told
 Tally Gather(unsigned seed, bool silent) {
 	constexpr int UNITS = 600;
@@ -322,6 +331,10 @@ Tally Gather(unsigned seed, bool silent) {
 			++tally.scans;
 			tally.scanned += scanned.size();
 			tally.scanDifferent += ScanList(at, range, true) != scanned;
+			const float3 mins = at - float3(dice.In(0.0f, 300.0f), 0.0f, dice.In(0.0f, 300.0f)), maxs = at + float3(dice.In(0.0f, 300.0f), 0.0f, dice.In(0.0f, 300.0f));
+			const std::vector<CUnit*> inRect = RectList(mins, maxs, false);
+			tally.rectDifferent += RectList(mins, maxs, true) != inRect;
+			tally.rectFound += inRect.size();
 		}
 	}
 	return tally;
@@ -404,6 +417,8 @@ TEST_CASE("KT1 crowd: a targeting scan finds the units it found before it used t
 	for (const unsigned seed: {1u, 2u, 3u}) {
 		const Tally tally = Gather(seed, false);
 		CHECK(tally.scanDifferent == 0);
+		CHECK(tally.rectDifferent == 0);
+		CHECK(tally.rectFound > 1000);
 		CHECK(tally.scanned > tally.scans * 10);
 	}
 }
