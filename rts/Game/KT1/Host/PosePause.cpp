@@ -33,7 +33,7 @@ float limit = 0.0f;
 
 bool Small(const CUnit* unit, bool still) {
 	const float distance = (unit->drawMidPos - camera->GetPos()).Length();
-	return Core::Still(Core::PixelsTall(unit->GetDrawRadius(), distance, globalRendering->viewSizeY, camera->GetTanHalfFov()), limit, still);
+	return Core::Still(Core::PixelsTall(unit->radius, distance, globalRendering->viewSizeY, camera->GetTanHalfFov()), limit, still);
 }
 
 } // namespace
