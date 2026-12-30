@@ -730,8 +730,20 @@ struct ShotAhead {
 	const CProjectile* shot = nullptr;   // null: test it in its turn
 	float3 pos, move;
 	float reach = 0.0f;
+	// what is near it, in the lists of the thread that looked; thread -1: nothing near, nothing met
+	int thread = -1;
+	std::array<uint32_t, 2> units{}, features{}, repulsers{};
 };
 std::vector<ShotAhead> shotsAhead;
+
+struct NearLists {
+	std::vector<CUnit*> units;
+	std::vector<CFeature*> features;
+	std::vector<CPlasmaRepulser*> repulsers;
+	void Clear() { units.clear(); features.clear(); repulsers.clear(); }
+};
+std::array<NearLists, ThreadPool::MAX_THREADS> nearLists;
+int stLists = 0, stListsWrong = 0;
 int stShots = 0, stAhead = 0, stWrong = 0;   // check mode's counts
 
 bool AheadHolds(const ShotAhead& a, const CProjectile* p, const float3& move)
@@ -739,20 +751,53 @@ bool AheadHolds(const ShotAhead& a, const CProjectile* p, const float3& move)
 	return a.shot == p && a.pos.same(p->pos) && a.move.same(move) && a.reach == GatherReach(p, move)
 		&& !KT1::Core::Projectiles::placedNear.Any(a.pos.x, a.pos.z, a.reach);
 }
+
+// check mode: the lists found ahead against a look in the shot's turn, which is what the turn then uses
+void CheckNearLists(const CProjectile* p, float reach, std::vector<CUnit*>& units, std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>& repulsers)
+{
+	static NearLists now;
+	now.Clear();
+	quadField.GetUnitsAndFeaturesColVol(p->pos, reach, now.units, now.features, &now.repulsers);
+	stLists++;
+	if (now.units == units && now.features == features && now.repulsers == repulsers)
+		return;
+	stListsWrong++;
+	LOG_L(L_ERROR, "[KT1Light] MISMATCH near lists f=%d shot=%d units %d/%d wrecks %d/%d shields %d/%d", gs->frameNum, p->id,
+		int(units.size()), int(now.units.size()), int(features.size()), int(now.features.size()), int(repulsers.size()), int(now.repulsers.size()));
+	units = now.units;
+	features = now.features;
+	repulsers = now.repulsers;
+}
 } // namespace
 
 void CProjectileHandler::FindShotsAhead()
 {
 	const auto& shots = projectiles[true];
 	shotsAhead.assign(shots.size(), {});
+	const bool lists = KT1::Core::Move::Light(KT1::Core::Move::LIGHT_NEAR);
+	if (lists) {
+		for (NearLists& l : nearLists) l.Clear();
+	}
 	for_mt_chunk(0, int(shots.size()), [&](const int i) {
 		const CProjectile* p = shots[i];
 		if (!p->checkCol || p->deleteMe)
 			return;
 		const float3 move = p->NextMove();
 		const float reach = GatherReach(p, move);
-		if (!quadField.NothingNearColVol(p->pos, reach))
+		if (lists) {
+			const int thread = ThreadPool::GetThreadNum();
+			NearLists& l = nearLists[thread];
+			ShotAhead a{p, p->pos, move, reach, thread};
+			a.units[0] = l.units.size(); a.features[0] = l.features.size(); a.repulsers[0] = l.repulsers.size();
+			quadField.ListNearColVol(p->pos, reach, l.units, l.features, l.repulsers);
+			a.units[1] = l.units.size(); a.features[1] = l.features.size(); a.repulsers[1] = l.repulsers.size();
+			if (a.units[0] != a.units[1] || a.features[0] != a.features[1] || a.repulsers[0] != a.repulsers[1]) {
+				shotsAhead[i] = a;
+				return;
+			}
+		} else if (!quadField.NothingNearColVol(p->pos, reach)) {
 			return;
+		}
 		static thread_local std::vector<ProjectileHitCandidate> ground;
 		ground.clear();
 		CheckGroundCollisions(shots[i], p->pos, p->pos + move, true, ground);
@@ -788,7 +833,9 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const float3 ppos0 = p->pos;
 		const float3 move = p->NextMove(); // KT1 mean-move: the way it goes this step
 		const float3 ppos1 = p->pos + move;
-		const bool misses = ahead && i < shotsAhead.size() && terrain == KT1::Core::Move::terrainVersion && AheadHolds(shotsAhead[i], p, move);
+		const bool known = ahead && i < shotsAhead.size() && AheadHolds(shotsAhead[i], p, move);
+		const bool misses = known && shotsAhead[i].thread < 0 && terrain == KT1::Core::Move::terrainVersion;
+		const bool listed = known && shotsAhead[i].thread >= 0 && KT1::Core::Projectiles::placedNear.ListsHold();
 		if (misses && !checks)
 			continue;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
@@ -801,8 +848,18 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const float3 epos1{e1.x, e1.y, e1.z};
 		{
 			const KT1::StepCosts::Slice t(KT1::StepCosts::PHGather);
-			quadField.GetUnitsAndFeaturesColVol(p->pos, GatherReach(p, move), tempUnits, tempFeatures, &tempRepulsers);
+			if (listed) {
+				const ShotAhead& a = shotsAhead[i];
+				const NearLists& l = nearLists[a.thread];
+				tempUnits.assign(l.units.begin() + a.units[0], l.units.begin() + a.units[1]);
+				tempFeatures.assign(l.features.begin() + a.features[0], l.features.begin() + a.features[1]);
+				tempRepulsers.assign(l.repulsers.begin() + a.repulsers[0], l.repulsers.begin() + a.repulsers[1]);
+			} else {
+				quadField.GetUnitsAndFeaturesColVol(p->pos, GatherReach(p, move), tempUnits, tempFeatures, &tempRepulsers);
+			}
 		}
+		if (listed && KT1::Core::Move::Light(KT1::Core::Move::LIGHT_CHECK))
+			CheckNearLists(p, GatherReach(p, move), tempUnits, tempFeatures, tempRepulsers);
 
 		const bool nothingNear = tempUnits.empty() && tempFeatures.empty() && tempRepulsers.empty();
 
@@ -855,6 +912,8 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 	if (ahead)
 		KT1::Core::Projectiles::placedNear.End();
 	constexpr int REPORT_EVERY = 10 * GAME_SPEED;   // DESIGN: a test's line
+	if (ahead && KT1::Core::Move::Light(KT1::Core::Move::LIGHT_CHECK) && gs->frameNum % REPORT_EVERY == 0)
+		LOG("[KT1Light] near lists f=%d %s: %d of %d differ", gs->frameNum, (stListsWrong == 0)? "all the same": "DIFFERENT", stListsWrong, stLists);
 	if (checks && gs->frameNum % REPORT_EVERY == 0)
 		LOG("[ShotAhead] f=%d %s: %d of %d shots differ, %d shots left to their turn", gs->frameNum, (stWrong == 0)? "all the same": "DIFFERENT", stWrong, stAhead, stShots - stAhead);
 }

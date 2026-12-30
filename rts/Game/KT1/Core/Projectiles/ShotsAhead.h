@@ -14,7 +14,7 @@ class PlacedNear {
 public:
 	static constexpr size_t MOST = 64;   // DESIGN: with more changes than this every shot is tested in its turn
 
-	void Begin() { placed.clear(); all = false; watching = true; }
+	void Begin() { placed.clear(); all = false; shuffled = false; watching = true; }
 	void End() { watching = false; }
 	bool Watching() const { return watching; }
 
@@ -32,6 +32,10 @@ public:
 		placed.push_back({x, z, reach});
 	}
 
+	// something was taken out of the field: what was listed as near a shot may be gone, or listed in another order
+	void Shuffled() { if (watching) shuffled = true; }
+	bool ListsHold() const { return !shuffled; }
+
 	// may anything noted be within radius of (x, z)? DESIGN: 1e-3 of the reach and 2 elmos more, as HullFar
 	bool Any(float x, float z, float radius) const {
 		if (all)
@@ -48,6 +52,7 @@ private:
 	struct Circle { float x, z, reach; };
 	std::vector<Circle> placed;
 	bool all = false;
+	bool shuffled = false;
 	bool watching = false;
 };
 
