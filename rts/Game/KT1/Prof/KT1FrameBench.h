@@ -2,6 +2,7 @@
 // KT1 FrameBench: the frame benchmark's tools (game-build docs/perf/FRAME-BENCH-PLAN.md, section 4). Measuring only, off by
 // default, trial engines only. Unsynced: it reads the simulation and never writes to it.
 // Setting KT1FrameBench, a sum: 1 frame report, 2 frame ledger, 4 GPU clock, 8 waste count, 16 stack samples.
+// Every 10 s of a match the log gets a line [KT1Rate]: full pictures, extra ones and those that move the camera, average/slowest 5%.
 // Rows go to kt1-frames.txt.gz in the write folder, from a thread of their own. All times are microseconds on one clock; the log line
 // "[KT1Bench] clock=<us>" ties it to the log's own [t=]. tools/perf/frame_report.py reads both.
 
@@ -31,7 +32,7 @@ namespace KT1::FrameBench {
 	void Shown();                               // right after the swap
 	void PictureEnd();                          // after it, with every timer of the picture closed
 	void Extra(char kind, int tick, Clock::time_point sampled, Clock::time_point shown, float ageMs);   // the display thread's pictures
-	void Camera(char who, Clock::time_point shown, float x, float y, float z, float fov);   // where it stood in that picture
+	void Camera(char who, Clock::time_point shown, float x, float y, float z, float fov);   // where it stood in that picture; fov 0: the last full one's
 	void OrderSent();
 	void OrderSeen(const uint8_t* packet, size_t length);
 	void Row(const std::string& row);           // any thread; without the line's end
