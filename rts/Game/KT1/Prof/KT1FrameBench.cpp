@@ -1,11 +1,13 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "KT1FrameBench.h"
 #include "KT1GpuClock.h"
+#include "KT1PictureRates.h"
 #include "KT1StackSampler.h"
 #include "KT1WorkerBusy.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
@@ -32,6 +34,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/Config/ConfigHandler.h"
@@ -65,6 +68,8 @@ constexpr const char* TIMERS[] = {
 constexpr size_t TIMER_COUNT = std::size(TIMERS);
 constexpr int COUNT_EVERY = 30;                // DESIGN: the plan's: every 30th picture is counted
 constexpr int COUNT_STEP_EVERY = 31;           // DESIGN: a step in this many; no divisor of the unit updates' turns
+constexpr int64_t RATE_EVERY = 10000000;      // DESIGN: microseconds between two [KT1Rate] lines
+constexpr float STIRRED = 0.05f;              // DESIGN: elmos in one step; a unit pushed less than this stands
 constexpr float TINY_PX = 4.0f;                // DESIGN: the plan's: under 4 pixels nobody sees it
 constexpr int QUEUE_LOOK = 512;                // DESIGN: packets looked through for steps that wait
 constexpr auto WRITE_EVERY = std::chrono::milliseconds(500);   // DESIGN: a run that is killed loses no more
@@ -119,6 +124,17 @@ std::map<std::string, Painted> painted, paintedBefore;
 struct Sent { size_t total = 0, same = 0; std::vector<unsigned char> copy; };
 std::map<std::string, Sent> uploads;
 
+// two threads show pictures
+struct Rates {
+	std::mutex mutex;
+	PictureRates pictures;
+	int64_t from = 0;
+	int steps = 0;
+} rates;
+std::atomic<float> fullFov{0};
+struct Place { float3 pos; int step = -2; };
+std::vector<Place> places;                     // by unit, after the last step
+
 void Say(const char* text) { Row(text); }
 
 void Start() {
@@ -141,6 +157,7 @@ void Start() {
 	writer->thread = std::thread([] { writer->Run(); });
 	Row("H P serial shown input end f steps behind speed units why limit_ms net_us sim_us workers_sim_us workers_us paused");
 	Row("H X kind tick sampled shown age_ms");
+	Row("H V frame us moving mobile");
 	std::string names = "H L serial";
 	for (size_t i = 0; i < TIMER_COUNT; ++i) {
 		names += ' ';
@@ -250,6 +267,42 @@ void WasteRow() {
 	Row(row);
 }
 
+// how many units that can move did so in this step: an order's units set off when this number rises
+void MovingRow(int frame) {
+	places.resize(unitHandler.MaxUnits());
+	int moving = 0, mobile = 0;
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (u->unitDef->IsImmobileUnit()) continue;
+		Place& was = places[u->id];
+		++mobile;
+		moving += was.step == frame - 1 && was.pos.SqDistance(u->pos) > STIRRED * STIRRED;
+		was = {u->pos, frame};
+	}
+	char text[96];
+	std::snprintf(text, sizeof(text), "V %d %lld %d %d", frame, static_cast<long long>(Now()), moving, mobile);
+	Row(text);
+}
+
+// the match's pictures so far into the log, each kind apart: average/slowest 5%
+void RateLine(int64_t at) {
+	const std::lock_guard lock(rates.mutex);
+	if (rates.from == 0) {
+		rates.from = at;
+		rates.steps = 0;
+		rates.pictures.Next();
+		return;
+	}
+	if (at - rates.from < RATE_EVERY) return;
+	const PictureRates& p = rates.pictures;
+	const double secs = static_cast<double>(at - rates.from) / 1e6;
+	LOG("[KT1Rate] f=%d secs=%.1f all=%.1f/%.1f full=%.1f/%.1f extra=%.1f/%.1f camera=%.1f/%.1f speed=%.0f%% freeze_ms=%.0f full_freeze_ms=%.0f", gs->frameNum, secs,
+		p.all.Rate(), p.all.Slowest(), p.full.Rate(), p.full.Slowest(), static_cast<double>(p.extra.ms.size()) / secs, p.extra.Slowest(),
+		p.moved.Rate(), p.moved.Slowest(), 100.0 * rates.steps / GAME_SPEED / secs, p.all.Longest(), p.full.Longest());
+	rates.pictures.Next();
+	rates.from = at;
+	rates.steps = 0;
+}
+
 // a step whose turn it is, against the one before it: which units came out of it exactly as they went in
 void StepWaste(int frame) {
 	const int turn = frame % COUNT_STEP_EVERY;
@@ -306,10 +359,23 @@ void StepEnd(int frame) {
 	now.sim += Now() - now.simFrom;
 	now.busySim += WorkerBusy::Sum() - now.busyAt;
 	++now.steps;
-	if (Wants(Waste)) StepWaste(frame);        // outside the step's time
+	MovingRow(frame);                          // both outside the step's time
+	if (Wants(Waste)) StepWaste(frame);
 }
 
-void Shown() { if (wants != 0) now.shown = Now(); }
+void Shown() {
+	if (wants == 0) return;
+	const auto at = Clock::now();
+	now.shown = Us(at);
+	{
+		const std::lock_guard lock(rates.mutex);
+		rates.pictures.Full(now.shown);
+	}
+	if (camera == nullptr) return;
+	const float3 pos = camera->GetPos();
+	fullFov = camera->GetVFOV();
+	Camera('m', at, pos.x, pos.y, pos.z, fullFov);
+}
 
 void PictureEnd() {
 	if (wants == 0) return;
@@ -317,6 +383,11 @@ void PictureEnd() {
 	++serial;
 	if (Wants(Gpu)) GpuClock::PictureEnd('m', serial);
 	if (!playing) return;
+	{
+		const std::lock_guard lock(rates.mutex);
+		rates.steps += now.steps;
+	}
+	RateLine(now.shown);
 	char text[256];
 	std::snprintf(text, sizeof(text), "P %d %lld %lld %lld %d %d %d %.3f %d %c %.1f %lld %lld %lld %lld %d", serial, static_cast<long long>(now.shown),
 		static_cast<long long>(now.input), static_cast<long long>(Now()), gs->frameNum, now.steps, Behind(), gs->speedFactor,
@@ -337,13 +408,18 @@ void Extra(char kind, int tick, Clock::time_point sampled, Clock::time_point sho
 	char text[128];
 	std::snprintf(text, sizeof(text), "X %c %d %lld %lld %.2f", kind, tick, static_cast<long long>(Us(sampled)), static_cast<long long>(Us(shown)), ageMs);
 	Row(text);
+	const std::lock_guard lock(rates.mutex);
+	rates.pictures.Extra(Us(shown));
 }
 
 void Camera(char who, Clock::time_point shown, float x, float y, float z, float fov) {
 	if (wants == 0) return;
+	if (fov <= 0) fov = fullFov;
 	char text[128];
 	std::snprintf(text, sizeof(text), "C %c %lld %.3f %.3f %.3f %.4f", who, static_cast<long long>(Us(shown)), x, y, z, fov);
 	Row(text);
+	const std::lock_guard lock(rates.mutex);
+	rates.pictures.Camera(who == 'm', Us(shown), {x, y, z, fov});
 }
 
 void OrderSent() { if (wants != 0) Row("O sent " + std::to_string(Now())); }
@@ -402,6 +478,12 @@ void Stop() {
 	if (writer->failed) LOG_L(L_ERROR, "[KT1Bench] incomplete ledger (gzip write failed)");
 	delete writer;
 	writer = nullptr;
+	{
+		const std::lock_guard lock(rates.mutex);
+		rates.pictures = {};
+		rates.from = 0;
+	}
+	places.clear();
 	started = false;                           // the next game opens the next file
 }
 
