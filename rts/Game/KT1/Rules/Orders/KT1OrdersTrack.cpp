@@ -439,7 +439,7 @@ void Run(const SimContext& context) {
 		const KT1::StepCosts::Slice t(KT1::StepCosts::TRFacts);
 		CO::ListFacts(track.moverFacts, track.state->moveUnits, [](CO::UnitId unit, CO::TrackFacts& f) { return ReadTrackFacts(unit, f); }, track.facts);
 		track.answers.clear();
-		if (Core::Move::ListensAhead(Core::Move::LISTEN_TRACK, track.facts.size())) ReadTrackAhead(*track.state, track.probes, track.facts, track.answers);
+		if (Core::Move::ListensAhead(Core::Move::LISTEN_TRACK, track.facts.size())) ReadTrackAhead(*track.state, track.probes, track.run.params, track.facts, track.answers);
 	}
 	EngineTrackPort live(*track.state, track.probes, track.facts, true, track.answers);
 	const KT1::StepCosts::Slice t(KT1::StepCosts::TRWalk);

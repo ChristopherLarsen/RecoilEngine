@@ -27,4 +27,8 @@ bool EndsWithFormation(const CUnit* unit);
 // is left alone, so a unit that drives goes on along its old way.
 bool WaitsForRow(const CUnit* unit);
 
+// An order has just replaced this unit's queue (CCommandAI::GiveAllowedCommand): with kt1orderspread, one that a player or the computer
+// player chose also takes the unit out of the group orders that still wait their turn.
+void QueueReplaced(int unit);
+
 } // namespace KT1::FormationMoves

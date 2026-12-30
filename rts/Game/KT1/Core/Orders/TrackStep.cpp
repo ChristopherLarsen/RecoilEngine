@@ -125,6 +125,8 @@ bool DrivesAhead(Pass& w, const Mover& u, const MoveTrack& m) {
 	float pz = 0;
 	if (!AheadPoint(u.f.x, u.f.z, m.gx, m.gz, w.p, px, pz))
 		return false;
+	if (const auto known = w.port.DrivesKnown(u.f.unit, px, pz, w.p.aheadRadius, w.p.movingSpeed))
+		return *known;
 	for (const AheadUnit& v: w.port.Ahead(u.f.unit, px, pz, w.p.aheadRadius)) {
 		if (v.unit != u.f.unit && CountsAsProgressing(v.speed, nullptr, w.now, w.p))
 			return true;
