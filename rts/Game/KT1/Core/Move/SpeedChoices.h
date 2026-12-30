@@ -35,6 +35,10 @@ struct SpeedChoices {
 	// 256 the guns' visits (Targeting/VisitsAhead.h, needs supcomscanfast), 512 the shots that meet nothing (Projectiles/ShotsAhead.h),
 	// 1024 the reach fill goes over rows of bits (Move/ReachRows.h)
 	int listenAhead = 1903;
+	// DESIGN: savings under trial, off until measured: 1 a unit's script looks at its charges only while a gun may stand charged,
+	// 2 what is near each shot is found on all threads (Projectiles/ShotsAhead.h), 4 the sync hashes take whole numbers, units on all threads
+	// (another checksum, so never a setting of one machine), 8 check 1 and 2 against the plain way and log a difference
+	int stepLight = 0;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	bool field = true;      // compact movement and path occupancy broad phase
@@ -60,6 +64,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 2047);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 2047);
+	c.stepLight = read("kt1steplight", c.stepLight, 15);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
@@ -74,6 +79,8 @@ constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking 
 constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes
 inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.listenAhead & part) != 0 && units >= LISTEN_FEW; }
 inline bool ReachesInRows() { return (matchSpeed.listenAhead & LISTEN_REACH) != 0; }
+enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8 };
+inline bool Light(StepLight part) { return (matchSpeed.stepLight & part) != 0; }
 inline bool ListenChecks() { return (matchSpeed.listenAhead & LISTEN_CHECK) != 0; }
 
 } // namespace KT1::Core::Move

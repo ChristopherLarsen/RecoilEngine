@@ -230,6 +230,12 @@ private:
 	// one aim per mount waits for its pieces (Signal and SetSignalMask by mount)
 	struct AimWait { int32_t weapon, frame; float heading, pitch; };
 	struct State {
+		// first what every step reads of every unit: side by side in memory
+		std::vector<Home> homes;
+		std::vector<AimWait> aims;
+		std::vector<KT1::Core::UnitScript::ShotState> shots;
+		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
+		bool building = false, dead = false, lockMotion = false, started = false;
 		KT1::Core::UnitAnim::UnitState unit;
 		KT1::Core::UnitAnim::StageSaved stage;
 		KT1::Core::UnitAnim::WorkSaved work;
@@ -239,18 +245,13 @@ private:
 		KT1::Core::UnitAnim::LinkSaved link;
 		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
-		std::vector<KT1::Core::UnitScript::ShotState> shots;
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
 		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		KT1::Core::UnitAnim::LayerClips::State layers;   // saved
 		KT1::Core::SubDive::HullDive hull;             // saved
-		std::vector<Home> homes;
-		std::vector<AimWait> aims;
 		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
-		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
-		bool building = false, dead = false, lockMotion = false, started = false;
 	};
 
 	static const Definition& DefinitionFor(const UnitDef& def);
@@ -372,6 +373,7 @@ private:
 
 	const Definition* definition = nullptr;
 	std::unique_ptr<State> state;
+	KT1::Core::UnitScript::ChargeWatch charges;   // not saved; open after a load
 };
 
 #endif

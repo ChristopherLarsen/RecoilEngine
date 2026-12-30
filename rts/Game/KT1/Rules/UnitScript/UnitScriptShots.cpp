@@ -6,6 +6,7 @@
 #include "streflop_cond.h"
 #include <algorithm>
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Projectiles/FiringSpread.h"
 #include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/Rules/Cues/CueSim.h"
@@ -28,6 +29,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "System/Log/ILog.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -216,6 +218,12 @@ void CKT1UnitScript::PollAims(int f) {
 
 // a weapon without a target is not asked to shoot, so the end of its charge is looked for here
 void CKT1UnitScript::PollCharges(int f) {
+	namespace Move = KT1::Core::Move;
+	if (!charges.open && Move::Light(Move::LIGHT_CHARGES)) {
+		if (Move::Light(Move::LIGHT_CHECK) && US::ChargeWatch::Charged(state->shots))
+			LOG_L(L_ERROR, "[KT1Light] MISMATCH charges f=%d unit=%d: a gun stands charged unasked", f, unit->id);
+		else return;
+	}
 	State& s = *state;
 	for (size_t i = 0; i < s.shots.size() && i < unit->weapons.size(); ++i) {
 		US::ShotState& shot = s.shots[i];
@@ -228,6 +236,7 @@ void CKT1UnitScript::PollCharges(int f) {
 		if (next != US::UNSET && gun->kt1SharedClock) KT1::Core::Projectiles::ShareClock(unit->weapons, next);   // V19
 		if (shot.readyAt == US::UNSET && i < s.unit.W.size()) s.unit.W[i].charging = false;
 	}
+	charges.Looked(s.shots);
 }
 
 // ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
@@ -252,6 +261,7 @@ bool CKT1UnitScript::CommandWorking() const {
 bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return false;
+	charges.Asked();
 	US::ShotState& s = state->shots[weapon];
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;

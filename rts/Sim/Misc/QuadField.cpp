@@ -463,6 +463,7 @@ void CQuadField::EraseQuadUnit(int quadIdx, CUnit* unit)
 		return;
 
 	KT1::Core::Move::crowdOutside++;
+	KT1::Core::Projectiles::placedNear.Shuffled();
 	// as spring::VectorErase: the last takes the erased one's place
 	const size_t i = it - quad.units.begin();
 	quad.units[i] = quad.units.back();
@@ -666,6 +667,7 @@ void CQuadField::MovedRepulser(CPlasmaRepulser* repulser)
 			return;
 	}
 
+	KT1::Core::Projectiles::placedNear.Shuffled();
 	for (const int qi: repulserQuads) {
 		spring::VectorErase(baseQuads[qi].repulsers, repulser);
 	}
@@ -680,6 +682,7 @@ void CQuadField::MovedRepulser(CPlasmaRepulser* repulser)
 void CQuadField::RemoveRepulser(CPlasmaRepulser* repulser)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::Core::Projectiles::placedNear.Shuffled();
 	for (const int qi: repulser->GetQuads()) {
 		spring::VectorErase(baseQuads[qi].repulsers, repulser);
 	}
@@ -713,6 +716,7 @@ void CQuadField::RemoveFeature(CFeature* feature)
 	RECOIL_DETAILED_TRACY_ZONE;
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, feature->pos, feature->radius);
+	KT1::Core::Projectiles::placedNear.Shuffled();
 
 	for (const int qi: *qfQuery.quads) {
 		spring::VectorErase(baseQuads[qi].features, feature);
@@ -1356,5 +1360,39 @@ bool CQuadField::NothingNearColVol(const float3& pos, float radius)
 		}
 	}
 	return true;
+}
+
+void CQuadField::ListNearColVol(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>& repulsers)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	QuadFieldQuery qfQuery;
+	GetQuads(qfQuery, pos, radius);
+	const size_t u0 = units.size(), f0 = features.size(), r0 = repulsers.size();
+	// one thing may lie in several quads; few are near a shot, so the short list is searched instead of marking the thing
+	const auto add = [](auto& list, size_t from, auto* thing) {
+		if (std::find(list.begin() + from, list.end(), thing) == list.end())
+			list.push_back(thing);
+	};
+
+	for (const int qi: *qfQuery.quads) {
+		const Quad& quad = baseQuads[qi];
+
+		for (size_t i = 0; i < quad.units.size(); ++i) {
+			if (KT1::Core::Move::HullFar(unitMirrors[quad.unitIds[i]], pos.x, pos.z, radius, 1.0f))
+				continue;
+			CUnit* u = quad.units[i];
+			if (!SupComColVolFar(pos, u, &u->collisionVolume, radius + u->collisionVolume.GetBoundingRadius()))
+				add(units, u0, u);
+		}
+		for (CFeature* f: quad.features) {
+			if (!SupComColVolFar(pos, f, &f->collisionVolume, radius + f->collisionVolume.GetBoundingRadius()))
+				add(features, f0, f);
+		}
+		for (CPlasmaRepulser* r: quad.repulsers) {
+			const float totRad = radius + r->collisionVolume.GetBoundingRadius();
+			if (pos.SqDistance(r->weaponMuzzlePos) < (totRad * totRad))
+				add(repulsers, r0, r);
+		}
+	}
 }
 #endif // UNIT_TEST

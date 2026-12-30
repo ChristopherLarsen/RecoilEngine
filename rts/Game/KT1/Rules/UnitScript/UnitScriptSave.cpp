@@ -98,6 +98,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
 	*state = std::move(s);
+	charges.Asked();   // looked at once after a load
 	return true;
 }
 

@@ -227,6 +227,18 @@ inline int ReloadBase(int frames, float speed, int fps) {
 	return base;
 }
 
+// Whether a unit's step has to look at the charges of its guns. Only an ask to shoot (BlockSalvo) sets a charge, so after a look that
+// found none charged there is none until the next ask. Not saved: a new or loaded unit is looked at once.
+struct ChargeWatch {
+	bool open = true;
+	void Asked() { open = true; }
+	template<typename Shots> static bool Charged(const Shots& shots) {
+		for (const ShotState& s : shots) if (s.readyAt != UNSET) return true;
+		return false;
+	}
+	template<typename Shots> void Looked(const Shots& shots) { open = Charged(shots); }
+};
+
 // A canceled animation may never get another request to turn off its glow.
 inline bool ChargeExpired(const ShotState& s, int frame) {
 	constexpr float GAP_S = 0.5f;   // PARITY: aim.lua, seconds without an ask after which the charge starts again

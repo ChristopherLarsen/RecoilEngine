@@ -1114,3 +1114,27 @@ KT1_RATE_CASE("UNITSCRIPT-GAP-RATE", "RR-27: a charge left alone for half a seco
 	KT1_CHECK(!MoveBlocks(true, 0.29f / static_cast<float>(sps)) && MoveBlocks(true, 0.31f / static_cast<float>(sps)));
 	KT1_CHECK(SalvoInTurn(4, 0.1f, 1, sps) && !SalvoInTurn(4, 0.0f, 1, sps));
 }
+
+KT1_CASE("US-CHARGE-WATCH", "the step looks at a unit's charges only while a gun may stand charged, and drops each on the same step") {
+	using namespace KT1::Core::UnitScript;
+	ShotDef d;
+	d.keepCharge = true; d.charge = 60; d.muzzle = 2.0f; d.again = true;
+	std::vector<ShotState> plain(2), watched(2);
+	ChargeWatch watch;
+	KT1_CHECK(watch.open);   // a new or loaded unit is looked at once
+	int looks = 0;
+	for (int f = 0; f < 600; ++f) {
+		if (f == 100 || f == 400) {   // an ask winds the second gun up
+			plain[1].readyAt = watched[1].readyAt = f + 60;
+			watch.Asked();
+		}
+		for (ShotState& s : plain) LoseTarget(d, s, f, 90, 30, f >= 130);
+		if (watch.open) {
+			++looks;
+			for (ShotState& s : watched) LoseTarget(d, s, f, 90, 30, f >= 130);
+			watch.Looked(watched);
+		}
+		KT1_CHECK(plain[0].readyAt == watched[0].readyAt && plain[1].readyAt == watched[1].readyAt);
+	}
+	KT1_CHECK(looks < 70 && !ChargeWatch::Charged(watched));
+}

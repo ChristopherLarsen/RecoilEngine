@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>
 #include <initializer_list>
 #include <string>
 
@@ -33,6 +34,18 @@ template<class Unit> inline void HashUnit(StateHash& h, const Unit& u) {
 	vector(u.rightdir);
 	vector(u.updir);
 	h.Add(static_cast<int32_t>(u.heading));
+}
+
+constexpr int HASH_BLOCK = 256;   // DESIGN: ids to a block. Part of the checksum: the same on every machine, whatever its threads
+inline int HashBlocks(int ids) { return (ids + HASH_BLOCK - 1) / HASH_BLOCK; }
+
+// The units of one block of ids, in ID order. unitOf(id): the unit or null
+template<class UnitOf> inline uint32_t HashUnitBlock(int block, int ids, const UnitOf& unitOf) {
+	StateHash h(true);
+	for (int id = block * HASH_BLOCK, end = std::min(ids, id + HASH_BLOCK); id < end; ++id) {
+		if (const auto* u = unitOf(id)) HashUnit(h, *u);
+	}
+	return h.Get();
 }
 
 template<class Word> inline void HashRng(StateHash& h, Word state, Word sequence) {
