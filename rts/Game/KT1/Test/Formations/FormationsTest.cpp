@@ -346,6 +346,79 @@ KT1_CASE("FRM-CORE-SPREAD", "group orders spread over steps start whole, in thei
 	KT1_CHECK(State().BatchesDue(5) == 0);
 }
 
+namespace {
+// ten units of one order, laid: unit n goes to x = 100 n
+State LaidGroup(int32_t& group) {
+	State s;
+	for (UnitId id = 1; id <= 10; ++id) s.QueueFormation(id, 0, false, {50, 0, 0, 0, 1, 0});
+	group = s.NewGroup(0, 1);
+	Batch& b = s.batches[0];
+	b.laid = true;
+	b.facts.count = 10;
+	for (UnitId id = 1; id <= 10; ++id) {
+		Planned p;
+		p.slot.id = id;
+		p.group = group;
+		p.x = static_cast<float>(100 * id);
+		b.plan.push_back(p);
+	}
+	return s;
+}
+} // namespace
+KT1_CASE("FRM-CORE-SPLIT", "one large group gets its places over several steps: each unit once, in a fixed order, with what is queued behind it") {
+	KT1_CHECK(!SpreadSplits(0) && !SpreadSplits(400) && !SpreadSplits(10000) && SpreadSplits(10400));
+	KT1_CHECK(SpreadUnits(400) == 400 && SpreadUnits(10000) == 10000 && SpreadUnits(10400) == 400);
+	int32_t group = 0;
+	State s = LaidGroup(group);
+	const auto later = [](UnitId id, int32_t cmd) { Later o; o.unit = id; o.cmd = cmd; return o; };
+	KT1_CHECK(s.Defer(later(3, 16)) && s.Defer(later(9, 16)) && s.Defer(later(3, 20)));
+	const Batch one = s.TakeChunk(4);                                   // 1 and 2; with its two queued orders 3 makes five
+	KT1_CHECK(one.laid && one.units == (std::vector<UnitId>{1, 2}) && one.plan.size() == 2 && one.after.empty() && one.facts.count == 10);
+	KT1_CHECK(s.batches.size() == 1 && s.batches[0].units.size() == 8 && !s.Defer(later(1, 16)) && s.Starting(group));   // 1 is under way: its next order goes straight to it
+	s.CancelPending(5);                                                 // a new order to 5: it gets no place
+	const Batch two = s.TakeChunk(5);
+	KT1_CHECK(two.units == (std::vector<UnitId>{3, 4, 6}));
+	KT1_CHECK(two.after.size() == 2 && two.after[0].cmd == 16 && two.after[1].cmd == 20 && two.plan[0].x == 300);
+	std::vector<UnitId> rest;
+	while (!s.batches.empty()) {
+		const Batch b = s.TakeChunk(1);
+		KT1_CHECK(b.units.size() == 1);
+		rest.push_back(b.units[0]);
+		KT1_CHECK(b.after.size() == (b.units[0] == 9 ? 1u : 0u));
+	}
+	KT1_CHECK(rest == (std::vector<UnitId>{7, 8, 9, 10}) && !s.Starting(group));
+}
+KT1_CASE("FRM-CORE-SPLIT-ORDERS", "while a large group starts, a new order for the same place is a group of its own, and the group stays") {
+	int32_t group = 0;
+	State s = LaidGroup(group);
+	s.TakeChunk(4);
+	s.QueueFormation(2, 0, false, {50, 0, 0, 0, 1, 0});                 // the same click again, by one under way and by one that waits
+	s.QueueFormation(7, 0, false, {50, 0, 0, 0, 1, 0});
+	KT1_CHECK(s.batches.size() == 2 && !s.batches[0].Has(7) && !s.batches[1].laid && s.batches[1].units == (std::vector<UnitId>{2, 7}));
+	KT1_CHECK(s.TakeFor(7).size() == 1 && s.batches.size() == 1);
+	s.groups[group].ids = {1};                                          // its only unit so far is lost: the others still need the group
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.count(group) == 1);
+	for (UnitId id = 5; id <= 10; ++id) s.CancelPending(id);
+	s.DropEmptyGroups();
+	KT1_CHECK(s.batches.empty() && s.groups.empty());
+}
+KT1_CASE("FRM-CORE-SPLIT-POSE", "a group moved on in steps keeps its places; the old group stands until each unit's turn") {
+	const auto living = [](UnitId) { return true; };
+	State s;
+	const int32_t g = s.NewGroup(0, 1, {}, 0, 2);
+	s.groups[g].ids = {1, 2};
+	s.leads[g].form = true;
+	s.leads[g].priority = {{1, 5}, {2, 3}};
+	for (UnitId id: {1, 2}) {
+		s.held[id].group = g;
+		s.held[id].x = static_cast<float>(id);
+	}
+	const int32_t n = s.CopyGroupPose(g, 40, 50, 0, 1, living);
+	KT1_CHECK(n == g + 1 && s.groups[n].cx == 40 && s.groups[n].leader == 2 && s.groups[n].ids.empty() && s.leads[n].priority.size() == 2 && !s.leads[n].arrived);
+	KT1_CHECK(s.groups[g].cx == 0 && s.groups[g].ids.size() == 2 && s.held[1].x == 1);
+	KT1_CHECK(s.CopyGroupPose(g, 40, 50, 0, -1, living) == 0 && s.CopyGroupPose(99, 40, 50, 0, 1, living) == 0);   // about face: a new plan
+}
 KT1_CASE("FRM-CORE-LATER", "an order queued behind a waiting group waits with it, in the unit's own order of orders") {
 	State s;
 	const auto form = [&s](UnitId id, float x, bool shift) { s.QueueFormation(id, 0, shift, {x, 0, 0, 0, 1, 0}); };
