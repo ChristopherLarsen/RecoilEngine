@@ -7,13 +7,17 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Move/GroundStance.h"
+#include "Game/KT1/Core/Placement/HeightCell.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Map/SupComHeightStamp.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -52,7 +56,13 @@ struct Leg {
 	float hx = 0.0f, hz = 0.0f;          // half its size
 	float knob = 0.0f;                   // how thick the shin is at the knee
 };
+struct HingeMesh {
+	int piece = -1;
+	std::vector<float3> points;          // unposed, duplicates at texture seams removed once
+};
 struct Rig {
+	std::vector<std::vector<HingeMesh>> hinged;   // R7 only, each shin followed by its ankle and pads
+	std::vector<int> anklePads;          // R7 only: both ankles and their six directly hinged pads
 	enum Kind { NONE, HULL, LEGS } kind = NONE;
 	size_t pieces = 0;
 	bool fitStride = false;              // upright commanders with a measured walk or blend contact error
@@ -105,6 +115,27 @@ Shape Read(const LocalModel& lm) {
 }
 
 bool Overlap(const Box& a, const Box& b) { return a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z; }
+
+// T4-LAND-MEGA-Z R7: the heel and two hinged toes are disjoint low meshes on one ankle.
+// Keep the six authored pivots under their two ankle joints. Older four-legged rigs fall through.
+std::vector<int> AnkleFeet(const Shape& s, const LocalModel& lm) {
+	if (s.touch.size() != 8) return {};   // DESIGN: two sets of ankle, heel and two toes
+	const auto find = [&](std::string_view name) {
+		for (int t : s.touch) if (lm.pieces[t].original->name == name) return t;
+		return -1;
+	};
+	std::vector<int> feet;
+	for (const char side : {'1', '2'}) {
+		const int ankle = find(std::string("ankle") + side);
+		if (ankle < 0) return {};
+		for (const char* part : {"heel", "toe_inner", "toe_outer"}) {
+			const int t = find(std::string(part) + side);
+			if (t < 0 || s.p[t].parent != ankle) return {};
+		}
+		feet.push_back(ankle);
+	}
+	return feet;
+}
 
 // the pieces the legs end in: of several that touch the ground at one place (an ankle in its foot), the lowest, else the last in the leg
 std::vector<int> Feet(const Shape& s) {
@@ -255,6 +286,34 @@ void ContactPoints(Rig& r, const Shape& s, const LocalModel& lm, std::string_vie
 	}
 }
 
+// R7 has a joint between the solver knee (foot1/2) and the ankle. Keep its own pose,
+// including its animation. The knee mesh alone misses the terrain crossing at this joint.
+void HingePoints(Rig& r, const LocalModel& lm, const Shape& s) {
+	if (r.anklePads.empty()) return;
+	for (const Leg& leg : r.legs) {
+		const int shin = s.p[leg.foot].parent;
+		if (leg.tip || leg.knee < 0 || shin < 0 || s.p[shin].parent != leg.knee) return;
+		const auto* mesh = lm.pieces[shin].original;
+		if (mesh == nullptr || !mesh->HasGeometryData()) return;
+		const auto& ankle = lm.pieces[leg.foot].original->name;
+		if ((ankle == "ankle1" && mesh->name != "shin1") || (ankle == "ankle2" && mesh->name != "shin2")) return;
+	}
+	for (const Leg& leg : r.legs) {
+		auto& parts = r.hinged.emplace_back();
+		const auto add = [&](int piece) {
+			auto& mesh = parts.emplace_back();
+			mesh.piece = piece;
+			for (const SVertexData& v : lm.pieces[piece].original->GetVerticesVec()) {
+				if (std::none_of(mesh.points.begin(), mesh.points.end(), [&](const float3& p) { return p.same(v.pos); }))
+					mesh.points.push_back(v.pos);
+			}
+		};
+		add(s.p[leg.foot].parent);
+		for (const int piece : r.anklePads)
+			if (piece == leg.foot || s.p[piece].parent == leg.foot) add(piece);
+	}
+}
+
 Rig Make(const CUnit& u) {
 	Rig r;
 	const LocalModel& lm = u.localModel;
@@ -264,12 +323,20 @@ Rig Make(const CUnit& u) {
 	const Shape s = Read(lm);
 	if (s.touch.empty()) return r;
 	r.kind = Rig::HULL;
-	const std::vector<int> feet = Feet(s);
+	std::vector<int> feet;
+	if (const auto model = d.customParams.find("art_model"); d.upright && model != d.customParams.end() && model->second == "t4_land_mega_z")
+		feet = AnkleFeet(s, lm);
+	if (feet.empty()) feet = Feet(s);
+	else r.anklePads = s.touch;
 	if (std::none_of(s.touch.begin(), s.touch.end(), [&](int t) { return Hull(t, lm.pieces[t].original->name); }) && feet.size() >= FEW_LEGS && (d.upright || feet.size() > FEW_LEGS)) {
 		r.kind = Rig::LEGS;
 		for (const int f : feet) r.legs.push_back(MakeLeg(lm, s, feet, f));
 		for (size_t i = 0; i < s.p.size(); ++i)
 			if (std::any_of(feet.begin(), feet.end(), [&](int f) { return s.Under(int(i), f); })) r.bones.push_back(int(i));   // the model lists a parent before its children
+		// AnkleFeet guarantees direct children. All parent poses are already ordered above.
+		for (const int p : r.anklePads)
+			if (std::find(feet.begin(), feet.end(), p) == feet.end()) r.bones.push_back(p);
+		HingePoints(r, lm, s);
 		BellyPoints(r, s);
 		if (const auto it = d.customParams.find("art_model"); it != d.customParams.end()) {
 			if (it->second == "t4_land_mega_b_x") ShinPoints(r, lm);
@@ -424,6 +491,114 @@ void ClearShin(const Leg& leg, const std::vector<float3>& points, const CUnit& u
 	s.target.y += SC::ShinLift(SC::Length(s.end - s.knee), depth, LEVEL);
 }
 
+// Only lives for the two legs of this Solve. Match Ground.cpp CornerCell exactly,
+// including the synced map and edge clamp. Cache the cell, never a sampled height.
+struct HingeGround {
+	using Heights = Core::Placement::HeightCell;
+	struct Cell { int tag = -1; Heights heights; float top = 0.0f; };
+	static constexpr int WIDTH = 8;   // DESIGN: eight squares per axis cover the ordinary stride. A collision just refills.
+	std::array<Cell, WIDTH * WIDTH> cells;
+	const float* corners = readMap->GetSharedCornerHeightMap(true);
+
+	float Depth(const float3& at) {
+		const float x = std::clamp(at.x, 0.0f, float3::maxxpos) / SQUARE_SIZE;
+		const float z = std::clamp(at.z, 0.0f, float3::maxzpos) / SQUARE_SIZE;
+		if (!(x >= 0.0f && z >= 0.0f && x < mapDims.mapx && z < mapDims.mapy))
+			return CGround::GetHeightReal(at.x, at.z) - at.y;
+		const int ix = int(x), iz = int(z);
+		const int tag = ix + iz * mapDims.mapxp1;
+		Cell& cell = cells[ix % WIDTH + (iz % WIDTH) * WIDTH];
+		if (cell.tag != tag) {
+			cell.tag = tag;
+			cell.heights = Heights::At(corners, tag, mapDims.mapxp1);
+			const Heights& h = cell.heights;
+			const float hi = std::max({h.h00, h.h10, h.h01, h.h11});
+			const float lo = std::min({h.h00, h.h10, h.h01, h.h11});
+			// Bilinear in [0,1]^2 cannot exceed hi in real arithmetic. DESIGN: allow
+			// 16 epsilons at the corner scale for both float interpolation stages.
+			cell.top = hi + 16.0f * std::numeric_limits<float>::epsilon() * (1.0f + std::fabs(lo) + std::fabs(hi));
+		}
+		// The caller only needs positive depth. Never reject a possible contact.
+		if (at.y >= cell.top) return 0.0f;
+		return cell.heights.Height(x - ix, z - iz) - at.y;
+	}
+};
+
+// Check both sides of the articulated ankle against the actual terrain after bending.
+// The knee carries the shin. The ankle cancels that turn and carries the tilt and pads.
+// No change to the other foot, body shift, authored joint offsets or deck solve.
+void ClearHinge(const std::vector<HingeMesh>& parts, HingeGround& terrain, const CUnit& u, const Pose& pose, float shift, Step& s) {
+	const CQuaternion tilt = From(s.tilt);
+	const auto depth = [&](float lift) {
+		Step trial = s;
+		trial.target.y += lift;
+		const SC::Leg to = Reach(trial, {0.0f, shift, 0.0f});
+		const CQuaternion turn = ShinTurn(trial, to);
+		float in = 0.0f;
+		for (const auto& mesh : parts) {
+			const bool shin = &mesh == &parts.front();
+			const CQuaternion& rotation = shin ? turn : tilt;
+			const Transform& bone = pose.at[mesh.piece];
+			const float3 origin = From(shin ? to.knee : to.foot) + rotation.Rotate(bone.t - From(shin ? s.knee : s.end));
+			const Transform posed{rotation * bone.r, origin, bone.s};
+			for (const float3& q : mesh.points) {
+				const float3 p = posed * q;
+				const float3 at = u.pos - u.rightdir * p.x + u.updir * p.y + u.frontdir * p.z;
+				in = std::max(in, terrain.Depth(at));
+				if (lift > 0.0f && in > LEVEL) return in;
+			}
+		}
+		return in;
+	};
+	const float need = depth(0.0f);
+	if (need <= LEVEL) return;
+	const float limit = SC::Length(s.end - s.knee) * 0.25f;   // DESIGN: same cap as ShinLift
+	float lo = 0.0f, hi = std::min(limit, need);
+	if (depth(hi) > LEVEL) {
+		// At full extension a small target lift may barely move the shin. Require a reachable clear result.
+		if (hi >= limit || depth(limit) > LEVEL) return;
+		lo = hi;
+		hi = limit;
+	}
+	for (int i = 0; i < 4; ++i) {   // DESIGN: four refinements, always retain a measured clear upper bound
+		const float mid = (lo + hi) * HALF;
+		if (depth(mid) <= LEVEL) hi = mid;
+		else lo = mid;
+	}
+	s.target.y += hi;
+}
+
+// Weighting a hinged walk against the bind pose can lower the whole foot even on flat ground.
+// Measure the rigidly grouped heel, toes and ankle on Plant's plane. Leave the swing and authored hinges intact.
+float AnkleLift(const Rig& r, size_t index, const LocalModel& lm, const Pose& pose, const Step& s) {
+	const Leg& leg = r.legs[index];
+	if (leg.tip || leg.knee < 0 || leg.sole.y >= 0.0f) return 0.0f;
+	const Transform& ankle = pose.at[leg.foot];
+	const float middle = (ankle * leg.sole).y;
+	float low = ankle.t.y;
+	if (!r.hinged.empty()) {
+		// The first mesh is the shin. The rest are exactly the ankle and three direct pads.
+		const auto& meshes = r.hinged[index];
+		for (size_t j = 1; j < meshes.size(); ++j) {
+			const Transform& part = pose.at[meshes[j].piece];
+			const float3 up = part.r.InverseNormalized().Rotate(float3{0.0f, part.s, 0.0f});
+			for (const float3& v : meshes[j].points)
+				low = std::min(low, part.t.y + up.dot(v));
+		}
+	} else {
+		for (const int piece : r.anklePads) {
+			const LocalModelPiece& p = lm.pieces[piece];
+			if (piece != leg.foot && p.parent != &lm.pieces[leg.foot]) continue;
+			const Transform& part = pose.at[piece];
+			const float3 up = part.r.InverseNormalized().Rotate(float3{0.0f, part.s, 0.0f});
+			for (const SVertexData& v : p.original->GetVerticesVec())
+				low = std::min(low, part.t.y + up.dot(v.pos));
+		}
+	}
+	// DESIGN: at most the ankle's bind height. No extra ground queries or per-unit history.
+	return std::clamp(-SC::PlantedGap(middle, low, s.normal.y) - LEVEL, 0.0f, -leg.sole.y);
+}
+
 // L24375: the Human stride lifts both feet and the Grey walk blend dips below the floor.
 // Measure the posed mesh before stance, including heel/toe roll. Project onto the same plane
 // as Plant, with no extra terrain queries. The existing solver still limits reach and folding.
@@ -481,6 +656,14 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose, float fade) {
 	bool uneven = false;
 	for (size_t i = 0; i < r.legs.size(); ++i)
 		uneven |= Plant(r.legs[i], pose, ground, steps[i]);
+	const bool checkHinges = uneven && !r.hinged.empty();
+	if (!r.anklePads.empty() && deck < 0) {
+		for (size_t i = 0; i < r.legs.size(); ++i) {
+			const float lift = AnkleLift(r, i, u.localModel, pose, steps[i]);
+			steps[i].target.y += lift;
+			uneven |= lift > 0.0f;
+		}
+	}
 	if (r.fitStride && deck < 0) {
 		const float lift = SC::StrideLift(FootGap(r.legs[0], u.localModel, pose, steps[0]),
 			FootGap(r.legs[1], u.localModel, pose, steps[1]), LEVEL);
@@ -513,6 +696,11 @@ void Solve(const Rig& r, const CUnit& u, int deck, Pose& pose, float fade) {
 		if (r.crest || fade > 0.0f) for (size_t i = 0; i < r.legs.size(); ++i) {
 			if (r.crest && !steps[i].crest) continue;
 			Refine(r, r.legs[i], pose, ground, shift, r.crest ? 1.0f : fade, false, steps[i]);
+		}
+		if (checkHinges) {
+			HingeGround terrain;
+			for (size_t i = 0; i < r.hinged.size(); ++i)
+				ClearHinge(r.hinged[i], terrain, u, pose, shift, steps[i]);
 		}
 		for (size_t i = 0; i < r.shins.size(); ++i)
 			ClearShin(r.legs[i], r.shins[i], u, pose, shift, steps[i]);
