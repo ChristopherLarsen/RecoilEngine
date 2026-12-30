@@ -28,6 +28,8 @@
 #include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
+#include "Game/KT1/Core/OrderGeom/PlayersOrder.h"
+#include "Game/KT1/Core/Orders/AiOrder.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -817,8 +819,8 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 		return false;
 	}
 	const bool shift = cmd != CMD_STOP && (c.GetOpts() & SHIFT_KEY) != 0;
-	// kt1orderspread: an order queued behind a group order that still waits its turn: that one starts now, or it would replace this one
-	if (shift && !issuing && player >= 0 && Core::Move::matchSpeed.orderSpread > 0 && !state.batches.empty())
+	// kt1orderspread: an order that joins the queue (Shift, Wait, Insert) while a group order still waits its turn: that one starts now, or it would replace this one
+	if ((shift || cmd == CMD_WAIT || cmd == CMD_INSERT) && !issuing && Core::Move::matchSpeed.orderSpread > 0 && !state.batches.empty() && Chosen(u.id, player))
 		if (const size_t due = state.BatchesThrough(u.id); due > 0) Serve(gs->frameNum, due);
 	if (shift && !issuing) Advance(u);   // a hold just due is the one the order queues behind
 	const auto held = state.held.find(u.id);
@@ -828,6 +830,19 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 	if (shift && Ends(cmd) && F::QueuedBehind(shift, SlotToDo(u, held->second), onSlot)) return true;   // Rest ends it once passed
 	if (F::OrderEndsHold(Ends(cmd), point, point ? p[0] : 0, point ? p[2] : 0, held->second, MU, player >= 0)) EndHold(u.id);   // DESIGN: x, z
 	return true;
+}
+
+bool Formations::Chosen(int32_t unit, int32_t player) const {
+	return player >= 0 || Core::OrderGeom::PlayersOrder::Asked() || Core::Orders::AiOrder::For(unit);
+}
+
+void Formations::Heard(int32_t unit, const Command& c, int32_t player) {
+	if (Core::Move::matchSpeed.orderSpread > 0) chosen.Given(unit, (c.GetOpts() & INTERNAL_ORDER) == 0 && Chosen(unit, player));
+	if (player >= 0) Accepted(unit, c);
+}
+
+void Formations::QueueReplaced(int32_t unit) {
+	if (!issuing && chosen.Replaces(unit)) state.CancelPending(unit);
 }
 
 // Only an accepted player order supersedes pending orders. A plain attack can keep
@@ -942,7 +957,8 @@ void Formations::Serve(int frame, size_t due) {
 		// MO3b (PARITY:DS-000029): one group order is one command, so its units do not push each other. The order comes here without
 		// the player's mark; each batch gets its own, apart from those of the player's orders of this frame
 		const uint64_t before = Command::kt1IssueScope;
-		Command::kt1IssueScope = Core::Move::BatchIssueId(frame, servedNow++);
+		// kt1orderspread starts batches outside the pass too, also right after a load in the same step: there the saved count of all batches
+		Command::kt1IssueScope = Core::Move::BatchIssueId(frame, Core::Move::matchSpeed.orderSpread > 0 ? static_cast<uint32_t>(state.served) : servedNow++);
 		Move(b.units, o);
 		Command::kt1IssueScope = before;
 		++state.served;
