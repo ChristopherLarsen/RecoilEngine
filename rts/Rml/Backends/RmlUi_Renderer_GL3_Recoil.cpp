@@ -33,6 +33,7 @@
 #include "Game/KT1/Host/UiLooks.h" // KT1 hook: kept GL state
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "RmlUi_Renderer_GL3_Recoil.h"
+#include <cstring>
 #include <RmlUi/Core/Log.h>
 
 #include "Rendering/GL/VAO.h"
@@ -52,6 +53,7 @@
 #include "RmlUi/Core/SystemInterface.h"
 #include "RmlUi/Core/DecorationTypes.h"
 
+CONFIG(bool, KT1HudReuseSame).defaultValue(false).description("The HUD picture is also reused when a shape is built again the same, or a shape no held call draws is released.");
 CONFIG(bool, KT1HudReuseLog).defaultValue(false).description("Log how often the HUD picture is drawn anew and which call changed.");
 CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
 CONFIG(bool, KT1HudKeepGLState).defaultValue(false).description("Read the GL state the interface has to restore once in 60 frames instead of every frame.");
@@ -712,7 +714,7 @@ struct RenderInterface_GL3_Recoil::HeldCall {
 };
 
 struct RenderInterface_GL3_Recoil::HudReuse {
-	bool log = false;
+	bool log = false, same = false;
 	int logged = 0, changed = 0, forgot = 0;
 	KT1::Core::DrawHost::PictureReuse<HeldCall> picture;
 	bool allowed = false;
@@ -724,11 +726,30 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	int pictures = 0, anew = 0; // UiLooks CHECK: frames since the last line, and those drawn anew
 };
 
+// KT1 hook: HUD picture reuse. FNV-1a over a mesh, a word at a time
+static size_t MeshHash(const void* vertices, size_t vertexBytes, const void* indices, size_t indexBytes)
+{
+	uint64_t hash = 14695981039346656037ull;
+	const auto take = [&hash](const void* data, size_t bytes) {
+		const auto* at = static_cast<const unsigned char*>(data);
+		for (size_t i = 0; i < bytes; i += sizeof(uint32_t)) {
+			uint32_t word = 0;
+			std::memcpy(&word, at + i, std::min(sizeof(word), bytes - i));
+			hash = (hash ^ word) * 1099511628211ull;
+		}
+		hash = (hash ^ bytes) * 1099511628211ull;
+	};
+	take(vertices, vertexBytes);
+	take(indices, indexBytes);
+	return static_cast<size_t>(hash);
+}
+
 RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 	: reuse(std::make_unique<HudReuse>())
 {
 	reuse->allowed = configHandler->GetBool("KT1HudReuse");
 	reuse->log = configHandler->GetBool("KT1HudReuseLog");
+	reuse->same = configHandler->GetBool("KT1HudReuseSame");
 	reuse->keepState = configHandler->GetBool("KT1HudKeepGLState");
 	auto mut_program_data = Rml::MakeUnique<Gfx::ProgramData>();
 	if (Gfx::CreateShaders(*mut_program_data)) {
@@ -1020,7 +1041,9 @@ RenderInterface_GL3_Recoil::CompileGeometry(Rml::Span<const Rml::Vertex> vertice
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
 	return (Rml::CompiledGeometryHandle) new Gfx::CompiledGeometryData{
-		std::move(vao), std::move(vbo), std::move(ibo), (GLsizei) indices.size(), ++reuse->lastSerial
+		std::move(vao), std::move(vbo), std::move(ibo), (GLsizei) indices.size(),
+		// KT1 hook: HUD picture reuse. The serial names what is drawn: with `same`, equal meshes have the same one
+		reuse->same ? MeshHash(vertices.data(), vertices.size() * sizeof(Rml::Vertex), indices.data(), indices.size() * sizeof(int)) : ++reuse->lastSerial
 	};
 }
 
@@ -1118,7 +1141,11 @@ void RenderInterface_GL3_Recoil::DrawGeometry(Rml::CompiledGeometryHandle handle
 
 void RenderInterface_GL3_Recoil::ReleaseGeometry(Rml::CompiledGeometryHandle handle)
 {
-	DrawHeldCalls(); // KT1 hook: HUD picture reuse
+	// KT1 hook: HUD picture reuse. With `same`, only a shape a held call still has to draw makes the frame draw now.
+	if (!reuse->same || reuse->picture.Holds([handle](const HeldCall& call) { return call.geometry == handle; })) {
+		if (reuse->inFrame && reuse->forgot == 0) reuse->forgot = -__LINE__; // for the log: a release, not a forget
+		DrawHeldCalls();
+	}
 	auto geometry = (Gfx::CompiledGeometryData*) handle;
 
 	geometry->vao->Delete();
