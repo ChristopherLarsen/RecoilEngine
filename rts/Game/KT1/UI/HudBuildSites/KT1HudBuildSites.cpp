@@ -205,7 +205,7 @@ private:
 			}
 			if (!bright) continue;
 			for (const auto& [u, tag]: q.builders) {
-				const auto at = H::Place(L, u);
+				const auto at = H::LinePlace(L, u);
 				if (at) lines.Add(at->x, at->z, q.site.x, q.site.z, BUILDER_ALPHA);   // bug 27: a white ribbon, not a thin line
 			}
 		}
@@ -222,7 +222,7 @@ private:
 			if (d == nullptr || !d->builder || d->factory) continue;
 			const auto queue = HudBuilderQueue::Read(L, u);
 			const auto* t = queue.Primary();
-			const auto at = t == nullptr ? std::nullopt : H::Place(L, u);
+			const auto at = t == nullptr ? std::nullopt : H::LinePlace(L, u);
 			if (at) lines.Add(at->x, at->z, t->x, t->z, PRIMARY_ALPHA);
 		}
 	}
