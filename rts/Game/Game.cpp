@@ -1692,6 +1692,7 @@ bool CGame::Draw() {
 		SCOPED_GL_DEBUGGROUP("Draw::Screen");
 		if (CUnitDrawer::UseScreenIcons()) {
 			SCOPED_TIMER("Draw::Screen::Icons"); // supcom: diagnosis timer (SupComProfiler)
+			SCOPED_GL_DEBUGGROUP("Draw::Screen::Icons"); // KT1 hook: graphics-card marks
 			unitDrawer->DrawUnitIconsScreen();
 		}
 
@@ -1707,7 +1708,10 @@ bool CGame::Draw() {
 		DrawInputReceivers();
 		DrawInputText();
 		DrawInterfaceWidgets();
-		RmlGui::RenderFrame();
+		{
+			SCOPED_GL_DEBUGGROUP("Draw::Screen::Panels"); // KT1 hook: graphics-card marks
+			RmlGui::RenderFrame();
+		}
 		KT1::AsyncView::Overlay(mouse->lastx, mouse->lasty); // KT1 hook: AsyncView
 		if (!KT1::Capture::PointerHidden()) mouse->DrawCursor(); // KT1 hook: Capture (no pointer in a capture run)
 
