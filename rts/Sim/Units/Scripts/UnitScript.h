@@ -70,6 +70,7 @@ protected:
 	void TakeTurn(int piece, int axis);       // KT1 hook: turns it there now, once a frame, for the shot of this frame
 	void RemoveAnim(AnimType type, const AnimContainerTypeIt& animInfoIt);
 	void AddAnim(AnimType type, int piece, int axis, float speed, float dest, float accel);
+	void PoseAnim(AnimType type, int piece, int axis, float speed, float dest);
 
 	virtual void ShowScriptError(const std::string& msg) = 0;
 
@@ -130,6 +131,10 @@ public:
 
 	// animation, used by CCobThread
 	void Spin(int piece, int axis, float speed, float accel);
+	// KT1 hook (kt1steplight 64): Turn and Move for a clip that asks for many joints in a row, on the main thread: PoseBegin, then only these
+	void PoseBegin();
+	void PoseTurn(int piece, int axis, float speed, float destination);
+	void PoseMove(int piece, int axis, float speed, float destination);
 	void StopSpin(int piece, int axis, float decel);
 	void Turn(int piece, int axis, float speed, float destination);
 	void Move(int piece, int axis, float speed, float destination);

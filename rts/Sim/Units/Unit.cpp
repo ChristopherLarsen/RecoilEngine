@@ -1139,6 +1139,12 @@ unsigned short CUnit::CalcLosStatus(int at)
 }
 
 
+bool CUnit::Kt1LosChanges(int at)
+{
+	const unsigned short currStatus = losStatus[at];
+	return (currStatus & LOS_ALL_MASK_BITS) != LOS_ALL_MASK_BITS && CalcLosStatus(at) != currStatus;
+}
+
 void CUnit::UpdateLosStatus(int at)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

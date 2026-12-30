@@ -8,6 +8,8 @@
 #include "Sim/Units/SupComUnitState.h"
 #include "Rendering/Models/SupComPiecesSame.h"
 #include <cstring>
+#include "System/Log/ILog.h"
+#include "System/Transform.hpp"
 #include "Unit.h"
 
 inline bool SupComUnitUnchanged(CUnit* u)
@@ -21,6 +23,23 @@ inline bool SupComUnitUnchanged(CUnit* u)
 	if (std::memcmp(&u->pos, &u->preFrameTra.t, sizeof(float3)) != 0)
 		return false;
 	return SupComPiecesSame(u->localModel, u->id);
+}
+
+// KT1 (kt1steplight 32): what UpdatePrevFrameTransform does, for a unit that moved but whose pieces did not stir since their last save:
+// only its place is saved. Each piece's save would write the same values again
+inline void Kt1SavePrevFrame(CUnit* u, bool light, bool check)
+{
+	LocalModel& lm = u->localModel;
+	if (light && lm.Kt1ArePiecesSaved()) {
+		if (check) {
+			for (const auto& lmp: lm.pieces)
+				if (!lmp.SupComPrevSame()) { LOG_L(L_ERROR, "[KT1Light] MISMATCH saved pieces of unit %d", u->id); break; }
+		}
+		u->preFrameTra = Transform{ CQuaternion::MakeFrom(u->GetTransformMatrix(true)), u->pos };
+		return;
+	}
+	u->UpdatePrevFrameTransform();
+	lm.Kt1PiecesSaved();   // every piece was brought up to date by its save
 }
 
 #endif

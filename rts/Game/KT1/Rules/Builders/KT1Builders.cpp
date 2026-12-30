@@ -74,6 +74,7 @@
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
@@ -242,15 +243,13 @@ private:
 		std::vector<int>& ids = this->ids;
 		ids.clear();
 		const bool botsOnly = (Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_BOTS) != 0;
-		for (const CUnit* u : unitHandler.GetActiveUnits()) {
-			if (botsOnly) {   // the walk below skips the others anyway
-				const Core::Builders::DefInfo& d = state.Of(u->unitDef->id);
-				if (!d.botEnabled || d.botDefId == 0) continue;
-			}
+		const auto add = [&ids](const CUnit* u) {
 			const CBuilder* b = dynamic_cast<const CBuilder*>(u);
 			const CFactory* fc = (b == nullptr) ? dynamic_cast<const CFactory*>(u) : nullptr;
 			if (b != nullptr || fc != nullptr) ids.push_back(u->id);
-		}
+		};
+		if (botsOnly) KT1::ForUnitsOfDefs(botOwnerDefs, add);   // the engine's own lists; the walk below skips the others anyway
+		else for (const CUnit* u : unitHandler.GetActiveUnits()) add(u);
 		std::sort(ids.begin(), ids.end());
 		const std::vector<int> walk = ids;   // a copy: the loop enters synced Lua (Create/Order/Kill), which may call Busy()
 
@@ -484,8 +483,13 @@ private:
 	bool IsBotDef(int32_t defId) const { return std::binary_search(botDefIds.begin(), botDefIds.end(), defId); }
 	void RefreshBotDefs() {
 		botDefIds.clear();
-		for (const auto& d : state.defs)
-			if (d.botEnabled && d.botDefId != 0) botDefIds.push_back(d.botDefId);
+		botOwnerDefs.clear();
+		for (size_t def = 0; def < state.defs.size(); ++def) {
+			const auto& d = state.defs[def];
+			if (!d.botEnabled || d.botDefId == 0) continue;
+			botDefIds.push_back(d.botDefId);
+			if (def > 0) botOwnerDefs.push_back(static_cast<int>(def));   // 0 is no def: the engine keeps all of a team's units there
+		}
 		std::sort(botDefIds.begin(), botDefIds.end());
 		botDefIds.erase(std::unique(botDefIds.begin(), botDefIds.end()), botDefIds.end());
 	}
@@ -500,6 +504,7 @@ private:
 	BuildersConfig config;
 	Core::Builders::State state;    // per def id: the gadget's isFactoryDef and bot defs; per builder: its bots (saved)
 	std::vector<int> ids;           // scratch (not state: cleared before each use)
+	std::vector<int> botOwnerDefs;  // scratch (not state): the defs that have helper bots
 	std::vector<int32_t> botDefIds; // scratch (not state): the enabled bot def ids, sorted (BotAny)
 };
 
