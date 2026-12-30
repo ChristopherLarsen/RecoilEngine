@@ -228,7 +228,7 @@ public:
 	}
 	void UnitCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
 		const auto args = [&](lua_State* L) { Order(L, u, c, player, fromSynced, fromLua); };
-		if (Core::Move::matchSpeed.orderAsk == 0) return Tell("UnitCommand", u, args);
+		if (!OrderAsk::Direct(c)) return Tell("UnitCommand", u, args);
 		const Only only(*this, Fakes::Is(u));        // as Tell
 		Orders("UnitCommand", OrderAsk::Of({u->id, u->unitDef->id, u->team}, c, player, fromSynced, fromLua), false, args);
 	}
@@ -279,7 +279,7 @@ public:
 
 	bool AllowCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
 		const auto args = [&](lua_State* L) { Order(L, u, c, player, fromSynced, fromLua); };
-		if (Core::Move::matchSpeed.orderAsk == 0) return Ask("AllowCommand", args).first;
+		if (!OrderAsk::Direct(c)) return Ask("AllowCommand", args).first;
 		return Orders("AllowCommand", OrderAsk::Of({u->id, u->unitDef->id, u->team}, c, player, fromSynced, fromLua), true, args);
 	}
 	std::pair<bool, bool> AllowUnitCreation(const UnitDef* def, const CUnit* builder, const BuildInfo* site) override {

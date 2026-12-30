@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "System/SpringMath.h"
 
 namespace KT1 {
 
@@ -19,6 +21,13 @@ struct OrderAsk {
 	int32_t player = -1;     // DESIGN: -1 no player
 	bool fromSynced = false, fromLua = false;
 
+	// whether this order goes without Lua. One with a number that is none (a bad packet) takes the old way, where reading it is an error and the pass has no say
+	static bool Direct(const ::Command& c) {
+		if (Core::Move::matchSpeed.orderAsk == 0) return false;
+		for (unsigned i = 0; i < c.GetNumParams(); ++i)
+			if (!math::isfinite(c.GetParam(i))) return false;
+		return true;
+	}
 	struct Unit { int32_t id, def, team; };
 	static OrderAsk Of(const Unit& u, const ::Command& c, int32_t player, bool fromSynced, bool fromLua) {
 		OrderAsk ask{u.id, u.def, u.team, ::Command(c.GetID(), c.GetOpts()), {}, player, fromSynced, fromLua};
