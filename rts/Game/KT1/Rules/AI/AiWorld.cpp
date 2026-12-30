@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/MockPlayers.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Core/Orders/AiOrder.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -359,6 +360,7 @@ bool EngineWorld::Give(int unit, int cmd, const std::vector<float>& params, int 
 	::Command c(cmd, static_cast<unsigned char>(opts));
 	for (const float p : params) c.PushParam(p);
 	if (MockPlayers::Give(unit, c)) return true;    // a mock player's order goes over the network
+	const Core::Orders::AiOrder chosen(unit);
 	u->commandAI->GiveCommand(c, -1, true, true);   // as Spring.GiveOrderToUnit gives it
 	return true;
 }

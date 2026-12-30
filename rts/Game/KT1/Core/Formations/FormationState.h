@@ -67,6 +67,18 @@ struct Guards {                        // one target's guard orders of a frame; 
 	std::vector<int32_t> units;
 	template<class A> void Walk(A& a) { a(frame, units); }
 };
+// kt1orderspread: the order last given to a unit, when a player or the computer player chose it. If it replaces the unit's queue, the unit
+// leaves the group orders that still wait. A toggle replaces nothing, and a rule's automatic order is not chosen: neither ends the wait
+struct ChosenOrder {
+	UnitId unit = -1;   // DESIGN: -1 none
+	void Given(UnitId id, bool chosen) { unit = chosen ? id : -1; }
+	bool Replaces(UnitId id) {
+		const bool same = id >= 0 && unit == id;
+		if (same) unit = -1;
+		return same;
+	}
+};
+
 struct State {
 	UnitMap<HoldRecord> held;   // by unit
 	std::map<int32_t, Group> groups;
@@ -255,6 +267,19 @@ struct State {
 	void CancelPending(UnitId id) {
 		for (Batch& b: batches) std::erase(b.units, id);
 		std::erase_if(batches, [](const Batch& b) { return b.units.empty(); });
+	}
+	// how many of the batches start this step, for at most `most` units: whole groups in their order, one at least; 0 or less: all
+	size_t BatchesDue(int32_t most) const {
+		if (most <= 0) return batches.size();
+		size_t n = 0;
+		for (size_t units = 0; n < batches.size() && (n == 0 || units + batches[n].units.size() <= static_cast<size_t>(most)); ++n) units += batches[n].units.size();
+		return n;
+	}
+	// the batches up to the last one the unit is in; 0: it waits in none
+	size_t BatchesThrough(UnitId id) const {
+		size_t n = batches.size();
+		while (n > 0 && std::find(batches[n - 1].units.begin(), batches[n - 1].units.end(), id) == batches[n - 1].units.end()) --n;
+		return n;
 	}
 	void QueueFormation(UnitId id, int32_t team, bool shift, std::vector<float> params) {
 		if (!shift) CancelPending(id);
