@@ -607,6 +607,7 @@ void CGame::LoadMap(const std::string& mapFileName)
 		speed = KT1::Core::Move::ReadSpeedChoices(CGameSetup::GetModOptions());
 		LOG("[KT1Speed] kt1pathprobe=%d kt1crowdfast=%d kt1patrolprobe=%d kt1fieldprobe=%d supcompathfast=%d pathearlystop=%d kt1amoveahead=%d kt1listenahead=%d",
 			speed.pathProbe, speed.crowdFast, speed.patrol, int(speed.field), speed.pathFast, int(speed.earlyStop), speed.amoveAhead, speed.listenAhead);
+		LOG("[KT1Speed] kt1hashonce=%d", speed.hashOnce);
 	}
 
 	{

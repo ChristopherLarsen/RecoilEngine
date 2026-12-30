@@ -5469,7 +5469,7 @@ std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans()
 bool CSupComGroundMoveType::BeginStepsAhead(int units)
 {
 	using namespace KT1::Core::Move;
-	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !hashOnce.On() || units < LISTEN_FEW || SupComExactVerify::On() || YieldLog())
+	if ((matchSpeed.hashOnce & HASH_STEPS) == 0 || !hashOnce.On() || (units < LISTEN_FEW && (matchSpeed.hashOnce & HASH_CHECK) == 0) || SupComExactVerify::On() || YieldLog())
 		return false;
 	stepAhead.Begin(unitHandler.MaxUnits(), ThreadPool::MAX_THREADS);
 	if (waterLineMemos.size() < unitHandler.MaxUnits())
@@ -7261,7 +7261,8 @@ bool CSupComGroundMoveType::BeginFacesAhead(const std::vector<int>& turns)
 	looksHold = false;
 	// where a boundary holds the units in, a footprint's test reads where its unit stands (HeadOnRoom)
 	constexpr int NEEDS = 8 | 128;
-	facesWanted = (matchSpeed.hashOnce & HASH_LOOKS) != 0 && (CrowdFast() & NEEDS) == NEEDS && crossLooksBefore >= CROSS_AHEAD_LOOKS && !PathBounded();
+	facesWanted = (matchSpeed.hashOnce & HASH_LOOKS) != 0 && (CrowdFast() & NEEDS) == NEEDS
+		&& (crossLooksBefore >= CROSS_AHEAD_LOOKS || (matchSpeed.hashOnce & HASH_CHECK) != 0) && !PathBounded();
 	if (!facesWanted)
 		return false;
 	const size_t ids = unitHandler.MaxUnits();

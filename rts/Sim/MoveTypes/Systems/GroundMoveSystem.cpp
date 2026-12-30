@@ -89,7 +89,7 @@ struct HashOnceStep {
 bool TurnsOnThreads(int units)
 {
 	using namespace KT1::Core::Move;
-	if ((matchSpeed.hashOnce & HASH_HEADINGS) == 0 || !hashOnce.On() || units < LISTEN_FEW || SupComExactVerify::On())
+	if ((matchSpeed.hashOnce & HASH_HEADINGS) == 0 || !hashOnce.On() || (units < LISTEN_FEW && (matchSpeed.hashOnce & HASH_CHECK) == 0) || SupComExactVerify::On())
 		return false;
 	std::atomic<bool> lua{false};
 	auto view = Sim::registry.view<GroundMoveType>();
