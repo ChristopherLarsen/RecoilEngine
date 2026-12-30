@@ -290,6 +290,13 @@ static bool StepGapStandersOn()
 	return on;
 }
 
+// KT1 hook: W021 (TrafficChecks.h GroundBetweenBlocks). Synced mod option SupComStepGapGround (default 1), 0: the ground of the nodes alone
+static bool StepGapGroundOn()
+{
+	static const SupComSimSwitch::Switch on{"SupComStepGapGround", true};
+	return on;
+}
+
 // KT1 hook: PTH-008-E3. Synced mod option SupComStanderAcross (default 1), 0: a standing unit counts on the squares of the ground map alone
 static bool StanderAcrossOn()
 {
@@ -335,6 +342,9 @@ void CPathFinder::TestNeighborSquares(
 			return CMoveMath::GetPosSpeedMod(moveDef, sq.x, sq.y);
 		return CMoveMath::GetPathSpeedMod(moveDef, sq.x, sq.y);
 	};
+	// KT1 hook: W021, the ground between two nodes. Directional classes keep the stock test: their slopes differ by the way they go
+	stepGround = {!moveDef.allowDirectionalPathing && StepGapGroundOn() && KT1::Core::Move::StepLeavesGap(PATH_NODE_SPACING, PATH_NODE_SPACING, moveDef.xsize, moveDef.zsize),
+		startSquareBlocked, 0, 0};
 	const auto empty = [](int x, int z) { // KT1 hook: movement field
 		const unsigned i = z * mapDims.mapx + x;
 		return KT1::field.Active() ? KT1::field.Empty(i) : groundBlockingObjectMap.GetCellUnsafeConst(i).empty();
@@ -499,6 +509,26 @@ void CPathFinder::TestNeighborSquares(
 	dirtyBlocks.push_back(square->nodeNum);
 }
 
+// a diagonal step also needs the ground of the two straight ones beside it, as it does at the nodes (TestDiagSquare)
+bool CPathFinder::StepGroundShut(const MoveDef& moveDef, const int2& from, unsigned int pathOptDir)
+{
+	const auto Shut = [&](unsigned int dir) {
+		const unsigned int bit = 1u << dir;
+		if ((stepGround.seen & bit) == 0) {
+			stepGround.seen |= bit;
+			const int2 to = from + PF_DIRECTION_VECTORS_2D[dir];
+			if (KT1::Core::Move::GroundBetweenBlocks(from.x, from.y, to.x, to.y, moveDef.xsize, moveDef.zsize,
+					[&moveDef](int x, int z) { return CMoveMath::GroundShut(moveDef, x, z); }))
+				stepGround.shut |= bit;
+		}
+		return (stepGround.shut & bit) != 0;
+	};
+	if (Shut(pathOptDir))
+		return true;
+	const unsigned int alongX = pathOptDir & (PATHOPT_LEFT | PATHOPT_RIGHT), alongZ = pathOptDir & (PATHOPT_UP | PATHOPT_DOWN);
+	return alongX != 0 && alongZ != 0 && !stepGround.startBlocked && (Shut(alongX) || Shut(alongZ));
+}
+
 bool CPathFinder::TestBlock(
 	const MoveDef& moveDef,
 	const CPathFinderDef& pfDef,
@@ -566,13 +596,17 @@ bool CPathFinder::TestBlock(
 	const float hCost = pfDef.Heuristic(square.x, square.y, BLOCK_SIZE); // h
 	const float fCost = gCost + hCost;                                   // f
 
-	if (blockStates.nodeMask[sqrIdx] & PATHOPT_OPEN) {
-		// already in the open set, look for a cost-improvement
-		if (blockStates.fCost[sqrIdx] <= fCost)
-			return true;
+	const bool isOpen = (blockStates.nodeMask[sqrIdx] & PATHOPT_OPEN) != 0;
+	// already in the open set, look for a cost-improvement
+	if (isOpen && blockStates.fCost[sqrIdx] <= fCost)
+		return true;
 
+	// KT1 hook: W021, last, so that only a step the path would take pays for it
+	if (stepGround.on && StepGroundShut(moveDef, parentSquare->nodePos, pathOptDir))
+		return true;
+
+	if (isOpen)
 		blockStates.nodeMask[sqrIdx] &= ~PATHOPT_CARDINALS;
-	}
 
 	// if heuristic says this node is closer to goal than previous h-estimate, keep it
 	if (!pfDef.exactPath && hCost < mGoalHeuristic) {

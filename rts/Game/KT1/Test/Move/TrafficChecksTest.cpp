@@ -1,6 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Move/AdjacentSlope.h"
+#include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
+#include <algorithm>
 #include <cmath>
 
 KT1_CASE("PATHPROBE-CROSSING","lazy crossing window preserves strict distance and endpoint tests") {
@@ -408,6 +411,33 @@ KT1_CASE("MOVE-STEP-GAP", "a standing unit is met by the search from every start
 		KT1_CHECK(met == 1);
 	}
 	KT1_CHECK(!PlansRound(193 - 179, 0, 1, 3.4f));
+}
+
+KT1_CASE("MOVE-GAP-GROUND", "W021: a cliff one square wide between two nodes refuses the step; bad ground can be left") {
+	using namespace KT1::Core::Move;
+	const auto cliff = [](int x, int) { return x == 277; };                   // the squares at 2212 and 2228 elmos in L25309
+	KT1_CHECK(GroundBetweenBlocks(276, 256, 278, 256, 1, 1, cliff));
+	KT1_CHECK(GroundBetweenBlocks(278, 256, 276, 258, 1, 1, cliff));          // the other way and across
+	KT1_CHECK(!GroundBetweenBlocks(274, 256, 276, 256, 1, 1, cliff));
+	KT1_CHECK(!GroundBetweenBlocks(276, 256, 276, 258, 1, 1, cliff));         // along its foot
+	const auto stuck = [](int x, int) { return x == 276 || x == 277; };
+	KT1_CHECK(!GroundBetweenBlocks(276, 256, 278, 256, 1, 1, stuck));         // stands on ground it may not enter: it may leave
+	KT1_CHECK(!GroundBetweenBlocks(276, 256, 278, 256, 3, 3, cliff));         // a wide class tests all its squares already
+}
+
+KT1_CASE("MOVE-PLAIN-GROUND", "W021: ground passed by its corners alone is ground the full test passes too") {
+	using namespace KT1::Core::Move;
+	const float heights[] = {-30.0f, -5.0f, 0.0f, 1.0f, 5.0f, 9.0f, 40.0f};
+	int plain = 0;
+	for (float a : heights) for (float b : heights) for (float c : heights) for (float d : heights) {
+		if (!PlainGround(a, b, c, d, 8.0f, 0.2f, 20.0f)) continue;
+		++plain;
+		const float highest = std::max(std::max(a, b), std::max(c, d));
+		KT1_CHECK(!TooSteep(AdjacentRise(a, b, c, d), 8.0f, 0.2f) && DryGround(highest, 0.0f));
+		KT1_CHECK(LandSpeed(highest, 0.2f, 0.2f, 20.0f, 20.0f) > 0.0f);       // the steepest slope the class is told of
+	}
+	KT1_CHECK(plain > 0);
+	KT1_CHECK(!PlainGround(5, 5, 5, 40, 8.0f, 0.2f, 20.0f) && !PlainGround(5, 5, 5, 0, 8.0f, 0.2f, 20.0f));
 }
 
 KT1_CASE("MOVE-GAP-OWN-STAND", "PTH-002-B: who waits beside the lane has a place of its own there, off the lane (L23362)") {

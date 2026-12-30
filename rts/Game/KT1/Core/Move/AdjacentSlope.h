@@ -28,6 +28,13 @@ inline bool TooSteep(float rise, float cellSide, float maxSlope) {
 	return rise * rise * (c * c) > cellSide * cellSide * (1.0f - c * c) * SLOPE_EDGE_TOLERANCE;
 }
 
+// W021: a square a land class can enter by its four corners alone: dry at the lowest, no edge too steep. False says nothing.
+inline bool PlainGround(float h00, float h10, float h01, float h11, float cellSide, float maxSlope, float depth) {
+	const float row0 = (h00 < h10) ? h00 : h10, row1 = (h01 < h11) ? h01 : h11;
+	const float lowest = (row0 < row1) ? row0 : row1;
+	return lowest > 0.0f && depth >= 0.0f && !TooSteep(AdjacentRise(h00, h10, h01, h11), cellSide, maxSlope);
+}
+
 } // namespace KT1::Core::Move
 
 #endif

@@ -237,6 +237,20 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 	return 0.0f;
 }
 
+bool CMoveMath::GroundShut(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
+{
+	const bool tank = moveDef.speedModClass == MoveDef::Tank;
+	if ((tank || moveDef.speedModClass == MoveDef::KBot) && SupComAdjacentSlopeOn() && xSquare < mapDims.mapx && zSquare < mapDims.mapy) {
+		const float* top = readMap->GetCornerHeightMapSynced() + xSquare + zSquare * mapDims.mapxp1;
+		const float* bottom = top + mapDims.mapxp1;
+		if (KT1::Core::Move::PlainGround(top[0], top[1], bottom[0], bottom[1], SQUARE_SIZE, moveDef.maxSlope, moveDef.depth)) {
+			const CMapInfo::TerrainType& tt = mapInfo->terrainTypes[readMap->GetTypeMapSynced()[(xSquare >> 1) + (zSquare >> 1) * mapDims.hmapx]];
+			return (tank ? tt.tankSpeed : tt.kbotSpeed) == 0.0f;
+		}
+	}
+	return GetPosSpeedMod(moveDef, xSquare, zSquare) == 0.0f;
+}
+
 float CMoveMath::GetPathSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
 {
 	const float centre = GetPosSpeedMod(moveDef, xSquare, zSquare);

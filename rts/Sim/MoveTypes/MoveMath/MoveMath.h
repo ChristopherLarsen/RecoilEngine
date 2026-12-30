@@ -83,6 +83,9 @@ public:
 	}
 	static float GetPosSpeedMod(const MoveDef& moveDef, unsigned squareIndex);
 
+	// KT1 hook: W021. GetPosSpeedMod(moveDef, xSquare, zSquare) == 0, found from fewer maps where the ground is dry and not steep
+	static bool GroundShut(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare);
+
 	// supcom (parity rows MO5a, MO12): GetPosSpeedMod for a unit whose centre is in this square: 0 unless all the squares under
 	// its class's path cells are open to it (deep enough for a ship, not too steep or deep for a giant on land). For tests of the centre square only; a loop over the footprint keeps GetPosSpeedMod.
 	static float GetPathSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare);
