@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/Targeting/FalseContact.h"
@@ -320,6 +321,11 @@ int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua
 		return 1;
 	}
 	return 0;
+}
+
+OrderAnswer IntelCoverage::PassAllow(const std::string&, const OrderAsk& ask) {
+	CUnit* u = Doors::Unit(ask.unit);
+	return u == nullptr ? OrderAnswer::Nothing : OrderSays(AllowOrder(*u, ask.team, ask.order, ask.fromSynced));
 }
 
 } // namespace KT1

@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Data/Check.h"
 #include "KT1TargetingDefs.h"
 #include "KT1TargetingRule.h"
@@ -235,6 +236,13 @@ int LAtPlace(lua_State* L) {
 void TargetingRule::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({"Command unit gun targeting", 0, {}, {}, {}});
 	if (SwitchMode() == Mode::On) out.push_back({"Combat targeting (order check)", 0, {"AllowCommand"}, {}, {}});
+}
+OrderAnswer TargetingRule::PassAllow(const std::string&, const OrderAsk& ask) {
+	if (Check::InCheck(NAME)) return OrderAnswer::Ask;
+	const CUnit* u = atPlace ? unitHandler.GetUnit(ask.unit) : nullptr;
+	if (u == nullptr) return OrderAnswer::Nothing;
+	const Check::Running running(NAME, false);   // as the chain runs a validator
+	return OrderSays(AllowCommand(u, ask.order));
 }
 int TargetingRule::PassCallIn(const std::string&, const std::string&, lua_State* L, int first) {
 	const int top = lua_gettop(L);

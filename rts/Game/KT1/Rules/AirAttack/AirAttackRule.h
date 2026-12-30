@@ -21,6 +21,7 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	uint32_t SaveVersion() const override { return Core::AirAttack::SAVE_VERSION; }
 	uint32_t MinLoadVersion() const override { return 2; }   // LoadV2 / LoadV3 / LoadV4
 	void Save(Core::Registry::Writer& out) const override;

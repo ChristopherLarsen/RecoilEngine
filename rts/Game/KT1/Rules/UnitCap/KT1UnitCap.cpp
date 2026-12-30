@@ -7,6 +7,7 @@
 
 #include "UnitCapWorld.h"
 #include "UnitCapApi.h"
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
@@ -117,6 +118,7 @@ public:
 		out.push_back({SCORE_PASS, SCORE_LAYER, {"UnitDestroyed"}});
 	}
 	void RunPass(const std::string&, int f) override { Frame(f, f % MatchFacts::Every(PUBLISH_S) == 0); }
+	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override { return ask.Id() == CMD_CAPTURE ? OrderAnswer::Ask : OrderAnswer::Nothing; }
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override {
 		const auto I = [L, first](size_t i) { return luaL_checkint(L, first + static_cast<int>(i)); };
 		if (pass == SCORE_PASS) {

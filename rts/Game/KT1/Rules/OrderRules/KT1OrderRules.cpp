@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "OrderRulesAdapter.h"
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/OrderRules/OrderRulesSave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/AllowChain.h"
@@ -184,6 +185,19 @@ public:
 			return 1;
 		}
 		return 0;
+	}
+	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override {
+		if (Check::InCheck(NAME)) return OrderAnswer::Ask;
+		if (!atPlace) return OrderAnswer::Nothing;
+		for (const auto& [pass, gadget, layer, steps] : PASSES)
+			if (name == pass) return AskRow(ask, gadget);
+		return OrderAnswer::Nothing;
+	}
+	OrderAnswer AskRow(const OrderAsk& ask, std::string_view gadget) {
+		const CUnit* actor = unitHandler.GetUnit(ask.unit);
+		if (actor == nullptr) return OrderAnswer::Nothing;
+		const Check::Running running(NAME, false);   // as the chain runs a validator
+		return OrderSays(AskOrder(*actor, ask.order, gadget));
 	}
 	OrderRulesRule() : Rule({NAME, 1, true, "ord_orders.lua: AllowCommand, AllowUnitBuildStep, AllowUnitTransportLoad/Unload; ord_refuse.lua; ord_edge; ord_known_target; ord_reclaim_still; ord_transfer; mov_goal_cell; mov_shift_keep; mov_short_order; mov_air_unload_gap; mov_air_idle_water", false, true, false, Core::Registry::Persist::Saved}) {}
 
@@ -479,6 +493,11 @@ bool AskRows(lua_State* L, std::string_view gadget, std::string_view callIn, int
 	if (r == nullptr) return true;
 	const Check::Running running(NAME, false);
 	return r->AskFromLua(L, gadget, callIn, first);
+}
+
+OrderAnswer AskRow(const OrderAsk& ask, std::string_view gadget) {
+	OrderRulesRule* r = Live();
+	return r == nullptr ? OrderAnswer::Nothing : r->AskRow(ask, gadget);
 }
 
 void HandValues(const HandedRows& v) {

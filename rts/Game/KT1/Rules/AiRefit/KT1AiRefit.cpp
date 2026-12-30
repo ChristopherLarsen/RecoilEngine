@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/AiRefit/AiRefitState.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -90,6 +91,9 @@ public:
 		if (frame % state.values.every != 0 || carry == nullptr) return;
 		for (const int32_t team : AiApi::Teams()) Send(*carry, team);
 		Release(*carry);
+	}
+	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override {
+		return state.refitting.count(ask.unit) != 0 && ask.fromSynced && ask.Id() != CMD_DOCK && ask.Id() != CMD_STOP ? OrderAnswer::No : OrderAnswer::Nothing;
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		const int32_t unit = lua_toint(L, first);
