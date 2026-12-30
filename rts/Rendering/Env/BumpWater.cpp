@@ -919,8 +919,9 @@ void CBumpWater::Draw()
 	if (!waterRendering->forceRendering && !readMap->HasVisibleWater())
 		return;
 
-	// KT1 hook: WaterSeen. No water in the picture: leave the GL state as the pass does, and nothing else
+	// KT1 hook: WaterSeen. No water in the picture: leave the GL state as the pass does, and only keep the waves' clock running
 	if (!seen.any) {
+		WaterTime(); // else the waves would hurry after the game when water comes back into the picture
 		glDisable(GL_ALPHA_TEST);
 		if (refraction < 2) glDepthMask(GL_TRUE);
 		if (refraction > 0) glEnable(GL_BLEND);
