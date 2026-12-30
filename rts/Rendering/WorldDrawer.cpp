@@ -9,6 +9,7 @@
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/UI/Front/ModelKeep.h" // KT1 hook: ModelKeep
 #include "Game/KT1/Draw/FarView/KT1FarView.h" // KT1 hook: FarView
+#include "Game/KT1/Draw/TerrainStack/GroundDepth.h" // KT1 hook: KT1DepthRedraw
 #include "SupComZoomLevel.h"
 #include "Rendering/Units/SupComModelCutoff.h" // KT1 hook: Icons
 #include "Sim/Units/UnitDefHandler.h"
@@ -191,6 +192,7 @@ void CWorldDrawer::Kill()
 {
 	KT1::DrawPhases::Kill(); // KT1 hook: DrawPhases (draw systems release their GL objects)
 	KT1::FarView::Kill(); // KT1 hook: FarView owns its mesh outside DrawPhases
+	KT1::GroundDepth::Kill(); // KT1 hook: KT1DepthRedraw
 	infoTextureHandler = nullptr;
 
 	IWater::KillWater();
@@ -386,7 +388,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			KT1::AsyncView::AfterGround(); // KT1 hook: preserve pre-model effects
 			{
 				SCOPED_GL_DEBUGGROUP("Draw::World::Terrain::DepthCopy"); // KT1 hook: graphics-card marks
-				depthBufferCopy->MakeDepthBufferCopy();
+				if (!KT1::GroundDepth::Draw()) depthBufferCopy->MakeDepthBufferCopy(); // KT1 hook: KT1DepthRedraw
 			}
 		}
 		{

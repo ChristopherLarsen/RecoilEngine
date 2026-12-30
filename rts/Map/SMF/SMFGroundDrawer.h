@@ -69,6 +69,10 @@ public:
 
 	bool UseCombinedRendering() const { return combinedAllowed; }
 
+	// KT1 hook: KT1DepthRedraw; the last normal pass was the mesh drawn once with nothing cut out of it, and the border
+	bool DrewPlainly() const { return drewPlainly; }
+	void DrawBorderAgain();
+
 	const GL::GeometryBuffer* GetGeometryBuffer() const { return &geomBuffer; }
 	      GL::GeometryBuffer* GetGeometryBuffer()       { return &geomBuffer; }
 
@@ -88,6 +92,7 @@ private:
 
 	bool alwaysDispatchEvents = false;
 	bool combinedAllowed = false;
+	bool drewPlainly = false; // KT1 hook: KT1DepthRedraw
 protected:
 	CSMFReadMap* smfMap;
 	IMeshDrawer* meshDrawer;
