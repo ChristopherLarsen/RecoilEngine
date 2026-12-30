@@ -79,7 +79,8 @@ private:
 	void Accepted(int32_t unit, const Command& c);
 	void Serve(int frame, const std::vector<Core::Formations::Batch>& list);   // starts these batches
 	void ServeSplit(int frame, int32_t most);               // kt1orderspread 10001 on: at most so many orders, one group's too
-	void LayFirst(int frame);                               // the first batch gets its places
+	void ServeHalves(int frame, size_t over);               // kt1orderspread 20001 on: half of a big order now, half in the next step
+	void Lay(int frame, size_t at);                         // this batch gets its places and stays in line
 	void GiveLaid(const Core::Formations::Batch& b);
 	static MoveOrder OrderOf(const Core::Formations::Batch& b);
 	Core::Formations::Planned Place(CUnit& u, const Core::Formations::Slot& s, int32_t group, const MoveOrder& o, Core::Formations::AssignedGrid& assigned) const;

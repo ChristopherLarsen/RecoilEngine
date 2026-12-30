@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -953,7 +954,7 @@ void Formations::RunPass(const std::string& name, int frame) {
 		return;
 	}
 	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); const int32_t spread = Core::Move::matchSpeed.orderSpread, most = Core::PerStep::Budget(F::SpreadUnits(spread), GAME_SPEED);
-	  if (F::SpreadSplits(spread)) ServeSplit(frame, most); else Serve(frame, state.TakeFirst(state.BatchesDue(most))); }
+	  if (const int32_t over = F::SpreadHalvesOver(spread); over > 0) ServeHalves(frame, static_cast<size_t>(over)); else if (F::SpreadSplits(spread)) ServeSplit(frame, most); else Serve(frame, state.TakeFirst(state.BatchesDue(most))); }
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLead); LeadPass(frame); }
 	if (frame % Core::Rate::Every(LAG_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLags); Lags(); }
 	const KT1::StepCosts::Slice rest(KT1::StepCosts::FORest);
@@ -1048,7 +1049,7 @@ void Formations::ServeSplit(int frame, int32_t most) {
 			continue;
 		}
 		if (!first.laid) {
-			LayFirst(frame);
+			Lay(frame, 0);
 			if (state.batches.empty() || !state.batches.front().laid) return;   // it started whole, or nobody of it is left
 		}
 		const F::Batch now = state.TakeChunk(static_cast<size_t>(left));   // out of the line before any order: a rule's answer sees who still waits
@@ -1057,8 +1058,30 @@ void Formations::ServeSplit(int frame, int32_t most) {
 	}
 }
 
-void Formations::LayFirst(int frame) {
-	F::Batch b = std::move(state.TakeFirst(1).front());
+// kt1orderspread over 20000: no order takes more than two steps, whatever comes in between, and a small one starts at once
+void Formations::ServeHalves(int frame, size_t over) {
+	const auto fresh = [this] { return static_cast<size_t>(std::find_if(state.batches.begin(), state.batches.end(), [](const F::Batch& b) { return !b.laid; }) - state.batches.begin()); };
+	Serve(frame, state.TakeFirst(fresh()));          // the second halves of the last step's orders
+	std::map<int32_t, size_t> orders;                // by army
+	for (const F::Batch& b : state.batches) orders[b.team] += b.units.size();
+	std::map<int32_t, F::Halves> halves;
+	for (size_t left = state.batches.size(); left > 0; --left) {   // looked up anew each time: a rule's answer to an order can end others that wait
+		const size_t at = fresh();
+		if (at == state.batches.size()) return;
+		const int32_t team = state.batches[at].team;
+		if (orders[team] <= over) {
+			std::vector<F::Batch> whole;
+			whole.push_back(state.TakeAt(at));
+			Serve(frame, whole);
+			continue;
+		}
+		Lay(frame, at);
+		if (at < state.batches.size() && state.batches[at].laid) GiveLaid(state.TakeHalf(at, halves[team]));
+	}
+}
+
+void Formations::Lay(int frame, size_t at) {
+	F::Batch b = state.TakeAt(at);
 	const uint64_t before = Command::kt1IssueScope, mark = Core::Move::BatchIssueId(frame, static_cast<uint32_t>(state.served));
 	Command::kt1IssueScope = mark;
 	Move(b.units, OrderOf(b), &b);
@@ -1076,7 +1099,7 @@ void Formations::LayFirst(int frame) {
 	std::erase_if(b.after, std::not_fn(waits));
 	b.facts.issueLow = static_cast<uint32_t>(mark);
 	b.facts.issueHigh = static_cast<uint32_t>(mark >> 32);   // DESIGN: the halves of 64 bits
-	if (!b.plan.empty()) state.batches.insert(state.batches.begin(), std::move(b));
+	if (!b.plan.empty()) state.batches.insert(state.batches.begin() + static_cast<std::ptrdiff_t>(std::min(at, state.batches.size())), std::move(b));
 	for (const F::Later& order : rest) GiveLater(order);
 }
 
