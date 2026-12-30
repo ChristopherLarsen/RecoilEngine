@@ -30,6 +30,10 @@ std::uint8_t GetUnitReachShape(const CUnit& unit);
 bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal = false, const float3* ordered = nullptr,
 	KT1::Core::Move::ReachRegions* regions = nullptr);
 
+// true: that fill, for a movement goal, surely does not reach (gx, gz); false: it has to be run. What it learns of the ground round the goals
+// asked is kept for the same unit until `fresh` (KT1::Core::Move::ReachPockets)
+bool GetUnitReachShut(const CUnit& unit, float gx, float gz, int maxSquares, bool fresh);
+
 class LuaPathFinder {
 public:
 	static bool PushEntries(lua_State* L);
