@@ -21,7 +21,10 @@
 	#include "Game/UI/MiniMap.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 #include "System/Misc/TracyDefs.h"
 
@@ -496,7 +499,20 @@ void CRoamMeshDrawer::DrawMesh(const DrawPass::e& drawPass)
 		const bool kt1Count = (drawPass == DrawPass::Normal); // KT1 hook: RND-006 R12 mesh reads
 		if (kt1Count) SupComMeshStats::Begin(numPatchesX, numPatchesY, PATCH_SIZE * SQUARE_SIZE);
 		const CCamera* kt1Player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
-		for (size_t i = 0; i < patchMeshGrid[MESH_NORMAL].size(); ++i) {
+		// KT1 hook: KT1TerrainShare 4, the nearest patch first, so that ground behind a hill is not shaded and then painted over
+		static std::vector<std::pair<float, size_t>> kt1Order;
+		kt1Order.clear();
+		if (kt1Count && (configHandler->GetInt("KT1TerrainShare") & 4) != 0) {
+			const float3 eye = kt1Player->GetPos();
+			for (size_t i = 0; i < patchMeshGrid[MESH_NORMAL].size(); ++i) {
+				if (patchMeshGrid[MESH_NORMAL][i].IsVisible(CCameraHandler::GetActiveCamera()))
+					kt1Order.emplace_back(eye.SqDistance(patchMeshGrid[MESH_NORMAL][i].midPos), i);
+			}
+			std::sort(kt1Order.begin(), kt1Order.end());
+		}
+		const size_t kt1Drawn = kt1Order.empty() ? patchMeshGrid[MESH_NORMAL].size() : kt1Order.size();
+		for (size_t k = 0; k < kt1Drawn; ++k) {
+			const size_t i = kt1Order.empty() ? k : kt1Order[k].second;
 			// KT1 hook (bug 31): the shadow pass takes the player's patch wherever the player sees it
 			Patch& p = (drawPass == DrawPass::Shadow && !patchMeshGrid[MESH_NORMAL][i].IsVisible(kt1Player))?
 				patchMeshGrid[MESH_SHADOW][i]: patchMeshGrid[MESH_NORMAL][i];

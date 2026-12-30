@@ -76,6 +76,9 @@ struct Textures {
 bool ReadStack(const std::string& stem, Stack& out, std::string& why);
 // loads every PNG the stack names and uploads them; false with `why` (what was made is freed)
 bool LoadTextures(const Stack& stack, Textures& out, std::string& why);
+// puts how each layer's relief catches the sun (its direction, length 1) into the alpha of the layers' colours: the dot product is
+// low[k] + alpha * span[k]. False with `why`, and nothing changed, when a layer's two images can't be read or differ in size.
+bool BakeSun(const Stack& stack, const Textures& t, const float (&sun)[3], float (&low)[MAX_LAYERS], float (&span)[MAX_LAYERS], std::string& why);
 void FreeTextures(Textures& t);
 // binds the textures to their units (UNIT_*), or unbinds them
 void BindTextures(const Textures& t, bool bind);

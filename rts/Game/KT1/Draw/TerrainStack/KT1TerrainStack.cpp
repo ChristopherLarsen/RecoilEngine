@@ -58,6 +58,7 @@
 #include "System/Log/ILog.h"
 
 CONFIG(bool, KT1TerrainSkip).defaultValue(false).description("Leave out what can't show at a pixel of the ground: layers with no weight there, layers under a full one, detail that has faded to its mean colour. Same picture either way.");
+CONFIG(int, KT1TerrainShare).defaultValue(0).minimumValue(0).maximumValue(7).description("Fewer texture reads and hidden pixels of the ground, added up: 1 a layer's relief is read with its colour, the shadow only where the sun reaches, 2 the texture level is worked out once a pixel, 4 the nearest ground is drawn first. 1 and 2 work only with KT1TerrainSkip. The picture is the same.");
 
 namespace KT1 {
 namespace TerrainStack {
@@ -158,12 +159,13 @@ public:
 		stack = Stack{};
 		tried = false;
 		active = false;
+		baked = bakedOk = false;
 	}
 
 private:
 	struct Loc { GLint lightDir = -1, ambient = -1, diffuse = -1, density = -1, cameraPos = -1, shadowsOn = -1, mapSize = -1,
 	             shadowTex = -1, shadowMat = -1, waterBase = -1, waterMin = -1, waterAbsorb = -1, infoTex = -1, infoGen = -1,
-	             infoMul = -1, infoOn = -1, fidelity = -1, skipUnseen = -1, playableRect = -1; bool mapSizeVec4 = false; };
+	             infoMul = -1, infoOn = -1, fidelity = -1, skipUnseen = -1, share = -1, sunLow = -1, sunSpan = -1, playableRect = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
 
@@ -259,6 +261,9 @@ private:
 		uniforms.infoOn = loc("infoTexOn");
 		uniforms.fidelity = loc("fidelity");             // RND-001 20-070: the level-of-detail tier (Tier())
 		uniforms.skipUnseen = loc("skipUnseen");         // KT1TerrainSkip; an older game's shader has none
+		uniforms.share = loc("shareReads");              // KT1TerrainShare
+		uniforms.sunLow = loc("sunLow");
+		uniforms.sunSpan = loc("sunSpan");
 		// Stack shaders declare vec2 or vec4. Only our hook writes mapSize, using the linked type.
 		GLint count = 0;
 		glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &count);
@@ -277,6 +282,8 @@ private:
 	static void Hook(Shader::IProgramObject* prog, bool enable) {
 		System* s = installed;
 		if (s == nullptr || s->program == nullptr || prog == nullptr || prog->GetObjID() != s->program->GetObjID()) return;
+		const bool skipUnseen = enable && s->SkipUnseen();
+		const int share = (skipUnseen && s->uniforms.share >= 0) ? s->Share() : 0;     // may write the layers' texture: before it is bound
 		BindTextures(s->tex, enable);
 		const Loc& u = s->uniforms;
 		if (!enable) {
@@ -330,7 +337,12 @@ private:
 		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
-		if (u.skipUnseen >= 0) glUniform1i(u.skipUnseen, s->SkipUnseen() ? 1 : 0);
+		if (u.skipUnseen >= 0) glUniform1i(u.skipUnseen, skipUnseen ? 1 : 0);
+		if (u.share >= 0) glUniform1i(u.share, share);
+		if ((share & 1) != 0) {
+			glUniform1fv(u.sunLow, MAX_LAYERS, s->sunLow);
+			glUniform1fv(u.sunSpan, MAX_LAYERS, s->sunSpan);
+		}
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
@@ -354,10 +366,34 @@ private:
 		return skip;
 	}
 
+	// what of KT1TerrainShare the shader may do now. The sun is put into the layers the first time; when it moves later, the
+	// relief is read from the normals again.
+	int Share() {
+		if ((shareDraws++ & 63u) == 0) share = configHandler->GetInt("KT1TerrainShare") & 3;     // DESIGN: 64 draws, about one second
+		if (share == 0) return 0;
+		float3 sun = ISky::GetSky()->GetLight()->GetLightDir();
+		sun.SafeNormalize();
+		if (!baked) {
+			baked = true;
+			std::string why;
+			const float dir[3] = {sun.x, sun.y, sun.z};
+			bakedOk = BakeSun(stack, tex, dir, sunLow, sunSpan, why);
+			bakedSun = sun;
+			if (bakedOk) LOG("[TERSTACK] the sun is in the layers (KT1TerrainShare %d)", share);
+			else LOG_L(L_WARNING, "[TERSTACK] KT1TerrainShare stays off: %s", why.c_str());
+		}
+		if (!bakedOk) return 0;
+		return sun.same(bakedSun) ? share : (share & 2);
+	}
+
 	Stack stack;
 	Textures tex;
 	Loc uniforms;
-	unsigned tierDraws = 0, skipDraws = 0;
+	unsigned tierDraws = 0, skipDraws = 0, shareDraws = 0;
+	int share = 0;
+	bool baked = false, bakedOk = false;
+	float3 bakedSun;
+	float sunLow[MAX_LAYERS] = {}, sunSpan[MAX_LAYERS] = {};
 	bool skip = false;
 	int tier = 1;
 	Shader::IProgramObject* program = nullptr;
