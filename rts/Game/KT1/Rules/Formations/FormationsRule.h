@@ -142,7 +142,7 @@ private:
 	void Heard(int32_t unit, const Command& c, int32_t player);   // an order all rules let through
 	bool Chosen(int32_t unit, int32_t player) const;        // a player's order, one a rule gives in its place, or the computer player's
 	Core::Formations::ChosenOrder chosen;    // kt1orderspread; not kept between calls
-	bool giving = false;                     // GiveLater's order is being given; not kept between calls
+	int32_t giving = -1;                     // the unit GiveLater gives an order to now, -1 none; not kept between calls
 	bool issuing = false;                    // inside its own orders; not kept between calls
 	int giveNoAlloc = -1;                    // SupComGiveNoAlloc (mod option, default off), read once on first use
 	struct {

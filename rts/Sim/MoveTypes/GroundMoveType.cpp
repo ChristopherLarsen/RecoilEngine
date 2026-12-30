@@ -30,6 +30,7 @@
 #include "SupComPushCap.h"
 #include "Game/KT1/Core/Move/IdleStep.h"
 #include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
+#include "Game/KT1/Core/Move/SteerNow.h" // KT1 hook: an order's first step at 10 steps a second
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Move/SteerCaps.h"
@@ -1506,7 +1507,12 @@ bool CGroundMoveType::FollowPath(int thread)
 
 		// const float3& modWantedDir = GetObstacleAvoidanceDir(mix(ffd, rawWantedDir, (!atGoal) && (wpProjDists.x > wpProjDists.y || wpProjDists.z < 0.995f)));
 
-		const float3& modWantedDir = lastAvoidanceDir;
+		// KT1 hook: at 10 steps a second the first step of an order turned 9 degrees towards the last order's direction, or none (3 at 30, where
+		// it stays as it is). PARITY: faf-re CAiPathSpline.cpp:1395-1430 steers by the same tick's target. The way out of the own factory keeps
+		// the answer: with this step's direction two units stood still in it (QA 2026-12-27, steering-review-1260)
+		const bool leaving = owner->exitFactoryId >= 0 || (rawFromFactory && useRawMovement);
+		const float3 steerNow = mix(ffd, waypointDir * Sign(int(!wantReverse)), !atGoal);
+		const float3& modWantedDir = KT1::Core::Move::SteerBy(GAME_SPEED, leaving || StockWeave(), lastAvoidanceDir, steerNow, ffd);
 
 		// ChangeHeading(GetHeadingFromVector(modWantedDir.x, modWantedDir.z));
 		// ChangeSpeed(maxWantedSpeed, wantReverse);
