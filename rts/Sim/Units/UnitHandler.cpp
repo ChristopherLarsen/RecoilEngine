@@ -21,6 +21,7 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Game/KT1/Host/PosePause.h" // KT1 hook: earlier poses only for units in the picture
 #include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: kt1steplight
 #include "Lua/LuaGaia.h"
 #include "Lua/LuaRules.h"
@@ -510,7 +511,14 @@ void CUnitHandler::UpdatePreFrame()
 	const bool light = Move::Light(Move::LIGHT_SAVED), check = Move::Light(Move::LIGHT_CHECK);
 	for_mt_chunk(0, activeUnits.size(), [this, light, check](const int idx) {
 		CUnit* unit = activeUnits[idx];
-		if (!SupComUnitUnchanged(unit)) Kt1SavePrevFrame(unit, light, check); // supcom: SupComUnitStatic.h
+		if (!SupComUnitUnchanged(unit)) { // supcom: SupComUnitStatic.h
+			if (!KT1::PosePause::Wanted(unit->id)) { // KT1 hook: PosePause. Its place is kept, its pieces are not
+				unit->preFrameTra = Transform{ CQuaternion::MakeFrom(unit->GetTransformMatrix(true)), unit->pos };
+				return;
+			}
+			Kt1SavePrevFrame(unit, light, check);
+		}
+		KT1::PosePause::Kept(unit->id, gs->frameNum);
 	}, 1, 64);
 
 	inUpdateCall = false;

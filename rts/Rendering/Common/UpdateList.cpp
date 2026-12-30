@@ -1,4 +1,5 @@
 #include "UpdateList.h"
+#include "Game/KT1/Core/DrawHost/UploadMarks.h" // KT1 hook: upload only what changed
 
 CR_BIND(UpdateList, )
 CR_REG_METADATA(UpdateList, (
@@ -39,6 +40,13 @@ void UpdateList::Trim(size_t newLessThanOrEqualSize)
 	assert(newLessThanOrEqualSize <= updateList.size());
 	updateList.resize(newLessThanOrEqualSize);
 	// no need to modify the update status
+}
+
+void UpdateList::ResizeAllocated(size_t first, size_t count, size_t newSize, bool onlyNew)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::MarkAllocated(updateList, first, count, newSize, TypedTrue, onlyNew);
+	changed = true;
 }
 
 void UpdateList::SetUpdate(size_t first, size_t count)
@@ -122,7 +130,7 @@ std::optional<UpdateList::ConstIteratorPair> UpdateList::GetNext(const std::opti
 	const static auto Pred = [](ValueT v) { return (v == TypedFalse); };
 
 	auto beg = prev.has_value() ? prev.value().second : updateList.begin();
-	beg = std::find_if_not(beg, updateList.end(), Pred);
+	beg = updateList.begin() + KT1::NextMarked(updateList.data(), std::distance(updateList.begin(), beg), updateList.size()); // KT1 hook: skip unmarked slots
 	auto end = std::find_if(beg, updateList.end(), Pred);
 
 	if (beg == end)
@@ -137,7 +145,7 @@ std::optional<UpdateList::IteratorPair> UpdateList::GetNext(const std::optional<
 	const static auto Pred = [](ValueT v) { return (v == TypedFalse); };
 
 	auto beg = prev.has_value() ? prev.value().second : updateList.begin();
-	beg = std::find_if_not(beg, updateList.end(), Pred);
+	beg = updateList.begin() + KT1::NextMarked(updateList.data(), std::distance(updateList.begin(), beg), updateList.size()); // KT1 hook: skip unmarked slots
 	auto end = std::find_if(beg, updateList.end(), Pred);
 
 	if (beg == end)

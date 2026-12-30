@@ -23,6 +23,8 @@ CR_REG_METADATA(LocalModelPiece, (
 	CR_MEMBER(colvol),
 
 	CR_IGNORED(wasUpdated),
+	CR_IGNORED(mayStand),
+	CR_IGNORED(rest),
 	CR_MEMBER(noInterpolation),
 	CR_MEMBER(dirty),
 
@@ -72,6 +74,15 @@ LocalModelPiece::LocalModelPiece(const S3DModelPiece* piece)
 	children.reserve(piece->children.size());
 
 	colvol = new CollisionVolume(piece->GetCollisionVolume());
+	NamePiece();
+}
+
+void LocalModelPiece::NamePiece()
+{
+	if (original->kt1MayRest < 0)
+		original->kt1MayRest = KT1::Core::DrawHost::PosePause::MayRest(*original);
+
+	mayStand = (original->kt1MayRest > 0);
 }
 
 LocalModelPiece::~LocalModelPiece()
