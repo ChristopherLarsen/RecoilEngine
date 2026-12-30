@@ -149,8 +149,8 @@ private:
 	}
 	void Say(const char* why) const {
 		const auto& f = cutter->Last();
-		LOG("[AUTOCUT] %s: level %d (%s), %.1f fps, simulation %.2f, card %.2f, hold %.0f s", why, cutter->Level(),
-			Core::AutoCut::Name(cutter->Level()), f.rate, f.sim, f.gpu, cutter->Hold());
+		LOG("[AUTOCUT] %s: level %d (%s), %.1f fps, simulation %.2f, card %.2f%s, hold %.0f s", why, cutter->Level(),
+			Core::AutoCut::Name(cutter->Level()), f.rate, f.sim, f.gpu, f.extra ? " with extra pictures" : "", cutter->Hold());
 	}
 	static void Store(const std::string& command) {   // "shadows <on> [<size>]", "water <mode>" as settings
 		const size_t space = command.find(' ');

@@ -24,6 +24,7 @@ struct Picture {                // milliseconds
 	float sim = 0.0f;           // the match's steps in it
 	float idle = 0.0f;          // the wait for the display or a frame cap
 	float gpu = -1.0f;          // the graphics card's work; below 0: not known
+	bool extra = false;         // gpu may hold extra pictures the display thread drew during the steps
 };
 
 struct Config {
@@ -54,7 +55,7 @@ public:
 	int Level() const { return level; }
 	int CutCount() const { return cuts; }
 	int BackCount() const { return backs; }
-	struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; };   // a second, a second, share, share
+	struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
 	const Figures& Last() const { return last; }     // of the last look
 	float Hold() const { return hold; }
 

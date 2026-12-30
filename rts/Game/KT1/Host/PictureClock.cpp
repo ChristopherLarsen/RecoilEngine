@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 
+#include "Game/KT1/Host/AsyncView.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Misc/SpringTime.h"
@@ -94,6 +95,7 @@ Core::AutoCut::Picture Take() {
 	p.sim = steps;
 	p.idle = idle + (globalRendering->lastSwapBuffersDuration.isTime() ? globalRendering->lastSwapBuffersDuration.toMilliSecsf() : 0.0f);
 	p.gpu = card;
+	p.extra = AsyncView::HasGeometry();
 	last = now;
 	steps = idle = 0.0f;
 	return p;
