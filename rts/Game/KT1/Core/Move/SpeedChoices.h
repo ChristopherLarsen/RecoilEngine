@@ -32,6 +32,7 @@ struct SpeedChoices {
 	int hashOnce = 27;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
 	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
 	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum, not the match
+	int stepReads = 0;       // DESIGN: check mode, never for play: is everything counted that changes what a step of kt1hashonce 8 has read? n: compared after every n-th unit's turn (Host/StepReadsCheck.h)
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
@@ -55,6 +56,8 @@ struct SpeedChoices {
 	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits);
 	                        // over 20000: one army's order to more units than that starts half now, half in the next step, at any step rate (SPREAD_HALVES)
 	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
+	int findPlace = 0;      // DESIGN: an army's order looks for free places faster, for the same places: 1 the places given before are tested for a whole search at once
+	                        // (FormationLayout.h SpiralTaken), 2 a square is asked once an order whether a path class can stand there (StandMemory.h)
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
 };
@@ -77,6 +80,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
 	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
+	c.stepReads = read("kt1stepreads", c.stepReads, 100000);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 4095);
 	c.stepLight = read("kt1steplight", c.stepLight, 1023);
@@ -85,6 +89,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
 	c.orderSpread = read("kt1orderspread", c.orderSpread, 30000);
 	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 7);
+	c.findPlace = read("kt1findplace", c.findPlace, 3);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;
 	return c;
@@ -92,6 +97,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 
 inline SpeedChoices matchSpeed;   // this match's choices
 
+enum FindPlace : int { FIND_IN_ONE_GO = 1, FIND_REMEMBER = 2 };
 enum RuleDirect : int { RULE_BOTS = 1, RULE_SHOTS = 2, RULE_DEATHS = 4 };
 enum ListenAhead : int { LISTEN_REST = 1, LISTEN_LEAD = 2, LISTEN_TURN = 4, LISTEN_TRACK = 8, LISTEN_CHECK = 16, LISTEN_FX = 32, LISTEN_GIVERS = 64, LISTEN_TARGETS = 256, LISTEN_SHOTS = 512, LISTEN_REACH = 1024, LISTEN_DRIVES = 2048 };
 constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking the threads

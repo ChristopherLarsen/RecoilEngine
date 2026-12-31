@@ -13,6 +13,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "System/SpringMath.h" // FACING
 #include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Game/KT1/Core/Input/PressTarget.h" // KT1 hook: the target of a right click
 
 #define DEFAULT_GUI_CONFIG "ctrlpanel.txt"
 
@@ -116,6 +117,9 @@ public:
 private:
 	void GiveCommand(const Command& cmd, bool fromUser = true);
 	void GiveCommandsNow();
+	void KT1TakePressTarget(int x, int y);
+	void KT1LookPressTarget();
+	Command KT1ReleaseCommand(int x, int y, int button, const float3& cameraPos, const float3& mouseDir);
 	void ResizeIconArray(size_t size);
 	void AppendPrevAndNext(std::vector<SCommandDescription>& cmds);
 	void ConvertCommands(std::vector<SCommandDescription>& cmds);
@@ -186,6 +190,7 @@ private:
 	int activePage = 0;
 	int defaultCmdMemory = -1;
 	int explicitCommand = -1;
+	KT1::Core::Input::PressTarget kt1Press;
 	int curIconCommand = -1;
 
 	int actionOffset = 0;

@@ -15,6 +15,8 @@
 
 namespace KT1::Core::FxGuard {
 
+inline constexpr bool AUTO_MARKS_DEFAULT = false;   // KardashevAutoMarks: off until its picture has been seen on a screen (release 1288)
+
 struct GuardConfig {
 	float threshold = 60.0f;   // DESIGN (owner 2026-10-28): below this average, new optional effects are skipped
 	float resume = 63.0f;      // DESIGN (owner 2026-10-28): back on only above this
@@ -23,6 +25,14 @@ struct GuardConfig {
 	float warmup = 1.0f;       // DESIGN: seconds before the first decision
 	float maxFrame = 1.0f;     // DESIGN: a longer frame counts as this long
 	float hold = 4.0f;         // DESIGN (flicker bug 2026-11-05): seconds a state is kept
+	// What the limit saves lifts the average over resume at once (display at 60: 40 full, 58 limited), so with hold alone the effects
+	// came and went every 10 s, 146 changes in 20 minutes (Christopher's match of 2026-12-26). So:
+	float slow = 6.0f;         // DESIGN: seconds the average stays below threshold first; more than the window, so one hitch is no reason
+	float calm = 60.0f;        // DESIGN: seconds it stays above resume, unbroken, before the effects come back
+	float kept = 120.0f;       // DESIGN: limited again within these seconds of coming back: that was too early,
+	float more = 4.0f;         // DESIGN: and the next calm is this many times as long
+	float calmMost = 960.0f;   // DESIGN: up to this; a return that lasted makes it as many times shorter again
+	void Unsteady() { slow = calm = 0.0f; more = 1.0f; }   // as before 2026-12-31
 };
 
 // the figures for a display: with vsync at most these shares of its refresh rate (owner 2026-10-30); hz 0: unknown
@@ -30,7 +40,7 @@ GuardConfig ForDisplay(GuardConfig base, bool vsync, float hz);
 
 class Guard {
 public:
-	explicit Guard(const GuardConfig& config = {}): cfg(config) {}
+	explicit Guard(const GuardConfig& config = {}): cfg(config), calm(config.calm) {}
 	void Frame(float dt);
 	std::optional<float> Average() const;
 	void Force(std::optional<float> average);   // test hook: an average instead of the measured one
@@ -38,6 +48,7 @@ public:
 	bool Limiting() const { return enabled && limiting; }
 	int Changes() const { return changes; }
 	float Clock() const { return clock; }
+	float Calm() const { return calm; }   // seconds the next return waits
 	const GuardConfig& Config() const { return cfg; }
 
 private:
@@ -48,6 +59,8 @@ private:
 	std::deque<Slice> slices;
 	int frames = 0, changes = 0;
 	float time = 0.0f, clock = 0.0f, since = std::numeric_limits<float>::infinity();
+	float calm;
+	std::optional<float> metFrom, backAt;   // the average asks for a change since; the last return
 	std::optional<float> forced;
 };
 
@@ -64,7 +77,8 @@ constexpr const char* PLAYER_SUFFIX = "Player";
 // the older effect settings lowered in the session overlay, and given back
 class Overlay {
 public:
-	void Apply(bool decalsOn, bool limiting, const SettingsIo& io);
+	// marks: the limit also stops new ground marks; false where they fade by themselves (Core/AutoCut MarksConfig)
+	void Apply(bool decalsOn, bool limiting, const SettingsIo& io, bool marks = true);
 	void Release(const SettingsIo& io);
 private:
 	struct Mine { std::string player, value; };

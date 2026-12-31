@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Formations/GuardRings.h"
+#include "Game/KT1/Core/Formations/StandMemory.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 
@@ -83,7 +84,7 @@ private:
 	void Lay(int frame, size_t at);                         // this batch gets its places and stays in line
 	void GiveLaid(const Core::Formations::Batch& b);
 	static MoveOrder OrderOf(const Core::Formations::Batch& b);
-	Core::Formations::Planned Place(CUnit& u, const Core::Formations::Slot& s, int32_t group, const MoveOrder& o, Core::Formations::AssignedGrid& assigned) const;
+	Core::Formations::Planned Place(CUnit& u, const Core::Formations::Slot& s, int32_t group, const MoveOrder& o, Core::Formations::AssignedGrid& assigned, Core::Formations::StandMemory& ground) const;
 	void GivePlace(const Core::Formations::Planned& p, const Core::Formations::MoveFacts& facts, const MoveOrder& o);
 	void GiveLater(const Core::Formations::Later& order);
 	bool WaitsBehind(const Command& c, const CUnit& u, int32_t player);   // kt1orderspread: the order waits behind the unit's batch

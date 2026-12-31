@@ -119,6 +119,9 @@ public:
  	 * and performs the search within a sphere or cylinder depending on @c spherical
 	 */
 	void GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical = true);
+	// KT1: the immobile ones of GetUnitsExact(qfq, pos, radius, false), in the same order. The place of a mobile unit is not read:
+	// another thread may be writing it (StepAhead.h)
+	void GetImmobileUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius);
 	// KT1: the same units in the same order as GetUnitsExact(qfq, pos, radius, false), testing the distance on the copies
 	// by unit id, so a unit out of reach is not read
 	void GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius);

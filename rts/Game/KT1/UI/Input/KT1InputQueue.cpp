@@ -822,7 +822,7 @@ private:
 				if (queue[j].id != Input::MOVE) continue;
 				I::Order patrol = queue[j];
 				patrol.id = Input::PATROL;
-				Replace(u, patrol, j, queue[j].params);
+				Replace(u, patrol, queue[j].params);
 			}
 		}
 	}
@@ -920,10 +920,10 @@ private:
 		const auto p = Ground(x, y);
 		return p ? std::optional<I::Drop>(I::Drop{I::Drop::Kind::Ground, 0, *p, false}) : std::nullopt;
 	}
-	// the order in place i of a queue, given again with other params
-	void Replace(int unit, const I::Order& c, size_t i, const std::vector<float>& params) const {
-		Input::Give(L, {unit}, Input::INSERT, I::InsertAt(i, c, params), Input::ALT);
-		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+	// an order of a queue, given again with other params: put before the old one by its tag (no ALT), as its place can change on the way there
+	void Replace(int unit, const I::Order& c, const std::vector<float>& params) const {
+		Input::Give(L, {unit}, Input::INSERT, I::InsertAt(c.tag, c, params), 0);
+		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)}, c.id == Input::PATROL ? Input::META : 0);   // META: its drive goes on to the new place
 	}
 	// the playable area, or the whole map
 	static I::Area Playable() {
@@ -938,7 +938,7 @@ private:
 		if (!dest) return;
 		dest = I::Inside(*dest, Playable());
 		EditRallies(w, *dest);
-		OnHeldPoints(w, [&](int unit, size_t i, const I::Order& c) { Replace(unit, c, i, I::MovedParams(c, *dest)); });
+		OnHeldPoints(w, [&](int unit, size_t, const I::Order& c) { Replace(unit, c, I::MovedParams(c, *dest)); });
 	}
 	// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): the order leaves every own factory's rally and every unit that has it
 	void RemoveRally(const Waypoint& w) const {
@@ -1052,7 +1052,7 @@ private:
 		if (dest && !I::IsBuildDrag(w.cmd)) dest = I::Inside(*dest, Playable());   // a snapped site is not moved off its cell
 		if (!w.target) {
 			if (!dest) return;
-			OnHeldPoints(w, [&](int u, size_t i, const I::Order& c) { Replace(u, c, i, I::MovedParams(c, *dest)); });
+			OnHeldPoints(w, [&](int u, size_t, const I::Order& c) { Replace(u, c, I::MovedParams(c, *dest)); });
 			EditRallies(w, *dest);
 			return;
 		}
@@ -1067,8 +1067,8 @@ private:
 				if (c.id != w.cmd || c.params.size() != 1 || c.params[0] != *w.target) continue;
 				if (unitTarget) {
 					if (const auto to = at ? I::NearestOf(army, *at, u) : std::nullopt; to && static_cast<float>(*to) != *w.target)
-						Replace(u, c, i, {static_cast<float>(*to)});
-				} else if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
+						Replace(u, c, {static_cast<float>(*to)});
+				} else if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, *params);
 				break;
 			}
 		}

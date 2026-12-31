@@ -7,6 +7,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Builders/BuildersApi.h"
 #include <set>
+#include <utility>
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/KT1/Core/HudKit/CardFacts.h"
@@ -34,6 +35,7 @@
 #include "Game/KT1/Host/PickTarget.h"
 #include "Game/Players/Player.h"
 #include "Game/SelectedUnitsHandler.h"
+#include "Game/SupComLocalView.h"
 #include "Game/SupComSelect.h"
 #include "Game/UI/GuiHandler.h"
 #include "Game/UI/KeyCodes.h"
@@ -858,6 +860,18 @@ std::optional<int> PickedAt(int x, int y) {
 		return gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) != 0;
 	});
 }
+bool Orderable(int id) {
+	const CUnit* u = id < 0 ? nullptr : unitHandler.GetUnit(id);
+	return u != nullptr && !u->isDead && (SupComLocalView::OrderFullView() || u->allyteam == gu->myAllyTeam
+		|| (u->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) != 0);
+}
+bool OrderableFeature(int id) {
+	const CFeature* f = id < 0 ? nullptr : featureHandler.GetFeature(id);
+	return f != nullptr && !f->deleteMe && (SupComLocalView::OrderFullView() || f->IsInLosForAllyTeam(gu->myAllyTeam));
+}
+static int spotOrder = 0;
+void SetSpotOrder(int order) { spotOrder = order; }
+bool TakeSpotOrder(int order) { return order != 0 && std::exchange(spotOrder, 0) == order; }
 std::optional<Spot> Ground(int x, int y) {
 	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;
 	const float range = camera->GetFarPlaneDist() * 1.4f;   // DESIGN: as Spring.TraceScreenRay

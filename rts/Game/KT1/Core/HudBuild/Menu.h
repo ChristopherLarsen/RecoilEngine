@@ -20,6 +20,14 @@ namespace KT1::Core::HudBuild {
 
 using HudKit::Def;
 
+// Alt-clicking an upgrade clears the factory's orders in a separate command, so the click has to know first that the
+// upgrade will be taken: an unfinished factory refuses it unless it may queue while being built (eco_frame's rule).
+// `built` is the factory's own progress, not its product's; empty: not readable. nullptr: the click may go on.
+inline const char* AltUpgradeRefusal(bool queuesUnbuilt, std::optional<float> built) {
+	if (queuesUnbuilt || (built && *built >= 1.0f)) return nullptr;
+	return built ? "Finish the factory first" : "Cannot verify factory upgrade";
+}
+
 constexpr int COLS = 10, ROWS = 2, QUEUE_MAX = 6; // DESIGN: KT1 glass grid and compact queue
 enum Type { BUILD, SELECTION, UPGRADES, TYPES };  // REQ UI-202
 enum Tier { T1, T2, T3, SUPER, TEMPLATES, TIERS }; // REQ UI-209, UI-210

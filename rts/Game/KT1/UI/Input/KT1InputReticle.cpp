@@ -6,12 +6,16 @@
 
 #include "Game/KT1/Core/HudMarks/ZoomCap.h"
 #include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Core/Input/ReticleMesh.h"
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GL/myGL.h"
+#include "System/Config/ConfigHandler.h"
 
 #include <algorithm>
+
+CONFIG(bool, KT1ReticleBatch).defaultValue(KT1::Core::Input::RETICLE_BATCH_DEFAULT).description("The markers of the selected units go to the graphics card in one piece. Off: a call to the driver for each point; the picture is the same.");
 
 namespace KT1 {
 namespace {
@@ -30,7 +34,7 @@ constexpr float WHITE = 0.95f, DARK = 0.7f;                // DESIGN: the stroke
 constexpr float AROUND = 1.5f, OFFSET = -4.0f;             // DESIGN: view test, depth bias
 constexpr I::Xz SIGNS[] = {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -1.0f}};
 
-struct Tone { float grey, alpha; };
+using Tone = I::ReticleTone;
 
 // a band on the ground along a bracket from offset d1 to d2 (across the line), split so it follows the slope; mitred joins
 void Band(float cx, float cz, float base, const I::Bracket& pts, float d1, float d2, Tone a, Tone b) {
@@ -71,7 +75,7 @@ protected:
 	}
 
 private:
-	struct Place { float x, z, base, half, stroke, share; };
+	using Place = I::ReticleSite;
 
 	void Draw() {
 		std::vector<Place> list;
@@ -98,6 +102,17 @@ private:
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		constexpr Tone edge{0.0f, DARK}, out{0.0f, 0.0f}, white{1.0f, WHITE};
+		if (configHandler->GetBool("KT1ReticleBatch")) {
+			const auto& points = mesh.Build(list, {LIFT, STEP, GLOW, edge, out, white}, [](float x, float z) { return U::Height(x, z); });
+			glBindBuffer(GL_ARRAY_BUFFER, 0);
+			glEnableClientState(GL_VERTEX_ARRAY);
+			glEnableClientState(GL_COLOR_ARRAY);
+			glVertexPointer(3, GL_FLOAT, sizeof(I::ReticlePoint), &points[0].x);   // DESIGN: x, y, z
+			glColorPointer(4, GL_FLOAT, sizeof(I::ReticlePoint), &points[0].r);    // DESIGN: r, g, b, a
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, static_cast<GLsizei>(points.size()));
+			glDisableClientState(GL_COLOR_ARRAY);
+			glDisableClientState(GL_VERTEX_ARRAY);
+		} else {
 		// all glows first, so a neighbour's glow never covers a stroke
 		for (const auto& p: list) for (const auto& s: SIGNS) {
 			const float h = p.stroke * 0.5f, glow = GLOW * p.share;
@@ -110,12 +125,14 @@ private:
 			const float h = p.stroke * 0.5f;
 			Band(p.x, p.z, p.base, I::ReticleBracket(p.half, s.x, s.z, p.share), -h, h, white, white);
 		}
+		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glDisable(GL_DEPTH_TEST);
 	}
 
 	std::vector<int> drawn;
+	I::ReticleMesh mesh;
 };
 
 } // namespace

@@ -90,7 +90,7 @@ inline void Figures(const HudScoreRow& row, const Look& look) {
 	if (row.count) {
 		const float n = *row.count;
 		// The player list includes walls at one tenth. Keep finer cap costs and whole counts intact.
-		if (Bulkhead() && !look.observer && std::trunc(n) != n && std::round(n * 10.0f) / 10.0f == n)
+		if (!look.observer && std::trunc(n) != n && std::round(n * 10.0f) / 10.0f == n)
 			spring_lua_ftoa(n, count, 1);
 		else
 			lua_number2str(count, n);

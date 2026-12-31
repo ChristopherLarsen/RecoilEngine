@@ -19,6 +19,7 @@
 #include "OrdersInternal.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h"
+#include "Game/KT1/Rules/Orders/WorkOrder.h"
 
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 
@@ -191,8 +192,10 @@ void InsertAhead(int unit, int commandID, std::span<const float> params, CO::Own
 	const CUnit* u = unitHandler.GetUnit(unit);
 	CO::State* s = State();
 	if (u == nullptr || s == nullptr || u->commandAI->commandQue.empty()) return;
-	const Command& front = u->commandAI->commandQue.front();
+	auto& now = u->commandAI->commandQue;
+	Command& front = now.front();
 	if (front.GetID() != commandID) return;
+	KT1LinkFront(now);   // DS-000042: it goes when that order goes
 	const auto slot = s->Track(unit, u->unitDef->id);
 	if (slot != Core::DenseIndex::NONE) s->own[slot] = CO::OwnStep{front.GetTag(), kind, target};
 }

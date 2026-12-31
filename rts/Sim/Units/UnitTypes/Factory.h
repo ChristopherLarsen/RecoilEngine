@@ -45,7 +45,8 @@ public:
 	struct KT1Carry { const UnitDef* def = nullptr; float progress = 0.0f; bool pause = false; };
 	KT1Carry KT1CarryOf(bool hostile) const;   // def nullptr: it carries none
 	void KT1TakeCarry(const KT1Carry& carry);
-	bool KT1CarryWaits() const;                // the kept build is still queued and has not started again
+	const Command* KT1CarryOrder() const;      // the kept build's order while it waits, else nullptr
+	bool KT1CarryWaits() const { return KT1CarryOrder() != nullptr; }                // the kept build is still queued and has not started again
 
 	const NanoPieceCache& GetNanoPieceCache() const { return nanoPieceCache; }
 	      NanoPieceCache& GetNanoPieceCache()       { return nanoPieceCache; }

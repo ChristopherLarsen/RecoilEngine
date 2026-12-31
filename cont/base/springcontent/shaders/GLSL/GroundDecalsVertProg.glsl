@@ -19,6 +19,7 @@ uniform vec4 mapDims; //mapxy; 1.0 / mapxy
 uniform float curAdjustedFrame;
 uniform float cutFade; // supcom (RND-005 R13): a decal with a cut-off starts fading at cutFade x its cut-off
 uniform float cutZoom; // KT1 (RND-006 R3): the camera zoom distance, elmos; below 0: none
+uniform vec2 markShare; // KT1 AutoCut: how strongly tracks and scorch marks (x) and building plates (y) show; 0: not drawn
 uniform float treadMaxDistSq; // KT1: tread tracks farther than this (squared ground distance to the camera) are not drawn
 uniform vec4 distanceFade; // supcom: near, far (camera distance, elmos), tracks (1 = fade track decals too), unused
 
@@ -282,6 +283,12 @@ void main() {
 		vAlpha   *= cut;
 		vPriorMask.z *= cut;
 	}
+
+	// KT1 AutoCut: the map's own ground pictures stay as they are
+	float shown = decalType == 1u ? markShare.y : (mapDressing ? 1.0 : markShare.x);
+	alphaMax *= shown;
+	vAlpha   *= shown;
+	vPriorMask.z *= shown;
 
 	vDecalType = float(decalType); //copy type only, don't care about ID
 

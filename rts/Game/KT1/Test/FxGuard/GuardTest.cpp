@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Front/Presets.h"
 #include "Game/KT1/Core/FxGuard/Guard.h"
 
 #include <map>
@@ -33,7 +34,9 @@ struct Fake {
 } // namespace
 
 KT1_CASE("FXG-GUARD", "the average limits below the threshold, resumes above, and holds a state") {
-	Guard g;
+	GuardConfig quick;
+	quick.Unsteady();
+	Guard g(quick);
 	KT1_CHECK(!g.Average().has_value());
 	Feed(g, 50.0f, 2.0f);
 	KT1_CHECK(g.Limiting());
@@ -49,6 +52,52 @@ KT1_CASE("FXG-GUARD", "the average limits below the threshold, resumes above, an
 	const GuardConfig c = ForDisplay({}, true, 60.0f);
 	KT1_CHECK(c.threshold > 53.9f && c.threshold < 54.1f && c.resume > 56.3f && c.resume < 56.5f);
 	KT1_CHECK(ForDisplay({}, true, 144.0f).threshold == 60.0f);
+}
+
+namespace {
+// pictures a second: with everything, and while the guard limits, as in the match of 2026-12-26 (display at 60)
+int Changes(GuardConfig c, float seconds, float full, float limited) {
+	Guard g(ForDisplay(c, true, 60.0f));
+	while (g.Clock() < seconds) g.Frame(1.0f / (g.Limiting() ? limited : full));
+	return g.Changes();
+}
+} // namespace
+
+KT1_CASE("FXG-GUARD-STEADY", "what the limit saves does not bring the effects straight back: a match that switched every 5 s switches a few times") {
+	GuardConfig before;
+	before.Unsteady();
+	KT1_CHECK(Changes(before, 1200.0f, 40.0f, 58.5f) > 100);
+	KT1_CHECK(Changes({}, 1200.0f, 40.0f, 58.5f) <= 5);
+	KT1_CHECK_EQ(Changes({}, 1200.0f, 40.0f, 50.0f), 1);     // slow even without them: they stay away
+	KT1_CHECK_EQ(Changes({}, 1200.0f, 58.5f, 58.5f), 0);
+}
+
+KT1_CASE("FXG-GUARD-CALM", "a hitch cuts nothing, a slow stretch does; back after an unbroken minute, four times later when that was too early") {
+	Guard g(ForDisplay({}, true, 60.0f));
+	Feed(g, 60.0f, 20.0f);
+	g.Frame(1.0f);                         // a hitch of a second
+	Feed(g, 60.0f, 20.0f);
+	KT1_CHECK_EQ(g.Changes(), 0);
+	Feed(g, 40.0f, 12.0f);
+	KT1_CHECK(g.Limiting());
+	Feed(g, 60.0f, 50.0f);
+	Feed(g, 50.0f, 5.0f);                  // the minute is broken: it starts anew
+	Feed(g, 60.0f, 50.0f);
+	KT1_CHECK(g.Limiting());
+	Feed(g, 60.0f, 20.0f);
+	KT1_CHECK(!g.Limiting());
+	KT1_CHECK_EQ(g.Calm(), 60.0f);
+	Feed(g, 40.0f, 12.0f);
+	KT1_CHECK(g.Limiting());
+	KT1_CHECK_EQ(g.Calm(), 240.0f);
+	Feed(g, 60.0f, 200.0f);
+	KT1_CHECK(g.Limiting());
+	Feed(g, 60.0f, 60.0f);
+	KT1_CHECK(!g.Limiting());
+	Feed(g, 60.0f, 200.0f);                // this return lasted
+	Feed(g, 40.0f, 12.0f);
+	KT1_CHECK(g.Limiting());
+	KT1_CHECK_EQ(g.Calm(), 60.0f);
 }
 
 KT1_CASE("FXG-OVERLAY", "lowers and gives back the player's values") {
@@ -67,6 +116,21 @@ KT1_CASE("FXG-OVERLAY", "lowers and gives back the player's values") {
 	o.Release(f.Io());
 	KT1_CHECK_EQ(f.set["KardashevDecalScale"], "1");
 	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "1.5");
+}
+
+KT1_CASE("FXG-OVERLAY-MARKS", "where the marks fade by themselves, the limit leaves their values alone and gives back what it held") {
+	Fake f;
+	Overlay o;
+	o.Apply(true, true, f.Io(), false);
+	KT1_CHECK(f.set["KardashevDecalScale"].empty() && f.set["KardashevTrackScale"].empty());
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.5");
+	o.Apply(true, true, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "0");
+	o.Apply(true, true, f.Io(), false);
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "1");
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.5");
+	o.Apply(false, true, f.Io(), false);   // the player's decal switch still counts
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "0");
 }
 
 KT1_CASE("FXG-OVERLAY-PLAYER", "publishes the player's own value while it holds one, for once-per-match setup") {
@@ -136,4 +200,14 @@ KT1_CASE("FXG-ULTRA", "Ultra retains the player's shadow choice under sustained 
 		KT1_CHECK_EQ(f.set["Shadows"], shadows);
 		KT1_CHECK_EQ(f.set["Water"], "4");
 	}
+}
+
+KT1_CASE("FXG-MARKS-DEFAULT", "the fading ground marks are off unless a player switches them on, in the settings too") {
+	KT1_CHECK(!AUTO_MARKS_DEFAULT);
+	bool found = false;
+	for (const auto& effect: KT1::Core::Front::EFFECTS) if (std::string(effect.key) == "KardashevAutoMarks") {
+		found = true;
+		KT1_CHECK(!KT1::Core::Front::EffectOn("", effect.def) && KT1::Core::Front::EffectOn("1", effect.def));
+	}
+	KT1_CHECK(found);
 }
