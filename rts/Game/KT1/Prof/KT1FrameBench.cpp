@@ -64,6 +64,13 @@ constexpr const char* TIMERS[] = {
 	"KT1::AsyncView::Opaque", "KT1::FarView", "KT1::FxBuild", "KT1::UnitFx", "KT1::UnitMaterial", "KT1::GroundShade", "KT1::VisionFog",
 	"KT1::MinimapModels", "KT1::MinimapUnits", "KT1::ShotFollower", "KT1::Icons::Rebuild", "Lua::Callins::Unsynced", "Lua::Callins::Synced",
 	"Lua::CollectGarbage::Unsynced", "Sim",
+	// a panel's drawing in the world; the rings: in InputView's, the outline in their drawing
+	"HUD::native_HudBuildSites::DrawWorld", "HUD::native_HudConnection::DrawWorld", "HUD::native_HudRally::DrawWorld",
+	"HUD::native_UnitMarks::DrawWorld", "HUD::native_HudOrderLines::DrawWorld", "HUD::native_HudPings::DrawWorld",
+	"HUD::native_HudPlacement::DrawWorld", "HUD::native_HudTutorial::DrawWorld", "HUD::native_InputFormation::DrawWorld",
+	"HUD::native_InputQueue::DrawWorld", "HUD::native_InputView::DrawWorld", "HUD::native_HudTerrain::DrawWorldPreUnit",
+	"HUD::native_MassPoints::DrawWorldPreUnit", "HUD::native_UnitMarks::DrawWorldPreUnit", "HUD::native_InputCursor::DrawWorldPreUnit",
+	"HUD::native_InputReticle::DrawWorldPreUnit", "KT1::Rings::Draw", "KT1::Rings::Outline",
 };
 constexpr size_t TIMER_COUNT = std::size(TIMERS);
 constexpr int COUNT_EVERY = 30;                // DESIGN: the plan's: every 30th picture is counted
