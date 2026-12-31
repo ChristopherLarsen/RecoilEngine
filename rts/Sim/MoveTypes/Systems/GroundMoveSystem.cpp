@@ -12,6 +12,7 @@
 #include "Sim/Units/SupComUnitState.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
+#include "Game/KT1/Host/StepReadsCheck.h" // KT1 hook: check mode kt1stepreads
 #include "Game/KT1/Core/Move/JobRange.h"
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
@@ -366,6 +367,7 @@ void GroundMoveSystem::Update() {
             // others' steps take a unit that they may not push away for a structure, and it moves itself: then none is worked out ahead
             const bool fast = std::any_of(turns.begin(), turns.end(), [](int id) { return unitHandler.GetUnit(id)->moveType->IsPushResistant(); });
             if (fast) CSupComGroundMoveType::StandsFast();
+            KT1::StepReadsCheck::Begin(turns);
             const bool trace = std::exchange(KT1::StepCosts::trace, false);  // the split times are the main thread's
             const bool timers = std::exchange(SupComMoveTimers::on, false);
             if (!fast) for_mt_chunk(0, int(view.size()), [&view](const int i) {
@@ -377,6 +379,7 @@ void GroundMoveSystem::Update() {
             SupComMoveTimers::on = timers;
         }
         CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
+        if (steps) KT1::StepReadsCheck::LoopStarts();
         const bool rounds = steps && CSupComGroundMoveType::BeginLooksRoundAhead(); // KT1 hook: whom each gives way to (kt1hashonce 16)
         if (rounds) {
             for_mt_chunk(0, int(view.size()), [&view](const int i) {
@@ -406,10 +409,12 @@ void GroundMoveSystem::Update() {
                 // supcom: idle half rate (SupComHalfRate::PlanOffTick); the map edge still holds every tick (MAP-EDGE-UNIT-INSIDE)
                 if (unit->GetTransporter() == nullptr && !unit->IsSkidding() && !unit->IsFalling())
                     moveType->KeepInsideMap();
+                KT1::StepReadsCheck::AfterTurn(unit);
                 CSupComGroundMoveType::CrossUnitDone(unit);
                 return;
             }
             const bool sample = KT1::StepCosts::Sample(gs->frameNum, unitId.value); // KT1 hook: Ground split, x13
+            KT1::StepReadsCheck::BeforeTurn(unit);
             bool moved;
             {
                 KT1::StepCosts::Slice timer(KT1::StepCosts::GUpdate, sample);
@@ -420,12 +425,14 @@ void GroundMoveSystem::Update() {
                 KT1::StepCosts::Slice timer(KT1::StepCosts::GMoved, sample);
                 eventHandler.UnitMoved(unit);
             }
+            KT1::StepReadsCheck::AfterTurn(unit);
             CSupComGroundMoveType::CrossUnitDone(unit); // KT1 hook: march cost
 
             #ifndef NDEBUG
             unit->SanityCheck();
             #endif
         });
+        KT1::StepReadsCheck::LoopEnds();
         CSupComGroundMoveType::BeginCrossStep(false);
     }
 	SupComMoveTimers::Flush();
