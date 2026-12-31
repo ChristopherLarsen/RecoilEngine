@@ -96,6 +96,14 @@ inline std::vector<int32_t> BoardingOrder(const std::vector<int32_t>& pending, c
 	return order;
 }
 
+// Whether one that stands at the beacon goes aboard on this trip (`taken`: who fits, in BoardingOrder) and is not called yet: the
+// rider then stands with it, and the route calls them together at its next look. Sent straight aboard it would start the load, and
+// those standing would not be called until that load had ended (FERRY-E1 at 10 steps a second: the first two stayed behind).
+inline bool StandsWithEarlier(const std::vector<int32_t>& standing, const std::vector<int32_t>& pending, const std::vector<int32_t>& taken, int32_t rider) {
+	const auto in = [](const std::vector<int32_t>& list, int32_t u) { return std::find(list.begin(), list.end(), u) != list.end(); };
+	return std::any_of(standing.begin(), standing.end(), [&](int32_t u) { return u != rider && !in(pending, u) && in(taken, u); });
+}
+
 using FerryRiders = std::map<int32_t, FerryRider>;
 // an order with Shift to a unit that waits or rides. true: kept. The exit's own orders are not
 inline bool AddBehindWait(FerryRiders& riders, int32_t unit, bool exitOrder, AddedOrder order) {
