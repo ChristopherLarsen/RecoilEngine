@@ -19,6 +19,12 @@ const char* Name(int level);
 Cuts At(int level);                                  // every step up to this one
 Cuts Toward(const Cuts& now, const Cuts& wanted, float seconds);   // distances slide, so nothing pops
 
+// The ground marks' own steps (owner 2026-12-30: "Agree, implement"), for a Controller with MarksConfig: they go by the picture rate
+// alone and need none of the steps above. The map's own ground pictures stay.
+enum MarksStep { AllMarks, NoTraces, NoPlates, MarksCount };
+const char* MarksName(int level);
+Cuts MarksAt(int level);
+
 struct Picture {                // milliseconds
 	float wall = 0.0f;          // from the picture before it
 	float sim = 0.0f;           // the match's steps in it
@@ -37,6 +43,8 @@ struct Config {
 	float holdMost = 120.0f;    // DESIGN: doubled up to this when a look that came back had to go again
 	float relapse = 30.0f;      // DESIGN: seconds in which a new cut counts as that   // KT1 lint: allow frame-literal seconds
 	float gap = 1000.0f;        // DESIGN: ms; a longer picture is a pause or another window, not a slow one
+	int top = TOP;              // the steps there are
+	bool rateOnly = false;      // a low rate is enough, whatever the limit is
 	float busyShare = 0.6f;     // DESIGN: less work than this share of a picture: a cap or the display sets the rate
 	// Shares of the time, from the benchmark's windows: bases and close fights have the simulation at 0.25 to 0.52 and the card at
 	// 0.85 to 0.91; fights and marches of 2,000 a side 0.72 to 0.83 and 0.28 to 0.55. Between the two pairs nothing changes.
@@ -55,7 +63,17 @@ public:
 	int Level() const { return level; }
 	int CutCount() const { return cuts; }
 	int BackCount() const { return backs; }
-	struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
+	inline Config MarksConfig() {
+	Config c;
+	c.cutBelow = 50.0f;         // DESIGN: pictures a second
+	c.backAbove = 72.0f;        // DESIGN: far enough above that what the marks cost does not bring the low rate back
+	c.settle = 2.25f;           // DESIGN: seconds; a step has faded by then (Toward), so the next look sees all it saved
+	c.top = MarksCount - 1;     // DESIGN: the last step
+	c.rateOnly = true;
+	return c;
+}
+
+struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
 	const Figures& Last() const { return last; }     // of the last look
 	float Hold() const { return hold; }
 

@@ -240,7 +240,8 @@ inline constexpr Effect EFFECTS[] = {{"lights", "KardashevFxLights", "Dynamic li
 	{"decals", "KardashevFxDecals", "Ground decals (scorch marks, tracks, build footprints)", true}, {"blasts", "KardashevFxBlasts", "Explosion smoke and debris", true},
 	{"buildfx", "KardashevFxBuild", "Build and reclaim beams", true}, {"shields", "KardashevFxShields", "Shield detail (hit ripples, flicker, collapse)", true},
 	{"cloak", "KardashevFxCloak", "Cloak haze, ally outlines, decloak flash", true}, {"shake", "KardashevFxShake", "Camera shake", true},
-	{"guard", "KardashevFxGuard", "Lower visuals to keep 30 FPS", true}};
+	{"guard", "KardashevFxGuard", "Limit effects when FPS is below 60", true},
+	{"automarks", "KardashevAutoMarks", "Fade tracks, scorch marks and building plates when FPS is low", true}};
 inline bool EffectOn(const std::string& text, bool def) {
 	const auto v = Lower(BuildStamp::Trim(text));
 	if (v == "1" || v == "true") return true;

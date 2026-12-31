@@ -2,10 +2,12 @@
 // KT1 draw system: FxGuard (version 1). The frame rate guard of the optional effects and the step-down of shadows and
 // water at the start of a match. With KT1AutoCut both make way for Core/AutoCut: looks are given up step by step to stay above
 // 30 pictures a second, only while drawing is the limit, never water (owner 2026-12-30). The switch KardashevFxGuard serves either.
+// The ground marks have their own steps, on by default: with KardashevAutoMarks tracks and scorch marks, then building plates fade out
+// while the pictures are slow and fade in again (MarksConfig). The older limit then leaves the marks alone.
 // Replaces:   LuaUI/Widgets/gfx_fx_guard.lua, gfx_ladder.lua, LuaUI/fx/guard.lua, fx/overlay.lua, lib/gfx_ladder.lua
 // Switch:     mod option kt1_fxguard (unset: kt1_fam_effects, else off). Off on the front end.
 // Reads:      config settings (the effect switches, VSync), the window's refresh rate, mod options fxopt_force,
-//             fxopt_test, perf_fps, ladder_seconds
+//             fxopt_test, perf_fps, perf_marks, ladder_seconds
 // Writes:     the session overlay of KardashevFxGuardLimiting, KardashevDecalScale, KardashevTrackScale and
 //             KardashevFxScale; the settings the steps change, put back when the game ends
 // Draws:      nothing
@@ -43,6 +45,7 @@ namespace {
 namespace G = Core::FxGuard;
 constexpr const char* NAME = "FxGuard";
 constexpr const char* STATE_KEY = "KardashevFxGuardLimiting";
+constexpr const char* MARKS_KEY = "KardashevAutoMarks";   // the player's switch, on unless set
 constexpr float POLL = 0.5f;       // DESIGN: seconds between looks at the switches
 constexpr float LOG_EVERY = 5.0f;  // DESIGN: seconds between lines of a test run
 
@@ -121,10 +124,11 @@ public:
 		sinceRead = 0.0f;
 		if (!guard) return;
 		const bool on = Looks::SettingOn("KardashevFxGuard", true);
-		guard->SetEnabled(on && !cutter);
+		guard->SetEnabled(on && (!cutter || marksOnly));
 		if (cutter) {
-			PictureClock::Watch(on);
-			if (cutter->SetOn(on)) LOG("[AUTOCUT] switched off: everything back");
+			const bool cutting = marksOnly ? Looks::SettingOn(MARKS_KEY, true) && Looks::SettingOn("KardashevFxDecals", true) : on;
+			PictureClock::Watch(cutting);
+			if (cutter->SetOn(cutting)) LOG("[AUTOCUT] switched off: everything back");
 		}
 		const bool limiting = guard->Limiting();
 		if (!told || *told != limiting) {
@@ -133,7 +137,7 @@ public:
 			LOG("[FXGUARD] %s (average %.1f fps; flip %d at %.1f s)", limiting ? "limiting" : "clear",
 				guard->Average().value_or(0.0f), guard->Changes(), guard->Clock());
 		}
-		overlay.Apply(Looks::SettingOn("KardashevFxDecals", true), limiting, SESSION);
+		overlay.Apply(Looks::SettingOn("KardashevFxDecals", true), limiting, SESSION, !(marksOnly && cutter && cutter->On()));
 	}
 
 	std::unique_ptr<G::Guard> guard;
@@ -145,12 +149,12 @@ private:
 		namespace A = Core::AutoCut;
 		const A::Picture p = PictureClock::Take();
 		if (cutter->Frame(p)) Say("change");
-		PictureCuts::now = A::Toward(PictureCuts::now, cutter->On() ? A::At(cutter->Level()) : A::Cuts{}, dt);
+		PictureCuts::now = A::Toward(PictureCuts::now, cutter->On() ? marksOnly ? A::MarksAt(cutter->Level()) : A::At(cutter->Level()) : A::Cuts{}, dt);
 	}
 	void Say(const char* why) const {
 		const auto& f = cutter->Last();
 		LOG("[AUTOCUT] %s: level %d (%s), %.1f fps, simulation %.2f, card %.2f%s, hold %.0f s", why, cutter->Level(),
-			Core::AutoCut::Name(cutter->Level()), f.rate, f.sim, f.gpu, f.extra ? " with extra pictures" : "", cutter->Hold());
+			marksOnly ? Core::AutoCut::MarksName(cutter->Level()) : Core::AutoCut::Name(cutter->Level()), f.rate, f.sim, f.gpu, f.extra ? " with extra pictures" : "", cutter->Hold());
 	}
 	static void Store(const std::string& command) {   // "shadows <on> [<size>]", "water <mode>" as settings
 		const size_t space = command.find(' ');
@@ -178,7 +182,12 @@ private:
 				LOG("[AUTOCUT] ready");
 			}
 		}
-		if (Option("perf_fps") != "1" && !cutter) {
+		marksOnly = !cutter && (Option("perf_fps") != "1" || Option("perf_marks") == "1");   // perf_marks: this step is what is measured
+		if (marksOnly) {
+			cutter = std::make_unique<Core::AutoCut::Controller>(Core::AutoCut::MarksConfig());
+			LOG("[AUTOCUT] ready, ground marks only");
+		}
+		if (Option("perf_fps") != "1" && (!cutter || marksOnly)) {
 			G::LadderConfig steps;
 			steps.threshold = cfg.threshold;
 			steps.seconds = OptionNumber("ladder_seconds").value_or(steps.seconds);
@@ -190,7 +199,7 @@ private:
 	G::Overlay overlay;
 	std::optional<bool> told;
 	float last = -1.0f, sinceRead = 0.0f, sinceLog = 0.0f;
-	bool test = false;
+	bool test = false, marksOnly = false;
 };
 
 FxGuardRule* Self() {

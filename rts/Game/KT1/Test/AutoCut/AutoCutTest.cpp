@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/AutoCut/AutoCut.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <vector>
 
@@ -224,4 +225,68 @@ KT1_CASE("ACUT-STEPS", "no step is the player's own picture, each one only takes
 	KT1_CHECK(c.markReach > 0.9f && c.markReach < 1.0f);
 	for (int i = 0; i < 20; ++i) c = Toward(c, At(TOP), 0.1f);
 	KT1_CHECK(c == At(TOP));
+}
+
+namespace {
+
+// a scene whose pictures take `rest` ms and the marks `traces` and `plates` on top, played for some seconds
+struct Marks {
+	Controller c{MarksConfig()};
+	Cuts now;
+	double seconds = 0.0;
+	int turns = 0, lastBy = 0;
+	float steepest = 0.0f;               // the most a share changed in one picture
+	void Run(float rest, float traces, float plates, double forSeconds, float sim = 0.0f) {
+		for (const double end = seconds + forSeconds; seconds < end;) {
+			const float wall = rest + traces * (now.traces > 0.0f) + plates * (now.plates > 0.0f);
+			seconds += wall / 1000.0f;
+			const int was = c.Level();
+			c.Frame({wall, sim * wall, 0.0f, wall * 0.5f});
+			const int by = c.Level() - was;
+			if (by != 0 && lastBy != 0 && by != lastBy) ++turns;
+			if (by != 0) lastBy = by;
+			const Cuts next = Toward(now, MarksAt(c.Level()), wall / 1000.0f);
+			steepest = std::max({steepest, std::abs(next.traces - now.traces), std::abs(next.plates - now.plates)});
+			now = next;
+		}
+	}
+};
+
+} // namespace
+
+KT1_CASE("ACUT-MARKS", "slow pictures fade the tracks and scorch marks, then the plates; both come back when there is room") {
+	Marks m;
+	m.Run(15.0f, 1.0f, 1.0f, 30.0);          // 59 a second
+	KT1_CHECK(m.now == Cuts{});
+	m.Run(27.0f, 2.0f, 4.0f, 2.0);           // the base close up: 30 a second
+	KT1_CHECK(m.c.Level() >= NoTraces && m.now.traces < 1.0f && m.now.plates == 1.0f);
+	m.Run(27.0f, 2.0f, 4.0f, 8.0);
+	KT1_CHECK(m.now == MarksAt(NoPlates));
+	m.Run(8.0f, 1.0f, 1.0f, 40.0);
+	KT1_CHECK(m.now == Cuts{});
+	KT1_CHECK(m.steepest < 0.02f);
+	KT1_CHECK_EQ(m.turns, 1);
+}
+
+KT1_CASE("ACUT-MARKS-ALONE", "the marks step touches nothing else, and a slow simulation does not hold it back") {
+	for (int i = 0; i < MarksCount; ++i) {
+		Cuts c = MarksAt(i);
+		c.traces = c.plates = 1.0f;
+		KT1_CHECK(c == Cuts{});
+	}
+	Marks m;
+	m.Run(40.0f, 1.0f, 0.5f, 10.0, 0.8f);
+	KT1_CHECK_EQ(m.c.Level(), NoPlates);
+	m.c.SetOn(false);
+	KT1_CHECK_EQ(m.c.Level(), 0);
+}
+
+KT1_CASE("ACUT-MARKS-STEADY", "two minutes at one load never go up and down, up to marks of a third of the picture") {
+	for (float wall = 12.0f; wall < 45.0f; wall += 0.5f) {
+		for (const float share : {0.05f, 0.18f, 0.3f}) {
+			Marks m;
+			m.Run(wall * (1.0f - share), wall * share * 0.4f, wall * share * 0.6f, 120.0);
+			KT1_CHECK_EQ(m.turns, 0);
+		}
+	}
 }

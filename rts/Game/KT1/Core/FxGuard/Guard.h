@@ -64,7 +64,8 @@ constexpr const char* PLAYER_SUFFIX = "Player";
 // the older effect settings lowered in the session overlay, and given back
 class Overlay {
 public:
-	void Apply(bool decalsOn, bool limiting, const SettingsIo& io);
+	// marks: the limit also stops new ground marks; false where they fade by themselves (Core/AutoCut MarksConfig)
+	void Apply(bool decalsOn, bool limiting, const SettingsIo& io, bool marks = true);
 	void Release(const SettingsIo& io);
 private:
 	struct Mine { std::string player, value; };

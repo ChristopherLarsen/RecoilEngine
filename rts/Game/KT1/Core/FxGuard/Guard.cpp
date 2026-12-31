@@ -125,8 +125,9 @@ void Guard::Force(std::optional<float> average) {
 	Decide();
 }
 
-void Overlay::Apply(bool decalsOn, bool limiting, const SettingsIo& io) {
+void Overlay::Apply(bool decalsOn, bool limited, const SettingsIo& io, bool marks) {
 	for (const Row& r: ROWS) {
+		const bool limiting = limited && (marks || !r.decal);
 		const std::string now = SettingKeys::Read(io.get, r.key);
 		const auto at = held.find(r.key);
 		if (!limiting && (!r.decal || decalsOn)) {

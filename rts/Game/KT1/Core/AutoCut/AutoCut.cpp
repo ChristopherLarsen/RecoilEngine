@@ -36,9 +36,23 @@ Cuts At(int level) {
 	return c;
 }
 
+const char* MarksName(int level) {
+	constexpr const char* NAMES[MarksCount] = {"none", "tracks and scorch marks", "building plates"};
+	return level >= 0 && level < MarksCount ? NAMES[level] : "?";
+}
+
+Cuts MarksAt(int level) {
+	Cuts c;
+	if (level >= NoTraces) c.traces = 0.0f;
+	if (level >= NoPlates) c.plates = 0.0f;
+	return c;
+}
+
 Cuts Toward(const Cuts& now, const Cuts& wanted, float seconds) {
 	Cuts c = wanted;
 	c.markReach = Slide(now.markReach, wanted.markReach, seconds);
+	c.traces = Slide(now.traces, wanted.traces, seconds);
+	c.plates = Slide(now.plates, wanted.plates, seconds);
 	c.effectReach = Slide(now.effectReach, wanted.effectReach, seconds);
 	return c;
 }
@@ -122,15 +136,15 @@ bool Controller::Frame(const Picture& p) {
 	}
 
 	Figures f;
-	if (level < TOP && Look(cfg.cutSpan, true, f)) {
+	if (level < cfg.top && Look(cfg.cutSpan, true, f)) {
 		last = f;
 		// extra pictures keep the card busy just while the steps run long, so then only the simulation's share tells
-		const bool drawing = (f.gpu >= cfg.cardLimits && !f.extra) || f.sim < cfg.simLight;
+		const bool drawing = cfg.rateOnly || (f.gpu >= cfg.cardLimits && !f.extra) || f.sim < cfg.simLight;
 		if (f.rate < cfg.cutBelow && f.room < cfg.cutBelow / cfg.busyShare && drawing) return Move(1);
 	}
 	if (level > 0 && clock - changed >= hold && Look(cfg.backSpan, false, f)) {
 		last = f;
-		const bool simulation = f.sim > cfg.simLimits && (f.gpu < cfg.cardFree || f.extra);
+		const bool simulation = !cfg.rateOnly && f.sim > cfg.simLimits && (f.gpu < cfg.cardFree || f.extra);
 		if (f.room > cfg.backAbove || simulation) return Move(-1);
 	}
 	return false;
