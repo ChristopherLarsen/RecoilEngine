@@ -604,6 +604,9 @@ private:
 	float3 roomPos;         // KT1 hook: playtest bug 32, Core/Move/StructureRoom.h RoomWait
 	int roomSince = -1, roomSeen = -1;
 	bool roomOff = false;
+	float3 wallPos;         // KT1 hook: arty-stands-in-base, the same count for a long chassis at a wall
+	int wallSince = -1, wallSeen = -1;
+	bool wallOff = false;
 	float3 scPushBack;           ///< the push of the last blocked step (MOV-021 R1) or of an overlap, a step's speed that dies away as the original's (PushCap.h)
 	int scRestSince = 0x7fffffff; ///< the step it became idle (HoldsAgainstPush), Core::Move::NOT_RESTED while it is not
 	int scPushStep = -1;         ///< steps since that blocked step, an overlap's being the last of the tick; -1: not pushed

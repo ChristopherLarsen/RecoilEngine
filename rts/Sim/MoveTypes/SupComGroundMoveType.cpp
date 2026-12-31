@@ -164,6 +164,10 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(roomSince),
 	CR_MEMBER(roomSeen),
 	CR_MEMBER(roomOff),
+	CR_MEMBER(wallPos),
+	CR_MEMBER(wallSince),
+	CR_MEMBER(wallSeen),
+	CR_MEMBER(wallOff),
 	CR_MEMBER(scBlockPos),
 	CR_MEMBER(scHandoverFrom),
 	CR_MEMBER(scYieldFrames),
@@ -4580,9 +4584,39 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		}
 
 		// Same collision refusal as a step onto a blocked square, including a same-square step.
+		// arty-stands-in-base: turned aside along the wall or to the gap's line (Core/Move/StructureRoom.h TurnOffWall). One that gets no
+		// further than a square in half a second is let through for three squares, before its order ends for standing still (StuckAtRest):
+		// the squares it blocks still decide. Not beside its goal: it stops there. Switch SupComWallAside, default 1
 		if (!blocked && DeepensFixedProxy(owner, footprintX, footprintZ, moveRequest)) {
+			static const SupComSimSwitch::Switch wallAside{"SupComWallAside", true};
 			blocked = true;
 			byStructure = true;
+			if (wallAside && !stop && progressState == Active && !positionStuck) {
+				KT1::Core::Move::RoomWait wait{wallPos.x, wallPos.z, wallSince, wallSeen, wallOff};
+				const bool holds = wait.Keeps(owner->pos.x, owner->pos.z, gs->frameNum, GAME_SPEED / 2, float(SQUARE_SIZE));
+				wallPos = float3(wait.x, 0.0f, wait.z);
+				wallSince = wait.since; wallSeen = wait.seen; wallOff = wait.off;
+				const auto clear = [&](float x, float z) {
+					const float3 step(GridStep(owner->pos.x, x), 0.0f, GridStep(owner->pos.z, z));
+					if (supcomStandingContact.SqLength2D() > 0.0f && step.x * supcomStandingContact.x + step.z * supcomStandingContact.z < 0.0f)
+						return false;
+					if (DeepensFixedProxy(owner, footprintX, footprintZ, step) || entersTerrain(step))
+						return false;
+					float3 taken;
+					UpdatePos(owner, step, taken, ThreadPool::GetThreadNum());
+					return taken.same(step);
+				};
+				if (!holds && goalPos.SqDistance2D(owner->pos) >= Square(2.0f * SQUARE_SIZE)) {
+					blocked = false;
+				} else if (KT1::Core::Move::TurnOffWall(moveRequest.x, moveRequest.z, clear)) {
+					moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
+					moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
+					blocked = false;
+				}
+				byStructure = blocked;
+				if (YieldLog())
+					LOG("[SupComYield] f=%d unit %d at a wall: %s (%.2f, %.2f)", gs->frameNum, owner->id, blocked? "refused": holds? "aside": "let through", moveRequest.x, moveRequest.z);
+			}
 		}
 
 		if (blocked) {
