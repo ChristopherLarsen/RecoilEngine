@@ -990,6 +990,7 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// KT1 hook: bug 32. SlowUpdate clears rawFromFactory before reissuing
 	// this same goal on a path. A fresh raw move or StopMoving clears the tag.
 	const bool handoff = owner->exitFactoryId < 0 && useRawMovement
@@ -7847,10 +7848,12 @@ void CSupComGroundMoveType::CheckYield()
 	if (++scYieldFrames < YIELD_DELAY_FRAMES)
 		return;
 
+	const uint32_t uncounted = KT1::Core::Move::crowdOutside;   // PROOF ONLY: what follows is not counted
 	scYieldFrames = 0;
 	const bool made = blocker->MakeWay(this);
 	if (YieldLog())
 		LOG("[SupComYield] f=%d mover %d asks %d to make way: %s", gs->frameNum, owner->id, blocker->owner->id, made? "moving": "no spot");
+	KT1::Core::Move::crowdOutside = uncounted;
 }
 
 bool CSupComGroundMoveType::MakeWay(const CSupComGroundMoveType* mover)
