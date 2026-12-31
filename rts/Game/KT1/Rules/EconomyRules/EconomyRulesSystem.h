@@ -21,6 +21,7 @@
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
+class CUnit;
 struct lua_State;
 
 namespace KT1::EconomyRules {
