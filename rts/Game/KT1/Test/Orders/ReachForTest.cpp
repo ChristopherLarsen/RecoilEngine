@@ -13,12 +13,13 @@ using namespace KT1::Core;
 namespace {
 	constexpr unsigned int SURF = 1u << 2, UNDER = 1u << 3, AIR = 1u << 7;
 	constexpr float MU = 8;
-	struct Gun { float range; unsigned int only; bool water = false, manual = false, off = false, modeOn = true; };
+	struct Gun { float range; unsigned int only; bool water = false, manual = false, off = false, modeOn = true, airOnly = false; };
 
 	// the reach the order closes to; 0: none can take the target
-	float Reach(const std::vector<Gun>& guns, unsigned int cat, bool under) {
+	float Reach(const std::vector<Gun>& guns, unsigned int cat, bool under, unsigned int defCat = 0) {   // defCat: its def's own, where it differs
 		const int i = Orders::AttackWeapon(guns, [&](const Gun& g) {
-			return !g.manual && !Orders::LeftOut(g.off, g.modeOn, false) && SubDive::LayerAllows(cat, g.only, g.water, false, under);
+			return !g.manual && !Orders::LeftOut(g.off, g.modeOn, false) && SubDive::LayerAllows(cat, g.only, g.water, false, under)
+				&& SubDive::AircraftOnlyAllows(defCat != 0 ? defCat : cat, g.only, AIR, g.airOnly);
 		});
 		return i < 0 ? 0 : guns[i].range;
 	}
@@ -53,6 +54,16 @@ KT1_CASE("N45-STOP-REACH", "a first dummy weapon shortens the stop; the sniper b
 	KT1_CHECK(Orders::StopReach(60 * MU, 55 * MU, true) == 60 * MU);    // and back
 	KT1_CHECK(Orders::StopReach(35 * MU, 28 * MU, false) == 28 * MU);   // PARITY:UAL0104_unit.bp:151,182
 	KT1_CHECK(Orders::StopReach(35 * MU, 0, false) == 35 * MU);
+}
+
+KT1_CASE("N45-AIR-ONLY-GUN", "a gun for aircraft only does not set the reach of an attack on the ground, though it reaches landed aircraft") {
+	const auto anti = [](float range) { return Gun{range, AIR | SURF, false, false, false, true, true}; };
+	const std::vector<Gun> transY{anti(20 * MU), anti(20 * MU)}, transZ{anti(20 * MU), anti(20 * MU), {22 * MU, SURF}}, bomber{anti(30 * MU), anti(30 * MU), {60 * MU, SURF}};
+	KT1_CHECK(Reach(transY, SURF, false) == 0);          // PARITY:UAA0104_unit.bp: its guidance system's 22 is left (AttackReach.h)
+	KT1_CHECK(Reach(transZ, SURF, false) == 22 * MU);    // PARITY:XSA0104_unit.bp
+	KT1_CHECK(Reach(bomber, SURF, false) == 60 * MU);    // PARITY:DEA0202_unit.bp
+	KT1_CHECK(Reach(bomber, AIR, false) == 30 * MU);
+	KT1_CHECK(Reach(bomber, SURF, false, AIR) == 30 * MU);   // a landed aircraft
 }
 
 KT1_CASE("N45-GUNSHIP", "a gunship circles by its first gun's range, not by its longest") {

@@ -1468,6 +1468,10 @@ bool CWeapon::CanTargetLayer(const CUnit* unit) const
 	// KT1 hook: shooter-layer cap, as TestTarget: a unit that takes aircraft only while down, in flight has no weapon for one
 	if (owner->unitDef->kt1AirOnlyWhenDown && !KT1::Core::SubDive::ShooterLayerTakesAir(true, owner->category, KT1::IntelCoverageApi::BodyOf(unit)->category, CCategoryHandler::Instance()->GetCategory("air")))
 		return false;
+	// KT1 hook: DS-000198, as TestTarget: a gun for aircraft only sets no attack's reach on a unit on the ground (PARITY:faf-re
+	// ai/CAiAttackerImpl.cpp:1022-1036, UAA0104_unit.bp, DEA0202_unit.bp TargetRestrictOnlyAllow AIR)
+	if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(KT1::IntelCoverageApi::BodyOf(unit)->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
+		return false;
 	return KT1::Core::SubDive::LayerAllows(KT1::IntelCoverageApi::BodyOf(unit)->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
 		TargetUnderWater(unit->pos, SWeaponTarget(unit)));
 }
