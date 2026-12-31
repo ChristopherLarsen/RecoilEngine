@@ -1,6 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// God Mode on the HUD (owner request 2026-10-29; gamedata/dev_mode_lists.lua has the synced side's lists): the faction of a unit
-// definition, what the tray may list and the tag its cells carry. No engine include.
+// The cheat tools on the HUD: the faction of a unit definition and its tag, and what the spawn picker offers. No engine include.
 
 #ifndef KT1_CORE_HUD_BUILD_DEV_MODE_H
 #define KT1_CORE_HUD_BUILD_DEV_MODE_H
@@ -15,7 +14,6 @@
 
 namespace KT1::Core::DevMode {
 
-inline constexpr const char* COST = "2s · free";   // DESIGN: the card's cost and time
 struct Tag { std::string_view text, colour; };
 inline Tag TagOf(char faction) {                   // DESIGN 2026-10-29: short and readable on the dark cell
 	switch (faction) {
@@ -47,12 +45,6 @@ inline char FactionOf(const HudKit::Def& def) {
 	if (prefix == "ara" || prefix == "arachnid") return 'x';
 	return prefix == "y" || prefix == "z" ? prefix[0] : 0;
 }
-// definitions with no faction (fixtures) and the army's own; own 0: only the former (owner 2026-11-04)
-inline bool Allowed(const HudKit::Def& def, char own) {
-	const char f = FactionOf(def);
-	return f == 0 || f == own;
-}
-
 // 27-012: the cheat picker is independent of the player's normal build list.
 struct SpawnFilter {
 	static constexpr std::array FACTIONS{'\0', 'a', 'x', 'y', 'z'};

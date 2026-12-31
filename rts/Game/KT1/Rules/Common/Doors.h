@@ -52,6 +52,7 @@ void RallyOrder(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t
 void Param(CUnit& u, const char* name, float value, int32_t los = 0);     // SetUnitRulesParam; los 0: as it is
 void Param(CUnit& u, const char* name, const std::string& value, int32_t los = 0);
 void TeamParam(int32_t team, const char* name, float value, int32_t los = 0);   // SetTeamRulesParam
+float BuildSeconds(int32_t team);   // God Mode (team rules parameter dev_build_seconds, set by dev_mode.lua): what every build takes; 0: the rules
 void GameParam(const std::string& name, float value, int32_t los = 0);    // SetGameRulesParam
 void GameParam(const std::string& name, const std::string& value, int32_t los = 0);
 float ParamOf(const CUnit& u, const char* name, float none);              // GetUnitRulesParam of a number

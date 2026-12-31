@@ -169,6 +169,7 @@ private:
 		float total = 0;
 		float totalE = 0;
 		float fixed = 0;           // fixed-time seconds; 0: none
+		float quick = 0;           // God Mode: seconds a build takes, paid; 0: the rules. Handed in before each settle, so not saved
 		int32_t full = 0;
 		int32_t fullSent = 0;
 		bool hasGain = false;

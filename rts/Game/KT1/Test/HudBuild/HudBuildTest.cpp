@@ -480,7 +480,7 @@ KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added
 	const auto removal = UpgradeCard(u, true, 52, "full");
 	KT1_CHECK(removal.find("Removes") != std::string::npos && removal.find("Time") == std::string::npos && removal.find("Material") == std::string::npos);
 }
-KT1_CASE("HUD-BUILD-DEVMODE", "God Mode's faction of a definition, from its code or a command unit's name, and what the tray lists") {
+KT1_CASE("HUD-BUILD-DEVMODE", "the cheat picker's faction of a definition, from its code or a command unit's name, and its tag") {
 	namespace D = KT1::Core::DevMode;
 	const auto def = [](const char* name, std::map<std::string, std::string> params) {
 		HK::Def d;
@@ -491,7 +491,6 @@ KT1_CASE("HUD-BUILD-DEVMODE", "God Mode's faction of a definition, from its code
 	KT1_CHECK(D::FactionOf(def("u1", {{"eco_code", "T1-LAND-TANK-X"}})) == 'x' && D::FactionOf(def("u1", {{"eco_code", "T1-ENG-Z"}})) == 'z');
 	KT1_CHECK(D::FactionOf(def("u1", {{"eco_code", "T1-ENG-A"}, {"test_only", "1"}})) == 0 && D::FactionOf(def("T1-ENG-A", {{"eco_code", "T1-ENG-A"}})) == 0);
 	KT1_CHECK(D::FactionOf(def("arachnid_command", {})) == 'x' && D::FactionOf(def("hum_command", {})) == 'a' && D::FactionOf(def("hum", {})) == 0 && D::FactionOf(def("h1_x", {})) == 0);
-	KT1_CHECK(D::Allowed(def("probe", {}), 0) && D::Allowed(def("y_cmd", {}), 'y') && !D::Allowed(def("y_cmd", {}), 'a') && !D::Allowed(def("y_cmd", {}), 0));
 	KT1_CHECK(D::TagOf('y').text == "GRY" && D::TagOf(0).text.empty());
 }
 KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to whole seconds, never under 1 s, as mm:ss; the per-second cost uses the clamped time") {

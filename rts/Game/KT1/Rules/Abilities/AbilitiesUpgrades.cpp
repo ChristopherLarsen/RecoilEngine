@@ -615,6 +615,9 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 		float rate = own;
 		for (const auto& h : helpers) rate += h.rate;
 		dp = AB::WorkStep(rate, t.work, FPS);
+		// God Mode: an enhancement takes that long, at the normal cost; with nobody at work it still waits
+		const float quick = Doors::BuildSeconds(s.team);
+		if (quick > 0 && dp > 0 && static_cast<AB::Task>(t.kind) == AB::Task::Install) dp = 1 / (quick * FPS);
 	}
 	if (!teleport) dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
 	if (!(dp > AB::LEAST)) return;

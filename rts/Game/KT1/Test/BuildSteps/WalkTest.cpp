@@ -1489,6 +1489,64 @@ KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even w
 	KT1_CHECK_EQ(r.world.units[2].progress, 0.6f);
 }
 
+KT1_CASE("ECOB-GOD-BUILD", "God Mode: a build takes the given time at its whole normal cost, however many builders; a shortage slows it; others keep the rules") {
+	const auto quick = [](Run& r) {
+		Input facts = Change(Op::Facts, NONE);
+		facts.facts.quick.emplace_back(0, 2.0f);
+		r.walk.Apply(facts);
+	};
+	for (const int builders : {1, 3}) {
+		Run r;
+		r.world.units[2].progress = 0;
+		r.world.units[2].health = 4;
+		r.world.building[1] = 2;
+		for (int id = 3; id < 2 + builders; ++id) {
+			r.world.Add(id, BUILDER, 0, 1, 100);
+			r.walk.Apply(Change(Op::Existing, id, NONE, BUILDER));
+			r.world.building[id] = 2;
+		}
+		Amounts asked;
+		int32_t settles = 0;
+		for (int32_t now = 0; r.world.units[2].progress < 1 && settles < 100; now += 3, ++settles) {
+			r.world.asked.clear();
+			quick(r);
+			r.Step(now);
+			KT1_CHECK_EQ(r.world.asked.size(), size_t(3));   // one request a settle: 200 and 400 over 20 settles
+			asked = {asked.m + r.world.asked[1], asked.e + r.world.asked[2]};
+			r.walk.Grant(0, 1, now, r.world);
+		}
+		KT1_CHECK(settles == 20 || settles == 21);          // 2 s at 10 settles a second
+		KT1_CHECK(std::fabs(asked.m - 200) < 1e-2f && std::fabs(asked.e - 400) < 1e-2f);
+	}
+	Run r;                                                  // half the money: half the pace, and only for what was paid
+	r.world.building[1] = 2;
+	quick(r);
+	r.Step(0);
+	r.walk.Grant(0, 0.5f, 0, r.world);
+	KT1_CHECK(std::fabs(r.world.units[2].progress - 0.525f) < 1e-5f);
+	r.world.asked.clear();                                  // the facts without the army: the rules again, a hundredth a settle
+	r.walk.Apply(Change(Op::Facts, NONE));
+	r.Step(3);
+	KT1_CHECK(r.world.asked.size() == 3 && std::fabs(r.world.asked[1] - 2) < 1e-5f);
+}
+
+KT1_CASE("ECOB-GOD-REPAIR", "God Mode changes builds only: a repair keeps its rate and cost") {
+	std::array<Amounts, 2> asked;
+	for (const bool god : {false, true}) {
+		Run r;
+		r.world.building[1] = 2;
+		r.world.units[2].progress = 1;
+		r.world.units[2].beingBuilt = false;
+		Input facts = Change(Op::Facts, NONE);
+		if (god) facts.facts.quick.emplace_back(0, 2.0f);
+		r.walk.Apply(facts);
+		r.Step(0);
+		KT1_CHECK_EQ(r.world.asked.size(), size_t(3));
+		asked[god ? 1 : 0] = {r.world.asked[1], r.world.asked[2]};
+	}
+	KT1_CHECK(asked[0].m > 0 && asked[0].m == asked[1].m && asked[0].e == asked[1].e);
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete capture pauses, replaces the unit and carries health") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);

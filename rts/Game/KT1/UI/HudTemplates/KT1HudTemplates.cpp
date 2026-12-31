@@ -186,7 +186,7 @@ private:
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !d->builder || d->factory || d->MobileFactory() || !(d->canMove || d->canFly)) continue;
 			builder = true;
-			for (const auto& b: U::Buttons(u)) if (b.id < 0 && !b.disabled) add(-b.id);   // live options, including those added by God Mode
+			for (const auto& b: U::Buttons(u)) if (b.id < 0 && !b.disabled) add(-b.id);   // live options, including any a script added
 		}
 		return can;
 	}

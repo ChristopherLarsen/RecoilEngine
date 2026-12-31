@@ -1,9 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The build panel's Lua side: the grouped keys, the templates, the save and God Mode's decoration.
+// The build panel's Lua side: the grouped keys, the templates, the save.
 
 #include "Glue.h"
-
-#include "Game/KT1/Core/HudBuild/DevMode.h"
 
 #include <cstdio>
 #include <optional>
@@ -29,14 +27,6 @@ int LKey(lua_State* L) {                           // a kind's key in its group
 	lua_settop(L, 1);
 	if (!CallWg(L, "hudBuildKeys.KeyFor", 1, 1) || !lua_isstring(L, -1)) lua_pushliteral(L, "");
 	return 1;
-}
-int LDecor(lua_State* L) {                         // a kind's tag, colour, cost in God Mode
-	const auto* def = HudUnits::Find(static_cast<int>(lua_tonumber(L, 1)));
-	const auto tag = def == nullptr ? Core::DevMode::Tag{} : Core::DevMode::TagOf(Core::DevMode::FactionOf(*def));
-	Push(L, std::string(tag.text));
-	Push(L, std::string(tag.colour));
-	Push(L, Core::DevMode::COST);
-	return 3;                                      // DESIGN: results
 }
 int LTemplates(lua_State* L) {
 	constexpr int FIELDS = 4;                      // DESIGN: handle, label, count, icon of each (BLD-TPL)
@@ -241,10 +231,8 @@ int LOverMap(lua_State* L) {                       // the overview map's press i
 void Build(lua_State* L) {
 	state = {};
 	lua_getfield(L, BRIDGE, "asks");
-	for (const auto& [kind, fn]: {std::pair<const char*, lua_CFunction>{"key", LKey}, {"decor", LDecor}}) {
-		lua_pushcfunction(L, fn);
-		lua_setfield(L, -2, kind);
-	}
+	lua_pushcfunction(L, LKey);
+	lua_setfield(L, -2, "key");
 	NewTable(L, {{"Templates", LTemplates}, {"Template", LTemplate}, {"Stop", LStop}, {"Detail", LDetail}});
 	SetWg(L, "hudBuildData");
 	Own(L, "hudBuild");

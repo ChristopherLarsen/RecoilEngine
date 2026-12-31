@@ -574,7 +574,7 @@ struct Cell {
 	std::string shortcut;
 	bool empty = true, grouped = false, off = false, some = false, option = false;
 	int count = 0;
-	std::string label, image, edge;              // image: markup; edge: a decor's colour
+	std::string label, image;                    // image: markup
 	std::string corner;                          // the strategic icon over the picture (CornerRml)
 	std::string letter;                          // leaf 17-081: the bound group key, shown on the tile; empty: none
 	bool tpl = false, showName = false;          // leaf 17-032: optionally show the template name under the icon
@@ -601,7 +601,7 @@ inline std::string CellRml(const Cell& c, int index, int place) {
 	else if (c.tpl) { if (c.showName && !c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
 	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
 	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || (c.tpl && c.showName) ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
-		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">" + c.corner
+		+ "\" id=\"bc-" + std::to_string(index) + "\"" + ">" + c.corner
 		+ (c.shortcut.empty() ? std::string() : "<span class=\"gkey\">" + HudKit::Esc(c.shortcut) + "</span>")
 		+ (c.letter.empty() ? std::string() : "<span class=\"klet\">" + HudKit::Esc(c.letter) + "</span>")
 		+ (c.count > 1 ? HudKit::Fmt("<span class=\"count\">%d</span>", c.count) : std::string())
@@ -611,7 +611,7 @@ inline std::string CellRml(const Cell& c, int index, int place) {
 struct CardContext {
 	bool builder = false;                        // the hovering builder's cost and time
 	float buildSpeed = 0;
-	std::string key, decorTag, decorCost, why, mode = "full", description;
+	std::string key, why, mode = "full", description;
 	int some = 0, of = 0;                        // builder kinds that can build it, of how many; 0: not counted
 	HudKit::UnitValues values;
 	bool armament = true;
@@ -689,9 +689,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (c.mode == "off") return {};
 	const bool full = c.mode != "limited";
 	std::string rml = "<div class=\"dc-name\">" + Esc(def.title) + "  (T" + TierLabel(def) + ")";
-	const std::string dot = "  \xC2\xB7 ";
 	if (c.builder) {
-		if (!c.decorTag.empty()) rml += dot + Esc(c.decorTag);
 		std::string upper = c.key;
 		for (auto& ch: upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
 		if (!upper.empty()) rml += "  [" + Esc(upper) + "]";
@@ -701,22 +699,18 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		rml += (*cls == '\0' ? std::string("<div>") : std::string("<div class=\"") + cls + "\">") + text + "</div>";
 	};
 	if (c.builder) {
-		if (!c.decorCost.empty()) {
-			div("dc-cost", Esc(c.decorCost));
-		} else {
-			// PARITY (nx2 game.lua:50-74, unitviewDetail.lua:836-866): only a target flagged differential takes the source's
-			// mass and energy off; the build time is always the target's whole. The match charges the same (Upgrade.cpp).
-			const bool differential = c.from != nullptr && def.Param("eco_upgrade_differential") == "1";
-			const auto less = [&](float v, float source) { return differential ? std::max(0.0f, v - source) : v; };
-			// a structure upgrades at its own eco_build_rate (game.lua:52, :73); extractors and radar have no engine build speed
-			const float own = c.from != nullptr ? CardParam(*c.from, "eco_build_rate") : 0.0f;
-			const float speed = own > 0.0f ? own : c.buildSpeed;
-			const float t = speed > 0.0f ? std::max(1.0f, def.buildTime / speed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
-			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
-			div("dc-cost", Tx(c, "hud.card.material", "Material") + " " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
-				+ " \xC2\xB7 " + Tx(c, "hud.card.power", "Power") + " " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
-			if (t > 0.0f) div("", Tx(c, "hud.card.build_time", "Build time") + " " + MinutesSeconds(t));
-		}
+		// PARITY (nx2 game.lua:50-74, unitviewDetail.lua:836-866): only a target flagged differential takes the source's
+		// mass and energy off; the build time is always the target's whole. The match charges the same (Upgrade.cpp).
+		const bool differential = c.from != nullptr && def.Param("eco_upgrade_differential") == "1";
+		const auto less = [&](float v, float source) { return differential ? std::max(0.0f, v - source) : v; };
+		// a structure upgrades at its own eco_build_rate (game.lua:52, :73); extractors and radar have no engine build speed
+		const float own = c.from != nullptr ? CardParam(*c.from, "eco_build_rate") : 0.0f;
+		const float speed = own > 0.0f ? own : c.buildSpeed;
+		const float t = speed > 0.0f ? std::max(1.0f, def.buildTime / speed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
+		const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
+		div("dc-cost", Tx(c, "hud.card.material", "Material") + " " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
+			+ " \xC2\xB7 " + Tx(c, "hud.card.power", "Power") + " " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
+		if (t > 0.0f) div("", Tx(c, "hud.card.build_time", "Build time") + " " + MinutesSeconds(t));
 		if (c.some > 0 && c.some < c.of) div("dc-desc", HudKit::Fmt("%d of %d builder kinds can build this", c.some, c.of));
 	}
 	if (!c.why.empty()) div("dc-why", Esc(c.why));

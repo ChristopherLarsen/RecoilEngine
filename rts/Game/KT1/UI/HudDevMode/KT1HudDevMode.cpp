@@ -1,17 +1,14 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudDevMode. While the match has God Mode on (game rules parameter dev_mode, LuaRules/Gadgets/dev_mode.lua) and
-// the player's army is a God Mode army: a red "GOD MODE" mark under the time group; the build tray lists the army's own faction only
-// (owner 2026-11-04) and its cards carry the faction's tag and "2s · free" (HudBuild draws them). Dev-only text, not translated.
+// the player's army is a God Mode army: a red "GOD MODE" mark under the time group. Dev-only text, not translated.
 //
 // Replaces:   code/LuaUI/Widgets/dev_mode_hud.lua
 // Switch:     mod option kt1_huddevmode. Unsynced
-// Reads:      game, team and unit rules parameters, the selection, the laid-out time group
-// Lua:        WG.devMode { On, Shown, Own, Badge }, for the checks
+// Reads:      game and team rules parameters, the laid-out time group
+// Lua:        WG.devMode { On, Badge }, for the checks
 
-#include "Game/KT1/Core/HudBuild/DevMode.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
-#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -20,9 +17,7 @@
 namespace KT1 {
 namespace {
 
-namespace D = Core::DevMode;
 namespace M = HudMatch;
-namespace U = HudUnits;
 
 constexpr const char* TEXT = "GOD MODE";
 constexpr float SIZE = 15.0f;             // DESIGN (2026-10-29): dp, the text height, small, readable
@@ -41,15 +36,12 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-200, {   // DESIGN: the widget's layer
 			{"api", "devMode.On", "on"},
-			{"api", "devMode.Shown", "shown"},
-			{"api", "devMode.Own", "own"},
 			{"api", "devMode.Badge", "badge"},
 			{"callin", "DrawScreen", "screen"},
 		}};
 	}
 	void Taken() override {
 		at = 0.0f;
-		tray.reset();
 		marked.reset();
 	}
 	void Update(float dt) override {
@@ -62,21 +54,13 @@ protected:
 			marked = on;
 			HudKit::Class("hud", "dev-mode", on);
 		}
-		const auto letter = M::String(M::TeamParam(L, team, "dev_mode_faction"));
-		own = letter.empty() ? 0 : letter[0];
-		const auto selected = M::Selection();
-		shown = on && !M::Spectating() && std::any_of(selected.begin(), selected.end(), [this](int u) {
-			return !std::holds_alternative<std::monostate>(U::Param(L, u, "dev_mode_added"));
-		});
-		Tray();
 	}
 	int Event(const std::string& name) override {
 		if (name == "screen") {
 			if (on) Draw();
 			return 0;
 		}
-		if (name == "on" || name == "shown") lua_pushboolean(L, name == "on" ? on : shown);
-		else if (name == "own" && own != 0) lua_pushlstring(L, &own, 1);
+		if (name == "on") lua_pushboolean(L, on);
 		else if (name == "badge" && badge) {
 			lua_newtable(L);
 			int i = 0;
@@ -89,22 +73,6 @@ protected:
 	}
 
 private:
-	void Tray() {                         // the tray's filter and decoration, when they change
-		const std::string now = on ? std::string("on") + own : std::string();
-		if (tray == now || (!tray && now.empty())) return;
-		tray = now;
-		std::vector<HudKit::Value> args{std::string("HudBuild"), std::string("filter")};
-		if (on) {
-			std::string ids;
-			for (int id = 1; id <= U::Count(); ++id) {
-				const auto* def = U::Find(id);
-				if (def != nullptr && D::Allowed(*def, own)) ids += (ids.empty() ? "" : ",") + std::to_string(id);
-			}
-			args.emplace_back(ids);
-		}
-		Call("WG.hudNative.Send", args);
-		Call("WG.hudNative.Send", {std::string("HudBuild"), std::string("decorated"), on});
-	}
 	// a fixed slot under the time group (and the PAUSED badge), never under the alert line, which would move it (owner 2026-11-13)
 	static float Top(float k) {
 		std::optional<float> low;
@@ -126,11 +94,9 @@ private:
 		HudDraw::End();
 	}
 
-	bool on = false, shown = false;
-	char own = 0;                         // the army's faction, 0: not known
+	bool on = false;
 	float at = 0.0f;
 	std::optional<bool> marked;
-	std::optional<std::string> tray;
 	std::optional<HudDraw::Box> badge;
 };
 

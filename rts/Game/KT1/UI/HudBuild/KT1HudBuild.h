@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U07: the build panel (code/LuaUI/Widgets/hud_build.lua). What stays in Lua parts comes by event: the templates, the
-// upgrade table, a cell's icon markup, God Mode's filter and decoration.
+// upgrade table, a cell's icon markup.
 
 #pragma once
 
@@ -156,7 +156,6 @@ private:
 	std::string Save() const;
 	void Load(const std::string& packed);
 	void Layout();
-	void SetFilter();
 	void SetTemplates();
 	void Answer();
 	void Answered();
@@ -168,7 +167,7 @@ private:
 	int lastTierCount = 0;
 	Keys keys = Keys::Off;
 	bool dirty = true, textOrModal = false, shown = false, dragging = false, altReplace = false, liveShown = false, keysShown = false;
-	bool detail = false, decorated = false, answered = false;
+	bool detail = false, answered = false;
 	const Def* cardDef = nullptr;
 	bool cardBuilder = false;
 	const Def* cardFrom = nullptr;
@@ -194,7 +193,6 @@ private:
 	std::map<std::string, Core::HudBuild::Upgrades> unitUpgrades;   // leaf 17-009: by unit code, as the Abilities rule has them
 	std::vector<std::string> upgradeNames;                          // the rule's names: the command unit's sorted, then the rest sorted
 	Core::HudKit::UnitValues values;
-	std::optional<std::set<int>> filter;
 	std::map<std::string, std::vector<std::string>> answers;
 	std::set<std::string> asked;
 	std::set<int> repeatSeen;
