@@ -2,7 +2,12 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Profile.h"
+#include "Game/KT1/Core/Front/SaveFolder.h"
 #include "Game/KT1/Core/Front/Script.h"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 
 using namespace KT1::Core::Front;
 
@@ -381,7 +386,7 @@ KT1_CASE("FRONT-WATCH-SCRIPT", "a watched match: the local player observes, ever
 	KT1_CHECK(Has(text, "[AI0]\n\t{\n\t\tName=Beacon;\n\t\tShortName=KardashevAI;\n\t\tTeam=0;") && Has(text, "Name=Cairn;") && Has(text, "[AI2]"));
 	KT1_CHECK(Has(text, "[TEAM2]") && !Has(text, "[TEAM3]") && Has(text, "[ALLYTEAM1]") && !Has(text, "[ALLYTEAM2]"));
 	KT1_CHECK(Has(text, "ai_levels=0:style_tech;") && Has(text, "ai_cheat_teams=1;"));
-	KT1_CHECK(CanRematch(Config::FromValue(cfg.ToValue()), false, 1, cfg.map));
+	KT1_CHECK(RestartScript(text, false, 1) == text);
 	// a room's host may observe: its own name, and the first player leads the first army
 	cfg.port = 9000;
 	cfg.slots = {{"human", "Human", "normal", "", "Ann", "pa", 1, 1, 1}, {"human", "Human", "normal", "", "Ben", "pb", 2, 2, 2}, {"observer", "", "normal", "", "Host", "", 0, 0, 0}};
@@ -396,21 +401,65 @@ KT1_CASE("FRONT-SCRIPT-REMATCH", "18-047: a saved lobby setup cannot rehost thro
 	cfg.slots.resize(2);
 	cfg.slots[0].kind = "me";
 	cfg.slots[1].kind = "ai";
-	KT1_CHECK(CanRematch(Config::FromValue(cfg.ToValue()), false, 1, cfg.map));
-	KT1_CHECK(!CanRematch(cfg, true, 1, cfg.map) && !CanRematch(cfg, false, 2, cfg.map));
-	KT1_CHECK(!CanRematch(cfg, false, 1, "Duel 1.2.3"));
+	const auto script = [&cfg] { return MatchScript::Text(cfg, {"G 1", {}, {}}); };
+	KT1_CHECK(RestartScript(script(), false, 1) == script());
+	KT1_CHECK(!RestartScript(script(), true, 1) && !RestartScript(script(), false, 2) && !RestartScript("", false, 1));
 	cfg.slots[1].faction = "Random";
 	const auto catalog = Maps();
 	const auto first = Resolve(cfg, catalog, [](int) { return 0; });
 	const auto restart = Resolve(Config::FromValue(first.ToValue()), catalog, [](int n) { return n - 1; });
 	KT1_CHECK(restart.slots[1].faction == first.slots[1].faction && restart.slots[1].faction == catalog.sides[0]);
 	cfg.port = 9000;
-	KT1_CHECK(!CanRematch(Config::FromValue(cfg.ToValue()), false, 1, cfg.map));
+	KT1_CHECK(!RestartScript(script(), false, 1));
 	cfg.port = 0;
 	cfg.slots[1].kind = "human";
-	KT1_CHECK(!CanRematch(cfg, false, 1, cfg.map));
+	cfg.slots[1].name = "Ben";
+	cfg.slots[1].password = "pb";
+	KT1_CHECK(!RestartScript(script(), false, 1));
 	cfg.slots[1].kind = "observer";
-	KT1_CHECK(!CanRematch(cfg, false, 1, cfg.map));
+	KT1_CHECK(!RestartScript(script(), false, 1));
+}
+
+KT1_CASE("FRONT-RESTART-LOADED", "restart-loaded-match: a loaded game starts again with its own setup, not the one started last, and not from its save") {
+	Config a;
+	a.map = "Flat 0.0.3";
+	a.slots.resize(2);
+	a.slots[0] = {"me", "Grey", "normal", "", "Me", "", 1, 1, 1};
+	a.slots[1] = {"ai", "Human", "normal", "", "Foe", "", 2, 2, 2};
+	Config b = a;                       // started later: one computer army's faction differs
+	b.slots[1].faction = "Arachnid";
+	const auto own = MatchScript::Text(a, {"G 1", {}, {}}), last = MatchScript::Text(b, {"G 1", {}, {}});
+	const auto again = RestartScript(own, false, 1);
+	KT1_CHECK(again == own && again != last && Has(*again, "Side=Human;") && !Has(*again, "Arachnid"));
+	// a loaded game's script as the engine prints it (PreGame LoadSaveFile, TdfParser print)
+	const std::string head = "[game]\n{\n[ai0]\n{\nteam=1;\n}\n[player0]\n{\nname=Me;\n}\n[team1]\n{\nside=Human;\n}\nhostport=0;\nmapname=Flat 0.0.3;\n";
+	KT1_CHECK(RestartScript(head + "savefile=Saves/a.ssf;\n}\n", false, 1) == head + "}\n");
+	KT1_CHECK(!RestartScript(head + "demofile=demos/a.sdfz;\n}\n", false, 1));
+}
+
+KT1_CASE("FRONT-SAVE-LEFTOVER", "save-leftover: the work folder of a game that is gone does not refuse the name; a living writer's does") {
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("kt1-save-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path save = dir / "quicksave.ssf", work = dir / "quicksave.ssf.saving";
+	const auto put = [](const fs::path& p, const char* text) { std::ofstream(p) << text; };
+	const auto read = [](const fs::path& p) { std::string s; std::ifstream(p) >> s; return s; };
+	fs::create_directories(work);
+	const auto before = fs::last_write_time(work) - std::chrono::hours(1), after = fs::last_write_time(work) + std::chrono::hours(1);
+	KT1_CHECK(!SaveFolder::Claim(work, save, before));             // made while this game runs: another writer
+	KT1_CHECK(SaveFolder::Claim(work, save, after) && fs::is_directory(work));
+	// cut off after the interface files moved: the old save keeps its own
+	put(save, "old-game");
+	put(work / SaveFolder::GAME, "new-game");
+	put(work / SaveFolder::OLD_UI, "old-ui");
+	put(SaveFolder::UiOf(save), "new-ui");
+	KT1_CHECK(SaveFolder::Claim(work, save, after) && fs::is_empty(work) && read(save) == "old-game" && read(SaveFolder::UiOf(save)) == "old-ui");
+	// cut off after the new game took its place: only the clearing up was left
+	put(work / SaveFolder::OLD_UI, "older-ui");
+	KT1_CHECK(SaveFolder::Claim(work, save, after) && fs::is_empty(work) && read(SaveFolder::UiOf(save)) == "old-ui");
+	put(work / "mine.txt", "x");                                   // not a save's file: kept, and the save is refused
+	KT1_CHECK(!SaveFolder::Claim(work, save, after) && fs::exists(work / "mine.txt"));
+	fs::remove_all(dir, ec);
 }
 
 KT1_CASE("FRONT-SCRIPT-TEAMS", "lobby humans: passwords, shared teams, observers") {
