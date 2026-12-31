@@ -1315,6 +1315,23 @@ KT1_RATE_CASE("ORD-ACT-ASSIST", "a guard of a builder takes its work through a c
 	KT1_CHECK(rig.Own(1).kind == OwnKind::None);
 }
 
+KT1_RATE_CASE("ORD-ACT-ASSIST-MAKER", "a unit with a build rate but no repair in its order list only follows the builder it guards; with it, it helps") {
+	for (const bool repairs: {false, true}) {
+		Rig rig(testCase.StepsPerSecond());
+		DefFacts& maker = rig.state.defs[DEF_BUILDER];
+		maker.Set(DefFlag::HasSpecAccepts, true);
+		maker.specAccepts = BitOf(AcceptWord::Guard) | (repairs ? BitOf(AcceptWord::Repair) : 0u);
+		rig.Put(1, DEF_BUILDER, 0, 100, 100);
+		rig.Put(2, DEF_BUILDER, 0, 120, 100);
+		rig.Put(4, DEF_TANK, 0, 160, 100, 40);
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		rig.world.queues[2] = {Order(CommandKind::Repair, 9, 4)};
+		Actor a = rig.At(0);
+		KT1_CHECK_EQ(CheckAssist(a, 1, 2), repairs);
+		KT1_CHECK_EQ(rig.world.log.size(), size_t(repairs ? 1 : 0));
+	}
+}
+
 // playtest bug 14; PARITY:faf-re CUnitGuardTask.cpp:1404-1433, 1370-1374
 KT1_RATE_CASE("ORD-ACT-ASSIST-SILO", "a guard of a builder that helps with a missile helps with it too, until it is made") {
 	Rig rig(testCase.StepsPerSecond());
