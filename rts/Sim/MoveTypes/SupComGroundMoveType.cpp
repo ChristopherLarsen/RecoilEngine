@@ -3576,6 +3576,7 @@ void CSupComGroundMoveType::TakeOverlapPush()
 
 void CSupComGroundMoveType::UpdateUnitPosition()
 {
+	int dbgWhy = 0, dbgBeside = 0; float3 dbgAsked;
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	// PTH-002 R8: since when it has been idle; its own to write here, read by the others in the collision pass that follows
@@ -4213,6 +4214,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// part of the step into a standing unit in contact is taken off (MOV-007 R1 occupied space); sliding along it is kept, and a step
 			// with nothing left is refused
 			bool headOnSlide = false;
+			dbgAsked = moveRequest;
 			// MO14 (KT1::Core::Move::ClosedIn): on the same map squares as standing units all round it, a unit drives on; what it touches
 			// pushes. Never into terrain or another structure. Switch SupComClosedIn, default 1
 			static const SupComSimSwitch::Switch closedInOn{"SupComClosedIn", true};
@@ -4293,7 +4295,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					return false;
 				if (step.SqLength2D() < Square(0.1f * moveRequest.Length2D()) || FootprintBlocked(owner->pos + step) || EntersNewObstacle(owner, owner->pos, owner->pos + step))
 					return false;
-				moveRequest = step;
+				moveRequest = step, dbgBeside = 1;
 				return true;
 			};
 			// KT1::Core::Move::WayOut: the step leads out of the parked units it overlaps. The two refusals below judge a step by the goal and by the
@@ -4384,7 +4386,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						slide.z = GridStep(owner->pos.z, slide.z);
 						if (!noWay && slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
 							moveRequest = slide;
-							blocked = false;
+							blocked = false, dbgWhy = 4387;
 							headOnSlide = true;
 						}
 					}
@@ -4423,7 +4425,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// closed in, what the contact leaves of the step may lead back into the one behind it: the whole step then
 					if (blocked && closedIn(SQUARE_SIZE)) {
 						moveRequest = asked;
-						blocked = false;
+						blocked = false, dbgWhy = 4426;
 						headOnSlide = false;
 					}
 				}
@@ -4435,7 +4437,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				blocked = !resultantMove.same(moveRequest);
 				if (blocked && !headOnSlide && closedIn(SQUARE_SIZE)) {   // between two beside it there is no contact ahead
 					moveRequest = asked;
-					blocked = false;
+					blocked = false, dbgWhy = 4438;
 				}
 
 				// PTH-008 v2 R3 (L14625 yield log): a mover already inside two standing units (the collision pass let it in) has every
@@ -4463,7 +4465,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// never onto a structure: a tank slid through the wall beside one that stood in its gap (PTH-008-E3, L22138)
 					if (away && overlapped > 0 && !EntersNewObstacle(owner, owner->pos, next)) {
 						resultantMove = moveRequest;
-						blocked = false;
+						blocked = false, dbgWhy = 4466;
 					}
 				}
 
@@ -4473,7 +4475,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
 				if (blocked && passesBeside()) {
 					resultantMove = moveRequest;
-					blocked = false;
+					blocked = false, dbgWhy = 4476;
 				}
 				if (blocked && slideOffOn && supcomStandingContact.SqLength2D() > 0.0f && owner->moveDef != nullptr
 						&& !FootprintBlocked(owner->pos + moveRequest) && !EntersNewObstacle(owner, owner->pos, owner->pos + moveRequest)) {
@@ -4500,7 +4502,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					}
 					if (keepsOff && touching > 0) {
 						resultantMove = moveRequest;
-						blocked = false;
+						blocked = false, dbgWhy = 4503;
 					}
 				}
 
@@ -4526,7 +4528,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					if (away && overlapped > 0) {
 						if (YieldLog())
 							LOG("[SupComYield] f=%d unit %d on %d structure footprint(s): the step away is taken", gs->frameNum, owner->id, overlapped);
-						blocked = false;
+						blocked = false, dbgWhy = 4529;
 					}
 				}
 
@@ -4546,7 +4548,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// collision pass then pushes back; 0: this move type's smaller footprint decides, as before
 					if (!OneFootprintOn() && byStructure && !FootprintBlocked(next) && !FootprintOnStructure(next)) {
 						byStructure = false;
-						blocked = false;
+						blocked = false, dbgWhy = 4549;
 					}
 				}
 			}
@@ -4554,7 +4556,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 		// at a full goal a step the parked units put back is no step (AtFullGoal)
 		if (AtFullGoal() && !blocked && !stop && PutBackByParked(moveRequest))
-			blocked = true;
+			blocked = true, dbgWhy = -4557;
 
 		// AI-005-F wave 2 (L16521: 22138, 25506): a unit whose footprint already overlaps an impassable terrain square (speed mod 0,
 		// a hill's side) had every step refused, steps away from it included. It steps straight away from the squares it overlaps,
@@ -4574,17 +4576,26 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					if (YieldLog())
 						LOG("[SupComYield] f=%d unit %d on %d impassable terrain square(s): the step away is taken", gs->frameNum, owner->id, now);
 					moveRequest = away;
-					blocked = false;
+					blocked = false, dbgWhy = 4577;
 				}
 			}
 		}
 
 		// Same collision refusal as a step onto a blocked square, including a same-square step.
 		if (!blocked && DeepensFixedProxy(owner, footprintX, footprintZ, moveRequest)) {
-			blocked = true;
+			blocked = true, dbgWhy = -4584;
 			byStructure = true;
 		}
 
+		if (YieldLog() && !stop && (dbgWhy != 0 || supcomStandingContact.SqLength2D() > 0.0f || scPushBack.SqLength2D() > 0.0f)) {
+			std::string near;
+			QuadFieldQuery q;
+			q.threadOwner = ThreadPool::GetThreadNum();
+			quadField.GetUnitsExact(q, owner->pos, 40.0f, false);
+			for (const CUnit* u: *q.units) if (u != owner && u->moveDef != nullptr) { char s[64]; snprintf(s, sizeof(s), " %d(%.2f,%.2f)%s", u->id, owner->pos.x - u->pos.x, owner->pos.z - u->pos.z, u->IsMoving()? "m": ""); near += s; }
+			LOG("[EXITT] f=%d u=%d at %.2f,%.2f asked %.2f,%.2f does %.2f,%.2f blocked %d why %d beside %d contact %.2f,%.2f push %.2f,%.2f step %d speed %.2f seen from:%s", gs->frameNum, owner->id, owner->pos.x, owner->pos.z,
+				dbgAsked.x, dbgAsked.z, moveRequest.x, moveRequest.z, int(blocked), dbgWhy, dbgBeside, supcomStandingContact.x, supcomStandingContact.z, scPushBack.x, scPushBack.z, scPushStep, scSpeed, near.c_str());
+		}
 		if (blocked) {
 			if (YieldLog() && scBlockedFrames == 0 && !stop) {
 				const float3 next = owner->pos + moveRequest;
