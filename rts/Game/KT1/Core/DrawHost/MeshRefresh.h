@@ -29,9 +29,9 @@ namespace KT1::Core::DrawHost {
 		return r2>0.f && r2<=256.f;
 	}
 
-	// No camera-only refresh, time extrapolation, or stale geometry qualifies.
-	inline bool MeshRefresh(bool terrain, unsigned units, bool valid, bool fixed, float oldPhase, float newPhase) {
-		return valid && fixed && terrain && units > 0 && oldPhase >= 0.f && newPhase > oldPhase && newPhase <= 1.f;
+	// No time extrapolation or stale geometry qualifies. A camera on its course is reason enough for units that stand.
+	inline bool MeshRefresh(bool terrain, unsigned units, bool valid, bool fixed, float oldPhase, float newPhase, bool cameraMoves = false) {
+		return valid && fixed && terrain && units > 0 && oldPhase >= 0.f && (newPhase > oldPhase || (cameraMoves && newPhase == oldPhase)) && newPhase <= 1.f;
 	}
 
 	template<class Commands>

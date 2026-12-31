@@ -3,6 +3,7 @@
 
 #include "ShadowHandler.h"
 #include "SupComZoomLevel.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: AsyncView
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameVersion.h"
@@ -831,6 +832,18 @@ float CShadowHandler::GetOrthoProjectedFrustumRadius(CCamera* playerCam, const C
 		float2 xbounds = {std::numeric_limits<float>::max(), -std::numeric_limits<float>::max()};
 		float2 zbounds = {std::numeric_limits<float>::max(), -std::numeric_limits<float>::max()};
 
+		// KT1 hook: AsyncView (its pictures move the camera on before the next shadow map: fit both views)
+		if (const CCamera* ahead = playerCam == CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER) ? KT1::AsyncView::Ahead() : nullptr) {
+			float3 aheadPoints[8];
+			centerPos = (centerPos + CalcShadowProjectionPos(ahead, &aheadPoints[0])) * 0.5f;
+			lightViewCenterMat.SetPos(centerPos);
+			for (const float3& p: aheadPoints) {
+				const float3 q = lightViewCenterMat * p;
+				xbounds = {std::min(xbounds.x, q.x), std::max(xbounds.y, q.x)};
+				zbounds = {std::min(zbounds.x, q.z), std::max(zbounds.y, q.z)};
+			}
+		}
+
 		for (unsigned int n = 0; n < 8; n++) {
 			frustumPoints[n] = lightViewCenterMat * frustumPoints[n];
 
@@ -846,7 +859,7 @@ float CShadowHandler::GetOrthoProjectedFrustumRadius(CCamera* playerCam, const C
 	#endif
 }
 
-float3 CShadowHandler::CalcShadowProjectionPos(CCamera* playerCam, float3* frustumPoints)
+float3 CShadowHandler::CalcShadowProjectionPos(const CCamera* playerCam, float3* frustumPoints)
 {
 	static constexpr float T1 = 100.0f;
 	static constexpr float T2 = 200.0f;

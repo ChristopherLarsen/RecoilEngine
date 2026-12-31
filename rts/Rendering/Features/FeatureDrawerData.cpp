@@ -1,4 +1,5 @@
 #include "FeatureDrawerData.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: AsyncView
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
 #include "Game/KT1/Host/ShadowCull.h" // KT1 hook: shadows out of sight
 #include "Game/KT1/Draw/ViewSettings/GoneGate.h" // KT1 hook: gone features
@@ -151,7 +152,7 @@ void CFeatureDrawerData::UpdateObjectDrawFlags(CSolidObject* o) const
 		if (!f->IsInLosForAllyTeam(gu->myAllyTeam) && !gu->spectatingFullView)
 			continue;
 
-		if (!cam->InView(f->drawMidPos, f->GetDrawRadius()))
+		if (!cam->InView(f->drawMidPos, f->GetDrawRadius()) && !(camType == CCamera::CAMTYPE_PLAYER && KT1::AsyncView::ComesIntoView(f->drawMidPos, f->GetDrawRadius()))) // KT1 hook: AsyncView
 			continue;
 
 		switch (camType)

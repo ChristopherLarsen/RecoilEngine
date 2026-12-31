@@ -113,6 +113,7 @@ uniform float kt1ArtEmissive = 2.0;
 uniform int kt1Faction; // KT1 hook: faction-teamcolor-strength, FactionTeamColor::Faction
 uniform float kt1ArtEnv = 1.0;
 #endif
+uniform float kt1ScreenY = 1.0; // KT1 hook: AsyncView: -1 while the picture is drawn upside down
 uniform int kt1ArtShading = 0;
 
 #if (DEFERRED_MODE == 0)
@@ -131,9 +132,9 @@ vec3 kt1Underwater(vec3 lit, vec3 emitted) {
 // cotangent frame from screen derivatives (S3O has no tangents); built on (u, 1 - v) as the bake's tangent space
 vec3 kt1PerturbNormal(vec3 N, vec3 p, vec2 uv, vec3 t) {
 	vec3 dp1 = dFdx(p);
-	vec3 dp2 = dFdy(p);
+	vec3 dp2 = dFdy(p) * kt1ScreenY;
 	vec2 duv1 = dFdx(uv);
-	vec2 duv2 = dFdy(uv);
+	vec2 duv2 = dFdy(uv) * kt1ScreenY;
 	vec3 dp2perp = cross(dp2, N);
 	vec3 dp1perp = cross(N, dp1);
 	vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
@@ -293,8 +294,9 @@ vec3 kt1WreckColor(vec3 color, float glow, vec3 p, vec3 dx, vec3 dy, float up, i
 
 void main(void)
 {
-	vec3 kt1Dx = dFdx(kt1ModelPlace.xyz), kt1Dy = dFdy(kt1ModelPlace.xyz); // KT1 hook: wreck look: before any discard or branch
-	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+	vec3 kt1Dx = dFdx(kt1ModelPlace.xyz), kt1Dy = dFdy(kt1ModelPlace.xyz) * kt1ScreenY; // KT1 hook: wreck look: before any discard or branch
+	vec2 kt1Pixel = vec2(gl_FragCoord.x, kt1ScreenY < 0.0 ? viewGeometry.y - gl_FragCoord.y : gl_FragCoord.y);
+	float grain = fract(52.9829189 * fract(dot(kt1Pixel, vec2(0.06711056, 0.00583715))));
 	if (grain < kt1Dissolve) discard;
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
 	vec4 texColor2 = texture(tex2, uvCoord.xy);

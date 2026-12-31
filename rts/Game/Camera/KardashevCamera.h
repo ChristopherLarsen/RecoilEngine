@@ -9,6 +9,7 @@
 
 #include "CameraController.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
+#include "Game/KT1/Core/DrawHost/CameraCourse.h"
 #include "System/float4.h"
 #include "System/MathConstants.h"
 
@@ -31,6 +32,8 @@ public:
 	void MouseWheelMove(float move, const float3& newDir) override { MouseWheelMove(move); }
 
 	void Update() override;
+	void Settle(float shownMs) override;
+	bool Course(KT1::Core::DrawHost::CameraCourse& course) override;
 	float3 GetPos() const override;
 	float3 GetRot() const override { return {rotX, rotY, 0.0f}; }
 	void SetPos(const float3& newPos) override;
@@ -134,6 +137,8 @@ private:
 	bool SpinAllowed() const;
 	void Revert();
 	void Pan(float dRight, float dFwd);
+	void HeldPan(float dRight, float dFwd, float frameMs);
+	void Advance(float dt);
 	float KeyRate() const;
 	void ResetView();
 	void Wide();
@@ -194,6 +199,10 @@ private:
 	bool lockWasSelected = false;
 
 	float lastTick = -1.0f;
+
+	KT1::Core::DrawHost::CameraCourse course;   // from the last frame (Course), until the next one settles it
+	float settledMs = 0.0f;                     // how much of it was shown
+	float heldRight = 0.0f, heldFwd = 0.0f;     // the pan held by keys and edge this frame, elmos a second
 
 	// player options (springsettings)
 	float wheelSens = 1.0f;

@@ -5,6 +5,7 @@
 
 #include "Game/Game.h"
 #include "Game/ClientSetup.h"
+#include "Game/KT1/Prof/KT1FrameBench.h" // KT1 hook: FrameBench
 #include "Game/KT1/Core/DrawHost/Pan.h"
 #include "Game/KT1/Core/MatchGuard/StepQueue.h" // KT1 hook: the queue rule holds its times at any sim rate
 #include "Game/KT1/Core/Orders/OneCommand.h"
@@ -278,10 +279,13 @@ void CGame::ClientReadNet()
 	// first look ahead so we can adapt consumeSpeedMult to network fluctuations
 	// (smooths simframes across each full second, and balances the time spent in
 	// sim & drawing)
+	KT1::FrameBench::NetBegin(); // KT1 hook: FrameBench
 	UpdateNumQueuedSimFrames();
 	UpdateNetMessageProcessingTimeLeft();
 
-	const spring_time msgProcEndTime = spring_gettime() + spring_msecs(GetNetMessageProcessingTimeLimit());
+	const float limitMs = GetNetMessageProcessingTimeLimit();
+	const spring_time msgProcEndTime = spring_gettime() + spring_msecs(limitMs);
+	char why = 'o'; // KT1 hook: FrameBench, why the loop ends
 
 	const bool haveServerDemo = (gameServer != nullptr && gameServer->GetDemoReader() != nullptr);
 	const bool haveClientDemo = (clientNet->GetDemoRecorder() != nullptr);
@@ -299,12 +303,19 @@ void CGame::ClientReadNet()
 	};
 	publish();
 	const int tickOnEntry = gs->frameNum;
+	// KT1 hook: AsyncView (the host has no queue: the server beside it makes no step it can't take)
+	const int stepLimit = KT1::Core::DrawHost::StepsBeforePicture(KT1::AsyncView::StepsWanted(),
+		gameServer != nullptr ? 0 : int(lastNumQueuedSimFrames), GAME_SPEED, haveServerDemo, gs->paused, skipping, KT1::AsyncView::HasGeometry());
 	// now really process the messages
 	while (true) {
-		if (msgProcTimeLeft <= 0.0f)
+		if (msgProcTimeLeft <= 0.0f) {
+			why = 'q';
 			break;
-		if (spring_gettime() > msgProcEndTime)
+		}
+		if (spring_gettime() > msgProcEndTime) {
+			why = 't';
 			break;
+		}
 		// KT1: a save asked during a sim frame is written at the top of the next main loop; take no further frame until then
 		if (!globalSaveFileData.name.empty())
 			break;
@@ -339,8 +350,18 @@ void CGame::ClientReadNet()
 					static bool logged = false;
 					if (!logged) LOG("[KT1Limit] engaged at %d", gs->frameNum);
 					logged = true;
+					why = 'y';
 					break;
 				}
+			}
+			if (stepLimit > 0 && gs->frameNum - tickOnEntry >= stepLimit && peekPacket != nullptr
+				&& (peekPacket->data[0] == NETMSG_NEWFRAME || peekPacket->data[0] == NETMSG_KEYFRAME)) {
+				// KT1 hook: AsyncView. The packet stays in place for the next turn of the main loop, after a picture.
+				static bool logged = false;
+				if (!logged) LOG("[KT1Steps] engaged at %d limit=%d host=%d", gs->frameNum, stepLimit, int(gameServer != nullptr));
+				logged = true;
+				why = 'y';
+				break;
 			}
 			if (SupComFrameStep::Hold(peekPacket)) break; // supcom: SupComStep holds sim frames between steps
 		}
@@ -349,8 +370,11 @@ void CGame::ClientReadNet()
 		// get netpacket from the queue
 		std::shared_ptr<const netcode::RawPacket> packet = clientNet->GetData(gs->frameNum);
 
-		if (packet == nullptr)
+		if (packet == nullptr) {
+			why = 'e';
 			break;
+		}
+		KT1::FrameBench::OrderSeen(packet->data, packet->length); // KT1 hook: FrameBench
 
 		lastReceivedNetPacketTime = spring_gettime();
 
@@ -663,7 +687,9 @@ void CGame::ClientReadNet()
 				msgProcTimeLeft -= 1000.0f;
 				lastSimFrameNetPacketTime = spring_gettime();
 
+				KT1::FrameBench::StepBegin(); // KT1 hook: FrameBench
 				SimFrame();
+				KT1::FrameBench::StepEnd(gs->frameNum);
 				publish();
 
 				// Diagnostic only. Do not use GetNumQueuedSimFrameMessages here, it removes pings.
@@ -674,7 +700,7 @@ void CGame::ClientReadNet()
 						if (!waiting) break;
 						queued += waiting->data[0] == NETMSG_NEWFRAME || waiting->data[0] == NETMSG_KEYFRAME;
 					}
-					LOG("[KT1Queue] f=%d pending=%u", gs->frameNum, queued);
+					KT1::StepCosts::Say("[KT1Queue] f=%d pending=%u", gs->frameNum, queued);
 				}
 
 #ifdef SYNCCHECK
@@ -1716,4 +1742,6 @@ void CGame::ClientReadNet()
 			} break;
 		}
 	}
+	KT1::FrameBench::ReadEnds(why, limitMs); // KT1 hook: FrameBench
+	KT1::FrameBench::NetEnd();
 }

@@ -5,6 +5,7 @@
 
 #include "Check.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
+#include "StepCosts.h"
 #include "Game/KT1/Core/SimHost/EngineSync.h"
 #include "Game/KT1/Core/SimHost/Ordered.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -98,6 +99,7 @@ void SyncState::Add(const char* system, const char* column, Writer writer) {
 }
 
 void SyncState::Close() {
+	const StepCosts::Slice t(StepCosts::SPHash);
 	for (auto& item : columns) {
 		Core::SimHost::StateHash h(Words());
 		item.value.writer(h);
