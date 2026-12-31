@@ -230,7 +230,7 @@ KT1_CASE("ACUT-STEPS", "no step is the player's own picture, each one only takes
 namespace {
 
 // a scene whose pictures take `rest` ms and the marks `traces` and `plates` on top, played for some seconds
-struct Marks {
+struct MarksScene {
 	Controller c{MarksConfig()};
 	Cuts now;
 	double seconds = 0.0;
@@ -255,7 +255,7 @@ struct Marks {
 } // namespace
 
 KT1_CASE("ACUT-MARKS", "slow pictures fade the tracks and scorch marks, then the plates; both come back when there is room") {
-	Marks m;
+	MarksScene m;
 	m.Run(15.0f, 1.0f, 1.0f, 30.0);          // 59 a second
 	KT1_CHECK(m.now == Cuts{});
 	m.Run(27.0f, 2.0f, 4.0f, 2.0);           // the base close up: 30 a second
@@ -274,7 +274,7 @@ KT1_CASE("ACUT-MARKS-ALONE", "the marks step touches nothing else, and a slow si
 		c.traces = c.plates = 1.0f;
 		KT1_CHECK(c == Cuts{});
 	}
-	Marks m;
+	MarksScene m;
 	m.Run(40.0f, 1.0f, 0.5f, 10.0, 0.8f);
 	KT1_CHECK_EQ(m.c.Level(), NoPlates);
 	m.c.SetOn(false);
@@ -284,7 +284,7 @@ KT1_CASE("ACUT-MARKS-ALONE", "the marks step touches nothing else, and a slow si
 KT1_CASE("ACUT-MARKS-STEADY", "two minutes at one load never go up and down, up to marks of a third of the picture") {
 	for (float wall = 12.0f; wall < 45.0f; wall += 0.5f) {
 		for (const float share : {0.05f, 0.18f, 0.3f}) {
-			Marks m;
+			MarksScene m;
 			m.Run(wall * (1.0f - share), wall * share * 0.4f, wall * share * 0.6f, 120.0);
 			KT1_CHECK_EQ(m.turns, 0);
 		}
