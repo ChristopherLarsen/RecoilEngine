@@ -31,6 +31,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "System/SupComSimSwitch.h"
 #include "System/Log/ILog.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "System/SpringMath.h"
@@ -322,13 +323,16 @@ void Commander::ShotFrame(int32_t f) {
 		const auto last = state.lastShot.find(id);
 		const auto status = CO::ReadShotStatus(v, f, last != state.lastShot.end() ? last->second : CO::NONE, energy, inactive, reloading);
 		Doors::EditDescDisabled(*u, CMD_MANUALFIRE, status.manualPaused);
-		float range = v.range;
-		if (!state.IsCommand(u->unitDef->id)) {
+		const bool commander = state.IsCommand(u->unitDef->id);
+		if (!commander) {
 			Doors::EditDescDisabled(*u, SHOT_AUTO, !open);   // PARITY: both orders come and go with the upgrade
 			if (!open && state.automatic.count(id) != 0) SetAuto(id, false);
-			for (const CWeapon* w : u->weapons)   // a range upgrade reaches the automatic shot too
-				if (w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon)) range = w->range;
 		}
+		static const SupComSimSwitch::Switch upgradedReach{"SupComAutoShotRange", true};   // 0: a Commander's automatic shot stays at 22
+		float own = 0;
+		for (const CWeapon* w : u->weapons)
+			if (w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon)) own = w->range;
+		const float range = CO::AutoReach(v, own, commander, upgradedReach);
 		// R2: became impossible. PARITY (OverchargeWeapon.lua:171-206, faf-re CUnitAttackTargetTask.cpp TASKSTATE_Complete): an
 		// order short of energy stays while the unit closes in and aims, and fires if the energy is back by then. The one try on
 		// target uses the order up: without the energy there is no shot. CommanderApi::ShotShort holds the weapon meanwhile.
