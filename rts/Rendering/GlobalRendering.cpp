@@ -9,7 +9,10 @@
 
 #include <SDL.h>
 
+#include <array>
+#include <atomic>
 #include "GlobalRendering.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "GlobalRenderingInfo.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
@@ -341,7 +344,7 @@ CGlobalRendering::CGlobalRendering()
 	, drawDebugTraceRay(false)
 	, drawDebugCubeMap(false)
 
-	, glDebug(configHandler->GetBool("DebugGL"))
+	, glDebug(configHandler->GetBool("DebugGL") || KT1::Flight::level >= KT1::Flight::DRIVER) // KT1 hook: flight recorder
 	, glDebugErrors(false)
 
 	, teamNanospray(configHandler->GetBool("TeamNanoSpray"))
@@ -672,6 +675,7 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 		WindowManagerHelper::DisableWindowGhosting();
 	}
 
+	KT1::Flight::Stage("window"); // KT1 hook: flight recorder
 	if ((sdlWindow = CreateSDLWindow(title)) == nullptr)
 		return false;
 
@@ -705,6 +709,7 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 		WindowManagerHelper::BlockCompositing(sdlWindow);
 #endif
 
+	KT1::Flight::Stage("graphics context"); // KT1 hook: flight recorder
 	if ((glContext = CreateGLContext(minCtx)) == nullptr)
 		return false;
 
@@ -2437,6 +2442,13 @@ static void APIENTRY glDebugMessageCallbackFunc(
 	if ((glDebugOptions == nullptr) || !glDebugOptions->dbgGroups && (msgType == GL_DEBUG_TYPE_PUSH_GROUP || msgType == GL_DEBUG_TYPE_POP_GROUP))
 		return;
 
+	if (KT1::Flight::level >= KT1::Flight::DRIVER) { // KT1 hook: flight recorder, a message of every picture must not fill the drive
+		constexpr int MOST = 20;
+		static std::array<std::atomic<int>, 1024> seen = {};
+		if (seen[msgID % seen.size()].fetch_add(1, std::memory_order_relaxed) >= MOST)
+			return;
+	}
+
 	const char* msgSrceStr = glDebugMessageSourceName(msgSrce);
 	const char* msgTypeStr = glDebugMessageTypeName(msgType);
 	const char* msgSevrStr = glDebugMessageSeverityName(msgSevr);
@@ -2465,7 +2477,7 @@ bool CGlobalRendering::ToggleGLDebugOutput(unsigned int msgSrceIdx, unsigned int
 
 		static GLDebugOptions glDebugOptions;
 
-		glDebugOptions.dbgTraces = configHandler->GetBool("DebugGLStacktraces");
+		glDebugOptions.dbgTraces = configHandler->GetBool("DebugGLStacktraces") && KT1::Flight::level < KT1::Flight::DRIVER; // KT1 hook: flight recorder, no stack traces
 		glDebugOptions.dbgGroups = configHandler->GetBool("DebugGLReportGroups");
 
 		glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
@@ -2480,7 +2492,8 @@ bool CGlobalRendering::ToggleGLDebugOutput(unsigned int msgSrceIdx, unsigned int
 
 		LOG("[GR::%s] OpenGL debug-message callback disabled", __func__);
 	}
-	configHandler->Set("DebugGL", globalRendering->glDebug);
+	if (KT1::Flight::level < KT1::Flight::DRIVER) // KT1 hook: flight recorder, never into the saved settings
+		configHandler->Set("DebugGL", globalRendering->glDebug);
 #endif
 	return true;
 }

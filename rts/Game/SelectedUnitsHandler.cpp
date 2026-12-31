@@ -50,6 +50,7 @@
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/Orders/OneCommand.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 
 
 
@@ -669,6 +670,7 @@ void CSelectedUnitsHandler::NetOrder(Command& c, int playerId)
 	kt1LastFrame = gs->frameNum;
 	Command::kt1IssueScope = KT1::Core::Move::IssueId(gs->frameNum, kt1Count);
 	const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
+	KT1::Flight::Order(netSelected[playerId].size()); // KT1 hook: flight recorder
 	selectedUnitsAI.GiveCommandNet(c, playerId);
 	Command::kt1IssueScope = 0;
 	eoh->PlayerCommandGiven(netSelected[playerId], c, playerId);

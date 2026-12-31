@@ -79,6 +79,7 @@ ScopedOnceTimer::ScopedOnceTimer(const char* timerName, const char* timerFrmt): 
 
 	name[sizeof(name) - 1] = 0;
 	frmt[sizeof(frmt) - 1] = 0;
+	KT1::Flight::Stage("part", name); // KT1 hook: flight recorder
 }
 
 ScopedOnceTimer::ScopedOnceTimer(const std::string& timerName, const char* timerFrmt): startTime(spring_gettime())
@@ -88,6 +89,7 @@ ScopedOnceTimer::ScopedOnceTimer(const std::string& timerName, const char* timer
 
 	name[sizeof(name) - 1] = 0;
 	frmt[sizeof(frmt) - 1] = 0;
+	KT1::Flight::Stage("part", name); // KT1 hook: flight recorder
 }
 
 ScopedOnceTimer::~ScopedOnceTimer()

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Rendering/Shaders/Shader.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "Rendering/Shaders/LuaShaderContainer.h"
 #include "Rendering/Shaders/GLSLCopyState.h"
@@ -645,6 +646,7 @@ namespace Shader {
 
 		// recompile if not found in cache (id 0)
 		if (objID == 0) {
+			KT1::Flight::Stage("shader", name.c_str()); // KT1 hook: flight recorder
 			objID = glCreateProgram();
 
 			bool shadersValid = true;

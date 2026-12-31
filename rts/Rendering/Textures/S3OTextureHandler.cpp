@@ -3,6 +3,7 @@
 
 #include "Rendering/GL/myGL.h"
 #include "S3OTextureHandler.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/SimpleParser.h"
@@ -108,6 +109,7 @@ void CS3OTextureHandler::LoadTexture(S3DModel* model)
 	RECOIL_DETAILED_TRACY_ZONE;
 	auto lock = CModelsLock::GetScopedLock();
 
+	KT1::Flight::Item("textures of model", model->name.c_str()); // KT1 hook: flight recorder
 	const unsigned int tex1ID = LoadAndCacheTexture(model, 0, false, false, false);
 	const unsigned int tex2ID = LoadAndCacheTexture(model, 1, false, false, false);
 

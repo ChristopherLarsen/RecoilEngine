@@ -8,6 +8,7 @@
 #include <SDL_keycode.h>
 
 #include "PreGame.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: rr-051
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 
@@ -275,6 +276,7 @@ void CPreGame::AddMapArchivesToVFS(const CGameSetup* setup)
 	// StartServerForDemo does *not* add the map but waits for GameDataReceived
 	LOG("[PreGame::%s][server=%p] using map \"%s\" (loaded=%d cached=%d)", __func__, gameServer, setup->mapName.c_str(), vfsHandler->HasArchive(setup->mapName), vfsHandler->HasTempArchive(setup->mapName));
 
+	KT1::Flight::Stage("archives", setup->mapName.c_str()); // KT1 hook: flight recorder
 	// load map archive
 	vfsHandler->AddArchiveWithDeps(setup->mapName, false);
 }
@@ -284,6 +286,7 @@ void CPreGame::AddModArchivesToVFS(const CGameSetup* setup)
 	RECOIL_DETAILED_TRACY_ZONE;
 	LOG("[PreGame::%s][server=%p] using game \"%s\" (loaded=%d cached=%d)", __func__, gameServer, setup->modName.c_str(), vfsHandler->HasArchive(setup->modName), vfsHandler->HasTempArchive(setup->modName));
 
+	KT1::Flight::Stage("archives", setup->modName.c_str()); // KT1 hook: flight recorder
 	// load mutators (if any); use WithDeps since mutators depend on the archives they override
 	for (const std::string& mut: setup->GetMutatorsCont()) {
 		LOG("[PreGame::%s] using mutator \"%s\"", __func__, mut.c_str());
