@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/Move/ReachGrid.h" // KT1 hook: move-order reach (03-091)
 #include "Game/KT1/Core/Move/ReachFlood.h" // KT1 hook: the fill, and closed areas shared in a tracking pass
 #include "Game/KT1/Core/Move/ReachTiles.h" // KT1 hook: a long fill looks its squares up on all threads
+#include "Game/KT1/Core/Move/ReachPockets.h" // KT1 hook: goals surely out of reach
 #include "Game/KT1/Core/Move/ReachRows.h" // KT1 hook: the fill over rows of bits
 #include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
@@ -304,7 +305,7 @@ struct ReachProbe {
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions = nullptr);
 static bool FillReachOn(ReachWay way, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
-	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions);
+	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions, KT1::Core::Move::ReachPockets* pockets = nullptr);
 
 // 04-009: synced terrain-only feasibility probes. Return the same four values
 // as GetUnitReachablePoint. Orders still account for structures.
@@ -384,6 +385,16 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 	return FillReach(u, gx, gz, maxSquares, out, moveGoal, ordered, nullptr, regions);
 }
 
+bool GetUnitReachShut(const CUnit& u, float gx, float gz, int maxSquares, bool fresh)
+{
+	static KT1::Core::Move::ReachPockets pockets;   // synced code is one thread
+	if (fresh)
+		pockets.Clear();
+	UnitReachPoint out;
+	const ReachWay way{ReachThreads() && ThreadPool::GetNumThreads() > 1, KT1::Core::Move::ReachesInRows()};
+	return FillReachOn(way, u, gx, gz, maxSquares, out, true, nullptr, nullptr, nullptr, &pockets) && !out.reached && !out.limited;
+}
+
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
 	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
 {
@@ -423,7 +434,7 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 }
 
 static bool FillReachOn(ReachWay way, const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
-	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
+	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions, KT1::Core::Move::ReachPockets* pockets)
 {
 	const bool threads = way.threads;
 	const CUnit* unit = &u;
@@ -577,6 +588,18 @@ static bool FillReachOn(ReachWay way, const CUnit& u, float gx, float gz, int ma
 	const bool seedFits = standable(ssx, ssz);
 	if (probe != nullptr && !rectangle && (gx < 0 || gz < 0 || gx >= W * SQUARE_SIZE || gz >= H * SQUARE_SIZE || !standable(gsx, gsz))) {
 		out = {false, false, unit->pos.x, unit->pos.z, 0};
+		return true;
+	}
+	if (pockets != nullptr) {   // the fill turned round: from the goal toward the unit
+		const auto fill = [&](const auto& visit) {
+			const ReachGoal back{ssx, ssz, ssx, ssz};
+			const auto enter = [&](int, int, int i, std::int64_t) { visit(i); };
+			if (!inRows)
+				return KT1::Core::Move::BestFirstFlood(W, H, maxSquares, gsx, gsz, true, back, gen, fb.seenGen, fb.heap, standable, enter);
+			fb.rows.rings.Begin(back.FarthestSq(W, H));
+			return KT1::Core::Move::BestFirstRows(W, maxSquares, gsx, gsz, true, back, fb.rows, know, enter);
+		};
+		out = {false, !pockets->Shut(W, H, ssx, ssz, gsx, gsz, standable, fill), unit->pos.x, unit->pos.z};
 		return true;
 	}
 	// PTH-003: keep searching for the commanded rest square. Its approach

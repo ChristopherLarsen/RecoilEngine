@@ -49,6 +49,7 @@ struct TrackParams {
 	bool schedule = true;
 	bool skipFarOrderFill = true;
 	bool skipFarRefill = true;
+	bool tiesNearest = false;        // the tie points nearest first, until none left can be nearer (kt1steplight 512); the same point
 	Trig trig;                       // set by the caller after MakeTrackParams (TiePoint reads cos and sin)
 };
 // Rate must be set (the host sets it before any system starts)
