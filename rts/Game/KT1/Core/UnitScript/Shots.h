@@ -302,6 +302,21 @@ inline bool WithinTolerance(float error, float tolerance) { return error <= tole
 // barrel still turns as far as its pitch arc lets it. customParams.yaw_only_on_target
 inline bool PitchOnTarget(float pitchError, float tolerance, bool yawOnly) { return yawOnly || WithinTolerance(pitchError, tolerance); }
 
+// A gun modelled raised by its rest angle turns by the aim less that angle, and so does the straight-ahead direction of its empty muzzle
+// piece: the barrel itself points the rest angle higher. `dir` is that direction, of length 1 with y up; raiseCos and raiseSin are of the
+// rest angle, from the caller as cosPitch below. Straight up or down there is no bearing to keep: unchanged
+template<class Vec>
+Vec AlongBarrel(const Vec& dir, float raiseCos, float raiseSin) {
+	const float flat = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+	if (flat < 1e-3f) return dir;
+	Vec out = dir;
+	const float level = flat * raiseCos - dir.y * raiseSin;
+	out.x = dir.x / flat * level;
+	out.y = dir.y * raiseCos + flat * raiseSin;
+	out.z = dir.z / flat * level;
+	return out;
+}
+
 // PARITY:RE CAimManipulator::Track (0x00630760): a gun that rests pointing straight down (the orbital laser) is tracked in
 // that rest frame, so over its target it has no bearing to turn to. Here the bearing is the hull's, and it means nothing
 // near the vertical: there the error is what the bearing moves the shot by, against the pitch's tolerance
