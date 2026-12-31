@@ -133,15 +133,15 @@ KT1_CASE("DRAWHOST-PARTS-SMALL", "a tile that pulses and a figure that changes a
 	};
 	const auto parts = ChangedParts(frame(1, 1), frame(2, 2), SCREEN, 8, 0.5f);
 	KT1_CHECK(parts && parts->size() == 2);
-	KT1_CHECK(parts && (*parts)[0] == PixelBox{2, 1, 6, 4} && (*parts)[1] == PixelBox{20, 22, 26, 28});
+	KT1_CHECK((parts && (*parts)[0] == PixelBox{2, 1, 6, 4} && (*parts)[1] == PixelBox{20, 22, 26, 28}));
 	const auto none = ChangedParts(frame(1, 1), frame(1, 1), SCREEN, 8, 0.5f);
 	KT1_CHECK(none && none->empty());
-	KT1_CHECK(!ChangedParts({}, {{9, SCREEN}}, SCREEN, 8, 0.5f));   // all of it
+	KT1_CHECK((!ChangedParts({}, {{9, SCREEN}}, SCREEN, 8, 0.5f)));   // all of it
 	// one that goes and one that comes: both places
 	auto less = frame(1, 1);
 	less.erase(less.begin() + 1);
 	const auto gone = ChangedParts(frame(1, 1), less, SCREEN, 8, 0.5f);
-	KT1_CHECK(gone && gone->size() == 1 && (*gone)[0] == PixelBox{2, 1, 6, 4});
+	KT1_CHECK((gone && gone->size() == 1 && (*gone)[0] == PixelBox{2, 1, 6, 4}));
 	// two that lie on each other and change places
 	const auto swapped = ChangedParts({{1, {0, 0, 4, 4}}, {2, {2, 2, 6, 6}}}, {{2, {2, 2, 6, 6}}, {1, {0, 0, 4, 4}}}, SCREEN, 8, 0.5f);
 	KT1_CHECK(swapped && !swapped->empty());
