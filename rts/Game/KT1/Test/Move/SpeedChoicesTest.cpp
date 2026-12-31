@@ -14,7 +14,7 @@ using Options = std::unordered_map<std::string, std::string>;
 KT1_CASE("MOVE-SPEED-DEFAULTS", "a match without options takes the built-in paths") {
 	const SpeedChoices c = ReadSpeedChoices(Options{});
 	KT1_CHECK(c.stepLight == 503 && c.hashOnce == 27 && c.listenAhead == 1903 && c.amoveAhead == 1 && c.pathProbe == 79 && c.crowdFast == 1787 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
-	KT1_CHECK(c.orderAsk == 1 && c.orderSpread == 0 && c.ruleDirect == 7 && c.findPlace == 3);
+	KT1_CHECK(c.orderAsk == 1 && c.orderSpread == 20400 && c.ruleDirect == 7 && c.findPlace == 3);
 }
 
 KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
