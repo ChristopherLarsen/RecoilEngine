@@ -461,6 +461,12 @@ KT1_CASE("FERRY-FIRST-COME", "a rider told to board keeps its place behind those
 	KT1_CHECK((Pickup::BoardingOrder({5, 6}, {3}, 7) == Order{5, 6, 3, 7}));
 	KT1_CHECK_EQ(Pickup::BoardingOrder({1, 5, 2}, {3}, 6).size(), size_t(5));       // L22247: three on their way and the first: no fourth place for 6
 	KT1_CHECK((Pickup::BoardingOrder({5, 7}, {7, 5, 3}, 7) == Order{5, 3, 7}));     // named once, itself last
+	// FERRY-E1 at 10 steps a second: 1 and 2 stand there and the route has not looked yet, so 3 stands with them
+	KT1_CHECK(Pickup::StandsWithEarlier({1, 2}, {}, {1, 2, 3}, 3));
+	KT1_CHECK(!Pickup::StandsWithEarlier({}, {}, {3}, 3));                          // nobody before it: straight aboard (UI-GAP-024 case I)
+	KT1_CHECK(!Pickup::StandsWithEarlier({3}, {}, {3}, 3));                         // only itself
+	KT1_CHECK(!Pickup::StandsWithEarlier({1, 2}, {1, 2}, {1, 2, 3}, 3));            // both are called already
+	KT1_CHECK(!Pickup::StandsWithEarlier({1}, {}, {3}, 3));                         // 1 does not fit on this trip: it holds nobody back
 }
 
 KT1_CASE("FACTORY-FERRY-WAIT", "the unit waits for its call; a transport lost before it changes nothing, one lost after it, or the set-down, starts the rest") {
