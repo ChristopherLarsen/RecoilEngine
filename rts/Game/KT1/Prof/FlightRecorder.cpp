@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 flight recorder: see FlightHooks.h. Files, in the folder the environment variable KT1_FLIGHT_DIR names (the run's own
-// folder, so that no later run writes over them), else beside the infolog:
-//   flight-engine.txt    one line before each stage begins, and one line a second
-//   flight-infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
+// KT1 flight recorder: see FlightHooks.h. Two files a run, in the folder the environment variable KT1_CRASH_DIR names, else in
+// crash-recorder/ beside the infolog. Start time and process number are in the name, so no later run writes over them:
+//   game-<YYYYMMDD-HHMMSS>-<pid>.stages.txt    one line before each stage begins, and one line a second
+//   game-<YYYYMMDD-HHMMSS>-<pid>.infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
 // Every line is put through to the drive, not only to the system: a plain flush does not survive a power cut.
-// Lines begin with the local time, as those of the broker's own recorder: 2026-12-31 12:19:21.123.
+// Lines begin with the local time, as those of the PC's own recorder (game-build tools/launch/pc_recorder.py): 2026-12-31 12:19:21.123.
 
 #include "FlightRecorder.h"
 #include "FlightHooks.h"
@@ -34,7 +34,7 @@
 #include <unistd.h>
 #endif
 
-CONFIG(int, KT1FlightRecorder).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1: for test runs, what the engine does goes line by line through to the drive, so that it survives a power cut. 1: a line before each stage and one a second (flight-engine.txt); 2: also every infolog line (flight-infolog.txt); 3: also the graphics driver's messages. 0: off.");
+CONFIG(int, KT1FlightRecorder).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1: for test runs, what the engine does goes line by line through to the drive, so that it survives a power cut. 1: a line before each stage and one a second; 2: also every infolog line, in a second file; 3: also the graphics driver's messages. 0: off.");
 
 namespace KT1::Flight {
 
@@ -42,7 +42,7 @@ namespace {
 
 namespace CF = KT1::Core::Flight;
 
-constexpr const char* NAMES[CF::FILES] = {"flight-engine.txt", "flight-infolog.txt"};
+constexpr const char* NAMES[CF::FILES] = {".stages.txt", ".infolog.txt"};
 constexpr float US_PER_MS = 1000.0f;
 
 #ifdef _WIN32
@@ -73,8 +73,10 @@ private:
 	HANDLE handles[CF::FILES] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
 };
 
-std::string RunFolder() {
-	const char* dir = nowide::getenv("KT1_FLIGHT_DIR");
+unsigned long ProcessNumber() { return GetCurrentProcessId(); }
+
+std::string AskedFolder() {
+	const char* dir = nowide::getenv("KT1_CRASH_DIR");
 	return dir != nullptr ? dir : "";
 }
 #else
@@ -108,8 +110,10 @@ private:
 	int handles[CF::FILES] = {-1, -1};
 };
 
-std::string RunFolder() {
-	const char* dir = std::getenv("KT1_FLIGHT_DIR");
+unsigned long ProcessNumber() { return static_cast<unsigned long>(getpid()); }
+
+std::string AskedFolder() {
+	const char* dir = std::getenv("KT1_CRASH_DIR");
 	return dir != nullptr ? dir : "";
 }
 #endif
@@ -126,21 +130,26 @@ std::string ThreadName() {
 	return Threading::IsGameLoadThread() ? "load" : "other";
 }
 
-std::string Stamp(const std::string& thread) {
-	using namespace std::chrono;
-	const auto now = system_clock::now();
-	const std::time_t seconds = system_clock::to_time_t(now);
-	const auto ms = duration_cast<milliseconds>(now.time_since_epoch()).count() % 1000;
+std::string LocalTime(std::chrono::system_clock::time_point at, const char* format) {
+	const std::time_t seconds = std::chrono::system_clock::to_time_t(at);
 	std::tm local{};
 #ifdef _WIN32
 	localtime_s(&local, &seconds);
 #else
 	localtime_r(&seconds, &local);
 #endif
-	char date[32], text[128];
-	std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", &local);
+	char text[32] = {};
+	std::strftime(text, sizeof(text), format, &local);
+	return text;
+}
+
+std::string Stamp(const std::string& thread) {
+	using namespace std::chrono;
+	const auto now = floor<milliseconds>(system_clock::now());
+	const auto ms = now.time_since_epoch().count() % 1000;
+	char text[128];
 	const long long since = duration_cast<milliseconds>(CF::FlightLog::Clock::now() - began).count();
-	std::snprintf(text, sizeof(text), "%s.%03d +%07lld ms [%s] ", date, static_cast<int>(ms), since, thread.c_str());
+	std::snprintf(text, sizeof(text), "%s.%03d +%07lld ms [%s] ", LocalTime(floor<seconds>(now), "%Y-%m-%d %H:%M:%S").c_str(), static_cast<int>(ms), since, thread.c_str());
 	return text;
 }
 
@@ -176,14 +185,16 @@ void Start() {
 	if (wanted <= OFF || book != nullptr) return;
 	const int files = wanted >= FULL_LOG ? CF::FILES : 1;
 	auto drive = std::make_unique<Files>();
-	const std::string beside = FileSystem::GetDirectory(logOutput.GetFilePath());
+	const std::string beside = FileSystem::EnsurePathSepAtEnd(FileSystem::GetDirectory(logOutput.GetFilePath())) + "crash-recorder";
+	const std::string run = "game-" + LocalTime(std::chrono::system_clock::now(), "%Y%m%d-%H%M%S") + "-" + std::to_string(ProcessNumber());
 	std::string folder;
 	bool open = false;
-	for (const std::string& dir : {RunFolder(), beside}) {
+	for (const std::string& dir : {AskedFolder(), beside}) {
 		if (dir.empty()) continue;
+		if (!FileSystem::DirExists(dir)) FileSystem::CreateDirectory(dir);
 		folder = FileSystem::EnsurePathSepAtEnd(dir);
 		open = true;
-		for (int f = 0; f < files; ++f) open = drive->Open(static_cast<CF::File>(f), folder + NAMES[f]) && open;
+		for (int f = 0; f < files; ++f) open = drive->Open(static_cast<CF::File>(f), folder + run + NAMES[f]) && open;
 		if (open) break;
 		LOG_L(L_WARNING, "[KT1Flight] cannot write in \"%s\"", folder.c_str());
 	}
@@ -193,7 +204,7 @@ void Start() {
 	stageHook = &OnStage;
 	level = wanted;
 	std::atexit(&Stop);
-	LOG("[KT1Flight] level=%d folder=\"%s\"", wanted, folder.c_str());
+	LOG("[KT1Flight] level=%d files=\"%s%s.*\"", wanted, folder.c_str(), run.c_str());
 	if (wanted >= FULL_LOG) log_backend_registerSink(&OnLogLine);
 	Stage("recorder", "level", wanted);
 }
