@@ -85,6 +85,14 @@ const char* Of(const Abilities::State& s, const AB::TaskNow& t) {
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) return Text(s, t.name);
 	return static_cast<AB::Task>(t.kind) == AB::Task::Remove ? SLOT_NAMES[t.slot] : "";
 }
+// an army in God Mode (team rules parameter dev_mode, set by the synced gadget dev_mode.lua): its command unit builds every tier
+// without the engineering suites (owner 2026-10-29, docs/dev-mode.md)
+bool GodMode(const CUnit& u) {
+	const auto& params = teamHandler.Team(u.team)->modParams;
+	const auto it = params.find("dev_mode");
+	const float* on = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
+	return on != nullptr && *on == 1.0f;
+}
 // 10-096: a build target's required engineering suite, by the tier keys the HUD reads (Core/HudBuild/Menu.h)
 int32_t BuildTabOf(int32_t target) {
 	const UnitDef* ud = unitDefHandler->GetUnitDefByID(target);
@@ -275,7 +283,7 @@ bool Abilities::BuildCommandAllowed(int32_t id, int32_t target, bool shifted) co
 	const auto it = state.units.find(id);
 	if (it == state.units.end() || it->second.other) return true;
 	const CUnit* u = Doors::Unit(id);
-	if (u == nullptr) return true;
+	if (u == nullptr || GodMode(*u)) return true;
 	const int32_t tab = BuildTabOf(target);
 	if (tab <= 0) return true;
 	const auto installed = [&](AB::Role role) {
@@ -296,7 +304,7 @@ bool Abilities::BuildCommandAllowed(int32_t id, int32_t target, bool shifted) co
 // 10-096: a command unit's queue after a suite change: a build order past the reach at its place is dropped
 // (PARITY:faf-re PruneQueuedCommandsInvalidatedByUpgradeChange)
 void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
-	if (u.commandAI == nullptr) return;
+	if (u.commandAI == nullptr || GodMode(u)) return;
 	const CCommandQueue& q = u.commandAI->commandQue;
 	const auto installed = [&](AB::Role role) {
 		const int32_t name = state.values.roles[static_cast<size_t>(role)];

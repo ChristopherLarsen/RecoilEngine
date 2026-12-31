@@ -185,6 +185,7 @@ B::UpgradeQueue HudBuild::Queued(int unit) const {
 
 int HudBuild::OfferedTier(const std::vector<int>& sel) const {   // REQ CMD-008 v5 R2: ENG2/ENG3 installed or queued
 	if (!CommanderSelection(sel)) return B::SUPER;
+	if (M::IsOne(M::TeamParam(L, M::MyTeam(), "dev_mode"))) return B::SUPER;   // God Mode: every tier, as the rule allows (Abilities)
 	int tier = B::T1;
 	for (const int unit: sel) {
 		const auto* def = U::Of(L, unit);
