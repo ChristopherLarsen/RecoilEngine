@@ -174,6 +174,7 @@ void IntelCoverage::Push(int32_t unit) {
 	if (Core::Move::Lighter(Core::Move::RULES_SOURCES)) {
 		if (Core::Move::Lighter(Core::Move::RULES_CHECK)) ++RulesLightCheck::counts.changes;
 		const bool any = it != state.sources.end();
+		if (any || (Core::Move::matchSpeed.rulesFault & 4) == 0)   // PROOF ONLY: 4 a source that is gone stays listed
 		sourceLists.Now(unit, any && it->second.has[IC::SONAR], any && it->second.has[IC::CLOAK_FIELD]);
 	} else sourceLists.Old();
 	if (it == state.sources.end()) { IntelFactsApi::Source(unit, nullptr, nullptr, false, nullptr); return; }

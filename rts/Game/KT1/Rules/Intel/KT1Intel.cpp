@@ -281,7 +281,7 @@ private:
 	std::vector<OwnerLooks> ownerLooks;  // by ally team
 	LooksFor looksFor;                   // sg 0: none made
 	SupComIntIndex::Hints hints;         // the serial path's
-	LooksFor LooksNow() const { return {SupComIntIndex::Gen(), SupComIntIndex::StructGen(), epoch}; }
+	LooksFor LooksNow() const { return {(Core::Move::matchSpeed.rulesFault & 2) != 0 ? 0ull : SupComIntIndex::Gen(), SupComIntIndex::StructGen(), epoch}; }
 	void MakeLooks() {
 		const auto set = [](Look& l, const char* kind, const std::vector<int>& who) { SupComIntIndex::Resolve(l, kind, who.data(), int(who.size())); };
 		const int count = int(fieldOwners.size());
@@ -301,7 +301,7 @@ private:
 			set(l.stealthSonar, "stealth_sonar", fieldOwners[a]);
 			set(l.radar, "radar", g);
 			set(l.radarLeave, "radar_leave", g);
-			set(l.sonar, "sonar", g);
+			set(l.sonar, (Core::Move::matchSpeed.rulesFault & 16) != 0 ? "radar" : "sonar", g);   // PROOF ONLY
 			set(l.vision, "vision", g);
 			set(l.visionLeave, "vision_leave", g);
 		}

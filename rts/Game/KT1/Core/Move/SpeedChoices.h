@@ -58,6 +58,7 @@ struct SpeedChoices {
 	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
 	int findPlace = 0;      // DESIGN: an army's order looks for free places faster, for the same places: 1 the places given before are tested for a whole search at once
 	                        // (FormationLayout.h SpiralTaken), 2 a square is asked once an order whether a path class can stand there (StandMemory.h)
+	int rulesFault = 0;     // PROOF ONLY, never merge: planted faults for the check of kt1ruleslight
 	int rulesLight = 0;     // DESIGN: savings of the step's rules, each with the same result: 1 a sight mark is no neighbour of a structure (EconomyRules::System::Add),
 	                        // 2 the detection asks lists of circles resolved once a step, not by name each time (Rules/Intel, SupComIntIndex::Look),
 	                        // 4 the lists of sonars and cloak fields follow each source instead of being read again (IntelCoverage/SourceLists.h),
@@ -95,6 +96,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 7);
 	c.findPlace = read("kt1findplace", c.findPlace, 3);
 	c.rulesLight = read("kt1ruleslight", c.rulesLight, 15);
+	c.rulesFault = read("kt1rulesfault", c.rulesFault, 31);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;
 	return c;
