@@ -600,8 +600,8 @@ inline std::string CellRml(const Cell& c, int index, int place) {
 	if (image.empty()) image = "<div class=\"blabel\">" + HudKit::Esc(c.label) + "</div>";
 	else if (c.tpl) { if (c.showName && !c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
 	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
-	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || (c.tpl && c.showName) ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
-		+ "\" id=\"bc-" + std::to_string(index) + "\"" + ">" + c.corner
+	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || (c.tpl && c.showName) ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.off ? " off" : "")
+		+ "\" id=\"bc-" + std::to_string(index) + "\">" + c.corner
 		+ (c.shortcut.empty() ? std::string() : "<span class=\"gkey\">" + HudKit::Esc(c.shortcut) + "</span>")
 		+ (c.letter.empty() ? std::string() : "<span class=\"klet\">" + HudKit::Esc(c.letter) + "</span>")
 		+ (c.count > 1 ? HudKit::Fmt("<span class=\"count\">%d</span>", c.count) : std::string())
