@@ -990,7 +990,6 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
-	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// KT1 hook: bug 32. SlowUpdate clears rawFromFactory before reissuing
 	// this same goal on a path. A fresh raw move or StopMoving clears the tag.
 	const bool handoff = owner->exitFactoryId < 0 && useRawMovement
@@ -7762,7 +7761,6 @@ void CSupComGroundMoveType::CheckYield()
 		return;
 	}
 	// runs in the serial move type update, so it may start another unit moving
-	KT1::Core::Move::crowdOutside++;
 	if (progressState != Active || scYielding || owner->beingBuilt || owner->GetTransporter() != nullptr) {
 		scYieldFrames = 0;
 		scYieldUnit = -1;
