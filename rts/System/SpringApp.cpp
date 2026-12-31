@@ -26,6 +26,8 @@
 
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
+#include "Game/KT1/Prof/FlightRecorder.h" // KT1 hook: flight recorder
 #ifndef HEADLESS
 #include "aGui/Gui.h"
 #endif
@@ -273,6 +275,7 @@ bool SpringApp::Init()
 	Watchdog::Install();
 	Watchdog::RegisterThread(WDT_MAIN, true);
 
+	KT1::Flight::Stage("window and graphics context"); // KT1 hook: flight recorder
 	// Create Window
 	if (!InitWindow(("Recoil " + SpringVersion::GetFull()).c_str())) {
 		SDL_Quit();
@@ -281,6 +284,7 @@ bool SpringApp::Init()
 
 	Threading::SetThreadName("recoil-main"); // set default threadname for pstree
 
+	KT1::Flight::Stage("graphics state"); // KT1 hook: flight recorder
 	// Init OpenGL
 	globalRendering->PostInit();
 	globalRendering->UpdateGLConfigs();
@@ -291,10 +295,12 @@ bool SpringApp::Init()
 	CBitmap::InitPool(configHandler->GetInt("TextureMemPoolSize"));
 
 	UpdateInterfaceGeometry();
+	KT1::Flight::Stage("fonts"); // KT1 hook: flight recorder
 	InitFonts();
 
 	ClearScreen();
 
+	KT1::Flight::Stage("archives", "scan"); // KT1 hook: flight recorder
 	if (!InitFileSystem())
 		return false;
 
@@ -321,6 +327,7 @@ bool SpringApp::Init()
 
 	CNamedTextures::Init();
 	LuaOpenGL::Init();
+	KT1::Flight::Stage("sound"); // KT1 hook: flight recorder
 	ISound::Initialize(false);
 
 	// Lua socket restrictions
@@ -601,6 +608,7 @@ void SpringApp::ParseCmdLine(int argc, char* argv[])
 	// logOutput's init depends on configHandler
 	FileSystemInitializer::PreInitializeConfigHandler(FLAGS_config, FLAGS_name, FLAGS_safemode);
 	FileSystemInitializer::InitializeLogOutput();
+	KT1::Flight::Start(); // KT1 hook: flight recorder
 }
 
 

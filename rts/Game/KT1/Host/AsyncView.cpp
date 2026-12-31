@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "AsyncView.h"
+#include "Game/KT1/Prof/FlightHooks.h"
 
 #if defined(_WIN32) && !defined(HEADLESS)
 #include "Game/KT1/Core/DrawHost/Pan.h"
@@ -252,6 +253,7 @@ GLuint Program(const char* vertex, const char* fragment) {
 	};
 	const GLuint vs = compile(GL_VERTEX_SHADER, vertex);
 	const GLuint fs = compile(GL_FRAGMENT_SHADER, fragment);
+	Flight::Stage("shader", "AsyncView");
 	GLuint p = glCreateProgram();
 	glAttachShader(p, vs);
 	glAttachShader(p, fs);

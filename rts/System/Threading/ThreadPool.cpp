@@ -3,6 +3,7 @@
 #ifdef THREADPOOL
 
 #include "ThreadPool.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "System/Exceptions.h"
 #include "System/SpringMath.h"
 #if (!defined(UNITSYNC) && !defined(UNIT_TEST))
@@ -542,6 +543,7 @@ void SetThreadCount(int wantedNumThreads)
 	#endif
 
 	if (curNumThreads < wtdNumThreads) {
+		KT1::Flight::Stage("thread pool", "threads with the main one", wtdNumThreads); // KT1 hook: flight recorder
 		SpawnThreads(wtdNumThreads, curNumThreads);
 	} else {
 		KillThreads(wtdNumThreads, curNumThreads);

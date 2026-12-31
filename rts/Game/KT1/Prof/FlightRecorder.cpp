@@ -1,0 +1,208 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 flight recorder: see FlightHooks.h. Files, in the folder the environment variable KT1_FLIGHT_DIR names (the run's own
+// folder, so that no later run writes over them), else beside the infolog:
+//   flight-engine.txt    one line before each stage begins, and one line a second
+//   flight-infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
+// Every line is put through to the drive, not only to the system: a plain flush does not survive a power cut.
+// Lines begin with the local time, as those of the broker's own recorder: 2026-12-31 12:19:21.123.
+
+#include "FlightRecorder.h"
+#include "FlightHooks.h"
+
+#include "Game/KT1/Core/Flight/FlightLog.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/FileSystem/FileSystem.h"
+#include "System/Log/Backend.h"
+#include "System/Log/FramePrefixer.h"
+#include "System/Log/ILog.h"
+#include "System/LogOutput.h"
+#include "System/Platform/Threading.h"
+#include "System/Threading/ThreadPool.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <memory>
+#include <string>
+
+#ifdef _WIN32
+#include "System/Platform/Win/win32.h"
+#include <nowide/convert.hpp>
+#include <nowide/cstdlib.hpp>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+CONFIG(int, KT1FlightRecorder).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1: for test runs, what the engine does goes line by line through to the drive, so that it survives a power cut. 1: a line before each stage and one a second (flight-engine.txt); 2: also every infolog line (flight-infolog.txt); 3: also the graphics driver's messages. 0: off.");
+
+namespace KT1::Flight {
+
+namespace {
+
+namespace CF = KT1::Core::Flight;
+
+constexpr const char* NAMES[CF::FILES] = {"flight-engine.txt", "flight-infolog.txt"};
+constexpr float US_PER_MS = 1000.0f;
+
+#ifdef _WIN32
+class Files final : public CF::Drive {
+public:
+	bool Open(CF::File file, const std::string& path) {
+		Close(file);
+		handles[file] = CreateFileW(nowide::widen(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+		return handles[file] != INVALID_HANDLE_VALUE;
+	}
+	~Files() override {
+		for (int f = 0; f < CF::FILES; ++f) Close(static_cast<CF::File>(f));
+	}
+	void Write(CF::File file, const std::string& text) override {
+		DWORD done = 0;
+		if (handles[file] != INVALID_HANDLE_VALUE) WriteFile(handles[file], text.data(), static_cast<DWORD>(text.size()), &done, nullptr);
+	}
+	void Through(CF::File file) override {
+		if (handles[file] != INVALID_HANDLE_VALUE) FlushFileBuffers(handles[file]);
+	}
+
+private:
+	void Close(CF::File file) {
+		if (handles[file] != INVALID_HANDLE_VALUE) CloseHandle(handles[file]);
+		handles[file] = INVALID_HANDLE_VALUE;
+	}
+
+	HANDLE handles[CF::FILES] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+};
+
+std::string RunFolder() {
+	const char* dir = nowide::getenv("KT1_FLIGHT_DIR");
+	return dir != nullptr ? dir : "";
+}
+#else
+class Files final : public CF::Drive {
+public:
+	bool Open(CF::File file, const std::string& path) {
+		Close(file);
+		handles[file] = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+		return handles[file] >= 0;
+	}
+	~Files() override {
+		for (int f = 0; f < CF::FILES; ++f) Close(static_cast<CF::File>(f));
+	}
+	void Write(CF::File file, const std::string& text) override {
+		if (handles[file] >= 0) [[maybe_unused]] const auto done = write(handles[file], text.data(), text.size());
+	}
+	void Through(CF::File file) override {
+		if (handles[file] < 0) return;
+#ifdef F_FULLFSYNC
+		if (fcntl(handles[file], F_FULLFSYNC) == 0) return;    // macOS: fsync alone stops at the drive's own memory
+#endif
+		fsync(handles[file]);
+	}
+
+private:
+	void Close(CF::File file) {
+		if (handles[file] >= 0) close(handles[file]);
+		handles[file] = -1;
+	}
+
+	int handles[CF::FILES] = {-1, -1};
+};
+
+std::string RunFolder() {
+	const char* dir = std::getenv("KT1_FLIGHT_DIR");
+	return dir != nullptr ? dir : "";
+}
+#endif
+
+CF::FlightLog* book = nullptr;                               // never deleted: a thread may still log as the process ends
+CF::FlightLog::Clock::time_point began;
+
+// the main and the loading thread may wait for the drive; workers and all others may not
+bool MayWait() { return ThreadPool::GetThreadNum() == 0 && (Threading::IsMainThread() || Threading::IsGameLoadThread()); }
+
+std::string ThreadName() {
+	if (const int worker = ThreadPool::GetThreadNum(); worker != 0) return "worker" + std::to_string(worker);
+	if (Threading::IsMainThread()) return "main";
+	return Threading::IsGameLoadThread() ? "load" : "other";
+}
+
+std::string Stamp(const std::string& thread) {
+	using namespace std::chrono;
+	const auto now = system_clock::now();
+	const std::time_t seconds = system_clock::to_time_t(now);
+	const auto ms = duration_cast<milliseconds>(now.time_since_epoch()).count() % 1000;
+	std::tm local{};
+#ifdef _WIN32
+	localtime_s(&local, &seconds);
+#else
+	localtime_r(&seconds, &local);
+#endif
+	char date[32], text[128];
+	std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", &local);
+	const long long since = duration_cast<milliseconds>(CF::FlightLog::Clock::now() - began).count();
+	std::snprintf(text, sizeof(text), "%s.%03d +%07lld ms [%s] ", date, static_cast<int>(ms), since, thread.c_str());
+	return text;
+}
+
+void OnStage(const char* kind, const char* what, int number, bool wait) {
+	std::string stage = kind;
+	if (*what != 0) stage += std::string(": ") + what;
+	if (number != NO_NUMBER) stage += " " + std::to_string(number);
+	const auto [name, line] = book->Seen(stage);
+	lastBegun.store(name, std::memory_order_relaxed);
+	if (line) book->Put(CF::STAGE_FILE, Stamp(ThreadName()) + "stage " + stage, wait && MayWait());
+}
+
+std::string Beat() {
+	static uint32_t picturesBefore = 0;                     // the recorder's thread only
+	const uint32_t drawn = pictures;
+	char text[512];
+	std::snprintf(text, sizeof(text), "second step=%d units=%d pictures=%u frame_ms=%.1f worst_ms=%.1f last=\"%s\" draw=\"%s\"", step.load(), units.load(),
+		drawn - picturesBefore, lastUs / US_PER_MS, worstUs.exchange(0) / US_PER_MS, lastBegun.load(), lastDraw.load());
+	picturesBefore = drawn;
+	return Stamp("recorder") + text;
+}
+
+void OnLogLine(int, const char*, const char* record) {
+	char prefix[128] = {};
+	log_framePrefixer_createPrefix(prefix, sizeof(prefix));
+	book->Put(CF::LOG_FILE, Stamp(ThreadName()) + prefix + record, MayWait());
+}
+
+} // namespace
+
+void Start() {
+	const int wanted = configHandler->GetInt("KT1FlightRecorder");
+	if (wanted <= OFF || book != nullptr) return;
+	const int files = wanted >= FULL_LOG ? CF::FILES : 1;
+	auto drive = std::make_unique<Files>();
+	const std::string beside = FileSystem::GetDirectory(logOutput.GetFilePath());
+	std::string folder;
+	bool open = false;
+	for (const std::string& dir : {RunFolder(), beside}) {
+		if (dir.empty()) continue;
+		folder = FileSystem::EnsurePathSepAtEnd(dir);
+		open = true;
+		for (int f = 0; f < files; ++f) open = drive->Open(static_cast<CF::File>(f), folder + NAMES[f]) && open;
+		if (open) break;
+		LOG_L(L_WARNING, "[KT1Flight] cannot write in \"%s\"", folder.c_str());
+	}
+	if (!open) return;
+	began = CF::FlightLog::Clock::now();
+	book = new CF::FlightLog(std::move(drive), &Beat, std::chrono::seconds(1));
+	stageHook = &OnStage;
+	level = wanted;
+	std::atexit(&Stop);
+	LOG("[KT1Flight] level=%d folder=\"%s\"", wanted, folder.c_str());
+	if (wanted >= FULL_LOG) log_backend_registerSink(&OnLogLine);
+	Stage("recorder", "level", wanted);
+}
+
+void Stop() {
+	if (book == nullptr || level.exchange(OFF) == OFF) return;
+	book->Put(CF::STAGE_FILE, Stamp(ThreadName()) + "end: the run ended by itself", true);
+	log_backend_unregisterSink(&OnLogLine);
+	book->Stop();
+}
+
+} // namespace KT1::Flight
