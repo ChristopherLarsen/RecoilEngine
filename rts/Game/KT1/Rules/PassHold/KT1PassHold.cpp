@@ -13,6 +13,8 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <vector>
 
 #include "Game/KT1/Core/PassHold/PassHoldState.h"
@@ -148,6 +150,14 @@ private:
 	void Release(int32_t f, std::vector<int32_t>& closed) {
 		static const SupComSimSwitch::Switch givesUp{"SupComPassGivesUp", true};   // 0: it tries for good
 		const std::map<int32_t, PH::Hold> list = state.open;
+		// the heavy ones that had their time: each lets go of all it holds at once, or it would be sent beside the next one, and back
+		std::set<int32_t> done;
+		for (auto& [light, h] : state.open) {
+			CUnit* heavy = Doors::Unit(h.heavy);
+			if (heavy == nullptr || !Doors::Queue(*heavy).empty()) h.sent = -1;
+			else if (givesUp && PH::GivesUp(h.sent, f, Core::Rate::Of30(BESIDE_STEPS)) && done.insert(h.heavy).second && heavy->moveType->progressState == AMoveType::Active)
+				heavy->moveType->StopMoving();
+		}
 		for (const auto& [light, h] : list) {
 			CUnit* u = Doors::Unit(light);
 			CUnit* heavy = Doors::Unit(h.heavy);
@@ -156,13 +166,9 @@ private:
 				// a heavy one that came to a stop on it steps off first: held until apart, the two would stay stacked for good
 				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < Core::Rate::Speed30(STANDING) &&
 					heavy->moveType->progressState != AMoveType::Active;
-				int32_t& sent = state.open[light].sent;
-				if (heavy == nullptr || !Doors::Queue(*heavy).empty()) sent = -1;
-				if (givesUp && PH::GivesUp(sent, f, Core::Rate::Of30(BESIDE_STEPS))) {
-					if (heavy->moveType->progressState == AMoveType::Active) heavy->moveType->StopMoving();
-				} else {
+				if (done.count(h.heavy) == 0) {
 					if (parked && StepBeside(*heavy, *u)) {
-						if (sent < 0) sent = f;
+						if (int32_t& sent = state.open[light].sent; sent < 0) sent = f;
 						continue;
 					}
 					if (!parked && !Apart(u, heavy)) continue;
