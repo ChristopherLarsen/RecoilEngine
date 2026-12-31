@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Formations/FormationLayout.h"
+#include "Game/KT1/Core/Formations/StandMemory.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Formations;
@@ -291,4 +292,65 @@ KT1_CASE("FRM-SPEED-PLAN-SAME-ID", "MakePlan: one id listed 1,000 times is one s
 	Plan one;
 	MakePlan(std::vector<Member>{v[0]}, PlanOrder{0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, one);
 	KT1_CHECK_MSG(SamePlan(p, one), "the first listing must be the one planned");
+}
+
+// kt1findplace: a whole order's places, one after the other, plain and fast side by side. The ground is a made-up map of squares: a valley
+// with walls, so that many units find no place at all
+KT1_CASE("FRM-SPEED-FIND-PLACE", "kt1findplace gives every unit of an order the place of the plain search, or none where it has none") {
+	const auto stands = [](uint32_t type, int32_t x, int32_t z) {
+		const uint32_t h = static_cast<uint32_t>(x / 5) * 73u + static_cast<uint32_t>(z / 7) * 151u;
+		return z > 60 && z < 100 + static_cast<int32_t>(type) && h % 5u != 0;
+	};
+	for (const float turn: {0.0f, 0.37f, 1.1f}) {
+		for (const Num step: {2.0f, 3.5f}) {
+			Lcg rng(static_cast<uint32_t>(turn * 100.0f) + static_cast<uint32_t>(step * 10.0f));
+			AssignedGrid plain(MU * 4), fast(MU * 4);
+			StandMemory ground;
+			int32_t none = 0, moved = 0, wrong = 0;
+			for (int32_t i = 0; i < 1200; ++i) {
+				const Num across = static_cast<Num>(i % 40 - 20) * step * MU, behind = static_cast<Num>(i / 40) * step * MU;
+				const Num reqX = 800.0f + across * std::cos(turn) - behind * std::sin(turn);
+				const Num reqZ = 700.0f + across * std::sin(turn) + behind * std::cos(turn);
+				const Num size = static_cast<Num>(1 + rng.Below(5));
+				const uint32_t type = static_cast<uint32_t>(rng.Below(3));
+				const auto look = [&](Num x, Num z) { return x >= 0 && z >= 0 && stands(type, static_cast<int32_t>(x / MU), static_cast<int32_t>(z / MU)); };
+				const auto kept = [&](Num x, Num z) {
+					return x >= 0 && z >= 0 && ground.Stands(type, static_cast<int32_t>(x / MU), static_cast<int32_t>(z / MU), [&] { return look(x, z); });
+				};
+				Num px = 0, pz = 0, fx = 0, fz = 0;
+				const bool p = TakeSlot(reqX, reqZ, size, MU, look, plain, px, pz);
+				const bool f = TakeSlot(reqX, reqZ, size, MU, kept, fast, fx, fz, true);
+				if (p != f || px != fx || pz != fz) ++wrong;
+				if (!p) ++none;
+				else if (px != reqX || pz != reqZ) ++moved;
+			}
+			KT1_CHECK_EQ(wrong, 0);
+			KT1_CHECK(none > 50 && moved > 50 && ground.Pages() > 1);
+		}
+	}
+}
+
+KT1_CASE("FRM-SPEED-SPIRAL-TAKEN", "SpiralTaken is IsFree for every spot of the spiral, also with odd sizes and places") {
+	Lcg rng(4242u);
+	const Num inf = std::numeric_limits<Num>::infinity();
+	for (const int32_t n: {0, 1, 30, 900}) {
+		AssignedGrid grid(MU * 4);
+		for (int32_t i = 0; i < n; ++i)
+			grid.Add({static_cast<Num>(rng.Below(1600)) * 0.73f - 500.0f, static_cast<Num>(rng.Below(1600)) * 0.73f - 500.0f, static_cast<Num>(rng.Below(12)) * 0.5f, rng.Below(6) == 0});
+		if (n == 30) grid.Add({inf, 0, 3, false});
+		int32_t wrong = 0;
+		for (int32_t q = 0; q < 6; ++q) {
+			const Num x = static_cast<Num>(rng.Below(900)) * 0.61f - 200.0f, z = static_cast<Num>(rng.Below(900)) * 0.61f - 200.0f, size = static_cast<Num>(rng.Below(6));
+			const bool fly = q == 5;
+			SpiralRows rows;
+			KT1_CHECK(grid.SpiralTaken(x, z, size, MU, fly, rows));
+			for (int32_t dx = -SPIRAL_RINGS; dx <= SPIRAL_RINGS; ++dx) for (int32_t dz = -SPIRAL_RINGS; dz <= SPIRAL_RINGS; ++dz) {
+				const bool taken = ((rows[dx + SPIRAL_RINGS] >> (dz + SPIRAL_RINGS)) & 1u) != 0;
+				if (taken == grid.IsFree(x + static_cast<Num>(dx) * MU, z + static_cast<Num>(dz) * MU, size, MU, fly)) ++wrong;
+			}
+		}
+		KT1_CHECK_EQ(wrong, 0);
+		SpiralRows rows;
+		KT1_CHECK(!grid.SpiralTaken(inf, 0, 2, MU, false, rows));
+	}
 }

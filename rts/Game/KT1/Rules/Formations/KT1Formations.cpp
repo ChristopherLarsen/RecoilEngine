@@ -740,12 +740,13 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	float meanX = 0.0f, meanZ = 0.0f;
 	for (const F::Member& m : members) { meanX += static_cast<float>(m.x); meanZ += static_cast<float>(m.z); }
 	if (!members.empty()) { meanX /= static_cast<float>(members.size()); meanZ /= static_cast<float>(members.size()); }
+	F::StandMemory ground;   // kt1findplace 2: this order's own
 	F::AssignedGrid assigned(MU * 4);   // the slots this move has handed out, for the spiral below (a grid: was a scan per probe)
 	const F::MoveFacts facts{groundSlowest, airSlowest, mergedSlowest, faceX, faceZ, meanX, meanZ, static_cast<int32_t>(slots.size())};
 	const StepCosts::Slice timeLoop(StepCosts::MLoop);
 	if (lay != nullptr) {
 		for (size_t si = 0; si < slots.size(); ++si) {
-			if (CUnit* u = Doors::Unit(slots[si].id); u != nullptr) lay->plan.push_back(Place(*u, slots[si], slotGroup[si], o, assigned));
+			if (CUnit* u = Doors::Unit(slots[si].id); u != nullptr) lay->plan.push_back(Place(*u, slots[si], slotGroup[si], o, assigned, ground));
 		}
 		// a leader goes first, so that its group has it from the first step on
 		std::stable_partition(lay->plan.begin(), lay->plan.end(), [this](const F::Planned& p) { return state.groups[p.group].leader == p.slot.id; });
@@ -754,14 +755,14 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		return slots;
 	}
 	for (size_t si = 0; si < slots.size(); ++si) {
-		if (CUnit* u = Doors::Unit(slots[si].id); u != nullptr) GivePlace(Place(*u, slots[si], slotGroup[si], o, assigned), facts, o);
+		if (CUnit* u = Doors::Unit(slots[si].id); u != nullptr) GivePlace(Place(*u, slots[si], slotGroup[si], o, assigned, ground), facts, o);
 	}
 	state.DropEmptyGroups();
 	return slots;
 }
 
 // where the unit goes: its slot, or a free place near it
-F::Planned Formations::Place(CUnit& u, const F::Slot& s, int32_t group, const MoveOrder& o, F::AssignedGrid& assigned) const {
+F::Planned Formations::Place(CUnit& u, const F::Slot& s, int32_t group, const MoveOrder& o, F::AssignedGrid& assigned, F::StandMemory& ground) const {
 	float px = s.x, pz = s.z;
 	const bool fly = InfoOf(u).fly;
 	bool fallback = false;
@@ -770,9 +771,17 @@ F::Planned Formations::Place(CUnit& u, const F::Slot& s, int32_t group, const Mo
 		fallback = !CanStand(*u.unitDef, px, pz);
 	} else {   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): blocked, or given to a unit before it: the first free cell round it
 		const StepCosts::Slice timeFall(StepCosts::MFall);
-		const F::FreeSlotFn canStand = [&u](Num x, Num z) { return CanStand(*u.unitDef, static_cast<float>(x), static_cast<float>(z)); };
+		const int fast = Core::Move::matchSpeed.findPlace;
+		const bool remember = (fast & Core::Move::FIND_REMEMBER) != 0 && u.unitDef->pathType != -1u;
+		// CanStand looks at one square and the unit's path class, so inside the map the square's answer can be kept
+		const F::FreeSlotFn canStand = [&](Num x, Num z) {
+			const float fx = static_cast<float>(x), fz = static_cast<float>(z);
+			const auto ask = [&] { return CanStand(*u.unitDef, fx, fz); };
+			const bool inside = fx >= 0.0f && fz >= 0.0f && fx < static_cast<float>(mapDims.mapx * SQUARE_SIZE) && fz < static_cast<float>(mapDims.mapy * SQUARE_SIZE);
+			return remember && inside ? ground.Stands(u.unitDef->pathType, static_cast<int32_t>(fx / SQUARE_SIZE), static_cast<int32_t>(fz / SQUARE_SIZE), ask) : ask();
+		};
 		Num qx = px, qz = pz;
-		fallback = !F::TakeSlot(px, pz, InfoOf(u).member.footprint, MU, canStand, assigned, qx, qz);
+		fallback = !F::TakeSlot(px, pz, InfoOf(u).member.footprint, MU, canStand, assigned, qx, qz, (fast & Core::Move::FIND_IN_ONE_GO) != 0);
 		px = static_cast<float>(qx);
 		pz = static_cast<float>(qz);
 	}
