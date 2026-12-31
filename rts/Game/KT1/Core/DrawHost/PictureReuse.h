@@ -13,7 +13,11 @@ namespace KT1::Core::DrawHost {
 	template<typename Call>
 	class PictureReuse {
 	public:
-		void Begin(bool allowed) {
+		enum class Shown { Kept, Parts, Anew };
+		// gather: a call that differs does not end the holding; End then offers both frames' calls to draw only the parts.
+		void Begin(bool allowed, bool gather = false) {
+			gathering = gather;
+			differs = false;
 			calls.clear();
 			change = SIZE_MAX;
 			holding = allowed && lastValid;
@@ -22,8 +26,9 @@ namespace KT1::Core::DrawHost {
 		template<typename Draw> void Add(const Call& call, Draw&& draw) {
 			const size_t at = calls.size();
 			if (holding && !(at < last.size() && last[at] == call)) {
-				change = at;
-				DrawHeld(draw);
+				if (change == SIZE_MAX) change = at;
+				differs = true;
+				if (!gathering) DrawHeld(draw);
 			}
 			calls.push_back(call);
 			if (!holding) draw(calls.back());
@@ -45,15 +50,24 @@ namespace KT1::Core::DrawHost {
 		void Forget() { keep = lastValid = false; }
 		// True: nothing was drawn and the last picture is this frame's.
 		template<typename Draw> bool End(Draw&& draw) {
-			if (holding && calls.size() == last.size()) return true;
+			return End(draw, [](const auto&, const auto&) { return false; }) == Shown::Kept;
+		}
+		// parts(before, now) makes the last picture this frame's and returns true, or draws nothing and returns false.
+		template<typename Draw, typename Parts> Shown End(Draw&& draw, Parts&& parts) {
+			if (holding && !differs && calls.size() == last.size()) return Shown::Kept;
+			Shown out = Shown::Anew;
+			if (holding && gathering && parts(last, calls)) {
+				holding = false;
+				out = Shown::Parts;
+			}
 			DrawHeld(draw);
 			std::swap(calls, last);
 			lastValid = keep;
-			return false;
+			return out;
 		}
 	private:
 		std::vector<Call> calls, last;
 		size_t change = SIZE_MAX;
-		bool lastValid = false, holding = false, keep = false;
+		bool lastValid = false, holding = false, keep = false, gathering = false, differs = false;
 	};
 }

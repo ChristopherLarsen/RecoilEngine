@@ -28,11 +28,14 @@
  *
  */
 
+#include "Game/KT1/Core/DrawHost/PictureParts.h" // KT1 hook: HUD picture reuse
 #include "Game/KT1/Core/DrawHost/PictureReuse.h" // KT1 hook: HUD picture reuse
 #include "Game/KT1/Core/HudKit/UnitPicture.h" // KT1 hook: unit pictures
 #include "Game/KT1/Host/UiLooks.h" // KT1 hook: kept GL state
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "RmlUi_Renderer_GL3_Recoil.h"
+#include <bit>
+#include <cmath>
 #include <cstring>
 #include <RmlUi/Core/Log.h>
 
@@ -54,6 +57,8 @@
 #include "RmlUi/Core/DecorationTypes.h"
 
 CONFIG(bool, KT1HudReuseSame).defaultValue(false).description("The HUD picture is also reused when a shape is built again the same, or a shape no held call draws is released.");
+CONFIG(bool, KT1HudRedrawParts).defaultValue(false).description("When something in the HUD picture changes, only the parts of the screen it covers are drawn anew. Includes KT1HudReuseSame.");
+CONFIG(int, KT1HudReuseCheck).defaultValue(0).minimumValue(0).description("For tests, slow: every so many frames a kept or partly redrawn HUD picture is compared with one drawn anew in full. 0: never.");
 CONFIG(bool, KT1HudReuseLog).defaultValue(false).description("Log how often the HUD picture is drawn anew and which call changed.");
 CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
 CONFIG(bool, KT1HudKeepGLState).defaultValue(false).description("Read the GL state the interface has to restore once in 60 frames instead of every frame.");
@@ -486,6 +491,7 @@ struct CompiledGeometryData
 	std::unique_ptr<VBO> ibo;
 	GLsizei num_indices = 0;
 	size_t serial = 0; // KT1 hook: HUD picture reuse
+	Rml::Vector2f low, high; // KT1 hook: HUD picture reuse. The mesh lies between them
 };
 
 struct FramebufferData
@@ -709,14 +715,19 @@ struct RenderInterface_GL3_Recoil::HeldCall {
 	Rml::Vector2f translation;
 	Rml::Rectanglei region;
 	Rml::Matrix4f matrix;
+	Rml::Vector2f low, high; // the mesh lies between them; the serial names them too
 
 	bool operator==(const HeldCall& o) const;
 };
 
 struct RenderInterface_GL3_Recoil::HudReuse {
-	bool log = false, same = false;
+	bool log = false, same = false, parts = false;
 	int logged = 0, changed = 0, forgot = 0;
+	int check = 0, sinceCheck = 0, checks = 0, wrong = 0; // KT1HudReuseCheck
+	int kept = 0, partly = 0;                             // for the log: frames
+	double share = 0.0;                                   // for the log: of the screen, over the partly redrawn frames
 	KT1::Core::DrawHost::PictureReuse<HeldCall> picture;
+	std::vector<KT1::Core::DrawHost::PixelBox> redrawn;   // this frame's parts
 	bool allowed = false;
 	bool inFrame = false;
 	size_t lastSerial = 0;
@@ -726,18 +737,19 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	int pictures = 0, anew = 0; // UiLooks CHECK: frames since the last line, and those drawn anew
 };
 
-// KT1 hook: HUD picture reuse. FNV-1a over a mesh, a word at a time
+// KT1 hook: HUD picture reuse. A hash over a mesh, a word at a time
 static size_t MeshHash(const void* vertices, size_t vertexBytes, const void* indices, size_t indexBytes)
 {
-	uint64_t hash = 14695981039346656037ull;
+	using KT1::Core::DrawHost::MixWord;
+	uint64_t hash = KT1::Core::DrawHost::MIX_START;
 	const auto take = [&hash](const void* data, size_t bytes) {
 		const auto* at = static_cast<const unsigned char*>(data);
 		for (size_t i = 0; i < bytes; i += sizeof(uint32_t)) {
 			uint32_t word = 0;
 			std::memcpy(&word, at + i, std::min(sizeof(word), bytes - i));
-			hash = (hash ^ word) * 1099511628211ull;
+			hash = MixWord(hash, word);
 		}
-		hash = (hash ^ bytes) * 1099511628211ull;
+		hash = MixWord(hash, bytes);
 	};
 	take(vertices, vertexBytes);
 	take(indices, indexBytes);
@@ -749,7 +761,9 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 {
 	reuse->allowed = configHandler->GetBool("KT1HudReuse");
 	reuse->log = configHandler->GetBool("KT1HudReuseLog");
-	reuse->same = configHandler->GetBool("KT1HudReuseSame");
+	reuse->parts = configHandler->GetBool("KT1HudRedrawParts");
+	reuse->same = reuse->parts || configHandler->GetBool("KT1HudReuseSame");
+	reuse->check = configHandler->GetInt("KT1HudReuseCheck");
 	reuse->keepState = configHandler->GetBool("KT1HudKeepGLState");
 	auto mut_program_data = Rml::MakeUnique<Gfx::ProgramData>();
 	if (Gfx::CreateShaders(*mut_program_data)) {
@@ -886,7 +900,7 @@ void RenderInterface_GL3_Recoil::BeginFrame()
 
 	// KT1 hook: HUD picture reuse
 	reuse->inFrame = true;
-	reuse->picture.Begin(reuse->allowed);
+	reuse->picture.Begin(reuse->allowed, reuse->parts);
 	Add({ .kind = HeldCall::Kind::Clear });
 }
 
@@ -898,11 +912,23 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	const Gfx::FramebufferData& fb_postprocess = render_layers.GetPostprocessPrimary();
 
 	// KT1 hook: HUD picture reuse. The postprocess framebuffer still holds the last frame's picture
-	const bool reused = reuse->picture.End([this](const HeldCall& call) { Draw(call); });
+	using Shown = KT1::Core::DrawHost::PictureReuse<HeldCall>::Shown;
+	const Shown shown = reuse->picture.End([this](const HeldCall& call) { Draw(call); },
+		[this](const std::vector<HeldCall>& before, const std::vector<HeldCall>& now) { return DrawParts(before, now); });
+	const bool reused = shown == Shown::Kept;
 	reuse->inFrame = false;
 	if (reuse->log) {
 		constexpr int EVERY = 50; // DESIGN: redrawn pictures a line
 		reuse->logged += 1;
+		reuse->kept += shown == Shown::Kept;
+		reuse->partly += shown == Shown::Parts;
+		constexpr int FRAMES = 200; // DESIGN: frames a line
+		if (reuse->logged % FRAMES == 0) {
+			LOG("[HUDREUSE] last %d frames: %d kept, %d in parts (%.2f %% of the screen each), %d drawn anew", FRAMES, reuse->kept, reuse->partly,
+				reuse->partly > 0 ? 100.0 * reuse->share / reuse->partly : 0.0, FRAMES - reuse->kept - reuse->partly);
+			reuse->kept = reuse->partly = 0;
+			reuse->share = 0.0;
+		}
 		if (!reused && ++reuse->changed % EVERY == 0) {
 			const auto& now = reuse->picture.Now();
 			const auto& before = reuse->picture.Before();
@@ -919,7 +945,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	}
 	reuse->forgot = 0;
 	if (KT1::UiLooks::Now() == KT1::UiLooks::CHECK) {
-		reuse->anew += !reused;
+		reuse->anew += shown == Shown::Anew;
 		if (++reuse->pictures == 500) { // DESIGN: frames a line
 			LOG("[UiLooks] panels: %d of %d pictures drawn anew", reuse->anew, reuse->pictures);
 			reuse->anew = reuse->pictures = 0;
@@ -927,12 +953,26 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	}
 
 	// Resolve MSAA to postprocess framebuffer.
-	if (!reused) {
+	if (shown == Shown::Parts) { // KT1 hook: HUD picture reuse
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, fb_active.framebuffer);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_postprocess.framebuffer);
+		for (const auto& part : reuse->redrawn) {
+			const int bottom = viewport_height - part.y1, top = viewport_height - part.y0;
+			glBlitFramebuffer(part.x0, bottom, part.x1, top, part.x0, bottom, part.x1, top, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		}
+	}
+	if (shown == Shown::Anew) {
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, fb_active.framebuffer);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_postprocess.framebuffer);
 
 		glBlitFramebuffer(0, 0, fb_active.width, fb_active.height, 0, 0, fb_postprocess.width, fb_postprocess.height,
 						  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	}
+
+	// KT1 hook: HUD picture reuse. End swaps the lists, but not when the picture is kept
+	if (reuse->check > 0 && ++reuse->sinceCheck >= reuse->check && shown != Shown::Anew) {
+		reuse->sinceCheck = 0;
+		CheckPicture(reused ? reuse->picture.Before() : reuse->picture.Now());
 	}
 
 	// Draw to backbuffer
@@ -1040,10 +1080,19 @@ RenderInterface_GL3_Recoil::CompileGeometry(Rml::Span<const Rml::Vertex> vertice
 	glBindVertexArray(0);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
+	// KT1 hook: HUD picture reuse
+	Rml::Vector2f low, high;
+	if (!vertices.empty()) low = high = vertices[0].position;
+	for (const Rml::Vertex& vertex : vertices) {
+		low = {std::min(low.x, vertex.position.x), std::min(low.y, vertex.position.y)};
+		high = {std::max(high.x, vertex.position.x), std::max(high.y, vertex.position.y)};
+	}
+
 	return (Rml::CompiledGeometryHandle) new Gfx::CompiledGeometryData{
 		std::move(vao), std::move(vbo), std::move(ibo), (GLsizei) indices.size(),
 		// KT1 hook: HUD picture reuse. The serial names what is drawn: with `same`, equal meshes have the same one
-		reuse->same ? MeshHash(vertices.data(), vertices.size() * sizeof(Rml::Vertex), indices.data(), indices.size() * sizeof(int)) : ++reuse->lastSerial
+		reuse->same ? MeshHash(vertices.data(), vertices.size() * sizeof(Rml::Vertex), indices.data(), indices.size() * sizeof(int)) : ++reuse->lastSerial,
+		low, high
 	};
 }
 
@@ -1091,6 +1140,155 @@ void RenderInterface_GL3_Recoil::DrawHeldCalls()
 		reuse->picture.DrawHeld([this](const HeldCall& call) { Draw(call); });
 }
 
+// The pixels a call can touch; the caller sees to its transform
+KT1::Core::DrawHost::PixelBox RenderInterface_GL3_Recoil::PixelsOf(const HeldCall& call)
+{
+	constexpr float FAR_OFF = 1e6f; // DESIGN: pixels, so that the numbers fit an int
+	const auto whole = [](float v) { return static_cast<int>(std::clamp(v, -FAR_OFF, FAR_OFF)); };
+	const Rml::Vector2f low = call.low + call.translation, high = call.high + call.translation;
+	// a pixel more on each side: the samples of an edge
+	return { whole(std::floor(low.x) - 1.0f), whole(std::floor(low.y) - 1.0f), whole(std::ceil(high.x) + 1.0f), whole(std::ceil(high.y) + 1.0f) };
+}
+
+// The pixels SetScissor leaves open for a region: it keeps the size of one that goes over the edge
+KT1::Core::DrawHost::PixelBox RenderInterface_GL3_Recoil::ScissorBox(Rml::Rectanglei region) const
+{
+	const KT1::Core::DrawHost::PixelBox screen{ 0, 0, viewport_width, viewport_height };
+	if (!region.Valid())
+		return screen;
+	const int x = Rml::Math::Clamp(region.Left(), 0, viewport_width);
+	const int bottom = viewport_height - Rml::Math::Clamp(viewport_height - region.Bottom(), 0, viewport_height);
+	return KT1::Core::DrawHost::PixelBox{ x, bottom - region.Height(), x + region.Width(), bottom }.Within(screen);
+}
+
+// Brings the kept picture from the last frame's calls to this one's by drawing only what lies in the parts that differ.
+// False: too much differs, nothing is drawn.
+bool RenderInterface_GL3_Recoil::DrawParts(const std::vector<HeldCall>& before, const std::vector<HeldCall>& now)
+{
+	using namespace KT1::Core::DrawHost;
+	const PixelBox screen{ 0, 0, viewport_width, viewport_height };
+	const auto word = [](float v) { return static_cast<uint64_t>(std::bit_cast<uint32_t>(v)); };
+	const auto pieces = [&](const std::vector<HeldCall>& calls) {
+		PieceList list(screen);
+		for (const HeldCall& call : calls) {
+			uint64_t shape = MIX_START;
+			for (const uint64_t v : { static_cast<uint64_t>(call.kind), static_cast<uint64_t>(call.operation), static_cast<uint64_t>(call.geometrySerial),
+					static_cast<uint64_t>(call.shaderSerial), static_cast<uint64_t>(call.texture), word(call.translation.x), word(call.translation.y) })
+				shape = MixWord(shape, v);
+			switch (call.kind) {
+				case HeldCall::Kind::Clear: break;
+				case HeldCall::Kind::Geometry:
+				case HeldCall::Kind::Shader: list.Draw(shape, PixelsOf(call)); break;
+				case HeldCall::Kind::Scissor: list.Scissor(ScissorBox(call.region)); break;
+				case HeldCall::Kind::ScissorOff: list.ScissorOff(); break;
+				case HeldCall::Kind::ClipMask: list.MaskOn(call.on); break;
+				case HeldCall::Kind::ToClipMask: list.ToMask(shape); break;
+				case HeldCall::Kind::Transform: {
+					std::optional<uint64_t> matrix;
+					if (call.on) {
+						matrix = MIX_START;
+						constexpr int CELLS = 16; // DESIGN: of a 4 by 4 matrix
+						for (int i = 0; i < CELLS; ++i) matrix = MixWord(*matrix, word(call.matrix.data()[i]));
+					}
+					list.Transform(matrix);
+				}
+					break;
+			}
+		}
+		return list.Pieces();
+	};
+	constexpr size_t MOST_PARTS = 8;    // DESIGN: each part goes through the calls once more
+	constexpr float MOST_SHARE = 0.5f;  // DESIGN: of the screen; above it one full picture is as cheap
+	const auto parts = ChangedParts(pieces(before), pieces(now), screen, MOST_PARTS, MOST_SHARE);
+	if (!parts)
+		return false;
+	reuse->redrawn = *parts;
+	int64_t area = 0;
+	for (const PixelBox& part : reuse->redrawn) {
+		RedrawPart(part, now);
+		area += part.Area();
+	}
+	reuse->share += static_cast<double>(area) / static_cast<double>(screen.Area());
+	return true;
+}
+
+// Clears one part of the top layer and draws there what the calls draw there. The scissor keeps the rest as it is;
+// leaving out the calls that do not reach the part only saves time.
+void RenderInterface_GL3_Recoil::RedrawPart(const KT1::Core::DrawHost::PixelBox& part, const std::vector<HeldCall>& calls)
+{
+	using KT1::Core::DrawHost::PixelBox;
+	const auto region = [](const PixelBox& box) { return Rml::Rectanglei::FromCorners({ box.x0, box.y0 }, { box.x1, box.y1 }); };
+
+	FrameStartState();
+	PixelBox open = part;
+	bool transformed = false;
+	SetScissor(region(open));
+	for (const HeldCall& call : calls) {
+		switch (call.kind) {
+			case HeldCall::Kind::Scissor:
+				open = ScissorBox(call.region).Within(part);
+				SetScissor(region(open)); // no pixels at all when it does not reach the part
+				break;
+			case HeldCall::Kind::ScissorOff:
+				open = part;
+				SetScissor(region(open));
+				break;
+			case HeldCall::Kind::Geometry:
+			case HeldCall::Kind::Shader:
+				if (!open.Empty() && (transformed || PixelsOf(call).Meets(open)))
+					Draw(call);
+				break;
+			case HeldCall::Kind::Transform:
+				transformed = call.on;
+				Draw(call);
+				break;
+			default: Draw(call); break; // the clear, and the clip mask: they stay inside the scissor
+		}
+	}
+	SetScissor(Rml::Rectanglei::MakeInvalid());
+}
+
+// What BeginFrame sets of the state that the calls change
+void RenderInterface_GL3_Recoil::FrameStartState()
+{
+	glEnable(GL_STENCIL_TEST);
+	glStencilFunc(GL_ALWAYS, 1, GLuint(-1));
+	ApplyTransform(nullptr);
+	SetScissor(Rml::Rectanglei::MakeInvalid());
+}
+
+// KT1HudReuseCheck: draws the frame's calls in full and compares the result with the picture that was going to be shown
+void RenderInterface_GL3_Recoil::CheckPicture(const std::vector<HeldCall>& calls)
+{
+	const auto read = [this] {
+		std::vector<uint32_t> pixels(static_cast<size_t>(viewport_width) * viewport_height);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, render_layers.GetPostprocessPrimary().framebuffer);
+		glReadPixels(0, 0, viewport_width, viewport_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		return pixels;
+	};
+	const auto shown = read();
+	FrameStartState();
+	for (const HeldCall& call : calls)
+		Draw(call);
+	SetScissor(Rml::Rectanglei::MakeInvalid());
+	BlitLayerToPostprocessPrimary(render_layers.GetTopLayerHandle());
+	const auto anew = read();
+
+	size_t differ = 0, first = 0;
+	for (size_t i = 0; i < shown.size(); ++i) {
+		if (shown[i] == anew[i]) continue;
+		if (differ++ == 0) first = i;
+	}
+	reuse->checks += 1;
+	reuse->wrong += differ > 0;
+	constexpr int EVERY = 20; // DESIGN: right pictures a line
+	if (differ > 0)
+		LOG_L(L_ERROR, "[HUDREUSE] check: OLD PICTURE, %d pixels differ, the lowest at x=%d y=%d; %d of %d pictures wrong", static_cast<int>(differ),
+			static_cast<int>(first % viewport_width), viewport_height - 1 - static_cast<int>(first / viewport_width), reuse->wrong, reuse->checks);
+	else if (reuse->checks % EVERY == 0)
+		LOG("[HUDREUSE] check: %d of %d pictures wrong", reuse->wrong, reuse->checks);
+}
+
 // For what a list of calls cannot describe: the frame draws at once and the next one does not compare itself with it
 void RenderInterface_GL3_Recoil::DrawAndForget(int line)
 {
@@ -1107,8 +1305,9 @@ void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle hand
 		DrawGeometry(handle, translation, texture);
 		return;
 	}
-	Add({ .kind = HeldCall::Kind::Geometry, .geometrySerial = ((Gfx::CompiledGeometryData*) handle)->serial,
-		.geometry = handle, .texture = texture, .translation = translation });
+	const auto* geometry = (Gfx::CompiledGeometryData*) handle;
+	Add({ .kind = HeldCall::Kind::Geometry, .geometrySerial = geometry->serial,
+		.geometry = handle, .texture = texture, .translation = translation, .low = geometry->low, .high = geometry->high });
 }
 
 void RenderInterface_GL3_Recoil::DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation,
@@ -1725,8 +1924,9 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 		DrawShader(shader_handle, geometry_handle, translation);
 		return;
 	}
-	Add({ .kind = HeldCall::Kind::Shader, .geometrySerial = ((Gfx::CompiledGeometryData*) geometry_handle)->serial,
-		.shaderSerial = shader.serial, .geometry = geometry_handle, .shader = shader_handle, .translation = translation });
+	const auto* geometry = (Gfx::CompiledGeometryData*) geometry_handle;
+	Add({ .kind = HeldCall::Kind::Shader, .geometrySerial = geometry->serial, .shaderSerial = shader.serial,
+		.geometry = geometry_handle, .shader = shader_handle, .translation = translation, .low = geometry->low, .high = geometry->high });
 }
 
 void RenderInterface_GL3_Recoil::DrawShader(Rml::CompiledShaderHandle shader_handle,

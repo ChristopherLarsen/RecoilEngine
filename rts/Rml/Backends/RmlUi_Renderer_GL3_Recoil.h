@@ -37,6 +37,7 @@
 #include <RmlUi/Core/Types.h>
 #include <bitset>
 #include <memory>
+#include <vector>
 
 enum class ProgramId;
 enum class UniformId;
@@ -45,6 +46,8 @@ namespace Gfx {
 	struct ProgramData;
 	struct FramebufferData;
 }
+
+namespace KT1::Core::DrawHost { struct PixelBox; } // KT1 hook: HUD picture reuse
 
 namespace Shader
 {
@@ -122,6 +125,12 @@ private:
 
 	void Add(const HeldCall& call);
 	void Draw(const HeldCall& call);
+	static KT1::Core::DrawHost::PixelBox PixelsOf(const HeldCall& call);
+	KT1::Core::DrawHost::PixelBox ScissorBox(Rml::Rectanglei region) const;
+	bool DrawParts(const std::vector<HeldCall>& before, const std::vector<HeldCall>& now);
+	void RedrawPart(const KT1::Core::DrawHost::PixelBox& part, const std::vector<HeldCall>& calls);
+	void FrameStartState();
+	void CheckPicture(const std::vector<HeldCall>& calls);
 	void DrawAndForget(int line = __builtin_LINE()); // the line: for KT1HudReuseLog
 	void DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation, Rml::TextureHandle texture);
 	void DrawShader(Rml::CompiledShaderHandle shader_handle, Rml::CompiledGeometryHandle geometry_handle, Rml::Vector2f translation);
