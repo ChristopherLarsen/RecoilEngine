@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
+#include "Game/KT1/UI/HudHost/Glue.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Sim/Misc/GlobalSynced.h"
 
@@ -126,6 +127,12 @@ protected:
 			} else if (key == Rml::Input::KI_UP) MoveHint(-1);
 			else if (key == Rml::Input::KI_DOWN) MoveHint(1);
 		});
+		// Ctrl makes the rows take the mouse, for copying. A right click is no use to them: the waypoint behind the row gets it
+		for (const auto& [event, door]: {std::pair{"mousedown", "hudQueueEdit.RowPress"}, std::pair{"mouseup", "hudQueueEdit.RowRelease"}})
+			On("chatfeed", event, [this, door](const Rml::Dictionary& d) {
+				constexpr int RML_RIGHT = 1;   // DESIGN: RmlUi's button number
+				if (Rml::Get(d, "button", 0) == RML_RIGHT) HudGlue::CallWg(L, door, 0, 0);
+			});
 		On("chat-view", "mousedown", [this](const Rml::Dictionary&) {   // port 18-173: whether a line carries my view
 			camera = !camera;
 			ShowCamera();
