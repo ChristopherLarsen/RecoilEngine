@@ -1154,3 +1154,17 @@ KT1_CASE("UNITSCRIPT-RAISED-FLASH", "the flash of a gun modelled raised leaves a
 	const Dir up = AlongBarrel(Dir{0, 1, 0}, std::cos(REST), std::sin(REST));
 	KT1_CHECK(up.x == 0 && up.y == 1 && up.z == 0);
 }
+
+KT1_CASE("UNITSCRIPT-FLASH-LENGTH", "a muzzle's flash gets its direction at length 1, however far out the model stores it") {
+	struct Dir { float x, y, z; };
+	for (const Dir way : {Dir{0, 0, 1}, Dir{0, 0, -1}, Dir{0, 1, 0}, Dir{0.6f, 0, 0.8f}, Dir{-0.48f, 0.6f, 0.64f}}) {
+		for (const float stored : {0.01f, 0.02f, 0.04f, 0.25f, 0.5f, 1.0f, 3.0f}) {   // 0.01 to 0.5: models in the game
+			const Dir d = FlashDir(Dir{way.x * stored, way.y * stored, way.z * stored});
+			KT1_CHECK(std::fabs(d.x - way.x) < 1e-5f && std::fabs(d.y - way.y) < 1e-5f && std::fabs(d.z - way.z) < 1e-5f);
+		}
+	}
+	const Dir turned{0.6000001f, 0, 0.8f};   // length 1 but for rounding: kept to the bit
+	KT1_CHECK(FlashDir(turned).x == turned.x && FlashDir(turned).z == turned.z);
+	const Dir none = FlashDir(Dir{0, 0, 0});
+	KT1_CHECK(none.x == 0 && none.y == 0 && none.z == 0);
+}
