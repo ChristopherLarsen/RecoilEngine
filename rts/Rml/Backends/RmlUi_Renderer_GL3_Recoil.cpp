@@ -1143,7 +1143,7 @@ void RenderInterface_GL3_Recoil::DrawHeldCalls()
 // The pixels a call can touch; the caller sees to its transform
 KT1::Core::DrawHost::PixelBox RenderInterface_GL3_Recoil::PixelsOf(const HeldCall& call)
 {
-	constexpr float FAR_OFF = 1e6f; // DESIGN: pixels, so that the numbers fit an int
+	static constexpr float FAR_OFF = 1e6f; // DESIGN: pixels, so that the numbers fit an int
 	const auto whole = [](float v) { return static_cast<int>(std::clamp(v, -FAR_OFF, FAR_OFF)); };
 	const Rml::Vector2f low = call.low + call.translation, high = call.high + call.translation;
 	// a pixel more on each side: the samples of an edge
