@@ -3114,7 +3114,16 @@ bool CGroundMoveType::HandleStaticObjectCollision(
 			strafeVec = (rightDir2D * strafeSign) * mix(strafeScale, fpsStrafeScale, owner->UnderFirstPersonControl());
 			bounceVec = (rightDir2D * bounceSign) * mix(bounceScale, fpsBounceScale, owner->UnderFirstPersonControl());
 			summedVec = strafeVec + bounceVec;
-			forceFromStaticCollidees += summedVec;
+			// KT1 hook: FAC-002-U, below 30 steps a second. This slide along a structure's front also moves a unit that stands beside it, order ended
+			// or not: in a factory's mouth it carried a tank four elmos into the one parked next to it. Not into a parked unit, unless the
+			// structure itself is overlapped. Switch SupComFrontSlideClear, default 1
+			bool slides = true;
+			if constexpr (KT1::Core::Move::SteersNow(GAME_SPEED)) {
+				static const SupComSimSwitch::Switch slideClear{"SupComFrontSlideClear", true};
+				slides = !slideClear || !checkYardMap || positionStuck || !PutBackByParked(summedVec);
+			}
+			if (slides)
+				forceFromStaticCollidees += summedVec;
 			limitSpeedForTurning = 2;
 		}
 
