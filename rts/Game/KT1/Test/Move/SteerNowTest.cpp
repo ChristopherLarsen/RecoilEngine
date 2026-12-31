@@ -28,5 +28,6 @@ KT1_CASE("MOVE-STEER-10", "at 10 the first step of an order steers for its own p
 	KT1_CHECK(&SteerBy(AT_10, false, OLD, NEW, NOSE) == &NEW);
 	KT1_CHECK(&SteerBy(AT_10, false, OLD, NONE, NOSE) == &NOSE);  // on its point already: it keeps its nose
 	KT1_CHECK(&SteerBy(AT_10, true, OLD, NEW, NOSE) == &OLD);     // the stock weave, or on the way out of its factory
+	KT1_CHECK(&SteerBy(AT_10, true, NONE, NEW, NOSE) == &NOSE);   // new from its factory, no answer yet: straight on
 	KT1_CHECK(PathPending(AT_10, true) && !PathPending(AT_10, false));
 }

@@ -16,10 +16,12 @@ constexpr bool SteersNow(int32_t stepsPerSecond) { return stepsPerSecond < PerSt
 
 // The direction to turn to. answer: the avoidance's, worked out before this step's waypoint: a new order's first step gets the last order's
 // direction, or none. now: this step's wanted direction. nose: where it faces. held: the answer stands at any rate (the stock weave,
-// which really turns it aside; the way out of the own factory)
+// which really turns it aside; the way out of the own factory), but no answer yet is no direction: the unit keeps its nose. Taken as one it
+// is a turn to the west (GetHeadingFromVector of nothing): 5.5 degrees in a new ship's first step at 10, its hull onto the dock (1.8 at 30)
 template<typename Dir>
 constexpr const Dir& SteerBy(int32_t stepsPerSecond, bool held, const Dir& answer, const Dir& now, const Dir& nose) {
-	if (!SteersNow(stepsPerSecond) || held) return answer;
+	if (!SteersNow(stepsPerSecond)) return answer;
+	if (held) return (answer.x == 0.0f && answer.z == 0.0f) ? nose : answer;
 	return (now.x == 0.0f && now.z == 0.0f) ? nose : now;
 }
 
