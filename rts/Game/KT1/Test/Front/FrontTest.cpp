@@ -124,7 +124,7 @@ KT1_CASE("FRONT-SETUP", "slots, occupants, teams, maps and what is remembered") 
 	Setup s(c, SkirmishOptions(false));
 	s.cfg = s.Fresh("Flat 0.0.3");
 	KT1_CHECK(s.cfg.Count() == 4 && s.cfg.slots[0].kind == "me" && s.cfg.slots[1].kind == "ai" && s.cfg.slots[1].faction == "Arachnid");
-	KT1_CHECK(s.cfg.Option("unit_cap") == "2000" && s.cfg.Option("pause") == "a few" && !s.cfg.options.contains("dev_mode"));
+	KT1_CHECK(s.cfg.Option("unit_cap") == "1000" && s.cfg.Option("pause") == "a few" && !s.cfg.options.contains("dev_mode"));
 	KT1_CHECK(s.cfg.Option("unit_cap_share") == "allies");
 	KT1_CHECK(SkirmishOptions(true).back().key == "dev_mode");
 	for (const auto& row: SkirmishOptions(false)) {
@@ -527,4 +527,23 @@ KT1_CASE("FRONT-SHOWCASE", "The gallery uses the current map, a full-view observ
 	KT1_CHECK(Has(s, "Spectator=1;") && !Has(s, "Spectator=0;"));
 	KT1_CHECK(Has(s, "ShortName=NullAI;") && !Has(s, "[TEAM1]"));
 	KT1_CHECK(Has(s, "fog=0;") && Has(s, "m1_victory=sandbox;") && Has(s, "kt1_showcase=1;"));
+}
+
+KT1_CASE("FRONT-SETUP-UNIT-CAP", "1,000 is the standard match; 2,000 stays a choice, and a saved choice is kept") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	KT1_CHECK(s.cfg.Option("unit_cap") == "1000");
+	const auto restored = [&](const char* cap, bool marked) {
+		auto cfg = s.cfg;
+		cfg.options["unit_cap"] = Value(cap);
+		auto saved = cfg.ToValue();
+		if (!marked) saved.Set("cap1000", false);   // a setup saved before this default
+		const auto back = s.Restore(saved);
+		return back ? back->Option("unit_cap") : std::string();
+	};
+	KT1_CHECK(restored("2000", true) == "2000");
+	KT1_CHECK(restored("2000", false) == "1000");
+	KT1_CHECK(restored("1500", false) == "1500");
+	KT1_CHECK(restored("500", true) == "500");
 }
