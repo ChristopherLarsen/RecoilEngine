@@ -78,8 +78,9 @@ KT1_CASE("INTEL-SOURCE-LISTS-FOLLOW", "each change taken over alone gives the li
 		KT1_CHECK(now(id) && now(id));     // told twice: listed once
 	}
 	sources[12].Resize(CLOAK_FIELD, 24);
+	KT1_CHECK(now(12) && lists.Cloak());
 	sources[7].Resize(CLOAK_FIELD, 24);
-	KT1_CHECK(now(12) && now(7) && lists.Cloak());
+	KT1_CHECK(now(7) && lists.Cloak());
 	sources[40].Resize(SONAR, 0);
 	KT1_CHECK(now(40) && lists.Sonar().size() == 2);
 	sources[7] = DeathSight(sources[7]);
