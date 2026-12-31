@@ -714,6 +714,7 @@ void CMobileCAI::ExecutePatrol(Command& c)
 		return;
 
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));
+	temp.SetKT1Works(c.GetTag()); // KT1 hook DS-000042: the drive to this point, which goes to the queue's end
 
 	commandQue.push_back(c);
 	commandQue.back().SetTag(c.GetTag()); // KT1 hook: 11-024 a rotated patrol point keeps its tag (its age)

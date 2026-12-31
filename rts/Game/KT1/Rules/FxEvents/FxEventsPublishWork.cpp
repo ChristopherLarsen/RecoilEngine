@@ -18,6 +18,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -164,9 +165,18 @@ void Publisher::Build(const CUnit& u, const CoreFx::UnitNeed& need, int step) {
 	if (CoreFx::WantsTargetPieces(t.kind, t.feature)) {
 		const CUnit& target = *unitHandler.GetUnit(t.target);   // Aim found it
 		std::array<int32_t, CoreFx::BUILD_POINTS> picks{};
-		const int32_t n = CoreFx::SpreadPieces(static_cast<int32_t>(target.localModel.pieces.size()), step, picks);
+		const auto& all = target.localModel.pieces;
+		s.targetHull = target.moveDef != nullptr && target.moveDef->speedModClass == MoveDef::Ship;
+		// a ship's bow, stern and wake sockets have no mesh and stand at its ends: no plate to weld there
+		std::array<int32_t, 64> plates;   // DESIGN: more pieces than any ship has
+		int32_t used = 0;
+		if (s.targetHull != 0) {
+			for (int32_t i = 0; i < static_cast<int32_t>(all.size()) && used < static_cast<int32_t>(plates.size()); ++i)
+				if (all[i].original->HasGeometryData()) plates[used++] = i;
+		}
+		const int32_t n = CoreFx::SpreadPieces(used > 0 ? used : static_cast<int32_t>(all.size()), step, picks);
 		for (int32_t i = 0; i < n; ++i)
-			if (PiecePos(target, picks[i], s.targetPieces[s.points])) ++s.points;
+			if (PiecePos(target, used > 0 ? plates[picks[i]] : picks[i], s.targetPieces[s.points])) ++s.points;
 	}
 	Put(builds, buildRows, u.id, unitSerial[u.id], s);
 }

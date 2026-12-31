@@ -416,6 +416,16 @@ Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random, bo
 		out.z = work.targetMid.z + stray();
 		return out;
 	}
+	// A ship is narrower than the stray, which put the beam in the water beside it. From a hull point part of the way
+	// to the middle is always over the hull, however it lies. The same three draws.
+	if (work.targetHull != 0) {
+		const float in = 0.5f * std::abs(random.Signed());   // DESIGN: up to half of the way
+		out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
+		random.Signed();
+		out.x = p->x + (work.targetMid.x - p->x) * in;
+		out.z = p->z + (work.targetMid.z - p->z) * in;
+		return out;
+	}
 	// A mesh piece emits at its first vertex, which may be a corner (L24677). On axes where the
 	// whole jitter span fits toward the centre, reflect outward travel. Keep central samples free.
 	const auto lateral = [&](float at, float centre) {

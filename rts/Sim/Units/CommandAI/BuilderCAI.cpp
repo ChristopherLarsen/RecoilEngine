@@ -942,7 +942,9 @@ void CBuilderCAI::ReclaimFeature(CFeature* f)
 		// in the first place (in this case).
 		StopMoveAndFinishCommand();
 	} else {
+		const uint32_t site = (!commandQue.empty() && commandQue.front().GetID() < 0) ? commandQue.front().GetTag() : 0;
 		commandQue.push_front(Command(CMD_RECLAIM, 0, f->id + unitHandler.MaxUnits()));
+		commandQue.front().SetKT1Works(site); // KT1 hook DS-000042: it goes with the building's order
 		// this assumes that the reclaim command can never return directly
 		// without having reclaimed the target
 		SlowUpdate();
@@ -1967,6 +1969,7 @@ void CBuilderCAI::ExecuteResurrect(Command& c)
 
 				if (ownerBuilder->lastResurrected && unitHandler.GetUnitUnsafe(ownerBuilder->lastResurrected) != nullptr && owner->unitDef->canRepair) {
 					// resurrection finished, start repair (by overwriting the current order)
+					const uint32_t works = c.GetKT1Works(); // KT1 hook DS-000042
 					if (c.GetNumParams() == 5) {
 						float3 pos = c.GetPos(1);
 						float radius = c.GetParam(4);
@@ -1975,6 +1978,7 @@ void CBuilderCAI::ExecuteResurrect(Command& c)
 					} else {
 						c = Command(CMD_REPAIR, c.GetOpts() | INTERNAL_ORDER, ownerBuilder->lastResurrected);
 					}
+					c.SetKT1Works(works);
 					ownerBuilder->lastResurrected = 0;
 					inCommand = CMD_STOP;
 					SlowUpdate();
@@ -2023,6 +2027,7 @@ void CBuilderCAI::ExecutePatrol(Command& c)
 		return;
 
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));
+	temp.SetKT1Works(c.GetTag()); // KT1 hook DS-000042: the drive to this point, which goes to the queue's end
 
 	commandQue.push_back(c);
 	commandQue.back().SetTag(c.GetTag()); // KT1 hook: 11-024 a rotated patrol point keeps its tag (its age)
