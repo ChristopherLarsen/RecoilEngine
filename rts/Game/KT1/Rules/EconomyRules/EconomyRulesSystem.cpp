@@ -270,7 +270,7 @@ void System::Add(int unit, int def, float gap) {
 	if (u == nullptr || u->beingBuilt || !u->unitDef->IsImmobileUnit()) return;
 	// kt1ruleslight 1: a sight mark gives nothing, makes nothing and has no gun, so its coming and going only wrote the factors
 	// around it again as they were. Remove finds none to take away
-	if (Core::Move::Lighter(Core::Move::RULES_MARKS) && (u->unitDef->name == Core::VisionPoints::MARKER || ((Core::Move::matchSpeed.rulesFault & 1) != 0 && u->unitDef->name == "t1_pgen_a")))   // PROOF ONLY: 1 a generator is taken for a mark {
+	if (Core::Move::Lighter(Core::Move::RULES_MARKS) && (u->unitDef->name == Core::VisionPoints::MARKER || ((Core::Move::matchSpeed.rulesFault & 1) != 0 && u->unitDef->name == "t1_pgen_a"))) {   // PROOF ONLY: 1 a generator is taken for a mark
 		if (Core::Move::Lighter(Core::Move::RULES_CHECK)) CheckBeside(*u, gap);
 		return;
 	}
