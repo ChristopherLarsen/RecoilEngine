@@ -812,7 +812,7 @@ void Patch::UpdateVisibility(CCamera* cam, std::vector<Patch>& patches, const in
 				{ (x + 1) * wsEdge, uhmi.y, (z + 1) * wsEdge }
 			};
 
-			if (!cam->InView(aabb))
+			if (!cam->InView(aabb) && !(cam->GetCamType() == CCamera::CAMTYPE_PLAYER && KT1::AsyncView::ComesIntoView(aabb))) // KT1 hook: AsyncView
 				continue;
 
 			patches[z * numPatchesX + x].lastDrawFrames[cam->GetCamType()] = globalRendering->drawFrame;

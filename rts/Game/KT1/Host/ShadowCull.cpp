@@ -8,6 +8,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/DrawHost/ShadowReach.h"
+#include "Game/KT1/Host/AsyncView.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/Env/ISky.h"
@@ -32,13 +33,12 @@ constexpr float GROUND_MARGIN = 16.0f;   // DESIGN: elmos; ground drawn coarser 
 using Planes = std::array<std::array<float, 4>, CCamera::FRUSTUM_PLANE_CNT>;   // DESIGN: a normal and its offset
 
 struct Frame {
-	bool on = false, reflection = false, nearby = false;
+	bool on = false, reflection = false, nearby = false, moving = false;
 	Core::DrawHost::ShadowSweep sweep;
-	Planes view{}, mirror{};
+	Planes view{}, mirror{}, ahead{};   // ahead: where the display thread's pictures take the camera before the next shadow map
 } frame;
 
-Planes PlanesOf(uint32_t cameraType) {
-	const CCamera* cam = CCameraHandler::GetCamera(cameraType);
+Planes PlanesOf(const CCamera* cam) {
 	Planes out{};
 	for (uint32_t i = 0; i < out.size(); ++i) {
 		const float4& p = cam->GetFrustumPlane(i);
@@ -76,9 +76,12 @@ void Begin() {
 	frame.sweep.dir[2] = -sun.z;
 	frame.sweep.lowest = readMap->GetCurrMinHeight() - MARGIN;
 	frame.sweep.farthest = readMap->GetBoundingRadius() * 2.0f;   // DESIGN: across the map
-	frame.view = PlanesOf(CCamera::CAMTYPE_PLAYER);
+	frame.view = PlanesOf(CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER));
 	frame.reflection = IWater::GetWater() != nullptr && IWater::GetWater()->CanDrawReflectionPass();
-	if (frame.reflection) frame.mirror = PlanesOf(CCamera::CAMTYPE_UWREFL);
+	if (frame.reflection) frame.mirror = PlanesOf(CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL));
+	const CCamera* ahead = AsyncView::Ahead();
+	frame.moving = ahead != nullptr;
+	if (frame.moving) frame.ahead = PlanesOf(ahead);
 	frame.nearby = configHandler->GetBool("KT1ShadowCullNear");
 	frame.on = true;
 }
@@ -88,7 +91,8 @@ bool Skip(const float3& mid, float radius) {
 	const float wide = radius + MARGIN;
 	// nearby: the margin widens the view, not the sweep as well
 	const float length = frame.nearby ? frame.sweep.LengthOver(mid.x, mid.y, mid.z, radius + GROUND_MARGIN, LowestIn) : frame.sweep.Length(mid.y, wide);
-	return !Reaches(frame.view, mid, wide, length) && !(frame.reflection && Reaches(frame.mirror, mid, wide, length));
+	return !Reaches(frame.view, mid, wide, length) && !(frame.reflection && Reaches(frame.mirror, mid, wide, length)) &&
+		!(frame.moving && Reaches(frame.ahead, mid, wide, length));
 }
 
 } // namespace KT1::ShadowCull
