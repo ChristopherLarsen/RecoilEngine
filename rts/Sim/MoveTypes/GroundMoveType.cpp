@@ -57,6 +57,7 @@
 #include "System/EventHandler.h"
 #include "Game/KT1/Core/Move/StepAhead.h" // KT1 hook: march cost
 #include "System/Log/ILog.h"
+#include "System/Config/ConfigHandler.h" // trace
 #include "System/FastMath.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -2859,8 +2860,21 @@ void CGroundMoveType::ClipStanding(float3& force) const
 	}
 }
 
+// trace only, never merge: [PUSHT]
+static bool PushTrace() { static const bool on = configHandler->GetBool("SupComYieldLog"); return on; }
+static thread_local std::string pushTracePairs;
+static void PushTracePair(char kind, const CUnit* a, const CUnit* b, float over, const float3& f)
+{
+	if (!PushTrace())
+		return;
+	char t[128];
+	snprintf(t, sizeof(t), " %c%d(%.2f,%.2f) over %.2f gives %.2f,%.2f;", kind, b->id, a->pos.x - b->pos.x, a->pos.z - b->pos.z, over, f.x, f.z);
+	pushTracePairs += t;
+}
+
 void CGroundMoveType::HandleObjectCollisions()
 {
+	pushTracePairs.clear();
 	RECOIL_DETAILED_TRACY_ZONE;
 	CUnit* collider = owner;
 	auto curThread = ThreadPool::GetThreadNum();
@@ -2920,7 +2934,9 @@ void CGroundMoveType::HandleObjectCollisions()
 		(tryForce.Normalize()) *= maxSpeed;
 
 	ClipCollisionForce(tryForce); // supcom: pathing fix 20 (PTH-004-E)
+	const float3 traceClipped = tryForce;
 	UpdatePos(owner, tryForce, resultantForces, curThread);
+	const float3 traceOpen = resultantForces;
 	// supcom: AI-005-F (L16521 wave 2: 22138, 25506 ended on hill squares above their max slope): UpdatePos may change the clipped push
 	// (its slide along a blocked square), and that result was applied unchecked; it is held to the same no-deeper rule.
 	// Switch SupComClipAfterSlide, default 1 (DESIGN)
@@ -2932,6 +2948,10 @@ void CGroundMoveType::HandleObjectCollisions()
 			(resultantForces.Normalize()) *= maxSpeed;
 		ClipCollisionForce(resultantForces);
 	}
+	if (PushTrace() && !pushTracePairs.empty())
+		LOG("[PUSHT] f=%d u=%d at %.2f,%.2f front %.2f,%.2f state %d holds %d rest %d speed %.2f static %.2f,%.2f moving %.2f,%.2f clipped %.2f,%.2f open %.2f,%.2f does %.2f,%.2f stuck %d pairs:%s", gs->frameNum, owner->id, owner->pos.x, owner->pos.z,
+			owner->frontdir.x, owner->frontdir.z, int(progressState), int(HoldsAgainstPush()), RestSince(), owner->speed.w, forceFromStaticCollidees.x, forceFromStaticCollidees.z, forceFromMovingCollidees.x, forceFromMovingCollidees.z,
+			traceClipped.x, traceClipped.z, traceOpen.x, traceOpen.z, resultantForces.x, resultantForces.z, int(positionStuck), pushTracePairs.c_str());
 }
 
 bool CGroundMoveType::HandleStaticObjectCollision(
@@ -3556,9 +3576,11 @@ void CGroundMoveType::HandleUnitCollisions(
 				(static_cast<float3>(separationVect).Length() + 0.1f + boxOverlap - colliderParams.y):
 				collideeParams.y;
 
+			const float3 traceBefore = forceFromStaticCollidees;
 			if (HandleStaticObjectCollision(collider, collidee, colliderMD,  colliderParams.y, collideeRadius,  separationVect, allowNewPath, checkYardMap, false, curThread)) {
 				ReRequestPath(false);
 			}
+			PushTracePair('S', collider, collidee, boxPair? boxOverlap: 0.0f, forceFromStaticCollidees - traceBefore);
 
 			continue;
 		}
@@ -3581,6 +3603,7 @@ void CGroundMoveType::HandleUnitCollisions(
 					// coincident centres: apart along x, opposite for the two (the original picks a random way; this is synced)
 					const float3 dir = (dist > 0.001f) ? (sep / dist) : float3((collider->id > collidee->id) ? 1.0f : -1.0f, 0.0f, 0.0f);
 					settlePush += dir * step;
+					PushTracePair('T', collider, collidee, boxPair? boxOverlap: 0.0f, dir * step);
 					++settlePairs;
 				}
 			}
@@ -3600,6 +3623,7 @@ void CGroundMoveType::HandleUnitCollisions(
 					};
 					lookFrom(collider, collidee, *colliderHalf);
 					lookFrom(collidee, collider, *collideeHalf);
+					PushTracePair('L', collider, collidee, boxOverlap, dir);
 				}
 			} else if (isCollision && boxPair && AtFullGoal() && collider->speed.w <= 0.0f && collidee->speed.w <= 0.0f) {
 				// PARITY: faf-re unit/CUnitMotion.cpp:4340-4342: neither has moved, so neither looks and there is no push. Only for a unit held up
@@ -3627,6 +3651,7 @@ void CGroundMoveType::HandleUnitCollisions(
 					push = CalculatePushVector(colliderParams, collideeParams, allowUCO, separationVect, collider, collidee);
 				}
 				forceFromMovingCollidees += push;
+				PushTracePair('B', collider, collidee, boxPair? boxOverlap: 0.0f, push);
 				// supcom: AI-005-F (DESIGN, MOV-021 withdrawn; Reference question open): a companion moving the same way (velocity dot > 0) does not
 				// hold the collider in the MOV-021 R4 pushed state; two side-by-side movers held
 				// each other at speed 0. Switch SupComCompanionPush, default 1 (0 = old rule)
@@ -3636,6 +3661,7 @@ void CGroundMoveType::HandleUnitCollisions(
 					supcomPushFromMovers += push; // supcom: MOV-021 R4 (SupComGroundMoveType)
 			} else if (!(standingMarginOn && standingNear)) {
 				// push units away from each other though they are not colliding.
+				PushTracePair('N', collider, collidee, 0.0f, ZeroVector);
 				const float3 colliderParams2 = {colliderParams.x, colliderParams.y + separationDist * 0.5f, colliderParams.z};
 				const float2 collideeParams2 = {collidee->speed.w, collDist + separationDist * 0.5f};
 				const float4 separationVect2 = {static_cast<float3>(separationVect), Square(colliderParams.y + collideeParams.y)};
