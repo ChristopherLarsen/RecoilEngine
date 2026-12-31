@@ -336,7 +336,7 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	ScriptFacts facts{"Game 1", {{"rng_seed", "42"}, {"setup_writedir", "C:/w"}, {"ai_levels", "1:x"}, {"mp_mock", "1"}, {"mp_x_kt1_a", "2"}, {"mpx", "1"}}, {"\t\tkt1_a=1;"}};
 	const auto text = MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts);
 	for (const char* part: {"\tGameType=Game 1;", "\tMapName=Flat 0.0.3;", "\tHostIP=127.0.0.1;", "\tFixedRNGSeed=42;", "\t\topt_game_title=A  b  c ;",
-			"\t\tunit_cap=2000;", "\t\topt_spawn=fixed;", "\t\tstart_mode=fixed;", "\t\tstart_spots=0:0,1:3;", "\t\trestrict_categories=air,land;",
+			"\t\tunit_cap=1000;", "\t\topt_spawn=fixed;", "\t\tstart_mode=fixed;", "\t\tstart_spots=0:0,1:3;", "\t\trestrict_categories=air,land;",
 			"\t\tai_cheat_teams=1;", "\t\tai_levels=1:style_tech,1:x;", "\t\tsetup_writedir=C:/w;", "\t\tkt1_a=1;", "\t[MAPOPTIONS]\n\t{\n\t\tprops=dense;",
 			"\t\tShortName=KardashevAI;\n\t\tTeam=1;", "\t\tSide=The Grey;", "\t\tRGBColor=0.84 0.37 0.00;", "\t[ALLYTEAM1]"})
 		KT1_CHECK_MSG(Has(text, part), part);
