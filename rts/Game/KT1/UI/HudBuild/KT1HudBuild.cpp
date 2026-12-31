@@ -866,6 +866,15 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 							ShowDetail(*target, true, reason, source);
 							return;
 						}
+					} else {
+						// The factory's own progress: the product on its pad is separate.
+						const auto factory = U::Seen(u);
+						if (const char* reason = B::AltUpgradeRefusal(source->Param("ord_queue_unbuilt") == "1",
+								factory.hasBuild ? std::optional<float>(factory.build) : std::nullopt)) {
+							LOG("[HUD] %s", reason);
+							ShowDetail(*target, true, reason, source);
+							return;
+						}
 					}
 				}
 				structures.push_back(u);
