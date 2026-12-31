@@ -15,7 +15,7 @@
 
 #include <algorithm>
 
-CONFIG(bool, KT1ReticleBatch).defaultValue(true).description("The markers of the selected units go to the graphics card in one piece. Off: a call to the driver for each point; the picture is the same.");
+CONFIG(bool, KT1ReticleBatch).defaultValue(KT1::Core::Input::RETICLE_BATCH_DEFAULT).description("The markers of the selected units go to the graphics card in one piece. Off: a call to the driver for each point; the picture is the same.");
 
 namespace KT1 {
 namespace {

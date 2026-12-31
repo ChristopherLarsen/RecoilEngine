@@ -8,6 +8,7 @@
 #include "Launch.h"
 #include "OptionChoices.h"
 #include "Game/KT1/Core/Common/SettingKeys.h"
+#include "Game/KT1/Core/FxGuard/Guard.h"
 
 #include <algorithm>
 
@@ -241,7 +242,7 @@ inline constexpr Effect EFFECTS[] = {{"lights", "KardashevFxLights", "Dynamic li
 	{"buildfx", "KardashevFxBuild", "Build and reclaim beams", true}, {"shields", "KardashevFxShields", "Shield detail (hit ripples, flicker, collapse)", true},
 	{"cloak", "KardashevFxCloak", "Cloak haze, ally outlines, decloak flash", true}, {"shake", "KardashevFxShake", "Camera shake", true},
 	{"guard", "KardashevFxGuard", "Limit effects when FPS is below 60", true},
-	{"automarks", "KardashevAutoMarks", "Fade tracks, scorch marks and building plates when FPS is low", true}};
+	{"automarks", "KardashevAutoMarks", "Fade tracks, scorch marks and building plates when FPS is low", FxGuard::AUTO_MARKS_DEFAULT}};
 inline bool EffectOn(const std::string& text, bool def) {
 	const auto v = Lower(BuildStamp::Trim(text));
 	if (v == "1" || v == "true") return true;

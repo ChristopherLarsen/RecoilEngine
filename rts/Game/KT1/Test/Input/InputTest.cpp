@@ -1879,6 +1879,10 @@ KT1_CASE("INPUT-ARMED-SELECTION", "OR16: a new selection ends the armed order un
 	KT1_CHECK(KeepArmed({}, {}) && !KeepArmed({}, {5}));
 }
 
+KT1_CASE("INPUT-RETICLE-BATCH-DEFAULT", "the markers in one piece are off unless a player sets KT1ReticleBatch") {
+	KT1_CHECK(!KT1::Core::Input::RETICLE_BATCH_DEFAULT);
+}
+
 KT1_CASE("INPUT-RETICLE-MESH", "KT1ReticleBatch: one strip with the points of every band drawn by itself, in the same order") {
 	const auto height = [](float x, float z) { return std::sin(x * 0.05f) * 9.0f + z * 0.1f; };
 	const ReticleStyle look{1.5f, 6.0f, 0.6f, {0.0f, 0.7f}, {0.0f, 0.0f}, {1.0f, 0.95f}};

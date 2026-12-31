@@ -15,6 +15,8 @@
 
 namespace KT1::Core::Input {
 
+inline constexpr bool RETICLE_BATCH_DEFAULT = false;   // KT1ReticleBatch: off until its picture has been compared on a screen (release 1288)
+
 struct ReticleTone { float grey, alpha; };
 struct ReticlePoint {
 	float x, y, z, r, g, b, a;
