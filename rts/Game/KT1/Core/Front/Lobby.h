@@ -25,6 +25,7 @@ struct LobbyWorld {
 };
 struct LobbyEvents {
 	std::function<void()> room, chat, status;         // room: it changed, or there is none now
+	std::function<void()> ping;                       // a player's ping changed, nothing else
 	std::function<void(const Value&)> error;          // { text, code, ... }
 	std::function<void(const Config&)> host;          // the match starts here
 	std::function<void(const Value&)> join;           // { hostIP, port, name, password, wait }
@@ -77,6 +78,7 @@ public:
 		auto socket = world.connect(host, at, why);
 		world.log("connect " + host + ":" + std::to_string(at) + (socket ? "" : " -> " + why));
 		if (socket == nullptr) return Error("unreachable", T("lobby.cannot_connect", {host, std::to_string(at), why}), Place(host, at));
+		mine = -1;
 		link = std::make_unique<Link>();
 		link->net.socket = std::move(socket);
 		link->since = clock;
@@ -161,6 +163,7 @@ public:
 private:
 	// DESIGN: the lobby's times in seconds and its limits (docs/net/LOBBY.md)
 	static constexpr float VOTE = 30.0f, CONNECT = 8.0f, ANSWER = 10.0f;   // KT1 lint: allow frame-literal seconds
+	static constexpr float PING = 2.0f;               // DESIGN: seconds between two measurements of a peer
 	static constexpr int COUNT = 3, HOST_WAIT = 14, JOIN_WAIT = 12, ACCEPTS = 4, PASSWORD = 10, LINE = 200, CHAT = 200;
 	enum class Role { None, Host, Client };
 	enum class State { Connecting, Joining, Online };
@@ -170,6 +173,9 @@ private:
 		std::string name;
 		float since = 0.0f;
 		bool joined = false, observer = false, drop = false;
+		float pinged = 0.0f;                         // the host's clock when the open ping went out, or the last one
+		bool waits = false, measured = false;        // waits: a ping is out
+		int ping = -1;
 	};
 	struct Link {
 		LobbyNet net;
@@ -241,7 +247,36 @@ private:
 		if (const auto* m = FindMap(name)) return m->name;
 		return name;   // Preserve an unknown vote so launch validation can reject it.
 	}
+	// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:4508-4531 (the lobby shows each peer's measured ping). Here the host measures every
+	// member; a member's row for the host shows its own. A message of its own: a whole room each time would redraw the page
+	void Measure(Peer& p) {
+		if (!p.joined || p.drop || p.waits || (p.measured && clock - p.pinged < PING)) return;
+		p.waits = true;
+		p.pinged = clock;
+		p.net.Put(Message("ping"));
+	}
+	void Measured(Peer& p) {
+		if (!p.waits) return;
+		p.waits = false;
+		p.measured = true;
+		const int ms = static_cast<int>(std::lround((clock - p.pinged) * 1000.0f));
+		if (auto* seat = room.Find(p.name); seat != nullptr && seat->ping != ms) seat->ping = ms;   // a new seat too
+		else if (ms == p.ping) return;
+		p.ping = ms;
+		Value m = Message("pings");
+		m.Set("name", p.name);
+		m.Set("ms", ms);
+		Broadcast(m);
+		Ping(p.name, ms);
+	}
+	void Ping(const std::string& name, int ms) {
+		if (!shown) return;
+		if (name == me) mine = ms;
+		if (auto* seat = shown->Find(name == me ? shown->host : name); seat != nullptr) seat->ping = ms;
+		if (events.ping) events.ping();
+	}
 	void Show(Room r) {
+		if (role == Role::Client) if (auto* seat = r.Find(r.host); seat != nullptr) seat->ping = mine;
 		for (auto& p: r.players) p.faction = world.catalog->SideName(p.faction);   // a host of an earlier build may name it otherwise
 		for (auto& v: r.votes) if (const auto a = v.answered.find(me); a != v.answered.end()) v.mine = a->second;
 		shown = std::move(r);
@@ -516,7 +551,7 @@ private:
 				return Refuse(peer, Refusal("full", T("lobby.refuse_full"), std::move(e)));
 			}
 			if (room.Frozen()) return Refuse(peer, Refusal("started", T("lobby.refuse_started")));
-			room.players.push_back({name, FirstRace(), static_cast<int>(room.players.size()) + 1, room.FreeColour()});
+			room.players.push_back({name, FirstRace(), room.FreeTeam(), room.FreeColour()});
 		}
 		peer.name = name;
 		peer.joined = true;
@@ -556,8 +591,10 @@ private:
 			for (const auto& m: peer->net.Read()) {
 				const auto t = m.At("t").Str();
 				if (t == "hello" && !peer->joined) Hello(*peer, m);
+				else if (t == "pong") Measured(*peer);
 				else if (t == "cmd" && peer->joined && m.At("a").IsTable()) Apply(peer->name, m.At("c").Text(), m.At("a"));
 			}
+			Measure(*peer);
 			peer->net.Flush();
 			if (peer->net.closed) Drop(peer, true);
 			else if ((peer->drop && peer->net.out.empty()) || (!peer->joined && clock - peer->since > ANSWER)) Drop(peer, false);
@@ -598,6 +635,14 @@ private:
 	// false: the connection is over
 	bool Heard(const Value& m) {
 		const auto t = m.At("t").Str();
+		if (t == "ping") {
+			link->net.Put(Message("pong"));
+			return true;
+		}
+		if (t == "pings") {
+			Ping(m.At("name").Str(), m.At("ms").Int(-1));
+			return true;
+		}
 		world.log("from the host: " + t);
 		if (t == "welcome") link->state = State::Online;
 		else if (t == "refuse") {
@@ -622,6 +667,7 @@ private:
 	int port = PORT, nextVote = 1;
 	Room room;                                        // the host's own
 	std::optional<Room> shown;                        // what the screen shows
+	int mine = -1;                                    // a joiner's own ping to the host
 	std::vector<LobbyChat> chat;
 	std::unique_ptr<LobbyListener> listener;
 	std::vector<std::shared_ptr<Peer>> peers;

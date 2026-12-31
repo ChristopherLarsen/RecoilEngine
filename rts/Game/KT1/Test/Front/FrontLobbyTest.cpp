@@ -417,6 +417,52 @@ KT1_CASE("FRONT-LOBBY-OBSERVING-HOST", "OBS-06: a host that sits with the observ
 	KT1_CHECK(t.started && t.started->watch && t.started->Own() == -1 && t.started->Armies() == 2 && t.started->Count() == 3 && t.joins.size() == 2 && t.errors.size() == 1);
 }
 
+KT1_CASE("FRONT-LOBBY-FREE-TEAM", "lobby-free-team: who takes a seat gets the lowest team number nobody has") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	const auto team = [&host](const std::string& name) {
+		for (const auto& p: host.Now()->players) if (p.name == name) return p.team;
+		return 0;
+	};
+	host.Host("Big 0.0.1", {}, 9000, false);
+	guest.Join("x", false);
+	t.Run(1);
+	KT1_CHECK(team("Host") == 1 && team("Guest") == 2);
+	host.Send("observe");
+	host.Send("seat");
+	t.Run(1);
+	KT1_CHECK(team("Host") == 1 && team("Guest") == 2);
+	t.Add("Third").Join("x", false);
+	t.Run(1);
+	KT1_CHECK(team("Third") == 3);
+	guest.Leave();                                          // its number is free again
+	t.Run(1);
+	t.Add("Fourth").Join("x", false);
+	t.Run(1);
+	KT1_CHECK(team("Fourth") == 2 && team("Third") == 3);
+}
+
+KT1_CASE("FRONT-LOBBY-PING", "lobby-ping: the host measures each member; every page shows it, and a member's row for the host its own") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	const auto ping = [](const Lobby& l, const std::string& name) {
+		for (const auto& p: l.Now()->players) if (p.name == name) return p.ping;
+		return -2;
+	};
+	host.Host("Small 0.0.1", {}, 9000, false);
+	KT1_CHECK_EQ(ping(host, "Host"), -1);                   // not measured: no number
+	guest.Join("x", false);
+	t.Run(2);
+	KT1_CHECK_EQ(ping(host, "Guest"), 250);                 // there and back in one of the table's steps
+	KT1_CHECK_EQ(ping(guest, "Guest"), 250);
+	KT1_CHECK_EQ(ping(guest, "Host"), 250);
+	guest.Send("ready", V("value", true));                  // a whole room later the numbers stay
+	t.Run(1);
+	KT1_CHECK(ping(guest, "Host") == 250 && ping(host, "Guest") == 250);
+}
+
 KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the observers; an observer takes a free seat") {
 	Table t;
 	auto& host = t.Add("Host");

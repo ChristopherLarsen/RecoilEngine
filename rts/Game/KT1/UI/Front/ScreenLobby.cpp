@@ -157,6 +157,7 @@ private:
 		F::LobbyEvents e;
 		e.room = [this] { RoomChanged(); };
 		e.chat = [this] { if (up) Chat(); };
+		e.ping = [this] { if (up) Pings(); };
 		e.error = [this](const Value& v) { Failed(v); };
 		e.host = [this](const F::Config& cfg) { StartMatch(cfg); };
 		e.join = [this](const Value& start) { HostStarts(start); };
@@ -394,7 +395,7 @@ private:
 				if (mine) t += "<div class=\"bk-rc pick bk-tm\" id=\"rp-t" + n + "\">" + SayE("lobby.team", {std::to_string(p.team)}) + "</div>";
 				else if (movable) t += "<div class=\"bk-rc pick bk-tm\" id=\"rp-o" + n + "\">" + TE("lobby.to_observer") + "</div>";
 				else t += "<div class=\"bk-tm\"></div>";
-				t += "<div class=\"bk-ms\">" + (mine ? std::string() : SayE("lobby.ms", {std::to_string(p.ping)})) + "</div><div class=\"bk-rd" + (p.ready ? " y" : "") + "\">"
+				t += "<div class=\"bk-ms\" id=\"rp-ms" + n + "\">" + (mine ? std::string() : PingText(p)) + "</div><div class=\"bk-rd" + (p.ready ? " y" : "") + "\">"
 					+ TE(p.ready ? "lobby.ready" : "lobby.not_ready") + "</div></div>";
 				if (movable) players.On("rp-o" + n, [this, name = p.name] { lobby->Send("observe", Field("name", name)); });
 				if (mine) BindMine(r, p, n);
@@ -413,6 +414,15 @@ private:
 		std::vector<std::string> out = {RANDOM};
 		for (const auto& s: host.data.Catalog().sides) out.push_back(s);
 		return out;
+	}
+	// only the ping cells: the row's other cells may be under the pointer
+	static std::string PingText(const F::RoomPlayer& p) { return p.ping < 0 ? "-" : SayE("lobby.ms", {std::to_string(p.ping)}); }
+	void Pings() {
+		const auto* r = lobby->Now();
+		if (r == nullptr || view != View::Room) return;
+		int n = 0;
+		for (const auto& p: r->players)
+			if (auto* e = host.El("rp-ms" + std::to_string(++n)); e != nullptr && p.name != lobby->Me()) e->SetInnerRML(PingText(p));
 	}
 	void RefreshPlayers() {
 		const auto* r = lobby->Now();
@@ -434,7 +444,7 @@ private:
 			t += Cell("fe-td", width(c++), Esc(FactionLabel(p.faction)), "rp-f" + n);
 			t += Cell("fe-td", width(c++), SayE("lobby.team", {std::to_string(p.team)}), "rp-t" + n);
 			t += Cell("fe-td", width(c++), std::string("<div class=\"fe-swatch\" style=\"background-color: ") + F::ColourOf(p.colour, 1).hex + ";\"></div>", "rp-c" + n);
-			t += Cell("fe-td", width(c++), mine ? "-" : SayE("lobby.ms", {std::to_string(p.ping)}));
+			t += Cell("fe-td", width(c++), mine ? "-" : PingText(p), "rp-ms" + n);
 			// The host moves another player to the observers from the row. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:652-655
 			// ('remove_to_observer' in the host's slot menu); KT1 has no slot menu, the row's last cell is the control.
 			const bool movable = !mine && r->host == lobby->Me() && r->status == "waiting";
