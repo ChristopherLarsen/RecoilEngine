@@ -14,7 +14,7 @@ using Options = std::unordered_map<std::string, std::string>;
 KT1_CASE("MOVE-SPEED-DEFAULTS", "a match without options takes the built-in paths") {
 	const SpeedChoices c = ReadSpeedChoices(Options{});
 	KT1_CHECK(c.stepLight == 503 && c.hashOnce == 27 && c.listenAhead == 1903 && c.amoveAhead == 1 && c.pathProbe == 79 && c.crowdFast == 1787 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
-	KT1_CHECK(c.orderAsk == 1 && c.orderSpread == 0 && c.ruleDirect == 7);
+	KT1_CHECK(c.orderAsk == 1 && c.orderSpread == 0 && c.ruleDirect == 7 && c.findPlace == 3);
 }
 
 KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
@@ -27,8 +27,8 @@ KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
 }
 
 KT1_CASE("MOVE-SPEED-SWITCHES", "each saving that is on by default can be turned off by its match option") {
-	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1crowdfast", "251"}, {"kt1hashonce", "0"}, {"kt1steplight", "0"}, {"kt1orderask", "0"}, {"kt1ruledirect", "0"}});
-	KT1_CHECK(c.crowdFast == 251 && c.hashOnce == 0 && c.stepLight == 0 && c.orderAsk == 0 && c.ruleDirect == 0);
+	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1crowdfast", "251"}, {"kt1hashonce", "0"}, {"kt1steplight", "0"}, {"kt1orderask", "0"}, {"kt1ruledirect", "0"}, {"kt1findplace", "0"}});
+	KT1_CHECK(c.findPlace == 0 && c.crowdFast == 251 && c.hashOnce == 0 && c.stepLight == 0 && c.orderAsk == 0 && c.ruleDirect == 0);
 }
 
 KT1_CASE("MOVE-SPEED-NEXT-MATCH", "a later match does not keep an earlier match's choices") {
