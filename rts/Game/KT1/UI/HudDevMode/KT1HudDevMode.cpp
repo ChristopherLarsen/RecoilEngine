@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: HudDevMode. While the match has Dev Mode on (game rules parameter dev_mode, LuaRules/Gadgets/dev_mode.lua) and
-// the player's army is a Dev Mode army: a red "DEV MODE" mark under the time group; the build tray lists the army's own faction only
+// KT1 interface system: HudDevMode. While the match has God Mode on (game rules parameter dev_mode, LuaRules/Gadgets/dev_mode.lua) and
+// the player's army is a God Mode army: a red "GOD MODE" mark under the time group; the build tray lists the army's own faction only
 // (owner 2026-11-04) and its cards carry the faction's tag and "2s · free" (HudBuild draws them). Dev-only text, not translated.
 //
 // Replaces:   code/LuaUI/Widgets/dev_mode_hud.lua
@@ -24,7 +24,7 @@ namespace D = Core::DevMode;
 namespace M = HudMatch;
 namespace U = HudUnits;
 
-constexpr const char* TEXT = "DEV MODE";
+constexpr const char* TEXT = "GOD MODE";
 constexpr float SIZE = 15.0f;             // DESIGN (2026-10-29): dp, the text height, small, readable
 constexpr float TOP = 100.0f;             // DESIGN (2026-10-29): dp from the top when the HUD gives no rects
 constexpr float PAD = 6.0f;               // DESIGN: dp

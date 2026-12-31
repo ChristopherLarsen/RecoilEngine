@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U07: the build panel (code/LuaUI/Widgets/hud_build.lua). What stays in Lua parts comes by event: the templates, the
-// upgrade table, a cell's icon markup, Dev Mode's filter and decoration.
+// upgrade table, a cell's icon markup, God Mode's filter and decoration.
 
 #pragma once
 

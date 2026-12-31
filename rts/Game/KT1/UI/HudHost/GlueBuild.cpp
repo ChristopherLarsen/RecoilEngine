@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The build panel's Lua side: the grouped keys, the templates, the save and Dev Mode's decoration.
+// The build panel's Lua side: the grouped keys, the templates, the save and God Mode's decoration.
 
 #include "Glue.h"
 
@@ -30,7 +30,7 @@ int LKey(lua_State* L) {                           // a kind's key in its group
 	if (!CallWg(L, "hudBuildKeys.KeyFor", 1, 1) || !lua_isstring(L, -1)) lua_pushliteral(L, "");
 	return 1;
 }
-int LDecor(lua_State* L) {                         // a kind's tag, colour, cost in Dev Mode
+int LDecor(lua_State* L) {                         // a kind's tag, colour, cost in God Mode
 	const auto* def = HudUnits::Find(static_cast<int>(lua_tonumber(L, 1)));
 	const auto tag = def == nullptr ? Core::DevMode::Tag{} : Core::DevMode::TagOf(Core::DevMode::FactionOf(*def));
 	Push(L, std::string(tag.text));

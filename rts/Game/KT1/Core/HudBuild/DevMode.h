@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// Dev Mode on the HUD (owner request 2026-10-29; gamedata/dev_mode_lists.lua has the synced side's lists): the faction of a unit
+// God Mode on the HUD (owner request 2026-10-29; gamedata/dev_mode_lists.lua has the synced side's lists): the faction of a unit
 // definition, what the tray may list and the tag its cells carry. No engine include.
 
 #ifndef KT1_CORE_HUD_BUILD_DEV_MODE_H

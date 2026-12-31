@@ -480,7 +480,7 @@ KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added
 	const auto removal = UpgradeCard(u, true, 52, "full");
 	KT1_CHECK(removal.find("Removes") != std::string::npos && removal.find("Time") == std::string::npos && removal.find("Material") == std::string::npos);
 }
-KT1_CASE("HUD-BUILD-DEVMODE", "Dev Mode's faction of a definition, from its code or a command unit's name, and what the tray lists") {
+KT1_CASE("HUD-BUILD-DEVMODE", "God Mode's faction of a definition, from its code or a command unit's name, and what the tray lists") {
 	namespace D = KT1::Core::DevMode;
 	const auto def = [](const char* name, std::map<std::string, std::string> params) {
 		HK::Def d;
