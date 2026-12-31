@@ -299,6 +299,9 @@ void CGame::ClientReadNet()
 	};
 	publish();
 	const int tickOnEntry = gs->frameNum;
+	// KT1 hook: AsyncView (the host has no queue: the server beside it makes no step it can't take)
+	const int stepLimit = KT1::Core::DrawHost::StepsBeforePicture(KT1::AsyncView::StepsWanted(),
+		gameServer != nullptr ? 0 : int(lastNumQueuedSimFrames), GAME_SPEED, haveServerDemo, gs->paused, skipping, KT1::AsyncView::HasGeometry());
 	// now really process the messages
 	while (true) {
 		if (msgProcTimeLeft <= 0.0f)
@@ -341,6 +344,14 @@ void CGame::ClientReadNet()
 					logged = true;
 					break;
 				}
+			}
+			if (stepLimit > 0 && gs->frameNum - tickOnEntry >= stepLimit && peekPacket != nullptr
+				&& (peekPacket->data[0] == NETMSG_NEWFRAME || peekPacket->data[0] == NETMSG_KEYFRAME)) {
+				// KT1 hook: AsyncView. The packet stays in place for the next turn of the main loop, after a picture.
+				static bool logged = false;
+				if (!logged) LOG("[KT1Steps] engaged at %d limit=%d host=%d", gs->frameNum, stepLimit, int(gameServer != nullptr));
+				logged = true;
+				break;
 			}
 			if (SupComFrameStep::Hold(peekPacket)) break; // supcom: SupComStep holds sim frames between steps
 		}

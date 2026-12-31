@@ -14,6 +14,7 @@
 #include "ViewerRules.h"
 #include "Rendering/Models/VertexData.hpp"
 #include "Game/KT1/Core/DrawHost/MeshRefresh.h"
+#include "Game/KT1/Core/DrawHost/CameraCourse.h"
 #include <map>
 #include <string>
 #include <cstring>
@@ -23,6 +24,7 @@
 #include "Game/KT1/Core/IconLexicon/IconState.h"
 #include "Game/KT1/Draw/StrategicIcons/IconShaderText.h"
 #include <utility>
+#include <memory>
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include <windows.h>
@@ -36,6 +38,10 @@
 CONFIG(int, KT1LocalMotion).defaultValue(1).minimumValue(0).maximumValue(1).description("Draw extra terrain and model frames on this Windows client during live matches.");
 CONFIG(int, KT1SplitEffects).defaultValue(1).minimumValue(0).maximumValue(1).description("Separate world effects from fixed HUD paint during local 3D camera pans.");
 CONFIG(int, KT1LocalMotionOnDemand).defaultValue(0).minimumValue(0).maximumValue(1).description("Copy the picture for KT1LocalMotion only while recent simulation steps were long enough to show one in between.");
+CONFIG(int, KT1LocalMotionSamples).defaultValue(-2).minimumValue(-2).maximumValue(8).description("In a window with anti-aliasing: samples of the extra pictures KT1LocalMotion draws. -1 as the window, 0 none, -2 no extra pictures there.");
+CONFIG(int, KT1LocalMotionCamera).defaultValue(0).minimumValue(0).maximumValue(1).description("The extra pictures of KT1LocalMotion move the camera on while a pan key or the screen edge is held and while the zoom glides.");
+CONFIG(int, KT1StepsPerPicture).defaultValue(0).minimumValue(0).maximumValue(3).description("Most simulation steps between two full pictures, on this machine, while KT1LocalMotion can draw pictures during a step. 0 sets no limit.");
+CONFIG(int, KT1SmoothCamera).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1LocalMotion with the window's own anti-aliasing, moving the camera too, and at most this many simulation steps between two full pictures. 0: as KT1LocalMotionSamples, KT1LocalMotionCamera and KT1StepsPerPicture say. Can be changed in a match.");
 CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
 namespace KT1::AsyncView {
@@ -44,6 +50,8 @@ using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 using Time = Clock::time_point;
 using Vec4 = std::array<float, 4>;
+
+#include "WindowCopy.inl"
 
 using Icon = Core::IconLexicon::IconInstance;
 struct Pose {
@@ -60,11 +68,13 @@ struct Snapshot {
 	bool strategic = false;
 	int moving = 0;
 	float base = 1;
-	std::array<float,16> view{}, projection{};
 	std::vector<Pose> poses;
 	int w = 0, h = 0, x = 0, y = 0;
+	int samples = 0;   // of the window
 	Vec4 shift{}, inverseW{};
-	Scene::CameraMove panView;
+	Core::DrawHost::CameraView at;      // the recorded view; its reproject is not used
+	Core::DrawHost::PanStep glide{};    // what is left of a requested glide
+	Core::DrawHost::CameraCourse course;
 	bool translation = false;
 	float left = 0, exponent = 0;
 	bool zeroOne = false, cursor = false, check = false;
@@ -88,7 +98,12 @@ struct State {
 	std::atomic<bool> ok = false;   // the display thread clears it when a swap fails, also while the main thread runs
 	bool valid = false, staged = false;
 	int tick = -1, serial = 0, width = 0, height = 0;
-	GLuint tex[9] = {};
+	GLuint tex[10] = {};             // 9: with the effects, without the interface (KT1LocalMotionCamera)
+	float shownAhead = 0;            // ms along the course; the display thread's until AwaitRead
+	WindowCopy::Resolver resolver;   // main context
+	int multi = 0;                   // the window's samples
+	bool following = false;          // whether tex 9 has its storage
+	bool readable = true;            // false: no copy of the window's depth works
 	Scene::Frame scene;
 	bool record = false;
 	int rendered=0, meshTests=0, motionTests=0;
@@ -114,6 +129,12 @@ struct State {
 };
 State* state = nullptr;
 int mode = 0;
+int extraSamples = -2;
+int stepsWanted = 0;
+bool followCamera = false;
+bool coming = false;                 // the course of the view about to be drawn is set
+Core::DrawHost::CameraCourse course;
+std::unique_ptr<CCamera> ahead;     // the view at its end
 bool initialized = false;
 bool measure = false;
 bool separateEffects = false;
@@ -137,18 +158,50 @@ out vec4 color;
 uniform sampler2D worldImage, depthImage, hudImage, pointerImage;
 uniform vec4 shift, inverseW;
 uniform vec2 depthRange, origin, pointerDelta;
-uniform bool softCursor, moveEffects;
+uniform bool softCursor, moveEffects, travelling, freshDrawn, strategic;
+uniform mat4 reproject;
 uniform int layer;
-uniform sampler2D beforeIcons, afterIcons, opaqueImage, freshScene;
+uniform sampler2D beforeIcons, afterIcons, opaqueImage, freshScene, effectsImage;
 bool different(vec3 a, vec3 b) {return any(greaterThan(abs(a-b),vec3(0.5/255.0)));}
+// where the recorded picture holds what is at dst now: the depth there is refined from pixel to pixel
+vec2 recorded(vec2 dst) {
+	vec2 src = dst;
+	for (int i=0;i<3;++i) {
+		float z = texture(depthImage,src*0.5+0.5).r*depthRange.x+depthRange.y;
+		vec4 clip = reproject*vec4(src,z,1.0);
+		src += dst-clip.xy/max(clip.w,1e-6);
+	}
+	return src;
+}
+vec3 worldPaint(vec2 p) {return strategic ? texture(beforeIcons,p).rgb : texture(worldImage,p).rgb;}
+// what the screen effects added to the world, icons included
+vec3 screenPaint(vec2 p) {return texture(effectsImage,p).rgb-(strategic ? texture(afterIcons,p).rgb : texture(worldImage,p).rgb);}
+// The camera on its course: everything but the interface moves.
+vec3 travelled(vec3 fixedColor) {
+	if (different(texture(effectsImage,uv).rgb,fixedColor)) return fixedColor;
+	vec2 src = recorded(uv*2.0-1.0);
+	bool inside = all(lessThan(abs(src),vec2(1.0)));
+	vec2 p = clamp(src*0.5+0.5,vec2(0.0),vec2(1.0));
+	if (!freshDrawn) return clamp(worldPaint(p)+screenPaint(p),0.0,1.0);
+	vec3 c = texture(freshScene,uv).rgb;
+	if (!inside) return c;
+	p = (floor(p*vec2(textureSize(worldImage,0)))+0.5)/vec2(textureSize(worldImage,0));
+	vec3 painted = worldPaint(p);
+	if (different(painted,texture(opaqueImage,p).rgb)) c = painted;
+	return clamp(c+screenPaint(p),0.0,1.0);
+}
 void main() {
 	if (layer == 5) {
 		// Reapply only the pixels painted between terrain and models. This
 		// preserves ground marks under moving units without baking them in.
-		ivec2 pixel = ivec2(gl_FragCoord.xy);
+		ivec2 pixel = ivec2(uv*vec2(textureSize(opaqueImage,0)));   // not gl_FragCoord: this pass may be upside down
 		// Only the intervening effect layer uses the previous depth image.
 		// Both the ground below and meshes above get new camera transforms.
-		if (any(notEqual(shift,vec4(0.0)))) {
+		if (travelling) {
+			vec2 src=recorded(uv*2.0-1.0);
+			if (any(greaterThanEqual(abs(src),vec2(1.0)))) discard;
+			pixel=ivec2((0.5*src+0.5)*vec2(textureSize(opaqueImage,0)));
+		} else if (any(notEqual(shift,vec4(0.0)))) {
 			vec2 dst=uv*2.0-1.0, src=dst;
 			for (int i=0;i<2;++i) {
 				float z=texture(depthImage,src*0.5+0.5).r*depthRange.x+depthRange.y;
@@ -171,6 +224,16 @@ void main() {
 	// Retain screen-space overlay pixels. Do not translate labels or UI with terrain.
 	vec3 fixedColor = hadCursor ? hud : original;
 	color = vec4(fixedColor,1.0);
+	if (travelling && layer != 2) {
+		color.rgb = travelled(fixedColor);
+		vec2 q = uv - pointerDelta;
+		if (!strategic && softCursor && all(lessThan(abs((q-origin)*pixels),vec2(96.0))) &&
+		    all(greaterThanEqual(q,vec2(0.0))) && all(lessThanEqual(q,vec2(1.0)))) {
+			vec3 c = texture(pointerImage,q).rgb;
+			if (different(c,texture(hudImage,q).rgb)) color.rgb = c;
+		}
+		return;
+	}
 	if (layer == 3 || layer == 4) {
 		vec3 overlay = layer == 3 ? texture(beforeIcons,uv).rgb : fixedColor;
 		vec3 opaque = texture(opaqueImage,uv).rgb;
@@ -209,7 +272,7 @@ void main() {
 	if (layer == 2) {
 		// Preserve every pixel painted after the strategic pass. The
 		// original icon pixels are replaced by geometry, never translated.
-		bool paint = different(texture(afterIcons,uv).rgb, fixedColor);
+		bool paint = different(travelling ? texture(effectsImage,uv).rgb : texture(afterIcons,uv).rgb, fixedColor);
 		vec2 q = uv - pointerDelta;
 		if (softCursor && all(lessThan(abs((q-origin)*pixels),vec2(96.0))) &&
 		    all(greaterThanEqual(q,vec2(0.0))) && all(lessThanEqual(q,vec2(1.0)))) {
@@ -276,6 +339,7 @@ void Run(State* ptr) {
 	std::vector<unsigned char> still, advanced;
 	Scene::Renderer scene;
 	std::vector<unsigned char> initialMesh, nextMesh;
+	WindowCopy::PixelReader reader;
 	if (p && mode >= 4) {
 		constexpr float quad[] = {-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1};
 		glGenVertexArrays(1, &mesh);
@@ -305,6 +369,7 @@ void Run(State* ptr) {
 		glUniform1i(glGetUniformLocation(p, "afterIcons"), 5);
 		glUniform1i(glGetUniformLocation(p, "opaqueImage"), 6);
 		glUniform1i(glGetUniformLocation(p, "freshScene"), 7);
+		glUniform1i(glGetUniformLocation(p, "effectsImage"), 8);
 	}
 	std::unique_lock lock(s.turn.mutex);
 	s.initialized = true;
@@ -354,7 +419,8 @@ void Run(State* ptr) {
 			s.turn.Start(lock);
 			const auto now = Clock::now();
 			const float age = std::chrono::duration<float, std::milli>(now-f.captured).count();
-			const float t = Core::DrawHost::PanFraction(age, f.left, f.exponent);
+			const bool rides = f.course.on;
+			const float t = rides ? std::clamp(age, 0.f, f.course.LENGTH_MS) : Core::DrawHost::PanFraction(age, f.left, f.exponent);
 			POINT cursor = {f.x, f.y};
 			if (f.cursor && (!GetCursorPos(&cursor) || !ScreenToClient(s.window, &cursor)
 				|| cursor.x < 0 || cursor.x >= f.w || cursor.y < 0 || cursor.y >= f.h))
@@ -362,16 +428,26 @@ void Run(State* ptr) {
 			const bool moved = cursor.x != px || cursor.y != py;
 			const bool pan = t != fraction;
 			const float pose = (f.strategic || (mode>=6 && s.scene.sealed)) ? f.clock.Sample(std::chrono::duration<float,std::milli>(now-f.completed).count()) : 1.f;
-			auto panView=f.panView;
-			for (auto& x:panView.delta) x*=t;
+			Core::DrawHost::CameraView next;
+			auto glide=f.glide;
+			for (auto& x:glide) x*=t;
 			const auto bytes=s.scene.ubo[0].size;
-			const bool travel = pan && f.translation && Core::DrawHost::SafePan(panView.delta) &&
-				bytes>=GLint64(sizeof(UniformMatricesBuffer)) && bytes<=1048576;
+			const bool movable = bytes>=GLint64(sizeof(UniformMatricesBuffer)) && bytes<=1048576;
+			const bool travel = movable && pan && (rides || (f.translation && Core::DrawHost::SafePan(glide)));
+			if (rides) next = Core::DrawHost::MoveView(f.at,f.course.at[0],f.course.At(t));
+			else if (travel) {
+				next = f.at;
+				for (int k=0;k<3;++k) next.eye[k]+=glide[k];
+				next.view=Core::DrawHost::ShiftView(f.at.view,glide);
+				next.vp=Core::DrawHost::ShiftView(f.at.vp,glide);
+				next.viewInv=Core::DrawHost::ShiftInverse(f.at.viewInv,glide);
+				next.vpInv=Core::DrawHost::ShiftInverse(f.at.vpInv,glide);
+			}
 			const bool geometry = mode>=6 && Core::DrawHost::MeshRefresh(!s.scene.patches.empty(),s.scene.unitCount,
-				s.scene.sealed && f.clock.smooth,f.left<=0 || travel,previous,pose);
+				s.scene.sealed && f.clock.smooth,rides ? movable : (f.left<=0 || travel),previous,pose,rides);
 			const bool animate = geometry || (f.strategic && f.moving && pose > previous);
 			RECT size;
-			const bool visible = age < 150 && GetClientRect(s.window, &size) && size.right == f.w && size.bottom == f.h && !IsIconic(s.window);
+			const bool visible = age < (rides ? f.course.LENGTH_MS : 150.f) && GetClientRect(s.window, &size) && size.right == f.w && size.bottom == f.h && !IsIconic(s.window);
 			if (visible && (pan || moved || animate)) {
 				glWaitSync(f.ready, 0, GL_TIMEOUT_IGNORED);
 				glViewport(0, 0, f.w, f.h);
@@ -379,8 +455,15 @@ void Run(State* ptr) {
 					glActiveTexture(GL_TEXTURE0+i);
 					glBindTexture(GL_TEXTURE_2D, s.tex[i]);
 				}
+				if (rides) {
+					s.shownAhead = t;
+					glActiveTexture(GL_TEXTURE8);
+					glBindTexture(GL_TEXTURE_2D, s.tex[9]);
+					glUniformMatrix4fv(glGetUniformLocation(p, "reproject"), 1, GL_FALSE, next.reproject.data());
+				}
+				glUniform1i(glGetUniformLocation(p, "strategic"), f.strategic);
 				Vec4 delta = f.shift;
-				for (auto& x: delta) x *= t;
+				for (auto& x: delta) x *= rides ? 0.f : t;
 				glUniform4fv(glGetUniformLocation(p, "shift"), 1, delta.data());
 				glUniform4fv(glGetUniformLocation(p, "inverseW"), 1, f.inverseW.data());
 				glUniform2f(glGetUniformLocation(p, "depthRange"), f.zeroOne ? 1.f : 2.f, f.zeroOne ? 0.f : -1.f);
@@ -389,12 +472,13 @@ void Run(State* ptr) {
 				glUniform1i(glGetUniformLocation(p, "softCursor"), f.cursor);
 				const bool compareMesh = geometry && f.check && (mode==7 || mode==9) && !s.reference.empty() && previous==f.base;
 				bool drawn = false;
-				const auto render = [&](float at,bool advance,bool diagnostics=false) {
+				const auto render = [&](float at,bool advance,bool diagnostics=false,bool standing=false) {
 					const Vec4 zero{};
+					glUniform1i(glGetUniformLocation(p,"travelling"),rides && (advance || standing));
 					if (geometry && travel)
 						glUniform4fv(glGetUniformLocation(p,"shift"),1,(advance ? delta : zero).data());
 					if (geometry) {
-						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,(advance && travel ? &panView : nullptr),[&] {
+						drawn = scene.Draw(s.scene,f.w,f.h,extraSamples<0 ? f.samples : std::min(extraSamples,f.samples),at,f.zeroOne,(advance && travel ? &next : nullptr),[&] {
 							glDisable(GL_DEPTH_TEST);
 							glDisable(GL_CULL_FACE);
 							glBindVertexArray(vao);
@@ -425,15 +509,21 @@ void Run(State* ptr) {
 							glActiveTexture(GL_TEXTURE0+i);
 							glBindTexture(GL_TEXTURE_2D,i==7 ? scene.color : s.tex[i]);
 						}
+						if (rides) {
+							glActiveTexture(GL_TEXTURE8);
+							glBindSampler(8,0);
+							glBindTexture(GL_TEXTURE_2D,s.tex[9]);
+						}
 					}
+					glUniform1i(glGetUniformLocation(p, "freshDrawn"), drawn);
 					glUniform1i(glGetUniformLocation(p, "moveEffects"), separateEffects && drawn && travel && advance && !f.strategic);
 					glUniform1i(glGetUniformLocation(p, "layer"), drawn ? (f.strategic ? 3 : 4) : (f.strategic ? 1 : 0));
 					glDrawArrays(GL_TRIANGLES, 0, 3);
 					if (f.strategic) {
 						glBindVertexArray(mesh);
 						glUseProgram(icons);
-						glUniformMatrix4fv(glGetUniformLocation(icons,"camView"),1,GL_FALSE,f.view.data());
-						glUniformMatrix4fv(glGetUniformLocation(icons,"camProj"),1,GL_FALSE,f.projection.data());
+						glUniformMatrix4fv(glGetUniformLocation(icons,"camView"),1,GL_FALSE,(rides && advance ? next.view : f.at.view).data());
+						glUniformMatrix4fv(glGetUniformLocation(icons,"camProj"),1,GL_FALSE,(rides && advance ? next.proj : f.at.proj).data());
 						glUniform2f(glGetUniformLocation(icons,"viewSize"),float(f.w),float(f.h));
 						glUniform4fv(glGetUniformLocation(icons,"panClip"),1,(advance || !geometry ? delta : zero).data());
 						glUniform1f(glGetUniformLocation(icons,"phase"),at);
@@ -453,11 +543,29 @@ void Run(State* ptr) {
 				const bool audit = f.check && animate && mode == 5 && f.w >= 1024 && f.h >= 512;
 				auto sample = [&](std::vector<unsigned char>& pixels) {
 					pixels.resize(1024*512*4);
-					glReadPixels((f.w-1024)/2,(f.h-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+					reader.Read((f.w-1024)/2,(f.h-512)/2,1024,512,f.samples,pixels.data());
 				};
 				if (audit || compareMesh) {
 					render(previous,false);
 					sample(still);
+				}
+				if (compareMesh && rides && s.composite.size()==still.size()) {
+					// The course's own pass with the camera where it was: the recorded picture again, effects and interface included.
+					constexpr std::array<float,16> same{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+					glUniformMatrix4fv(glGetUniformLocation(p,"reproject"),1,GL_FALSE,same.data());
+					render(previous,false,true,true);
+					sample(advanced);
+					glUniformMatrix4fv(glGetUniformLocation(p,"reproject"),1,GL_FALSE,next.reproject.data());
+					int apart=0, severe=0, pinned=0;
+					for (size_t i=0; i<advanced.size(); i+=4) {
+						int d=0;
+						for (int c=0;c<3;++c) d=std::max(d,std::abs(int(advanced[i+c])-int(s.composite[i+c])));
+						apart+=d>2; severe+=d>16;
+					}
+					render(pose,true,true);
+					sample(advanced);
+					for (size_t i=0; i<advanced.size(); i+=4) pinned+=std::equal(advanced.begin()+i,advanced.begin()+i+3,s.composite.begin()+i);
+					LOG("[KT1Course] tick=%d ahead=%.1f diff=%d severe=%d unmoved=%d",s.tick,t,apart,severe,pinned);
 				}
 				if (compareMesh && travel) {
 					// Isolate displacement with the model phase held fixed.
@@ -469,7 +577,7 @@ void Run(State* ptr) {
 							if (std::abs(int(still[i+c])-int(advanced[i+c]))>2) { ++shifted; break; }
 						}
 					}
-					LOG("[KT1Travel] tick=%d dx=%.5f dy=%.5f dz=%.5f changed=%d",s.tick,panView.delta[0],panView.delta[1],panView.delta[2],shifted);
+					LOG("[KT1Travel] tick=%d dx=%.5f dy=%.5f dz=%.5f changed=%d",s.tick,next.eye[0]-f.at.eye[0],next.eye[1]-f.at.eye[1],next.eye[2]-f.at.eye[2],shifted);
 				}
 				render(pose,true);
 				if (drawn) {
@@ -526,7 +634,7 @@ void Run(State* ptr) {
 				}
 				if (f.check && (pan || animate)) {
 					decltype(f.pixels) result{};
-					glReadPixels((f.w-128)/2, f.h/2, 128, 1, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
+					reader.Read((f.w-128)/2,f.h/2,128,1,f.samples,result.data());
 					int changed = 0;
 					for (int k = 0; k < 128*4; k += 4) {
 						for (int j = 0; j < 3; ++j) {
@@ -564,6 +672,7 @@ void Run(State* ptr) {
 	lock.unlock();
 	if (p) {
 		scene.Destroy();
+		reader.Destroy();
 		if (mesh) {
 			glDeleteVertexArrays(1, &mesh);
 			glDeleteBuffers(2, buffers);
@@ -575,6 +684,13 @@ void Run(State* ptr) {
 	if (bound) s.bindContext(nullptr, nullptr);
 }
 
+// Not while the display thread reads a scene.
+void ReadSettings() {
+	const bool smooth = configHandler->GetInt("KT1SmoothCamera") != 0;
+	extraSamples = smooth ? -1 : configHandler->GetInt("KT1LocalMotionSamples");
+	followCamera = mode >= 8 && (smooth || configHandler->GetInt("KT1LocalMotionCamera") != 0);
+}
+
 void Init() {
 	initialized = true;
 	const int probe = configHandler->GetInt("KT1AsyncPresent");
@@ -584,8 +700,9 @@ void Init() {
 	mode = Core::DrawHost::Presentation(probe, enabled, replay);
 	measure = probe != 0;
 	separateEffects = configHandler->GetInt("KT1SplitEffects") != 0;
+	ReadSettings();
 	onDemand = probe == 0 && configHandler->GetInt("KT1LocalMotionOnDemand") != 0;
-	LOG("[KT1Motion] option=%d layers=%d effective=%d ondemand=%d", int(enabled), int(separateEffects), mode, int(onDemand));
+	LOG("[KT1Motion] option=%d layers=%d effective=%d ondemand=%d camera=%d", int(enabled), int(separateEffects), mode, int(onDemand), int(followCamera));
 	if (mode == 0) return;
 	state = new State;
 	State& s = *state;
@@ -625,6 +742,7 @@ void Init() {
 }
 
 void Copy(State& s, int i) {
+	if (s.multi > 0) { s.resolver.Copy(s.tex[i], i == 1, s.width, s.height); return; }
 	GLint saved;
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &saved);
 	glBindTexture(GL_TEXTURE_2D, s.tex[i]);
@@ -633,13 +751,13 @@ void Copy(State& s, int i) {
 }
 
 void Allocate(State& s, int w, int h) {
-	if (s.tex[0]) glDeleteTextures(9, s.tex);
-	glGenTextures(9, s.tex);
+	if (s.tex[0]) glDeleteTextures(10, s.tex);
+	glGenTextures(10, s.tex);
 	GLint saved, unpack;
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &saved);
 	glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
 	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-	for (int i = 0; i < (mode >= 6 ? 9 : (mode >= 4 ? 6 : 4)); ++i) {
+	for (int i = 0; i < (mode >= 6 ? (followCamera ? 10 : 9) : (mode >= 4 ? 6 : 4)); ++i) {
 		glBindTexture(GL_TEXTURE_2D, s.tex[i]);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, i == 0 ? GL_LINEAR : GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, i == 0 ? GL_LINEAR : GL_NEAREST);
@@ -648,6 +766,7 @@ void Allocate(State& s, int w, int h) {
 		glTexImage2D(GL_TEXTURE_2D, 0, i == 1 ? GL_DEPTH_COMPONENT24 : GL_RGBA8, w, h, 0,
 			i == 1 ? GL_DEPTH_COMPONENT : GL_RGBA, i == 1 ? GL_UNSIGNED_INT : GL_UNSIGNED_BYTE, nullptr);
 	}
+	s.readable = s.multi == 0 || s.resolver.FitDepth(s.tex[1], w, h);
 	glBindTexture(GL_TEXTURE_2D, saved);
 	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
 	s.width = w;
@@ -673,7 +792,7 @@ void World(const CCamera& view, int tick) {
 	GLint src = 0, samples = 0;
 	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &src);
 	glGetIntegerv(GL_SAMPLES, &samples);
-	if (src || samples || w <= 0 || h <= 0 || globalRendering->dualScreenMode || !globalRendering->active) {
+	if (src || (samples && extraSamples < -1) || w <= 0 || h <= 0 || globalRendering->dualScreenMode || !globalRendering->active) {
 		if (!s.fail) LOG("[KT1Present] unsupported surface framebuffer=%d samples=%d", src, samples);
 		s.fail = -5;
 		return;
@@ -686,21 +805,27 @@ void World(const CCamera& view, int tick) {
 	auto& f = s.frame;
 	f.cursor = false;
 	if (f.ready) { glDeleteSync(f.ready); f.ready = nullptr; }
-	if (w != s.width || h != s.height) Allocate(s, w, h);
-	f.w = w; f.h = h;
+	if (w != s.width || h != s.height || samples != s.multi || followCamera != s.following) {
+		s.following = followCamera;
+		s.multi = samples;
+		Allocate(s, w, h);
+		LOG("[KT1Present] surface %dx%d samples=%d extra=%d depth=%x readable=%d", w, h, samples, extraSamples, s.resolver.depthFormat, int(s.readable));
+	}
+	if (!s.readable) return;
+	f.w = w; f.h = h; f.samples = samples;
 	f.captured = Clock::now();
 	f.strategic = false;
 	if (mode >= 4) {
 		if (f.clock.tick != tick) {
 			const float elapsed = std::chrono::duration<float,std::milli>(f.captured - f.completed).count();
-			f.clock.Next(tick, elapsed, !gs->paused && s.liveViewer == gu->myAllyTeam && s.liveFull == gu->spectatingFullView);
+			f.clock.Next(tick, elapsed, !gs->paused && s.liveViewer == gu->myAllyTeam && s.liveFull == gu->spectatingFullView, stepsWanted);
 			f.completed = f.captured;
 		}
 		if (gs->paused || s.liveViewer != gu->myAllyTeam || s.liveFull != gu->spectatingFullView) f.clock.smooth = false;
 		s.liveViewer = gu->myAllyTeam;
 		s.liveFull = gu->spectatingFullView;
-		std::copy_n(view.GetViewMatrix().m,16,f.view.begin());
-		std::copy_n(view.GetProjectionMatrix().m,16,f.projection.begin());
+		std::copy_n(view.GetViewMatrix().m,16,f.at.view.begin());
+		std::copy_n(view.GetProjectionMatrix().m,16,f.at.proj.begin());
 	}
 	f.zeroOne = globalRendering->supportClipSpaceControl;
 	const float* m = view.GetViewProjectionMatrix();
@@ -713,23 +838,53 @@ void World(const CCamera& view, int tick) {
 	f.left = (delta.SqLength() > 0.000001f && delta.SqLength() < 16777216.f) ? remaining : 0;
 	f.exponent = exponent;
 	f.translation = mode>=8 && translating && f.left>0;
-	if (f.translation) {
-		f.panView.eye={view.GetPos().x,view.GetPos().y,view.GetPos().z};
-		f.panView.delta={delta.x,delta.y,delta.z};
-		f.panView.view=f.view;
-		std::copy_n(m,16,f.panView.vp.begin());
-		std::copy_n(view.GetViewMatrixInverse().m,16,f.panView.inverse.begin());
-		std::copy_n(inv,16,f.panView.inverseVP.begin());
+	// the course is of this view: nothing moved the camera since, and no glide is under way
+	f.course = course;
+	f.course.on = coming && f.left<=0 && !gs->paused && (float3(course.at[0].eye.data())-view.GetPos()).SqLength()<1e-4f;
+	s.shownAhead = 0;
+	if (f.translation || f.course.on) {
+		f.at.eye={view.GetPos().x,view.GetPos().y,view.GetPos().z};
+		f.glide={delta.x,delta.y,delta.z};
+		std::copy_n(m,16,f.at.vp.begin());
+		std::copy_n(view.GetViewMatrixInverse().m,16,f.at.viewInv.begin());
+		std::copy_n(view.GetProjectionMatrixInverse().m,16,f.at.projInv.begin());
+		std::copy_n(inv,16,f.at.vpInv.begin());
 	}
 	remaining = 0;
 	if (s.resting) return;   // not staged: no icon poses, no pointer and no fence either
-	if (f.left > 0) {
+	if (f.left > 0 || f.course.on) {
 		// Only a camera on the move looks up the world paint and its depth: with no shift the shader's lookup ends at the
 		// pixel it started from, whatever these two hold.
 		Copy(s, 0);
 		Copy(s, 1);
 	}
 	s.staged = true;
+}
+
+float TakeShown() {
+	coming = false;
+	if (!state || !followCamera) return 0;
+	return std::exchange(state->shownAhead, 0.f);   // SceneOpen has waited for the display thread's last picture
+}
+bool WantsCourse() { return followCamera && state && state->ok && !gs->paused; }
+void Course(const Core::DrawHost::CameraCourse& next, const CCamera& view) {
+	course = next;
+	coming = next.on;
+	if (!coming) return;
+	if (!ahead) ahead = std::make_unique<CCamera>(CCamera::CAMTYPE_VISCUL, CCamera::PROJTYPE_PERSP);   // this type tells no other camera
+	const auto& end = next.at.back();
+	ahead->CopyState(&view);
+	ahead->SetPos(float3(end.eye.data()));
+	ahead->SetRot(float3(end.pitch, end.heading, 0.f));
+	ahead->SetVFOV(end.fov);
+	ahead->UpdateFrustum();
+}
+bool ComesIntoView(const float3& middle, float radius) { return coming && ahead->InView(middle, radius); }
+bool ComesIntoView(const AABB& box) { return coming && ahead->InView(box); }
+const CCamera* Ahead() { return coming ? ahead.get() : nullptr; }
+void Effects() {
+	if (!state || !state->staged || !state->frame.course.on) return;
+	Copy(*state, 9);
 }
 // Producer side. Only value types cross the step boundary. Never dereference a
 // unit or use mutable simulation-owned OpenGL buffers on the display thread.
@@ -742,7 +897,7 @@ float ModelPhase(int tick,float normal) {
 	const auto now=Clock::now();
 	if (f.clock.tick!=tick) {
 		const float ms=std::chrono::duration<float,std::milli>(now-f.completed).count();
-		f.clock.Next(tick,ms,!gs->paused && s.liveViewer==gu->myAllyTeam && s.liveFull==gu->spectatingFullView);
+		f.clock.Next(tick,ms,!gs->paused && s.liveViewer==gu->myAllyTeam && s.liveFull==gu->spectatingFullView,stepsWanted);
 		f.completed=now;
 	}
 	f.base=f.clock.Sample(std::chrono::duration<float,std::milli>(now-f.completed).count());
@@ -766,7 +921,7 @@ void SceneStart() {
 	GLint src=0, samples=0;
 	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&src);
 	glGetIntegerv(GL_SAMPLES,&samples);
-	f.failed = src || samples || !s.tex[0] || globalRendering->dualScreenMode ||
+	f.failed = src || samples != s.multi || !s.readable || (samples && extraSamples < -1) || !s.tex[0] || globalRendering->dualScreenMode ||
 		!globalRendering->active || s.width!=globalRendering->viewSizeX || s.height!=globalRendering->viewSizeY;
 	if (!f.failed && s.released) {
 		glWaitSync(s.released,0,GL_TIMEOUT_IGNORED);
@@ -846,7 +1001,7 @@ void Opaque(bool active) {
 			glGetIntegerv(GL_PACK_SKIP_ROWS,&y);
 			if (!pack && !row && !x && !y) {
 				s.reference.resize(1024*512*4);
-				glReadPixels((s.width-1024)/2,(s.height-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,s.reference.data());
+				s.resolver.reader.Read((s.width-1024)/2,(s.height-512)/2,1024,512,s.multi,s.reference.data());
 			}
 		}
 		f.sealed=true;
@@ -987,13 +1142,13 @@ void Complete() {
 		glGetIntegerv(GL_PACK_SKIP_PIXELS, &skipX);
 		glGetIntegerv(GL_PACK_SKIP_ROWS, &skipY);
 		if (!pack && !row && !skipX && !skipY)
-			glReadPixels((s.width-128)/2, s.height/2, 128, 1, GL_RGBA, GL_UNSIGNED_BYTE, s.frame.pixels.data());
+			s.resolver.reader.Read((s.width-128)/2, s.height/2, 128, 1, s.multi, s.frame.pixels.data());
 		else
 			s.frame.check = false;
 	}
 	if ((mode==7 || mode==9) && s.frame.check && s.scene.sealed && !s.reference.empty()) {
 		s.composite.resize(s.reference.size());
-		glReadPixels((s.width-1024)/2,(s.height-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,s.composite.data());
+		s.resolver.reader.Read((s.width-1024)/2,(s.height-512)/2,1024,512,s.multi,s.composite.data());
 	}
 	s.frame.ready = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 	glFlush();
@@ -1005,6 +1160,12 @@ void Complete() {
 bool HasGeometry() {
 	return mode >= 6 && state && state->ok && (state->valid || state->resting) && globalRendering->active
 		&& state->geometry;
+}
+// Read once a turn of the main loop, so it can be changed in a match. The pose clock goes by the same number.
+int StepsWanted() {
+	stepsWanted = configHandler->GetInt("KT1SmoothCamera");
+	if (stepsWanted == 0) stepsWanted = configHandler->GetInt("KT1StepsPerPicture");
+	return stepsWanted;
 }
 
 void BeginStep() {
@@ -1028,6 +1189,7 @@ void SceneOpen() {
 	if (!state || !state->worker.joinable()) return;
 	Prof::ScopeTimer timer("KT1::AsyncView::SceneOpen");   // the wait for the display thread's reads
 	state->turn.AwaitRead();
+	ReadSettings();
 	if (state->released) {
 		// on the graphics card too: this frame's uploads come after the picture's draws
 		glWaitSync(state->released, 0, GL_TIMEOUT_IGNORED);
@@ -1060,8 +1222,9 @@ void Shutdown() {
 	if (s.context) s.deleteContext(s.context);
 	if (s.frame.ready) glDeleteSync(s.frame.ready);
 	if (s.released) glDeleteSync(s.released);
-	if (s.tex[0]) glDeleteTextures(9, s.tex);
+	if (s.tex[0]) glDeleteTextures(10, s.tex);
 	s.scene.Clear();
+	s.resolver.Destroy();
 	LOG("[KT1Mesh] draws=%d invalid=%d tests=%d moving=%d diff=%lld abs=%lld motion=%lld",s.rendered,s.scene.invalid,s.meshTests,s.motionTests,s.replayDelta,s.replayError,s.motionDelta);
 	LOG("[KT1PoseCheck] sampled=%d different=%d changed=%d", s.audits, s.different, s.changedArea);
 	LOG("[KT1Layer] native=%d moving=%d peak=%d skipped=%d", s.nativeDraws, s.movingDraws, s.maxMoving, s.poseSkips);
@@ -1072,6 +1235,8 @@ void Shutdown() {
 	state = nullptr;
 	mode = 0;
 	remaining = 0;
+	coming = followCamera = false;
+	ahead.reset();
 }
 }
 #else
@@ -1087,10 +1252,18 @@ namespace KT1::AsyncView {
 	void Models(const SDrawElementsIndirectCommand*,unsigned,const SInstanceData*,unsigned) {}
 	void Target(const float3&, float, float, bool) {}
 	void World(const CCamera&, int) {}
+	float TakeShown() { return 0; }
+	bool WantsCourse() { return false; }
+	void Course(const Core::DrawHost::CameraCourse&, const CCamera&) {}
+	bool ComesIntoView(const float3&, float) { return false; }
+	bool ComesIntoView(const AABB&) { return false; }
+	const CCamera* Ahead() { return nullptr; }
+	void Effects() {}
 	void Overlay(int, int) {}
 	void SoftwareCursor() {}
 	void Complete() {}
 	bool HasGeometry() { return false; }
+	int StepsWanted() { return 0; }
 	void BeginStep() {}
 	void EndStep() {}
 	void SceneOpen() {}

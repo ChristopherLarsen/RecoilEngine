@@ -1703,6 +1703,7 @@ bool CGame::Draw() {
 			eventHandler.DrawScreenEffects();
 		}
 		sceneTarget.Present(CSceneTarget::Boundary::AfterScreenEffects);
+		KT1::AsyncView::Effects(); // KT1 hook: AsyncView
 
 		hudDrawer->Draw((gu->GetMyPlayer())->fpsController.GetControllee());
 		debugDrawerAI->Draw();

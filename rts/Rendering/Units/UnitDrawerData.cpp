@@ -1,4 +1,5 @@
 #include "UnitDrawerData.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: AsyncView
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
 #include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Host/PosePause.h" // KT1 hook: pieces no one can see moving
@@ -476,7 +477,7 @@ void CUnitDrawerData::UpdateObjectDrawFlags(CSolidObject* o) const
 		if (!(u->losStatus[gu->myAllyTeam] & LOS_INLOS) && !gu->spectatingFullView)
 			continue;
 
-		if (!cam->InView(u->drawMidPos, u->GetDrawRadius()))
+		if (!cam->InView(u->drawMidPos, u->GetDrawRadius()) && !(camType == CCamera::CAMTYPE_PLAYER && KT1::AsyncView::ComesIntoView(u->drawMidPos, u->GetDrawRadius()))) // KT1 hook: AsyncView
 			continue;
 
 		if (camType == CCamera::CAMTYPE_SHADOW && KT1::ShadowCull::Skip(u->drawMidPos, u->GetDrawRadius())) // KT1 hook: shadows out of sight
