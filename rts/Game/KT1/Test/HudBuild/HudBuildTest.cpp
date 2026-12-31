@@ -551,3 +551,13 @@ KT1_CASE("HUD-BUILD-ORIGINAL-LETTERS", "OR14: each item keeps its own letter fro
 	KT1_CHECK(full[23] == 'z' && full[24] == 0 && std::find(full.begin(), full.end(), 'u') == full.end() && std::find(full.begin(), full.end(), 'b') == full.end());
 	KT1_CHECK(OriginalLetters({'B', 'U'})[0] == 'a' && OriginalLetters({'B', 'U'})[1] == 'u');   // B leaves; U is kept as a letter
 }
+
+KT1_CASE("HUD-BUILD-ALT-UNBUILT", "Alt on a factory still being built keeps its queue: the upgrade would be refused") {
+	using KT1::Core::HudBuild::AltUpgradeRefusal;
+	KT1_CHECK(AltUpgradeRefusal(false, 0.0f) != nullptr);
+	KT1_CHECK(AltUpgradeRefusal(false, 0.999f) != nullptr);
+	KT1_CHECK(AltUpgradeRefusal(false, std::nullopt) != nullptr);
+	KT1_CHECK(AltUpgradeRefusal(false, 1.0f) == nullptr);
+	KT1_CHECK(AltUpgradeRefusal(true, 0.5f) == nullptr);
+	KT1_CHECK(AltUpgradeRefusal(true, std::nullopt) == nullptr);
+}

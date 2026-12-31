@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
+#include "Game/KT1/Core/Input/PressTarget.h"
 #include "Game/KT1/Core/Input/PropPick.h"
 #include "Game/KT1/Core/Input/GuardDrag.h"
 #include "Game/KT1/Core/Input/Queue.h"
@@ -1832,6 +1833,37 @@ KT1_CASE("INPUT-AT-PRESS", "an armed order goes out as the left button goes down
 	KT1_CHECK(!GivesAtPress(true, true, true, -5) && !GivesAtPress(true, true, false, -5) && !GivesAtPress(true, true, false, FERRY));
 }
 
+KT1_CASE("INPUT-PRESS-TARGET", "a right click orders on the unit or wreck of the press; a lost one becomes the ground order the original gives") {
+	constexpr int MOVE = 10, REPAIR = 40, RECLAIM = 90, SPOT = KT1::Core::Orders::CUSTOM_GUARD_GROUND;
+	const PressTarget::At at{100.0f, 5.0f, 300.0f};
+	PressTarget none;
+	KT1_CHECK(!none.Held() && none.Release(PressOrder::GUARD) == AtRelease::Trace);
+	for (const int order: {PressOrder::ATTACK, PressOrder::GUARD, REPAIR, RECLAIM}) {
+		PressTarget p;
+		p.Take(order, 7, -1, at);
+		p.Look(true);                              // it moved off, but lives and is seen: still the target
+		KT1_CHECK(p.Held() && p.Unit() == 7 && p.Feature() == -1 && p.Release(order) == AtRelease::Target);
+		KT1_CHECK(p.Release(MOVE) == AtRelease::Trace);   // the order changed under the click
+		p.Look(false);
+		p.Look(true);                              // seen again: it stays lost
+		const bool ground = order == PressOrder::ATTACK || order == PressOrder::GUARD;
+		KT1_CHECK(p.Release(order) == (ground ? AtRelease::Ground : AtRelease::Nothing));
+		KT1_CHECK(p.SpotOrder() == (order == PressOrder::ATTACK ? PressOrder::FIGHT : order == PressOrder::GUARD ? SPOT : 0));
+		KT1_CHECK(p.Spot() && p.Spot()->x == at.x && p.Spot()->z == at.z);
+	}
+	PressTarget wreck;
+	wreck.Take(RECLAIM, -1, 0, at);                // feature 0 is a real one
+	KT1_CHECK(wreck.Held() && wreck.Feature() == 0 && wreck.Release(RECLAIM) == AtRelease::Target);
+	wreck.Look(false);
+	KT1_CHECK(wreck.Release(RECLAIM) == AtRelease::Nothing);
+	PressTarget sky;                               // no ground under the press
+	sky.Take(PressOrder::ATTACK, 7, -1, std::nullopt);
+	sky.Look(false);
+	KT1_CHECK(sky.Release(PressOrder::ATTACK) == AtRelease::Nothing);
+	sky.Take(MOVE, -1, -1, at);                    // plain ground: nothing to hold, and the old target is gone
+	KT1_CHECK(!sky.Held() && sky.Release(MOVE) == AtRelease::Trace);
+}
+
 KT1_CASE("INPUT-SOFTSTOP-KINDS", "OR3a: soft stop clears a missile unit's orders, reduces a producer's or upgrading structure's queue, stops the rest") {
 	KT1_CHECK(SoftStopOf(true, false, false) == Soft::ClearOrders);   // a launcher, or a commander with a silo
 	KT1_CHECK(SoftStopOf(true, true, true) == Soft::ClearOrders);
@@ -1845,6 +1877,10 @@ KT1_CASE("INPUT-ARMED-SELECTION", "OR16: a new selection ends the armed order un
 	KT1_CHECK(KeepArmed({1, 2, 3}, {1, 2, 3}) && KeepArmed({1, 2, 3}, {1, 3}) && KeepArmed({1, 2, 3}, {2}));
 	KT1_CHECK(!KeepArmed({1, 2, 3}, {}) && !KeepArmed({1, 2}, {1, 2, 3}) && !KeepArmed({1, 2}, {1, 4}) && !KeepArmed({1, 2}, {3}));
 	KT1_CHECK(KeepArmed({}, {}) && !KeepArmed({}, {5}));
+}
+
+KT1_CASE("INPUT-RETICLE-BATCH-DEFAULT", "the markers in one piece are off unless a player sets KT1ReticleBatch") {
+	KT1_CHECK(!KT1::Core::Input::RETICLE_BATCH_DEFAULT);
 }
 
 KT1_CASE("INPUT-RETICLE-MESH", "KT1ReticleBatch: one strip with the points of every band drawn by itself, in the same order") {

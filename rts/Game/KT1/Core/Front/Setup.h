@@ -80,6 +80,9 @@ struct Config {
 		return !Option("restrict_kinds").empty() || !Option("restrict_presets").empty() || !Option("restrict_codes").empty()
 			|| !Option("restrict_categories").empty() || !Option("restrict_units").empty();
 	}
+	// A setup saved with this mark names a cap the player saw with 1,000 as the standard. Without it, a 2,000 is the old
+	// default, stored with every other option, and not a choice.
+	static constexpr const char* CAP_MARK = "cap1000";
 	Value ToValue() const {
 		Value out = Value::Table(), list = Value::Table();
 		out.Set("map", map);
@@ -87,6 +90,7 @@ struct Config {
 		for (int i = 0; i < Count(); ++i) list.Set(i + 1, slots[i].ToValue());
 		out.Set("slots", std::move(list));
 		out.Set("options", Fields(options));
+		out.Set(CAP_MARK, true);
 		out.Set("mapOptions", Fields(mapOptions));
 		if (port != 0) out.Set("port", port);
 		if (watch) out.Set("watch", true);
@@ -172,6 +176,7 @@ public:
 			c.slots.push_back(std::move(s));
 		}
 		for (const auto& o: options) if (const auto v = old.options.find(o.key); v != old.options.end()) c.options[o.key] = v->second;
+		if (!last.At(Config::CAP_MARK).Truthy() && c.Option("unit_cap") == "2000") c.options.erase("unit_cap");
 		Defaults(c);
 		c.watch = old.watch && !me;
 		if (!me && !c.watch) c.slots[0].kind = "me";

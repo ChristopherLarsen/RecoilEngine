@@ -538,7 +538,7 @@ endif()
 		"|void CQuadField::AttachMirror(|void CQuadField::AddQuadUnit(|void CQuadField::EraseQuadUnit("
 		"|bool CQuadField::InsertUnitIf(|bool CQuadField::RemoveUnitIf(|int CQuadField::CellUnitsIndex("
 		"|void CQuadField::AddTeamUnit(|void CQuadField::EraseTeamUnit(|void CQuadField::MovedUnit("
-		"|void CQuadField::RemoveUnit(CUnit|void CQuadField::GetUnitsExactMirrored("
+		"|void CQuadField::RemoveUnit(CUnit|void CQuadField::GetUnitsExactMirrored(|void CQuadField::GetImmobileUnitsExact("
 		"|void CQuadField::GetQuadsRectangle(|void CQuadField::GetUnitsExactMid(|void CQuadField::GetUnitsNearMid("
 		"|void CQuadField::CountTeamUnits(|void CQuadField::PostLoad(|void CQuadField::VolumeChanged(|static inline bool SupComColVolFar(|void CQuadField::GetUnitsAndFeaturesColVol("
 		"|void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)")
@@ -563,7 +563,7 @@ endif()
 		"|struct CSupComGroundMoveType::LiveFaces {|// kt1hashonce 16: that look on all threads before the serial loop|struct CSupComGroundMoveType::FaceReader {"
 		"|void CSupComGroundMoveType::NoteStepped(|void CSupComGroundMoveType::NoteStanding(|bool CSupComGroundMoveType::BeginLooksRoundAhead("
 		"|void CSupComGroundMoveType::LookRoundAhead(|bool CSupComGroundMoveType::LookedAhead(|bool CSupComGroundMoveType::FaceHolds(|void CSupComGroundMoveType::LookTurnOver("
-		"|std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead(|void CSupComGroundMoveType::StandsFast("
+		"|std::array<KT1::Core::Move::StepSpan, 4> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead(|void CSupComGroundMoveType::StandsFast("
 		"|void CSupComGroundMoveType::WorkOutStep(|bool CSupComGroundMoveType::StepWorkedOut(")
 	string(CONCAT crowd_line_starts
 		"static std::pair<float, float> TerrainBox(|static bool AnyObjectOn("

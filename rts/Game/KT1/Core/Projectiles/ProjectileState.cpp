@@ -78,7 +78,8 @@ std::optional<V3> ProjectileState::GroundPoint(const Spec& w, const Flight& f, W
 	const float spread = w.groundSpread >= 0 ? w.groundSpread : values.groundPointSpreadGround;
 	const float x = f.aim->x + (world.Random() - 0.5f) * spread * (1 + margin);
 	const float z = f.aim->z + (world.Random() - 0.5f) * spread * (1 + margin);
-	return V3{x, world.Ground(x, z), z};
+	const float ground = world.Ground(x, z);
+	return V3{x, w.waterFace ? std::max(ground, 0.0f) : ground, z};   // PARITY: a point attack on water aims at its face
 }
 
 // TargetPos: with `from` (a steered projectile) a unit target is led (CMB-005 v2 R1), unless its projectile

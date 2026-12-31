@@ -10,6 +10,12 @@
 
 namespace KT1::HudUnits {
 std::optional<int> PickedAt(int x, int y);
+// whether an order may still name it: alive, and allied, seen or on radar (a wreck: in sight), by the real sight
+bool Orderable(int unit);
+bool OrderableFeature(int feature);
+// a click whose target was lost gives this order at the pressed ground; the formation input gives each unit its place
+void SetSpotOrder(int order);
+bool TakeSpotOrder(int order);
 }
 
 #endif

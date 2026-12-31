@@ -32,6 +32,7 @@
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: kt1orderspread
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Rules/Orders/WorkOrder.h" // KT1 hook: DS-000042
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
@@ -1338,6 +1339,22 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 }
 
 
+// KT1 hook DS-000042: internal work is put ahead of the order it is for, and keeps that order's tag
+void CCommandQueue::push_front(const Command& cmd)
+{
+	uint32_t works = 0;
+	if (cmd.IsInternalOrder() && cmd.GetID() != CMD_WAIT) {
+		works = cmd.GetKT1Works();
+		if (works == 0 && !queue.empty())
+			works = KT1::Core::Orders::WorksFor(KT1WorkOrder<const Command>{queue.front()});
+	}
+	queue.push_front(cmd);
+	queue.front().SetKT1Works(works);
+	queue.front().SetTag(GetNextTag());
+	queue.front().KT1StampIssue();
+}
+
+
 void CCommandAI::ExecuteRemove(const Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1356,9 +1373,14 @@ void CCommandAI::ExecuteRemove(const Command& c)
 				if (value == static_cast<int>(c.GetParam(p))) return true;
 			return false;
 		};
-		// DS-000042: removing a Guard, Patrol or Fight also removes the internal work queued ahead of it
-		std::vector<unsigned int> ownedTags;
-		const std::size_t owned = KT1::Core::Orders::OwnedLeadOnRemoval(commandQue, selected,
+		// DS-000042: removing a Guard, Patrol or Fight also removes its internal work, by the link each keeps (Core/Orders/WorkLink.h).
+		// META: the point was dragged, its new place stands just before it (KT1InputQueue Replace)
+		const auto selectedWork = [&](const auto& o) { return selected(o.c); };
+		KT1WorkQueue<CCommandQueue, Command> work{commandQue};
+		const bool driveMoved = (c.GetOpts() & META_KEY) != 0 && !removeByID && KT1::Core::Orders::MovePatrolWork(work, selectedWork);
+		std::vector<unsigned int> ownedTags = KT1::Core::Orders::LinkedWork(work, selectedWork);
+		// work without a link (another rule's insert): by its place
+		const std::size_t owned = KT1::Core::Orders::LeadIsLinked(work) ? 0 : KT1::Core::Orders::OwnedLeadOnRemoval(commandQue, selected,
 			[](const Command& order) { return (order.GetOpts() & INTERNAL_ORDER) != 0; },
 			[](const Command& order) {
 				const int id = order.GetID();
@@ -1371,7 +1393,10 @@ void CCommandAI::ExecuteRemove(const Command& c)
 		// DS-000202: a paused builder moves for the order behind its pause; removing that order ends the movement
 		const bool pausedMove = commandQue.size() > 1 && commandQue.front().GetID() == CMD_WAIT && commandQue.front().GetNumParams() == 0
 			&& selectedOrOwned(commandQue[1]) && dynamic_cast<CBuilderCAI*>(this) != nullptr;
-		if (pausedMove) StopMove();
+		if (pausedMove) {
+			StopMove();
+			static_cast<CBuilderCAI*>(this)->InterruptWork(); // DS-000042: nor does its work go on when the pause ends
+		}
 		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selectedOrOwned, [this](const Command& order) {
 			if (order.GetID() == CMD_WAIT) waitCommandsAI.RemoveWaitCommand(owner, order);
 		});
@@ -1379,6 +1404,10 @@ void CCommandAI::ExecuteRemove(const Command& c)
 			if (KT1::Core::Orders::StopOnRemoval(commandQue, [](const Command& order) { return order.GetID() == CMD_WAIT; }))
 				StopMove();
 			FinishCommand();
+		} else if (driveMoved) {
+			inCommand = CMD_STOP; // the drive starts anew, to the new place
+			if (!owner->KT1OrdersHeld())
+				SlowUpdate();
 		}
 		return;
 	}

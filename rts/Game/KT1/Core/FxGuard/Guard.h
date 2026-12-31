@@ -15,6 +15,8 @@
 
 namespace KT1::Core::FxGuard {
 
+inline constexpr bool AUTO_MARKS_DEFAULT = false;   // KardashevAutoMarks: off until its picture has been seen on a screen (release 1288)
+
 struct GuardConfig {
 	float threshold = 60.0f;   // DESIGN (owner 2026-10-28): below this average, new optional effects are skipped
 	float resume = 63.0f;      // DESIGN (owner 2026-10-28): back on only above this

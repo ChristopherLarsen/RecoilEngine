@@ -1077,6 +1077,25 @@ KT1_CASE("PRJ-GROUND-POINT-GROUND", "port 07-021: a ground aim is jittered in X 
 	KT1_CHECK(w.drawn == 2 && s.flights[10].unit == NONE && std::fabs(s.flights[10].aim->x - 100.936f) < 1e-4f && s.flights[10].aim->y == 4 && std::fabs(s.flights[10].aim->z - 199.064f) < 1e-4f);
 }
 
+KT1_CASE("PRJ-GROUND-POINT-WATER", "a ground aim over water is on its face for a shot that ends there, on the bed for one that dives; the draws are the same") {
+	for (const float bed : {-80.0f, 4.0f}) {
+		for (const bool face : {true, false}) {
+			ProjectileState s = Make();
+			s.specs[POINT].groundSpread = 0.52f;
+			s.specs[POINT].groundMargin = 0.325f;
+			s.specs[POINT].waterFace = face;
+			Field w;
+			w.groundHeight = bed;
+			w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {NONE, V3{100, 0, 200}}};
+			w.draws = {1.0f, 0.0f};
+			s.Created(10, 1, POINT, 1, w);
+			const V3 a = *s.flights[10].aim;
+			KT1_CHECK(w.drawn == 2 && std::fabs(a.x - 100.936f) < 1e-4f && std::fabs(a.z - 199.064f) < 1e-4f);
+			KT1_CHECK(a.y == (face && bed < 0 ? 0.0f : bed));
+		}
+	}
+}
+
 KT1_CASE("PRJ-CALLBACK", "07-032/040: a callback that removes or replaces another pending object cancels its old event") {
 	ProjectileState s = Make();
 	s.specs[DIRECT].flight = s.specs[DIRECT].burst = true;

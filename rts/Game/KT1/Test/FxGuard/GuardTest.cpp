@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Front/Presets.h"
 #include "Game/KT1/Core/FxGuard/Guard.h"
 
 #include <map>
@@ -151,4 +152,14 @@ KT1_CASE("FXG-ULTRA", "Ultra retains the player's shadow choice under sustained 
 		KT1_CHECK_EQ(f.set["Shadows"], shadows);
 		KT1_CHECK_EQ(f.set["Water"], "4");
 	}
+}
+
+KT1_CASE("FXG-MARKS-DEFAULT", "the fading ground marks are off unless a player switches them on, in the settings too") {
+	KT1_CHECK(!AUTO_MARKS_DEFAULT);
+	bool found = false;
+	for (const auto& effect: KT1::Core::Front::EFFECTS) if (std::string(effect.key) == "KardashevAutoMarks") {
+		found = true;
+		KT1_CHECK(!KT1::Core::Front::EffectOn("", effect.def) && KT1::Core::Front::EffectOn("1", effect.def));
+	}
+	KT1_CHECK(found);
 }

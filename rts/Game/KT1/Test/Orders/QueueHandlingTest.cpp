@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h"
+#include "Game/KT1/Core/Orders/WorkLink.h"
 
 using namespace KT1::Core::Orders;
 using KT1::Core::Rate;
@@ -1078,6 +1079,76 @@ KT1_CASE("ORD-COORD-GROUP", "port 17-074: a third command joins the same group; 
 	KT1_CHECK(book.Wait({1, 12}, holds));
 	book.Forget(2);                                                            // it died
 	KT1_CHECK(book.Empty() && !book.Wait({1, 12}, holds));
+}
+
+namespace {
+struct Linked {
+	char kind;          // G guard, P patrol, F fight, R repair, M move, W wait
+	uint32_t tag;
+	bool internal = false;
+	uint32_t works = 0;
+	float at = 0;
+	uint32_t Tag() const { return tag; }
+	uint32_t Works() const { return works; }
+	void SetWorks(uint32_t t) { works = t; }
+	bool Internal() const { return internal; }
+	bool Owns() const { return kind == 'G' || kind == 'P' || kind == 'F'; }
+	bool Patrol() const { return kind == 'P'; }
+	bool Wait() const { return kind == 'W'; }
+	bool SameSpot(const Linked& o) const { return kind == 'F' && at == o.at; }
+	void MoveTo(const Linked& o) { at = o.at; }
+};
+using Tags = std::vector<uint32_t>;
+} // namespace
+
+KT1_CASE("ORD-DS42-LINK-PATROL", "a patrol point's drive goes with its own point, not with the first point in the queue") {
+	const auto pick = [](uint32_t t) { return [t](const Linked& o) { return o.tag == t; }; };
+	const std::deque<Linked> q{{'R', 9, true, 1}, {'F', 8, true, 1, 100}, {'P', 2, false, 0, 200}, {'P', 3, false, 0, 300}, {'P', 1, false, 0, 100}};
+	KT1_CHECK(LinkedWork(q, pick(2)).empty() && LeadIsLinked(q));      // the next point: the drive goes on
+	KT1_CHECK(LinkedWork(q, pick(1)) == (Tags{9, 8}));                  // the point it drives to: drive and side job go
+	std::deque<Linked> docked = q;                                      // an aircraft's own dock ahead of its drive
+	docked.push_front({'D', 10});
+	KT1_CHECK(LinkedWork(docked, [](const Linked& o) { return o.tag <= 3; }) == (Tags{9, 8}));
+	KT1_CHECK(WorksFor(q[1]) == 1 && WorksFor(q[2]) == 2 && WorksFor(Linked{'M', 4}) == 0 && WorksFor(Linked{'R', 5, true}) == 0);
+}
+
+KT1_CASE("ORD-DS42-LINK-SITE", "a deleted building takes the reclaim it put ahead of itself along, never the player's own") {
+	const auto pick = [](uint32_t t) { return [t](const Linked& o) { return o.tag == t; }; };
+	std::deque<Linked> q{{'C', 9, false, 1}, {'B', 1}, {'B', 2}};
+	KT1_CHECK(LinkedWork(q, pick(1)) == Tags{9} && LinkedWork(q, pick(2)).empty());
+	q.push_front({'W', 11});                                            // behind a pause, and with the player's reclaim of the same rock after it
+	q.push_back({'C', 12});
+	KT1_CHECK(LinkedWork(q, pick(1)) == Tags{9});
+	q[1].works = 0;                                                     // the player's own
+	KT1_CHECK(LinkedWork(q, pick(1)).empty());
+}
+
+KT1_CASE("ORD-DS42-LINK-GUARD", "a paused builder's assist goes with its Guard; an independent repair in the same place stays") {
+	const auto guard = [](const Linked& o) { return o.tag == 1; };
+	std::deque<Linked> q{{'W', 4}, {'R', 2, true, 1}, {'G', 1}, {'G', 3}};
+	KT1_CHECK(LinkedWork(q, guard) == Tags{2});
+	q[1].works = 0;
+	KT1_CHECK(LinkedWork(q, guard).empty() && !LeadIsLinked(q));
+	q[1] = {'R', 2};                                                    // the player's own repair
+	KT1_CHECK(LinkedWork(q, guard).empty());
+}
+
+KT1_CASE("ORD-DS42-LINK-DRAG", "a dragged patrol point takes the drive to it along; dragging another point leaves the drive") {
+	const auto pick = [](uint32_t t) { return [t](const Linked& o) { return o.tag == t; }; };
+	const std::deque<Linked> start{{'F', 5, true, 1, 100}, {'P', 2, false, 0, 200}, {'P', 3, false, 0, 300}, {'P', 7, false, 0, 150}, {'P', 1, false, 0, 100}};
+	std::deque<Linked> q = start;                                       // 7 is the new place of 1
+	KT1_CHECK(MovePatrolWork(q, pick(1)) && q[0].at == 150 && q[0].works == 7 && LinkedWork(q, pick(1)).empty());
+	q = start;
+	KT1_CHECK(!MovePatrolWork(q, pick(3)) && q[0].at == 100 && q[0].works == 1);
+	q = start;                                                          // behind a pause it is the drive too; behind a side job it is changed for later
+	q.push_front({'W', 11});
+	KT1_CHECK(MovePatrolWork(q, pick(1)) && q[1].at == 150);
+	q[0] = {'R', 6, true, 1};
+	q[1] = start[0];
+	KT1_CHECK(!MovePatrolWork(q, pick(1)) && q[0].works == 7 && q[1].at == 150);
+	q = start;                                                          // the new point was refused: 3 stands before 1 and is not its new place
+	q.erase(q.begin() + 3);
+	KT1_CHECK(!MovePatrolWork(q, pick(1)) && q[0].at == 100 && LinkedWork(q, pick(1)) == Tags{5});
 }
 
 KT1_CASE("ORD-DS42-PATROL-REMOVE-CLEARS-RECLAIM", "DS-000042: removing a Patrol or Fight takes its leading internal reclaim/repair too") {

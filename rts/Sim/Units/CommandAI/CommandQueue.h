@@ -41,7 +41,7 @@ class CCommandQueue {
 		inline size_type size() const { return queue.size(); }
 
 		inline void push_back(const Command& cmd);
-		inline void push_front(const Command& cmd);
+		void push_front(const Command& cmd); // CommandAI.cpp (KT1 hook DS-000042)
 		// KT1: back to the front as it was popped: its own tag and issue stamp, no new ones
 		void KT1PutBack(const Command& cmd) { queue.push_front(cmd); }
 		void KT1PutLast(const Command& cmd) { queue.push_back(cmd); }
@@ -133,22 +133,15 @@ inline void CCommandQueue::push_back(const Command& cmd)
 	queue.push_back(cmd);
 	queue.back().SetTag(GetNextTag());
 	queue.back().KT1StampIssue();
+	queue.back().SetKT1Works(0);   // work goes to the front only
 }
-
-
-inline void CCommandQueue::push_front(const Command& cmd)
-{
-	queue.push_front(cmd);
-	queue.front().SetTag(GetNextTag());
-	queue.front().KT1StampIssue();
-}
-
 
 inline CCommandQueue::iterator CCommandQueue::insert(iterator pos, const Command& cmd)
 {
 	Command tmpCmd = cmd;
 	tmpCmd.SetTag(GetNextTag());
 	tmpCmd.KT1StampIssue();
+	tmpCmd.SetKT1Works(0);   // whose it is, the caller knows (Orders::Internal::InsertAhead)
 	return queue.insert(pos, tmpCmd);
 }
 

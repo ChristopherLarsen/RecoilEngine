@@ -280,7 +280,7 @@ private:
 		host.Remember("lobbyPort", Value(port));
 		auto cfg = Setup();
 		if (cfg.map.empty()) {                        // no setup yet
-			cfg.options = {{"m1_victory", Value("command")}, {"start_base", Value(0)}, {"unit_cap", Value(2000)}};   // DESIGN: the room's defaults
+			cfg.options = {{"m1_victory", Value("command")}, {"start_base", Value(0)}, {"unit_cap", Value(1000)}};   // DESIGN: the room's defaults
 			if (!host.data.Catalog().maps.empty()) cfg.map = host.data.Catalog().maps.front().name;
 		}
 		const auto data = HudMatch::ModOption("fe_data");   // the game data set is the host's choice (Q132)

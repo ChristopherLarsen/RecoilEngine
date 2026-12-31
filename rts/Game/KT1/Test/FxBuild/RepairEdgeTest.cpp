@@ -4,6 +4,35 @@
 
 using namespace FxBuildTest;
 
+KT1_CASE("FXB-SHIP-IN-HULL", "a hit point on a ship stays over its hull at any heading, and still travels") {
+	const BeamsConfig c;
+	constexpr float HALF_X = 7.647f, HALF_Z = 24.095f;   // t2_nav_dest_y
+	for (const float turn : {0.0f, 0.7f, 1.57f}) {
+		const float co = std::cos(turn), si = std::sin(turn);
+		Fx::BuildSample w{};
+		w.targetHull = 1;
+		w.targetBuild = 1.0f;
+		w.targetMid = {100, 5, 50};
+		w.targetRadius = 24.324f;
+		w.targetHeight = 12.0f;
+		constexpr float PLATES[][2] = {{HALF_X, HALF_Z}, {-HALF_X, 3}, {2, -HALF_Z}};
+		for (const auto& p : PLATES) w.targetPieces[w.points++] = {100 + p[0] * co + p[1] * si, 4, 50 - p[0] * si + p[1] * co};
+		KT1::FxDraw::Random random;
+		random.SeedFrom(1, 2, 3);
+		float low = 1e9f, high = -1e9f;
+		bool inside = true;
+		for (int i = 0; i < 200; ++i) {
+			const auto at = WeldPoint(c, w, random);
+			const float dx = at.x - 100, dz = at.z - 50;
+			const float x = dx * co - dz * si, z = dx * si + dz * co;
+			inside &= std::abs(x) <= HALF_X + 1e-3f && std::abs(z) <= HALF_Z + 1e-3f;
+			low = std::min(low, z);
+			high = std::max(high, z);
+		}
+		KT1_CHECK(inside && high - low > HALF_Z);
+	}
+}
+
 KT1_CASE("FXB-ARACHNID-REPAIR-EDGE", "a completed repair reflects only outward edge scatter for either work label") {
 	BeamsConfig c;
 	auto& form = c.forms[static_cast<int>(Fx::Faction::Arachnid)];

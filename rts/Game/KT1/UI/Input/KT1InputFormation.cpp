@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/Host/PickTarget.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Rendering/GL/myGL.h"
@@ -169,6 +170,7 @@ protected:
 		Told();
 		Fade();
 		if (!drag) return;
+		if (drag->target >= 0 && !U::Orderable(drag->target)) drag->lost = true;
 		const auto m = Input::Mouse();
 		if (!m.right) return Release(m.x, m.y);                       // the left click below took the mouse: its release ended our hold on it
 		// PARITY:faf-re UiRuntimeTypes.cpp:21445-21446, 21344-21353, 21763-21770: over the HUD the formation is dropped until the next
@@ -231,6 +233,7 @@ private:
 		bool armed = false;
 		bool guard = false;        // C-GUARD: an armed guard's drag, a formation move only once it is a drag
 		int target = -1;           // cmd-form-attack-unit: the enemy a group's attack drag closes on
+		bool lost = false;         // it died or left our sight since the press
 		float at = -EVERY;
 		I::PreviewFacing orient;   // 03-037: the preview re-orient gate; last starts at the press (Press)
 		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
@@ -422,6 +425,9 @@ private:
 	// original: a click is Attack (the group keeps its formation), a press held 0.5 s is FormAttack (the group closes in the dragged
 	// formation); ours: a formation attack-move to the slots, then the attack on the unit
 	void AttackUnit(const Drag& d, const std::optional<I::Point>& to, const U::Pressed& keys, bool settled) {
+		// PARITY:faf-re sim/CWldSession.cpp DispatchOrderCommandMode, RULEUCC_Attack: the entity gone, an attack-move to the pressed ground
+		if (d.lost || !U::Orderable(d.target))
+			return Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl, settled, keys.shift), d.press, keys.shift);
 		const float target = static_cast<float>(d.target);
 		const auto plan = I::PlanFormAttack(d.units.size(), settled, keys.shift);
 		if (plan.fight) Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl, settled, keys.shift), d.press, plan.fightShift);
@@ -623,6 +629,13 @@ private:
 		constexpr int PLACE = 3;           // DESIGN: x, y, z
 		const int n = Args();
 		const int id = static_cast<int>(ArgNumber(0));
+		if (n >= 1 + PLACE && U::TakeSpotOrder(id)) {       // a right click whose target was lost (Core/Input/PressTarget.h)
+			const I::Point at{ArgNumber(1), ArgNumber(2), ArgNumber(3)};   // DESIGN: argument places
+			const bool shift = n > 1 + PLACE && (static_cast<int>(ArgNumber(n - 1)) & Input::SHIFT) != 0;
+			if (id == Core::Orders::CUSTOM_GUARD_GROUND) GuardSpot(M::Selection(), at, shift);
+			else Give(Decide(M::Selection(), at, std::nullopt, id, false, false), at, shift);
+			return true;
+		}
 		if (!GroundOrder(id) || n < 1 + PLACE) return false;
 		std::vector<float> given;
 		for (int i = 1; i < n && given.size() < PLACE; ++i) given.push_back(ArgNumber(i));

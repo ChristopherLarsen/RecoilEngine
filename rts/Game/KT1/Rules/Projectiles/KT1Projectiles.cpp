@@ -291,6 +291,7 @@ private:
 			s.low = s.lead && arc != nullptr && *arc == "low";
 			s.straight = s.lead && !s.low && (arc == nullptr || *arc == "none") && !s.steer && !s.under && !beam && wd->type == "Cannon";
 			s.direct = !s.steer && !s.high && !s.under && !beam;
+			s.waterFace = !wd->waterweapon && !s.water && !s.under && s.collideSurface && s.destroyOnWater;
 		}
 		const int nu = unitDefHandler->NumUnitDefs();
 		world.passable.assign(nu + 1, false);

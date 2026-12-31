@@ -13,18 +13,19 @@ using Options = std::unordered_map<std::string, std::string>;
 
 KT1_CASE("MOVE-SPEED-DEFAULTS", "a match without options takes the built-in paths") {
 	const SpeedChoices c = ReadSpeedChoices(Options{});
-	KT1_CHECK(c.stepLight == 503 && c.hashOnce == 27 && c.listenAhead == 1903 && c.amoveAhead == 1 && c.pathProbe == 79 && c.crowdFast == 1787 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
-	KT1_CHECK(c.orderAsk == 1 && c.orderSpread == 20400 && c.ruleDirect == 7 && c.findPlace == 3 && c.rulesLight == 0);
+	KT1_CHECK(c.stepLight == 1015 && c.hashOnce == 27 && c.listenAhead == 1903 && c.amoveAhead == 1 && c.pathProbe == 79 && c.crowdFast == 1787 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
+	KT1_CHECK(c.orderAsk == 1 && c.orderSpread == 20400 && c.ruleDirect == 7 && c.findPlace == 0 && c.rulesLight == 0);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1findplace", "3"}}).findPlace == 3);
 }
 
 KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
 	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1pathprobe", "128"}, {"kt1crowdfast", "15"}, {"kt1patrolprobe", "1"},
-		{"supcompathfast", "2"}, {"kt1fieldprobe", "0"}, {"pathearlystop", "0"}, {"kt1amoveahead", "2"}, {"kt1listenahead", "4095"}, {"kt1steplight", "501"}, {"kt1orderask", "2"}, {"kt1orderspread", "400"}, {"kt1ruledirect", "7"}});
+		{"supcompathfast", "2"}, {"kt1fieldprobe", "0"}, {"pathearlystop", "0"}, {"kt1amoveahead", "2"}, {"kt1listenahead", "4095"}, {"kt1steplight", "1013"}, {"kt1orderask", "2"}, {"kt1orderspread", "400"}, {"kt1ruledirect", "7"}});
 	KT1_CHECK(c.orderAsk == 2 && c.orderSpread == 400 && c.ruleDirect == 7);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1orderspread", "10400"}}).orderSpread == 10400);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1ruleslight", "7"}}).rulesLight == 7 && ReadSpeedChoices(Options{{"kt1ruleslight", "99"}}).rulesLight == 15);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1orderspread", "20400"}}).orderSpread == 20400);
-	KT1_CHECK(c.stepLight == 501 && c.listenAhead == 4095 && c.amoveAhead == 2 && c.pathProbe == 128 && c.crowdFast == 15 && c.patrol == 1 && c.pathFast == 2 && !c.field && !c.earlyStop);
+	KT1_CHECK(c.stepLight == 1013 && c.listenAhead == 4095 && c.amoveAhead == 2 && c.pathProbe == 128 && c.crowdFast == 15 && c.patrol == 1 && c.pathFast == 2 && !c.field && !c.earlyStop);
 }
 
 KT1_CASE("MOVE-SPEED-SWITCHES", "each saving that is on by default can be turned off by its match option") {
@@ -54,4 +55,9 @@ KT1_CASE("MOVE-SPEED-HASH-ONCE", "the ground step on threads is on, and is a cho
 	KT1_CHECK(ReadSpeedChoices(Options{}).hashOnce == 27);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "0"}}).hashOnce == 0);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "99"}}).hashOnce == 31);
+}
+
+KT1_CASE("MOVE-SPEED-STEP-READS", "the check of what the steps read is off unless a match asks for it") {
+	KT1_CHECK(ReadSpeedChoices(Options{}).stepReads == 0);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1stepreads", "256"}}).stepReads == 256);
 }

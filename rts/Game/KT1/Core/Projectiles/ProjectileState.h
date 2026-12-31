@@ -53,6 +53,7 @@ struct Spec {
 	bool collideSurface = true;    // the surface gates (07-042): terrain and water, entities, water alone
 	bool collideEntity = true;
 	bool destroyOnWater = true;
+	bool waterFace = false;        // it ends at the water: a ground point over water is on the water's face, not on the bed
 	float zig = 0;                 // elmos
 	int32_t zigEvery = 1;          // steps
 	float termMult = 0.27f;        // a flight script's last part: its weave times this (TerminalZigZagMultiplier)

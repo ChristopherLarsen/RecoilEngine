@@ -71,6 +71,7 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Input/Queue.h" // KT1 hook: the queue key at the press (DS-000006)
+#include "Game/KT1/Host/HudUnitReads.h" // KT1 hook: the ground under a press
 #include "Game/KT1/Host/PickTarget.h" // KT1 hook: orders on the unit the pick square hovers (OR11)
 
 CONFIG(bool, MiniMapMarker).defaultValue(true).headlessValue(false);
@@ -782,6 +783,7 @@ void CGuiHandler::GiveCommandsNow() {
 		}
 	}
 	commandsToGive.clear();
+	KT1::HudUnits::SetSpotOrder(0);
 }
 
 
@@ -839,6 +841,7 @@ void CGuiHandler::SetShowingMetal(const SCommandDescription* cmdDesc)
 void CGuiHandler::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1LookPressTarget();
 	SetCursorIcon();
 
 	{
@@ -999,17 +1002,20 @@ bool CGuiHandler::TryTarget(const SCommandDescription& cmdDesc) const
 bool CGuiHandler::MousePress(int x, int y, int button)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	bool ownRight = button == SDL_BUTTON_RIGHT;   // KT1: the minimap picks and gives by its own rule
 	{
 		if (button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT && button != -SDL_BUTTON_RIGHT && button != -SDL_BUTTON_LEFT)
 			return false;
 
 		pressQueueKey = GetQueueKeystate();   // KT1 (DS-000006): append or replace is decided at the press
 		pressQueueHeld = true;
+		if (std::abs(button) == SDL_BUTTON_RIGHT) kt1Press = {};
 		const bool ownLeft = button == SDL_BUTTON_LEFT;   // not a click passed on by the minimap, whose release brings its own ray
 
 		if (button < 0) {
 			// proxied click from the minimap
 			button = -button;
+			ownRight = false;
 			activeMousePress = true;
 		}
 		else if (AboveGui(x,y)) {
@@ -1045,10 +1051,43 @@ bool CGuiHandler::MousePress(int x, int y, int button)
 	if (button == SDL_BUTTON_RIGHT) {
 		activeMousePress = true;
 		defaultCmdMemory = GetDefaultCommand(x, y);
+		if (ownRight) KT1TakePressTarget(x, y);
 		return true;
 	}
 
 	return false;
+}
+
+// KT1 hook: a right click orders on what was under the pointer as the button went down (Core/Input/PressTarget.h). Before, the
+// release looked again, and gave nothing or named another unit when the first had moved off.
+void CGuiHandler::KT1TakePressTarget(int x, int y)
+{
+	kt1Press = {};
+	if (size_t(defaultCmdMemory) >= commands.size())
+		return;
+
+	const int type = commands[defaultCmdMemory].type;
+	const bool features = type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA;
+	if (!features && type != CMDTYPE_ICON_UNIT && type != CMDTYPE_ICON_UNIT_OR_MAP && type != CMDTYPE_ICON_UNIT_OR_AREA && type != CMDTYPE_ICON_UNIT_OR_RECTANGLE)
+		return;
+
+	const CUnit* unit = nullptr;
+	const CFeature* feature = nullptr;
+	TraceRay::GuiTraceRay(camera->GetPos(), mouse->dir, camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, true);
+	KT1Picked(x, y, mouse->dir, unit, feature);
+	if (unit == nullptr && (feature == nullptr || !features))
+		return;
+
+	std::optional<KT1::Core::Input::PressTarget::At> ground;
+	if (const auto at = KT1::HudUnits::Ground(x, y)) ground = KT1::Core::Input::PressTarget::At{at->x, at->y, at->z};
+	kt1Press.Take(commands[defaultCmdMemory].id, unit != nullptr ? unit->id : -1, unit != nullptr ? -1 : feature->id, ground);
+}
+
+void CGuiHandler::KT1LookPressTarget()
+{
+	if (!kt1Press.Held())
+		return;
+	kt1Press.Look(kt1Press.Unit() >= 0 ? KT1::HudUnits::Orderable(kt1Press.Unit()) : KT1::HudUnits::OrderableFeature(kt1Press.Feature()));
 }
 
 
@@ -1103,9 +1142,14 @@ void CGuiHandler::MouseRelease(int x, int y, int button, const float3& cameraPos
 
 	// not over a button, try to execute a command
 	// note: this executes GiveCommand for build-icon clicks if !preview
-	const Command c = GetCommand(x, y, button, false, cameraPos, mouseDir);
+	const Command c = (button == SDL_BUTTON_RIGHT && iconCmd == -1)
+		? KT1ReleaseCommand(x, y, button, cameraPos, mouseDir) // KT1 hook: the target of the press
+		: GetCommand(x, y, button, false, cameraPos, mouseDir);
 
 	if (c.GetID() == CMD_FAILED) {
+		// KT1: a right click arms nothing; its default order stayed armed here and took the next click
+		if (button == SDL_BUTTON_RIGHT)
+			SetActiveCommandIndex(-1);
 		// failed indicates we should not finish the current command
 		Channels::UserInterface->PlaySample(failedSound, 5);
 		return;
@@ -1977,7 +2021,33 @@ bool ZeroRadiusAllowed(const Command &c) {
 // KT1 RR-4: with our HUD up a drag gives the plain order, at the press
 namespace StockOrder = KT1::Core::Input::StockOrder;
 static_assert(StockOrder::MOVE == CMD_MOVE && StockOrder::PATROL == CMD_PATROL && StockOrder::FIGHT == CMD_FIGHT);
+static_assert(KT1::Core::Input::PressOrder::FIGHT == CMD_FIGHT && KT1::Core::Input::PressOrder::ATTACK == CMD_ATTACK && KT1::Core::Input::PressOrder::GUARD == CMD_GUARD);
 static_assert(StockOrder::CTRL == CONTROL_KEY && StockOrder::ALT == ALT_KEY);
+
+Command CGuiHandler::KT1ReleaseCommand(int x, int y, int button, const float3& cameraPos, const float3& mouseDir)
+{
+	using KT1::Core::Input::AtRelease;
+	KT1LookPressTarget();
+	const auto press = std::exchange(kt1Press, {});
+	const int order = size_t(inCommand) < commands.size() ? commands[inCommand].id : 0;
+
+	switch (press.Release(order)) {
+		case AtRelease::Trace: break;
+		case AtRelease::Target: {
+			Command c(order, CreateOptions(button));
+			c.PushParam(press.Unit() >= 0 ? press.Unit() : unitHandler.MaxUnits() + press.Feature());
+			return CheckCommand(c);
+		}
+		case AtRelease::Ground: {
+			const int spot = press.SpotOrder();
+			const auto& at = *press.Spot();
+			if (hudCommandPanel) KT1::HudUnits::SetSpotOrder(spot);
+			return Command(spot, KT1::Core::Input::MouseOptions(hudCommandPanel, spot, CreateOptions(button)), float3(at.x, at.y, at.z));
+		}
+		case AtRelease::Nothing: return Command(CMD_STOP);   // no order
+	}
+	return GetCommand(x, y, button, false, cameraPos, mouseDir);
+}
 
 Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool preview, const float3& cameraPos, const float3& mouseDir)
 {

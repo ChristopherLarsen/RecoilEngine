@@ -2,7 +2,7 @@
 // KT1 draw system: FxGuard (version 1). The frame rate guard of the optional effects and the step-down of shadows and
 // water at the start of a match. With KT1AutoCut both make way for Core/AutoCut: looks are given up step by step to stay above
 // 30 pictures a second, only while drawing is the limit, never water (owner 2026-12-30). The switch KardashevFxGuard serves either.
-// The ground marks have their own steps, on by default: with KardashevAutoMarks tracks and scorch marks, then building plates fade out
+// The ground marks have their own steps, off by default: with KardashevAutoMarks tracks and scorch marks, then building plates fade out
 // while the pictures are slow and fade in again (MarksConfig). The older limit then leaves the marks alone.
 // Replaces:   LuaUI/Widgets/gfx_fx_guard.lua, gfx_ladder.lua, LuaUI/fx/guard.lua, fx/overlay.lua, lib/gfx_ladder.lua
 // Switch:     mod option kt1_fxguard (unset: kt1_fam_effects, else off). Off on the front end.
@@ -45,7 +45,7 @@ namespace {
 namespace G = Core::FxGuard;
 constexpr const char* NAME = "FxGuard";
 constexpr const char* STATE_KEY = "KardashevFxGuardLimiting";
-constexpr const char* MARKS_KEY = "KardashevAutoMarks";   // the player's switch, on unless set
+constexpr const char* MARKS_KEY = "KardashevAutoMarks";   // the player's switch, off unless set
 constexpr float POLL = 0.5f;       // DESIGN: seconds between looks at the switches
 constexpr float LOG_EVERY = 5.0f;  // DESIGN: seconds between lines of a test run
 
@@ -126,7 +126,7 @@ public:
 		const bool on = Looks::SettingOn("KardashevFxGuard", true);
 		guard->SetEnabled(on && (!cutter || marksOnly));
 		if (cutter) {
-			const bool cutting = marksOnly ? Looks::SettingOn(MARKS_KEY, true) && Looks::SettingOn("KardashevFxDecals", true) : on;
+			const bool cutting = marksOnly ? Looks::SettingOn(MARKS_KEY, G::AUTO_MARKS_DEFAULT) && Looks::SettingOn("KardashevFxDecals", true) : on;
 			PictureClock::Watch(cutting);
 			if (cutter->SetOn(cutting)) LOG("[AUTOCUT] switched off: everything back");
 		}

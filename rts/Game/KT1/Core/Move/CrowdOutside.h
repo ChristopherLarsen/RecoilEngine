@@ -17,6 +17,7 @@ inline int crowdUnit = NO_GROUND_STEP;
 
 // called where the engine changes what the copy holds of a unit: its place, line, blocking, mover, carrier, life or progress.
 // Outside the serial ground step it only reads, so other threads may call it there
+// id: the number on the blocking map (GetBlockingMapID), a unit's own; a wreck's is above all of theirs
 inline void CrowdTouch(int id)
 {
 	if (crowdUnit != NO_GROUND_STEP && crowdUnit != id)

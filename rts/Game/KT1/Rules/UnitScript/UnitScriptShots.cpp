@@ -320,6 +320,9 @@ float CKT1UnitScript::RailFlashOffset(int piece) const {
 void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 	float3 pos, dir;
 	if (w.effect.empty() || !GetEmitDirPos(piece, pos, dir)) return;
+	// a muzzle piece with a vertex says itself where the barrel points
+	if (w.rest != 0 && pieces[piece]->original != nullptr && pieces[piece]->original->GetVerticesVec().empty())
+		dir = US::AlongBarrel(dir, math::cos(w.rest), math::sin(w.rest));
 	// DESIGN: independent rail on mount 2.
 	if (definition->vtol.Active() && w.mount == 2) pos += dir * RailFlashOffset(piece);
 	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));

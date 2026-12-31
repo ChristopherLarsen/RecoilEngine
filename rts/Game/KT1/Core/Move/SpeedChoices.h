@@ -32,6 +32,7 @@ struct SpeedChoices {
 	int hashOnce = 27;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
 	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
 	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum, not the match
+	int stepReads = 0;       // DESIGN: check mode, never for play: is everything counted that changes what a step of kt1hashonce 8 has read? n: compared after every n-th unit's turn (Host/StepReadsCheck.h)
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
@@ -45,8 +46,9 @@ struct SpeedChoices {
 	// 16 a look whether a place is seen tries the circle that last showed it first (Lua/SupComIntIndex.cpp), 32 the pieces of a model that
 	// did not stir are not saved again for the picture (CUnitHandler::UpdatePreFrame), 64 a walk clip finds its turns by table and a model's
 	// pieces are placed in one pass (CUnitScript), 128 feet are set on the ground on all threads (GroundStance), 256 all threads look which
-	// units' sight states change (CUnitHandler::UpdateUnitLosStates). 8 checks these too
-	int stepLight = 503;
+	// units' sight states change (CUnitHandler::UpdateUnitLosStates), 512 a redirected move's tie points are asked nearest first, and one surely
+	// out of reach without a fill toward it (Orders/TieBreak.h, Move/ReachPockets.h). 8 checks these too
+	int stepLight = 1015;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	int orderAsk = 1;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
@@ -54,7 +56,7 @@ struct SpeedChoices {
 	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits);
 	                        // over 20000: one army's order to more units than that starts half now, half in the next step, at any step rate (SPREAD_HALVES)
 	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
-	int findPlace = 3;      // DESIGN: an army's order looks for free places faster, for the same places: 1 the places given before are tested for a whole search at once
+	int findPlace = 0;      // DESIGN: an army's order looks for free places faster, for the same places: 1 the places given before are tested for a whole search at once
 	                        // (FormationLayout.h SpiralTaken), 2 a square is asked once an order whether a path class can stand there (StandMemory.h)
 	int rulesLight = 0;     // DESIGN: savings of the step's rules, each with the same result: 1 a sight mark is no neighbour of a structure (EconomyRules::System::Add),
 	                        // 2 the detection asks lists of circles resolved once a step, not by name each time (Rules/Intel, SupComIntIndex::Look),
@@ -82,9 +84,10 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
 	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
+	c.stepReads = read("kt1stepreads", c.stepReads, 100000);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 4095);
-	c.stepLight = read("kt1steplight", c.stepLight, 511);
+	c.stepLight = read("kt1steplight", c.stepLight, 1023);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
@@ -106,7 +109,7 @@ constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking 
 constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes
 inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.listenAhead & part) != 0 && units >= LISTEN_FEW; }
 inline bool ReachesInRows() { return (matchSpeed.listenAhead & LISTEN_REACH) != 0; }
-enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16, LIGHT_SAVED = 32, LIGHT_CLIPS = 64, LIGHT_FEET = 128, LIGHT_SEEN = 256 };
+enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16, LIGHT_SAVED = 32, LIGHT_CLIPS = 64, LIGHT_FEET = 128, LIGHT_SEEN = 256, LIGHT_TIES = 512 };
 inline bool Light(StepLight part) { return (matchSpeed.stepLight & part) != 0; }
 enum RulesLight : int { RULES_MARKS = 1, RULES_LOOKS = 2, RULES_SOURCES = 4, RULES_CHECK = 8 };
 inline bool Lighter(RulesLight part) { return (matchSpeed.rulesLight & part) != 0; }

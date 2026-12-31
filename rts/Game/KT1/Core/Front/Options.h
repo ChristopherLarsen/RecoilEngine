@@ -86,7 +86,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("Game", "m1_victory", true, {"command", "team_command", "core", "annihilation", "sandbox"});
 	o.Switch("Game", "score", 0, false, {0, 1});   // PARITY: the original lobby hides the score during the match by default
 	o.Switch("Game", "start_base", 0, true, {0, 1});
-	o.Numbers("Game", "unit_cap", 2000, {125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000});
+	o.Numbers("Game", "unit_cap", 1000, {125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000});
 	o.Named("Team", "gift_units", true, {"all", "no_builders", "none"});
 	o.Named("Team", "share_on_defeat", true, {"share", "keep", "neutral", "until_death", "partial", "killer", "defect", "civilian"});
 	o.Named("Team", "unit_cap_share", "allies", true, {{"none", "none"}, {"allies", "allies"}, {"all", "all"}});   // PARITY:15-057 ShareUnitCap defaults to allies

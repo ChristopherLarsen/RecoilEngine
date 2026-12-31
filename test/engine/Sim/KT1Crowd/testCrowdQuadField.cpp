@@ -60,6 +60,7 @@ struct CUnit: CSolidObject {
 	int allyteam = 0;
 	float3 pos;
 	float radius = 8.0f;
+	bool immobile = false;
 	int mtTempNum[1] = {0};
 	std::vector<int> quads;
 	float3 relMidPos;
@@ -102,6 +103,7 @@ public:
 	void GetQuads(QuadFieldQuery& qfq, float3 pos, float radius);
 	void GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical);
 	void GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius);
+	void GetImmobileUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius);
 	void GetUnitsAndFeaturesColVol(const float3& pos, const float radius, std::vector<CUnit*>& units,
 		std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>* repulsers, const float boundsScale);
 	void GetQuadsRectangle(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
@@ -154,7 +156,7 @@ struct QuadFieldQuery {
 #include "CrowdQuadField.inc"
 
 struct Tally {
-	long lists = 0, found = 0, different = 0, badIds = 0;
+	long lists = 0, found = 0, different = 0, badIds = 0, stillFound = 0, stillDifferent = 0;
 	long scans = 0, scanned = 0, scanDifferent = 0, rectDifferent = 0, rectFound = 0;
 };
 
@@ -172,6 +174,7 @@ Tally Run(unsigned seed, bool skipMirror) {
 		units[i].id = i + 1;
 		units[i].allyteam = dice.Roll(CQuadField::ALLY_TEAMS);
 		units[i].radius = dice.Roll(6) == 0 ? 20.0f : 9.0f;
+		units[i].immobile = i % 5 == 0;
 		units[i].pos = {dice.In(900.0f, 1700.0f), dice.In(0.0f, 60.0f), dice.In(900.0f, 1700.0f)};
 		speed[i] = {dice.In(-6.0f, 6.0f), 0.0f, dice.In(-6.0f, 6.0f)};
 		quadField.MovedUnit(&units[i]);
@@ -220,6 +223,12 @@ Tally Run(unsigned seed, bool skipMirror) {
 				const float reach = dice.In(0.0f, 200.0f);
 				QuadFieldQuery plain, mirrored;
 				quadField.GetUnitsExact(plain, at, reach, false);
+				QuadFieldQuery still;   // the immobile ones alone
+				quadField.GetImmobileUnitsExact(still, at, reach);
+				std::vector<CUnit*> of = *plain.units;
+				std::erase_if(of, [](const CUnit* u) { return !u->immobile; });
+				tally.stillDifferent += of != *still.units;
+				tally.stillFound += long(of.size());
 				quadField.GetUnitsExactMirrored(mirrored, at, reach);
 				++tally.lists;
 				tally.found += plain.units->size();
@@ -394,6 +403,8 @@ TEST_CASE("KT1 crowd: the query on the copies lists the same units in the same o
 		const Tally tally = Run(seed, false);
 		CHECK(tally.different == 0);
 		CHECK(tally.badIds == 0);
+		CHECK(tally.stillDifferent == 0);
+		CHECK(tally.stillFound > 10000);
 		CHECK(tally.lists > 80000);
 		CHECK(tally.found > tally.lists);
 	}
