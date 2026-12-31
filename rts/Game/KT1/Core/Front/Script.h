@@ -6,6 +6,10 @@
 
 #include "Launch.h"
 
+#include <algorithm>
+#include <cctype>
+#include <optional>
+
 namespace KT1::Core::Front {
 
 // AI-009: room level to setting. Random and adaptive resolve to configured styles at AI setup.
@@ -71,15 +75,32 @@ struct ScriptStyle {
 	bool observe = false;             // the local slot is hosted by a passive AI in Showcase
 };
 
-// 18-047: only skirmishes can restart directly. Reusing a lobby script would reopen its network listener.
-inline bool CanRematch(const Config& cfg, bool replay, std::size_t players, const std::string& activeMap) {
-	if (replay || players != 1 || cfg.port != 0 || cfg.map.empty() || cfg.map != activeMap) return false;
-	bool local = cfg.watch;
-	for (const auto& slot: cfg.slots) {
-		if (slot.kind == "human" || slot.kind == "observer") return false;
-		if (slot.kind == "me") local = true;
+// The script that starts the running match again: its own setup, whatever was started last (restart-loaded-match). Nothing: it may not.
+// 18-047: only skirmishes can restart directly; a lobby's script would reopen its network listener, and a disconnect or defeat can
+// leave one active player in a lobby's match. A loaded game's script comes from the engine's own printer (keys in lower case, each
+// section and value on a line of its own) and may name the save it came from: a restart begins at the start, not at the save.
+inline std::optional<std::string> RestartScript(const std::string& setup, bool replay, std::size_t players) {
+	if (replay || players != 1) return std::nullopt;
+	std::string out;
+	int depth = 0, humans = 0;
+	bool local = false;
+	for (size_t at = 0; at < setup.size();) {
+		const size_t end = std::min(setup.find('\n', at), setup.size());
+		const std::string line = setup.substr(at, end - at);
+		at = end + 1;
+		std::string text;                  // without blanks, in lower case
+		for (const char c: line) if (!std::isspace(static_cast<unsigned char>(c))) text += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		if (text.starts_with("[player")) ++humans;
+		if (depth == 1) {
+			if (text.starts_with("savefile=")) continue;
+			if (text.starts_with("demofile=")) return std::nullopt;
+			if (text.starts_with("hostport=")) local = text == "hostport=0;";
+		}
+		depth += static_cast<int>(std::count(line.begin(), line.end(), '{') - std::count(line.begin(), line.end(), '}'));
+		out += line + "\n";
 	}
-	return local;
+	if (!local || humans != 1) return std::nullopt;
+	return out;
 }
 
 class MatchScript {

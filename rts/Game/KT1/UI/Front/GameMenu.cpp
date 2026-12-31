@@ -28,13 +28,8 @@ constexpr float SHORT = 3.0f, WHY = 4.0f;     // DESIGN: seconds of the toasts
 
 // A spectator or a disconnected peer still makes this a network game.
 bool Several() { return !M::Replay() && M::Players().size() > 1; }
-std::optional<F::Config> RestartSetup(const Value& last) {
-	if (!last.IsTable()) return std::nullopt;
-	auto cfg = F::Config::FromValue(last);
-	// A disconnect or defeat can leave just one active army in a multiplayer session.
-	if (!F::CanRematch(cfg, M::Replay(), M::Players().size(), M::MapName())) return std::nullopt;
-	return cfg;
-}
+// the running match's own start script: the profile's last started match may be another one (a loaded game)
+std::optional<std::string> RestartSetup() { return F::RestartScript(M::SetupText(), M::Replay(), M::Players().size()); }
 std::string How() { return M::String(M::GameParam("mch_end_how")); }
 const char* Colour(const std::string& outcome) { return outcome == "victory" ? "win" : outcome == "defeat" ? "lose" : ""; }
 
@@ -104,14 +99,11 @@ void GameMenu::ReturnToMenu() {
 	host.Toast(T("game.returning"), LONG);
 }
 void GameMenu::Rematch() {
-	const auto cfg = RestartSetup(host.Recall("lastMatch"));
-	if (!cfg) return host.Toast(T("game.no_setup"), SHORT);
-	const auto& catalog = host.data.Catalog();
-	if (const auto v = F::Check(*cfg, catalog, true); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
+	const auto script = RestartSetup();
+	if (!script) return host.Toast(T("game.no_setup"), SHORT);
 	host.Toast(T("game.restarting"), LONG);
-	const auto match = F::Resolve(*cfg, catalog, [](int n) { return Facts::Pick(n); });
 	host.RememberFolders();
-	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
+	host.Restart("start", "app.starting_match", *script);
 }
 void GameMenu::Leave() {
 	if (CanMenu()) ReturnToMenu();
@@ -126,7 +118,7 @@ void GameMenu::Results(bool final) {
 	o.winners = winners;
 	o.continueLabel = T(CanMenu() ? "game.continue" : "game.quit");
 	o.go = [this] { Leave(); };
-	if (RestartSetup(host.Recall("lastMatch"))) o.rematch = [this] { Rematch(); };
+	if (RestartSetup()) o.rematch = [this] { Rematch(); };
 	o.close = finalResults ? Fn([this] { Leave(); }) : Fn([this] { Back(); });
 	host.Class("ig-banner", "hidden", true);
 	ShowPage("stats");
@@ -182,7 +174,7 @@ void GameMenu::AddMatch(std::vector<Item>& items, bool replay, bool several, int
 			host.Toast(T("game.draw_offered"), SHORT);
 		}});
 	}
-	if (!replay && !several && RestartSetup(host.Recall("lastMatch")))
+	if (!replay && !several && RestartSetup())
 		items.push_back({"game.restart", [this] { host.Confirm(T("game.restart"), T("game.restart_text"), T("game.restart"), [this] { Rematch(); }); }});
 }
 // a question; a running match of one player offers to save first
@@ -219,7 +211,7 @@ void GameMenu::ChatCommand(const std::string& command, const std::string& slot) 
 		return host.Toast("This command requires a single-player match.", SHORT);
 	if (command == "save" || command == "load") files.ChatSlot(command == "save", slot);
 	else if (command == "restart") {
-		if (!RestartSetup(host.Recall("lastMatch"))) return host.Toast(T("game.no_setup"), SHORT);
+		if (!RestartSetup()) return host.Toast(T("game.no_setup"), SHORT);
 		host.Confirm(T("game.restart"), T("game.restart_text"), T("game.restart"), [this] { Rematch(); });
 	} else if (command == "end-mission") EndGame(false);
 }
