@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Core/Move: SteerNow - what an order's first steps steer by at fewer than 30 steps a second (BACKUP-NEAR, TIME-TO-SPEED, FOOTLINE).
-// At 30 both rules are off: the heading and the point are the ones before this file, to the bit.
+// KT1 Core/Move: SteerNow - what an order's first steps steer by at fewer than 30 steps a second (BACKUP-NEAR, TIME-TO-SPEED, FOOTLINE,
+// BODY-RATE). At 30 all of it is off: the heading, the point and the turn rate are the ones before this file, to the bit.
 
 #ifndef KT1_CORE_MOVE_STEER_NOW_H
 #define KT1_CORE_MOVE_STEER_NOW_H

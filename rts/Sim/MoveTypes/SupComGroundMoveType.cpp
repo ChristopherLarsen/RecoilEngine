@@ -717,6 +717,12 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 
 void CSupComGroundMoveType::ResetForNewOrder()
 {
+	// KT1 hook: the turn rate is worked out at a step's end. A hover unit that stood kept its standing rate for the first step of an order:
+	// 12 degrees at 10 steps a second where its path turns 9 (PROBE-MOVE-BODY-RATE-T1-LAND-ARTY-Z: 105 a second for 90). At 30 as before.
+	// PARITY: CUnitMotion.cpp:2856-2883, the body turns towards its path's direction of the same tick
+	if (KT1::Core::Move::SteersNow(GAME_SPEED))
+		UpdateTurnRate();
+
 	scBraking = false;
 	closedInStep = false;
 	coverRecheckFrame = -1;
