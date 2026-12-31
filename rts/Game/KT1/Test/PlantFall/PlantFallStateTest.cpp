@@ -260,9 +260,15 @@ KT1_CASE("PLANTFALL-SINGLES", "a cluster breaks into its biome's single plants, 
 }
 KT1_CASE("PASSHOLD-SAVE", "the saved holds come back") {
 	KT1::Core::PassHold::State s, t;
-	s.open[4] = {9, true, false};
+	s.open[4] = {9, true, false, 77};
 	s.sizes[1] = 12;
-	KT1_CHECK(Back(s, t) && t.open[4].heavy == 9 && t.open[4].blocking && !t.open[4].solid && t.sizes[1] == 12);
+	KT1_CHECK(Back(s, t) && t.open[4].heavy == 9 && t.open[4].blocking && !t.open[4].solid && t.sizes[1] == 12 && t.open[4].sent == 77);
+}
+
+KT1_CASE("PASS-GIVES-UP", "a heavy unit has 150 steps to get beside the light one it stopped on; one that was not sent is never given up") {
+	namespace PH = KT1::Core::PassHold;
+	KT1_CHECK(!PH::GivesUp(-1, 100000, 150) && !PH::GivesUp(0, 149, 150));
+	KT1_CHECK(PH::GivesUp(0, 150, 150) && PH::GivesUp(1000, 1200, 150));
 }
 
 KT1_CASE("PLANT-SWAY-SPRING", "20-002: a bend under the threshold springs back: it leans, swings back toward upright, overshoots less each time, and settles upright unbroken") {
