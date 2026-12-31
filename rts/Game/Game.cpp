@@ -28,6 +28,7 @@
 #include "Game/KT1/UI/Front/FrontLoading.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
 #include "Lua/SupComUnitQuery.h"
@@ -407,6 +408,7 @@ void CGame::AddTimedJobs()
 
 void CGame::Load(const std::string& mapFileName)
 {
+	KT1::Flight::NewMatch(); // KT1 hook: flight recorder
 	// NOTE:
 	//   this is needed for LuaHandle::CallOut*UpdateCallIn
 	//   the main-thread is NOT the same as the load-thread
@@ -1599,6 +1601,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 
 bool CGame::Draw() {
+	KT1::Flight::Picture(gs->frameNum, static_cast<int>(unitHandler.GetActiveUnits().size())); // KT1 hook: flight recorder
 	KT1::StepCosts::Draw drawTimer;
 	KT1::FrameCount::DrawFrame(); // KT1 hook: FrameCount
 	KT1::AsyncView::SceneOpen(); // KT1 hook: AsyncView (before the clock read below: a wait must not make it stale)
@@ -1876,6 +1879,7 @@ CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).descr
 CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
 
 void CGame::SimFrame() {
+	KT1::Flight::Step(gs->frameNum); // KT1 hook: flight recorder
 	static const bool profile = configHandler->GetBool("KT1StepProfile");
 	static const int group = configHandler->GetInt("KT1MoveGroup");
 	static const int localTrials = configHandler->GetInt("KT1PatrolProbe") & 12;

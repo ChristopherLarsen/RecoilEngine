@@ -16,14 +16,15 @@
 #include "System/UnorderedMap.hpp"
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 
 // disable these for minimal profiling; all special
 // timers contribute even when profiler is disabled
 // NB: names are assumed to be compile-time literals
-#define SCOPED_TIMER(      name)  ZoneScopedNC(name, tracy::Color::Goldenrod); static TimerNameRegistrar __tnr(name); ScopedTimer __scopedTimer(hashString(name));
+#define SCOPED_TIMER(      name)  ZoneScopedNC(name, tracy::Color::Goldenrod); static TimerNameRegistrar __tnr(name); KT1::Flight::Begin(name); ScopedTimer __scopedTimer(hashString(name));
 #define SCOPED_TIMER_NOREG(name)  ZoneScopedNC(name, tracy::Color::Goldenrod);                                        ScopedTimer __scopedTimer(hashString(name));
 
-#define SCOPED_SPECIAL_TIMER(      name)  static TimerNameRegistrar __stnr(name); ScopedTimer __scopedTimer(hashString(name), false, true);
+#define SCOPED_SPECIAL_TIMER(      name)  static TimerNameRegistrar __stnr(name); KT1::Flight::Begin(name); ScopedTimer __scopedTimer(hashString(name), false, true);
 #define SCOPED_SPECIAL_TIMER_NOREG(name)                                          ScopedTimer __scopedTimer(hashString(name), false, true);
 
 #define SCOPED_MT_TIMER(name)  ScopedMtTimer __scopedTimer(hashString(name));

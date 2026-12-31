@@ -5,6 +5,7 @@
 #include <fmt/printf.h>
 
 #include "IModelParser.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "3DOParser.h"
 #include "S3OParser.h"
 #include "AssParser.h"
@@ -422,6 +423,7 @@ void CModelLoader::ParseModel(S3DModel& model, const std::string& name, const st
 			throw content_error(fmt::sprintf("could not find a parser for model \"%s\" (unknown format?)", name));
 		}
 
+		KT1::Flight::Item("model file", name.c_str()); // KT1 hook: flight recorder
 		parser->Load(model, path);
 		if (model.numPieces > MAX_PIECES_PER_MODEL) {
 			LoadDummyModel(model);
@@ -465,6 +467,7 @@ void CModelLoader::Upload(S3DModel* model) const {
 		return;
 
 	assert(Threading::IsMainThread() || Threading::IsGameLoadThread());
+	KT1::Flight::Item("model to the card", model->name.c_str()); // KT1 hook: flight recorder
 
 	{
 		auto lock = CLoadLock::GetUniqueLock(); //mostly needed to support calls from CFeatureHandler::LoadFeaturesFromMap()

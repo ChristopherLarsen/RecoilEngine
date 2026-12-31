@@ -2,6 +2,7 @@
 
 
 #include "LuaShaders.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 
 #include "lib/sol2/sol.hpp"
 
@@ -727,6 +728,7 @@ int LuaShaders::CreateShader(lua_State* L)
 	if (!success)
 		return 0;
 
+	KT1::Flight::Stage("shader", "of a script"); // KT1 hook: flight recorder
 	const GLuint prog = glCreateProgram();
 
 	Program p(prog);

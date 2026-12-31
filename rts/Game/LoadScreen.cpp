@@ -6,6 +6,7 @@
 
 #include "Rendering/GL/myGL.h"
 #include "LoadScreen.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "Game.h"
 #include "GlobalUnsynced.h"
@@ -353,6 +354,7 @@ void CLoadScreen::SetLoadMessage(const std::string& text, bool replaceLast)
 
 	std::lock_guard<spring::recursive_mutex> lck(mutex);
 
+	KT1::Flight::Stage("load", text.c_str()); // KT1 hook: flight recorder
 	loadMessages.emplace_back(text, replaceLast);
 
 	LOG("[LoadScreen::%s] text=\"%s\"", __func__, text.c_str());

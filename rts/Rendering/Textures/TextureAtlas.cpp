@@ -2,6 +2,7 @@
 
 
 #include "TextureAtlas.h"
+#include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 
 #include "Bitmap.h"
 #include "LegacyAtlasAlloc.h"
@@ -138,6 +139,7 @@ bool CTextureAtlas::Finalize()
 	if (initialized && !reloadable)
 		return true;
 
+	KT1::Flight::Stage("atlas", name.c_str()); // KT1 hook: flight recorder
 	const bool success = atlasAllocator->Allocate() && (initialized = CreateTexture());
 
 	if (!reloadable) {

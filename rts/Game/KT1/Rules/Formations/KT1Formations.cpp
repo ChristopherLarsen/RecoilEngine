@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "Game/KT1/Prof/FlightHooks.h"
 #include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
@@ -567,6 +568,7 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 // ------------------------------------------------------------------ the move
 
 std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o, F::Batch* lay) {
+	Flight::Order(units.size());
 	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
 	const Num layX = o.hasOrigin ? o.originX : o.x, layZ = o.hasOrigin ? o.originZ : o.z;   // DS-000095
 	const StepCosts::Slice timeMove(StepCosts::MMove);   // [KT1Move]: timing only, when the step trace is on
