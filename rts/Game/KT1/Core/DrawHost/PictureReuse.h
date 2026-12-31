@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -38,6 +39,8 @@ namespace KT1::Core::DrawHost {
 			holding = false;
 			for (const Call& call : calls) draw(call);
 		}
+		// True while a call of this frame is still held back that wants(call): what it draws must stay until it is drawn.
+		template<typename Wants> bool Holds(Wants&& wants) const { return holding && std::any_of(calls.begin(), calls.end(), wants); }
 		// The next frame cannot compare itself with this one (or with the last one, between frames).
 		void Forget() { keep = lastValid = false; }
 		// True: nothing was drawn and the last picture is this frame's.
