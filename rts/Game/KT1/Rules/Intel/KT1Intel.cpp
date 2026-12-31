@@ -62,6 +62,7 @@
 #include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Host/RulesLightCheck.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -320,7 +321,9 @@ private:
 		const auto asks = [&](const Look* look, const char* kind, const int* who, int n) {
 			if (look == nullptr) return SupComIntIndex::SeesAny(kind, who, n, x, z);
 			const bool seen = SupComIntIndex::SeesLook(*look, out == nullptr ? &hints : nullptr, x, z);
-			if (Core::Move::Lighter(Core::Move::RULES_CHECK) && seen != SupComIntIndex::SeesAny(kind, who, n, x, z))
+			if (!Core::Move::Lighter(Core::Move::RULES_CHECK)) return seen;
+			RulesLightCheck::Asked(kind, seen);
+			if (seen != SupComIntIndex::SeesAny(kind, who, n, x, z) && RulesLightCheck::Say())
 				LOG_L(L_ERROR, "[KT1Light] MISMATCH look %s unit %d: %d", kind, u->id, int(seen));
 			return seen;
 		};

@@ -49,6 +49,7 @@ public:
 			if (src.has[SONAR]) out.push_back(id);
 	}
 	bool Cloak() const { return !cloaks.empty(); }
+	size_t CloakCount() const { return cloaks.size(); }
 	// kt1ruleslight 8: the lists are what reading every source gives
 	template<class Sources>
 	bool Same(const Sources& sources) const {

@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
+#include "Game/KT1/Host/RulesLightCheck.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -282,10 +283,14 @@ void System::Add(int unit, int def, float gap) {
 
 // kt1ruleslight 8: every structure beside the mark already has what the plain way would write
 void System::CheckBeside(const CUnit& mark, float gap) const {
-	if (adjacency.HasGives(mark.unitDef->id)) LOG_L(L_ERROR, "[KT1Light] MISMATCH a sight mark gives a bonus");
+	auto& counts = RulesLightCheck::counts;
+	++counts.marks;
+	if (adjacency.Relevant(mark.unitDef->id)) ++counts.counted;
+	if (adjacency.HasGives(mark.unitDef->id) && RulesLightCheck::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH a sight mark gives a bonus");
 	for (const auto& [id, f] : adjacency.Beside(mark.unitDef->id, mark.pos.x, mark.pos.z, gap)) {
 		const CUnit* n = unitHandler.GetUnit(id);
 		if (n == nullptr) continue;
+		++counts.beside;
 		float energy = 0, mass = 0, upkeep = 0, buildMass = 1, buildEnergy = 1;
 		Economy::Adjacency(Doors::Now(), id, energy, mass, upkeep);
 		Economy::DiscountBuild(id, buildMass, buildEnergy);
@@ -296,7 +301,7 @@ void System::CheckBeside(const CUnit& mark, float gap) const {
 			for (const CWeapon* w : n->weapons)
 				if (const int frames = Rules::UnitScript::ChargedReloadOf(*w->weaponDef, f.reload); frames > 0)
 					same = same && w->reloadTime == Core::UnitScript::ReloadBase(frames, n->reloadSpeed, GAME_SPEED);
-		if (!same) LOG_L(L_ERROR, "[KT1Light] MISMATCH mark %d beside %d", mark.id, id);
+		if (!same && RulesLightCheck::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH mark %d beside %d", mark.id, id);
 	}
 }
 
