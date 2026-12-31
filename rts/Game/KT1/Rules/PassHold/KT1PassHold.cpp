@@ -32,6 +32,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
+#include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Core/Common/Rate.h"
 
@@ -45,6 +46,7 @@ constexpr const char* NAME = "PassHold";
 constexpr float STANDING = 0.05f;      // DESIGN: elmos a step of 30 a second below which the heavy one stands
 constexpr float BESIDE_GAP = 6.0f;     // DESIGN: elmos beyond the two half sizes it is sent to
 constexpr float BESIDE_RADIUS = 4.0f;  // DESIGN: how near that spot it stops
+constexpr int32_t BESIDE_STEPS = 150;  // DESIGN: steps of 30 a second it has to get there, 5 s
 
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 void SetBlocking(CUnit& u, bool blocking, bool solid) {   // SetUnitBlocking(u, blocking, solid)
@@ -90,8 +92,8 @@ public:
 		a(copy);
 	}
 	bool Load(Core::Registry::Reader& r, uint32_t version) override {
-		if (version != PH::SAVE_VERSION) return false;
-		Core::Registry::WalkIn a(r);
+		if (version < 1 || version > PH::SAVE_VERSION) return false;
+		Core::Registry::WalkIn a(r, version);
 		a(state);
 		return a.Ok();
 	}
@@ -143,7 +145,8 @@ private:
 		heavy.moveType->StartMoving(goal, BESIDE_RADIUS, heavy.moveType->GetMaxSpeed());
 		return true;
 	}
-	void Release(std::vector<int32_t>& closed) {
+	void Release(int32_t f, std::vector<int32_t>& closed) {
+		static const SupComSimSwitch::Switch givesUp{"SupComPassGivesUp", true};   // 0: it tries for good
 		const std::map<int32_t, PH::Hold> list = state.open;
 		for (const auto& [light, h] : list) {
 			CUnit* u = Doors::Unit(light);
@@ -153,8 +156,17 @@ private:
 				// a heavy one that came to a stop on it steps off first: held until apart, the two would stay stacked for good
 				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < Core::Rate::Speed30(STANDING) &&
 					heavy->moveType->progressState != AMoveType::Active;
-				if (parked && StepBeside(*heavy, *u)) continue;
-				if (!parked && !Apart(u, heavy)) continue;
+				int32_t& sent = state.open[light].sent;
+				if (heavy == nullptr || !Doors::Queue(*heavy).empty()) sent = -1;
+				if (givesUp && PH::GivesUp(sent, f, Core::Rate::Of30(BESIDE_STEPS))) {
+					if (heavy->moveType->progressState == AMoveType::Active) heavy->moveType->StopMoving();
+				} else {
+					if (parked && StepBeside(*heavy, *u)) {
+						if (sent < 0) sent = f;
+						continue;
+					}
+					if (!parked && !Apart(u, heavy)) continue;
+				}
 			}
 			if (u != nullptr) Free(*u, h);
 			state.open.erase(light);
@@ -167,7 +179,7 @@ private:
 		std::vector<int32_t> closed;
 		for (size_t i = 0; i + 1 < events.size(); i += 2)   // DESIGN: pairs
 			if (!Open(events[i], events[i + 1])) closed.push_back(events[i]);
-		if (f % state.check == 0) Release(closed);
+		if (f % state.check == 0) Release(f, closed);
 		return closed;
 	}
 
