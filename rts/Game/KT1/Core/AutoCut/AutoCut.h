@@ -54,16 +54,8 @@ struct Config {
 	float simLimits = 0.60f;    // DESIGN: and the simulation more than this: the simulation is the limit
 };
 
-class Controller {
-public:
-	explicit Controller(const Config& config = {}): cfg(config) {}
-	bool Frame(const Picture& p);                    // true: the level changed
-	bool SetOn(bool on);                             // the player's switch; off gives everything back at once
-	bool On() const { return on; }
-	int Level() const { return level; }
-	int CutCount() const { return cuts; }
-	int BackCount() const { return backs; }
-	inline Config MarksConfig() {
+// the ground marks' Controller
+inline Config MarksConfig() {
 	Config c;
 	c.cutBelow = 50.0f;         // DESIGN: pictures a second
 	c.backAbove = 72.0f;        // DESIGN: far enough above that what the marks cost does not bring the low rate back
@@ -73,7 +65,16 @@ public:
 	return c;
 }
 
-struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
+class Controller {
+public:
+	explicit Controller(const Config& config = {}): cfg(config) {}
+	bool Frame(const Picture& p);                    // true: the level changed
+	bool SetOn(bool on);                             // the player's switch; off gives everything back at once
+	bool On() const { return on; }
+	int Level() const { return level; }
+	int CutCount() const { return cuts; }
+	int BackCount() const { return backs; }
+	struct Figures { float rate = 0.0f, room = 0.0f, sim = 0.0f, gpu = -1.0f; bool extra = false; };   // a second, a second, share, share
 	const Figures& Last() const { return last; }     // of the last look
 	float Hold() const { return hold; }
 
