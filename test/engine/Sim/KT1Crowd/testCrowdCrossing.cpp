@@ -222,7 +222,7 @@ bool YieldLog() { return false; }
 namespace SupComExactVerify { bool On() { return false; } }
 std::vector<int> waterLineMemos;
 bool stepLoop = false, facesWanted = false, looksHold = false, stepsMade = false;
-std::atomic<bool> standsFast{false};
+bool standsFast = false;
 bool PathBounded() { return false; }
 uint32_t stepOutside = 0;
 int logged = 0;   // the engine's own compare found a difference

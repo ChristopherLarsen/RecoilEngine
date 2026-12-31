@@ -2,6 +2,7 @@
 
 // #undef NDEBUG
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -362,11 +363,13 @@ void GroundMoveSystem::Update() {
             turns.clear();
             view.each([](GroundMoveType& unitId) { turns.push_back(unitId.value); });
             CSupComGroundMoveType::BeginFacesAhead(turns);
+            // others' steps take a unit that they may not push away for a structure, and it moves itself: then none is worked out ahead
+            const bool fast = std::any_of(turns.begin(), turns.end(), [](int id) { return unitHandler.GetUnit(id)->moveType->IsPushResistant(); });
+            if (fast) CSupComGroundMoveType::StandsFast();
             const bool trace = std::exchange(KT1::StepCosts::trace, false);  // the split times are the main thread's
             const bool timers = std::exchange(SupComMoveTimers::on, false);
-            for_mt_chunk(0, int(view.size()), [&view](const int i) {
+            if (!fast) for_mt_chunk(0, int(view.size()), [&view](const int i) {
                 const CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>((*view.storage<GroundMoveType>())[i]).value);
-                if (unit->moveType->IsPushResistant()) CSupComGroundMoveType::StandsFast();
                 if (unit->supcomState->supcomPlanSkip) return;
                 if (auto* mover = dynamic_cast<CSupComGroundMoveType*>(unit->moveType); mover != nullptr) mover->WorkOutStep();
             }, 32, 32); // DESIGN: units a turn

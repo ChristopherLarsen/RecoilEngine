@@ -362,13 +362,13 @@ const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& 
 	// march cost: only a unit with a deck is ever picked, and those are few: with none in the query's reach there is no query
 	if ((KT1::Core::Move::matchSpeed.crowdFast & 32) != 0) {
 		const auto& decks = unitHandler.GetDeckUnits();
-		if (std::none_of(decks.begin(), decks.end(), [&](const CUnit* u) { return pos.SqDistance2D(u->pos) < Square(reach + u->radius); }))
+		if (std::none_of(decks.begin(), decks.end(), [&](const CUnit* u) { return u->immobile && pos.SqDistance2D(u->pos) < Square(reach + u->radius); }))
 			return nullptr;
 	}
 
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum();
-	quadField.GetUnitsExact(q, pos, reach, false);
+	quadField.GetImmobileUnitsExact(q, pos, reach);
 	if (q.units == nullptr)
 		return nullptr;
 
@@ -564,10 +564,46 @@ bool CMoveMath::SquareMayHoldStructure(int square, const MoveTypes::CheckCollisi
 
 		const CUnit* u = dynamic_cast<const CUnit*>(o);
 
-		if (u == nullptr || (!u->IsMoving() && u->moveType->IsPushResistant()))
+		if (u == nullptr || (u->moveType->IsPushResistant() && !u->IsMoving()))
 			return true;
 	}
 	return false;
+}
+
+// a mobile unit that others may push is never a structure (ObjectBlockType), so nothing else of it is asked: another thread may be writing
+// its place (StepAhead.h)
+CMoveMath::BlockType CMoveMath::IsBlockedStructure(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread)
+{
+	MoveTypes::CheckCollisionQuery query = (collider != nullptr)
+			? MoveTypes::CheckCollisionQuery(collider)
+			: MoveTypes::CheckCollisionQuery(&moveDef);
+	query.UpdateElevationForPos(int2{xSquare, zSquare});
+
+	const int xmin = std::max(xSquare - moveDef.xsizeh, 0), xmax = std::min(xSquare + moveDef.xsizeHi, mapDims.mapx - 1);
+	const int zmin = std::max(zSquare - moveDef.zsizeh, 0), zmax = std::min(zSquare + moveDef.zsizeHi, mapDims.mapy - 1);
+	const int tempNum = gs->GetMtTempNum(thread);
+
+	for (int z = zmin; z <= zmax; z = KT1::Core::Move::NextFootprintSquare(z)) {
+		for (int x = xmin; x <= xmax; x = KT1::Core::Move::NextFootprintSquare(x)) {
+			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+
+			for (size_t i = 0, n = cell.size(); i < n; i++) {
+				CSolidObject* o = cell[i];
+
+				if (!o->immobile && !static_cast<const CUnit*>(o)->moveType->IsPushResistant())
+					continue;
+				if (o->mtTempNum[thread] == tempNum)
+					continue;
+
+				o->mtTempNum[thread] = tempNum;
+
+				if ((ObjectBlockType(o, &query) & BLOCK_STRUCTURE) != 0)
+					return BLOCK_STRUCTURE;
+			}
+		}
+	}
+
+	return BLOCK_NONE;
 }
 
 CMoveMath::BlockType CMoveMath::RangeIsBlockedTempNum(int xmin, int xmax, int zmin, int zmax, const MoveTypes::CheckCollisionQuery* collider, int tempNum, int thread)

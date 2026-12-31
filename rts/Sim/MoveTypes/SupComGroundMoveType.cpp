@@ -5248,7 +5248,7 @@ static bool looksHold = false;       // and its notes hold, but for those near o
 // one near ended its turn otherwise, itself did, a guess was wrong
 static std::array<int, 8> aheadTold{};
 static bool stepsMade = false;       // kt1hashonce 8 in this step: a note is of this step only
-static std::atomic<bool> standsFast{false};   // a ground mover that others may not push away
+static bool standsFast = false;   // a ground mover that others may not push away
 static bool stepLoop = false;        // inside the serial ground loop
 static uint32_t stepOutside = 0;     // crowdOutside at its start
 
@@ -5484,7 +5484,7 @@ bool CSupComGroundMoveType::BeginStepsAhead(int units)
 	return true;
 }
 
-// any thread. A unit that others may not push away counts as a structure in their steps (CMoveMath::ObjectBlockType), and it moves itself:
+// before the steps. A unit that others may not push away counts as a structure in their steps (CMoveMath::ObjectBlockType), and it moves itself:
 // this ground step is taken in turns
 void CSupComGroundMoveType::StandsFast()
 {
