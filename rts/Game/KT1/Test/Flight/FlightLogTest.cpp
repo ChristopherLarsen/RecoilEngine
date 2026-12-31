@@ -78,6 +78,29 @@ KT1_CASE("FLIGHT-WORKER", "a worker's line needs no other to come through, and a
 	KT1_CHECK(Soon([&] { return disk->Safe(LOG_FILE).size() == 6 + 6 + 2000; }));
 }
 
+KT1_CASE("FLIGHT-LOG", "log lines never wait: a thousand cost a slow drive few writes, and a stage takes all of them through before it begins") {
+	struct SlowDrive final : Drive {
+		explicit SlowDrive(std::shared_ptr<Disk> d, std::shared_ptr<std::atomic<int>> n): fake(std::move(d)), throughs(std::move(n)) {}
+		void Write(File file, const std::string& text) override { fake.Write(file, text); }
+		void Through(File file) override {
+			std::this_thread::sleep_for(20ms);
+			fake.Through(file);
+			++*throughs;
+		}
+		FakeDrive fake;
+		std::shared_ptr<std::atomic<int>> throughs;
+	};
+	constexpr int LINES = 1000;
+	const auto disk = std::make_shared<Disk>();
+	const auto throughs = std::make_shared<std::atomic<int>>(0);
+	FlightLog log(std::make_unique<SlowDrive>(disk, throughs), [] { return std::string("beat"); }, 1h);
+	for (int i = 0; i < LINES; ++i) log.Put(LOG_FILE, "x", false);
+	log.Put(STAGE_FILE, "stage", true);
+	KT1_CHECK_EQ(disk->Safe(LOG_FILE).size(), static_cast<size_t>(LINES * 2));
+	KT1_CHECK_EQ(disk->Safe(STAGE_FILE), std::string("stage\n"));
+	KT1_CHECK(*throughs < LINES / 10);
+}
+
 KT1_CASE("FLIGHT-BEAT", "the line each second comes without any other line, and also after a thread is stuck") {
 	const auto disk = std::make_shared<Disk>();
 	FlightLog log(std::make_unique<FakeDrive>(disk), [] { return std::string("beat"); }, 5ms);
