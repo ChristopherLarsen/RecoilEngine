@@ -30,6 +30,24 @@ KT1_CASE("UNITSCRIPT-DEPUTY-BIND", "only the complete two-shoulder Deputy shares
 	}
 }
 
+KT1_CASE("UNITSCRIPT-AA-BIND", "both ball turrets of the T1 anti-air tanks follow weapon 1") {
+	std::map<std::string, int> parts{{"turret1", 1}, {"barrel1", 2}, {"muzzle1", 3}, {"turret2", 4}, {"barrel1b", 5}, {"muzzle1b", 6}};
+	const auto find = [&](const char* name) { const auto it = parts.find(name); return it != parts.end() ? it->second : -1; };
+	for (const char* unit : {"t1_land_aa_y", "t1_land_aa_z"}) {
+		const auto rig = FindDeputyCannons(unit, 1, find);
+		KT1_CHECK(rig.yaw == 4 && rig.barrel == 5 && rig.muzzle == 6);
+		KT1_CHECK(!FindDeputyCannons(unit, 2, find).Active());
+		for (auto& [name, piece] : parts) {
+			const int saved = piece;
+			piece = -1;
+			KT1_CHECK(!FindDeputyCannons(unit, 1, find).Active());
+			piece = saved;
+		}
+	}
+	KT1_CHECK(!FindDeputyCannons("t1_land_aa_a", 1, find).Active());       // another unit
+	KT1_CHECK(!FindDeputyCannons("t3_land_deputy_a", 1, find).Active());   // its second gun is barrel2
+}
+
 KT1_RATE_CASE("UNITSCRIPT-DEPUTY-FIRE", "one shot per period, left first, with one matching flash and kick even after a pause") {
 	const int fps = testCase.StepsPerSecond();
 	const int period = ClockFrames(1.0f, fps, 1.0f);   // T3-LAND-DEPUTY-A weapon 1

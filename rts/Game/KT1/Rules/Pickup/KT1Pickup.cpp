@@ -485,6 +485,7 @@ const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 			const std::vector<int32_t> candidates = PK::BoardingOrder(pending, standing, rider.id);
 			carry->SelectLoad(t->id, candidates, taken, left);
 			if (taken.empty() || taken.back() != rider.id) continue;
+			if (PK::StandsWithEarlier(standing, pending, taken, rider.id)) continue;   // MO11: not ahead of those the route has yet to call
 		}
 		best = t;
 	}
