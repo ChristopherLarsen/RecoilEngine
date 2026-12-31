@@ -1,8 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 flight recorder: see FlightHooks.h. Two files a run, in the folder the environment variable KT1_CRASH_DIR names, else in
-// crash-recorder/ beside the infolog. Start time and process number are in the name, so no later run writes over them:
-//   game-<YYYYMMDD-HHMMSS>-<pid>.stages.txt    one line before each stage begins, and one line a second
-//   game-<YYYYMMDD-HHMMSS>-<pid>.infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
+// KT1 flight recorder: see FlightHooks.h. Two files a run. Start time and process number are in the name, so no later run writes
+// over them:
+//   game-<YYYYMMDD-HHMMSS>-<pid>-engine.txt    one line before each stage begins, and one line a second
+//   game-<YYYYMMDD-HHMMSS>-<pid>-infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
+// Folder: the one the environment variable KT1_CRASH_DIR names; else crash-recorder/ beside the engine builds, where the PC's own
+// recorder keeps its files, if it exists (this build's real folder, whatever link it was started through); else beside the infolog.
 // Every line is put through to the drive, not only to the system: a plain flush does not survive a power cut.
 // Lines begin with the local time, as those of the PC's own recorder (game-build tools/launch/pc_recorder.py): 2026-12-31 12:19:21.123.
 
@@ -16,14 +18,17 @@
 #include "System/Log/FramePrefixer.h"
 #include "System/Log/ILog.h"
 #include "System/LogOutput.h"
+#include "System/Platform/Misc.h"
 #include "System/Platform/Threading.h"
 #include "System/Threading/ThreadPool.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
 
 #ifdef _WIN32
 #include "System/Platform/Win/win32.h"
@@ -42,7 +47,7 @@ namespace {
 
 namespace CF = KT1::Core::Flight;
 
-constexpr const char* NAMES[CF::FILES] = {".stages.txt", ".infolog.txt"};
+constexpr const char* NAMES[CF::FILES] = {"-engine.txt", "-infolog.txt"};
 constexpr float US_PER_MS = 1000.0f;
 
 #ifdef _WIN32
@@ -74,6 +79,19 @@ private:
 };
 
 unsigned long ProcessNumber() { return GetCurrentProcessId(); }
+
+// a worktree's engine folder is a link (junction) to the main one, and the standard library does not look behind junctions
+std::filesystem::path RealPath(const std::string& path) {
+	const HANDLE h = CreateFileW(nowide::widen(path).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (h == INVALID_HANDLE_VALUE) return {};
+	std::wstring real(32768, L'\0');                         // DESIGN: the longest path Windows has
+	const DWORD length = GetFinalPathNameByHandleW(h, real.data(), static_cast<DWORD>(real.size()), FILE_NAME_NORMALIZED);
+	CloseHandle(h);
+	if (length >= real.size()) return {};
+	real.resize(length);
+	if (real.starts_with(L"\\\\?\\") && !real.starts_with(L"\\\\?\\UNC\\")) real.erase(0, 4);
+	return real;
+}
 
 std::string AskedFolder() {
 	const char* dir = nowide::getenv("KT1_CRASH_DIR");
@@ -112,11 +130,26 @@ private:
 
 unsigned long ProcessNumber() { return static_cast<unsigned long>(getpid()); }
 
+std::filesystem::path RealPath(const std::string& path) {
+	std::error_code failed;
+	return std::filesystem::canonical(path, failed);
+}
+
 std::string AskedFolder() {
 	const char* dir = std::getenv("KT1_CRASH_DIR");
 	return dir != nullptr ? dir : "";
 }
 #endif
+
+// <engines>/<this build>/spring.exe -> <engines>/crash-recorder, "" when there is none
+std::string CommonFolder() {
+	std::error_code failed;
+	const std::filesystem::path real = RealPath(Platform::GetProcessExecutableFile());
+	const std::filesystem::path folder = real.parent_path().parent_path() / "crash-recorder";
+	if (real.empty() || !std::filesystem::is_directory(folder, failed)) return "";
+	const std::u8string text = folder.u8string();
+	return {text.begin(), text.end()};
+}
 
 CF::FlightLog* book = nullptr;                               // never deleted: a thread may still log as the process ends
 CF::FlightLog::Clock::time_point began;
@@ -185,13 +218,11 @@ void Start() {
 	if (wanted <= OFF || book != nullptr) return;
 	const int files = wanted >= FULL_LOG ? CF::FILES : 1;
 	auto drive = std::make_unique<Files>();
-	const std::string beside = FileSystem::EnsurePathSepAtEnd(FileSystem::GetDirectory(logOutput.GetFilePath())) + "crash-recorder";
 	const std::string run = "game-" + LocalTime(std::chrono::system_clock::now(), "%Y%m%d-%H%M%S") + "-" + std::to_string(ProcessNumber());
 	std::string folder;
 	bool open = false;
-	for (const std::string& dir : {AskedFolder(), beside}) {
+	for (const std::string& dir : {AskedFolder(), CommonFolder(), FileSystem::GetDirectory(logOutput.GetFilePath())}) {
 		if (dir.empty()) continue;
-		if (!FileSystem::DirExists(dir)) FileSystem::CreateDirectory(dir);
 		folder = FileSystem::EnsurePathSepAtEnd(dir);
 		open = true;
 		for (int f = 0; f < files; ++f) open = drive->Open(static_cast<CF::File>(f), folder + run + NAMES[f]) && open;
