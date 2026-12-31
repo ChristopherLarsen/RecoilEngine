@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Move/SpeedChoices.h"
@@ -134,6 +135,8 @@ public:
 	bool HasGives(int def) const;   // a def whose structures give something
 
 	Factors Bonus(const Structure& s, float gap) const;
+	// the structures whose factors Add would write again if `def` were placed here, each with the factors it has now; it stays unplaced
+	std::vector<std::pair<UnitId, Factors>> Beside(int def, float x, float z, float gap) const;
 	const std::map<UnitId, Structure>& All() const { return structures; }
 
 private:

@@ -219,10 +219,13 @@ namespace {
 
 	// SeesOne, but the circle that last showed a place near here is tried first (kt1steplight 16). Any circle that covers the point
 	// gives the same yes, and one is asked only where SeesOne would have met it, so a stale or foreign hint costs time, never the answer.
-	bool SeesHinted(const Kind& k, const std::vector<const Team*>& teams, double x, double z) {
-		constexpr double NEAR = 32.0;             // DESIGN: elmos that share a hint where the kind has no cell
-		constexpr size_t HINTS = 4096;            // DESIGN: a power of two
+	constexpr size_t HINTS = 4096;            // DESIGN: a power of two
+	int* ThreadHints() {
 		static thread_local std::array<int, HINTS> hints = [] { std::array<int, HINTS> a; a.fill(-1); return a; }();
+		return hints.data();
+	}
+	template<class T> bool SeesHinted(const Kind& k, const std::vector<T>& teams, int* hints, double x, double z) {
+		constexpr double NEAR = 32.0;             // DESIGN: elmos that share a hint where the kind has no cell
 		const double c = k.cell, part = c > 0.0 ? c : NEAR;
 		const auto px = (unsigned long long)(long long)std::floor(x / part), pz = (unsigned long long)(long long)std::floor(z / part);
 		if (c > 0.0) { x = (std::floor(x / c) + 0.5) * c; z = (std::floor(z / c) + 0.5) * c; }
@@ -233,14 +236,16 @@ namespace {
 		};
 		const unsigned long long who = teams.empty() ? 0 : (unsigned long long)(reinterpret_cast<uintptr_t>(teams.front()) >> 4);
 		int& hint = hints[(size_t)((px * 73856093ull) ^ (pz * 19349663ull) ^ who) & (HINTS - 1)];
-		if (hint >= 0) for (const Team* t : teams) {
+		if (hint >= 0) for (const T at : teams) {
+			const Team* t = static_cast<const Team*>(at);
 			const auto it = t->circles.find(hint);
 			if (it == t->circles.end()) continue;
 			const Circle& cc = it->second;
 			if (gx >= cc.gx0 && gx <= cc.gx1 && gz >= cc.gz0 && gz <= cc.gz1 && covers(cc)) return true;
 		}
 		const long long key = Key(gx, gz);
-		for (const Team* t : teams) {
+		for (const T at : teams) {
+			const Team* t = static_cast<const Team*>(at);
 			const auto bi = t->buckets.find(key);
 			if (bi == t->buckets.end()) continue;
 			for (const int id : bi->second)
@@ -339,9 +344,29 @@ bool SupComIntIndex::SeesAny(const char* kind, const int* allyTeams, int n, doub
 	if (ts.empty()) return false;
 	namespace Move = KT1::Core::Move;
 	if (!Move::Light(Move::LIGHT_SIGHT)) return SeesOne(ki->second, ts, x, z);
-	const bool seen = SeesHinted(ki->second, ts, x, z);
+	const bool seen = SeesHinted(ki->second, ts, ThreadHints(), x, z);
 	if (Move::Light(Move::LIGHT_CHECK) && seen != SeesOne(ki->second, ts, x, z)) LOG_L(L_ERROR, "[KT1Light] MISMATCH sight %s at %.2f %.2f: %d", kind, x, z, int(seen));
 	return seen;
+}
+
+void SupComIntIndex::Resolve(Look& look, const char* kind, const int* allyTeams, int n)
+{
+	look.kind = nullptr;
+	look.teams.clear();
+	const auto ki = kinds.find(kind);
+	if (ki == kinds.end()) return;
+	look.kind = &ki->second;
+	for (int i = 0; i < n; ++i) {
+		const auto ti = ki->second.teams.find(allyTeams[i]);
+		if (ti != ki->second.teams.end() && !ti->second.circles.empty()) look.teams.push_back(&ti->second);
+	}
+}
+
+bool SupComIntIndex::Sees(const Look& look, Hints* hints, double x, double z)
+{
+	if (look.teams.empty()) return false;
+	if (hints != nullptr && hints->ids.empty()) hints->ids.assign(HINTS, -1);
+	return SeesHinted(*static_cast<const Kind*>(look.kind), look.teams, hints != nullptr ? hints->ids.data() : ThreadHints(), x, z);
 }
 
 void SupComIntIndex::InitC(const char* kind, double S, double cell)
