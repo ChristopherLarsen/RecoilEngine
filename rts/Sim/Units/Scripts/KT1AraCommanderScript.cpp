@@ -457,7 +457,7 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 	if (!ownFlash && GetEmitDirPos(definition->muzzle, pos, dir)) {
 		pos *= unit->unitDef->kt1MuzzleScale; // the body is drawn scaled, as the shot in Weapon.cpp
 		pos = unit->GetObjectSpacePos(pos);
-		dir = unit->GetObjectSpaceVec(dir);
+		dir = KT1::Core::UnitScript::FlashDir(unit->GetObjectSpaceVec(dir));
 		if (KT1::Fx::Active()) {
 			KT1::Fx::Spawn("sp_muzzle_small", pos, dir, KT1::Core::Fx::Priority::Trail);
 		} else {
