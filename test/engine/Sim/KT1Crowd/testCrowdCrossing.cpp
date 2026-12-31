@@ -810,7 +810,7 @@ TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they t
 			CHECK(turn.pushed > (scene == COLLISIONS ? 12000 : 3000));
 			CHECK((scene == BRIDGE || scene == FACTORY_EXITS ? turn.onDeck > 2000 : turn.onDeck == 0));
 			CHECK((scene == FACTORY_EXITS ? turn.exits > 30 : turn.exits == 0));
-			for (const int threads: {1, 2, 4, all}) {
+			for (const int threads: {1, 2, 4, 7, all}) {
 				const Record ahead = Steps(scene, 1 + scene, AHEAD, threads, event);
 				CAPTURE(threads, ahead.given, ahead.inTurn);
 				CHECK((turn.words == ahead.words));
@@ -940,7 +940,7 @@ TEST_CASE("KT1 crowd: the looks listed ahead decide as the plain one, on any num
 			CHECK(one.looseUnits > 100);
 			CHECK(one.pushed > one.looks / 4);
 			CHECK(one.caps > 300);
-			for (const int threads: {2, 4, all}) {
+			for (const int threads: {2, 4, 7, all}) {
 				CAPTURE(threads);
 				const Tally many = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, BEFORE, threads);
 				CHECK((many.steps == one.steps));
