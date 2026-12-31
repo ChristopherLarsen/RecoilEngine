@@ -1136,16 +1136,62 @@ bool AssignedGrid::IsFree(Num x, Num z, Num sizeMu, Num mu, bool fly) const {
 	return true;
 }
 
-bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ) {
-	int32_t attempts = 0;
-	for (int32_t radius = 1; attempts < MAX_PROBES; ++radius) {
+bool AssignedGrid::SpiralTaken(Num reqX, Num reqZ, Num sizeMu, Num mu, bool fly, SpiralRows& rows) const {
+	constexpr int32_t SPOTS = static_cast<int32_t>(std::tuple_size_v<SpiralRows>);
+	const Num reach = LuaMax(widest_, sizeMu) * mu;
+	if (!std::isfinite(reqX) || !std::isfinite(reqZ) || !std::isfinite(reach) || !(mu > 0) || !(reach >= 0)) return false;
+	std::array<Num, SPOTS> xs, zs;   // the spiral's own places, to the bit
+	for (int32_t i = 0; i < SPOTS; ++i) {
+		xs[i] = reqX + static_cast<Num>(i - SPIRAL_RINGS) * mu;
+		zs[i] = reqZ + static_cast<Num>(i - SPIRAL_RINGS) * mu;
+	}
+	rows.fill(0);
+	const auto mark = [&](const AssignedSlot& s) {   // IsFree's test of one entry, for all the spots
+		if (s.fly != fly) return;
+		const Num spacing = LuaMax(s.sizeMu, sizeMu) * mu;
+		uint64_t column = 0;
+		for (int32_t i = 0; i < SPOTS; ++i) column |= static_cast<uint64_t>(spacing > std::fabs(zs[i] - s.z)) << i;
+		if (column == 0) return;
+		for (int32_t i = 0; i < SPOTS; ++i)
+			if (spacing > std::fabs(xs[i] - s.x)) rows[i] |= column;
+	};
+	const double rx = static_cast<double>(reach);
+	const int32_t x0 = Cell(static_cast<double>(xs.front()) - rx) - 1, x1 = Cell(static_cast<double>(xs.back()) + rx) + 1;
+	const int32_t z0 = Cell(static_cast<double>(zs.front()) - rx) - 1, z1 = Cell(static_cast<double>(zs.back()) + rx) + 1;
+	const int64_t rect = static_cast<int64_t>(x1 - x0 + 1) * static_cast<int64_t>(z1 - z0 + 1);
+	if (rect > static_cast<int64_t>(all_.size())) {   // few places given: all of them
+		for (const AssignedSlot& s: all_) mark(s);
+		return true;
+	}
+	for (const uint32_t i: loose_) mark(all_[i]);
+	for (int32_t cx = x0; cx <= x1; ++cx) {
+		for (int32_t cz = z0; cz <= z1; ++cz) {
+			const auto it = cells_.find(Key(cx, cz));
+			if (it == cells_.end()) continue;
+			for (const uint32_t i: it->second) mark(all_[i]);
+		}
+	}
+	return true;
+}
+
+namespace {
+
+constexpr int32_t LastRing() {   // the ring in which the probe cap is reached; ring r has 8 r spots
+	int32_t attempts = 0, ring = 0;
+	while (attempts < MAX_PROBES) attempts += 8 * ++ring;   // DESIGN: the spots of a square ring
+	return ring;
+}
+static_assert(LastRing() == SPIRAL_RINGS && std::tuple_size_v<SpiralRows> <= 64, "a row of the spiral is one word");   // DESIGN: its bits
+
+// the spiral's rings first..last, isFree(dx, dz, x, z)
+template<class IsFree> bool Rings(int32_t first, int32_t last, Num reqX, Num reqZ, Num mu, const IsFree& isFree, Num& outX, Num& outZ) {
+	for (int32_t radius = first; radius <= last; ++radius) {
 		for (int32_t dx = -radius; dx <= radius; ++dx) {
 			const int32_t step = (dx == -radius || dx == radius) ? 1 : radius * 2;   // inner rows probed only at their ends
 			for (int32_t dz = -radius; dz <= radius; dz += step) {
-				++attempts;
 				const Num x = reqX + static_cast<Num>(dx) * mu;
 				const Num z = reqZ + static_cast<Num>(dz) * mu;
-				if (!isFree(x, z)) continue;
+				if (!isFree(dx, dz, x, z)) continue;
 				outX = x;
 				outZ = z;
 				return true;
@@ -1155,10 +1201,27 @@ bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& out
 	return false;
 }
 
-bool TakeSlot(Num reqX, Num reqZ, Num sizeMu, Num mu, const FreeSlotFn& canStand, AssignedGrid& assigned, Num& outX, Num& outZ) {
+} // namespace
+
+bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ) {
+	return Rings(1, SPIRAL_RINGS, reqX, reqZ, mu, [&](int32_t, int32_t, Num x, Num z) { return isFree(x, z); }, outX, outZ);
+}
+
+bool TakeSlot(Num reqX, Num reqZ, Num sizeMu, Num mu, const FreeSlotFn& canStand, AssignedGrid& assigned, Num& outX, Num& outZ, bool inOneGo) {
 	const FreeSlotFn isFree = [&](Num x, Num z) { return assigned.IsFree(x, z, sizeMu, mu, false) && canStand(x, z); };
 	Num x = reqX, z = reqZ;
-	if (!isFree(x, z) && !FindFreeSlot(reqX, reqZ, mu, isFree, x, z)) return false;
+	const auto search = [&] {
+		if (!inOneGo) return FindFreeSlot(reqX, reqZ, mu, isFree, x, z);
+		constexpr int32_t CLOSE_BY = 2;   // DESIGN: most units find a place this near; one by one is cheaper there
+		const auto one = [&](int32_t, int32_t, Num px, Num pz) { return isFree(px, pz); };
+		if (Rings(1, CLOSE_BY, reqX, reqZ, mu, one, x, z)) return true;
+		SpiralRows taken;
+		if (!assigned.SpiralTaken(reqX, reqZ, sizeMu, mu, false, taken)) return Rings(CLOSE_BY + 1, SPIRAL_RINGS, reqX, reqZ, mu, one, x, z);
+		return Rings(CLOSE_BY + 1, SPIRAL_RINGS, reqX, reqZ, mu, [&](int32_t dx, int32_t dz, Num px, Num pz) {
+			return ((taken[dx + SPIRAL_RINGS] >> (dz + SPIRAL_RINGS)) & 1u) == 0 && canStand(px, pz);
+		}, x, z);
+	};
+	if (!isFree(x, z) && !search()) return false;
 	assigned.Add({x, z, sizeMu, false});
 	outX = x;
 	outZ = z;

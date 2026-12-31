@@ -13,6 +13,7 @@
 #ifndef KT1_CORE_FORMATIONS_FORMATION_LAYOUT_H
 #define KT1_CORE_FORMATIONS_FORMATION_LAYOUT_H
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -257,11 +258,16 @@ bool PosIsFree(std::span<const AssignedSlot> assigned, Num x, Num z, Num sizeMu,
 // The slots handed out so far, kept in a hash grid so a probe tests only its neighbours instead of every slot (PosIsFree
 // over a 2,000-unit order scanned all of them per spiral probe). IsFree gives exactly PosIsFree(All(), ...): the same
 // boolean for any input (non-finite values and a reach wider than the grid fall back to the linear scan).
+constexpr int32_t SPIRAL_RINGS = 22;                      // the rings FindFreeSlot's probe cap reaches (FormationLayout.cpp checks it)
+using SpiralRows = std::array<uint64_t, 2 * SPIRAL_RINGS + 1>;
 class AssignedGrid {
 public:
 	explicit AssignedGrid(Num cell);
 	void Add(const AssignedSlot& s);
 	bool IsFree(Num x, Num z, Num sizeMu, Num mu, bool fly) const;
+	// kt1findplace 1: IsFree for every spot of the spiral round (reqX, reqZ) in one go. rows[dx + SPIRAL_RINGS] has bit dz + SPIRAL_RINGS
+	// set where IsFree is false. False: not worked out (values that are not finite), ask IsFree
+	bool SpiralTaken(Num reqX, Num reqZ, Num sizeMu, Num mu, bool fly, SpiralRows& rows) const;
 	size_t Size() const { return all_.size(); }
 	const std::vector<AssignedSlot>& All() const { return all_; }
 private:
@@ -279,7 +285,8 @@ using FreeSlotFn = std::function<bool(Num x, Num z)>;
 bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ);
 // a ground unit's place (PARITY:CAiFormationInstance.cpp:4067-4090): its own slot when it can stand there and no unit before it was given that
 // place, else the spiral's first such cell. The place is noted in `assigned`. False: none, nothing noted
-bool TakeSlot(Num reqX, Num reqZ, Num sizeMu, Num mu, const FreeSlotFn& canStand, AssignedGrid& assigned, Num& outX, Num& outZ);
+// `inOneGo` (kt1findplace 1): the outer rings are tested against one picture of the places given before, for the same place in the end
+bool TakeSlot(Num reqX, Num reqZ, Num sizeMu, Num mu, const FreeSlotFn& canStand, AssignedGrid& assigned, Num& outX, Num& outZ, bool inOneGo = false);
 
 // 03-035 (CAiFormationInstance, FRM-002 v2): one formation order planned per layer. Ground (land, naval) and air are
 // laid apart around the destination, each with its own slot grid and its own leader (LeaderOf; none: its lowest id).

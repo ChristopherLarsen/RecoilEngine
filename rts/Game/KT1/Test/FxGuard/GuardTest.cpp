@@ -69,6 +69,21 @@ KT1_CASE("FXG-OVERLAY", "lowers and gives back the player's values") {
 	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "1.5");
 }
 
+KT1_CASE("FXG-OVERLAY-MARKS", "where the marks fade by themselves, the limit leaves their values alone and gives back what it held") {
+	Fake f;
+	Overlay o;
+	o.Apply(true, true, f.Io(), false);
+	KT1_CHECK(f.set["KardashevDecalScale"].empty() && f.set["KardashevTrackScale"].empty());
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.5");
+	o.Apply(true, true, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "0");
+	o.Apply(true, true, f.Io(), false);
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "1");
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.5");
+	o.Apply(false, true, f.Io(), false);   // the player's decal switch still counts
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "0");
+}
+
 KT1_CASE("FXG-OVERLAY-PLAYER", "publishes the player's own value while it holds one, for once-per-match setup") {
 	Fake f;
 	f.set["KardashevDecalScale"] = "0.5";

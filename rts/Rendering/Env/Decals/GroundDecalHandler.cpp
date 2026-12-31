@@ -8,6 +8,7 @@
 #include "Game/CameraHandler.h"
 #include "GroundDecal.h"
 #include "GroundDecalHandler.h"
+#include "Game/KT1/Host/PictureCuts.h" // KT1 hook: AutoCut
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
@@ -854,7 +855,10 @@ void CGroundDecalHandler::Draw()
 	SupComFogMask::SetUniforms(decalShader, fogMaskBound); // supcom
 	KT1::TerrainStack::SetDecalRing(decalShader); // KT1 hook: terrain inset
 	decalShader->SetUniform("cutFade", SupComDecalCut::fade); // supcom: RND-005 R13 decal cut-off fade fraction
-	decalShader->SetUniform("cutZoom", SupComDecalCut::zoom); // KT1 hook: RND-006 R3 cut-offs against the camera zoom
+	decalShader->SetUniform("cutZoom", SupComDecalCut::zoom / KT1::PictureCuts::Now().markReach); // KT1 hook: RND-006 R3 cut-offs against the camera zoom; AutoCut
+
+	const auto& kt1Cuts = KT1::PictureCuts::Now(); // KT1 hook: AutoCut
+	decalShader->SetUniform("markShare", kt1Cuts.traces, kt1Cuts.plates);
 
 	if (visWater) {
 		decalShader->SetUniform("waterMinColor", waterRendering->minColor.x, waterRendering->minColor.y, waterRendering->minColor.z);
@@ -868,7 +872,7 @@ void CGroundDecalHandler::Draw()
 	if (shadowHandler.ShadowsLoaded())
 		decalShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
 
-	{ // KT1: draw only the TREAD_CAP tread tracks in view nearest to the camera (squared ground distance in the shader)
+	if (kt1Cuts.traces > 0.0f) { // KT1: draw only the TREAD_CAP tread tracks in view nearest to the camera (squared ground distance in the shader)
 		static std::vector<float> treadDist;
 		treadDist.clear();
 		const float frameNow = std::max(gs->frameNum, 0) + globalRendering->timeOffset;

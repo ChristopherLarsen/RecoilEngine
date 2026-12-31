@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudKit/Strings.h"
 #include "Game/KT1/Core/HudMarks/ZoomCap.h"
 #include "Game/KT1/Core/IconLexicon/IconConfig.h"
+#include "Game/KT1/Core/Input/ReticleMesh.h"
 #include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/Input/CameraPan.h"
@@ -1876,4 +1877,50 @@ KT1_CASE("INPUT-ARMED-SELECTION", "OR16: a new selection ends the armed order un
 	KT1_CHECK(KeepArmed({1, 2, 3}, {1, 2, 3}) && KeepArmed({1, 2, 3}, {1, 3}) && KeepArmed({1, 2, 3}, {2}));
 	KT1_CHECK(!KeepArmed({1, 2, 3}, {}) && !KeepArmed({1, 2}, {1, 2, 3}) && !KeepArmed({1, 2}, {1, 4}) && !KeepArmed({1, 2}, {3}));
 	KT1_CHECK(KeepArmed({}, {}) && !KeepArmed({}, {5}));
+}
+
+KT1_CASE("INPUT-RETICLE-MESH", "KT1ReticleBatch: one strip with the points of every band drawn by itself, in the same order") {
+	const auto height = [](float x, float z) { return std::sin(x * 0.05f) * 9.0f + z * 0.1f; };
+	const ReticleStyle look{1.5f, 6.0f, 0.6f, {0.0f, 0.7f}, {0.0f, 0.0f}, {1.0f, 0.95f}};
+	const std::vector<ReticleSite> sites{{100, 200, -50, 18, 0.9f, 1}, {150, 210, 30, 6, 0.6f, 1}, {-40, 900, 0, 70, 3.5f, 0.4f}};
+	std::vector<ReticlePoint> plain;
+	const auto band = [&](const ReticleSite& p, const Bracket& pts, float d1, float d2, ReticleTone a, ReticleTone b) {   // KT1InputReticle.cpp Band
+		const auto off = MitreOffsets(pts);
+		for (size_t i = 0; i + 1 < pts.size(); ++i) {
+			const float sx = pts[i + 1].x - pts[i].x, sz = pts[i + 1].z - pts[i].z;
+			const int steps = std::max(1, static_cast<int>(std::ceil(std::hypot(sx, sz) / look.step)));
+			for (int j = i == 0 ? 0 : 1; j <= steps; ++j) {
+				const float t = static_cast<float>(j) / static_cast<float>(steps);
+				const float x = p.x + pts[i].x + sx * t, z = p.z + pts[i].z + sz * t;
+				const float ox = off[i].x + (off[i + 1].x - off[i].x) * t, oz = off[i].z + (off[i + 1].z - off[i].z) * t;
+				for (const auto& [d, tone]: {std::pair{d1, a}, std::pair{d2, b}})
+					plain.push_back({x + ox * d, std::max(height(x + ox * d, z + oz * d), p.base) + look.lift, z + oz * d, tone.grey, tone.grey, tone.grey, tone.alpha});
+			}
+		}
+	};
+	constexpr std::array<Xz, 4> SIGNS{{{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -1.0f}}};
+	for (const auto& p: sites) for (const auto& s: SIGNS) {
+		const float h = p.stroke * 0.5f, glow = look.glow * p.share;
+		const auto b = ReticleBracket(p.half, s.x, s.z, p.share);
+		band(p, b, -h, h, look.edge, look.edge);
+		band(p, b, h, h + glow, look.edge, look.out);
+		band(p, b, -h, -h - glow, look.edge, look.out);
+	}
+	for (const auto& p: sites) for (const auto& s: SIGNS) band(p, ReticleBracket(p.half, s.x, s.z, p.share), -p.stroke * 0.5f, p.stroke * 0.5f, look.white, look.white);
+
+	ReticleMesh mesh;
+	mesh.Build(sites, look, height);
+	const auto& strip = mesh.Build(sites, look, height);   // the second picture starts afresh
+	// the triangles that have an area are those of the bands
+	const auto same = [](const ReticlePoint& a, const ReticlePoint& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+	std::vector<ReticlePoint> kept;
+	for (size_t i = 0; i < strip.size(); ++i) {
+		if (i > 0 && same(strip[i], strip[i - 1]) && i + 2 < strip.size() && same(strip[i + 1], strip[i + 2])) { ++i; continue; }   // a join: two points
+		kept.push_back(strip[i]);
+	}
+	KT1_CHECK_EQ(kept.size(), plain.size());
+	bool equal = kept.size() == plain.size();
+	for (size_t i = 0; equal && i < kept.size(); ++i) equal = kept[i] == plain[i];
+	KT1_CHECK(equal);
+	KT1_CHECK(mesh.Build({}, look, height).empty());
 }
