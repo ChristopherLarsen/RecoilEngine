@@ -119,6 +119,8 @@ protected:
 			{"api", "hudQueueEdit.LoadSelected", "loadselected"},
 			{"api", "hudQueueEdit.DockDamaged", "dockdamaged"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
+			{"api", "hudQueueEdit.RowPress", "rowpress", {"hudOrderLines.QueueKey"}},
+			{"api", "hudQueueEdit.RowRelease", "rowrelease"},
 			{"api", "hudQueueEdit.Grabs", "grabs", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
@@ -195,6 +197,17 @@ protected:
 		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
+		if (name == "rowpress") {
+			const auto m = Input::Mouse();
+			return Answer(PressRemove(ArgBool(KEY), m.x, m.y));
+		}
+		if (name == "rowrelease") {
+			if (removing) {
+				const auto m = Input::Mouse();
+				Release(m.x, m.y);
+			}
+			return 0;
+		}
 		if (name == "draghidden") return Answer(drag && drag->hidden);   // OR17: checks
 		if (name == "patroldrop") {
 			if (drag) return Answer(false);
@@ -498,17 +511,20 @@ private:
 		return 1;
 	}
 
+	// the right press that takes an order away; also the one a message row holds while Ctrl is down (it has no use for it)
+	bool PressRemove(bool key, float x, float y) {
+		removing.reset();
+		if (!key || !U::Keys().shift || !U::Keys().ctrl || OnMap(x, y)) return false;
+		removing = At(x, y);
+		if (removing) HoldPoints(*removing, true);
+		return removing.has_value();
+	}
+
 	bool Press(bool key, float x, float y, int button) {
 		convert.reset();
 		removing.reset();
 		// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): Shift+Ctrl+right-click takes a queued order away, at the release
-		if (key && button == Input::RIGHT_BUTTON && U::Keys().shift && U::Keys().ctrl && !HudKit::OverHud() && !OnMap(x, y)) {
-			removing = At(x, y);
-			if (removing) {
-				HoldPoints(*removing, true);
-				return true;
-			}
-		}
+		if (button == Input::RIGHT_BUTTON && !HudKit::OverHud() && PressRemove(key, x, y)) return true;
 		if (CoordinatePress(key, x, y, button)) return true;
 		if (area && button != Input::LEFT_BUTTON) {   // no circle; the press's order stands, so Attack ends as at the release
 			if (!area->shift || !U::Keys().shift) Input::Disarm();
