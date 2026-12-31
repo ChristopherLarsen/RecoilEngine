@@ -272,6 +272,17 @@ KT1_CASE("MOVE-FULL-GOAL-REST", "a step into a parked unit is put back, along it
 	KT1_CHECK(putBack(0.0f, 6.5f, 0.0f, -0.1f));
 }
 
+KT1_CASE("MOVE-FRONT-SLIDE", "FAC-002-U (tm-fac-4 at 10 steps): the slide along a factory's front into the tank parked beside it is put back, the one away from it is not") {
+	// the slide of step 1962 and the way between the two tanks, one turned 32 degrees; boxes of 3 by 3.5 half
+	const auto leaving = [](float x, float z) { return ContactBox{x, 0.0f, z, -0.53f, 0.848f, 3.0f, 3.0f, 3.5f}; };
+	const ContactBox parked{0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 3.0f, 3.0f, 3.5f};
+	const auto putBack = [&](float x, float z, float sx, float sz) { return StepPutBack(BoxOverlap(leaving(x, z), parked), BoxOverlap(leaving(x + sx, z + sz), parked)); };
+	KT1_CHECK(putBack(-4.04f, -3.82f, 0.77f, 0.49f));
+	KT1_CHECK(putBack(-3.32f, -3.82f, 0.76f, 0.48f));      // the further in, the same
+	KT1_CHECK(!putBack(-4.04f, -3.82f, -0.77f, -0.49f));   // the other way along the front
+	KT1_CHECK(!putBack(-12.0f, -3.82f, 0.77f, 0.49f));     // nobody near
+}
+
 KT1_CASE("MOVE-CONTACT-REACH", "PTH-002-J (pth_m1 seed 17): a neighbour whose box still overlaps is found, though its centre is past its radius") {
 	// pth_m1: 8 by 8 half, search 8 + 8 + 4; pth_m2: 16 by 16 half, radius 6.93. Corner to corner, turned an eighth
 	const float reach = 20.0f, radius = 6.93f, out = CornerOut(16.0f, 16.0f, radius);
