@@ -18,7 +18,8 @@ namespace KT1::Core::UnitScript {
 constexpr float BAY_DOOR_ANGLE = 1.5707964f;   // DESIGN: doors swing 90 degrees open
 constexpr float BAY_DOOR_SPEED = 3.1415927f;   // DESIGN: 180 degrees a second
 
-// The Wolf's second shoulder belongs to weapon 1. Older Deputies have no pair.
+// Two mounts that share weapon 1 and turn together: the Wolf's shoulders, and the ball turrets of two T1 anti-air tanks.
+// An older model without the whole pair keeps its one turning mount.
 struct DeputyCannons {
 	int yaw = -1, barrel = -1, muzzle = -1;
 	bool Active() const { return yaw >= 0; }
@@ -26,9 +27,10 @@ struct DeputyCannons {
 
 template<class Find>
 DeputyCannons FindDeputyCannons(std::string_view unit, std::size_t weapons, Find find) {
-	if (unit != "t3_land_deputy_a" || weapons != 1) return {};
+	const bool balls = unit == "t1_land_aa_y" || unit == "t1_land_aa_z";
+	if ((unit != "t3_land_deputy_a" && !balls) || weapons != 1) return {};
 	if (find("turret1") < 0 || find("barrel1") < 0 || find("muzzle1") < 0) return {};
-	const DeputyCannons other{find("turret2"), find("barrel2"), find("muzzle2")};
+	const DeputyCannons other{find("turret2"), find(balls ? "barrel1b" : "barrel2"), find(balls ? "muzzle1b" : "muzzle2")};
 	if (other.yaw < 0 || other.barrel < 0 || other.muzzle < 0) return {};
 	return other;
 }
