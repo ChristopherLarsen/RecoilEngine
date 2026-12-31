@@ -48,7 +48,7 @@ struct SpeedChoices {
 	// pieces are placed in one pass (CUnitScript), 128 feet are set on the ground on all threads (GroundStance), 256 all threads look which
 	// units' sight states change (CUnitHandler::UpdateUnitLosStates), 512 a redirected move's tie points are asked nearest first, and one surely
 	// out of reach without a fill toward it (Orders/TieBreak.h, Move/ReachPockets.h). 8 checks these too
-	int stepLight = 503;
+	int stepLight = 1015;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	int orderAsk = 1;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
