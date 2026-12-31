@@ -10,6 +10,7 @@
 #include <vector>
 #include <atomic>
 #include <future>
+#include <thread>
 
 #include <catch_amalgamated.hpp>
 
@@ -335,6 +336,98 @@ TEST_CASE("test_parallel_gtn_cost")
 	}
 
 	LOG("[%s::test_parallel_gtn_cost] %.6fms (avg)", __func__, totalCost / threads);
+}
+
+// KT1: a for_mt returns when its jobs are done, while a worker can still have the group's address in its queue. The pool has 256
+// groups for each place in the code. One worker is kept busy for more calls than that, then comes back in the middle of the next
+// ones. Every index must run once, by the function of its own call
+static void LateWorker(int rounds, int calls, std::atomic<int>& wrong)
+{
+	std::vector<int> done(ThreadPool::GetNumThreads() * 4);
+
+	for (int round = 0; round < rounds; ++round) {
+		std::atomic<bool> started(false), go(false), left(false);
+
+		auto busy = new SyncTask([&]() -> int {
+			started = true;
+			while (!go) std::this_thread::yield();
+			left = true;
+			return 0;
+		});
+		auto result = busy->GetFuture();
+		busy->wantedThread.store(1);
+		ThreadPool::PushTaskGroup(busy);
+		while (!started) std::this_thread::yield();
+
+		for (int call = 0; call < calls * 2; ++call) {
+			if (call == calls) go = true;
+
+			std::fill(done.begin(), done.end(), -1);
+			for_mt(0, int(done.size()), [&done, &wrong, call](const int i) {
+				if (done[i] != -1) ++wrong;
+				done[i] = call;
+			});
+			for (int d: done) {
+				if (d != call) ++wrong;
+			}
+		}
+		result.get();
+	}
+}
+
+TEST_CASE("test_late_worker")
+{
+	ThreadPool::SetThreadCount(ThreadPool::GetMaxThreads());
+	REQUIRE(ThreadPool::HasThreads());
+
+	std::atomic<int> wrong(0);
+	LateWorker(20, 600, wrong);
+	CHECK(wrong == 0);
+
+	// a longer time between the new counter and the new function changes nothing: nobody late can come in
+	ThreadPool::planted.gapMicroSecs = 20;
+	LateWorker(20, 600, wrong);
+	ThreadPool::planted.gapMicroSecs = 0;
+	CHECK(wrong == 0);
+}
+
+// hidden, run by name: the fault put back in. It MUST fail (or crash), else test_late_worker proves nothing
+TEST_CASE("planted_late_worker", "[.planted]")
+{
+	ThreadPool::SetThreadCount(ThreadPool::GetMaxThreads());
+	REQUIRE(ThreadPool::HasThreads());
+
+	std::atomic<int> wrong(0);
+	ThreadPool::planted.reuseHeld = true;
+	ThreadPool::planted.gapMicroSecs = 20;
+	LateWorker(20, 600, wrong);
+	ThreadPool::planted.reuseHeld = false;
+	ThreadPool::planted.gapMicroSecs = 0;
+	CHECK(wrong == 0);
+}
+
+// a job that deletes itself can be gone before PushTaskGroup returns: for the address or thread sanitizer
+TEST_CASE("test_self_deleting")
+{
+	ThreadPool::SetThreadCount(ThreadPool::GetMaxThreads());
+	REQUIRE(ThreadPool::HasThreads());
+
+	std::atomic<int> ran(0);
+	std::vector<std::shared_future<int>> results;
+
+	for (int i = 0; i < 20000; ++i) {
+		results.push_back(ThreadPool::Enqueue([&ran](const int n) { ++ran; return n; }, i));
+	}
+	for (int i = 0; i < 20000; ++i) {
+		if (results[i].get() != i) FAIL("answer of another job");
+	}
+	CHECK(ran == 20000);
+
+	for (int i = 0; i < 200; ++i) {
+		const auto one = []() -> int { return 1; };
+		const auto add = [](int a, std::shared_future<int> b) -> int { return (a + b.get()); };
+		if (parallel_reduce<SyncTask<decltype(one)>>(one, add) != ThreadPool::GetNumThreads()) FAIL("a thread's answer is missing");
+	}
 }
 
 TEST_CASE("Cleanup")
