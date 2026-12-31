@@ -3615,6 +3615,14 @@ void CGroundMoveType::HandleUnitCollisions(
 						first->speed.w, first->moveType->GetMaxSpeed(), PushWeight(collider), PushWeight(collidee), FRAMES_PER_TICK);
 					KT1::Core::Move::PushDirection(separationVect.x, separationVect.z, collider->id > collidee->id, push.x, push.z);
 					push *= step;
+					// KT1 hook: PTH-002-F, below 30 steps a second only as far as parts the pair. Switch SupComPushParts, default 1
+					if constexpr (KT1::Core::Move::SteersNow(GAME_SPEED)) {
+						static const SupComSimSwitch::Switch pushParts{"SupComPushParts", true};
+						const float otherStep = pushCollidee? KT1::Core::Move::BoxPushStep(boxOverlap, 2.0f * std::max(firstHalf.x, firstHalf.z),
+							first->speed.w, first->moveType->GetMaxSpeed(), PushWeight(collidee), PushWeight(collider), FRAMES_PER_TICK): 0.0f;
+						if (pushParts)
+							push *= KT1::Core::Move::BoxPushPart(boxOverlap, step + otherStep, GAME_SPEED);
+					}
 				} else {
 					push = CalculatePushVector(colliderParams, collideeParams, allowUCO, separationVect, collider, collidee);
 				}

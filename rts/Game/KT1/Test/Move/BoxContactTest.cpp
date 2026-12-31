@@ -84,6 +84,18 @@ KT1_CASE("MOVE-DS253-PUSH", "the push is split by mass and runs along the line b
 	KT1_CHECK_EQ(BoxPushStep(-1.0f, 8.8f, 1.0f, 1.0f, 10.0f, 10.0f, 3.0f), 0.0f);
 }
 
+KT1_CASE("MOVE-PUSH-PARTS", "a pair that only touches gets one frame of 30's push at 10 steps a second, a deep one all of it; at 30 nothing changes") {
+	const float apart = 4.4f;   // a step of 10: half a side of 8.8
+	KT1_CHECK_EQ(BoxPushPart(0.01f, apart, 30), 1.0f);
+	KT1_CHECK_EQ(BoxPushPart(9.0f, apart, 30), 1.0f);
+	KT1_CHECK(Near(BoxPushPart(0.01f, apart, 10), 1.0f / 3.0f));
+	KT1_CHECK(Near(BoxPushPart(1.4f, apart, 10), 1.0f / 3.0f));
+	KT1_CHECK(Near(BoxPushPart(1.5f, apart, 10), 2.0f / 3.0f));
+	KT1_CHECK_EQ(BoxPushPart(3.0f, apart, 10), 1.0f);
+	KT1_CHECK_EQ(BoxPushPart(9.0f, apart, 10), 1.0f);
+	KT1_CHECK_EQ(BoxPushPart(1.0f, 0.0f, 10), 1.0f);   // nobody can be pushed: ends
+}
+
 // M21P: units on a line in elmos, driven as GroundMoveType's collision pass and SupComGroundMoveType do it: each step a unit
 // drives or is pushed, then the scan of a tick's last step finds the pairs that touch.
 namespace {

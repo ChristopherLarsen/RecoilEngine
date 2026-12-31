@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Move/ContactRoot.h"
 
 namespace KT1::Core::Move {
@@ -156,6 +158,16 @@ inline float BoxPushStep(float penetration, float ownerLongSide, float ownerSpee
 	const float massSum = ownMass + otherMass;
 	const float share = (massSum > 0.0f) ? otherMass / massSum : 0.5f;
 	return (base / framesPerTick + step) * share;
+}
+
+// How much of a step's push a pair takes at fewer than 30 steps a second (PTH-002-F): as many frames of 30 as part it. At 30 a pair that
+// only touches is apart after one frame's push and gets no more; a whole step of 10 threw it three times as far, into the next unit.
+// apart: what the whole step's push of both puts between them. 1 at 30.
+inline float BoxPushPart(float penetration, float apart, int32_t stepsPerSecond) {
+	const int32_t frames = PerStep::InStep(stepsPerSecond);
+	int32_t used = 1;
+	while (used < frames && apart * static_cast<float>(used) < penetration * static_cast<float>(frames)) ++used;
+	return used < frames ? static_cast<float>(used) / static_cast<float>(frames) : 1.0f;
 }
 
 // PARITY:lua.nx2 blueprints-units.lua:829-844, Unit.cpp:289-292 a unit's weight in a push: max health x body volume in map units,
