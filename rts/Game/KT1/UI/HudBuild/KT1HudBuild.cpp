@@ -465,6 +465,10 @@ void HudBuild::Rebuild() {
 	}
 	ChooseTier(sel, model);
 	if (deck == Deck::Builder && type != B::SELECTION) type = B::BUILD;
+	// Bulkhead (the mock-up): an army or buildings that make nothing show their types alone; an upgrade is a tile of the orders
+	const bool typesOnly = Bulkhead() && deck == Deck::Plain && Producers().empty() && !B::TypeUsable(usable, B::UPGRADES);
+	if (typesOnly) type = B::SELECTION;
+	Class("build", "deck-types", typesOnly);
 	Class("build", "deck-build", deck == Deck::Builder);
 	Class("build", "deck-factory", deck == Deck::Factory);
 	if (deck != Deck::Plain) DeckTabs(model, sel);

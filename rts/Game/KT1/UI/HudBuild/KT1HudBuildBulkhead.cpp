@@ -21,6 +21,8 @@ using HudKit::Class;
 namespace {
 constexpr int ICON = 36;                  // DESIGN: the work line's pictures, dp
 constexpr int WAITING = 4;                // DESIGN (the mock-up): waiting pictures before "+N"
+constexpr int GUARD = 25;                  // DESIGN: the engine's guard order
+constexpr size_t LOOK = 40;               // DESIGN: builders of a selection looked at for work in progress
 constexpr float SAMPLE = 1.0f;            // DESIGN: seconds between the samples of the work's speed
 std::string GroupId(int g) { return "bt-g" + std::to_string(g); }
 std::string TypeTabId(int t) { return std::string("bt-c") + B::TYPE_ID[t]; }
@@ -167,10 +169,16 @@ void HudBuild::DeckGrid(const Model& model) {
 	CellListeners(1, static_cast<int>(cells.size()));
 }
 
-// the structures a lone builder has waiting, behind the one it works on
+// the first structure in a builder's orders
+const HudBuild::Def* HudBuild::FirstOrder(int unit) const {
+	for (const auto& o: U::Orders(L, unit)) if (o.id < 0) if (const auto* def = U::Find(-o.id)) return def;
+	return nullptr;
+}
+
+// the structures a lone builder has waiting, behind the one it works on or is on its way to
 std::string HudBuild::DeckOrders(int unit) {
 	const auto now = U::Building(L, unit);
-	const auto* current = now ? U::Of(L, *now) : nullptr;
+	const auto* current = now ? U::Of(L, *now) : Paused(unit) ? nullptr : FirstOrder(unit);
 	std::string rml;
 	int shownCells = 0, more = 0;
 	bool skipped = false;
@@ -193,14 +201,23 @@ void HudBuild::DeckNow() {
 	if (e == nullptr) return;
 	const auto sel = M::Selection();
 	const auto producers = Producers();
-	const int unit = !producers.empty() ? producers.front() : sel.size() == 1 ? sel.front() : 0;
+	int unit = !producers.empty() ? producers.front() : sel.size() == 1 ? sel.front() : 0;
+	if (unit == 0)                                // several builders: the first that is at work
+		for (size_t i = 0; i < std::min(sel.size(), LOOK) && unit == 0; ++i) if (U::Building(L, sel[i])) unit = sel[i];
 	const auto now = unit != 0 ? U::Building(L, unit) : std::nullopt;
 	const auto* def = now ? U::Of(L, *now) : nullptr;
 	std::string rml;
 	float share = 0.0f;
-	if (def == nullptr) {
+	const bool paused = unit != 0 && Paused(unit);
+	const auto* next = def == nullptr && producers.empty() && unit != 0 && !paused ? FirstOrder(unit) : nullptr;
+	if (next != nullptr) {                        // on its way to the site
 		job = {};
-		rml = std::string("<div class=\"nidle\">") + (unit != 0 && Paused(unit) ? "Paused" : "Idle") + "</div>";
+		rml = "<div class=\"npic\">" + Image(next, ICON, true) + "</div><span class=\"nname\">" + Esc(next->title) + "</span><span class=\"ntime\">--:--</span>";
+	} else if (def == nullptr) {
+		job = {};
+		const auto orders = producers.empty() && unit != 0 ? U::Orders(L, unit, 1) : std::vector<U::Order>{};
+		const char* word = paused ? "Paused" : orders.empty() ? "Idle" : orders.front().id == GUARD ? "Assisting" : "Not building";
+		rml = std::string("<div class=\"nidle\">") + word + "</div>";
 	} else {
 		share = M::Unit(L, *now).build;
 		const float at = HudKit::Now();
