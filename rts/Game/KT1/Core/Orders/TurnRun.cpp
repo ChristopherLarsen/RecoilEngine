@@ -783,6 +783,8 @@ bool CheckAssist(Actor& a, UnitId unit, UnitId guarded) {
 	const DenseIndex::Slot slot = SlotOf(a, unit);
 	if (def == nullptr || slot == DenseIndex::NONE || !def->Has(DefFlag::Assists))
 		return false;
+	if (!def->Has(DefFlag::FactoryOrPlant) && !HelpsCharge(*def))
+		return false;   // it has a build rate for what it makes itself (a carrier, a missile ship): its guard only follows
 	std::vector<OrderView>& queue = a.scratch.guard;
 	a.port.Queue(unit, GUARD_READ, queue);
 	OwnStep& own = a.state.own[slot];
