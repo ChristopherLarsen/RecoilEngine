@@ -25,6 +25,7 @@
 #include "Sim/Units/CommandAI/BuilderCAI.h"
 #include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/GuardQuiet.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
@@ -448,5 +449,8 @@ bool EngineActPort::Insert(CO::UnitId unit, const CO::StepOrderSpec& order, uint
 	KT1LinkFront(unitHandler.GetUnit(unit)->commandAI->commandQue);   // DS-000042: an assist, a walk round, a side job goes with its order
 	return true;
 }
+
+void EngineActPort::ReaimBegins(CO::UnitId unit) { if (write) GuardQuiet::Begin(unit); }
+void EngineActPort::ReaimEnds() { GuardQuiet::End(); }
 
 } // namespace KT1::Orders

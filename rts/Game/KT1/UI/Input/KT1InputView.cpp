@@ -7,18 +7,23 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/Core/Input/CameraPositions.h"
+#include "Game/KT1/Core/Input/KeptOutline.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/HudActions.h"
+#include "Game/KT1/Prof/KT1ScopeTimer.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Rendering/GL/myGL.h"
+#include "System/Config/ConfigHandler.h"
 
 #include <map>
 #include <sstream>
+
+CONFIG(int, KT1RingOutlineRate).defaultValue(0).minimumValue(0).maximumValue(60).description("How often a second the merged outline of the range rings is worked out while units move; its arcs follow their units in every picture. 0: in every picture.");
 
 namespace KT1 {
 namespace {
@@ -350,6 +355,7 @@ private:
 		g.layer = !placing && I::Intel(filter) && filters.Merged(filter) ? -1 : layer;      // the combined intel section is drawn once, by Merged
 		g.alone = alone;
 		g.step = shade;
+		g.unit = owner;
 		drawn.push_back(std::move(g));
 		return true;
 	}
@@ -392,11 +398,25 @@ private:
 			if (g.layer == 0) Whole(i, g.step);
 			else if (g.layer > 0) layers[{g.filter, g.layer}].push_back(i);
 		}
+		const int rate = configHandler->GetInt("KT1RingOutlineRate");
+		std::erase_if(kept, [&](const auto& k) { return rate <= 0 || !layers.contains(k.first); });
 		std::vector<I::RingBand> bands;
+		std::vector<int> owners;
 		for (const auto& [key, rings]: layers) {
 			bands.clear();
 			for (const size_t i: rings) bands.push_back({drawn[i].x, drawn[i].z, drawn[i].inner, drawn[i].r});
-			for (const auto& e: I::LayerEdges(bands)) {
+			std::vector<I::RingEdge> edges;
+			{
+				const Prof::ScopeTimer timer("KT1::Rings::Outline");
+				if (rate <= 0) edges = I::LayerEdges(bands);
+				else {
+					owners.clear();
+					for (const size_t i: rings) owners.push_back(drawn[i].unit);
+					// what was just selected shows at once; the overlay's other units come and go with the view and can wait
+					edges = kept[key].Edges(bands, owners, HudKit::Now(), 1.0f / static_cast<float>(rate), key.second == SELECTED);
+				}
+			}
+			for (const auto& e: edges) {
 				labelEdges.push_back({rings[e.band], e.inner, e.from, e.to});
 				const auto& g = drawn[rings[e.band]];
 				Arc(g, e.inner ? g.inner : g.r, e.from, e.to, e.inner ? g.innerWidth : g.width, g.step);
@@ -461,6 +481,7 @@ private:
 		g.width = width;
 		g.innerWidth = I::InnerWidth(width);
 		g.layer = OTHERS;
+		g.unit = unit;
 		drawn.push_back(std::move(g));
 		++weapons;
 	}
@@ -527,6 +548,7 @@ private:
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
 			Join(picked, u == hovered);
+			owner = u;
 			Weapons(*d, *p, alpha, width, u);
 			const float reach = BuildReach(*d);
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, alpha) * alpha, I::RingWidth(BUILD_WIDTH, zoom.iconAlpha)}, "build", d->title)) ++weapons;
@@ -540,6 +562,7 @@ private:
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
 			if (!p) continue;
+			owner = u;
 			Weapons(*d, *p, alpha, width, u);
 			// the build range profile is asked over the units in view like the others (RangeRenderer.cpp:1612-1619)
 			if (const float reach = BuildReach(*d); reach > 0.0f
@@ -565,9 +588,12 @@ private:
 			if (!p || seen.beingBuilt) continue;
 			const float intelWidth = I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha);
 			Join(picked, u == hovered);
+			owner = u;
 			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * alpha, intelWidth, u);
 		}
+		owner = -1;
 		if (scope.preview) Preview(m, alpha, width);
+		const Prof::ScopeTimer timer("KT1::Rings::Draw");   // the outline in it, the gathering above not
 		DrawRings();
 		if (!filters.text.empty()) Merged();
 		glLineWidth(1.0f);
@@ -614,6 +640,8 @@ private:
 	std::vector<I::RingEdge> labelEdges;   // same lifetime, indices into drawn
 	static constexpr int SELECTED = 1, OTHERS = 2;   // the merged layers: the selection, and every other unit's (the all-units options)
 	int layer = 0;                         // the layer Ring puts the next rings in
+	int owner = -1;                        // the unit they belong to
+	std::map<std::pair<std::string, int>, I::KeptOutline> kept;   // KT1RingOutlineRate: a layer's
 	bool alone = false;
 	I::RingStep shade = I::RingStep::Overlay;   // and their shade
 	bool combined = false;                 // the overlay is on with one ring for the military section

@@ -45,7 +45,9 @@ namespace KT1::StepCosts {
 		// first look at it; inside that a new move goal, its path request and its sound.
 		// Inside GVAsk: our own rules (AllowChain), and the Lua test gadgets that no player's match has. A rule that gives an order
 		// itself is asked again inside its own time, so GVRules counts that order twice
-		GVAsk, GVTell, GVQueue, GVGoal, GVPath, GVSound, GVRules, GVLua, Parts };
+		GVAsk, GVTell, GVQueue, GVGoal, GVPath, GVSound, GVRules, GVLua,
+		// the interface told of an order given or ended (calls: one each): in GVTell and in GVQueue, and wherever else an order ends
+		GVHud, Parts };
 	inline constexpr int SubFirst = OPre;
 	inline constexpr int SliceParts = Passes + 1;
 	inline std::array<long long, Parts> times{};

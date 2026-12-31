@@ -225,6 +225,7 @@ struct RangeRing {
 	int layer = 0;                        // 0: drawn whole on its own; > 0: merged with the layer's other rings; < 0: a combined section's
 	bool alone = false;                   // in a layer and also drawn whole (the hovered unit)
 	RingStep step = RingStep::Overlay;    // its shade in its layer; the ring drawn whole on top has the hovered one
+	int unit = -1;                        // whose it is; -1: the structure being placed
 };
 struct Arc { float x = 0, z = 0, r = 0, from = 0, to = 0; size_t source = 0; };
 // the outer outline of circles: each circle's arcs outside every other circle
