@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -186,11 +187,15 @@ public:
 			at = end + 1;
 		}
 	}
-	std::string Rml(float length) const {
+	// colour(team): a mark in its player's colour; without it the sheet's own colours
+	std::string Rml(float length, const std::function<std::string(int)>& colour = {}) const {
 		std::string out = "<div id=\"sv-tl-fill\"></div>";
-		for (size_t i = 0; i < marks.size(); ++i)
-			out += HudKit::Fmt("<div class=\"sv-mark %s\" id=\"sv-mark%d\" style=\"left: %.2f%%;\"></div>", marks[i].kind.c_str(),
-				static_cast<int>(i) + 1, static_cast<double>(100.0f * std::min(1.0f, marks[i].t / length)));   // KT1 lint: allow double (printf argument); DESIGN: percent
+		for (size_t i = 0; i < marks.size(); ++i) {
+			const auto ink = colour ? colour(marks[i].team) : std::string();
+			out += HudKit::Fmt("<div class=\"sv-mark %s\" id=\"sv-mark%d\" style=\"left: %.2f%%;%s\"></div>", marks[i].kind.c_str(),
+				static_cast<int>(i) + 1, static_cast<double>(100.0f * std::min(1.0f, marks[i].t / length)),   // KT1 lint: allow double (printf argument); DESIGN: percent
+				ink.empty() ? "" : (" background-color: " + ink + ";").c_str());
+		}
 		return out + "<div id=\"sv-tl-knob\"></div>";
 	}
 	// the mark under the mouse (within 5 px)
@@ -211,6 +216,50 @@ private:
 	std::vector<Mark> marks;
 	std::set<std::string> seen;
 };
+
+// Who was ahead, over the part of a replay that has been watched: the first side's share of both sides' score, one value
+// for each piece of the bar. The score panel hands in the share of now, the bar keeps it by time.
+class Lead {
+public:
+	static constexpr int PIECES = 60;     // DESIGN: the columns of the graph
+	struct Now { float share = 0.5f; std::string first, second; };   // the colours of the two sides
+	std::optional<Now> now;               // nothing: not two sides
+
+	void Watch(const std::string& recording) {   // a jump back plays the same recording again and keeps what was seen
+		if (recording == file) return;
+		file = recording;
+		seen.fill(std::nullopt);
+		now.reset();
+	}
+	void Note(float t, float length) {
+		if (!now || length <= 0.0f || t < 0.0f) return;
+		const auto at = static_cast<size_t>(std::min(static_cast<float>(PIECES - 1), PIECES * t / length));
+		if (!seen[at]) seen[at] = now->share;
+	}
+	size_t Count() const { return static_cast<size_t>(std::count_if(seen.begin(), seen.end(), [](const auto& s) { return s.has_value(); })); }
+	// above the middle the first side leads, below it the second
+	std::string Rml() const {
+		if (!now || Count() == 0) return {};
+		std::string out = "<div class=\"sv-lead\"><div class=\"sv-even\"></div>";
+		for (size_t i = 0; i < seen.size(); ++i) {
+			if (!seen[i]) continue;
+			constexpr float STEEP = 5.0f, HALF = 48.0f;   // DESIGN (the mock-up): a lead of a fifth fills the half; percent of the graph
+			const float lead = std::clamp((*seen[i] - 0.5f) * STEEP, -1.0f, 1.0f) * HALF;
+			out += HudKit::Fmt("<div class=\"sv-ahead\" style=\"left: %.2f%%; %s: 50%%; height: %.1f%%; background-color: %s;\"></div>",
+				static_cast<double>(100.0f * i / PIECES), lead >= 0.0f ? "bottom" : "top", static_cast<double>(std::abs(lead)),   // KT1 lint: allow double (printf argument)
+				(lead >= 0.0f ? now->first : now->second).c_str());
+		}
+		return out + "</div>";
+	}
+
+private:
+	std::string file;
+	std::array<std::optional<float>, PIECES> seen;
+};
+inline Lead& WhoLeads() {
+	static Lead lead;
+	return lead;
+}
 
 inline std::string Time(std::optional<float> seconds) {
 	if (!seconds) return "--:--";

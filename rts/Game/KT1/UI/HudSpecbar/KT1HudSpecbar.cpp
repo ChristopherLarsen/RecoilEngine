@@ -85,6 +85,7 @@ protected:
 		if (!M::Replay()) return;
 		markFile = M::LocalReplay();
 		marks.Load(M::Config("KardashevReplayMarks"), markFile);
+		B::WhoLeads().Watch(markFile);
 		const auto seek = M::Config("KardashevReplaySeek");   // a seek handed over by a restart
 		if (seek.empty()) return;
 		M::SetConfig("KardashevReplaySeek", "");
@@ -299,16 +300,23 @@ private:
 				lines.push_back("<div class=\"sv-ev\">" + B::Time(static_cast<float>(mark.t)) + "  " + Esc(army ? army->name : std::string())
 					+ (mark.kind == "commander" ? " lost a commander" : " was beaten") + "</div>");
 			}
-			card = "<div id=\"sv-card\">";
+			card = "<div id=\"sv-card\">" + B::WhoLeads().Rml();
 			for (size_t i = lines.size() > 4 ? lines.size() - 4 : 0; i < lines.size(); ++i) card += lines[i];   // DESIGN (the plan): four
 			card += lines.empty() ? "<div class=\"sv-ev\">Nothing has happened yet</div></div>" : "</div>";
 		}
-		if (drawnMarks == marks.All().size() && drawnSeen == seen) return;
+		const size_t led = card.empty() ? 0 : B::WhoLeads().Count();
+		if (drawnMarks == marks.All().size() && drawnSeen == seen && drawnLed == led) return;
 		drawnSeen = seen;
+		drawnLed = led;
 		auto* timeline = HudKit::El("sv-tl");
 		if (timeline == nullptr) return;
 		drawnMarks = marks.All().size();
-		timeline->SetInnerRML(marks.Rml(*length) + card);
+		// Bulkhead (the mock-up): a mark has its player's colour
+		const auto colour = [](int team) {
+			const auto army = M::Army(team);
+			return army ? Fmt("#%02x%02x%02x", army->rgb[0], army->rgb[1], army->rgb[2]) : std::string();
+		};
+		timeline->SetInnerRML((card.empty() ? marks.Rml(*length) : marks.Rml(*length, colour)) + card);
 	}
 
 	void Refresh() {
@@ -337,6 +345,7 @@ private:
 		Class("sv-pause", "on", paused);
 		if (replay) {
 			ScanMarks();
+			if (length) B::WhoLeads().Note(M::Seconds(), *length);
 			DrawMarks();
 			float now = M::Seconds();
 			if (demoEnded && length) now = std::min(now, *length);
@@ -412,7 +421,7 @@ private:
 	std::optional<float> drag;                // the timeline knob held, 0..1
 	std::optional<int> slide;                 // the speed slider held, its position; the speed is set on release (UI-374)
 	std::optional<size_t> drawnMarks;
-	size_t drawnSeen = 0;
+	size_t drawnSeen = 0, drawnLed = 0;
 	std::set<int> deadSeen;
 	std::string markFile, listDrawn;
 	bool listOpen = false;

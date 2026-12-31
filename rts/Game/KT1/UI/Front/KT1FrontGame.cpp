@@ -14,6 +14,7 @@
 #include "Game/GlobalUnsynced.h"
 
 #include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Core/HudHost/HudLook.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -69,6 +70,8 @@ protected:
 		if (!Open(DOCUMENT, {"ig-body", "ig-full", "ig-dialog", "ig-modal", "ig-toast"})) return Close();
 		host->overlay = true;
 		host->profile = ReadProfile();
+		// the menu, its pages and the score take the look the match was opened with (bulkhead.rcss)
+		host->Class("ig-body", "bulkhead", Core::HudHost::LookOf(host->Recall(Core::HudHost::LOOK_KEY).Text()) == Core::HudHost::Look::Bulkhead);
 		menu = std::make_unique<Front::GameMenu>(*host);
 		menu->full = [this](bool on) { Full(on); };
 		hooked = false;
