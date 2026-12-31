@@ -111,6 +111,8 @@ struct CSolidObject {
 	void Kt1Placed() const {}   // no shots here
 	void CondUpdatePrevTransform() {}
 	bool HasCollidableStateBit(int) const { return true; }
+	bool wreck = false;
+	int GetBlockingMapID() const { return wreck ? id + 4096 : id; }   // as the engine's
 	void SetVelocity(const float3& v) { speed = v; }
 	void SetSpeed(const float3&) {}
 	void SetVelocityAndSpeed(const float3& v) { speed = v; }
@@ -1103,4 +1105,20 @@ TEST_CASE("KT1 crowd: a step worked out ahead leaves the unit's water line recor
 		}
 	}
 	matchSpeed.hashOnce = 0;
+}
+
+TEST_CASE("KT1 crowd: a wreck changed in the turn of the unit with the same number is counted, the unit itself is not")
+{
+	using namespace KT1::Core::Move;
+	CUnit unit;
+	CFeature wreck;
+	unit.id = wreck.id = 7;
+	wreck.wreck = true;
+	crowdUnit = unit.id;
+	const uint32_t before = crowdOutside;
+	unit.Move({1.0f, 0.0f, 0.0f}, true);
+	CHECK(crowdOutside == before);
+	wreck.Move({1.0f, 0.0f, 0.0f}, true);
+	CHECK(crowdOutside == before + 1);
+	crowdUnit = NO_GROUND_STEP;
 }

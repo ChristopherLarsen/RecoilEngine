@@ -808,7 +808,8 @@ static int SetWorldObjectVelocity(lua_State* L, CWorldObject* o)
 	speed.z = std::clamp(luaL_checkfloat(L, 4), -MAX_UNIT_SPEED, MAX_UNIT_SPEED);
 
 	o->SetVelocityAndSpeed(speed);
-	KT1::Core::Move::CrowdTouch(o->id); // KT1 hook: march cost
+	const auto* solid = dynamic_cast<const CSolidObject*>(o); // a shot is no unit's own
+	KT1::Core::Move::CrowdTouch(solid != nullptr ? solid->GetBlockingMapID() : -1); // KT1 hook: march cost
 	return 0;
 }
 
@@ -852,7 +853,7 @@ static int SetSolidObjectPhysicalState(lua_State* L, CSolidObject* o)
 	// do not need ForcedSpin, above three calls cover it
 	o->ForcedMove(pos);
 	o->SetVelocityAndSpeed(speed);
-	KT1::Core::Move::CrowdTouch(o->id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(o->GetBlockingMapID()); // KT1 hook: march cost
 	return 0;
 }
 

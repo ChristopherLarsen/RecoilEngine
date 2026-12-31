@@ -176,7 +176,7 @@ void CSolidObject::Move(const float3& v, bool relative)
 	}
 	Kt1Mirror(); // KT1 hook
 	Kt1Placed(); // KT1 hook: shot test cost
-	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 
 	CondUpdatePrevTransform();
 }
@@ -262,7 +262,7 @@ void CSolidObject::UnBlock()
 		return;
 
 	groundBlockingObjectMap.RemoveGroundBlockingObject(this);
-	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 	assert(!IsBlocking());
 }
 
@@ -283,7 +283,7 @@ void CSolidObject::Block()
 	// only block when `touching` the ground
 	if (FootPrintOnGround()) {
 		groundBlockingObjectMap.AddGroundBlockingObject(this);
-		KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+		KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 		assert(IsBlocking());
 	}
 }
@@ -454,7 +454,7 @@ void CSolidObject::SetDirVectorsEuler(const float3& angles)
 	// our system is left-handed, so R(X)R(Y)R(Z) is really T(R(-Z)R(-Y)R(-X))
 	// whenever these angles are retrieved, the handedness is converted again
 	SetDirVectors(matrix.RotateEulerXYZ(angles));
-	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 	SetHeadingFromDirection();
 	SetFacingFromHeading();
 	UpdateMidAndAimPos();
@@ -500,7 +500,7 @@ std::pair<float3, float3> CSolidObject::TiltedDirs(short heading, const float3& 
 void CSolidObject::UpdateDirVectors(const float3& uDir)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 	const auto [fDir, rDir] = TiltedDirs(heading, uDir);
 	SetDirs(fDir, rDir, uDir);
 }
@@ -549,7 +549,7 @@ void CSolidObject::ForcedSpin(const float3& zdir)
 	const float3 xdir = (zdir.cross(udir)).Normalize();
 	const float3 ydir = (xdir.cross(zdir)).Normalize();
 
-	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 	frontdir = zdir;
 	rightdir = xdir;
 	   updir = ydir;
@@ -564,7 +564,7 @@ void CSolidObject::ForcedSpin(const float3& newFrontDir, const float3& newRightD
 	assert(math::fabsf(newFrontDir.SqLength() - 1.0f) <= float3::cmp_eps());
 	assert(math::fabsf(newRightDir.SqLength() - 1.0f) <= float3::cmp_eps());
 
-	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	KT1::Core::Move::CrowdTouch(GetBlockingMapID()); // KT1 hook: march cost
 	frontdir = newFrontDir;
 	rightdir = newRightDir;
 	   updir = (newRightDir.cross(newFrontDir)).Normalize();
