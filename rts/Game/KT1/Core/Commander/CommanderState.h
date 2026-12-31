@@ -362,6 +362,10 @@ float Wrap(float headingDifference);
 // 13-044 (PARITY: the original pauses the special shot): paused while the cooldown since `lastShot` runs or the store is
 // below the minimum; the order panel greys the Special button while it holds. lastShot NONE: never fired.
 bool ShotPaused(const Shot& v, int32_t now, int32_t lastShot, float energy);
+// how far the automatic shot looks for a target: the unit's own weapon, a range upgrade in it. PARITY: a gun upgrade gives OverCharge
+// and AutoOverCharge the same new radius (UEL0001_script.lua, UAL0001, URL0001, XSL0001). upgrades false: a Commander looks as far as
+// the table says, whatever its upgrades (auto-shot-range); own 0: the unit has no such weapon
+inline float AutoReach(const Shot& v, float own, bool commander, bool upgrades) { return own > 0 && (upgrades || !commander) ? own : v.range; }
 // 13-044: the button is for manual use. Automatic mode has an additional wait.
 struct ShotStatus { bool manualPaused = false, autoPaused = false; };
 ShotStatus ReadShotStatus(const Shot& v, int32_t now, int32_t lastShot, float energy, bool inactive, bool reloading);
