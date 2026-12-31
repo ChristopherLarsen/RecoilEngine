@@ -1283,7 +1283,7 @@ void RenderInterface_GL3_Recoil::CheckPicture(const std::vector<HeldCall>& calls
 	reuse->wrong += differ > 0;
 	constexpr int EVERY = 20; // DESIGN: right pictures a line
 	if (differ > 0)
-		LOG_L(L_ERROR, "[HUDREUSE] check: OLD PICTURE, %d pixels differ, the lowest at x=%d y=%d; %d of %d pictures wrong", static_cast<int>(differ),
+		LOG_L(L_ERROR, "[HUDREUSE] CASE HUD-PICTURE-PARTS FAIL OLD PICTURE: %d pixels differ, the lowest at x=%d y=%d; %d of %d pictures wrong", static_cast<int>(differ),
 			static_cast<int>(first % viewport_width), viewport_height - 1 - static_cast<int>(first / viewport_width), reuse->wrong, reuse->checks);
 	else if (reuse->checks % EVERY == 0)
 		LOG("[HUDREUSE] check: %d of %d pictures wrong", reuse->wrong, reuse->checks);
