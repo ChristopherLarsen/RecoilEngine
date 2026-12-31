@@ -538,7 +538,7 @@ endif()
 		"|void CQuadField::AttachMirror(|void CQuadField::AddQuadUnit(|void CQuadField::EraseQuadUnit("
 		"|bool CQuadField::InsertUnitIf(|bool CQuadField::RemoveUnitIf(|int CQuadField::CellUnitsIndex("
 		"|void CQuadField::AddTeamUnit(|void CQuadField::EraseTeamUnit(|void CQuadField::MovedUnit("
-		"|void CQuadField::RemoveUnit(CUnit|void CQuadField::GetUnitsExactMirrored("
+		"|void CQuadField::RemoveUnit(CUnit|void CQuadField::GetUnitsExactMirrored(|void CQuadField::GetImmobileUnitsExact("
 		"|void CQuadField::GetQuadsRectangle(|void CQuadField::GetUnitsExactMid(|void CQuadField::GetUnitsNearMid("
 		"|void CQuadField::CountTeamUnits(|void CQuadField::PostLoad(|void CQuadField::VolumeChanged(|static inline bool SupComColVolFar(|void CQuadField::GetUnitsAndFeaturesColVol("
 		"|void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)")
@@ -563,7 +563,7 @@ endif()
 		"|struct CSupComGroundMoveType::LiveFaces {|// kt1hashonce 16: that look on all threads before the serial loop|struct CSupComGroundMoveType::FaceReader {"
 		"|void CSupComGroundMoveType::NoteStepped(|void CSupComGroundMoveType::NoteStanding(|bool CSupComGroundMoveType::BeginLooksRoundAhead("
 		"|void CSupComGroundMoveType::LookRoundAhead(|bool CSupComGroundMoveType::LookedAhead(|bool CSupComGroundMoveType::FaceHolds(|void CSupComGroundMoveType::LookTurnOver("
-		"|std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead(|void CSupComGroundMoveType::StandsFast("
+		"|std::array<KT1::Core::Move::StepSpan, 4> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead(|void CSupComGroundMoveType::StandsFast("
 		"|void CSupComGroundMoveType::WorkOutStep(|bool CSupComGroundMoveType::StepWorkedOut(")
 	string(CONCAT crowd_line_starts
 		"static std::pair<float, float> TerrainBox(|static bool AnyObjectOn("
@@ -580,6 +580,7 @@ endif()
 	cut_crowd_source(CrowdCrossing.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_crossing_starts}")
 	cut_crowd_source(CrowdSkid.inc Sim/MoveTypes/GroundMoveType.cpp function "void CGroundMoveType::CheckCollisionSkid(")
 	cut_crowd_source(CrowdMove.inc Sim/Objects/SolidObject.cpp function "void CSolidObject::Move(")
+	cut_crowd_source(CrowdSetHeight.inc Map/ReadMap.h function "inline float CReadMap::SetHeight(")
 	cut_crowd_source(CrowdGapMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct GapMemo {")
 	string(CONCAT crowd_pressed_starts
 		"static std::pair<float, float> TerrainBox(|bool CSupComGroundMoveType::FootprintBlocked("
@@ -595,7 +596,7 @@ endif()
 		"${crowd_dir}/testCrowdQuadField.cpp;${crowd_out}/CrowdQuadField.inc;${crowd_out}/CrowdQueryCache.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	add_spring_test(CrowdGap
-		"${crowd_dir}/testCrowdGap.cpp;${crowd_out}/CrowdGap.inc;${crowd_out}/CrowdGapMemo.inc;${test_Catch_main}"
+		"${crowd_dir}/testCrowdGap.cpp;${crowd_out}/CrowdGap.inc;${crowd_out}/CrowdGapMemo.inc;${crowd_out}/CrowdSetHeight.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	add_spring_test(CrowdCrossing
 		"${crowd_dir}/testCrowdCrossing.cpp;${crowd_out}/CrowdCrossing.inc;${crowd_out}/CrowdSkid.inc;${crowd_out}/CrowdMove.inc;${test_Catch_main}"

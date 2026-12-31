@@ -252,7 +252,7 @@ private:
 	int TakeStep();
 	bool LookRound(bool moved, bool noGap);
 	bool StepWorkedOut(int& step);
-	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
+	std::array<KT1::Core::Move::StepSpan, 4> StepSpans();
 	int GapAxisAt(const float3& wp, float3& at, bool passing) const;
 	bool NoGapOnWay() const;
 	void UpdateGapQueue(bool noGap);

@@ -111,6 +111,8 @@ struct CSolidObject {
 	void Kt1Placed() const {}   // no shots here
 	void CondUpdatePrevTransform() {}
 	bool HasCollidableStateBit(int) const { return true; }
+	bool wreck = false;
+	int GetBlockingMapID() const { return wreck ? id + 4096 : id; }   // as the engine's
 	void SetVelocity(const float3& v) { speed = v; }
 	void SetSpeed(const float3&) {}
 	void SetVelocityAndSpeed(const float3& v) { speed = v; }
@@ -222,7 +224,7 @@ bool YieldLog() { return false; }
 namespace SupComExactVerify { bool On() { return false; } }
 std::vector<int> waterLineMemos;
 bool stepLoop = false, facesWanted = false, looksHold = false, stepsMade = false;
-std::atomic<bool> standsFast{false};
+bool standsFast = false;
 bool PathBounded() { return false; }
 uint32_t stepOutside = 0;
 int logged = 0;   // the engine's own compare found a difference
@@ -281,7 +283,7 @@ public:
 	static KT1::Core::Move::HeadOn HeadOnPartBy(const KT1::Core::Move::PriorityFacts& own, const KT1::Core::Move::PriorityFacts& other, bool sameTeam, bool arrives);
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
 	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
-	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
+	std::array<KT1::Core::Move::StepSpan, 4> StepSpans();
 	static bool BeginStepsAhead(int units);
 	static void StandsFast();
 	void WorkOutStep();
@@ -572,6 +574,8 @@ int CSupComGroundMoveType::TakeStep()
 {
 	CUnit& u = *owner;
 	Dice dice(ground.seed * 7919u + unsigned(gs->frameNum) * 104729u + unsigned(u.id));
+	if (size_t(u.id) < waterLineMemos.size())
+		waterLineMemos[u.id]++;   // its record outside the mover
 	const float3* deck = DeckAt(u.pos);
 	if (u.exitFactoryId >= 0 && deck == nullptr)
 		u.exitFactoryId = -1;   // outside the spans: such a unit is left to its turn
@@ -806,7 +810,7 @@ TEST_CASE("KT1 crowd: the units' own steps worked out ahead are the steps they t
 			CHECK(turn.pushed > (scene == COLLISIONS ? 12000 : 3000));
 			CHECK((scene == BRIDGE || scene == FACTORY_EXITS ? turn.onDeck > 2000 : turn.onDeck == 0));
 			CHECK((scene == FACTORY_EXITS ? turn.exits > 30 : turn.exits == 0));
-			for (const int threads: {1, 2, 4, all}) {
+			for (const int threads: {1, 2, 4, 7, all}) {
 				const Record ahead = Steps(scene, 1 + scene, AHEAD, threads, event);
 				CAPTURE(threads, ahead.given, ahead.inTurn);
 				CHECK((turn.words == ahead.words));
@@ -936,7 +940,7 @@ TEST_CASE("KT1 crowd: the looks listed ahead decide as the plain one, on any num
 			CHECK(one.looseUnits > 100);
 			CHECK(one.pushed > one.looks / 4);
 			CHECK(one.caps > 300);
-			for (const int threads: {2, 4, all}) {
+			for (const int threads: {2, 4, 7, all}) {
 				CAPTURE(threads);
 				const Tally many = Run(crowd, seed, AHEAD, NONE, SCRIPT, true, BEFORE, threads);
 				CHECK((many.steps == one.steps));
@@ -1037,4 +1041,84 @@ TEST_CASE("KT1 crowd: the comparison sees a unit whose update was not noted, and
 	CHECK(Run(CROSSING, 1, 0, NONE, SCRIPT, true, BEFORE).steps != unnoted.steps);
 	CHECK(Run(CROSSING, 1, 0).steps != Run(CROSSING, 1, 8, UNIT_NOT_NOTED).steps);
 	CHECK(Run(MIXED, 1, 0, SCRIPT_NOT_COUNTED).steps != Run(MIXED, 1, 8, SCRIPT_NOT_COUNTED).steps);
+}
+
+TEST_CASE("KT1 crowd: a step worked out ahead and not given leaves no mark for the checksum")
+{
+	using namespace KT1::Core::Move;
+	crowdFast = 251;
+	ground = {};
+	CUnit u;
+	CSupComGroundMoveType m;
+	u.id = 1;
+	u.moveType = &m;
+	m.owner = &u;
+	// how many units the end of the step hashes, for one whose turn wrote nothing itself
+	const auto hashed = [&](int choices, bool outside, bool given) {
+		matchSpeed.hashOnce = choices;
+		hashOnce.Begin(unitHandler.MaxUnits());
+		hashOnce.Add(u.id, &u);
+		REQUIRE(CSupComGroundMoveType::BeginStepsAhead(700));
+		m.WorkOutStep();
+		CSupComGroundMoveType::BeginCrossStep(true);
+		crowdOutside += outside;
+		int turn = 0;
+		CHECK(m.StepWorkedOut(turn) == given);
+		CSupComGroundMoveType::BeginCrossStep(false);
+		int count = 0;
+		hashOnce.End([&](const void*) { count++; });
+		return count;
+	};
+	logged = 0;
+	CHECK(hashed(HASH_ONCE | HASH_STEPS, true, false) == 0);   // as on a machine that works out none (SupComYieldLog)
+	CHECK(hashed(HASH_ONCE | HASH_STEPS, false, true) == 1);
+	CHECK(hashed(HASH_ONCE | HASH_STEPS | HASH_CHECK, false, true) == 1);
+	CHECK(logged == 0);
+	matchSpeed.hashOnce = 0;
+}
+
+TEST_CASE("KT1 crowd: a step worked out ahead leaves the unit's water line record as it was, and gives it with the step")
+{
+	using namespace KT1::Core::Move;
+	crowdFast = 251;
+	ground = {};
+	CUnit u;
+	CSupComGroundMoveType m;
+	u.id = 1;
+	u.moveType = &m;
+	m.owner = &u;
+	for (const int choices: {HASH_ONCE | HASH_STEPS, HASH_ONCE | HASH_STEPS | HASH_CHECK}) {
+		for (const bool outside: {false, true}) {
+			matchSpeed.hashOnce = choices;
+			hashOnce.Begin(unitHandler.MaxUnits());
+			hashOnce.Add(u.id, &u);
+			REQUIRE(CSupComGroundMoveType::BeginStepsAhead(700));
+			const int before = waterLineMemos[u.id];
+			m.WorkOutStep();
+			CHECK(waterLineMemos[u.id] == before);
+			CSupComGroundMoveType::BeginCrossStep(true);
+			crowdOutside += outside;
+			int turn = 0;
+			CHECK(m.StepWorkedOut(turn) == !outside);
+			CHECK(waterLineMemos[u.id] == before + !outside);
+			CSupComGroundMoveType::BeginCrossStep(false);
+		}
+	}
+	matchSpeed.hashOnce = 0;
+}
+
+TEST_CASE("KT1 crowd: a wreck changed in the turn of the unit with the same number is counted, the unit itself is not")
+{
+	using namespace KT1::Core::Move;
+	CUnit unit;
+	CFeature wreck;
+	unit.id = wreck.id = 7;
+	wreck.wreck = true;
+	crowdUnit = unit.id;
+	const uint32_t before = crowdOutside;
+	unit.Move({1.0f, 0.0f, 0.0f}, true);
+	CHECK(crowdOutside == before);
+	wreck.Move({1.0f, 0.0f, 0.0f}, true);
+	CHECK(crowdOutside == before + 1);
+	crowdUnit = NO_GROUND_STEP;
 }

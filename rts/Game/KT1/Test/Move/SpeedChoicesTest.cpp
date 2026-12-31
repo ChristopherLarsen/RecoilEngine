@@ -54,3 +54,8 @@ KT1_CASE("MOVE-SPEED-HASH-ONCE", "the ground step on threads is on, and is a cho
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "0"}}).hashOnce == 0);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1hashonce", "99"}}).hashOnce == 31);
 }
+
+KT1_CASE("MOVE-SPEED-STEP-READS", "the check of what the steps read is off unless a match asks for it") {
+	KT1_CHECK(ReadSpeedChoices(Options{}).stepReads == 0);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1stepreads", "256"}}).stepReads == 256);
+}

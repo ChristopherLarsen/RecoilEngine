@@ -882,6 +882,29 @@ void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float rad
 	return;
 }
 
+void CQuadField::GetImmobileUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius)
+{
+	const int curThread = qfq.threadOwner;
+	QuadFieldQuery qfQuery;
+	qfQuery.threadOwner = curThread;
+	GetQuads(qfQuery, pos, radius);
+	const int tempNum = gs->GetMtTempNum(curThread);
+	qfq.units = tempUnits[curThread].ReserveVector();
+
+	for (const int qi: *qfQuery.quads) {
+		for (CUnit* u: baseQuads[qi].units) {
+			if (!u->immobile || u->mtTempNum[curThread] == tempNum)
+				continue;
+
+			u->mtTempNum[curThread] = tempNum;
+			const float totRad = radius + u->radius;
+
+			if (pos.SqDistance2D(u->pos) < totRad * totRad)
+				qfq.units->push_back(u);
+		}
+	}
+}
+
 void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& mins, const float3& maxs)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

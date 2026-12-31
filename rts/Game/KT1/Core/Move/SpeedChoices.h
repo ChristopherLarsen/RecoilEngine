@@ -32,6 +32,7 @@ struct SpeedChoices {
 	int hashOnce = 27;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
 	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
 	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum, not the match
+	int stepReads = 0;       // DESIGN: check mode, never for play: is everything counted that changes what a step of kt1hashonce 8 has read? n: compared after every n-th unit's turn (Host/StepReadsCheck.h)
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
@@ -76,6 +77,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
 	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
 	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
+	c.stepReads = read("kt1stepreads", c.stepReads, 100000);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 4095);
 	c.stepLight = read("kt1steplight", c.stepLight, 511);
