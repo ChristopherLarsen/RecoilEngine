@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <memory>
 
+CONFIG(bool, KT1GuardSteady).defaultValue(true).description("The limit at 60 lets effects come back only after a minute that is fast enough, and later each time that was too early. Off: after 4 seconds, as before. Read when a match starts.");
 CONFIG(bool, KT1AutoCut).defaultValue(false).description("The switch KardashevFxGuard gives up looks one by one to stay above 30 pictures a second, never water. Off: it is the older limit at 60. Read when a match starts.");
 
 namespace KT1 {
@@ -169,12 +170,13 @@ private:
 		float hz = 0.0f;
 		if (globalRendering->GetWindow() != nullptr && SDL_GetWindowDisplayMode(globalRendering->GetWindow(), &mode) == 0)
 			hz = static_cast<float>(mode.refresh_rate);
-		const G::GuardConfig cfg = G::ForDisplay({}, configHandler->GetIntSafe("VSync", 1) != 0, hz);
+		G::GuardConfig cfg = G::ForDisplay({}, configHandler->GetIntSafe("VSync", 1) != 0, hz);
+		if (!configHandler->GetBool("KT1GuardSteady")) cfg.Unsteady();
 		guard = std::make_unique<G::Guard>(cfg);
 		if (const auto forced = OptionNumber("fxopt_force")) guard->Force(forced);
 		test = Option("fxopt_test") == "1";
 		told.reset();
-		LOG("[FXGUARD] threshold %.1f, resume %.1f fps", cfg.threshold, cfg.resume);
+		LOG("[FXGUARD] threshold %.1f, resume %.1f fps, back after %.0f s", cfg.threshold, cfg.resume, cfg.calm);
 		if (Option("perf_fps") != "1") {   // a measurement keeps the settings it measures
 			if (G::Ladder::Recover(KEPT)) LOG("[GFXLADDER] restored the settings an earlier run had stepped down");
 			if (configHandler->GetBool("KT1AutoCut")) {

@@ -111,10 +111,16 @@ std::optional<float> Guard::Average() const {
 void Guard::Decide() {
 	const auto average = Average();
 	if (!average || (since < cfg.hold && !forced)) return;
-	const bool was = limiting;
-	if (!was && *average < cfg.threshold) limiting = true;
-	else if (was && *average > cfg.resume) limiting = false;
-	if (was == limiting) return;
+	if (limiting ? *average <= cfg.resume : *average >= cfg.threshold) {
+		metFrom.reset();
+		return;
+	}
+	if (!metFrom) metFrom = clock;
+	if (!forced && clock - *metFrom < (limiting ? calm : cfg.slow)) return;
+	metFrom.reset();
+	limiting = !limiting;
+	if (!limiting) backAt = clock;
+	else if (backAt) calm = clock - *backAt < cfg.kept ? std::min(calm * cfg.more, cfg.calmMost) : std::max(calm / cfg.more, cfg.calm);
 	changes += 1;
 	since = 0.0f;
 }
