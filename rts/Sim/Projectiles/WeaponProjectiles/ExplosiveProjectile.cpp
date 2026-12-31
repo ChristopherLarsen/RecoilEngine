@@ -36,7 +36,9 @@ CExplosiveProjectile::CExplosiveProjectile(const ProjectileParams& params): CWea
 	RECOIL_DETAILED_TRACY_ZONE;
 	projectileType = WEAPON_EXPLOSIVE_PROJECTILE;
 
-	mygravity = params.gravity;
+	// KT1 hook: CO14, a bomb keeps the fall its rule gave it as it was made (CWeaponProjectile); any other shot of this kind has its own
+	if (weaponDef == nullptr || weaponDef->type != "AircraftBomb")
+		mygravity = params.gravity;
 	useAirLos = true;
 
 	if (weaponDef != nullptr) {

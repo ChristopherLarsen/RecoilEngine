@@ -182,6 +182,11 @@ CWeaponProjectile::CWeaponProjectile(const ProjectileParams& params)
 		cegID = weaponDef->ptrailExplosionGeneratorID;
 	}
 
+	// KT1 hook: CO14, a bomb is told to the rules in AddProjectile, and the Drop rule sets its fall there so that it lands on its target.
+	// Its own fall stands before that: set after it, as CExplosiveProjectile did, it took the bomb's first step
+	if (weaponDef->type == "AircraftBomb")
+		mygravity = params.gravity;
+
 	// must happen after setting position and velocity
 	projectileHandler.AddProjectile(this);
 	quadField.AddProjectile(this);
