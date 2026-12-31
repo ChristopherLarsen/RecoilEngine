@@ -13,6 +13,8 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <vector>
 
 #include "Game/KT1/Core/PassHold/PassHoldState.h"
@@ -32,6 +34,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
+#include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Core/Common/Rate.h"
 
@@ -45,6 +48,7 @@ constexpr const char* NAME = "PassHold";
 constexpr float STANDING = 0.05f;      // DESIGN: elmos a step of 30 a second below which the heavy one stands
 constexpr float BESIDE_GAP = 6.0f;     // DESIGN: elmos beyond the two half sizes it is sent to
 constexpr float BESIDE_RADIUS = 4.0f;  // DESIGN: how near that spot it stops
+constexpr int32_t BESIDE_STEPS = 90;   // DESIGN: steps of 30 a second it has for all its trips, 3 s; one with room takes 2 s
 
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 void SetBlocking(CUnit& u, bool blocking, bool solid) {   // SetUnitBlocking(u, blocking, solid)
@@ -71,6 +75,7 @@ public:
 	}
 	bool PassGone(const std::string& name, const UnitGone& gone) override {
 		state.open.erase(gone.unit);
+		state.sent.erase(gone.unit);
 		OwnPassApi::Destroyed(gone.unit);
 		return true;
 	}
@@ -79,6 +84,7 @@ public:
 		if (callin == "UnitCreated") OwnPassApi::Created(unit);
 		if (callin == "UnitDestroyed") {
 			state.open.erase(unit);
+			state.sent.erase(unit);
 			OwnPassApi::Destroyed(unit);
 		}
 		return 0;
@@ -90,8 +96,8 @@ public:
 		a(copy);
 	}
 	bool Load(Core::Registry::Reader& r, uint32_t version) override {
-		if (version != PH::SAVE_VERSION) return false;
-		Core::Registry::WalkIn a(r);
+		if (version < 1 || version > PH::SAVE_VERSION) return false;
+		Core::Registry::WalkIn a(r, version);
 		a(state);
 		return a.Ok();
 	}
@@ -143,8 +149,25 @@ private:
 		heavy.moveType->StartMoving(goal, BESIDE_RADIUS, heavy.moveType->GetMaxSpeed());
 		return true;
 	}
-	void Release(std::vector<int32_t>& closed) {
+	void Release(int32_t f, std::vector<int32_t>& closed) {
+		static const SupComSimSwitch::Switch givesUp{"SupComPassGivesUp", true};   // 0: it tries for good
 		const std::map<int32_t, PH::Hold> list = state.open;
+		std::set<int32_t> holding, done;   // the heavy ones that hold one; of these, the ones that had their time
+		for (const auto& [light, h] : list) holding.insert(h.heavy);
+		for (auto it = state.sent.begin(); it != state.sent.end();) {
+			CUnit* heavy = Doors::Unit(it->first);
+			// it is over with a new order, or when it stands clear of all in time
+			if (heavy == nullptr || !Doors::Queue(*heavy).empty() || (it->second != PH::GAVE_UP && holding.count(it->first) == 0)) {
+				it = state.sent.erase(it);
+				continue;
+			}
+			if (givesUp && PH::GivesUp(it->second, f, Core::Rate::Of30(BESIDE_STEPS))) {
+				it->second = PH::GAVE_UP;
+				done.insert(it->first);
+				if (heavy->moveType->progressState == AMoveType::Active) heavy->moveType->StopMoving();
+			}
+			++it;
+		}
 		for (const auto& [light, h] : list) {
 			CUnit* u = Doors::Unit(light);
 			CUnit* heavy = Doors::Unit(h.heavy);
@@ -153,8 +176,14 @@ private:
 				// a heavy one that came to a stop on it steps off first: held until apart, the two would stay stacked for good
 				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < Core::Rate::Speed30(STANDING) &&
 					heavy->moveType->progressState != AMoveType::Active;
-				if (parked && StepBeside(*heavy, *u)) continue;
-				if (!parked && !Apart(u, heavy)) continue;
+				if (done.count(h.heavy) == 0) {
+					const auto was = state.sent.find(h.heavy);
+					if (parked && (was == state.sent.end() || was->second != PH::GAVE_UP) && StepBeside(*heavy, *u)) {
+						state.sent.emplace(h.heavy, f);   // the first trip's step stays
+						continue;
+					}
+					if (!parked && !Apart(u, heavy)) continue;
+				}
 			}
 			if (u != nullptr) Free(*u, h);
 			state.open.erase(light);
@@ -167,7 +196,7 @@ private:
 		std::vector<int32_t> closed;
 		for (size_t i = 0; i + 1 < events.size(); i += 2)   // DESIGN: pairs
 			if (!Open(events[i], events[i + 1])) closed.push_back(events[i]);
-		if (f % state.check == 0) Release(closed);
+		if (f % state.check == 0) Release(f, closed);
 		return closed;
 	}
 
