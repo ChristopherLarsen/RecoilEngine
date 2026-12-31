@@ -8,6 +8,7 @@
 #include <variant>
 
 #include "Game/KT1/Core/UnitAnim/Misc.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -128,8 +129,9 @@ inline bool IntelStarved(const CUnit* u) {
 	return Economy::EnergyIntelOff(c, u->id);
 }
 
-// a muzzle effect, inside the effect budget (GG.Fx.Spawn "trail", else Spring.SpawnCEG)
-inline void SpawnEffect(const std::string& name, const float3& pos, const float3& dir) {
+// a muzzle effect, inside the effect budget (GG.Fx.Spawn "trail", else Spring.SpawnCEG); `muzzle`: the muzzle's direction, of any length
+inline void SpawnEffect(const std::string& name, const float3& pos, const float3& muzzle) {
+	const float3 dir = Core::UnitScript::FlashDir(muzzle);
 	if (Fx::Active()) { Fx::Spawn(name, pos, dir, Core::Fx::Priority::Trail); return; }
 	explGenHandler.GenExplosion(explGenHandler.LoadCustomGeneratorID(name.c_str()), pos, dir, 0, 0, 1, nullptr, ExplosionHitObject());
 }

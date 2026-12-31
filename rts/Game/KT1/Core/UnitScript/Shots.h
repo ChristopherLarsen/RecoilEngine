@@ -317,6 +317,19 @@ Vec AlongBarrel(const Vec& dir, float raiseCos, float raiseSin) {
 	return out;
 }
 
+// The way a muzzle's flash leaves, at length 1. A model marks it with one vertex, and some store that vertex 0.01 to 0.25 elmos out: an
+// effect takes its length and its speed times this vector, so such a gun's flash was up to 100 times too short. A vertex on the muzzle
+// itself says nothing: unchanged. Picture only: the shot's own direction is brought to length 1 in CWeapon::UpdateWeaponVectors
+template<class Vec>
+Vec FlashDir(const Vec& dir) {
+	const float square = dir.x * dir.x + dir.y * dir.y + dir.z * dir.z;
+	if (!(square > 1e-12f) || std::fabs(square - 1.0f) < 1e-4f) return dir;   // already 1, but for rounding: the same picture as before
+	const float length = std::sqrt(square);
+	Vec out = dir;
+	out.x = dir.x / length; out.y = dir.y / length; out.z = dir.z / length;
+	return out;
+}
+
 // PARITY:RE CAimManipulator::Track (0x00630760): a gun that rests pointing straight down (the orbital laser) is tracked in
 // that rest frame, so over its target it has no bearing to turn to. Here the bearing is the hull's, and it means nothing
 // near the vertical: there the error is what the bearing moves the shot by, against the pitch's tolerance
