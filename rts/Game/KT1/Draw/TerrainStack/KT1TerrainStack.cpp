@@ -23,11 +23,13 @@
 
 #include "Game/KT1/Draw/TerrainStack/TerrainStack.h"
 
+#include <algorithm>
 #include <string>
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -343,7 +345,7 @@ private:
 			const int gd = configHandler->GetInt("GroundDetail");
 			tier = FidelityTier(gd);
 		}
-		return tier;
+		return std::min(tier + PictureCuts::Now().groundTier, 2);   // DESIGN: 2 is the lowest path
 	}
 
 	// read again every 64th ground draw, as Tier()

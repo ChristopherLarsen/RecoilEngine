@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/PictureClock.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/Camera.h"
 #include "Map/Ground.h"
@@ -93,7 +94,10 @@ private:
 	void Cap(spring_time now) {
 		if (cap > 0 && drawnAt.isTime()) {
 			const float left = 1.0f / static_cast<float>(cap) - (now - drawnAt).toSecsf();
-			if (left > 0.0f) spring_sleep(spring_secs(left));
+			if (left > 0.0f) {
+				spring_sleep(spring_secs(left));
+				PictureClock::Idle((spring_gettime() - now).toMilliSecsf());
+			}
 		}
 		drawnAt = spring_gettime();
 	}

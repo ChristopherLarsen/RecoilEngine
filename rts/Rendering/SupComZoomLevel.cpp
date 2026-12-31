@@ -2,6 +2,7 @@
 #include "SupComZoomLevel.h"
 
 #include "Game/Camera.h"
+#include "Game/KT1/Host/PictureCuts.h" // KT1 hook: AutoCut
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
 #include "Map/Ground.h"
@@ -93,7 +94,7 @@ namespace SupComZoomLevel {
 	}
 	float DistForWidth(float width) { return width * float(SQUARE_SIZE); }
 	bool Skip(Pass p) { return (skipMask & p) != 0 && curLevel >= SKIP_FROM; }
-	bool ShadowsOff() { return curLevel > shadowMax; }
+	bool ShadowsOff() { return curLevel > shadowMax || !KT1::PictureCuts::Now().shadows; } // KT1 hook: AutoCut
 	bool DecalsOff() { return curLevel > decalMax; }
 	bool ReflTexOff() { return curLevel > reflMax; }
 }

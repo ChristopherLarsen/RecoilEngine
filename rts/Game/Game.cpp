@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
 #include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
+#include "Game/KT1/Host/PictureClock.h" // KT1 hook: AutoCut
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
@@ -1613,6 +1614,7 @@ bool CGame::Draw() {
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_REF_TIME_QUERY_IDX);
+	KT1::PictureClock::CardBegin(); // KT1 hook: AutoCut
 
 	SetDrawMode(gameNormalDraw);
 
@@ -1737,6 +1739,7 @@ bool CGame::Draw() {
 
 	eventHandler.DbgTimingInfo(TIMING_VIDEO, currentTimePreDraw, currentTimePostDraw);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_END_TIME_QUERY_IDX);
+	KT1::PictureClock::CardEnd(); // KT1 hook: AutoCut
 
 	lastDrawFrameTime = currentTimePostDraw;
 
@@ -2040,6 +2043,7 @@ void CGame::SimFrame() {
 
 	lastSimFrameTime = spring_gettime();
 	KT1::FrameCount::SimEnd(); // KT1 hook: FrameCount
+	KT1::PictureClock::Step((lastSimFrameTime - lastFrameTime).toMilliSecsf()); // KT1 hook: AutoCut
 	gu->avgSimFrameTime = mix(gu->avgSimFrameTime, (lastSimFrameTime - lastFrameTime).toMilliSecsf(), 0.05f);
 	gu->avgSimFrameTime = std::max(gu->avgSimFrameTime, 0.01f);
 

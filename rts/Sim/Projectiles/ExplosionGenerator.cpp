@@ -14,6 +14,7 @@
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "ExpGenSpawner.h" //!!
 #include "ExpGenSpawnable.h"
 #include "ExpGenSpawnableMemberInfo.h"
@@ -37,7 +38,7 @@ unsigned int CCustomExplosionGenerator::cegCulled = 0;
 int CCustomExplosionGenerator::cegFidelity = 1;
 void CCustomExplosionGenerator::ReloadCullConfig() {
 	cegCullOn = configHandler->GetBool("KardashevCegCull");
-	cegCullScale = configHandler->GetFloat("KardashevCegCullScale");
+	cegCullScale = configHandler->GetFloat("KardashevCegCullScale") * KT1::PictureCuts::Now().effectReach; // KT1 hook: AutoCut
 	cegFidelity = configHandler->GetInt("KardashevFidelity");
 	cutByWidth = configHandler->GetBool("KT1EffectCutByWidth");
 }

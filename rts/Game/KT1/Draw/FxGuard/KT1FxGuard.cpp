@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw system: FxGuard (version 1). The frame rate guard of the optional effects and the step-down of shadows and
-// water at the start of a match.
+// water at the start of a match. With KT1AutoCut both make way for Core/AutoCut: looks are given up step by step to stay above
+// 30 pictures a second, only while drawing is the limit, never water (owner 2026-12-30). The switch KardashevFxGuard serves either.
 // Replaces:   LuaUI/Widgets/gfx_fx_guard.lua, gfx_ladder.lua, LuaUI/fx/guard.lua, fx/overlay.lua, lib/gfx_ladder.lua
 // Switch:     mod option kt1_fxguard (unset: kt1_fam_effects, else off). Off on the front end.
 // Reads:      config settings (the effect switches, VSync), the window's refresh rate, mod options fxopt_force,
@@ -14,9 +15,12 @@
 #include "FxGuard.h"
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/AutoCut/AutoCut.h"
 #include "Game/KT1/Core/FxGuard/Guard.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 #include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/PictureClock.h"
+#include "Game/KT1/Host/PictureCuts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Rendering/GlobalRendering.h"
@@ -29,6 +33,8 @@
 
 #include <cstdlib>
 #include <memory>
+
+CONFIG(bool, KT1AutoCut).defaultValue(false).description("The switch KardashevFxGuard gives up looks one by one to stay above 30 pictures a second, never water. Off: it is the older limit at 60. Read when a match starts.");
 
 namespace KT1 {
 namespace FxGuard {
@@ -75,6 +81,7 @@ public:
 		const float dt = last < 0.0f ? 0.0f : now - last;
 		if (!guard) Begin();
 		last = now;
+		if (cutter) Cut(dt);
 		guard->Frame(dt);
 		sinceRead += dt;
 		if (sinceRead >= POLL) Read();
@@ -101,6 +108,10 @@ public:
 			io.command = Store;
 			LOG("[GFXLADDER] shutdown: %d step(s) put back", static_cast<int>(ladder->Restore(io)));
 		}
+		if (cutter) LOG("[AUTOCUT] end: level %d, %d cuts, %d back", cutter->Level(), cutter->CutCount(), cutter->BackCount());
+		cutter.reset();
+		PictureCuts::now = {};
+		PictureClock::Watch(false);
 		guard.reset();
 		ladder.reset();
 		last = -1.0f;
@@ -109,7 +120,12 @@ public:
 	void Read() {
 		sinceRead = 0.0f;
 		if (!guard) return;
-		guard->SetEnabled(Looks::SettingOn("KardashevFxGuard", true));
+		const bool on = Looks::SettingOn("KardashevFxGuard", true);
+		guard->SetEnabled(on && !cutter);
+		if (cutter) {
+			PictureClock::Watch(on);
+			if (cutter->SetOn(on)) LOG("[AUTOCUT] switched off: everything back");
+		}
 		const bool limiting = guard->Limiting();
 		if (!told || *told != limiting) {
 			told = limiting;
@@ -122,8 +138,20 @@ public:
 
 	std::unique_ptr<G::Guard> guard;
 	std::unique_ptr<G::Ladder> ladder;
+	std::unique_ptr<Core::AutoCut::Controller> cutter;
 
 private:
+	void Cut(float dt) {
+		namespace A = Core::AutoCut;
+		const A::Picture p = PictureClock::Take();
+		if (cutter->Frame(p)) Say("change");
+		PictureCuts::now = A::Toward(PictureCuts::now, cutter->On() ? A::At(cutter->Level()) : A::Cuts{}, dt);
+	}
+	void Say(const char* why) const {
+		const auto& f = cutter->Last();
+		LOG("[AUTOCUT] %s: level %d (%s), %.1f fps, simulation %.2f, card %.2f%s, hold %.0f s", why, cutter->Level(),
+			Core::AutoCut::Name(cutter->Level()), f.rate, f.sim, f.gpu, f.extra ? " with extra pictures" : "", cutter->Hold());
+	}
 	static void Store(const std::string& command) {   // "shadows <on> [<size>]", "water <mode>" as settings
 		const size_t space = command.find(' ');
 		const std::string rest = command.substr(space + 1);
@@ -145,6 +173,12 @@ private:
 		LOG("[FXGUARD] threshold %.1f, resume %.1f fps", cfg.threshold, cfg.resume);
 		if (Option("perf_fps") != "1") {   // a measurement keeps the settings it measures
 			if (G::Ladder::Recover(KEPT)) LOG("[GFXLADDER] restored the settings an earlier run had stepped down");
+			if (configHandler->GetBool("KT1AutoCut")) {
+				cutter = std::make_unique<Core::AutoCut::Controller>();
+				LOG("[AUTOCUT] ready");
+			}
+		}
+		if (Option("perf_fps") != "1" && !cutter) {
 			G::LadderConfig steps;
 			steps.threshold = cfg.threshold;
 			steps.seconds = OptionNumber("ladder_seconds").value_or(steps.seconds);
