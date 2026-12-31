@@ -27,8 +27,8 @@ KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
 }
 
 KT1_CASE("MOVE-SPEED-SWITCHES", "each saving that is on by default can be turned off by its match option") {
-	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1crowdfast", "251"}, {"kt1hashonce", "0"}, {"kt1steplight", "0"}, {"kt1orderask", "0"}, {"kt1ruledirect", "0"}, {"kt1findplace", "0"}});
-	KT1_CHECK(c.findPlace == 0 && c.crowdFast == 251 && c.hashOnce == 0 && c.stepLight == 0 && c.orderAsk == 0 && c.ruleDirect == 0);
+	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1crowdfast", "251"}, {"kt1hashonce", "0"}, {"kt1steplight", "0"}, {"kt1orderask", "0"}, {"kt1orderspread", "0"}, {"kt1ruledirect", "0"}, {"kt1findplace", "0"}});
+	KT1_CHECK(c.findPlace == 0 && c.crowdFast == 251 && c.hashOnce == 0 && c.stepLight == 0 && c.orderAsk == 0 && c.orderSpread == 0 && c.ruleDirect == 0);
 }
 
 KT1_CASE("MOVE-SPEED-NEXT-MATCH", "a later match does not keep an earlier match's choices") {
