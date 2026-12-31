@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 flight recorder: see FlightHooks.h. Two files a run. Start time and process number are in the name, so no later run writes
 // over them:
-//   game-<YYYYMMDD-HHMMSS>-<pid>-engine.txt    one line before each stage begins, and one line a second
-//   game-<YYYYMMDD-HHMMSS>-<pid>-infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
+//   game-<YYYYMMDD-HHMMSS>-<pid>.stages.txt    one line before each stage begins, and one line a second
+//   game-<YYYYMMDD-HHMMSS>-<pid>.infolog.txt   from level 2: every infolog line. The infolog itself stays as it is
 // Folder: the one the environment variable KT1_CRASH_DIR names; else crash-recorder/ beside the engine builds, where the PC's own
-// recorder keeps its files, if it exists (this build's real folder, whatever link it was started through); else beside the infolog.
+// recorder keeps its files, if it exists (this build's real folder, whatever link it was started through); else crash-recorder/ beside the infolog.
 // Every line is put through to the drive, not only to the system: a plain flush does not survive a power cut.
 // Lines begin with the local time, as those of the PC's own recorder (game-build tools/launch/pc_recorder.py): 2026-12-31 12:19:21.123.
 
@@ -47,7 +47,7 @@ namespace {
 
 namespace CF = KT1::Core::Flight;
 
-constexpr const char* NAMES[CF::FILES] = {"-engine.txt", "-infolog.txt"};
+constexpr const char* NAMES[CF::FILES] = {".stages.txt", ".infolog.txt"};
 constexpr float US_PER_MS = 1000.0f;
 
 #ifdef _WIN32
@@ -219,10 +219,12 @@ void Start() {
 	const int files = wanted >= FULL_LOG ? CF::FILES : 1;
 	auto drive = std::make_unique<Files>();
 	const std::string run = "game-" + LocalTime(std::chrono::system_clock::now(), "%Y%m%d-%H%M%S") + "-" + std::to_string(ProcessNumber());
+	const std::string beside = FileSystem::EnsurePathSepAtEnd(FileSystem::GetDirectory(logOutput.GetFilePath())) + "crash-recorder";
 	std::string folder;
 	bool open = false;
-	for (const std::string& dir : {AskedFolder(), CommonFolder(), FileSystem::GetDirectory(logOutput.GetFilePath())}) {
+	for (const std::string& dir : {AskedFolder(), CommonFolder(), beside}) {
 		if (dir.empty()) continue;
+		if (!FileSystem::DirExists(dir)) FileSystem::CreateDirectory(dir);
 		folder = FileSystem::EnsurePathSepAtEnd(dir);
 		open = true;
 		for (int f = 0; f < files; ++f) open = drive->Open(static_cast<CF::File>(f), folder + run + NAMES[f]) && open;
