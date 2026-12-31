@@ -48,7 +48,7 @@ constexpr const char* CAP_PASS = "Unit cap";
 constexpr const char* SCORE_PASS = "Army score";
 constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,number-label,frame-literal the gadgets' layers
 constexpr float ARMIES_DEFAULT = 15;                 // DESIGN: supported army count (mch_cap.lua)
-constexpr float CAP_DEFAULT = 2000;                  // DESIGN: owner 2026-11-20
+constexpr float CAP_DEFAULT = 1000;                  // DESIGN: owner 2026-12-30
 constexpr float SETTLE_S = 1;                        // DESIGN: a restored order has this long to start before the next is put back
 constexpr int32_t RETRY_TICKS = 10;                  // PARITY:MCH-003-B a factory held at the cap retries every 10 original ticks
 constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
