@@ -580,6 +580,7 @@ endif()
 	cut_crowd_source(CrowdCrossing.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_crossing_starts}")
 	cut_crowd_source(CrowdSkid.inc Sim/MoveTypes/GroundMoveType.cpp function "void CGroundMoveType::CheckCollisionSkid(")
 	cut_crowd_source(CrowdMove.inc Sim/Objects/SolidObject.cpp function "void CSolidObject::Move(")
+	cut_crowd_source(CrowdSetHeight.inc Map/ReadMap.h function "inline float CReadMap::SetHeight(")
 	cut_crowd_source(CrowdGapMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct GapMemo {")
 	string(CONCAT crowd_pressed_starts
 		"static std::pair<float, float> TerrainBox(|bool CSupComGroundMoveType::FootprintBlocked("
@@ -595,7 +596,7 @@ endif()
 		"${crowd_dir}/testCrowdQuadField.cpp;${crowd_out}/CrowdQuadField.inc;${crowd_out}/CrowdQueryCache.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	add_spring_test(CrowdGap
-		"${crowd_dir}/testCrowdGap.cpp;${crowd_out}/CrowdGap.inc;${crowd_out}/CrowdGapMemo.inc;${test_Catch_main}"
+		"${crowd_dir}/testCrowdGap.cpp;${crowd_out}/CrowdGap.inc;${crowd_out}/CrowdGapMemo.inc;${crowd_out}/CrowdSetHeight.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	add_spring_test(CrowdCrossing
 		"${crowd_dir}/testCrowdCrossing.cpp;${crowd_out}/CrowdCrossing.inc;${crowd_out}/CrowdSkid.inc;${crowd_out}/CrowdMove.inc;${test_Catch_main}"

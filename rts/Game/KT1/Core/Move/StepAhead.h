@@ -46,13 +46,16 @@ public:
 			l.words.clear();
 	}
 
-	// run() is the unit's own step; its result is kept, what it changed in the spans is noted and taken back
-	template<size_t N, class Run> void Take(int id, int thread, const std::array<StepSpan, N>& spans, const Run& run)
+	// run() is the unit's own step; its result is kept, what it changed in the spans is noted and taken back. So is the mark that it
+	// wrote its place (HashOnce.h): a step that is never given would else leave it, and the checksum would differ from that of a
+	// machine that works out no steps ahead
+	template<size_t N, class Run> void Take(int id, int thread, const std::array<StepSpan, N>& spans, uint8_t* mark, const Run& run)
 	{
 		Lane& lane = lanes[thread];
 		Note& note = notes[id];
 		note.first = lane.words.size();
-		note.result = Changes(spans, lane.before, lane.words, run);
+		note.mark = mark;
+		note.marked = Marked(mark, [&] { note.result = Changes(spans, lane.before, lane.words, run); });
 		note.thread = thread;
 		note.count = lane.words.size() - note.first;
 		for (size_t i = note.first; i < lane.words.size(); ++i)
@@ -84,6 +87,8 @@ public:
 		const StepWord* w = lanes[note.thread].words.data() + note.first;
 		for (size_t i = 0; i < note.count; ++i)
 			std::memcpy(w[i].at, &w[i].after, 4);
+		if (note.marked)
+			*note.mark = 1;
 		note.step = 0;
 		return note.result;
 	}
@@ -93,14 +98,31 @@ public:
 	{
 		Note& note = notes[id];
 		std::vector<StepWord> now;
-		const int result = Changes(spans, checkBefore, now, run);
+		int result = 0;
+		const bool marked = Marked(note.mark, [&] { result = Changes(spans, checkBefore, now, run); });
+		if (marked)
+			*note.mark = 1;
 		const auto from = lanes[note.thread].words.begin() + note.first;
-		same = result == note.result && now == std::vector<StepWord>(from, from + note.count);
+		same = result == note.result && marked == note.marked && now == std::vector<StepWord>(from, from + note.count);
 		note.step = 0;
 		return result;
 	}
 
 private:
+	// whether run() sets the mark, which is then as it was
+	template<class Run> static bool Marked(uint8_t* mark, const Run& run)
+	{
+		const uint8_t before = (mark != nullptr)? *mark: 0;
+		if (mark != nullptr)
+			*mark = 0;
+		run();
+		if (mark == nullptr)
+			return false;
+		const bool marked = *mark != 0;
+		*mark = before;
+		return marked;
+	}
+
 	// what run() changed in the spans, added to words
 	template<size_t N, class Run>
 	static int Changes(const std::array<StepSpan, N>& spans, std::vector<unsigned char>& before, std::vector<StepWord>& words, const Run& run)
@@ -142,6 +164,8 @@ private:
 		uint32_t step = 0;   // 0: none
 		int result = 0, thread = 0;
 		size_t first = 0, count = 0;
+		uint8_t* mark = nullptr;   // of HashOnce, valid within the step
+		bool marked = false;
 	};
 	struct alignas(64) Lane {
 		std::vector<StepWord> words;

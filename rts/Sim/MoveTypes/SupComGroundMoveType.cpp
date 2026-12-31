@@ -5509,7 +5509,7 @@ void CSupComGroundMoveType::WorkOutStep()
 		whole.assign(unit, unit + sizeof(CUnit));
 
 	NoteStanding();
-	stepAhead.Take(owner->id, ThreadPool::GetThreadNum(), spans, [this] {
+	stepAhead.Take(owner->id, ThreadPool::GetThreadNum(), spans, hashOnce.MarkOf(owner->id, static_cast<const CSolidObject*>(owner)), [this] {
 		int step = TakeStep();
 		if ((step & STEP_GOES_ON) != 0 && NoGapOnWay())
 			step |= STEP_NO_GAP;
