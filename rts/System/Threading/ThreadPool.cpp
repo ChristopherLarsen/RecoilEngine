@@ -78,7 +78,7 @@ static std::array<moodycamel::ConcurrentQueue<ITaskGroup*>, ThreadPool::MAX_THRE
 #endif
 
 static std::vector<void*> workerThreads[2];
-static std::array<bool, ThreadPool::MAX_THREADS> exitFlags;
+static std::array<std::atomic<bool>, ThreadPool::MAX_THREADS> exitFlags; // KT1: atomic, workers read it while the main thread writes
 static std::array<ThreadStats, ThreadPool::MAX_THREADS> threadStats[2];
 static spring::signal newTasksSignal[2];
 
@@ -181,6 +181,7 @@ static bool DoTask(int tid, bool async)
 			if (idx == 0)
 				NotifyWorkerThreads(true, async);
 
+			const bool counted = !tg->SelfDelete(); // KT1: asked now, such a group is gone afterwards
 			bool reschedule = !tg->IsHighPriority() && !tg->SelfDelete() && tg->ShouldReschedule();
 
 			assert(!async || tg->IsAsyncTask());
@@ -202,6 +203,8 @@ static bool DoTask(int tid, bool async)
 
 			if (reschedule)
 				while (!queue_background.enqueue(tg));
+			else if (counted)
+				tg->LetGo(); // KT1: our last access; a rescheduled group stays held by the queue
 		}
 
 		#ifdef USE_BOOST_LOCKFREE_QUEUE
@@ -211,6 +214,7 @@ static bool DoTask(int tid, bool async)
 		#endif
 			assert(!async || tg->IsAsyncTask());
 
+			const bool counted = !tg->SelfDelete(); // KT1: asked now, such a group is gone afterwards
 			bool reschedule = !tg->IsHighPriority() && !tg->SelfDelete() && tg->ShouldReschedule();
 
 			#ifdef USE_TASK_STATS_TRACKING
@@ -230,6 +234,8 @@ static bool DoTask(int tid, bool async)
 
 			if (reschedule)
 				while (!queue_background.enqueue(tg));
+			else if (counted)
+				tg->LetGo(); // KT1: our last access; a rescheduled group stays held by the queue
 		}
 	}
 
@@ -278,6 +284,9 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup)
 	// can be any worker-thread (for_mt inside another for_mt, etc)
 	const int tid = GetThreadNum();
 
+	// KT1: a group that is not of a pool can be deleted when this returns, so no worker may have it any more
+	const auto stillNeeded = [](const ITaskGroup& tg) { return (tg.IsInJobQueue() || (!tg.IsInTaskPool() && tg.IsHeld())); };
+
 	{
 		#ifndef UNIT_TEST
 		SCOPED_MT_TIMER("ThreadPool::WaitFor");
@@ -295,7 +304,7 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup)
 	//   under that condition could cause the group to be deleted
 	//   or reassigned prematurely) --> wait
 	if (taskGroup->IsFinished()) {
-		while (taskGroup->IsInJobQueue()) {
+		while (stillNeeded(*taskGroup)) {
 			DoTask(tid, false);
 		}
 
@@ -320,7 +329,7 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup)
 		}
 	} while (!taskGroup->IsFinished() && !exitFlags[tid]);
 
-	while (taskGroup->IsInJobQueue()) {
+	while (stillNeeded(*taskGroup)) {
 		DoTask(tid, false);
 	}
 
@@ -335,9 +344,16 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup)
 void PushTaskGroup(std::shared_ptr<ITaskGroup>&& taskGroup) { PushTaskGroup(taskGroup.get()); }
 void PushTaskGroup(ITaskGroup* taskGroup)
 {
+	// KT1: all that is needed of the group is read before it enters the queue. From then on a worker may run it, and a group
+	// that deletes itself may be gone
+	const bool isAsync = taskGroup->IsAsyncTask();
+
+	if (!taskGroup->SelfDelete())
+		taskGroup->Hold();
+
 	auto& queue = (taskGroup->IsHighPriority())
-			? taskQueues[ taskGroup->IsAsyncTask() ][ taskGroup->WantedThread() ]
-			: taskQueuesSyncBackground[ taskGroup->IsAsyncTask() ][ taskGroup->WantedThread() ];
+			? taskQueues[ isAsync ][ taskGroup->WantedThread() ]
+			: taskQueuesSyncBackground[ isAsync ][ taskGroup->WantedThread() ];
 
 	#if 0
 	// fake single-task group, handled by WaitForFinished to
@@ -356,12 +372,12 @@ void PushTaskGroup(ITaskGroup* taskGroup)
 
 	#if 1
 	// AsyncTask's do not care about wakeup-latency as much
-	if (taskGroup->IsAsyncTask())
+	if (isAsync)
 		return;
 
 	NotifyWorkerThreads(false, false);
 	#else
-	NotifyWorkerThreads(false, taskGroup->IsAsyncTask());
+	NotifyWorkerThreads(false, isAsync);
 	#endif
 }
 

@@ -94,6 +94,7 @@ static inline auto parallel_reduce(F&& f, G&& g) -> std::invoke_result_t<F>
 #include <vector>
 #include <numeric>
 #include <atomic>
+#include <mutex>
 
 #undef gt
 #include <memory>
@@ -133,6 +134,15 @@ namespace ThreadPool {
 	int GetMaxThreads();
 	int GetNumThreads();
 	void NotifyWorkerThreads(bool force, bool async);
+
+	#ifdef UNIT_TEST
+	// KT1: faults that testThreadPool.cpp plants, to show that its tests see them
+	struct Planted {
+		std::atomic<bool> reuseHeld = {false};       // hand out a group again although a worker still has its address
+		std::atomic<int> gapMicroSecs = {0};         // wait between the new counter and the new function of a reused group
+	};
+	inline Planted planted;
+	#endif
 }
 
 
@@ -203,14 +213,39 @@ public:
 		return (dt.toNanoSecsi());
 	}
 
-	bool IsFinished() const { assert(remainingTasks.load() >= 0); return (remainingTasks.load(std::memory_order_relaxed) == 0); }
-	bool IsInJobQueue() const { return (inTaskQueue.load(std::memory_order_relaxed)); }
+	// KT1: acquire. The one who sees the last job done goes on to read what the jobs wrote (or deletes the group); a relaxed
+	// load does not promise that these writes have arrived. Costs nothing on x86, a load of another kind on arm64
+	bool IsFinished() const { assert(remainingTasks.load() >= 0); return (remainingTasks.load(std::memory_order_acquire) == 0); }
+	bool IsInJobQueue() const { return (inTaskQueue.load(std::memory_order_acquire)); }
 	bool IsInTaskPool() const { return ((taskPoolMask.load(std::memory_order_relaxed) & (1 << 0)) != 0); }
 	bool IsInPoolUse() const { return ((taskPoolMask.load(std::memory_order_relaxed) & (1 << 1)) != 0); }
 
-	bool ExecLoopDone() const { return (execLoopDone.load(std::memory_order_relaxed)); }
+	bool ExecLoopDone() const { return (execLoopDone.load(std::memory_order_acquire)); }
 	// pooled tasks are deleted only when their pool dies (on exit) which is always allowed
-	bool AllowDelete() const { return (IsFinished() && ((!IsInJobQueue() && ExecLoopDone()) || IsInTaskPool())); }
+	bool AllowDelete() const { return (IsFinished() && ((!IsInJobQueue() && ExecLoopDone() && !IsHeld()) || IsInTaskPool())); }
+
+	// KT1: how many queues or workers still have this group's address. A for_mt returns when its jobs are done, not when every
+	// worker has taken the group out of its queue; one that comes late still reads the group, so it must not be filled anew before.
+	// Not counted for a group that deletes itself: it has one address in one queue, and nobody touches it after that worker
+	void Hold() { holders.fetch_add(1, std::memory_order_relaxed); }
+	void LetGo() { holders.fetch_sub(1, std::memory_order_release); }
+	bool IsHeld() const { return (holders.load(std::memory_order_acquire) != 0); }
+
+	// a pooled group for a new use: only one caller gets it, and only when nobody can still read it
+	bool Claim() {
+		int idle = (1 << 0);
+		if (!taskPoolMask.compare_exchange_strong(idle, (1 << 0) | (1 << 1), std::memory_order_acquire, std::memory_order_relaxed))
+			return false;
+		#ifdef UNIT_TEST
+		if (ThreadPool::planted.reuseHeld)
+			return true;
+		#endif
+		if (!IsHeld())
+			return true;
+
+		taskPoolMask.store(1 << 0, std::memory_order_release);
+		return false;
+	}
 
 	int RemainingTasks() const { return remainingTasks; }
 	int WantedThread() const { return wantedThread; }
@@ -233,16 +268,20 @@ public:
 	void ResetState(bool queued, bool pooled, bool inuse) {
 		remainingTasks.store(0);
 		wantedThread.store(0);
-		taskPoolMask.store(((1 * pooled) << 0) + ((1 * inuse) << 1));
 
 		inTaskQueue.store(queued);
 		execLoopDone.store(false);
+
+		// KT1: last, from here on another thread may claim the group
+		taskPoolMask.store(((1 * pooled) << 0) + ((1 * inuse) << 1));
 	}
 
 public:
 	std::atomic_int remainingTasks;
 	std::atomic_int wantedThread; // if 0 (default), task will be executed by an arbitrary thread
 	std::atomic_int taskPoolMask; // whether this task is managed (owned) and in use by a TaskPool
+
+	std::atomic_int holders = {0}; // KT1: see Hold
 
 	std::atomic_bool inTaskQueue; // whether this task is still in a thread's queue
 	std::atomic_bool execLoopDone; // whether the thread running this task is about to exit ExecLoop
@@ -678,6 +717,11 @@ public:
 		remainingTasks.store((step == 1) ? (to - from) : ((to - from + step - 1) / step));
 		ctr.store(0);
 
+		#ifdef UNIT_TEST
+		if (const int gap = ThreadPool::planted.gapMicroSecs; gap > 0)
+			for (const auto end = spring_now() + spring_time::fromMicroSecs(gap); spring_now() < end; );
+		#endif
+
 		this->from = from;
 		this->to   = to;
 		this->step = step;
@@ -751,16 +795,41 @@ struct TaskPool {
 
 
 	FuncTaskGroupPtr GetTaskGroup() {
-		auto tg = tgPool[pos.fetch_add(1) % tgPool.size()];
+		// KT1: past the groups that a late worker still has in its queue, nearly always the first one is free
+		for (size_t i = 0; i < tgPool.size(); ++i) {
+			auto tg = tgPool[pos.fetch_add(1) % tgPool.size()];
 
+			if (!tg->Claim())
+				continue;
+
+			return Ready(std::move(tg));
+		}
+
+		// all are in use: a worker is that far behind. Waiting for it could be waiting for ourselves, so there are more groups then
+		const std::lock_guard<std::mutex> lock(moreMutex);
+
+		for (const FuncTaskGroupPtr& tg: more) {
+			if (tg->Claim())
+				return Ready(tg);
+		}
+
+		more.emplace_back(new FuncTaskGroup(true));
+		more.back()->Claim();
+		return Ready(more.back());
+	}
+
+private:
+	static FuncTaskGroupPtr Ready(FuncTaskGroupPtr tg) {
 		assert(tg->IsFinished());
 		assert(tg->IsInTaskPool());
 		assert(!tg->IsInJobQueue());
-		assert(!tg->IsInPoolUse());
 
 		tg->ResetState(true, true, true);
 		return tg;
 	}
+
+	std::vector<FuncTaskGroupPtr> more;
+	std::mutex moreMutex;
 };
 
 

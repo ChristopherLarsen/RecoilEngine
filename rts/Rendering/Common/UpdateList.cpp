@@ -1,4 +1,7 @@
 #include "UpdateList.h"
+
+#include <atomic>
+
 #include "Game/KT1/Core/DrawHost/UploadMarks.h" // KT1 hook: upload only what changed
 
 CR_BIND(UpdateList, )
@@ -7,6 +10,15 @@ CR_REG_METADATA(UpdateList, (
 	CR_MEMBER(updateList),
 	CR_MEMBER(changed)
 ))
+
+// KT1: several workers mark different slots at once, and all of them say that there is something to upload
+static void MarkChanged(bool& changed)
+{
+	const std::atomic_ref<bool> shared(changed);
+
+	if (!shared.load(std::memory_order_relaxed))
+		shared.store(true, std::memory_order_relaxed);
+}
 
 void UpdateList::SetNeedUpdateAll()
 {
@@ -63,7 +75,7 @@ void UpdateList::SetUpdate(const IteratorPair& it)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	std::fill(it.first, it.second, TypedTrue);
-	changed = true;
+	MarkChanged(changed);
 }
 
 void UpdateList::SetUpdate(size_t offset)
@@ -71,7 +83,7 @@ void UpdateList::SetUpdate(size_t offset)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(offset < updateList.size());
 	updateList[offset] = TypedTrue;
-	changed = true;
+	MarkChanged(changed);
 }
 
 void UpdateList::DecrementUpdate(size_t first, size_t count)
