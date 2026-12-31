@@ -212,7 +212,7 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	const bool factoryOnly = !sel.empty() && Producers().size() == sel.size();
 	for (const auto& b: U::ActiveButtons(true)) {
 		const auto* def = b.id < 0 ? U::Find(-b.id) : nullptr;
-		if (def == nullptr || (filter && !filter->contains(def->id))) continue;
+		if (def == nullptr) continue;
 		if (offered < B::SUPER && B::CommanderSuite(*def) > offered) continue;   // REQ CMD-008 v5 R2: next tier once its upgrade is queued
 		if (B::HiddenOption(b.disabled, b.tooltip, restricted)) continue;
 		Item it;
@@ -676,7 +676,6 @@ std::string HudBuild::CellMarkup(const std::vector<Item>& items, int i, int plac
 	if (it.def != nullptr) {
 		const auto n = kindCount.find(it.def->id);
 		c.some = n != kindCount.end() && n->second < kinds;
-		if (decorated && it.builder) if (const auto* d = Ask("decor", it.def->id)) c.edge = d->at(1);
 	}
 	return B::CellRml(c, i, place);
 }
@@ -752,12 +751,6 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why, 
 			if (rate > c.buildSpeed && can) c.buildSpeed = rate;
 		}
 		if (const auto* key = Ask("key", def.id)) c.key = key->front();
-		if (decorated) {
-			if (const auto* d = Ask("decor", def.id)) {
-				c.decorTag = d->at(0);
-				c.decorCost = d->at(2);   // DESIGN: the decoration's parts: tag, colour, cost
-			}
-		}
 		const auto n = kindCount.find(def.id);
 		c.some = n == kindCount.end() ? 0 : n->second;
 		c.of = kinds;

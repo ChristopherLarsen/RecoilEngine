@@ -134,9 +134,9 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 		o.Switch("AI", "ai_omni", 1, true, {1, 0});   // PARITY:OmniCheat on by default
 	}
 	if (development) {
-		o.rows.push_back({"Game", "dev_mode", "Dev Mode",
-			"Development: your command unit can build every unit of every faction; your builds take 2 s and cost nothing. AI armies are unchanged.",
-			Value(0), {{Value(0), "skirmish.off", "The normal game."}, {Value(1), "skirmish.on", "Build anything, in 2 s, free (your armies only)."}}, true});
+		o.rows.push_back({"Game", "dev_mode", "God Mode",
+			"For testing: every build of your army takes 2 s, at its normal cost. All other rules hold, and AI armies are unchanged.",
+			Value(0), {{Value(0), "skirmish.off", "The normal game."}, {Value(1), "skirmish.on", "Every build takes 2 s (your armies only)."}}, true});
 	}
 	return o.rows;
 }

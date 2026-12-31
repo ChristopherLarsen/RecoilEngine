@@ -103,6 +103,7 @@ struct Facts {
 	std::vector<UnitId> carriers;          // GG.SpcCargo.IsCarrier
 	std::vector<UnitId> frozen;            // GG.Tech.Frozen
 	std::vector<std::pair<int32_t, float>> fixed;   // GG.FixedBuild: team, seconds (a development gadget's)
+	std::vector<std::pair<int32_t, float>> quick;   // God Mode: team, seconds a build takes at its normal cost
 };
 
 struct UnitFacts {

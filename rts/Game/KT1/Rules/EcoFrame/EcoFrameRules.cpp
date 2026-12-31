@@ -233,9 +233,11 @@ void EcoFrame::UpgradeStep(int unit) {
 	if (!CR::Upgrade::PausedShare(paused, task->Begun(), others, own)) return;   // DS-000199: its assistants go on
 	std::optional<float> fixed;
 	if (const auto it = state.fixed.find(u->team); it != state.fixed.end()) fixed = it->second;
+	std::optional<float> seconds = fixed;
+	if (const float quick = Doors::BuildSeconds(u->team); !seconds && quick > 0) seconds = quick;   // God Mode: that long, at the normal cost
 	CR::Upgrade::Cost c;
 	const float pending = settle > 1 ? state.Pending(EF::UPGRADE, unit, static_cast<int32_t>(task->serial)) : 0.0f;
-	if (!rules->upgrades.CostOf(unit, own + others, fixed, rules->upgradeWorld, c, pending)) return;
+	if (!rules->upgrades.CostOf(unit, own + others, seconds, rules->upgradeWorld, c, pending)) return;
 	CR::ReportCost(unit, c, EconomyRules::Reporter(false));
 	if (fixed) UpgradeGranted(unit, c.serial, c.part, 1);
 	else {

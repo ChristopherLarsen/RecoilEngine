@@ -70,6 +70,10 @@ template<class S> void Each(S& s, Amounts& v) {
 	s(v.e);
 }
 
+// God Mode's armies end the row of the facts, and only where there are any: an older trace's row has none
+inline void Quick(Put& s, std::vector<std::pair<int32_t, float>>& list) { if (!list.empty()) s.List(list); }
+inline void Quick(Get& s, std::vector<std::pair<int32_t, float>>& list) { if (s.bytes.Left() > 0) s.List(list); }
+
 // the fields of an input its op carries
 template<class S> void Input(S& s, Core::BuildSteps::Input& in) {
 	s(in.unit); s(in.other); s(in.def); s(in.otherDef); s(in.now); s(in.value); s(in.on);
@@ -80,6 +84,7 @@ template<class S> void Input(S& s, Core::BuildSteps::Input& in) {
 		s.List(in.facts.carriers);
 		s.List(in.facts.frozen);
 		s.List(in.facts.fixed);
+		Quick(s, in.facts.quick);
 	}
 	if (in.op == Op::Points || in.op == Op::HydroPoints) s.List(in.points);
 }

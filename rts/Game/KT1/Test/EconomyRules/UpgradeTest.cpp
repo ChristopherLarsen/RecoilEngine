@@ -512,7 +512,7 @@ KT1_CASE("ECOR-UP-REMAINDER", "only unrequested work is charged on an assisted u
 	KT1_CHECK(up.Grant(1, serial, c.part, 1, w).done);
 }
 
-KT1_CASE("ECOR-UP-COST", "a step's request: the rate's share of the work, or an army's fixed time") {
+KT1_CASE("ECOR-UP-COST", "a step's request: the rate's share of the work, or an army's own time (God Mode, a test), at the whole cost") {
 	Upgrades up;
 	Fake w;
 	up.Reset(Values(), Inputs());

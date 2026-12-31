@@ -286,7 +286,17 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 		// All builders ask before the first grant. Reserve only the work left by earlier
 		// requests in this settle. Any shortage is picked up from actual progress next time.
 		const float from = std::max(u.progress, proposed[target]);
-		const float part = std::min(BuildPart(rate, d.buildTime, tps), 1.0f - from);   // REQ ECO-004 R1
+		float whole = BuildPart(rate, d.buildTime, tps);   // REQ ECO-004 R1
+		if (const float quick = TeamAt(team).quick; quick > 0) {
+			// God Mode: the build takes that long whatever the rates; the first builder of the settle asks for the whole step
+			if (At(target).fixedStep == now) {
+				MarkWorking(builder, now, target, false, world);
+				return;
+			}
+			At(target).fixedStep = now;
+			whole = 1.0f / (quick * tps);
+		}
+		const float part = std::min(whole, 1.0f - from);
 		if (!(part > 0)) return;
 		proposed[target] = from + part;
 		MarkWorking(builder, now, target, false, world);

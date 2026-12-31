@@ -219,20 +219,6 @@ void HudBuild::Layout() {
 	Class("build-tabs", "icons", false);
 }
 
-void HudBuild::SetFilter() {                      // the allowed definitions, comma-separated; none: no filter
-	filter.reset();
-	firstCell = 0;
-	dirty = true;
-	if (ArgNil(0)) return;
-	filter.emplace();
-	const auto list = ArgString(0);
-	for (size_t at = 0; at < list.size();) {
-		const auto end = std::min(list.find(',', at), list.size());
-		filter->insert(std::atoi(list.substr(at, end - at).c_str()));
-		at = end + 1;
-	}
-}
-
 // canSaveQueue, then label, count and icon of each template
 void HudBuild::SetTemplates() {
 	constexpr int FIELDS = 3;                     // DESIGN: fields a row
@@ -350,7 +336,6 @@ int HudBuild::Event(const std::string& name) {
 	else if (name == "answer") Answer();
 	else if (name == "answered") Answered();
 	else if (name == "templates") SetTemplates();
-	else if (name == "filter") SetFilter();
 	else if (name == "replace") Replace(ArgString(0));
 	else if (name == "load") Load(ArgString(0));
 	else if (name == "refresh") Rebuild();
@@ -392,12 +377,6 @@ int HudBuild::Event(const std::string& name) {
 	} else if (name == "values") {
 		values.commandRegen = ArgNumber(0);
 		values.reqWater = ArgBool(1);
-	} else if (name == "decorated") {
-		decorated = ArgBool(0);
-		answers.clear();
-		asked.clear();
-		lastGrid.reset();
-		dirty = true;
 	} else if (name == "settype") {
 		const auto id = ArgString(0);
 		if (id == "units" || id == "buildings") OpenType(B::BUILD);

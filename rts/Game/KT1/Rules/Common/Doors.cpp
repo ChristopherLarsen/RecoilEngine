@@ -197,6 +197,13 @@ void TeamParam(int32_t team, const char* name, float value, int32_t los) {
 	if (los != 0) p.los = los;
 	p.value.emplace<float>(value);
 }
+float BuildSeconds(int32_t team) {
+	if (!teamHandler.IsValidTeam(team)) return 0;
+	const LuaRulesParams::Params& params = teamHandler.Team(team)->modParams;
+	const auto it = params.find("dev_build_seconds");
+	const float* v = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
+	return v != nullptr && *v > 0 ? *v : 0.0f;
+}
 void GameParam(const std::string& name, float value, int32_t los) {
 	LuaRulesParams::Param& p = CSplitLuaHandle::KT1GameParams()[name];
 	if (los != 0) p.los = los;

@@ -129,6 +129,8 @@ void EcoFrame::Facts(int) {
 		// PARITY:BP2c faf-re CFactoryBuildTask.cpp:428-436: no factory is frozen; a lost primary stops no unit in progress
 	}
 	for (const auto& [team, seconds] : state.fixed) in.facts.fixed.emplace_back(team, seconds);
+	for (int team = 0; team < teamHandler.ActiveTeams(); ++team)
+		if (const float seconds = Doors::BuildSeconds(team); seconds > 0) in.facts.quick.emplace_back(team, seconds);
 	BuildSteps::System* build = BuildSteps::Live();
 	build->Do(in);
 	for (const auto& job : AbilitiesApi::StationJobs()) {
