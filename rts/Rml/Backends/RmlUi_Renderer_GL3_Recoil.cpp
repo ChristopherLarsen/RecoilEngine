@@ -63,7 +63,8 @@
 
 CONFIG(bool, KT1HudReuseSame).defaultValue(false).description("The HUD picture is also reused when a shape is built again the same, or a shape no held call draws is released.");
 CONFIG(bool, KT1HudRedrawParts).defaultValue(false).description("When something in the HUD picture changes, only the parts of the screen it covers are drawn anew. Includes KT1HudReuseSame.");
-CONFIG(int, KT1HudReuseCheck).defaultValue(0).minimumValue(0).description("For tests, slow: every so many frames a kept or partly redrawn HUD picture is compared with one drawn anew in full. 0: never.");
+CONFIG(int, KT1HudReuseCheck).defaultValue(0).minimumValue(0).description("For tests, slow: every so many frames a kept or partly redrawn HUD picture is compared with one drawn anew in full, aside: the shown one is never mended. 0: never.");
+CONFIG(bool, KT1HudReuseCheckPlant).defaultValue(false).description("For tests: puts a spot of wrong pixels in the kept HUD picture, which KT1HudReuseCheck must go on seeing.");
 CONFIG(bool, KT1HudReuseLog).defaultValue(false).description("Log how often the HUD picture is drawn anew and which call changed.");
 CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
 CONFIG(bool, KT1HudKeepGLState).defaultValue(false).description("Read the GL state the interface has to restore once in 60 frames instead of every frame.");
@@ -729,6 +730,12 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	bool log = false, same = false, parts = false;
 	int logged = 0, changed = 0, forgot = 0;
 	int check = 0, sinceCheck = 0, checks = 0, wrong = 0; // KT1HudReuseCheck
+	bool plant = false;             // KT1HudReuseCheckPlant
+	int seen = 0;                   // checks in a row that saw the planted spot; 0: there is none
+	int age = 0, ageParts = 0;      // frames since the picture was drawn in full, and those of them drawn in parts
+	int told = 0;                   // the age the log last named, in steps
+	Gfx::FramebufferData asideLayer{}, asidePicture{}; // the check draws here, so an error in the shown picture stays and can grow
+	const Gfx::FramebufferData* target = nullptr;  // where the calls draw; null: the top layer
 	int kept = 0, partly = 0;                             // for the log: frames
 	double share = 0.0;                                   // for the log: of the screen, over the partly redrawn frames
 	int resized = 0; // for the log: pictures with more or fewer calls than the last
@@ -786,6 +793,7 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 	reuse->parts = configHandler->GetBool("KT1HudRedrawParts");
 	reuse->same = reuse->parts || configHandler->GetBool("KT1HudReuseSame");
 	reuse->check = configHandler->GetInt("KT1HudReuseCheck");
+	reuse->plant = configHandler->GetBool("KT1HudReuseCheckPlant");
 	reuse->keepState = configHandler->GetBool("KT1HudKeepGLState");
 	auto mut_program_data = Rml::MakeUnique<Gfx::ProgramData>();
 	if (Gfx::CreateShaders(*mut_program_data)) {
@@ -798,6 +806,8 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 
 RenderInterface_GL3_Recoil::~RenderInterface_GL3_Recoil()
 {
+	Gfx::DestroyFramebuffer(reuse->asideLayer); // KT1 hook: HUD picture reuse
+	Gfx::DestroyFramebuffer(reuse->asidePicture);
 	if (fullscreen_quad_geometry) {
 		RenderInterface_GL3_Recoil::ReleaseGeometry(fullscreen_quad_geometry);
 		fullscreen_quad_geometry = {};
@@ -1003,6 +1013,9 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	}
 
 	// KT1 hook: HUD picture reuse. End swaps the lists, but not when the picture is kept
+	reuse->age = shown == Shown::Anew ? 0 : reuse->age + 1;
+	reuse->ageParts = shown == Shown::Anew ? 0 : reuse->ageParts + (shown == Shown::Parts);
+	if (shown == Shown::Anew) reuse->told = 0;
 	if (reuse->check > 0 && ++reuse->sinceCheck >= reuse->check && shown != Shown::Anew) {
 		reuse->sinceCheck = 0;
 		CheckPicture(reused ? reuse->picture.Before() : reuse->picture.Now());
@@ -1149,7 +1162,7 @@ void RenderInterface_GL3_Recoil::Draw(const HeldCall& call)
 {
 	switch (call.kind) {
 		case HeldCall::Kind::Clear:
-			glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetTopLayer().framebuffer);
+			glBindFramebuffer(GL_FRAMEBUFFER, (reuse->target ? *reuse->target : render_layers.GetTopLayer()).framebuffer);
 			glClear(GL_COLOR_BUFFER_BIT);
 			break;
 		case HeldCall::Kind::Geometry: DrawGeometry(call.geometry, call.translation, call.texture); break;
@@ -1290,36 +1303,87 @@ void RenderInterface_GL3_Recoil::FrameStartState()
 	SetScissor(Rml::Rectanglei::MakeInvalid());
 }
 
-// KT1HudReuseCheck: draws the frame's calls in full and compares the result with the picture that was going to be shown
+// KT1HudReuseCheck: draws the frame's calls in full, aside, and compares the result with the picture that is going to be shown.
+// The shown picture and the layer behind it are only read, so an error that builds up over many frames stays in them.
 void RenderInterface_GL3_Recoil::CheckPicture(const std::vector<HeldCall>& calls)
 {
-	const auto read = [this] {
+	const auto& picture = render_layers.GetPostprocessPrimary();
+	auto& layer = reuse->asideLayer;
+	auto& aside = reuse->asidePicture;
+	if (!layer.framebuffer || layer.width != viewport_width || layer.height != viewport_height) {
+		Gfx::DestroyFramebuffer(layer);
+		Gfx::DestroyFramebuffer(aside);
+		if (!Gfx::CreateFramebuffer(layer, viewport_width, viewport_height, NUM_MSAA_SAMPLES, Gfx::FramebufferAttachment::DepthStencil, 0)
+				|| !Gfx::CreateFramebuffer(aside, viewport_width, viewport_height, 0, Gfx::FramebufferAttachment::None, 0)) {
+			LOG_L(L_ERROR, "[HUDREUSE] CASE HUD-PICTURE-PARTS FAIL no room for the picture aside");
+			reuse->check = 0;
+			return;
+		}
+	}
+	const auto read = [this](const Gfx::FramebufferData& from) {
 		std::vector<uint32_t> pixels(static_cast<size_t>(viewport_width) * viewport_height);
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, render_layers.GetPostprocessPrimary().framebuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, from.framebuffer);
 		glReadPixels(0, 0, viewport_width, viewport_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 		return pixels;
 	};
-	const auto shown = read();
+	const auto shown = read(picture);
 	FrameStartState();
+	reuse->target = &layer; // the first call, the clear, binds it
 	for (const HeldCall& call : calls)
 		Draw(call);
+	reuse->target = nullptr;
 	SetScissor(Rml::Rectanglei::MakeInvalid());
-	BlitLayerToPostprocessPrimary(render_layers.GetTopLayerHandle());
-	const auto anew = read();
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, layer.framebuffer);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, aside.framebuffer);
+	glBlitFramebuffer(0, 0, layer.width, layer.height, 0, 0, aside.width, aside.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	const auto anew = read(aside);
 
-	size_t differ = 0, first = 0;
+	constexpr int SPOT = 4; // DESIGN: pixels a side of the planted spot, in the middle of the screen
+	const int spotX = viewport_width / 2, spotY = viewport_height / 2;
+	size_t differ = 0, first = 0, planted = 0;
 	for (size_t i = 0; i < shown.size(); ++i) {
 		if (shown[i] == anew[i]) continue;
+		const int x = static_cast<int>(i % viewport_width), y = static_cast<int>(i / viewport_width);
+		if (reuse->seen > 0 && x >= spotX && x < spotX + SPOT && y >= spotY && y < spotY + SPOT) {
+			++planted;
+			continue;
+		}
 		if (differ++ == 0) first = i;
 	}
 	reuse->checks += 1;
 	reuse->wrong += differ > 0;
-	constexpr int EVERY = 20; // DESIGN: right pictures a line
-	if (differ > 0)
-		LOG_L(L_ERROR, "[HUDREUSE] CASE HUD-PICTURE-PARTS FAIL OLD PICTURE: %d pixels differ, the lowest at x=%d y=%d; %d of %d pictures wrong", static_cast<int>(differ),
-			static_cast<int>(first % viewport_width), viewport_height - 1 - static_cast<int>(first / viewport_width), reuse->wrong, reuse->checks);
-	else if (reuse->checks % EVERY == 0)
-		LOG("[HUDREUSE] check: %d of %d pictures wrong", reuse->wrong, reuse->checks);
+	if (differ > 0) {
+		constexpr int ALL = 10, SOME = 100; // DESIGN: a lasting error fails every check: the first ones are named, then one in so many
+		if (reuse->wrong <= ALL || reuse->wrong % SOME == 0)
+			LOG_L(L_ERROR, "[HUDREUSE] CASE HUD-PICTURE-PARTS FAIL OLD PICTURE: %d pixels differ, the lowest at x=%d y=%d; %d of %d pictures wrong; "
+				"%d frames, %d in parts, since a full one", static_cast<int>(differ), static_cast<int>(first % viewport_width),
+				viewport_height - 1 - static_cast<int>(first / viewport_width), reuse->wrong, reuse->checks, reuse->age, reuse->ageParts);
+	} else {
+		constexpr int EVERY = 20; // DESIGN: right pictures a line
+		if (reuse->checks % EVERY == 0)
+			LOG("[HUDREUSE] check: %d of %d pictures wrong", reuse->wrong, reuse->checks);
+		constexpr int STEP = 500; // DESIGN: frames
+		if (reuse->age / STEP > reuse->told) {
+			reuse->told = reuse->age / STEP;
+			LOG("[HUDREUSE] picture right %d+ frames after the last full one: %d frames, %d of them in parts", reuse->told * STEP, reuse->age, reuse->ageParts);
+		}
+	}
+
+	if (!reuse->plant) return;
+	if (planted > 0) {
+		constexpr int ENOUGH = 50; // DESIGN: checks a line
+		if (reuse->seen++ % ENOUGH == 0)
+			LOG("[HUDREUSE] planted spot: %d pixels, seen by %d checks in a row", static_cast<int>(planted), reuse->seen - 1);
+		return;
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, picture.framebuffer);
+	SetScissor(Rml::Rectanglei::FromPositionSize({ spotX, viewport_height - spotY - SPOT }, { SPOT, SPOT }));
+	glClearColor(1, 0, 1, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glClearColor(0, 0, 0, 0);
+	SetScissor(Rml::Rectanglei::MakeInvalid());
+	reuse->seen = 1;
+	LOG("[HUDREUSE] planted spot: put in at check %d", reuse->checks);
 }
 
 // For what a list of calls cannot describe: the frame draws at once and the next one does not compare itself with it
