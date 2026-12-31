@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Edge.h"
 #include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Input/KeptOutline.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Core/Input/PressTarget.h"
@@ -1244,6 +1245,44 @@ KT1_CASE("INPUT-RINGS-MERGE", "PARITY (the original's range renderer): a layer's
 	std::vector<RingBand> big;                    // 2,000 units in one place: the outline is short
 	for (int i = 0; i < 2000; ++i) big.push_back(RingBand{float(next() * 400), float(next() * 400), 0.0f, 120.0f});
 	KT1_CHECK(LayerEdges(big).size() < 200);
+}
+
+KT1_CASE("INPUT-RINGS-KEPT", "DESIGN: a layer's outline worked out a few times a second; the arcs go with their units in between") {
+	constexpr float EVERY = 0.25f;
+	const auto same = [](const std::vector<RingEdge>& a, const std::vector<RingEdge>& b) {
+		return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const RingEdge& p, const RingEdge& q) {
+			return p.band == q.band && p.inner == q.inner && p.from == q.from && p.to == q.to;
+		});
+	};
+	KeptOutline kept;
+	std::vector<RingBand> bands{{0, 0, 0, 100}, {100, 0, 50, 100}, {400, 0, 0, 100}};
+	std::vector<int> units{3, 7, 9};
+	const auto first = LayerEdges(bands);
+	KT1_CHECK(same(kept.Edges(bands, units, 10.0f, EVERY, true), first));
+	bands[1].x = 120;                        // on the move: the old angles, round the place of now
+	KT1_CHECK(same(kept.Edges(bands, units, 10.2f, EVERY, true), first));
+	KT1_CHECK(same(kept.Edges(bands, units, 10.3f, EVERY, true), LayerEdges(bands)));   // the time is up
+	KT1_CHECK(same(kept.Edges(bands, units, 99.0f, EVERY, true), LayerEdges(bands)));   // nothing moved since
+	KT1_CHECK(!same(first, LayerEdges(bands)));
+	// the first unit dies and a new one comes that may wait: the dead one's arcs go, the others keep theirs at their new numbers
+	bands[1].x = 121;
+	KT1_CHECK(same(kept.Edges(bands, units, 99.4f, EVERY, true), LayerEdges(bands)));
+	const auto full = LayerEdges(bands);
+	const std::vector<RingBand> later{bands[1], bands[2], {900, 0, 0, 100}};
+	auto edges = kept.Edges(later, {7, 9, 11}, 99.5f, EVERY, false);
+	std::vector<RingEdge> want;
+	for (auto e: full) if (e.band > 0) {
+		--e.band;
+		want.push_back(e);
+	}
+	KT1_CHECK(!want.empty() && same(edges, want));
+	KT1_CHECK(same(kept.Edges(later, {7, 9, 11}, 99.5f, EVERY, true), LayerEdges(later)));   // one just selected shows at once
+	// two rings of one unit keep apart
+	const std::vector<RingBand> pair{{0, 0, 0, 100}, {0, 0, 0, 200}, {900, 0, 0, 50}};
+	KT1_CHECK(same(kept.Edges(pair, {4, 4, 5}, 200.0f, EVERY, true), LayerEdges(pair)));
+	edges = kept.Edges({pair[2], pair[0], pair[1]}, {5, 4, 4}, 200.1f, EVERY, true);
+	KT1_CHECK(edges.size() == 2 && edges[0].band == 2 && edges[1].band == 0);
+	KT1_CHECK(same(kept.Edges(pair, {4, 4, 5}, 1.0f, EVERY, true), LayerEdges(pair)));       // a clock set back
 }
 
 KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); carried units are left out, a unit with no place stays in the order") {
