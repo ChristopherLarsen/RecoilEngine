@@ -48,7 +48,7 @@ constexpr const char* NAME = "PassHold";
 constexpr float STANDING = 0.05f;      // DESIGN: elmos a step of 30 a second below which the heavy one stands
 constexpr float BESIDE_GAP = 6.0f;     // DESIGN: elmos beyond the two half sizes it is sent to
 constexpr float BESIDE_RADIUS = 4.0f;  // DESIGN: how near that spot it stops
-constexpr int32_t BESIDE_STEPS = 150;  // DESIGN: steps of 30 a second it has to get there, 5 s
+constexpr int32_t BESIDE_STEPS = 90;   // DESIGN: steps of 30 a second it has for all its trips, 3 s; one with room takes 2 s
 
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 void SetBlocking(CUnit& u, bool blocking, bool solid) {   // SetUnitBlocking(u, blocking, solid)
@@ -75,6 +75,7 @@ public:
 	}
 	bool PassGone(const std::string& name, const UnitGone& gone) override {
 		state.open.erase(gone.unit);
+		state.sent.erase(gone.unit);
 		OwnPassApi::Destroyed(gone.unit);
 		return true;
 	}
@@ -83,6 +84,7 @@ public:
 		if (callin == "UnitCreated") OwnPassApi::Created(unit);
 		if (callin == "UnitDestroyed") {
 			state.open.erase(unit);
+			state.sent.erase(unit);
 			OwnPassApi::Destroyed(unit);
 		}
 		return 0;
@@ -150,13 +152,21 @@ private:
 	void Release(int32_t f, std::vector<int32_t>& closed) {
 		static const SupComSimSwitch::Switch givesUp{"SupComPassGivesUp", true};   // 0: it tries for good
 		const std::map<int32_t, PH::Hold> list = state.open;
-		// the heavy ones that had their time: each lets go of all it holds at once, or it would be sent beside the next one, and back
-		std::set<int32_t> done;
-		for (auto& [light, h] : state.open) {
-			CUnit* heavy = Doors::Unit(h.heavy);
-			if (heavy == nullptr || !Doors::Queue(*heavy).empty()) h.sent = -1;
-			else if (givesUp && PH::GivesUp(h.sent, f, Core::Rate::Of30(BESIDE_STEPS)) && done.insert(h.heavy).second && heavy->moveType->progressState == AMoveType::Active)
-				heavy->moveType->StopMoving();
+		std::set<int32_t> holding, done;   // the heavy ones that hold one; of these, the ones that had their time
+		for (const auto& [light, h] : list) holding.insert(h.heavy);
+		for (auto it = state.sent.begin(); it != state.sent.end();) {
+			CUnit* heavy = Doors::Unit(it->first);
+			// it is over with a new order, or when it stands clear of all in time
+			if (heavy == nullptr || !Doors::Queue(*heavy).empty() || (it->second != PH::GAVE_UP && holding.count(it->first) == 0)) {
+				it = state.sent.erase(it);
+				continue;
+			}
+			if (givesUp && PH::GivesUp(it->second, f, Core::Rate::Of30(BESIDE_STEPS))) {
+				it->second = PH::GAVE_UP;
+				done.insert(it->first);
+				if (heavy->moveType->progressState == AMoveType::Active) heavy->moveType->StopMoving();
+			}
+			++it;
 		}
 		for (const auto& [light, h] : list) {
 			CUnit* u = Doors::Unit(light);
@@ -167,8 +177,9 @@ private:
 				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < Core::Rate::Speed30(STANDING) &&
 					heavy->moveType->progressState != AMoveType::Active;
 				if (done.count(h.heavy) == 0) {
-					if (parked && StepBeside(*heavy, *u)) {
-						if (int32_t& sent = state.open[light].sent; sent < 0) sent = f;
+					const auto was = state.sent.find(h.heavy);
+					if (parked && (was == state.sent.end() || was->second != PH::GAVE_UP) && StepBeside(*heavy, *u)) {
+						state.sent.emplace(h.heavy, f);   // the first trip's step stays
 						continue;
 					}
 					if (!parked && !Apart(u, heavy)) continue;
