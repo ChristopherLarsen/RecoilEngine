@@ -47,6 +47,8 @@ namespace KT1::StepCosts {
 		// Inside GVAsk: our own rules (AllowChain), and the Lua test gadgets that no player's match has. A rule that gives an order
 		// itself is asked again inside its own time, so GVRules counts that order twice
 		GVAsk, GVTell, GVQueue, GVGoal, GVPath, GVSound, GVRules, GVLua,
+		// the interface told of an order given or ended (calls: one each): in GVTell and in GVQueue, and wherever else an order ends
+		GVHud,
 		// The phase Scripts taken apart ([KT1Split], SPLIT_NAMES in this order). Shots: tested against what they may hit (all that a hit sets
 		// off is in it), moved, effects; the pieces of building; wrecks; our unit scripts, their piece animation on all threads and its serial end;
 		// feet and passengers after it; wind

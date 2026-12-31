@@ -5,6 +5,8 @@
 #include "Game/KT1/Host/LuaLeft/KT1LuaLeft.h" // KT1 hook: LuaLeft
 #include "Game/KT1/Host/LuaGuard.h" // KT1 hook: LuaGuard
 #include "Game/KT1/Host/PassHost.h"
+#include "Game/KT1/Host/GuardQuiet.h" // KT1 hook: GuardQuiet
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: step profile
 #include "Game/KT1/KT1Registry.h" // KT1 hook: player message
 #include "Game/SupComLocalView.h"
 #include "lua_privileges.h"
@@ -1385,6 +1387,8 @@ void CLuaHandle::UnitIdle(const CUnit* unit)
 void CLuaHandle::UnitCommand(const CUnit* unit, const Command& command, int playerNum, bool fromSynced, bool fromLua)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const KT1::StepCosts::Slice kt1Hud(KT1::StepCosts::GVHud, this == luaUI); // KT1 hook: step profile
+	if (this == luaUI && KT1::GuardQuiet::Given(unit->id, command)) return; // KT1 hook: GuardQuiet
 	LUA_CALL_IN_CHECK(L);
 	luaL_checkstack(L, 1 + 7 + 3, __func__);
 
@@ -1419,6 +1423,8 @@ void CLuaHandle::UnitCommand(const CUnit* unit, const Command& command, int play
 void CLuaHandle::UnitCmdDone(const CUnit* unit, const Command& command)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const KT1::StepCosts::Slice kt1Hud(KT1::StepCosts::GVHud, this == luaUI); // KT1 hook: step profile
+	if (this == luaUI && KT1::GuardQuiet::Done(unit->id, command)) return; // KT1 hook: GuardQuiet
 	LUA_CALL_IN_CHECK(L);
 	luaL_checkstack(L, 8, __func__);
 

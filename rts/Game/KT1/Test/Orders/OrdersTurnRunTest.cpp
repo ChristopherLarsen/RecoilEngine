@@ -806,9 +806,12 @@ KT1_RATE_CASE("ORD-ACT-GUARD-SLOT", "IN2: a guard with a slot walks to it, and p
 	const size_t given = rig.world.log.size();
 	CheckGuard(a, 1, 2, 7);
 	KT1_CHECK(rig.world.log.size() == given);        // on its way
+	KT1_CHECK(rig.world.reaims.empty());             // its first walk is told to all
 	rig.world.rings[1].dx = 16;                      // the slot has moved two cells
 	CheckGuard(a, 1, 2, 7);
 	KT1_CHECK(rig.world.queues[1][0].params[0] == 116 && rig.world.queues[1].size() == 3);
+	KT1_CHECK(rig.world.log.size() == given + 2);    // KT1GuardQuiet: the same two orders, marked as a walk aimed anew
+	KT1_CHECK(rig.world.reaims.size() == 1 && rig.world.reaims[0] == 1 && !rig.world.aiming);
 
 	// 101 from the charge, 21 from its slot: with half the scan 40 and a side of 0 a tank picks, an aircraft does not
 	for (const bool air: {false, true}) {
