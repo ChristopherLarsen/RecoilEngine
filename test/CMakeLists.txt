@@ -563,7 +563,7 @@ endif()
 		"|struct CSupComGroundMoveType::LiveFaces {|// kt1hashonce 16: that look on all threads before the serial loop|struct CSupComGroundMoveType::FaceReader {"
 		"|void CSupComGroundMoveType::NoteStepped(|void CSupComGroundMoveType::NoteStanding(|bool CSupComGroundMoveType::BeginLooksRoundAhead("
 		"|void CSupComGroundMoveType::LookRoundAhead(|bool CSupComGroundMoveType::LookedAhead(|bool CSupComGroundMoveType::FaceHolds(|void CSupComGroundMoveType::LookTurnOver("
-		"|std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead(|void CSupComGroundMoveType::StandsFast("
+		"|std::array<KT1::Core::Move::StepSpan, 4> CSupComGroundMoveType::StepSpans(|bool CSupComGroundMoveType::BeginStepsAhead(|void CSupComGroundMoveType::StandsFast("
 		"|void CSupComGroundMoveType::WorkOutStep(|bool CSupComGroundMoveType::StepWorkedOut(")
 	string(CONCAT crowd_line_starts
 		"static std::pair<float, float> TerrainBox(|static bool AnyObjectOn("

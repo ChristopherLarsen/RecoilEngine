@@ -281,7 +281,7 @@ public:
 	static KT1::Core::Move::HeadOn HeadOnPartBy(const KT1::Core::Move::PriorityFacts& own, const KT1::Core::Move::PriorityFacts& other, bool sameTeam, bool arrives);
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;
 	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
-	std::array<KT1::Core::Move::StepSpan, 3> StepSpans();
+	std::array<KT1::Core::Move::StepSpan, 4> StepSpans();
 	static bool BeginStepsAhead(int units);
 	static void StandsFast();
 	void WorkOutStep();
@@ -572,6 +572,8 @@ int CSupComGroundMoveType::TakeStep()
 {
 	CUnit& u = *owner;
 	Dice dice(ground.seed * 7919u + unsigned(gs->frameNum) * 104729u + unsigned(u.id));
+	if (size_t(u.id) < waterLineMemos.size())
+		waterLineMemos[u.id]++;   // its record outside the mover
 	const float3* deck = DeckAt(u.pos);
 	if (u.exitFactoryId >= 0 && deck == nullptr)
 		u.exitFactoryId = -1;   // outside the spans: such a unit is left to its turn
@@ -1070,5 +1072,35 @@ TEST_CASE("KT1 crowd: a step worked out ahead and not given leaves no mark for t
 	CHECK(hashed(HASH_ONCE | HASH_STEPS, false, true) == 1);
 	CHECK(hashed(HASH_ONCE | HASH_STEPS | HASH_CHECK, false, true) == 1);
 	CHECK(logged == 0);
+	matchSpeed.hashOnce = 0;
+}
+
+TEST_CASE("KT1 crowd: a step worked out ahead leaves the unit's water line record as it was, and gives it with the step")
+{
+	using namespace KT1::Core::Move;
+	crowdFast = 251;
+	ground = {};
+	CUnit u;
+	CSupComGroundMoveType m;
+	u.id = 1;
+	u.moveType = &m;
+	m.owner = &u;
+	for (const int choices: {HASH_ONCE | HASH_STEPS, HASH_ONCE | HASH_STEPS | HASH_CHECK}) {
+		for (const bool outside: {false, true}) {
+			matchSpeed.hashOnce = choices;
+			hashOnce.Begin(unitHandler.MaxUnits());
+			hashOnce.Add(u.id, &u);
+			REQUIRE(CSupComGroundMoveType::BeginStepsAhead(700));
+			const int before = waterLineMemos[u.id];
+			m.WorkOutStep();
+			CHECK(waterLineMemos[u.id] == before);
+			CSupComGroundMoveType::BeginCrossStep(true);
+			crowdOutside += outside;
+			int turn = 0;
+			CHECK(m.StepWorkedOut(turn) == !outside);
+			CHECK(waterLineMemos[u.id] == before + !outside);
+			CSupComGroundMoveType::BeginCrossStep(false);
+		}
+	}
 	matchSpeed.hashOnce = 0;
 }

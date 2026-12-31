@@ -415,9 +415,10 @@ static bool IdleNoPushInOn() { static const SupComSimSwitch::Switch on{"SupComId
 static bool WaterLineMemoOn() { static const SupComSimSwitch::Switch on{"SupComWaterLineMemo", true}; return on; }
 // per unit id, the last water line step that changed the direction vectors at most. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
 // not saved. An entry left by an earlier unit with the same id is harmless: the step is a function of the words and heights only.
-// Read and written only in the single-threaded ground update (UpdateGround, the skid step).
+// Written in the unit's own step only; one worked out ahead takes it back and gives it in the unit's turn (StepSpans: whole words, no holes).
 namespace {
-	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false; float x = -1.0f, z = -1.0f; };   // match: another match has other heights
+	struct WaterLineMemo { std::uint64_t stamp = 0; SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; unsigned match = 0; std::uint32_t valid = 0; float x = -1.0f, z = -1.0f; std::uint32_t none = 0; };   // match: another match has other heights
+	static_assert(sizeof(WaterLineMemo) == 8 + 4 * (48 + 9 + 5));
 	std::vector<WaterLineMemo> waterLineMemos;
 }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -5457,16 +5458,17 @@ bool CSupComGroundMoveType::Update()
 	return (step & STEP_GOES_ON) != 0 && LookRound((step & STEP_MOVED) != 0, (step & STEP_NO_GAP) != 0);
 }
 
-// the memory a unit's own step writes: its place and speed, its directions and points, its mover (which holds no memory elsewhere that the step
-// changes). Not the marks of the quad field's searches, which other threads write
-std::array<KT1::Core::Move::StepSpan, 3> CSupComGroundMoveType::StepSpans()
+// the memory a unit's own step writes: its place and speed, its directions and points, its mover and its water line record (the mover holds no
+// memory elsewhere that the step changes). Not the marks of the quad field's searches, which other threads write
+std::array<KT1::Core::Move::StepSpan, 4> CSupComGroundMoveType::StepSpans()
 {
 	const auto span = [](void* first, void* last, size_t lastSize) {
 		return KT1::Core::Move::StepSpan{first, size_t(static_cast<char*>(last) - static_cast<char*>(first)) + lastSize};
 	};
 	static_assert(sizeof(CSupComGroundMoveType) % 4 == 0);
 	return {span(&owner->pos, &owner->speed, sizeof(owner->speed)), span(&owner->frontdir, &owner->aimPos, sizeof(owner->aimPos)),
-		KT1::Core::Move::StepSpan{static_cast<void*>(this), sizeof(CSupComGroundMoveType)}};
+		KT1::Core::Move::StepSpan{static_cast<void*>(this), sizeof(CSupComGroundMoveType)},
+		KT1::Core::Move::StepSpan{&waterLineMemos[owner->id], sizeof(waterLineMemos[0])}};   // as many as units: BeginStepsAhead
 }
 
 bool CSupComGroundMoveType::BeginStepsAhead(int units)
