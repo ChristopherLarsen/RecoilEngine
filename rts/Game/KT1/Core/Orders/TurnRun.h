@@ -102,6 +102,9 @@ public:
 	virtual void Hold(UnitId unit) { (void)unit; }
 	// one internal order inserted at the front; true when it then is the front, `tag` its tag
 	virtual bool Insert(UnitId unit, const StepOrderSpec& order, uint32_t& tag) = 0;
+	// the Remove and the Insert between these two aim the unit's own guard walk anew; the match does the same with or without them
+	virtual void ReaimBegins(UnitId unit) { (void)unit; }
+	virtual void ReaimEnds() {}
 };
 
 struct ActParams {

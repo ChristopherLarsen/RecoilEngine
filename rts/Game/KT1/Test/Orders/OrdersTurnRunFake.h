@@ -147,6 +147,10 @@ public:
 		log.push_back(line);
 		Mend(u);
 	}
+	void ReaimBegins(UnitId u) override { reaims.push_back(u); aiming = true; }
+	void ReaimEnds() override { aiming = false; }
+	std::vector<UnitId> reaims;      // the guards whose own walk was aimed anew
+	bool aiming = false;
 	// BuilderCAI::ExecuteGuard: with the guard in front, a repair of its damaged unit goes ahead of it
 	bool engineMends = false;
 	void Mend(UnitId u) {

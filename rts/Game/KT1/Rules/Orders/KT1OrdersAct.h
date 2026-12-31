@@ -63,6 +63,8 @@ public:
 	void Remove(Core::Orders::UnitId unit, std::span<const uint32_t> tags) override;
 	void Hold(Core::Orders::UnitId unit) override;
 	bool Insert(Core::Orders::UnitId unit, const Core::Orders::StepOrderSpec& order, uint32_t& tag) override;
+	void ReaimBegins(Core::Orders::UnitId unit) override;
+	void ReaimEnds() override;
 
 private:
 	void Order(Core::Orders::UnitId unit, int commandID, std::span<const float> params, std::uint8_t options);

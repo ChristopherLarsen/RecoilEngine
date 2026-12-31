@@ -253,12 +253,16 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 		a.port.SetRingSettled(unit, plan.ringSettled);
 	if (!plan.move)
 		return;
-	if (plan.removeOwnFront && hasFront && IsOwnEntry(a.state.own[slot], front)) {
+	const bool ownFront = plan.removeOwnFront && hasFront && IsOwnEntry(a.state.own[slot], front);
+	const bool reaim = ownFront && front.kind == CommandKind::Move && a.state.own[slot].kind == OwnKind::Follow;
+	if (reaim) a.port.ReaimBegins(unit);
+	if (ownFront) {
 		RemoveOne(a, unit, front.tag);
 		a.state.own[slot] = OwnStep{};
 	}
 	const float point[3] = {plan.x, plan.y, plan.z};
 	InsertOwn(a, unit, CommandKind::Move, point, OwnKind::Follow, guarded);
+	if (reaim) a.port.ReaimEnds();
 }
 
 // ---- the guard's chain (GG.Ord.GuardTask) ---------------------------------------------------------------------------
