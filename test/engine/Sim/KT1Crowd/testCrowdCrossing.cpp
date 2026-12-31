@@ -1038,3 +1038,37 @@ TEST_CASE("KT1 crowd: the comparison sees a unit whose update was not noted, and
 	CHECK(Run(CROSSING, 1, 0).steps != Run(CROSSING, 1, 8, UNIT_NOT_NOTED).steps);
 	CHECK(Run(MIXED, 1, 0, SCRIPT_NOT_COUNTED).steps != Run(MIXED, 1, 8, SCRIPT_NOT_COUNTED).steps);
 }
+
+TEST_CASE("KT1 crowd: a step worked out ahead and not given leaves no mark for the checksum")
+{
+	using namespace KT1::Core::Move;
+	crowdFast = 251;
+	ground = {};
+	CUnit u;
+	CSupComGroundMoveType m;
+	u.id = 1;
+	u.moveType = &m;
+	m.owner = &u;
+	// how many units the end of the step hashes, for one whose turn wrote nothing itself
+	const auto hashed = [&](int choices, bool outside, bool given) {
+		matchSpeed.hashOnce = choices;
+		hashOnce.Begin(unitHandler.MaxUnits());
+		hashOnce.Add(u.id, &u);
+		REQUIRE(CSupComGroundMoveType::BeginStepsAhead(700));
+		m.WorkOutStep();
+		CSupComGroundMoveType::BeginCrossStep(true);
+		crowdOutside += outside;
+		int turn = 0;
+		CHECK(m.StepWorkedOut(turn) == given);
+		CSupComGroundMoveType::BeginCrossStep(false);
+		int count = 0;
+		hashOnce.End([&](const void*) { count++; });
+		return count;
+	};
+	logged = 0;
+	CHECK(hashed(HASH_ONCE | HASH_STEPS, true, false) == 0);   // as on a machine that works out none (SupComYieldLog)
+	CHECK(hashed(HASH_ONCE | HASH_STEPS, false, true) == 1);
+	CHECK(hashed(HASH_ONCE | HASH_STEPS | HASH_CHECK, false, true) == 1);
+	CHECK(logged == 0);
+	matchSpeed.hashOnce = 0;
+}

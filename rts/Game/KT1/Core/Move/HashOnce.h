@@ -37,6 +37,11 @@ public:
 		written[id] = 1;
 		return true;
 	}
+	// the mark of an object given to Add, for a step that is worked out and taken back (StepAhead.h); null for any other
+	uint8_t* MarkOf(int id, const void* object)
+	{
+		return (!on || id < 0 || size_t(id) >= of.size() || of[id] != object)? nullptr: &written[id];
+	}
 	// hash(object) for each unit written since Begin, in the order they were added
 	template<class Hash> void End(const Hash& hash)
 	{

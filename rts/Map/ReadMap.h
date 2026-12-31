@@ -11,6 +11,7 @@
 #include "MapTexture.h"
 #include "MapDimensions.h"
 #include "SupComHeightStamp.h" // supcom
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/float3.h"
@@ -327,8 +328,13 @@ inline float CReadMap::SetHeight(const int idx, const float h, const int add) {
 	const float old = ref;
 	const float nh = SetHeightValue(ref, idx, h, add);
 	// supcom: a changed synced height stamps its region for the exact reuse keys (SupComHeightStamp.h)
-	if (std::memcmp(&old, &nh, sizeof(float)) != 0)
+	if (std::memcmp(&old, &nh, sizeof(float)) != 0) {
 		SupComHeightStamp::Touch(idx);
+		// KT1 hook: crowd step cost. A square's depth is read from these heights at once (LowestCornerTooDeep), and with
+		// terrainfollowheights 0 UpdateHeightMapSynced counts only when the change is over. Each thread keeps its own copy of the
+		// closed ground, so without a count here two machines could answer from copies of different age
+		++KT1::Core::Move::terrainVersion;
+	}
 	// KT1: raised ground stops a ray at once. The bounds are counted again over one to two seconds (UpdateHeightBounds), and until
 	// then LineGroundCol skipped every ray above the old highest point: a shell flew through a new ridge (RR14-INTO-HILL, L22041)
 	currHeightBounds.y = std::max(currHeightBounds.y, nh);

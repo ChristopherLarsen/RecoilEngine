@@ -2,9 +2,13 @@
 // KT1 crowd step cost (KT1CrowdFast 2): the remembered gap test answers as a fresh one, while units move and turn, change
 // footprint and class, and the terrain and the path bounds change. The functions are SupComGroundMoveType.cpp's own, cut from
 // it at build time; the terrain is a made-up one. The look along the way (kt1crowdfast 64) is asked at the same places.
-// The look for a gap between structures (kt1crowdfast 256) answers as the plain one while structures come and go. Not covered: that the engine counts terrainVersion at every terrain change.
+// The look for a gap between structures (kt1crowdfast 256) answers as the plain one while structures come and go.
+// A written height counts terrainVersion
+// (CReadMap::SetHeight). Not covered: that the engine's other changes of the terrain count it.
 
 #include "CrowdShim.h"
+
+#include <cstring>
 
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/Field.h"
@@ -347,4 +351,36 @@ TEST_CASE("KT1 crowd: the comparison sees structures the field was not told of")
 {
 	const StructureTally tally = RunStructures(1, false);
 	CHECK(tally.missed > 1000);
+}
+
+namespace raised {
+	namespace SupComHeightStamp { static void Touch(int) {} }
+	struct CReadMap {
+		std::vector<float> heights = std::vector<float>(64 * 64, 10.0f);
+		std::vector<float>* heightMapSyncedPtr = &heights;
+		struct { float x = 0.0f, y = 10.0f; } currHeightBounds, tempHeightBounds;
+		float SetHeightValue(float& height, int, float h, int add) { return height = height * add + h; }
+		float SetHeight(const int idx, const float h, const int add = 0);
+	};
+	#include "CrowdSetHeight.inc"
+}
+
+TEST_CASE("KT1 crowd: a written height is seen at once by every thread's copy of the closed ground")
+{
+	using namespace KT1::Core::Move;
+	raised::CReadMap map;
+	const auto open = [&](OpenGround& copy) {
+		return copy.Open(0, 8, 8, 15, 15, 64, 64, terrainVersion, [&](int x, int z) { return map.heights[z * 64 + x] < 0.0f; });
+	};
+	OpenGround asked, fresh;   // two threads: one has looked here before the change, one has not
+	REQUIRE(open(asked));
+	map.SetHeight(10 * 64 + 10, -30.0f);
+	CHECK_FALSE(open(fresh));
+	CHECK_FALSE(open(asked));
+	map.SetHeight(10 * 64 + 10, 40.0f, 1);
+	CHECK(open(fresh));
+	CHECK(open(asked));
+	const auto before = terrainVersion;
+	map.SetHeight(10 * 64 + 10, 10.0f);   // the height it has: nothing to read again
+	CHECK(terrainVersion == before);
 }
