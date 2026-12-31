@@ -51,7 +51,7 @@ struct SpeedChoices {
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	int orderAsk = 1;       // DESIGN: the rules' passes are asked about an order in the engine, without Lua (Host/PassHost.cpp); 2 checks those that say they have no part in it
-	int orderSpread = 20400;    // DESIGN: group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once;
+	int orderSpread = 20400;   // DESIGN (Christopher, 31 December): group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once;
 	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits);
 	                        // over 20000: one army's order to more units than that starts half now, half in the next step, at any step rate (SPREAD_HALVES)
 	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
