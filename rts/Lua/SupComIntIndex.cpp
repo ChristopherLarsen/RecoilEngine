@@ -362,7 +362,7 @@ void SupComIntIndex::Resolve(Look& look, const char* kind, const int* allyTeams,
 	}
 }
 
-bool SupComIntIndex::Sees(const Look& look, Hints* hints, double x, double z)
+bool SupComIntIndex::SeesLook(const Look& look, Hints* hints, double x, double z)
 {
 	if (look.teams.empty()) return false;
 	if (hints != nullptr && hints->ids.empty()) hints->ids.assign(HINTS, -1);

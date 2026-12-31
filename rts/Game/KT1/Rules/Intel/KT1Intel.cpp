@@ -319,7 +319,7 @@ private:
 		// SeesAny, by its look when there is one
 		const auto asks = [&](const Look* look, const char* kind, const int* who, int n) {
 			if (look == nullptr) return SupComIntIndex::SeesAny(kind, who, n, x, z);
-			const bool seen = SupComIntIndex::Sees(*look, out == nullptr ? &hints : nullptr, x, z);
+			const bool seen = SupComIntIndex::SeesLook(*look, out == nullptr ? &hints : nullptr, x, z);
 			if (Core::Move::Lighter(Core::Move::RULES_CHECK) && seen != SupComIntIndex::SeesAny(kind, who, n, x, z))
 				LOG_L(L_ERROR, "[KT1Light] MISMATCH look %s unit %d: %d", kind, u->id, int(seen));
 			return seen;

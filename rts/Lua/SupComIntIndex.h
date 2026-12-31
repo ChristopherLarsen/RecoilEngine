@@ -26,7 +26,7 @@ namespace SupComIntIndex {
 	struct Look { const void* kind = nullptr; std::vector<const void*> teams; };
 	struct Hints { std::vector<int> ids; };
 	void Resolve(Look& look, const char* kind, const int* allyTeams, int n);
-	bool Sees(const Look& look, Hints* hints, double x, double z);   // hints null: this thread's
+	bool SeesLook(const Look& look, Hints* hints, double x, double z);   // hints null: this thread's
 	/// supcom (perf 2026-12-06, the exact skip of unchanged detection pairs in KT1Intel.cpp). Every change to a circle (put, its
 	/// x, z, r2 or ce changed, moved, freed, swept) gives every bucket of its box (old and new) a new change number; a kind made,
 	/// dropped, cleared or re-initialised moves StructGen. Gen: the latest change number. Latest: the highest change number among
