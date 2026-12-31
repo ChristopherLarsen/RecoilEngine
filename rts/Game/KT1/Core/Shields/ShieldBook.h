@@ -54,6 +54,9 @@ public:
 	virtual ~ShotWorld() = default;
 	virtual bool ShotPosition(int32_t projectile, float (&p)[3]) = 0;
 	virtual void DeleteShot(int32_t projectile) = 0;
+	// shield-upgrade-damage: what this shot itself carries, when an upgrade of its shooter changed it: the damage, the blast's radius
+	// (elmos) and the blast's amount at impact. false: as the weapon's def says
+	virtual bool ShotOwn(int32_t /*projectile*/, float& /*damage*/, float& /*radius*/, float& /*blast*/) { return false; }
 	// DS-000094: the shot's area damage, dealt at p (no burst look of its own: the bubble's hit shows)
 	virtual void BurstShot(int32_t /*projectile*/, const float (&/*p*/)[3]) {}
 	// a shield stopped the shot at p, before it is deleted: the weapon's own look on a shield (look only)
@@ -76,6 +79,8 @@ struct ShieldBook {
 	const ShotDef* Shot(int32_t weapon) const {
 		return (weapon >= 0 && static_cast<size_t>(weapon) < shots.size() && shots[weapon].known) ? &shots[weapon] : nullptr;
 	}
+	// the weapon's def as shot pro carries it (ShotOwn); own: where the changed copy is kept. nullptr: an unknown weapon
+	const ShotDef* ShotOf(int32_t weapon, int32_t pro, ShotWorld& shotWorld, ShotDef& own) const;
 	// gadget:ProjectileCreated; ally: the owner's, NONE without a valid owner
 	void Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world, ShotWorld& shotWorld);
 	Blast& NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
@@ -87,7 +92,7 @@ struct ShieldBook {
 	void Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
 	// gadget:Explosion; ownerAlly: the owner's ally team, NONE without a valid owner
 	void Exploded(ShieldState& state, int32_t weapon, const float (&p)[3], int32_t owner, int32_t ownerAlly, int32_t pro, int32_t step,
-		ShieldWorld& world);
+		ShieldWorld& world, ShotWorld* shotWorld = nullptr);
 	// where shot pro, that went off at p in this step, burst for the bubbles: where its blast stands in the book, or will (BurstPoint); else p
 	void BurstAt(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, float (&p)[3]);
 	// CMB-006 v5 R6, CMB-022 v4 (derived from CMB-010 R4, R8): a pulse or later stage of an area weapon is a blast of its own

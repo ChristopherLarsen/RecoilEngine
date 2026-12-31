@@ -22,6 +22,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "System/SupComSimSwitch.h"
 
 namespace KT1::ShieldsSide {
 
@@ -133,6 +134,21 @@ void EngineWorld::DeleteShot(int32_t projectile) {
 	if (pro->weapon) static_cast<const CWeaponProjectile*>(pro)->TellStopped();   // pr-combat-03
 	pro->quietDelete = true;   // DS-000014: the shot's own land/unit impact is not drawn (FAF FxImpactShield)
 	pro->Delete();
+}
+// the shot keeps the damage its weapon had when it was fired (CWeaponProjectile::damages), upgrades and buffs in it
+bool EngineWorld::ShotOwn(int32_t projectile, float& damage, float& radius, float& blast) {
+	static const SupComSimSwitch::Switch on{"SupComShieldUpgradeDamage", true};   // 0: a shield loses the weapon def's damage
+	if (!on) return false;
+	const CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (pro == nullptr || !pro->weapon) return false;
+	const auto* shot = static_cast<const CWeaponProjectile*>(pro);
+	const WeaponDef* def = shot->GetWeaponDef();
+	if (def == nullptr || shot->damages == nullptr) return false;
+	damage = shot->damages->Get(0);
+	radius = shot->damages->damageAreaOfEffect;
+	if (damage == def->damages.Get(0) && radius == def->damages.damageAreaOfEffect) return false;
+	blast = KT1::Damage::FirstHitAmount(def->id, damage);
+	return true;
 }
 void EngineWorld::ShotStruck(int32_t projectile, int32_t weapon, int32_t attacker, const float (&p)[3]) {
 	const CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);

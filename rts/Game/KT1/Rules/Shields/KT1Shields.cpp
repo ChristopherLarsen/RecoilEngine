@@ -541,7 +541,7 @@ private:
 		if (r == nullptr) return 0;
 		const float p[3] = {luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)};
 		const int32_t owner = IdOr(L, 5);
-		r->book.Exploded(r->state, luaL_checkint(L, 1), p, owner, AllyOf(owner), IdOr(L, 6), gs->frameNum, r->world);
+		r->book.Exploded(r->state, luaL_checkint(L, 1), p, owner, AllyOf(owner), IdOr(L, 6), gs->frameNum, r->world, &r->world);
 		return Pending(L, r);
 	}
 
