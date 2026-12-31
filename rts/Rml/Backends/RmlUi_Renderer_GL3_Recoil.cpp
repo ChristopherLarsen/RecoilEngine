@@ -36,7 +36,12 @@
 #include "RmlUi_Renderer_GL3_Recoil.h"
 #include <bit>
 #include <cmath>
+#include <algorithm>
+#include <array>
 #include <cstring>
+#include <map>
+#include <string>
+#include <vector>
 #include <RmlUi/Core/Log.h>
 
 #include "Rendering/GL/VAO.h"
@@ -726,6 +731,9 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	int check = 0, sinceCheck = 0, checks = 0, wrong = 0; // KT1HudReuseCheck
 	int kept = 0, partly = 0;                             // for the log: frames
 	double share = 0.0;                                   // for the log: of the screen, over the partly redrawn frames
+	int resized = 0; // for the log: pictures with more or fewer calls than the last
+	std::map<std::array<int, 3>, int> differed; // for the log: kind, x and y of every call that differed, and in how many pictures
+	void Tally();
 	KT1::Core::DrawHost::PictureReuse<HeldCall> picture;
 	std::vector<KT1::Core::DrawHost::PixelBox> redrawn;   // this frame's parts
 	bool allowed = false;
@@ -736,6 +744,20 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	int stateWidth = 0, stateHeight = 0;
 	int pictures = 0, anew = 0; // UiLooks CHECK: frames since the last line, and those drawn anew
 };
+
+// The first call that differs hides the ones behind it, so the log counts them all.
+void RenderInterface_GL3_Recoil::HudReuse::Tally()
+{
+	const auto& now = picture.Now();
+	const auto& before = picture.Before();
+	if (now.size() != before.size()) {
+		++resized;
+		return;
+	}
+	for (size_t i = 0; i < now.size(); ++i)
+		if (!(now[i] == before[i]))
+			++differed[{ static_cast<int>(now[i].kind), static_cast<int>(now[i].translation.x), static_cast<int>(now[i].translation.y) }];
+}
 
 // KT1 hook: HUD picture reuse. A hash over a mesh, a word at a time
 static size_t MeshHash(const void* vertices, size_t vertexBytes, const void* indices, size_t indexBytes)
@@ -929,6 +951,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 			reuse->kept = reuse->partly = 0;
 			reuse->share = 0.0;
 		}
+		if (!reused) reuse->Tally();
 		if (!reused && ++reuse->changed % EVERY == 0) {
 			const auto& now = reuse->picture.Now();
 			const auto& before = reuse->picture.Before();
@@ -941,6 +964,16 @@ void RenderInterface_GL3_Recoil::EndFrame()
 			};
 			LOG("[HUDREUSE] anew %d of %d; forgotten by line %d; call %d of %d (was %d): now %s, before %s", reuse->changed, reuse->logged, reuse->forgot,
 				at == SIZE_MAX ? -1 : static_cast<int>(at), static_cast<int>(now.size()), static_cast<int>(before.size()), text(now).c_str(), text(before).c_str());
+			std::vector<std::pair<int, std::array<int, 3>>> most;
+			for (const auto& [call, times] : reuse->differed) most.emplace_back(times, call);
+			std::sort(most.rbegin(), most.rend());
+			if (most.size() > 12) most.resize(12); // DESIGN: calls a line
+			std::string line;
+			for (const auto& [times, call] : most)
+				line += " " + std::to_string(times) + "x kind=" + std::to_string(call[0]) + "@" + std::to_string(call[1]) + "," + std::to_string(call[2]);
+			LOG("[HUDREUSE] of these %d: %d with another number of calls; changed:%s", EVERY, reuse->resized, line.c_str());
+			reuse->differed.clear();
+			reuse->resized = 0;
 		}
 	}
 	reuse->forgot = 0;
