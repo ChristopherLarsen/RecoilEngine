@@ -151,6 +151,8 @@ inline const char* ShotCursor(const ShotValues* s, std::optional<float> energy, 
 // original's order-to-cursor map: capture, reclaim (unavailable when the camera is high), repair, guard, load and unload. The ids are
 // the engine's: GUARD 25, REPAIR 40, LOAD_UNITS 75, LOAD_ONTO 76, UNLOAD_UNITS 80, RECLAIM 90, CAPTURE 130. Others (move, attack,
 // patrol) are handled elsewhere; empty: no hover cursor.
+// The kinds below that are pictures of our own: each needs its slot (CursorName) assigned, or the plain arrow stays (playtest 12-31, bug 6)
+inline constexpr std::array<const char*, 5> HOVER_KINDS{"guard", "repair", "load", "unload", "capture"};
 inline std::string HoverOrderCursor(int cmd, bool reclaimFar) {
 	switch (cmd) {
 		case 25: return "guard";
