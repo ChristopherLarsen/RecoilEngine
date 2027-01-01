@@ -212,6 +212,7 @@ int Previews::RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 	}
 	rally.clear();
 	rallied.clear();
+	rallyEpp = in.epp;
 	strip.clear();
 	strips.clear();
 	int drawn = 0;

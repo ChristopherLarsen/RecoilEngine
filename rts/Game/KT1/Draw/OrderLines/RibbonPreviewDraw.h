@@ -34,6 +34,7 @@ public:
 	int RallyFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in);
 	int RallyCount() const { return static_cast<int>(rally.size() + strip.size() / 2 - strips.size()); }   // pieces
 	const std::vector<int>& Rallied() const { return rallied; }   // the factories whose rally the last RallyFrame showed: their marks go with it
+	float RallyEpp() const { return rallyEpp; }                   // elmos per pixel then
 	void RallyHidden() { rallied.clear(); }
 
 private:
@@ -57,6 +58,7 @@ private:
 	std::vector<int> rallyFacs, rallyTeam, rallied;
 	std::vector<Core::OrderGeom::RallyVertex> strip;   // the rally lines' vertices, strips: how many each line has
 	std::vector<int> strips;
+	float rallyEpp = 0;
 	int loggedRally = -1;
 	bool loggedRoute = false;
 };
