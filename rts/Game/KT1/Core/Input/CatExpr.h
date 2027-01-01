@@ -69,7 +69,7 @@ inline std::optional<bool> InCategory(const std::string& word, const PickFacts& 
 	if (word == "TORPEDOBOMBER") return u.is.Is(Torpedo) && u.kind.layer == Layer::Air;
 	if (word == "SUBMARINE") return u.is.In({Submarine, MissileSub});
 	if (word == "BATTLESHIP") return u.is.Is(Battleship);
-	if (word == "ARTILLERY") return u.is.Is(Artillery);
+	if (word == "ARTILLERY") return u.is.In({Artillery, EggArtillery});
 	if (word == "TACTICALMISSILEPLATFORM") return u.is.Is(MissileLauncher);
 	return std::nullopt;
 }
