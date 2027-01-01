@@ -38,7 +38,8 @@ inline void SetCardCategory(Weapon& w, const std::string& card, const std::strin
 	w.unlisted = card == "none";
 	w.category = card == "none" || card == "other" ? std::string() : card;
 }
-// Owner 2027-01-01: a weapon goes by what it is, in our own plain words; its definition's name is a code no player sees.
+// Owner 2027-01-01: a weapon goes by what it is, in our own plain words; its definition's name is a code no player sees. The played
+// set's weapons have their name as text (strings/weapons_en, Host/HudData.h WeaponText); this is the rule for one without.
 struct WeaponKind {
 	std::string look;                     // customParams.fx_class
 	std::string targets;                  // customParams.targets
@@ -49,7 +50,7 @@ struct WeaponKind {
 };
 inline std::string SiloTitle(const std::string& kind) {
 	return kind == "tactical missile" ? "Tactical missile" : kind == "strategic missile" ? "Nuclear missile"
-		: kind == "missile interceptor" ? "Missile defence" : "Missile";
+		: kind == "missile interceptor" ? "Nuclear missile defence" : "Missile";
 }
 // A look is a plain word ("dart") or a family of effects with a letter for its class ("pls_k": docs/fx, WVFX-PLS-001): the word
 // that stands for the family. Gun barrels without a family of their own (t1d) stay "Gun".
@@ -69,6 +70,9 @@ inline std::string WeaponTitle(const WeaponKind& k) {
 	if (!k.silo.empty()) return SiloTitle(k.silo);
 	if (k.category == "kamikaze" || look == "charge") return "Self-destruct charge";
 	if (k.overcharge) return "Overcharge";
+	if (k.targets.find("incoming torpedo") != std::string::npos) return "Torpedo defence";
+	if (k.targets.find("incoming rocket") == std::string::npos && k.targets.find("incoming strategic rocket") != std::string::npos)
+		return SiloTitle("missile interceptor");
 	if (k.targets.find("incoming") != std::string::npos) return "Missile defence";
 	const bool missile = look == "missile" || (k.look.empty() && (k.engineType == "MissileLauncher" || k.engineType == "StarburstLauncher"));
 	const bool beam = look == "beam" || (k.look.empty() && k.engineType == "BeamLaser");

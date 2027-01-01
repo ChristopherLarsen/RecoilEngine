@@ -23,7 +23,7 @@ struct Store {
 	const void* match = nullptr;
 	std::string lang;
 	std::map<std::string, std::unique_ptr<Data::Node>> tables;   // null: the build has none
-	Strings texts, units;
+	Strings texts, units, weapons;
 };
 
 bool Exists(const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_ZIP); }
@@ -68,6 +68,7 @@ Store& Now() {
 	store.lang = lang;
 	store.texts = Strings(lang, Texts("strings/" + lang), Texts("strings/en"), HudMatch::ModOption("i18n_dev") == "1");
 	store.units = Strings(lang, Texts("strings/units_" + lang), Texts("strings/units_en"), false);
+	store.weapons = Strings(lang, Texts("strings/weapons_" + lang), Texts("strings/weapons_en"), false);
 	return store;
 }
 
@@ -96,6 +97,7 @@ const Data::Node& Combat() {
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args) { return Now().texts.T(key, args); }
 std::string Plain(const std::string& key) { return Now().texts.Plain(key); }
 std::string UnitText(const std::string& def, const char* field) { return Now().units.Plain("unit." + def + "." + field); }
+std::string WeaponText(const std::string& def) { return Now().weapons.Plain("weapon." + def); }
 std::string UnitName(const std::string& def, const std::string& title) {
 	const auto name = UnitText(def, "name");
 	return name.empty() ? title : name;
