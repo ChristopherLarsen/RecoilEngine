@@ -35,6 +35,67 @@ Vec3 Placed(const Skin& s, const Vec3& v) {
 
 } // namespace
 
+Vec3 PlacedOn(const Skin& skin, const Vec3& inModel) { return Placed(skin, inModel); }
+
+float Rim::At(float y, float bearing) const {
+	if (reach.empty() || !(top > 0.0f)) return 0.0f;
+	constexpr float TURN = 6.2831853f;        // DESIGN: a full turn
+	const int32_t row = std::clamp(static_cast<int32_t>(y / top * static_cast<float>(HIGH)), 0, HIGH - 1);
+	float around = bearing / TURN * static_cast<float>(ROUND);
+	around -= std::floor(around / static_cast<float>(ROUND)) * static_cast<float>(ROUND);
+	const int32_t i = static_cast<int32_t>(around) % ROUND;
+	const float k = around - std::floor(around), a = reach[static_cast<size_t>(row) * ROUND + i], b = reach[static_cast<size_t>(row) * ROUND + (i + 1) % ROUND];
+	return a + (b - a) * k;
+}
+
+Vec3 Rim::Point(float y, float bearing) const {
+	const float r = At(y, bearing);
+	return {std::sin(bearing) * r, y, std::cos(bearing) * r};
+}
+
+Rim MakeRim(std::span<const Vec3> corners) {
+	Rim out;
+	const size_t faces = corners.size() / 3;
+	for (const Vec3& p : corners) {
+		out.top = std::max(out.top, p.y);
+		out.halfX = std::max(out.halfX, std::abs(p.x));
+		out.halfZ = std::max(out.halfZ, std::abs(p.z));
+	}
+	if (faces == 0 || !(out.top > 0.0f)) return out;
+	constexpr float TURN = 6.2831853f;        // DESIGN: a full turn
+	constexpr size_t MOST = 48;               // DESIGN: points a side of one face
+	constexpr int32_t ROUND = Rim::ROUND;
+	out.reach.assign(static_cast<size_t>(Rim::HIGH) * ROUND, 0.0f);
+	const float step = std::max(0.5f * out.top / static_cast<float>(Rim::HIGH), 0.25f);   // DESIGN: closer than the cells
+	for (size_t i = 0; i < faces; ++i) {
+		const Vec3* p = &corners[i * 3];
+		const Vec3 a = Minus(p[1], p[0]), b = Minus(p[2], p[0]);
+		const float side = std::max({Length(a), Length(b), Length(Minus(p[2], p[1]))});
+		const size_t n = std::clamp<size_t>(static_cast<size_t>(side / step) + 1, 1, MOST);
+		for (size_t u = 0; u <= n; ++u) {
+			for (size_t v = 0; u + v <= n; ++v) {
+				const float s = static_cast<float>(u) / static_cast<float>(n), t = static_cast<float>(v) / static_cast<float>(n);
+				const Vec3 q{p[0].x + a.x * s + b.x * t, p[0].y + a.y * s + b.y * t, p[0].z + a.z * s + b.z * t};
+				if (q.y < 0.0f) continue;
+				const int32_t row = std::min(static_cast<int32_t>(q.y / out.top * static_cast<float>(Rim::HIGH)), Rim::HIGH - 1);
+				const int32_t at = (static_cast<int32_t>(std::floor(std::atan2(q.x, q.z) / TURN * static_cast<float>(ROUND) + 0.5f)) + ROUND) % ROUND;
+				float& r = out.reach[static_cast<size_t>(row) * ROUND + at];
+				r = std::max(r, std::hypot(q.x, q.z));
+			}
+		}
+	}
+	// a bearing with nothing takes its nearest neighbour's reach, a row with nothing the row below
+	for (int32_t row = 0; row < Rim::HIGH; ++row) {
+		float* r = &out.reach[static_cast<size_t>(row) * ROUND];
+		const std::vector<float> was(r, r + ROUND);
+		for (int32_t i = 0; i < ROUND; ++i) {
+			for (int32_t d = 1; d <= ROUND / 2 && r[i] <= 0.0f; ++d) r[i] = std::max(was[(i + d) % ROUND], was[(i + ROUND - d) % ROUND]);
+			if (r[i] <= 0.0f && row > 0) r[i] = r[i - ROUND];
+		}
+	}
+	return out;
+}
+
 std::vector<SkinPoint> MakeSkin(std::span<const Vec3> corners, int32_t most) {
 	std::vector<SkinPoint> out;
 	const size_t faces = corners.size() / 3;
@@ -116,6 +177,7 @@ Vec3 PickSkin(const Skin& skin, const SkinAsk& ask, KT1::FxDraw::Random& random)
 		const Vec3 p = Placed(skin, s.at);
 		float score = 0.6f * random.Unit();   // DESIGN: all the weights here
 		if (p.y > ask.top) score -= 10.0f + (p.y - ask.top) / high;
+		else if (p.y < ask.base) score -= 10.0f + (ask.base - p.y) / high;   // under the ground
 		else score += 0.8f * (p.y - ask.base) / high;
 		const Vec3 way = Minus(ask.nozzle, p);
 		if (Dot(Turned(skin, s.out), way) > 0.1f * Length(way)) score += 2.0f;

@@ -22,10 +22,11 @@ inline float PadLift(float built, float height, float seconds) {
 struct LiftSamples { float prev = 0.0f, now = 0.0f; };
 struct LiftRow {
 	int frame = -2;
-	float lift = 0.0f;
+	float lift = 0.0f, from = 0.0f;
 
 	LiftSamples Next(int step, float value) {
 		const LiftSamples out{frame == step - 1 ? lift : value, value};
+		from = out.prev;
 		frame = step;
 		lift = value;
 		return out;

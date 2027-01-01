@@ -316,11 +316,39 @@ void GetModelSpaceVertex(out vec4 msPosition, out vec3 msNormal)
 	msNormal   /= wSum;
 }
 
+struct KT1ModelUniforms { vec4 v[8]; };
+layout(std140, binding = 1) readonly buffer KT1ModelUniformBuffer { KT1ModelUniforms kt1Uni[]; };
+
+// KT1 hook: build look 3 (owner 2027-01-01; Core/UnitMaterial/BlockCut.h, Draw/UnitMaterial/BlockMesh.cpp): each block of a cut mesh
+// comes up out of the ground around the site, turning, and sets itself in its place. T: the block's middle in the model, B: its turn,
+// the model's reach and a mark no other mesh has. The model pass and the shadow pass hold the same lines.
+// Returns x: how far in its way, 0 to 1; y: how far cooled since
+vec2 kt1Blocks(inout vec4 p, inout vec3 n, float built, float tall) {
+	const float WAY = 0.13;
+	float since = built - B.x * (0.94 - WAY), k = clamp(since / WAY, 0.0, 1.0);
+	if (since <= 0.0) { p.xyz = T; return vec2(0.0); } // all corners in one point: nothing is drawn
+	if (k < 1.0) {
+		float e = 1.0 - pow(1.0 - k, 2.2), r = fract(sin(dot(T, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		vec2 d = normalize(T.xz + vec2(r - 0.5, 0.01)) * B.y * (1.15 + 0.35 * fract(r * 7.3));
+		vec3 mid = mix(mix(vec3(d.x, -1.5, d.y), vec3(d.x * 1.05, T.y + tall * 0.3, d.y * 1.05), e), mix(vec3(d.x * 1.05, T.y + tall * 0.3, d.y * 1.05), T, e), e);
+		vec3 a = normalize(vec3(r - 0.5, 0.5, fract(r * 5.0) - 0.5));
+		float w = (1.0 - e) * 3.5, c = cos(w), s = sin(w);
+		vec3 q = (p.xyz - T) * mix(0.75, 1.0, e);
+		p.xyz = mid + q * c + cross(a, q) * s + a * dot(a, q) * (1.0 - c);
+		n = n * c + cross(a, n) * s + a * dot(a, n) * (1.0 - c);
+	}
+	return vec2(k, clamp((since - WAY) / 0.16, 0.0, 1.0));
+}
+
 void main(void)
 {
 	vec4 modelPos;
 	vec3 modelNormal;
 	GetModelSpaceVertex(modelPos, modelNormal);
+	if (B.z > 700.0) { // KT1 hook: build look 3: a cut mesh
+		vec4 l = kt1Uni[instData.y].v[6];
+		if (int(l.y * 0.5) == 3 && l.w > 0.0) kt1Blocks(modelPos, modelNormal, 7.0 - l.y, 1.0 / l.w);
+	}
 
 	// do interpolation
 	Transform tx = Lerp(

@@ -9,8 +9,11 @@
 #ifndef KT1_DRAW_UNIT_ART_SHADE_H
 #define KT1_DRAW_UNIT_ART_SHADE_H
 
+#include "Game/KT1/Core/UnitMaterial/BuildLook.h"
 #include "Game/KT1/Core/UnitMaterial/PadLowering.h"
 #include "Game/KT1/Core/UnitMaterial/WorldPose.h"
+
+#include <array>
 
 class CUnit;
 
@@ -24,6 +27,14 @@ constexpr int NORMAL_UNIT = 6;    // DESIGN: the stock model pass binds units 0 
 void SetOn(bool on);
 // FxBuild supplies its effect switch after SetOn in Genesis, before the opaque draw.
 void SetConstruction(bool on);
+// how each race's units look while they are built, by FactionTeamColor::Faction (0: none)
+using RaceLooks = std::array<Core::UnitMaterial::BuildLook, 5>;
+void SetBuildLooks(const RaceLooks& looks);
+// Scaffold also for a unit that is whole and while the build effects are off
+Core::UnitMaterial::BuildLook BuildLookOf(const CUnit* unit);
+Core::UnitMaterial::BuildLook BuildLookOfDef(int unitDefID);
+// what the model shader needs to know about a unit under construction; empty: whole
+Core::UnitMaterial::BuildLayer BuildLayerOf(const CUnit* unit);
 // a new game: forget the table
 void Reset();
 
@@ -31,7 +42,8 @@ void Reset();
 // transforms are scaled; both animation samples retain the same world origin.
 void InitModelScales();
 float ModelScale(const CUnit* unit);
-// L019: how far above its place a Hadean factory's product is drawn at the last step and at this one; once a step per unit
+// L019: how far above its place a Hadean factory's product is drawn at the last step and at this one (below 0: a unit that rises
+// from the fire, BuildLook.h); once a step per unit
 Core::UnitMaterial::LiftSamples PadLiftOf(const CUnit* unit);
 void DrawLocalModel(const CUnit* unit);
 

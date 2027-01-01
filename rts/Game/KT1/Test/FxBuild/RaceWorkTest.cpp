@@ -3,6 +3,8 @@
 // KT1 FxBuild Core tests: each race's cutting beam and reclaim look (RaceWork.h, owner 2026-12-31, items 9 and 39).
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include "FxBuildTestRig.h"
 #include "Game/KT1/Draw/FxBuild/RaceWork.h"
@@ -177,4 +179,104 @@ KT1_CASE("RACEW-THIRTY", "thirty reclaimers all show, with room left in the inst
 	RaceWorkDraw out;
 	DrawReclaims(rig.s, look, crowd, w, Eye(), out);
 	KT1_CHECK(out.veil.empty() && rig.s.beams.items.empty());
+}
+
+namespace {
+
+// a round tower of 32 elmos, 12 wide each way
+Rim Tower() {
+	Rim rim;
+	rim.top = 32.0f, rim.halfX = rim.halfZ = 12.0f;
+	rim.reach.assign(static_cast<size_t>(Rim::HIGH) * Rim::ROUND, 12.0f);
+	return rim;
+}
+
+struct NeedleRig : CutRig {
+	Rim rim = Tower();
+	bool rises = false;
+	BuilderIn In(Core race) {
+		BuilderIn b{3, &w, race, 1.0f, true};
+		b.skin.origin = {60, 0, 0};
+		b.skin.x = {1, 0, 0}, b.skin.y = {0, 1, 0}, b.skin.z = {0, 0, 1};
+		b.skin.rim = &rim;
+		b.rises = rises;
+		return b;
+	}
+	void Step(Core race, float now) {
+		const BuilderIn b[] = {In(race)};
+		StepBeams(s, c, b, {}, now);
+	}
+};
+
+} // namespace
+
+KT1_CASE("RACEW-NEEDLE", "Hadean and Grey builders draw the hot needle; the others and a model without a shape keep their beam") {
+	for (const Core race : RACES) {
+		const bool has = race == Core::Grey || race == Core::Hadean;
+		NeedleRig rig;
+		for (float t = 0.0f; t < 2.0f; t += 0.05f) rig.Step(race, t);
+		KT1_CHECK_EQ(rig.s.cuts.size(), 1u);
+		KT1_CHECK(rig.s.cuts[0].needle == has);
+		KT1_CHECK_EQ(rig.s.seams.size(), has ? 1u : 0u);
+		KT1_CHECK(!rig.s.sparks.empty());
+		RaceWorkDraw out;
+		DrawCuts(rig.s, rig.c, Eye(), out);
+		KT1_CHECK_EQ(out.cuts, 1u);
+		KT1_CHECK(!out.light.empty());
+		CutRig plain;
+		plain.Run(race, 1.0f);
+		KT1_CHECK(!plain.s.cuts[0].needle);
+	}
+}
+
+KT1_CASE("RACEW-NEEDLE-EDGE", "its end runs on the model's outline at the height being built, or where a rising one leaves the fire, without a jump") {
+	for (const bool rises : {false, true}) {
+		NeedleRig rig;
+		rig.rises = rises;
+		Fx::Vec3 last{};
+		for (int i = 0; i < 400; ++i) {
+			rig.w.targetBuild = static_cast<float>(i) / 400.0f;
+			const float now = static_cast<float>(i) * 0.02f;
+			const Fx::Vec3 at = NeedlePoint(rig.c, rig.In(Core::Hadean), now);
+			KT1_CHECK(Near(std::hypot(at.x - 60.0f, at.z), 12.0f, 0.01f));
+			KT1_CHECK(Near(at.y, rises ? 0.5f : std::clamp(32.0f * rig.w.targetBuild, 0.64f, 31.36f), 0.01f));
+			if (i > 0) KT1_CHECK(std::hypot(at.x - last.x, at.y - last.y, at.z - last.z) < 1.0f);
+			last = at;
+			KT1_CHECK(at.x < 60.0f + 6.0f);                          // the builder stands at x 0: on its side of the tower
+		}
+	}
+}
+
+KT1_CASE("RACEW-NEEDLE-SEAM", "the seam cools away after the work, and a new target starts a new one") {
+	NeedleRig rig;
+	for (float t = 0.0f; t < 4.0f; t += 0.05f) rig.Step(Core::Hadean, t);
+	KT1_CHECK(rig.s.seams[0].points.size() > 20 && rig.s.seams[0].points.size() <= 46);
+	rig.w.target = 21;
+	rig.Step(Core::Hadean, 4.05f);
+	KT1_CHECK_EQ(rig.s.seams[0].points.size(), 1u);
+	StepBeams(rig.s, rig.c, {}, {}, 5.0f);
+	KT1_CHECK_EQ(rig.s.seams.size(), 1u);
+	StepBeams(rig.s, rig.c, {}, {}, 5.7f);
+	KT1_CHECK(rig.s.seams.empty());
+}
+
+KT1_CASE("RACEW-EMBERS", "sparks stay by their pool, follow from the time alone and never pass their limit") {
+	BeamsConfig c;
+	BeamsState a, b;
+	InitBeamsState(a, c);
+	InitBeamsState(b, c);
+	std::vector<EmberSite> sites;
+	for (int i = 0; i < 50; ++i) sites.push_back({i, {static_cast<float>(i) * 100.0f, 5, 0}, 20, 30, 18, 300});
+	WorkView view = Eye();
+	view.now = 12.34f;
+	DrawEmbers(a, c, sites, view);
+	DrawEmbers(b, c, sites, view);
+	KT1_CHECK(!a.beams.items.empty() && a.beams.items.size() <= static_cast<size_t>(c.site.ember_max));
+	KT1_CHECK_EQ(a.beams.items.size(), b.beams.items.size());
+	BeamsState one;
+	InitBeamsState(one, c);
+	DrawEmbers(one, c, std::span<const EmberSite>(sites.data(), 1), view);
+	KT1_CHECK(!one.beams.items.empty());
+	for (const auto& e : one.beams.items)
+		KT1_CHECK(std::fabs(e.startW[0]) < 26.0f && std::fabs(e.startW[2]) < 36.0f && e.startW[1] >= 5.0f && e.startW[1] < 18.0f);
 }

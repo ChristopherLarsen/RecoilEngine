@@ -29,6 +29,17 @@ struct RaceWorkDraw {
 // Never nothing: the beam, the streams and the light at the target do not ask it
 float WorkDetail(const CrowdLook& look, float distance, int32_t workers, bool limiting);
 void DrawCuts(const BeamsState& s, const BeamsConfig& c, const WorkView& view, RaceWorkDraw& out);
+struct CutCrowd;                         // BuildBeamsLogic.h
+// the hot needle (item 30): does this builder's race have it, and is the target's shape known
+bool Needles(const BeamsConfig& c, const BuilderIn& b);
+// where its end is now: on the edge being built, or where a rising unit leaves the fire
+Vec3 NeedlePoint(const BeamsConfig& c, const BuilderIn& b, float now);
+void Needle(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const CutCrowd& crowd, float now);
+void ForgetSeams(BeamsState& s, const BeamsConfig& c, float now);
+
+// a site with sparks over its pool of fire
+struct EmberSite { int32_t unit = -1; Vec3 at; float halfX = 0.0f, halfZ = 0.0f, tall = 0.0f, dist = 0.0f; Core::Fx::Faction faction = Core::Fx::Faction::Hadean; };
+void DrawEmbers(BeamsState& s, const BeamsConfig& c, std::span<const EmberSite> sites, const WorkView& view);
 bool Melts(Core::Fx::Faction faction);
 // pairs: the reclaimers in view, nearest first. Motes and glows go into the beams' instance list, streams into `out`
 void DrawReclaims(BeamsState& s, const RaceReclaim& c, const CrowdLook& crowd, std::span<const ReclaimPair> pairs, const WorkView& view, RaceWorkDraw& out);
