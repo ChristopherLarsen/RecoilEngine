@@ -133,7 +133,8 @@ FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	const float cruiseS = std::max(0.0f, total - riseS - turnS - diveS - drop);
 	if (tau <= riseS) {
 		const float t = riseS > 0.0f ? tau / riseS : 1.0f;
-		return {FlightPhase::Climb, {e.sx, g0 + (riseTop - g0) * t * t, e.sz}, t};
+		const float from = e.hasHeight != 0 ? std::min(e.sy, riseTop) : g0;   // out of its tube
+		return {FlightPhase::Climb, {e.sx, from + (riseTop - from) * t * t, e.sz}, t};
 	}
 	float h = 0.0f, y = top, t = tau - riseS;
 	if (t <= turnS) {

@@ -17,6 +17,9 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -110,6 +113,33 @@ void Silo::AimPoint(const CUnit& t, const SI::Def& missile, float rx, float rz, 
 	x = t.pos.x + ox * math::cos(a) + oz * math::sin(a);
 	y = t.pos.y;
 	z = t.pos.z - ox * math::sin(a) + oz * math::cos(a);
+}
+
+// PARITY:lua/sim/weapons/DefaultProjectileWeapon.lua: the projectile is made at the muzzle bone of its rack (XSS0302 Projectile01 and
+// Projectile02, UEL0001 Back_Upgrade_Muzzle). Ours: the weapon's muzzles; a commander's missile, its back socket; else the unit's middle
+float3 Silo::Tube(const CUnit& u, const Def& d, int32_t tube) const {
+	if (u.script == nullptr || d.weaponDef < 0) return u.pos;
+	int piece = -1;   // DESIGN: -1 none
+	for (int p = 0; p < static_cast<int>(u.script->pieces.size()); ++p)
+		if (const LocalModelPiece* at = u.script->pieces[p]; at != nullptr && at->original->name == "socket_back") piece = p;
+	if (const auto* script = dynamic_cast<const CKT1UnitScript*>(u.script); piece < 0 && script != nullptr)
+		for (size_t i = 0; i < u.weapons.size() && piece < 0; ++i)
+			if (u.weapons[i]->weaponDef->id == d.weaponDef) piece = script->TubePiece(static_cast<int>(i), tube);
+	float3 pos, dir = FwdVector;
+	if (piece < 0 || !u.script->GetEmitDirPos(piece, pos, dir)) return u.pos;
+	return u.GetObjectSpacePos(pos);
+}
+
+// the projectile is made when the launch is over: from where the launcher has its tube by then
+void Silo::LeaveTubes(int32_t f) {
+	for (const int32_t id : state.missiles) {
+		Missile& m = state.all[id];
+		if (!m.waits || !m.Alive() || f < m.launchFrame) continue;
+		const CUnit* u = Unit(m.owner);
+		if (u == nullptr) { m.waits = false; continue; }
+		const float3 at = Tube(*u, state.Of(m.def), m.tube);
+		SI::Leave(m, at.x, at.y, at.z, MU);
+	}
 }
 
 void Silo::PickAim(int32_t f) {

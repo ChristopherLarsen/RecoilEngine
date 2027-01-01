@@ -114,6 +114,21 @@ KT1_CASE("STW-PLAN-HIT", "it leaves at the launch, reaches the target at the hit
 	KT1_CHECK(mid.pos.y > 700.0f);
 }
 
+KT1_CASE("STW-TUBE", "the missile climbs out of its tube, over the sea floor or under the water, to the same height as from the ground") {
+	const StrategicLookConfig c;
+	const auto sea = [](void*, float, float) { return -60.0f; };
+	StrategicLaunch e = Ev();
+	const FlightPlan p = PlanFlight(c, e, STEP);
+	KT1_CHECK(Near(MissileAt(c, e, p, p.liftoff, {nullptr, sea}).pos.y, -60.0f));   // no height told: the ground
+	const FlightPoint floor = MissileAt(c, e, p, p.liftoff + c.rise_s, {nullptr, sea});
+	for (const float tube : {11.0f, -18.0f}) {
+		e.hasHeight = 1;
+		e.sy = tube;
+		KT1_CHECK(Near(MissileAt(c, e, p, p.liftoff, {nullptr, sea}).pos.y, tube));
+		KT1_CHECK(Near(MissileAt(c, e, p, p.liftoff + c.rise_s, {nullptr, sea}).pos.y, floor.pos.y));
+	}
+}
+
 KT1_CASE("STW-STRIKE-PATH", "straight up, a quarter turn, level, a dive turn and a straight drop onto the target; three trail stages") {
 	const StrategicLookConfig c;
 	StrategicLaunch e;

@@ -74,6 +74,7 @@ void StrategicRule::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
 	Hear(&StrategicRule::OnLaunch);
+	Hear(&StrategicRule::OnLeave);
 	Hear(&StrategicRule::OnEnd);
 	Hear(&StrategicRule::OnTacticalHit);
 	Hear(&StrategicRule::OnInterceptor);
@@ -266,6 +267,16 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.prep = May(StrategicEffect::Prep);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);
+}
+
+void StrategicRule::OnLeave(const Core::Fx::StrategicLeave& e, int) {
+	const auto at = missiles.find(e.id);
+	if (at == missiles.end()) return;
+	Core::Fx::StrategicLaunch& ev = at->second.ev;
+	ev.sx = e.sx;
+	ev.sy = e.sy;
+	ev.sz = e.sz;
+	ev.hasHeight = 1;
 }
 
 void StrategicRule::WarnLaunch(Strategic& m, int step) {

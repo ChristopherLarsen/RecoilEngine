@@ -52,6 +52,29 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	KT1_CHECK(r.state.strategic.tracked.empty());
 }
 
+KT1_CASE("FXREL-LEAVE", "a strategic missile's start is told at the order and again, once, when it leaves its tube") {
+	Rig r;
+	MissileIn m;
+	m.key = 1;
+	m.strategic = m.hasStart = 1;
+	m.sx = 10.0f;
+	m.sy = 11.0f;
+	m.launchStep = 7;
+	m.hitStep = 90;
+	std::array<MissileIn, 1> ms = {m};
+	const auto relay = [&](int step) { RelayStrategic(r.state.strategic, r.config.strategic, ms, {}, {}, step, r.query, r.out); };
+	relay(5);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<StrategicLaunch>()}));
+	KT1_CHECK(r.Get<StrategicLaunch>().hasHeight == 1 && r.Get<StrategicLaunch>().sy == 11.0f);
+	r.out.Clear();
+	ms[0].left = 1;
+	ms[0].sx = 34.0f;
+	relay(7);
+	relay(8);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<StrategicLeave>()}));
+	KT1_CHECK(r.Get<StrategicLeave>().id == 1 && r.Get<StrategicLeave>().sx == 34.0f && r.Get<StrategicLeave>().sy == 11.0f);
+}
+
 KT1_CASE("FXREL-NEVER-LEFT", "a missile whose launcher was destroyed first: a strategic one ends as never left, a tactical one is not told at all") {
 	Rig r;
 	std::array<MissileIn, 2> ms;

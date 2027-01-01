@@ -66,6 +66,8 @@ void Launch(const RelayEnv& env, int32_t id, const MissileIn& m) {
 	e.dz = m.defenceZ;
 	e.defenceAlly = m.defenceAlly;
 	e.ringElmos = m.outerRadiusUnits * env.c.map_unit;
+	e.sy = m.sy;
+	e.hasHeight = m.hasStart;
 	env.out.Raise(e);
 }
 
@@ -229,6 +231,10 @@ void TrackedMissiles(const RelayEnv& env, std::span<const MissileIn> missiles) {
 		if (m == missiles.end()) continue;
 		if (m->end == MissileEnd::Flying) {
 			if (m->strategic == 0 && m->hasPos != 0) TacticalFlight(env, t, *m);
+			if (m->strategic != 0 && m->left != 0 && m->redirected == 0 && t.launched == 0) {
+				t.launched = 1;
+				env.out.Raise(StrategicLeave{t.id, m->sx, m->sy, m->sz});
+			}
 			continue;
 		}
 		MissileEnded(env, t, *m);

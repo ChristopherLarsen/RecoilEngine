@@ -39,6 +39,9 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int
 	in.owner = m.owner;
 	in.sx = m.sx;
 	in.sz = m.sz;
+	in.sy = m.sy;
+	in.hasStart = 1;
+	in.left = in.strategic != 0 && !m.waits && step >= m.launchFrame ? 1 : 0;
 	in.x = m.x;
 	in.z = m.z;
 	in.hasPos = m.hasG ? 1 : 0;

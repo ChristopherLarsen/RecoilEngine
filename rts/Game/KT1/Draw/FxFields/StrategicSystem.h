@@ -106,6 +106,7 @@ private:
 
 	template<class T> void Hear(void (StrategicRule::*fn)(const T&, int));
 	void OnLaunch(const Core::Fx::StrategicLaunch& m, int step);
+	void OnLeave(const Core::Fx::StrategicLeave& m, int step);
 	void WarnLaunch(Strategic& m, int step);
 	void OnEnd(const Core::Fx::StrategicEnd& m, int step);
 	void OnTacticalHit(const Core::Fx::StrategicTactical& m, int step);

@@ -261,6 +261,8 @@ struct StrategicLaunch {                // [strat_launch]
 	float dx = 0.0f, dz = 0.0f;
 	int32_t defenceAlly = -1;
 	float ringElmos = 0.0f;
+	float sy = 0.0f;                    // the height of its tube
+	uint8_t hasHeight = 0;              // 0: no height known; it starts on the ground
 };
 
 struct StrategicEnd {                   // [strat_end]
@@ -358,7 +360,14 @@ struct ReclaimEnd {
 
 // Use the highest assigned TYPE, even when new payloads are grouped with related events above.
 // Add each new type to FXEV-ROUNDTRIP and the payload size checks below.
-constexpr int32_t EVENT_TYPES = ReclaimEnd::TYPE - EVENT_BASE + 1;
+// it leaves now: from where its launcher has moved the tube since the order
+struct StrategicLeave {
+	static constexpr int32_t TYPE = EVENT_BASE + 37;
+	int32_t id = 0;
+	float sx = 0.0f, sy = 0.0f, sz = 0.0f;
+};
+
+constexpr int32_t EVENT_TYPES = StrategicLeave::TYPE - EVENT_BASE + 1;
 static_assert(EVENT_TYPES <= DisplayRange::SPAN, "EFFECTS events fit in the family's range");
 static_assert(sizeof(BuildSet) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(DeathSet) <= SimHost::DISPLAY_TEXT);
@@ -386,6 +395,7 @@ static_assert(sizeof(ShieldState) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(ShieldHit) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(CommanderBlast) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(StrategicLaunch) <= SimHost::DISPLAY_TEXT);
+static_assert(sizeof(StrategicLeave) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(StrategicEnd) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(StrategicTactical) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(StrategicInterceptor) <= SimHost::DISPLAY_TEXT);

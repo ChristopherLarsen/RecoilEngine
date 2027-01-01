@@ -17,7 +17,7 @@ namespace KT1::Core::Defence { struct FlareAt; }
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 12;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point; 11: missiles queued one at a time; 12: a shot's own damage)
+constexpr uint32_t SAVE_VERSION = 13;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point; 11: missiles queued one at a time; 12: a shot's own damage; 13: the tube a missile leaves from)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -133,9 +133,11 @@ struct SiloUnit {
 	bool automatic = true;
 	int32_t def = 0, readyAt = 0, serial = 0;
 	int32_t queued = 0;   // missiles asked for one at a time; they are built with auto build off too
+	int32_t tube = 0, firedAt = 0;   // the tube its next missile leaves from, and the step of its last launch
 	template<class A> void Walk(A& a) {
 		a(store, prog, automatic, def, readyAt, serial);
 		a.Since(11, queued);   // DESIGN: save version 11
+		a.Since(13, tube, firedAt);   // DESIGN: save version 13
 	}
 };
 // the store the silo builds up to now: full with auto build on, else only what was queued
@@ -164,6 +166,14 @@ inline SiloUnit NewSilo(const Def& d, int32_t def, int32_t serial) {
 	s.serial = serial;
 	return s;
 }
+// PARITY:lua/sim/weapons/DefaultProjectileWeapon.lua:766-769,1143-1164: each launch takes the next tube; a launcher idle for its
+// RackReloadTimeout begins again at the first. 30 s on both launchers with two tubes (XSS0302, UES0304)
+constexpr float TUBE_RESET_S = 30.0f;   // PARITY: RackReloadTimeout; DESIGN: counted from the launch order
+inline int32_t NextTube(SiloUnit& s, int32_t frame, float fps) {
+	if (static_cast<float>(frame - s.firedAt) > TUBE_RESET_S * fps) s.tube = 0;
+	s.firedAt = frame;
+	return s.tube++;
+}
 // what a shot takes off a missile it reaches. `asked`: what its shooter deals now, 0 without one
 constexpr float ShotDamage(float own, float asked) { return own >= 0 ? own : asked; }
 constexpr float UNKNOWN_DAMAGE = -1.0f;   // DESIGN: a shot of a save before version 12: its shooter is asked, if it is there
@@ -188,11 +198,13 @@ struct Missile {
 	std::optional<Aim> aim;
 	std::optional<Shot> shot;
 	std::map<int32_t, int32_t> engageable;   // DESIGN: no longer read or filled (the closest missile is taken); it stays for the save record
-	float sy = 0;                            // the launcher's height, elmos
+	float sy = 0;                            // the height it starts at, elmos
 	int32_t cap = 1;                         // the most units that shoot at it at one time
 	std::vector<int32_t> shooters;           // the units that do: a defence from taking it as target, an interceptor silo while its shot flies
 	std::vector<Shot> more;                  // the shots at it beside `shot`, which is the one drawn
 	int32_t killAt = 0;                      // drawn by a flare: the step it is destroyed in the air; 0: not drawn
+	int32_t tube = 0;                        // the tube of its launcher it leaves from, counted from 0
+	bool waits = false;                      // ordered, still in its tube: it starts from where the tube is when it leaves. An older save's: no
 	std::vector<float> way, up;              // MissilePath.h: every tenth of a second from launch, its share of the way and its height; empty: the straight line
 	template<class A> void Walk(A& a) {
 		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
@@ -200,6 +212,7 @@ struct Missile {
 		a.Since(6, sy, way, up);   // DESIGN: save version 6
 		a.Since(7, cap, shooters, more);   // DESIGN: save version 7
 		a.Since(8, killAt);   // DESIGN: save version 8
+		a.Since(13, tube, waits);   // DESIGN: save version 13
 	}
 	bool ShotAtBy(int32_t unit) const { return std::find(shooters.begin(), shooters.end(), unit) != shooters.end(); }
 	bool HasPlace() const { return shooters.size() < static_cast<size_t>(cap); }
