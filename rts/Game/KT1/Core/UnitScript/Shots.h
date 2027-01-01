@@ -276,6 +276,17 @@ inline float ArcYaw(float heading, float centre, float half) {
 	return WrapAngle(centre + off);
 }
 
+// The side a turret turns to from `now` to `goal`, both its own angles: through the middle of its arc, never through the sector it
+// may not fire into. +1 or -1 where that is the long way round, 0: the short way is right.
+// PARITY: faf-re ai/CAimManipulator.cpp:1345-1365: a limited arc steps by the plain difference of the two angles from its middle,
+// an arc of half a turn either side (3.1405928 there) by the short way
+inline int ArcWay(float now, float goal, float centre, float half) {
+	constexpr float PI = 3.14159265358979f, ALL_ROUND = 3.1405928f;
+	if (half >= ALL_ROUND) return 0;
+	const float off = WrapAngle(goal - centre) - WrapAngle(now - centre);
+	return off > PI ? 1 : (off < -PI ? -1 : 0);
+}
+
 // port 06-001: a two-joint turret (06-113) with the arc's centre on the upper joint: the upper joint's angle for a bearing
 // `yaw` (already inside the whole arc); the gun's own joint takes WrapAngle(yaw - upper)
 inline float UpperYaw(float yaw, float centre, float upperHalf) {
@@ -285,11 +296,20 @@ inline float UpperYaw(float yaw, float centre, float upperHalf) {
 // a turret on another turret: the bearing from the hull's front, as seen from the piece it stands on
 inline float CarriedYaw(float heading, float carrierYaw) { return WrapAngle(heading - carrierYaw); }
 
+// the turn left from `now` to `dest`. `way`: the side it must turn to (ArcWay), 0: the short one
+inline float TurnOff(float now, float dest, int way) {
+	constexpr float TAU = 2 * 3.14159265358979f, THERE = 1e-5f;
+	const float off = WrapAngle(dest - now);
+	if (way > 0 && off < -THERE) return off + TAU;
+	if (way < 0 && off > THERE) return off - TAU;
+	return off;
+}
+
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track: a turret steps toward its target first and is held against the firing
 // tolerance after that, in the same tick. The aim is asked before the pieces turn here, so the test takes the angle a piece
 // has at the end of the tick: `dest` once it is within one step (radians a frame), else one step nearer
-inline float TurnStep(float now, float dest, float step) {
-	const float off = WrapAngle(dest - now);
+inline float TurnStep(float now, float dest, float step, int way = 0) {
+	const float off = TurnOff(now, dest, way);
 	return std::fabs(off) <= step ? dest : now + (off > 0 ? step : -step);
 }
 

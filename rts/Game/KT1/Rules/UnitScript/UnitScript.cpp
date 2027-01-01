@@ -228,7 +228,7 @@ void CKT1UnitScript::FollowCheeks() {
 	const auto turn = FindAnim(ATurn, yaw, 1);
 	if (turn == anims.end()) return;
 	float next = SafeGetPiece(yaw)->GetRotation().y;
-	TurnToward(next, turn->dest, turn->speed / float(GAME_SPEED));
+	TurnToward(next, turn->dest, turn->speed / float(GAME_SPEED), turn->way);
 	const float angle = Deg(Wrap(next));
 	Turn(rig.otherYaw, 1, turn->speed, next);
 	const auto guide = [&](int feed, int slide, float outward) {
