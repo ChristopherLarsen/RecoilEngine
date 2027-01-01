@@ -36,7 +36,6 @@ namespace {
 
 constexpr const char* CIRCLE = "VisionFogMinimapCircle";
 constexpr const char* TINT = "VisionFogMinimap";
-constexpr const char* BLACK = "VisionFogVoid";
 constexpr const char* GHOST = "VisionFogGhost";
 constexpr float TEXEL = 8.0f;           // DESIGN: elmos one mask texel covers (the distance is linear: bilinear stays exact)
 constexpr float MARGIN = 96.0f;         // DESIGN: elmos of falloff outside a circle kept in the mask
@@ -86,19 +85,6 @@ uniform vec3 outC;
 void main() {
 	float m = texture2D(maskTex, gl_TexCoord[0].st).r;
 	gl_FragColor = vec4(mix(outC, vec3(1.0), m), 1.0);
-}
-)";
-// multiplied into the frame: the sky's pixels below the horizon are the area off the map
-constexpr const char* VOID_FS = R"(
-uniform sampler2D depthTex;
-uniform mat4 projInv;
-uniform mat4 viewInv;
-void main() {
-	vec2 uv = gl_TexCoord[0].st;
-	if (texture2D(depthTex, uv).r < 0.99999) { gl_FragColor = vec4(1.0); return; }
-	vec4 v = projInv * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-	float y = (viewInv * vec4(v.xyz / v.w, 1.0)).y;
-	gl_FragColor = y < viewInv[3].y ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(1.0);
 }
 )";
 
@@ -166,12 +152,8 @@ void Renderer::Kill() {
 	for (DrawTarget* t: {&world, &mini, &flat}) t->Kill();
 	DrawGl::Release(CIRCLE, circle);
 	DrawGl::Release(TINT, tint);
-	DrawGl::Release(BLACK, voidBlack);
 	DrawGl::Release(GHOST, ghost);
-	if (depth != 0) glDeleteTextures(1, &depth);
-	depth = 0;
-	depthW = depthH = 0;
-	ghostTried = voidTried = false;
+	ghostTried = false;
 	normals.clear();
 }
 
@@ -236,43 +218,6 @@ void Renderer::DrawMinimap(float w, float h, const Tint& outside) {
 	DrawGl::Texture(0, 0);
 	tint->Disable();
 	glPopAttrib();
-}
-
-// the scene's depth as drawn so far, bound on texture unit 0
-void Renderer::CopyDepth(int w, int h) {
-	if (depth == 0) glGenTextures(1, &depth);
-	glBindTexture(GL_TEXTURE_2D, depth);
-	if (w != depthW || h != depthH) {
-		depthW = w;
-		depthH = h;
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	}
-	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, w, h);
-}
-
-void Renderer::BlackOffMap() {
-	if (!voidTried) {
-		voidTried = true;
-		voidBlack = DrawGl::Program(BLACK, "", VOID_FS);
-	}
-	if (voidBlack == nullptr) return;
-	glActiveTexture(GL_TEXTURE0);
-	CopyDepth(globalRendering->viewSizeX, globalRendering->viewSizeY);
-	using namespace GL::State;
-	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_DST_COLOR, GL_ZERO), DepthTest(GL_FALSE), DepthMask(GL_FALSE), Culling(GL_FALSE));
-	voidBlack->Enable();
-	voidBlack->SetUniform("depthTex", 0);
-	voidBlack->SetUniformMatrix4x4("projInv", false, &camera->GetProjectionMatrixInverse().m[0]);
-	voidBlack->SetUniformMatrix4x4("viewInv", false, &camera->GetViewMatrixInverse().m[0]);
-	DrawGl::PushIdentity();
-	DrawGl::TexRect(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f);
-	DrawGl::PopIdentity();
-	voidBlack->Disable();
-	glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 // the live units' shader (shaders/art_unit.*), its final colour times ghostDim

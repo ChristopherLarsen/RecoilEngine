@@ -8,9 +8,10 @@
 // Rules:      the whole map is drawn; outside every own or allied vision circle ground, decals and water are multiplied by
 //             FOG (R1 C16, C18); circles follow the drawn units, horizontal distance only (R1 K3); models are never darkened
 //             (R5 C2), but a remembered enemy structure is (R2M Q21, Q22); radar lights nothing; Global LOS or a spectator's
-//             full view: no fog, the area off the map black (R1 C20).
+//             full view: no fog. Off the map is black (R1 C20) because the frame is cleared to it (WorldDrawer.cpp), never
+//             painted over afterwards: that took every flame, trail, beam and smoke off the map with it.
 // Draws:      Genesis: the mask the engine's ground, decal and water shaders sample (SupComFogMask, FarView). World: the
-//             ghosts, or the black. MiniMap: the same circles; hosted by kt1_icons_bridge (DrawMinimap at its layer, under
+//             ghosts. MiniMap: the same circles; hosted by kt1_icons_bridge (DrawMinimap at its layer, under
 //             the unit layer), else in the phase.
 // Lua:        Spring.KT1.VisionFog: Engine, Level, SetEnabled, SetGhosts, SetDrawRadius, GhostCount (as WG.vision's),
 //             GhostGone(unit) (int_coverage.lua), SetHosted(on), DrawMinimap()
@@ -265,10 +266,7 @@ private:
 	}
 
 	void World(const DrawContext& ctx) {
-		if (!focus.FogOn(true)) {
-			if (enabled) gl.BlackOffMap();
-			return;
-		}
+		if (!focus.FogOn(true)) return;
 		if (!ghostsOn || ghosts.All().empty()) return;
 		if (Due(circleStep, ctx.view.Step(), RADII_S)) ReadCircles();
 		draw.clear();
