@@ -29,6 +29,7 @@
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
+#include "Game/KT1/Prof/FrameLog.h" // KT1 hook: frame rate log
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
 #include "Lua/SupComUnitQuery.h"
@@ -338,6 +339,7 @@ CGame::~CGame()
 {
 	ENTER_SYNCED_CODE();
 	KT1::FrameCount::Finish("exit"); // KT1 hook: FrameCount
+	KT1::FrameLog::End(); // KT1 hook: frame rate log
 	LOG("[Game::%s][1]", __func__);
 
 	RmlGui::Shutdown();
@@ -409,6 +411,7 @@ void CGame::AddTimedJobs()
 void CGame::Load(const std::string& mapFileName)
 {
 	KT1::Flight::NewMatch(); // KT1 hook: flight recorder
+	KT1::FrameLog::Begin(); // KT1 hook: frame rate log
 	// NOTE:
 	//   this is needed for LuaHandle::CallOut*UpdateCallIn
 	//   the main-thread is NOT the same as the load-thread
@@ -1604,6 +1607,7 @@ bool CGame::Draw() {
 	KT1::Flight::Picture(gs->frameNum, static_cast<int>(unitHandler.GetActiveUnits().size())); // KT1 hook: flight recorder
 	KT1::StepCosts::Draw drawTimer;
 	KT1::FrameCount::DrawFrame(); // KT1 hook: FrameCount
+	KT1::FrameLog::Picture(); // KT1 hook: frame rate log
 	KT1::AsyncView::SceneOpen(); // KT1 hook: AsyncView (before the clock read below: a wait must not make it stale)
 	const spring_time currentTimePreUpdate = spring_gettime();
 
@@ -1614,6 +1618,7 @@ bool CGame::Draw() {
 
 	RmlGui::Update();
 	const spring_time currentTimePreDraw = spring_gettime();
+	KT1::FrameLog::Lap(KT1::Core::FrameLog::UPDATE); // KT1 hook: frame rate log
 
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
@@ -1692,6 +1697,7 @@ bool CGame::Draw() {
 	}
 
 	sceneTarget.Present(CSceneTarget::Boundary::AfterWorld);
+	KT1::FrameLog::Lap(KT1::Core::FrameLog::WORLD); // KT1 hook: frame rate log
 	KT1::AsyncView::World(*camera, gs->frameNum); // KT1 hook: AsyncView
 
 	{
@@ -1744,6 +1750,7 @@ bool CGame::Draw() {
 	eventHandler.DbgTimingInfo(TIMING_VIDEO, currentTimePreDraw, currentTimePostDraw);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_END_TIME_QUERY_IDX);
 	KT1::PictureClock::CardEnd(); // KT1 hook: AutoCut
+	KT1::FrameLog::Drawn(); // KT1 hook: frame rate log
 
 	lastDrawFrameTime = currentTimePostDraw;
 
