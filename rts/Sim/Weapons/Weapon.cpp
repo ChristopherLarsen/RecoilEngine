@@ -1453,7 +1453,7 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	// KT1 hook: a submarine by its layer, not by how deep its model reaches: a long hull at full depth is never wholly under water
 	const auto* diver = (!weaponDef->waterweapon && owner->moveDef != nullptr && owner->moveDef->isSubmarine)? dynamic_cast<const CSupComGroundMoveType*>(owner->moveType): nullptr;
 	if (diver != nullptr && diver->IsSubmarine()) {
-		if (!KT1::Core::SubDive::ShooterLayerHasTargets(std::string_view(diver->GetLayerName()) == "sub", false, weaponDef->fireSubmersed))
+		if (!Kt1ShooterLayerHasTargets())
 			return false;
 		if (TargetUnderWater(tgtPos, trg))
 			return false;
@@ -1469,6 +1469,16 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	}
 
 	return true;
+}
+
+// KT1: of a submarine's weapons, those that have a target on the layer it is on now
+bool CWeapon::Kt1ShooterLayerHasTargets() const
+{
+	if (weaponDef->waterweapon || owner->moveDef == nullptr || !owner->moveDef->isSubmarine)
+		return true;
+	const auto* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
+	return smt == nullptr || !smt->IsSubmarine() ||
+		KT1::Core::SubDive::ShooterLayerHasTargets(std::string_view(smt->GetLayerName()) == "sub", false, weaponDef->fireSubmersed);
 }
 
 bool CWeapon::CanTargetLayer(const CUnit* unit) const

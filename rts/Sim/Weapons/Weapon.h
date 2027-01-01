@@ -63,6 +63,7 @@ public:
 	virtual bool TestTarget(const float3& pos, const SWeaponTarget& trg) const;
 	/// KT1 N1: whether this weapon can attack the unit on its layer now (target categories, under water), nothing else
 	bool CanTargetLayer(const CUnit* unit) const;
+	bool Kt1ShooterLayerHasTargets() const;   // KT1: a dived ship's deck guns have no target
 	bool Kt1ModeOn() const;   // KT1 port 06-047
 	/// test if the enemy/mapspot is in range/angle
 	virtual bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const;
