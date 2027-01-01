@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/Commander/Carrier.h"
 #include "Game/KT1/Core/Commander/CommanderState.h"
+#include "Game/KT1/Core/Commander/Flight.h"
 #include "Game/KT1/Host/Snapshot.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -88,6 +89,7 @@ public:
 		float footX = 0, footZ = 0, away = 0;   // the open ramp's foot (model elmos, +x left, +z forward); the walk on from it
 		std::string race;                 // the last letter of its name: its engines' sounds
 		std::string bayPiece;             // the piece whose bind position is the top of the ramp (the bay)
+		float doorLead = 0, doorRest = 0;  // of cargo: when its first piece begins to open, and when the last one is open, seconds
 		Clip landing, cargo, takeoff;     // Landing over the descent, CargoBay from touchdown, Takeoff from liftoff
 	};
 	std::map<int32_t, Ship> ships;
@@ -101,6 +103,10 @@ private:
 	bool StartShip(int32_t unit, Core::Commander::Unit& c);
 	void StepShip(int32_t unit, Core::Commander::Unit& c, int32_t age);
 	void StepLong(int32_t unit, Core::Commander::Unit& c, int32_t age);                     // the long arrival's ship
+	float FlyIn(CUnit& ship, const Core::Commander::Unit& c, const Ship& s, int32_t age, float height);
+	void Ride(int32_t unit, const Core::Commander::Unit& c, int32_t age, float up);         // in the open bay until touchdown; up: elmos over the landing place
+	static Core::Commander::Ramp RampOf(const CUnit& ship, const Ship& s);
+	std::map<int32_t, Core::Commander::Flight> flights;   // by ship: made when asked, not saved
 	void WalkOut(int32_t unit, Core::Commander::Unit& c, int32_t age, int32_t out, int32_t release, float top);   // top: the bay floor, elmos up; 0: on the ground
 	void ReadLong();                  // the long arrival, when the match asks for it
 	bool LongArrival() const { return longPlan.has_value(); }

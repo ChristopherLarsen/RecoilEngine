@@ -362,6 +362,7 @@ void Commander::LoadShip(int32_t def) {
 	read("CargoBay", s.cargo);
 	read("Takeoff", s.takeoff);
 	s.seconds = std::max(s.seconds, s.cargo.seconds);
+	CO::OpenSpan(s.cargo.tracks, s.cargo.seconds, s.doorLead, s.doorRest);
 }
 
 void Commander::LuaPasses(std::vector<LuaPass>& out) const {

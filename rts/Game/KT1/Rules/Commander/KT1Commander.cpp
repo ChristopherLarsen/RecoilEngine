@@ -126,9 +126,10 @@ bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 	// as DS-000143: the engine does not save these flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
 	const auto shipOut = [this](int32_t def) {
 		const auto it = ships.find(def);
-		if (it != ships.end() && LongArrival()) return longPlan->out;
+		if (it != ships.end() && LongArrival()) return longPlan->open;
 		return it != ships.end() ? PlanOf(it->second).out : std::numeric_limits<int32_t>::max();
 	};
+	flights.clear();
 	for (const CO::ArrivalLook& l : state.ArrivalLooks(gs->GetLuaSimFrame(), shipOut)) {
 		CUnit* u = Doors::Unit(l.unit);
 		if (u == nullptr) continue;
@@ -357,6 +358,14 @@ short WalkHeading(const CO::Unit& c) {
 }
 }
 
+// the walk in the ship's frame: the bay is the bind position of its ramp piece (the model's own data), else the centre
+CO::Ramp Commander::RampOf(const CUnit& ship, const Ship& s) {
+	float bayX = 0, bayZ = 0;
+	for (const LocalModelPiece& p : ship.localModel.pieces)
+		if (p.original != nullptr && p.original->name == s.bayPiece) { bayX = p.original->bposeTransform.t.x; bayZ = p.original->bposeTransform.t.z; break; }
+	return CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away);
+}
+
 // The faction dropship (DESIGN, dropship-arrival plan; playtest 1257 bug 4): lands just north of the start point, turned
 // so that its door faces south, opens, the commander walks out of the bay, down the ramp and south on to the start point,
 // turns to its match-start heading there, and the ship flies off. North blocked (the map edge, a building, steep ground):
@@ -378,11 +387,7 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 	ship->UnBlock();
 	ship->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
 	ship->EnableScriptMoveType();
-	// the walk in the ship's frame: the bay is the bind position of its ramp piece (the model's own data), else the centre
-	float bayX = 0, bayZ = 0;
-	for (const LocalModelPiece& p : ship->localModel.pieces)
-		if (p.original != nullptr && p.original->name == s.bayPiece) { bayX = p.original->bposeTransform.t.x; bayZ = p.original->bposeTransform.t.z; break; }
-	const CO::Ramp ramp = CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away);
+	const CO::Ramp ramp = RampOf(*ship, s);
 	// the ship's turn: the model's walk out (bay to end) points the way the commander walks, south when that is clear
 	const float spot = std::max(SPOT_MIN, ship->radius * SPOT_SHARE);
 	const std::vector<int32_t> ways = CO::WalkHeadings();
@@ -451,7 +456,8 @@ void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
 	WalkOut(id, c, age, plan.out, plan.release, 0.0f);
 }
 
-// The long arrival: a braked descent, the hatch and then the ramp, the walk, ramp and doors shut, a slow lift-off. Every beat is a pure
+// The long arrival: a slow banked way in (Flight.h), straight down with all doors opening, the walk from touchdown, the doors shut as soon
+// as the commander is clear, a slow lift-off. Every beat is a pure
 // function of the age, so a load or a replay goes on from the same moment.
 void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	const auto it = ships.find(c.ship);
@@ -459,21 +465,20 @@ void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	if (it == ships.end() || ship == nullptr) { c.pod = CO::NONE; return; }
 	const Ship& s = it->second;
 	const CO::LongPlan& plan = *longPlan;
-	const float height = plan.Height(age, s.height, s.height);
+	float height = plan.Height(age, s.height, s.height);
 	CScriptMoveType* m = ScriptMove(*ship);
-	if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + height, c.startZ));
+	if (age <= plan.land) height += FlyIn(*ship, c, s, age, height);
+	else if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + height, c.startZ));
 	// its legs are out, and the engines that swing point down, before they burn in full; they turn back once it is well up
 	if (age <= plan.land) Pose(*ship, s.landing, s.landing.seconds * CO::LongPlan::Part(age, plan.start, plan.brake), false);
 	ShowCarrier(*ship, c, s, age, height);
-	if (age >= plan.hatch && age <= plan.shut) {
-		const float seconds = s.cargo.seconds;
-		PoseBy(*ship, s.cargo, [&](const Track& t) { return plan.DoorTime(age, CO::RampPiece(t.piece), seconds); }, false);
-	}
+	if (age >= plan.open && age <= plan.shut) Pose(*ship, s.cargo, plan.DoorTime(age, s.cargo.seconds, s.doorLead, s.doorRest), false);
 	if (age > plan.takeoff) {
 		const int32_t up = (plan.takeoff + 2 * plan.lifted) / 3;   // DESIGN
 		Pose(*ship, s.takeoff, s.takeoff.seconds * CO::LongPlan::Part(age, up, 2 * plan.lifted - up), false);
 		if (height > s.gone) {
 			Doors::Kill(*ship, false, true);
+			flights.erase(c.pod);
 			c.pod = CO::NONE;
 			return;
 		}
@@ -481,7 +486,50 @@ void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	float top = 0.0f;
 	for (const LocalModelPiece& p : ship->localModel.pieces)
 		if (p.original != nullptr && p.original->name == s.bayPiece) top = std::max(0.0f, p.original->goffset.y);
-	WalkOut(id, c, age, plan.out, plan.release, top);
+	if (age >= plan.open && age < plan.land) Ride(id, c, age, height + top);
+	WalkOut(id, c, age, plan.land, plan.release, top);
+}
+
+// Its way in: where it is, which way it looks and leans. Returns how much higher than `height` it flies, to clear a hill.
+float Commander::FlyIn(CUnit& ship, const CO::Unit& c, const Ship& s, int32_t age, float height) {
+	const CO::LongPlan& plan = *longPlan;
+	auto it = flights.find(ship.id);
+	if (it == flights.end()) {   // also after a load: from what the save keeps, the model and the map's own ground, which no crater changes
+		const CO::Ramp ramp = RampOf(ship, s);
+		float fx = 0, fz = 0;
+		CO::AimModel(ramp.endX - ramp.bayX, ramp.endZ - ramp.bayZ, c.endX - c.bayX, c.endZ - c.bayZ, fx, fz);
+		const float turn = CO::Flight::TurnTo(GetHeadingFromVector(fx, fz));
+		const float r = ship.radius, d = r * 0.7f;   // DESIGN: the ground is looked at in nine points under it
+		const auto top = [&](float x, float z) {
+			float high = CGround::GetOrigHeight(c.startX + x, c.startZ + z);
+			const float around[][2] = {{r, 0}, {-r, 0}, {0, r}, {0, -r}, {d, d}, {d, -d}, {-d, d}, {-d, -d}};
+			for (const auto& a : around) high = std::max(high, CGround::GetOrigHeight(c.startX + x + a[0], c.startZ + z + a[1]));
+			return std::max(high, 0.0f) - c.podGround;
+		};
+		it = flights.emplace(ship.id, CO::Flight::Over(plan, turn, s.height, GAME_SPEED / 10, top)).first;
+		Log("[M1] dropship %d flies in: turn %.1f degrees, way %.0f, raised %.0f", ship.id, turn * math::RAD_TO_DEG, it->second.way, it->second.raise);
+	}
+	const float u = CO::Flight::When(plan, age), lift = it->second.raise * CO::Flight::Left(u);
+	const CO::Flight::Pose o = it->second.At(u);
+	float front[3], right[3];
+	CO::PoseDirs(o, front, right);
+	ship.ForcedSpin(float3(front[0], front[1], front[2]).Normalize(), float3(right[0], right[1], right[2]).Normalize());
+	if (CScriptMoveType* m = ScriptMove(ship)) m->SetPosition(float3(c.startX + o.x, c.podGround + height + lift, c.startZ + o.z));
+	return lift;
+}
+
+// The doors open before touchdown: the commander stands in the bay and comes down with the ship. It is level and over its place by then.
+void Commander::Ride(int32_t id, const CO::Unit& c, int32_t age, float up) {
+	CUnit* u = Doors::Unit(id);
+	CScriptMoveType* um = u != nullptr && c.arriving ? ScriptMove(*u) : nullptr;
+	if (um == nullptr) return;
+	if (age == longPlan->open) {
+		Hide(*u, false);
+		u->noSelect = false;
+	}
+	um->SetVelocity(float3(0.0f, 0.0f, 0.0f));
+	um->SetPosition(float3(c.bayX, c.podGround + up, c.bayZ));
+	um->SetHeading(WalkHeading(c));
 }
 
 // Each sound is as long as its beat (tools/audio/make_own_sounds.py), so it starts with the beat and needs no end.
@@ -489,17 +537,21 @@ void Commander::ShowCarrier(const CUnit& ship, const CO::Unit& c, const Ship& s,
 	const CO::LongPlan& plan = *longPlan;
 	if (age == plan.start) Cues::Raise("carrier_descend_" + s.race, ship.id);
 	if (age == plan.land) Cues::Raise("carrier_land", ship.id);
-	if (age == plan.hatch) Cues::Raise("carrier_hatch", ship.id);
-	if (age == plan.ramp) Cues::Raise("carrier_ramp", ship.id);
-	if (age == plan.release) Cues::Raise("carrier_ramp_in", ship.id);
-	if (age == plan.rampShut) Cues::Raise("carrier_doors", ship.id);
-	if (age == plan.shut) Cues::Raise("carrier_lift_" + s.race, ship.id);
+	if (age == plan.land) Cues::Raise("carrier_idle_" + s.race, ship.id);
+	if (age == plan.open) Cues::Raise("carrier_hatch", ship.id);
+	if (age == plan.open) Cues::Raise("carrier_ramp", ship.id);
+	if (age == plan.clear) Cues::Raise("carrier_ramp_in", ship.id);
+	if (age == plan.clear) Cues::Raise("carrier_doors", ship.id);
+	if (age == plan.spool) Cues::Raise("carrier_lift_" + s.race, ship.id);
 	CO::Carrier k;
 	k.unit = ship.id;
-	k.ground = {c.startX, c.podGround, c.startZ};
-	k.height = height;
+	const bool stands = age >= plan.land && age <= plan.takeoff;
+	const float under = ship.pos.x == c.startX && ship.pos.z == c.startZ ? c.podGround : CGround::GetHeightReal(ship.pos.x, ship.pos.z);
+	k.ground = {ship.pos.x, under, ship.pos.z};
+	k.height = stands ? 0.0f : std::max(0.01f, c.podGround + height - under);
 	k.span = ship.radius;
 	k.thrust = CO::ThrustAt(plan, age, GAME_SPEED);
+	k.dust = CO::DustAt(plan, age, k.height);
 	k.heat = CO::HeatAt(plan, age, GAME_SPEED);
 	k.faction = s.race == "x" ? Core::Fx::Faction::Arachnid : s.race == "y" ? Core::Fx::Faction::Grey
 		: s.race == "z" ? Core::Fx::Faction::Hadean : Core::Fx::Faction::Human;
