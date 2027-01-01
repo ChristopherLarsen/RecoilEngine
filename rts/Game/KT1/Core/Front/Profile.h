@@ -63,6 +63,7 @@ struct Profile {
 			if (out.data.At("alwaysIcons").IsNil()) out.data.Set("alwaysIcons", Value(old->b));
 			out.data.Set("alwaysicons", Value());
 		}
+		ZoomSteps(out.data);
 		return out;
 	}
 	// PARITY options.lua loading_tips: shown until switched off
@@ -94,6 +95,18 @@ private:
 			{"snd_ui", K::Number}, {"snd_ambience", K::Number}, {"snd_density", K::String}, {"snd_debug", K::Bool},
 			{"hudlook", K::String}, {"ecolook", K::String}, {"adjacencylinks", K::Bool}, {"places", K::Table}};
 		for (const auto& [key, kind]: TYPES) if (const auto* v = t.Find(key); v != nullptr && v->kind != kind) t.Set(key, Value());
+	}
+	// 2027-01-01: these two rows were camera distances that nothing read; they are visible widths now. A chosen old step becomes the
+	// new one of the same name (Near, Medium, Far). No new step of a row equals an old one of it, so no new version is needed.
+	static void ZoomSteps(Value& t) {
+		struct Row { const char* key; std::pair<float, float> steps[3]; };
+		static constexpr Row ROWS[] = {{"overlayzoom", {{300.0f, 130.0f}, {500.0f, 250.0f}, {800.0f, 400.0f}}},
+			{"reclaimzoom", {{500.0f, 75.0f}, {800.0f, 150.0f}, {1200.0f, 300.0f}}}};
+		for (const Row& row: ROWS) {
+			const Value v = t.At(row.key);
+			if (v.kind != Value::Kind::Number) continue;
+			for (const auto& [old, now]: row.steps) if (v.n == old) t.Set(row.key, Value::Float(now));
+		}
 	}
 	static void IconSteps(Value& t) {   // the nearest of 100, 150 and 200 %, a tie going up
 		const Value v = t.At("iconscale");

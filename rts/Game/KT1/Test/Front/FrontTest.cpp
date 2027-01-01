@@ -50,6 +50,16 @@ KT1_CASE("FRONT-PROFILE-FLAGS", "26-008/019 preserve explicit opt-outs only") {
 	KT1_CHECK(valid.data.At("quickexit").Truthy() && !valid.LoadingTips());
 }
 
+KT1_CASE("FRONT-PROFILE-ZOOM", "an old choice of the two zoom rows keeps its name: Near, Medium or Far") {
+	const auto old = Profile::Read("return { _v = 3, overlayzoom = 300, reclaimzoom = 800 }");
+	KT1_CHECK(old.data.At("overlayzoom").n == 130.0f && old.data.At("reclaimzoom").n == 150.0f);
+	const auto again = Profile::Read(old.Write());
+	KT1_CHECK(again.data.At("overlayzoom").n == 130.0f && again.data.At("reclaimzoom").n == 150.0f);
+	const auto kept = Profile::Read("return { _v = 3, overlayzoom = 0, reclaimzoom = 300 }");   // a new step, or none
+	KT1_CHECK(kept.data.At("overlayzoom").n == 0.0f && kept.data.At("reclaimzoom").n == 300.0f);
+	KT1_CHECK(Profile::Read("return { _v = 3 }").data.At("reclaimzoom").IsNil());
+}
+
 KT1_CASE("FRONT-PROFILE-TIPS", "DS-000194 one loading-tips option, on until switched off; the old hide option carries over") {
 	KT1_CHECK(Profile::Read(std::nullopt).LoadingTips() && Profile::Read("return { _v = 2 }").LoadingTips());
 	KT1_CHECK(Profile::Read("return { _v = 2, loadingtips = true }").LoadingTips());
