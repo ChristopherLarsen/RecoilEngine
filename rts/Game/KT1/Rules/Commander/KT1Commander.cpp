@@ -462,14 +462,16 @@ void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	const float height = plan.Height(age, s.height, s.height);
 	CScriptMoveType* m = ScriptMove(*ship);
 	if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + height, c.startZ));
-	if (age <= plan.land) Pose(*ship, s.landing, s.landing.seconds * CO::LongPlan::Part(age, plan.brake, plan.land), false);
+	// its legs are out, and the engines that swing point down, before they burn in full; they turn back once it is well up
+	if (age <= plan.land) Pose(*ship, s.landing, s.landing.seconds * CO::LongPlan::Part(age, plan.start, plan.brake), false);
 	ShowCarrier(*ship, c, s, age, height);
 	if (age >= plan.hatch && age <= plan.shut) {
 		const float seconds = s.cargo.seconds;
 		PoseBy(*ship, s.cargo, [&](const Track& t) { return plan.DoorTime(age, CO::RampPiece(t.piece), seconds); }, false);
 	}
 	if (age > plan.takeoff) {
-		Pose(*ship, s.takeoff, s.takeoff.seconds * CO::LongPlan::Part(age, plan.takeoff, plan.lifted), false);
+		const int32_t up = (plan.takeoff + 2 * plan.lifted) / 3;   // DESIGN
+		Pose(*ship, s.takeoff, s.takeoff.seconds * CO::LongPlan::Part(age, up, 2 * plan.lifted - up), false);
 		if (height > s.gone) {
 			Doors::Kill(*ship, false, true);
 			c.pod = CO::NONE;
