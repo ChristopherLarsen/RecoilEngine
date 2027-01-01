@@ -27,7 +27,8 @@ struct SpeedChoices {
 	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h),
 	// 512 what each give-way look has to test is listed on all threads before the ground step (CrossField.h, with 8 and 128),
 	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField),
-	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured)
+	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured),
+	// 4096 the movement step's serial passes ask the memory for the next units ahead of time (FetchAhead.h, off until measured)
 	int crowdFast = 1787;
 	int hashOnce = 27;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
 	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
@@ -78,7 +79,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	};
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
-	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
+	c.crowdFast = read("kt1crowdfast", c.crowdFast, 8191);
 	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
 	c.stepReads = read("kt1stepreads", c.stepReads, 100000);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);

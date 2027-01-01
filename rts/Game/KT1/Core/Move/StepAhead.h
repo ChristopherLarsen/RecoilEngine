@@ -19,6 +19,8 @@
 #include <cstring>
 #include <vector>
 
+#include "FetchAhead.h"
+
 namespace KT1::Core::Move {
 
 struct StepWord {
@@ -80,6 +82,32 @@ public:
 		return true;
 	}
 
+	// before the unit's turn, each a little later than the one before it: the memory is asked for its note, for the note's words, and for
+	// the places Holds and Give go to (FetchAhead.h). Changes nothing
+	void FetchNote(int id) const
+	{
+		if (id >= 0 && size_t(id) < notes.size())
+			Fetch(&notes[id]);
+	}
+	void FetchWords(int id) const
+	{
+		if (Noted(id))
+			FetchAll(lanes[notes[id].thread].words.data() + notes[id].first, notes[id].count * sizeof(StepWord));
+	}
+	void FetchPlaces(int id) const
+	{
+		if (!Noted(id))
+			return;
+		const StepWord* w = lanes[notes[id].thread].words.data() + notes[id].first;
+		uintptr_t last = 0;
+		for (size_t i = 0; i < notes[id].count; ++i) {
+			const uintptr_t line = reinterpret_cast<uintptr_t>(w[i].at) / FETCH_LINE;
+			if (line != last)
+				Fetch(w[i].at);
+			last = line;
+		}
+	}
+
 	// after Holds: the unit is as its step left it
 	int Give(int id)
 	{
@@ -109,6 +137,8 @@ public:
 	}
 
 private:
+	bool Noted(int id) const { return id >= 0 && size_t(id) < notes.size() && notes[id].step == step; }
+
 	// whether run() sets the mark, which is then as it was
 	template<class Run> static bool Marked(uint8_t* mark, const Run& run)
 	{

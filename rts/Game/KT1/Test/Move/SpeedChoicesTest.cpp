@@ -46,7 +46,7 @@ KT1_CASE("MOVE-SPEED-BAD-VALUE", "text that is no whole number is the default; a
 	// bits 4 and 8 are the drawing trials of one machine: never a match option
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1patrolprobe", "15"}}).patrol == 3);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "-1"}}).crowdFast == 0);
-	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "9999"}}).crowdFast == 4095);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "9999"}}).crowdFast == 8191);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "999"}}).crowdFast == 999);
 }
 

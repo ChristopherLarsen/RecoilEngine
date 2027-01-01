@@ -3,6 +3,7 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Core/Move/CrossField.h" // KT1 hook: march cost
+#include "Game/KT1/Core/Move/FetchAhead.h" // KT1 hook: march cost
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -7504,6 +7505,49 @@ void CSupComGroundMoveType::LookTurnOver(const CUnit* u)
 	const float r = std::max(was.r, is.r);
 	oddTurns.push_back({was.x, was.z, r});
 	oddTurns.push_back({is.x, is.z, r});
+}
+
+bool CSupComGroundMoveType::FetchesAhead() { return (CrowdFast() & 4096) != 0; }
+
+// Asks the memory for what a unit's turn in a serial pass reads first. A stage only follows pointers that the one before it asked for.
+// Reads the unit, changes nothing; what it asks for too much or too little costs time, never a result
+void CSupComGroundMoveType::FetchUnit(int stage, int id, bool ground)
+{
+	using namespace KT1::Core::Move;
+	const CUnit* u = unitHandler.GetUnit(id);
+	if (u == nullptr)
+		return;
+	const auto lines = [](const auto&... field) { (Fetch(&field), ...); };
+	switch (stage) {
+		case 0:
+			Fetch(u);
+			lines(u->moveType, u->supcomState, u->commandAI, u->pos, u->speed, u->frontdir, u->midPos, u->radius, u->heading);
+			if (ground && stepsMade)
+				stepAhead.FetchNote(id);
+			if (ground && looksHold && size_t(id) < lookNotes.size()) {
+				FetchAll(&lookNotes[id], sizeof(LookNote));
+				FetchAll(&facesAfter[id], sizeof(Face));
+			}
+			break;
+		case 1:
+			Fetch(u->moveType);
+			Fetch(u->supcomState.get());
+			if (ground && u->commandAI != nullptr)
+				Fetch(&u->commandAI->commandQue);
+			if (ground && stepsMade)
+				stepAhead.FetchWords(id);
+			break;
+		case 2:
+			if (typeid(*u->moveType) == typeid(CSupComGroundMoveType)) {
+				const auto& m = *static_cast<const CSupComGroundMoveType*>(u->moveType);
+				lines(m.goalPos, m.progressState, m.maxSpeed, m.flatFrontDir, m.scPushBack, m.scSpeed, m.scYielding, m.crossYieldTo, m.gqHeld, m.yieldMover, m.wpDip);
+			}
+			if (ground && stepsMade)
+				stepAhead.FetchPlaces(id);
+			if (ground && u->commandAI != nullptr && !u->commandAI->commandQue.empty())
+				Fetch(&u->commandAI->commandQue.front());
+			break;
+	}
 }
 
 // A path planned over a factory's open yard kept leading there after the yard had closed: the unit drove against the factory, and its order
