@@ -4,6 +4,8 @@
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <cmath>
+
 using namespace KT1::Core::UnitScript;
 
 namespace {
@@ -50,4 +52,35 @@ KT1_CASE("TREAD-SCROLL-04", "tread mask: only the named pieces scroll; no names 
 	KT1_CHECK(!PieceScrolls(0.0f, mask, 2));
 	const auto names = SplitNames("tread_l, tread_r  belt");
 	KT1_CHECK(names.size() == 3 && names[0] == "tread_l" && names[1] == "tread_r" && names[2] == "belt");
+}
+
+KT1_CASE("TREAD-BELT-WRAP", "a belt goes round for good: never more than a link and a beat off its strip, and no jump at the wrap") {
+	ScrollerDef d; d.mode = ScrollMode::Thread; d.mult = 0.01f; d.pitch = 0.031f;
+	ScrollerTrack t;
+	float z = 0, before = 0;
+	Step(d, t, {0, z, 0}, 0);
+	for (int i = 0; i < 5000; ++i) {
+		z += 1.3f;
+		Step(d, t, {0, z, 0}, 1);
+		KT1_CHECK(t.start[0] >= 0 && t.start[0] < d.pitch + 1e-5f && t.end[0] < d.pitch + 0.0131f && t.end[0] > t.start[0]);
+		// the beat starts at the same link picture as the last one ended
+		const float off = (t.start[0] - before) / d.pitch;
+		KT1_CHECK(std::fabs(off - std::floor(off + 0.5f)) < 0.01f);
+		before = t.end[0];
+	}
+}
+
+KT1_CASE("TREAD-BELT-SIDES", "each belt takes its own side's way: both to the rear along the ground, and against each other in a turn on the spot") {
+	ScrollerDef d; d.mode = ScrollMode::Thread; d.mult = 0.5f; d.pitch = 100.0f; d.side = 4.0f;
+	const uint32_t right = TreadMask({6}), left = TreadMask({5});
+	ScrollerTrack t;
+	Step(d, t, {0, 0, 0}, 0);
+	Step(d, t, {0, 2, 0}, 1);
+	KT1_CHECK(Near(BeltShift(t.start, t.end, right, left, 5, 1.0f), -1.0f) && Near(BeltShift(t.start, t.end, right, left, 6, 1.0f), -1.0f));
+	KT1_CHECK(BeltShift(t.start, t.end, right, left, 0, 1.0f) == 0.0f);   // the hull's paint stays
+	// it drives on while it turns from +z towards +x, its left: the -x side has the longer way
+	Step(d, t, {0, 3, 0.1f}, 1);
+	const float outer = BeltShift(t.start, t.end, right, left, 6, 1.0f) - BeltShift(t.start, t.end, right, left, 6, 0.0f);
+	const float inner = BeltShift(t.start, t.end, right, left, 5, 1.0f) - BeltShift(t.start, t.end, right, left, 5, 0.0f);
+	KT1_CHECK(outer < inner && inner < 0);
 }
