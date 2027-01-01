@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 namespace KT1::Core::Move {
@@ -19,6 +20,27 @@ inline bool ReachableCrossing(float room, float look, float need, float a, float
 	if (room <= 0.0f || room > look || b <= -need)
 		return false;
 	return !(own() < a || other() < b);
+}
+
+// Frames to drive this far, speeding up from `speed`; speeds and acc are per frame
+inline float DriveFrames(float distance, float speed, float maxSpeed, float acc)
+{
+	const float t1 = std::max(0.0f, (maxSpeed - speed) / acc);
+	const float d1 = speed * t1 + 0.5f * acc * t1 * t1;
+	return (d1 >= distance)?
+		((std::sqrt(speed * speed + 2.0f * acc * distance) - speed) / acc):
+		(t1 + (distance - d1) / maxSpeed);
+}
+
+// engineer-creeps-at-crossing: at a crossing this one is through and clear before the other, at its top speed, can be there, so nobody gives way,
+// whatever the rank. Without it a T3 engineer crept at a tenth of its speed for one that outranked it, 90 elmos off and creeping itself, until its
+// order ended as no progress (L25995, cross3). room: the way to the conflict, need: half its length, b: the other's way to where the lines meet.
+// PARITY: faf-re CAiSteeringImpl.cpp:600-735: one gives way only where the two would really meet as they drive, never to a path that is crossed
+// long before. CROSS_SPARE is ours
+inline constexpr float CROSS_SPARE = 0.25f;   // DESIGN: of the time it takes, for a turn or a nudge on the way
+inline bool CrossesFirst(float room, float need, float b, float speed, float maxSpeed, float acc, float otherMaxSpeed)
+{
+	return DriveFrames(room + 2.0f * need, speed, maxSpeed, acc) * (1.0f + CROSS_SPARE) < (b - need) / otherMaxSpeed;
 }
 
 // PARITY: faf-re CAiSteeringImpl.cpp:568-582, 376-398, 600-735. Two movers that come at each other: of one army only the lower one steps
