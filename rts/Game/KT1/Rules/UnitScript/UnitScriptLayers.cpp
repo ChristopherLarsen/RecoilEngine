@@ -181,7 +181,7 @@ void CKT1UnitScript::LayerFrame() {
 		if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, set.clips[role].seconds) : set.clips[role].seconds;
 		else {
 			const bool want = LayerWants(role);
-			if (role == LC::ACTIVATE && definition->radarIdle) {
+			if (role == LC::ACTIVATE && (definition->radarIdle || definition->idleLoop)) {
 				// Idle starts away from rest. Hold the actual pose while dark, even mid-fade, and blend in on restart.
 				l.posed = true;
 				if (!want) { l.live = false; continue; }

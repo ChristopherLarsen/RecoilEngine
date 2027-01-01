@@ -299,7 +299,7 @@ void CKT1UnitScript::MiscTick(int f) {
 		const UA::Misc::CraneRad cr{Rad(UA::Misc::CRANE_OUT_DEG), Rad(UA::Misc::CRANE_WEAVE_DEG), Rad(UA::Misc::CRANE_DROOP_DEG),
 			Rad(UA::Misc::CRANE_YAW_SPEED_DEG), Rad(UA::Misc::CRANE_ARM_SPEED_DEG)};
 		constexpr int WEAVE_S = 6;   // DESIGN: work.lua, a 6 s weave
-		UA::Misc::Cranes(d.craneYaw, d.craneArm, DockBusy(), math::sin(float(f) * 2 * PI / (WEAVE_S * GAME_SPEED)), cr, calls);   // DESIGN: a full turn
+		UA::Misc::Cranes(d.craneYaw, d.craneArm, DockBusy(), math::sin(float(f) * 2 * PI / (WEAVE_S * GAME_SPEED)), cr, calls, d.craneWays.empty() ? nullptr : d.craneWays.data());   // DESIGN: a full turn
 	}
 	if (d.upgrade && !d.layers.Has(UA::LayerClips::UPGRADE)) {   // the model's own clip moves that piece itself. ANM-003 R6: the change's completion matches the upgrade's progress
 		UA::Misc::Upgrade(d.upgradePiece, StructureUpgrade(unit), s.unit.h, calls);
@@ -433,6 +433,12 @@ void CKT1UnitScript::FuncTick(bool operating) {
 	calls.clear();
 	UA::Function::AfterShield(s.func.s, spec, in, calls);
 	ApplyFunc(calls);
+	if (d.gearParts.empty()) return;
+	const bool down = s.func.s.gearDown != 0;
+	for (const auto& part : d.gearParts)
+		if (!ClipOwns(part.piece)) Turn(part.piece, part.axis, UA::Function::TURN_SPEED, down ? part.down : part.up);
+	// the model rises on its legs; the unit itself stays where the flight put it
+	if (d.gearLift > 0 && d.base >= 0) Move(d.base, 1, d.gearLift * UA::Function::TURN_SPEED / UA::Function::GEAR_TURN, down ? d.gearLift : 0.0f);
 }
 
 void CKT1UnitScript::ApplyFunc(const std::vector<UA::FuncCall>& calls) {

@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/FxBones.h"   // airfx-hover-naval-bones
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
+#include "Game/KT1/Core/UnitScript/MovingParts.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
@@ -108,7 +109,6 @@ void ReadClips(const std::string& name, float scale, const char* const (&clipNam
 // what the readers share: the model's pieces by name, and the descriptor
 struct DefReader {
 	std::map<std::string, int> pieces;
-	std::map<std::string, float> offsetX;   // a piece's own offset along x
 	std::vector<float> modelX;              // by piece number: its place across the model
 	US::Desc desc;
 	float scale = 1;                        // the size the model is loaded at (Data/ModelScale.h): lengths measured on its file take it
@@ -261,7 +261,6 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		const S3DModelPiece* piece = model->pieceObjects[i];
 		in.pieces[piece->name] = static_cast<int>(i);
-		in.offsetX[piece->name] = piece->offset.x;
 		in.modelX.push_back(piece->goffset.x);
 	}
 	Definition d;
@@ -479,7 +478,9 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 				if (other.yaw >= 0 && other.yaw != gun.yaw && all[other.yaw] == p) return other.yaw;
 		return -1;
 	};
-	const int kickPiece = D.Has("kick") ? in.P(D.Str("kick")) : -1;
+	std::vector<int> kickers;
+	for (const std::string& name : US::SplitNames(D.Str("kick"))) if (in.P(name) >= 0) kickers.push_back(in.P(name));
+	const int kickPiece = kickers.empty() ? -1 : kickers.front();
 	constexpr float BACK = 0.72f, KICK_OUT = 9.0f, HOME = 4.8f, HOLD_MS = 80;   // DESIGN: aim.lua KickGun (model report pointdef_stage_a)
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
 		const US::TurretRow& t = rows[i];
@@ -516,6 +517,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.muzzles = US::DualMuzzles(ordered, w.barrelCount, w.muzzle, deputy.Active() ? deputy.muzzle : in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
 		else   // DS-000193: as many as the row's barrels; a model may have the muzzles without gun<n>_<k> pieces to kick
 			w.muzzles = US::MountMuzzles(ordered, t.barrels, in.P("muzzle" + n), [&](int k) { return in.P("muzzle" + n + "_" + std::to_string(k)); });
+		if (kickers.size() > 1) w.kickers = kickers;
 		const auto& shots = *def.GetWeapon(i).def;
 		// a salvo that leaves shot by shot; one that leaves at once spans both sides in the original as well (DRLK001)
 		const bool inTurn = US::SalvoInTurn(shots.salvosize, Param(shots.customParams, "salvo_delay", shots.salvodelay), shots.projectilespershot, GAME_SPEED);
@@ -524,13 +526,15 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			for (const int piece : w.muzzles) across.push_back(in.modelX[piece]);
 			const std::vector<int> order = US::SideOrder(across, shots.salvosize);
 			if (!order.empty()) {
-				std::vector<int> muzzles, barrels;
+				std::vector<int> muzzles, barrels, tubes;
 				for (const int k : order) {
 					muzzles.push_back(w.muzzles[k]);
 					if (!w.barrels.empty()) barrels.push_back(w.barrels[k]);
+					if (w.kickers.size() == w.muzzles.size()) tubes.push_back(w.kickers[k]);
 				}
 				w.muzzles = std::move(muzzles);
 				w.barrels = std::move(barrels);
+				if (!tubes.empty()) w.kickers = std::move(tubes);
 				w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 			}
 		}
@@ -604,7 +608,8 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	US::ReadLocomotion(D, U, out.submarine);
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
-	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
+	for (const int n : US::NumberedAll(in.pieces, "wheel")) U.wheels.push_back(in.P("wheel" + std::to_string(n)));   // a model may leave numbers out
+	U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end()) {
 		ReadClips(walk->second, in.scale, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 		if (out.clips.Active() && U.loco == UA::L_LEGS && U.locoWater != U.loco) {
@@ -625,12 +630,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.rotSpun.assign(U.rotors.size(), 0); U.rotSet.assign(U.rotors.size(), 0);
 	U.jetSpun.assign(U.jets.size(), 0); U.jetSet.assign(U.jets.size(), 0);
 	U.fanSpun.assign(U.fans.size(), 0); U.fanSet.assign(U.fans.size(), 0);
-	for (int i = 1; i <= 2; ++i) {                                       // pm/loco.lua CrawlerRuns: all the pieces of both runs, or none
-		const std::string n = std::to_string(i);
-		const US::CrawlerRun run{in.P("crawler_lower" + n), in.P("crawler_upper" + n), in.P("crawler_front" + n), in.P("crawler_back" + n)};
-		if (run.lower < 0 || run.upper < 0 || run.front < 0 || run.back < 0) { out.crawlers.clear(); break; }
-		out.crawlers.push_back(run);
-	}
+	ReadParts(D, [&](const std::string& n) { return in.P(n); }, in.modelX, out);
 	{   // ANM-001 v4: the texture scroller (scroll=thread|manual|pingpong; ping-pong only with all eight values)
 		US::ScrollerDef& S = out.scroller;
 		S.side = D.Num("scroll_side", S.side);
@@ -661,7 +661,14 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	}
 	U.wingL = in.P("wing_l"); U.wingR = in.P("wing_r"); U.prop = in.P("prop"); U.wakeP = in.P("wake");
 	U.wings = D.Str("fac") == "arach" && U.wingL >= 0 && U.wingR >= 0;
-	for (size_t i = 0; i < U.wheels.size(); ++i) U.wside.push_back(in.offsetX.at("wheel" + std::to_string(i + 1)) >= 0 ? 1.0f : -1.0f);
+	out.prop2 = in.First({in.P("prop2"), in.P("prop_starboard"), in.P("starboard_propeller")});
+	for (const char* n : {"propeller_l", "propeller_r", "propeller_rear_l", "propeller_rear_r"}) if (in.P(n) >= 0) out.nacelleBlades.push_back(in.P(n));
+	if (out.nacelleBlades.size() != U.rotors.size()) out.nacelleBlades.clear();
+	for (const int wheel : U.wheels) {
+		const float x = in.modelX[wheel];
+		U.wside.push_back(x >= 0 ? 1.0f : -1.0f);
+		out.wheelTrack = std::max(out.wheelTrack, math::fabs(x));
+	}
 	U.wang.assign(U.wheels.size(), 0);
 	const int legs = static_cast<int>(U.legs.size());
 	U.feet.resize(U.legs.size(), -1);
@@ -707,7 +714,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	const std::string open = D.Str("a_open"), work = D.Str("a_work"), sensor = D.Str("a_sensor"), shield = D.Str("a_shield");
 	const bool link = D.Num("link", 0) == 1;
 	U.quiet = !link && U.loco == UA::L_FIXED && D.Num("nweap", 0) == 0 && sensor == "none" && open == "none" && !D.Is1("a_lights")
-		&& shield == "none" && work == "none" && D.spins.empty() && !D.Is1("a_actv") && !D.Is1("a_upg") && !D.Is1("a_depl");
+		&& shield == "none" && work == "none" && D.spins.empty() && !D.Has("spin_parts") && !D.Is1("a_actv") && !D.Is1("a_upg") && !D.Is1("a_depl");
 	const bool air = (U.loco == UA::L_ROTOR || U.loco == UA::L_JET) && U.air;
 	const std::string body = D.Str("a_body");
 	const bool still = body.empty() || body == "static" || body == "level" || body == "follow_terrain" || (air && body == "bank");
@@ -789,6 +796,12 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 				set.clips[LC::ACTIVATE] = std::move(idle);
 				out.radarIdle = true;
 			}
+		}
+		// idle_clip: the model's Idle loop runs while the unit works
+		if (in.desc.Is1("idle_clip") && !set.clips[LC::ACTIVATE].Active()) {
+			constexpr const char* IDLE[] = {"Idle"};
+			ReadClips(file->second, in.scale, IDLE, false, [&](const std::string& n) { return in.P(n); }, &set.clips[LC::ACTIVATE]);
+			out.idleLoop = set.clips[LC::ACTIVATE].Active();
 		}
 		// Only a complete radar rig with its own mast clip can replace the PM thread. Keep spin1 in both clips.
 		if (out.hasRadar && !out.spinners && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
@@ -943,12 +956,20 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	static constexpr const char* FUNC[UA::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
 	for (int k = 0; k < UA::N_FUNC_PIECE; ++k) out.func.pieces[k] = in.P(FUNC[k]);
 	if (out.func.pieces[UA::FP_GEAR1] < 0) out.func.pieces[UA::FP_GEAR2] = -1;   // the Lua list ends at its first missing piece
+	for (const US::GearLeg& leg : F.gear ? US::ReadGearLegs(D.Str("gear_legs")) : std::vector<US::GearLeg>{}) {
+		if (in.P(leg.name) < 0) LOG_L(L_WARNING, "[KT1] UnitScript: gear_legs names no piece %s", leg.name.c_str());
+		else out.gearParts.push_back({in.P(leg.name), leg.axis, Rad(leg.down), Rad(leg.up)});
+	}
+	if (!out.gearParts.empty()) {
+		out.func.pieces[UA::FP_GEAR1] = out.func.pieces[UA::FP_GEAR2] = -1;
+		out.gearLift = D.Num("gear_lift", 0) * in.scale;
+	}
 	out.hasFunc = F.open != UA::FN_OPEN_NONE || F.actv || F.depl || F.lights || F.carrier || F.cpose || F.gear;
 	out.upgrade = D.Is1("a_upg");
 	const std::string sensor = D.Str("a_sensor");
 	out.sensor = sensor != "none" && D.Num("radar", 0) != 1;
 	out.sensorSpin = sensor == "spin";
-	out.sensorPiece = in.P("spin1");
+	out.sensorPiece = in.First({in.P("spin1"), in.P("sensor_head")});
 	out.upgradePiece = in.P("upg1");
 	{   // the switch the def names says what stops a structure's parts, and a mobile shield generator's
 		namespace TC = KT1::Core::Toggles;
@@ -967,16 +988,29 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 		else if (TC::Test(caps, TC::Cap::Shield)) out.parts = UA::Misc::Parts::Shield;
 		else if (TC::Test(caps, TC::Cap::Intel) || TC::Test(caps, TC::Cap::Stealth)) out.parts = UA::Misc::Parts::Intel;
 	}
-	out.spinners = !D.spins.empty() && !(out.sensorSpin && out.sensorPiece >= 0 && D.spins.front().name == "spin1");
-	for (const US::Spinner& s : D.spins) {
+	std::vector<US::Spinner> spins = D.spins;
+	for (US::Spinner& more : US::ReadSpinParts(D.Str("spin_parts"))) spins.push_back(std::move(more));
+	for (const US::Spinner& s : spins) {
+		if (out.sensorSpin && out.sensorPiece >= 0 && in.P(s.name) == out.sensorPiece) continue;   // the sensor turns that one
 		out.spinPieces.push_back(in.P(s.name));
 		out.spinAxes.push_back(s.axis);
 		out.spinRads.push_back(Rad(s.dps));
 	}
+	out.spinners = !out.spinPieces.empty();
 	out.dock = F.dock;
 	for (int k = 0; k < UA::Misc::N_CRANE; ++k) {
 		out.craneYaw[k] = in.P("arm_yaw" + std::to_string(k + 1));
 		out.craneArm[k] = in.P("arm" + std::to_string(k + 1));
+	}
+	if (out.dock) {   // the pads' models lay their arms and places out differently: each crane's way is read from its model
+		const S3DModel* model = def.LoadModel();
+		for (int k = 0; model != nullptr && k < UA::Misc::N_CRANE; ++k) {
+			const int yaw = out.craneYaw[k], tool = in.P(k == 0 ? "nano" : "nano" + std::to_string(k + 1)), pad = in.P("pad" + std::to_string(k + 1));
+			if (yaw < 0 || tool < 0 || pad < 0) { out.craneWays.clear(); break; }
+			const float3 pivot = model->pieceObjects[yaw]->goffset;
+			const float3 reach = model->pieceObjects[tool]->goffset - pivot, place = model->pieceObjects[pad]->goffset - pivot;
+			out.craneWays.push_back(UA::Misc::WayOf(reach.x, reach.z, place.x, place.z, [](float y, float x) { return math::atan2(y, x); }));
+		}
 	}
 	out.hasMisc = out.upgrade || out.sensor || out.spinners || out.dock;
 	out.needsOperating = out.sensor || F.actv || F.lights;

@@ -6,6 +6,7 @@
 #define KT1_UNIT_SCRIPT_H
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -31,6 +32,7 @@
 #include "Game/KT1/Core/UnitScript/Burster.h"
 #include "Game/KT1/Core/UnitScript/CraneBattery.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
+#include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/UnitScript/RocketVtol.h"
 #include "Game/KT1/Core/UnitScript/Scroller.h"
@@ -126,6 +128,7 @@ private:
 		bool hideFired = false;          // customParams hide_muzzle: a barrel is a missile, gone once fired and back when the weapon has reloaded
 		bool kicks = false;              // a kick along `kick`; gunKick: the piece, unless a rack's barrel
 		int gunKick = -1;
+		std::vector<int> kickers;        // kick=<piece>,<piece>: one a shot, in turn
 		KickDef kick;
 		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
 		int yaw2 = -1;                   // port 06-113: a second yaw joint above the gun's (e.g. a torso), turned first
@@ -195,6 +198,7 @@ private:
 		KT1::Core::UnitAnim::FuncSaved func;
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
+		bool idleLoop = false;            // the descriptor's idle_clip: the model's Idle clip runs while the unit works, and holds its pose while it does not
 		bool radarIdle = false;           // T1 X uses its tentacle loop while radar coverage is live
 		bool radarClip = false;           // the activation layer owns the mast instead of the PM thread
 		KT1::Core::UnitAnim::LinkSaved link;
@@ -223,7 +227,20 @@ private:
 		std::vector<int32_t> spinPieces, spinAxes;
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
+		std::vector<KT1::Core::UnitAnim::Misc::CraneWay> craneWays;   // one per crane, or none: the shared angles
 		std::vector<KT1::Core::UnitScript::CrawlerRun> crawlers;   // pm/loco.lua: both belt runs, or none
+		int prop2 = -1;                       // a ship's second propeller
+		float wheelTrack = 0;                 // how far out the wheels stand, elmos
+		std::vector<int> nacelleBlades;       // the propeller on each tilting nacelle, or none
+		struct GearPart { int piece, axis; float down, up; };   // radians
+		std::vector<GearPart> gearParts;      // the descriptor's gear_legs: these instead of gear1 and gear2
+		struct PodPart { int piece, axis; float hover, forward; };   // radians
+		std::vector<PodPart> podParts;        // the descriptor's pods
+		struct FlapPart { int piece; float port; float axis[3]; };   // port: +1, starboard -1; the hinge's direction on that side
+		std::vector<FlapPart> flapParts;      // the descriptor's flaps
+		struct FollowPart { int piece, axis, lead; };
+		std::vector<FollowPart> followParts;  // the descriptor's follow: pieces that take each turn of a gun's
+		float gearLift = 0;                   // how far the model rises to stand on them, elmos
 		std::vector<int> wakeBones, kickBones;   // airfx-hover-naval-bones: ship wakes and hover kick-up on these pieces; empty: the unit centre
 		KT1::Core::UnitScript::ScrollerDef scroller;               // ANM-001 v4: the texture scroller, or none
 		// pm/death.lua
@@ -286,6 +303,9 @@ private:
 	void AimPose(int frame);
 	void TacticalLids(bool spawn);
 	void Crawlers();
+	void FlightParts();   // UnitScriptParts.cpp: engine pods and flaps
+	void FollowGuns();    // UnitScriptParts.cpp
+	static void ReadParts(const KT1::Core::UnitScript::Desc& D, const std::function<int(const std::string&)>& piece, const std::vector<float>& modelX, Definition& out);
 	void Scrollers(int f);
 	void HullFrame(int f);
 	bool AimIdle() const;

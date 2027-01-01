@@ -65,6 +65,7 @@ namespace Function {
 	constexpr float TURN_SPEED = 3;     // PARITY: work.lua dep1, cdoor and gear Turn speed
 	constexpr float CDOOR_ANGLE = -1.3f;   // PARITY: work.lua cdoor angle, radians
 	constexpr float GEAR_UP = -1.5f;    // PARITY: work.lua gear angle when up, radians
+	constexpr float GEAR_TURN = 1.5f;   // DESIGN: the turn of a folding leg, radians: a model rises in the time its legs take
 	constexpr float GEAR_LOW = 14;      // DESIGN: work.lua GEAR_LOW, the height below which the gear is down (elmos)
 
 	// 22-029: the world indicator and the HUD light both require a finished

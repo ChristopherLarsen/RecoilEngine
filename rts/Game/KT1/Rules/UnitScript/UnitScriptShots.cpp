@@ -383,7 +383,8 @@ void CKT1UnitScript::Shot(int weapon) {
 	const float reload = static_cast<float>(std::max(0, remaining)) / GAME_SPEED;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
-		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel, reload);
+		const int tube = w->kickers.empty() ? w->gunKick : w->kickers[(s.shots - 1) % w->kickers.size()];
+		Kick(*w, (tube >= 0 && !w->rack) ? tube : barrel, reload);
 	}
 }
 
