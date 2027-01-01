@@ -212,7 +212,8 @@ void HudBuild::DeckNow() {
 	} else if (def == nullptr) {
 		job = {};
 		const auto orders = producers.empty() && unit != 0 ? U::Orders(L, unit, 1) : std::vector<U::Order>{};
-		const char* word = paused ? "Paused" : unit != 0 && ReadHudUpgrade(unit) ? "Upgrading" : orders.empty() ? "Idle" : orders.front().id == GUARD ? "Assisting" : "Not building";
+		// an empty factory: the queue beside this says "Queue empty", the card says "Idle"
+		const char* word = paused ? "Paused" : unit != 0 && ReadHudUpgrade(unit) ? "Upgrading" : !producers.empty() && Runs(producers.front()).empty() ? "" : orders.empty() ? "Idle" : orders.front().id == GUARD ? "Assisting" : "Not building";
 		rml = std::string("<div class=\"nidle\">") + word + "</div>";
 	} else {
 		share = M::Unit(L, *now).build;

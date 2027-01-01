@@ -38,7 +38,7 @@ inline std::string FitClass(std::string_view line) {
 	return letters > SMALLER ? "fit2" : letters > FULL ? "fit1" : "";
 }
 
-enum class Task { Attack, Move, Patrol, Assist, Reclaim, Repair, Capture, Build, Forming, Hold, Active, Idle, Unknown };
+enum class Task { Attack, Move, Patrol, Assist, Reclaim, Repair, Capture, Build, Forming, Hold, Active, Idle, Unknown, None };   // None: no orders or work of its own, no word
 
 struct Summary {
 	static constexpr std::array names{"attacking", "moving", "patrolling", "assisting", "reclaiming", "repairing", "capturing",
@@ -46,7 +46,7 @@ struct Summary {
 	std::array<int, names.size()> tasks{};
 	int kills = 0, veterans = 0, level = 0;
 	void Add(Task task, int scored, int rank) {
-		++tasks[static_cast<size_t>(task)];
+		if (task != Task::None) ++tasks[static_cast<size_t>(task)];
 		kills += std::max(0, scored);
 		if (rank > 0) ++veterans;
 		level = std::max(rank, level);

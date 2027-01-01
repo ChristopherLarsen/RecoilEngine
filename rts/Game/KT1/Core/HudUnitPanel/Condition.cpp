@@ -38,7 +38,7 @@ std::string State(const Selection& selection, const Activity& activity) {
 	if (activity.building) return (activity.repairing ? "Repairing \xC2\xB7 " : "Building \xC2\xB7 ") + *activity.building;
 	if (activity.constructing) return "Under construction";
 	if (activity.upgrading) return "Upgrading";
-	return activity.active ? "Active" : "Idle";
+	return activity.active ? "Active" : activity.canIdle ? "Idle" : "";
 }
 
 } // namespace

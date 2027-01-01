@@ -51,7 +51,7 @@ Core::HudUnitPanel::Task Work(const DrawView& view, const UnitStatus& unit, std:
 	// A factory's outgoing orders are a rally, not its present activity.
 	const auto* def = unitDefHandler->GetUnitDefByID(unit.defId);
 	if (def != nullptr && def->IsFactoryUnit()) return Task::Idle;
-	if (!unit.commandCount) return Task::Idle;
+	if (!unit.commandCount) return HudCanIdle(unit.defId) ? Task::Idle : Task::None;
 	if (!view.UnitCommands(unit.id, 1, queue) || queue.empty()) return Task::Unknown;
 	const auto& cmd = queue.front();
 	switch (cmd.id) {
@@ -69,6 +69,11 @@ Core::HudUnitPanel::Task Work(const DrawView& view, const UnitStatus& unit, std:
 }
 
 } // namespace
+
+bool HudCanIdle(int defId) {
+	const auto* def = unitDefHandler != nullptr ? unitDefHandler->GetUnitDefByID(defId) : nullptr;
+	return def == nullptr || Core::HudUnitPanel::CanIdle(!def->IsImmobileUnit(), def->IsBuilderUnit() || def->IsFactoryUnit(), def->HasWeapons());
+}
 
 std::optional<float> ReadHudUpgrade(int unit) {
 	const DrawView view;
@@ -177,6 +182,7 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 
 	auto& activity = facts.activity;
 	activity.active = lead.building || lead.commandCount > 0;
+	activity.canIdle = HudCanIdle(lead.defId);
 	if (lead.buildTarget >= 0) {
 		UnitStatus target;
 		if (view.Status(lead.buildTarget, target)) {

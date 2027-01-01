@@ -28,8 +28,8 @@ using InfoText = std::function<std::string(const std::string&, const std::string
 inline std::vector<InfoLine> MapInfoLines(const Map* map, const std::string& mapName, const std::map<std::string, std::string>& options,
 	bool development, const InfoText& text) {
 	std::vector<InfoLine> out;
-	if (map == nullptr) out.push_back({mapName, "", ""});
-	else out.push_back({map->title.empty() ? mapName : map->title, map->sizeLabel, map->description});
+	if (map == nullptr) out.push_back({ShortName(mapName), "", ""});
+	else out.push_back({map->title.empty() ? ShortName(mapName) : map->title, map->sizeLabel, map->description});
 	for (const auto& row: SkirmishOptions(development)) {
 		auto shown = MatchValue(row, options);
 		std::string help = row.help;

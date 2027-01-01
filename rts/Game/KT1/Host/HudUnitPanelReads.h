@@ -28,6 +28,7 @@ struct HudUnitPanelFacts {
 // Read only the actual selected units, in the LuaUI selection order and with the same view.
 std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead, bool summarize = false);
 std::optional<float> ReadHudUpgrade(int unit);
+bool HudCanIdle(int defId);                 // Core CanIdle of a kind of unit
 std::string ReadHudReclaim(int unit);
 std::string ReadHudVeterancy(int unit);
 
