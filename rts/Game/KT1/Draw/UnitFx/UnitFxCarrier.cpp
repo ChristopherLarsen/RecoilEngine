@@ -15,7 +15,7 @@ using Core::Commander::Carrier;
 
 constexpr float EVERY_S = 1.0f / 15.0f;   // between two births
 constexpr float PUFFS = 8.5f;             // at each, at Carrier::dust 1; eight ships at their lift-off fit the pool sprite_dust
-constexpr float CLODS = 3.0f;             // dark bits thrown up with them
+constexpr float CLODS = 2.0f;             // dark bits thrown up with them
 constexpr int32_t BURST = 50;             // of the touchdown
 constexpr float FAR = 6000.0f;            // elmos from the camera
 constexpr float MARK_BELOW = 20.0f;       // elmos: it burns its mark from here down
@@ -31,24 +31,27 @@ float DustOf(Core::Fx::Faction f) {
 	}
 }
 
-// force: Carrier::dust. Dust of a lift-off goes out further, stands higher and lives longer: it ends as a wide ring that fades
+// force: Carrier::dust. Up to 1 (landing, idling) the exhaust sweeps the place under the hull clear: the dust starts at the hull's edge, lies
+// low and thin and rolls away, so that the ramp and the commander stay in sight (film of 1296: a brown shape in a brown cloud). Dust of a
+// lift-off rises under the hull, goes out further, stands higher and lives longer: it ends as a wide ring that fades
 void Puff(UnitFxState& s, const Frame& f, const Env& e, const Carrier& c, const Rgb& tint, float force, bool water) {
 	KT1::FxDraw::Random& r = s.random;
 	const float turn = r.Unit() * Shape::TAU, x = std::cos(turn), z = std::sin(turn);
-	const float from = c.span * (0.25f + 0.5f * r.Unit()), blown = std::min(force, 2.0f);
-	const float out = (60.0f + 110.0f * r.Unit()) * (0.5f + 0.5f * blown);
+	const float blown = std::min(force, 2.0f), bloom = std::max(0.0f, blown - 1.0f);   // 0 to 1
+	const float from = c.span * (0.75f - 0.5f * bloom + 0.5f * r.Unit());
+	const float out = (60.0f + 30.0f * (1.0f - bloom) + 110.0f * r.Unit()) * (0.5f + 0.5f * blown);
 	Vec3 at{c.ground.x + x * from, 0.0f, c.ground.z + z * from};
 	at.y = std::max(GroundAt(e, at.x, at.z), 0.0f) + 5.0f;
 	ParticleAdd p;
 	p.pos = at;
-	p.vel = {x * out, (6.0f + 16.0f * r.Unit()) * (0.6f + 0.4f * blown), z * out};
+	p.vel = {x * out, (6.0f + 16.0f * r.Unit()) * (0.5f + 0.9f * bloom), z * out};
 	p.birth = f.time.now;
-	p.life = (water ? 1.6f : 2.4f) + 1.2f * r.Unit() + (water ? 0.4f : 1.1f) * std::max(0.0f, blown - 1.0f) * (1.0f + r.Unit());
+	p.life = ((water ? 1.6f : 2.4f) + 1.2f * r.Unit()) * (0.7f + 0.3f * bloom) + (water ? 0.4f : 1.1f) * bloom * (1.0f + r.Unit());
 	p.size0 = 9.0f + 5.0f * r.Unit();
-	p.size1 = (32.0f + 22.0f * r.Unit()) * (0.7f + 0.3f * blown);
+	p.size1 = (32.0f + 22.0f * r.Unit()) * (0.7f + 0.6f * bloom);
 	p.drag = 1.25f;
 	const float shade = 0.82f + 0.24f * r.Unit();
-	p.color = {tint.r * shade, tint.g * shade, tint.b * shade, 0.44f * std::sqrt(std::min(force, 1.0f))};
+	p.color = {tint.r * shade, tint.g * shade, tint.b * shade, (0.24f + 0.12f * bloom) * std::sqrt(std::min(force, 1.0f))};
 	KT1::FxDraw::AddParticle(PoolIn(s, Pool::SpriteDust), p);
 }
 

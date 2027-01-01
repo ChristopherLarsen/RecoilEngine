@@ -62,7 +62,7 @@ KT1_RATE_CASE("CARRIER-DUST", "dust starts as the ship comes near the ground, bu
 	c.dust = 0.9f;
 	for (int k = hz + 1; k <= 2 * hz; ++k) EmitCarrier(rig.s, rig.At(k), e, c, seen, out);
 	const int rolling = Alive(rig.s, 2.0f);
-	KT1_CHECK(rolling > 110 && rolling < 260);                    // the same a second at either rate
+	KT1_CHECK(rolling > 110 && rolling < 240);                    // the same a second at either rate
 	KT1_CHECK_EQ(static_cast<int>(out.wanted.size()), 1);
 	c.height = 0.0f;
 	EmitCarrier(rig.s, rig.At(2 * hz + 1), e, c, seen, out);
