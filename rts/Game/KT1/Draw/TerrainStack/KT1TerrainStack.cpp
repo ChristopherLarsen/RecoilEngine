@@ -22,6 +22,7 @@
 // Determinism: draw only; no sim state is read or written.
 
 #include "Game/KT1/Draw/TerrainStack/TerrainStack.h"
+#include "Game/KT1/Draw/TerrainStack/GroundPicture.h"
 #include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h"
 
 #include <algorithm>
@@ -116,6 +117,7 @@ std::string MapStem() {
 
 class System;
 System* installed = nullptr;     // the system whose program is the ground's map shader
+bool settled = false;            // Install has run: it is known what draws the ground
 unsigned ringRequested = 0;
 unsigned ringDrawn = 0;
 Core::TerrainTypes::PlayableRect drawnRect;
@@ -124,6 +126,9 @@ class System : public Rule, public DrawSystem {
 public:
 	System() : Rule({NAME, 1, false, "nothing (RND-001 terrain stack, native only)", true, false, false,
 	                 Core::Registry::Persist::Stateless}) {}
+
+	const Stack& Layers() const { return stack; }
+	const Textures& Loaded() const { return tex; }
 
 	// Rule
 	void Start() override { DrawPhases::Add(this); }
@@ -141,12 +146,14 @@ public:
 		if (!tried) {
 			tried = true;
 			Install();
+			settled = true;
 		}
 		HillShade::Update();
 	}
 	void Kill() override {
 		HillShade::Kill();
 		ringRequested = ringDrawn = 0;
+		settled = false;
 		if (installed == this) {
 			SupComLuaMapShadows::SetExtra(nullptr);
 			installed = nullptr;
@@ -413,6 +420,11 @@ int System::LInfo(lua_State* L) {
 } // namespace
 
 void RequestRing() { ringRequested = globalRendering->drawFrame; }
+bool Settled(const Stack*& stack, const Textures*& textures) {
+	stack = installed != nullptr ? &installed->Layers() : nullptr;
+	textures = installed != nullptr ? &installed->Loaded() : nullptr;
+	return settled;
+}
 bool DrewRing() { return ringDrawn != 0 && ringDrawn == globalRendering->drawFrame; }
 
 void SetDecalRing(Shader::IProgramObject* program) {

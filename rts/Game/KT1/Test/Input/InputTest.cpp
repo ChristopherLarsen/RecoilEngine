@@ -1839,23 +1839,65 @@ KT1_CASE("MINIMAP-AUDIT-COLOURS", "audit-minimap: camera outline yellow (red unf
 	KT1_CHECK(u.r == 1.0f && u.g == 0.0f);
 }
 
-KT1_CASE("MINIMAP-TERRAIN", "engine-minimap-terrain: the original's ramp from the water and deep lines, 20 contour bands from the deep line, shade 16..255") {
+KT1_CASE("MINIMAP-TERRAIN", "the overview map's ground: water in the map's surface colour, 20 contour bands from the deep line") {
 	namespace T = KT1::Core::MinimapTerrain;
 	const T::Levels lv{-100.0f, 200.0f, 0.0f, true};
 	KT1_CHECK(T::DeepLine(lv) == -20.0f);
-	KT1_CHECK(T::RampColour(-20.0f, lv).r == T::ABYSS.r && T::RampColour(-50.0f, lv).g == T::ABYSS.g);
-	KT1_CHECK(T::RampColour(-19.0f, lv).r == T::SHORE.r && T::RampColour(0.0f, lv).g == T::SHORE.g);
-	KT1_CHECK(T::RampColour(0.001f, lv).g == T::LOW.g && T::RampColour(200.0f, lv).r == 0xFF && T::RampColour(200.0f, lv).g == 0xFF);
 	KT1_CHECK(T::Band(-20.0f, lv) == -1 && T::Band(-19.0f, lv) == 0 && T::Band(200.0f, lv) == T::BANDS - 1);   // shallows carry bands
-	const T::Levels dry{10.0f, 110.0f, 0.0f, false};   // no water: the ramp and the bands start at the lowest ground
-	KT1_CHECK(T::RampColour(10.0f, dry).g == T::LOW.g && T::Band(10.0f, dry) == 0 && T::Band(110.0f, dry) == T::BANDS - 1);
-	KT1_CHECK(T::BandShade(-1) == 0 && T::BandShade(T::BANDS - 1) == 255 && T::BandShade(0) == static_cast<int>(239.0f / 20.0f + 16.0f));
+	const T::Levels dry{10.0f, 110.0f, 0.0f, false};   // no water: the bands start at the lowest ground
+	KT1_CHECK(T::Band(10.0f, dry) == 0 && T::Band(110.0f, dry) == T::BANDS - 1);
+	const T::Colour surface{0.2f, 0.4f, 0.8f}, sand{0.4f, 0.3f, 0.2f};
 	const float flat[4] = {10.0f, 10.0f, 10.0f, 10.0f};   // dry flat land: one colour, no contour edge
-	const auto img = T::BuildImage(flat, 1, 1, 2, 2, 0.0f);
-	KT1_CHECK(img.size() == 16 && img[3] == 255 && img[0] == img[12] && img[1] == img[13]);
+	const auto img = T::BuildImage({sand, sand, sand, sand}, 2, flat, 1, 1, 0.0f, surface);
+	KT1_CHECK(img.size() == 16 && img[3] == 255 && img[0] == img[12] && img[1] == img[13] && img[0] > img[1] && img[1] > img[2]);
 	const float step[4] = {-50.0f, 100.0f, -50.0f, 100.0f};
-	const auto two = T::BuildImage(step, 1, 1, 2, 1, 0.0f);
-	KT1_CHECK(two[2] == T::ABYSS.b && two[4] == 0xFF);   // deep water left, the top of the land right
+	const auto two = T::BuildImage({sand, sand, sand, sand}, 2, step, 1, 1, 0.0f, surface);
+	KT1_CHECK(two[0] == 51 && two[1] == 102 && two[2] == 204 && two[4] > two[6]);   // deep water left, land right
+	KT1_CHECK(T::BuildImage({sand}, 2, flat, 1, 1, 0.0f, surface) == std::vector<std::uint8_t>(16));   // not as many colours as texels
+}
+
+KT1_CASE("MINIMAP-TERRAIN-GROUND", "the overview map mixes the ground's layers by their masks and the top layer, as terrain_stack.frag does far away") {
+	namespace T = KT1::Core::MinimapTerrain;
+	const auto near = [](float a, float b) { return std::abs(a - b) < 0.01f; };
+	const auto plain = [](int w, int h, std::array<std::uint8_t, 4> c) {
+		T::Image i{w, h, {}};
+		for (int n = 0; n < w * h; ++n) i.rgba.insert(i.rgba.end(), c.begin(), c.end());
+		return i;
+	};
+	T::Ground g;
+	g.sizeX = g.sizeZ = 4096.0f;
+	g.layers = {{0.9f, 0.9f, 1.0f}, {0.2f, 0.1f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
+	g.masks[0] = plain(8, 8, {0, 0, 0, 0});
+	g.masks[1] = plain(8, 8, {0, 0, 0, 0});
+	for (int z = 0; z < 8; ++z) for (int x = 4; x < 8; ++x) g.masks[0].rgba[(z * 8 + x) * 4] = 255;   // layer 1 on the right half
+	auto c = T::MixGround(g, 4);
+	KT1_CHECK(c.size() == 16 && near(c[0][0], 0.9f) && near(c[0][2], 1.0f) && near(c[3][0], 0.2f) && near(c[3][2], 0.0f));
+	g.masks[1] = plain(8, 8, {255, 0, 0, 0});              // layer 5, the second mask's first channel, lies over all
+	c = T::MixGround(g, 4);
+	KT1_CHECK(near(c[0][1], 1.0f) && near(c[0][0], 0.0f) && near(c[15][1], 1.0f));
+	g.masks[1] = {};
+	g.top = plain(2, 2, {255, 128, 0, 128});
+	g.topTile = 1024.0f;
+	g.topStrength = 0.5f;
+	c = T::MixGround(g, 4);
+	KT1_CHECK(near(c[0][0], 1.35f) && near(c[0][1], 0.9f) && near(c[0][2], 0.5f));   // multiplied at half strength
+	g.topBlends = true;
+	c = T::MixGround(g, 4);
+	KT1_CHECK(near(c[0][0], 0.925f) && near(c[0][2], 0.75f));                        // laid over by half its alpha
+	KT1_CHECK(T::MixGround({}, 4).empty() && T::FromPicture({}, 4).empty());
+	KT1_CHECK(near(T::FromPicture(plain(8, 8, {51, 102, 204, 255}), 4)[5][1], 0.4f));
+}
+
+KT1_CASE("MINIMAP-TERRAIN-READABLE", "snow stays under the ceiling so that units and marks stand out; black rock is lifted; the hue stays") {
+	namespace T = KT1::Core::MinimapTerrain;
+	const T::Colour snow{0.84f, 0.89f, 0.95f}, rock{0.17f, 0.14f, 0.12f}, lava{0.9f, 0.2f, 0.05f};
+	const auto s = T::Expose(snow, T::Gain(std::vector<float>(100, T::Brightness(snow))));
+	KT1_CHECK(T::Brightness(s) < T::CEILING && T::Brightness(s) > 0.45f && s[2] > s[0]);
+	const auto r = T::Expose(rock, T::Gain(std::vector<float>(100, T::Brightness(rock))));
+	KT1_CHECK(T::Brightness(r) > T::Brightness(rock) && T::Brightness(r) < T::Brightness(s));   // still darker than snow
+	KT1_CHECK(std::abs(r[0] / r[2] - rock[0] / rock[2]) < 0.01f);
+	KT1_CHECK(T::Brightness(T::Expose(snow, T::GAIN_MAX)) <= T::CEILING && T::Expose(lava, T::GAIN_MAX)[0] <= 1.0f);
+	KT1_CHECK(T::Gain({}) == 1.0f && T::Gain({0.0f}) == T::GAIN_MAX && T::Gain({1.0f}) == T::GAIN_MIN);
 }
 
 KT1_CASE("INPUT-MINIMAP-WATER-SURFACE", "an overview map point over water stands on the surface, on land on the ground") {
