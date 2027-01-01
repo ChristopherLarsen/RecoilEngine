@@ -88,7 +88,7 @@ KT1_CASE("HUD-INFO-02", "orders, held lines and the veterancy section") {
 	KT1_CHECK(VeteranSection({1.0f, 5.0f, 0.0f, {}}).find("ic-vet-bar") == std::string::npos);
 	KT1_CHECK(VeteranSection({1.0f, 30.0f, 20.0f, 40.0f}).find("Veterancy  30/40") != std::string::npos);
 	KT1_CHECK(VeteranSection({0.0f, 0.0f, 0.0f, 120.0f}).find("Veterancy  0/120") != std::string::npos);   // shown from zero, as the original
-	KT1_CHECK(VetFigure(12345.0f, 20000.0f) == "12.3K" && VetFigure(250000.0f, 300000.0f) == "250K" && VetFigure(1500000.0f, 2000000.0f) == "1.50M");
+	KT1_CHECK(VetFigure(999.9f) == "999" && VetFigure(12345.0f) == "12,345" && VetFigure(1500000.0f) == "1,500,000");
 	KT1_CHECK(HealthLine(600.4f, 1000.0f, 2.9f, true) == "600 / 1000 +2/s" && HealthLine(10.0f, 10.0f, 0.0f, true) == "10 / 10 +0/s");
 	KT1_CHECK(HealthLine(600.4f, 1000.0f, 2.9f, false) == "600 / 1000");        // PARITY:UI21 the plain view has no rate
 	KT1_CHECK(ShieldLine(0.5f, 600.0f, 5.0f, false).empty() && ShieldLine(0.5f, 0.0f, 5.0f, true).empty());

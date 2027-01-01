@@ -37,6 +37,7 @@ namespace U = HudUnits;
 namespace D = Core::HudStrip;
 using Core::HudKit::Esc;
 using Core::HudKit::Fmt;
+using Core::HudKit::Thousands;
 using HudKit::Class;
 
 constexpr float LEFT_MIN = 320.0f, WIDTH = 640.0f;   // DESIGN: dp, the strip's least left edge and its width (tools/ui/hudstyle/gen_hud_skin.py)
@@ -556,8 +557,8 @@ private:
 		const auto whole = Sum(all);
 		HudKit::Text("ss-sum", Fmt("<span>%d</span> %s", static_cast<int>(all.size()), all.size() == 1 ? "unit" : "units"));
 		if (auto* side = HudKit::El("ss-side")) {
-			auto tip = Fmt("%d types   Health %d / %d", static_cast<int>(kinds.size()), Whole(whole.health), Whole(whole.most));
-			if (whole.shieldMost > 0.0f) tip += Fmt("   Shield %d / %d", Whole(whole.shield), Whole(whole.shieldMost));
+			auto tip = Fmt("%d types   Health ", static_cast<int>(kinds.size())) + Thousands(Whole(whole.health)) + " / " + Thousands(Whole(whole.most));
+			if (whole.shieldMost > 0.0f) tip += "   Shield " + Thousands(Whole(whole.shield)) + " / " + Thousands(Whole(whole.shieldMost));
 			HudKit::Attribute(*side, "tip", tip);
 		}
 		Fills(whole, "ss-hp", "ss-shwrap", "ss-sh");

@@ -35,12 +35,7 @@ inline std::string Whole(float value) {
 
 inline std::string Format(std::optional<float> value) {
 	if (!value) return {};
-	const float magnitude = std::abs(*value);
-	// DESIGN: the existing scoreboard abbreviates these widths and rounds integer values as Lua did.
-	if (magnitude >= 1.0e6f) return Decimal(*value / 1.0e6f) + "M";
-	if (magnitude >= 1.0e4f) return Decimal(*value / 1.0e3f) + "k"; // DESIGN: hud_score abbreviation
-	if (magnitude >= 100.0f) return Whole(std::floor(*value + 0.5f)); // DESIGN: hud_score whole number
-	return Decimal(*value);
+	return (*value < 0.0f && !Core::HudKit::NoAmount(*value) ? "-" : "") + Core::HudKit::AmountText(std::abs(*value));
 }
 
 inline std::string Cell(std::string_view id, const std::string& team, const std::string& value) {

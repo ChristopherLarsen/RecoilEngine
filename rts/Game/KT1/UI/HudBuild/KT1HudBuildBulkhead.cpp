@@ -28,6 +28,12 @@ constexpr size_t LOOK = 40;               // DESIGN: builders of a selection loo
 constexpr float SAMPLE = 1.0f;            // DESIGN: seconds between the samples of the work's speed
 std::string GroupId(int g) { return "bt-g" + std::to_string(g); }
 std::string TypeTabId(int t) { return std::string("bt-c") + B::TYPE_ID[t]; }
+// a cell's two costs; the class counts their letters, a long pair is written smaller (bulkhead.rcss .bcost)
+std::string CostLine(const std::string& material, const std::string& power) {
+	constexpr size_t LONGEST = 14;       // DESIGN: 125,100 375,300
+	return "<div class=\"bcost n" + std::to_string(std::min(material.size() + power.size(), LONGEST)) + "\"><span class=\"cm\">" + material
+		+ "</span><span class=\"cp\">" + power + "</span></div>";
+}
 } // namespace
 
 HudBuild::Deck HudBuild::DeckKind(const Model& model) const {
@@ -151,7 +157,7 @@ void HudBuild::DeckGrid(const Model& model) {
 			const auto* def = items[i - 1].def;
 			if (items[i - 1].kind == Item::Kind::Option && def != nullptr)
 				cell.insert(cell.size() - std::string_view("</div>").size(),
-					"<div class=\"bcost\"><span class=\"cm\">" + B::ShortCost(def->metalCost) + "</span><span class=\"cp\">" + B::ShortCost(def->energyCost) + "</span></div>");
+					CostLine(Core::HudKit::AmountText(def->metalCost), Core::HudKit::AmountText(def->energyCost)));
 			rml += cell;
 		}
 		rml += "</div>";

@@ -107,13 +107,8 @@ inline std::string Bar(const char* id, float part, const char* colour, int heigh
 }
 
 struct Veteran { float level = 0.0f, xp = 0.0f, previous = 0.0f; std::optional<float> next; };
-// the vet bar's figure: whole below 10K, then K or M (unitview.lua's steps; our own code)
-inline std::string VetFigure(float v, float scale) {
-	if (scale >= 1000000.0f) return Fmt("%.2fM", v / 1000000.0f);
-	if (scale >= 100000.0f) return Fmt("%.0fK", v / 1000.0f);
-	if (scale >= 10000.0f) return Fmt("%.1fK", v / 1000.0f);
-	return Fmt("%d", static_cast<int>(std::floor(v + 1e-4f)));   // DESIGN: whole, never rounded up
-}
+// the vet bar's figure: whole, never rounded up
+inline std::string VetFigure(float v) { return Thousands(static_cast<int>(std::floor(v + 1e-4f))); }   // DESIGN
 // leaf hud-unit-minor: the bar reads "Veterancy xp/next", at the top level "Mass killed total", as the original
 inline std::string VeteranSection(const Veteran& v) {
 	constexpr const char* MARK = "#e8c84a";                // PLACEHOLDER (art pass)
@@ -125,10 +120,10 @@ inline std::string VeteranSection(const Veteran& v) {
 	std::string label;
 	if (v.next && *v.next > 0.0f) {
 		part = std::clamp((v.xp - v.previous) / std::max(1e-6f, *v.next - v.previous), 0.0f, 1.0f);   // DESIGN: not by zero
-		label = "Veterancy  " + VetFigure(v.xp, *v.next) + "/" + VetFigure(*v.next, *v.next);
+		label = "Veterancy  " + VetFigure(v.xp) + "/" + VetFigure(*v.next);
 	} else if (v.next == 0.0f) {
 		part = 1.0f;
-		label = "Mass killed  " + VetFigure(v.xp, v.xp);
+		label = "Mass killed  " + VetFigure(v.xp);
 	} else {
 		label = Fmt("Level %d", static_cast<int>(v.level));
 	}

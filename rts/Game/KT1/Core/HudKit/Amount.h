@@ -3,7 +3,7 @@
 // speed or health (UnitText.h CardNumber).
 //   one decimal at most, and none when it is zero: 0.5, 13.3, 28
 //   whole from 100 up; something above zero never reads 0: "<0.1"
-//   from Eco().shortFrom up: 17.5k, 1.5M (0 in the data: never)
+//   always the full number, thousands with a comma: 17,500 (owner 2027-01-01: no k or M on anything a player reads)
 // Round an amount last: add up the exact ones first. No engine include.
 #ifndef KT1_CORE_HUDKIT_AMOUNT_H
 #define KT1_CORE_HUDKIT_AMOUNT_H
@@ -12,7 +12,6 @@
 #include <string>
 
 #include "Format.h"
-#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1::Core::HudKit {
 
@@ -28,16 +27,12 @@ inline std::string Tenths(float v) {
 // nothing to show: a net figure this small is rounding
 inline bool NoAmount(float v) { return !(std::fabs(v) >= AMOUNT_LEAST - AMOUNT_NOISE); }
 
-// v at 0 or above; separated: thousands with a comma
-inline std::string AmountText(float v, bool separated = false) {
+// v at 0 or above
+inline std::string AmountText(float v) {
 	if (!(v > 0.0f)) return "0";
 	if (NoAmount(v)) return "&lt;0.1";
-	const float from = Eco().shortFrom;
-	if (from > 0.0f && v >= from) return v < 999950.0f ? Tenths(v / 1000.0f) + "k" : Tenths(v / 1000000.0f) + "M";   // DESIGN: thousands, then millions
 	if (v < AMOUNT_WHOLE - AMOUNT_LEAST) return Tenths(v);
-	std::string digits = Fmt("%.0f", std::floor(v + 0.5f));
-	if (separated) for (size_t i = digits.size(); i > 3; i -= 3) digits.insert(i - 3, ",");
-	return digits;
+	return Separated(Fmt("%.0f", std::floor(v + 0.5f)));
 }
 // a change, with its sign: "+0.5", "-13.3", "0"
 inline std::string SignedAmount(float v) {

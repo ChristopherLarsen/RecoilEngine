@@ -46,18 +46,9 @@ KT1_CASE("ECOSCALE-READ", "one decimal at most, whole from 100, never 0 for some
 	KT1_CHECK(AmountText(0.5f) == "0.5" && AmountText(0.45f) == "0.5" && AmountText(0.449999f) == "0.5" && AmountText(0.44f) == "0.4");
 	KT1_CHECK(AmountText(28) == "28" && AmountText(13.3f) == "13.3" && AmountText(13.04f) == "13" && AmountText(99.9f) == "99.9");
 	KT1_CHECK(AmountText(99.97f) == "100" && AmountText(100.4f) == "100" && AmountText(100.5f) == "101");
-	KT1_CHECK(AmountText(17500) == "17500" && AmountText(17500, true) == "17,500" && AmountText(1234567, true) == "1,234,567");
+	KT1_CHECK(AmountText(1000) == "1,000" && AmountText(17500) == "17,500" && AmountText(1234567) == "1,234,567" && SignedAmount(-17500) == "-17,500");
 	KT1_CHECK(SignedAmount(0.5f) == "+0.5" && SignedAmount(-13.3f) == "-13.3" && SignedAmount(0.02f) == "0" && SignedAmount(-0.02f) == "0");
 	KT1_CHECK(HudKit::NoAmount(0) && HudKit::NoAmount(-0.04f) && !HudKit::NoAmount(0.05f));
-}
-
-KT1_CASE("ECOSCALE-SHORT", "the short form starts where the data say") {
-	EcoScale scale;
-	scale.shortFrom = 10000.0f;
-	const Scaled s(scale);
-	using HudKit::AmountText;
-	KT1_CHECK(AmountText(9999) == "9999" && AmountText(9999, true) == "9,999" && AmountText(10000) == "10k" && AmountText(17500, true) == "17.5k");
-	KT1_CHECK(AmountText(999949) == "999.9k" && AmountText(999950) == "1M" && AmountText(1540000) == "1.5M");
 }
 
 KT1_CASE("ECOSCALE-RECLAIM", "reclaiming takes as long and gives the scaled amounts, whichever resource is the larger one") {

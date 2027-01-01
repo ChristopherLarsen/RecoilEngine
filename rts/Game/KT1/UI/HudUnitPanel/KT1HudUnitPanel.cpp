@@ -39,11 +39,6 @@ constexpr std::array<const char*, 3> BAND_NAMES{"hp", "sh", "job"};
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds, as the Lua
 constexpr size_t PREFIX = 4;              // DESIGN: the length of "key:"
 
-std::string Short(float value) {
-	if (value >= 10000.0f) return HudKit::Number(value / 1000.0f, "%.1f") + "K";   // DESIGN: five digits shorten
-	return K::Whole(value);
-}
-
 class HudUnitPanel final: public HudKit::Panel {
 public:
 	HudUnitPanel(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_unitpanel.lua")) {}
@@ -305,7 +300,7 @@ private:
 
 	static void Fit(const char* id, const std::string& line) {
 		const auto fit = Core::HudUnitPanel::FitClass(line);
-		for (const char* name: {"fit1", "fit2"}) HudKit::Class(id, name, fit == name);
+		for (const char* name: {"fit1", "fit2", "fit3"}) HudKit::Class(id, name, fit == name);
 	}
 	void Deck(const HudUnitPanelFacts& facts, const std::string& state) {
 		const auto& s = facts.summary;
@@ -353,8 +348,8 @@ private:
 		}
 		if (deck) Class("bands", "hidden", false);
 		const auto c = P::Read(facts->selection, facts->activity, segments);
-		std::string numbers = std::string(deck ? "" : DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
-		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + Short(facts->selection.shield);
+		std::string numbers = std::string(deck ? "" : DOT) + "HP " + K::Whole(facts->selection.hp) + "/" + K::Whole(facts->selection.maxHp);
+		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + K::Whole(facts->selection.shield);
 		if (const auto* d = U::Of(L, *lead); d != nullptr && selection.size() == 1) {   // leaf 18-158: the tank
 			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f) {   // seconds (SPC-012)
 				// the original's unitview: FuelUseTime x fuel ratio as mm:ss, floored (FormatTime)

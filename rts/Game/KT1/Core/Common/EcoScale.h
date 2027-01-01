@@ -14,11 +14,9 @@ namespace KT1::Core {
 struct EcoScale {
 	float mass = 1;                // DESIGN: this game's mass for one of the original's
 	float energy = 1;              // DESIGN: the same for energy
-	float shortFrom = 0;           // DESIGN: the interface shortens amounts from here up (17.5k); 0: never (Core/HudKit/Amount.h)
 	// of the data build only (gamedata/eco_scale.lua), named here so that the file is read without a warning
 	bool rule = false;             // the build scales the set's source amounts; false: they are written in this scale
-	bool roundCosts = false;       // the build rounds costs to whole numbers where that moves them little
-	bool roundUpkeep = false;      // the build rounds an upkeep to the one decimal the interface shows
+	bool round = false;            // the build rounds costs to whole numbers where that moves them little, and an upkeep to one decimal
 
 	// a fixed amount of the original's, in this game's amounts
 	constexpr float Mass(float amount) const { return amount * mass; }
@@ -27,15 +25,13 @@ struct EcoScale {
 	constexpr float MassOut(float amount) const { return amount / mass; }
 	constexpr float EnergyOut(float amount) const { return amount / energy; }
 
-	bool Valid() const { return shortFrom >= 0 && mass > 0 && mass <= 1 && energy > 0 && energy <= 1; }
+	bool Valid() const { return mass > 0 && mass <= 1 && energy > 0 && energy <= 1; }
 
 	template<class S> void Describe(S& s) {
 		s.Field("mass", mass);
 		s.Field("energy", energy);
-		s.Field("short_from", shortFrom);
 		s.Field("rule", rule);
-		s.Field("round_costs", roundCosts);
-		s.Field("round_upkeep", roundUpkeep);
+		s.Field("round", round);
 	}
 };
 

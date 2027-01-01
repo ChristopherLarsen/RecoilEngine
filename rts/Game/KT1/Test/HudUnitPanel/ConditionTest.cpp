@@ -38,10 +38,11 @@ KT1_CASE("HUD-UNIT-SUMMARY", "count veterans once, sum kills and show the larges
 	s.Add(Task::Move, 2, 3);
 	KT1_CHECK(s.level == 3 && s.ActivityLine(true) == "moving");
 	KT1_CHECK(Capital(s.ActivityLine(true)) == "Moving" && Capital("Idle") == "Idle" && Capital("2 idle") == "2 idle" && Capital("").empty());
-	KT1_CHECK(FitClass("HP 12.0K/12.0K \xC2\xB7 SH 0").empty() && FitClass("HP 4000/4000 \xC2\xB7 JOB 43%").empty());
-	KT1_CHECK_EQ(FitClass("HP 12.0K/12.0K \xC2\xB7 SH 0 \xC2\xB7 JOB 43%"), "fit1");    // was cut to "J..."
+	KT1_CHECK(FitClass("HP 12,000/12,000 \xC2\xB7 SH 0").empty() && FitClass("HP 4,000/4,000 \xC2\xB7 JOB 43%").empty());
+	KT1_CHECK_EQ(FitClass("HP 9,000/9,000 \xC2\xB7 SH 0 \xC2\xB7 JOB 43%"), "fit1");    // was cut to "J..."
+	KT1_CHECK_EQ(FitClass("HP 12,000/12,000 \xC2\xB7 SH 0 \xC2\xB7 JOB 43%"), "fit2");
 	KT1_CHECK_EQ(FitClass("Reclaim stopped: store full"), "fit1");
-	KT1_CHECK_EQ(FitClass("HP 12.0K/12.0K \xC2\xB7 SH 12.0K \xC2\xB7 JOB 43%"), "fit2");
+	KT1_CHECK_EQ(FitClass("HP 12,000/12,000 \xC2\xB7 SH 12,000 \xC2\xB7 JOB 43%"), "fit3");
 	s.Add(Task::Attack, 4, 0);
 	s.Add(Task::Attack, 0, 2);
 	s.Add(Task::Idle, 0, 0);

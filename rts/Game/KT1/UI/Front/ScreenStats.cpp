@@ -17,7 +17,6 @@ using Core::HudKit::Fmt;
 
 constexpr int COLUMNS = 150;                  // DESIGN: the graph's dots per line
 constexpr float LEFT = 0.5f, WIDE = 98.5f, BOTTOM = 1.0f, HIGH = 96.0f, MARK = 0.4f, RISER = 0.5f;   // DESIGN: per cent of the graph's box
-constexpr float MILLION = 1e6f, TEN_THOUSAND = 1e4f, THOUSAND = 1e3f;   // DESIGN: the labels' units
 constexpr int HOUR = 3600, MINUTE = 60;       // DESIGN: seconds
 constexpr float STACK = 60.0f;                // DESIGN: dp of a whole stack
 constexpr int STACK_CELL = 96;                // DESIGN: dp, the total's line and a whole stack below it
@@ -46,16 +45,7 @@ std::string Clock(float seconds) {
 	return h > 0 ? Fmt("%d:%02d:%02d", h, m, sec) : Fmt("%d:%02d", m, sec);
 }
 std::string Whole(float v) { return std::to_string(static_cast<long long>(v)); }
-std::string Number(float v) {
-	if (v >= MILLION) return HudKit::Number(v / MILLION, "%.1f") + "M";
-	if (v >= TEN_THOUSAND) return HudKit::Number(v / THOUSAND, "%.1f") + "k";
-	return Whole(std::floor(v + 0.5f));   // DESIGN: to the nearest
-}
-std::string Short(float value) {               // stats_chart.lua Label
-	const float v = std::floor(value);
-	if (v >= MILLION) return HudKit::Number(v / MILLION, "%.1f") + "M";
-	return v >= THOUSAND ? HudKit::Number(v / THOUSAND, "%.1f") + "k" : Whole(v);
-}
+std::string Number(float v) { return Core::HudKit::Separated(Whole(std::floor(v + 0.5f))); }   // DESIGN: to the nearest
 std::string Percent(float v) { return HudKit::Number(v, "%.2f") + "%"; }
 std::string Swatch(const std::string& colour) { return "<div class=\"st-sw\" style=\"background-color: " + colour + ";\"></div>"; }
 std::string RowOpen(const F::ScoreArmy& a, const char* style = "") { return std::string("<div class=\"st-tr") + (a.me ? " me" : "") + "\"" + style + ">"; }
@@ -137,7 +127,7 @@ std::string Stats::Standard() {
 
 std::string Stats::OverviewCell(int row, const char* chart, const Score::Stack& stack, bool best) {
 	const float total = Score::Total(stack);
-	std::string t = std::string("<div class=\"st-td num") + (best ? " best" : "") + "\" style=\"width: 150dp; height: " + std::to_string(STACK_CELL) + "dp;\"><div>" + Short(total) + (best ? " *" : "") + "</div>";   // DESIGN: dp a column
+	std::string t = std::string("<div class=\"st-td num") + (best ? " best" : "") + "\" style=\"width: 150dp; height: " + std::to_string(STACK_CELL) + "dp;\"><div>" + Number(total) + (best ? " *" : "") + "</div>";   // DESIGN: dp a column
 	for (const auto& [name, value]: stack) {
 		const int h = total > 0.0f ? std::max(0, static_cast<int>(std::floor(STACK * value / total))) : 0;
 		const auto id = "stcs-" + std::to_string(row) + "-" + chart + "-" + name;
@@ -178,7 +168,7 @@ std::string Stats::Detail() {
 		for (const auto& [name, value]: Score::Detail(a, s.chart)) {
 			const auto label = TE((s.chart == "mass" || s.chart == "energy" ? "stats.chart_" : "stats.class_") + name);
 			const auto id = "stcd-" + std::to_string(row) + "-" + std::to_string(++column);
-			t += "<div class=\"st-td num\" id=\"" + id + "\" style=\"width: 130dp;\" title=\"" + label + "\">" + Short(value) + "<br/>" + label + "</div>";
+			t += "<div class=\"st-td num\" id=\"" + id + "\" style=\"width: 130dp;\" title=\"" + label + "\">" + Number(value) + "<br/>" + label + "</div>";
 			host.screen.On(id, [this] {
 				s.chart = "overview";
 				Render();

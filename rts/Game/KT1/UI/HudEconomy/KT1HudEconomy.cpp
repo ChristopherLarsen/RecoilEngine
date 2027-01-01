@@ -85,7 +85,7 @@ constexpr float FACE_MAX = 99999999.0f;   // PARITY: economy.lua fmtnum
 std::string Amount(float value, bool compact = true) {
 	if (compact) return Core::HudKit::AmountText(std::clamp(value, 0.0f, FACE_MAX));
 	if (value < 0.0f) return "-" + Amount(-value, compact);
-	return Core::HudKit::AmountText(value, true);
+	return Core::HudKit::AmountText(value);
 }
 
 std::string Net(float value, bool compact = true) {

@@ -31,11 +31,11 @@ inline std::string Capital(std::string text) {
 	if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = static_cast<char>(text[0] - 'a' + 'A');
 	return text;
 }
-// A line of the Bulkhead card has room for 25 letters at its full size; longer ones are written smaller, never cut (bulkhead.rcss .fit1, .fit2)
+// A line of the Bulkhead card has room for 25 letters at its full size; longer ones are written smaller, never cut (bulkhead.rcss .fit1 to .fit3)
 inline std::string FitClass(std::string_view line) {
-	constexpr int FULL = 25, SMALLER = 31;   // DESIGN: letters
+	constexpr int FULL = 25, SMALLER = 31, SMALL = 35;   // DESIGN: letters
 	const auto letters = std::count_if(line.begin(), line.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
-	return letters > SMALLER ? "fit2" : letters > FULL ? "fit1" : "";
+	return letters > SMALL ? "fit3" : letters > SMALLER ? "fit2" : letters > FULL ? "fit1" : "";
 }
 
 enum class Task { Attack, Move, Patrol, Assist, Reclaim, Repair, Capture, Build, Forming, Hold, Active, Idle, Unknown, None };   // None: no orders or work of its own, no word

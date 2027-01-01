@@ -25,11 +25,3 @@ KT1_CASE("HUD-BUILD-LETTERS", "type letters are fixed and B is never an item's")
 	KT1_CHECK(GROUP_KEYS[SUPERS] == 'i' && GROUP_KEYS[SLOTS] == 'y' && GROUP_KEYS[SAVED] == 'u');
 	KT1_CHECK(GROUP_KEYS.find('b') == std::string_view::npos && ITEM_KEYS.find('b') == std::string_view::npos);
 }
-
-KT1_CASE("HUD-BUILD-COST", "short costs") {
-	KT1_CHECK_EQ(ShortCost(3), std::string("3"));
-	KT1_CHECK_EQ(ShortCost(1500), std::string("1.5k"));
-	KT1_CHECK_EQ(ShortCost(2000), std::string("2k"));
-	KT1_CHECK_EQ(ShortCost(18000), std::string("18k"));
-	KT1_CHECK_EQ(ShortCost(1400000), std::string("1.4M"));
-}

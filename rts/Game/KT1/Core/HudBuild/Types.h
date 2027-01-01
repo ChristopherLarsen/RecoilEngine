@@ -43,17 +43,4 @@ inline std::optional<Group> GroupOfKind(std::string_view name) {
 // superTier: the tier 4 tab. An unknown kind stays buildable, under Support.
 inline Group GroupOf(std::string_view name, bool superTier) { return superTier ? SUPERS : GroupOfKind(name).value_or(SUPPORT); }
 
-// a cell's cost: 250, 3.3k, 1.4M
-inline std::string ShortCost(float v) {
-	const auto one = [](float x, const char* unit) {
-		auto out = HudKit::Fmt("%.1f", x);
-		if (out.ends_with(".0")) out.resize(out.size() - 2);
-		return out + unit;
-	};
-	if (v < 999.5f) return HudKit::AmountText(v);
-	if (v < 9950.0f) return one(v / 1000.0f, "k");
-	if (v < 999500.0f) return HudKit::Fmt("%.0fk", v / 1000.0f);
-	return one(v / 1000000.0f, "M");
-}
-
 } // namespace KT1::Core::HudBuild

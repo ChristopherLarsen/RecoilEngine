@@ -156,7 +156,7 @@ inline std::string ClassLine(const Def& def) {
 }
 
 inline float MapUnits(float elmos) { return elmos / ELMOS_PER_MU; }
-inline std::string Whole(float v) { return std::to_string(static_cast<int>(std::floor(v + 0.5f))); }   // DESIGN: to the nearest
+inline std::string Whole(float v) { return Thousands(static_cast<int>(std::floor(v + 0.5f))); }   // DESIGN: to the nearest
 // the card's number: whole from 100 up, one decimal under it
 inline std::string CardNumber(float v) { return v >= 100.0f ? Whole(v) : Fmt("%.1f", v); }   // DESIGN: the card's rounding
 
