@@ -465,7 +465,9 @@ private:
 	}
 	std::vector<CommandView> rallyCmds;
 
-	// not hot: at most 64 selected factories a frame (the Lua's cap)
+	std::vector<int> rallyUnits;
+
+	// not hot: at most 64 factories a frame (the Lua's cap)
 	void DrawRallies(const DrawContext& ctx) {
 		const DrawView& view = ctx.view;
 		for (auto it = lastKey.begin(); it != lastKey.end(); ) { if (view.Alive(it->first)) ++it; else it = lastKey.erase(it); }
@@ -474,7 +476,10 @@ private:
 		const LuaNumber now = (static_cast<LuaNumber>(ctx.facts.Step()) + ctx.facts.StepFraction()) / STEPS_PER_S;   // the Lua's Now()
 		int drawn = 0;
 		bool stateSet = false;
-		for (const int u : ctx.facts.Selected()) {
+		// the selected factories, then those the rally lines showed with Shift held (playtest 1290 bug 7: every line ends at its mark)
+		rallyUnits.assign(ctx.facts.Selected().begin(), ctx.facts.Selected().end());
+		for (const int u : ribbons.Preview().Rallied()) if (!ctx.facts.IsSelected(u)) rallyUnits.push_back(u);
+		for (const int u : rallyUnits) {
 			if (drawn >= look.maxFactories) break;
 			Orders(view, u, orders);
 			const OG::Rally r = OG::RallyOf(orders);
@@ -500,7 +505,7 @@ private:
 		}
 	}
 
-	// the white rally lines (OWNER CHOICE 2026-12-19) are ribbons since bug 27: RibbonPreviewDraw.cpp RallyFrame
+	// the white rally lines (OWNER CHOICE 2026-12-19) are in RibbonPreviewDraw.cpp RallyFrame
 
 
 	// the Lua's state for the decals (LuaOpenGL::ResetGLState, then DepthTest(true), DepthMask(false), PolygonOffset(-2, -2),

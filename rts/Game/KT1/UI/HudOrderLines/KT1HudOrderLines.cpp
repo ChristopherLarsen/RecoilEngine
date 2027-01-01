@@ -441,6 +441,7 @@ private:
 			labels.clear();
 			etaRefresh.remaining = 0;
 			port.DrawMarks({});
+			port.Ribbon().Preview().RallyHidden();
 			return;
 		}
 		if (in.style == "classic") fresh = true;
