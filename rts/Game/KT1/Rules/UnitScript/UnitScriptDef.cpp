@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/FxBones.h"   // airfx-hover-naval-bones
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
+#include "Game/KT1/Core/UnitScript/MovingParts.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
@@ -108,7 +109,6 @@ void ReadClips(const std::string& name, float scale, const char* const (&clipNam
 // what the readers share: the model's pieces by name, and the descriptor
 struct DefReader {
 	std::map<std::string, int> pieces;
-	std::map<std::string, float> offsetX;   // a piece's own offset along x
 	std::vector<float> modelX;              // by piece number: its place across the model
 	US::Desc desc;
 	float scale = 1;                        // the size the model is loaded at (Data/ModelScale.h): lengths measured on its file take it
@@ -261,7 +261,6 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		const S3DModelPiece* piece = model->pieceObjects[i];
 		in.pieces[piece->name] = static_cast<int>(i);
-		in.offsetX[piece->name] = piece->offset.x;
 		in.modelX.push_back(piece->goffset.x);
 	}
 	Definition d;
@@ -604,7 +603,8 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	US::ReadLocomotion(D, U, out.submarine);
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
-	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
+	for (const int n : US::NumberedAll(in.pieces, "wheel")) U.wheels.push_back(in.P("wheel" + std::to_string(n)));   // a model may leave numbers out
+	U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end()) {
 		ReadClips(walk->second, in.scale, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 		if (out.clips.Active() && U.loco == UA::L_LEGS && U.locoWater != U.loco) {
@@ -661,7 +661,14 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	}
 	U.wingL = in.P("wing_l"); U.wingR = in.P("wing_r"); U.prop = in.P("prop"); U.wakeP = in.P("wake");
 	U.wings = D.Str("fac") == "arach" && U.wingL >= 0 && U.wingR >= 0;
-	for (size_t i = 0; i < U.wheels.size(); ++i) U.wside.push_back(in.offsetX.at("wheel" + std::to_string(i + 1)) >= 0 ? 1.0f : -1.0f);
+	out.prop2 = in.First({in.P("prop2"), in.P("prop_starboard"), in.P("starboard_propeller")});
+	for (const char* n : {"propeller_l", "propeller_r", "propeller_rear_l", "propeller_rear_r"}) if (in.P(n) >= 0) out.nacelleBlades.push_back(in.P(n));
+	if (out.nacelleBlades.size() != U.rotors.size()) out.nacelleBlades.clear();
+	for (const int wheel : U.wheels) {
+		const float x = in.modelX[wheel];
+		U.wside.push_back(x >= 0 ? 1.0f : -1.0f);
+		out.wheelTrack = std::max(out.wheelTrack, math::fabs(x));
+	}
 	U.wang.assign(U.wheels.size(), 0);
 	const int legs = static_cast<int>(U.legs.size());
 	U.feet.resize(U.legs.size(), -1);
@@ -943,6 +950,14 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	static constexpr const char* FUNC[UA::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
 	for (int k = 0; k < UA::N_FUNC_PIECE; ++k) out.func.pieces[k] = in.P(FUNC[k]);
 	if (out.func.pieces[UA::FP_GEAR1] < 0) out.func.pieces[UA::FP_GEAR2] = -1;   // the Lua list ends at its first missing piece
+	for (const US::GearLeg& leg : F.gear ? US::ReadGearLegs(D.Str("gear_legs")) : std::vector<US::GearLeg>{}) {
+		if (in.P(leg.name) < 0) LOG_L(L_WARNING, "[KT1] UnitScript: gear_legs names no piece %s", leg.name.c_str());
+		else out.gearParts.push_back({in.P(leg.name), leg.axis, Rad(leg.down), Rad(leg.up)});
+	}
+	if (!out.gearParts.empty()) {
+		out.func.pieces[UA::FP_GEAR1] = out.func.pieces[UA::FP_GEAR2] = -1;
+		out.gearLift = D.Num("gear_lift", 0) * in.scale;
+	}
 	out.hasFunc = F.open != UA::FN_OPEN_NONE || F.actv || F.depl || F.lights || F.carrier || F.cpose || F.gear;
 	out.upgrade = D.Is1("a_upg");
 	const std::string sensor = D.Str("a_sensor");

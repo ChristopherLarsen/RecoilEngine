@@ -332,6 +332,8 @@ void CKT1UnitScript::Tick(int f) {
 	pose.spinRate = cfg.spinRate;
 	pose.wakeEvery = std::max(1, cfg.wakeEvery);
 	pose.size = d.size;
+	pose.prop2 = d.prop2; pose.wheelTrack = d.wheelTrack;
+	if (!d.nacelleBlades.empty()) pose.nacelleBlades = &d.nacelleBlades;
 	pose.wakeBones = &d.wakeBones; pose.kickBones = &d.kickBones;   // airfx-hover-naval-bones
 	{   // the walk clips wait while a weapon stands unpacked, and for a ship's legs to be out
 		namespace LC = UA::LayerClips;

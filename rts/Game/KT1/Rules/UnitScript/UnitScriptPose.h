@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
 #include "Game/KT1/Rules/UnitScript/GroundStance.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
+#include "Game/KT1/Core/UnitScript/MovingParts.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -133,10 +134,11 @@ struct Pose {
 	}
 
 	// loco.lua SpinTo: a Spin only when the target moved by SPIN_EPS (0.5 rad/s), or to stop
-	static void SpinTo(CUnitScript* S, int p, int axis, float speed, float acc, float& last, char& set) {
+	static void SpinTo(CUnitScript* S, int p, int axis, float speed, float acc, float& last, char& set, int twin = -1) {   // twin: a second piece, the other way round
 		if (p < 0) return;
 		if (set && math::fabs(last - speed) < 0.5f && (speed != 0 || last == 0)) return;   // DESIGN: animation tuning of scripts/pm/loco.lua
 		if (speed == 0) S->StopSpin(p, axis, acc); else S->Spin(p, axis, speed, acc);
+		if (twin >= 0) { if (speed == 0) S->StopSpin(twin, axis, acc); else S->Spin(twin, axis, -speed, acc); }
 		last = speed; set = 1;
 	}
 
@@ -245,6 +247,20 @@ struct Pose {
 		for (const WC::Track& tr : clip.tracks) put(tr, which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time));
 	}
 
+	int prop2 = -1;            // a ship's second propeller
+	float wheelTrack = 0;      // how far out the wheels stand
+	const std::vector<int>* nacelleBlades = nullptr;   // the propeller on each tilting nacelle
+	// fold: the wheels are on their way into or out of the folded pose, and are posed even when they stand
+	void Wheels(UnitState& U, CUnitScript* S, bool lock, bool fold, float foldRad) const {
+		for (size_t i = 0; i < U.wheels.size(); ++i) {
+			const float rate = Core::UnitScript::WheelRate(U, U.wside[i], wheelTrack, lock);
+			if (rate == 0 && !fold) continue;
+			U.wang[i] += rate * U.dt;
+			const float dest = Transform::BlendAngle(U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
+			S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
+		}
+	}
+
 	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine, const Core::UnitScript::WalkClips::Set& clips) {
 		const float dt = U.dt;
 		U.t += dt;
@@ -273,14 +289,9 @@ struct Pose {
 			U.cycle = U.cycle + rate * dt;
 			if (clips.Active()) ClipPose(U, S, u, clips, rate != 0 && moving, Core::UnitScript::LegsTurn(U, turning, clips.HasWater()), dt);
 			if (U.loco != L_LEGS) {
-				for (size_t i = 0; i < U.wheels.size(); ++i) {
-					const float side = U.wside[i] > 0 ? U.sl : U.sr;
-					if (side == 0 && !folding && !cycle.finishUnfold) continue;
-					U.wang[i] = U.wang[i] + side * dt * (U.stride / U.wr);
-					const float dest = Transform::BlendAngle(-U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
-					S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
-				}
+				Wheels(U, S, lock, folding || cycle.finishUnfold, foldRad);
 			} else if (!clips.Active()) {
+				Wheels(U, S, lock, false, 0.0f);
 				float bobAmp = 0;
 				if (rate != 0 || folding) {
 					if (U.plantHip.size() != U.legs.size()) U.plantHip.assign(U.legs.size(), 0.0f);
@@ -323,7 +334,7 @@ struct Pose {
 							S->Turn(U.feet[i], 0, (float)std::max(1.0f, Core::UnitScript::WalkClips::TurnWay(l, u->localModel.pieces[U.feet[i]].GetRotation()[0]) / dt * 1.5f), (float)l);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						}
 					}
-					if (rate != 0) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul)) * cycle.gaitWeight;
+					if (rate != 0 && !(U.legs.empty() && !U.wheels.empty())) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul)) * cycle.gaitWeight;
 				} else {
 					// recheck 03-061 #1: stopped or held (no gait step, no fold): the original drops the walk animator and every bone
 					// returns to its rest transform, so the legs, feet and knees settle back instead of keeping the last swing
@@ -382,6 +393,7 @@ struct Pose {
 		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
 		const int effLoco = cycle.effective;
 		if (effLoco == L_HOVER) {
+			if (U.loco == L_HOVER) Wheels(U, S, lock, false, 0.0f);
 			if (U.base >= 0) S->Move(U.base, 1, 6.0f, U.hoverH);   // level and still (owner 2026-12-26); DESIGN: the speed it settles at
 			for (size_t i = 0; i < U.fans.size(); ++i)
 				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
@@ -390,11 +402,11 @@ struct Pose {
 			if (U.base >= 0 && U.body != B_ROCK && !strides)
 				S->Turn(U.base, 2, 1.0f, (float)Rad(U.layer == Y_SURFACE ? (submarine ? 0.2f : 0.8f) * math::sin(U.t * 1.3f) : 0.0f));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.prop >= 0)
-				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
+				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet, prop2);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, Core::UnitScript::ShowWake(U, moving));
 			if (U.loco != L_WAKE && !strides) U.rollSentSet = false;   // the wake sway overrode the cached roll
 		} else if (U.locoWater == L_WAKE) {
-			if (U.propSet && U.propSpun != 0) SpinTo(S, U.prop, 2, 0, 8.0f, U.propSpun, U.propSet);   // DESIGN: same ramp as the water propeller
+			if (U.propSet && U.propSpun != 0) SpinTo(S, U.prop, 2, 0, 8.0f, U.propSpun, U.propSet, prop2);   // DESIGN: same ramp as the water propeller
 			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, false);
 		}
 		if (U.loco == L_ROTOR || U.loco == L_JET) {
@@ -411,7 +423,9 @@ struct Pose {
 				U.tiltDeg = U.tiltDeg + std::max(-step, std::min(step, want - U.tiltDeg));
 				U.tiltStill = (U.tiltDeg == want);
 				for (size_t i = 0; i < U.rotors.size(); ++i) {
-					SpinTo(S, U.rotors[i], 1, 0.0f, 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+					const bool blades = nacelleBlades != nullptr && i < nacelleBlades->size();   // its blades turn about its own length, each side its own way
+					const float spin = blades && U.liftSpin > 0.02f ? (i % 2 == 0 ? 38.0f : -38.0f) * U.liftSpin : 0.0f;   // DESIGN: as the rotors below
+					SpinTo(S, blades ? (*nacelleBlades)[i] : U.rotors[i], blades ? 2 : 1, spin, spin != 0 ? 8.0f : 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 					S->Turn(U.rotors[i], 0, (float)Rad(TILT_DEG_S), (float)Rad(U.tiltDeg));   // DESIGN: animation tuning of scripts/pm/loco.lua
 				}
 			} else for (size_t i = 0; i < U.rotors.size(); ++i)

@@ -433,6 +433,12 @@ void CKT1UnitScript::FuncTick(bool operating) {
 	calls.clear();
 	UA::Function::AfterShield(s.func.s, spec, in, calls);
 	ApplyFunc(calls);
+	if (d.gearParts.empty()) return;
+	const bool down = s.func.s.gearDown != 0;
+	for (const auto& part : d.gearParts)
+		if (!ClipOwns(part.piece)) Turn(part.piece, part.axis, UA::Function::TURN_SPEED, down ? part.down : part.up);
+	// the model rises on its legs; the unit itself stays where the flight put it
+	if (d.gearLift > 0 && d.base >= 0) Move(d.base, 1, d.gearLift * UA::Function::TURN_SPEED / UA::Function::GEAR_TURN, down ? d.gearLift : 0.0f);
 }
 
 void CKT1UnitScript::ApplyFunc(const std::vector<UA::FuncCall>& calls) {
