@@ -42,6 +42,7 @@ protected:
 		float speed = 0.0f;
 		float dest  = 0.0f;    // means final position when turning or moving, final speed when spinning
 		float accel = 0.0f;    // used for spinning, can be negative
+		int way = 0;           // KT1 hook: the side a turn must go (UnitScript/Shots.h ArcWay); 0: the short one
 		bool done = false;
 		bool hasWaiting = false;
 		bool ahead = false;    // KT1 hook: this turn's step is taken already (TakeTurn)
@@ -61,12 +62,13 @@ protected:
 	bool hasStartBuilding;
 
 	bool MoveToward(float& cur, float dest, float speed);
-	bool TurnToward(float& cur, float dest, float speed);
+	bool TurnToward(float& cur, float dest, float speed, int way = 0);
 	bool ScaleToward(float& cur, float dest, float speed);
 	bool DoSpin(float& cur, float dest, float& speed, float accel, int divisor);
 
 	AnimContainerTypeIt FindAnim(AnimType type, int piece, int axis);
 	float TurnedAngle(int piece, int axis);   // KT1 hook: a piece's angle once this frame's animations have run
+	void TurnInArc(int piece, float speed, float dest, float centre, float half);   // KT1 hook: about y, through the middle of its arc
 	void TakeTurn(int piece, int axis);       // KT1 hook: turns it there now, once a frame, for the shot of this frame
 	void RemoveAnim(AnimType type, const AnimContainerTypeIt& animInfoIt);
 	void AddAnim(AnimType type, int piece, int axis, float speed, float dest, float accel);

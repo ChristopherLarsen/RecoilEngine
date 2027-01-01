@@ -113,13 +113,15 @@ bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float
 void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
 	if (w.yaw2 >= 0) {
 		const float upper = US::UpperYaw(yaw, w.yawCentre, w.yaw2Range);   // port 06-001: the centre is the upper joint's
-		Turn(w.yaw2, 1, w.yaw2Rate, upper);
+		TurnInArc(w.yaw2, w.yaw2Rate, upper, w.yawCentre, w.yaw2Range);
 		yaw = US::WrapAngle(yaw - upper);
 	}
 	if (w.yaw < 0) return;
-	const float heading = w.aft ? US::WrapAngle(yaw - float(math::PI)) : yaw;
-	Turn(w.yaw, 1, w.yawRate, heading);
-	if (definition->pairedYaw >= 0) Turn(definition->pairedYaw, 1, w.yawRate, heading);
+	const float stands = w.aft ? float(math::PI) : 0.0f;
+	const float heading = US::WrapAngle(yaw - stands);
+	const float centre = w.yaw2 >= 0 ? 0.0f : US::WrapAngle(w.yawCentre - stands);   // on an upper joint it turns about that one's front
+	TurnInArc(w.yaw, w.yawRate, heading, centre, w.yawRange);
+	if (definition->pairedYaw >= 0) TurnInArc(definition->pairedYaw, w.yawRate, heading, centre, w.yawRange);
 }
 
 void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
