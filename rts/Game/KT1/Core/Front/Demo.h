@@ -8,6 +8,7 @@
 #include "Launch.h"
 #include "../Common/StampRate.h"
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 
@@ -187,9 +188,36 @@ inline void ForgetDemo(Value& cache, const std::string& file) {
 	});
 }
 
-// "<date>_<time>-<ms>_<map>_<engine version>.sdfz"
+// the first `most` letters of a UTF-8 text, never part of one
+inline std::string FirstLetters(const std::string& text, size_t most) {
+	size_t letters = 0;
+	for (size_t i = 0; i < text.size(); ++i)
+		if ((static_cast<unsigned char>(text[i]) & 0xC0u) != 0x80u && ++letters > most) return text.substr(0, i);
+	return text;
+}
+
+// "<date>_<time>-<ms>_<map>_<engine version>.sdfz", the date in UTC; any other name is a player's own, of a copy
 struct DemoName {
 	std::string date, map = "?", version = "?";
+	std::string own;                         // the player's name for the file; "" for a name of the recorder
+	// a unix time as Read writes a file name's
+	static std::string Date(int64_t unixTime) {
+		namespace c = std::chrono;
+		const c::sys_seconds t{c::seconds(unixTime)};
+		const auto day = c::floor<c::days>(t);
+		const c::year_month_day d{day};
+		const c::hh_mm_ss clock{t - day};
+		const auto two = [](int64_t v) { return (v < 10 ? "0" : "") + std::to_string(v); };   // DESIGN: two digits
+		return std::to_string(static_cast<int>(d.year())) + "-" + two(static_cast<unsigned>(d.month())) + "-" + two(static_cast<unsigned>(d.day())) + " "
+			+ two(clock.hours().count()) + ":" + two(clock.minutes().count()) + ":" + two(clock.seconds().count());
+	}
+	// a name of the player's own says nothing of the match: the recording does
+	void Tell(const DemoInfo& info) {
+		if (own.empty()) return;
+		if (info.startTime > 0) date = Date(info.startTime);
+		if (!info.map.empty()) map = info.map;
+		if (!info.engine.empty()) version = info.engine;
+	}
 	static bool Shape(std::string_view s, std::string_view shape) {   // '0' in the shape: a digit
 		if (s.size() < shape.size()) return false;
 		for (size_t i = 0; i < shape.size(); ++i)
@@ -199,10 +227,12 @@ struct DemoName {
 	static DemoName Read(const std::string& file) {
 		DemoName out;
 		out.date = file;
+		out.own = file.ends_with(".sdfz") ? file.substr(0, file.size() - 5) : file;   // DESIGN: the ending's five letters
 		if (!Shape(file, "0000-00-00_00-00-00-0") || !file.ends_with(".sdfz")) return out;
 		size_t at = 20;                           // past the dash: the milliseconds
 		while (at < file.size() && std::isdigit(static_cast<unsigned char>(file[at])) != 0) ++at;
 		if (at >= file.size() || file[at] != '_' || at + 6 >= file.size()) return out;
+		out.own.clear();
 		out.date = file.substr(0, 10) + " " + file.substr(11, 2) + ":" + file.substr(14, 2) + ":" + file.substr(17, 2);
 		const auto rest = file.substr(at + 1, file.size() - at - 6);
 		out.map = rest;
