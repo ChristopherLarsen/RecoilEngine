@@ -429,6 +429,16 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 		}
 	}
 
+	// KT1 hook: a submarine and another mover by their layers, not by the heights below: a long hull at full depth reaches up to the ships
+	if (collider->unit != nullptr && collider->moveDef != nullptr && collidee->moveDef != nullptr
+			&& (collider->moveDef->isSubmarine || collidee->moveDef->isSubmarine)) {
+		if (CSupComGroundMoveType::DivedPast(collider->unit, collidee))
+			return true;
+		// two ships on one layer do meet, also while one is on its way down or up
+		if (collider->moveDef->speedModClass == MoveDef::Ship && collidee->moveDef->speedModClass == MoveDef::Ship)
+			return false;
+	}
+
 	// remaining conditions under which obstacle does NOT block unit
 	// only reachable from stand-alone PE invocations or GameHelper
 	//   1.
@@ -767,7 +777,7 @@ CMoveMath::BlockType CMoveMath::SupComStepGapType(const MoveDef& moveDef, int2 p
 
 bool CMoveMath::SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)
 {
-	if (o == owner || o->moveDef == nullptr || !o->IsBlocking())
+	if (o == owner || o->moveDef == nullptr || !o->IsBlocking() || CSupComGroundMoveType::DivedPast(o, owner))
 		return false;
 	const CUnit* u = static_cast<const CUnit*>(o); // a solid object with a move def is a unit
 	return (!u->IsMoving() && u->moveType != nullptr && u->moveType->progressState != AMoveType::Active);

@@ -194,6 +194,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
 	CR_MEMBER(diveFromSub),
+	CR_MEMBER(partFrom),
 	CR_MEMBER(depthTo),
 	CR_MEMBER(depthFrames),
 	CR_MEMBER(depthStartFrame),
@@ -1788,7 +1789,7 @@ static bool SupComMover(const CUnit* u, const CUnit* owner)
 		return false;
 	if (u->moveType->progressState != AMoveType::Active)
 		return false;
-	if (u->IsUnderWater() != owner->IsUnderWater())   // PARITY: faf-re CAiSteeringImpl.cpp:866-868, not between layers
+	if (CSupComGroundMoveType::OtherPart(*u, *owner))   // PARITY: faf-re CAiSteeringImpl.cpp:866-868, not between layers
 		return false;
 
 	return KT1::Core::Move::Moves(u->speed.SqLength2D(), GAME_SPEED);
@@ -4708,6 +4709,27 @@ bool CSupComGroundMoveType::BelowSurface() const
 	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::BelowSurface(subOrdered, IsDiving());
 }
 
+// reads only what no step changes for this frame (partFrom), so any thread may ask while others take their steps
+bool CSupComGroundMoveType::OtherPart(const CUnit& a, const CUnit& b)
+{
+	using namespace KT1::Core::SubDive;
+	const auto part = [](const CUnit& u) {
+		if (u.moveDef != nullptr && u.moveDef->isSubmarine) {
+			if (const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType); mt != nullptr && mt->submarine)
+				return PartOf(true, mt->diveDepth > 0.0f && DownFor(gs->frameNum, mt->partFrom, mt->subOrdered, mt->diveFromSub), false);
+		}
+		return PartOf(false, false, u.IsUnderWater());
+	};
+	return part(a) != part(b);
+}
+
+bool CSupComGroundMoveType::DivedPast(const CSolidObject* a, const CSolidObject* b)
+{
+	if (a == nullptr || b == nullptr || a->moveDef == nullptr || b->moveDef == nullptr || !(a->moveDef->isSubmarine || b->moveDef->isSubmarine))
+		return false;
+	return OtherPart(*static_cast<const CUnit*>(a), *static_cast<const CUnit*>(b));   // a solid object with a move def is a unit
+}
+
 bool CSupComGroundMoveType::DeckGunShut(float openFrames) const
 {
 	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::DeckGunShut(subOrdered, diveFromSub, gs->frameNum - depthStartFrame, depthFrames, openFrames);
@@ -4735,6 +4757,7 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 
 	// a reversal part-way takes the matching part of the full time
 	depthFrames = (diveDepth > 0.0f)? std::min(diveFrames, diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
+	partFrom = KT1::Core::SubDive::PartFrame(depthStartFrame, depthFrames);
 }
 
 bool CSupComGroundMoveType::ParityReverse() const
@@ -5138,6 +5161,7 @@ void CSupComGroundMoveType::SnapToLayer()
 		if (subOrdered && IsDiving() && KT1::Core::SubDive::FloorEndsDive(true, CurrentDepth(), depthTo, floor, floorClearance)) {
 			liftDepth = KT1::Core::SubDive::AvailableDepth(floor, floorClearance);
 			depthFrames = 0.0f;
+			partFrom = KT1::Core::SubDive::PartFrameFloor(gs->frameNum);
 		}
 		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, 0.0f);
 		if (subOrdered && !IsDiving() && height > -CurrentDepth())
@@ -6097,7 +6121,7 @@ bool CSupComGroundMoveType::GapHasStander(const float3& at, const float3& dir, f
 
 		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 
-		if (mt == nullptr || mt->progressState == Active || mt->scYielding || u->GetTransporter() != nullptr)
+		if (mt == nullptr || mt->progressState == Active || mt->scYielding || u->GetTransporter() != nullptr || DivedPast(u, owner))
 			continue;
 
 		const float3 to = (u->pos - at) * XZVector;
@@ -7073,7 +7097,7 @@ template<class Faces> KT1::Core::Move::CrossChoice CSupComGroundMoveType::GiveWa
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: units) {
-		if (u == owner || u->IsUnderWater() != owner->IsUnderWater())
+		if (u == owner || OtherPart(*u, *owner))
 			continue;
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
 			continue;
@@ -7733,7 +7757,7 @@ bool CSupComGroundMoveType::YieldSpotFree(const float3& p) const
 	quadField.GetUnitsExact(qfQuery, p, HalfSize() + SQUARE_SIZE * 0.5f, false);
 
 	for (const CUnit* u: *qfQuery.units) {
-		if (u != owner)
+		if (u != owner && !DivedPast(u, owner))
 			return false;
 	}
 	return true;
@@ -7877,7 +7901,7 @@ void CSupComGroundMoveType::CheckYield()
 
 		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
 
-		if (mt == nullptr || !mt->CanYield())
+		if (mt == nullptr || !mt->CanYield() || DivedPast(u, owner))
 			continue;
 
 		const float3 d = (u->pos - pos) * XZVector;
@@ -7965,7 +7989,7 @@ bool CSupComGroundMoveType::MakeWay(const CSupComGroundMoveType* mover)
 		quadField.GetUnitsExact(qfQuery, p, HalfSize() + SQUARE_SIZE * 0.5f, false);
 
 		for (const CUnit* u: *qfQuery.units) {
-			if (u != owner)
+			if (u != owner && !DivedPast(u, owner))
 				return false;
 		}
 		return true;

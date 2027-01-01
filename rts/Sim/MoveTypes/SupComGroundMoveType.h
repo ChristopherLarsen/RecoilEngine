@@ -171,6 +171,8 @@ public:
 	bool IsDiving() const;
 	bool IsDived() const { return submarine && subOrdered && !IsDiving(); }   ///< fully down, also where a shallow floor ended the dive
 	bool BelowSurface() const;  ///< 03-085/121: includes both dive transitions
+	static bool OtherPart(const CUnit& a, const CUnit& b);   ///< one dived, one not: neither is in the other's way
+	static bool DivedPast(const CSolidObject* a, const CSolidObject* b);   ///< the same, asked only when one of them is a submarine
 	bool DeckGunShut(float openFrames) const;  ///< KT1 N40: submerged, or surfaced for less than openFrames
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
@@ -699,6 +701,7 @@ private:
 	float depthFrom = 0.0f;
 	unsigned int subCatSurface = 0, subCatUnder = 0; ///< KT1 N1: category bits (looked up once, not saved)
 	bool subCatInit = false;
+	int partFrom = 0;            ///< the frame from which others take it for dived or up as ordered (SubDive::DownFor)
 	bool diveFromSub = false;    ///< the transition left from the Sub layer (kept across a reversal)
 	float depthTo = 0.0f;
 	float depthFrames = 0.0f;    ///< frames for the current transition
