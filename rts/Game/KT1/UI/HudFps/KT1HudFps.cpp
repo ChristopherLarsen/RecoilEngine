@@ -89,7 +89,7 @@ protected:
 			return 1;
 		}
 		if (name == "enabled" || name == "rate" || name == "steps" || name == "texts" || name == "text") return Check(name);
-		if (name == "graph" || (name == "toggle" && Bulkhead())) SetOpen(!open);   // Bulkhead has no button to show or hide
+		if (name == "graph") SetOpen(!open);
 		else if (name == "toggle") {
 			SetProfile("showfps", !On());
 			Call("WG.hud.SaveProfile");
@@ -121,7 +121,7 @@ private:
 		} else lua_pushinteger(L, name == "steps" ? steps : 0);
 		return 1;
 	}
-	bool On() const { return Bulkhead() || !ProfileIs("showfps", false); }
+	bool On() const { return !ProfileIs("showfps", false); }
 	void Cue(const char* name) { Call("WG.sound.UI", {std::string(name)}); }   // docs/audio/MANIFEST.md
 	void Show() {
 		Class("sc-fps", "hidden", !On() || hidden);
