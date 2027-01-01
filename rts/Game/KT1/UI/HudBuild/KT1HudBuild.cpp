@@ -32,7 +32,7 @@ namespace {
 constexpr char NAME[] = "HudBuild";
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
 constexpr int CELL_ICON = 30;             // DESIGN: a tile's icon size, dp
-constexpr int PICTURE = 43;               // DESIGN: dp of a tile's picture (skin/hud_glass.rcss)
+constexpr int PICTURE = 43;               // DESIGN: dp the longer side of a unit takes on its button (skin/hud_glass.rcss)
 constexpr float QUEUE_EVERY = 0.25f;      // DESIGN: seconds, as the Lua
 constexpr float CARD_GAP = 8.0f, CARD_WIDTH = 260.0f;   // DESIGN: dp, hud_build.lua PlaceCard
 
