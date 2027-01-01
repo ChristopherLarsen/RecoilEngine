@@ -261,8 +261,10 @@ private:
 		card->SetClass("one", one);                // the skin makes room for the call sign
 		if (const auto given = U::GivenName(*lead); !given.empty() && selection.size() == 1) name = given;
 		if (Bulkhead()) {
-			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-name\" id=\"uc-name\">"
-				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div>" + sign + "<div id=\"uc-state\"></div><div id=\"uc-nums\"></div>"
+			constexpr size_t SHORT_NAME = 16;     // DESIGN: characters; a name this long fits one line at the full size, a longer one is smaller and may take two
+			card->SetClass("long", one && name.size() > SHORT_NAME);
+			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-lines\"><div class=\"uc-name\" id=\"uc-name\">"
+				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div>" + sign + "<div id=\"uc-state\"></div><div id=\"uc-nums\"></div></div>"
 				"<div id=\"uc-vet\"></div><div id=\"uc-stats\"></div>");
 			if (selection.size() == 1) if (auto* el = HudKit::El("uc-name")) HudKit::Attribute(*el, "tip", name);
 			return;   // Update computes this selection once after Card
@@ -311,7 +313,10 @@ private:
 		};
 		if (!single) field("uc-name", label("hud.unit.units", facts.selection.count));
 		const auto line = single && state != "Active" && state != "Idle" ? state : s.ActivityLine(single);
-		field("uc-state", line);
+		// what is built stands with its name in the build panel beside this card; here it has no room
+		const auto brief = single && facts.activity.building ? line.substr(0, line.find(DOT)) : line;
+		field("uc-state", brief);
+		if (auto* el = HudKit::El("uc-state"); el != nullptr && brief != line) HudKit::Attribute(*el, "tip", line);
 		Class("uc-state", "idle", line == "idle");
 		if (!facts.knownStats) {
 			Text("uc-vet", "");
