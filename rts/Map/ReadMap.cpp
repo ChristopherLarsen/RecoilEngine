@@ -6,6 +6,7 @@
 #include <cstring> // memcpy
 
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
+#include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h" // KT1 hook: HillShade
 #include "xsimd/xsimd.hpp"
 #include "ReadMap.h"
 #include "MapDamage.h"
@@ -541,6 +542,7 @@ void CReadMap::UpdateDraw(bool firstCall)
 			const float* row = heightMapUnsyncedPtr->data() + z * mapDims.mapxp1;
 			unsyncedMaxHeight = std::max(unsyncedMaxHeight, *std::max_element(row + r.x1, row + r.x2 + 1));
 		}
+		KT1::HillShade::Changed(r); // KT1 hook: HillShade
 	};
 	UpdateHeightMapUnsyncedPost();
 

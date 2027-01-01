@@ -22,6 +22,7 @@
 // Determinism: draw only; no sim state is read or written.
 
 #include "Game/KT1/Draw/TerrainStack/TerrainStack.h"
+#include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h"
 
 #include <algorithm>
 #include <string>
@@ -137,11 +138,14 @@ public:
 	int Order() const override { return DRAW_ORDER; }
 	bool Active() const override { return Enabled(); }
 	void Draw(const DrawContext&) override {
-		if (tried) return;
-		tried = true;
-		Install();
+		if (!tried) {
+			tried = true;
+			Install();
+		}
+		HillShade::Update();
 	}
 	void Kill() override {
+		HillShade::Kill();
 		ringRequested = ringDrawn = 0;
 		if (installed == this) {
 			SupComLuaMapShadows::SetExtra(nullptr);
@@ -192,6 +196,7 @@ private:
 		readMap->GetGroundDrawer()->SetLuaShader(&data);
 		SupComLuaMapShadows::SetExtra(&Hook, program->GetObjID());
 		installed = this;
+		HillShade::GroundReady(glGetUniformLocation(program->GetObjID(), "kt1Hill") >= 0);     // an older game's shader has none
 		active = true;
 		LOG("[TERSTACK] installed on %s: %d layers, %d masks, %dx%d normal tiles, %.1f MiB", stem.c_str(),
 		    static_cast<int>(stack.layers.size()), static_cast<int>(stack.masks.size()), stack.normalTiles[0], stack.normalTiles[1],
@@ -217,7 +222,7 @@ private:
 		const struct { const char* name; int unit; } samplers[] = {
 			{"layerTex", UNIT_LAYER}, {"layerNrm", UNIT_NORMAL}, {"maskTex0", UNIT_MASK0}, {"maskTex1", UNIT_MASK1},
 			{"topTex", UNIT_TOP}, {"mapNormalTex", UNIT_MAPNRM}, {"waterTex", UNIT_WATER}, {"shadowTex", UNIT_SHADOW},
-			{"heightMapTex", 1}, {"fogMaskTex", UNIT_FOG}};     // DESIGN: unit 1, where SupComLuaMapShadows binds the heightmap
+			{"heightMapTex", 1}, {"fogMaskTex", UNIT_FOG}, {"kt1HillTex", HillShade::UNIT}};     // DESIGN: unit 1, where SupComLuaMapShadows binds the heightmap
 		for (const auto& s : samplers)
 			if (loc(s.name) >= 0) glUniform1i(loc(s.name), s.unit);
 		float tile[MAX_LAYERS] = {}, bump[MAX_LAYERS] = {};
@@ -291,6 +296,7 @@ private:
 			return;
 		}
 		const bool shadows = shadowHandler.ShadowsLoaded();
+		HillShade::Bind(prog, sunLighting->groundShadowDensity);
 		if (u.lightDir >= 0) glUniform4fv(u.lightDir, 1, &ISky::GetSky()->GetLight()->GetLightDir().x);
 		if (u.ambient >= 0) glUniform3fv(u.ambient, 1, &sunLighting->groundAmbientColor[0]);
 		if (u.diffuse >= 0) glUniform3fv(u.diffuse, 1, &sunLighting->groundDiffuseColor[0]);

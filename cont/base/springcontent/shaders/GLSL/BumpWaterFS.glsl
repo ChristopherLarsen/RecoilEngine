@@ -93,15 +93,25 @@ vec4 waveIntensity(const vec4 v) {
   uniform sampler2D shadowColorTex;
 #endif
 
+// KT1 hook: HillShade (Core/TerrainTypes/HillShade.h): the hills' own shade. r: its height in the air, g: its height over the ground
+uniform sampler2D kt1HillTex;
+uniform vec4 kt1Hill; // 1 / elmos a texel, lowest height, height range (0: off), density
+float kt1HillLit(vec3 p) {
+	if (kt1Hill.z <= 0.0) return 1.0;
+	float top = kt1Hill.y + texture(kt1HillTex, (p.xz * kt1Hill.x + 0.5) / vec2(textureSize(kt1HillTex, 0))).r * kt1Hill.z;
+	return 1.0 - smoothstep(0.0, 6.0, top - p.y) * kt1Hill.w;
+}
+
 vec3 GetShadowOcclusion(vec3 worldPos) {
+	float hill = kt1HillLit(worldPos);
 #ifdef opt_shadows
 	vec4 vertexShadowPos = shadowMatrix * vec4(worldPos, 1.0);
 	vertexShadowPos.xy += vec2(0.5, 0.5); // shadowParams.xy
 	float sh = shadow2DProj(shadowmap, vertexShadowPos).r;
 	vec3 shColor = texture2D(shadowColorTex, vertexShadowPos.xy).rgb;
-	return mix(1.0, sh, waterShadowDensity) * shColor;
+	return min(mix(1.0, sh, waterShadowDensity) * shColor, vec3(hill));
 #endif
-	return vec3(1.0);
+	return vec3(hill);
 }
 
 

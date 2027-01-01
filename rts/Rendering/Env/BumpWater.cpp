@@ -5,6 +5,7 @@
  */
 
 #include "BumpWater.h"
+#include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h" // KT1 hook: HillShade
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/DrawHost/WaveClock.h"
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
@@ -484,6 +485,7 @@ void CBumpWater::InitResources(bool loadShader)
 		waterShader->SetUniform("infotex"       , 10);
 		waterShader->SetUniform("fogMaskTex"    , 12); // supcom
 		waterShader->SetUniform("shadowColorTex", 11);
+		waterShader->SetUniform("kt1HillTex"    , KT1::HillShade::UNIT); // KT1 hook: HillShade
 		const float drift = 15.0f * waterRendering->windSpeed;
 		waterShader->SetUniform("windVector"    , drift, drift);
 
@@ -977,6 +979,7 @@ void CBumpWater::Draw()
 			std::max(waterRendering->fresnelMax - waterRendering->fresnelMin, 0.0f));
 	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
 	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
+	KT1::HillShade::Bind(waterShader, sunLighting->groundShadowDensity); // KT1 hook: HillShade
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
 	const double waterTime = WaterTime();
 	waterShader->SetUniform("frame", static_cast<float>(waterTime * KT1::Fx::FRAMES / 15000.0));

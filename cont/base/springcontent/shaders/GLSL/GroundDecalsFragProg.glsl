@@ -187,6 +187,15 @@ float BiasedZ(float z0, vec2 dZduv, vec2 offset) {
 	return z0;
 }
 
+// KT1 hook: HillShade (Core/TerrainTypes/HillShade.h): the hills' own shade. r: its height in the air, g: its height over the ground
+uniform sampler2D kt1HillTex;
+uniform vec4 kt1Hill; // 1 / elmos a texel, lowest height, height range (0: off), density
+float kt1HillLit(vec2 xz) {
+	if (kt1Hill.z <= 0.0) return 1.0;
+	float over = (texture(kt1HillTex, (xz * kt1Hill.x + 0.5) / vec2(textureSize(kt1HillTex, 0))).g * 2.0 - 1.0) * 32.0;
+	return 1.0 - smoothstep(0.0, 6.0, over) * kt1Hill.w;
+}
+
 vec3 GetShadowColor(vec3 worldPos, float NdotL) {
 #ifdef HAVE_SHADOWS
 	vec4 shadowPos = shadowMatrix * vec4(worldPos, 1.0);
@@ -527,7 +536,7 @@ void main() {
 	float NdotL = max(dot(sunDir, decalNormal), 0.0);
 	vec3 diffuseTerm = NdotL * groundDiffuseColor;
 
-	vec3 lightCol = diffuseTerm * GetShadowColor(worldPos.xyz, dot(sunDir, N)) + groundAmbientColor.rgb;
+	vec3 lightCol = diffuseTerm * min(GetShadowColor(worldPos.xyz, dot(sunDir, N)), vec3(kt1HillLit(worldPos.xz))) + groundAmbientColor.rgb;
 
 	fragColor.rgb = mainCol.rgb * lightCol;
 	

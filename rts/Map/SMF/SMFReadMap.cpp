@@ -3,6 +3,7 @@
 #include <cstring> // mem{set,cpy}
 
 #include "xsimd/xsimd.hpp"
+#include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h" // KT1 hook: HillShade
 #include "SMFReadMap.h"
 #include "SMFGroundTextures.h"
 #include "SMFGroundDrawer.h"
@@ -452,6 +453,7 @@ void CSMFReadMap::CreateShadingGL()
 	);
 
 	shadingShader->SetUniform("heightMapTex", 0);
+	shadingShader->SetUniform("kt1HillTex", KT1::HillShade::UNIT); // KT1 hook: HillShade
 	shadingShader->SetUniform4v("groundAmbientColor", &sunLighting->groundAmbientColor.x);
 	shadingShader->SetUniform4v("groundDiffuseColor", &sunLighting->groundDiffuseColor.x);
 	shadingShader->SetUniform("lightDir", 0.0f, 0.0f, 0.0f, 0.0f); // envParams.sun.dir is not yet available
@@ -742,6 +744,7 @@ void CSMFReadMap::UpdateVisNormalsAndShadingTexture(const SRectangle& update)
 
 	shadingShader->SetUniform4v("groundAmbientColor", &sunLighting->groundAmbientColor.x);
 	shadingShader->SetUniform4v("groundDiffuseColor", &sunLighting->groundDiffuseColor.x);
+	KT1::HillShade::Bind(shadingShader, sunLighting->groundShadowDensity); // KT1 hook: HillShade
 	shadingShader->SetUniform4v("lightDir", &ISky::GetSky()->GetLight()->GetLightDir().x);
 	shadingShader->SetUniform3v("waterBaseColor", &waterRendering->baseColor.x);
 	shadingShader->SetUniform3v("waterAbsorb", &waterRendering->absorb.x);
