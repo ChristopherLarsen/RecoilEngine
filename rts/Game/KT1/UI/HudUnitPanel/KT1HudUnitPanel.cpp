@@ -4,8 +4,10 @@
 // action's first key).
 
 #include <cstdio>
+#include "Game/KT1/Core/HudKit/Beat.h"
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudTooltips/Place.h"
+#include "Game/KT1/Host/HudBeat.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -123,6 +125,11 @@ protected:
 			lastFrame = frame;
 			lastTeam = team;
 			fullView = full;
+			if (const auto beat = HudKit::Beat()) {   // the figures wait for the beat, another selection does not
+				unread += dt;
+				if (!cardBeat.Due(*beat) && !cardDirty) return;
+				dt = std::exchange(unread, 0.0f);
+			}
 			const auto pass = totalsClock.Tick(dt, std::exchange(cardDirty, false));
 			if (pass == P::SummaryClock::Pass::Skip) return;
 			portrait = pass == P::SummaryClock::Pass::Portrait;
@@ -438,6 +445,8 @@ private:
 	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
 	P::FactoryOutput output;
 	P::SummaryClock totalsClock;
+	K::OnBeat cardBeat;
+	float unread = 0.0f;   // seconds totalsClock has still to be told
 	bool cardDirty = false, fullView = false;
 	int lastFrame = -1, lastTeam = -1;
 };

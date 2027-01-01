@@ -4,7 +4,9 @@
 #include "Game/KT1/Core/HudEconomy/Levels.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Core/HudHost/HudLook.h"
+#include "Game/KT1/Core/HudKit/Beat.h"
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Host/HudBeat.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudEconomyReads.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -27,6 +29,7 @@ namespace {
 namespace E = Core::HudEconomy;
 constexpr char NAME[] = "HudEconomy";
 constexpr float REFRESH = 1.0f / 10.0f;   // DESIGN: seconds, UI-SPEC 5.2 E6
+constexpr float AT_ONCE = 3600.0f;         // DESIGN: seconds, more than any wait: the next update refreshes
 constexpr char OWNER[] = "data-kt1-hud-economy";
 constexpr char DOT[] = " \xC2\xB7 ";
 constexpr float BOX_REFRESH = 0.5f;       // DESIGN: seconds, the box reads every own unit
@@ -296,15 +299,15 @@ protected:
 			HudKit::Text(id + "-name", name);
 			if (Bulkhead()) {                 // the whole row opens its box, and only the rate can be clicked
 				const Focus focus{i, 0};
-				On(id, "mouseover", [this, focus](const Rml::Dictionary&) { hover = focus; since = REFRESH; });
+				On(id, "mouseover", [this, focus](const Rml::Dictionary&) { hover = focus; since = AT_ONCE; });
 				On(id, "mouseout", [this, focus](const Rml::Dictionary&) {
 					if (hover == focus) hover.reset();
-					since = REFRESH;
+					since = AT_ONCE;
 				});
 				OnClick(id + "-net", [this, i] {
 					Call("WG.hudEconomy.ToggleRateMode", {std::string(KEYS[i])});
 					Call("WG.sound.UI", {std::string("click")});
-					since = REFRESH;
+					since = AT_ONCE;
 				});
 				continue;
 			}
@@ -314,17 +317,17 @@ protected:
 				if (toggle && !HudKit::El(target)) target = id + "-rate";
 				if (!HudKit::El(target)) continue;
 				const Focus focus{i, j};
-				On(target, "mouseover", [this, focus](const Rml::Dictionary&) { hover = focus; since = REFRESH; });
+				On(target, "mouseover", [this, focus](const Rml::Dictionary&) { hover = focus; since = AT_ONCE; });
 				On(target, "mouseout", [this, focus](const Rml::Dictionary&) {
 					if (hover == focus) hover.reset();
-					since = REFRESH;
+					since = AT_ONCE;
 				});
 				OnClick(target, [this, toggle, focus] {
 					if (toggle) Call("WG.hudEconomy.ToggleRateMode", {std::string(KEYS[focus.resource])});
 					else if (pinned == focus) pinned.reset();
 					else pinned = focus;
 					Call("WG.sound.UI", {std::string("click")});
-					since = REFRESH;
+					since = AT_ONCE;
 				});
 			}
 		}
@@ -335,7 +338,7 @@ protected:
 		hover.reset();
 		pinned.reset();
 		drawn = -1.0f;
-		since = REFRESH;
+		since = AT_ONCE;
 		levels.Reset();
 		sources.reset();
 		for (auto& row: rows) row.warning = E::Level::Clear;
@@ -349,7 +352,7 @@ protected:
 	void Update(float dt) override {
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const bool eff = ArgNil(0) ? Efficiency(KEYS[i]) : ArgBool(static_cast<int>(i));
-			if (eff != efficiency[i]) since = REFRESH;
+			if (eff != efficiency[i]) since = AT_ONCE;
 			efficiency[i] = eff;
 			if (!ArgNil(0)) forced[i].reset();
 			if (!ArgNil(2 + static_cast<int>(i))) forced[i] = ArgString(2 + static_cast<int>(i));   // DESIGN: argument places
@@ -361,7 +364,7 @@ protected:
 		} else Slide(dt);
 		since += dt;
 		sourcesAge += dt;
-		if (since >= REFRESH) Refresh();
+		if (Due()) Refresh();
 	}
 	int Event(const std::string& name) override {   // "state", key -> the row's figures
 		if (name == "key") {
@@ -369,7 +372,7 @@ protected:
 			if (!pinned || static_cast<int>(ArgNumber(0)) != ESCAPE) return 0;
 			pinned.reset();
 			hover.reset();
-			since = REFRESH;
+			since = AT_ONCE;
 			lua_pushboolean(L, true);
 			return 1;
 		}
@@ -383,7 +386,7 @@ protected:
 			}
 			SetProfileField("ratemode", key.c_str(), std::string(Efficiency(key.c_str()) ? "net" : "eff"));
 			Call("WG.hud.SaveProfile");
-			since = REFRESH;
+			since = AT_ONCE;
 		}
 		if (name != "state") return 0;
 		const size_t i = ArgString(0) == KEYS[1] ? 1 : 0;
@@ -392,6 +395,13 @@ protected:
 	}
 
 private:
+	// KT1HudBeat: Bulkhead's figures change on every second beat. Classic keeps its rate: its blink counts the refreshes.
+	bool Due() {
+		const auto beat = HudKit::Beat();
+		if (!beat || !bulkhead || classic) return since >= REFRESH;
+		constexpr int EVERY = 2;             // DESIGN: beats, five times a second
+		return figureBeat.Due(*beat, EVERY) || since >= AT_ONCE;
+	}
 	// UI-308 / UI-504: the bar slides in at the start and off the top and back from its edge tab; with the interface
 	// animations option off it shows and hides at once. Income and spending stay hidden while it moves.
 	void Slide(float dt) {
@@ -510,6 +520,7 @@ private:
 	}
 
 	bool bulkhead = false, classic = false;
+	Core::HudKit::OnBeat figureBeat;
 	int team = -1;
 	E::Levels levels;
 	std::optional<std::optional<E::Sources>> sources;   // while the box is open; inside: nothing when the units may not be read
@@ -521,7 +532,7 @@ private:
 	std::array<std::optional<std::string>, 2> forced;   // DESIGN: argument places
 	std::optional<std::string> limit;           // the display limit's text (UI-GAP-021 R2)
 	std::array<bool, 2> efficiency{};
-	float since = REFRESH;
+	float since = AT_ONCE;
 	bool open = true;                           // the player's choice: the bar on screen
 	float shown = 0.0f;                         // how much of the bar is on screen, 0..1; 0 at the start so it slides in
 	std::optional<Focus> hover, pinned;

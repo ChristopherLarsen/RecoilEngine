@@ -12,7 +12,9 @@
 #include <set>
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
+#include "Game/KT1/Core/HudKit/Beat.h"
 #include "Game/KT1/Host/HudActions.h"
+#include "Game/KT1/Host/HudBeat.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -418,6 +420,12 @@ private:
 
 	// ORD-008, 022, 025: the glows, drawn by setting the rings' size and colour
 	void Animate(float dt) {
+		// KT1HudBeat: a step of the glow is a new HUD picture. New elements (drawn is empty) are lit at once.
+		if (const auto step = HudKit::Beat()) {
+			unshown += dt;
+			if (!glowBeat.Due(*step) && !drawn.empty()) return;
+			dt = std::exchange(unshown, 0.0f);
+		}
 		beat += dt;
 		std::string over;
 		for (auto* e = HudKit::Hover(); e; e = e->GetParentNode()) {
@@ -459,6 +467,8 @@ private:
 		readyFor = std::move(ready);
 	}
 
+	Core::HudKit::OnBeat glowBeat;
+	float unshown = 0.0f;   // seconds the glows have still to move
 	bool expanded = false;
 	using Footer = std::pair<bool, bool>;
 	Footer buildButtons{};
