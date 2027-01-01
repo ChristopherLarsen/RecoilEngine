@@ -2,6 +2,7 @@
 #include <cfloat>
 
 #include "ShadowHandler.h"
+#include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h" // KT1 hook: HillShade
 #include "SupComZoomLevel.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -475,7 +476,7 @@ void CShadowHandler::DrawShadowPasses()
 	// Restore GL_BACK culling, because Lua shadow materials might
 	// have changed culling at their own discretion
 	glCullFace(GL_BACK);
-	if ((shadowGenBits & SHADOWGEN_BIT_MAP) != 0){
+	if ((shadowGenBits & SHADOWGEN_BIT_MAP) != 0 && !KT1::HillShade::On()) { // KT1 hook: HillShade, the hills have their own shade
 		ZoneScopedN("Draw::World::CreateShadows::Terrain");
 		readMap->GetGroundDrawer()->DrawShadowPass();
 	}

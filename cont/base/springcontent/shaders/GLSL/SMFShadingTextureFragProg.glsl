@@ -18,6 +18,15 @@ uniform float waterLevel;
 const float SMF_INTENSITY_MULT = 210.0 / 255.0;
 const float SQUARE_SIZE = 8.0;
 
+// KT1 hook: HillShade (Core/TerrainTypes/HillShade.h): the hills' own shade. r: its height in the air, g: its height over the ground
+uniform sampler2D kt1HillTex;
+uniform vec4 kt1Hill; // 1 / elmos a texel, lowest height, height range (0: off), density
+float kt1HillLit(vec2 xz) {
+	if (kt1Hill.z <= 0.0) return 1.0;
+	float over = (texture(kt1HillTex, (xz * kt1Hill.x + 0.5) / vec2(textureSize(kt1HillTex, 0))).g * 2.0 - 1.0) * 32.0;
+	return 1.0 - smoothstep(0.0, 6.0, over) * kt1Hill.w;
+}
+
 vec3 GetVertex(ivec2 xy) {
 	xy = clamp(xy, ivec2(0), ivec2(mapSizeP1.xy));
 	return vec3(
@@ -93,7 +102,7 @@ void main() {
 	vec3 terrainNormal = CalcFragmentNormal(mapUV);
 	normalXZ = vec2(terrainNormal.x, terrainNormal.z);
 
-	float posNdotL = max(dot(terrainNormal, lightDir.xyz), 0.0);
+	float posNdotL = max(dot(terrainNormal, lightDir.xyz), 0.0) * kt1HillLit(floor(mapUV * mapSizeP1.xy) * SQUARE_SIZE);
 
 	vec3 lightVal = min((groundAmbientColor.rgb + groundDiffuseColor.rgb * posNdotL) * SMF_INTENSITY_MULT, vec3(1));
 

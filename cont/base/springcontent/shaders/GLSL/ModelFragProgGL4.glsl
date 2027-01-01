@@ -80,7 +80,17 @@ bool AlphaDiscard(float a) {
 	return ((alphaTestGT + alphaTestLT + alphaCtrl.w) == 0.0);
 }
 
+// KT1 hook: HillShade (Core/TerrainTypes/HillShade.h): the hills' own shade. r: its height in the air, g: its height over the ground
+layout(binding = 28) uniform sampler2D kt1HillTex;
+uniform vec4 kt1Hill; // 1 / elmos a texel, lowest height, height range (0: off), density
+float kt1HillLit(vec3 p) {
+	if (kt1Hill.z <= 0.0) return 1.0;
+	float top = kt1Hill.y + texture(kt1HillTex, (p.xz * kt1Hill.x + 0.5) / vec2(textureSize(kt1HillTex, 0))).r * kt1Hill.z;
+	return 1.0 - smoothstep(0.0, 6.0, top - p.y) * kt1Hill.w;
+}
+
 vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
+	float kt1Lit = mix(1.0, kt1HillLit(worldPos.xyz), kt1InWorld);
 	#if (USE_SHADOWS == 1)
 		// KT1 hook (bug 11, shadow acne on models; docs/fx/SHADOWS.md): the receiver moves out along its normal by 1 to 2.5
 		// shadow texels (more as the surface turns from the sun), so a face never compares against its own rasterised depth,
@@ -95,9 +105,9 @@ vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
 		                    + texture(shadowTex, kt1C + vec3( 0.5,  0.5, 0.0) * kt1Tx.xyx).r);
 		float sh = min(kt1Sh, smoothstep(0.0, 0.35, NdotL));
 		vec3 shColor = texture(shadowColorTex, shadowCoord.xy).rgb;
-		return mix(1.0, sh, shadowDensity.y) * shColor;
+		return min(mix(1.0, sh, shadowDensity.y) * shColor, vec3(kt1Lit));
 	#else
-		return vec3(1.0);
+		return vec3(kt1Lit);
 	#endif
 }
 

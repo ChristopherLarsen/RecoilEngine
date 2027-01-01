@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "Game/CameraHandler.h"
+#include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h" // KT1 hook: HillShade
 #include "GroundDecal.h"
 #include "GroundDecalHandler.h"
 #include "Game/KT1/Host/PictureCuts.h" // KT1 hook: AutoCut
@@ -491,6 +492,7 @@ bool CGroundDecalHandler::ReloadDecalShaders() {
 	decalShader->SetUniform("groundNormalTex", 5);
 	decalShader->SetUniform("shadowTex"      , 6);
 	decalShader->SetUniform("shadowColorTex" , 7);
+	decalShader->SetUniform("kt1HillTex"     , KT1::HillShade::UNIT); // KT1 hook: HillShade
 	decalShader->SetUniform("infoTex"        , 8);
 	decalShader->SetUniform("fogMaskTex"     , 9); // supcom
 
@@ -866,6 +868,7 @@ void CGroundDecalHandler::Draw()
 		decalShader->SetUniform("waterAbsorbColor", waterRendering->absorb.x, waterRendering->absorb.y, waterRendering->absorb.z);
 	}
 
+	KT1::HillShade::Bind(decalShader, sunLighting->groundShadowDensity); // KT1 hook: HillShade
 	decalShader->SetUniform("infoTexIntensityMul", float(infoTextureHandler->InMetalMode()) + 1.0f);
 	decalShader->SetUniform("distanceFade", distanceFade.x, distanceFade.y, distanceFade.z, distanceFade.w);
 	decalShader->SetUniform("curAdjustedFrame", std::max(gs->frameNum, 0) + globalRendering->timeOffset);
