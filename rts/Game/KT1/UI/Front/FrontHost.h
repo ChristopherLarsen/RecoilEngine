@@ -77,6 +77,7 @@ struct DialogButton {
 struct Dialog {
 	std::string title, text, html;
 	bool wide = false, menu = false;
+	bool outside = false;               // a click beside it closes it
 	std::vector<DialogButton> buttons;
 	Fn onClose;
 };

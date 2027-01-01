@@ -246,8 +246,23 @@ private:
 		d.wrap = false;
 		d.show = [this, i](const Value& v) { return Shown(rows[i], v); };
 		d.pick = [this, i](const Value& v) { Choose(i, v); };
-		return "<div class=\"th-row op-row\"><div class=\"th-text op-label\"" + Core::HudHost::RowColour(r.id) + ">" + Esc(r.restart ? T("options.next_start", One(r.label)) : r.label)
-			+ "</div><div class=\"op-ctl\">" + th.Drop(host.screen, "op" + std::to_string(i + 1), std::move(d)) + "</div></div>";
+		return "<div class=\"th-row op-row\">" + Label(r.id, r.label, r.restart ? T("options.next_start", One(r.label)) : r.label)
+			+ "<div class=\"op-ctl\">" + th.Drop(host.screen, "op" + std::to_string(i + 1), std::move(d)) + "</div></div>";
+	}
+	// the name, with a circled i before it: a click on either says what the option does
+	std::string Label(const std::string& id, const std::string& name, const std::string& text) {
+		const auto info = OptionInfo(id);
+		const auto at = "oi-" + id;
+		if (!info.empty()) host.screen.On(at, [this, name, info] { Explain(name, info); });
+		return "<div class=\"th-text op-label" + std::string(info.empty() ? "" : " info") + "\" id=\"" + at + "\"" + Core::HudHost::RowColour(id) + ">" + (info.empty() ? "" : InfoMark()) + Esc(text) + "</div>";
+	}
+	void Explain(const std::string& name, const std::string& info) {
+		Dialog d;
+		d.title = name;
+		d.text = info;
+		d.outside = true;
+		d.buttons.push_back({.label = T("options.info.close"), .primary = true, .cancel = true});
+		host.Open(std::move(d));
 	}
 	static std::string Shown(const OptionRow& r, const Value& v) {
 		if (r.id == "palette") for (const char* k: {"match", "cbsafe", "protan", "deutan", "tritan"}) if (v == Value(k)) return T(std::string("options.access.palette_") + k);
@@ -258,7 +273,7 @@ private:
 	}
 	std::string ButtonRow(const char* label, const char* id, const char* text, Fn fn) {
 		host.screen.On(id, std::move(fn));
-		return "<div class=\"th-row op-row\"><div class=\"th-text op-label\">" + TE(label) + "</div><div class=\"op-ctl op-btnctl\">" + th.Btn(id, T(text)) + "</div></div>";
+		return "<div class=\"th-row op-row\">" + Label(id, T(label), T(label)) + "<div class=\"op-ctl op-btnctl\">" + th.Btn(id, T(text)) + "</div></div>";
 	}
 	static std::string Heading(const std::string& text) { return "<div class=\"op-head\"><span class=\"th-label op-headtext\">" + Esc(text) + "</span></div>"; }
 	std::string Controls() {

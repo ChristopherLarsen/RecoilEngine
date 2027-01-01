@@ -69,6 +69,7 @@ protected:
 			Close();
 		});
 		OnClick("backdrop", [this] { Call("WG.hudModal.CloseTop"); });
+		for (const char* id: {"opt-info-back", "opt-info-close"}) OnClick(id, [this] { Explain({}); });
 	}
 	void Taken() override {
 		rows.clear();
@@ -100,7 +101,10 @@ protected:
 			if (ArgString(0) == "options") Close();
 			else Open();
 		} else if (name == "open") Open();
-		else if (name == "close") Close();
+		else if (name == "close") {
+			if (explaining) Explain({});   // Esc closes the explanation first
+			else Close();
+		}
 		else if (name == "apply") Apply();
 		else if (name == "tab") {
 			tab = ArgString(0);
@@ -225,7 +229,8 @@ private:
 		for (size_t i = 0; i < rows.size(); ++i) {
 			if (rows[i].tab != tab) continue;
 			const auto n = std::to_string(i + 1);
-			list += "<div class=\"orow\"><div class=\"olabel\"" + Core::HudHost::RowColour(rows[i].id) + ">" + Esc(rows[i].label) + "</div><div class=\"obtn-s\" id=\"op-" + n + "-dn\">&lt;</div><div class=\"ovalue\">"
+			const bool info = !Front::OptionInfo(rows[i].id).empty();
+			list += "<div class=\"orow\"><div class=\"olabel" + std::string(info ? " info" : "") + "\" id=\"oi-" + n + "\"" + Core::HudHost::RowColour(rows[i].id) + ">" + (info ? Front::InfoMark() : "") + Esc(rows[i].label) + "</div><div class=\"obtn-s\" id=\"op-" + n + "-dn\">&lt;</div><div class=\"ovalue\">"
 				+ Esc(Show(rows[i])) + "</div><div class=\"obtn-s\" id=\"op-" + n + "-up\">&gt;</div></div>";
 		}
 		if (list.empty()) list = "<div class=\"ohead\">These settings come in a later build.</div>";
@@ -235,7 +240,17 @@ private:
 			const auto id = "op-" + std::to_string(i + 1);
 			OnClick(id + "-dn", [this, i] { Step(i, -1); });
 			OnClick(id + "-up", [this, i] { Step(i, 1); });
+			if (!Front::OptionInfo(rows[i].id).empty()) OnClick("oi-" + std::to_string(i + 1), [this, i] { if (i < rows.size()) Explain(rows[i].label, Front::OptionInfo(rows[i].id)); });
 		}
+	}
+	void Explain(const std::string& name, const std::string& info = {}) {   // no name: closed
+		explaining = !name.empty();
+		if (explaining) {
+			HudKit::Text("opt-info-name", Esc(name));
+			HudKit::Text("opt-info-text", Esc(info));
+			HudKit::Text("opt-info-close", Front::TE("options.info.close"));
+		}
+		for (const char* id: {"opt-info-back", "opt-info"}) HudKit::Class(id, "hidden", !explaining);
 	}
 	void Open() {
 		VideoRows();
@@ -244,11 +259,15 @@ private:
 		Render();
 		Call("WG.hudNative.OpenModal", {std::string(NAME), std::string("options"), std::string("close")});
 	}
-	void Close() { Call("WG.hudModal.Closed", {std::string("options")}); }
+	void Close() {
+		Explain({});
+		Call("WG.hudModal.Closed", {std::string("options")});
+	}
 
 	std::vector<Row> rows;
 	std::vector<std::string> tabs;
 	std::string tab = "Gameplay";
+	bool explaining = false;
 	std::unique_ptr<Front::Host> front;   // the video rows' host: no document, only their asks
 	std::vector<Front::OptionRow> video;
 };

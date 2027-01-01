@@ -296,6 +296,13 @@ std::vector<Value> List(const Value& table) {
 
 } // namespace
 
+std::string OptionInfo(const std::string& id) {
+	const auto key = "options.info." + id;
+	const auto text = T(key);
+	return text == key || text.starts_with("[!") ? std::string() : text;
+}
+std::string InfoMark() { return "<span class=\"op-i\">i</span>"; }
+
 std::string OptionRow::Text(const Value& v) const {
 	if (show) return show(v);
 	if (v.kind == Value::Kind::Bool) return T(v.b ? "options.on" : "options.off");
