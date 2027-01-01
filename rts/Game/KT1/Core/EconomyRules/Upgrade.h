@@ -173,6 +173,9 @@ public:
 	virtual void AddUpkeep(UnitId unit, float energyPerSecond) = 0;
 	virtual void Clear(UnitId unit) = 0;      // the whole queue, before an immediate upgrade starts
 	virtual void Started(UnitId unit, const Task& task) = 0;  // a task was made
+	// owner 2027-01-01, PARITY: a factory at work on its upgrade takes orders for what the target builds, kept for the target
+	// (Tech::Start holds them). target NONE: the upgrade is off, and those orders with it. Not called at a completion.
+	virtual void Offer(UnitId, int /*target*/) {}
 	virtual void Chained(UnitId unit, float step) = 0;        // and given a later step of the chain to go on to
 	// resource: 0 mass, 1 energy; false: no such army
 	virtual bool Store(int team, int resource, float& stored, float& storage) = 0;

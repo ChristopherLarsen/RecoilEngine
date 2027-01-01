@@ -2,8 +2,13 @@
 
 
 #include "FactoryCAI.h"
+
+#include <map>
+#include <set>
+
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -142,6 +147,50 @@ CFactoryCAI::CFactoryCAI(CUnit* owner): CCommandAI(owner)
 			buildOptions[c.id] = 0;
 			possibleCommands.push_back(commandDescriptionCache.GetPtr(std::move(c)));
 		}
+	}
+}
+
+
+void CFactoryCAI::OfferUpgrade(const UnitDef* target)
+{
+	const auto builds = [](const UnitDef* def) {
+		std::map<int, int> ids; // by place in the list, the same on every machine
+		if (def != nullptr)
+			for (const auto& bi: def->buildOptions)
+				if (const UnitDef* ud = unitDefHandler->GetUnitDefByName(bi.second); ud != nullptr)
+					ids.emplace(bi.first, -ud->id);
+		return ids;
+	};
+
+	std::set<int> own;
+	for (const auto& [place, id]: builds(owner->unitDef)) own.insert(id);
+
+	// an earlier offer goes first, its orders with it
+	for (size_t i = possibleCommands.size(); i-- > 0; ) {
+		const int id = possibleCommands[i]->id;
+		if (id < 0 && !own.contains(id))
+			RemoveCommandDescription(i);
+	}
+
+	for (const auto& [place, id]: builds(target)) {
+		if (buildOptions.find(id) != buildOptions.end())
+			continue;
+
+		if (KT1::MatchOptionsApi::Restricted(-id))
+			continue;
+
+		const UnitDef* ud = unitDefHandler->GetUnitDefByID(-id);
+		SCommandDescription c;
+
+		c.id   = id;
+		c.type = CMDTYPE_ICON;
+
+		c.action    = "buildunit_" + StringToLower(ud->name);
+		c.name      = ud->name;
+		c.mouseicon = c.name;
+		c.tooltip   = GetUnitDefBuildOptionToolTip(ud, c.disabled = (ud->maxThisUnit <= 0));
+
+		InsertCommandDescription(possibleCommands.size(), std::move(c));
 	}
 }
 

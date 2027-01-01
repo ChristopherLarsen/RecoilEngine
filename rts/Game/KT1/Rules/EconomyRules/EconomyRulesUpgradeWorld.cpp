@@ -26,6 +26,7 @@
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 
@@ -162,6 +163,12 @@ void UpgradeWorld::AddUpkeep(CR::UnitId unit, float energyPerSecond) {
 
 void UpgradeWorld::Started(CR::UnitId unit, const CR::Upgrade::Task& task) {
 	CR::ReportStarted(unit, task, Reporter(checking));
+}
+
+void UpgradeWorld::Offer(CR::UnitId unit, int target) {
+	auto* u = Writable(checking, unit);
+	auto* factory = u != nullptr ? dynamic_cast<CFactoryCAI*>(u->commandAI) : nullptr;
+	if (factory != nullptr) factory->OfferUpgrade(target != CR::NONE ? unitDefHandler->GetUnitDefByID(target) : nullptr);
 }
 
 void UpgradeWorld::Chained(CR::UnitId unit, float step) { CR::ReportChain(unit, step, Reporter(checking)); }

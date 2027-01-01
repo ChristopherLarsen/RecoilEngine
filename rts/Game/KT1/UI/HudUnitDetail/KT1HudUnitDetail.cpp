@@ -131,11 +131,11 @@ private:
 		if (!brief) rml += Armour(*def) + D::EconomyRml(*def);
 		const auto given = U::GivenName(*target);   // 02-089
 		if (readable) rml += Queue(*def);
-		Write(Esc(given.empty() ? def->title : given), std::move(rml));
+		Write(Esc(given.empty() ? HudData::UnitName(def->name, def->title) : given), std::move(rml));
 	}
 
 	static std::string Identify(const U::Def& def) {
-		std::string out = "<div class=\"ud-sec\"><div class=\"ud-name\">" + Esc(def.title) + "</div>";
+		std::string out = "<div class=\"ud-sec\"><div class=\"ud-name\">" + Esc(HudData::UnitName(def.name, def.title)) + "</div>" + HudData::CallSignLine(def.name);
 		if (const auto line = K::ClassLine(def); !line.empty()) out += "<div class=\"ud-class\">" + Esc(line) + "</div>";
 		const auto tier = K::ClassOf(def).tier;
 		const auto desc = HudData::UnitText(def.name, "desc");

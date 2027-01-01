@@ -321,6 +321,9 @@ inline int OptionTab(const Def& def, bool factoryOnly) {
 	const int tier = MenuTier(def);
 	return factoryOnly && tier > T1 && def.factory && def.Structure() ? tier - 1 : tier;
 }
+// owner 2027-01-01, PARITY: a factory offers only its next tier; what lies behind that comes once it has upgraded, so a tab
+// above the factory's own tier stays locked
+inline bool StepOffered(const Def& source, const Def& step) { return !source.factory || MenuTier(step) <= MenuTier(source) + 1; }
 inline int UpgradeTab(const Def& target, bool factoryOnly, bool builderLed) {
 	return factoryOnly || builderLed ? OptionTab(target, factoryOnly) : T1;
 }
@@ -635,6 +638,7 @@ struct CardContext {
 	// Item 11/16 of the first-minute plan. tr: the localized text of a key, empty: none (the English fallback is used).
 	std::function<std::string(const std::string&, const HudKit::TextArgs&)> tr;
 	std::string upgradeTitle;                    // the localized name of the def customParams.eco_upgrade_to names, empty: none
+	std::string name, callSign;                  // its own name, empty: the title; the call sign line, ready markup
 	std::string presetUpgrades;                  // the upgrades the def starts with (customParams.cmd_preset), named
 	std::string armourKind, armourLine;          // its armour class and the damage types it does not take in full
 };
@@ -705,13 +709,13 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	using HudKit::Esc;
 	if (c.mode == "off") return {};
 	const bool full = c.mode != "limited";
-	std::string rml = "<div class=\"dc-name\">" + Esc(def.title) + "  (T" + TierLabel(def) + ")";
+	std::string rml = "<div class=\"dc-name\">" + Esc(c.name.empty() ? def.title : c.name) + "  (T" + TierLabel(def) + ")";
 	if (c.builder) {
 		std::string upper = c.key;
 		for (auto& ch: upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
 		if (!upper.empty()) rml += "  [" + Esc(upper) + "]";
 	}
-	rml += "</div>";
+	rml += "</div>" + c.callSign;
 	const auto div = [&](const char* cls, const std::string& text) {
 		rml += (*cls == '\0' ? std::string("<div>") : std::string("<div class=\"") + cls + "\">") + text + "</div>";
 	};

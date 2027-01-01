@@ -139,6 +139,10 @@ inline UnitClass ClassOf(const Def& def) {
 	out.domain = ClassName(parts.front());
 	return out;
 }
+// owner 2027-01-01: a unit's call sign, its own line under the name; a unit without one shows the placeholder, in red
+inline std::string CallSignLine(const std::string& sign, const std::string& placeholder) {
+	return sign.empty() ? "<div class=\"callsign none\">" + Esc(placeholder) + "</div>" : "<div class=\"callsign\">" + Esc(sign) + "</div>";
+}
 // "T2 · Land · Artillery · Arachnid"; empty when the code says nothing
 inline std::string ClassLine(const Def& def) {
 	const auto c = ClassOf(def);

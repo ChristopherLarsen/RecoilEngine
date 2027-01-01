@@ -146,6 +146,8 @@ public:
 	}
 	void Suspend(UnitId u, bool on) override { did.push_back("suspend " + std::to_string(u) + (on ? " 1" : " 0")); }
 	void Clear(UnitId u) override { did.push_back("clear " + std::to_string(u)); }
+	std::vector<std::pair<UnitId, int>> offers;
+	void Offer(UnitId u, int target) override { offers.emplace_back(u, target); }
 	void AddUpkeep(UnitId u, float e) override { did.push_back("upkeep " + std::to_string(u) + " " + Num(e)); }
 	void Started(UnitId u, const Task& t) override {
 		did.push_back("started " + std::to_string(u) + " " + std::to_string(t.target) + " " + Num(t.work) + " " + Num(t.m) +
@@ -322,6 +324,25 @@ KT1_CASE("ECOR-UP-CHAIN-WANT", "a later step of the chain is kept; the target it
 	up.Command(2, MEX1, UP, false, false, 99.0f, w);                // any other number is kept, as the Lua
 	KT1_CHECK(up.Find(2)->chainTo && *up.Find(2)->chainTo == 99.0f);
 	KT1_CHECK(!w.did.empty() && w.did.back() == "chained 2 99");
+}
+
+KT1_CASE("ECOR-UP-OFFER", "owner 2027-01-01: the target's products are offered from the order on, taken back at a cancel, and left alone at a completion") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	using Offers = std::vector<std::pair<UnitId, int>>;
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(w.offers == Offers({{1, MEX2}}));
+	up.Command(1, MEX1, UP, true, false, std::nullopt, w);
+	KT1_CHECK(w.offers == Offers({{1, MEX2}, {1, NONE}}));
+	w.offers.clear();
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Grant(1, up.Find(1)->serial, 1.0f, 1.0f, w).done);   // the new factory takes the queue over, so nothing is dropped
+	KT1_CHECK(w.offers == Offers({{1, MEX2}}));
+	w.units[2] = {TUNE};
+	up.Command(2, TUNE, ENH, false, false, std::nullopt, w);
+	KT1_CHECK(w.offers.size() == 1);                                  // an enhancement builds nothing new
 }
 
 KT1_CASE("ECOR-UP-CANCEL", "a right click or STOP returns the paid share, clipped to the storage") {

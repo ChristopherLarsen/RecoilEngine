@@ -94,11 +94,8 @@ void HudBuild::DeckTabs(const Model& model, const std::vector<int>& sel) {
 	if (deck == Deck::Factory && type != B::SELECTION) {
 		for (int t = B::T1; t <= B::SUPER; ++t) {
 			const bool can = usable[B::BUILD][t] > 0;
-			const bool up = !can && upgradeItem && t == std::max<int>(B::T1, tierStep);
 			if (t == B::SUPER && !can) continue;
-			const bool blocked = up && !upgradeItem->why.empty();
-			const char* tip = blocked ? upgradeItem->why.c_str() : up ? "Upgrade the factory" : can ? nullptr : "Upgrade the factory first";
-			tiers += B::Tab("bt-t" + std::to_string(t + 1), t == tier, can || (up && !blocked), B::TIER_LABEL[t], tip);
+			tiers += B::Tab("bt-t" + std::to_string(t + 1), t == tier, can, B::TIER_LABEL[t], can ? nullptr : "Upgrade the factory first");
 		}
 		if (usable[B::BUILD][B::TEMPLATES] > 0) tiers += B::Tab("bt-t" + std::to_string(B::TEMPLATES + 1), tier == B::TEMPLATES, true, "TPL", "Templates");
 	}
@@ -119,9 +116,7 @@ void HudBuild::DeckTabs(const Model& model, const std::vector<int>& sel) {
 	}
 	if (!set("build-tierbar", lastTiers, tiers)) return;
 	for (int t = B::T1; t <= B::TEMPLATES; ++t)
-		OnClick("bt-t" + std::to_string(t + 1), [this, t] {
-			if (!OpenTier(t) && upgradeItem && t == std::max<int>(B::T1, tierStep)) ClickItem(Item(*upgradeItem), 0, 0);
-		});
+		OnClick("bt-t" + std::to_string(t + 1), [this, t] { OpenTier(t); });
 }
 
 void HudBuild::DeckGrid(const Model& model) {

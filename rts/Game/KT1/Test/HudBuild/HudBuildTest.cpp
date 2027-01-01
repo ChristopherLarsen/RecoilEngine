@@ -384,6 +384,15 @@ KT1_CASE("HUD-BUILD-SPLIT", "only factory selections shift the next factory down
 	d.params["tier"] = "1";
 	KT1_CHECK(OptionTab(d, true) == T1);
 }
+KT1_CASE("HUD-BUILD-LOCKED-TIER", "owner 2027-01-01: a factory offers its next tier only, so the tabs over its own stay locked; other chains are whole") {
+	HK::Def one, two, three;
+	one.params["tier"] = "1"; two.params["tier"] = "2"; three.params["tier"] = "3";
+	for (auto* d: {&one, &two, &three}) d->factory = true;
+	KT1_CHECK(StepOffered(one, two) && !StepOffered(one, three) && StepOffered(two, three));
+	KT1_CHECK(UpgradeTab(two, true, true) == T1 && UpgradeTab(three, true, true) == T2);   // the upgrade is on the open tab
+	one.factory = false;                     // an extractor
+	KT1_CHECK(StepOffered(one, three));
+}
 KT1_CASE("HUD-BUILD-RESTRICTIONS", "17-014 hide restrictions and tier dependencies by default but keep cap refusals visible") {
 	KT1_CHECK(HiddenOption(true, "Restricted in this game", false));
 	KT1_CHECK(HiddenOption(true, "Needs a tier 2 factory", false));
@@ -431,6 +440,11 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	KT1_CHECK(Card(d, c).find("Yellow mark") == std::string::npos);   // all of them can: no mark, no line
 	c.some = 1;
 	KT1_CHECK(Card(d, c).find("Yellow mark: only 1 of the 2 selected kinds of builder can build this") != std::string::npos);
+	KT1_CHECK(rml.find("callsign") == std::string::npos);
+	c.name = "Class-6 Render";              // owner 2027-01-01: its own name, and the call sign on the next line
+	c.callSign = HK::CallSignLine("", "call sign");
+	KT1_CHECK(Card(d, c).starts_with("<div class=\"dc-name\">Class-6 Render  (T2)  [Q]</div><div class=\"callsign none\">call sign</div>"));
+	KT1_CHECK(HK::CallSignLine("Kraken & Co", "call sign") == "<div class=\"callsign\">Kraken &amp; Co</div>");
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("Vision") == std::string::npos);
 	c.mode = "off";

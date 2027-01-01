@@ -168,7 +168,7 @@ private:
 		const auto* def = U::Of(L, *id);
 		if (def == nullptr && last != seen.end()) def = U::Find(last->second.def);
 		if (def == nullptr) return {};
-		std::string out = "<div class=\"ic-name\">" + Esc(def->title) + "</div><div class=\"ic-desc\" id=\"ic-contact\">Radar contact</div>";
+		std::string out = "<div class=\"ic-name\">" + Esc(HudData::UnitName(def->name, def->title)) + "</div><div class=\"ic-desc\" id=\"ic-contact\">Radar contact</div>";
 		if (last != seen.end()) out += Action("ic-seen", "Last seen " + K::Age(static_cast<float>(M::Frame() - last->second.frame) / M::FramesPerSecond()));
 		return out;
 	}
@@ -184,7 +184,8 @@ private:
 		if (!face.empty()) out += "<div class=\"ic-port\" id=\"ic-port\">" + face + "</div>";
 		if (field != Field::Own) out += OwnerLine(facts.team);
 		const auto given = U::GivenName(u);
-		out += "<div class=\"ic-name\">" + Esc(given.empty() ? def.title : given) + (tier.empty() ? std::string() : "  T" + Esc(tier)) + "</div>";
+		out += "<div class=\"ic-name\">" + Esc(given.empty() ? HudData::UnitName(def.name, def.title) : given) + (tier.empty() ? std::string() : "  T" + Esc(tier)) + "</div>"
+			+ HudData::CallSignLine(def.name);
 		auto line = K::ClassLine(def);
 		if (line.empty() && !def.tooltip.empty() && !def.tooltip.ends_with("(development roster)")) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
 		if (!line.empty()) out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";

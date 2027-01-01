@@ -13,6 +13,8 @@ class CUnit;
 class CFeature;
 struct Command;
 
+struct UnitDef;
+
 class CFactoryCAI final : public CCommandAI
 {
 public:
@@ -28,6 +30,9 @@ public:
 
 	void InsertBuildCommand(CCommandQueue::iterator& it, const Command& c);
 	bool RemoveBuildCommand(CCommandQueue::iterator& it);
+
+	// KT1 hook (owner 2027-01-01): while the factory upgrades it also takes orders for what the target builds; nullptr: no more
+	void OfferUpgrade(const UnitDef* target);
 
 	void DecreaseQueueCount(const Command& c, int& buildOption);
 	void FactoryFinishBuild(const Command& command);

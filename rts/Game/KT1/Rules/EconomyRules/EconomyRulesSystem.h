@@ -97,6 +97,7 @@ public:
 	void Clear(CR::UnitId unit) override;
 	void AddUpkeep(CR::UnitId unit, float energyPerSecond) override;
 	void Started(CR::UnitId unit, const CR::Upgrade::Task& task) override;
+	void Offer(CR::UnitId unit, int target) override;
 	void Chained(CR::UnitId unit, float step) override;
 	bool Store(int team, int resource, float& stored, float& storage) override;
 	void SetStore(int team, int resource, float value) override;
