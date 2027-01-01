@@ -14,8 +14,10 @@
 #include "Game/KT1/Draw/UnitMaterial/BlockMesh.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Map/ReadMap.h"
+#include "Rendering/DepthBufferCopy.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Sim/Misc/GlobalConstants.h"
 
@@ -48,6 +50,7 @@ bool SiteFloorRenderer::Init() {
 	if (gl == nullptr) return false;
 	gl->shader->Enable();
 	gl->shader->SetUniform("heightTex", 0);
+	gl->shader->SetUniform("groundDepth", 1);
 	gl->shader->Disable();
 	return true;
 }
@@ -69,11 +72,21 @@ void SiteFloorRenderer::Draw(std::span<const SiteFloor> floors, const FrameFacts
 	sh.SetUniformMatrix4x4("viewProj", false, &cam.viewProj.m[0]);
 	sh.SetUniform("mapSize", static_cast<float>(mapDims.mapx * SQUARE_SIZE), static_cast<float>(mapDims.mapy * SQUARE_SIZE));
 	sh.SetUniform("now", now);
+	// DESIGN: a hundredth of the way: covers 99 of 100 places from 650 elmos off on five of our maps (QA 2027-01-01, FOR-1298.md)
+	sh.SetUniform("eye", cam.pos.x, cam.pos.y, cam.pos.z, 0.01f);
+	const bool ground = depthBufferCopy != nullptr && depthBufferCopy->IsValid(false);   // the soft particles' copy
+	sh.SetUniform("window", static_cast<float>(globalRendering->viewPosX), static_cast<float>(globalRendering->viewPosY),
+		globalRendering->supportClipSpaceControl ? 1.0f : 0.5f, ground ? 1.0f : 0.0f);   // DESIGN: clip depth 0..1 or -1..1
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, ground ? depthBufferCopy->GetDepthBufferTexture(false) : 0);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, heights);
 	gl->vao.Bind();
 	glDrawArraysInstanced(GL_TRIANGLES, 0, gl->vertices, count);
 	gl->vao.Unbind();
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	sh.Disable();
 	glPolygonOffset(0.0f, 0.0f);
