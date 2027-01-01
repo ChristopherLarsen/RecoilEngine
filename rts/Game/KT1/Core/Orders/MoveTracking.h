@@ -64,9 +64,15 @@ MoveTrack RedirectedTrack(uint32_t tag, float gx, float gz, float aimX, float ai
 void NoteGain(MoveTrack& m, float dist, Step now, const TrackParams& p);
 void NoteSpeed(MoveTrack& m, float speed, Step now, const TrackParams& p);
 void ForcedStop(MoveTrack& m, float x, float z, Step now);   // stunned, carried or under construction: the clocks wait
-// keeps the last position of progress; true when the unit has not moved progressMin for the give-up time (the caller
+// keeps the last position of progress; true when the unit has not moved progressMin for `wait` steps (the caller
 // then asks whether anything ahead of it is moving)
-bool WaitedByPosition(MoveTrack& m, float x, float z, Step now, const TrackParams& p);
+bool WaitedByPosition(MoveTrack& m, float x, float z, Step now, const TrackParams& p, float wait);
+// PARITY: faf-re CAiPathNavigator.cpp:1833-1863: no change of place at all, a push included, for more than 30 ticks in a row
+bool AtRest(const MoveTrack& m, Step now);
+// DESIGN (PTH-002-J, pr-move-107): the original has no clock by place. Ours stays where units jostle for a place at one goal, for they come to
+// rest later here than there; and for one pushed about elsewhere only as a backstop, 12 x 5 s, the minute that L23305 proved on the gap
+inline constexpr float GOAL_CROWD_ELMO = 96.0f, NUDGED_GIVE_UPS = 12.0f;
+float PlaceClock(const MoveTrack& m, float dist, Step now, const TrackParams& p);   // the steps WaitedByPosition waits, with SupComRestClock
 bool IsStuck(const MoveTrack& m, float dist, Step now, const TrackParams& p);   // standing without gaining, not owed a fill
 bool EndsAtRedirectStop(const MoveTrack& m, float dist, Step now, const TrackParams& p);
 bool ShortOfGoal(float x, float z, float gx, float gz, const TrackParams& p);   // farther than arrival radius plus slack

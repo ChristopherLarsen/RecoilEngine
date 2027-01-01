@@ -780,6 +780,49 @@ KT1_RATE_CASE("ORD-TRK-STEP-NUDGED", "PTH-002-G: a unit its neighbours push abou
 	KT1_CHECK_EQ(sim.failed.size(), 1u);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-REST-CLOCK", "pr-move-107: an order ends after over 30 ticks at rest, not after 5 s in one place while the unit still gets on by small steps") {
+	const int sps = testCase.StepsPerSecond();
+	const auto ends = [&](bool on, bool nudged, float x) {   // the step its order ends, NO_STEP: not in half a minute
+		Sim sim(sps);
+		Unit& u = sim.Mover(3, FOLLOWER);
+		u.route.restClock = on;
+		u.route.moved = nudged;
+		u.facts.x = x;
+		sim.Run(0, 30 * sps);
+		return sim.failed.empty() ? NO_STEP : sim.failed[0].step;
+	};
+	Sim sim(sps);
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp), period = sim.run.params.period;
+	constexpr float FAR_OFF = 100, IN_CROWD = 810;                      // Mover's goal is at 900
+	KT1_CHECK_EQ(ends(false, true, FAR_OFF), giveUp);                 // the fault: L23299, 8 of 9 orders ended so at the gap
+	KT1_CHECK_EQ(ends(true, true, FAR_OFF), NO_STEP);
+	KT1_CHECK_EQ(ends(true, true, IN_CROWD), giveUp);         // in the crowd at its goal: as before (PTH-002-J)
+	KT1_CHECK(ends(false, false, FAR_OFF) < 3 * sps);
+	const Step rest = ends(true, false, FAR_OFF);                     // dead still: after 3 s, not before
+	KT1_CHECK(rest > 3 * sps && rest <= 3 * sps + 2 * period);
+	// let go after a long shove it ends once it has stood for the 30 ticks, and behind others that stand too
+	Unit& u = sim.Mover(3, FOLLOWER);
+	u.route.restClock = true;
+	u.route.moved = true;
+	u.ahead = {{9, 0}};
+	sim.Run(0, 20 * sps);
+	KT1_CHECK(sim.failed.empty());
+	u.route.moved = false;
+	sim.Run(20 * sps + 1, 23 * sps - period);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(23 * sps - period + 1, 24 * sps);
+	KT1_CHECK_EQ(sim.failed.size(), 1u);
+	// shoved for over a minute it does end
+	Sim shoved(sps);
+	Unit& v = shoved.Mover(3, FOLLOWER);
+	v.route.restClock = true;
+	v.route.moved = true;
+	shoved.Run(0, 12 * giveUp - 1);
+	KT1_CHECK(shoved.failed.empty());
+	shoved.Run(12 * giveUp, 12 * giveUp + period);
+	KT1_CHECK_EQ(shoved.failed.size(), 1u);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-TRAFFIC", "PTH-002-E: held up by passing traffic an order lasts, also as the way comes free; then its clocks run anew") {
 	const auto held = [&](Sim& sim, bool on) -> Unit& {
 		Unit& u = sim.Mover(3, FOLLOWER);

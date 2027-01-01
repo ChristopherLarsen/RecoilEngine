@@ -110,13 +110,13 @@ KT1_RATE_CASE("ORD-TRK-GIVEUP", "give up after give_up_time in one place; a forc
 	const Step giveUp = static_cast<Step>(p.giveUp);
 	MoveTrack m = BeginTrack(7, 900, 100, 0, 100, 100);
 	KT1_CHECK_EQ(GiveUpDue(m, p), NO_STEP);
-	KT1_CHECK(!WaitedByPosition(m, 100, 100, 3, p));
+	KT1_CHECK(!WaitedByPosition(m, 100, 100, 3, p, p.giveUp));
 	KT1_CHECK_EQ(GiveUpDue(m, p), 3 + giveUp);
-	KT1_CHECK(!WaitedByPosition(m, 107.9f, 100, 2 + giveUp, p));
-	KT1_CHECK(WaitedByPosition(m, 107.9f, 100, 3 + giveUp, p));
+	KT1_CHECK(!WaitedByPosition(m, 107.9f, 100, 2 + giveUp, p, p.giveUp));
+	KT1_CHECK(WaitedByPosition(m, 107.9f, 100, 3 + giveUp, p, p.giveUp));
 	KT1_CHECK_EQ(m.axAt, 3);
 	// 8 elmos is progress: the anchor moves
-	KT1_CHECK(!WaitedByPosition(m, 108, 100, 400, p));
+	KT1_CHECK(!WaitedByPosition(m, 108, 100, 400, p, p.giveUp));
 	KT1_CHECK_EQ(GiveUpDue(m, p), 400 + giveUp);
 	m.still = 4;
 	ForcedStop(m, 200, 100, 500);
