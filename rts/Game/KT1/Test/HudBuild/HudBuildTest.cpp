@@ -145,6 +145,9 @@ KT1_CASE("HUD-BUILD-QUEUE", "adding behind a run, moving a run and the drag's or
 	KT1_CHECK(StackDrop(12, true, true, false) == 1 && StackDrop(12, true, false, true) == 5);
 	KT1_CHECK(StackDrop(12, true, true, true) == 10 && StackDrop(3, true, true, true) == 3);
 	KT1_CHECK(!SingleQueue(0) && SingleQueue(1) && !SingleQueue(2));
+	using S = std::string_view;
+	KT1_CHECK(S(CountClass(0)) == "" && S(CountClass(1)) == "" && S(CountClass(2)) == " n1" && S(CountClass(9)) == " n1");
+	KT1_CHECK(S(CountClass(10)) == " n2" && S(CountClass(99)) == " n2" && S(CountClass(100)) == " n3" && S(CountClass(1000)) == " n3");
 	KT1_CHECK(StepOf("4") == 4 && StepOf("") == 5 && StepOf("0") == 5 && StepOf("10") == 5 && StepOf("x") == 5 && StepOf("-3") == 5);
 }
 KT1_CASE("HUD-BUILD-REPLACE", "DS-000224, DS-000225: Alt replace keeps the unit being built and resets every selected factory, also one that does not offer the item") {

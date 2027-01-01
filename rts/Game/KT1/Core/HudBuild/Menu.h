@@ -140,6 +140,8 @@ inline bool OneKind(const std::vector<Kind>& kinds) {
 
 // A visible, editable queue belongs to a sole selection, including during a change of selection.
 inline bool SingleQueue(size_t selectionSize) { return selectionSize == 1; }
+// The class a queue cell takes for the digits of its count, which stand beside the unit: "" for one unit, which shows no count.
+inline const char* CountClass(int count) { return count <= 1 ? "" : count < 10 ? " n1" : count < 100 ? " n2" : " n3"; }   // DESIGN: digits
 // PARITY:26-037. Right-click removes a whole stack unless fine deselection is on.
 // The option "improvedesel" as stored (off until set) and the RmlUi button: only the right one takes part of a stack.
 inline bool FineDrop(std::optional<bool> improved, int button) { return button == 1 && improved.value_or(false); }

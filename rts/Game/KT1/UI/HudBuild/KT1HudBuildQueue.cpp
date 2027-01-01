@@ -113,7 +113,7 @@ std::string HudBuild::FactoryQueue(int f) {
 		const auto* def = U::Find(run.def);
 		std::string body = Esc(def == nullptr ? std::string() : def->title);
 		if (const auto picture = Image(def, ICON, true); !picture.empty()) body = Corner(def, ICON) + picture;
-		rml += "<div class=\"bcell\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
+		rml += std::string("<div class=\"bcell") + B::CountClass(n) + "\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
 		if (ahead) *ahead -= n;
 		queue.push_back(QueueCell::Production(f, i, run));
 	}
@@ -171,7 +171,7 @@ void HudBuild::Queue() {
 			if (!shared) rml = "<div class=\"qnote\">Several queues</div>";
 			else for (const auto& run: first) {
 				const auto* def = U::Find(run.def);
-				rml += "<div class=\"bcell ghost\">" + (run.n > 1 ? Fmt("<span class=\"count\">%d</span>", run.n) : std::string()) + Image(def, ICON, true) + "</div>";
+				rml += std::string("<div class=\"bcell ghost") + B::CountClass(run.n) + "\">" + (run.n > 1 ? Fmt("<span class=\"count\">%d</span>", run.n) : std::string()) + Image(def, ICON, true) + "</div>";
 			}
 		}
 	}
