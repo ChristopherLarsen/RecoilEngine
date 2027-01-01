@@ -223,6 +223,7 @@ private:
 		std::vector<int32_t> spinPieces, spinAxes;
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
+		std::vector<KT1::Core::UnitAnim::Misc::CraneWay> craneWays;   // one per crane, or none: the shared angles
 		std::vector<KT1::Core::UnitScript::CrawlerRun> crawlers;   // pm/loco.lua: both belt runs, or none
 		int prop2 = -1;                       // a ship's second propeller
 		float wheelTrack = 0;                 // how far out the wheels stand, elmos

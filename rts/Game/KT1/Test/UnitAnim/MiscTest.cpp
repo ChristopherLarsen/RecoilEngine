@@ -3,6 +3,8 @@
 
 #include <vector>
 
+#include <cmath>
+
 #include "Game/KT1/Core/UnitAnim/Misc.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -53,6 +55,23 @@ KT1_CASE("ANM-MISC-03", "cranes: a busy slot turns out with the weave and droops
 	KT1_CHECK(c[3].piece == 21 && c[3].axis == 2 && c[3].dest == -0.2f);
 	KT1_CHECK(c[5].piece == 23 && c[5].axis == 2 && c[5].dest == 0.2f);
 	c.clear(); Misc::Cranes(yaw, arm, 0u, 0.5f, r, c);
+	KT1_CHECK(c[0].dest == 0 && c[1].dest == 0);
+}
+
+KT1_CASE("ANM-MISC-CRANE-WAY", "an air pad's crane turns to its own pad and lowers its arm, whichever way the model lays it out") {
+	const auto atan2 = [](float y, float x) { return std::atan2(y, x); };
+	const auto near = [](float a, float b) { return std::fabs(a - b) < 0.02f; };
+	const auto human = Misc::WayOf(0, 16.3f, 12.7f, 11.4f, atan2);       // the arm ahead, the pad at its right: the shared 48 degrees
+	KT1_CHECK(near(human.out, -0.838f) && human.axis == 0 && human.down == 1);
+	const auto arachnid = Misc::WayOf(12.2f, 0, 14.8f, 0, atan2);        // already over its pad
+	KT1_CHECK(near(arachnid.out, 0) && arachnid.axis == 2 && arachnid.down == -1);
+	const auto grey = Misc::WayOf(0, -6.7f, 4.2f, -4.2f, atan2);
+	KT1_CHECK(near(grey.out, 0.785f) && grey.axis == 0 && grey.down == -1);
+	const Misc::CraneWay ways[4] = {human, arachnid, grey, arachnid};
+	const int32_t yaw[4] = {10, 11, 12, 13}, arm[4] = {20, 21, 22, 23};
+	std::vector<MiscCall> c;
+	Misc::Cranes(yaw, arm, 0b0010u, 0.0f, {-0.8f, 0.1f, 0.2f, 0.4f, 0.5f}, c, ways);
+	KT1_CHECK(c[2].piece == 11 && near(c[2].dest, 0) && c[3].piece == 21 && c[3].axis == 2 && c[3].dest == -0.2f);
 	KT1_CHECK(c[0].dest == 0 && c[1].dest == 0);
 }
 

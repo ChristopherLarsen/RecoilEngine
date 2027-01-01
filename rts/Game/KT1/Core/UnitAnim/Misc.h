@@ -94,15 +94,29 @@ namespace Misc {
 
 	// cranes: yaw[k], arm[k] (both present or skipped), busy bit k; rad() values from the adapter (the engine's math.rad)
 	struct CraneRad { float out, weaveAmp, droop, yawSpeed, armSpeed; };
+	// Where a crane of this model goes: the turn that brings it over its pad, and the axis and sign that lower its arm.
+	struct CraneWay { float out; int axis; float down; };
+	// (armX, armZ): which way the arm reaches at rest; (padX, padZ): where the pad is, both seen from the crane's own pivot.
+	// atan2 is the adapter's. A positive turn about y takes a piece from +x towards +z, one about x lowers +z, one about z raises +x.
+	template<class Atan2>
+	CraneWay WayOf(float armX, float armZ, float padX, float padZ, Atan2 atan2) {
+		constexpr float PI = 3.14159265f;   // DESIGN: math constant
+		float out = atan2(armX, armZ) - atan2(padX, padZ);
+		if (out > PI) out -= 2 * PI;
+		if (out < -PI) out += 2 * PI;
+		const bool across = armX * armX > armZ * armZ;
+		return {out, across ? 2 : 0, across ? (armX > 0 ? -1.0f : 1.0f) : (armZ > 0 ? 1.0f : -1.0f)};
+	}
 	inline void Cranes(const int32_t yaw[N_CRANE], const int32_t arm[N_CRANE], uint32_t busy, float weaveSin, const CraneRad& r,
-	                   std::vector<MiscCall>& out) {
+	                   std::vector<MiscCall>& out, const CraneWay* ways = nullptr) {
 		for (int k = 0; k < N_CRANE; ++k) {
 			if (yaw[k] < 0 || arm[k] < 0) continue;
 			const bool on = (busy >> k) & 1u;
 			const float weave = on ? r.weaveAmp * weaveSin : 0.0f;
-			out.push_back({MSC_TURN, yaw[k], 1, on ? (r.out + weave) : 0.0f, r.yawSpeed});
+			out.push_back({MSC_TURN, yaw[k], 1, on ? ((ways != nullptr ? ways[k].out : r.out) + weave) : 0.0f, r.yawSpeed});
 			const float droop = on ? r.droop : 0.0f;
-			if (k == 0) out.push_back({MSC_TURN, arm[k], 0, droop, r.armSpeed});
+			if (ways != nullptr) out.push_back({MSC_TURN, arm[k], ways[k].axis, ways[k].down * droop, r.armSpeed});
+			else if (k == 0) out.push_back({MSC_TURN, arm[k], 0, droop, r.armSpeed});
 			else if (k == 2) out.push_back({MSC_TURN, arm[k], 0, -droop, r.armSpeed});
 			else if (k == 1) out.push_back({MSC_TURN, arm[k], 2, -droop, r.armSpeed});
 			else out.push_back({MSC_TURN, arm[k], 2, droop, r.armSpeed});

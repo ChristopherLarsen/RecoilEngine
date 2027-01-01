@@ -993,6 +993,16 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 		out.craneYaw[k] = in.P("arm_yaw" + std::to_string(k + 1));
 		out.craneArm[k] = in.P("arm" + std::to_string(k + 1));
 	}
+	if (out.dock) {   // the pads' models lay their arms and places out differently: each crane's way is read from its model
+		const S3DModel* model = def.LoadModel();
+		for (int k = 0; model != nullptr && k < UA::Misc::N_CRANE; ++k) {
+			const int yaw = out.craneYaw[k], tool = in.P(k == 0 ? "nano" : "nano" + std::to_string(k + 1)), pad = in.P("pad" + std::to_string(k + 1));
+			if (yaw < 0 || tool < 0 || pad < 0) { out.craneWays.clear(); break; }
+			const float3 pivot = model->pieceObjects[yaw]->goffset;
+			const float3 reach = model->pieceObjects[tool]->goffset - pivot, place = model->pieceObjects[pad]->goffset - pivot;
+			out.craneWays.push_back(UA::Misc::WayOf(reach.x, reach.z, place.x, place.z, [](float y, float x) { return math::atan2(y, x); }));
+		}
+	}
 	out.hasMisc = out.upgrade || out.sensor || out.spinners || out.dock;
 	out.needsOperating = out.sensor || F.actv || F.lights;
 	if (D.Other("a_shield")) {
