@@ -20,6 +20,7 @@ std::unique_ptr<Screen> MakeReplays(Host& host);
 std::unique_ptr<Screen> MakeFirstRun(Host& host);
 std::unique_ptr<Screen> MakeProfiles(Host& host);
 std::unique_ptr<Screen> MakeLobby(Host& host, Screen& skirmish);
+const char* SaveMissing(const Core::Front::DemoInfo& info);   // the text key why the save it was resumed from cannot be used; "": it can
 std::optional<Core::Front::DemoInfo> ReadDemo(const std::string& file);   // a recording's head
 bool FirstRunDone(const Host& host);
 

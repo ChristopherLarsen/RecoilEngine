@@ -75,6 +75,12 @@ bool TransportFits(DropPoint centre, int32_t side, float square, bool landsOnWat
 	return true;
 }
 
+// A load still on its way down is in no blocking map, yet it will stand there: whether its own square of `w` x `d` elmos around `at` reaches
+// into the place (x1, z1)..(x2, z2). Touching sides do not. PARITY: a unit let go takes its cells at once (TransportDetachUnit)
+constexpr bool FallsInto(DropPoint at, float w, float d, float x1, float z1, float x2, float z2) {
+	return at.x + 0.5f * w > x1 && at.x - 0.5f * w < x2 && at.z + 0.5f * d > z1 && at.z - 0.5f * d < z2;
+}
+
 // Whether a transport sets its whole load down in one step at a place chosen for itself. PARITY: the original does so for every
 // transport, the T2 gunship with its one place too (UEA0203: TRANSPORTATION). Here the definition says so (`unloadAll`), or it has
 // room for one unit only, which needs no switch. One with a set-down interval of its own lets them go one by one.

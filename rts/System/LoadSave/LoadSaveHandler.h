@@ -26,6 +26,9 @@ public:
 		return (CreateSave(fileData.name, fileData.args));
 	}
 
+	// KT1 hook: names the content of a save file (Core/Front/ResumedFrom.h); empty without the file
+	static std::string StampOf(const std::string& file);
+
 protected:
 	static std::string FindSaveFile(const std::string& file);
 

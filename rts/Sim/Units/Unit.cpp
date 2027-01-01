@@ -1874,9 +1874,8 @@ void CUnit::ChangeTeamReset()
 	{
 		//FIXME reset to unitdef defaults
 
-		// deactivate to prevent the old give metal maker trick
-		// TODO remove, *A specific
-		commandAI->GiveCommand(Command(CMD_ONOFF, 0, 0));
+		// KT1 hook: no order to switch off (the stock engine gave one here): an army won by defeat works on under its new owner, and its
+		// shields stay as they were. PARITY:faf-re SimUtils.lua TransferUnitsOwnership. That order also set off the mobile bombs (KT1Toggles)
 		// reset repeat state
 		commandAI->GiveCommand(Command(CMD_REPEAT, 0, 0));
 

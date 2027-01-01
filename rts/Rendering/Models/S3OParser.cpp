@@ -127,6 +127,7 @@ SS3OPiece* CS3OParser::LoadPiece(S3DModel* model, SS3OPiece* parent, std::vector
 	piece->offset.x = fp->xoffset;
 	piece->offset.y = fp->yoffset;
 	piece->offset.z = fp->zoffset;
+	if (parent == nullptr) piece->offset.y += KT1::Data::ModelScale::SeatOf(model->name); // KT1 hook: an aircraft's underside at its origin
 	piece->offset *= model->kt1Scale;
 	piece->primType = fp->primitiveType;
 	piece->name = (char*) &buf[fp->name];

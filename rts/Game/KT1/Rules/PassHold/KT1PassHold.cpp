@@ -113,7 +113,7 @@ private:
 	}
 	bool Open(int32_t light, int32_t heavy) {
 		CUnit* u = Doors::Unit(light);
-		if (u == nullptr || Doors::Unit(heavy) == nullptr) return false;
+		if (!PH::MayHold(u != nullptr, Doors::Unit(heavy) != nullptr, u != nullptr && u->HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS))) return false;
 		u->EnableScriptMoveType();     // held still, the engine's push does not move it
 		state.open[light] = {heavy, u->HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING), u->HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS)};
 		SetBlocking(*u, false, false); // both: the engine pushes any blocking unit

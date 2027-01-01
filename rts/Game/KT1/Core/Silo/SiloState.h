@@ -17,7 +17,7 @@ namespace KT1::Core::Defence { struct FlareAt; }
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 11;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point; 11: missiles queued one at a time)
+constexpr uint32_t SAVE_VERSION = 12;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point; 11: missiles queued one at a time; 12: a shot's own damage)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -164,10 +164,14 @@ inline SiloUnit NewSilo(const Def& d, int32_t def, int32_t serial) {
 	s.serial = serial;
 	return s;
 }
+// what a shot takes off a missile it reaches. `asked`: what its shooter deals now, 0 without one
+constexpr float ShotDamage(float own, float asked) { return own >= 0 ? own : asked; }
+constexpr float UNKNOWN_DAMAGE = -1.0f;   // DESIGN: a shot of a save before version 12: its shooter is asked, if it is there
 struct Shot {
 	int32_t by = 0, ally = 0, frame = 0;
 	float sx = 0, sz = 0, x = 0, z = 0, speed = 0;
-	template<class A> void Walk(A& a) { a(by, ally, frame, sx, sz, x, z, speed); }
+	float damage = UNKNOWN_DAMAGE;   // taken as it is fired: it still hits for that when the defence is gone
+	template<class A> void Walk(A& a) { a(by, ally, frame, sx, sz, x, z, speed); a.Since(12, damage); }
 };
 struct Aim {
 	int32_t unit = 0;
@@ -207,7 +211,8 @@ struct Icpt {
 	int32_t by = 0, team = 0, ally = 0, target = 0, launchFrame = 0, lastFrame = 0, result = 0;   // result: 1 hit, 2 missed
 	float x = 0, z = 0, sx = 0, sz = 0, hx = 0, hz = 0, speed = 0;
 	Flight spec;
-	template<class A> void Walk(A& a) { a(by, team, ally, target, launchFrame, lastFrame, result, x, z, sx, sz, hx, hz, speed, spec); }
+	float damage = UNKNOWN_DAMAGE;   // as Shot's
+	template<class A> void Walk(A& a) { a(by, team, ally, target, launchFrame, lastFrame, result, x, z, sx, sz, hx, hz, speed, spec); a.Since(12, damage); }
 };
 struct Band {
 	int32_t at = 0;

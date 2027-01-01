@@ -88,6 +88,7 @@ private:
 	void PickAim(int32_t f);
 	void Engage(int32_t f);
 	void Defend(int32_t f, int32_t unit, int32_t after);
+	float InterceptorDamage(const CUnit& u) const;   // what its interceptor takes off a missile
 	void Fly(int32_t f);
 	bool FlyOne(int32_t f, int32_t id, Core::Silo::Icpt& i);
 	void KillAircraft(int32_t by, int32_t ally, float ax, float az, float bx, float bz);   // along an interceptor's step

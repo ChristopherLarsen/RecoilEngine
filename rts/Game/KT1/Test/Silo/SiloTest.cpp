@@ -324,6 +324,28 @@ KT1_CASE("SILO-TWO-INTERCEPTORS", "PARITY: the giant missile (cap 2, health 6000
 	KT1_CHECK(DamageMissile(m, 30000, Dead::Intercepted) && !m.Alive());
 }
 
+KT1_CASE("SILO-SHOT-KEEPS-DAMAGE", "a shot hits for what it was fired with when its defence is gone; one of an older save asks its defence") {
+	KT1_CHECK_EQ(ShotDamage(30000, 0), 30000.0f);                       // fired, then the defence died
+	KT1_CHECK_EQ(ShotDamage(UNKNOWN_DAMAGE, 30000), 30000.0f);          // a version 11 save
+	KT1_CHECK_EQ(ShotDamage(0, 30000), 0.0f);
+	State s;
+	Missile m;
+	m.shot = Shot{5};
+	m.shot->damage = 2;
+	s.all[1] = m;
+	s.allIcpt[1].damage = 30000;
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader r(w.Bytes());
+	WalkIn in(r, SAVE_VERSION);
+	State back;
+	in(back);
+	KT1_CHECK(in.Ok() && back.all[1].shot && back.all[1].shot->damage == 2 && back.allIcpt[1].damage == 30000);
+	back.ReuseUnit(5);
+	KT1_CHECK(back.all[1].shot->by == -1 && back.all[1].shot->damage == 2);
+}
+
 KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at once; a split child saves and reads back") {
 	Def d;
 	d.splitDamage = 10.5f;
@@ -357,7 +379,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 11u);
+	KT1_CHECK_EQ(SAVE_VERSION, 12u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -568,7 +590,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 11u);
+	KT1_CHECK_EQ(SAVE_VERSION, 12u);
 }
 
 KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {

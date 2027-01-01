@@ -16,6 +16,7 @@ namespace KT1::Core::Front {
 struct DemoInfo {
 	int startTime = 0, length = 0;           // unix time, seconds; 0: not known
 	std::string game, map, engine;           // engine: the version stamp at offset 24, "" when not known
+	std::string save, saveStamp;             // the save it was resumed from (ResumedFrom.h); "" for a match played from its start
 	std::vector<std::string> players, winners;
 	std::string outcome;                     // "won", "none" (ended without a winner), "unfinished"
 	std::string Result() const { return outcome == "won" ? "won:" + Names(winners) : outcome; }   // as the profile keeps it
@@ -168,6 +169,8 @@ private:
 			if (const auto a = ally.find(team); a != ally.end() && team >= 0) sides.emplace_back(a->second, name);
 		out.game = Field(script, "gametype");
 		out.map = Field(script, "mapname");
+		out.save = Field(script, "savefile");
+		out.saveStamp = Field(script, "savestamp");
 	}
 	static int Number(const std::string& s) { return s.empty() ? -1 : std::atoi(s.c_str()); }
 

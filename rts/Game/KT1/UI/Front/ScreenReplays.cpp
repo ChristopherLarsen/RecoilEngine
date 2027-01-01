@@ -8,6 +8,7 @@
 #include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/ReplayStamp.h"
+#include "Game/KT1/Core/Front/ResumedFrom.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 // KT1 lint: allow draw-sim-include the game's name, fixed before the match
 #include "Sim/Misc/ModInfo.h"
@@ -17,6 +18,7 @@
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/FileSystem/FileSystem.h"
+#include "System/LoadSave/LoadSaveHandler.h"
 #include "System/Platform/Misc.h"
 
 #include <zlib.h>
@@ -49,6 +51,7 @@ struct Replay {
 	int length = 0;                           // 0: not known
 	std::string result;
 	bool inspected = false, unreadable = false, hasGame = true, hasMap = true;
+	const char* saveMissing = "";   // the text key why its save cannot be used (SaveMissing)
 	std::optional<std::string> engineFolder;  // an installed engine of its recorded version (25-004)
 };
 
@@ -234,6 +237,7 @@ private:
 		}
 		r.hasGame = r.info->game.empty() || Facts::Installed(r.info->game);
 		r.hasMap = r.info->map.empty() || Facts::Installed(r.info->map);
+		r.saveMissing = SaveMissing(*r.info);   // once: it opens the save, and the list is drawn often
 		if (const auto stamp = F::ReplayStamp::Of(*r.info)) r.engineFolder = F::ResolveEngine(*stamp, engines);
 	}
 	// The scan budget limits startup work only. Older recordings need the same checks before playback.
@@ -289,6 +293,7 @@ private:
 			return T("replays.cannot_watch", One(stamp));
 		}
 		if (!r.hasGame) return T("replays.cannot_watch_game", One(r.info->game));
+		if (*r.saveMissing != '\0') return T(r.saveMissing);
 		return r.hasMap ? std::string() : T("replays.cannot_watch_map", One(r.info->map));
 	}
 	// here, with the engine of its version, or not at all (25-004)
@@ -504,6 +509,14 @@ private:
 
 } // namespace
 
+const char* SaveMissing(const F::DemoInfo& info) {
+	if (info.save.empty()) return "";
+	switch (F::CheckResumed(info.save, info.saveStamp, ILoadSaveHandler::StampOf(info.save))) {
+		case F::ResumedFrom::Gone: return "replays.save_gone";
+		case F::ResumedFrom::Overwritten: return "replays.save_overwritten";
+		default: return "";
+	}
+}
 std::optional<F::DemoInfo> ReadDemo(const std::string& file) {
 	const auto data = Facts::Read(file, SPRING_VFS_RAW);
 	return data ? F::DemoReader::Read(Unpack(*data, HEAD_BYTES)) : std::nullopt;

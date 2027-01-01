@@ -11,4 +11,5 @@ KT1_CASE("MODEL-SCALE-ROW", "a model, its far meshes and any spelling of its pat
 	KT1_CHECK(RowOf("x_lod1b.s3o") == "x_lod1b");
 	KT1_CHECK(RowOf("").empty());
 	KT1_CHECK(Valid(1.0f) && Valid(0.34f) && !Valid(0.0f) && !Valid(-1.0f) && !Valid(50.0f));
+	KT1_CHECK(ValidSeat(0.0f) && ValidSeat(1.48f) && !ValidSeat(-0.1f) && !ValidSeat(50.0f));
 }

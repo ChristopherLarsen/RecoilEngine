@@ -25,6 +25,10 @@ inline std::string RowOf(std::string_view path) {
 constexpr float LEAST = 0.1f, MOST = 10.0f;   // DESIGN
 constexpr bool Valid(float scale) { return scale >= LEAST && scale <= MOST; }
 
+// How far the model is raised, in the file's elmos: an aircraft whose model hangs below its origin, which rests on the ground as it lands
+constexpr float SEAT_MOST = 8.0f;   // DESIGN: a seat outside 0 to this is a fault of the table
+constexpr bool ValidSeat(float seat) { return seat >= 0.0f && seat <= SEAT_MOST; }
+
 } // namespace KT1::Core::ModelScale
 
 #endif

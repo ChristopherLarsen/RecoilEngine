@@ -2484,6 +2484,13 @@ bool CMobileCAI::TransportFitsAt(const float3& pos, bool waterOrder) const
 	return KT1::Core::Cargo::TransportFits({pos.x, pos.z}, side, SQUARE_SIZE, waterOrder && !giant,
 		[](float x, float z) { return CGround::GetHeightReal(x, z); },
 		[this](float x1, float z1, float x2, float z2) {
+			constexpr float REACH = 8.0f * SQUARE_SIZE;   // DESIGN: no rider's own half side is longer
+			QuadFieldQuery falling;
+			quadField.GetUnitsExact(falling, float3(x1 - REACH, 0.0f, z1 - REACH), float3(x2 + REACH, 0.0f, z2 + REACH));
+			for (const CUnit* u: *falling.units) {
+				if (u->IsFalling() && KT1::Core::Cargo::FallsInto({u->pos.x, u->pos.z}, u->xsize * SQUARE_SIZE, u->zsize * SQUARE_SIZE, x1, z1, x2, z2))
+					return true;
+			}
 			for (int z = static_cast<int>(z1 / SQUARE_SIZE); z < static_cast<int>(std::ceil(z2 / SQUARE_SIZE)); ++z) {
 				for (int x = static_cast<int>(x1 / SQUARE_SIZE); x < static_cast<int>(std::ceil(x2 / SQUARE_SIZE)); ++x) {
 					const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);

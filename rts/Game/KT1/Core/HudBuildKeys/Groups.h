@@ -83,6 +83,10 @@ struct Table {
 	}
 };
 
+// A group with one product has nothing to step through: each press queues one at once, as the original's key does. With more, a press
+// replaces the last one until the cycle settles
+constexpr bool QueuesAtOnce(size_t products) { return products == 1; }
+
 struct Cycle {
 	std::string group;
 	std::vector<int> selection, choices;

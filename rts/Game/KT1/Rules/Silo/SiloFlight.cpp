@@ -271,6 +271,15 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 	}
 }
 
+float Silo::InterceptorDamage(const CUnit& u) const {
+	for (const UnitDefWeapon& w : u.unitDef->weapons) {
+		if (w.def == nullptr) continue;
+		if (const float damage = w.def->damages.Get(0); damage > 0) return damage;
+		break;
+	}
+	return state.Of(u.unitDef->id).damage;   // DESIGN: a pack that carries it as the silo def's damage
+}
+
 // SPC-003 v3 R1, R6: one defence looks for a missile and fires at the closest it can reach (PARITY: faf-re ai/CAiAttackerImpl.cpp:1645-1651)
 void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	const CUnit* u = Unit(unit);
@@ -307,6 +316,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	i.z = i.sz = u->pos.z;
 	i.launchFrame = f;
 	i.spec = d.icpt;
+	i.damage = InterceptorDamage(*u);
 	m.icpt = state.nextIcpt++;
 	state.allIcpt[m.icpt] = i;
 	state.interceptors.push_back(m.icpt);
@@ -357,12 +367,8 @@ bool Silo::FlyOne(int32_t f, int32_t, SI::Icpt& i) {
 	const float at = pl > 0 ? std::max(0.0f, std::min(1.0f, ((mx - ox) * px + (mz - oz) * pz) / pl)) : 0.0f;
 	if (SI::Dist(ox + px * at, oz + pz * at, mx, mz) > E.hitRadius * MU) return false;
 	// 07-026 (CMB-015 v1 R4): the hit takes the interceptor weapon's damage off the missile; it is intercepted only at 0 or below
-	float damage = 0;
-	if (const CUnit* b = Unit(i.by); b != nullptr) {
-		for (const UnitDefWeapon& w : b->unitDef->weapons)
-			if (w.def != nullptr) { damage = w.def->damages.Get(0); break; }
-		if (!(damage > 0)) damage = state.Of(b->unitDef->id).damage;   // DESIGN: a pack that carries it as the silo def's damage
-	}
+	const CUnit* b = Unit(i.by);
+	const float damage = SI::ShotDamage(i.damage, b != nullptr ? InterceptorDamage(*b) : 0.0f);
 	if (SI::DamageMissile(m, damage, SI::Dead::Intercepted)) {
 		m.icptFrame = f;
 		m.icptX = mx;
@@ -399,7 +405,7 @@ void Silo::ShotStep(Missile& m, int32_t f) const {
 	};
 	const auto damage = [this](const SI::Shot& sh) {
 		const CUnit* b = Unit(sh.by);
-		return b != nullptr ? state.Of(b->unitDef->id).abmDamage : 0.0f;
+		return SI::ShotDamage(sh.damage, b != nullptr ? state.Of(b->unitDef->id).abmDamage : 0.0f);
 	};
 	if (m.shot && arrives(*m.shot)) SI::DamageMissile(m, damage(*m.shot), SI::Dead::ShotDown);
 	for (size_t k = 0; k < m.more.size() && m.Alive();) {
@@ -513,6 +519,7 @@ void Silo::Defences(int32_t f) {
 		s.sx = s.x = u->pos.x;
 		s.sz = s.z = u->pos.z;
 		s.speed = a.abmSpeed;
+		s.damage = a.abmDamage;
 		for (int32_t k = 0; k < shots; ++k) {
 			if (held->shot) held->more.push_back(s);
 			else held->shot = s;
