@@ -70,7 +70,7 @@ private:
 
 	// Bulkhead stage 6 (KT1HudBuildBulkhead.cpp). Deck: a builder's types and submenu, or a factory's tiers and units.
 	enum class Deck { Plain, Builder, Factory };
-	Deck DeckKind(const Model& model, const std::vector<int>& sel) const;
+	Deck DeckKind(const Model& model) const;
 	std::vector<std::pair<std::string, std::vector<Item>>> DeckRows(const Model& model, int g) const;
 	void DeckTabs(const Model& model, const std::vector<int>& sel);
 	void DeckGrid(const Model& model);

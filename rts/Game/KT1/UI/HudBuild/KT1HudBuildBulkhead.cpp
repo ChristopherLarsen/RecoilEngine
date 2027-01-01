@@ -28,12 +28,11 @@ std::string GroupId(int g) { return "bt-g" + std::to_string(g); }
 std::string TypeTabId(int t) { return std::string("bt-c") + B::TYPE_ID[t]; }
 } // namespace
 
-HudBuild::Deck HudBuild::DeckKind(const Model& model, const std::vector<int>& sel) const {
+HudBuild::Deck HudBuild::DeckKind(const Model& model) const {
 	for (int t = B::T1; t <= B::SUPER; ++t)
 		for (const auto& it: model[B::BUILD][t])
 			if (it.kind == Item::Kind::Option && it.def != nullptr && (it.def->Structure() || it.def->Placed())) return Deck::Builder;
-	const auto producers = Producers();
-	return !producers.empty() && producers.size() == sel.size() ? Deck::Factory : Deck::Plain;
+	return Producers().empty() ? Deck::Plain : Deck::Factory;   // also with other units selected: DeckTabs adds the two buttons to their types
 }
 
 // the rows of a type's submenu: a row a tier, the highest first; upgrades a row a slot
