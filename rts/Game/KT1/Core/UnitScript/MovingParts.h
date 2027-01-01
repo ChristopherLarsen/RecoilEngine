@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -130,6 +131,14 @@ inline std::vector<Follow> ReadFollows(const std::string& field) {
 	std::vector<Follow> out;
 	for (const auto& e : Entries<3>(field)) out.push_back({e[0], e[1] == "-" ? "" : e[1], e[2] == "-" ? "" : e[2]});
 	return out;
+}
+
+// Where a sensor head turns to as its mast dies: the nearest half turn, and the speed that gets it there in time (radians, a second).
+struct HeadTurn { float to = 0.0f, speed = 0.0f; };
+inline HeadTurn HeadHome(float now) {
+	constexpr float HALF = 3.14159265f, SECONDS = 0.6f;   // DESIGN: half a turn; the masts are still nearly upright then
+	const float to = HALF * std::floor(now / HALF + 0.5f);
+	return {to, std::abs(to - now) / SECONDS};
 }
 
 // spin_parts=<piece>:<axis>:<degrees a second>,...: pieces that turn all the time and are not called spin<n>
