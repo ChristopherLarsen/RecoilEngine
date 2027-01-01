@@ -265,7 +265,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	out.allyTeam = u->allyteam;
 	out.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
 	out.readAsAlly = ViewerRules::ReadsAsAlly(*u);
-	out.dead = u->isDead;
+	out.dead = u->isDead || u->IsCrashing();   // a shot-down aircraft is dead to the engine only once it is on the ground
 	out.immobile = u->unitDef->IsImmobileUnit();
 	ReadLos(*u, out);
 

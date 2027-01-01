@@ -460,6 +460,11 @@ KT1_CASE("ICOSET-STATUS", "script markers, pause, stun and transport refresh wit
 	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::None));
 	unit.carried = unit.stunned = false;
 	change();
+	unit.dead = true;   // bug 18: a shot-down aircraft starts its fall; no draw event says so
+	change();
+	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::None));
+	unit.dead = false;
+	change();
 	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::Full));
 }
 
