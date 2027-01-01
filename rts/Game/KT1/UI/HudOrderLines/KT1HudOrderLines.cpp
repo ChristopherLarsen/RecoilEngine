@@ -22,6 +22,7 @@
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputReads.h"
+#include "Game/KT1/Host/ScreenTexts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Map/Ground.h"
@@ -613,13 +614,18 @@ private:
 		}
 	}
 	void DrawText(OrderLinesPort& port) {
+		ScreenTexts::times.clear();
 		if (!port.On()) return;
 		const auto& cam = DrawPhases::Facts().Camera();
 		if (!hidden && !ArgBool(OFF)) {
+			constexpr float UNDER_LINE = 0.25f;   // DESIGN: of the size, room under the line of writing
 			const float size = ETA_SIZE * HudKit::DpRatio();   // in the interface's measure: fixed pixels were unreadable at 5120x2880
 			for (const auto& l: labels) {
 				const auto p = ToScreen(cam, l.at);
-				if (p.z < 1.0f) HudDraw::Text(l.text, p.x, p.y, size, {1.0f, 1.0f, 1.0f, ETA_ALPHA}, HudDraw::Align::Centre);
+				if (!(p.z < 1.0f)) continue;
+				HudDraw::Text(l.text, p.x, p.y, size, {1.0f, 1.0f, 1.0f, ETA_ALPHA}, HudDraw::Align::Centre);
+				const float half = HudDraw::TextWidth(l.text) * size * 0.5f;
+				ScreenTexts::times.push_back({p.x - half, p.y - UNDER_LINE * size, p.x + half, p.y + size});
 			}
 		}
 		if (queueOn) {                            // the appended orders' places in the queue
