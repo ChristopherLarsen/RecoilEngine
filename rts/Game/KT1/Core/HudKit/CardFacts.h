@@ -51,24 +51,43 @@ inline std::string SiloTitle(const std::string& kind) {
 	return kind == "tactical missile" ? "Tactical missile" : kind == "strategic missile" ? "Nuclear missile"
 		: kind == "missile interceptor" ? "Missile defence" : "Missile";
 }
+// A look is a plain word ("dart") or a family of effects with a letter for its class ("pls_k": docs/fx, WVFX-PLS-001): the word
+// that stands for the family. Gun barrels without a family of their own (t1d) stay "Gun".
+inline std::string_view LookWord(std::string_view look) {
+	if (look.starts_with("aa_f")) return "flak";
+	if (look.starts_with("aa_m")) return "missile";
+	constexpr std::pair<std::string_view, std::string_view> FAMILIES[] = {
+		{"beam", "beam"}, {"pls", "bolt"}, {"las", "plasma"}, {"tms", "missile"}, {"stm", "missile"}, {"rkt", "rocket"}, {"art", "artillery"},
+		{"trp", "torpedo"}, {"bmb", "bomb"}, {"sui", "charge"}, {"t2d", "shell"},
+	};
+	const auto family = look.substr(0, look.find('_'));
+	if (family.size() < look.size()) for (const auto& [name, word]: FAMILIES) if (family == name) return word;
+	return look;
+}
 inline std::string WeaponTitle(const WeaponKind& k) {
+	const auto look = LookWord(k.look);
 	if (!k.silo.empty()) return SiloTitle(k.silo);
-	if (k.category == "kamikaze") return "Self-destruct charge";
+	if (k.category == "kamikaze" || look == "charge") return "Self-destruct charge";
 	if (k.overcharge) return "Overcharge";
 	if (k.targets.find("incoming") != std::string::npos) return "Missile defence";
-	const bool missile = k.look == "missile" || (k.look.empty() && (k.engineType == "MissileLauncher" || k.engineType == "StarburstLauncher"));
-	const bool beam = k.look == "beam" || (k.look.empty() && k.engineType == "BeamLaser");
-	if (k.look == "flak") return "Flak gun";
+	const bool missile = look == "missile" || (k.look.empty() && (k.engineType == "MissileLauncher" || k.engineType == "StarburstLauncher"));
+	const bool beam = look == "beam" || (k.look.empty() && k.engineType == "BeamLaser");
+	if (look == "flak") return "Flak gun";
 	if (k.targets == "air" || (k.targets.empty() && k.category == "antiair")) return missile ? "Anti-air missiles" : beam ? "Anti-air beam" : "Anti-air gun";
 	if (missile) return "Missiles";
 	if (beam) return "Beam";
-	if (k.look == "shell") return k.artillery || k.category == "indirect" ? "Artillery" : "Cannon";
+	const bool lobbed = k.artillery || k.category == "indirect";
+	if (look == "artillery" || (lobbed && (look == "shell" || look == "sonic"))) return "Artillery";
+	if (look == "shell") return "Cannon";
+	if (k.engineType == "TorpedoLauncher") return "Torpedoes";       // also a corrosive one
 	constexpr std::pair<std::string_view, const char*> NAMES[] = {
 		{"torpedo", "Torpedoes"}, {"depth", "Depth charges"}, {"bomb", "Bombs"}, {"cmdbolt", "Main gun"}, {"rail", "Rail gun"},
 		{"plasma", "Plasma gun"}, {"bolt", "Energy gun"}, {"dart", "Machine gun"},
+		{"rocket", "Rockets"}, {"sonic", "Sonic gun"}, {"corrosive", "Corrosive gun"}, {"charged", "Charged gun"}, {"gravity", "Gravity gun"},
+		{"shieldbreaker", "Shield breaker"},
 	};
-	for (const auto& [look, title]: NAMES) if (k.look == look) return title;
-	return k.engineType == "TorpedoLauncher" ? "Torpedoes" : k.engineType == "AircraftBomb" ? "Bombs" : "Gun";
+	for (const auto& [word, title]: NAMES) if (look == word) return title;
+	return k.engineType == "AircraftBomb" ? "Bombs" : "Gun";
 }
 inline float Shots(const Weapon& w) { return static_cast<float>(w.salvo) * static_cast<float>(w.projectiles); }
 // what one projectile deals: each of its pulses, and the hit's extra once (CMB-006; Core/Damage/DamageState.cpp)
