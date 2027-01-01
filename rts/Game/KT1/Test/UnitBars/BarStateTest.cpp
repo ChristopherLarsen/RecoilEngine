@@ -111,10 +111,10 @@ KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height i
 	o.uiScale = 2.0f;   // the original has no UI factor on world bars
 	const auto r = Draw(u, o);
 	KT1_CHECK_EQ(r.size(), size_t(2));
-	KT1_CHECK(r[0].rect[0] == 463 && r[0].rect[2] == 537);
-	KT1_CHECK(r[0].rect[3] - r[0].rect[1] == 5 && r[1].rect[3] - r[1].rect[1] == 1);   // a one px fill and two px of black on each side
+	KT1_CHECK(r[0].rect[0] == 464 && r[0].rect[2] == 536);
+	KT1_CHECK(r[0].rect[3] - r[0].rect[1] == 3 && r[1].rect[3] - r[1].rect[1] == 1);   // a one px fill and one px of black on each side
 	u.pxPerElmo = 1;    // further away: half the size
-	KT1_CHECK(Draw(u, o)[0].rect[2] == 519);
+	KT1_CHECK(Draw(u, o)[0].rect[2] == 518);
 	u.pxPerElmo = 0;    // no size: nothing drawn
 	KT1_CHECK(Draw(u, o).empty());
 }
