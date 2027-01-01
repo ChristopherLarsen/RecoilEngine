@@ -208,7 +208,7 @@ void HudBuild::DeckNow() {
 	const auto* next = def == nullptr && producers.empty() && unit != 0 && !paused ? FirstOrder(unit) : nullptr;
 	if (next != nullptr) {                        // on its way to the site
 		job = {};
-		rml = "<div class=\"npic\">" + Image(next, ICON, true) + "</div><span class=\"nname\">" + Esc(HudData::UnitName(next->name, next->title)) + "</span><span class=\"ntime\">--:--</span>";
+		rml = "<div class=\"npic\">" + Image(next, ICON, true) + "</div><div class=\"nname\"><div>" + Esc(HudData::UnitName(next->name, next->title)) + "</div></div><span class=\"ntime\">--:--</span>";
 	} else if (def == nullptr) {
 		job = {};
 		const auto orders = producers.empty() && unit != 0 ? U::Orders(L, unit, 1) : std::vector<U::Order>{};
@@ -230,7 +230,7 @@ void HudBuild::DeckNow() {
 			const int s = static_cast<int>(std::ceil((1.0f - share) / rate));
 			left = Fmt("%d:%02d", s / 60, s % 60);
 		}
-		rml = "<div class=\"npic\">" + Image(def, ICON, true) + "</div><span class=\"nname\">" + Esc(HudData::UnitName(def->name, def->title)) + "</span><span class=\"ntime\">" + left
+		rml = "<div class=\"npic\">" + Image(def, ICON, true) + "</div><div class=\"nname\"><div>" + Esc(HudData::UnitName(def->name, def->title)) + "</div></div><span class=\"ntime\">" + left
 			+ "</span><div class=\"progress\"><div class=\"progress-fill\" id=\"bn-prog\"></div></div>";
 	}
 	if (lastNow != rml || e->GetFirstChild() == nullptr) {

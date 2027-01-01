@@ -27,7 +27,7 @@ std::string State(const Selection& selection, const Activity& activity) {
 		return std::to_string(selection.types) + " types \xC2\xB7 " + std::to_string(selection.count) + " units";
 	}
 	// DESIGN (eco_readout.lua): the existing hold reason codes and their ordering.
-	if (activity.hold == 1.0f) return "Held: unit leaving";
+	if (activity.hold == 1.0f && !activity.upgrading) return "Held: unit leaving";
 	if (activity.hold == 2.0f) return "Held: paused"; // DESIGN: eco_readout.lua hold code
 	if (activity.hold == 3.0f) return "Held: tech locked"; // DESIGN: eco_readout.lua hold code
 	if (activity.reclaimFull == 1.0f) return "Reclaim stopped: store full";
