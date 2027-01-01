@@ -320,6 +320,13 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	const PF::Def* d = state.DefOf(t->def->id);
 	if (d == nullptr || d->kind != PF::CLUSTER) return out;
 	std::vector<ClusterStems::Child> children = ClusterStems::Of(*t);
+	const bool authored = !children.empty();
+	const int32_t turn = t->heading;
+	// The cluster stands level on one point; the ground under each of its trees may be higher or lower.
+	for (ClusterStems::Child& c : children) {
+		c.pos = c.pos.cClampInBounds();
+		c.pos.y = CGround::GetHeightReal(c.pos.x, c.pos.z, true);
+	}
 	if (children.empty()) {
 		// Production scrub meshes have no child bones. Keep the four offsets
 		// in the cluster's local frame and ground each stem before any falls.
@@ -338,7 +345,8 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 		t->defResources.metal, t->defResources.energy, t->reclaimLeft);
 	featureHandler.DeleteFeature(t);
 	for (size_t i = 0; i < children.size(); ++i) {
-		const int32_t heading = (id * 7 + (static_cast<int32_t>(i) + 1) * 13) % 65536 - 32768;   // DESIGN: heading by id
+		// A tree of the model keeps the turn it was seen with; scrub, which shows none, takes one by its id.
+		const int32_t heading = authored ? turn : (id * 7 + (static_cast<int32_t>(i) + 1) * 13) % 65536 - 32768;   // DESIGN: heading by id
 		const ClusterStems::Child& child = children[i];
 		CFeature* n = Make(child.def, child.pos.x, child.pos.y, child.pos.z, heading);
 		if (n == nullptr) continue;
