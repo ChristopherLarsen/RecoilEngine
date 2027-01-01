@@ -160,6 +160,7 @@ void CKT1UnitScript::LayerFrame() {
 				l.live = false;
 				L.layers[LC::ACTIVATE].posed = true;
 			}
+			if (!l.live && state->foldArm.open > 0.0f) RestRaisedArms();   // the clip starts from rest, not from the raised pose, which RaisedArmFrame lays over it on the way down
 			LayerPose(LC::UPGRADE, true);
 			return;
 		}

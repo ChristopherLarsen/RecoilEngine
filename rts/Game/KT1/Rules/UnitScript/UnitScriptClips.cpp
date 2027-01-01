@@ -191,6 +191,7 @@ std::vector<float> CKT1UnitScript::WreckPose() const {
 
 // a loop moves the arms itself; a build arm aims once it has unfolded (PARITY: ConstructionUnit.lua OnPrepareArmToBuild)
 bool CKT1UnitScript::ArmsMayAim() const {
+	if (!definition->raisedArms.empty()) return false;   // RaisedArmFrame has them
 	if (!definition->hasRoleClips) return true;
 	const CP::Set& set = definition->roleClips;
 	if (set.Has(CP::BUILD_LOOP)) return false;

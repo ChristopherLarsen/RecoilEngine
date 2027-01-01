@@ -914,6 +914,16 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 			out.hasFoldArm = out.hasFoldArm && out.foldArm[k] >= 0;   // an incomplete arm stays folded
 		}
 	}
+	const auto model = def.customParams.find("art_model");
+	if (model != def.customParams.end() && UA::RaisedArm::Model(model->second)) {
+		for (const char* suffix : UA::RaisedArm::SUFFIXES) {
+			std::array<int, UA::RaisedArm::N_PIECE> arm{};
+			for (int k = 0; k < UA::RaisedArm::N_PIECE; ++k) arm[k] = in.P(std::string(UA::RaisedArm::NAMES[k]) + suffix);
+			if (std::all_of(arm.begin(), arm.end(), [](int p) { return p >= 0; })) out.raisedArms.push_back(arm);
+		}
+		out.ramBody = in.P(UA::RaisedArm::RAM_BODY);
+		out.ramRod = in.P(UA::RaisedArm::RAM_ROD);
+	}
 	ReadRoleClips(def, in, out);
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
 	out.buildS = std::max(0.0f, static_cast<float>(D.Num("a_build_s", 0)));   // anim-open-clips: the unit's build clip length

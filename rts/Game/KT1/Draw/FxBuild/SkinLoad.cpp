@@ -4,7 +4,9 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/UnitAnim/RaisedArm.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Units/UnitDef.h"
@@ -19,9 +21,16 @@ std::span<const SkinPoint> System::SkinOf(int defId) {
 	const S3DModel* model = def != nullptr ? def->LoadModel() : nullptr;
 	if (model == nullptr) return {};
 	constexpr int32_t POINTS = 256;   // DESIGN: a point every three elmos on a land factory
+	// arms that stand elsewhere than in the model's own pose (Core/UnitAnim/RaisedArm.h) are no place to point at
+	const bool raised = Core::UnitAnim::RaisedArm::Model(DefParams::Text(*def, "art_model"));
+	const auto onArm = [](const S3DModelPiece* piece) {
+		for (; piece != nullptr; piece = piece->parent) if (piece->name.starts_with("arm_yaw")) return true;
+		return false;
+	};
 	std::vector<Core::Fx::Vec3> corners;
 	for (int i = 0; i < model->numPieces; ++i) {
 		const S3DModelPiece* piece = model->GetPiece(i);
+		if (raised && onArm(piece)) continue;
 		const auto& from = piece->GetVerticesVec();
 		const auto& order = piece->GetIndicesVec();
 		for (size_t k = 0; k + 2 < order.size(); k += 3) {
