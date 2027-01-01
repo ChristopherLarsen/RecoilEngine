@@ -577,6 +577,12 @@ float Store(int unit) {
 	const auto it = r->state.silos.find(unit);
 	return it != r->state.silos.end() ? it->second.store : -1.0f;   // DESIGN: -1 no silo
 }
+int Weapon(int unit) {
+	const Silo* r = Silo::Find();
+	if (r == nullptr) return -1;   // DESIGN: -1 none
+	const auto it = r->state.silos.find(unit);
+	return it != r->state.silos.end() ? r->state.Of(it->second.def).weaponDef : -1;   // DESIGN: -1 none
+}
 bool Loading(int unit) {
 	const Silo* r = Silo::Find();
 	if (r == nullptr) return false;

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Touches/TouchesState.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
@@ -442,7 +443,8 @@ void CKT1UnitScript::FuncTick(bool operating) {
 	if (spec.carrier) {
 		const Command* c = FirstCommand(unit);
 		const int id = c != nullptr ? c->GetID() : 0;
-		in.cargoOp = id == CMD_LOAD_UNITS || id == CMD_UNLOAD_UNITS || id == CMD_UNLOAD_UNIT || ParamIs1(unit, "anm_cargo_op");
+		// the pickup order stands for a load order of one unit until that unit is in reach (Rules/Pickup)
+		in.cargoOp = id == CMD_LOAD_UNITS || id == KT1::Core::Orders::CUSTOM_PICKUP || id == CMD_UNLOAD_UNITS || id == CMD_UNLOAD_UNIT || ParamIs1(unit, "anm_cargo_op");
 		// Air pickups call BeginTransport at attachment, without a closing TransportPickup.
 		// Follow the operation for both halves, including a cancelled order.
 		BayDoors(in.cargoOp);
