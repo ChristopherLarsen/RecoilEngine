@@ -140,13 +140,13 @@ inline int MapKm(float elmos) {
 }
 // the share rule in the few words the line has room for (our wording); DefeatRule is the tooltip's
 inline std::string_view ShareRule(std::string_view mode) {
-	if (mode == "keep") return "units stay";
-	if (mode == "until_death") return "units destroyed";
-	if (mode == "neutral" || mode == "civilian") return "units go neutral";
-	if (mode == "partial") return "part to allies";
-	if (mode == "killer") return "units to killer";
-	if (mode == "defect") return "units to enemy";
-	return "units to allies";
+	if (mode == "keep") return "Units stay";
+	if (mode == "until_death") return "Units destroyed";
+	if (mode == "neutral" || mode == "civilian") return "Units go neutral";
+	if (mode == "partial") return "Part to allies";
+	if (mode == "killer") return "Units to killer";
+	if (mode == "defect") return "Units to enemy";
+	return "Units to allies";
 }
 // PARITY: lua.nx2 lua/ui/game/score.lua:464-550, 591-600: share rule, size and map name stand on the line
 inline std::string MatchLine(std::string_view fall, std::string_view map, float width, float height) {

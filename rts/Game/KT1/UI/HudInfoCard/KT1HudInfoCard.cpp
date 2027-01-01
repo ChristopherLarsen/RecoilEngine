@@ -291,7 +291,7 @@ private:
 			const auto queue = orders.empty() || orders.front().id >= 0 ? Core::HudBuild::BuilderQueue{} : HudBuilderQueue::Read(L, *id);
 			const auto* next = queue.Primary() == nullptr ? nullptr : U::Find(queue.Primary()->def);
 			if (orders.empty()) text = "Idle";
-			else if (next != nullptr) text = Fmt("Next: %s  (%d remaining)", next->title.c_str(), queue.Total());   // first-minute 1: not yet under construction
+			else if (next != nullptr) text = Fmt("Next: %s  (%d remaining)", HudData::UnitName(next->name, next->title).c_str(), queue.Total());   // first-minute 1: not yet under construction
 			else {
 				const auto& o = orders.front();
 				const auto* target = o.id == U::CMD_GUARD_ID && !o.params.empty() ? U::Of(L, static_cast<int>(o.params.front())) : nullptr;
@@ -302,7 +302,7 @@ private:
 					text = U::CommandName(o.id);
 					if (!text.empty()) text = text.substr(0, 1) + K::Lower(text.substr(1));
 					// L20230: a build order keeps its unit's title as written ("T1 power generator", not "t1 ...")
-					else if (o.id < 0) if (const auto* built = U::Find(-o.id)) text = "Build " + built->title;
+					else if (o.id < 0) if (const auto* built = U::Find(-o.id)) text = "Build " + HudData::UnitName(built->name, built->title);
 					if (text.empty()) text = "Order " + std::to_string(o.id);
 				}
 			}

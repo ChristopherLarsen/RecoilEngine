@@ -29,7 +29,7 @@ inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
 	{"guard", "Follow and protect a unit."}, {"menu", "Game menu."}, {"relations", "Allies, enemies and sharing."},
 	{"pause", "Pause the game for everyone."}, {"score", "Score board."}, {"hideui", "Hide the interface."},
 	{"repair", "Restore a unit's health, or help build it."},
-	{"reclaim", "Take materials and power from a wreck, rock or unit."},
+	{"reclaim", "Take Material and Power from a wreck, rock or unit."},
 	{"capture", "Take an enemy unit over."},
 	{"manualfire", "Click a target for a special shot. Right-click this button to toggle automatic shots."},
 	{"firestate", "Choose when the unit fires on its own."},

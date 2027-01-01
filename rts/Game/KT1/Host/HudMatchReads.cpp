@@ -9,6 +9,7 @@
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
@@ -238,7 +239,7 @@ DefFacts Def(int id) {
 	// a marker that does not move and has no yard map is no structure: "Construction complete: vision point" came at each split shell
 	out.presentation = (effect != def->customParams.end() && effect->second == "1") || (def->IsImmobileUnit() && !def->IsBuildingUnit());
 	out.fixed = def->IsImmobileUnit() || def->IsBuildingUnit() || def->speed == 0.0f;
-	out.title = def->humanName;
+	out.title = HudData::UnitName(def->name, def->humanName);
 	return out;
 }
 

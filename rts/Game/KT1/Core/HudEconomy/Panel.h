@@ -84,6 +84,7 @@ int BuildSpeed(const Readout& material, const Readout& power);
 int Deficit(const Readout& power);   // the missing part, in percent; 0: none
 std::string PlainInt(float value);
 std::string SignedNet(float net);
+RateRole ShownRole(const Readout& row);   // the rate's colour: a rate that reads 0 is no loss while the store holds something
 std::string OverlayRate(float net);
 std::string ReclaimFigures(const std::string& rate, const std::string& total, bool storeFull);
 

@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudUnitPanel/Condition.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -221,7 +222,7 @@ private:
 			else break;
 		}
 		const auto* d = U::Of(L, *factory);
-		name = d == nullptr ? "?" : d->title;
+		name = d == nullptr ? "?" : HudData::UnitName(d->name, d->title);
 	}
 
 	std::vector<Entry> entries;

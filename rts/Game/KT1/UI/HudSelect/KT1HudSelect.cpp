@@ -605,7 +605,7 @@ private:
 			if (deck) {
 				const auto tip = mix.Tip([](int def) {
 					const auto* d = U::Find(def);
-					return d->title.empty() ? d->name : d->title;
+					return HudData::UnitName(d->name, d->title);
 				});
 				rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(entries.size()) + "\" tip=\"Group " + std::to_string(g)
 					+ "\" tipdesc=\"" + Core::HudKit::Esc(tip) + "\"><span class=\"gnum\">" + std::to_string(g)
@@ -618,7 +618,7 @@ private:
 			rml = "<div class=\"gfold\" id=\"gb-fold\" tip=\"Hide or show the control groups\">" + std::string(fold.Arrow(false)) + "</div>";
 		}
 		for (size_t i = 0; !deck && !fold.Gone() && i < entries.size(); ++i) {
-			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
+			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(HudData::UnitName(U::Find(entries[i].def)->name, U::Find(entries[i].def)->title)) + "\"><span class=\"gnum\">"
 				+ std::to_string(entries[i].group) + "</span>" + Face(entries[i].def) + "</div>";
 		}
 		if (rml == markup) return;

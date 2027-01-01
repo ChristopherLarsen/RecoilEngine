@@ -2,6 +2,7 @@
 // U07: the build panel's queue strip, its drag and its controls.
 
 #include "Game/KT1/Core/Registry/Switch.h"
+#include "Game/KT1/Host/HudData.h"
 #include "KT1HudBuild.h"
 
 #include "Game/KT1/Host/HudIcons.h"
@@ -111,9 +112,9 @@ std::string HudBuild::FactoryQueue(int f) {
 			if (!starved.empty()) marks += "<span class=\"qstall\">&#9632; " + starved + "</span>";
 		}
 		const auto* def = U::Find(run.def);
-		std::string body = Esc(def == nullptr ? std::string() : def->title);
+		std::string body = Esc(def == nullptr ? std::string() : HudData::UnitName(def->name, def->title));
 		if (const auto picture = Image(def, ICON, true); !picture.empty()) body = Corner(def, ICON) + picture;
-		rml += "<div class=\"bcell\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
+		rml += std::string("<div class=\"bcell") + B::CountClass(n) + "\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
 		if (ahead) *ahead -= n;
 		queue.push_back(QueueCell::Production(f, i, run));
 	}
@@ -171,7 +172,7 @@ void HudBuild::Queue() {
 			if (!shared) rml = "<div class=\"qnote\">Several queues</div>";
 			else for (const auto& run: first) {
 				const auto* def = U::Find(run.def);
-				rml += "<div class=\"bcell ghost\">" + (run.n > 1 ? Fmt("<span class=\"count\">%d</span>", run.n) : std::string()) + Image(def, ICON, true) + "</div>";
+				rml += std::string("<div class=\"bcell ghost") + B::CountClass(run.n) + "\">" + (run.n > 1 ? Fmt("<span class=\"count\">%d</span>", run.n) : std::string()) + Image(def, ICON, true) + "</div>";
 			}
 		}
 	}

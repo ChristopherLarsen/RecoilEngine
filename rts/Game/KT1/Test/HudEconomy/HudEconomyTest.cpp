@@ -30,6 +30,15 @@ KT1_CASE("HUD-ECO-SHORTAGE", "the empty requested rate and limiting tooltip inpu
 	power.store = 0.25f;
 	const auto low = Read(power, false, Level::Clear);
 	KT1_CHECK(low.requested && low.rateRole == RateRole::Caution);
+	Readout rate;
+	rate.net = -0.3f;
+	rate.rateRole = RateRole::Caution;
+	KT1_CHECK(ShownRole(rate) == RateRole::Healthy);     // "+0" in the colour of a loss
+	rate.net = -0.6f;
+	KT1_CHECK(ShownRole(rate) == RateRole::Caution);     // "-1"
+	rate.net = -0.3f;
+	rate.rateRole = RateRole::Alert;
+	KT1_CHECK(ShownRole(rate) == RateRole::Alert);       // an empty store stays red
 	power.store.reset();
 	KT1_CHECK(!Read(power, false, Level::Clear).limiting);
 	power.store = 0.0f;

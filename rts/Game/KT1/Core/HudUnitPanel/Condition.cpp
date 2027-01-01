@@ -33,7 +33,7 @@ std::string State(const Selection& selection, const Activity& activity) {
 	if (activity.reclaimFull == 1.0f) return "Reclaim stopped: store full";
 	if (activity.work && *activity.work < 100.0f) { // DESIGN: eco_readout.lua only shows a shortfall
 		const float display = std::min(99.0f, std::floor(100.0f * (*activity.work / 100.0f) + 0.5f)); // DESIGN: existing WorkText rounding
-		return "Stalled: work at " + std::to_string(static_cast<int>(display)) + " %";
+		return "Stalled: work at " + std::to_string(static_cast<int>(display)) + "%";
 	}
 	if (activity.building) return (activity.repairing ? "Repairing \xC2\xB7 " : "Building \xC2\xB7 ") + *activity.building;
 	if (activity.constructing) return "Under construction";

@@ -7,6 +7,7 @@
 #include <numeric>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace KT1::Core::HudUnitPanel {
 
@@ -24,6 +25,18 @@ public:
 		return Pass::Totals;
 	}
 };
+
+// the card says every state as a sentence does: "Idle", beside "Building" and "Stalled"
+inline std::string Capital(std::string text) {
+	if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = static_cast<char>(text[0] - 'a' + 'A');
+	return text;
+}
+// A line of the Bulkhead card has room for 25 letters at its full size; longer ones are written smaller, never cut (bulkhead.rcss .fit1, .fit2)
+inline std::string FitClass(std::string_view line) {
+	constexpr int FULL = 25, SMALLER = 31;   // DESIGN: letters
+	const auto letters = std::count_if(line.begin(), line.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+	return letters > SMALLER ? "fit2" : letters > FULL ? "fit1" : "";
+}
 
 enum class Task { Attack, Move, Patrol, Assist, Reclaim, Repair, Capture, Build, Forming, Hold, Active, Idle, Unknown };
 
