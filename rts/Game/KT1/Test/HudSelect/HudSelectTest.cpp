@@ -43,6 +43,27 @@ KT1_CASE("HUD-SELECT-GLASS-GROUPS", "make room for all ten groups above the card
 	KT1_CHECK(GlassGroupColumns(10, 614) == 1);
 	KT1_CHECK(GlassGroupColumns(10, 613) == 2);
 }
+KT1_CASE("HUD-SELECT-GLASS-GROUPS-MAP", "owner 2026-12-31: the open overview map and the group bar never stand on each other") {
+	const GlassBox first{8, 178, 216, 386};                       // the map's place in the sheet
+	const auto at = [](size_t n, float edge, std::optional<GlassBox> map, float left, float top, int columns) {
+		const auto r = PlaceGlassGroups(n, edge, map);
+		return r.left == left && r.top == top && r.columns == columns;
+	};
+	KT1_CHECK(at(10, 764, std::nullopt, 0, 160, 1));              // closed: as before
+	KT1_CHECK(at(3, 764, first, 0, 394, 1));                      // open: under it
+	KT1_CHECK(at(10, 764, first, 0, 394, 2));
+	KT1_CHECK(at(0, 764, first, 0, 394, 1));                      // the folded bar's arrow too
+	KT1_CHECK(at(10, 404, first, 224, 160, 2));                   // the largest interface: no room under it, so beside
+	KT1_CHECK(at(10, 764, GlassBox{900, 178, 1108, 386}, 0, 160, 1));   // the player moved it away
+	KT1_CHECK(at(2, 764, GlassBox{8, 500, 216, 708}, 0, 160, 1));       // it stands lower than two groups reach
+	for (size_t n = 0; n <= 10; ++n) for (float edge = 320; edge <= 900; edge += 7) for (float top = 20; top < 700; top += 31) {
+		const GlassBox map{8, top, 216, top + 208};
+		const auto r = PlaceGlassGroups(n, edge, map);
+		const float right = r.left + (r.columns == 4 ? 212.0f : r.columns == 2 ? 112.0f : 60.0f);
+		const float bottom = r.top + 30 + 42 * static_cast<float>(GlassGroupRows(n, r.columns));
+		KT1_CHECK(r.left >= map.right || right <= map.left || r.top >= map.bottom || bottom <= map.top);
+	}
+}
 
 KT1_CASE("HUD-CARRIED-MARKS", "UI20 the marked units of the whole selection go down at one click, carrier by carrier, and the rest stay aboard") {
 	using namespace KT1::Core::HudSelect;

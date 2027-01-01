@@ -24,12 +24,13 @@ struct MapWindow {
 	std::optional<Place> place;              // none: the skin's own place
 	bool expanded = false, closed = false;   // expanded: the skin's larger size, over the place, which is kept
 
-	// minimapHidden doubles as the current look's runtime flag. Return the legacy Glass
-	// preference to remember once, before Bulkhead first writes its own flag.
-	std::optional<bool> LoadClosed(bool bulkhead, std::optional<bool> glass, bool legacyClosed, bool away) {
-		closed = bulkhead ? away : glass.value_or(legacyClosed);
-		if (bulkhead && !glass.has_value()) return legacyClosed;
-		return std::nullopt;
+	// Owner 2026-12-31 "Show by default" (docs/decisions/2026-12-31-minimap-shown-by-default.md): open from the start in both looks.
+	// Older releases wrote the closed state into every Glass profile without the player's choice, so a profile without the
+	// mark `shown` opens once; true: write the mark and the open state. After that the player's choice stays.
+	// Bulkhead always started open: its `away` was the player's own choice.
+	bool LoadClosed(bool bulkhead, std::optional<bool> glass, bool away, bool shown) {
+		closed = bulkhead ? away : shown && glass.value_or(false);
+		return !shown;
 	}
 
 	// The control strip sits above the rectangle. Leave it reachable even after changing displays.

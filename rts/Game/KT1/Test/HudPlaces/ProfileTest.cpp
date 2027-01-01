@@ -19,57 +19,50 @@ KT1_CASE("HUDPLACES-PROFILE-FLAGS", "Glass and Bulkhead keep separate map choice
 		if (v.kind == Value::Kind::Bool) return v.b;
 		return std::nullopt;
 	};
-	// A profile with no window table yet and no old visibility flag defaults to closed Glass.
-	auto blank = Profile::Read("return {}");
-	KT1_CHECK(blank.data.At("mmwin").IsNil());
-	MapWindow first;
-	const auto saved = first.LoadClosed(true, std::nullopt, true, false);
-	KT1_CHECK(!first.closed && saved.value_or(false));
-	auto created = Value::Table();
-	if (saved) created.Set("closed", *saved);
-	blank.data.Set("mmwin", created);
-	blank.data.Set("minimapHidden", false);
-	blank = Profile::Read(blank.Write());
-	MapWindow back;
-	back.LoadClosed(false, flag(blank.data.At("mmwin").At("closed")), false, false);
-	KT1_CHECK(!blank.keep && back.closed);
+	// Owner 2026-12-31: open from the start. A profile of an older release opens Glass once, whatever it says, and then keeps the choice.
 	for (const Value& old: {Value(), Value(false), Value(true), Value("false")})
 	for (const Value& closed: {Value(), Value(false), Value(true), Value(0)})
 	for (const Value& away: {Value(), Value(false), Value(true), Value("true")})
-	for (bool toggle: {false, true}) {
+	for (bool table: {false, true}) for (bool toggle: {false, true}) {
 		Profile p;
-		Value mm = Value::Table();
-		mm.Set("x", 77);
-		mm.Set("expanded", true);
-		mm.Set("closed", closed);
-		mm.Set("away", away);
-		p.data.Set("mmwin", mm);
+		if (table) {
+			Value mm = Value::Table();
+			mm.Set("x", 77);
+			mm.Set("expanded", true);
+			mm.Set("closed", closed);
+			mm.Set("away", away);
+			p.data.Set("mmwin", mm);
+		}
 		p.data.Set("minimapHidden", old);
-		const bool glass = closed.kind == Value::Kind::Bool ? closed.b : old != Value(false);
-		const bool bulk = away == Value(true);
+		const bool bulk = table && away == Value(true);
 		const auto visit = [&](bool isBulk, bool flip) {
 			p.data.Set("hudlook", isBulk ? "bulkhead" : "glass");
 			p = Profile::Read(p.Write());
 			KT1_CHECK(!p.keep);
-			auto table = p.data.At("mmwin");
+			auto mm = p.data.At("mmwin").IsTable() ? p.data.At("mmwin") : Value::Table();
 			MapWindow w;
-			const auto remember = w.LoadClosed(isBulk, flag(table.At("closed")), p.data.At("minimapHidden") != Value(false), flag(table.At("away")).value_or(false));
-			if (remember) table.Set("closed", *remember);
+			if (w.LoadClosed(isBulk, flag(mm.At("closed")), flag(mm.At("away")).value_or(false), flag(mm.At("shown")).value_or(false))) {
+				mm.Set("closed", false);
+				mm.Set("shown", true);
+			}
 			if (flip) {
 				w.SetClosed(!w.closed, false);
-				table.Set("away", w.closed);
+				mm.Set(isBulk ? "away" : "closed", w.closed);
 			}
-			p.data.Set("mmwin", table);
+			p.data.Set("mmwin", mm);
 			p.data.Set("minimapHidden", w.closed);
 			return w.closed;
 		};
-		KT1_CHECK(visit(false, false) == glass);
+		KT1_CHECK(!visit(false, false));
+		KT1_CHECK(visit(false, toggle) == toggle);
+		KT1_CHECK(visit(false, false) == toggle);                 // the next match keeps the choice
 		KT1_CHECK(visit(true, toggle) == (bulk != toggle));
-		KT1_CHECK(visit(false, false) == glass);
+		KT1_CHECK(visit(false, false) == toggle);
 		KT1_CHECK(visit(true, false) == (bulk != toggle));
-		KT1_CHECK(p.data.At("mmwin").At("closed") == Value(glass));
-		KT1_CHECK(p.data.At("mmwin").At("x") == Value(77));
-		KT1_CHECK(p.data.At("mmwin").At("expanded") == Value(true));
+		if (table) {
+			KT1_CHECK(p.data.At("mmwin").At("x") == Value(77));
+			KT1_CHECK(p.data.At("mmwin").At("expanded") == Value(true));
+		}
 	}
 }
 
