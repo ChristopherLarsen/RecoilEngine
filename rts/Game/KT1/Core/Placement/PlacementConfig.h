@@ -15,7 +15,7 @@ struct PlacementConfig {
 	// placement.json and ignored until the game drops them.
 	float min_surface_depth = 0.0f;                       // unused
 	float min_sub_depth = 0.0f;                           // unused
-	float default_ground_variation = 1.0f;                // PARITY:FLATTEN-4 the original's MaxGroundVariation default, map units
+	float default_ground_variation = 1.0f;                // PARITY:FLATTEN-4 the original's MaxGroundVariation default, map units; a kind that levels gets LEVEL_EXTRA more
 	float cell_elmos = 16.0f;                             // PLACEHOLDER: the build grid
 	float sample_stride_elmos = 8.0f;                     // DESIGN: terrain samples
 	int clear_rings = 4;                                  // DESIGN: rings of spots around a site

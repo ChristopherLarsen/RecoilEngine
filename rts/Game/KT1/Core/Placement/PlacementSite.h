@@ -29,7 +29,7 @@ struct Kind {
 	bool fine = false;                 // customParams.supcom_footprint_squares
 	DepositKind deposit = DepositKind::NONE;   // customParams.eco_needs_point / eco_needs_hydrocarbon
 	Layers layers;
-	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
+	float variation = 0;               // elmos, see LEVEL_EXTRA; deposit kinds and "unlimited": infinity
 	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth (WATER-1 G2), else 0; water and sub alike
 	float skirtX = 0, skirtZ = 0;      // elmos, facing 0; > 0: the slope is measured on it, see levels (0: on the footprint)
 	bool levels = true;                // the skirt is levelled at creation (UnitDef levelGround): the ring one square outside it counts, else its own area
