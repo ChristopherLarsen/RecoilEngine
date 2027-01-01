@@ -5,6 +5,8 @@
 #include "KT1HudBuild.h"
 
 #include "../HudHost/HudDocument.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudUnitPanelReads.h"
 
 #include <algorithm>
 #include <cmath>
@@ -206,11 +208,11 @@ void HudBuild::DeckNow() {
 	const auto* next = def == nullptr && producers.empty() && unit != 0 && !paused ? FirstOrder(unit) : nullptr;
 	if (next != nullptr) {                        // on its way to the site
 		job = {};
-		rml = "<div class=\"npic\">" + Image(next, ICON, true) + "</div><span class=\"nname\">" + Esc(next->title) + "</span><span class=\"ntime\">--:--</span>";
+		rml = "<div class=\"npic\">" + Image(next, ICON, true) + "</div><span class=\"nname\">" + Esc(HudData::UnitName(next->name, next->title)) + "</span><span class=\"ntime\">--:--</span>";
 	} else if (def == nullptr) {
 		job = {};
 		const auto orders = producers.empty() && unit != 0 ? U::Orders(L, unit, 1) : std::vector<U::Order>{};
-		const char* word = paused ? "Paused" : orders.empty() ? "Idle" : orders.front().id == GUARD ? "Assisting" : "Not building";
+		const char* word = paused ? "Paused" : unit != 0 && ReadHudUpgrade(unit) ? "Upgrading" : orders.empty() ? "Idle" : orders.front().id == GUARD ? "Assisting" : "Not building";
 		rml = std::string("<div class=\"nidle\">") + word + "</div>";
 	} else {
 		share = M::Unit(L, *now).build;
@@ -228,7 +230,7 @@ void HudBuild::DeckNow() {
 			const int s = static_cast<int>(std::ceil((1.0f - share) / rate));
 			left = Fmt("%d:%02d", s / 60, s % 60);
 		}
-		rml = "<div class=\"npic\">" + Image(def, ICON, true) + "</div><span class=\"nname\">" + Esc(def->title) + "</span><span class=\"ntime\">" + left
+		rml = "<div class=\"npic\">" + Image(def, ICON, true) + "</div><span class=\"nname\">" + Esc(HudData::UnitName(def->name, def->title)) + "</span><span class=\"ntime\">" + left
 			+ "</span><div class=\"progress\"><div class=\"progress-fill\" id=\"bn-prog\"></div></div>";
 	}
 	if (lastNow != rml || e->GetFirstChild() == nullptr) {

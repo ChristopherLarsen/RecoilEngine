@@ -397,7 +397,7 @@ private:
 		if (const auto* named = K::NamedOrder(o.id, assist)) Text("uc-ord", K::OrderIcon(*named) + named->label);
 		else if (o.id < 0) {
 			const auto* built = U::Find(-o.id);
-			Text("uc-ord", "Build " + Esc(built == nullptr ? "#" + std::to_string(-o.id) : built->title));
+			Text("uc-ord", "Build " + Esc(built == nullptr ? "#" + std::to_string(-o.id) : HudData::UnitName(built->name, built->title)));
 		} else {
 			const auto name = U::CommandName(o.id);
 			Text("uc-ord", Esc(name.empty() ? "Order " + std::to_string(o.id) : name));

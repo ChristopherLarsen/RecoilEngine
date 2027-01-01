@@ -163,7 +163,7 @@ private:
 			const auto targetFacts = U::Seen(*building);
 			if (targetFacts.hasBuild) {
 				const auto job = Core::HudUnitPanel::TargetJob(targetFacts.build, targetFacts.health, targetFacts.maxHealth);
-				rows += D::RowRml({job.repairing ? "Repairing" : "Building", (d == nullptr ? std::string("unit") : d->title) + " " + Whole(100.0f * job.part) + "%"});
+				rows += D::RowRml({job.repairing ? "Repairing" : "Building", (d == nullptr ? std::string("unit") : HudData::UnitName(d->name, d->title)) + " " + Whole(100.0f * job.part) + "%"});
 			}
 		} else if (const auto upgrading = ReadHudUpgrade(u)) {
 			rows += D::RowRml({"Upgrading", Whole(100.0f * *upgrading) + "%"});

@@ -25,7 +25,7 @@ struct Selection {
 
 struct Activity {
 	std::optional<float> job;
-	std::optional<std::string_view> building;
+	std::optional<std::string> building;
 	std::optional<float> hold;
 	std::optional<float> reclaimFull;
 	std::optional<float> work;

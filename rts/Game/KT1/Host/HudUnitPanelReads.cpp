@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "DrawView.h"
+#include "HudData.h"
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
@@ -184,7 +185,7 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 				activity.job = job.part;
 				activity.repairing = job.repairing;
 			}
-			if (const auto* def = unitDefHandler->GetUnitDefByID(target.defId)) activity.building = def->humanName;
+			if (const auto* def = unitDefHandler->GetUnitDefByID(target.defId)) activity.building = HudData::UnitName(def->name, def->humanName);
 		}
 	}
 	if (!activity.job && lead.hasBuild && lead.buildProgress < 1.0f) {

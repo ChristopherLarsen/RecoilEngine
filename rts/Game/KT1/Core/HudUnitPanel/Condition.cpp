@@ -35,7 +35,7 @@ std::string State(const Selection& selection, const Activity& activity) {
 		const float display = std::min(99.0f, std::floor(100.0f * (*activity.work / 100.0f) + 0.5f)); // DESIGN: existing WorkText rounding
 		return "Stalled: work at " + std::to_string(static_cast<int>(display)) + " %";
 	}
-	if (activity.building) return (activity.repairing ? "Repairing \xC2\xB7 " : "Building \xC2\xB7 ") + std::string(*activity.building);
+	if (activity.building) return (activity.repairing ? "Repairing \xC2\xB7 " : "Building \xC2\xB7 ") + *activity.building;
 	if (activity.constructing) return "Under construction";
 	if (activity.upgrading) return "Upgrading";
 	return activity.active ? "Active" : "Idle";

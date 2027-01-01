@@ -259,7 +259,7 @@ private:
 	}
 	std::string NameOf(int unit) const {
 		const auto* d = U::Of(L, unit);
-		return d == nullptr ? std::string() : d->title;
+		return d == nullptr ? std::string() : HudData::UnitName(d->name, d->title);
 	}
 	// what its weapons aim at, the unit its attack order names and the units its guard orders follow
 	std::string Aims(bool own) const {
