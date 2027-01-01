@@ -1032,6 +1032,34 @@ KT1_RATE_CASE("ORD-ACT-GUARD-NATIVE-REPAIR", "an engine repair of the guarded bu
 	KT1_CHECK_EQ(rig.world.queues[1].back().tag, 7u);
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-UNFINISHED", "playtest 12-31, 20: a guard of an unfinished building builds it until it is done, whether the engine's repair came first or not") {
+	for (const bool engineFirst: {false, true}) {
+		Rig rig(testCase.StepsPerSecond());
+		rig.state.defs[DEF_BUILDER].Set(DefFlag::Engineer, true);
+		rig.state.defs[DEF_BUILDER].Set(DefFlag::CanMove, true);
+		rig.Put(1, DEF_BUILDER, 0, 100, 100);
+		rig.Put(2, DEF_TANK, 0, 120, 100, 50);
+		rig.world.units[2].beingBuilt = true;
+		rig.world.units[2].build = 0.5f;
+		rig.world.upgrading = 2;
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		if (engineFirst)
+			rig.world.queues[1].insert(rig.world.queues[1].begin(), Order(CommandKind::Repair, 8, 2, true));
+		uint32_t tag = 0;
+		for (int step = 0; step < 6; ++step) {
+			Actor a = rig.At(step);
+			CheckGuard(a, 1, 2, 7);
+			const std::vector<OrderView>& queue = rig.world.queues[1];
+			KT1_CHECK_EQ(queue.size(), size_t(2));
+			KT1_CHECK(queue.front().kind == CommandKind::Repair && queue.front().params[0] == 2.0f);
+			KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).tag == queue.front().tag);
+			KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], NO_UNIT);
+			if (step == 0) tag = queue.front().tag;
+			KT1_CHECK_EQ(queue.front().tag, tag);   // one step, never taken away: its work starts once
+		}
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-FACTORY-SITE", "L20908: the engine's repair of a guarded factory's site is adopted, never doubled") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
