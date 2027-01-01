@@ -396,3 +396,35 @@ KT1_CASE("ECOR-ADJ-NAMED-SIZE", "a named size class stands in for the footprint'
 	yard.size = ReadSizeClass("0");
 	KT1_CHECK_EQ(Applicable(g, yard, SizeClass(yard)).buildEnergy, 0.0f);
 }
+
+KT1_CASE("ECOR-ADJ-BESIDE", "one that gives nothing changes no factor beside it: Beside names whom Add would write, as they are, and places nothing") {
+	Adjacency a;
+	Log log;
+	auto defs = Defs();
+	defs[PLAIN].armed = true;              // as a sight mark's def reads: it takes part, and gives nothing
+	a.Reset(defs);
+	constexpr float GAP = 1, SIDE = 16, FAR = 800;   // elmos: next to each other, and out of reach
+	a.Add(1, PLANT, 0, 0, 0, GAP, log.Set());
+	a.Add(2, STORE, 0, SIDE, 0, GAP, log.Set());
+	a.Add(3, PLANT, 0, FAR, 0, GAP, log.Set());
+	log.Take();
+	const auto beside = a.Beside(PLAIN, SIDE, SIDE, GAP);
+	KT1_CHECK_EQ(a.All().size(), size_t{3});
+	std::vector<std::string> now;
+	{
+		Log told;
+		const auto set = told.Set();
+		for (const auto& [unit, f] : beside) set(unit, f);
+		now = told.Take();
+	}
+	KT1_CHECK_EQ(now.size(), size_t{2});
+	a.Add(4, PLAIN, 0, SIDE, SIDE, GAP, log.Set());
+	auto added = log.Take();
+	KT1_CHECK_EQ(added.size(), size_t{3});  // the two beside it, then itself
+	added.pop_back();
+	KT1_CHECK(added == now);
+	a.Remove(4, GAP, log.Set());
+	auto gone = log.Take();
+	gone.erase(gone.begin());              // itself, first
+	KT1_CHECK(gone == now);
+}

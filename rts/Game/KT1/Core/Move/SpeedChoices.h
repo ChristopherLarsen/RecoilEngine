@@ -27,7 +27,8 @@ struct SpeedChoices {
 	// 256 a look for a gap between structures reads only the squares that have had one, and none on ground without (Field.h),
 	// 512 what each give-way look has to test is listed on all threads before the ground step (CrossField.h, with 8 and 128),
 	// 1024 a search of a rectangle by mid point leaves out on the copies who is too far (QuadField),
-	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured)
+	// 2048 the heights and the tilt under each unit are read on all threads before the ground step (WaterLineAhead.h, off until measured),
+	// 4096 the movement step's serial passes ask the memory for the next units ahead of time (FetchAhead.h, off until measured)
 	int crowdFast = 1787;
 	int hashOnce = 27;       // DESIGN: HashOnce.h: 1 a ground mover's place is hashed once a step, 2 the headings turn on all threads (with 1), 4 check 2, 8 and 16 against the serial turn and log a difference,
 	// 16 whom a unit gives way to is worked out on all threads from the steps of 8 (LookNote, with 8 and kt1crowdfast 8 and 128),
@@ -58,6 +59,10 @@ struct SpeedChoices {
 	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
 	int findPlace = 0;      // DESIGN: an army's order looks for free places faster, for the same places: 1 the places given before are tested for a whole search at once
 	                        // (FormationLayout.h SpiralTaken), 2 a square is asked once an order whether a path class can stand there (StandMemory.h)
+	int rulesLight = 0;     // DESIGN: savings of the step's rules, each with the same result: 1 a sight mark is no neighbour of a structure (EconomyRules::System::Add),
+	                        // 2 the detection asks lists of circles resolved once a step, not by name each time (Rules/Intel, SupComIntIndex::Look),
+	                        // 4 the lists of sonars and cloak fields follow each source instead of being read again (IntelCoverage/SourceLists.h),
+	                        // 8 check these against the plain way and log a difference. Off until checked
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
 };
@@ -78,7 +83,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	};
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
-	c.crowdFast = read("kt1crowdfast", c.crowdFast, 4095);
+	c.crowdFast = read("kt1crowdfast", c.crowdFast, 8191);
 	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
 	c.stepReads = read("kt1stepreads", c.stepReads, 100000);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
@@ -90,6 +95,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.orderSpread = read("kt1orderspread", c.orderSpread, 30000);
 	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 7);
 	c.findPlace = read("kt1findplace", c.findPlace, 3);
+	c.rulesLight = read("kt1ruleslight", c.rulesLight, 15);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;
 	return c;
@@ -106,6 +112,8 @@ inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.li
 inline bool ReachesInRows() { return (matchSpeed.listenAhead & LISTEN_REACH) != 0; }
 enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16, LIGHT_SAVED = 32, LIGHT_CLIPS = 64, LIGHT_FEET = 128, LIGHT_SEEN = 256, LIGHT_TIES = 512 };
 inline bool Light(StepLight part) { return (matchSpeed.stepLight & part) != 0; }
+enum RulesLight : int { RULES_MARKS = 1, RULES_LOOKS = 2, RULES_SOURCES = 4, RULES_CHECK = 8 };
+inline bool Lighter(RulesLight part) { return (matchSpeed.rulesLight & part) != 0; }
 inline bool ListenChecks() { return (matchSpeed.listenAhead & LISTEN_CHECK) != 0; }
 
 } // namespace KT1::Core::Move

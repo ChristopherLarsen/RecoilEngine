@@ -27,8 +27,10 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/UnitAnim/SonarPulse.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/RulesLightCheck.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
@@ -168,8 +170,12 @@ void IntelCoverage::UnitCreated(int32_t unit, int32_t def) {
 
 // F.SrcPush: the facts pass is told a unit's source
 void IntelCoverage::Push(int32_t unit) {
-	sourceLists.Old();
 	const auto it = state.sources.find(unit);
+	if (Core::Move::Lighter(Core::Move::RULES_SOURCES)) {
+		if (Core::Move::Lighter(Core::Move::RULES_CHECK)) ++RulesLightCheck::counts.changes;
+		const bool any = it != state.sources.end();
+		sourceLists.Now(unit, any && it->second.has[IC::SONAR], any && it->second.has[IC::CLOAK_FIELD]);
+	} else sourceLists.Old();
 	if (it == state.sources.end()) { IntelFactsApi::Source(unit, nullptr, nullptr, false, nullptr); return; }
 	const IC::Source& s = it->second;
 	static constexpr IC::Kind SENSORS[IntelFactsCore::NSENS] = {IC::RADAR, IC::SONAR, IC::OMNI, IC::WATER_VISION};   // the facts pass's order
@@ -295,6 +301,15 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 	// 12-006: this step's cloak circles, for the units inside them. 12-053: a working sonar's pulse sounds when it is due
 	// (the draw side asks the same Due() for the ring).
 	sourceLists.Refresh(state.sources);
+	if (Core::Move::Lighter(Core::Move::RULES_CHECK)) {
+		if (!sourceLists.Same(state.sources) && RulesLightCheck::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH source lists");
+		if (f % Every(10.0f, stepsPerSecond) == 0) {
+			const auto& n = RulesLightCheck::counts;
+			LOG("[KT1Light] rules f=%d marks=%lld counted=%lld beside=%lld asks=%lld yes=%s changes=%lld sonars=%d cloaks=%d bad=%lld", f,
+				static_cast<long long>(n.marks), static_cast<long long>(n.counted), static_cast<long long>(n.beside), static_cast<long long>(n.asks), RulesLightCheck::YesText().c_str(),
+				static_cast<long long>(n.changes), static_cast<int>(sourceLists.Sonar().size()), static_cast<int>(sourceLists.CloakCount()), static_cast<long long>(n.bad));
+		}
+	}
 	hasCloakSource = sourceLists.Cloak();
 	const int32_t period = Core::SonarPulse::PeriodSteps(stepsPerSecond);
 	for (const int32_t id : sourceLists.Sonar())

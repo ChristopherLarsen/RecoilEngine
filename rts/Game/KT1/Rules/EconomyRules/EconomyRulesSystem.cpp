@@ -10,10 +10,13 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Placement/Berth.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
+#include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
+#include "Game/KT1/Host/RulesLightCheck.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -265,11 +268,41 @@ void System::Add(int unit, int def, float gap) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	// UnitGiven also fires for incomplete sites. UnitFinished registers them later.
 	if (u == nullptr || u->beingBuilt || !u->unitDef->IsImmobileUnit()) return;
+	// kt1ruleslight 1: a sight mark gives nothing, makes nothing and has no gun, so its coming and going only wrote the factors
+	// around it again as they were. Remove finds none to take away
+	if (Core::Move::Lighter(Core::Move::RULES_MARKS) && u->unitDef->name == Core::VisionPoints::MARKER) {
+		if (Core::Move::Lighter(Core::Move::RULES_CHECK)) CheckBeside(*u, gap);
+		return;
+	}
 	const bool turned = (static_cast<int>(u->buildFacing) % 2) != 0;
 	const auto shift = [u](const char* key) { return DefParams::Num(*u->unitDef, key).value_or(0.0f); };
 	const auto to = Core::Placement::TurnBerth(shift("place_shift_x"), shift("place_shift_z"), u->buildFacing);   // sites touch, not docks
 	adjacency.Add(unit, def, u->team, u->pos.x + to.x, u->pos.z + to.z, gap,
 		[this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); }, turned);
+}
+
+// kt1ruleslight 8: every structure beside the mark already has what the plain way would write
+void System::CheckBeside(const CUnit& mark, float gap) const {
+	auto& counts = RulesLightCheck::counts;
+	++counts.marks;
+	if (adjacency.Relevant(mark.unitDef->id)) ++counts.counted;
+	if (adjacency.HasGives(mark.unitDef->id) && RulesLightCheck::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH a sight mark gives a bonus");
+	for (const auto& [id, f] : adjacency.Beside(mark.unitDef->id, mark.pos.x, mark.pos.z, gap)) {
+		const CUnit* n = unitHandler.GetUnit(id);
+		if (n == nullptr) continue;
+		++counts.beside;
+		float energy = 0, mass = 0, upkeep = 0, buildMass = 1, buildEnergy = 1;
+		Economy::Adjacency(Doors::Now(), id, energy, mass, upkeep);
+		Economy::DiscountBuild(id, buildMass, buildEnergy);
+		const bool gun = !n->weapons.empty() && n->unitDef->IsImmobileUnit();
+		bool same = energy == f.energy && mass == f.mass && upkeep == f.upkeep && buildEnergy == f.buildEnergy && buildMass == f.buildMass
+			&& (!gun || (n->kt1WeaponEnergy == f.weaponEnergy && (f.reload <= 0 || n->reloadSpeed == 1.0f / f.reload)));
+		if (gun && f.reload > 0 && f.reload <= 1)
+			for (const CWeapon* w : n->weapons)
+				if (const int frames = Rules::UnitScript::ChargedReloadOf(*w->weaponDef, f.reload); frames > 0)
+					same = same && w->reloadTime == Core::UnitScript::ReloadBase(frames, n->reloadSpeed, GAME_SPEED);
+		if (!same && RulesLightCheck::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH mark %d beside %d", mark.id, id);
+	}
 }
 
 void System::Remove(int unit, float gap) {

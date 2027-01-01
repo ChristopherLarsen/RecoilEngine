@@ -21,6 +21,7 @@
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
+class CUnit;
 struct lua_State;
 
 namespace KT1::EconomyRules {
@@ -150,6 +151,7 @@ public:
 	// adjacency: a structure finished, or one gone; the factors are the economy's
 	void Add(int unit, int def, float gap);
 	void Remove(int unit, float gap);
+	void CheckBeside(const CUnit& mark, float gap) const;   // kt1ruleslight 8
 	void RefreshGiving(float gap);   // before each settle: a giver gives while it is on (its upkeep paid)
 
 	bool Frozen(int unit) const;                          // GG.Tech.Frozen: a secondary without a primary of its tier

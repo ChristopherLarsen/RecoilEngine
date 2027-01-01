@@ -38,6 +38,8 @@ class BasicTimer : public spring::noncopyable
 public:
 	//BasicTimer(const spring_time time): nameHash(0), startTime(time) {}
 	BasicTimer(unsigned _nameHash) : nameHash(_nameHash), startTime(spring_gettime()) { }
+	// KT1: a timer nobody reads (the profiler is off) leaves the clock alone; its startTime is then spring_notime
+	BasicTimer(unsigned _nameHash, bool clock) : nameHash(_nameHash), startTime(clock ? spring_gettime() : spring_notime) { }
 
 	spring_time GetDuration() const;
 
