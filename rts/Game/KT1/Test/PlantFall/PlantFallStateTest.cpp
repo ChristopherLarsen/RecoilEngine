@@ -123,6 +123,14 @@ KT1_CASE("PLANTFALL-BODY", "PARITY MO13a: a T1 tank 0.7 x 1.1 map units fells th
 	KT1_CHECK(PF::BodyOverTree(0, 4.0f, 1, 0, 2.8f, 4.4f) <= 0);
 }
 
+KT1_CASE("PLANTFALL-CLUSTER-END", "bug 24: a tank over the end tree of a wide cluster touches it, far from the cluster's middle; between the trees and beside it, it does not") {
+	const std::vector<PF::Stem> stems = {{100, 200}, {80, 200}, {122, 204}};   // TEST-ONLY: 42 elmos long, its middle at (100, 200)
+	KT1_CHECK(PF::AnyStemWithin(stems, 128, 204, 10));
+	KT1_CHECK(!PF::StemWithin(100 - 128, 200 - 204, 10));   // the old test, by the middle alone
+	KT1_CHECK(!PF::AnyStemWithin(stems, 140, 204, 10));
+	KT1_CHECK(!PF::AnyStemWithin({}, 100, 200, 10));
+}
+
 KT1_CASE("PLANTFALL-CONTACT", "02-043/050: stem contact fells once, a nearby canopy only sways") {
 	KT1_CHECK(PF::StemWithin(3, -4, 5));
 	KT1_CHECK(!PF::StemWithin(4, -4, 5));
