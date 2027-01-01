@@ -7,7 +7,7 @@
 // Player:     KardashevFxBloom (off by default); the frame rate guard fades it out.
 // Glow:       PARITY (TCB-05): what blooms is the opaque models' glow mask (BloomGlow.h), taken after the opaque models;
 //             a frame without a mask yet uses the brightness pass.
-// Draws:      ScreenEffects, to zoom level 3: the bright parts of the frame, at a quarter of the resolution, blurred and
+// Draws:      ScreenEffects, at every zoom level: the bright parts of the frame, at a quarter of the resolution, blurred and
 //             added back. A frame whose view changed draws none (white-band guard, owner 2026-11-12).
 // Doc:        game-build docs/engine/rules/worldlooks.md
 
@@ -42,7 +42,7 @@ constexpr float TAPS = 1.5f;         // DESIGN: between source texels, so four l
 constexpr float FADE_S = 0.5f;       // DESIGN: seconds to fade in or out with the guard
 constexpr float MAX_DT = 0.1f;       // DESIGN
 constexpr float POLL_S = 0.5f;       // DESIGN: seconds between two reads of the settings
-constexpr int MAX_LEVEL = 3;         // DESIGN: the last zoom level it is drawn at
+constexpr int MAX_LEVEL = 7;         // DESIGN (bug 34, 2027-01-01): every zoom level, so no step changes the glow
 
 constexpr const char* DOWN_FS = R"(
 #define BLOOM_CAP 0.85
