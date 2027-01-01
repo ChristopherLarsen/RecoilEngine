@@ -184,6 +184,20 @@ uint32_t S3DModelVAO::AppendMesh(const std::vector<SVertexData>& vertices, const
 	return start;
 }
 
+uint32_t S3DModelVAO::AppendBothSides(const S3DModel* model, uint32_t& count)
+{
+	const auto start = static_cast<uint32_t>(indxBase + indxData.size());
+	for (const auto* piece : model->pieceObjects) {
+		const auto& order = piece->GetIndicesVec();
+		for (size_t i = 0; i + 2 < order.size(); i += 3) {
+			const uint32_t a = piece->vertIndex + order[i], b = piece->vertIndex + order[i + 1], c = piece->vertIndex + order[i + 2];
+			indxData.insert(indxData.end(), {a, b, c, a, c, b});
+		}
+	}
+	count = static_cast<uint32_t>(indxBase + indxData.size() - start);
+	return start;
+}
+
 void S3DModelVAO::CreateVAO()
 {
 	RECOIL_DETAILED_TRACY_ZONE;

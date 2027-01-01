@@ -65,3 +65,12 @@ KT1_CASE("UNITMAT-POUR", "a poured unit's glowing edge goes from its foot past i
 	}
 	KT1_CHECK(LookLayer(BuildLook::Pour, 1.0f, 0.0f, 30.0f).remaining == 0.0f && LookLayer(BuildLook::Pour, 0.5f, 3.0f, 3.0f).remaining == 0.0f);
 }
+
+KT1_CASE("UNITMAT-FRAME", "the plates go from the foot past the top of every one, and the shader reads look and share left") {
+	KT1_CHECK(PlateEdge(0.0f) < 0.0f && PlateEdge(1.0f) - 0.08f > 1.0f);   // 0.08: the disorder of the plates
+	for (const float built : {0.0f, 0.4f, 0.99f}) {
+		const auto layer = LookLayer(BuildLook::Frame, built, -2.0f, 30.0f);
+		KT1_CHECK_EQ(static_cast<int>(layer.remaining * 0.5f), 4);
+		KT1_CHECK(std::fabs(layer.remaining - 8.0f - (1.0f - built)) < 1e-4f);
+	}
+}

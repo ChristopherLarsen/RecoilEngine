@@ -518,6 +518,7 @@ void System::GatherBuilders(const DrawContext& ctx) {
 				const BuildLook look = UnitArtShade::BuildLookOfDef(target.defId);
 				b.rises = look == BuildLook::Rise;
 				b.pours = look == BuildLook::Pour;
+				b.framed = look == BuildLook::Frame;
 			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {

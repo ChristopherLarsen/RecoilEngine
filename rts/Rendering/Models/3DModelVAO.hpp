@@ -54,6 +54,8 @@ public:
 	void ProcessIndicies(S3DModel* model);
 	// KT1 hook: a mesh that is no model (BlockMesh); its indices count from its own first vertex. Returns where they start; UploadVBOs follows
 	uint32_t AppendMesh(const std::vector<SVertexData>& vertices, const std::vector<uint32_t>& indices);
+	// KT1 hook: the faces of a loaded model both ways round, on its own vertices; the same
+	uint32_t AppendBothSides(const S3DModel* model, uint32_t& count);
 	void CreateVAO();
 	void UploadVBOs();
 

@@ -3,6 +3,7 @@
 // A model is cut when its first site comes into view, beside the frame on a thread of its own, and its mesh is kept in the engine's
 // model buffers: a unit under construction draws another range of them. ModelVertProgGL4.glsl moves the blocks. Until the mesh is
 // there (a few frames) the shader shows the blocks without their flight, as it does far off.
+// A framed unit (BuildLook::Frame) is open, so its far side shows too: the same range then holds its own faces both ways round.
 #ifndef KT1_UNIT_MATERIAL_BLOCK_MESH_H
 #define KT1_UNIT_MATERIAL_BLOCK_MESH_H
 
@@ -18,7 +19,7 @@ void Want(int unitDefID);
 void Step();
 // before the models go
 void End();
-// the cut mesh of a unit under construction; false: it has none, or not yet
+// the cut or two-sided mesh of a unit under construction; false: it has none, or not yet
 bool RangeOf(const CUnit* unit, uint32_t& start, uint32_t& count);
 
 } // namespace KT1::BlockMesh
