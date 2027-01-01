@@ -9,7 +9,7 @@ namespace HK = KT1::Core::HudKit;
 namespace {
 HK::Weapon Gun(const char* title, const char* category, float damage, float reload) {
 	HK::Weapon w;
-	w.description = title;
+	w.title = title;
 	w.category = category;
 	w.damage = damage;
 	w.reload = reload;
@@ -115,7 +115,7 @@ KT1_CASE("HUD-CARD-MISSILE", "UI14: a launcher states its rings, missile ranges 
 	auto text = All(HK::WeaponLines(d));
 	KT1_CHECK(text.find("Damage 70500 within 30, 500 out to 40, range 20000\nMissile cost: Material 12000, Power 1500000, work 450000") != std::string::npos);
 	d.weapons.clear();
-	KT1_CHECK(All(HK::WeaponLines(d)).find("Missile (manual fire)\nDamage 70500") != std::string::npos);
+	KT1_CHECK(All(HK::WeaponLines(d)).find("Nuclear missile (manual fire)\nDamage 70500") != std::string::npos);
 	d.params.clear();
 	auto charged = Gun("Beam", "direct", 100.0f, 5.0f);
 	charged.chargeEnergy = 1150.0f;
@@ -184,4 +184,63 @@ KT1_CASE("HUD-CARD-BUILD-ARMOUR", "UI14: the build card shows armour and damage 
 	c.presetUpgrades = "Shield, Sensor";
 	rml = KT1::Core::HudBuild::Card(d, c);
 	KT1_CHECK(rml.find("Armour") == std::string::npos && rml.find("Upgrades: Shield, Sensor") != std::string::npos && rml.find("dc-ability") == std::string::npos);
+}
+
+KT1_CASE("HUD-CARD-WEAPON-TITLE", "owner 2027-01-01: a weapon goes by what it is, never by its code") {
+	const auto title = [](const char* look, const char* targets, const char* category = "", const char* type = "Cannon") {
+		HK::WeaponKind k;
+		k.look = look; k.targets = targets; k.category = category; k.engineType = type;
+		return HK::WeaponTitle(k);
+	};
+	const char* GROUND = "land,sea floor,water surface";
+	KT1_CHECK_EQ(title("dart", GROUND, "direct"), "Machine gun");
+	KT1_CHECK_EQ(title("shell", GROUND, "direct"), "Cannon");
+	KT1_CHECK_EQ(title("shell", "land,water surface", "indirect"), "Artillery");
+	KT1_CHECK_EQ(title("rail", GROUND), "Rail gun");
+	KT1_CHECK_EQ(title("plasma", GROUND), "Plasma gun");
+	KT1_CHECK_EQ(title("bolt", GROUND), "Energy gun");
+	KT1_CHECK_EQ(title("beam", GROUND), "Beam");
+	KT1_CHECK_EQ(title("beam", "air"), "Anti-air beam");
+	KT1_CHECK_EQ(title("plasma", "air"), "Anti-air gun");
+	KT1_CHECK_EQ(title("flak", "air"), "Flak gun");
+	KT1_CHECK_EQ(title("missile", "air"), "Anti-air missiles");
+	KT1_CHECK_EQ(title("missile", GROUND), "Missiles");
+	KT1_CHECK_EQ(title("missile", "incoming strategic rocket"), "Missile defence");
+	KT1_CHECK_EQ(title("beam", "incoming rocket,incoming strategic rocket"), "Missile defence");
+	KT1_CHECK_EQ(title("torpedo", "under water"), "Torpedoes");
+	KT1_CHECK_EQ(title("depth", "water surface,under water"), "Depth charges");
+	KT1_CHECK_EQ(title("bomb", "land,water surface"), "Bombs");
+	KT1_CHECK_EQ(title("cmdbolt", ""), "Main gun");
+	KT1_CHECK_EQ(title("plasma", GROUND, "kamikaze"), "Self-destruct charge");
+	KT1_CHECK_EQ(title("", "", "direct", "BeamLaser"), "Beam");     // the commander's upgrade beam states no look
+	KT1_CHECK_EQ(title("", ""), "Gun");
+	HK::WeaponKind k;
+	k.look = "cmdbolt"; k.overcharge = true;
+	KT1_CHECK_EQ(HK::WeaponTitle(k), "Overcharge");
+	k = {}; k.look = "missile"; k.silo = "strategic missile";
+	KT1_CHECK_EQ(HK::WeaponTitle(k), "Nuclear missile");
+	k.silo = "tactical missile";
+	KT1_CHECK_EQ(HK::WeaponTitle(k), "Tactical missile");
+}
+
+KT1_CASE("HUD-CARD-WEAPON-NUMBER", "owner 2027-01-01: unlike weapons of one title are numbered, alike ones share a line, and no kind is said twice") {
+	HK::Def d;
+	auto fitted = Gun("Cannon", "direct", 30.0f, 1.0f);
+	fitted.upgrade = "GUN";
+	d.weapons = {Gun("Cannon", "direct", 10.0f, 1.0f), Gun("Cannon", "direct", 20.0f, 1.0f), Gun("Cannon", "direct", 20.0f, 1.0f),
+		Gun("Anti-air gun", "antiair", 5.0f, 1.0f), fitted};
+	const auto text = All(HK::WeaponLines(d));
+	KT1_CHECK(text.find("Cannon 1 (Direct fire)\n") != std::string::npos);
+	KT1_CHECK(text.find("Cannon 2 (Direct fire) x2\n") != std::string::npos);
+	KT1_CHECK(text.find("With upgrades:\nCannon 3 (Direct fire)\n") != std::string::npos);
+	KT1_CHECK(text.find("Anti-air gun\n") != std::string::npos);
+	d.weapons.clear();
+	d.params["spc_silo_kind"] = "strategic missile";
+	d.params["spc_silo_damage"] = "100";
+	KT1_CHECK(All(HK::WeaponLines(d)).starts_with("Nuclear missile (manual fire)\n"));
+	d.weapons = {Gun("Missile defence", "defence", 0.0f, 1.0f)};      // the interceptor's own weapon takes its missile's facts
+	d.params = {{"spc_silo_kind", "missile interceptor"}, {"spc_silo_missile_cost_mass", "90"}};
+	const auto guard = All(HK::WeaponLines(d));
+	KT1_CHECK(guard.starts_with("Missile defence\n") && guard.find("Missile cost: Material 90") != std::string::npos);
+	KT1_CHECK(guard.find("manual fire") == std::string::npos && guard.find("Missile defence 2") == std::string::npos);
 }

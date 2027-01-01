@@ -10,7 +10,7 @@ KT1_CASE("HUD-DETAIL-ROWS", "weapons, regeneration, armour, economy and queue ro
 	Def d;
 	KT1_CHECK(WeaponsRml(d).empty() && Regen(d).empty());
 	KT1::Core::HudKit::Weapon w;
-	w.name = "gun";
+	w.title = "gun";
 	w.damage = 10.0f;
 	w.reload = 2.0f;
 	w.range = 160.0f;
@@ -50,7 +50,7 @@ KT1_CASE("HUD-DETAIL-PIECES", "PARITY:lua ui/game/unitviewDetail.lua:612-617: a 
 	KT1_CHECK_EQ(SplitPieces(Params{{"impact_pattern", "burst_fragments"}, {"frag_count", "0"}}), 1.0f);
 	Def d;
 	KT1::Core::HudKit::Weapon w;
-	w.name = "shell";
+	w.title = "shell";
 	w.damage = 100.0f * SplitPieces(light);
 	w.reload = 5.0f;
 	w.range = 240.0f;

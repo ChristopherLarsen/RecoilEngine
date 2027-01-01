@@ -105,6 +105,8 @@ void WeaponFacts(const WeaponDef& def, Core::HudKit::Weapon& row) {
 	else if (row.category.empty() && def.type == "AircraftBomb") row.category = "bomb";
 	Core::HudKit::SetCardCategory(row, text("card_category"), text("card_total"));
 	row.upgrade = text("enhancement");
+	row.title = Core::HudKit::WeaponTitle({text("fx_class"), text("targets"), def.type, row.category, text("silo_kind"),
+		num("artillery") != 0.0f, num("special_shot") != 0.0f});
 	row.manualFire = def.manualfire;
 	row.splash = def.damages.damageAreaOfEffect;
 	row.minRange = num("range_min") * SQUARE_SIZE;
@@ -183,8 +185,6 @@ Def Make(const UnitDef& d) {
 	for (const auto& w: d.weapons) {
 		if (w.def == nullptr) continue;
 		Core::HudKit::Weapon row;
-		row.name = w.def->name;
-		row.description = w.def->description;
 		row.damage = w.def->damages.Get(0) * Core::HudKit::SplitPieces(w.def->customParams);
 		row.shield = w.def->shieldPower;
 		row.reload = w.def->reload;
