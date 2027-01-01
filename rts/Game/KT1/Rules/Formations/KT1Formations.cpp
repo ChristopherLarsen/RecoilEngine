@@ -1456,9 +1456,18 @@ void Formations::Retry(CUnit& u, F::HoldRecord& m, Num off, int32_t f) {
 
 void Formations::Turn(CUnit& u, F::HoldRecord& m, int32_t f) {
 	Uncap(u.id, m);
-	const Num want = math::atan2(m.fx, m.fz), have = math::atan2(u.frontdir.x, u.frontdir.z);
+	// The heading alone turns; how the hull leans stays the ground step's. ForcedSpin set the hull level in every step of the hold, and a
+	// standing unit takes its ground step in every second one: on a slope it rocked between the two (playtest 2027-01-01, item 15).
+	static const SupComSimSwitch::Switch keepsTilt{"SupComHoldTurnKeepsTilt", true};
+	const float3 front = keepsTilt ? GetVectorFromHeading(u.heading) : float3(u.frontdir);
+	const Num want = math::atan2(m.fx, m.fz), have = math::atan2(front.x, front.z);
 	const Num a = F::TurnStep(want, have, InfoOf(u).turnRate);
-	u.ForcedSpin(float3(math::sin(a), 0.0f, math::cos(a)).SafeNormalize());   // KT1 lint: allow direct-write a rule without a check mode (SetUnitDirection)
+	if (keepsTilt) {
+		const short heading = GetHeadingFromVector(math::sin(a), math::cos(a));
+		if (u.heading != heading) u.SetHeading(heading, false, true, 0.0f);   // KT1 lint: allow direct-write a rule without a check mode
+	} else {
+		u.ForcedSpin(float3(math::sin(a), 0.0f, math::cos(a)).SafeNormalize());   // KT1 lint: allow direct-write a rule without a check mode (SetUnitDirection)
+	}
 	if (a == want && F::SettleEnds(m, f, GAME_SPEED)) {
 		state.DropHold(u.id);
 		Hold(u.id, false);
