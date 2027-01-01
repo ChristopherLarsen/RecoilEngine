@@ -282,6 +282,22 @@ float kt1CellHash3(ivec3 p) {
 	h = (h ^ (h >> 15u)) * 2246822519u;
 	return float((h ^ (h >> 13u)) >> 16u) / 65535.0;
 }
+// KT1 hook: build look 4 (owner 2027-01-01): girders first, then plates. How far inside its plates a point lies; under 0 a girder;
+// FRAME_NONE: nothing there. place: in the model; high: 0 foot, 1 top; seam: how near it is to the edge of its plate, 0 to 1.
+// The model pass and the shadow pass hold the same lines
+const float FRAME_NONE = -9.0;
+float kt1Framed(vec3 place, float high, float built, float tall, vec3 dx, vec3 dy, float grain, out float seam, out float fine) {
+	float cells = 9.0 / clamp(tall, 14.0, 60.0);
+	vec3 q = place * cells, f = abs(fract(q) - 0.5) * 2.0, n = abs(cross(dx, dy));
+	vec2 z = n.y > n.x && n.y > n.z ? f.xz : (n.x > n.z ? f.yz : f.xy);
+	float odd = kt1CellHash3(ivec3(floor(q)) + 64) - 0.5, d = built * 1.12 - 0.02 - high - 0.16 * odd;
+	seam = max(z.x, z.y);
+	fine = max(length(dx), length(dy)) * cells * 2.0; // what one pixel spans of it
+	if (d >= 0.0) return d;
+	if (high + 0.10 * odd > built * 3.2) return FRAME_NONE;
+	float bar = smoothstep(-0.5 * fine, 0.5 * fine, max(seam - 0.80, 0.13 - abs(z.x - z.y)));
+	return grain < mix(bar, 0.5, smoothstep(0.5, 1.4, fine)) ? d : FRAME_NONE; // too fine to see: half of it, no shimmer
+}
 float kt1ValueNoise3(vec3 p) {
 	ivec3 i = ivec3(floor(p)) + 64;
 	vec3 f = fract(p);
@@ -405,6 +421,27 @@ vec3 kt1BlockSurface(vec3 c, vec3 p, float width, out float glow) {
 	glow = 0.6 * min(hot * (0.3 + 0.55 * vein) + flash * 0.5, 1.0);
 	return kt1SiteLit(c * mix(vec3(1.0), vec3(0.6, 0.55, 0.5), hot * 0.8), kt1SiteHeat(hot * (0.30 + 0.55 * vein)) * 0.84 + KT1_SITE_PALE[clamp(kt1Faction, 0, 4)] * flash * 0.5);
 }
+// its girders are bare steel, red-hot where the next plate comes; a new plate glows along its welds and cools
+vec3 kt1FramedSurface(vec3 c, float d, float seam, float fine, out float glow) {
+	float live = smoothstep(0.0, 0.06, kt1Build.x), h;
+	vec3 N = normalize(worldNormal);
+	bool inside = dot(N, normalize(worldCameraDir)) < 0.0;
+	if (d < 0.0) {
+		vec3 L = normalize(sunDir.xyz);
+		float ndl = max(dot(inside ? -N : N, L), 0.0);
+		vec3 shadow = GetShadowMult(shadowVertexPos.xyz / shadowVertexPos.w, ndl);
+		c = kt1Underwater(vec3(0.42, 0.43, 0.47) * (inside ? 0.6 : 1.0) * (sunAmbientModel.rgb + sunDiffuseModel.rgb * ndl * shadow), vec3(0.0));
+		h = exp(d * 14.0) * live;
+		glow = 0.4 * h;
+		return kt1SiteLit(c, KT1_SITE_INK[clamp(kt1Faction, 0, 4)] * 2.0 * h);
+	}
+	float fresh = 1.0 - smoothstep(0.0, 0.20, d), weld = mix(smoothstep(0.80, 0.97, seam), 0.2, smoothstep(0.3, 1.0, fine));
+	h = weld * fresh * live;
+	float front = exp(-d * 55.0) * live;
+	glow = 0.6 * min(h + 0.5 * front, 1.0);
+	c *= mix(vec3(1.0), vec3(0.80, 0.81, 0.85), fresh * 0.8) * (inside ? 0.4 : 1.0);
+	return kt1SiteLit(c, KT1_SITE_INK[clamp(kt1Faction, 0, 4)] * (3.0 * h + 1.5 * front) + KT1_SITE_PALE[clamp(kt1Faction, 0, 4)] * 0.5 * h * fresh);
+}
 #endif
 // the far mesh of look 3: a block not yet there
 bool kt1BlockMissing() {
@@ -420,6 +457,8 @@ void main(void)
 	vec3 kt1Dx = dFdx(kt1ModelPlace.xyz), kt1Dy = dFdy(kt1ModelPlace.xyz); // KT1 hook: wreck look: before any discard or branch
 	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	if (grain < kt1Dissolve) discard;
+	float kt1Plated = 0.0, kt1Seam = 0.0, kt1Fine = 0.0; // KT1 hook: build look 4
+	if (kt1Look == 4 && (kt1Plated = kt1Framed(kt1ModelPlace.xyz, kt1Build.y, 1.0 - kt1Build.x, kt1Tall, kt1Dx, kt1Dy, grain, kt1Seam, kt1Fine)) == FRAME_NONE) discard;
 	float eaten = -1.0;
 	if (kt1Eaten() && (eaten = kt1EatenEdge(kt1ModelPlace.xyz, kt1Dx, kt1Dy)) > 0.0) discard;
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
@@ -448,6 +487,7 @@ void main(void)
 			float glow, width = max(length(kt1Dx), length(kt1Dy));
 			fragColor.rgb = kt1Look == 1 ? kt1RaisedSurface(fragColor.rgb, kt1ModelPlace.xyz, width, glow)
 				: kt1Look == 2 ? kt1PouredSurface(fragColor.rgb, kt1ModelPlace.xyz, width, grain, glow)
+				: kt1Look == 4 ? kt1FramedSurface(fragColor.rgb, kt1Plated, kt1Seam, kt1Fine, glow)
 				: kt1BlockSurface(fragColor.rgb, kt1ModelPlace.xyz, width, glow);
 			fragColor.a = max(fragColor.a, kt1Glow(glow));
 		}

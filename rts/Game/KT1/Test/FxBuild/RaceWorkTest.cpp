@@ -210,10 +210,11 @@ struct NeedleRig : CutRig {
 
 } // namespace
 
-KT1_CASE("RACEW-NEEDLE", "Hadean and Grey builders draw the hot needle; the others and a model without a shape keep their beam") {
+KT1_CASE("RACEW-NEEDLE", "builders of every race draw the hot needle; one whose setting is off, or a model without a shape, keeps the cutting beam") {
 	for (const Core race : RACES) {
-		const bool has = race == Core::Grey || race == Core::Hadean;
+		for (const bool has : {true, false}) {
 		NeedleRig rig;
+		rig.c.cut.needle[static_cast<int>(race)] = has;
 		for (float t = 0.0f; t < 2.0f; t += 0.05f) rig.Step(race, t);
 		KT1_CHECK_EQ(rig.s.cuts.size(), 1u);
 		KT1_CHECK(rig.s.cuts[0].needle == has);
@@ -223,6 +224,7 @@ KT1_CASE("RACEW-NEEDLE", "Hadean and Grey builders draw the hot needle; the othe
 		DrawCuts(rig.s, rig.c, Eye(), out);
 		KT1_CHECK_EQ(out.cuts, 1u);
 		KT1_CHECK(!out.light.empty());
+		}
 		CutRig plain;
 		plain.Run(race, 1.0f);
 		KT1_CHECK(!plain.s.cuts[0].needle);

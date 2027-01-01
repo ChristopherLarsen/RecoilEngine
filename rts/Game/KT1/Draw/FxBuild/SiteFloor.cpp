@@ -85,11 +85,12 @@ void SiteFloorRenderer::Kill() { KT1::FxDraw::KillFxGl(gl); }
 void System::GatherFloor(const UnitView& u, const Fx::UnitDefFx& def, const Fx::UnitFxSample& s) {
 	const BuildLook look = UnitArtShade::BuildLookOfDef(u.defId);
 	if (look == BuildLook::Scaffold || floors.size() >= static_cast<size_t>(SiteFloorRenderer::MAX)) return;
-	if (look == BuildLook::Blocks) BlockMesh::Want(u.defId);
+	if (look == BuildLook::Blocks || look == BuildLook::Frame) BlockMesh::Want(u.defId);
 	const Rim& rim = SkinOf(u.defId).rim;
 	if (rim.reach.empty()) return;
 	const FrameIn& frame = frames.back();
 	const bool round = def.speed > 0.0f;      // a unit in a factory: the pool alone, turned as it stands
+	if (round && look == BuildLook::Frame) return;   // girders stand on the pad as it is
 	SiteFloor f;
 	f.x = u.drawPos.x, f.z = u.drawPos.z;
 	f.y = u.drawPos.y + Core::UnitMaterial::FireOver(u.drawPos.y, rim.top);
@@ -102,7 +103,7 @@ void System::GatherFloor(const UnitView& u, const Fx::UnitDefFx& def, const Fx::
 	std::copy_n(config.beams.cut.rgb[static_cast<int>(def.faction)], 3, f.rgb);   // DESIGN: red, green, blue
 	f.race = static_cast<float>(def.faction);
 	floors.push_back(f);
-	if (!frame.worked || round || s.build <= 0.02f || s.build >= 0.95f) return;   // DESIGN
+	if (look == BuildLook::Frame || !frame.worked || round || s.build <= 0.02f || s.build >= 0.95f) return;   // DESIGN
 	EmberSite site{frame.unit, {f.x, f.y, f.z}, f.halfX, f.halfZ, f.tall, std::sqrt(frame.dist), def.faction};
 	if (look == BuildLook::Pour) {            // from the glowing edge, as far out as the model reaches
 		site.at.y += f.tall * std::max(Core::UnitMaterial::PourEdge(s.build), 0.0f);

@@ -37,7 +37,7 @@ struct Mesh {
 };
 struct Range { uint32_t modelStart = 0, start = 0, count = 0; };   // modelStart: tells a model that was loaded anew
 struct State {
-	std::vector<const S3DModel*> todo;
+	std::vector<const S3DModel*> todo, open;                // to cut; to show from both sides
 	std::unordered_map<const S3DModel*, Range> ranges;      // changed on the main thread before the frame draws
 	const S3DModelVAO* owner = nullptr;                     // the buffers they lie in
 	std::future<Mesh> work;
@@ -110,6 +110,17 @@ Mesh Cut(const S3DModel* model) {
 	return out;
 }
 
+// only numbers of the model's own corners: about 24 bytes a face, and no work worth a thread
+void TurnOver() {
+	if (s.open.empty()) return;
+	auto lock = CModelsLock::GetScopedLock();
+	S3DModelVAO& vao = S3DModelVAO::GetInstance();
+	for (const S3DModel* model : s.open)
+		if (const auto at = s.ranges.find(model); at != s.ranges.end()) at->second.start = vao.AppendBothSides(model, at->second.count);
+	vao.UploadVBOs();
+	s.open.clear();
+}
+
 } // namespace
 
 void Want(int unitDefID) {
@@ -121,10 +132,11 @@ void Want(int unitDefID) {
 	const auto [at, fresh] = s.ranges.try_emplace(model);
 	if (!fresh && at->second.modelStart == model->indxStart) return;
 	at->second = {model->indxStart, 0, 0};                  // no mesh yet
-	s.todo.push_back(model);
+	(UnitArtShade::BuildLookOfDef(unitDefID) == Core::UnitMaterial::BuildLook::Frame ? s.open : s.todo).push_back(model);
 }
 
 void Step() {
+	TurnOver();
 	if (s.work.valid()) {
 		if (s.work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
 		const Mesh mesh = s.work.get();
@@ -150,10 +162,13 @@ void End() {
 	if (s.work.valid()) s.work.get();
 	std::erase_if(s.ranges, [](const auto& r) { return r.second.count == 0; });   // one that was not finished is asked for again
 	s.todo.clear();
+	s.open.clear();
 }
 
 bool RangeOf(const CUnit* unit, uint32_t& start, uint32_t& count) {
-	if (!unit->beingBuilt || s.ranges.empty() || UnitArtShade::BuildLookOf(unit) != Core::UnitMaterial::BuildLook::Blocks) return false;
+	if (!unit->beingBuilt || s.ranges.empty()) return false;
+	const auto look = UnitArtShade::BuildLookOf(unit);
+	if (look != Core::UnitMaterial::BuildLook::Blocks && look != Core::UnitMaterial::BuildLook::Frame) return false;
 	if (s.owner != &S3DModelVAO::GetInstance()) return false;
 	const auto it = s.ranges.find(unit->model);
 	if (it == s.ranges.end() || it->second.count == 0 || it->second.modelStart != unit->model->indxStart) return false;

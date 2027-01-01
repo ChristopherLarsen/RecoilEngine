@@ -3,6 +3,7 @@
 //   Rise:   the finished unit comes up out of a pool of fire, top first, glowing where it leaves the fire (Hadean)
 //   Pour:   it is filled from below and cools; above the glowing edge only its outline shows (The Grey)
 //   Blocks: it comes together from pieces (Arachnid)
+//   Frame:  a steel lattice rises first, then plates are welded on from the foot up (Human)
 // Engine-free. ModelVertProgGL4.glsl reads the coded layer, UnitArtShade.cpp lowers the drawn place.
 #ifndef KT1_CORE_UNIT_MATERIAL_BUILD_LOOK_H
 #define KT1_CORE_UNIT_MATERIAL_BUILD_LOOK_H
@@ -13,7 +14,7 @@
 
 namespace KT1::Core::UnitMaterial {
 
-enum class BuildLook : int { Scaffold = 0, Rise = 1, Pour = 2, Blocks = 3, Count };
+enum class BuildLook : int { Scaffold = 0, Rise = 1, Pour = 2, Blocks = 3, Frame = 4, Count };
 constexpr float LOOK_STEP = 2.0f;      // DESIGN: the share left is 0..1, so twice the look can be added to it
 constexpr float RISE_UNDER = 0.4f;     // DESIGN: elmos the top lies under the fire before the work begins
 
@@ -39,7 +40,10 @@ inline BuildLayer RiseLayer(float built, float sunk, float low, float top, float
 // the glowing edge of a poured unit, as a share of its height; a little ahead at the end, so the top is closed before it is done
 inline float PourEdge(float built) { return built * 1.10f - 0.03f; }   // DESIGN; ModelFragProgGL4.glsl has the same
 
-// Pour and Blocks: the look, the share left and the height counted from foot to top
+// how high the plates of a framed unit are, as a share of its height
+inline float PlateEdge(float built) { return built * 1.12f - 0.02f; }   // DESIGN; kt1Framed in the shaders has the same
+
+// Pour, Blocks and Frame: the look, the share left and the height counted from foot to top
 inline BuildLayer LookLayer(BuildLook look, float built, float low, float top) {
 	if (!(built < 1.0f) || !(top > low)) return {};
 	return {LOOK_STEP * static_cast<float>(look) + 1.0f - std::max(built, 0.0f), low, 1.0f / (top - low)};

@@ -130,7 +130,7 @@ out vec4 kt1ModelPlace; // KT1 hook: wreck look: xyz place in model space, w: y 
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
 flat out float kt1InWorld; // KT1 hook: underwater tint: 0 for previews and build icons, which stand nowhere
 out vec2 kt1Build; // remaining fraction, height above the foundation in model space
-flat out int kt1Look; // KT1 hook: build look (Core/UnitMaterial/BuildLook.h): 0 scaffold, 1 rises from the fire, 2 poured, 3 blocks
+flat out int kt1Look; // KT1 hook: build look (Core/UnitMaterial/BuildLook.h): 0 scaffold, 1 rises from the fire, 2 poured, 3 blocks, 4 framed
 flat out vec2 kt1Block; // KT1 hook: build look 3: x < 0 not a cut mesh, else how far in its way; y how far cooled
 flat out float kt1Tall; // KT1 hook: build look: the height kt1Build.y counts in, elmos
 out vec3 kt1ShadowNrm; // KT1 hook: bug 11, the unit normal in shadow-map space, one elmo of xy = 1 (docs/fx/SHADOWS.md)
