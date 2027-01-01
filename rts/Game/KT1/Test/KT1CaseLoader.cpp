@@ -72,7 +72,16 @@ namespace KT1::Test {
 				[](Case& t) { t.Fail("two KT1_JSON_CASES handlers for this system"); }});
 	}
 
+	namespace {
+		std::string casesDir;
+	}
+	simdjson::dom::element GameTable(simdjson::dom::parser& parser, const std::string& name) {
+		const fs::path root = fs::path(casesDir).parent_path().parent_path().parent_path();   // <game>/tools/test/core_cases
+		return parser.load((root / "game" / "data" / "tables" / (name + ".json")).string());
+	}
+
 	void LoadJsonCases(const std::string& dir, std::vector<CaseDef>& cases) {
+		casesDir = dir;
 		std::map<std::string, int> loaded;
 
 		if (fs::is_directory(dir)) {

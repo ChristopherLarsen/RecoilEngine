@@ -31,8 +31,9 @@ struct ActionParts {
 // every special order with a key slot: the order grid's, the buttons it has no entry for, and the HUD's own (UI-T3)
 inline std::vector<SpecialOrder> SpecialOrders(const std::vector<std::string>& upgrades, const HudOrders::TextOf& text = {}) {
 	std::vector<SpecialOrder> out;
+	// the key queues one missile as the button does; the engine's own mode key would switch the silo's auto mode
 	// the auto-surface slot keeps its saved name; the units' button is auto_surface
-	for (const auto& o: HudOrders::Customs(upgrades, text)) out.push_back({o.action, o.label, false, o.action == "autosurface" ? "auto_surface" : ""});
+	for (const auto& o: HudOrders::Customs(upgrades, text)) out.push_back({o.action, o.label, o.id == HudOrders::SILO_BUILD, o.action == "autosurface" ? "auto_surface" : ""});
 	// no default keys: the original has none for these
 	out.push_back({"loadunits", "Load transport"});
 	out.push_back({"unloadunits", "Unload transport"});
