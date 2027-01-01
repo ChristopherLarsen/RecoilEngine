@@ -167,6 +167,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->hullFloor > 0.0f) HullFrame(f);
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait, Stowed());
 	if (definition->vtol.Twin()) FollowCheeks();
+	if (!definition->followParts.empty()) FollowGuns();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!definition->raisedArms.empty()) RaisedArmFrame();   // after the layers: it lowers the arms into the Upgrade clip's first pose
 	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);
@@ -372,6 +373,7 @@ void CKT1UnitScript::Tick(int f) {
 			Turn(outlet, 0, US::RocketVtol::QUARTER, target);
 	}
 	Crawlers();
+	FlightParts();
 	WorkTick(f);
 	AimPose(f);
 	pose.AimTick(U, this, f, unit->IsStunned(), d.pairedYaw);   // DS-000044: a stun holds the mount
