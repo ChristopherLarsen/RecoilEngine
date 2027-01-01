@@ -77,6 +77,7 @@ protected:
 			{"action", "toggle_cloakjammingstealth", "counterintel"},
 			{"action", "toggle_intelshield", "intelshield"},
 			{"action", "cycle_firestate", "cyclefire"},   // audit-order-panel op-19: the original's `[`
+			{"action", "silobuild", "silobuild"},
 			{"action", "select_drones", "selectdrones"},   // port 17-131
 			{"action", "dive_all", "diveall"},        // port leaf 17-106
 			{"action", "undive_all", "surfaceall"},
@@ -151,6 +152,7 @@ protected:
 		else if (name == "intelshield") ToggleGroup(O::ToggleGroup::IntelShield);
 		else if (name.rfind("toggle_", 0) == 0) ApplyToggle(name.substr(7));
 		else if (name == "cyclefire") CycleFire();
+		else if (name == "silobuild") BuildMissile();
 		else if (name == "selectdrones") SelectDrones();
 		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "preferhover") PreferHovered();
@@ -678,6 +680,13 @@ private:
 		}
 	}
 
+	void BuildMissile() {                  // ORD-025: one missile, by the button or its key
+		auto units = M::Selection();
+		std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::SILO_BUILD); });
+		if (!units.empty()) U::Give(L, units, O::SILO_BUILD, {O::SILO_QUEUE_ONE});
+		dirty = true;
+	}
+
 	void Click(int position, bool right) {
 		const auto* slot = grid.At(position);
 		if (slot == nullptr || !slot->cmd) return;
@@ -707,11 +716,7 @@ private:
 			if (!units.empty()) U::Give(L, units, O::PAUSE);
 		}
 		else if (O::GivenAtOnce(c)) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
-		else if (c.id == O::SILO_BUILD) {   // ORD-025: one missile
-			auto units = M::Selection();
-			std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::SILO_BUILD); });
-			if (!units.empty()) U::Give(L, units, c.id, {O::SILO_QUEUE_ONE});
-		}
+		else if (c.id == O::SILO_BUILD) BuildMissile();
 		else if (c.type == O::TYPE_MODE) U::Give(L, M::Selection(), c.id, {O::NextState(c, ModeOf(c.id))});
 		else if (U::ActiveId() == c.id) U::Arm(-1);       // the armed button again cancels (RE UI-130)
 		else for (const auto& b: U::ActiveButtons()) {
