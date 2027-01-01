@@ -371,7 +371,7 @@ private:
 		if (const auto* def = U::Find(kind)) {
 			const auto file = "unitpics/" + def->name + ".png";
 			if (U::FileExists(file)) return "<img class=\"face\" src=\"../../" + Esc(file) + "\"/>"
-				+ HudIcons::Corner(kind, PICTURE, Core::Front::StrategicLevel(ProfileChoice("buildstrategic")));   // PARITY:UI20
+				+ HudIcons::Corner(kind, PICTURE, Core::Front::StrategicLevel(ProfileChoice("buildstrategic")), Bulkhead());   // PARITY:UI20
 		}
 		std::string rml = HudIcons::Lexicon(kind, FACE_PX);
 		if (rml.empty() && kind != 0) rml = HudIcons::Image(kind, "class=\"face\"");
