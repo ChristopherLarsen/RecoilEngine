@@ -11,7 +11,9 @@
 
 #include "PlacementAdapter.h"
 #include "Game/KT1/Core/Move/PropPath.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/PlantFall/ClusterStems.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 
 #include "Game/GameHelper.h"
@@ -64,11 +66,14 @@ bool TestMoveOrder(const UnitDef* ud, float x, float y, float z) {
 	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
 }
 
-// game_placement Prop: position and the half sizes of a blocking prop's footprint, else none
+// game_placement Prop: position and the half sizes of a blocking prop's footprint, else none; a cluster's trees too
 P::Prop PropOf(const CFeature& f) {
 	const bool blocking = f.def != nullptr && Core::Move::PropSiteFootprint(f.def->customParams, f.def->collidable);
-	return {f.id, f.pos.x, f.pos.z, blocking ? static_cast<float>(f.xsize * HALF_PER_SQUARE) : 0.0f,   // port 02-058: the instance's rotated size, as the blocking map uses
+	P::Prop p = {f.id, f.pos.x, f.pos.z, blocking ? static_cast<float>(f.xsize * HALF_PER_SQUARE) : 0.0f,   // port 02-058: the instance's rotated size, as the blocking map uses
 		blocking ? static_cast<float>(f.zsize * HALF_PER_SQUARE) : 0.0f};
+	if (f.def != nullptr && DefParams::Is(*f.def, "prop_class", "knockable_cluster"))
+		for (const ClusterStems::Child& c : ClusterStems::Of(f)) p.trees.push_back({c.pos.x, c.pos.z});
+	return p;
 }
 
 bool OptField(lua_State* L, int index, const char* key) {

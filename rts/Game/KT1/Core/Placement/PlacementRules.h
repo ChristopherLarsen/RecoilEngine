@@ -216,6 +216,9 @@ inline bool SpotHeld(float x, float z, Half unit, const std::vector<Rect>& held)
 struct Prop {
 	int id = 0;
 	float x = 0, z = 0, hx = 0, hz = 0;   // half sizes 0: a prop with no footprint counts by its position
+	// a cluster's trees, each as wide as the prop itself: a site over any of them is over the cluster, however far from its middle
+	struct Tree { float x = 0, z = 0; };
+	std::vector<Tree> trees = {};
 };
 bool Under(const Rect& site, const Prop& f);
 // audit-placement-rules: the original's engineer reclaims only props that obstruct building (wrecks, rocks) before it
