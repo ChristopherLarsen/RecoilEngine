@@ -27,8 +27,10 @@
 #include "lib/lua/include/LuaUser.h"
 
 #include <RmlUi/Core.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -360,30 +362,43 @@ private:
 		HudKit::Text("sb-mode", "Material / Power: " + (look.mode == Score::Mode::Stored ? std::string("stored") : modeText));
 	}
 
-	// Bulkhead, watching: both teams' figures over the game, or the viewed army's own while watching as that player
+	// Bulkhead, watching (the mock-up): each team's score with its share of the whole, or the viewed army's own figures while
+	// watching as that player
 	void ReplayHead(const HudScoreView& view) {
 		Class("replayhead", "hidden", !look.observer || hidden);
 		if (!look.observer) return;
-		struct Side { std::string name; std::string colour; std::array<float, 2> income{}, stored{}; float units = 0.0f; };
+		struct Side { std::string colour; float score = 0.0f; };
 		std::map<int, Side> sides;
+		float whole = 0.0f;
 		for (const auto& row: view.rows) {
-			if (look.player >= 0 && row.team != look.player) continue;
 			auto& side = sides[row.allyTeam];
 			if (side.colour.empty()) side.colour = Colour(row);
-			side.name += (side.name.empty() ? "" : ", ") + row.name;
-			for (size_t i = 0; i < side.income.size(); ++i) {
-				side.income[i] += Score::Figure(row.resources[i], Score::Mode::Income).value_or(0.0f);
-				side.stored[i] += Score::Figure(row.resources[i], Score::Mode::Stored).value_or(0.0f);
-			}
-			side.units += row.count.value_or(0.0f);
+			const float score = std::max(0.0f, Score::Score(row.stats, row.totals, look.values).value_or(0.0f));
+			side.score += score;
+			whole += score;
 		}
+		const auto share = [whole, &sides](const Side& side) { return whole > 0.0f ? side.score / whole : 1.0f / static_cast<float>(sides.size()); };
+		auto& lead = Core::HudSpecbar::WhoLeads().now;     // the graph over the replay bar has room for two sides
+		if (constexpr size_t PAIR = 2; sides.size() == PAIR) lead = {share(sides.begin()->second), sides.begin()->second.colour, sides.rbegin()->second.colour};
+		else lead.reset();
 		std::string out;
-		for (const auto& [ally, side]: sides) {
-			out += "<div class=\"rh-side\"><div class=\"rh-name\" style=\"color: " + side.colour + ";\">" + Esc(side.name) + "</div>";
-			static constexpr const char* KIND[] = {"rh-r1", "rh-r2"};
-			for (size_t i = 0; i < side.income.size(); ++i)
-				out += std::string("<span class=\"") + KIND[i] + "\">+" + Format(side.income[i]) + (look.player >= 0 ? " (" + Format(side.stored[i]) + ")" : std::string()) + "</span>";
-			out += "<span class=\"rh-u\">" + Whole(side.units) + " units</span></div>";
+		if (look.player >= 0) {
+			for (const auto& row: view.rows) {
+				if (row.team != look.player) continue;
+				out += "<div class=\"rh-side\"><div class=\"rh-name\" style=\"color: " + Colour(row) + ";\">" + Esc(row.name) + "</div>";
+				static constexpr const char* KIND[] = {"rh-r1", "rh-r2"};
+				for (size_t i = 0; i < row.resources.size(); ++i)
+					out += std::string("<span class=\"") + KIND[i] + "\">+" + Format(Score::Figure(row.resources[i], Score::Mode::Income)) + " ("
+						+ Format(Score::Figure(row.resources[i], Score::Mode::Stored)) + ")</span>";
+				out += "<span class=\"rh-u\">" + Whole(row.count.value_or(0.0f)) + " units</span></div>";
+			}
+		} else {
+			int number = 0;
+			for (const auto& [ally, side]: sides) {
+				out += "<div class=\"rh-side\"><div class=\"rh-top\"><span class=\"rh-score\">" + Format(side.score) + "</span><span class=\"rh-team\">"
+					+ Esc(HudData::T("lobby.team", {{"1", std::to_string(++number)}})) + "</span></div><div class=\"rh-bar\"><div class=\"rh-share\" style=\"width: "
+					+ HudKit::Number(100.0f * share(side), "%.1f") + "%; background-color: " + side.colour + ";\"></div></div></div>";   // DESIGN: percent
+			}
 		}
 		HudKit::Text("replayhead", out);
 	}

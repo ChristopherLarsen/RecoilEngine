@@ -78,6 +78,7 @@ private:
 	bool TierKeys() const;                        // the original scheme's tier page stands in the submenu
 	void DeckNow();                               // the work line
 	std::string DeckOrders(int unit);             // a builder's waiting structures
+	const Def* FirstOrder(int unit) const;        // the first structure in its orders; null: none
 	std::string CellMarkup(const std::vector<Item>& items, int i, int place, const std::string& shortcut);
 	void CellListeners(int first, int last);
 	std::string SupportReason() const;
