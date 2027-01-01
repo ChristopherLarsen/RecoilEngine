@@ -73,6 +73,8 @@ public:
 	void Pend(int32_t c, int32_t a, bool dock = false);
 	void CancelLandings(int32_t c);
 	bool IsCarrier(int32_t c) const;
+	static bool DeckShut(const CUnit& platform);
+	void RaiseDeck(int32_t carrier);   // a launch or load order brings a dived carrier up
 	float FreePlaces(int32_t c) const;
 	float LandingRoom(int32_t c, bool countPending) const;   // unfinished builds reserve slots from their first frame
 	bool AllowCargoOrder(const OrderIn& o);

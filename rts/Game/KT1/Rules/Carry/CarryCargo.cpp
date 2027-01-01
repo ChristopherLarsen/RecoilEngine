@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
 #include "Map/Ground.h"
@@ -28,6 +29,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -413,13 +415,25 @@ std::vector<int32_t> Carry::Boarding(int32_t t, int32_t c) const {
 	return out;
 }
 
+bool Carry::DeckShut(const CUnit& platform) { return CY::DeckShut(SupComLayer::Name(platform)); }
+
+// PARITY: faf-re CUnitCarrierRetrieve.cpp (also begun by CUnitCarrierLaunch): a surfacing submarine in the Sub layer gets the Water layer as
+// its target and its aircraft wait until it is there. Once an order, so a dive the player orders afterwards stands.
+void Carry::RaiseDeck(int32_t carrier) {
+	const CUnit* c = Unit(carrier);
+	if (c != nullptr && state.Of(c->unitDef->id).naval && DeckShut(*c)) Orders::Internal::SetDive(carrier, false);
+}
+
 // false: the order is taken here
 bool Carry::AllowCargoOrder(const OrderIn& o) {
 	if (o.id == CMD_LOAD_UNITS && state.Of(o.def).hasSlots && !LoadRoom(o)) return false;
 	if (!state.Of(o.def).storage) return true;
 	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
 		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
-		if (a != nullptr && a->team == o.team && a->unitDef->canfly) Recall(o.unit, *a, o.shift);
+		if (a != nullptr && a->team == o.team && a->unitDef->canfly) {
+			Recall(o.unit, *a, o.shift);
+			RaiseDeck(o.unit);
+		}
 		return false;
 	}
 	if (o.id != CMD_UNLOAD_UNITS && o.id != CMD_UNLOAD_UNIT) return true;
@@ -435,6 +449,7 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 		l.hasZ = o.params.size() > 2;   // DESIGN: x, y, z
 		if (l.hasZ) { l.x = o.params[0]; l.y = o.params[1]; l.z = o.params[2]; }
 		state.QueueLaunch(o.unit, l, o.shift, gs->GetLuaSimFrame());
+		RaiseDeck(o.unit);
 	}
 	if (!named) CancelLandings(o.unit);
 	return false;
@@ -550,7 +565,7 @@ void Carry::Launches(int32_t f) {
 			state.launching.erase(it);
 			continue;
 		}
-		if (state.Of(carrier->unitDef->id).naval && carrier->IsUnderWater()) continue;
+		if (state.Of(carrier->unitDef->id).naval && DeckShut(*carrier)) continue;
 		const CY::LaunchRequest l = it->second;
 		const auto stored = state.stored.find(c);
 		const bool dock = stored != state.stored.end() && !stored->second.empty()
@@ -592,7 +607,7 @@ void Carry::CarrierUndocks() {
 				HoverHold(c);
 				continue;
 			}
-			if (!state.dockOrdered.count(a) || state.launching.count(c) || carrier->IsUnderWater()) continue;
+			if (!state.dockOrdered.count(a) || state.launching.count(c) || DeckShut(*carrier)) continue;
 			float ratio = 1.0f;   // DESIGN: no tank, no wait
 			float fuel = 0;
 			if (const float cap = state.Of(u->unitDef->id).fuelCap; cap > 0 && FuelApi::Get(a, fuel)) ratio = fuel / cap;
@@ -739,7 +754,7 @@ bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& 
 		const float flat = std::sqrt(d2);
 		const int32_t lead = CY::GlideFrames(flat, u->pos.y - carrier.midPos.y, u->moveType->GetMaxSpeed());
 		// port 13-013 (PARITY:CUnitCarrierLand): aircraft hold until a dived carrier surfaces
-		if (!CY::DeckStart(flat, reach, d.naval && carrier.IsUnderWater(), d.naval, f, lead, due)) continue;
+		if (!CY::DeckStart(flat, reach, d.naval && DeckShut(carrier), d.naval, f, lead, due)) continue;
 		const int32_t at = d.naval ? std::max(due, f + lead) : f;   // the frame it is stored: the pace counts from there
 		state.landing[a] = c;
 		state.settle[a] = at;

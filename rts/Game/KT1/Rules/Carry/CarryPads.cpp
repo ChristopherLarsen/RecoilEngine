@@ -143,7 +143,7 @@ int32_t Carry::FindPad(int32_t a, CY::PadSearch search) const {
 	CY::PadChoice best;
 	for (const CUnit* p : unitHandler.GetActiveUnits()) {
 		if (p == u || p->team != u->team || !IsPad(p->id)) continue;   // PARITY: own army only
-		if (!CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), true)) continue;   // DS-000043: FindPlatform skips a busy one
+		if (!CY::PlatformFree(p->commandAI->commandQue.size(), DeckShut(*p), true)) continue;   // DS-000043: FindPlatform skips a busy one
 		const bool room = Fits(p->id, a);
 		// Only a staging pad with enough total slots can take a waiting order.
 		if (!room && (search != CY::PadSearch::DockOrder || IsCarrier(p->id) || Size(p->id, a) > Capacity(p->id))) continue;
@@ -161,7 +161,7 @@ void Carry::AnswerDock(int32_t a) const {
 	CY::PadCensus pads;
 	for (const CUnit* p : unitHandler.GetActiveUnits()) {
 		if (p == u || p->team != u->team || !IsPad(p->id)) continue;
-		pads.Count(CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), true)
+		pads.Count(CY::PlatformFree(p->commandAI->commandQue.size(), DeckShut(*p), true)
 			&& (!IsCarrier(p->id) || FreeSlots(p->id) > 0));
 	}
 	const auto says = pads.Says();
@@ -299,7 +299,7 @@ void Carry::DeckFrame(int32_t c, int32_t a) {
 	const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, deck.x, deck.y, deck.z, step);
 	const int32_t f = gs->GetLuaSimFrame();
 	const auto due = state.settle.find(a);
-	switch (CY::DeckTurn(state.Inbound(c, a), carrier->IsUnderWater(), at.there, f, due != state.settle.end() ? due->second : f)) {
+	switch (CY::DeckTurn(state.Inbound(c, a), DeckShut(*carrier), at.there, f, due != state.settle.end() ? due->second : f)) {
 		case CY::DeckStep::BreakOff: Leave(a); return;
 		case CY::DeckStep::Descend: break;
 		case CY::DeckStep::Store:
@@ -327,7 +327,7 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	// DS-000043 (PARITY:CUnitRefuel::Execute): a platform with an order of its own ends the Dock, landing or docked on a
 	// pad included; an aircraft already stored in a carrier stays stored
 	if (const CUnit* p = Unit(pad); !state.carrierOf.count(o.unit)
-		&& !CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), false)) {
+		&& !CY::PlatformFree(p->commandAI->commandQue.size(), DeckShut(*p), false)) {
 		Leave(o.unit);
 		state.CancelArrival(o.unit);
 		return;
