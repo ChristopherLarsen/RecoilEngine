@@ -41,14 +41,24 @@ spring_time BasicTimer::GetDuration() const
 	return spring_difftime(spring_gettime(), startTime);
 }
 
+// KT1: AddTime drops what an ordinary timer took while the profiler is off, so the clock is not read for it (KT1_PROF_CLOCK=1: always
+// read, as stock). A timer open while the profiler goes on is left out once.
+static bool ClockWanted()
+{
+	return KT1Prof::AlwaysClock() || CTimeProfiler::GetInstance().IsEnabled();
+}
+
 ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _specialTimer)
-	: BasicTimer(_nameHash)
+	: BasicTimer(_nameHash, _specialTimer || ClockWanted())
 
 	// Game::SendClientProcUsage depends on "Sim" and "Draw" percentages, BenchMark on "Lua"
 	// note that address-comparison is intended here, timer names are (and must be) literals
 	, autoShowGraph(_autoShowGraph)
 	, specialTimer(_specialTimer)
 {
+	if (!startTime.isTime())
+		return;
+
 	auto iter = refCounters.find(nameHash);
 
 	if (iter == refCounters.end())
@@ -59,6 +69,9 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 
 ScopedTimer::~ScopedTimer()
 {
+	if (!startTime.isTime())
+		return;
+
 	// no avoiding a second lookup since iterators can be invalidated with unordered_map
 	auto iter = refCounters.find(nameHash);
 
@@ -105,13 +118,16 @@ spring_time ScopedOnceTimer::GetDuration() const
 
 
 ScopedMtTimer::ScopedMtTimer(unsigned _nameHash, bool _autoShowGraph)
-	: BasicTimer(_nameHash)
+	: BasicTimer(_nameHash, ClockWanted())
 	, autoShowGraph(_autoShowGraph)
 {
 }
 
 ScopedMtTimer::~ScopedMtTimer()
 {
+	if (!startTime.isTime())
+		return;
+
 	CTimeProfiler::GetInstance().AddTime(nameHash, startTime, GetDuration(), autoShowGraph, false, true);
 }
 

@@ -61,3 +61,32 @@ KT1_CASE("INTEL-SOURCE-LISTS-KEPT", "nothing is read again while no source chang
 	lists.Refresh(sources);
 	KT1_CHECK(lists.Sonar().size() == 2);
 }
+
+KT1_CASE("INTEL-SOURCE-LISTS-FOLLOW", "each change taken over alone gives the lists a walk over every source gives") {
+	std::map<int32_t, Source> sources;
+	SourceLists lists;
+	lists.Now(3, true, true);              // nothing was read yet: the first read tells
+	lists.Refresh(sources);
+	const auto now = [&](int32_t id) {
+		const auto it = sources.find(id);
+		lists.Now(id, it != sources.end() && it->second.has[SONAR], it != sources.end() && it->second.has[CLOAK_FIELD]);
+		return AsWalk(lists, sources) && lists.Same(sources);
+	};
+	for (const int32_t id : {40, 7, 300, 12}) {
+		sources[id].Resize(VISION, 20);
+		if (id != 12) sources[id].Resize(SONAR, 80);
+		KT1_CHECK(now(id) && now(id));     // told twice: listed once
+	}
+	sources[12].Resize(CLOAK_FIELD, 24);
+	KT1_CHECK(now(12) && lists.Cloak());
+	sources[7].Resize(CLOAK_FIELD, 24);
+	KT1_CHECK(now(7) && lists.Cloak());
+	sources[40].Resize(SONAR, 0);
+	KT1_CHECK(now(40) && lists.Sonar().size() == 2);
+	sources[7] = DeathSight(sources[7]);
+	KT1_CHECK(now(7) && lists.Cloak());    // 12 still has one
+	sources.erase(12);
+	KT1_CHECK(now(12) && !lists.Cloak());
+	sources[9].Resize(SONAR, 80);
+	KT1_CHECK(!lists.Same(sources));       // a change nobody told of is found by the check
+}

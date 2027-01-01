@@ -57,10 +57,12 @@
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
 #include "Game/KT1/Core/Intel/IntelContact.h"
 #include "Game/KT1/Core/Move/JobRange.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/TwoPhase.h"
 #include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Host/RulesLightCheck.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -112,6 +114,7 @@ public:
 		recs.assign(n, UnitRec{});
 		turns = false; turn = -1;
 		// read again for each match: a client that played a match before must not keep that match's option
+		looksFor = {};
 		parOn = SupComSimSwitch::Get("SupComIntelPar", false);
 		for (auto& p : armies) p.second.st.assign(n, St{});
 		ForgetMemos();
@@ -265,15 +268,65 @@ private:
 		}
 	}
 
+	// kt1ruleslight 2: the circles each army and each owner is asked about, looked up once for the whole Run instead of by name at
+	// each question. Any change of a circle, a kind, a group or the armies makes them again.
+	using Look = SupComIntIndex::Look;
+	struct ArmyLooks { Look ownOmni, omni, water, stealthRadar, stealthSonar, radar, radarLeave, sonar, vision, visionLeave; };
+	struct OwnerLooks { Look jam, cloak; };
+	struct LooksFor {
+		unsigned long long gen = 0, sg = 0, ep = 0;
+		bool operator==(const LooksFor&) const = default;
+	};
+	std::vector<ArmyLooks> armyLooks;    // by ally team
+	std::vector<OwnerLooks> ownerLooks;  // by ally team
+	LooksFor looksFor;                   // sg 0: none made
+	SupComIntIndex::Hints hints;         // the serial path's
+	LooksFor LooksNow() const { return {SupComIntIndex::Gen(), SupComIntIndex::StructGen(), epoch}; }
+	void MakeLooks() {
+		const auto set = [](Look& l, const char* kind, const std::vector<int>& who) { SupComIntIndex::Resolve(l, kind, who.data(), int(who.size())); };
+		const int count = int(fieldOwners.size());
+		armyLooks.resize(size_t(count));
+		ownerLooks.resize(size_t(count));
+		for (int a = 0; a < count; ++a) {
+			SupComIntIndex::Resolve(ownerLooks[a].jam, "jam_field", &a, 1);
+			SupComIntIndex::Resolve(ownerLooks[a].cloak, "cloak_field", &a, 1);
+			const auto army = armies.find(a);
+			if (army == armies.end()) continue;
+			ArmyLooks& l = armyLooks[a];
+			const std::vector<int>& g = army->second.group;
+			SupComIntIndex::Resolve(l.ownOmni, "omni", &a, 1);
+			set(l.omni, "omni", g);
+			set(l.water, "water_vision", g);
+			set(l.stealthRadar, "stealth_radar", fieldOwners[a]);
+			set(l.stealthSonar, "stealth_sonar", fieldOwners[a]);
+			set(l.radar, "radar", g);
+			set(l.radarLeave, "radar_leave", g);
+			set(l.sonar, "sonar", g);
+			set(l.vision, "vision", g);
+			set(l.visionLeave, "vision_leave", g);
+		}
+		looksFor = LooksNow();
+	}
+
 	// out == nullptr: the serial path (commits at once, shared probe and counters). Else the compute phase: no commit, no shared writes.
 	void Decide(CUnit* u, UnitRec& r, int f, bool fresh, SupComIntIndex::Probe& pr, unsigned long long& nDec, unsigned long long& nSk,
 		Out* out = nullptr, int* outN = nullptr) {
-		using SupComIntIndex::SeesAny;
 		const int owner = u->allyteam;
+		const bool looks = Core::Move::Lighter(Core::Move::RULES_LOOKS);
 		const int d = u->unitDef->id;
 		const Def df = (d >= 0 && d < (int)defs.size()) ? defs[d] : Def{};
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
 		bool fieldsRead = false, inJam = false, inCloak = false;
+		// SeesAny, by its look when there is one
+		const auto asks = [&](const Look* look, const char* kind, const int* who, int n) {
+			if (look == nullptr) return SupComIntIndex::SeesAny(kind, who, n, x, z);
+			const bool seen = SupComIntIndex::SeesLook(*look, out == nullptr ? &hints : nullptr, x, z);
+			if (!Core::Move::Lighter(Core::Move::RULES_CHECK)) return seen;
+			RulesLightCheck::Asked(kind, seen);
+			if (seen != SupComIntIndex::SeesAny(kind, who, n, x, z) && RulesLightCheck::Say())
+				LOG_L(L_ERROR, "[KT1Light] MISMATCH look %s unit %d: %d", kind, u->id, int(seen));
+			return seen;
+		};
 		const bool switchedOn = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
 		// PARITY:DS-000212 the hiding scout's own stealth comes and goes with its cloak
@@ -337,31 +390,36 @@ private:
 			} else if (ally) {
 				now = ST_SEEN; also = true;                              // an ally's unit
 			} else {
+				// asked for each army: a commit of the one before may have moved a circle. The compute phase finds them made
+				if (looks && out == nullptr && looksFor != LooksNow()) MakeLooks();
 				if (!fieldsRead) {                                 // the owner's fields, once per unit
 					const int ol[1] = { owner };
-					inJam = SeesAny("jam_field", ol, 1, x, z);
-					inCloak = SeesAny("cloak_field", ol, 1, x, z);
+					const OwnerLooks* mine = looks && owner >= 0 && owner < int(ownerLooks.size()) ? &ownerLooks[owner] : nullptr;
+					inJam = asks(mine != nullptr ? &mine->jam : nullptr, "jam_field", ol, 1);
+					inCloak = asks(mine != nullptr ? &mine->cloak : nullptr, "cloak_field", ol, 1);
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
 				const int gn = int(g.size());
 				using Core::IntelDetect::Reveal;
-				const bool ownOmni = omniAll || SeesAny("omni", &a, 1, x, z);
+				const ArmyLooks* const by = looks ? &armyLooks[a] : nullptr;   // a < fieldOwners.size(), as armyLooks
+				const auto look = [by](Look ArmyLooks::* which) { return by != nullptr ? &(by->*which) : nullptr; };
+				const bool ownOmni = omniAll || asks(look(&ArmyLooks::ownOmni), "omni", &a, 1);
 				const auto reveal = Core::IntelDetect::OmniReveal(ownOmni,
-					!ownOmni && gn > 1 && SeesAny("omni", gl, gn, x, z));
+					!ownOmni && gn > 1 && asks(look(&ArmyLooks::omni), "omni", gl, gn));
 				const bool inOmni = reveal != Reveal::None;
-				const bool water = target.WaterVision(rules.waterSeesSub, inOmni) && SeesAny("water_vision", gl, gn, x, z);
+				const bool water = target.WaterVision(rules.waterSeesSub, inOmni) && asks(look(&ArmyLooks::water), "water_vision", gl, gn);
 				const auto& other = fieldOwners[a];
-				const auto field = [&](const char* kind) { return SeesAny(kind, other.data(), int(other.size()), x, z); };
+				const auto field = [&](Look ArmyLooks::* which, const char* kind) { return asks(look(which), kind, other.data(), int(other.size())); };
 				// INT-004 v2 R1/R2: apply each field to this observer's contact kind, including radar's leaving lag.
-				const auto covered = [&](const char* kind, const char* trail, Core::IntelDetect::Channel channel) {
-					return SeesAny(kind, gl, gn, x, z) || (rules.cell > 0.0f && s.Has(channel) && SeesAny(trail, gl, gn, x, z));
+				const auto covered = [&](Look ArmyLooks::* now, const char* kind, Look ArmyLooks::* leave, const char* trail, Core::IntelDetect::Channel channel) {
+					return asks(look(now), kind, gl, gn) || (rules.cell > 0.0f && s.Has(channel) && asks(look(leave), trail, gl, gn));
 				};
-				const bool radar = !sub && covered("radar", "radar_leave", Core::IntelDetect::CH_RADAR)
-					&& target.Radar(field("stealth_radar"), df.jam, inJam);
-				const bool sonar = target.sonarLayer && SeesAny("sonar", gl, gn, x, z) && target.Sonar(field("stealth_sonar"));
+				const bool radar = !sub && covered(&ArmyLooks::radar, "radar", &ArmyLooks::radarLeave, "radar_leave", Core::IntelDetect::CH_RADAR)
+					&& target.Radar(field(&ArmyLooks::stealthRadar, "stealth_radar"), df.jam, inJam);
+				const bool sonar = target.sonarLayer && asks(look(&ArmyLooks::sonar), "sonar", gl, gn) && target.Sonar(field(&ArmyLooks::stealthSonar, "stealth_sonar"));
 				const bool vision = target.GlobalVision(globalSight, inCloak, inOmni)
-					|| (target.Vision(inCloak, inOmni) && covered("vision", "vision_leave", Core::IntelDetect::CH_VISION));
+					|| (target.Vision(inCloak, inOmni) && covered(&ArmyLooks::vision, "vision", &ArmyLooks::visionLeave, "vision_leave", Core::IntelDetect::CH_VISION));
 				if (radar) channels |= Core::IntelDetect::CH_RADAR;
 				if (sonar) channels |= Core::IntelDetect::CH_SONAR;
 				if (inOmni) channels |= Core::IntelDetect::CH_OMNI;
@@ -458,6 +516,7 @@ private:
 			unsigned long long ignored = 0;
 			SupComIntIndex::Latest(warm, 0.0, 0.0, ignored);
 		}
+		if (Core::Move::Lighter(Core::Move::RULES_LOOKS) && looksFor != LooksNow()) MakeLooks();
 		const size_t slots = std::max<size_t>(armies.size(), 1);
 		const int jobs = KT1::Core::Move::JobCount(n, PAR_GROUP);
 		std::vector<unsigned long long> nd(size_t(jobs), 0), ns(size_t(jobs), 0);
