@@ -122,6 +122,70 @@ struct WeldLook {
 	}
 };
 
+// how many small parts a worker shows (RaceWork.h WorkDetail)
+struct CrowdLook {
+	float near = 700.0f, far = 2200.0f;   // DESIGN: elmos from the camera: all parts, and ...
+	float least = 0.3f;               // DESIGN: ... this share of them
+	int workers = 12;                 // DESIGN: more at work than this share the parts of so many
+	float limited = 0.5f;             // DESIGN: while the frame rate guard limits
+	float floor = 0.08f;              // DESIGN: never less
+	template<class S> void Describe(S& s) {
+		s.Field("near", near);
+		s.Field("far", far);
+		s.Field("least", least);
+		s.Field("workers", workers);
+		s.Field("limited", limited);
+		s.Field("floor", floor);
+	}
+};
+
+// the cutting beam of construction (owner 2026-12-31, item 39)
+struct CutLook {
+	bool on = false;                  // DESIGN: off: the textured look builds too
+	float rgb[static_cast<int>(Core::Fx::Faction::Count)][3] = {{1.0f, 0.10f, 0.06f}, {1.0f, 0.68f, 0.12f}, {0.30f, 0.90f, 0.85f}, {1.0f, 0.42f, 0.06f}};   // DESIGN
+	float hold = 0.9f;                // DESIGN: seconds from one place on the part to the next
+	float width = 1.15f;              // DESIGN: half width of the colour, elmos
+	float core = 0.38f;               // DESIGN: and of the pale middle
+	float halo_alpha = 0.85f;         // DESIGN
+	float contact = 5.0f;             // DESIGN: radius of the light where it cuts
+	float every = 0.10f;              // DESIGN: seconds between bursts of burning bits
+	int bits = 2;                     // DESIGN: a burst
+	float bit_size = 1.1f;            // DESIGN
+	float bit_life = 0.5f;            // DESIGN: seconds
+	float red = 0.35f;                // DESIGN: how far a bit leans to red
+	float spark = 0.25f;              // DESIGN: chance of a white spark with a burst
+	float smoke_every = 0.28f;        // DESIGN: seconds between puffs
+	float smoke_life = 1.3f;          // DESIGN: seconds
+	float smoke_rise = 13.0f;         // DESIGN: elmos over its life
+	float smoke_size[2] = {1.8f, 7.0f};   // DESIGN: radius, elmos
+	float smoke_rgb[3] = {0.44f, 0.43f, 0.42f};   // DESIGN (owner 2026-12-31): grey
+	float smoke_alpha = 0.55f;        // DESIGN
+	int smoke_max = 90;               // DESIGN
+	template<class S> void Describe(S& s) {
+		s.Field("on", on);
+		static constexpr const char* KEYS[static_cast<int>(Core::Fx::Faction::Count)] = {"human", "arachnid", "grey", "hadean"};
+		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i) s.Field(KEYS[i], rgb[i]);
+		s.Field("hold", hold);
+		s.Field("width", width);
+		s.Field("core", core);
+		s.Field("halo_alpha", halo_alpha);
+		s.Field("contact", contact);
+		s.Field("every", every);
+		s.Field("bits", bits);
+		s.Field("bit_size", bit_size);
+		s.Field("bit_life", bit_life);
+		s.Field("red", red);
+		s.Field("spark", spark);
+		s.Field("smoke_every", smoke_every);
+		s.Field("smoke_life", smoke_life);
+		s.Field("smoke_rise", smoke_rise);
+		s.Field("smoke_size", smoke_size);
+		s.Field("smoke_rgb", smoke_rgb);
+		s.Field("smoke_alpha", smoke_alpha);
+		s.Field("smoke_max", smoke_max);
+	}
+};
+
 struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 	int max_beams = 160;              // DESIGN: builders drawn per frame, nearest first
 	int max_frames = 48;              // DESIGN: units under construction with the band, nearest first
@@ -142,6 +206,8 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 	BeamForm forms[static_cast<int>(Core::Fx::Faction::Count)] = {{1, 1.7f, 2, 1.0f, 0.0f, 12.0f}, {3, 1.9f, 3, 1.0f, 0.15f, 0.0f, 0.2f},
 		{2, 1.0f, 0, 2.8f, 0.0f, 0.0f}, {4, 1.5f, 1, 1.3f, 0.3f, 30.0f}};   // KT1 lint: allow frame-literal DESIGN: a segment length in elmos
 	WeldLook weld;
+	CutLook cut;
+	CrowdLook crowd;
 	// the textures of the textured look, in the shader's order (FxBeamShaders.h): the beam of each faction, then
 	std::string tex_beam_human = "bitmaps/fx_world/build_beam_human.png";         // DESIGN
 	std::string tex_beam_arachnid = "bitmaps/fx_world/build_beam_arachnid.png";   // DESIGN
@@ -165,6 +231,8 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i)
 			s.Object(FORM_KEYS[i], [&](auto& o) { forms[i].Describe(o); });
 		s.Object("weld", [&](auto& o) { weld.Describe(o); });
+		s.Object("cut", [&](auto& o) { cut.Describe(o); });
+		s.Object("crowd", [&](auto& o) { crowd.Describe(o); });
 		s.Field("tex_beam_human", tex_beam_human);
 		s.Field("tex_beam_arachnid", tex_beam_arachnid);
 		s.Field("tex_beam_grey", tex_beam_grey);
@@ -184,7 +252,9 @@ struct BeamLook {
 	BeamForm form;
 };
 
-struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; };   // size 0: a plain streak
+struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; float life = 0.0f; };   // size 0: a plain streak; life 0: the weld's
+struct Smoke { Vec3 pos, drift; float born = 0.0f; };
+struct CutNow { Vec3 from, at; int32_t builder = -1; Core::Fx::Faction faction = Core::Fx::Faction::Human; bool first = true; };   // a cutting beam this frame
 // a welding arc, or in the textured look the hit point's travel from one place to the next
 struct Zap {
 	Vec3 from, to;
@@ -194,6 +264,7 @@ struct Zap {
 	float sparked = 0.0f;
 	Vec3 panelShift{}, mixedShift{};
 	float taper = 0.0f;
+	float smoked = 0.0f;
 };   // life 0: the weld's
 struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
 
@@ -229,6 +300,8 @@ struct BeamsState {
 	KT1::FxDraw::InstanceList<KT1::FxDraw::BeamInstance> beams;
 	std::vector<Zap> zaps;
 	std::vector<Spark> sparks;
+	std::vector<Smoke> smokes;
+	std::vector<CutNow> cuts;         // of this frame
 	std::vector<WorkStart> starts;    // every builder at work, drawn or not
 	std::vector<int32_t> order;       // scratch: nearest first
 	KT1::FxDraw::Random random;

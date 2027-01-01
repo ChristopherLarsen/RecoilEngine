@@ -22,6 +22,7 @@ namespace KT1::FxBuild {
 namespace BeamShape {
 constexpr float TARGET_RADIUS = 16.0f;       // DESIGN: Target and NewZap, a target without a radius
 constexpr float BACK_SHARE_MAX = 0.5f;       // DESIGN: L.SurfaceEnd, never past half the beam
+constexpr int32_t RECLAIM_ROOM = 1600;       // DESIGN: instances kept free for the motes and glows of reclaiming
 constexpr float SHORT_BEAM = 0.000001f;      // DESIGN: L.SurfaceEnd, no direction below this length
 constexpr float WELD_Y_JITTER = 0.5f;        // DESIGN: L.WeldPoint, the height strays half as far
 constexpr float ZAP_FADE_FLOOR = 0.6f;       // DESIGN: the halo's alpha at a zap's end ...
@@ -50,10 +51,10 @@ constexpr float MUZZLE_GLOW = 0.5f;          // DESIGN: the muzzle's glow, of th
 constexpr float TEX_SPARK_TRAIL = 2.0f;      // DESIGN: a textured spark's streak, of the plain one
 }
 
-// Unit welds and captures use faction forms. Keep feature work and every reclaim backend unchanged.
+// Unit welds, captures and reclaiming use faction forms. Keep other feature work unchanged.
 inline Core::Fx::Faction BeamFaction(const Core::Fx::UnitDefFx& def, const Core::Fx::BuildSample& w)
 {
-	if (w.targetIsFeature != 0 || !(Welds(w.kind) || w.kind == Core::Fx::BuildWork::Capture)) return def.faction;
+	if (w.targetIsFeature != 0 && w.kind != Core::Fx::BuildWork::Reclaim) return def.faction;
 	return KT1::FxDraw::CommanderFaction(def);
 }
 
@@ -89,6 +90,20 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 constexpr int MAX_LIFTS = 12;
 bool AddLift(BeamsState& s, const Vec3& from, const Vec3& to);
 void AddLiftGlows(BeamsState& s, std::span<const Vec3> sockets);
+
+// each point a builder's beams start from: its first nano piece, then the others
+template <class F> void ForEachSource(const Core::Fx::BuildSample& w, F&& f) {
+	f(w.source);
+	for (int i = 0; i < w.moreSources && i < Core::Fx::NANO_SOURCES - 1; i++) f(w.more[i]);
+}
+
+// `count` sparks fly off `at`; a size makes them textured bits of that colour
+void ThrowSparks(BeamsState& s, const WeldLook& weld, const Core::Fx::Vec3& at, float now, int count, float size = 0.0f,
+	const KT1::FxDraw::Rgb& colour = {});
+
+struct CutCrowd { int32_t workers = 1; bool limiting = false; };     // builders with a cutting beam this frame
+// construction's cutting beam at its place on the part: its burning bits, sparks and smoke start here (RaceWork.cpp)
+void Cutting(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, Zap& zap, const Core::Fx::Vec3& at, const CutCrowd& crowd, float now);
 
 } // namespace KT1::FxBuild
 

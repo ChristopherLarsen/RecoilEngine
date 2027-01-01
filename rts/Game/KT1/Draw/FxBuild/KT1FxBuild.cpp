@@ -107,7 +107,9 @@ void System::Resumed() {
 	asks.clear();
 	pairs.clear();
 	sites.clear();
+	race.Clear();
 	beams.beams.items.clear();
+	beams.cuts.clear();
 	clock = {};
 }
 
@@ -123,7 +125,7 @@ void System::ReadSwitches() {
 		const long v = std::strtol(option->c_str(), &end, 10);   // DESIGN: decimal
 		if (end != nullptr && *end == '\0') version = static_cast<int>(v);
 	}
-	reclaimVersion = (version >= 1 && version <= RECLAIM_VERSIONS) ? version : 0;
+	reclaimVersion = (version >= 1 && version <= RACE_LOOKS) ? version : 0;
 }
 
 bool System::Prepare() {
@@ -175,6 +177,7 @@ void System::Kill() {
 	criteria = {};
 	book = {};
 	beams = {};
+	race = {};
 	reclaim = {};
 	fog = {};
 	asks.clear();

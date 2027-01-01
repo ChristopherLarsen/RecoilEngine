@@ -12,12 +12,46 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/FxEvents/FxSamples.h"
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 
 namespace KT1::FxBuild {
 
 constexpr int32_t RECLAIM_VERSIONS = 3;   // DESIGN
+constexpr int32_t RACE_LOOKS = 4;         // DESIGN: version 4: each race's own look (RaceWork.h)
+
+// each race's reclaim look (owner 2026-12-31, items 9 and 39)
+struct RaceReclaim {
+	float rgb[static_cast<int>(Core::Fx::Faction::Count)][3] = {{0.30f, 0.72f, 1.0f}, {1.0f, 0.68f, 0.12f}, {0.30f, 0.90f, 0.85f}, {1.0f, 0.42f, 0.08f}};   // DESIGN
+	int motes = 56;                   // DESIGN: in the air at once, of a builder near by
+	int motes_min = 5;                // DESIGN: and never fewer
+	float mote_size = 1.0f;          // DESIGN: half width, elmos
+	float life[2] = {0.9f, 1.5f};     // DESIGN: seconds from the target to the nozzle
+	float left_min = 0.15f;           // DESIGN: a wreck is never eaten below this share of its height while it is there
+	int streams = 3;                  // DESIGN
+	int parts = 12;                   // DESIGN: pieces of a stream
+	float few_below = 0.3f;           // DESIGN: under this detail one stream of half the pieces
+	float width_far = 3.2f, width_near = 0.9f;   // DESIGN: half widths at the target and at the nozzle
+	float nozzle_glow = 4.5f;         // DESIGN
+	float glow_max = 26.0f;           // DESIGN: elmos, the light at the target
+	template<class S> void Describe(S& s) {
+		static constexpr const char* KEYS[static_cast<int>(Core::Fx::Faction::Count)] = {"human", "arachnid", "grey", "hadean"};
+		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i) s.Field(KEYS[i], rgb[i]);
+		s.Field("motes", motes);
+		s.Field("motes_min", motes_min);
+		s.Field("mote_size", mote_size);
+		s.Field("life", life);
+		s.Field("left_min", left_min);
+		s.Field("streams", streams);
+		s.Field("parts", parts);
+		s.Field("few_below", few_below);
+		s.Field("width_far", width_far);
+		s.Field("width_near", width_near);
+		s.Field("nozzle_glow", nozzle_glow);
+		s.Field("glow_max", glow_max);
+	}
+};
 
 struct ReclaimVersion {
 	float rate = 640.0f;              // DESIGN: particles per second
@@ -47,7 +81,7 @@ struct ReclaimVersion {
 };
 
 struct ReclaimConfig {                // "reclaim"
-	int version = 1;                  // DESIGN: 0 .. 3; mod option and setting override
+	int version = 1;                  // DESIGN: 0 .. 4; mod option and setting override
 	std::string mod_option = "reclaim_fx";        // DESIGN
 	std::string setting = "KardashevReclaimFx";   // DESIGN
 	int max_total = 1500;             // DESIGN: particles over all reclaimers
@@ -67,6 +101,7 @@ struct ReclaimConfig {                // "reclaim"
 		{70.0f, {0.55f, 0.85f}, {1.8f, 4.2f}, 1.0f, 2.2f, 0.18f, false, 0.0f, true, 0.22f, 0.95f},
 		{240.0f, {1.2f, 1.7f}, {0.7f, 1.5f}, 1.15f, 1.5f, 0.10f, false, 3.2f, false, 0.06f, 0.85f},
 	};
+	RaceReclaim race;
 	template<class S> void Describe(S& s) {
 		s.Field("version", version);
 		s.Field("mod_option", mod_option);
@@ -84,6 +119,7 @@ struct ReclaimConfig {                // "reclaim"
 		s.Field("ember_colour", ember_colour);
 		static constexpr const char* VERSION_KEYS[RECLAIM_VERSIONS] = {"dust", "debris", "vortex"};
 		for (int i = 0; i < RECLAIM_VERSIONS; ++i) s.Object(VERSION_KEYS[i], [&](auto& o) { versions[i].Describe(o); });
+		s.Object("race", [&](auto& o) { race.Describe(o); });
 	}
 };
 
@@ -93,6 +129,10 @@ struct ReclaimPair {                  // a reclaiming builder: from the target t
 	float targetRadius = 0.0f;
 	bool moving = false;
 	int32_t slot = 0;                 // index in the builder's ordered nano sources
+	Core::Fx::Faction faction = Core::Fx::Faction::Human;
+	float base = 0.0f, height = 0.0f;     // the target's
+	float left = 1.0f;                // share of a wreck not yet reclaimed
+	int32_t feature = -1;             // the wreck's id
 };
 
 struct ReclaimParticle {

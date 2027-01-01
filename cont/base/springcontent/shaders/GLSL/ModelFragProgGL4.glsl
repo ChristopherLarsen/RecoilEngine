@@ -291,11 +291,28 @@ vec3 kt1WreckColor(vec3 color, float glow, vec3 p, vec3 dx, vec3 dy, float up, i
 	return mix(c, KT1_SEAM, seam);
 }
 
+// KT1 hook: a wreck that dissolves as it is reclaimed (KT1 RaceWork.cpp EatenLayer, owner 2026-12-31): kt1Build.x is -(1 + what is
+// left), or -(3 + what is left) in amber; y is the height in the model, 0..1. Gone above an uneven edge that gives light.
+bool kt1Eaten() { return kt1Build.x < -0.5; }
+float kt1EatenEdge(vec3 p, vec3 dx, vec3 dy) { // over 0: gone
+	float code = -kt1Build.x;
+	float left = code - (code > 2.5 ? 3.0 : 1.0);
+	float uneven = kt1WreckNoise(p / 2.6, max(length(dx), length(dy)) / 2.6) - 0.5;
+	return kt1Build.y - left - 0.16 * uneven * smoothstep(0.0, 0.1, 1.0 - left);
+}
+vec3 kt1EatenLight(vec3 color, float edge) {
+	vec3 light = -kt1Build.x > 2.5 ? vec3(1.0, 0.68, 0.12) : vec3(0.30, 0.72, 1.0);
+	float seam = smoothstep(-0.05, 0.0, edge), near = smoothstep(-0.22, 0.0, edge);
+	return mix(color + light * 0.45 * near * near, mix(light, vec3(1.0), 0.45 * seam), seam);
+}
+
 void main(void)
 {
 	vec3 kt1Dx = dFdx(kt1ModelPlace.xyz), kt1Dy = dFdy(kt1ModelPlace.xyz); // KT1 hook: wreck look: before any discard or branch
 	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	if (grain < kt1Dissolve) discard;
+	float eaten = -1.0;
+	if (kt1Eaten() && (eaten = kt1EatenEdge(kt1ModelPlace.xyz, kt1Dx, kt1Dy)) > 0.0) discard;
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
 	vec4 texColor2 = texture(tex2, uvCoord.xy);
 
@@ -318,6 +335,7 @@ void main(void)
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
 		fragColor.a = kt1FactionGlow(texColor2.r, texColor1.a, teamCol.rgb); // KT1 hook: TCB-05/06 glow mask (BloomGlow.h)
 		if (constructing) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
+		if (kt1Eaten()) fragColor.rgb = kt1EatenLight(fragColor.rgb, eaten);
 		fragColor.rgb *= kt1Tint;
 		return;
 	} // KT1 hook: D06b end
@@ -363,6 +381,7 @@ void main(void)
 	#if (DEFERRED_MODE == 1)
 		vec4 diffColor = colorMult * vec4(mix(texColor1.rgb, nanoColor.rgb, nanoColor.a), alpha);
 		if (constructing) diffColor.rgb = constructionSurface(diffColor.rgb, grain);
+		if (kt1Eaten()) diffColor.rgb = kt1EatenLight(diffColor.rgb, eaten);
 		fragColor[GBUFFER_NORMTEX_IDX] = vec4(SNORM2NORM(worldNormal), 1.0);
 		fragColor[GBUFFER_DIFFTEX_IDX] = vec4(diffColor.rgb * kt1Tint, diffColor.a); // KT1 hook: model tint
 		fragColor[GBUFFER_SPECTEX_IDX] = vec4(texColor2.rgb, alpha);
@@ -373,6 +392,7 @@ void main(void)
 		fragColor.rgb = mix(fragColor.rgb ,  nanoColor.rgb, nanoColor.a * int(shadingMode == 0));
 		fragColor.a   = alpha;
 		fragColor *= colorMult;
+		if (kt1Eaten()) fragColor.rgb = kt1EatenLight(fragColor.rgb, eaten);
 		fragColor.rgb *= kt1Tint; // KT1 hook: model tint: the final colour (after fog), as a multiply pass over the drawn model gives
 		if (shadingMode == 0 && teamCol.a > 0.999 && nanoColor.a == 0.0) fragColor.a = kt1Glow(texColor2.r); // KT1 hook: TCB-05 opaque: self-illum as glow
 	#endif

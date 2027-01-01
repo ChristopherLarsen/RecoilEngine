@@ -113,6 +113,7 @@ bool Publisher::Aim(const CoreFx::BuildTarget& t, CoreFx::BuildSample& out) cons
 		out.targetBase = f->pos.y;
 		out.targetRadius = f->radius;
 		out.targetHeight = f->height;
+		out.targetBuild = f->reclaimLeft;
 		return true;
 	}
 	const CUnit* u = unitHandler.GetUnit(t.target);
