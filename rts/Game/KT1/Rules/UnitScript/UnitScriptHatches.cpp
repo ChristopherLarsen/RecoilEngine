@@ -33,12 +33,13 @@ void CKT1UnitScript::HatchFrame() {
 	constexpr float STEP = 1.0f / GAME_SPEED;
 	std::vector<bool> due(hatches.size(), false);
 	const bool silo = KT1::SiloApi::Active() && KT1::SiloApi::Store(unit->id) >= 0.0f;
+	const int launched = silo ? KT1::SiloApi::Weapon(unit->id) : -1;   // it only leaves on a launch order, so its target and reload open nothing
 	for (int w = 0; w < static_cast<int>(rig.tubes.size()) && w < static_cast<int>(unit->weapons.size()) && !unit->beingBuilt; ++w) {
 		const int n = static_cast<int>(rig.tubes[w].size());
 		if (n == 0) continue;
 		const CWeapon* gun = unit->weapons[w];
 		const auto want = [&](int tube) { if (const int k = rig.Over(w, tube); k >= 0) due[k] = true; };
-		if (gun->salvoLeft > 0 || (gun->HaveTarget() && gun->reloadStatus - gs->frameNum <= rig.clip.seconds * GAME_SPEED))
+		if (gun->weaponDef->id != launched && (gun->salvoLeft > 0 || (gun->HaveTarget() && gun->reloadStatus - gs->frameNum <= rig.clip.seconds * GAME_SPEED)))
 			for (int k = 0, next = TubeSlot(w); k < std::max(1, gun->projectilesPerShot); ++k) want(next + k);
 		if (!silo) continue;
 		for (int tube = 0; tube < n; ++tube)
