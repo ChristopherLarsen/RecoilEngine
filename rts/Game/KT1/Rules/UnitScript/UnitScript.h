@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/LayerClips.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
+#include "Game/KT1/Core/UnitAnim/FactoryArm.h"
 #include "Game/KT1/Core/UnitAnim/Misc.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
@@ -217,6 +218,9 @@ private:
 		bool hatchery = false;     // an Arachnid land factory: narrow arm stops
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders, arm_yaw_b and arm_b on the Arachnid land factories
 		int thirdArmYaw = -1, thirdArm = -1;     // the middle arm of a three-arm builder, arm_yaw_c and arm_c; it moves with the first
+		std::vector<KT1::Core::UnitAnim::FactoryArm::Arm> factoryArms;   // a factory's arms that no clip moves
+		bool launches = false;                   // the FINISH_LAND layer is the model's Launch clip: it runs for an aircraft and holds no product
+		bool armsDeploy = false;                 // the build loop starts away from rest: ArmsDeploy and ArmsStow lead there and back
 		std::array<int, KT1::Core::UnitAnim::FoldArm::N_PIECE> foldArm{};   // the T3 Arachnid land factory's third arm
 		bool hasFoldArm = false;                 // all its pieces are there
 		std::vector<std::array<int, KT1::Core::UnitAnim::RaisedArm::N_PIECE>> raisedArms;   // The Grey's land factories: their arms; empty: none
@@ -283,6 +287,7 @@ private:
 	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void RestMounts(Definition& out);   // torso-rest: U.W from the weapons, for the rest pose
 	static void ReadRoleClips(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadFactoryArms(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLayers(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
 
@@ -336,10 +341,12 @@ private:
 	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
 	KT1::Core::Wrecks::DeathVariants::Played PlayedDeath(int killedAt) const;   // the death animation of a unit killed at that step
 	bool PlayDeathClip(const KT1::Core::UnitAnim::DeathClip::Facts& facts, float depth);   // false: this death plays no clip
+	std::vector<float> Offsets(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip) const;
 	void PoseDeath(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time, float lowered);
 	float LoweredNow(int frame) const;
 	int RootIndex() const;
 	bool ArmsMayAim() const;
+	void FactoryArmsWork(float beat, bool sweeps);
 	bool ArmsAreHome();
 	void AimArm(int piece, int axis, float speed, float angle);
 	float ClipArmBase(int piece, int axis) const;

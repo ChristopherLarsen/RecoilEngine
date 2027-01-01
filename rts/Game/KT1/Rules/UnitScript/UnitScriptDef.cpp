@@ -748,14 +748,37 @@ void CKT1UnitScript::RestMounts(Definition& out) {
 	}
 }
 
+// every arm_yaw piece with an arm and a tool on it, for a land or air factory whose clips leave the arms alone
+void CKT1UnitScript::ReadFactoryArms(const UnitDef& def, const DefReader& in, Definition& out) {
+	const S3DModel* model = def.LoadModel();
+	if (model == nullptr || !def.IsFactoryUnit() || !def.IsImmobileUnit() || def.raisedPlatforms.empty() || !out.raisedArms.empty()
+		|| out.roleClips.Has(CP::BUILD_LOOP) || out.roleClips.Has(CP::BUILD_OPEN)) return;
+	const float3 pad = model->pieceObjects[in.P("base") >= 0 ? in.P("base") : 0]->goffset;   // CFactory builds over the root
+	for (const auto& [name, yaw] : in.pieces) {   // by name: the same order everywhere
+		if (!name.starts_with("arm_yaw")) continue;
+		const S3DModelPiece* shoulder = model->pieceObjects[yaw];
+		int pitch = -1, tool = -1;
+		for (const auto& [other, piece] : in.pieces) {
+			if (pitch < 0 && other.starts_with("arm") && model->pieceObjects[piece]->parent == shoulder) pitch = piece;
+			if (tool >= 0 || !other.starts_with("nano")) continue;
+			for (const S3DModelPiece* p = model->pieceObjects[piece]->parent; p != nullptr; p = p->parent) if (p == shoulder) tool = piece;
+		}
+		if (pitch < 0 || tool < 0) continue;
+		const float3 reach = model->pieceObjects[tool]->goffset - shoulder->goffset, place = pad - shoulder->goffset;
+		out.factoryArms.push_back(UA::FactoryArm::Of(yaw, pitch, reach.x, reach.z, place.x, place.z, [](float y, float x) { return math::atan2(y, x); }));
+	}
+}
+
 // the model's own clips for a job (customParams clips), by role: Core/UnitAnim/ClipPlayer.h
 void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Definition& out) {
 	const auto file = def.customParams.find("clips");
 	if (file == def.customParams.end()) return;
 	CP::Set& set = out.roleClips;
 	ReadClips(file->second, in.scale, CP::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
-	// a loop that does not start at rest needs a clip that brings the arms there, which no role plays: the generic arm motion stays
-	if (set.Has(CP::BUILD_LOOP) && !UA::LayerClips::EndsAtRest(set.clips[CP::BUILD_LOOP])) set.clips[CP::BUILD_LOOP] = {};
+	out.armsDeploy = CP::ArmsFit(set);
+	if (!out.armsDeploy) set.clips[CP::ARMS_DEPLOY] = set.clips[CP::ARMS_STOW] = {};
+	// a loop that does not start at rest needs the clips that bring the arms there and back; without them the generic arm motion stays
+	if (!out.armsDeploy && set.Has(CP::BUILD_LOOP) && !UA::LayerClips::EndsAtRest(set.clips[CP::BUILD_LOOP])) set.clips[CP::BUILD_LOOP] = {};
 	set.playS = std::max(0.0f, Param(def.customParams, "clip_seconds", 0.0f));
 	set.aims = Param(def.customParams, "clip_aim", 0.0f) == 1.0f;
 	if (out.hasFoldArm) {   // DESIGN: that arm folds clear before the product leaves, which a frozen loop would not
@@ -847,6 +870,12 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	}
 	if (out.hasRam) open = {};   // DESIGN: Ram.h plays the same stroke, with its flash and its sound
 	if (!def.IsFactoryUnit()) set.clips[LC::FINISH_LAND] = {};
+	else if (const auto clips = def.customParams.find("clips"); def.IsImmobileUnit() && !set.clips[LC::FINISH_LAND].Active() && clips != def.customParams.end()) {
+		// DESIGN: a factory whose original has no FinishBuildLand must not hold its product for one. Its launch shuttle only follows an aircraft out
+		constexpr const char* LAUNCH[] = {"Launch"};
+		ReadClips(clips->second, in.scale, LAUNCH, false, [&](const std::string& n) { return in.P(n); }, &set.clips[LC::FINISH_LAND]);
+		out.launches = set.clips[LC::FINISH_LAND].Active();
+	}
 	if (!def.canfly) set.clips[LC::LAND] = set.clips[LC::TAKE_OFF] = {};
 	// what a spinner turns stays the spinner's; the clip only moves that piece
 	std::vector<std::pair<int, int>> spins;
@@ -947,6 +976,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 		out.ramRod = in.P(UA::RaisedArm::RAM_ROD);
 	}
 	ReadRoleClips(def, in, out);
+	if (work == "pad_build" && !out.hatchery && !D.Is1("a_armfix")) ReadFactoryArms(def, in, out);
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
 	out.buildS = std::max(0.0f, static_cast<float>(D.Num("a_build_s", 0)));   // anim-open-clips: the unit's build clip length
 	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.wcyc = D.Is1("a_wcyc"); W.h = h;

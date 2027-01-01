@@ -205,7 +205,7 @@ KT1_CASE("HUD-CARD-WEAPON-TITLE", "owner 2027-01-01: a weapon goes by what it is
 	KT1_CHECK_EQ(title("flak", "air"), "Flak gun");
 	KT1_CHECK_EQ(title("missile", "air"), "Anti-air missiles");
 	KT1_CHECK_EQ(title("missile", GROUND), "Missiles");
-	KT1_CHECK_EQ(title("missile", "incoming strategic rocket"), "Missile defence");
+	KT1_CHECK_EQ(title("missile", "incoming strategic rocket"), "Nuclear missile defence");
 	KT1_CHECK_EQ(title("beam", "incoming rocket,incoming strategic rocket"), "Missile defence");
 	KT1_CHECK_EQ(title("torpedo", "under water"), "Torpedoes");
 	KT1_CHECK_EQ(title("depth", "water surface,under water"), "Depth charges");
@@ -214,6 +214,34 @@ KT1_CASE("HUD-CARD-WEAPON-TITLE", "owner 2027-01-01: a weapon goes by what it is
 	KT1_CHECK_EQ(title("plasma", GROUND, "kamikaze"), "Self-destruct charge");
 	KT1_CHECK_EQ(title("", "", "direct", "BeamLaser"), "Beam");     // the commander's upgrade beam states no look
 	KT1_CHECK_EQ(title("", ""), "Gun");
+	// the effect families the units' data names with a class letter (1295: a missile launcher read "Gun")
+	KT1_CHECK_EQ(title("tms_f", GROUND, "indirect", "LaserCannon"), "Missiles");      // t2_land_mml_a
+	KT1_CHECK_EQ(title("art_a", GROUND, "indirect"), "Artillery");                    // t1_land_arty_a
+	KT1_CHECK_EQ(title("sonic", GROUND, "indirect"), "Artillery");                    // t3_arty_y
+	KT1_CHECK_EQ(title("sonic", GROUND, "direct"), "Sonic gun");
+	KT1_CHECK_EQ(title("sonic", "air", "antiair"), "Anti-air gun");
+	KT1_CHECK_EQ(title("aa_f1", "air", "antiair"), "Flak gun");                       // t2_aa_a
+	KT1_CHECK_EQ(title("aa_m3", "air", "antiair", "LaserCannon"), "Anti-air missiles");   // t3_aa_x
+	KT1_CHECK_EQ(title("pls_k", GROUND, "direct"), "Energy gun");
+	KT1_CHECK_EQ(title("pls_aa", "air", "antiair"), "Anti-air gun");
+	KT1_CHECK_EQ(title("las_d", GROUND, "direct"), "Plasma gun");
+	KT1_CHECK_EQ(title("beam_d", GROUND, "direct", "BeamLaser"), "Beam");
+	KT1_CHECK_EQ(title("beam_j", "incoming rocket", "defence", "BeamLaser"), "Missile defence");
+	KT1_CHECK_EQ(title("amd_b", "incoming rocket", "defence"), "Missile defence");
+	KT1_CHECK_EQ(title("stm_i", "incoming strategic rocket", "defence"), "Nuclear missile defence");
+	KT1_CHECK_EQ(title("depth", "incoming torpedo", "defence"), "Torpedo defence");
+	KT1_CHECK_EQ(title("rkt_e", GROUND, "direct"), "Rockets");
+	KT1_CHECK_EQ(title("bmb_a", GROUND, "none", "AircraftBomb"), "Bombs");
+	KT1_CHECK_EQ(title("trp_h", "under water", "antinaval", "TorpedoLauncher"), "Torpedoes");
+	KT1_CHECK_EQ(title("corrosive", "under water", "antinaval", "TorpedoLauncher"), "Torpedoes");
+	KT1_CHECK_EQ(title("corrosive", GROUND, "direct"), "Corrosive gun");
+	KT1_CHECK_EQ(title("charged", GROUND, "direct", "LaserCannon"), "Charged gun");
+	KT1_CHECK_EQ(title("gravity", GROUND, "direct"), "Gravity gun");
+	KT1_CHECK_EQ(title("shieldbreaker", GROUND, "direct"), "Shield breaker");
+	KT1_CHECK_EQ(title("sui_a", GROUND, "none"), "Self-destruct charge");
+	KT1_CHECK_EQ(title("t1d_a", GROUND, "direct"), "Gun");
+	KT1_CHECK_EQ(title("t2d_a", GROUND, "direct"), "Cannon");
+	KT1_CHECK_EQ(title("new_a", GROUND, "direct"), "Gun");                            // a family not known here: never its code
 	HK::WeaponKind k;
 	k.look = "cmdbolt"; k.overcharge = true;
 	KT1_CHECK_EQ(HK::WeaponTitle(k), "Overcharge");
@@ -238,9 +266,9 @@ KT1_CASE("HUD-CARD-WEAPON-NUMBER", "owner 2027-01-01: unlike weapons of one titl
 	d.params["spc_silo_kind"] = "strategic missile";
 	d.params["spc_silo_damage"] = "100";
 	KT1_CHECK(All(HK::WeaponLines(d)).starts_with("Nuclear missile (manual fire)\n"));
-	d.weapons = {Gun("Missile defence", "defence", 0.0f, 1.0f)};      // the interceptor's own weapon takes its missile's facts
+	d.weapons = {Gun("Nuclear missile defence", "defence", 0.0f, 1.0f)};      // the interceptor's own weapon takes its missile's facts
 	d.params = {{"spc_silo_kind", "missile interceptor"}, {"spc_silo_missile_cost_mass", "90"}};
 	const auto guard = All(HK::WeaponLines(d));
-	KT1_CHECK(guard.starts_with("Missile defence\n") && guard.find("Missile cost: Material 90") != std::string::npos);
-	KT1_CHECK(guard.find("manual fire") == std::string::npos && guard.find("Missile defence 2") == std::string::npos);
+	KT1_CHECK(guard.starts_with("Nuclear missile defence\n") && guard.find("Missile cost: Material 90") != std::string::npos);
+	KT1_CHECK(guard.find("manual fire") == std::string::npos && guard.find("defence 2") == std::string::npos);
 }

@@ -28,6 +28,7 @@
 #include "Game/KT1/Rules/Common/DefParams.h"
 
 #include "DrawView.h"
+#include "HudData.h"
 #include "Fakes.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -105,7 +106,8 @@ void WeaponFacts(const WeaponDef& def, Core::HudKit::Weapon& row) {
 	else if (row.category.empty() && def.type == "AircraftBomb") row.category = "bomb";
 	Core::HudKit::SetCardCategory(row, text("card_category"), text("card_total"));
 	row.upgrade = text("enhancement");
-	row.title = Core::HudKit::WeaponTitle({text("fx_class"), text("targets"), def.type, row.category, text("silo_kind"),
+	row.title = HudData::WeaponText(def.name);
+	if (row.title.empty()) row.title = Core::HudKit::WeaponTitle({text("fx_class"), text("targets"), def.type, row.category, text("silo_kind"),
 		num("artillery") != 0.0f, num("special_shot") != 0.0f});
 	row.manualFire = def.manualfire;
 	row.splash = def.damages.damageAreaOfEffect;

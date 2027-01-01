@@ -47,8 +47,15 @@ void CKT1UnitScript::ClipFrame() {
 		return;
 	}
 	if (s.dead) return;   // a build clip stops where the unit died
-	const CP::Role role = set.Pick(unit->beingBuilt);
-	if (role != h.role) {
+	const bool upgraded = Upgraded();
+	const bool building = s.building && !unit->beingBuilt && !upgraded;   // the Upgrade clip has the arms
+	CP::Role role = set.Pick(unit->beingBuilt);
+	if (definition->armsDeploy && role == CP::BUILD_LOOP) {
+		role = upgraded ? CP::ARMS_DEPLOY : CP::ArmsRole(h, set, building);
+		if (upgraded) { CP::Start(h, role); h.posed = true; return; }   // from rest again, if the upgrade is given up
+	}
+	if (role == CP::ARMS_STOW && h.role == CP::BUILD_LOOP) CP::StartFrom(h, role, set.clips[role], Offsets(set.clips[role]));   // from wherever the loop stood
+	else if (role != h.role) {
 		// a finished build stands at its clip's end, whatever share the last frame showed
 		if (h.role == CP::BUILD_PROGRESS && set.Has(h.role)) PoseClip(set.clips[h.role], set.clips[h.role].seconds);
 		CP::Start(h, role);
@@ -57,8 +64,7 @@ void CKT1UnitScript::ClipFrame() {
 	const CP::Clip& clip = set.clips[role];
 	const float before = h.time;
 	bool forwardLoop = false;
-	const float step = CP::Pace(clip, set.playS) / GAME_SPEED;
-	const bool building = s.building && !unit->beingBuilt && !Upgraded();   // the Upgrade clip has the arms
+	const float step = CP::Pace(clip, role == CP::ARMS_DEPLOY || role == CP::ARMS_STOW ? 0.0f : set.playS) / GAME_SPEED;
 	switch (role) {
 		case CP::BUILD_OPEN:
 			if (building && definition->foldsWhenPaused && KT1::Doors::Paused(*unit)) {
@@ -76,6 +82,8 @@ void CKT1UnitScript::ClipFrame() {
 				forwardLoop = CP::ParkLoop(h, clip, step, 1.0f / GAME_SPEED);
 			}
 			break;
+		case CP::ARMS_DEPLOY: if (building || h.time > 0.0f) CP::StepOnce(h, clip, step, building); break;
+		case CP::ARMS_STOW: CP::StepOnce(h, clip, step, true); break;
 		case CP::BUILD_PROGRESS: CP::Follow(h, clip, unit->buildProgress); break;
 		case CP::UNPACK: {   // PARITY: DefaultProjectileWeapon.lua WeaponUnpackingState and WeaponPackingState play the one clip on and back
 			float share = 0.0f, unpackS = 0.0f;
@@ -118,6 +126,17 @@ void CKT1UnitScript::PoseClip(const CP::Clip& clip, float time) {
 	}
 }
 
+// what each track's piece stands off its rest pose now
+std::vector<float> CKT1UnitScript::Offsets(const CP::Clip& clip) const {
+	std::vector<float> now;
+	now.reserve(clip.tracks.size());
+	for (const CP::Track& t : clip.tracks) {
+		const LocalModelPiece* p = pieces[t.piece];
+		now.push_back(t.turn ? Deg(p->GetRotation()[t.axis]) : p->GetPosition()[t.axis] - p->original->offset[t.axis]);
+	}
+	return now;
+}
+
 int CKT1UnitScript::RootIndex() const {
 	const auto root = std::find(pieces.begin(), pieces.end(), rootPiece);
 	return root != pieces.end() ? static_cast<int>(root - pieces.begin()) : -1;
@@ -149,13 +168,7 @@ bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float dept
 	namespace CW = KT1::Core::Wrecks;
 	s.fall.start = facts.naval ? CW::DeathVariants::Touch(definition->floorTouch, PlayedDeath(gs->GetLuaSimFrame())).start
 		: -CW::Timing::SinkWait(CW::Timing::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize));   // a hover: its clip plays, and it sinks as one without
-	std::vector<float> now;
-	now.reserve(set.clips[role].tracks.size());
-	for (const CP::Track& t : set.clips[role].tracks) {
-		const LocalModelPiece* p = pieces[t.piece];
-		now.push_back(t.turn ? Deg(p->GetRotation()[t.axis]) : p->GetPosition()[t.axis] - p->original->offset[t.axis]);
-	}
-	CP::StartFrom(s.clip, role, set.clips[role], now);
+	CP::StartFrom(s.clip, role, set.clips[role], Offsets(set.clips[role]));
 	return true;
 }
 
