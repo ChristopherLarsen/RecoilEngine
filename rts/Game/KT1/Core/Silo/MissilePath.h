@@ -18,6 +18,8 @@ struct Trig { SinFn sine = nullptr, cosine = nullptr; float (*atan2)(float, floa
 // missile unchanged: the def has no flight values (it then flies the straight line at the shared speed).
 // random: 0 to 1, for the def's spreads (a missile's own launch and climb); none, or no spread: every missile the same, nothing drawn
 bool Route(Missile& m, const Def& d, const Trig& trig, float fps, float mu, RandomFn random = nullptr);
+// it leaves its tube, which its launcher has moved to (x, y, z) since the order: it starts there. Its times stay as told at the order
+void Leave(Missile& m, float x, float y, float z, float mu);
 // a missile sent another way in flight (redirected, split): straight on from height `from` to its new target until hitFrame
 void Straight(Missile& m, float from, float fps);
 // ground share of the way (0 at launch, 1 at the target; a little more when it flies past and comes back) and height, elmos

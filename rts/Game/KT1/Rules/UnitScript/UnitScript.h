@@ -68,6 +68,7 @@ public:
 	int QueryNanoPiece() override;
 	int QueryBuildInfo() override;
 	int QueryWeapon(int weapon) override;
+	int TubePiece(int weapon, int k) const;     // the same, but -1 for a weapon without a muzzle of its own
 	int MuzzlePiece(int weapon, int k) const;   // the k-th muzzle of a firing, for a rule that launches its own shots
 	// the muzzle effect of the k-th shot of a missile or torpedo defence, which the Defence rule fires; `at`: it points there. The muzzle's place
 	float3 DefenceFlash(int weapon, int k, const float3* at);

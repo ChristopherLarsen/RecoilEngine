@@ -176,12 +176,17 @@ bool MergePing(const StrategicLookConfig& c, std::vector<RecentPing>& recent, fl
 FlightPlan PlanFlight(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, float stepSeconds);
 FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float now,
 	const GroundAt& ground);
+// where a launch effect sits: on the ground; over the sea floor, at the launcher's tube. known: the tube's height is told
+float LaunchHeight(float ground, bool known, float tube);
+// what its ground light lies on: the ground; at sea the surface, or a submerged launcher's own depth
+float LaunchFloor(float ground, bool known, float tube);
 int32_t TrailStage(const StrategicLookConfig& c, const FlightPlan& plan, float now);
 void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSeconds, float& x, float& z);
 // where a real interceptor is drawn: from its simulated place toward the drawn missile as it closes
 Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan,
 	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground,
-	const float* simMissile = nullptr);   // x, z of a missile that flies its own path; none: SimMissileAt
+	const float* simMissile = nullptr,    // x, z of a missile that flies its own path; none: SimMissileAt
+	const Core::Fx::Vec3* tube = nullptr);   // its tube less the simulated start on the ground: drawn from there, and off by nothing once it has climbed or arrived
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
 float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear = false);
 bool StrategicOffset(const Core::ViewSettings::Shake& event, const Core::Fx::Vec3& eye, float now, bool ortho, float strength, Core::Fx::Vec3& offset);

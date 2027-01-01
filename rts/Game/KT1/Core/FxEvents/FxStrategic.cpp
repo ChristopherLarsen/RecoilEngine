@@ -66,6 +66,8 @@ void Launch(const RelayEnv& env, int32_t id, const MissileIn& m) {
 	e.dz = m.defenceZ;
 	e.defenceAlly = m.defenceAlly;
 	e.ringElmos = m.outerRadiusUnits * env.c.map_unit;
+	e.sy = m.sy;
+	e.hasHeight = m.hasStart;
 	env.out.Raise(e);
 }
 
@@ -119,6 +121,10 @@ void Interceptors(const RelayEnv& env, std::span<const InterceptorIn> intercepto
 			e.launchStep = i.launchStep;
 			e.team = i.team;
 			e.ownerDef = DefOf(env, i.owner);
+			e.hasTube = i.hasTube;
+			e.tubeX = i.tubeX;
+			e.tubeY = i.tubeY;
+			e.tubeZ = i.tubeZ;
 			env.out.Raise(e);
 		}
 		env.out.Raise(StrategicInterceptorPos{i.id, i.x, i.z, env.step, i.hasTarget, i.mx, i.mz});
@@ -149,6 +155,8 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 		e.team = m.team;
 		e.ownerDef = DefOf(env, m.owner);
 		e.seenLaunch = SeenGround(env, m.sx, m.sz);
+		e.sy = m.sy;
+		e.hasHeight = m.hasStart;
 		env.out.Raise(e);
 	}
 	const float span = static_cast<float>(std::max(1, m.hitStep - m.launchStep));
@@ -229,6 +237,10 @@ void TrackedMissiles(const RelayEnv& env, std::span<const MissileIn> missiles) {
 		if (m == missiles.end()) continue;
 		if (m->end == MissileEnd::Flying) {
 			if (m->strategic == 0 && m->hasPos != 0) TacticalFlight(env, t, *m);
+			if (m->strategic != 0 && m->left != 0 && m->redirected == 0 && t.launched == 0) {
+				t.launched = 1;
+				env.out.Raise(StrategicLeave{t.id, m->sx, m->sy, m->sz});
+			}
 			continue;
 		}
 		MissileEnded(env, t, *m);

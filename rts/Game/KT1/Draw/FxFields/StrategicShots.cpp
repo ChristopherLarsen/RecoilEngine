@@ -29,8 +29,8 @@ float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - 
 
 // ---------------------------------------------------------------- tactical missiles
 
-void StrategicRule::TacticalPlume(int id, float x, float z) {
-	const float ground = view->GroundHeight(x, z);
+void StrategicRule::TacticalPlume(int id, const Vec3& at) {
+	const float x = at.x, ground = at.y, z = at.z;
 	if (!SeesPos(x, z, false)) return;
 	if (large.tactical.on) {
 		Pool* pool = PoolOf("tactrail");
@@ -78,10 +78,11 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 	tacticalFrom[m.id] = m;
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
+	const Vec3 at = LaunchPlace(m);
 	if (const MissileLook* own = large.MissileOf(MissileKind::Tactical, DefName(m.ownerDef)); own != nullptr && !own->launch.empty())
-		return PlayEffect(own->launch, {m.sx, view->GroundHeight(m.sx, m.sz) + LAUNCH_HEIGHT, m.sz});
-	if (!large.tactical.on) lifts.push_back({m.sx, m.sz, now});   // PARITY: UEB2108 leaves with white smoke only (terran_cruise_missile_launch_03 to _05), no flash
-	TacticalPlume(m.id, m.sx, m.sz);
+		return PlayEffect(own->launch, {at.x, at.y + LAUNCH_HEIGHT, at.z});
+	if (!large.tactical.on) lifts.push_back({at.x, at.z, now, at.y});   // PARITY: UEB2108 leaves with white smoke only (terran_cruise_missile_launch_03 to _05), no flash
+	TacticalPlume(m.id, at);
 }
 
 // the trail's smoke along this step's path

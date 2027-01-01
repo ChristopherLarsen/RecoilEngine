@@ -133,7 +133,8 @@ FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	const float cruiseS = std::max(0.0f, total - riseS - turnS - diveS - drop);
 	if (tau <= riseS) {
 		const float t = riseS > 0.0f ? tau / riseS : 1.0f;
-		return {FlightPhase::Climb, {e.sx, g0 + (riseTop - g0) * t * t, e.sz}, t};
+		const float from = e.hasHeight != 0 ? std::min(e.sy, riseTop) : g0;   // out of its tube
+		return {FlightPhase::Climb, {e.sx, from + (riseTop - from) * t * t, e.sz}, t};
 	}
 	float h = 0.0f, y = top, t = tau - riseS;
 	if (t <= turnS) {
@@ -158,6 +159,10 @@ FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	return out;
 }
 
+float LaunchHeight(float ground, bool known, float tube) { return known && ground < 0.0f ? std::max(ground, tube) : ground; }
+
+float LaunchFloor(float ground, bool known, float tube) { return known ? std::max(ground, std::min(tube, 0.0f)) : ground; }
+
 int32_t TrailStage(const StrategicLookConfig& c, const FlightPlan& plan, float now) {
 	int32_t n = 0, i = 0;
 	for (const float s: c.trail_stages) {
@@ -175,7 +180,8 @@ void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSecon
 }
 
 Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float ix,
-	float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground, const float* simMissile) {
+	float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground, const float* simMissile,
+	const Vec3* tube) {
 	float sx = 0.0f, sz = 0.0f;
 	if (simMissile != nullptr) {
 		sx = simMissile[0];
@@ -186,7 +192,9 @@ Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	float k = Clamp01(1.0f - Distance(ix, iz, sx, sz) / std::max(startDistance, 1.0f));
 	k = k * k * (3.0f - 2.0f * k);     // DESIGN: smooth step
 	const float rise = At(ground, ix, iz) + c.interceptor_climb * std::min(1.0f, age / c.interceptor_climb_s);
-	return {ix + (to.x - ix) * k, rise + (to.y - rise) * k, iz + (to.z - iz) * k};
+	const float off = tube != nullptr ? (1.0f - k) * (1.0f - Clamp01(age / c.interceptor_climb_s)) : 0.0f;
+	const Vec3 by = tube != nullptr ? *tube : Vec3{};
+	return {ix + (to.x - ix) * k + by.x * off, rise + (to.y - rise) * k + by.y * off, iz + (to.z - iz) * k + by.z * off};
 }
 
 FlightPoint InterceptorAt(const FlightPlan& plan, const Vec3& from, const Vec3& meet, float now) {
