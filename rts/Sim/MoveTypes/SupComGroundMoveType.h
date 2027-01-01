@@ -156,6 +156,7 @@ public:
 	bool WaitsForOpposed() const;
 	static bool NudgesCount();   ///< switch SupComNudgesCount
 	static bool TrafficWaits();  ///< switch SupComTrafficWaits
+	static bool RestClock();  ///< switch SupComRestClock
 	bool MovedLately() const;    ///< its place changed within the last tick
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }

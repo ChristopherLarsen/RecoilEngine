@@ -154,6 +154,7 @@ static CO::RouteFacts RouteOf(CO::UnitId unit) {
 		route.waitsAtGap = mt->WaitsAtGap();
 		route.moved = CSupComGroundMoveType::NudgesCount() && mt->MovedLately();
 		route.waitsForTraffic = CSupComGroundMoveType::TrafficWaits();
+		route.restClock = CSupComGroundMoveType::RestClock();
 		route.turning = (u->heading != mt->GetWantedHeading());
 		route.fullTurn = (mt->GetTurnRate() > 0.0f)? SPRING_CIRCLE_DIVS / mt->GetTurnRate(): 0.0f;
 	}
@@ -184,6 +185,7 @@ void ReadTrackAhead(const CO::State& state, const CO::ProbeParams& probes, const
 	if (facts.empty()) return;
 	CSupComGroundMoveType::NudgesCount();
 	CSupComGroundMoveType::TrafficWaits();
+	CSupComGroundMoveType::RestClock();
 	CSupComGroundMoveType::ExactGoalEnabled();   // its first question reads the match option: not on several threads
 	const bool looks = (Core::Move::matchSpeed.listenAhead & Core::Move::LISTEN_DRIVES) != 0;
 	for_mt_chunk(0, static_cast<int>(facts.size()), [&](const int i) {

@@ -11,6 +11,7 @@
 #include "OrdersConfig.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/Standers.h"
 
 namespace KT1::Core::Orders {
 
@@ -147,7 +148,7 @@ void ForcedStop(MoveTrack& m, float x, float z, Step now) {
 }
 
 // Lua WaitedTooLong, without its AheadMoving
-bool WaitedByPosition(MoveTrack& m, float x, float z, Step now, const TrackParams& p) {
+bool WaitedByPosition(MoveTrack& m, float x, float z, Step now, const TrackParams& p, float wait) {
 	if (!m.hasAnchor || Gap2(x, z, m.ax, m.az) >= p.progressMin * p.progressMin) {
 		m.hasAnchor = true;
 		m.ax = x;
@@ -155,7 +156,13 @@ bool WaitedByPosition(MoveTrack& m, float x, float z, Step now, const TrackParam
 		m.axAt = now;
 		return false;
 	}
-	return Passed(now, m.axAt, p.giveUp);
+	return Passed(now, m.axAt, wait);
+}
+
+bool AtRest(const MoveTrack& m, Step now) { return m.still != NO_STEP && Move::StuckAtRest(now - m.still, Rate::StepsPerSecond()); }
+
+float PlaceClock(const MoveTrack& m, float dist, Step now, const TrackParams& p) {
+	return AtRest(m, now) || dist <= GOAL_CROWD_ELMO ? p.giveUp : p.giveUp * NUDGED_GIVE_UPS;
 }
 
 // Lua: not m.skipped and m.still and f - m.still >= 2 * FPS and f - m.bestAt >= 2.5 * FPS and d > ARRIVE + 8
