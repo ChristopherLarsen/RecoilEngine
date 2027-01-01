@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/StepCosts.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Lua/LuaPathFinder.h"
 #include "Lua/LuaRulesParams.h"
@@ -86,6 +87,7 @@ void ReadTrackFacts(const CUnit& unit, const CO::OrderView* front, CO::TrackFact
 	out.carried = u->GetTransporter() != nullptr;
 	out.stunned = u->IsStunned() || u->beingBuilt       // Spring.GetUnitIsStunned's first result
 		|| u->kt1MotionLock                             // its script holds it (legs coming out, a gun unpacking): it keeps its order
+		|| (u->UsingScriptMoveType() && Doors::ParamOf(*u, "cmd_arriving", 0.0f) != 0.0f)   // still in its ship: the order waits for its release
 		|| FormationMoves::WaitsForRow(u);              // MO2b: made to stand too, so its move is not stuck
 	if (front != nullptr) {
 		const CO::OrderView& c = *front;
