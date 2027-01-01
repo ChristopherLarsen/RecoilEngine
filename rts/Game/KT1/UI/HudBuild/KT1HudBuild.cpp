@@ -207,7 +207,7 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	std::vector<Item> items;
 	const int offered = OfferedTier(sel);
 	const bool restricted = ProfileIs("showrestricted", true);
-	// leaf 17-221: a selection of factories alone lists the upgrade and builder items on the tab one tier lower; a mixed selection
+	// leaf 17-221: a selection of factories alone lists the next factory on the tab one tier lower; a mixed selection
 	// splits plainly by tier. DESIGN: the rule is on the tab only, what is offered stays as REQ CMD-008 sets it
 	const bool factoryOnly = !sel.empty() && Producers().size() == sel.size();
 	for (const auto& b: U::ActiveButtons(true)) {

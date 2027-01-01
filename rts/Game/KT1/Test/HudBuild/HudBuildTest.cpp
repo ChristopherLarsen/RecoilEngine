@@ -357,12 +357,16 @@ KT1_CASE("HUD-BUILD-ORDER", "CM-05, CM-06 structures group by role, strategic be
 	KT1_CHECK(Before(arty, radar, false));
 }
 
-KT1_CASE("HUD-BUILD-SPLIT", "17-221 only factory selections shift builder and factory tabs, with no underflow") {
+KT1_CASE("HUD-BUILD-SPLIT", "only factory selections shift the next factory down a tab, with no underflow; engineers stay under their own tier") {
 	HK::Def d;
 	d.params["tier"] = "3";
 	KT1_CHECK(OptionTab(d, true) == T3 && OptionTab(d, false) == T3);
 	d.builder = true;
-	KT1_CHECK(OptionTab(d, true) == T2 && OptionTab(d, false) == T3);
+	d.speed = 1.0f;
+	KT1_CHECK(OptionTab(d, true) == T3 && OptionTab(d, false) == T3);
+	d.factory = true;                       // a carrier builds too
+	KT1_CHECK(OptionTab(d, true) == T3);
+	d.speed = 0.0f;
 	d.builder = false;
 	d.factory = true;
 	KT1_CHECK(OptionTab(d, true) == T2 && OptionTab(d, false) == T3);

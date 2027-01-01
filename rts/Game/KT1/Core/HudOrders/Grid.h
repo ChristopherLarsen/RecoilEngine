@@ -31,7 +31,7 @@ inline constexpr std::array<int, 8> SKIPPED{45, 65, 76, 6, 7, 8, 9, MOVE_STATE};
 // original's CommandCaps), the selection's union of them (faf-re CCommandLuaFunctionRegistrations.cpp:124, GetUnitCommandData).
 // A structure without a list has none (the original's power generators, walls and stores state no CommandCaps); a mobile unit
 // without one (development units) offers what the engine gives it. Repeat is a factory's: the original's endless build is on a
-// factory's build panel. Pause is a builder's or a missile silo's: other structures' pause only holds an upgrade, which the upgrade tile shows.
+// factory's build panel. Pause is a builder's or a missile silo's; another structure's holds its upgrade, so it has one while it upgrades.
 // The HUD fire mode uses GameFireState, handled separately from native FireState.
 constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 constexpr int PAUSE = 5;      // DESIGN: the engine's wait order (UI-T7)
@@ -41,12 +41,14 @@ struct BlueprintOrders {
 		std::string_view list;
 		bool mobile = false, factory = false, builder = false;
 		bool silo = false;            // it builds missiles (spc_silo_kind): its pause holds the missile
+		bool upgrading = false;       // a structure at work on its next tier, or about to be: its pause holds that (owner 2026-12-31)
 	};
 	static constexpr std::array<std::pair<int, std::string_view>, 10> CAPS{{{MOVE, "move"}, {STOP, "stop"}, {ATTACK, "attack"},
 		{PATROL, "patrol"}, {GUARD, "guard"}, {RECLAIM, "reclaim"}, {REPAIR, "repair"}, {CAPTURE, "capture"},
 		{FIRE_STATE, "fire_state"}, {PAUSE, "pause"}}};   // DESIGN: the spc_accepts words (tools/data spc_helpers.lua)
 	static constexpr uint32_t REPEAT_BIT = uint32_t(1) << CAPS.size();
 	uint32_t allowed = 0;                 // bits by CAPS place, and REPEAT_BIT
+	uint32_t pauseBit = 0;                // pause alone draws no ring 1
 	bool restricted = false;              // a selected unit states its caps
 	static bool Lists(std::string_view list, std::string_view word) {
 		while (!list.empty()) {
@@ -63,8 +65,9 @@ struct BlueprintOrders {
 		restricted |= !open;
 		for (size_t i = 0; i < CAPS.size(); ++i) {
 			const auto [id, word] = CAPS[i];
-			if (!open && !Lists(d.list, word)) continue;
-			if (id == PAUSE && !(d.builder || d.factory || d.silo)) continue;
+			if (!open && !Lists(d.list, word) && !(id == PAUSE && d.upgrading)) continue;
+			if (id == PAUSE && !(d.builder || d.factory || d.silo || d.upgrading)) continue;
+			if (id == PAUSE) pauseBit = uint32_t(1) << i;
 			if (has(id)) allowed |= uint32_t(1) << i;
 		}
 		if (d.factory && has(REPEAT)) allowed |= REPEAT_BIT;
@@ -74,7 +77,7 @@ struct BlueprintOrders {
 	void Offer(std::string_view list, Has has) { Offer(Def{!list.empty(), list, true, false, true, false}, has); }
 	// bug 22: the original draws its common orders greyed for any selection; a selection of structures without caps
 	// (the original's radar, power, stores, walls) shows none of them, only its toggles and upgrade
-	bool AnyCaps() const { return !restricted || (allowed & ~REPEAT_BIT) != 0; }
+	bool AnyCaps() const { return !restricted || (allowed & ~REPEAT_BIT & ~pauseBit) != 0; }
 	bool Supports(int id) const {
 		if (id == REPEAT) return (allowed & REPEAT_BIT) != 0;
 		for (size_t i = 0; i < CAPS.size(); ++i)
@@ -355,6 +358,7 @@ struct Input {
 	std::optional<Mode> autoShot;         // the special shot's auto mode; nothing: no unit with such a shot selected
 	std::optional<Mode> autoSurface;      // nothing: no unit with auto-surface selected
 	std::vector<DroneTile> drones;
+	std::optional<Mode> paused;           // the units the pause tile holds: 1 paused, 0 at work
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; int drone = -1; };   // drone: its place in Input::drones
 // a tile that can glow: the pointer on it; lit: it pulses as ready; autoOn: it pulses as building or surfacing on its own
@@ -481,6 +485,12 @@ inline Grid Build(const Input& in) {
 		if (c && c->id == TRANSPORT && in.autoDeploy)     // port 13-093: the ring marks auto-deploy on
 			cls += in.autoDeploy->mixed ? " deploy-mixed" : in.autoDeploy->value.value_or(0.0f) > 0.0f ? " deploy-on" : "";
 		if (c && c->id == TRANSPORT && !disabled && in.autoDeploy && in.autoDeploy->mixed) extra += MixedMark();
+		if (c && c->id == PAUSE && in.paused && !disabled) {   // on when one is paused: a click then resumes (DS-000250)
+			const bool held = in.paused->mixed || IsOn(*in.paused);
+			if (held) cls += " on";
+			if (held) label = "Resume";
+			if (in.paused->mixed) extra += MixedMark();
+		}
 		if (c && c->type == TYPE_MODE) {
 			const auto m = in.mode(c->id);
 			if (!disabled && m.mixed) {

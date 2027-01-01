@@ -246,7 +246,7 @@ private:
 		d.wrap = false;
 		d.show = [this, i](const Value& v) { return Shown(rows[i], v); };
 		d.pick = [this, i](const Value& v) { Choose(i, v); };
-		return "<div class=\"th-row op-row\"><div class=\"th-text op-label\">" + Esc(r.restart ? T("options.next_start", One(r.label)) : r.label)
+		return "<div class=\"th-row op-row\"><div class=\"th-text op-label\"" + Core::HudHost::RowColour(r.id) + ">" + Esc(r.restart ? T("options.next_start", One(r.label)) : r.label)
 			+ "</div><div class=\"op-ctl\">" + th.Drop(host.screen, "op" + std::to_string(i + 1), std::move(d)) + "</div></div>";
 	}
 	static std::string Shown(const OptionRow& r, const Value& v) {

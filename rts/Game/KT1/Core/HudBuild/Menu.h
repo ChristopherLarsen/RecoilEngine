@@ -315,10 +315,11 @@ inline int MenuTier(const Def& def) {            // 0..3
 inline int CommanderSuite(const Def& def) {      // 0..2: the suite a command unit needs to be offered this
 	return RequiredSuite(static_cast<float>(MenuTier(def) + 1), def.Number("cmd_suite"));
 }
-// UI-212: only a factory-only selection shifts builder and factory options down a tab.
+// UI-212: a factory-only selection shows the next factory one tab lower, beside what it can build now. Everything else, the
+// engineers too, is under its own tier (owner 2026-12-31; the original lists them one tab lower).
 inline int OptionTab(const Def& def, bool factoryOnly) {
 	const int tier = MenuTier(def);
-	return factoryOnly && tier > T1 && (def.factory || def.builder) ? tier - 1 : tier;
+	return factoryOnly && tier > T1 && def.factory && def.Structure() ? tier - 1 : tier;
 }
 inline int UpgradeTab(const Def& target, bool factoryOnly, bool builderLed) {
 	return factoryOnly || builderLed ? OptionTab(target, factoryOnly) : T1;

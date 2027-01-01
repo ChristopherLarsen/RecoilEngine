@@ -225,7 +225,7 @@ private:
 		for (size_t i = 0; i < rows.size(); ++i) {
 			if (rows[i].tab != tab) continue;
 			const auto n = std::to_string(i + 1);
-			list += "<div class=\"orow\"><div class=\"olabel\">" + Esc(rows[i].label) + "</div><div class=\"obtn-s\" id=\"op-" + n + "-dn\">&lt;</div><div class=\"ovalue\">"
+			list += "<div class=\"orow\"><div class=\"olabel\"" + Core::HudHost::RowColour(rows[i].id) + ">" + Esc(rows[i].label) + "</div><div class=\"obtn-s\" id=\"op-" + n + "-dn\">&lt;</div><div class=\"ovalue\">"
 				+ Esc(Show(rows[i])) + "</div><div class=\"obtn-s\" id=\"op-" + n + "-up\">&gt;</div></div>";
 		}
 		if (list.empty()) list = "<div class=\"ohead\">These settings come in a later build.</div>";
