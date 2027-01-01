@@ -348,7 +348,7 @@ void HudBuild::ChooseTier(const std::vector<int>& sel, const Model& model) {
 		tier = B::StartTier(usable, ty, commander, remembered);
 		// An upgrade chain can reach one tab above production. Keep it accessible
 		// without opening a newly selected plant on a page of upgrades alone.
-		if (!tier && ty == B::BUILD && !sel.empty() && Producers().size() == sel.size()) {
+		if (!tier && ty == B::BUILD && !sel.empty() && (deck == Deck::Factory || Producers().size() == sel.size())) {
 			for (int t = B::T3; t >= B::T1; --t) {
 				const auto& row = model[B::BUILD][t];
 				if (std::any_of(row.begin(), row.end(), [](const Item& i) { return i.kind == Item::Kind::Option; })) {
@@ -412,19 +412,22 @@ void HudBuild::Rebuild() {
 		return;
 	}
 	auto model = MenuModel(sel);
-	deck = Bulkhead() ? DeckKind(model, sel) : Deck::Plain;
+	deck = Bulkhead() ? DeckKind(model) : Deck::Plain;
 	upgradeItem.reset();
 	tierStep = -1;
 	if (deck == Deck::Factory) {
 		// A tier button has one destination. Leave mixed selections on their existing path.
-		const auto* source = U::Of(L, sel.front());
-		const bool same = source != nullptr && std::all_of(sel.begin(), sel.end(), [&](int u) { return U::Of(L, u) == source; });
+		const auto producers = Producers();
+		const auto* source = U::Of(L, producers.front());
+		const bool same = source != nullptr && std::all_of(producers.begin(), producers.end(), [&](int u) { return U::Of(L, u) == source; });
 		const auto* next = same ? U::Named(source->Param("eco_upgrade_to")) : nullptr;
 		const auto* support = same ? U::Named(source->Param("eco_support_to")) : nullptr;
 		for (int tr = B::T1; tr < B::TEMPLATES; ++tr)
 			std::erase_if(model[B::BUILD][tr], [&](const Item& it) {
 				if (it.kind != Item::Kind::Step && it.kind != Item::Kind::TierUp && it.kind != Item::Kind::Arrow) return false;
+				if (it.kind == Item::Kind::Step && it.def != nullptr && !it.def->factory) return false;   // another selected structure's own upgrade
 				if (!same) {
+					if (producers.size() != sel.size()) return it.kind == Item::Kind::Arrow;   // also other units: the steps stay tiles
 					if (it.kind != Item::Kind::Arrow && !upgradeItem) { upgradeItem = it; tierStep = tr; }
 					return true;
 				}
@@ -440,8 +443,8 @@ void HudBuild::Rebuild() {
 				return true;
 			});
 		if (supportTarget != nullptr) {
-			const auto unit = std::find_if(sel.begin(), sel.end(), Upgradable);
-			if (unit != sel.end()) supportUnit = *unit;
+			const auto unit = std::find_if(producers.begin(), producers.end(), Upgradable);
+			if (unit != producers.end()) supportUnit = *unit;
 			if (supportTarget == next && upgradeItem) upgradeItem->why = SupportReason();
 		}
 	}
