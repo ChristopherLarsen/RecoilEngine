@@ -37,7 +37,7 @@ void Visible(int allyTeam, float fraction, std::vector<Shot>& out, bool wholeMap
 				shot.beam = true;
 				shot.from = w->GetStartPos();
 				shot.to = w->GetTargetPos();
-				shot.gun = (static_cast<uint64_t>(p->GetOwnerID()) << 32) | w->GetWeaponNum();
+				shot.gun = (static_cast<uint64_t>(p->GetOwnerID()) << 32) | w->GetWeaponNum();   // DESIGN: the owner in the upper half
 			}
 		}
 		out.push_back(shot);

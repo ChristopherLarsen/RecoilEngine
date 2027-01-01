@@ -56,7 +56,7 @@ constexpr const char* NAME = "PrjDots";
 constexpr int CAPACITY = 8192;          // DESIGN: dots a frame
 constexpr float POLL_S = 0.5f;          // DESIGN: seconds between two reads of the settings
 constexpr float CELLS = 3.0f;           // DESIGN: cells of the icon atlas
-constexpr float HALF = 0.5f;            // DESIGN: the view's middle
+constexpr float HALF = 0.5f;            // DESIGN: the middle of the view, of a line
 constexpr float AHEAD_ELMOS = 64.0f;     // DESIGN: how far ahead a sign's way on the screen is read
 
 constexpr const char* VS = R"(#version 330
@@ -226,7 +226,7 @@ private:
 		for (const Far::Beam& b: beams.lines) {
 			float ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
 			if (!Place({b.from[0], b.from[1], b.from[2]}, ax, ay) || !Place({b.to[0], b.to[1], b.to[2]}, bx, by)) continue;
-			signs.Add(Far::Sign::Dash, 0.5f * (ax + bx), 0.5f * (ay + by), bx - ax, by - ay, std::hypot(bx - ax, by - ay), Far::BEAM_PIXELS, colour);
+			signs.Add(Far::Sign::Dash, HALF * (ax + bx), HALF * (ay + by), bx - ax, by - ay, std::hypot(bx - ax, by - ay), Far::BEAM_PIXELS, colour);
 		}
 		const auto add = [&](const Far::Look& look, const float3& pos, const float3& dir) {
 			float x = 0.0f, y = 0.0f, hx = 0.0f, hy = 0.0f;

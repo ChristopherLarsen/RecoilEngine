@@ -9,6 +9,7 @@
 namespace KT1::Looks {
 namespace {
 
+constexpr float HALF = 0.5f;     // DESIGN: of a size
 constexpr int CAPACITY = 8192;   // DESIGN: signs and lines a frame, as the squares before them
 
 constexpr const char* VS = R"(#version 330
@@ -71,7 +72,7 @@ void FarSigns::Add(Core::FarShots::Sign sign, float x, float y, float dx, float 
 	const float n = std::hypot(dx, dy);
 	const bool turned = n > 1e-4f;   // DESIGN: flying straight at the eye it points up
 	items.push_back({{x, y, turned ? dx / n : 0.0f, turned ? dy / n : 1.0f},
-		{length * 0.5f, width * 0.5f, static_cast<float>(sign), 0.0f}, {rgb[0], rgb[1], rgb[2], 1.0f}});
+		{HALF * length, HALF * width, static_cast<float>(sign), 0.0f}, {rgb[0], rgb[1], rgb[2], 1.0f}});
 }
 
 void FarSigns::Draw(float viewW, float viewH) {
