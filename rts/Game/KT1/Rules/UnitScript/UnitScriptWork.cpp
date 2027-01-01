@@ -108,6 +108,19 @@ void CKT1UnitScript::StageTick() {
 	for (const UA::StageCall& c : calls) SetVisibility(c.piece, c.show);
 }
 
+void CKT1UnitScript::FactoryArmsWork(float beat, bool sweeps) {
+	const auto& arms = definition->factoryArms;
+	const float sinBeat = math::sin(beat), cosTwice = math::cos(beat * 2.0f);   // DESIGN: the lift goes twice a sweep
+	for (size_t i = 0; i < arms.size(); ++i) {
+		const UA::FactoryArm::Pose pose = UA::FactoryArm::At(arms[i], i, sweeps, sinBeat, cosTwice);
+		Turn(arms[i].yaw, Y, UA::FactoryArm::SPEED, pose.yaw);
+		Turn(arms[i].pitch, 0, UA::FactoryArm::SPEED, pose.pitch);
+		if (arms[i].yaw != state->work.armYaw) continue;
+		probe.workAim = true;
+		probe.workYaw = pose.yaw; probe.workPitch = pose.pitch;
+	}
+}
+
 // ANM-003: the work state, the arm, the product on the pad, the work cycle
 // KT1 lint: allow function-size one ported block, the rule UnitAnim's WorkTick
 void CKT1UnitScript::WorkBlock(int f) {
@@ -130,6 +143,14 @@ void CKT1UnitScript::WorkBlock(int f) {
 	const bool mayAim = ArmsMayAim();
 	if (M.kind == UA::WKD_DOCK || !mayAim) {
 		// the cranes: MiscTick; the model's own clip has the arms: ClipFrame
+	} else if (!definition->factoryArms.empty()) {
+		if (aim != nullptr && !Upgraded()) FactoryArmsWork(float(f) * weaveRate, st == UA::WK_ACTIVE);
+		else if (aim == nullptr && w.armWas) {
+			for (const UA::FactoryArm::Arm& arm : definition->factoryArms) {
+				Turn(arm.yaw, Y, UA::FactoryArm::SPEED, 0);
+				Turn(arm.pitch, 0, UA::FactoryArm::SPEED, 0);
+			}
+		}
 	} else if (M.armfix) {
 		if (M.armYaw >= 0) {
 			const float weave = st == UA::WK_ACTIVE ? Rad(UA::Work::WEAVE_DEG) * math::sin(float(f) * weaveRate) : 0.0f;
@@ -196,7 +217,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const auto rp = unit->modParams.find("anm_release");   // the frame the finished product is held on the pad (anm_hold.lua)
 		const float* v = rp != unit->modParams.end() ? std::get_if<float>(&rp->second.value) : nullptr;
 		if (M.prel && v != nullptr && (!w.hasLastRel || *v != w.lastRel)) { w.hasLastRel = true; w.lastRel = *v; w.hasRel = true; w.relT0 = *v; }
-		if (M.prel && w.hasRel) {
+		if (M.prel && w.hasRel && definition->factoryArms.empty()) {   // those go home, off the product
 			const bool hold = UA::Work::ReleaseActive(w, float(f), static_cast<float>(KT1::Core::Rate::Steps(KT1::Core::Touches::RELEASE_HOLD_S)));
 			if (M.arm >= 0 && !w.hasProduct && mayAim && !ClipOwns(M.arm))
 				Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, hold ? UA::Work::RELEASE_ARM : 0.0f);

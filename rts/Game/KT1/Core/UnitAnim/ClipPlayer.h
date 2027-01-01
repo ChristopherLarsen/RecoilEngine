@@ -36,8 +36,9 @@ struct Clip {
 
 // UNPACK: a weapon that unpacks before it fires, packed at the first pose and ready at the last
 // DEATH, DEATH2 to DEATH5 (the original's other death animations), DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
-enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, UNPACK, DEATH2, DEATH3, DEATH4, DEATH5, N_ROLE };   // saved: a new role goes last
-constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand", "Unpack", "Death2", "Death3", "Death4", "Death5"};
+// ARMS_DEPLOY, ARMS_STOW: bring a factory's arms from rest to where its build loop starts, and back (ArmsRole)
+enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, UNPACK, DEATH2, DEATH3, DEATH4, DEATH5, ARMS_DEPLOY, ARMS_STOW, N_ROLE };   // saved: a new role goes last
+constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand", "Unpack", "Death2", "Death3", "Death4", "Death5", "ArmsDeploy", "ArmsStow"};
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;
@@ -131,7 +132,7 @@ inline float Shown(const Head& h, const Clip& clip, size_t track, float time) {
 	const Track& t = clip.tracks[track];
 	const float value = AraCommander::Sample(t.keys, time);
 	if (track >= h.from.size()) return value;
-	return value + h.from[track] * ((t.turn && t.axis == UPRIGHT) ? 1.0f : std::max(0.0f, 1.0f - time / BLEND_S));
+	return value + h.from[track] * ((t.turn && t.axis == UPRIGHT && h.role != ARMS_STOW) ? 1.0f : std::max(0.0f, 1.0f - time / BLEND_S));
 }
 // stops the clip for good in the pose it shows
 inline void Hold(Head& h) { h.held = true; }
@@ -173,6 +174,34 @@ inline void Approach(Head& h, const Clip& clip, float share, float step) {
 	if (h.held) return;
 	const float to = std::clamp(share, 0.0f, 1.0f) * clip.seconds;
 	h.time = h.time < to ? std::min(to, h.time + step) : std::max(to, h.time - step);
+}
+
+// A build loop that starts away from rest needs the two clips that lead to it and back: the one ends where the loop starts, the other starts
+// there, and both have rest at their far end. Each moves every piece that the loop moves.
+inline bool ArmsFit(const Set& set) {
+	constexpr float SAME = 0.05f;   // DESIGN: degrees or elmos, one pose
+	if (!set.Has(BUILD_LOOP) || !set.Has(ARMS_DEPLOY) || !set.Has(ARMS_STOW)) return false;
+	const Clip& loop = set.clips[BUILD_LOOP];
+	const auto meets = [&](const Clip& clip, bool atEnd) {
+		const auto near = [](float a, float b) { return std::fabs(a - b) <= SAME; };
+		if (clip.tracks.size() != loop.tracks.size()) return false;
+		return std::all_of(loop.tracks.begin(), loop.tracks.end(), [&](const Track& l) {
+			const auto t = std::find_if(clip.tracks.begin(), clip.tracks.end(), [&](const Track& c) { return c.piece == l.piece && c.axis == l.axis && c.turn == l.turn; });
+			if (t == clip.tracks.end() || t->keys.empty() || l.keys.empty()) return false;
+			const float there = atEnd ? t->keys.back().value : t->keys.front().value, rest = atEnd ? t->keys.front().value : t->keys.back().value;
+			return near(there, l.keys.front().value) && near(there, l.keys.back().value) && near(rest, 0.0f);
+		});
+	};
+	return meets(set.clips[ARMS_DEPLOY], true) && meets(set.clips[ARMS_STOW], false);
+}
+// which of the three plays next. At rest the arms stand at the first pose of ARMS_DEPLOY
+inline Role ArmsRole(const Head& h, const Set& set, bool work) {
+	switch (h.role) {
+		case ARMS_DEPLOY: return work && AtEnd(h, set.clips[ARMS_DEPLOY]) ? BUILD_LOOP : ARMS_DEPLOY;
+		case BUILD_LOOP: return work ? BUILD_LOOP : ARMS_STOW;
+		case ARMS_STOW: return AtEnd(h, set.clips[ARMS_STOW]) ? ARMS_DEPLOY : ARMS_STOW;
+		default: return ARMS_DEPLOY;
+	}
 }
 
 inline const Track* Find(const Clip& clip, int piece, int axis, bool turn) {
