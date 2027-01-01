@@ -27,7 +27,7 @@ struct MissileFacts {                     // a missile launcher's missile; radii
 // a death weapon: one or two areas about the dying unit, radii in elmos
 struct DeathBlast { float damage = 0, radius = 0, alsoDamage = 0, alsoRadius = 0; };
 struct Weapon {
-	std::string name, description, damageType;
+	std::string title, damageType;        // title: WeaponTitle (CardFacts.h), never the definition's own name
 	float damage = 0, shield = 0, reload = 0, range = 0;   // range in elmos
 	int salvo = 1, projectiles = 1;
 	std::string category;                 // customParams.card_category or range_category, or "bomb" / "kamikaze"; empty: none

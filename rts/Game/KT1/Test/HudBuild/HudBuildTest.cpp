@@ -463,7 +463,7 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	const auto full = Card(d, c);
 	KT1_CHECK(full.find("Build &lt;test&gt; &amp; repair") != std::string::npos && full.find("fallback") == std::string::npos);
 	KT1_CHECK(full.find("Build time 00:01") != std::string::npos && full.find("Health 200") != std::string::npos);
-	d.weapons.emplace_back().name = "Sample";
+	d.weapons.emplace_back().title = "Sample";
 	KT1_CHECK(Card(d, c).find("dc-weapon") != std::string::npos);
 	c.armament = false;
 	const auto brief = Card(d, c);

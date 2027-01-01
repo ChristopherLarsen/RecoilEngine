@@ -38,6 +38,38 @@ inline void SetCardCategory(Weapon& w, const std::string& card, const std::strin
 	w.unlisted = card == "none";
 	w.category = card == "none" || card == "other" ? std::string() : card;
 }
+// Owner 2027-01-01: a weapon goes by what it is, in our own plain words; its definition's name is a code no player sees.
+struct WeaponKind {
+	std::string look;                     // customParams.fx_class
+	std::string targets;                  // customParams.targets
+	std::string engineType;               // where the data gives no look
+	std::string category;                 // as Weapon::category
+	std::string silo;                     // customParams.silo_kind
+	bool artillery = false, overcharge = false;
+};
+inline std::string SiloTitle(const std::string& kind) {
+	return kind == "tactical missile" ? "Tactical missile" : kind == "strategic missile" ? "Nuclear missile"
+		: kind == "missile interceptor" ? "Missile defence" : "Missile";
+}
+inline std::string WeaponTitle(const WeaponKind& k) {
+	if (!k.silo.empty()) return SiloTitle(k.silo);
+	if (k.category == "kamikaze") return "Self-destruct charge";
+	if (k.overcharge) return "Overcharge";
+	if (k.targets.find("incoming") != std::string::npos) return "Missile defence";
+	const bool missile = k.look == "missile" || (k.look.empty() && (k.engineType == "MissileLauncher" || k.engineType == "StarburstLauncher"));
+	const bool beam = k.look == "beam" || (k.look.empty() && k.engineType == "BeamLaser");
+	if (k.look == "flak") return "Flak gun";
+	if (k.targets == "air" || (k.targets.empty() && k.category == "antiair")) return missile ? "Anti-air missiles" : beam ? "Anti-air beam" : "Anti-air gun";
+	if (missile) return "Missiles";
+	if (beam) return "Beam";
+	if (k.look == "shell") return k.artillery || k.category == "indirect" ? "Artillery" : "Cannon";
+	constexpr std::pair<std::string_view, const char*> NAMES[] = {
+		{"torpedo", "Torpedoes"}, {"depth", "Depth charges"}, {"bomb", "Bombs"}, {"cmdbolt", "Main gun"}, {"rail", "Rail gun"},
+		{"plasma", "Plasma gun"}, {"bolt", "Energy gun"}, {"dart", "Machine gun"},
+	};
+	for (const auto& [look, title]: NAMES) if (k.look == look) return title;
+	return k.engineType == "TorpedoLauncher" ? "Torpedoes" : k.engineType == "AircraftBomb" ? "Bombs" : "Gun";
+}
 inline float Shots(const Weapon& w) { return static_cast<float>(w.salvo) * static_cast<float>(w.projectiles); }
 // what one projectile deals: each of its pulses, and the hit's extra once (CMB-006; Core/Damage/DamageState.cpp)
 inline float ShotDamage(const Weapon& w) { return w.damage * std::max(1.0f, w.pulses) + w.initialDamage; }
@@ -89,29 +121,35 @@ inline MissileFacts UnitSilo(const Def& d) {
 	return s;
 }
 // the weapons with a launcher's facts on them: its own (an upgrade's), else the unit's, on the first manual-fire weapon
-// without; a launcher with no such weapon gets a line of its own. Shields are not weapons here.
+// without, or the interceptor; a launcher with no such weapon gets a line of its own. Shields are not weapons here.
 inline std::vector<Weapon> CardWeapons(const Def& d) {
 	std::vector<Weapon> out;
 	for (const auto& w: d.weapons) if (w.shield <= 0.0f && !w.unlisted) out.push_back(w);
 	const MissileFacts unit = UnitSilo(d);
 	if (!unit.set) return out;
+	const auto title = SiloTitle(d.Param("spc_silo_kind"));
 	for (auto& w: out) {
-		if (w.manualFire && !w.silo.set && w.upgrade.empty()) {
+		if ((w.manualFire || w.title == title) && !w.silo.set && w.upgrade.empty()) {   // an interceptor's weapon fires by itself
 			w.silo = unit;
+			w.title = title;
 			return out;
 		}
 	}
 	Weapon missile;
-	missile.description = "Missile";
+	missile.title = title;
 	missile.manualFire = true;
 	missile.silo = unit;
 	out.push_back(std::move(missile));
 	return out;
 }
 
-inline std::string WeaponHead(const Weapon& w, int count) {
-	std::string out = !w.description.empty() ? w.description : !w.name.empty() ? w.name : std::string("Weapon");
+// `number`: which of several unlike weapons of one title, 0: the only one
+inline std::string WeaponHead(const Weapon& w, int count, int number) {
+	const auto lower = [](std::string s) { for (char& c: s) if (c >= 'A' && c <= 'Z') c += 'a' - 'A'; return s; };
+	std::string out = w.title.empty() ? std::string("Weapon") : w.title;
 	std::string tags = CategoryName(w.category);
+	if (out.starts_with("Anti-air") || lower(out).find(lower(tags)) != std::string::npos) tags.clear();   // the title says it already
+	if (number > 0) out += " " + std::to_string(number);
 	if (w.manualFire) tags += (tags.empty() ? "" : ", ") + std::string("manual fire");
 	if (!tags.empty()) out += " (" + tags + ")";
 	if (count > 1) out += " x" + std::to_string(count);
@@ -177,19 +215,35 @@ inline std::vector<std::string> DeathLines(const Def& d) {
 inline std::vector<CardLine> WeaponLines(const Def& d) {
 	std::vector<CardLine> out;
 	const auto weapons = CardWeapons(d);
-	const auto list = [&](bool upgrades) {
-		struct Group { const Weapon* w; std::string head, stats; int count; };
-		std::vector<Group> groups;                 // alike weapons share a line
+	struct Group { const Weapon* w; std::string head, stats; int count, number; };
+	std::vector<Group> groups;                     // alike weapons share a line; unlike ones of one title are numbered
+	for (const bool upgrades: {false, true}) {
 		for (const auto& w: weapons) {
 			if (w.upgrade.empty() == upgrades) continue;
-			const auto head = WeaponHead(w, 1), stats = WeaponStats(w);
-			const auto at = std::find_if(groups.begin(), groups.end(), [&](const Group& g) { return g.head == head && g.stats == stats; });
+			const auto head = WeaponHead(w, 1, 0), stats = WeaponStats(w);
+			const auto at = std::find_if(groups.begin(), groups.end(), [&](const Group& g) {
+				return g.w->upgrade.empty() != upgrades && g.head == head && g.stats == stats;
+			});
 			if (at != groups.end()) ++at->count;
-			else groups.push_back({&w, head, stats, 1});
+			else groups.push_back({&w, head, stats, 1, 0});
 		}
-		if (upgrades && !groups.empty()) out.push_back({LineKind::Upgrade, "With upgrades:"});
+	}
+	for (auto& g: groups) {
+		int before = 0, all = 0;
+		for (const auto& other: groups) {
+			if (other.w->title != g.w->title) continue;
+			++all;
+			if (&other <= &g) ++before;
+		}
+		if (all > 1) g.number = before;
+	}
+	const auto list = [&](bool upgrades) {
+		bool first = true;
 		for (const auto& g: groups) {
-			out.push_back({LineKind::Head, WeaponHead(*g.w, g.count)});
+			if (g.w->upgrade.empty() == upgrades) continue;
+			if (upgrades && first) out.push_back({LineKind::Upgrade, "With upgrades:"});
+			first = false;
+			out.push_back({LineKind::Head, WeaponHead(*g.w, g.count, g.number)});
 			out.push_back({LineKind::Stat, g.stats});
 			for (auto& cost: WeaponCosts(*g.w)) out.push_back({LineKind::Charge, std::move(cost)});
 		}
