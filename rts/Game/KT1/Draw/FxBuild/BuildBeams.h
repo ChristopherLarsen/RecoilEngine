@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
+#include "Game/KT1/Draw/FxBuild/SiteSkin.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
 
@@ -287,6 +288,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	LandDeck landDeck = {};
 	GreyPanel greyPanel = {};
 	HadeanFront hadeanFront = {};
+	Skin skin = {};                   // the target's surface; without points a hit point is a piece and a stray
 };
 
 struct BuildStats {

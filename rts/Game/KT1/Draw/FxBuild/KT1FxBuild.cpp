@@ -171,6 +171,8 @@ void System::Kill() {
 	reclaimEnds.clear();
 	finishing.clear();
 	spent.clear();
+	builders.clear();
+	skins.clear();
 	if (shaking) camera->posOffset = camera->tiltOffset = ZeroVector;
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
