@@ -372,6 +372,7 @@ private:
 	// already in the heights it reads.
 	void Tilt(const SimContext& c, CUnit& u) {
 		if (!u.unitDef->IsImmobileUnit()) return;
+		if (u.unitDef->customParams.contains("drop_clips")) return;   // the commander's dropship flies: its own rule leans it
 		const auto horizontal = u.unitDef->customParams.find("horizontal_skirt");   // PARITY:FLATTEN-3, set by eco_unitdef.lua
 		const bool level = horizontal != u.unitDef->customParams.end() && (horizontal->second == "1" || horizontal->second == "true");
 		if (!LC::TiltsToSlope(u.unitDef->levelGround, level, LC::OfFamily(CodeOf(*u.unitDef), config.slope_families))) return;
