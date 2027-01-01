@@ -129,6 +129,7 @@ public:
 	bool FeatureAlive(int id) const;                         // ValidFeatureID: lives AND the viewer sees it
 	void FeatureIds(std::vector<int>& out) const;            // GetAllFeatures: those the viewer sees, ascending
 	bool Feature(int id, FeatureView& out) const;            // false: dead or not seen
+	bool FeatureModelSpan(int id, float& low, float& high) const;   // its model's lowest and highest y; false: no model, or not seen
 	// any live feature, seen or not (GetFeatureEngineDrawMask): the draw state is this client's own
 	bool FeatureDrawState(int id, ObjectDrawState& out) const;
 

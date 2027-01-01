@@ -120,6 +120,14 @@ void DrawView::FeatureIds(std::vector<int>& out) const {
 	std::sort(out.begin(), out.end());
 }
 
+bool DrawView::FeatureModelSpan(int id, float& low, float& high) const {
+	const CFeature* f = SeenFeature(id);
+	if (f == nullptr || f->model == nullptr) return false;
+	low = f->model->mins.y;
+	high = f->model->maxs.y;
+	return high > low;
+}
+
 bool DrawView::Feature(int id, FeatureView& out) const {   // KT1 hot
 	const CFeature* f = SeenFeature(id);
 	if (f == nullptr) return false;

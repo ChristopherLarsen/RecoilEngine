@@ -190,3 +190,42 @@ KT1_CASE("SILO-PATH-TURNED", "a missile split or sent back goes straight on from
 	PositionAt(m, m.hitFrame, 0, 10, MU, Sin, x, z);
 	KT1_CHECK(x == 80 && z == 0);
 }
+
+KT1_CASE("SILO-PATH-LEAVE", "a launcher that moved since the order: the missile starts at its tube, ends on the target, and keeps its times") {
+	Missile m = Fired(Launcher(0, 40), Kind::Strategic, 200, 30);
+	const Missile told = m;
+	m.waits = true;
+	Leave(m, 104, 11, 30, MU);
+	KT1_CHECK(!m.waits && m.sx == 104 && m.sy == 11 && m.sz == 30);
+	KT1_CHECK(m.hitFrame == told.hitFrame && m.way == told.way);
+	KT1_CHECK(Near(m.up.front(), told.up.front() + 11, 0.01f) && m.up.back() == told.up.back());
+	KT1_CHECK(Near(m.dist, Dist(104, 30, m.x, m.z) / MU, 0.001f));
+	float x, z;
+	PositionAt(m, m.launchFrame, 0, 30, MU, Sin, x, z);
+	KT1_CHECK(x == 104 && z == 30);
+	PositionAt(m, m.hitFrame, 0, 30, MU, Sin, x, z);
+	KT1_CHECK(x == m.x && z == m.z);
+}
+
+KT1_CASE("SILO-TUBES", "PARITY: launches take the tubes in turn; after 30 s idle the first again; both are saved") {
+	for (const float fps : RATES) {
+		SiloUnit s;
+		const int32_t second = static_cast<int32_t>(fps);
+		KT1_CHECK_EQ(NextTube(s, 100 * second, fps), 0);
+		KT1_CHECK_EQ(NextTube(s, 101 * second, fps), 1);
+		KT1_CHECK_EQ(NextTube(s, 131 * second, fps), 2);
+		KT1_CHECK_EQ(NextTube(s, 161 * second + 1, fps), 0);
+	}
+	State a, b;
+	a.silos[5].tube = 3;
+	a.silos[5].firedAt = 77;
+	a.all[1].tube = 1;
+	a.all[1].waits = true;
+	KT1::Core::Registry::Writer w;
+	KT1::Core::Registry::WalkOut out(w);
+	out(a);
+	KT1::Core::Registry::Reader r(w.Bytes());
+	KT1::Core::Registry::WalkIn in(r, SAVE_VERSION);
+	in(b);
+	KT1_CHECK(in.Ok() && b.silos[5].tube == 3 && b.silos[5].firedAt == 77 && b.all[1].tube == 1 && b.all[1].waits);
+}

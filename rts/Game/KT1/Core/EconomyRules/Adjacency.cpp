@@ -128,6 +128,16 @@ bool Adjacency::Close(const Structure& n, const Structure& s, float gap) const {
 	return std::fabs(n.x - s.x) <= n.hx + s.hx + reach && std::fabs(n.z - s.z) <= n.hz + s.hz + reach;
 }
 
+std::vector<std::pair<UnitId, Factors>> Adjacency::Beside(int def, float x, float z, float gap) const {
+	std::vector<std::pair<UnitId, Factors>> out;
+	if (!any || !Relevant(def)) return out;
+	const DefInput& in = defs[def].in;
+	const Structure s{NONE, def, 0, x / MAP_UNIT, z / MAP_UNIT, in.width / 2, in.depth / 2};   // DESIGN: half extents
+	for (const auto& [unit, n] : structures)
+		if (Close(n, s, gap)) out.emplace_back(unit, Bonus(n, gap));
+	return out;
+}
+
 void Adjacency::ListGivers() {
 	givers.clear();
 	for (const auto& [unit, n] : structures)

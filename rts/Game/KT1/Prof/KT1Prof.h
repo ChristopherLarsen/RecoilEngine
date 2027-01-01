@@ -6,7 +6,8 @@
 //   (c) no per-call thread-graph samples (threadProfiles) in cheap mode
 //   (d) ThreadPool::RunTask / AddTask / WaitFor timers dropped unless KT1ProfThreadPool=1
 // Switches (environment, so the engine tests that link TimeProfiler.cpp need no config system): KT1_PROF_STOCK=1 restores the
-// stock profiler; KT1_PROF_POOL=1 keeps the ThreadPool timers.
+// stock profiler; KT1_PROF_POOL=1 keeps the ThreadPool timers; KT1_PROF_CLOCK=1 reads the
+// clock for every timer even while the profiler is off (TimeProfiler.cpp ClockWanted).
 
 #ifndef KT1_PROF_H
 #define KT1_PROF_H
@@ -27,6 +28,7 @@ namespace KT1Prof {
 	struct Table { std::array<Slot, SLOTS> s; };
 
 	inline std::atomic<bool>& Cheap() { static std::atomic<bool> b{true}; return b; }
+	inline std::atomic<bool>& AlwaysClock() { static std::atomic<bool> b{false}; return b; }
 	inline std::atomic<bool>& PoolTimers() { static std::atomic<bool> b{false}; return b; }
 	inline spring::mutex& TablesMutex() { static spring::mutex m; return m; }
 	inline std::vector<Table*>& Tables() { static std::vector<Table*> v; return v; }   // never freed: threads outlive no table reader
@@ -50,6 +52,8 @@ namespace KT1Prof {
 		const char* b = std::getenv("KT1_PROF_POOL");
 		Cheap() = !(a && a[0] == '1');
 		PoolTimers() = (b && b[0] == '1');
+		const char* c = std::getenv("KT1_PROF_CLOCK");
+		AlwaysClock() = (c && c[0] == '1');
 	}
 
 	// true when handled here (the caller returns); false: the stock path runs

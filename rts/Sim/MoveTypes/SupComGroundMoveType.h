@@ -60,6 +60,9 @@ public:
 	static void BeginCrossMatch();
 	static void BeginCrossStep(bool on);
 	static void BeginCrossUnit(const CUnit* u);
+	/// KT1 march cost: a serial pass comes to this unit soon (Core/Move/FetchAhead.h). ground: the ground loop
+	static bool FetchesAhead();
+	static void FetchUnit(int stage, int id, bool ground);
 	/// kt1crowdfast 512: true: LookAhead for every unit, on any thread, before the loop's first unit
 	static bool BeginLooksAhead();
 	void LookAhead() const;
@@ -153,6 +156,7 @@ public:
 	bool WaitsForOpposed() const;
 	static bool NudgesCount();   ///< switch SupComNudgesCount
 	static bool TrafficWaits();  ///< switch SupComTrafficWaits
+	static bool RestClock();  ///< switch SupComRestClock
 	bool MovedLately() const;    ///< its place changed within the last tick
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }

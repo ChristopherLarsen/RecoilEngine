@@ -214,6 +214,15 @@ bool Route(Missile& m, const Def& d, const Trig& trig, float fps, float mu, Rand
 	return true;
 }
 
+void Leave(Missile& m, float x, float y, float z, float mu) {
+	m.waits = false;
+	for (size_t i = 0; i < m.up.size() && i < m.way.size(); ++i) m.up[i] += (y - m.sy) * (1.0f - m.way[i]);   // the end stays at the target
+	m.sx = x;
+	m.sy = y;
+	m.sz = z;
+	if (mu > 0) m.dist = Dist(m.sx, m.sz, m.x, m.z) / mu;
+}
+
 void Straight(Missile& m, float from, float fps) {
 	const int32_t n = std::max(1, static_cast<int32_t>(std::ceil(static_cast<float>(m.hitFrame - m.launchFrame) / fps / PATH_STEP_S)));
 	const float to = std::max(0.0f, m.y);

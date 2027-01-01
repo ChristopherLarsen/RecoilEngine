@@ -32,6 +32,9 @@ struct MissileIn {
 	uint8_t redirected = 0;
 	int32_t team = 0, allyTeam = 0, owner = 0;
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;          // launch and target
+	float sy = 0.0f;                   // the height it starts at
+	uint8_t hasStart = 0;              // sy is known
+	uint8_t left = 0;                  // strategic: out of its tube; sx, sy, sz are where it was then
 	uint8_t hasPos = 0;                // tactical: the simulated position is set
 	float gx = 0.0f, gz = 0.0f;
 	uint8_t hasPath = 0;               // it flies its own path: its share of the way and its height
@@ -56,6 +59,8 @@ struct InterceptorIn {
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;
 	uint8_t hasTarget = 0;             // where the simulation has its missile now
 	float mx = 0.0f, mz = 0.0f;
+	uint8_t hasTube = 0;               // the launch step: where its tube is. sx, sz stay the unit's middle, as the simulation flies it
+	float tubeX = 0.0f, tubeY = 0.0f, tubeZ = 0.0f;
 	int32_t launchStep = 0, lastStep = 0;
 	MissileEnd end = MissileEnd::Flying;
 };
@@ -67,7 +72,7 @@ struct RedirectIn {                    // one redirection, reported once
 
 struct TrackedMissile {
 	int32_t key = 0, id = 0;           // id: the relay's number, as sent
-	uint8_t strategic = 0, launched = 0, turned = 0;
+	uint8_t strategic = 0, launched = 0, turned = 0;   // launched: its TacticalLaunch or StrategicLeave is sent
 	float x = 0.0f, z = 0.0f, gx = 0.0f, gz = 0.0f;
 	float progress = 0.0f, pathLength = 0.0f;
 	float turnProgress = 0.0f, turnLength = 0.0f;

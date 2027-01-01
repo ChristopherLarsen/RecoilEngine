@@ -114,6 +114,28 @@ KT1_CASE("STW-PLAN-HIT", "it leaves at the launch, reaches the target at the hit
 	KT1_CHECK(mid.pos.y > 700.0f);
 }
 
+KT1_CASE("STW-LAUNCH-PLACE", "a launch flash sits on the ground; at sea at the launcher: a ship's deck, a submarine's depth, never the sea floor") {
+	KT1_CHECK(LaunchHeight(40, true, 52) == 40 && LaunchFloor(40, true, 52) == 40);       // a silo on land, as before
+	KT1_CHECK(LaunchHeight(-60, true, 11) == 11 && LaunchFloor(-60, true, 11) == 0);      // a ship
+	KT1_CHECK(LaunchHeight(-60, true, -18) == -18 && LaunchFloor(-60, true, -18) == -18); // a submarine
+	KT1_CHECK(LaunchHeight(-60, false, 0) == -60 && LaunchFloor(-60, false, 0) == -60);   // no height told
+}
+
+KT1_CASE("STW-TUBE", "the missile climbs out of its tube, over the sea floor or under the water, to the same height as from the ground") {
+	const StrategicLookConfig c;
+	const auto sea = [](void*, float, float) { return -60.0f; };
+	StrategicLaunch e = Ev();
+	const FlightPlan p = PlanFlight(c, e, STEP);
+	KT1_CHECK(Near(MissileAt(c, e, p, p.liftoff, {nullptr, sea}).pos.y, -60.0f));   // no height told: the ground
+	const FlightPoint floor = MissileAt(c, e, p, p.liftoff + c.rise_s, {nullptr, sea});
+	for (const float tube : {11.0f, -18.0f}) {
+		e.hasHeight = 1;
+		e.sy = tube;
+		KT1_CHECK(Near(MissileAt(c, e, p, p.liftoff, {nullptr, sea}).pos.y, tube));
+		KT1_CHECK(Near(MissileAt(c, e, p, p.liftoff + c.rise_s, {nullptr, sea}).pos.y, floor.pos.y));
+	}
+}
+
 KT1_CASE("STW-STRIKE-PATH", "straight up, a quarter turn, level, a dive turn and a straight drop onto the target; three trail stages") {
 	const StrategicLookConfig c;
 	StrategicLaunch e;
@@ -177,6 +199,14 @@ KT1_CASE("STW-INTERCEPTOR-DRAWN", "on its pad at launch; on the drawn missile wh
 	const float own[2] = {sx - 500.0f, 40.0f};   // a missile on its own path is met where the simulation has it
 	const Vec3 d = InterceptorDrawn(c, e, p, own[0], own[1], 700.0f, 2.0f, t, STEP, FLAT, own);
 	KT1_CHECK(Near(d.x, m.x) && Near(d.y, m.y) && Near(d.z, m.z));
+	const Vec3 tube{0.0f, 12.0f, 11.0f};   // out of its tube; on its simulated path once it has climbed, and at the hit at any age
+	const Vec3 out = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, 0.0f, t, STEP, FLAT, nullptr, &tube);
+	KT1_CHECK(Near(out.x, a.x) && Near(out.y, a.y + 12.0f) && Near(out.z, a.z + 11.0f));
+	const Vec3 up = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, c.interceptor_climb_s, t, STEP, FLAT, nullptr, &tube);
+	const Vec3 same = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, c.interceptor_climb_s, t, STEP, FLAT);
+	KT1_CHECK(up.x == same.x && up.y == same.y && up.z == same.z);
+	const Vec3 met = InterceptorDrawn(c, e, p, sx, sz, 700.0f, 0.0f, t, STEP, FLAT, nullptr, &tube);
+	KT1_CHECK(Near(met.x, m.x) && Near(met.y, m.y) && Near(met.z, m.z));
 }
 
 KT1_CASE("STW-ALLOWED", "warnings, marker and missile always; the rest follow the switches and reduce motion") {

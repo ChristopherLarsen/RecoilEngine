@@ -74,6 +74,7 @@ void StrategicRule::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
 	Hear(&StrategicRule::OnLaunch);
+	Hear(&StrategicRule::OnLeave);
 	Hear(&StrategicRule::OnEnd);
 	Hear(&StrategicRule::OnTacticalHit);
 	Hear(&StrategicRule::OnInterceptor);
@@ -268,6 +269,16 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.trailOn = May(StrategicEffect::Trail);
 }
 
+void StrategicRule::OnLeave(const Core::Fx::StrategicLeave& e, int) {
+	const auto at = missiles.find(e.id);
+	if (at == missiles.end()) return;
+	Core::Fx::StrategicLaunch& ev = at->second.ev;
+	ev.sx = e.sx;
+	ev.sy = e.sy;
+	ev.sz = e.sz;
+	ev.hasHeight = 1;
+}
+
 void StrategicRule::WarnLaunch(Strategic& m, int step) {
 	if (m.warned) return;
 	const ViewerView who = view->Viewer();
@@ -297,7 +308,7 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 		m.ev.interceptStep = e.step;
 		m.plan.ends = std::min(m.plan.ends, Time(e.step));
 		const FlightPoint p = MissileAt(look, m.ev, m.plan, std::min(Time(e.step), m.plan.ends), Ground());
-		Vec3 met{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz) + look.climb_height * 0.5f, m.ev.sz};   // DESIGN: half the climb
+		Vec3 met{m.ev.sx, LaunchPlace(m.ev).y + look.climb_height * 0.5f, m.ev.sz};   // DESIGN: half the climb
 		if (p.phase != FlightPhase::None) met = p.pos;
 		const bool sees = SeesPos(met.x, met.z, false);
 		if (sees || who.allyTeam == m.ev.allyTeam) bursts.push_back({met, now, May(StrategicEffect::Burst)});
@@ -327,7 +338,9 @@ void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int 
 	Interceptor& i = interceptors[ev.id];
 	i = {};
 	i.ev = ev;
-	i.pos = i.before = {ev.sx, view->GroundHeight(ev.sx, ev.sz), ev.sz};
+	const Vec3 middle{ev.sx, view->GroundHeight(ev.sx, ev.sz), ev.sz};
+	if (ev.hasTube != 0) i.tube = {ev.tubeX - middle.x, ev.tubeY - middle.y, ev.tubeZ - middle.z};
+	i.pos = i.before = {middle.x + i.tube.x, middle.y + i.tube.y, middle.z + i.tube.z};
 	i.model = ModelOf(MissileKind::Interceptor, DefName(ev.ownerDef));
 	i.trailOn = May(StrategicEffect::Trail);
 	if (const auto m = missiles.find(ev.missile); m != missiles.end()) {
@@ -351,7 +364,7 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 	}
 	i.before = i.pos;
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
-		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr);
+		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr, &i.tube);
 	i.hasPos = true;
 	i.trail.push_back({i.pos, Time(e.step)});
 }
@@ -375,7 +388,7 @@ void StrategicRule::LaunchLayers(const Strategic& m, bool fromOrder) {
 	PlanLaunch(m.look->launch, fromOrder, plan);
 	if (plan.layers.empty()) return;
 	const float seed = static_cast<float>(m.ev.id * 7919 + (fromOrder ? 17 : 13));   // DESIGN: the widget's seed, and one beside it
-	EmitPlan(plan, {m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz}, seed, {});
+	EmitPlan(plan, LaunchPlace(m.ev), seed, {});
 }
 
 void StrategicRule::StrategicPlume(Strategic& m, int step) {
@@ -389,7 +402,7 @@ void StrategicRule::StrategicPlume(Strategic& m, int step) {
 	m.plumed = true;
 	if (m.look != nullptr) return LaunchLayers(m, false);
 	if (!SeesLaunch(m.ev)) return;
-	const Vec3 at{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz};
+	const Vec3 at = LaunchPlace(m.ev);
 	const float seed = static_cast<float>(m.ev.id * 7919 + 13);   // DESIGN: the widget's seed
 	const float share = Looks::GuardLimits() ? large.puffReduced : 1.0f;
 	for (const auto& p: Puffs(large.strategicPuff, at, now, seed, share)) KT1::FxDraw::AddParticle(plume->pool, p);

@@ -111,6 +111,13 @@ struct IconRect {
 	float w = 0.0f, h = 0.0f;
 };
 
+// the pixels an icon fills as the shader draws it, about a unit's point on screen: the body and its border, the tier marks below, the
+// white ring while selected. The box of IconInstance (width, height) has the ring's room on every side, also unselected
+IconRect DrawnBox(const IconConfig& config, const IconInstance& icon, float x, float y);
+constexpr float FRAME_PX = 2.0f;   // DESIGN: the line of the frame round the icon under the pointer, whole px
+// that frame's outer edge: the line lies outside the icon, a border's width clear of it, at every icon size
+IconRect FrameRound(const IconConfig& config, const IconInstance& icon, float x, float y);
+
 int32_t HitRect(std::span<const IconRect> rects, float x, float y);   // the topmost (last) box holding the point, -1
 bool IsDoubleClick(float seconds, float dx, float dy, bool sameDef, float gap, float px);
 

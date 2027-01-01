@@ -43,7 +43,7 @@ KT1_CASE("FXEV-ROUNDTRIP", "every event struct round trips through the output, e
 		ShotStart, ShotEnd, Impact, Death, Blast, CritDeath, FogDeath, Teleport, Crash, Remnant, Sacrifice, ShieldState,
 		ShieldHit, CommanderBlast, CommanderWarp, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
 		StrategicInterceptorPos, StrategicInterceptorEnd, TacticalLaunch, TacticalPos, TacticalEnd, MissileRedirected,
-		RemnantBeam, ReclaimEnd>(testCase);
+		RemnantBeam, ReclaimEnd, StrategicLeave>(testCase);
 }
 
 KT1_CASE("FXEV-RECLAIM-END", "the removed target is an immutable point, delivered once to an eligible viewer") {

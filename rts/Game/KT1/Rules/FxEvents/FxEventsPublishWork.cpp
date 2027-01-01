@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h"
 #include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -39,12 +40,14 @@ namespace {
 
 namespace CoreFx = Core::Fx;
 
-// Spring.GetUnitPiecePosDir: the piece's emit point in the world; false: no such piece
+// the piece's emit point in the world, where it is seen: the Commanders are drawn scaled, and Spring.GetUnitPiecePosDir
+// answers for the model's own size (playtest 1290 bug 25). false: no such piece
 bool PiecePos(const CUnit& u, int32_t piece, CoreFx::Vec3& out) {
 	if (piece < 0 || piece >= static_cast<int32_t>(u.localModel.pieces.size())) return false;
 	float3 pos, dir;
 	if (!u.localModel.pieces[piece].GetEmitDirPos(pos, dir)) return false;
-	out = ToVec(u.GetObjectSpacePos(pos));
+	out = Core::UnitMaterial::DrawnPoint(ToVec(u.pos), ToVec(u.rightdir), ToVec(u.updir), ToVec(u.frontdir), ToVec(pos),
+		u.unitDef->kt1MuzzleScale);
 	return true;
 }
 
@@ -113,6 +116,7 @@ bool Publisher::Aim(const CoreFx::BuildTarget& t, CoreFx::BuildSample& out) cons
 		out.targetBase = f->pos.y;
 		out.targetRadius = f->radius;
 		out.targetHeight = f->height;
+		out.targetBuild = f->reclaimLeft;
 		return true;
 	}
 	const CUnit* u = unitHandler.GetUnit(t.target);

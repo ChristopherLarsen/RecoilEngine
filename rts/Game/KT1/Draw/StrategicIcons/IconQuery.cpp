@@ -112,6 +112,22 @@ float Below(int unitId) {
 	const IL::IconBox box = IL::BoxFor(cls->shape, current->params.scale, current->config);
 	return box.lift + 0.5f * box.h;
 }
+bool Frame(int unitId, IL::IconRect& out) {
+	if (current == nullptr || current->paused || (current->options.hidden && current->options.iconsHideWithUi)) return false;
+	const IL::IconState& state = current->state;
+	if (!state.units.Has(unitId)) return false;
+	const int32_t place = state.place[state.units.SlotOf(unitId)];
+	if (place < 0 || place >= static_cast<int32_t>(state.order.size()) || state.order[place] != unitId) return false;
+	const IL::IconInstance& icon = state.instances[place];
+	UnitStatus s;
+	if (icon.width <= 0.0f || !current->view.Status(unitId, s)) return false;
+	// where the shader puts it: a contact's reported place, else the unit's drawn one
+	const float3 at = icon.world[3] > 0.5f ? float3(icon.world[0], icon.world[1], icon.world[2]) : s.drawPos;
+	const float3 screen = CCamera::GetActive()->CalcViewPortCoordinates(at);
+	out = IL::FrameRound(current->config, icon, screen.x, screen.y);
+	out.unit = unitId;
+	return true;
+}
 int Hovered() { return current != nullptr ? current->params.hovered : -1; }
 
 void SetPaused(bool paused) {

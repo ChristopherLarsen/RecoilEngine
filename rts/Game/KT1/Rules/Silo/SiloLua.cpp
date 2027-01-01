@@ -138,6 +138,7 @@ int LMissile(lua_State* L) {
 		return h ? Push(L, *h) : 0;
 	}
 	if (k == "sx") return Push(L, m.sx);
+	if (k == "sy") return Push(L, m.sy);
 	if (k == "sz") return Push(L, m.sz);
 	if (k == "dist") return Push(L, m.dist);
 	if (k == "gx") return m.hasG ? Push(L, m.gx) : 0;

@@ -5,6 +5,7 @@
 //   TakeMarks() -> { { x, z, size, life, alpha }, ... }    death marks while the engine's decal system is off
 //   SetHosted(part, on)                  "puff" | "criteria" | "beams" | "stream": the gadget draws that part itself,
 //   Draw(part) -> drawn                  by this call in its DrawWorld; the world phase then leaves the part out
+//   BeamStarts(unitID) -> { { x, y, z }, ... }    where the builder's beams start in this frame (dev scenes)
 // Stats() also answers the old gadget's names (zaps, reclaim, frames, ghosts, wire) for the dev scenes that read them.
 
 #include "Game/KT1/Draw/FxBuild/FxBuildApi.h"
@@ -93,6 +94,25 @@ int LReclaimStats(lua_State* L) {
 	return PushRows(L, rows);
 }
 
+int LBeamStarts(lua_State* L) {
+	const int id = luaL_checkint(L, 1);
+	lua_newtable(L);
+	const System* s = System::Running();
+	if (s == nullptr) return 1;
+	for (const BuilderIn& b : s->Builders()) {
+		if (b.builder != id || b.work == nullptr) continue;
+		int n = 0;
+		ForEachSource(*b.work, [&](const Core::Fx::Vec3& at) {
+			lua_newtable(L);
+			LuaPushNamedNumber(L, "x", at.x);
+			LuaPushNamedNumber(L, "y", at.y);
+			LuaPushNamedNumber(L, "z", at.z);
+			lua_rawseti(L, -2, ++n);   // DESIGN: the table under the new entry
+		});
+	}
+	return 1;
+}
+
 int LHit(lua_State* L) {
 	const int32_t weapon = lua_isnumber(L, 4) ? static_cast<int32_t>(lua_tonumber(L, 4)) : -1;   // DESIGN: argument 4
 	Hit(Number(L, 1), Number(L, 2), Number(L, 3), weapon);   // DESIGN: x, y, z
@@ -124,6 +144,7 @@ void PushFxBuildBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "State", LState);
 	LuaPushRawNamedCFunc(L, "CriteriaStats", LCriteriaStats);
 	LuaPushRawNamedCFunc(L, "ReclaimStats", LReclaimStats);
+	LuaPushRawNamedCFunc(L, "BeamStarts", LBeamStarts);
 	LuaPushRawNamedCFunc(L, "Hit", LHit);
 	LuaPushRawNamedCFunc(L, "TakeMarks", LTakeMarks);
 	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);

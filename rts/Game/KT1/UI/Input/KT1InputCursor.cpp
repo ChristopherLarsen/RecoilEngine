@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Input/CursorArt.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMarks.h"
@@ -35,7 +36,7 @@ namespace U = HudUnits;
 constexpr char NAME[] = "InputCursor";
 constexpr float SLACK = 1.2f, PICK = 48.0f;                // PLACEHOLDER: shield bubble share; elmos
 constexpr int HOPS = 4;                   // PLACEHOLDER: transports inside transports
-constexpr float BOX = 26.0f, FRAME = 1.5f;                 // PLACEHOLDER (playtest): dp; px
+constexpr float BOX = 26.0f;                               // PLACEHOLDER (playtest): dp, only where the icon set draws no icon for the unit
 constexpr HudDraw::Rgba OUTLINE{0.88f, 0.95f, 1.0f, 0.9f}; // DESIGN
 
 struct Pair { const char* slot; const char* kind; };
@@ -578,12 +579,19 @@ private:
 		Aids();
 		const auto p = mark && mark->box && U::Valid(mark->id) ? HudSites::Place(L, mark->id) : std::nullopt;
 		if (!p) return;
-		const auto at = HudSites::OnScreen(p->x, p->y, p->z);
-		const float h = BOX * Scale() * 0.5f;                              // DESIGN: half
-		HudDraw::Rect(OUTLINE, {at.x - h, at.y + h - FRAME, at.x + h, at.y + h});
-		HudDraw::Rect(OUTLINE, {at.x - h, at.y - h, at.x + h, at.y - h + FRAME});
-		HudDraw::Rect(OUTLINE, {at.x - h, at.y - h, at.x - h + FRAME, at.y + h});
-		HudDraw::Rect(OUTLINE, {at.x + h - FRAME, at.y - h, at.x + h, at.y + h});
+		constexpr float FRAME = Core::IconLexicon::FRAME_PX;
+		Core::IconLexicon::IconRect r;
+		if (!Icons::Frame(mark->id, r)) {
+			const auto at = HudSites::OnScreen(p->x, p->y, p->z);
+			r.x = at.x;
+			r.y = at.y;
+			r.w = r.h = BOX * Scale();
+		}
+		const float x0 = r.x - r.w * 0.5f, x1 = r.x + r.w * 0.5f, y0 = r.y - r.h * 0.5f, y1 = r.y + r.h * 0.5f;   // DESIGN: half
+		HudDraw::Rect(OUTLINE, {x0, y1 - FRAME, x1, y1});
+		HudDraw::Rect(OUTLINE, {x0, y0, x1, y0 + FRAME});
+		HudDraw::Rect(OUTLINE, {x0, y0 + FRAME, x0 + FRAME, y1 - FRAME});   // between the two: no corner drawn twice
+		HudDraw::Rect(OUTLINE, {x1 - FRAME, y0 + FRAME, x1, y1 - FRAME});
 		HudDraw::End();
 	}
 

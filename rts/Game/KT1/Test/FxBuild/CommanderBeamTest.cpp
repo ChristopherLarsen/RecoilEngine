@@ -50,7 +50,7 @@ KT1_CASE("FXB-COMMANDER-FORM", "the active commanders use their own weld forms a
 		}
 		Fx::BuildSample w;
 		w.kind = Fx::BuildWork::Reclaim;
-		KT1_CHECK(BeamFaction(d, w) == d.faction);
+		KT1_CHECK(BeamFaction(d, w) == row.expected);
 		w.kind = Fx::BuildWork::Build;
 		d.faction = Faction::Grey;
 		KT1_CHECK(BeamFaction(d, w) == Faction::Grey);

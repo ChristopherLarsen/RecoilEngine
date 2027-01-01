@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/StepReadsCheck.h" // KT1 hook: check mode kt1stepreads
 #include "Game/KT1/Core/Move/JobRange.h"
+#include "Game/KT1/Core/Move/FetchAhead.h" // KT1 hook: march cost
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "GroundMoveSystem.h"
@@ -140,7 +141,15 @@ void TurnOnThreads(const Turn& turn)
 }
 }
 
+// KT1 hook: march cost. One serial pass's units (Core/Move/FetchAhead.h)
+static KT1::Core::Move::AheadList aheadUnits;
+static void FetchNext(int id, bool ground)
+{
+	aheadUnits.At(id, [ground](int stage, int next) { CSupComGroundMoveType::FetchUnit(stage, next, ground); });
+}
+
 void GroundMoveSystem::Update() {
+	const bool fetchAhead = CSupComGroundMoveType::FetchesAhead(); // KT1 hook: march cost
 	const HashOnceStep hashOnceStep; // KT1 hook: march cost
     // TODO: GroundMove could become a component (or series of components) and then the extra indirection wouldn't be
     // needed. Though that will be a bigger change.
@@ -270,6 +279,9 @@ void GroundMoveSystem::Update() {
 
 		KT1::StepCosts::Mark(KT1::StepCosts::Position);
 		SCOPED_TIMER("Sim::Unit::MoveType::2c::PreCollisions");
+		aheadUnits.Begin(fetchAhead); // KT1 hook: march cost
+		if (fetchAhead)
+			view.each([](const GroundMoveType& unitId) { if (!SupComHalfRate::AsleepNow(unitId.value) && !SupComHalfRate::PreQuietNow(unitId.value)) aheadUnits.Add(unitId.value); });
 		bool othersReached = false;   // a unit's step may have changed a later unit: from there on every unit is read again
 		view.each([&othersReached](GroundMoveType& unitId){
 			if (SupComHalfRate::AsleepNow(unitId.value)) {
@@ -283,6 +295,7 @@ void GroundMoveSystem::Update() {
 				SupComHalfRate::TallySleep(); // supcom: SkipGround's count; the rest would change nothing
 				return;
 			}
+			FetchNext(unitId.value, false); // KT1 hook: march cost
 			CUnit* unit = unitHandler.GetUnit(unitId.value);
 			CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
@@ -400,7 +413,11 @@ void GroundMoveSystem::Update() {
                 }
             }, 32); // DESIGN: units a turn
         }
+        aheadUnits.Begin(fetchAhead); // KT1 hook: march cost
+        if (fetchAhead)
+            view.each([](const GroundMoveType& unitId) { if (!SupComHalfRate::PlanSkipNow(unitId.value)) aheadUnits.Add(unitId.value); });
         view.each([&view](GroundMoveType& unitId){
+            FetchNext(unitId.value, true); // KT1 hook: march cost
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);

@@ -15,6 +15,7 @@
 #include "Game/KT1/Draw/FxBuild/CriteriaLogic.h"
 #include "Game/KT1/Draw/FxBuild/FogPuffMesh.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildConfig.h"
+#include "Game/KT1/Draw/FxBuild/RaceWork.h"
 #include "Game/KT1/Draw/FxBuild/ReclaimLogic.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
@@ -66,6 +67,7 @@ public:
 	bool CriteriaEnabled() const { return criteriaOn; }
 	void DrawChunks() const;                  // ChunkDraw.cpp: the wreckage in the air, in the projectile drawer's passes
 	const BuildStats& Beams() const { return beams.stats; }
+	const std::vector<BuilderIn>& Builders() const { return builders; }   // the last drawn frame's
 	uint32_t Reclaimers() const { return beamsMemory.reclaim; }
 	uint32_t Ghosts() const { return ghostsDrawn; }
 	const CriteriaStats& Criteria() const { return criteria.stats; }
@@ -122,6 +124,9 @@ private:
 	std::map<int32_t, uint32_t> spent;   // once per generation, including reverse construction
 	struct EndPulse { Core::Fx::ReclaimEnd cue; int32_t start; };
 	std::vector<EndPulse> reclaimEnds;   // transient display only, fixed world points
+	RaceWorkDraw race;
+	void StepRaceWork(const DrawContext& ctx);   // FxBuildFrame.cpp
+	void DrawRaceWork(bool light);               // FxBuildDraw.cpp
 	ReclaimState reclaim;
 	ReclaimMemory reclaimMemory;
 	FogPuffState fog;

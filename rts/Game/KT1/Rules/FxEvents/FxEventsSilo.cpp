@@ -39,6 +39,9 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int
 	in.owner = m.owner;
 	in.sx = m.sx;
 	in.sz = m.sz;
+	in.sy = m.sy;
+	in.hasStart = 1;
+	in.left = in.strategic != 0 && !m.waits && step >= m.launchFrame ? 1 : 0;
 	in.x = m.x;
 	in.z = m.z;
 	in.hasPos = m.hasG ? 1 : 0;
@@ -69,7 +72,8 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int
 	return in;
 }
 
-Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i, const SI::State& state, int32_t step, float fps) {
+Core::Fx::InterceptorIn Read(const Silo& silo, int32_t id, const SI::Icpt& i, int32_t step, float fps) {
+	const SI::State& state = silo.state;
 	constexpr int32_t HIT = 1;   // DESIGN: the result's code (SiloFlight.cpp)
 	Core::Fx::InterceptorIn in;
 	in.id = id;
@@ -88,6 +92,12 @@ Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i, const SI::State& sta
 		in.mx = t.sx + (t.x - t.sx) * way;
 		in.mz = t.sz + (t.z - t.sz) * way;
 	}
+	if (float3 tube; i.launchFrame == step && silo.InterceptorTube(i.by, tube)) {   // told once, with its launch
+		in.hasTube = 1;
+		in.tubeX = tube.x;
+		in.tubeY = tube.y;
+		in.tubeZ = tube.z;
+	}
 	in.launchStep = i.launchFrame;
 	in.lastStep = i.lastFrame;
 	in.end = i.result == 0 ? MissileEnd::Flying : i.result == HIT ? MissileEnd::Hit : MissileEnd::Ended;
@@ -105,7 +115,7 @@ void ReportSilo(const Silo& silo, int32_t step) {
 	for (const auto& [id, m]: silo.state.all)
 		if (m.Alive() || m.deadFrame == step) missiles.push_back(Read(id, m, silo.state.Of(m.def), step, fps));
 	for (const auto& [id, i]: silo.state.allIcpt)
-		if (i.result == 0 || i.lastFrame == step) interceptors.push_back(Read(id, i, silo.state, step, fps));
+		if (i.result == 0 || i.lastFrame == step) interceptors.push_back(Read(silo, id, i, step, fps));
 	for (const Silo::Redirected& r: silo.redirected) {
 		Core::Fx::RedirectIn in;
 		in.missileKey = r.missile;

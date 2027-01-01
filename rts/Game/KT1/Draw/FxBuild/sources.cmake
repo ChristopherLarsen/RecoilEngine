@@ -11,6 +11,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/FxBuildBridge.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FxBuildDraw.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FxBuildFrame.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/RaceWork.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ReclaimStream.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SiteGhost.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SiteGhostDraw.cpp")

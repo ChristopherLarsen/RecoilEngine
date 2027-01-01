@@ -78,7 +78,7 @@ private:
 		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
 		MissileModel model;
 		TrailLine trail;
-		Vec3 pos, before;
+		Vec3 pos, before, tube;   // tube: as InterceptorDrawn takes it
 		bool hasPos = false, trailOn = false;
 		int ended = -1;
 	};
@@ -94,7 +94,7 @@ private:
 		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; } shot;
 	};
 	struct Burst { Vec3 at; float t0 = 0.0f; bool on = false; };
-	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f; };
+	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f, y = 0.0f; };   // y: LaunchPlace's
 	struct Turn { Core::Fx::MissileRedirected ev; float t0 = 0.0f; };
 	struct MapMark { float x = 0.0f, z = 0.0f, t0 = 0.0f; bool intercept = false; };
 	std::vector<PlumePoint> plumePoints;            // kept between frames, so a flight asks for no memory
@@ -109,6 +109,7 @@ private:
 
 	template<class T> void Hear(void (StrategicRule::*fn)(const T&, int));
 	void OnLaunch(const Core::Fx::StrategicLaunch& m, int step);
+	void OnLeave(const Core::Fx::StrategicLeave& m, int step);
 	void WarnLaunch(Strategic& m, int step);
 	void OnEnd(const Core::Fx::StrategicEnd& m, int step);
 	void OnTacticalHit(const Core::Fx::StrategicTactical& m, int step);
@@ -158,7 +159,7 @@ private:
 	void WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::LogLayer>& log, const char* look, const char* stage, const Vec3& at);
 	void StrategicPlume(Strategic& m, int step);
 	void LaunchLayers(const Strategic& m, bool fromOrder);
-	void TacticalPlume(int id, float x, float z);
+	void TacticalPlume(int id, const Core::Fx::Vec3& at);
 	void TacticalPuffs(Tactical& m);
 	void Announce(Warning w, const char* kind, int team);
 	EffectSwitches Switches() const;
@@ -178,6 +179,8 @@ private:
 	bool StrategicPose(const Strategic& m, Vec3& at, Vec3& dir) const;   // this frame's place and way; false: not in flight
 	bool TacticalShown(const Tactical& m) const;
 	GroundAt Ground() const;
+	// where the effects of a launch sit (LaunchHeight)
+	template<class Launch> Core::Fx::Vec3 LaunchPlace(const Launch& e) const { return {e.sx, LaunchHeight(view->GroundHeight(e.sx, e.sz), e.hasHeight != 0, e.sy), e.sz}; }
 	float Time(int step) const;
 
 	void DrawDecals();

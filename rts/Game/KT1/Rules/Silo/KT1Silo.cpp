@@ -299,7 +299,10 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	m.orderFrame = f;
 	m.launchFrame = f + SI::Frames(delay, FPS);
 	m.hitFrame = f + SI::Frames(delay + (strategic ? E.strategicLift : 0.0f) + d / speed, FPS);   // owner bug nuke speed: climb and turn, then cruise
-	m.sx = u->pos.x; m.sy = u->pos.y; m.sz = u->pos.z;
+	m.tube = SI::NextTube(s, f, FPS);
+	m.waits = true;
+	const float3 from = Tube(*u, d0.weaponDef, m.tube);   // as the launcher stands now; LeaveTubes has it where it then is
+	m.sx = from.x; m.sy = from.y; m.sz = from.z;
 	m.dist = d;
 	SI::Route(m, d0, EngTrig(), FPS, MU, [] { return gsRNG.NextFloat(); });   // its own flight, where the def gives one
 	m.target = target;
@@ -553,7 +556,7 @@ void Silo::Frame(int32_t f) {
 	for (const auto& [id, s] : state.silos) ShowMissile(id, s, f, state, FPS);
 	Waves(f);
 	state.LaunchersLost(f, [](int32_t id) { const CUnit* u = Unit(id); return u != nullptr && !u->isDead; });
-	if (!state.missiles.empty()) { PickAim(f); Engage(f); }
+	if (!state.missiles.empty()) { LeaveTubes(f); PickAim(f); Engage(f); }
 	if (!state.interceptors.empty()) Fly(f);
 	if (!state.missiles.empty()) Flares(f);
 	Missiles(f);

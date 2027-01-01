@@ -21,6 +21,15 @@
 namespace KT1::FxFields {
 namespace {
 
+// the floor under one launch's ground lights (LaunchFloor)
+struct LaunchGround {
+	const DrawView* view;
+	const Core::Fx::StrategicLaunch* ev;
+	static float At(void* ctx, float x, float z) {
+		const auto& g = *static_cast<const LaunchGround*>(ctx);
+		return LaunchFloor(g.view->GroundHeight(x, z), g.ev->hasHeight != 0, g.ev->sy);
+	}
+};
 constexpr int DISC = 20, SMALL_DISC = 16;        // DESIGN: segments
 constexpr int TACTICAL_MAX_LEVEL = 3;            // DESIGN: the last zoom level the tactical looks are drawn at
 constexpr float MAP_UNIT = 8.0f;                 // REQ OUT-0001: elmos per map unit
@@ -157,17 +166,19 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 		static const LaunchGlow PLAIN{};   // a launcher without a class
 		const LaunchGlow& glow = m.look != nullptr ? m.look->glow : PLAIN;
 		const auto tint = [](const float (&c)[4], float a) { return Rgba{c[0], c[1], c[2], c[3] * a}; };
+		LaunchGround under{view, &e};
+		const GroundAt floor{&under, &LaunchGround::At};
 		Blend(true);
 		if (glow.wait[3] > 0.0f && m.prep && t >= p.order && t < p.liftoff) {
 			const float k = 0.5f + 0.5f * std::sin(t * 12.0f);                                                             // DESIGN
-			GroundDisc(Ground(), e.sx, e.sz, 90.0f + 40.0f * k, tint(glow.wait, 0.5f + 0.3f * k), 0.0f, 4.0f);                     // DESIGN
+			GroundDisc(floor, e.sx, e.sz, 90.0f + 40.0f * k, tint(glow.wait, 0.5f + 0.3f * k), 0.0f, 4.0f);                     // DESIGN
 		}
 		if (m.launch && t >= p.liftoff && t < p.liftoff + LIFTOFF_S) {
 			const float k = (t - p.liftoff) / LIFTOFF_S;
 			if (glow.ring[3] > 0.0f)
-				GroundRing(Ground(), e.sx, e.sz, 60.0f + 260.0f * k, 60.0f, tint(glow.ring, 0.8f * (1.0f - k)), 6.0f);           // DESIGN
+				GroundRing(floor, e.sx, e.sz, 60.0f + 260.0f * k, 60.0f, tint(glow.ring, 0.8f * (1.0f - k)), 6.0f);           // DESIGN
 			if (glow.lift[3] > 0.0f)
-				Glow(cam, {e.sx, view->GroundHeight(e.sx, e.sz) + 40.0f, e.sz}, 220.0f * (1.0f - k * 0.5f),                      // DESIGN
+				Glow(cam, {e.sx, LaunchPlace(e).y + 40.0f, e.sz}, 220.0f * (1.0f - k * 0.5f),                      // DESIGN
 					tint(glow.lift, 0.9f * (1.0f - k)), DISC);                                                                   // DESIGN
 		}
 		if (ally != e.allyTeam && !(m.hasPos && SeesPos(m.pos.x, m.pos.z, true))) continue;
@@ -229,7 +240,7 @@ void StrategicRule::DrawTactical(const DrawContext& ctx) {
 		for (const Flash& l: lifts) {
 			const float k = (now - l.t0) / LIFT_S;
 			if (k < 0.0f || k > 1.0f) continue;
-			Glow(cam, {l.x, view->GroundHeight(l.x, l.z) + 3.0f * MAP_UNIT, l.z}, 60.0f + 60.0f * k,   // DESIGN
+			Glow(cam, {l.x, l.y + 3.0f * MAP_UNIT, l.z}, 60.0f + 60.0f * k,   // DESIGN
 				{1.0f, 0.75f, 0.4f, 0.9f * (1.0f - k)}, SMALL_DISC);                                    // DESIGN
 		}
 		for (const Turn& u: turns) {
