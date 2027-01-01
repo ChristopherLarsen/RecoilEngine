@@ -165,29 +165,6 @@ inline Verdict Judge(const Found& f) {
 	return {{}, f.unit ? "unit in the way" : f.prop ? "cleared on start" : ""};
 }
 
-// when each queued site of one builder starts, seconds from now
-struct Work { float x = 0, z = 0, work = 0; };
-inline std::vector<float> StartTimes(float ux, float uz, float speed, float power, const std::vector<Work>& list) {
-	std::vector<float> out;
-	float t = 0.0f;
-	for (const auto& s: list) {
-		const float dx = s.x - ux, dz = s.z - uz;
-		if (speed > 0.0f) t += std::sqrt(dx * dx + dz * dz) / speed;
-		out.push_back(t);
-		if (power > 0.0f) t += s.work / power;
-		ux = s.x;
-		uz = s.z;
-	}
-	return out;
-}
-inline std::string StartLabel(float t) {  // "0:12"; under half a second "now"
-	constexpr int MINUTE = 60;            // DESIGN: seconds
-	if (t < 0.5f) return "now";           // DESIGN
-	const int s = static_cast<int>(std::floor(t + 0.5f));   // DESIGN: to the nearest
-	const auto two = std::to_string(s % MINUTE);
-	return std::to_string(s / MINUTE) + ":" + (two.size() < 2 ? "0" : "") + two;   // DESIGN: two digits
-}
-
 // the outline round a rectangle, `step` elmos between points so it follows the terrain
 inline std::vector<Point> Path(float x, float z, Size s, float step = PATH_STEP) {
 	constexpr float HALF = 0.5f;          // DESIGN: halves

@@ -50,7 +50,7 @@ constexpr int MAX_SITES = 32;           // PLACEHOLDER
 constexpr float SITE_ALPHA = 0.45f;   // DESIGN
 constexpr float SQUARE = 8.0f, HALF = 2.0f;        // DESIGN: elmos a footprint square
 constexpr int ETA_EVERY = 15, ETA_MAX = 64;        // DESIGN: frames between two reads of the labels; labels
-constexpr float ETA_LIFT = 28.0f, ETA_SIZE = 12.0f, ETA_ALPHA = 0.8f;   // DESIGN: elmos, pixels
+constexpr float ETA_LIFT = 28.0f, ETA_SIZE = 18.0f, ETA_ALPHA = 1.0f;   // DESIGN: elmos, dp (owner 2027-01-01, item 13: big enough to read)
 constexpr float ACK_SIZE = 160.0f * 0.125f;        // DESIGN: elmos, a typed order's symbol
 constexpr float MINUTE = 60.0f;         // DESIGN: seconds
 constexpr HudDraw::Rgba APPEND = {0.95f, 0.9f, 0.6f, 1.0f};   // PLACEHOLDER (sand)
@@ -546,7 +546,8 @@ private:
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 
-	// item 12 (Option ordereta): above each waypoint the time to reach it, minutes and seconds
+	// item 12 (Option ordereta): above each waypoint the time to reach it, minutes and seconds; above the building in work the
+	// time until it stands (playtest 1291 item 13)
 	struct Label { float3 at; std::string text; };
 	struct Ranked { OG::Group group; int rank; };
 	std::vector<Ranked> Ranks(std::vector<OG::Group> groups, int hover) const {
@@ -589,16 +590,23 @@ private:
 				speed = std::min(speed, known ? def.speed : 0.0f);
 				if (known) power += def.buildSpeed;
 			}
+			std::optional<float> inWork;          // the first building, begun: its seconds to go
 			for (const auto& l: g.legs) {
 				OG::Pt point{l.x, l.z};
-				if (UnitDefView built; l.id < 0 && power > 0.0f && view.UnitDefInfo(-l.id, built)) point.workSeconds = built.buildTime / power;
+				if (UnitDefView built; l.id < 0 && power > 0.0f && view.UnitDefInfo(-l.id, built)) {
+					point.workSeconds = built.buildTime / power;
+					UnitStatus site;
+					if (pts.size() == 1 && view.Status(HudSites::Started(L, {l.x, l.y, l.z, -l.id}), site) && site.hasBuild) {
+						inWork = point.workSeconds *= 1.0f - std::clamp(site.buildProgress, 0.0f, 1.0f);
+					}
+				}
 				pts.push_back(point);
 			}
 			const auto eta = OG::Eta(pts, speed);
 			for (size_t i = 0; i < eta.size(); ++i) {
 				if (static_cast<int>(labels.size()) >= ETA_MAX) return;
 				const auto& l = g.legs[i];
-				const float t = eta[i];
+				const float t = i == 0 && inWork ? *inWork : eta[i];
 				labels.push_back({{l.x, Core::HudMarks::MarkHeight(view.GroundHeight(l.x, l.z)) + ETA_LIFT, l.z},
 					Core::HudKit::Fmt("%d:%02d", static_cast<int>(t / MINUTE), static_cast<int>(std::fmod(t, MINUTE)))});
 			}
@@ -608,9 +616,10 @@ private:
 		if (!port.On()) return;
 		const auto& cam = DrawPhases::Facts().Camera();
 		if (!hidden && !ArgBool(OFF)) {
+			const float size = ETA_SIZE * HudKit::DpRatio();   // in the interface's measure: fixed pixels were unreadable at 5120x2880
 			for (const auto& l: labels) {
 				const auto p = ToScreen(cam, l.at);
-				if (p.z < 1.0f) HudDraw::Text(l.text, p.x, p.y, ETA_SIZE, {1.0f, 1.0f, 1.0f, ETA_ALPHA}, HudDraw::Align::Centre);
+				if (p.z < 1.0f) HudDraw::Text(l.text, p.x, p.y, size, {1.0f, 1.0f, 1.0f, ETA_ALPHA}, HudDraw::Align::Centre);
 			}
 		}
 		if (queueOn) {                            // the appended orders' places in the queue
