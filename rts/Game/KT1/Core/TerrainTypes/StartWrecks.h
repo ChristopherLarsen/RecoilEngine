@@ -10,9 +10,12 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/EcoScale.h"
+
 namespace KT1::Core::TerrainTypes {
 
 // one wreck as the map's row gives it; the values are the wreck's own (the unit's cost and health already scaled)
+// a row's amounts are the original's, for both data sets; the placement's are scaled (Core/Common/EcoScale.h)
 struct StartWreck {
 	std::string feature;   // a feature def name
 	float x = 0, z = 0;    // world position
@@ -43,7 +46,7 @@ inline std::vector<WreckPlacement> PlanStartWrecks(const std::vector<StartWreck>
 			++bad;
 			continue;
 		}
-		out.push_back({r.feature, r.x, r.z, r.heading, r.metal, r.energy, r.health});
+		out.push_back({r.feature, r.x, r.z, r.heading, Eco().Mass(r.metal), Eco().Energy(r.energy), r.health});
 	}
 	if (refused != nullptr) *refused = bad;
 	return out;

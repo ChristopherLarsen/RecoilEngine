@@ -16,6 +16,8 @@
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
 
+#include "Game/KT1/Core/Common/EcoScale.h"
+
 namespace KT1::Core::MatchOptions {
 
 class DataReader {
@@ -61,7 +63,7 @@ public:
 				DetMath::LuaNumber m = 0, e = 0;
 				if (pair.kind != Data::Node::Kind::List || pair.items.size() != 2) return Fail(at + ": [mass, energy] is needed");
 				if (!Number(pair.items[0], at + "[1]", m) || !Number(pair.items[1], at + "[2]", e)) return false;
-				v.startResources[sr->keys[i]] = {m, e};
+				v.startResources[sr->keys[i]] = {m * Core::Eco().mass, e * Core::Eco().energy};   // the file holds the original's amounts, for both data sets
 			}
 		}
 		reg = std::move(r);

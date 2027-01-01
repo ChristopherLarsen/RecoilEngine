@@ -17,6 +17,7 @@ struct EcoScale {
 	float shortFrom = 0;           // DESIGN: the interface shortens amounts from here up (17.5k); 0: never (Core/HudKit/Amount.h)
 	// of the data build only (gamedata/eco_scale.lua), named here so that the file is read without a warning
 	bool rule = false;             // the build scales the set's source amounts; false: they are written in this scale
+	bool roundCosts = false;       // the build rounds costs to whole numbers where that moves them little
 	bool roundUpkeep = false;      // the build rounds an upkeep to the one decimal the interface shows
 
 	// a fixed amount of the original's, in this game's amounts
@@ -33,6 +34,7 @@ struct EcoScale {
 		s.Field("energy", energy);
 		s.Field("short_from", shortFrom);
 		s.Field("rule", rule);
+		s.Field("round_costs", roundCosts);
 		s.Field("round_upkeep", roundUpkeep);
 	}
 };
