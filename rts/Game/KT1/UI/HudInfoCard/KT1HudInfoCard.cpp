@@ -308,7 +308,9 @@ private:
 			}
 		}
 		std::string out = text.empty() ? std::string() : "<div class=\"ic-action\">" + icon + Esc(text) + "</div>";
-		const auto held = K::HeldLine(U::Rule(*id, "hold_reason"), U::Rule(*id, "reclaim_full"), U::Rule(*id, "work_pct"));
+		auto hold = U::Rule(*id, "hold_reason");
+		if (hold == 1.0f && ReadHudUpgrade(*id)) hold.reset();   // what waits behind an upgrade waits for the upgrade
+		const auto held = K::HeldLine(hold, U::Rule(*id, "reclaim_full"), U::Rule(*id, "work_pct"));
 		if (!held.empty()) out += "<div class=\"ic-action ic-held\">" + Esc(held) + "</div>";
 		return out;
 	}
