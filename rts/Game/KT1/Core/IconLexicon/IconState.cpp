@@ -68,11 +68,11 @@ void SetContact(IconState& state, int32_t place, bool contact) {
 
 // Private status bits above ICON_OWN and below QUEUED. The two underlay
 // bits distinguish a change of objective type as well as addition/removal.
-constexpr uint16_t STATUS_MASK = 0x0f80;
+constexpr uint16_t STATUS_MASK = 0x1f80;
 uint16_t StatusBits(const IconUnitFacts& unit) {
 	return (unit.stunned ? 0x80 : 0)
 		| (unit.carried ? 0x100 : 0) | (unit.beingBuilt ? 0x200 : 0)
-		| ((unit.underlay & 3u) << 10);
+		| ((unit.underlay & 3u) << 10) | (unit.dead ? 0x1000 : 0);
 }
 
 uint16_t BitsOf(const IconStyleConfig& style, const IconParams& params, const IconUnitFacts& unit, IconKind kind) {
