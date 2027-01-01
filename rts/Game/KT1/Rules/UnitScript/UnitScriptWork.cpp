@@ -229,6 +229,53 @@ void CKT1UnitScript::FoldArmFrame() {
 	}
 }
 
+// The Grey's land factories. An engineer's site keeps the model's rest pose; the finished factory raises its arms once and leaves them
+// up between products, so none comes down on a unit that is still on its way out.
+void CKT1UnitScript::RaisedArmFrame() {
+	namespace RA = UA::RaisedArm;
+	struct Maths {
+		float Sin(float v) const { return math::sin(v); }
+		float Cos(float v) const { return math::cos(v); }
+		float Asin(float v) const { return math::asin(v); }
+		float Atan2(float y, float x) const { return math::atan2(y, x); }
+	};
+	const Maths m;
+	const Definition& d = *definition;
+	RA::Track& t = state->foldArm;
+	const bool up = !unit->beingBuilt && !Upgraded();
+	if (!up && t.open <= 0.0f) return;   // the rest pose, or the Upgrade clip's
+	RA::Step(t, up, state->workState == UA::WK_ACTIVE, UA::Work::WeaveRate(d.buildS, float(GAME_SPEED)), float(GAME_SPEED));
+	const bool oneArm = d.raisedArms.size() == 1;
+	const auto turn = [this](int piece, const RA::Angles& a) {
+		pieces[piece]->SetRotation(float3(a.x, a.y, a.z));
+		pieces[piece]->SetRotationNoInterpolation(false);
+	};
+	for (const auto& arm : d.raisedArms) {
+		const float3& corner = pieces[arm[RA::YAW]]->original->offset;
+		const float sideX = corner.x < 0.0f ? -1.0f : 1.0f, sideZ = corner.z < 0.0f ? -1.0f : 1.0f;   // DESIGN: the corner's signs
+		for (int k = 0; k < RA::N_PIECE; ++k) turn(arm[k], RA::Pose(t, k, oneArm, sideX, sideZ, m));
+		if (!oneArm || d.ramBody < 0 || d.ramRod < 0) continue;
+		constexpr float HALF_ROOT = 0.70710678f;   // DESIGN: the corners lie on the diagonals
+		const auto spot = [&](int piece) {
+			const float3& o = pieces[piece]->original->offset;
+			return RA::Spot{(o.x * sideX + o.z * sideZ) * HALF_ROOT, o.y};
+		};
+		const RA::Spot rod = spot(d.ramRod);
+		const RA::Ram ram = RA::Cylinder(spot(d.ramBody), rod, spot(arm[RA::ARM3]), RA::Turn(t, RA::ARM3, oneArm, sideX, sideZ, m), m);
+		const RA::Angles along = RA::Hinge(ram.turn, sideX, sideZ, m);
+		turn(d.ramBody, along);
+		turn(d.ramRod, along);
+		const float out = (ram.rod.out - rod.out) * HALF_ROOT;
+		pieces[d.ramRod]->SetPosition(pieces[d.ramRod]->original->offset + float3(out * sideX, ram.rod.up - rod.up, out * sideZ));
+		pieces[d.ramRod]->SetPositionNoInterpolation(false);
+	}
+}
+
+void CKT1UnitScript::RestRaisedArms() {
+	for (const auto& arm : definition->raisedArms)
+		for (const int piece : arm) pieces[piece]->SetRotation(ZeroVector);
+}
+
 // the dock's busy slots as bits (slot k: bit k - 1)
 uint32_t CKT1UnitScript::DockBusy() const {
 	const KT1::Carry* carry = KT1::Carry::Find();

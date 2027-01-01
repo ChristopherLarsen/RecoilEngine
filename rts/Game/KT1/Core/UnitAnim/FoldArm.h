@@ -50,13 +50,15 @@ inline void Step(Track& t, bool holding, bool working, float swing, float stepsP
 
 struct Angles { float x = 0, y = 0, z = 0; };
 
-// the piece angles of a turn by `angle` about the hinge; Maths has Sin, Cos, Asin and Atan2
-template<class Maths> Angles Hinge(float angle, const Maths& m) {
+// the piece angles of a turn by `angle` about the level hinge (hingeX, 0, hingeZ); Maths has Sin, Cos, Asin and Atan2
+template<class Maths> Angles HingeAbout(float angle, float hingeX, float hingeZ, const Maths& m) {
 	if (angle == 0.0f) return {};
 	const float s = m.Sin(angle * 0.5f), w = m.Cos(angle * 0.5f);
-	const float x = HINGE_X * s, z = HINGE_Z * s;
+	const float x = hingeX * s, z = hingeZ * s;
 	return {m.Asin(std::clamp(2.0f * w * x, -1.0f, 1.0f)), m.Atan2(2.0f * x * z, w * w - x * x + z * z), m.Atan2(2.0f * w * z, w * w - x * x - z * z)};
 }
+
+template<class Maths> Angles Hinge(float angle, const Maths& m) { return HingeAbout(angle, HINGE_X, HINGE_Z, m); }
 
 template<class Maths> Angles Pose(const Track& t, int piece, const Maths& m) {
 	if (piece == YAW) return {0, t.open * YAW_SWING * RAD * m.Sin(t.phase), 0};

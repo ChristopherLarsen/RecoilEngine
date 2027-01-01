@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
 #include "Game/KT1/Core/UnitAnim/DeathClip.h"
 #include "Game/KT1/Core/UnitAnim/FoldArm.h"
+#include "Game/KT1/Core/UnitAnim/RaisedArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/LayerClips.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
@@ -214,6 +215,8 @@ private:
 		int thirdArmYaw = -1, thirdArm = -1;     // the middle arm of a three-arm builder, arm_yaw_c and arm_c; it moves with the first
 		std::array<int, KT1::Core::UnitAnim::FoldArm::N_PIECE> foldArm{};   // the T3 Arachnid land factory's third arm
 		bool hasFoldArm = false;                 // all its pieces are there
+		std::vector<std::array<int, KT1::Core::UnitAnim::RaisedArm::N_PIECE>> raisedArms;   // The Grey's land factories: their arms; empty: none
+		int ramBody = -1, ramRod = -1;           // the T1 one's cylinder
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
 		float gaugeSpan = 0.0f;
 		bool tiltedGauge = false;     // derived from the model, no per-unit state
@@ -247,7 +250,7 @@ private:
 		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
-		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
+		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved; the raised arms have it in a factory of The Grey
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		KT1::Core::UnitAnim::LayerClips::State layers;   // saved
@@ -305,6 +308,8 @@ private:
 	void WorkTick(int frame);
 	void WorkBlock(int frame);
 	void FoldArmFrame();
+	void RaisedArmFrame();
+	void RestRaisedArms();
 	// UnitScriptClips.cpp
 	void ClipFrame();
 	void ShowReloaded();
