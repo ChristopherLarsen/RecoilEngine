@@ -26,6 +26,7 @@
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputReads.h"
+#include "Game/KT1/Host/ScreenTexts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/UI/ZoomFar.h"
@@ -204,6 +205,7 @@ private:
 	void Screen() {
 		drawn = 0;
 		const bool bars = !ProfileIs("bars", false);
+		ScreenTexts::nameTops.clear();
 		FindLabelled();
 		Upgrades(bars);
 		if (hidden) return;
@@ -278,6 +280,7 @@ private:
 		if (!players && !given) return;
 		const bool attached = !ProfileIs("lifebars_attached", false);
 		const float scale = Scale(), size = ProfileNumber("unitnamesize", UL::NAME) * scale;
+		const float tall = UL::NameSize(scale, HudKit::DpRatio());   // playtest 1291 item 13: fixed pixels were unreadable at 5120x2880
 		const auto chosen = ProfileString("unitnamecolor");
 		const HudDraw::Rgba colour = chosen == "white" ? HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f}
 			: chosen == "yellow" ? HudDraw::Rgba{0.95f, 0.85f, 0.3f, 1.0f} : HudDraw::Rgba{0.15f, 0.75f, 0.2f, 1.0f};   // DESIGN (2026-12-11)
@@ -294,8 +297,12 @@ private:
 			if (!unit.valid || at.z >= 1.0f) continue;
 			const auto shown = commander ? Core::Front::PlayerName(ProfileChoice("playernames"), army->name,
 				!M::Spectating() && !M::Allied(army->team, M::MyTeam()), army->team + 1) : std::nullopt;
-			if (shown) HudDraw::Text(*shown, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
-				{static_cast<float>(army->rgb[0]) / FULL, static_cast<float>(army->rgb[1]) / FULL, static_cast<float>(army->rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
+			if (shown) {
+				const float y = UL::ClearOf(ScreenTexts::times, at.x, at.y + UL::NameCentre(scale, tall), HudDraw::TextWidth(*shown) * tall, tall);
+				HudDraw::Text(*shown, at.x, y, tall,
+					{static_cast<float>(army->rgb[0]) / FULL, static_cast<float>(army->rgb[1]) / FULL, static_cast<float>(army->rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
+				ScreenTexts::nameTops[u] = y + tall * 0.5f - at.y;
+			}
 			if (!name.empty() && !(shown && name == army->name)) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
 		}
 		HudDraw::End();

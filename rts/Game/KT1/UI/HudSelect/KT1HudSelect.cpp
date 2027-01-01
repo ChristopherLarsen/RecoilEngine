@@ -20,6 +20,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/Host/ScreenTexts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Platform/Misc.h"
@@ -353,8 +354,9 @@ private:
 			}
 			if (above) {
 				const auto* d = players ? U::Of(L, u) : nullptr;
-				const float offset = S::Labels::Above(size, d != nullptr && d->CommandUnit());
-				HudDraw::Text(text, at.x, at.y + offset * scale, size * scale, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: white
+				float offset = S::Labels::Above(size, d != nullptr && d->CommandUnit()) * scale;
+				if (const auto top = ScreenTexts::nameTops.find(u); top != ScreenTexts::nameTops.end()) offset = std::max(offset, top->second + size * scale * 0.5f + 1.0f);   // DESIGN: a pixel clear
+				HudDraw::Text(text, at.x, at.y + offset, size * scale, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: white
 			}
 		}
 		HudDraw::End();
