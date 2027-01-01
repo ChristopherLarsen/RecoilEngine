@@ -114,7 +114,7 @@ void CKT1UnitScript::FactoryArmsWork(float beat, bool sweeps) {
 	for (size_t i = 0; i < arms.size(); ++i) {
 		const UA::FactoryArm::Pose pose = UA::FactoryArm::At(arms[i], i, sweeps, sinBeat, cosTwice);
 		Turn(arms[i].yaw, Y, UA::FactoryArm::SPEED, pose.yaw);
-		Turn(arms[i].pitch, 0, UA::FactoryArm::SPEED, pose.pitch);
+		Turn(arms[i].pitch, arms[i].axis, UA::FactoryArm::SPEED, pose.pitch);
 		if (arms[i].yaw != state->work.armYaw) continue;
 		probe.workAim = true;
 		probe.workYaw = pose.yaw; probe.workPitch = pose.pitch;
@@ -148,7 +148,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		else if (aim == nullptr && w.armWas) {
 			for (const UA::FactoryArm::Arm& arm : definition->factoryArms) {
 				Turn(arm.yaw, Y, UA::FactoryArm::SPEED, 0);
-				Turn(arm.pitch, 0, UA::FactoryArm::SPEED, 0);
+				Turn(arm.pitch, arm.axis, UA::FactoryArm::SPEED, 0);
 			}
 		}
 	} else if (M.armfix) {

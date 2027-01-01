@@ -42,7 +42,12 @@ KT1_CASE("ANM-FACTORY-ARM", "every arm of a factory turns to the pad from its ow
 	// a turn about x lowers +z, so an arm ahead is lifted by a negative one and an arm behind by a positive one
 	const FactoryArm::Arm ahead = FactoryArm::Of(1, 2, 0, 8, 0, 9, atan2), behind = FactoryArm::Of(1, 2, 0, -8, 0, -9, atan2);
 	KT1_CHECK(ahead.lift == -FactoryArm::LIFT && behind.lift == FactoryArm::LIFT);
-	KT1_CHECK(FactoryArm::Of(1, 2, 8, 0, 9, 0, atan2).lift == 0.0f);
+	KT1_CHECK(ahead.axis == 0 && behind.axis == 0);
+	// one that reaches along x is lifted by a turn about z, which raises +x: the land factories of the Hadean
+	const FactoryArm::Arm left = FactoryArm::Of(1, 2, 8, 0, 9, 0, atan2), right = FactoryArm::Of(1, 2, -8, 0, -9, 0, atan2);
+	KT1_CHECK(left.axis == 2 && right.axis == 2 && left.lift == FactoryArm::LIFT && right.lift == -FactoryArm::LIFT);
+	KT1_CHECK(FactoryArm::Of(1, 2, 2.3f, -0.5f, -15.3f, 15.3f, atan2).nod > ahead.nod);   // a short reach nods further
+	KT1_CHECK(FactoryArm::NOD_SHORT < FactoryArm::LIFT);                                   // and never below its rest
 	const FactoryArm::Pose a = FactoryArm::At(ahead, 0, true, 1.0f, -1.0f), b = FactoryArm::At(ahead, 1, true, 1.0f, -1.0f);
 	KT1_CHECK(a.yaw == FactoryArm::SWEEP && b.yaw == -FactoryArm::SWEEP);
 	const FactoryArm::Pose still = FactoryArm::At(ahead, 1, false, 1.0f, -1.0f);   // paused or stalled: over the pad, at rest there
