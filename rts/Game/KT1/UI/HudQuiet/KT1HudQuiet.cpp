@@ -82,7 +82,7 @@ protected:
 private:
 	void ReadRects() {
 		rects.clear();
-		if (auto* e = HudKit::El("orders")) {
+		if (auto* e = HudKit::El("orders"); e != nullptr && e->IsVisible(true)) {   // hidden, it keeps the box of its last layout
 			const float left = e->GetAbsoluteLeft(), top = e->GetAbsoluteTop();
 			fold.Measure({left, top, left + e->GetOffsetWidth(), top + e->GetOffsetHeight()});
 		}
