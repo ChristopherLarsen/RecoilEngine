@@ -84,7 +84,7 @@ KT1_CASE("MOV-009-TRANSFORM-05", "a duration of zero snaps the pose to the wante
 	KT1_CHECK(past > foldRad - 0.001f && past < foldRad + 0.001f);
 }
 
-KT1_CASE("MOV-009-TRANSFORM-06", "a turn on the spot moves the legs on land only, or where the unit's own clips walk it afloat") {
+KT1_CASE("MOV-009-TRANSFORM-08", "a turn on the spot moves the legs on land only, or where the unit's own clips walk it afloat") {
 	using KT1::Core::UnitScript::LegsTurn;
 	UnitState u;
 	u.loco = L_LEGS; u.locoWater = L_WAKE;
