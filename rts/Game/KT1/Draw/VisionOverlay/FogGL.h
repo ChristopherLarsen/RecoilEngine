@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 VisionFog: the GL half: the world mask, the minimap's mask and tint, the off-map black, the ghosts.
+// KT1 VisionFog: the GL half: the world mask, the minimap's mask and tint, the ghosts.
 
 #ifndef KT1_FOG_GL_H
 #define KT1_FOG_GL_H
@@ -29,13 +29,11 @@ public:
 	void PaintMask(int count);                       // signed elmos to the nearest circle's edge, + inside
 	void PaintMinimap(const std::vector<Source>& circles, float softElmos);
 	void DrawMinimap(float w, float h, const Tint& outside);
-	void BlackOffMap();                              // full view: what lies off the map, below the horizon
 	void DrawGhosts(const DrawView& view, const std::vector<const Ghost*>& list, const std::vector<float>& dims);
 	void Kill();
 
 private:
 	bool GhostProgram();
-	void CopyDepth(int w, int h);
 	const std::string& NormalMap(const DrawView& view, int defId);   // "": it has none
 
 	float mapW = 1.0f, mapH = 1.0f;
@@ -43,11 +41,8 @@ private:
 	DrawTarget world, mini, flat;
 	Shader::IProgramObject* circle = nullptr;
 	Shader::IProgramObject* tint = nullptr;
-	Shader::IProgramObject* voidBlack = nullptr;
 	Shader::IProgramObject* ghost = nullptr;
-	bool ghostTried = false, ghostShadows = false, voidTried = false;
-	GLuint depth = 0;
-	int depthW = 0, depthH = 0;
+	bool ghostTried = false, ghostShadows = false;
 	std::unordered_map<int, std::string> normals;
 };
 
