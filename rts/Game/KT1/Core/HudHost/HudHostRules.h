@@ -76,7 +76,7 @@ struct ScaleRules {
 inline constexpr const char* PRESET_KEY = "layoutPreset";
 inline const char* OptionKey(const char* id) { return std::string_view(id) == "layout" ? PRESET_KEY : id; }
 // owner 2026-12-31: the adjacency lines' switch goes away later, so the options show it in red
-inline std::string RowColour(std::string_view id) { return id == "adjacencylines" ? " style=\"color: #ff7a6b;\"" : ""; }   // DESIGN: the red
+inline std::string RowColour(std::string_view id) { return id == "adjacencylinks" ? " style=\"color: #ff7a6b;\"" : ""; }   // DESIGN: the red
 struct LayoutScales { float ui, icon; };
 inline std::optional<LayoutScales> LayoutPreset(std::string_view name) {
 	if (name == "classic") return LayoutScales{100.0f, 1.0f};
