@@ -155,6 +155,7 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	}
 	el.expense->SetClass("requested", row.requested);
 	Text(el.reclaim, "+" + Amount(raw.reclaim));   // PARITY: economy.lua '+' .. fmtnum(reclaimRate)
+	Width(el.fill, row.fill);
 	Width(el.balanceIn, row.balanceIn);
 	Width(el.balanceOut, row.balanceOut);
 	Role(el.status, "s-", STATUS_NAMES, static_cast<size_t>(row.status));
