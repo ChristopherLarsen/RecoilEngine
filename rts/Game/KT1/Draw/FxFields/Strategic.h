@@ -176,6 +176,10 @@ bool MergePing(const StrategicLookConfig& c, std::vector<RecentPing>& recent, fl
 FlightPlan PlanFlight(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, float stepSeconds);
 FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float now,
 	const GroundAt& ground);
+// where a launch effect sits: on the ground; over the sea floor, at the launcher's tube. known: the tube's height is told
+float LaunchHeight(float ground, bool known, float tube);
+// what its ground light lies on: the ground; at sea the surface, or a submerged launcher's own depth
+float LaunchFloor(float ground, bool known, float tube);
 int32_t TrailStage(const StrategicLookConfig& c, const FlightPlan& plan, float now);
 void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSeconds, float& x, float& z);
 // where a real interceptor is drawn: from its simulated place toward the drawn missile as it closes

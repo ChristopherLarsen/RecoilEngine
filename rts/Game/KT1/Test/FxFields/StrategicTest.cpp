@@ -114,6 +114,13 @@ KT1_CASE("STW-PLAN-HIT", "it leaves at the launch, reaches the target at the hit
 	KT1_CHECK(mid.pos.y > 700.0f);
 }
 
+KT1_CASE("STW-LAUNCH-PLACE", "a launch flash sits on the ground; at sea at the launcher: a ship's deck, a submarine's depth, never the sea floor") {
+	KT1_CHECK(LaunchHeight(40, true, 52) == 40 && LaunchFloor(40, true, 52) == 40);       // a silo on land, as before
+	KT1_CHECK(LaunchHeight(-60, true, 11) == 11 && LaunchFloor(-60, true, 11) == 0);      // a ship
+	KT1_CHECK(LaunchHeight(-60, true, -18) == -18 && LaunchFloor(-60, true, -18) == -18); // a submarine
+	KT1_CHECK(LaunchHeight(-60, false, 0) == -60 && LaunchFloor(-60, false, 0) == -60);   // no height told
+}
+
 KT1_CASE("STW-TUBE", "the missile climbs out of its tube, over the sea floor or under the water, to the same height as from the ground") {
 	const StrategicLookConfig c;
 	const auto sea = [](void*, float, float) { return -60.0f; };

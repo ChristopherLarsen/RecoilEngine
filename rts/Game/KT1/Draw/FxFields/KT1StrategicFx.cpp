@@ -308,7 +308,7 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 		m.ev.interceptStep = e.step;
 		m.plan.ends = std::min(m.plan.ends, Time(e.step));
 		const FlightPoint p = MissileAt(look, m.ev, m.plan, std::min(Time(e.step), m.plan.ends), Ground());
-		Vec3 met{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz) + look.climb_height * 0.5f, m.ev.sz};   // DESIGN: half the climb
+		Vec3 met{m.ev.sx, LaunchPlace(m.ev).y + look.climb_height * 0.5f, m.ev.sz};   // DESIGN: half the climb
 		if (p.phase != FlightPhase::None) met = p.pos;
 		const bool sees = SeesPos(met.x, met.z, false);
 		if (sees || who.allyTeam == m.ev.allyTeam) bursts.push_back({met, now, May(StrategicEffect::Burst)});
@@ -386,7 +386,7 @@ void StrategicRule::LaunchLayers(const Strategic& m, bool fromOrder) {
 	PlanLaunch(m.look->launch, fromOrder, plan);
 	if (plan.layers.empty()) return;
 	const float seed = static_cast<float>(m.ev.id * 7919 + (fromOrder ? 17 : 13));   // DESIGN: the widget's seed, and one beside it
-	EmitPlan(plan, {m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz}, seed, {});
+	EmitPlan(plan, LaunchPlace(m.ev), seed, {});
 }
 
 void StrategicRule::StrategicPlume(Strategic& m, int step) {
@@ -400,7 +400,7 @@ void StrategicRule::StrategicPlume(Strategic& m, int step) {
 	m.plumed = true;
 	if (m.look != nullptr) return LaunchLayers(m, false);
 	if (!SeesLaunch(m.ev)) return;
-	const Vec3 at{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz};
+	const Vec3 at = LaunchPlace(m.ev);
 	const float seed = static_cast<float>(m.ev.id * 7919 + 13);   // DESIGN: the widget's seed
 	const float share = Looks::GuardLimits() ? large.puffReduced : 1.0f;
 	for (const auto& p: Puffs(large.strategicPuff, at, now, seed, share)) KT1::FxDraw::AddParticle(plume->pool, p);

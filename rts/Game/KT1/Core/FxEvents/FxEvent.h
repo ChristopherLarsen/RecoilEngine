@@ -314,6 +314,8 @@ struct TacticalLaunch {                 // [tac_launch]
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;
 	SeenMask seenLaunch = 0;
 	int32_t team = 0, ownerDef = -1;    // whose, and the launcher's unit type; -1: it is gone
+	float sy = 0.0f;                    // as in StrategicLaunch
+	uint8_t hasHeight = 0;
 };
 
 struct TacticalPos {                    // [tac_pos]

@@ -151,6 +151,8 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 		e.team = m.team;
 		e.ownerDef = DefOf(env, m.owner);
 		e.seenLaunch = SeenGround(env, m.sx, m.sz);
+		e.sy = m.sy;
+		e.hasHeight = m.hasStart;
 		env.out.Raise(e);
 	}
 	const float span = static_cast<float>(std::max(1, m.hitStep - m.launchStep));

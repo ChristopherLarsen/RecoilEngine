@@ -159,6 +159,10 @@ FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	return out;
 }
 
+float LaunchHeight(float ground, bool known, float tube) { return known && ground < 0.0f ? std::max(ground, tube) : ground; }
+
+float LaunchFloor(float ground, bool known, float tube) { return known ? std::max(ground, std::min(tube, 0.0f)) : ground; }
+
 int32_t TrailStage(const StrategicLookConfig& c, const FlightPlan& plan, float now) {
 	int32_t n = 0, i = 0;
 	for (const float s: c.trail_stages) {
