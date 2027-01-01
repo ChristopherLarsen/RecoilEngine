@@ -169,16 +169,14 @@ KT1_CASE("ANM-LAYER-OWNS", "the generic motion leaves the pieces of a door, pump
 	KT1_CHECK(!set.Owns(3));
 }
 
-KT1_CASE("ANM-HATCH-READ", "a weapon names the hatch over each of its tubes; two tubes may share one, and a name the clip does not move is no hatch") {
+KT1_CASE("ANM-HATCH-READ", "the descriptor names the hatch over each tube of a weapon; two tubes may share one, and a name the clip does not move is no hatch") {
 	namespace HA = KT1::Core::UnitAnim::Hatches;
 	const std::map<std::string, int> model = {{"door_a", 3}, {"door_b", 4}, {"hull", 1}};
 	const auto piece = [&](const std::string& n) { const auto at = model.find(n); return at != model.end() ? at->second : -1; };
 	HA::Rig rig;
 	rig.clip = Make(1.0f, 0.0f, 90.0f);
 	rig.clip.tracks.push_back({4, 0, true, {{0.0f, 0.0f}, {1.0f, 90.0f}}});
-	rig.tubes.resize(3);
-	rig.tubes[0] = HA::Read(rig, "door_b door_a door_b hull gone", piece);
-	rig.tubes[2] = HA::Read(rig, "door_a", piece);
+	HA::Read(rig, "1:door_b:door_a:door_b:hull:gone,3:door_a,4:door_a,0:door_a", 3, piece);
 	KT1_CHECK(rig.Active() && rig.doors == std::vector<int>({4, 3}) && rig.tubes[0] == std::vector<int>({0, 1, 0, -1, -1}));
 	KT1_CHECK(rig.Over(0, 1) == 1 && rig.Over(0, 5) == 0 && rig.Over(0, 3) == -1 && rig.Over(2, 9) == 1);
 	KT1_CHECK(rig.Over(1, 0) == -1 && rig.Over(3, 0) == -1 && rig.Over(-1, 0) == -1);

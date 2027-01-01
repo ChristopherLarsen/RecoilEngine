@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -34,21 +35,29 @@ struct Rig {
 	}
 };
 
-// customParams hatch_pieces of a weapon: "piece piece ...", one a tube in the order they fire. A name the model or the clip lacks is no
-// hatch, and one over two tubes, or two weapons', is the same hatch.
+// The model descriptor's hatches=<weapon>:<piece>:<piece>...,<weapon>:...: the weapon counted from 1, one piece a tube in the order they fire. A
+// name the model or the clip lacks is no hatch, and one over two tubes, or two weapons', is the same hatch.
 template<class PieceOf>
-std::vector<int> Read(Rig& rig, const std::string& names, PieceOf&& pieceOf) {
-	std::vector<int> out;
-	std::istringstream list(names);
-	for (std::string word; list >> word; ) {
-		const int piece = pieceOf(word);
-		const bool moves = piece >= 0 && std::any_of(rig.clip.tracks.begin(), rig.clip.tracks.end(), [&](const ClipPlayer::Track& t) { return t.piece == piece; });
-		if (!moves) { out.push_back(-1); continue; }
-		const auto at = std::find(rig.doors.begin(), rig.doors.end(), piece);
-		out.push_back(static_cast<int>(at - rig.doors.begin()));
-		if (at == rig.doors.end()) rig.doors.push_back(piece);
+void Read(Rig& rig, const std::string& text, size_t weapons, PieceOf&& pieceOf) {
+	rig.tubes.resize(weapons);
+	std::istringstream all(text);
+	for (std::string entry; std::getline(all, entry, ','); ) {
+		std::istringstream list(entry);
+		std::string word;
+		std::getline(list, word, ':');
+		const int weapon = std::atoi(word.c_str()) - 1;
+		if (weapon < 0 || weapon >= static_cast<int>(weapons)) continue;
+		std::vector<int>& out = rig.tubes[weapon];
+		out.clear();
+		while (std::getline(list, word, ':')) {
+			const int piece = pieceOf(word);
+			const bool moves = piece >= 0 && std::any_of(rig.clip.tracks.begin(), rig.clip.tracks.end(), [&](const ClipPlayer::Track& t) { return t.piece == piece; });
+			if (!moves) { out.push_back(-1); continue; }
+			const auto at = std::find(rig.doors.begin(), rig.doors.end(), piece);
+			out.push_back(static_cast<int>(at - rig.doors.begin()));
+			if (at == rig.doors.end()) rig.doors.push_back(piece);
+		}
 	}
-	return out;
 }
 
 struct Hatch { float time = 0, clear = 0; };   // clip seconds; seconds it still stays open for what has left. Saved

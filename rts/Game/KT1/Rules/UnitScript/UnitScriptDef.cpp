@@ -958,21 +958,14 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		if (!out.carried.empty()) out.reloadWeapon = static_cast<int>(i);
 	}
 	if (out.weapons.empty()) set.drives[LC::RELOAD] = LC::Drive::NONE;
-	// customParams hatch_pieces: the hatch over each tube
-	if (const auto file = def.customParams.find("clips"); file != def.customParams.end()) {
+	// the descriptor's hatches: the one over each tube
+	const auto clipFile = def.customParams.find("clips");
+	if (const std::string hatches = in.desc.Str("hatches"); !hatches.empty() && clipFile != def.customParams.end()) {
+		constexpr const char* HATCH[] = {UA::Hatches::NAME};
 		UA::Hatches::Rig rig;
-		for (size_t i = 0; i < out.weapons.size(); ++i) {
-			const Params& cp = def.GetWeapon(i).def->customParams;
-			const auto it = cp.find("hatch_pieces");
-			if (it == cp.end()) continue;
-			if (!rig.clip.Active()) {
-				constexpr const char* HATCH[] = {UA::Hatches::NAME};
-				ReadClips(file->second, in.scale, HATCH, false, [&](const std::string& n) { return in.P(n); }, &rig.clip);
-				KeepClear(def, out, rig.clip, UA::Hatches::NAME);
-			}
-			rig.tubes.resize(out.weapons.size());
-			rig.tubes[i] = UA::Hatches::Read(rig, it->second, [&](const std::string& n) { return in.P(n); });
-		}
+		ReadClips(clipFile->second, in.scale, HATCH, false, [&](const std::string& n) { return in.P(n); }, &rig.clip);
+		KeepClear(def, out, rig.clip, UA::Hatches::NAME);
+		UA::Hatches::Read(rig, hatches, out.weapons.size(), [&](const std::string& n) { return in.P(n); });
 		if (rig.Active()) out.hatches = std::move(rig);
 	}
 	out.hasLayers = set.Any() || !out.carried.empty();
