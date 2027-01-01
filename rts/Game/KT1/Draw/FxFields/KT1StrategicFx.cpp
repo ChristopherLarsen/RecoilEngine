@@ -86,7 +86,6 @@ void StrategicRule::Start() {
 	Hear(&StrategicRule::OnRedirect);
 	Hear(&StrategicRule::OnScript);
 	DisplaySink::Listen<Core::Fx::CommanderBlast>([this](const Core::Fx::CommanderBlast& m) { Commander(m); });
-	DisplaySink::Listen<Core::Fx::CommanderWarp>([this](const Core::Fx::CommanderWarp& m) { Warp(m); });
 }
 
 void StrategicRule::Kill() {
@@ -107,7 +106,6 @@ void StrategicRule::Kill() {
 }
 
 void StrategicRule::ClearEvents() {
-	CheckWarps(true);
 	ClearShake();
 	pulse.reset();
 	edgeUntil = now = 0.0f;
@@ -554,7 +552,6 @@ void StrategicRule::Genesis(const DrawContext& ctx) {
 	while (lastStep < step) Step(++lastStep);
 	now = (static_cast<float>(step) + ctx.facts.StepFraction()) * Core::Rate::StepSeconds();
 	births.Run(now, &StrategicRule::Within);
-	CheckWarps();
 	Shake(ctx);
 }
 
