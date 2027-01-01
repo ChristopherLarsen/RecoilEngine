@@ -6,6 +6,8 @@
 // Folder: the one the environment variable KT1_CRASH_DIR names; else crash-recorder/ beside the engine builds, where the PC's own
 // recorder keeps its files, if it exists (this build's real folder, whatever link it was started through); else crash-recorder/ beside the infolog.
 // Every line is put through to the drive, not only to the system: a plain flush does not survive a power cut.
+// That takes about 20 ms on a common drive, so only a stage waits for it, and takes all lines before it along. Infolog lines are
+// written by the recorder's own thread, all that came during one write in the next: a power cut costs the last few hundredths of a second.
 // Lines begin with the local time, as those of the PC's own recorder (game-build tools/launch/pc_recorder.py): 2026-12-31 12:19:21.123.
 
 #include "FlightRecorder.h"
@@ -208,7 +210,7 @@ std::string Beat() {
 void OnLogLine(int, const char*, const char* record) {
 	char prefix[128] = {};
 	log_framePrefixer_createPrefix(prefix, sizeof(prefix));
-	book->Put(CF::LOG_FILE, Stamp(ThreadName()) + prefix + record, MayWait());
+	book->Put(CF::LOG_FILE, Stamp(ThreadName()) + prefix + record, false);
 }
 
 } // namespace
