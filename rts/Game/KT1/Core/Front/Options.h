@@ -86,6 +86,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("Game", "m1_victory", true, {"command", "team_command", "core", "annihilation", "sandbox"});
 	o.Switch("Game", "score", 0, false, {0, 1});   // PARITY: the original lobby hides the score during the match by default
 	o.Switch("Game", "start_base", 0, true, {0, 1});
+	o.Switch("Game", "arrival_full", 1, true, {1, 0});   // owner 2027-01-01: the dropship's long arrival; 0: the short one
 	o.Numbers("Game", "unit_cap", 1000, {125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000});
 	o.Named("Team", "gift_units", true, {"all", "no_builders", "none"});
 	o.Named("Team", "share_on_defeat", true, {"share", "keep", "neutral", "until_death", "partial", "killer", "defect", "civilian"});
