@@ -496,6 +496,8 @@ static bool GapQueueOn() { static const SupComSimSwitch::Switch on{"SupComGapQue
 
 // PTH-002 v8 R9: of two movers crossing, the second to arrive slows and lets the first by, whatever their weights
 static bool CrossYieldOn() { static const SupComSimSwitch::Switch on{"SupComCrossYield", true}; return on; }
+// one that is through before the other can be there does not give way (KT1::Core::Move::CrossesFirst)
+static bool CrossFirstOn() { static const SupComSimSwitch::Switch on{"SupComCrossFirst", true}; return on; }
 static constexpr float CROSS_MAX_COS = 0.71f;               // DESIGN: headings 45 to 135 degrees apart cross
 static constexpr float CROSS_MARGIN = SQUARE_SIZE * 0.25f;  // DESIGN: elmos beyond the two half footprints
 static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far before the conflict the second one starts to give way
@@ -7160,6 +7162,8 @@ template<class Faces> KT1::Core::Move::CrossChoice CSupComGroundMoveType::GiveWa
 		// rule 9 would otherwise hand it the priority mid-crossing and release the yield it is held by
 		const float mine = room / maxSpeed;
 		const float theirs = (b - need) / mt->maxSpeed;
+		if (CrossFirstOn() && KT1::Core::Move::CrossesFirst(room, need, b, ownSpeed, maxSpeed, accRate, mt->maxSpeed))
+			continue;
 
 		if (!ownFacts) ownFacts.emplace(faces.Facts(*this, owner, this));
 		const int priority = (u->team != owner->team)? -1: KT1::Core::Move::ComparePriority(*ownFacts, faces.Facts(*this, u, mt));   // MO3
@@ -7171,13 +7175,7 @@ template<class Faces> KT1::Core::Move::CrossChoice CSupComGroundMoveType::GiveWa
 
 		// frames until the other is out of the conflict, and until this one would be in it, speeding up from now
 		const float clear = (b + need) / mt->maxSpeed;
-		const float t1 = std::max(0.0f, (maxSpeed - ownSpeed) / accRate);
-		const float d1 = ownSpeed * t1 + 0.5f * accRate * t1 * t1;
-		const float arrive = (d1 >= room)?
-			((math::sqrt(ownSpeed * ownSpeed + 2.0f * accRate * room) - ownSpeed) / accRate):
-			(t1 + (room - d1) / maxSpeed);
-
-		if (arrive >= clear)
+		if (KT1::Core::Move::DriveFrames(room, ownSpeed, maxSpeed, accRate) >= clear)
 			continue;
 
 		const float cap = std::max(room / clear, maxSpeed * CROSS_CREEP);

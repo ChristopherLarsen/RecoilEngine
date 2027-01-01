@@ -441,3 +441,26 @@ KT1_CASE("MOVE-GAP-OWN-STAND", "PTH-002-B: who waits beside the lane has a place
 	KT1_CHECK(!FreeStand(StandBeside(20.0f, 12.0f, w, hold, far), 20.0f, 12.0f, w, none, left, p));
 	KT1_CHECK(!FreeStand(first, 20.0f, 1.0f, w, all, all, p));
 }
+
+KT1_CASE("CROSS-FIRST", "one through a crossing long before the other can be there does not give way; one that would meet it does (engineer-creeps-at-crossing)") {
+	using namespace KT1::Core::Move;
+	// cross3, frame 4290: T3-ENG-X 23875 at 16 from the conflict, another of its kind 99 from where the lines meet; speeds a frame at 30 steps, then 10
+	for (const float step : {1.0f, 3.0f}) {
+		const float top = 0.507f * step, acc = 0.0338f * step * step, other = top;
+		KT1_CHECK(CrossesFirst(16.0f, 18.0f, 99.0f, top, top, acc, other));
+		KT1_CHECK(CrossesFirst(16.0f, 18.0f, 99.0f, 0.1f * top, top, acc, other));   // braked already: it goes on again
+		KT1_CHECK(!CrossesFirst(16.0f, 18.0f, 60.0f, top, top, acc, other));         // they would meet
+		KT1_CHECK(!CrossesFirst(16.0f, 18.0f, 5.0f, top, top, acc, other));          // the other is in it
+		// once let through it stays so: the other at its top speed wins nothing while this one drives on
+		float room = 16.0f, b = 99.0f, v = 0.1f * top;
+		while (room > 0.0f) {
+			KT1_CHECK(CrossesFirst(room, 18.0f, b, v, top, acc, other));
+			v = std::min(top, v + acc);
+			room -= v;
+			b -= other;
+		}
+	}
+	// the time to drive: at top speed, and from rest
+	KT1_CHECK(std::fabs(DriveFrames(10.0f, 0.5f, 0.5f, 0.02f) - 20.0f) < 1e-3f);
+	KT1_CHECK(std::fabs(DriveFrames(1.0f, 0.0f, 0.5f, 0.02f) - 10.0f) < 1e-3f);
+}
