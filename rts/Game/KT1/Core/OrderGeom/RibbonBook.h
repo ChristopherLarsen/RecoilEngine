@@ -713,7 +713,7 @@ private:
 			if (i == 0 && lead.unit == watchedUnit && legTrace) legTrace->drawnEnd = {e.x, e.y, e.z};
 			// UI-153 v11 R23: no start node at the unit (the line starts at the unit with nothing drawn there)
 			const size_t pieces = tmp.size();
-			EmitRibbon(tmp, look, f, lcol, static_cast<LuaNumber>(li), wl, false, 0, i == 0, 0);
+			if (!lead.rally) EmitRibbon(tmp, look, f, lcol, static_cast<LuaNumber>(li), wl, false, 0, i == 0, 0);
 			if (leg.id == CMD_MOVE) for (size_t k = pieces; k < tmp.size(); ++k) tmp[k][17] = SHAPE_MOVE_LINE;   // UI-153 v10 R18: ext.y marks the move line
 			// bug 29 (owner 2026-12-26): no outline round a build site; the ghost model shows it (HudBuildSites)
 			LuaNumber hx = leg.x - (i > 0 ? g.legs[i - 1].x : headX), hz = leg.z - (i > 0 ? g.legs[i - 1].z : headZ);

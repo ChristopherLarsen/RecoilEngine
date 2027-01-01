@@ -41,6 +41,7 @@ struct REntry {
 	LuaNumber x = 0, z = 0;
 	std::vector<RLeg> legs;
 	bool factory = false;
+	bool rally = false;          // the list is its rally: the fading rally line joins its points (RallyRibbon.h), not this one's ribbon
 	bool hasAir = false;         // an aircraft: its flight height (capped) in air
 	LuaNumber air = 0;
 	int defId = 0;

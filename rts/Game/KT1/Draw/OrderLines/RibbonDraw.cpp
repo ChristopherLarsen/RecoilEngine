@@ -280,6 +280,7 @@ public:
 				out.air = (look.airMax < d.wantedHeight) ? look.airMax : d.wantedHeight;
 			}
 		}
+		out.rally = rally && s.team == view.Viewer().team;      // the teams RallyFrame draws
 		out.unit = unit; out.x = s.pos.x; out.z = s.pos.z; out.defId = s.defId;
 		out.sel = facts.IsSelected(unit);
 		return true;
