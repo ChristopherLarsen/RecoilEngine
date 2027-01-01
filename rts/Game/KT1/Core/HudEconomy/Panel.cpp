@@ -2,6 +2,7 @@
 // U02: the economy panel figures from the existing hud_economy.lua and eco_readout.lua.
 
 #include "Panel.h"
+#include "../Common/EcoScale.h"
 #include "../HudKit/Amount.h"
 
 #include <algorithm>

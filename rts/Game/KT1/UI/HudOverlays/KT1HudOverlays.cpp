@@ -14,6 +14,7 @@
 // Reads:      features in view, team colours, the map marks' call-in
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
+#include "Game/KT1/Core/Common/EcoScale.h"
 #include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"

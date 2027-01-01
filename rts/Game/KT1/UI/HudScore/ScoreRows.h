@@ -4,6 +4,7 @@
 #ifndef KT1_UI_HUD_SCORE_ROWS_H
 #define KT1_UI_HUD_SCORE_ROWS_H
 
+#include "Game/KT1/Core/HudKit/Amount.h"
 #include "Game/KT1/Core/HudScore/Line.h"
 #include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Host/HudData.h"

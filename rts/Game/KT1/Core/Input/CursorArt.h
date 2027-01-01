@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/Common/EcoScale.h"
 #include "Game/KT1/Core/HudKit/Amount.h"
 
 namespace KT1::Core::Input {
