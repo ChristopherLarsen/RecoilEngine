@@ -20,7 +20,7 @@ constexpr Choice CHOICES[] = {{"glass", "look.glass", "look.glass_text"}, {"bulk
 
 // DESIGN: the dialog's sizes in dp; the pictures are 16:9 and shrink until both stand side by side in the window
 constexpr float WIDEST = 560.0f, NARROWEST = 200.0f, BESIDE = 84.0f, BELOW = 290.0f, SHAPE = 16.0f / 9.0f;
-constexpr float PART = 0.94f, EDGE = 28.0f, CARD = 28.0f;   // DESIGN: the share of the window, the dialog's padding, a card's frame and gap
+constexpr float PART = 0.94f, CARD = 28.0f;   // DESIGN: the share of the window; a card's frame and gap with half the dialog's padding
 
 float PictureWidth(const Host& host) {
 	auto* doc = host.Document();
@@ -72,7 +72,7 @@ bool AskLook(Host& host, Fn after) {
 	const float all = 2.0f * (wide + CARD);   // DESIGN: two cards
 	if (auto* e = host.El(host.ids.dialog)) {
 		e->SetProperty("width", Dp(all));
-		e->SetProperty("margin-left", Dp(-(all + EDGE) / 2.0f));   // DESIGN: to the middle
+		e->SetProperty("margin-left", Dp(-all / 2.0f));   // DESIGN: to the middle; the width holds the padding
 		e->SetProperty("top", "4%");
 	}
 	host.Echo("look question opened");
