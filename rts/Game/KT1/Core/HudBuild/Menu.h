@@ -714,7 +714,8 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		div("dc-cost", Tx(c, "hud.card.material", "Material") + " " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
 			+ " \xC2\xB7 " + Tx(c, "hud.card.power", "Power") + " " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
 		if (t > 0.0f) div("", Tx(c, "hud.card.build_time", "Build time") + " " + MinutesSeconds(t));
-		if (c.some > 0 && c.some < c.of) div("dc-desc", HudKit::Fmt("%d of %d builder kinds can build this", c.some, c.of));
+		if (c.some > 0 && c.some < c.of) div("dc-desc", Tx(c, "hud.card.some", "Yellow mark: only {some} of the {of} selected kinds of builder can build this",
+			{{"some", std::to_string(c.some)}, {"of", std::to_string(c.of)}}));
 	}
 	if (!c.why.empty()) div("dc-why", Esc(c.why));
 	if (const auto line = HudKit::ClassLine(def); !line.empty()) div("dc-desc", Esc(line));
