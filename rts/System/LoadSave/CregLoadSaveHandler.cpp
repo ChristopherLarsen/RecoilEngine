@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include "Game/KT1/Core/Front/SaveFolder.h" // KT1: the folder a save is written in
 #include "Game/KT1/Core/Front/SaveRequest.h"
 #include <zlib.h>
 
@@ -308,23 +309,25 @@ static void LoadLuaState(CSplitLuaHandle* handle, creg::CInputStreamSerializer& 
 // Publish only a complete gzip. Stage optional interface files alongside it so a
 // failed write (including a full disk at close) leaves the previous slot usable.
 using SaveRequest = KT1::Core::Front::SaveRequest;
+using KT1::Core::Front::SaveFolder;
+static const SaveFolder::Time processStart = SaveFolder::Time::clock::now();
 static bool WriteSave(const std::string& file, const std::string& data, const SaveRequest::Ptr& request)
 {
 	namespace fs = std::filesystem;
 	const fs::path target(file);
 	const fs::path work(file + ".saving");
-	const fs::path archive = work / "game";
+	const fs::path archive = work / SaveFolder::GAME;
 	struct Sidecar {
 		fs::path path, temp, backup;
 		const std::string* text;
 		bool backed = false, installed = false;
 	};
 	Sidecar parts[] = {
-		{fs::path(target).replace_extension(".ui.lua"), work / "ui", work / "old-ui", request ? &request->ui : nullptr},
-		{fs::path(target).replace_extension(".meta.lua"), work / "meta", work / "old-meta", request ? &request->note : nullptr},
+		{SaveFolder::UiOf(target), work / SaveFolder::UI, work / SaveFolder::OLD_UI, request ? &request->ui : nullptr},
+		{SaveFolder::MetaOf(target), work / SaveFolder::META, work / SaveFolder::OLD_META, request ? &request->note : nullptr},
 	};
 	std::error_code ec;
-	if (!fs::create_directory(work, ec)) return false; // another writer or an interrupted save
+	if (!SaveFolder::Claim(work, target, processStart)) return false; // another writer
 	const auto publish = [&]() {
 		gzFile out = gzopen(archive.string().c_str(), "wb5");
 		if (!out) return false;

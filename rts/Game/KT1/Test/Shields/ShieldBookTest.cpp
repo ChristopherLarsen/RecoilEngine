@@ -40,6 +40,15 @@ public:
 	void Cargo(int32_t u, std::vector<int32_t>& out) override { out.insert(out.end(), cargo[u].begin(), cargo[u].end()); }
 	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
+	struct Own { float damage, radius; };
+	std::map<int32_t, Own> upgraded;   // a shot that carries more than its weapon's def
+	bool ShotOwn(int32_t p, float& damage, float& radius, float& blast) override {
+		const auto it = upgraded.find(p);
+		if (it == upgraded.end()) return false;
+		damage = blast = it->second.damage;
+		radius = it->second.radius;
+		return true;
+	}
 	std::map<int32_t, float> bursts;   // projectile -> the burst's x
 	void BurstShot(int32_t p, const float (&v)[3]) override { bursts[p] = v[0]; }
 	struct Strike { int32_t shot, weapon, attacker; float x; bool deleted; };
@@ -176,6 +185,44 @@ KT1_CASE("SHD-HIT-SAME-STEP", "DS-000111: a direct shot that lands in the step i
 	KT1_CHECK(s.Find(5)->health == 960);
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 11, 7}, 40, 1, stopped, w, w), 40.0f);
 	KT1_CHECK(!stopped && s.Find(5)->health == 960);
+}
+
+KT1_CASE("SHD-UPGRADE-DAMAGE", "shield-upgrade-damage (lua sim/weapon.lua GetDamageTable, shield.lua OnDamage): a bubble loses what the shot carries, its shooter's upgrade included, not the def's damage") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};    // under the bubble
+	w.units[8] = {110, 0, 0, 0};   // outside
+	s.UnitCreated(5, BUBBLE);
+	for (const int32_t pro : {10, 11, 12, 13, 14}) {
+		w.shots[pro] = {300, 0, 0, 0};
+		b.Created(s, pro, 7, 1, SHOT, w, w);
+	}
+	w.upgraded[11] = w.upgraded[12] = {140, 0};
+	w.upgraded[13] = w.upgraded[14] = {240, 30};   // more damage, and a blast its weapon's def has not
+	w.shots[10].x = 90;
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 960.0f);   // as the def
+	w.shots[11].x = 90;
+	b.Crossing(s, 2, w, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 820.0f);
+	bool stopped = false;
+	w.shots[12].x = 90;   // lands in the step it enters
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 12, 7}, 140, 3, stopped, w, w), 0.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 680.0f);
+	b.Destroyed(s, 12, 3, w, w);
+	w.shots[13].x = 90;   // stopped: bursts at the surface
+	b.Crossing(s, 4, w, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 440.0f);
+	KT1_CHECK_EQ(w.bursts.count(13), 1u);
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHOT, 13, 7}, 240, 4, stopped, w, w), 240.0f);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 13, 7}, 240, 4, stopped, w, w), 0.0f);
+	w.shots[14].x = 110;   // bursts outside: the bubble takes the blast once and shelters the unit under it
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHOT, 14, 7}, 240, 5, stopped, w, w), 240.0f);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 14, 7}, 240, 5, stopped, w, w), 0.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 200.0f);
 }
 
 KT1_CASE("SHD-OVERLAP-ORDER", "shield-overlap-order: a shot entering two overlapping bubbles in one step hits the one its path touches first, not the lowest id") {

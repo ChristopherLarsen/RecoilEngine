@@ -76,6 +76,20 @@ void BurstPoint(ShieldState& state, const Flight& f, const ShotDef& w, ShieldWor
 
 } // namespace
 
+// PARITY: lua sim/weapon.lua GetDamageTable adds the unit's DamageMod and DamageRadiusMod to each shot, and shield.lua OnDamage takes
+// the shot's own amount: a gun upgrade counts against a shield as against a hull
+const ShotDef* ShieldBook::ShotOf(int32_t weapon, int32_t pro, ShotWorld& shotWorld, ShotDef& own) const {
+	const ShotDef* w = Shot(weapon);
+	float damage, radius, blast;
+	if (w == nullptr || pro < 0 || !shotWorld.ShotOwn(pro, damage, radius, blast)) return w;
+	own = *w;
+	own.damage = damage;
+	own.radius = radius;
+	own.area = radius > 1;   // DESIGN: as KT1Shields ReadDefs
+	own.blast = own.area ? blast : -1;
+	return &own;
+}
+
 void ShieldBook::Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world,
 		ShotWorld& shotWorld) {
 	// A recycled id starts a different event, even within the same frame.
@@ -135,7 +149,8 @@ Blast* ShieldBook::ProjectileBlast(ShieldState& state, int32_t pro, int32_t step
 	if (found != blasts.end()) return &found->second;
 	const auto fl = flying.find(pro);
 	if (fl == flying.end()) return nullptr;
-	const ShotDef* w = Shot(fl->second.weapon);
+	ShotDef own;
+	const ShotDef* w = ShotOf(fl->second.weapon, pro, shotWorld, own);
 	if (w == nullptr || !w->area) return nullptr;
 	float p[3];
 	if (!shotWorld.ShotPosition(pro, p)) std::copy(fl->second.p, fl->second.p + 3, p);   // DESIGN: x, y, z
@@ -151,8 +166,9 @@ void ShieldBook::Destroyed(ShieldState& state, int32_t pro, int32_t step, Shield
 }
 
 void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3], int32_t owner, int32_t ownerAlly, int32_t pro,
-		int32_t step, ShieldWorld& world) {
-	const ShotDef* w = Shot(weapon);
+		int32_t step, ShieldWorld& world, ShotWorld* shotWorld) {
+	ShotDef own;
+	const ShotDef* w = shotWorld != nullptr ? ShotOf(weapon, pro, *shotWorld, own) : Shot(weapon);
 	if (w == nullptr || !w->area || state.shields.empty()) return;
 	const auto fl = flying.find(pro);
 	const BlastKey shotKey{BlastKey::Projectile, pro, 0, 0};
@@ -218,6 +234,8 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 		}
 		if (hit.s != nullptr) {
 			const bool bubble = state.defs[hit.s->def].kind == Kind::Bubble;
+			ShotDef own;
+			w = ShotOf(p.weapon, pro, shotWorld, own);
 			Stopped out{pro, bubble && w->area, {hit.p[0], hit.p[1], hit.p[2]}, p.weapon, p.attacker};
 			float direct = w->OnShield();
 			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches; each spills (BlastAbsorb)
@@ -319,8 +337,12 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		ShotWorld& shotWorld) {
 	stopped = false;
 	if (damage <= 0) return damage;
-	const ShotDef* w = Shot(h.weapon);
-	if (w != nullptr && w->area && !state.shields.empty()) {   // CMB-010 v6 R8
+	ShotDef carried;
+	const auto shot = flying.find(h.projectile);
+	const bool its = shot != flying.end() && shot->second.weapon == h.weapon;   // not a reused id
+	const ShotDef* w = its ? ShotOf(h.weapon, h.projectile, shotWorld, carried) : Shot(h.weapon);
+	const bool burst = w != nullptr && h.projectile >= 0 && blasts.count(BlastKey{BlastKey::Projectile, h.projectile, 0, 0}) != 0;
+	if (w != nullptr && (w->area || burst) && !state.shields.empty()) {   // CMB-010 v6 R8
 		const Blast* b = nullptr;
 		const auto own = blasts.find(BlastKey{BlastKey::Projectile, h.projectile, 0, 0});
 		if (own != blasts.end()) {

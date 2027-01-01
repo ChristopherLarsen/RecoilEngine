@@ -31,6 +31,7 @@ public:
 	float ArmourMult(const std::string& armour, const std::string& dtype) override;   // CV().mult (CMB-007)
 	bool ShotPosition(int32_t projectile, float (&p)[3]) override;
 	void DeleteShot(int32_t projectile) override;
+	bool ShotOwn(int32_t projectile, float& damage, float& radius, float& blast) override;
 	void BurstShot(int32_t projectile, const float (&p)[3]) override;
 	void ShotStruck(int32_t projectile, int32_t weapon, int32_t attacker, const float (&p)[3]) override;
 	void SplitShot(int32_t projectile, const float (&p)[3]) override;

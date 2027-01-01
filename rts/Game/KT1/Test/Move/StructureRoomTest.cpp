@@ -5,6 +5,7 @@
 #include <cmath>
 #include <vector>
 
+#include "Game/KT1/Core/Move/BoxContact.h"
 #include "Game/KT1/Core/Move/StructureRoom.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -250,4 +251,29 @@ KT1_CASE("ROOM-GLANCE", "a long unit steered hard into a wall can pass its end w
 		}
 		KT1_CHECK((x - start) * side > 3.8f);
 	}
+}
+
+KT1_CASE("WALL-ASIDE", "a long chassis beside the line of a gap it fits comes to the line and through; refused whole it stood there (arty-stands-in-base)") {
+	// two buildings of 16, a lane of 8 between them: free from x 16 to 24
+	const auto deepens = [](float x, float z, float dx, float dz) {
+		const ContactBox root{x, 0.0f, z, 0.0f, 1.0f, 3.5f, 0.0f, 7.5f};
+		const auto len = [](float squared) { return std::sqrt(squared); };
+		return DeepensFixedContact(len, root, dx, dz, 8, 8, 8, 8) || DeepensFixedContact(len, root, dx, dz, 32, 8, 8, 8);
+	};
+	for (const float start: {17.5f, 20.0f, 22.5f}) {
+		for (const bool aside: {false, true}) {
+			float x = start, z = -12;
+			for (int i = 0; i < 100; i++) {
+				float dx = 0, dz = 0.6f;
+				if (deepens(x, z, dx, dz) && !(aside && TurnOffWall(dx, dz, [&](float sx, float sz) { return !deepens(x, z, sx, sz); })))
+					continue;
+				KT1_CHECK(std::fabs(std::sqrt(dx * dx + dz * dz) - 0.6f) < 1e-3f);
+				x += dx; z += dz;
+			}
+			KT1_CHECK((z > 24) == (aside || start == 20.0f));
+		}
+	}
+	float dx = 0, dz = 1;
+	KT1_CHECK(!TurnOffWall(dx, dz, [](float, float) { return false; }) && dx == 0 && dz == 1);
+	KT1_CHECK(TurnOffWall(dx, dz, [](float, float z) { return z < 0.1f; }) && dx == -1 && dz == 0);   // the same side first
 }

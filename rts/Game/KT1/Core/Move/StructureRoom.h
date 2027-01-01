@@ -255,4 +255,23 @@ bool StepWithRoom(float x, float z, float& dx, float& dz, float most, float leas
 	return true;
 }
 
+// arty-stands-in-base: a long chassis whose step would take it deeper into a wall (DeepensFixedProxy) lost the whole step, stood and gave its
+// order up in a gap it fits. The step is turned aside instead, the least turn first and always the same side first, until one is clear: along
+// the wall, or across the gap to its line. clear(x, z): that step may be taken. False: none is, the step stays as it was
+template<typename Clear>
+bool TurnOffWall(float& dx, float& dz, Clear&& clear)
+{
+	constexpr float TURNS[3][2] = {{0.8660254f, 0.5f}, {0.5f, 0.8660254f}, {0.0f, 1.0f}};   // DESIGN: 30, 60 and 90 degrees, never back
+	for (const auto& t: TURNS) {
+		for (const float side: {1.0f, -1.0f}) {
+			const float x = dx * t[0] - dz * t[1] * side, z = dz * t[0] + dx * t[1] * side;
+			if (!clear(x, z))
+				continue;
+			dx = x; dz = z;
+			return true;
+		}
+	}
+	return false;
+}
+
 }

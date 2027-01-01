@@ -218,6 +218,16 @@ KT1_CASE("COMMANDER-HIDDEN-AFTER-LOAD", "a loaded game knows which arriving comm
 	KT1_CHECK(t.Carriers() == std::vector<int32_t>({20, 30, 40}));
 }
 
+KT1_CASE("COMMANDER-AUTO-REACH", "auto-shot-range: a gun upgrade reaches the automatic shot of a Commander as of a deputy (UEL0001_script.lua, AutoOverCharge ChangeMaxRadius)") {
+	CO::Shot v;
+	v.range = 176;
+	KT1_CHECK_EQ(CO::AutoReach(v, 240, true, true), 240.0f);
+	KT1_CHECK_EQ(CO::AutoReach(v, 240, true, false), 176.0f);   // the switch off: as before
+	KT1_CHECK_EQ(CO::AutoReach(v, 240, false, false), 240.0f);  // a deputy's always did
+	KT1_CHECK_EQ(CO::AutoReach(v, 176, true, true), 176.0f);
+	KT1_CHECK_EQ(CO::AutoReach(v, 0, true, true), 176.0f);
+}
+
 KT1_CASE("COMMANDER-BUTTON", "13-040/042/044 manual availability can precede auto, but both wait for energy and activity") {
 	CO::Shot v;
 	v.period = 50;

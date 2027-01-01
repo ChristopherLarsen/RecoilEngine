@@ -11,8 +11,9 @@ namespace KT1::Core::Front {
 
 struct RoomPlayer {
 	std::string name, faction;
-	int team = 1, colour = 1, ping = 0;
+	int team = 1, colour = 1;
 	bool ready = false;
+	int ping = -1;                               // ms to the host and back; the host's row: the reader's own. -1: not measured yet
 };
 struct RoomVote {
 	int id = 0;
@@ -46,6 +47,11 @@ struct Room {
 	int FreeColour() const {
 		for (int c = 1; c <= MOST_ARMIES; ++c) if (!ColourUsed(c)) return c;
 		return 1;
+	}
+	int FreeTeam() const {   // the lowest team number nobody has: a seat given up leaves its number free
+		int t = 1;
+		while (std::any_of(players.begin(), players.end(), [t](const RoomPlayer& p) { return p.team == t; })) ++t;
+		return t;
 	}
 	// why `who` may not do `cmd`: a string key; empty: allowed
 	const char* Refusal(const std::string& who, const std::string& cmd) const {
@@ -86,7 +92,7 @@ struct Room {
 		if (!Observes(who)) return "lobby.refuse_name";
 		if (static_cast<int>(players.size()) >= max) return "lobby.refuse_full";
 		std::erase(observers, who);
-		players.push_back({who, faction, static_cast<int>(players.size()) + 1, FreeColour()});
+		players.push_back({who, faction, FreeTeam(), FreeColour()});
 		return "";
 	}
 	// why the host may not start with the observers it has; kick: the host agreed that they go. PARITY: lua.nx2
@@ -151,7 +157,7 @@ struct Room {
 		for (const auto& [key, value]: v.At("options").entries) if (key.kind == Value::Kind::String) out.options[key.s] = value;
 		for (int i = 1; i <= v.At("players").Length(); ++i) {
 			const auto& p = v.At("players").At(i);
-			out.players.push_back({p.At("name").Str(), p.At("faction").Str(), p.At("team").Int(1), p.At("colour").Int(1), p.At("ping").Int(0), p.At("ready").Truthy()});
+			out.players.push_back({p.At("name").Str(), p.At("faction").Str(), p.At("team").Int(1), p.At("colour").Int(1), p.At("ready").Truthy(), p.At("ping").Int(-1)});
 		}
 		for (int i = 1; i <= v.At("observers").Length(); ++i) out.observers.push_back(v.At("observers").At(i).Str());
 		for (int i = 1; i <= v.At("votes").Length(); ++i) out.votes.push_back(ReadVote(v.At("votes").At(i)));

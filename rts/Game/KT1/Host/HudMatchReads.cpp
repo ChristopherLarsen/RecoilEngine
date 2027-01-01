@@ -152,6 +152,7 @@ float FramesPerSecond() { return GAME_SPEED; }
 float Seconds() { return gs->GetLuaSimFrame() * INV_GAME_SPEED; }
 bool Allied(int a, int b) { return teamHandler.AlliedTeams(a, b); }
 std::string MapName() { return mapInfo->map.name; }
+std::string SetupText() { return gameSetup != nullptr ? gameSetup->setupText : std::string(); }
 std::string DemoName() {
 	auto* recorder = clientNet == nullptr ? nullptr : clientNet->GetDemoRecorder();
 	if (recorder == nullptr) return {};
