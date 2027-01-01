@@ -275,6 +275,18 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 	}
 }
 
+std::string HudBuild::LockedWhy(const std::vector<int>& sel, const std::string& name) const {
+	std::string first;
+	for (const int unit: sel) {
+		const auto& set = SetOf(unit);
+		const auto* u = set.Find(name);
+		const auto needs = u == nullptr ? std::string() : set.Locked(name, Installed(unit, u->slot));
+		if (needs.empty()) return {};
+		if (first.empty()) first = needs;
+	}
+	return first.empty() ? std::string() : "Locked: needs " + Core::HudOrders::UpgradeName(first, HudData::Plain) + " first";
+}
+
 void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 	if (!CanUpgrade(sel)) return;
 	const auto queued = Queued(sel.front());
@@ -288,7 +300,8 @@ void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 			Item it;
 			it.kind = Item::Kind::Upgrade;
 			it.name = name;
-			if (sel.size() == 1 && set.Conflict(name, queued.pending)) it.why = "Upgrade already queued in this slot";
+			it.why = LockedWhy(sel, name);
+			if (it.why.empty() && sel.size() == 1 && set.Conflict(name, queued.pending)) it.why = "Upgrade already queued in this slot";
 			it.label = name + (queued.pending.contains(name) ? " (queued)" : installed == name ? " (installed)" : "");
 			model[B::UPGRADES][slotIndex].push_back(std::move(it));
 		}
@@ -786,7 +799,7 @@ void HudBuild::ShowUpgrade(const std::string& name, bool slotTab) {   // UI-171
 	});
 	auto mode = ProfileString("buildcard");
 	if (mode.empty()) mode = "full";
-	const auto rml = Core::HudBuild::UpgradeCard(*u, removal, speed, mode);
+	const auto rml = Core::HudBuild::UpgradeCard(*u, removal, speed, mode, removal || slotTab ? std::string() : LockedWhy(sel, name));
 	if (hidden || rml.empty()) return HideDetail();
 	if (cardDef != nullptr) Call("WG.hudBuildData.Detail");
 	cardDef = nullptr;
@@ -945,6 +958,7 @@ std::string HudBuild::Install(int unit, const std::string& name, bool shift, boo
 	const auto* u = set.Find(name);
 	if (u == nullptr) return {};
 	const auto buttons = U::Buttons(unit);
+	if (!set.Locked(name, Installed(unit, u->slot)).empty()) return {};   // the rule refuses it too (Abilities::AllowUpgrade)
 	if (!set.Offered(name, InstallNames(buttons))) return {};
 	const bool active = M::Float(U::Param(L, unit, "cmd_upgrading"), 0.0f) == 1.0f;
 	const auto plan = B::PlanUpgrade(set, *u, Installed(unit, u->slot), Queued(unit), shift || active, toggle);

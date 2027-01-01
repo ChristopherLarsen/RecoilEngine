@@ -94,6 +94,11 @@ bool State::CanInstall(const Upgraded& u, int32_t name) const {
 	return up->requires_ != 0 ? cur == up->requires_ : cur == 0;
 }
 
+bool State::Unlocked(const Upgraded& now, int32_t name) const {
+	const Upgrade* up = Find(now, name);
+	return up != nullptr && (up->requires_ == 0 || now.installed.count(up->requires_) != 0);
+}
+
 bool State::CanStart(const Upgraded& u, Task kind, int32_t which) const {
 	if (kind == Task::Install) return CanInstall(u, which);
 	if (kind == Task::Remove) return which >= 0 && which < SLOTS && u.slots[static_cast<size_t>(which)] != 0;

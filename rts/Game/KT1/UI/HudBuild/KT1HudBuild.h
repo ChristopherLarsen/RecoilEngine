@@ -44,6 +44,7 @@ private:
 	bool CommanderSelection(const std::vector<int>& sel) const;
 	bool CanUpgrade(const std::vector<int>& sel) const;
 	std::string Installed(int unit, const std::string& slot) const;
+	std::string LockedWhy(const std::vector<int>& sel, const std::string& name) const;   // why no selected unit may order this upgrade yet
 	float BuilderRate(int unit) const;
 	const Core::HudBuild::Upgrades& SetOf(int unit) const;   // leaf 17-009: the command unit's, or a unit code's own (unit_upgrades)
 	void NameUpgrades();

@@ -96,6 +96,15 @@ KT1_CASE("ABILITIES-POD-LOSS", "rebuild off removes one pod and restores the pre
 	KT1_CHECK(!s.DropDroneUpgrade(u) && u.slots[0] == 1);
 }
 
+KT1_CASE("ABILITIES-LOCKED", "an upgrade that needs another one is locked until that one is installed; queued is not enough") {
+	State s = Set();
+	Upgraded now, queued;
+	KT1_CHECK(s.Unlocked(now, 1) && !s.Unlocked(now, 2));
+	s.Project(queued, Task::Install, 1);
+	KT1_CHECK(s.CanStart(queued, Task::Install, 2) && !s.Unlocked(now, 2));
+	KT1_CHECK(s.Unlocked(queued, 2));   // once it is done
+}
+
 KT1_CASE("ABILITIES-QUEUE", "queued prerequisites, removals and teleport are checked in order against their actual slot") {
 	State s = Set();
 	s.values.roles[TELE] = 1;

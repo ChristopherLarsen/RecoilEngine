@@ -256,6 +256,14 @@ KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the 
 	u.all.push_back({"Radar", "back", ""});
 	KT1_CHECK(!u.Conflict("Radar", {"Arm"}));
 }
+KT1_CASE("HUD-BUILD-LOCKED", "an upgrade names what must be installed first, step by step; what is installed or passed is open") {
+	Upgrades u;
+	u.all = {{"STEALTH", "back", ""}, {"REPAIR", "back", "STEALTH"}, {"CLOAK", "back", "REPAIR"}, {"TELE", "back", ""}};
+	KT1_CHECK(u.Locked("STEALTH", "").empty() && u.Locked("TELE", "STEALTH").empty());
+	KT1_CHECK(u.Locked("REPAIR", "") == "STEALTH" && u.Locked("CLOAK", "") == "STEALTH" && u.Locked("CLOAK", "TELE") == "STEALTH");
+	KT1_CHECK(u.Locked("REPAIR", "STEALTH").empty() && u.Locked("CLOAK", "STEALTH") == "REPAIR");
+	KT1_CHECK(u.Locked("CLOAK", "REPAIR").empty() && u.Locked("CLOAK", "CLOAK").empty() && u.Locked("REPAIR", "CLOAK").empty());
+}
 KT1_CASE("HUD-BUILD-SUITE-QUEUE", "17-222 queued removals reset the correct slot, including installs before that removal") {
 	Upgrades set;
 	set.all = {{"ENG2", "left", ""}, {"ENG3", "left", "ENG2"}, {"Pod", "back", ""}, {"Repair", "left", ""}};

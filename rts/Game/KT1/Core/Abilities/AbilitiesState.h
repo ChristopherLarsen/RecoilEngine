@@ -302,6 +302,7 @@ struct State {
 	bool TakeOver(int32_t station);       // the new station takes the drones with their work; false: none are passing
 	bool Given(int32_t drone, Work work) const;   // whether its station or carrier has given the drone this work
 	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
+	bool Unlocked(const Upgraded& now, int32_t name) const;      // the owner 2027-01-01: what it needs is installed, not merely queued
 	bool CanStart(const Upgraded& u, Task kind, int32_t which) const;
 	void Project(Upgraded& u, Task kind, int32_t which) const;   // UI-253: apply earlier orders to a copy
 	void Install(Upgraded& u, const Upgrade& up) const;
