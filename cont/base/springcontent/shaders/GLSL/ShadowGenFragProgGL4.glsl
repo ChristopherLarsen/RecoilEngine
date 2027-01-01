@@ -54,6 +54,8 @@ void main() {
 	float kt1High = (kt1Place.y - kt1Frame.y) * kt1Frame.z;
 	if (kt1Frame.x >= 0.0 && kt1Look == 3) {
 		if (kt1BlockMissing(kt1High, 1.0 / kt1Frame.z)) discard;
+	} else if (kt1Frame.x >= 0.0 && kt1Look == 2) { // KT1 hook: build look 2: not yet poured, only its outline there (as in the model pass)
+		if (kt1Frame.x < 1.0 && kt1High > kt1Frame.x * 1.10 - 0.03) discard;
 	} else if (kt1Frame.x >= 0.0) {
 		float seam, fine, grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 		if (kt1Framed(kt1Place, kt1High, kt1Frame.x, 1.0 / kt1Frame.z, kt1Dx, kt1Dy, grain, seam, fine) == FRAME_NONE) discard;

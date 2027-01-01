@@ -98,8 +98,8 @@ uniform vec4 clipPlane1 = vec4(0.0, 0.0, 0.0, 1.0); //lower construction clip pl
 out Data {
 	vec4 uvCoord;
 	vec3 kt1Place; // KT1 hook: build look 4: in the model
-	flat vec3 kt1Frame; // and the share built (under 0: neither look), its foot, 1 / its height
-	flat int kt1Look; // 4, or 3 of a mesh that is not cut into its blocks
+	flat vec3 kt1Frame; // and the share built (under 0: none of these looks), its foot, 1 / its height
+	flat int kt1Look; // 2, 4, or 3 of a mesh that is not cut into its blocks
 };
 out float gl_ClipDistance[2];
 
@@ -355,7 +355,7 @@ void main(void)
 	vec4 kt1Layer = kt1Uni[instData.y].v[6]; // KT1 hook: build look 4
 	kt1Place = modelPos.xyz;
 	kt1Look = int(kt1Layer.y * 0.5);
-	bool kt1Site = kt1Layer.w > 0.0 && (kt1Look == 4 || (kt1Look == 3 && B.z <= 700.0));
+	bool kt1Site = kt1Layer.w > 0.0 && (kt1Look == 2 || kt1Look == 4 || (kt1Look == 3 && B.z <= 700.0));
 	kt1Frame = kt1Site ? vec3(float(2 * kt1Look + 1) - kt1Layer.y, kt1Layer.zw) : vec3(-1.0, 0.0, 0.0);
 
 	// do interpolation
