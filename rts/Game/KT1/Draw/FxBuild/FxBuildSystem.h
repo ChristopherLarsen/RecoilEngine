@@ -8,6 +8,8 @@
 
 #include <array>
 #include <map>
+#include <span>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -93,6 +95,7 @@ private:
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);
+	std::span<const SkinPoint> SkinOf(int defId);   // SkinLoad.cpp
 	void StepReclaimEnds(const DrawContext& ctx);
 	void StepFinishes(const DrawContext& ctx);
 	void GatherFrames(const DrawContext& ctx);
@@ -134,6 +137,7 @@ private:
 	std::vector<Ask> asks;
 	std::vector<Core::Fx::BuildSample> work;  // the samples where they are drawn this frame
 	std::vector<BuilderIn> builders;
+	std::unordered_map<int, std::vector<SkinPoint>> skins;   // by unit type; `builders` points into it
 	std::vector<FrameIn> frames;
 	std::vector<int32_t> banded;              // the framed units, nearest first
 	std::vector<int32_t> worked;              // scratch: the units a builder works at, ascending

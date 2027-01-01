@@ -94,7 +94,11 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 
 // DESIGN: scan across the near face of a rising Human build. The builder's bearing
 // sets the sweep axis. Other forms and repairs still seek sampled pieces.
-Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, bool* basePick) {
+Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const Zap* previous, Random& random, const Vec3* capAxis, bool* basePick, const Skin& skin) {
+	const bool rising = faction == static_cast<int32_t>(Core::Fx::Faction::Human) && w.kind == BuildWork::Build && w.targetBuild < 1.0f;
+	if (!skin.points.empty() && !rising)   // never beside the target, whatever its shape
+		return PickSkin(skin, {w.source, w.targetMid, previous != nullptr ? &previous->to : nullptr, w.targetBase,
+			w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight, RadiusOf(w)}, random);
 	// A finished generator keeps the same corner vertices. Repair can arrive as curBuild or Repair.
 	const bool insetEdges = faction == static_cast<int32_t>(Core::Fx::Faction::Arachnid) &&
 		(w.kind == BuildWork::Build || (w.kind == BuildWork::Repair && w.targetBuild >= 1.0f));
@@ -102,7 +106,7 @@ Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const 
 	const float radius = RadiusOf(w);
 	const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight;
 	// A builder's curBuild also points at a fully built unit under repair. Only a rising site has a seam.
-	if (faction == static_cast<int32_t>(Core::Fx::Faction::Human) && w.kind == BuildWork::Build && w.targetBuild < 1.0f) {
+	if (rising) {
 		const float dx = w.source.x - w.targetMid.x, dz = w.source.z - w.targetMid.z;
 		const float length = std::hypot(dx, dz);
 		if (length > Shape::SHORT_BEAM) {
@@ -112,6 +116,7 @@ Vec3 Contact(const BeamsConfig& c, const BuildSample& w, int32_t faction, const 
 			const float along = (last < 0.0f ? 0.38f : -0.38f) * radius;   // DESIGN: opposite end of the seam
 			const float nearSide = 0.32f * radius;   // DESIGN: seam offset towards the builder
 			point = {w.targetMid.x + nx * nearSide - nz * along, top, w.targetMid.z + nz * nearSide + nx * along};
+			if (!skin.points.empty()) point = OntoSkin(skin, point, top, radius);   // a shipyard is narrower than the sweep
 		}
 	}
 	// A low piece plus jitter can put the whole shower under the floor.
@@ -182,7 +187,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
 		bool basePick = false;
-		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick);
+		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick, b.skin);
 		Vec3 next = raw;
 		if (basePick && b.faction == Core::Fx::Faction::Grey && b.greyPanel.up.y >= 0.996f) {
 			const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight + c.weld.over;

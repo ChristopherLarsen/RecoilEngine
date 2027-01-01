@@ -1,0 +1,38 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxBuild: the surface points (SiteSkin.h) of a unit type's model, made when a builder first works at one.
+
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+
+namespace KT1::FxBuild {
+
+std::span<const SkinPoint> System::SkinOf(int defId) {
+	const auto [it, fresh] = skins.try_emplace(defId);
+	if (!fresh) return it->second;
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
+	const S3DModel* model = def != nullptr ? def->LoadModel() : nullptr;
+	if (model == nullptr) return {};
+	constexpr int32_t POINTS = 256;   // DESIGN: a point every three elmos on a land factory
+	std::vector<Core::Fx::Vec3> corners;
+	for (int i = 0; i < model->numPieces; ++i) {
+		const S3DModelPiece* piece = model->GetPiece(i);
+		const auto& from = piece->GetVerticesVec();
+		const auto& order = piece->GetIndicesVec();
+		for (size_t k = 0; k + 2 < order.size(); k += 3) {
+			for (size_t c = k; c < k + 3; ++c) {
+				const float3 p = piece->bposeTransform * from[order[c]].pos;
+				corners.push_back({p.x, p.y, p.z});
+			}
+		}
+	}
+	it->second = MakeSkin(corners, POINTS);
+	return it->second;
+}
+
+} // namespace KT1::FxBuild

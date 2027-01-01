@@ -502,6 +502,10 @@ void System::GatherBuilders(const DrawContext& ctx) {
 						b.hadeanFront = {vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ), true};
 				}
 			}
+			if (!target.icon && target.defId > 0 && Welds(s->kind)) {
+				const auto vec = [](const float3& v) { return Vec3{v.x, v.y, v.z}; };
+				b.skin = {SkinOf(target.defId), vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ)};
+			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
 				const auto* def = defs->Current(target.defId);
