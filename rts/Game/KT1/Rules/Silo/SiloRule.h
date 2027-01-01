@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Silo/SiloState.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "System/float3.h"
 
 class CUnit;
 struct UnitDef;

@@ -23,7 +23,7 @@ constexpr float WIDEST = 560.0f, NARROWEST = 200.0f, BESIDE = 84.0f, BELOW = 290
 constexpr float PART = 0.94f, EDGE = 28.0f, CARD = 28.0f;   // DESIGN: the share of the window, the dialog's padding, a card's frame and gap
 
 float PictureWidth(const Host& host) {
-	const auto* doc = host.Document();
+	auto* doc = host.Document();
 	auto* context = doc == nullptr ? nullptr : doc->GetContext();
 	if (context == nullptr) return NARROWEST;
 	const float ratio = std::max(0.1f, context->GetDensityIndependentPixelRatio());   // DESIGN: never by zero
