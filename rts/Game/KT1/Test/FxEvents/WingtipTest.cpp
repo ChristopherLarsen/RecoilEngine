@@ -52,7 +52,7 @@ KT1_CASE("FX-CONTRAIL-WING-SCOPE", "named trails win and other aircraft keep the
 	KT1_CHECK(!FighterWingPair(def, explicitNames, out));
 	KT1_CHECK(out[0] == 2 && out[1] == -1);
 	KT1_CHECK_EQ(ContrailPieces(wings, out), 0);
-	for (const auto name : {"t1_air_fight_x", "t1_air_bomb_a", "t1_air_bomb_z", "t1_air_scout_a", "t3_air_bomb_y", "t1_air_fight_a_2"})
+	for (const auto name : {"t1_air_fight_x", "t1_air_bomb_a", "t1_air_bomb_z", "t1_air_scout_a", "t3_air_torp_y", "t1_air_fight_a_2"})
 		KT1_CHECK(!FighterWingPair(Flyer(name), wings, out));
 	for (const auto name : {"t1_air_scout_y", "t1_air_fight_y", "t2_air_fight_y", "t3_air_fight_y", "t3_air_hbomb_y", "t1_air_fight_z"}) {
 		KT1_CHECK_EQ(ContrailPieces(wings, out), 0);
