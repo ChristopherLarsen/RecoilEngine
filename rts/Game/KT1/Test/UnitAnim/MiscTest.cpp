@@ -61,12 +61,19 @@ KT1_CASE("ANM-MISC-03", "cranes: a busy slot turns out with the weave and droops
 KT1_CASE("ANM-MISC-CRANE-WAY", "an air pad's crane turns to its own pad and lowers its arm, whichever way the model lays it out") {
 	const auto atan2 = [](float y, float x) { return std::atan2(y, x); };
 	const auto near = [](float a, float b) { return std::fabs(a - b) < 0.02f; };
-	const auto human = Misc::WayOf(0, 16.3f, 12.7f, 11.4f, atan2);       // the arm ahead, the pad at its right: the shared 48 degrees
-	KT1_CHECK(near(human.out, -0.838f) && human.axis == 0 && human.down == 1);
+	const auto human = Misc::WayOf(0, 16.3f, 12.7f, 11.4f, atan2);       // the arm ahead, the pad beside it at +x
+	KT1_CHECK(near(human.out, 0.838f) && human.axis == 0 && human.down == 1);
 	const auto arachnid = Misc::WayOf(12.2f, 0, 14.8f, 0, atan2);        // already over its pad
 	KT1_CHECK(near(arachnid.out, 0) && arachnid.axis == 2 && arachnid.down == -1);
 	const auto grey = Misc::WayOf(0, -6.7f, 4.2f, -4.2f, atan2);
-	KT1_CHECK(near(grey.out, 0.785f) && grey.axis == 0 && grey.down == -1);
+	KT1_CHECK(near(grey.out, -0.785f) && grey.axis == 0 && grey.down == -1);
+	// turned as the engine turns a piece (CQuaternion::FromEulerYPR is CMatrix44f::RotateEulerYXZ of minus the turn), the arm points at the pad
+	const auto over = [](const Misc::CraneWay& w, float armX, float armZ, float padX, float padZ) {
+		const float s = std::sin(w.out), c = std::cos(w.out), x = c * armX + s * armZ, z = c * armZ - s * armX;
+		return std::fabs(x * padZ - z * padX) < 0.01f * std::hypot(x, z) * std::hypot(padX, padZ) && x * padX + z * padZ > 0;
+	};
+	KT1_CHECK(over(human, 0, 16.3f, 12.7f, 11.4f) && over(grey, 0, -6.7f, 4.2f, -4.2f) && over(arachnid, 12.2f, 0, 14.8f, 0));
+	KT1_CHECK(over(Misc::WayOf(0, -3.8f, 4.9f, -1.7f, atan2), 0, -3.8f, 4.9f, -1.7f));
 	const Misc::CraneWay ways[4] = {human, arachnid, grey, arachnid};
 	const int32_t yaw[4] = {10, 11, 12, 13}, arm[4] = {20, 21, 22, 23};
 	std::vector<MiscCall> c;

@@ -97,11 +97,12 @@ namespace Misc {
 	// Where a crane of this model goes: the turn that brings it over its pad, and the axis and sign that lower its arm.
 	struct CraneWay { float out; int axis; float down; };
 	// (armX, armZ): which way the arm reaches at rest; (padX, padZ): where the pad is, both seen from the crane's own pivot.
-	// atan2 is the adapter's. A positive turn about y takes a piece from +x towards +z, one about x lowers +z, one about z raises +x.
+	// atan2 is the adapter's. A positive turn about y takes a piece from +z towards +x (CMatrix44f::RotateY of minus
+	// the turn), one about x lowers +z, one about z raises +x.
 	template<class Atan2>
 	CraneWay WayOf(float armX, float armZ, float padX, float padZ, Atan2 atan2) {
 		constexpr float PI = 3.14159265f;   // DESIGN: math constant
-		float out = atan2(armX, armZ) - atan2(padX, padZ);
+		float out = atan2(padX, padZ) - atan2(armX, armZ);
 		if (out > PI) out -= 2 * PI;
 		if (out < -PI) out += 2 * PI;
 		const bool across = armX * armX > armZ * armZ;
