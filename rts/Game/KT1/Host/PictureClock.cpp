@@ -5,6 +5,7 @@
 #include <array>
 
 #include "Game/KT1/Host/AsyncView.h"
+#include "Game/KT1/Prof/FrameLog.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Misc/SpringTime.h"
@@ -18,7 +19,8 @@ constexpr double NS_OF_MS = 1.0e6;   // DESIGN: nanoseconds   // KT1 lint: allow
 struct Slot { GLuint from = 0, to = 0; bool out = false; float idle = 0.0f; };   // idle: a cap's wait between the two, no work
 std::array<Slot, UNDER_WAY> slots;
 size_t write = 0, read = 0;
-bool watching = false, made = false, open = false;
+unsigned watching = 0;   // who, as bits of User
+bool made = false, open = false;
 float steps = 0.0f, idle = 0.0f, card = -1.0f;
 spring_time last = spring_notime;
 
@@ -41,13 +43,16 @@ void ReadCard() {
 
 } // namespace
 
-void Watch(bool on) {
-	if (on == watching) return;
-	watching = on;
-	steps = idle = 0.0f;
+void Watch(bool on, User user) {
+	if (on == ((watching & user) != 0)) return;
+	watching ^= user;
+	if (user == GUARD) {
+		steps = idle = 0.0f;
+		last = spring_notime;
+	}
+	if (watching != 0) return;
 	card = -1.0f;
-	last = spring_notime;
-	if (on || !made) return;
+	if (!made) return;
 	for (Slot& s : slots) {
 		glDeleteQueries(1, &s.from);
 		glDeleteQueries(1, &s.to);
@@ -57,15 +62,19 @@ void Watch(bool on) {
 	made = open = false;
 }
 
-void Step(float ms) { steps += ms; }
+void Step(float ms) {
+	steps += ms;
+	FrameLog::Step(ms);
+}
 void Idle(float ms) {
 	idle += ms;
+	FrameLog::Idle(ms);
 	if (open) slots[write].idle += ms;
 }
 
 void CardBegin() {
 	open = false;
-	if (!watching || !GLTimerQueriesSupported()) return;
+	if (watching == 0 || !GLTimerQueriesSupported()) return;
 	if (!made) {
 		for (Slot& s : slots) {
 			glGenQueries(1, &s.from);
@@ -99,6 +108,11 @@ Core::AutoCut::Picture Take() {
 	last = now;
 	steps = idle = 0.0f;
 	return p;
+}
+
+float Card() {
+	ReadCard();
+	return card;
 }
 
 } // namespace KT1::PictureClock

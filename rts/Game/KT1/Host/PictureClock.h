@@ -8,12 +8,14 @@
 #include "Game/KT1/Core/AutoCut/AutoCut.h"
 
 namespace KT1::PictureClock {
-	void Watch(bool on);             // off frees the card's queries
+	enum User : unsigned { GUARD = 1, FRAME_LOG = 2 };
+	void Watch(bool on, User user = GUARD);   // the card's queries are freed when nobody watches
 	void Step(float ms);             // Game.cpp SimFrame: a step's time
 	void Idle(float ms);             // a frame cap's wait
 	void CardBegin();                // Game.cpp Draw, first and last command to the card
 	void CardEnd();
-	Core::AutoCut::Picture Take();   // once a picture: the time since the last call
+	Core::AutoCut::Picture Take();   // FxGuard, once a picture: the time since the last call
+	float Card();                    // the newest picture the card has finished, ms; -1 unknown
 }
 
 #endif
