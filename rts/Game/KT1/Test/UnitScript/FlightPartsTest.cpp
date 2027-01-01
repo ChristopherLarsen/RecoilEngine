@@ -59,3 +59,15 @@ KT1_CASE("FLIGHT-PARTS-CRAWLERS", "every crawler run with all its pieces moves, 
 	pieces.erase("crawler_back3");
 	KT1_CHECK(US::CrawlerRuns(of).size() == 2);
 }
+
+KT1_CASE("FLIGHT-PARTS-HEAD-HOME", "a dying mast's head turns the short way to its rest or half a turn from it, in the same time from anywhere") {
+	constexpr float HALF = 3.14159265f;
+	for (int i = 0; i < 200; ++i) {
+		const float now = 2.0f * HALF * static_cast<float>(i) / 200.0f;
+		const auto [to, speed] = US::HeadHome(now);
+		KT1_CHECK(Near(to, 0.0f) || Near(to, HALF) || Near(to, 2.0f * HALF));
+		KT1_CHECK(std::fabs(to - now) <= 0.5f * HALF + 1e-4f);
+		KT1_CHECK(Near(speed * 0.6f, std::fabs(to - now)));
+	}
+	KT1_CHECK(US::HeadHome(0.0f).speed == 0.0f);
+}

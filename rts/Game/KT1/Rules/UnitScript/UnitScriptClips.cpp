@@ -136,6 +136,12 @@ bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float dept
 	if (role == CP::NONE) return false;
 	// every turn, move and spin stops where it is, a build or walk clip too
 	while (!anims.empty()) RemoveAnim(anims.back().animType, std::prev(anims.end()));
+	// a sensor head goes back to its rest, or half a turn from it, before the mast lies down: it is long one way and would end under it
+	if (const int head = definition->sensorPiece; definition->sensorSpin && head >= 0 && unit->unitDef->IsImmobileUnit() &&
+			CP::Find(set.clips[role], head, Y, true) == nullptr) {
+		const auto [rest, speed] = US::HeadHome(pieces[head]->GetRotation().y);
+		if (speed > 0.0f) Turn(head, Y, speed, rest);
+	}
 	State& s = *state;
 	s.fall = {};
 	s.fall.depth = facts.sinks ? depth : 0.0f;
