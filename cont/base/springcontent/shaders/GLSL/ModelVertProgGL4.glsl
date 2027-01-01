@@ -423,7 +423,11 @@ void main(void)
 	if (!staticModel) {
 		vec4 s5 = kt1Uni[instData.y].v[5];
 		uint b = GetUnpackedValue(bonesInfo.x, 0u) + (GetUnpackedValue(bonesInfo.z, 0u) << 8u);
-		if (s5.x > 0.5 && (s5.x < 1.5 || (b < 24u && ((uint(s5.y) >> b) & 1u) != 0u)))
+		if (s5.x > 2.5) {   // belts on a strip of their own: the side's own lane, along u only (TreadScroll.h BeltShift)
+			vec2 way = mix(kt1Uni[instData.y].v[4].xy, kt1Uni[instData.y].v[4].zw, clamp(timeInfo.w, 0.0, 1.0));
+			if (b < 24u && ((uint(s5.y) >> b) & 1u) != 0u) uvCoord.x -= way.x;
+			else if (b < 24u && ((uint(s5.z) >> b) & 1u) != 0u) uvCoord.x -= way.y;
+		} else if (s5.x > 0.5 && (s5.x < 1.5 || (b < 24u && ((uint(s5.y) >> b) & 1u) != 0u)))
 			uvCoord.xy += mix(kt1Uni[instData.y].v[4].xy, kt1Uni[instData.y].v[4].zw, clamp(timeInfo.w, 0.0, 1.0));
 	}
 

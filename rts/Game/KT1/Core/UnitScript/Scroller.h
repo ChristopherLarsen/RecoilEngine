@@ -26,6 +26,8 @@ struct ScrollerDef {
 	float side = 1.05f;   // DESIGN: near the original's 1.0 elmo either side of the centre
 	float mult = 0.21f;   // DESIGN: near the original's 0.2 fallback scroll multiplier
 	uint32_t treadMask = 0;   // 20-015: thread mode, the tread pieces (TreadScroll.h); 0: the whole model
+	float pitch = 0;          // a belt painted on its own strip of the model's texture: the length of one link in u. 0: an endless texture
+	uint32_t leftMask = 0;    // with a pitch: the belts on the +x side. treadMask then has those on the -x side
 };
 
 // what a unit keeps between steps; `sent` is the draw lane already written (Host/DrawWrites), not saved
@@ -76,7 +78,9 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 			t.seeded = false;
 			return;
 		}
-		if (in.x == t.prevX && in.z == t.prevZ) {   // no motion: no scroll, heading kept; the lanes settle (20-015: no drawn drift)
+		// no motion: no scroll, heading kept; the lanes settle (20-015: no drawn drift). Painted belts run against each other in a turn on the spot
+		const bool turns = def.pitch > 0 && in.heading != t.prevHeading;
+		if (in.x == t.prevX && in.z == t.prevZ && !turns) {
 			t.start[0] = t.end[0]; t.start[1] = t.end[1]; t.prevHeading = in.heading; return;
 		}
 		t.start[0] = t.end[0]; t.start[1] = t.end[1];
@@ -91,6 +95,11 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 		const float trailZ = (in.z - rz * def.side) - (t.prevZ - qz * def.side);
 		t.end[0] += (leadX * ax + leadZ * az) * def.mult;
 		t.end[1] += (trailX * ax + trailZ * az) * def.mult;
+		// one link looks as the next: both ends of the beat go back together by whole links, so the offset never leaves the strip
+		if (def.pitch > 0) for (int lane = 0; lane < 2; ++lane) {
+			const float whole = std::floor(t.start[lane] / def.pitch) * def.pitch;
+			t.start[lane] -= whole; t.end[lane] -= whole;
+		}
 		break;
 	}
 	}

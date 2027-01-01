@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <span>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Move/LayerTransition.h"
@@ -409,9 +410,10 @@ void CKT1UnitScript::Scrollers(int f) {
 	US::Step(d, tr, {unit->pos.x, unit->pos.z, hd, unit->GetTransporter() != nullptr}, elapsed * US::SCROLL_RATE / GAME_SPEED);
 	if (tr.sent && tr.start[0] == start[0] && tr.start[1] == start[1] && tr.end[0] == end[0] && tr.end[1] == end[1]) return;
 	const bool treads = d.mode == US::ScrollMode::Thread && d.treadMask != 0;   // 20-015: slot 4 mode, slot 5 the tread pieces
-	const float values[6] = {tr.start[0], tr.start[1], tr.end[0], tr.end[1], treads ? US::SCROLL_TREADS : US::SCROLL_ALL,
-		static_cast<float>(treads ? d.treadMask : 0u)};
-	KT1::DrawWrite::SetUnitUniforms(unit->id, 0, values);
+	const bool belts = d.mode == US::ScrollMode::Thread && d.pitch > 0;
+	const float values[7] = {tr.start[0], tr.start[1], tr.end[0], tr.end[1], belts ? US::SCROLL_BELTS : (treads ? US::SCROLL_TREADS : US::SCROLL_ALL),
+		static_cast<float>(treads || belts ? d.treadMask : 0u), static_cast<float>(d.leftMask)};
+	KT1::DrawWrite::SetUnitUniforms(unit->id, 0, std::span(values, belts ? 7 : 6));
 	tr.sent = true;
 }
 

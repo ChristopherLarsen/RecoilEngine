@@ -17,6 +17,7 @@ namespace KT1::Core::UnitScript {
 
 constexpr int TREAD_MAX_PIECE = 24;      // DESIGN: the mask rides in one float slot, exact to 24 bits
 constexpr float SCROLL_ALL = 1.0f;       // DESIGN: slot 4 value: the whole model scrolls
+constexpr float SCROLL_BELTS = 3.0f;     // DESIGN: slot 4 value: slot 5 has the belts on the -x side, slot 6 those on the +x side; each takes its own lane, along u only
 constexpr float SCROLL_TREADS = 2.0f;    // DESIGN: slot 4 value: only the pieces in the slot 5 mask scroll
 
 // the offset drawn at `frac` (0: beat start, 1: beat end) of the beat; frac is clamped, as the shader's mix
@@ -41,6 +42,14 @@ inline bool PieceScrolls(float mode, float mask, int piece) {
 	if (mode < 1.5f) return true;
 	if (piece < 0 || piece >= TREAD_MAX_PIECE) return false;
 	return ((static_cast<uint32_t>(mask) >> piece) & 1u) != 0;
+}
+
+// what is added to u of a belt piece at `frac` of the beat, as the shader works it out. u rises to the rear along the lower run, which goes
+// to the rear while the unit drives forward: the picture moves that way, so u goes down. Lane 0 is the -x side's way, lane 1 the +x side's
+inline float BeltShift(const float start[2], const float end[2], uint32_t right, uint32_t left, int piece, float frac) {
+	if (PieceScrolls(SCROLL_TREADS, static_cast<float>(right), piece)) return -Interp(start[0], end[0], frac);
+	if (PieceScrolls(SCROLL_TREADS, static_cast<float>(left), piece)) return -Interp(start[1], end[1], frac);
+	return 0.0f;
 }
 
 // the comma (or space) separated piece names of the field

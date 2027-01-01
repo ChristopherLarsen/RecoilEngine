@@ -648,6 +648,15 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 			}
 			if (US::Dropped(treads) > 0) LOG_L(L_WARNING, "[KT1] UnitScript: scroll_tread pieces past index %d do not scroll", US::TREAD_MAX_PIECE - 1);
 			S.treadMask = US::TreadMask(treads);
+			if (S.pitch = std::max(0.0f, static_cast<float>(D.Num("scroll_pitch", 0))); S.pitch > 0) {   // belts: the fields are in the model file's lengths
+				S.side *= in.scale;
+				S.mult /= in.scale;
+				std::vector<int> left, right;
+				const auto& parts = def.LoadModel()->pieceObjects;
+				for (const int p : treads) (parts[p]->goffset.x + (parts[p]->mins.x + parts[p]->maxs.x) * 0.5f > 0 ? left : right).push_back(p);   // DESIGN: its middle
+				S.leftMask = US::TreadMask(left);
+				S.treadMask = US::TreadMask(right);
+			}
 		}
 		else if (scroll == "manual") S.mode = US::ScrollMode::Manual;
 		else if (scroll == "pingpong" && D.Has("ping1") && D.Has("ping1_dur") && D.Has("pong1") && D.Has("pong1_dur")
