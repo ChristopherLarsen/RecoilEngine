@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -31,7 +32,8 @@ namespace U = HudUnits;
 using Core::HudKit::Fmt;
 
 constexpr char NAME[] = "HudTutorial";
-constexpr const char* AVOID[] = {"eco", "session", "minimap", "orders", "build", "selstrip", "groups", "ucard", "clockbar", "alerts", "status"};
+constexpr const char* AVOID[] = {"eco", "session", "minimap", "orders", "build", "selstrip", "groups", "ucard", "clockbar", "alerts", "status",
+	"bars", "info", "chat-chip", "pan-ping"};   // the last line: in the Bulkhead look alone
 constexpr float MESSAGE = 6.0f;           // DESIGN: seconds a message shows
 constexpr float PAN = 150.0f, ZOOM = 0.1f;   // PLACEHOLDER (plan section 5): elmos moved, share of the distance
 constexpr float CLEARED = 0.5f;           // DESIGN: seconds; the cleared selection takes effect a frame later
@@ -318,13 +320,14 @@ private:
 	// ---- the panel's place ----
 	std::optional<C::Area> Area(const std::string& id) const {
 		constexpr float LEAST = 4.0f;         // DESIGN: pixels
-		const auto r = hidden ? std::nullopt : HudKit::PanelRect(id);
+		// the Bulkhead look folds the session buttons away: the button that opens them stands for them
+		const auto r = hidden ? std::nullopt : HudKit::PanelRect(id == "session" && Bulkhead() ? "sc-menu" : id);
 		if (!r || r->width < LEAST || r->height < LEAST) return std::nullopt;
 		return C::Area{r->x, r->y, r->width, r->height};
 	}
 	std::vector<std::string> Hits(const C::Area& a) const {
 		std::vector<std::string> out;
-		for (const char* id: AVOID) if (const auto b = Area(id); b && C::Overlap(a, *b)) out.push_back(id);
+		for (const char* id: AVOID) if (const auto b = Area(id); b && C::Overlap(a, *b) && (Bulkhead() || std::string_view(id) != "info")) out.push_back(id);
 		return out;
 	}
 	C::Area Spot(float w, float h, float k) const {   // the first of some places that hides no shown panel
