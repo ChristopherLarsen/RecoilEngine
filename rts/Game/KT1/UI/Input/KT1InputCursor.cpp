@@ -188,6 +188,7 @@ private:
 		for (const auto& f: FILES) Call("Spring.ReplaceMouseCursor", {std::string(f.slot), file(f.kind), false});
 		for (const auto& n: NAMES) Call("Spring.AssignMouseCursor", {std::string(n.slot), file(n.kind), true, false});
 		for (const char* kind: OWN) Call("Spring.AssignMouseCursor", {I::CursorName(kind), file(kind), true, false});
+		for (const char* kind: I::HOVER_KINDS) Call("Spring.AssignMouseCursor", {I::CursorName(kind), file(kind), true, false});
 	}
 	void ReadShot() {                      // gamedata/cmd_values.lua shot
 		shot.reset();

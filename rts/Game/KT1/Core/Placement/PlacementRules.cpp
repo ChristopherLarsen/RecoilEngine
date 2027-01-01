@@ -89,6 +89,10 @@ void Samples(const Rect& rect, float stride, std::vector<Point>& out) {
 		for (const double z: zs) out.push_back({static_cast<float>(x), static_cast<float>(z)});   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 }
 
+void MarkBuilder(std::vector<SiteUnit>& units, int builder, bool itsTurn) {
+	for (SiteUnit& u : units) u.builder = itsTurn && u.id == builder;
+}
+
 void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units, Blockers& b) {
 	b = Blockers{};
 	std::vector<int> sorted(units.size());

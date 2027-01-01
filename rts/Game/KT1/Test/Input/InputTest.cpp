@@ -281,6 +281,10 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	KT1_CHECK(HoverOrderCursor(75, false) == "load" && HoverOrderCursor(76, false) == "load" && HoverOrderCursor(80, false) == "unload");
 	KT1_CHECK(HoverOrderCursor(90, false) == "Reclaim" && HoverOrderCursor(90, true) == "SpReclaimUnavailable");
 	KT1_CHECK(HoverOrderCursor(10, false).empty() && HoverOrderCursor(20, false).empty() && HoverOrderCursor(0, false).empty());
+	for (const int cmd: {25, 40, 75, 76, 80, 130}) {   // playtest 12-31, bug 6: these had a name and no picture behind it
+		const auto kind = HoverOrderCursor(cmd, false);
+		KT1_CHECK(std::any_of(HOVER_KINDS.begin(), HOVER_KINDS.end(), [&](const char* k) { return kind == k; }));
+	}
 	CursorFacts s;
 	s.hover = true;
 	s.hoverOrder = HoverOrderCursor(130, false);
