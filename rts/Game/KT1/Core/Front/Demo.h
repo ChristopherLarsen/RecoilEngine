@@ -202,11 +202,11 @@ struct DemoName {
 	std::string own;                         // the player's name for the file; "" for a name of the recorder
 	// a unix time as Read writes a file name's
 	static std::string Date(int64_t unixTime) {
-		namespace c = std::chrono;
-		const c::sys_seconds t{c::seconds(unixTime)};
-		const auto day = c::floor<c::days>(t);
-		const c::year_month_day d{day};
-		const c::hh_mm_ss clock{t - day};
+		namespace calendar = std::chrono;
+		const calendar::sys_seconds t{calendar::seconds(unixTime)};
+		const auto day = calendar::floor<calendar::days>(t);
+		const calendar::year_month_day d{day};
+		const calendar::hh_mm_ss clock{t - day};
 		const auto two = [](int64_t v) { return (v < 10 ? "0" : "") + std::to_string(v); };   // DESIGN: two digits
 		return std::to_string(static_cast<int>(d.year())) + "-" + two(static_cast<unsigned>(d.month())) + "-" + two(static_cast<unsigned>(d.day())) + " "
 			+ two(clock.hours().count()) + ":" + two(clock.minutes().count()) + ":" + two(clock.seconds().count());
