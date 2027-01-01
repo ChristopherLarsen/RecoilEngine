@@ -217,7 +217,15 @@ void CKT1UnitScript::FireSpins() {
 	for (size_t i = 0; i < d.weapons.size() && i < unit->weapons.size(); ++i) {
 		const WeaponDef& w = d.weapons[i];
 		if (w.fireSpin < 0) continue;
-		const bool firing = unit->weapons[i]->salvoLeft > 0 || (i < s.unit.W.size() && s.unit.W[i].charging);
+		// several weapons may share one barrel cluster: its last one answers for all of them
+		bool firing = false, last = true;
+		for (size_t k = 0; k < d.weapons.size() && k < unit->weapons.size(); ++k) {
+			if (d.weapons[k].fireSpin != w.fireSpin) continue;
+			last = last && k <= i;
+			firing = firing || unit->weapons[k]->salvoLeft > 0 || (k < s.unit.W.size() && (s.unit.W[k].charging
+				|| (d.weapons[k].fireSpinAfter > 0 && gs->GetLuaSimFrame() - s.unit.W[k].aimFrame < d.weapons[k].fireSpinAfter)));
+		}
+		if (!last) continue;
 		if (firing) Spin(w.fireSpin, w.fireSpinAxis, w.fireSpinSpeed, w.fireSpinAccel);
 		else StopSpin(w.fireSpin, w.fireSpinAxis, w.fireSpinAccel);
 	}
@@ -299,6 +307,7 @@ void CKT1UnitScript::Deactivate() {
 int CKT1UnitScript::QueryNanoPiece() { return definition->nano; }
 int CKT1UnitScript::QueryBuildInfo() {
 	if (definition->kind != Base::Factory) return -1;
+	if (definition->padPiece >= 0) return definition->padPiece;
 	const int pad = KT1::MusterGate::Pad(unit);
 	return pad >= 0 ? pad : definition->base;
 }

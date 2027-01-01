@@ -123,7 +123,8 @@ void CFactory::PreInit(const UnitLoadParams& params)
 float3 CFactory::CalcBuildPos(int buildPiece, const UnitDef* buildeeDef)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float3 relBuildPos = script->GetPiecePos((buildPiece < 0)? script->QueryBuildInfo() : buildPiece);
+	float3 relBuildPos = script->GetPiecePos((buildPiece < 0)? script->QueryBuildInfo() : buildPiece);
+	if (script->KT1BuildsLow()) relBuildPos.y = 0.0f;   // KT1: inside a silo, under its hatch
 	const float3 absBuildPos = this->GetObjectSpacePos(relBuildPos);
 	// supcom: on the platform; a shipyard builds beside its dock
 	return float3(absBuildPos.x, SupComFactoryPad::OnDeck(this, absBuildPos), absBuildPos.z) + SupComFactoryPad::Berth(this, buildeeDef);

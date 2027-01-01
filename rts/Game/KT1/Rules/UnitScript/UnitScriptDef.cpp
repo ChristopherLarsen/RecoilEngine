@@ -318,19 +318,17 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		if (d.commandUnit) RestMounts(d);   // torso-rest (L23715): the plain script's command unit rests its mounts too
 		return d;
 	}
-	// An older install may still have the rotor model. Bind only the named
-	// R6 joints, never the old rotor pieces or a whole pod.
 	const auto modelName = cp.find("art_model");
-	if (def.name == "t3_air_gun_a" || (modelName != cp.end() && modelName->second == "t3_air_gun_a"))
+	if (in.desc.Is1("vector_rig"))   // the description's word for it: two outlets, a twin nose gun on slides, sinking feet
 		d.vtol = US::RocketVtol::Bind([&](const char* name) { return in.P(name); });
 	if (d.kind == Base::Combat) ReadAimWeapons(def, in, d);
 	if (d.vtol.Active()) {
 		if (!d.vtol.Twin() || d.base < 0 || in.P("gear1") < 0 || in.P("gear2") < 0 ||
 		    d.weapons.empty() || d.weapons[0].yaw < 0 || d.weapons[0].pitch < 0 ||
 		    d.weapons[0].barrelb < 0 || in.P("muzzle1") < 0)
-			throw content_error("incomplete T3-AIR-GUN-A vector rig");
+			throw content_error(def.name + ": vector_rig, but the model lacks some of its pieces");
 		if (d.weapons.size() > 1 && (d.weapons[1].yaw < 0 || d.weapons[1].pitch < 0 || in.P("muzzle2") < 0))
-			throw content_error("incomplete T3-AIR-GUN-A rail rig");
+			throw content_error(def.name + ": vector_rig, but the model lacks the rail gun's pieces");
 	}
 	// Spit Mound R2 encodes its parked bore in a single direction vertex.
 	// R1's empty muzzle keeps its original binding. Preserve the weapon's arc and recoil band.
@@ -557,7 +555,9 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		char name[32] = {};
 		int axis = 2;
 		float dps = 0, dps2 = 0;
-		if (std::sscanf(fire.c_str(), "%31[^:]:%d:%f:%f", name, &axis, &dps, &dps2) == 4 && axis >= 0 && axis <= 2) {
+		float after = 0;   // the fifth value, seconds
+		if (std::sscanf(fire.c_str(), "%31[^:]:%d:%f:%f:%f", name, &axis, &dps, &dps2, &after) >= 4 && axis >= 0 && axis <= 2) {
+			w.fireSpinAfter = static_cast<int>(std::max(0.0f, after) * GAME_SPEED + 0.5f);
 			w.fireSpin = in.P(name);
 			w.fireSpinAxis = axis;
 			w.fireSpinSpeed = Rad(dps);
@@ -1033,6 +1033,8 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	F.open = open == "none" ? UA::FN_OPEN_NONE : (open == "opens_once" ? UA::FN_OPEN_ONCE : UA::FN_OPEN_FUNCTION);
 	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights") || !out.gaugeBars.empty(); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
 	F.carrier = D.Is1("a_carrier"); F.cpose = D.Is1("a_cpose"); F.gear = D.Is1("a_gear"); F.h = h;
+	out.padPiece = in.P(D.Str("pad_piece"));
+	out.orbitBase = def.customParams.contains("kt1_orbitbase_child");
 	F.openS = std::max(0.0f, static_cast<float>(D.Num("a_open_s", 0)));   // anim-open-clips: the unit's open clip length
 	out.holdS = std::max(0.0f, static_cast<float>(D.Num("a_hold_s", 0)));
 	// a model with a "missile" piece has its door halves moved by the Silo rule, and t2_tml_x turns its own lids

@@ -25,6 +25,11 @@ constexpr int32_t NONE = -1;
 // XEB2402_aopen.sca, XEB2402_aopen01.sca)
 constexpr float ARMS_S = 3.3333f, CAGE_S = 1.6667f;
 
+// what the base's hatch and arm do. OPEN: the hatch is open; CLEAR: the arm is out of the way too, the satellite is there or just leaving
+enum class Way { SHUT, OPEN, CLEAR };
+// a satellite this near its base, elmos, has not left yet
+constexpr float NEAR_UP = 45.0f, NEAR_ASIDE = 30.0f;   // DESIGN: over the top of the tallest base, and its half width and a little
+
 struct State {
 	std::map<int32_t, int32_t> child;   // base unit id -> its child (NONE: none); ordered: determinism
 	// Bases die and change hands after the rule's step; their children follow at the next one: a save between the two holds them
@@ -67,6 +72,11 @@ struct State {
 		if (it == held.end() || step < it->second) return false;
 		held.erase(it);
 		return true;
+	}
+	// `near`: the finished child is at the base
+	Way WayOf(int32_t base, bool near) const {
+		if (making.count(base) != 0 || opens.count(base) != 0) return Way::OPEN;
+		return near || held.count(base) != 0 ? Way::CLEAR : Way::SHUT;
 	}
 	// a satellite order given by hand: refused while the base has a living satellite or one already ordered (queued or in
 	// the build); `ordered` counts the base's queued and current satellite orders
