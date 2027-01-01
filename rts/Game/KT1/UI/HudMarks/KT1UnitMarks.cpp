@@ -261,7 +261,7 @@ private:
 		shown = held || ghost;
 		const auto& eye = camera->GetPos();
 		// playtest 1290 bug 11 (owner 2026-12-31): the faint lines of normal play are off unless the option is on
-		beams = !shown && ProfileIs("adjacencylinks", true) && eye.y - U::Height(eye.x, eye.z) < BEAM_HEIGHT;
+		beams = !shown && ProfileIs("adjacencylines", true) && eye.y - U::Height(eye.x, eye.z) < BEAM_HEIGHT;
 		ghostLinks.clear();
 		if (!shown && !beams) return;
 		if (clock >= nextScan) {
