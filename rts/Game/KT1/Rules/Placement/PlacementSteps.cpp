@@ -275,7 +275,7 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
 	out.units = UnitsOn(site);
 	// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
-	for (P::SiteUnit& r : out.units) r.builder = builder != nullptr && r.id == builder->id;
+	P::MarkBuilder(out.units, builder != nullptr ? builder->id : -1, builder != nullptr && FrontIs(*builder, def, bx, bz, facing));
 	P::SortBlockers(site, team, out.units, out.b);
 	std::vector<int> ask = out.b.move;
 	if (askBusy) ask.insert(ask.end(), out.b.busy.begin(), out.b.busy.end());
@@ -607,6 +607,12 @@ std::optional<Site> PlacementRule::Front(const CUnit& u) const {
 	Site s;
 	if (q.empty() || !BuildOrder(q.front(), s)) return std::nullopt;
 	return s;
+}
+
+// whether that site is the order the builder is on
+bool PlacementRule::FrontIs(const CUnit& u, int def, float x, float z, int facing) const {
+	const std::optional<Site> s = Front(u);
+	return s && s->facing == facing && P::SameBuildSite(def, Rect(def, x, z, facing), s->def, Rect(s->def, s->x, s->z, s->facing));
 }
 
 // whether the builder still has the order (another gadget or the engine may have turned it down after this one)

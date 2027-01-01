@@ -373,6 +373,19 @@ KT1_CASE("BLD-001-HELPER", "a guard or co-builder at rest steps off ahead of its
 	KT1_CHECK((Run(Site(1000, 1000), {U(1, 0, 1000, 1000, turns)}).b.move == std::vector<int>{0}));
 }
 
+// Playtest 12-31, bug 3: three engineers at a generator, Shift and a site under their feet: they left the generator half built
+KT1_CASE("BLD-005-QUEUED", "a builder at other work stays there while the site it stands on waits in its queue, and steps off when its turn comes") {
+	std::vector<SiteUnit> units{U(1, 0, 1000, 1000, {false}), U(2, 0, 990, 1000, {false}), U(3, 0, 1000, 990)};
+	MarkBuilder(units, 1, false);
+	const Result queued = Run(Site(1000, 1000), units);
+	KT1_CHECK((queued.b.move == std::vector<int>{2}));   // the idle one alone
+	KT1_CHECK((queued.b.busy == std::vector<int>{0, 1}));
+	MarkBuilder(units, 1, true);
+	const Result begun = Run(Site(1000, 1000), units);
+	KT1_CHECK((begun.b.move == std::vector<int>{0, 2}));
+	KT1_CHECK((begun.b.busy == std::vector<int>{1}));
+}
+
 KT1_CASE("BLD-P1-E", "bounded: with no free ground, no spot and at most clear_max_tests tests") {
 	int tests = 0;
 	const Result r = Run(Site(1000, 1000, 48), {U(1, 0, 1000, 1000)}, [&](float, float, const SiteUnit&) { ++tests; return false; });
