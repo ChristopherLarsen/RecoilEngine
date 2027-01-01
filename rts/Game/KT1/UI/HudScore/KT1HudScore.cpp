@@ -334,8 +334,8 @@ private:
 		NoRush(clock->frozenSeconds.value_or(clock->seconds));
 		Defeats(view->rows);
 		// Only older layouts without the central clock need a second speed readout.
-		if (!CentralClock()) HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
-		HudKit::Text("sb-units", full ? "" : "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
+		if (!CentralClock()) HudKit::Text("sb-speed", "Speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
+		HudKit::Text("sb-units", full ? "" : "Units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
 		Attribute("sb-units", "tip", "Unit count and unit cap for the viewed army");
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
 		const auto id = GameId();

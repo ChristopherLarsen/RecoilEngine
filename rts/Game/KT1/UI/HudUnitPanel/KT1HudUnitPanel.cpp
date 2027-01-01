@@ -303,6 +303,10 @@ private:
 		for (int k = 0; on >= 0 && k < segments; ++k) band->GetChild(k)->SetClass("f", k < on);
 	}
 
+	static void Fit(const char* id, const std::string& line) {
+		const auto fit = Core::HudUnitPanel::FitClass(line);
+		for (const char* name: {"fit1", "fit2"}) HudKit::Class(id, name, fit == name);
+	}
 	void Deck(const HudUnitPanelFacts& facts, const std::string& state) {
 		const auto& s = facts.summary;
 		const bool single = facts.selection.count == 1;
@@ -312,12 +316,13 @@ private:
 			if (auto* el = HudKit::El(id)) HudKit::Attribute(*el, "tip", value + detail);
 		};
 		if (!single) field("uc-name", label("hud.unit.units", facts.selection.count));
-		const auto line = single && state != "Active" && state != "Idle" ? state : s.ActivityLine(single);
+		const auto line = Core::HudUnitPanel::Capital(single && state != "Active" && state != "Idle" ? state : s.ActivityLine(single));
 		// what is built stands with its name in the build panel beside this card; here it has no room
 		const auto brief = single && facts.activity.building ? line.substr(0, line.find(DOT)) : line;
 		field("uc-state", brief);
 		if (auto* el = HudKit::El("uc-state"); el != nullptr && brief != line) HudKit::Attribute(*el, "tip", line);
-		Class("uc-state", "idle", line == "idle");
+		Class("uc-state", "idle", line == "Idle");
+		Fit("uc-state", brief);
 		if (!facts.knownStats) {
 			Text("uc-vet", "");
 			field("uc-stats", "");
@@ -361,6 +366,7 @@ private:
 		}
 		if (c.jobPercent) numbers += std::string(DOT) + "JOB " + std::to_string(*c.jobPercent) + "%";
 		Text("uc-nums", numbers);
+		if (deck) Fit("uc-nums", numbers);
 		if (deck) if (auto* el = HudKit::El("uc-nums")) HudKit::Attribute(*el, "tip", numbers);
 		if (!deck) {
 			Text("uc-state", Esc(c.state));

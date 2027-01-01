@@ -190,7 +190,7 @@ private:
 		for (const int id : U::CarriedIds(L, unit)) {
 			if (const auto* carried = U::Of(L, id)) {
 				const auto given = U::GivenName(id);
-				cargo.push_back(given.empty() ? carried->title : given);
+				cargo.push_back(given.empty() ? HudData::UnitName(carried->name, carried->title) : given);
 			}
 		}
 		if (!cargo.empty()) rows += D::RowRml({"Cargo", K::NameList(cargo)});
@@ -213,7 +213,7 @@ private:
 						}
 						if (assists || !o.internal) break;
 					}
-					if (assists) helpers.push_back(d->title);
+					if (assists) helpers.push_back(HudData::UnitName(d->name, d->title));
 				}
 			}
 			if (!helpers.empty()) rows += D::RowRml({"Assisting", K::NameList(helpers)});
@@ -231,7 +231,7 @@ private:
 			if (const auto* named = K::NamedOrder(o.id, guarded != nullptr && guarded->buildSpeed > 0.0f)) rows += K::OrderIcon(*named) + named->label;
 			else if (o.id < 0) {
 				const auto* built = U::Find(-o.id);
-				rows += "Build " + Esc(built == nullptr ? "#" + std::to_string(-o.id) : built->title);
+				rows += "Build " + Esc(built == nullptr ? "#" + std::to_string(-o.id) : HudData::UnitName(built->name, built->title));
 			} else {
 				const auto name = U::CommandName(o.id);
 				rows += Esc(name.empty() ? "Order " + std::to_string(o.id) : name);
@@ -268,7 +268,7 @@ private:
 		std::string cells;
 		for (const auto& r: D::Runs(ids)) {
 			const auto* d = U::Find(r.def);
-			cells += "<span class=\"ud-q\">" + Esc(d == nullptr ? "#" + std::to_string(r.def) : d->title) + " <span class=\"n\">x" + std::to_string(r.count) + "</span></span>";
+			cells += "<span class=\"ud-q\">" + Esc(d == nullptr ? "#" + std::to_string(r.def) : HudData::UnitName(d->name, d->title)) + " <span class=\"n\">x" + std::to_string(r.count) + "</span></span>";
 		}
 		return cells.empty() ? cells : D::Section("Queue", "<div class=\"ud-queue\">" + cells + "</div>");
 	}

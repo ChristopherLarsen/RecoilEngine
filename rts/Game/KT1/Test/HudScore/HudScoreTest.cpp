@@ -139,11 +139,11 @@ KT1_CASE("HUD-SCORE-MAP-KM", "ui-scan PAN-106: a side is 409.6 elmos a km, halve
 }
 
 KT1_CASE("HUD-SCORE-MATCH-LINE", "share rule, size and map name on the line; gifts, the long rule and ranking in its tooltip") {
-	KT1_CHECK(MatchLine("", "Map B", 8192, 8192) == "units to allies - 20x20 - Map B");
-	KT1_CHECK(MatchLine("killer", "Map B", 8192, 4096) == "units to killer - 20x10 - Map B");
-	KT1_CHECK(MatchLine("keep", "", 4096, 4096) == "units stay - 10x10");
-	KT1_CHECK(ShareRule("until_death") == "units destroyed" && ShareRule("neutral") == "units go neutral" && ShareRule("civilian") == "units go neutral");
-	KT1_CHECK(ShareRule("partial") == "part to allies" && ShareRule("defect") == "units to enemy" && ShareRule("share") == "units to allies");
+	KT1_CHECK(MatchLine("", "Map B", 8192, 8192) == "Units to allies - 20x20 - Map B");
+	KT1_CHECK(MatchLine("killer", "Map B", 8192, 4096) == "Units to killer - 20x10 - Map B");
+	KT1_CHECK(MatchLine("keep", "", 4096, 4096) == "Units stay - 10x10");
+	KT1_CHECK(ShareRule("until_death") == "Units destroyed" && ShareRule("neutral") == "Units go neutral" && ShareRule("civilian") == "Units go neutral");
+	KT1_CHECK(ShareRule("partial") == "Part to allies" && ShareRule("defect") == "Units to enemy" && ShareRule("share") == "Units to allies");
 	KT1_CHECK(MatchDetail("no_builders", "keep", true) == "gifts: no builders  on defeat: kept, then destroyed  ranked");
 	KT1_CHECK(MatchDetail("all", "", false) == "gifts: all units  on defeat: to allies  unranked");
 	KT1_CHECK(DefeatRule("partial") == "structures and builders to allies");

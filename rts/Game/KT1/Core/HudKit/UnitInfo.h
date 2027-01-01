@@ -107,7 +107,7 @@ inline std::string HeldLine(std::optional<float> hold, std::optional<float> full
 	if (hold == 3.0f) return "Held: tech locked";          // DESIGN: game_eco's hold code
 	if (full == 1.0f) return "Reclaim stopped: store full";
 	if (!work || *work >= 100.0f) return {};               // DESIGN: per cent
-	return Fmt("Stalled: work at %d %%", static_cast<int>(std::min(99.0f, std::floor(100.0f * (*work / 100.0f) + 0.5f))));   // DESIGN: whole per cent, never 100
+	return Fmt("Stalled: work at %d%%", static_cast<int>(std::min(99.0f, std::floor(100.0f * (*work / 100.0f) + 0.5f))));   // DESIGN: whole per cent, never 100
 }
 
 inline int Percent(float part) { return static_cast<int>(std::floor(100.0f * part + 0.5f)); }   // DESIGN: to the nearest

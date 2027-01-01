@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/HudBuildKeys/Groups.h"
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -92,7 +93,7 @@ private:
 		return out;
 	}
 	static B::Kind KindOf(const U::Def& d) {
-		return {d.name, d.title.empty() ? d.name : d.title, d.Param("eco_code"), (!d.canMove && !d.canFly) || d.Placed()};
+		return {d.name, HudData::UnitName(d.name, d.title), d.Param("eco_code"), (!d.canMove && !d.canFly) || d.Placed()};
 	}
 	// R1 and R5: the path and the candidates
 	Found Candidates(const B::Group& g, const std::vector<int>& sel) {

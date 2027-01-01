@@ -143,7 +143,7 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	}
 	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : bulkhead ? Signed(row.net) : Net(row.net));   // DESIGN: percent
 	Text(el.unit, efficiency ? "eff." : "/s");
-	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(row.rateRole));
+	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(E::ShownRole(row)));
 	if (flash != nullptr) HudKit::Style(*el.rate, "color", flash);
 	else el.rate->RemoveProperty("color");
 	const auto spend = Flow(row.spend, maxText, maxValue);

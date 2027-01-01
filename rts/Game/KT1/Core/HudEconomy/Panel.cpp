@@ -79,6 +79,10 @@ std::string SignedNet(float net) {
 	return net > 0.0f && rounded != "0" ? "+" + rounded : rounded;
 }
 
+RateRole ShownRole(const Readout& row) {
+	return row.rateRole == RateRole::Caution && PlainInt(row.net) == "0" ? RateRole::Healthy : row.rateRole;
+}
+
 std::string OverlayRate(float net) {
 	// A neutral row must not show a gain or loss when the other resource is active.
 	if (!std::isfinite(net) || std::fabs(net) < 0.05f) return "0";

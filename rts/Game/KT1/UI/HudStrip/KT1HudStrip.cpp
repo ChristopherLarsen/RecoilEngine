@@ -245,7 +245,7 @@ private:
 				const auto& tile = tiles[i];
 				present.insert(tile.Type());
 				const auto* def = U::Find(tile.def);
-				auto title = Esc(def->title.empty() ? def->name : def->title);
+				auto title = Esc(HudData::UnitName(def->name, def->title));
 				if (tile.split) title += tile.busy ? " (busy)" : " (idle)";
 				rml += "<div class=\"ss-choice\" id=\"" + Id("ss-choice", i) + "\" tip=\"" + title + "\">" + Face(tile.def)
 					+ "<span class=\"ss-name\">" + title + "</span><span class=\"ss-n\" id=\"" + Id("ss-qn", i)
@@ -441,7 +441,7 @@ private:
 		for (size_t i = 0; i < visible; ++i) {
 			const auto& t = tiles[i];
 			const auto* def = U::Find(t.def);
-			auto title = def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title);
+			auto title = def == nullptr ? std::string() : Esc(HudData::UnitName(def->name, def->title));
 			if (t.low) title += " (low fuel)";
 			else if (t.split) title += t.busy ? " (busy)" : " (idle)";
 			const int n = static_cast<int>(i) + 1;
@@ -458,7 +458,7 @@ private:
 		for (size_t i = 0; i < carried.size(); ++i) {
 			const int kind = U::Seen(carried[i].unit).def;
 			const auto* def = U::Find(kind);
-			rml += "<div class=\"ss-tile\" id=\"" + Id("ss-c", i) + "\" tip=\"" + (def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title))
+			rml += "<div class=\"ss-tile\" id=\"" + Id("ss-c", i) + "\" tip=\"" + (def == nullptr ? std::string() : Esc(HudData::UnitName(def->name, def->title)))
 				+ "\" tipdesc=\"Aboard. Click, then click the ground to set it down there.\">" + Face(kind) + "</div>";
 		}
 		if (!carried.empty()) rml += "</div>";
