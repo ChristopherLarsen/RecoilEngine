@@ -78,7 +78,9 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 			t.seeded = false;
 			return;
 		}
-		if (in.x == t.prevX && in.z == t.prevZ) {   // no motion: no scroll, heading kept; the lanes settle (20-015: no drawn drift)
+		// no motion: no scroll, heading kept; the lanes settle (20-015: no drawn drift). Painted belts run against each other in a turn on the spot
+		const bool turns = def.pitch > 0 && in.heading != t.prevHeading;
+		if (in.x == t.prevX && in.z == t.prevZ && !turns) {
 			t.start[0] = t.end[0]; t.start[1] = t.end[1]; t.prevHeading = in.heading; return;
 		}
 		t.start[0] = t.end[0]; t.start[1] = t.end[1];

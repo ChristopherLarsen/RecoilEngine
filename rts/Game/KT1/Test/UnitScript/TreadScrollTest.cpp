@@ -83,4 +83,14 @@ KT1_CASE("TREAD-BELT-SIDES", "each belt takes its own side's way: both to the re
 	const float outer = BeltShift(t.start, t.end, right, left, 6, 1.0f) - BeltShift(t.start, t.end, right, left, 6, 0.0f);
 	const float inner = BeltShift(t.start, t.end, right, left, 5, 1.0f) - BeltShift(t.start, t.end, right, left, 5, 0.0f);
 	KT1_CHECK(outer < inner && inner < 0);
+	// on the spot: one forward, one back, by the same way; then it stands, and nothing drifts
+	const auto way = [&](int piece) { return BeltShift(t.start, t.end, right, left, piece, 1.0f) - BeltShift(t.start, t.end, right, left, piece, 0.0f); };
+	Step(d, t, {0, 3, 0.2f}, 1);
+	KT1_CHECK(way(6) < -0.1f && Near(way(5), -way(6)));
+	Step(d, t, {0, 3, 0.2f}, 1);
+	KT1_CHECK(way(5) == 0.0f && way(6) == 0.0f);
+	// an endless texture shows one scroll for the whole hull: it stays still, as the original
+	d.pitch = 0;
+	Step(d, t, {0, 3, 0.3f}, 1);
+	KT1_CHECK(t.start[0] == t.end[0] && t.start[1] == t.end[1]);
 }
