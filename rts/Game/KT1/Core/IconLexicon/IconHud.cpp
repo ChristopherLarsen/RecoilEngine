@@ -122,7 +122,8 @@ std::string HudRml(const IconConfig& config, const IconClass& cls, int px, const
 		}
 	}
 	if (entry == nullptr) return {};
-	const int level = Lod(static_cast<float>(px), config.style);
+	// px are dp: a 9 to 11 dp corner icon is 24 to 29 pixels at 2880 lines, and the lowest level has no role mark
+	const int level = std::max(Lod(static_cast<float>(px), config.style), 1);
 	const float k = static_cast<float>(px) / config.atlas.bake[level];
 	const float* cell = CellOf(*entry, level);
 	const float rect[4] = {cell[0], cell[1], cell[2], cell[2]};   // DESIGN: x, y and the square cell's side twice
