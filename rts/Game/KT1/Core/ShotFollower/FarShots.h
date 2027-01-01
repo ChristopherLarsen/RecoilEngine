@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <string_view>
 #include <vector>
 
@@ -28,12 +29,12 @@ inline constexpr float DOT_PIXELS = 3.0f;         // DESIGN: the smallest dot wi
 inline constexpr float BEAM_PIXELS = 1.5f;        // DESIGN
 inline constexpr float BEAM_SECONDS = 0.15f;      // DESIGN (owner): game time a beam's line stays
 inline constexpr float YELLOW[3] = {1.0f, 0.882f, 0.0f};        // DESIGN
-inline constexpr float SNOW_YELLOW[3] = {0.91f, 0.698f, 0.0f};  // DESIGN (owner): darker on snow
-inline constexpr float TRAIL[4] = {1.0f, 1.0f, 1.0f, 0.8f};         // DESIGN
-inline constexpr float SNOW_TRAIL[4] = {0.38f, 0.40f, 0.43f, 0.9f};   // DESIGN (owner): grey on snow
+inline constexpr float SNOW_YELLOW[3] = {0.745f, 0.541f, 0.0f};  // DESIGN (owner): dark yellow on snow
+inline constexpr float SNOW_SIZE = 1.3f;          // DESIGN: on snow's bright, uneven ground a 3-pixel dot is lost, a 4-pixel one is not
+inline constexpr float TRAIL[4] = {1.0f, 1.0f, 1.0f, 0.7f};         // DESIGN
+inline constexpr float SNOW_TRAIL[4] = {0.28f, 0.29f, 0.32f, 0.9f};   // DESIGN (owner): grey on snow
 inline constexpr float TRAIL_ELMOS = 56.0f;       // DESIGN: the near view's white trail
-inline constexpr float TRAIL_HALF_WIDTH = 0.4f;   // DESIGN: elmos; on screen TRAIL_MIN_PX decides
-inline constexpr float TRAIL_MIN_PX = 0.75f;      // DESIGN: pixels of a 1080-line view, 2 on a 2880-line one
+inline constexpr float TRAIL_PIXELS = 1.5f;       // DESIGN: one straight line behind the shot; SNOW_SIZE applies
 
 inline bool Snow(std::string_view biome) { return biome == "tundra"; }
 
@@ -59,12 +60,13 @@ inline Look LookOf(std::string_view type, std::string_view fxClass, bool steers,
 	return {Sign::Dash, 3.5f, 2.0f};
 }
 
-// The shots whose white trail the original keeps at any zoom, by recipe name (class.faction.tier[.variant]). PARITY: its
-// default_polytrail_01 and _07 never end (QA 2027-01-01 far-shots, NOTES.md).
-inline bool KeepsTrail(std::string_view recipe) {
-	constexpr std::string_view KEEP[] = {"aa_f1.hum.", "bmb_a.hum.", "bomb.hum.", "shell.hum.xl", "art_g.ara.", "shell.ara.xl",
-		"las_c.ara.", "las_d.ara.", "las_e.ara.", "pls_d.ara.", "t2d_g.ara."};
-	return std::any_of(std::begin(KEEP), std::end(KEEP), [recipe](std::string_view k) { return recipe.substr(0, k.size()) == k; });
+// The shots whose white trail the original keeps at any zoom, by the weapon's look class, faction ("hum", "arachnid", ...) and
+// scale. PARITY: its default_polytrail_01 and _07 never end (QA 2027-01-01 far-shots, NOTES.md).
+inline bool KeepsTrail(std::string_view fxClass, std::string_view faction, std::string_view scale) {
+	const auto among = [fxClass](std::initializer_list<std::string_view> list) { return std::find(list.begin(), list.end(), fxClass) != list.end(); };
+	if (faction == "hum") return among({"aa_f1", "bmb_a", "bomb"}) || (fxClass == "shell" && scale == "xl");
+	if (faction == "arachnid") return among({"art_g", "las_c", "las_d", "las_e", "pls_d", "t2d_g"}) || (fxClass == "shell" && scale == "xl");
+	return false;
 }
 // the smoke that stays: a strategic interceptor's (the silo missiles draw their own, StrategicDraw.cpp)
 inline bool KeepsSmoke(std::string_view recipe) { return recipe.substr(0, 4) == "stm_"; }

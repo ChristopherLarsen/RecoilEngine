@@ -277,7 +277,6 @@ bool System::PreparePlan(const DrawContext& ctx) {
 		}
 		return false;
 	}
-	SetFarTrail(config, KT1::FarShots::SnowMap());
 	ReadWeapons(ctx);
 	if (followedWeapons == 0) {
 		planFailed = true;    // weapon defs are fixed; a later config reload can bind a different set

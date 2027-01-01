@@ -8,7 +8,7 @@
 // Player:     KardashevPrjDots, KardashevPrjDotYellow, KardashevPrjDotIcons, KardashevPrjDotGlow, KardashevPrjDotScale
 // Draws:      ScreenEffects: from the unit icons' zoom on one instanced draw of every visible shot's sign, the same dot for all
 //             from a wider view on, and the beams' lines (Core/ShotFollower/FarShots.h, FarSigns.h). Every other look of the
-//             shots stops there but the white trails the original keeps (ShotFollower) and the strategic missiles' smoke.
+//             shots stops there but a plain line for the white trails the original keeps, and the strategic missiles' smoke.
 //             MiniMap: the same for the region the minimap shows, over the unit icons (RR-16).
 // Doc:        game-build docs/engine/rules/worldlooks.md
 
@@ -201,6 +201,7 @@ private:
 		float side = 0.0f;
 		const SF::PrjDotIcon* icon = nullptr;
 		Far::Look look;
+		bool trail = false;
 	};
 
 	// the world view: a sign for each shot, a dot for each further out, a line for each beam
@@ -212,7 +213,7 @@ private:
 			return;
 		}
 		const CameraFacts& cam = ctx.facts.Camera();
-		const float width = KT1::FarShots::Width(), size = Far::Scale(width);
+		const float width = KT1::FarShots::Width(), more = snow ? Far::SNOW_SIZE : 1.0f, size = Far::Scale(width) * more;
 		const bool dots = Far::Dots(width);
 		const float (&colour)[3] = snow ? Far::SNOW_YELLOW : Far::YELLOW;
 		const ViewerView who = ctx.view.Viewer();
@@ -226,13 +227,13 @@ private:
 		for (const Far::Beam& b: beams.lines) {
 			float ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
 			if (!Place({b.from[0], b.from[1], b.from[2]}, ax, ay) || !Place({b.to[0], b.to[1], b.to[2]}, bx, by)) continue;
-			signs.Add(Far::Sign::Dash, HALF * (ax + bx), HALF * (ay + by), bx - ax, by - ay, std::hypot(bx - ax, by - ay), Far::BEAM_PIXELS, colour);
+			signs.Add(Far::Sign::Dash, HALF * (ax + bx), HALF * (ay + by), bx - ax, by - ay, std::hypot(bx - ax, by - ay), Far::BEAM_PIXELS * more, colour);
 		}
 		const auto add = [&](const Far::Look& look, const float3& pos, const float3& dir) {
 			float x = 0.0f, y = 0.0f, hx = 0.0f, hy = 0.0f;
 			if (!Place(pos, x, y)) return;
 			if (dots) {
-				signs.Add(Far::Sign::Dot, x, y, 0.0f, 0.0f, Far::DOT_PIXELS, Far::DOT_PIXELS, colour);
+				signs.Add(Far::Sign::Dot, x, y, 0.0f, 0.0f, Far::DOT_PIXELS * more, Far::DOT_PIXELS * more, colour);
 				return;
 			}
 			float3 ahead = dir;
@@ -240,6 +241,17 @@ private:
 			if (!Place(pos + ahead * AHEAD_ELMOS, hx, hy)) return;
 			signs.Add(look.sign, x, y, hx - x, hy - y, look.length * size, look.width * size, colour);
 		};
+		const float (&trail)[4] = snow ? Far::SNOW_TRAIL : Far::TRAIL;
+		const float trailRgb[3] = {trail[0], trail[1], trail[2]};
+		for (const DrawShots::Shot& s: shots) {   // under the signs
+			if (s.beam || !Of(s.weaponDefId).trail) continue;
+			float3 back = -s.dir;
+			back.SafeANormalize();
+			const float3 tail = s.pos + back * std::min(Far::TRAIL_ELMOS, s.pos.distance(s.from));
+			float ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
+			if (!Place(s.pos, ax, ay) || !Place(tail, bx, by)) continue;
+			signs.Add(Far::Sign::Dash, HALF * (ax + bx), HALF * (ay + by), bx - ax, by - ay, std::hypot(bx - ax, by - ay), Far::TRAIL_PIXELS * more, trailRgb, trail[3]);
+		}
 		for (const DrawShots::Shot& s: shots) {
 			if (!s.beam) add(Of(s.weaponDefId).look, s.pos, s.dir);
 		}
@@ -280,6 +292,7 @@ private:
 		const auto icon = std::find_if(base.weapons.begin(), base.weapons.end(), [&name](const SF::PrjDotWeapon& row) { return row.weapon == name; });
 		w.look = Far::LookOf(DrawShots::WeaponType(def), DrawShots::WeaponParam(def, "fx_class"), DrawShots::WeaponParam(def, "steer") == "1",
 			icon != base.weapons.end() ? std::string_view(icon->icon) : std::string_view());
+		w.trail = Far::KeepsTrail(DrawShots::WeaponParam(def, "fx_class"), DrawShots::WeaponParam(def, "fx_faction"), DrawShots::WeaponParam(def, "fx_scale"));
 		return weapons.emplace(def, w).first->second;
 	}
 

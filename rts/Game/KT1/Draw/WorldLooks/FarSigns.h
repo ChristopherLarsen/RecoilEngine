@@ -16,7 +16,7 @@ public:
 	void Kill();
 	void Clear() { items.clear(); }
 	// in viewport pixels, y upwards; dx, dy: any length
-	void Add(Core::FarShots::Sign sign, float x, float y, float dx, float dy, float length, float width, const float (&rgb)[3]);
+	void Add(Core::FarShots::Sign sign, float x, float y, float dx, float dy, float length, float width, const float (&rgb)[3], float alpha = 1.0f);
 	void Draw(float viewW, float viewH);
 
 private:

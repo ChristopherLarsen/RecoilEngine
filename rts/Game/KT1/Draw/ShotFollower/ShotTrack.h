@@ -158,7 +158,6 @@ struct FollowerConfig {               // game/data/kt1/shotfollower.json
 	TrackConfig track;
 	std::vector<RibbonLookRow> ribbon_looks;   // DATA
 	std::vector<ShotRecipe> recipes;  // DATA
-	RibbonPart farTrail;              // the one trail of the far view, in the map's colour (SetFarTrail); not in the file
 	template<class S> void Describe(S& s) {
 		s.Object("plan", [&](auto& o) { DescribePlan(o, plan); });
 		s.Object("track", [&](auto& o) { track.Describe(o); });
@@ -168,7 +167,6 @@ struct FollowerConfig {               // game/data/kt1/shotfollower.json
 };
 
 // A missing or rejected file leaves the previously accepted values intact.
-void SetFarTrail(FollowerConfig& config, bool snow);
 Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Strictness strictness, FollowerConfig& target);
 
 // A missing variant uses the class row. An untagged or unmapped weapon returns NO_KEY.
@@ -188,8 +186,8 @@ constexpr uint16_t Started = 1u << 6;
 constexpr uint16_t CoreOut = 1u << 7;
 constexpr uint16_t Entered = 1u << 8;     // it has entered water
 constexpr uint16_t Exited = 1u << 9;      // it has come up out of water
-constexpr uint16_t Far = 1u << 11;        // the far view: a sign stands for the shot, only its white trail is laid
 constexpr uint16_t Unseen = 1u << 10;     // not drawn itself: only its streams made unseen go on
+constexpr uint16_t Far = 1u << 11;        // the far view: a sign stands for the shot and its trail (PrjDots)
 }
 
 // Main, dash and thread write ids for history segments laid this step.

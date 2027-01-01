@@ -20,7 +20,7 @@ struct Shot {
 	int id = -1;
 	float3 dir;             // the way it flies, any length
 	bool beam = false;      // hit at once: a line from -> to, pos and dir mean nothing
-	float3 from, to;
+	float3 from, to;        // from: also where any other shot started
 	uint64_t gun = 0;       // a beam's owner and mount
 };
 

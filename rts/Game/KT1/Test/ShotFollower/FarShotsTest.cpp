@@ -46,22 +46,18 @@ KT1_CASE("FARSHOT-BEAM", "a beam's line stays 0.15 s of game time; a gun's new b
 	KT1_CHECK(b.lines.empty());
 }
 
-KT1_RATE_CASE("FARSHOT-FOLLOW", "far out the follower lays the white trail of the shots that keep one, and nothing else") {
-	for (const bool keeps : {false, true}) {
-		Rig rig(testCase.StepsPerSecond());
-		if (keeps) rig.config.recipes[0].name = "art_g.ara.s";
-		SetFarTrail(rig.config, true);
-		rig.far = true;
-		rig.Shot(0);
-		for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
-		KT1_CHECK((rig.state.stats.segments > 0) == keeps);
-		KT1_CHECK_EQ(rig.state.stats.bodies, uint32_t(0));
-		KT1_CHECK_EQ(rig.state.stats.puffs, uint32_t(0));
-		KT1_CHECK(rig.state.glows.empty());
-	}
-	FollowerConfig c = Config();
-	SetFarTrail(c, true);
-	KT1_CHECK(c.farTrail.rgba[0] < 0.5f);
-	SetFarTrail(c, false);
-	KT1_CHECK(c.farTrail.rgba[0] == 1.0f);
+KT1_CASE("FARSHOT-TRAIL", "the weapons whose white trail stays") {
+	KT1_CHECK(Far::KeepsTrail("bmb_a", "hum", "s") && Far::KeepsTrail("art_g", "arachnid", "s") && Far::KeepsTrail("shell", "hum", "xl"));
+	KT1_CHECK(!Far::KeepsTrail("shell", "hum", "s") && !Far::KeepsTrail("shell", "had", "xl") && !Far::KeepsTrail("art_g", "hum", "s"));
+}
+
+KT1_RATE_CASE("FARSHOT-FOLLOW", "far out the follower draws nothing of a shot") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.far = true;
+	rig.Shot(0);
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	KT1_CHECK_EQ(rig.state.stats.segments, uint32_t(0));
+	KT1_CHECK_EQ(rig.state.stats.bodies, uint32_t(0));
+	KT1_CHECK_EQ(rig.state.stats.puffs, uint32_t(0));
+	KT1_CHECK(rig.state.glows.empty());
 }

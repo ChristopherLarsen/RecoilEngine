@@ -32,10 +32,10 @@ void Visible(int allyTeam, float fraction, std::vector<Shot>& out, bool wholeMap
 		if (p->weapon) {
 			const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 			if (def != nullptr) shot.weaponDefId = def->id;
+			const auto* w = static_cast<const CWeaponProjectile*>(p);
+			shot.from = w->GetStartPos();
 			if (p->hitscan) {
-				const auto* w = static_cast<const CWeaponProjectile*>(p);
 				shot.beam = true;
-				shot.from = w->GetStartPos();
 				shot.to = w->GetTargetPos();
 				shot.gun = (static_cast<uint64_t>(p->GetOwnerID()) << 32) | w->GetWeaponNum();   // DESIGN: the owner in the upper half
 			}
