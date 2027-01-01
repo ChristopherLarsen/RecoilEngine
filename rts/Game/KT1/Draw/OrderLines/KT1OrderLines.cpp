@@ -531,7 +531,7 @@ private:
 		};
 		auto vertex = [](LuaNumber vx, LuaNumber vy, LuaNumber vz) { glVertex3f(vx, vy, vz); };
 		auto end = []() { glEnd(); };
-		OG::EmitDecal(x, z, k, look, trig, height, begin, vertex, end);
+		OG::EmitDecal(x, z, k, ribbons.Preview().RallyEpp(), look, trig, height, begin, vertex, end);
 	}
 
 

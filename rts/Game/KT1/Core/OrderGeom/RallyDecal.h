@@ -9,6 +9,7 @@
 #ifndef KT1_CORE_ORDERGEOM_RALLY_DECAL_H
 #define KT1_CORE_ORDERGEOM_RALLY_DECAL_H
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -24,9 +25,12 @@ using DetMath::LuaNumber;
 struct RallyLook {
 	LuaNumber riseS = 0.45f;          // DESIGN: a newly set flag rises over this many seconds
 	int maxFactories = 64;            // PLACEHOLDER: selected factories drawn
-	LuaNumber decalD = 2.5f * 8;      // PLACEHOLDER: about 2.5 map units across (1 map unit = 8 elmos, OUT-0001)
+	LuaNumber decalD = 1.25f * 8;     // OWNER CHOICE 2026-12-31: half of the 2.5 map units it was (1 map unit = 8 elmos, OUT-0001)
 	LuaNumber alpha = 0.8f;           // PLACEHOLDER
-	LuaNumber ringW = 1.6f;           // DESIGN: ring width in elmos ("thin")
+	LuaNumber ringW = 0.8f;           // DESIGN: ring width in elmos ("thin"), halved with the mark
+	LuaNumber leastPx = 1.75f;        // DESIGN: the ring's and the pole's least width on screen, px, so the small mark stays readable
+	LuaNumber mostRing = 0.25f;       // DESIGN: that least width widens the ring to at most this share of the radius
+	LuaNumber mostPole = 0.12f;       // DESIGN: and the pole's half width to at most this, in decal units
 	int ringSeg = 40;                 // DESIGN
 	LuaNumber lift = 0.6f;            // DESIGN: elmos above the ground against z-fighting
 };
@@ -93,14 +97,15 @@ struct Trig {
 };
 
 // the decal's vertices (hud_rally Decal): begin(prim), vertex(x, y, z) per vertex, end() around each primitive.
-// height(x, z) is the Lua's H: math.max(ground height, 0) + lift.
+// height(x, z) is the Lua's H: math.max(ground height, 0) + lift. epp: elmos per screen pixel (0: unknown, no least width).
 enum class DecalPrim { Strip = 0, Quads = 1, Triangles = 2 };
 
 template<typename Height, typename Begin, typename Vertex, typename End>
-void EmitDecal(LuaNumber x, LuaNumber z, LuaNumber k, const RallyLook& look, const Trig& trig, Height&& height, Begin&& begin,
+void EmitDecal(LuaNumber x, LuaNumber z, LuaNumber k, LuaNumber epp, const RallyLook& look, const Trig& trig, Height&& height, Begin&& begin,
                Vertex&& vertex, End&& end) {
 	const LuaNumber R = look.decalD / 2 * k;
-	const LuaNumber ri = R - look.ringW;
+	const LuaNumber least = look.leastPx * epp;
+	const LuaNumber ri = R - std::max(look.ringW, std::min(least, look.mostRing * R));
 	begin(DecalPrim::Strip);
 	for (int i = 0; i <= look.ringSeg; ++i) {
 		const LuaNumber t = static_cast<LuaNumber>(i) / static_cast<LuaNumber>(look.ringSeg) * 2 * trig.pi;
@@ -112,10 +117,12 @@ void EmitDecal(LuaNumber x, LuaNumber z, LuaNumber k, const RallyLook& look, con
 	// flag icon in decal space (units of the ring radius; +v is map north): pole and pennant, PLACEHOLDER shape
 	static constexpr LuaNumber POLE[4][2] = {{-0.30f, -0.50f}, {-0.20f, -0.50f}, {-0.20f, 0.50f}, {-0.30f, 0.50f}};
 	static constexpr LuaNumber PENNANT[3][2] = {{-0.20f, 0.50f}, {0.40f, 0.28f}, {-0.20f, 0.06f}};
-	const LuaNumber f = ri * 0.9f;
+	const LuaNumber f = (R - look.ringW) * 0.9f;
+	const LuaNumber half = f > 0 ? std::min(least / 2 / f, look.mostPole) : 0;   // the pole's least half width, in decal units
+	const LuaNumber wider = std::max(half - 0.05f, static_cast<LuaNumber>(0));   // beyond POLE's own
 	begin(DecalPrim::Quads);
 	for (const auto& q : POLE) {
-		const LuaNumber px = x + q[0] * f, pz = z - q[1] * f;
+		const LuaNumber px = x + (q[0] + (q[0] < -0.25f ? -wider : wider)) * f, pz = z - q[1] * f;
 		vertex(px, height(px, pz), pz);
 	}
 	end();

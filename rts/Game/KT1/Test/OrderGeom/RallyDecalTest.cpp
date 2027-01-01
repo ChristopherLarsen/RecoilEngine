@@ -45,21 +45,39 @@ KT1_CASE("RALLY-RISE", "a changed rally grows from 0.2 to full over 0.45 s, then
 	KT1_CHECK_EQ(RiseAt(3.0f, look).k, 1.0f);
 }
 
-KT1_CASE("RALLY-DECAL", "a 41-step ring strip of radius 10 and 8.4, a pole quad and a pennant triangle on the ground plus 0.6") {
+KT1_CASE("RALLY-DECAL", "a 41-step ring strip of radius 5 and 4.2, a pole quad and a pennant triangle on the ground plus 0.6") {
 	const RallyLook look;
 	const Trig trig{Cos, Sin, 3.14159265358979323846f};
 	std::vector<DecalPrim> prims;
 	std::vector<std::vector<LuaNumber>> v;
 	auto h = [](LuaNumber, LuaNumber) { return 0.6f; };
-	EmitDecal(100.0f, 200.0f, 1.0f, look, trig, h, [&](DecalPrim p) { prims.push_back(p); },
+	EmitDecal(100.0f, 200.0f, 1.0f, 0.0f, look, trig, h, [&](DecalPrim p) { prims.push_back(p); },
 	          [&](LuaNumber x, LuaNumber y, LuaNumber z) { v.push_back({x, y, z}); }, [] {});
 	KT1_CHECK_EQ(prims.size(), static_cast<size_t>(3));
 	KT1_CHECK_EQ(v.size(), static_cast<size_t>(82 + 4 + 3));
-	KT1_CHECK_EQ(v[0][0], 110.0f);                         // the outer edge at angle 0
-	KT1_CHECK_EQ(v[1][0], 100.0f + (10.0f - 1.6f));        // the inner edge, in the Lua's float order
+	KT1_CHECK_EQ(v[0][0], 105.0f);                         // the outer edge at angle 0
+	KT1_CHECK_EQ(v[1][0], 100.0f + (5.0f - 0.8f));        // the inner edge, in the Lua's float order
 	KT1_CHECK_EQ(v[0][1], 0.6f);
-	const LuaNumber f = (10.0f - 1.6f) * 0.9f;
+	const LuaNumber f = (5.0f - 0.8f) * 0.9f;
 	KT1_CHECK_EQ(v[82][0], 100.0f + -0.30f * f);           // the pole's first corner
 	KT1_CHECK_EQ(v[82][2], 200.0f - -0.50f * f);           // +v is map north: z - v * f
 	KT1_CHECK_EQ(v[87][0], 100.0f + 0.40f * f);            // the pennant's tip
+}
+
+KT1_CASE("RALLY-READABLE", "the small mark keeps its size but its ring and pole keep a least width on screen, up to a cap") {
+	const RallyLook look;
+	const Trig trig{Cos, Sin, 3.14159265358979323846f};
+	struct Widths { LuaNumber outer, ring, pole; };
+	auto at = [&](LuaNumber epp) {
+		std::vector<LuaNumber> x;
+		EmitDecal(0.0f, 0.0f, 1.0f, epp, look, trig, [](LuaNumber, LuaNumber) { return 0.0f; }, [](DecalPrim) {},
+		          [&](LuaNumber vx, LuaNumber, LuaNumber) { x.push_back(vx); }, [] {});
+		return Widths{x[0], x[0] - x[1], x[83] - x[82]};
+	};
+	const Widths close = at(0.1f), play = at(0.5f), away = at(20.0f);
+	KT1_CHECK(std::fabs(close.ring - look.ringW) < 1e-4f);
+	KT1_CHECK(std::fabs(play.ring - look.leastPx * 0.5f) < 1e-4f);
+	KT1_CHECK(std::fabs(play.pole - look.leastPx * 0.5f) < 1e-4f);
+	KT1_CHECK(std::fabs(away.ring - 1.25f) < 1e-4f);      // a quarter of the radius, not a filled disc
+	KT1_CHECK(close.outer == 5.0f && play.outer == 5.0f && away.outer == 5.0f);
 }
