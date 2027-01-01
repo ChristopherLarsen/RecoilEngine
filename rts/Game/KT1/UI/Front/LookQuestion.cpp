@@ -74,6 +74,10 @@ bool AskLook(Host& host, Fn after) {
 		e->SetProperty("width", Dp(all));
 		e->SetProperty("margin-left", Dp(-all / 2.0f));   // DESIGN: to the middle; the width holds the padding
 		e->SetProperty("top", "4%");
+		// the height follows from the lines of text, so it is known after the layout only; higher than the window: it stays at the top
+		host.Document()->UpdateDocument();
+		const float room = static_cast<float>(host.Document()->GetContext()->GetDimensions().y);
+		e->SetProperty("top", std::to_string(static_cast<int>(std::max(0.0f, (room - e->GetOffsetHeight()) / 2.0f))) + "px");   // DESIGN: the middle
 	}
 	host.Echo("look question opened");
 	return true;
