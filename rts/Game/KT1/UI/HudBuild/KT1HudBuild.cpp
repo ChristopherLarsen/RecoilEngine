@@ -559,7 +559,7 @@ void HudBuild::Pager() {
 // the strategic icon in the corner of a unit's picture; none where the icon itself stands in for a missing picture
 std::string HudBuild::Corner(const Def* def, int picture) {
 	if (def == nullptr || !U::FileExists("unitpics/" + def->name + ".png")) return {};
-	return HudIcons::Corner(def->id, picture, Core::Front::StrategicLevel(ProfileChoice("buildstrategic")));
+	return HudIcons::Corner(def->id, picture, Core::Front::StrategicLevel(ProfileChoice("buildstrategic")), Bulkhead());
 }
 // a build option's render (unitpics/), else its icon
 std::string HudBuild::Image(const Def* def, int px, bool option) {

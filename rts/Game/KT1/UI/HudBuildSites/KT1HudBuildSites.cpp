@@ -29,7 +29,6 @@ constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's
 constexpr float MODEL = 0.45f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site (first-minute 2: hover is secondary)
 constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
 constexpr float ICON_SHARE = 0.2f, ICON_MIN = 4.8f, ICON_MAX = 16.0f, ICON_LIFT = 4.0f;   // DESIGN: of the smaller side; elmos. Playtest 1290 bug 27: 40 % of 0.5, 12, 40
-constexpr float LABEL_LIFT = 24.0f, LABEL_SIZE = 11.0f, LABEL_ALPHA = 0.9f;   // DESIGN
 constexpr float BUILDER_ALPHA = 0.45f;    // DESIGN (first-minute 2): a hovered site's builders, secondary
 constexpr float PRIMARY_ALPHA = 0.9f;     // DESIGN (first-minute 2): the job the builder works on or goes to
 
@@ -43,7 +42,6 @@ protected:
 			{"step", "", "", {"hudBuildSites.forceAll", "hudPlacement.Shown", "hudOrderLines.QueueKey"}},
 			{"action", "cancelsite", "cancel"},
 			{"callin", "DrawWorld", "world"},
-			{"callin", "DrawScreen", "screen"},
 			{"api", "hudBuildSites.Count", "count"},
 		}};
 	}
@@ -74,7 +72,6 @@ protected:
 			return 1;
 		}
 		if (name == "world") World();
-		else if (name == "screen") Labels();
 		return 0;
 	}
 
@@ -87,7 +84,6 @@ private:
 		H::Site site;
 		std::map<int, unsigned> builders;  // unit -> the order's tag
 		int index = 0;
-		std::optional<float> start;
 		bool started = false, cancelled = false;
 	};
 
@@ -104,9 +100,6 @@ private:
 		constexpr size_t PLACE = 3;        // DESIGN: x, y, z, then the facing
 		std::map<Key, Queued> now;
 		for (const int u: Builders()) {
-			const auto* ud = U::Of(L, u);
-			std::vector<P::Work> work;
-			std::vector<Queued*> mine;
 			int place = 0;
 			for (const auto& o: U::Orders(L, u)) {
 				++place;
@@ -126,13 +119,7 @@ private:
 				}
 				q.builders[u] = o.tag;
 				q.index = std::min(q.index, place);
-				work.push_back({site.x, site.z, def->buildTime});
-				mine.push_back(&q);
 			}
-			const auto at = H::Place(L, u);
-			if (!at) continue;
-			const auto times = P::StartTimes(at->x, at->z, ud->speed, ud->buildSpeed, work);
-			for (size_t i = 0; i < times.size(); ++i) mine[i]->start = std::min(mine[i]->start.value_or(times[i]), times[i]);
 		}
 		H::Selected selected;
 		for (auto& [key, q]: now) {
@@ -240,18 +227,6 @@ private:
 		}
 		fade.End();
 	}
-	void Labels() {
-		if (hidden || sites.empty() || !Active()) return;
-		auto c = P::OutlineColour(P::Look::QUEUED);
-		c.a = LABEL_ALPHA;
-		for (const auto& [key, q]: sites) {
-			if (q.cancelled || q.started || !q.start) continue;
-			const auto at = H::OnScreen(q.site.x, q.site.y + LABEL_LIFT, q.site.z);
-			H::DrawLabel(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * Scale(), c);
-		}
-		H::DrawEnd();
-	}
-
 	std::map<Key, Queued> sites;
 	std::optional<Key> hovered;
 	Core::OrderGeom::OrderFade fade;

@@ -321,9 +321,6 @@ KT1_CASE("HUD-PLACE-ORDERS", "rings and stamps skip blocked or duplicate sites a
 	KT1_CHECK(IssueSites(sites, {1}, true, can, send) && orders.size() == 2 && orders[0][2] == 1 && orders[1][2] == 1);
 }
 
-KT1_CASE("HUD-PLACE-TIMES", "the walk through the earlier sites plus their work") {
-	const auto t = StartTimes(0, 0, 10, 5, {{100, 0, 50}, {100, 100, 5}});
-	KT1_CHECK(t.size() == 2 && t[0] == 10.0f && t[1] == 30.0f);
-	KT1_CHECK(StartLabel(0.4f) == "now" && StartLabel(12.2f) == "0:12" && StartLabel(65.0f) == "1:05");
+KT1_CASE("HUD-PLACE-OUTLINE", "the points round a rectangle") {
 	KT1_CHECK(Path(0, 0, {32, 16}).size() == 12);
 }

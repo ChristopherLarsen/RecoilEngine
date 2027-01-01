@@ -81,8 +81,9 @@ KT1_CASE("HUD-TEMPLATE-LABEL", "template labels obey visibility and character li
 }
 
 KT1_CASE("HUD-BUILD-CORNER", "UI20 a unit's picture carries its strategic icon: 16 of 48 wide, twice that with the option, and the tier at its second level") {
-	KT1_CHECK(CornerSize(48, 0) == 12 && CornerSize(48, 1) == 32 && CornerSize(48, 2) == 32);
-	KT1_CHECK(CornerSize(43, 0) == 10 && CornerSize(43, 1) == 29 && CornerSize(36, 0) == 9 && CornerSize(39, 0) == 9);
+	KT1_CHECK(CornerSize(48, 0, false) == 12 && CornerSize(48, 1, false) == 32 && CornerSize(48, 2, false) == 32);
+	KT1_CHECK(CornerSize(43, 0, false) == 10 && CornerSize(43, 1, false) == 29 && CornerSize(36, 0, false) == 9 && CornerSize(39, 0, false) == 9);
+	KT1_CHECK(CornerSize(43, 0, true) == 15 && CornerSize(36, 0, true) == 13 && CornerSize(39, 0, true) == 13 && CornerSize(43, 1, true) == 29);   // playtest 1291 item 2
 	KT1_CHECK_EQ(CornerRml("<i/>", 0, 2), std::string("<div class=\"cico\"><i/></div>"));
 	KT1_CHECK_EQ(CornerRml("<i/>", 1, 2), std::string("<div class=\"cico big\"><i/></div>"));
 	KT1_CHECK(CornerRml("<i/>", 2, 3).find("T3") != std::string::npos && CornerRml("", 2, 3).empty());

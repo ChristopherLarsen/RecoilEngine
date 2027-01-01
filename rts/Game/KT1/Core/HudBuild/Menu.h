@@ -565,8 +565,11 @@ inline std::string Tab(const std::string& id, bool current, bool usable, const s
 // PARITY:UI20 lua/ui/game/construction.lua:572-592, 672-675, 1049-1072: every picture of a unit carries its strategic icon, 16 of the
 // picture's 48 wide, in the upper left corner; with the option bigger (1, 2) twice as wide in the upper right one, 2 with the tier
 // Owner 2026-12-31 (playtest 1290, 38): a quarter of the picture, not the original's third, in the top right corner, where most pictures are empty; the option's
-// bigger ones stay, the player asks for those.
-constexpr int CornerSize(int picture, int level) { return level > 0 ? (picture * 2 + 1) / 3 : picture / 4; }   // DESIGN: 12 and 32 of 48
+// bigger ones stay, the player asks for those. Owner 2027-01-01 (playtest 1291, 2): in Bulkhead half as large again.
+constexpr int CornerSize(int picture, int level, bool bulkhead) {   // DESIGN: 12 and 32 of 48, Bulkhead 18 and 32
+	if (level > 0) return (picture * 2 + 1) / 3;
+	return bulkhead ? picture / 4 * 3 / 2 : picture / 4;
+}
 inline std::string CornerRml(const std::string& icon, int level, int tier) {
 	if (icon.empty()) return {};
 	return std::string("<div class=\"cico") + (level > 0 ? " big" : "") + "\">" + icon
