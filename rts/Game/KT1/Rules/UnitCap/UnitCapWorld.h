@@ -12,7 +12,7 @@ float ScoreValue(int team, const char* key);
 bool ScoreClosed(int team);             // PARITY:MR3 a beaten army's score stands still by now
 void WaitFlag(int producer, int value);
 int WaitFlagOf(int producer);           // the producer's mch_cap_wait now (0 when none)
-bool MobileBuilder(int producer);       // a builder that is not a factory (its refused order stays in its queue)
+bool KeepsOrder(int producer);          // a builder or a factory: its refused order stays in its queue, and it asks again by itself
 void Restore(int producer, const Core::UnitCap::Wait& wait);
 // LuaSyncedRead::AreTeamsAllied consumes the arguments from the end of the stack.
 bool LuaAllied(int from, int to);
