@@ -25,7 +25,7 @@ namespace {
 
 const StrategicRule* running = nullptr;
 
-Vec3 Way(const Vec3& from, const Vec3& to, const Vec3& standing = {0.0f, 1.0f, 0.0f}) {
+Vec3 Way(const Vec3& from, const Vec3& to, const Vec3& standing = Vec3{0.0f, 1.0f, 0.0f}) {
 	const Vec3 d{to.x - from.x, to.y - from.y, to.z - from.z};
 	const float n = std::hypot(d.x, d.y, d.z);
 	if (n < 1e-3f) return standing;   // DESIGN: it stands: straight up, or along its tube
