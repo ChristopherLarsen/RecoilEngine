@@ -408,7 +408,7 @@ KT1_CASE("FRONT-WATCH-SCRIPT", "a watched match: the local player observes, ever
 	KT1_CHECK(Has(room, "[TEAM0]\n\t{\n\t\tTeamLeader=1;") && Has(room, "[TEAM1]\n\t{\n\t\tTeamLeader=2;") && !Has(room, "[PLAYER3]"));
 }
 
-KT1_CASE("FRONT-SCRIPT-REMATCH", "18-047: a saved lobby setup cannot rehost through the menu or results") {
+KT1_CASE("FRONT-SCRIPT-REMATCH", "18-047: a saved lobby setup cannot rehost through the menu") {
 	Config cfg;
 	cfg.map = "Flat 0.0.3";
 	cfg.slots.resize(2);
