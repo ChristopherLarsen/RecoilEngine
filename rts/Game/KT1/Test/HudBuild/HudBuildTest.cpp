@@ -417,6 +417,11 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	KT1_CHECK(rml.find("Material 250 (25.0/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
 	KT1_CHECK(rml.find("Health 99.5") != std::string::npos && rml.find("speed 2.0") != std::string::npos);
 	KT1_CHECK(rml.find("deep sensor - radius 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
+	KT1_CHECK(rml.find("Yellow mark") == std::string::npos);
+	c.some = c.of = 2;
+	KT1_CHECK(Card(d, c).find("Yellow mark") == std::string::npos);   // all of them can: no mark, no line
+	c.some = 1;
+	KT1_CHECK(Card(d, c).find("Yellow mark: only 1 of the 2 selected kinds of builder can build this") != std::string::npos);
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("Vision") == std::string::npos);
 	c.mode = "off";

@@ -524,8 +524,10 @@ private:
 			foot.On("rm-replay", [this] { host.Go("replays"); });
 		}
 		if (isHost) t += Button("rm-start", T("lobby.start"), allReady && r->status == "waiting" ? "primary" : "disabled");
+		std::string ready;   // the glass buttons float right, so their first is the outermost; Bulkhead's row runs left to right, and its large one stands last
 		if (mine != nullptr) {
-			t += Button("rm-ready", T(mine->ready ? "lobby.not_ready" : "lobby.ready"), mine->ready ? "" : "primary");
+			ready = Button("rm-ready", T(mine->ready ? "lobby.not_ready" : "lobby.ready"), mine->ready ? "" : "primary");
+			if (!Bulkhead()) t += ready;
 			foot.On("rm-ready", [this, now = mine->ready] { lobby->Send("ready", Field("value", !now)); });
 		}
 		// A player may step out to the observers; an observer asks for a free seat, which the host grants. PARITY:
@@ -538,6 +540,7 @@ private:
 			t += Button("rm-seat", T("lobby.take_seat"), free ? "primary" : "disabled");
 			if (free) foot.On("rm-seat", [this] { lobby->Send("seat"); });
 		}
+		if (Bulkhead()) t += ready;
 		foot.On("rm-start", [this] { Start(); });
 		foot.On("rm-leave", [this] { lobby->Leave(); });
 		foot.Html(t);
