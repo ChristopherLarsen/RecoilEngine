@@ -16,11 +16,18 @@
 #ifndef KT1_FX_FIELDS_API_H
 #define KT1_FX_FIELDS_API_H
 
+#include <vector>
+
 struct lua_State;
 
 namespace KT1::FxFields {
 
 bool Active();
+struct FarMissile {          // a silo rule's missile the viewer sees now, for the far view's signs
+	float pos[3], dir[3];
+	bool interceptor;
+};
+void FarMissiles(std::vector<FarMissile>& out);
 void DrawMissileModels();   // StrategicFx: the silo rules' missiles, in CProjectileDrawer's model passes
 
 void PushFxFieldsBridge(lua_State* L);   // fills Spring.KT1.FxFields (Rule::PushLua)

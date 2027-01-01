@@ -6,18 +6,20 @@
 // Switch:     mod option kt1_prjdots, family kt1_fam_worlddraw. Unsynced: draw only.
 // Config:     the match's table gamedata/fx_prjdot (data/tables/sets/<set>, baked)
 // Player:     KardashevPrjDots, KardashevPrjDotYellow, KardashevPrjDotIcons, KardashevPrjDotGlow, KardashevPrjDotScale
-// Draws:      ScreenEffects: at and above the camera gate one instanced draw of every visible shot's square or icon.
+// Draws:      ScreenEffects: from the unit icons' zoom on one instanced draw of every visible shot's sign, the same dot for all
+//             from a wider view on, and the beams' lines (Core/ShotFollower/FarShots.h, FarSigns.h). Every other look of the
+//             shots stops there but the white trails the original keeps (ShotFollower) and the strategic missiles' smoke.
 //             MiniMap: the same for the region the minimap shows, over the unit icons (RR-16).
 // Doc:        game-build docs/engine/rules/worldlooks.md
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "FarSigns.h"
 #include "LookConfig.h"
 
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"   // before Camera.h, whose macro is its parameter's name
@@ -28,9 +30,12 @@
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
+#include "Game/KT1/Draw/FxFields/FxFieldsApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawShots.h"
+#include "Game/KT1/Host/FarShots.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/UI/MiniMap.h"
@@ -44,12 +49,15 @@ namespace KT1 {
 namespace {
 
 namespace SF = ShotFollower;
+namespace Far = Core::FarShots;
+using Looks::FarSigns;
 
 constexpr const char* NAME = "PrjDots";
 constexpr int CAPACITY = 8192;          // DESIGN: dots a frame
 constexpr float POLL_S = 0.5f;          // DESIGN: seconds between two reads of the settings
 constexpr float CELLS = 3.0f;           // DESIGN: cells of the icon atlas
 constexpr float HALF = 0.5f;            // DESIGN: the view's middle
+constexpr float AHEAD_ELMOS = 64.0f;     // DESIGN: how far ahead a sign's way on the screen is read
 
 constexpr const char* VS = R"(#version 330
 layout (location = 0) in vec2 quad;  // -1..1
@@ -157,15 +165,16 @@ public:
 
 	void Draw(const DrawContext& ctx) override {
 		ReadSettings();
-		if (!on || failed) return;
-		const CameraFacts& cam = ctx.facts.Camera();
-		const bool overview = ctx.phase == DrawPhase::MiniMap;
-		if (overview && !SetOverview(ctx)) return;
-		const float zoom = overview ? OverviewZoom() : Zoom(ctx, cam);
+		if (ctx.phase != DrawPhase::MiniMap) {
+			Signs(ctx);
+			return;
+		}
+		if (!on || failed || !SetOverview(ctx)) return;
+		const float zoom = OverviewZoom();
 		if (!SF::PrjDotOn(base, zoom)) return;                 // R1: one hard gate, no fade
 		const ViewerView who = ctx.view.Viewer();
-		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots, overview);
-		Fill(ctx, overview);
+		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots, true);
+		Fill(ctx);
 		if (dots.empty() || !Init()) return;
 		using namespace GL::State;
 		auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_FALSE),
@@ -173,14 +182,16 @@ public:
 		FxDraw::UploadFx(*gl, dots.data(), 0, static_cast<int32_t>(dots.size()));
 		gl->shader->Enable();
 		gl->shader->SetUniform("atlas", 0);
-		if (overview) gl->shader->SetUniform("viewSize", map.w, map.h);
-		else gl->shader->SetUniform("viewSize", static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
+		gl->shader->SetUniform("viewSize", map.w, map.h);
 		gl->shader->SetUniform("cells", CELLS);
 		FxDraw::DrawFx(*gl, static_cast<int32_t>(dots.size()));
 		gl->shader->Disable();
 	}
 	void Kill() override {
 		FxDraw::KillFxGl(gl);
+		signs.Kill();
+		beams.Clear();
+		KT1::FarShots::SetReady(false);
 		failed = loaded = false;
 		weapons.clear();
 	}
@@ -189,13 +200,62 @@ private:
 	struct Weapon {
 		float side = 0.0f;
 		const SF::PrjDotIcon* icon = nullptr;
+		Far::Look look;
 	};
+
+	// the world view: a sign for each shot, a dot for each further out, a line for each beam
+	void Signs(const DrawContext& ctx) {
+		const bool can = on && signs.Init();
+		KT1::FarShots::SetReady(can);
+		if (!can || !KT1::FarShots::On()) {
+			beams.Clear();
+			return;
+		}
+		const CameraFacts& cam = ctx.facts.Camera();
+		const float width = KT1::FarShots::Width(), size = Far::Scale(width);
+		const bool dots = Far::Dots(width);
+		const float (&colour)[3] = snow ? Far::SNOW_YELLOW : Far::YELLOW;
+		const ViewerView who = ctx.view.Viewer();
+		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots);
+		FxFields::FarMissiles(missiles);
+		signs.Clear();
+		for (const DrawShots::Shot& s: shots) {
+			if (s.beam) beams.See({s.gun, s.id, ctx.facts.Step(), {s.from.x, s.from.y, s.from.z}, {s.to.x, s.to.y, s.to.z}});
+		}
+		beams.Age(static_cast<float>(ctx.facts.Step()) + ctx.facts.StepFraction(), Core::Rate::StepSeconds());
+		for (const Far::Beam& b: beams.lines) {
+			float ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
+			if (!Place({b.from[0], b.from[1], b.from[2]}, ax, ay) || !Place({b.to[0], b.to[1], b.to[2]}, bx, by)) continue;
+			signs.Add(Far::Sign::Dash, 0.5f * (ax + bx), 0.5f * (ay + by), bx - ax, by - ay, std::hypot(bx - ax, by - ay), Far::BEAM_PIXELS, colour);
+		}
+		const auto add = [&](const Far::Look& look, const float3& pos, const float3& dir) {
+			float x = 0.0f, y = 0.0f, hx = 0.0f, hy = 0.0f;
+			if (!Place(pos, x, y)) return;
+			if (dots) {
+				signs.Add(Far::Sign::Dot, x, y, 0.0f, 0.0f, Far::DOT_PIXELS, Far::DOT_PIXELS, colour);
+				return;
+			}
+			float3 ahead = dir;
+			ahead.SafeANormalize();
+			if (!Place(pos + ahead * AHEAD_ELMOS, hx, hy)) return;
+			signs.Add(look.sign, x, y, hx - x, hy - y, look.length * size, look.width * size, colour);
+		};
+		for (const DrawShots::Shot& s: shots) {
+			if (!s.beam) add(Of(s.weaponDefId).look, s.pos, s.dir);
+		}
+		for (const FxFields::FarMissile& m: missiles)
+			add(Far::LookOf({}, {}, true, m.interceptor ? "intercept" : "missile"), {m.pos[0], m.pos[1], m.pos[2]}, {m.dir[0], m.dir[1], m.dir[2]});
+		signs.Draw(static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
+	}
 
 	void ReadSettings() {
 		const spring_time now = spring_gettime();
 		if (loaded && (now - polled).toSecsf() < POLL_S) return;
 		polled = now;
-		if (!loaded) base = ReadDotConfig();
+		if (!loaded) {
+			base = ReadDotConfig();
+			snow = KT1::FarShots::SnowMap();
+		}
 		loaded = true;
 		on = Looks::SettingNumber("KardashevPrjDots", 1.0f) != 0.0f;
 		base.force_yellow = Setting("KardashevPrjDotYellow", base.force_yellow);
@@ -205,15 +265,6 @@ private:
 		weapons.clear();
 	}
 	static bool Setting(const char* key, bool fallback) { return Looks::SettingNumber(key, fallback ? 1.0f : 0.0f) != 0.0f; }
-
-	float Zoom(const DrawContext& ctx, const CameraFacts& cam) const {
-		const float own = ctx.facts.ZoomDist(), none[3] = {};
-		if (own >= 0.0f) return SF::PrjDotGateZoom(base, own, none, none);
-		const RayHit hit = ctx.view.Trace(static_cast<int>(cam.viewW * HALF), static_cast<int>(cam.viewH * HALF));
-		if (!hit.hasGround) return std::numeric_limits<float>::max();   // looking past the map: as far out
-		const float eye[] = {cam.pos.x, cam.pos.y, cam.pos.z}, at[] = {hit.ground.x, hit.ground.y, hit.ground.z};
-		return SF::PrjDotZoom(base, eye, at);
-	}
 
 	const Weapon& Of(int def) {
 		const auto found = weapons.find(def);
@@ -226,6 +277,9 @@ private:
 			if (Data::ReadNumber(own, field) == Data::NumberError::Ok) w.side = field * scale;
 		}
 		w.icon = SF::PrjDotIconOf(base, name);
+		const auto icon = std::find_if(base.weapons.begin(), base.weapons.end(), [&name](const SF::PrjDotWeapon& row) { return row.weapon == name; });
+		w.look = Far::LookOf(DrawShots::WeaponType(def), DrawShots::WeaponParam(def, "fx_class"), DrawShots::WeaponParam(def, "steer") == "1",
+			icon != base.weapons.end() ? std::string_view(icon->icon) : std::string_view());
 		return weapons.emplace(def, w).first->second;
 	}
 
@@ -244,25 +298,25 @@ private:
 		map.SetMap(float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, minimap->GetRotationOption(), SupComMiniMapZoom::Zoom(), cx, cy);
 		return true;
 	}
-	bool Place(const float3& pos, bool overview, float& x, float& y) const {
-		if (overview) {
-			map.Point({pos.x, pos.y, pos.z, 0.0f}, x, y);
-			return x >= 0.0f && y >= 0.0f && x <= map.w && y <= map.h;
-		}
+	bool PlaceOnMap(const float3& pos, float& x, float& y) const {
+		map.Point({pos.x, pos.y, pos.z, 0.0f}, x, y);
+		return x >= 0.0f && y >= 0.0f && x <= map.w && y <= map.h;
+	}
+	static bool Place(const float3& pos, float& x, float& y) {
 		const float3 at = camera->CalcViewPortCoordinates(pos);
 		x = at.x;
 		y = at.y;
 		return at.z < 1.0f;
 	}
 
-	void Fill(const DrawContext& ctx, bool overview) {
+	void Fill(const DrawContext& ctx) {
 		dots.clear();
 		const float glow = SF::PrjDotGlow(base, Looks::AnimationSeconds(ctx.facts.Step(), ctx.facts.StepFraction()));
 		const float iconSide = SF::PrjIconPixels(base, scale);
 		for (const DrawShots::Shot& shot: shots) {
 			if (dots.size() >= CAPACITY) break;
 			float x = 0.0f, y = 0.0f;
-			if (!Place(shot.pos, overview, x, y)) continue;
+			if (!PlaceOnMap(shot.pos, x, y)) continue;
 			const Weapon& w = Of(shot.weaponDefId);
 			Dot dot = {x, y, w.side, 0.0f, {1.0f, 1.0f, 1.0f, 0.0f}};
 			if (w.icon != nullptr) {
@@ -293,6 +347,10 @@ private:
 	std::unordered_map<int, Weapon> weapons;
 	std::vector<DrawShots::Shot> shots;
 	std::vector<Dot> dots;
+	FarSigns signs;
+	Far::Beams beams;
+	std::vector<FxFields::FarMissile> missiles;
+	bool snow = false;
 	spring_time polled;
 	float scale = 1.0f;
 	bool on = true, loaded = false, failed = false;

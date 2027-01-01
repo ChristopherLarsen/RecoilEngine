@@ -93,6 +93,7 @@ struct Rig {
 	int step = 0;
 	Plan::Setting setting = Plan::Setting::Full;
 	bool limiting = false;   // the frame rate guard limits
+	bool far = false;        // the far view: shots are signs
 	float scale = 1.0f;
 	Vec3 camera{0.0f, 500.0f, 0.0f};
 	float refPixel = 0.0f;
@@ -115,6 +116,7 @@ struct Rig {
 		in.scale = scale;
 		in.setting = setting;
 		in.limiting = limiting;
+		in.far = far;
 		in.camPos = camera;
 		in.refPixel = refPixel;
 		in.forward = {0.0f, -1.0f, 0.0f};

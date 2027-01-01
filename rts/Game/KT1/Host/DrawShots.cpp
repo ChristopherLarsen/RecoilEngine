@@ -23,13 +23,22 @@ void Visible(int allyTeam, float fraction, std::vector<Shot>& out, bool wholeMap
 		if (allyTeam >= 0 && !DrawSight::ProjectileSeenBy(allyTeam, *p)) continue;
 		// Use the same sample as ProjectileDrawer after checking the viewer's sight.
 		const float3 pos = p->GetDrawPos(fraction);
-		if (!wholeMap && !camera->InView(pos, p->GetDrawRadius())) continue;
+		if (!wholeMap && !p->hitscan && !camera->InView(pos, p->GetDrawRadius())) continue;   // a beam may cross the view with both ends outside
 		Shot shot;
 		shot.pos = pos;
 		shot.team = p->GetTeamID();
+		shot.id = p->id;
+		shot.dir = p->speed;
 		if (p->weapon) {
 			const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 			if (def != nullptr) shot.weaponDefId = def->id;
+			if (p->hitscan) {
+				const auto* w = static_cast<const CWeaponProjectile*>(p);
+				shot.beam = true;
+				shot.from = w->GetStartPos();
+				shot.to = w->GetTargetPos();
+				shot.gun = (static_cast<uint64_t>(p->GetOwnerID()) << 32) | w->GetWeaponNum();
+			}
 		}
 		out.push_back(shot);
 	}
@@ -59,6 +68,11 @@ WeaponFacts Facts(int id) {
 	const WeaponDef* def = weaponDefHandler->GetWeaponDefByID(id);
 	if (def == nullptr) return {};
 	return {def->type == "Cannon", def->range};
+}
+
+std::string WeaponType(int id) {
+	const WeaponDef* def = weaponDefHandler->GetWeaponDefByID(id);
+	return def != nullptr ? def->type : std::string();
 }
 
 std::string WeaponName(int id) {

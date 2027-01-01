@@ -18,6 +18,7 @@
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Core/SimHost/DisplayQueue.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
+#include "Game/KT1/Draw/FxFields/FxFieldsApi.h"
 #include "Game/KT1/Draw/FxFields/FxPrim.h"
 #include "Game/KT1/Draw/FxFields/LargeLook.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -49,6 +50,7 @@ public:
 	// Lua
 	void Commander(const Core::Fx::CommanderBlast& m);
 	bool NoBlast(int unit) const { return removed.contains(unit); }
+	void FarMissiles(std::vector<FarMissile>& out) const;
 	void DrawModels() const;                                     // MissileModels.cpp
 	void Script(const std::string& variant, const Vec3& at, int allyTeam = -1);      // a script tree at an explosion
 	bool reduceMotion = false;

@@ -3,6 +3,7 @@
 
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
 #include "Game/KT1/Draw/FxFields/TargetBeams.h"
+#include "Game/KT1/Host/FarShots.h"
 
 #include <algorithm>
 #include <cmath>
@@ -197,12 +198,13 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 			plumeHot.clear();
 			const Vec3 eye{cam.pos.x, cam.pos.y, cam.pos.z};
 			PlumeBand(plumePoints, tail, flies, now, eye, plume, plumeSmoke, plumeHot);
-			if (flies) PlumeFlame(tail, d, now, eye, plume, plumeHot);
+			const bool sign = KT1::FarShots::On();   // far out a sign flies, with its smoke and no flame
+			if (flies && !sign) PlumeFlame(tail, d, now, eye, plume, plumeHot);
 			Blend(false);
 			Mesh(plumeSmoke);
 			Blend(true);
-			Mesh(plumeHot);
-			if (flies) Glow(cam, tail, 4.0f * plume.flameWidth, {plume.flame[0], plume.flame[1], plume.flame[2], 0.5f}, SMALL_DISC);   // DESIGN: the light around the nozzle
+			if (!sign) Mesh(plumeHot);
+			if (flies && !sign) Glow(cam, tail, 4.0f * plume.flameWidth, {plume.flame[0], plume.flame[1], plume.flame[2], 0.5f}, SMALL_DISC);   // DESIGN: the light around the nozzle
 		} else if (m.trailOn) {
 			glLineWidth(3.0f + 3.0f * static_cast<float>(TrailStage(look, p, t)));                                               // DESIGN
 			Blend(false);
@@ -224,6 +226,7 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 		const Vec3 p = i.hasPos || !place ? i.pos : i.trail.back().at;
 		if (view->Viewer().allyTeam != i.ev.defenceAlly && !(place && SeesPos(p.x, p.z, true))) continue;
 		if (i.trailOn) Trail(i.trail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});   // DESIGN
+		if (KT1::FarShots::On()) continue;
 		if (!i.hasPos || i.model.model != nullptr) continue;   // its model flies instead of the light
 		Glow(cam, i.pos, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
 		Glow(cam, i.pos, 16.0f, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);    // DESIGN

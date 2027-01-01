@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ShotFollower/FarShots.h"
 
 namespace KT1::ShotFollower {
 
@@ -211,6 +212,18 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 	const Plan::Band band = r.layered ? Plan::BAND_NEAR : Has(t.flags[slot], TrackFlag::Collapsed) ? Plan::BAND_BEYOND
 		: Plan::BandOf(c.in.config.plan, t.d2[slot]);
 	t.band[slot] = static_cast<uint8_t>(band);
+	const bool far = c.in.far && !KT1::FxDraw::LogOn();
+	Set(t.flags[slot], TrackFlag::Far, far);
+	if (far) {     // beyond every band and collapsed: no body, slug, puffs, wake or glow (FarShots.h)
+		t.band[slot] = static_cast<uint8_t>(Plan::BAND_BEYOND);
+		Set(t.flags[slot], TrackFlag::Collapsed, true);
+		Plan::PlanShot out;
+		out.id = projectile;
+		out.priority = r.priority;
+		out.d2 = t.d2[slot];
+		out.want = (c.mode.ribbons || c.mode.keep) && Core::FarShots::KeepsTrail(r.name);
+		return out;
+	}
 	if (KT1::FxDraw::LogOn()) {     // the log records what the look spawns, not what this camera would keep
 		t.depth[slot] = 0.0f;
 		t.band[slot] = static_cast<uint8_t>(Plan::BAND_NEAR);
@@ -248,16 +261,19 @@ void Ribbon(Ctx& c, Slot slot, const ShotRecipe& r, bool draw, const Plan::Heavy
 	uint16_t& flags = t.flags[slot];
 	t.history[slot] = {};
 	const Vec3& pos = t.drawFrom[slot];
-	const bool coreOut = draw && Plan::CoreOut(r.ribbon.cutoff, r.ribbon.has_cutoff, t.depth[slot]);
+	const bool far = Has(flags, TrackFlag::Far);
+	const bool coreOut = draw && !far && Plan::CoreOut(r.ribbon.cutoff, r.ribbon.has_cutoff, t.depth[slot]);
 	if (coreOut && !r.layered) draw = false;
 	Set(flags, TrackFlag::Ribbon, draw);
 	Set(flags, TrackFlag::CoreOut, draw && coreOut);
 	if (draw) {
-		const float life = MainLife(c, slot, r, heavy.lifeK);
+		const RibbonPart& part = far ? c.in.config.farTrail : r.ribbon;
+		const float life = !far ? MainLife(c, slot, r, heavy.lifeK) : Plan::ExtraLife(c.in.config.plan, part.life, part.flight,
+			part.length, Length(t.vel[slot]) * Core::Rate::StepsPerSecond());
 		t.life[slot] = life;
 		const int32_t points = Plan::PointsFor(*c.caps, static_cast<Plan::Band>(t.band[slot]));
 		if (c.in.step - t.ribbonStep[slot] < Plan::StrideSteps(life, points)) return;
-		const NamedRibbons* pool = RibbonsOf(c.s, r.ribbon.look);
+		const NamedRibbons* pool = RibbonsOf(c.s, part.look);
 		const float length = Length(Sub(pos, t.prevPos[slot]));
 		if (pool != nullptr && length > c.in.config.plan.minSegmentElmos) {
 			LaySegments(c, slot, r, pos, life, !heavy.noExtras);
@@ -442,8 +458,9 @@ float Waver(const RibbonPart& r, float now) {
 }
 
 namespace {
-void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot slot, const ShotRecipe& r,
+void LayRibbonSpan(FollowerState& s, const FollowerConfig& config, Slot slot, const ShotRecipe& r,
 	const KT1::FxDraw::RibbonPoint& end, float life, bool extras, bool head) {
+	const Plan::ShotFollowerConfig& plan = config.plan;
 	ShotTracks& t = s.tracks;
 	const KT1::FxDraw::RibbonPoint from{t.prevPos[slot], t.prevTime[slot]};
 	HistoryWrites& history = t.history[slot];
@@ -460,6 +477,11 @@ void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot 
 			history[layer] = KT1::FxDraw::AddSegment(pool->core, from, end, style, t.u[slot]);
 		}
 	};
+	if (Has(t.flags[slot], TrackFlag::Far)) {
+		const RibbonPart& trail = config.farTrail;
+		if (trail.on) lay(0, trail, trail.w0, trail.w1, life);
+		return;
+	}
 	if (!Has(t.flags[slot], TrackFlag::CoreOut)) {
 		const float wave = Waver(r.ribbon, head && history[0] != 0 ? from.time : end.time) * t.width[slot];
 		lay(0, r.ribbon, r.ribbon.w0 * wave, r.ribbon.w1 * wave, life);
@@ -479,7 +501,7 @@ void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot 
 } // namespace
 
 void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras) {
-	LayRibbonSpan(c.s, c.in.config.plan, slot, r, {to, c.in.simNow}, life, extras, false);
+	LayRibbonSpan(c.s, c.in.config, slot, r, {to, c.in.simNow}, life, extras, false);
 }
 
 void RemoveTrack(FollowerState& s, int32_t projectile) {
@@ -571,7 +593,7 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 			continue;
 		const Vec3 from = t.drawFrom[slot];
 		const Vec3 to = Parts::Add(from, Parts::Mul(Parts::Sub(t.drawTo[slot], from), stepFraction));
-		Parts::LayRibbonSpan(s, config.plan, slot, config.recipes[t.recipe[slot]], {to, now}, t.life[slot], extras, true);
+		Parts::LayRibbonSpan(s, config, slot, config.recipes[t.recipe[slot]], {to, now}, t.life[slot], extras, true);
 	}
 	// If the head ring wrapped, only the still-drawn heads can take ownership of a history cap.
 	for (NamedRibbons& n : s.ribbons)

@@ -7,9 +7,25 @@
 #include <algorithm>
 #include <iterator>
 
+#include "Game/KT1/Core/ShotFollower/FarShots.h"
 #include "Game/KT1/Data/Config.h"
 
 namespace KT1::ShotFollower {
+
+void SetFarTrail(FollowerConfig& config, bool snow) {
+	namespace Far = Core::FarShots;
+	RibbonPart& p = config.farTrail;
+	p = {};
+	p.on = true;
+	p.look = "smoke";                 // drawn over the ground, not added to it: additive white or grey is lost on snow
+	p.smoke = true;
+	p.w0 = p.w1 = Far::TRAIL_HALF_WIDTH;
+	p.life = 1.0f;                    // DESIGN: for a shot that stands still; else by length
+	p.length = Far::TRAIL_ELMOS;
+	p.min_px = Far::TRAIL_MIN_PX;
+	const float (&rgba)[4] = snow ? Far::SNOW_TRAIL : Far::TRAIL;
+	std::copy(std::begin(rgba), std::end(rgba), std::begin(p.rgba));
+}
 
 Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Strictness strictness, FollowerConfig& target) {
 	if (text) return Data::ParseInto(*text, strictness, target);

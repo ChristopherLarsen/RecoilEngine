@@ -5,6 +5,7 @@
 #ifndef KT1_HOST_DRAWSHOTS_H
 #define KT1_HOST_DRAWSHOTS_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,11 @@ struct Shot {
 	float3 pos;
 	int weaponDefId = -1;   // -1: none
 	int team = -1;
+	int id = -1;
+	float3 dir;             // the way it flies, any length
+	bool beam = false;      // hit at once: a line from -> to, pos and dir mean nothing
+	float3 from, to;
+	uint64_t gun = 0;       // a beam's owner and mount
 };
 
 struct Flying {
@@ -35,6 +41,7 @@ WeaponFacts Facts(int weaponDefId);
 
 // synced weapon projectiles (no pieces) in the view, or (wholeMap) anywhere; allyTeam >= 0: only its side's and those it sees
 void Visible(int allyTeam, float fraction, std::vector<Shot>& out, bool wholeMap = false);
+std::string WeaponType(int weaponDefId);                        // "": none
 std::string WeaponName(int weaponDefId);                        // "": none
 std::string WeaponParam(int weaponDefId, const char* key);      // "": unset
 

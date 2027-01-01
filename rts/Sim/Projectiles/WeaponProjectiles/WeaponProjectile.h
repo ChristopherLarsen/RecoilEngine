@@ -70,6 +70,7 @@ public:
 
 	const WeaponDef* GetWeaponDef() const { return weaponDef; }
 
+	unsigned int GetWeaponNum() const { return weaponNum; }   // KT1: the far view's beam lines
 	int GetTimeToLive() const { return ttl; }
 	void SetTimeToLive(int newTTL) { ttl = newTTL; }
 

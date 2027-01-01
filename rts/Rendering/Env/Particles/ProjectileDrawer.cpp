@@ -51,6 +51,7 @@
 #include "Game/KT1/Core/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
 #include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildApi.h" // KT1 hook: the chunks a death throws
+#include "Game/KT1/Host/FarShots.h" // KT1 hook: shots as signs far out
 #include "Game/KT1/Draw/FxFields/FxFieldsApi.h" // KT1 hook: the silo missiles' models
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
@@ -505,7 +506,8 @@ void CProjectileDrawer::UpdateDrawFlags()
 	const CCamera* camUWRefl = CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL);
 	const CCamera* camShadow = CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW);
 
-	for_mt(0, renderProjectiles.size(), [this, reflMinRadius, drawReflPass, drawShadowPass, timeOffset, camPlayer, camUWRefl, camShadow](int i) {
+	const bool farShots = KT1::FarShots::On(); // KT1 hook
+	for_mt(0, renderProjectiles.size(), [this, reflMinRadius, drawReflPass, drawShadowPass, timeOffset, camPlayer, camUWRefl, camShadow, farShots](int i) {
 		CProjectile* p = renderProjectiles[i];
 		const bool hasModel = (p->model != nullptr);
 
@@ -521,6 +523,8 @@ void CProjectileDrawer::UpdateDrawFlags()
 			return;
 
 		p->SetDrawFlag(DrawFlags::SO_DRICON_FLAG); //reuse as a minimap draw indication
+
+		if (farShots && p->weapon && !p->piece) return; // KT1 hook: a sign stands for it (PrjDots)
 
 		const float drawRadius = p->GetDrawRadius();
 

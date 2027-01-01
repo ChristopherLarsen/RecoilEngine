@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Draw/FxFields/FxFieldsApi.h"
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+#include "Game/KT1/Host/FarShots.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -74,7 +75,7 @@ bool StrategicRule::StrategicPose(const Strategic& m, Vec3& at, Vec3& dir) const
 }
 
 void StrategicRule::DrawModels() const {
-	if (!prepared || view == nullptr || facts == nullptr) return;
+	if (!prepared || view == nullptr || facts == nullptr || KT1::FarShots::On()) return;   // far out: signs
 	int bound = -1;
 	const auto draw = [&](const MissileModel& k, const Vec3& at, const Vec3& dir, int team) {
 		if (k.model == nullptr || !Within(at, k.cutoff)) return;
@@ -115,6 +116,26 @@ void StrategicRule::DrawModels() const {
 		draw(m.model, {m.vis.x + (m.vis.x - b.x) * f, m.vis.y + (m.vis.y - b.y) * f, m.vis.z + (m.vis.z - b.z) * f}, Way(b, m.vis), m.team);
 	}
 	if (bound != -1) CModelDrawerHelper::UnbindModelTypeTexture(MODELTYPE_S3O);
+}
+
+void StrategicRule::FarMissiles(std::vector<FarMissile>& out) const {
+	if (!prepared || view == nullptr || facts == nullptr) return;
+	const int ally = view->Viewer().allyTeam;   // who sees them: as DrawModels
+	for (const auto& [id, m]: missiles) {
+		Vec3 at, dir;
+		if (!StrategicPose(m, at, dir) || (ally != m.ev.allyTeam && !SeesPos(at.x, at.z, false))) continue;
+		out.push_back({{at.x, at.y, at.z}, {dir.x, dir.y, dir.z}, false});
+	}
+	for (const auto& [id, i]: interceptors) {
+		if (!i.hasPos || (ally != i.ev.defenceAlly && !SeesPos(i.pos.x, i.pos.z, false))) continue;
+		const Vec3 dir = Way(i.before, i.pos, i.way);
+		out.push_back({{i.pos.x, i.pos.y, i.pos.z}, {dir.x, dir.y, dir.z}, true});
+	}
+}
+
+void FarMissiles(std::vector<FarMissile>& out) {
+	out.clear();
+	if (running != nullptr && running->Active()) running->FarMissiles(out);
 }
 
 void DrawMissileModels() {

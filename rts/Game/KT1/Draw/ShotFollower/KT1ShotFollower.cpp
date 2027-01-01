@@ -40,6 +40,7 @@
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Host/FarShots.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -276,6 +277,7 @@ bool System::PreparePlan(const DrawContext& ctx) {
 		}
 		return false;
 	}
+	SetFarTrail(config, KT1::FarShots::SnowMap());
 	ReadWeapons(ctx);
 	if (followedWeapons == 0) {
 		planFailed = true;    // weapon defs are fixed; a later config reload can bind a different set
@@ -331,6 +333,7 @@ FollowIn System::MakeIn(const DrawContext& ctx, int32_t step) const {
 	in.fullView = viewer.spectating && viewer.fullView;
 	in.overview = camHandler != nullptr && camHandler->GetCurrentController().GetName() == "ov";
 	in.allyTeam = viewer.allyTeam;
+	in.far = KT1::FarShots::On();
 	in.detailScale = ZoomGates::DetailFactor("effects");
 	// as the CEG layers (ExplosionGenerator CutScale): cut-offs against the view's width at the shot
 	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);

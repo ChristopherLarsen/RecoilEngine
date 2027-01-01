@@ -12,6 +12,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ShotFollower/FarShots.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
 
 namespace KT1::ShotFollower::Parts {
@@ -221,6 +222,7 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 }
 
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
+	if ((c.s.tracks.flags[slot] & TrackFlag::Far) != 0 && !Core::FarShots::KeepsSmoke(r.name)) return;
 	const bool coreOnly = !c.mode.puffs;
 	if (coreOnly && !(c.mode.keep && CoreOf(r).puffs)) return;
 	ShotTracks& t = c.s.tracks;
