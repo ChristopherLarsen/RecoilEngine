@@ -12,6 +12,7 @@
 #include "EconomyApi.h"
 #include "Game/KT1/Core/Economy/EconomyConfig.h"
 #include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Core/Economy/EconomyTally.h"
 #include "Game/KT1/Core/Economy/EconomyTrace.h"
 
 class CUnit;
@@ -99,6 +100,8 @@ private:
 	void RecordOpen();
 	void RecordClose();
 	void Record(const char* column);
+	void CountTraced(const Core::Economy::Input& in);
+	void SayTally();
 	void WriteStores();
 	void WriteFields();
 	void WriteParams();
@@ -110,6 +113,7 @@ private:
 	Core::Economy::EconomyStep step;
 	Core::Economy::Snapshot taken;                // the world as a settle's trace row holds it
 	Core::Trace::Bytes bytes;                     // the trace row under way
+	Core::Economy::Tally tally;                   // a traced run's sums
 	std::vector<Core::Economy::DefEconomy> defs;  // by unit def id
 	std::vector<float> buildSpeed;                // by unit def id; 0: not a builder
 	std::vector<Consumer> consumers;

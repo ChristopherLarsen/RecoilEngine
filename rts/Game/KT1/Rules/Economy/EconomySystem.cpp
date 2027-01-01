@@ -185,8 +185,26 @@ void System::Do(const CE::Input& in) {
 	if (Trace::On(NAME)) {
 		CE::Put(bytes, in);
 		Record("op");
+		CountTraced(in);
 	}
 	CE::Apply(step, in);
+}
+
+void System::CountTraced(const CE::Input& in) {
+	const CUnit* unit = in.unit >= 0 ? unitHandler.GetUnit(in.unit) : nullptr;
+	tally.Count(in, unit != nullptr ? unit->unitDef->name : "army");
+}
+
+// the log is all that comes back from a run on another machine
+void System::SayTally() {
+	for (int t = 0; t < teamHandler.ActiveTeams(); ++t) {
+		const std::string army = "army-" + std::to_string(t);
+		tally.Add("stored", army, world.Stored(t));
+		tally.Add("storage", army, world.Storage(t));
+	}
+	tally.Say([](const std::string& kind, const std::string& who, double m, double e, uint64_t rows) {
+		LOG("[EcoTally] f=%d %s %s m=%.9g e=%.9g rows=%llu", gs->frameNum, kind.c_str(), who.c_str(), m, e, static_cast<unsigned long long>(rows));
+	});
 }
 
 void System::Record(const char* column) {
@@ -209,6 +227,8 @@ void System::RecordClose() {
 	bytes.Put(static_cast<uint8_t>(gs->frameNum % stepsPerHud == 0 ? 1 : 0));
 	taken.Put(bytes);
 	Record("close");
+	constexpr int EVERY = 300;   // frames; a run that is ended loses at most the last ten seconds
+	if (gs->frameNum % EVERY < GAME_SPEED / 10) SayTally();
 }
 
 ConsumerId System::AddConsumer(void* self, GrantFn grant) {
