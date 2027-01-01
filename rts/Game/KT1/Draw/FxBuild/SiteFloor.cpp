@@ -100,8 +100,14 @@ void System::GatherFloor(const UnitView& u, const Fx::UnitDefFx& def, const Fx::
 	std::copy_n(config.beams.cut.rgb[static_cast<int>(def.faction)], 3, f.rgb);   // DESIGN: red, green, blue
 	f.race = static_cast<float>(def.faction);
 	floors.push_back(f);
-	if (look == BuildLook::Rise && frame.worked && !round && s.build > 0.02f && s.build < 0.95f)   // DESIGN
-		embers.push_back({frame.unit, {f.x, f.y, f.z}, f.halfX, f.halfZ, f.tall, std::sqrt(frame.dist), def.faction});
+	if (!frame.worked || round || s.build <= 0.02f || s.build >= 0.95f) return;   // DESIGN
+	EmberSite site{frame.unit, {f.x, f.y, f.z}, f.halfX, f.halfZ, f.tall, std::sqrt(frame.dist), def.faction};
+	if (look == BuildLook::Pour) {            // from the glowing edge, as far out as the model reaches
+		site.at.y += f.tall * std::max(Core::UnitMaterial::PourEdge(s.build), 0.0f);
+		site.halfX = 0.7f * rim.halfX, site.halfZ = 0.7f * rim.halfZ;   // DESIGN: a round or stepped top is narrower
+		if ((s.facing & 1) != 0) std::swap(site.halfX, site.halfZ);
+	}
+	embers.push_back(site);
 }
 
 } // namespace KT1::FxBuild

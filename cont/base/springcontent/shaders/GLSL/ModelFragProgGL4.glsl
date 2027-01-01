@@ -352,6 +352,33 @@ vec3 kt1RaisedSurface(vec3 c, vec3 p, float width, out float glow) {
 	glow = 0.7 * min(h, 1.0);
 	return kt1SiteLit(c * mix(vec3(1.0), vec3(0.58, 0.49, 0.46), hot), kt1SiteHeat(h) * 0.84);
 }
+// it is filled from below and cools; above the glowing edge only its outline shows, in dots, so nothing is drawn twice
+vec3 kt1PouredSurface(vec3 c, vec3 p, float width, float grain, out float glow) {
+	float built = 1.0 - kt1Build.x, t = mod(timeInfo.y, 512.0), d = built * 1.10 - 0.03 - kt1Build.y;
+	float cells = 12.0 / clamp(kt1Tall, 10.0, 45.0);
+	if (abs(d) < 0.06)
+		d += 0.10 * smoothstep(0.0, 0.08, built) * (1.0 - smoothstep(0.93, 1.0, built))
+			* (width * cells < 1.0 ? kt1SiteNoise(vec3(p.x * 0.5, p.y * 0.35, p.z * 0.5) * cells + vec3(0.0, 40.0 - t * 0.07, 0.0), width * cells) - 0.5 : 0.0);
+	if (d < 0.0) {
+		float rows = kt1Build.y * clamp(kt1Tall * 0.45, 5.0, 16.0), fine = fwidth(rows);
+		float ring = mix(smoothstep(0.80, 0.98, abs(fract(rows - t * 0.25) - 0.5) * 2.0), 0.12, smoothstep(0.25, 0.6, fine));
+		float rim = 1.0 - abs(dot(normalize(worldNormal), normalize(worldCameraDir)));
+		float shown = (ring * 0.45 + rim * rim * 0.75) * (0.45 + 0.55 * exp(d * 3.2)) * (1.0 - 0.4 * built);
+		if (grain >= min(shown, 0.75)) discard;
+		glow = 0.35;
+		return pow(1.0 - exp(-(KT1_SITE_INK[clamp(kt1Faction, 0, 4)] * 1.3 + 0.1)), vec3(1.0 / 2.2));
+	}
+	float live = 1.0 - smoothstep(0.93, 1.0, built), cool = clamp(1.0 - d / 0.34, 0.0, 1.0) * live;
+	glow = 0.0;
+	if (cool <= 0.0) return c;
+	cells = 26.0 / clamp(kt1Tall, 14.0, 60.0);
+	width *= cells;
+	float cr = width < 1.0 ? kt1SiteNoise(p * cells + vec3(0.0, t * 0.25, 0.0), width) : 0.5;
+	float vein = smoothstep(0.10, 0.0, abs(cr - 0.5)) * (1.0 - smoothstep(0.3, 1.0, width));
+	float h = max(cool * cool * (0.58 + 0.45 * cr) + vein * cool * 0.75, smoothstep(0.03, 0.0, d) * 0.92 * live);
+	glow = 0.7 * min(h, 1.0);
+	return kt1SiteLit(c * mix(vec3(1.0), vec3(0.50, 0.55, 0.56), smoothstep(0.0, 0.55, cool)), kt1SiteHeat(h) * 0.84);
+}
 #endif
 
 void main(void)
@@ -384,9 +411,10 @@ void main(void)
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
 		fragColor.a = kt1FactionGlow(texColor2.r, texColor1.a, teamCol.rgb); // KT1 hook: TCB-05/06 glow mask (BloomGlow.h)
 		if (constructing && kt1Look == 0) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
-		if (constructing && kt1Look == 1) { // KT1 hook: build look
-			float glow;
-			fragColor.rgb = kt1RaisedSurface(fragColor.rgb, kt1ModelPlace.xyz, max(length(kt1Dx), length(kt1Dy)), glow);
+		if (constructing && (kt1Look == 1 || kt1Look == 2)) { // KT1 hook: build look
+			float glow, width = max(length(kt1Dx), length(kt1Dy));
+			fragColor.rgb = kt1Look == 1 ? kt1RaisedSurface(fragColor.rgb, kt1ModelPlace.xyz, width, glow)
+				: kt1PouredSurface(fragColor.rgb, kt1ModelPlace.xyz, width, grain, glow);
 			fragColor.a = max(fragColor.a, kt1Glow(glow));
 		}
 		if (kt1Eaten()) fragColor.rgb = kt1EatenLight(fragColor.rgb, eaten);
@@ -434,6 +462,7 @@ void main(void)
 
 	#if (DEFERRED_MODE == 1)
 		vec4 diffColor = colorMult * vec4(mix(texColor1.rgb, nanoColor.rgb, nanoColor.a), alpha);
+		if (constructing && kt1Look == 2 && kt1Build.y > (1.0 - kt1Build.x) * 1.10 - 0.03) discard; // KT1 hook: build look: only its outline there
 		if (constructing && kt1Look == 0) diffColor.rgb = constructionSurface(diffColor.rgb, grain);
 		if (kt1Eaten()) diffColor.rgb = kt1EatenLight(diffColor.rgb, eaten);
 		fragColor[GBUFFER_NORMTEX_IDX] = vec4(SNORM2NORM(worldNormal), 1.0);

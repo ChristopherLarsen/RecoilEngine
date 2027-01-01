@@ -513,7 +513,9 @@ void System::GatherBuilders(const DrawContext& ctx) {
 				const auto vec = [](const float3& v) { return Vec3{v.x, v.y, v.z}; };
 				const ModelSkin& shape = SkinOf(target.defId);
 				b.skin = {shape.points, vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ), &shape.rim};
-				b.rises = UnitArtShade::BuildLookOfDef(target.defId) == BuildLook::Rise;
+				const BuildLook look = UnitArtShade::BuildLookOfDef(target.defId);
+				b.rises = look == BuildLook::Rise;
+				b.pours = look == BuildLook::Pour;
 			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {

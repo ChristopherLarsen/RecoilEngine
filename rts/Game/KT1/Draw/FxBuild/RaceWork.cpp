@@ -206,7 +206,7 @@ Vec3 NeedlePoint(const BeamsConfig& c, const BuilderIn& b, float now) {
 	const float built = std::clamp(b.work->targetBuild, 0.0f, 1.0f);
 	const float fire = b.rises ? Core::UnitMaterial::FireOver(skin.origin.y, rim.top) : 0.0f;
 	// a rising unit is cut by the fire at the height of its model that is not up yet
-	const float cut = b.rises ? Core::UnitMaterial::Sunk(built, rim.top, fire) + fire : rim.top * built;
+	const float cut = b.rises ? Core::UnitMaterial::Sunk(built, rim.top, fire) + fire : rim.top * (b.pours ? Core::UnitMaterial::PourEdge(built) : built);
 	Vec3 at = rim.Point(std::clamp(cut, 0.02f * rim.top, 0.98f * rim.top), bearing);   // DESIGN
 	if (b.rises) at.y = fire + 0.5f;   // DESIGN: elmos over the fire
 	return PlacedOn(skin, at);

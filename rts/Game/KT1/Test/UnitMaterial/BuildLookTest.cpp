@@ -53,3 +53,15 @@ KT1_CASE("UNITMAT-RISE-JOIN", "the edge of the fire on the model is taken betwee
 	row.Next(11, -18.0f);
 	KT1_CHECK(row.from == -20.0f && row.lift == -18.0f);
 }
+
+KT1_CASE("UNITMAT-POUR", "a poured unit's glowing edge goes from its foot past its top, and the shader reads look and share left") {
+	KT1_CHECK(PourEdge(0.0f) <= 0.0f && PourEdge(0.95f) >= 1.0f);
+	for (const float built : {0.0f, 0.4f, 0.99f}) {
+		const auto layer = PourLayer(built, -2.0f, 30.0f);
+		const int look = static_cast<int>(layer.remaining * 0.5f);
+		KT1_CHECK_EQ(look, 2);
+		KT1_CHECK(std::fabs(layer.remaining - 4.0f - (1.0f - built)) < 1e-4f);
+		KT1_CHECK(std::fabs((30.0f - layer.base) * layer.inverseHeight - 1.0f) < 1e-4f && layer.base == -2.0f);
+	}
+	KT1_CHECK(PourLayer(1.0f, 0.0f, 30.0f).remaining == 0.0f && PourLayer(0.5f, 3.0f, 3.0f).remaining == 0.0f);
+}

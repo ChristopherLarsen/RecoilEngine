@@ -89,6 +89,12 @@ void main() {
 		hides = max(hides, 0.6 * scorch);
 		light += heat(0.5) * smoothstep(least * 0.10, 0.0, abs(d)) * live * 0.6;
 	}
+	if (int(vState.w + 0.5) == 2) {     // poured: the ground under it is hot at first, then only dark
+		float lump = px * 0.4 < 1.0 ? noise(vec3(at * 9.0 / clamp(vState.y, 10.0, 40.0) + vTurn.w, 1.0), px * 0.4) - 0.5 : 0.0;
+		float d = edge + lump * least * 0.25, inside = smoothstep(least * 0.12, -least * 0.05, d);
+		hides = inside * 0.6 * live;
+		light += heat(0.75 * smoothstep(least * 0.10, 0.0, abs(d)) + 0.25 * inside) * exp(-built * 3.5) * live * smoothstep(0.0, 0.03, built);
+	}
 	if (!circle) {                      // the line around the footprint, filled clockwise from the north
 		float wide = max(0.45, 0.75 * px), d = abs(edge - 0.9);
 		float line = 1.0 - smoothstep(wide * 0.7, wide + 0.5 * px, d), halo = 0.35 * pow(max(1.0 - d / (wide * 5.0), 0.0), 3.0);
