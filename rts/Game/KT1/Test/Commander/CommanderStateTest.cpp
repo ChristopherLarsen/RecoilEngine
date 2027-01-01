@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "Game/KT1/Core/Commander/CommanderState.h"
+#include "Game/KT1/Core/Commander/Flight.h"
 
 #include <map>
 #include <optional>
@@ -263,25 +264,26 @@ KT1_CASE("COMMANDER-SHIP-PLAN", "the dropship lands, opens, lets the commander o
 	KT1_CHECK(early.start >= 1 && early.land >= early.start && early.out <= early.release);
 }
 
-KT1_CASE("COMMANDER-LONG-PLAN", "the long arrival: every beat follows the one before it, on tenths of a second, and the ship moves as it should") {
-	const auto beats = CO::Beats::Of({5.0f, 2.5f, 0.8f, 1.6f, 1.4f, 3.7f, 1.2f, 1.3f, 1.2f, 3.8f});
+KT1_CASE("COMMANDER-LONG-PLAN", "the long arrival: its beats fall on tenths of a second, the commander is free no later than before, and the ship moves softly") {
+	const auto beats = CO::Beats::Of({8.8f, 3.5f, 2.0f, 2.0f, 3.7f, 2.1f, 1.6f, 1.2f, 0.6f, 3.8f, 0.8f});
 	KT1_CHECK(beats.has_value());
-	KT1_CHECK(!CO::Beats::Of({5.0f, 2.5f}) && !CO::Beats::Of({5.0f, 6.0f, 1, 1, 1, 1, 1, 1, 1, 1}) && !CO::Beats::Of({5.0f, 2.5f, 0, 1, 1, 1, 1, 1, 1, 1}));
+	KT1_CHECK(!CO::Beats::Of({5.0f, 2.5f}) && !CO::Beats::Of({5.0f, 2.5f, 0.8f, 1.6f, 1.4f, 3.7f, 1.2f, 1.3f, 1.2f, 3.8f}));   // the beats before the polish
+	KT1_CHECK(!CO::Beats::Of({8.8f, 9.0f, 2, 2, 3, 2, 2, 1, 1, 4, 1}) && !CO::Beats::Of({8.8f, 3.5f, 2, 3, 3, 2, 2, 1, 1, 4, 1}));   // doors open while it still turns
 	const CO::LongPlan p = CO::LongPlan::Of(*beats, 30);
-	KT1_CHECK(p.start == 3 && p.brake == 78 && p.land == 153 && p.hatch == 177 && p.ramp == 225 && p.out == 267);
-	KT1_CHECK(p.release == 378 && p.rampShut == 414 && p.shut == 453 && p.takeoff == 489 && p.lifted == 603);
-	for (const int32_t f : {p.start, p.brake, p.land, p.hatch, p.ramp, p.out, p.release, p.rampShut, p.shut, p.takeoff, p.lifted}) KT1_CHECK(f % 3 == 0);
+	KT1_CHECK(p.start == 3 && p.brake == 162 && p.level == 207 && p.open == 207 && p.land == 267 && p.idle == 291 && p.clear == 330);
+	KT1_CHECK(p.release == 378 && p.shut == 378 && p.spool == 360 && p.takeoff == 396 && p.lifted == 510);
 	KT1_CHECK(p.Height(p.start, 600, 600) == 600 && p.Height(p.land, 600, 600) == 0 && p.Height(p.takeoff, 600, 600) == 0);
-	KT1_CHECK(std::fabs(p.Height(p.brake - 1, 600, 600) - p.Height(p.brake, 600, 600) - (p.Height(p.brake, 600, 600) - p.Height(p.brake + 1, 600, 600))) < 0.1f);   // no jump in speed
 	KT1_CHECK(std::fabs(p.Height(p.lifted, 600, 600) - 600) < 0.01f);
 	float last = 600, fall = 1000;
 	for (int32_t f = p.start + 1; f <= p.land; ++f) {
 		const float h = p.Height(f, 600, 600);
 		KT1_CHECK(h < last && last - h <= fall + 0.01f);   // always down, never faster
+		if (f > p.start + 1) KT1_CHECK(fall - (last - h) < 0.06f);   // and never braked with a jerk
 		fall = last - h;
 		last = h;
 	}
 	KT1_CHECK(fall < 0.5f);                  // a soft touchdown, elmos a frame
+	KT1_CHECK(p.Height(p.level, 600, 600) > 35 && p.Height(p.level, 600, 600) < 80);   // the last two seconds are a way down, too
 	float rise = 0;
 	for (int32_t f = p.takeoff + 1; f < p.lifted + 30; ++f) {
 		const float h = p.Height(f, 600, 600), up = h - p.Height(f - 1, 600, 600);
@@ -290,15 +292,82 @@ KT1_CASE("COMMANDER-LONG-PLAN", "the long arrival: every beat follows the one be
 	}
 }
 
-KT1_CASE("COMMANDER-LONG-DOORS", "the long arrival opens the hatch, then the ramp, and shuts the ramp, then the hatch") {
-	const CO::LongPlan p = CO::LongPlan::Of(*CO::Beats::Of({5.0f, 2.5f, 0.8f, 1.6f, 1.4f, 3.7f, 1.2f, 1.3f, 1.2f, 3.8f}), 30);
-	KT1_CHECK(p.DoorTime(p.hatch, false, 5) == 0 && p.DoorTime(p.ramp, false, 5) == 2.5f && p.DoorTime(p.ramp, true, 5) == 0);
-	KT1_CHECK(p.DoorTime(p.out, true, 5) == 2.5f && p.DoorTime(p.release, true, 5) == 2.5f && p.DoorTime(p.release, false, 5) == 2.5f);
-	KT1_CHECK(p.DoorTime(p.rampShut, true, 5) == 5 && p.DoorTime(p.rampShut, false, 5) == 2.5f && p.DoorTime(p.shut, false, 5) == 5);
-	for (const char* piece : {"cdoor", "apron", "toe", "toe_slide_z", "rod1", "lift2"}) KT1_CHECK(CO::RampPiece(piece));
-	for (const char* piece : {"canopy", "wing", "nose1", "fairing"}) KT1_CHECK(!CO::RampPiece(piece));
+KT1_CASE("COMMANDER-LONG-DOORS", "the long arrival opens all doors together before touchdown, open at touchdown, and shuts them once the commander is clear") {
+	struct Piece { std::vector<CO::Key> keys; };
+	const std::vector<Piece> clip = {{{{0, 0}, {0.5f, 0}, {1.8f, 40}, {3.2f, 40}, {4.5f, 0}, {5, 0}}}, {{{0, 1}, {1.9f, 1}, {2.2f, 7}, {2.8f, 7}, {3.1f, 1}, {5, 1}}}, {{{0, 3}, {5, 3}}}};
+	float lead = -1, rest = -1;
+	CO::OpenSpan(clip, 5, lead, rest);
+	KT1_CHECK(lead > 0.4f && lead < 0.53f && rest > 2.15f && rest < 2.25f);
+	const CO::LongPlan p = CO::LongPlan::Of(*CO::Beats::Of({8.8f, 3.5f, 2.0f, 2.0f, 3.7f, 2.1f, 1.6f, 1.2f, 0.6f, 3.8f, 0.8f}), 30);
+	KT1_CHECK(p.land - p.open == 60);
+	KT1_CHECK(std::fabs(p.DoorTime(p.open, 5, lead, rest) - lead) < 1e-4f && std::fabs(p.DoorTime(p.land, 5, lead, rest) - rest) < 1e-4f);
+	KT1_CHECK(std::fabs(p.DoorTime(p.clear - 1, 5, lead, rest) - rest) < 1e-4f);
+	KT1_CHECK(std::fabs(p.DoorTime(p.clear, 5, lead, rest) - (5 - rest)) < 1e-4f && std::fabs(p.DoorTime(p.shut, 5, lead, rest) - (5 - lead)) < 1e-4f);
+	CO::OpenSpan(std::vector<Piece>{}, 5, lead, rest);
+	KT1_CHECK(lead == 0 && rest == 2.5f);
 	const CO::Ramp r = CO::Ramp::Of(0, 40, 0, 60, 30);
 	KT1_CHECK(r.Rise(0, 4) == 4 && std::fabs(r.Rise(0.2f, 4) - 2) < 0.001f && r.Rise(0.4f, 4) == 0 && r.Rise(1, 4) == 0);
+}
+
+KT1_CASE("COMMANDER-FLY-IN", "the ship comes from the south-east facing north, nose down, turns left in one banked arc without a jump, and is level over its place") {
+	using CO::Flight;
+	for (int k = -700; k <= 1400; ++k) {
+		const float a = 0.01f * static_cast<float>(k);
+		KT1_CHECK(std::fabs(Flight::Sin(a) - std::sin(a)) < 2e-5f && std::fabs(Flight::Cos(a) - std::cos(a)) < 2e-5f);
+	}
+	constexpr float DEG = 180.0f / Flight::PI;
+	KT1_CHECK(std::fabs(Flight::TurnTo(0) * DEG - 180) < 0.01f && std::fabs(Flight::TurnTo(-16384) * DEG - 90) < 0.01f);   // to south; to west
+	KT1_CHECK(std::fabs(Flight::TurnTo(-32768)) < 0.01f && std::fabs(Flight::TurnTo(16384) * DEG - 270) < 0.01f && Flight::TurnTo(30000) < 0);
+	const CO::LongPlan p = CO::LongPlan::Of(*CO::Beats::Of({8.8f, 3.5f, 2.0f, 2.0f, 3.7f, 2.1f, 1.6f, 1.2f, 0.6f, 3.8f, 0.8f}), 30);
+	for (const int32_t heading : {0, -16384, 16384, 30000}) {
+		Flight f;
+		f.turn = Flight::TurnTo(heading);
+		const auto at = [&](int32_t age) { return f.At(Flight::When(p, age)); };
+		const Flight::Pose first = at(p.start), end = at(p.level);
+		KT1_CHECK(std::fabs(first.heading - Flight::PI) < 1e-4f && std::fabs(first.pitch * DEG - 8) < 0.01f && std::fabs(first.bank) < 1e-4f);
+		KT1_CHECK(end.x == 0 && end.z == 0 && end.pitch == 0 && end.bank == 0 && std::fabs(end.heading - Flight::PI - f.turn) < 1e-3f);
+		if (heading == 0 || heading == -16384) KT1_CHECK(first.x > 100 && first.x < 350 && first.z > 100 && first.z < 400);   // a little south and east
+		float most = 0, turned = 0;
+		for (int32_t age = p.start + 2; age <= p.level + 3; ++age) {
+			const Flight::Pose a = at(age - 2), b = at(age - 1), c = at(age);
+			KT1_CHECK(std::hypot(c.x - 2 * b.x + a.x, c.z - 2 * b.z + a.z) < 0.15f);            // elmos a frame, each frame
+			KT1_CHECK(std::fabs(c.heading - 2 * b.heading + a.heading) * DEG < 0.08f);
+			KT1_CHECK(std::fabs(c.bank - 2 * b.bank + a.bank) * DEG < 0.03f && std::fabs(c.pitch - 2 * b.pitch + a.pitch) * DEG < 0.02f);
+			turned = std::max(turned, std::fabs(c.heading - b.heading) * DEG * 30);
+			most = std::max(most, std::fabs(c.bank) * DEG);
+			float front[3], right[3];
+			CO::PoseDirs(c, front, right);
+			KT1_CHECK(std::fabs(front[0] * right[0] + front[1] * right[1] + front[2] * right[2]) < 1e-5f && front[1] <= 0);
+			if (c.bank > 0.01f) KT1_CHECK(right[1] > 0);   // left turn: the right side is up
+		}
+		KT1_CHECK(most <= 15.01f && (heading == 30000 || most > 14.9f));
+		if (heading == 0) KT1_CHECK(turned < 42);          // degrees a second
+	}
+	float front[3], right[3];
+	CO::PoseDirs({}, front, right);
+	KT1_CHECK(std::fabs(front[2] - 1) < 1e-5f && front[1] == 0 && std::fabs(right[0] + 1) < 1e-5f);
+}
+
+KT1_CASE("COMMANDER-FLY-HILL", "a hill in its way makes the ship start higher, a mountain a smaller arc, and it never goes through the ground") {
+	using CO::Flight;
+	const CO::LongPlan p = CO::LongPlan::Of(*CO::Beats::Of({8.8f, 3.5f, 2.0f, 2.0f, 3.7f, 2.1f, 1.6f, 1.2f, 0.6f, 3.8f, 0.8f}), 30);
+	const auto over = [&](const Flight& f, const auto& top) {
+		for (int32_t age = p.start; age <= p.level; age += 3) {
+			const float u = Flight::When(p, age);
+			const Flight::Pose o = f.At(u);
+			if (p.Height(age, 600, 600) + f.raise * Flight::Left(u) < top(o.x, o.z) + Flight::CLEAR - 0.01f) return false;
+		}
+		return true;
+	};
+	const auto flat = [](float, float) { return 0.0f; };
+	const Flight plain = Flight::Over(p, Flight::PI, 600, 3, flat);
+	KT1_CHECK(plain.way == Flight::WAY && plain.raise == 0 && over(plain, flat));
+	const auto hill = [](float x, float z) { return std::hypot(x, z) > 100 ? 450.0f : 0.0f; };
+	const Flight higher = Flight::Over(p, Flight::PI, 600, 3, hill);
+	KT1_CHECK(higher.raise > 0 && higher.raise <= Flight::RAISE_MAX && over(higher, hill));
+	const auto wall = [](float x, float z) { return std::hypot(x, z) > 60 ? 4000.0f : 0.0f; };
+	const Flight down = Flight::Over(p, Flight::PI, 600, 3, wall);
+	KT1_CHECK(down.way == 0 && down.raise == 0 && over(down, wall));
 }
 
 KT1_CASE("COMMANDER-SHIP-SAMPLE", "a clip's keys are sampled linearly and held at both ends") {

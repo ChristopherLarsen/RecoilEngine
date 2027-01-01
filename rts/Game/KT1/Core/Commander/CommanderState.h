@@ -129,21 +129,33 @@ struct ShipPlan {
 		return drop * static_cast<float>(land - age) / static_cast<float>(land - start);
 	}
 };
-// The long arrival (owner 2027-01-01, QA/2027-01-01/commander-arrival/PLAN.md): one beat after the other, in seconds, the same for
+// The long arrival (owner 2027-01-01, QA/2027-01-01/commander-arrival/PLAN.md and POLISH-REQUEST.md): its beats in seconds, the same for
 // every race. Config arrival_full, mod option arrival_full; without it the short ShipPlan above runs, unchanged.
 struct Beats {
-	float descend = 0, brake = 0, settle = 0, hatch = 0, ramp = 0, walk = 0, rampIn = 0, doors = 0, spool = 0, lift = 0;
+	float descend = 0;   // from its first sight to the ground
+	float brake = 0;     // before touchdown: it slows its fall
+	float level = 0;     // before touchdown: it is level, faces the way it lands and comes straight down (Flight.h)
+	float open = 0;      // before touchdown: all its doors begin to open, open at touchdown
+	float walk = 0;      // from touchdown until the commander stands on the start point, free to go
+	float clear = 0;     // from touchdown until the commander is clear of the ship
+	float shut = 0;      // then the ramp comes in and the doors close
+	float spool = 0;     // the engines run up, until lift-off
+	float ready = 0;     // from doors shut to lift-off
+	float lift = 0;
+	float settle = 0;    // the engines fall back to idle after touchdown
 	static std::optional<Beats> Of(const std::vector<float>& v) {
-		constexpr size_t COUNT = 10;
+		constexpr size_t COUNT = 11;
 		if (v.size() != COUNT) return std::nullopt;
 		for (const float s : v) if (!(s > 0)) return std::nullopt;
-		const Beats b{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
-		return b.brake <= b.descend ? std::optional<Beats>(b) : std::nullopt;
+		const Beats b{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10]};
+		const bool fits = b.brake <= b.descend && b.level < b.descend && b.open <= b.level && b.clear <= b.walk && b.settle <= b.clear
+			&& b.spool <= b.shut + b.ready;
+		return fits ? std::optional<Beats>(b) : std::nullopt;
 	}
 };
 struct LongPlan {
 	// frames after the unit's creation, each on a tenth of a second: a step at 30 and at 10 steps a second
-	int32_t start = 0, brake = 0, land = 0, hatch = 0, ramp = 0, out = 0, release = 0, rampShut = 0, shut = 0, takeoff = 0, lifted = 0;
+	int32_t start = 0, brake = 0, level = 0, open = 0, land = 0, idle = 0, clear = 0, release = 0, shut = 0, spool = 0, takeoff = 0, lifted = 0;
 	static LongPlan Of(const Beats& b, int32_t fps) {
 		const int32_t tenth = std::max<int32_t>(1, fps / 10);
 		const auto fr = [tenth](float s) { return std::max<int32_t>(1, static_cast<int32_t>(std::lround(s * 10.0f))) * tenth; };
@@ -151,44 +163,59 @@ struct LongPlan {
 		p.start = tenth;
 		p.land = p.start + fr(b.descend);
 		p.brake = std::max(p.start, p.land - fr(b.brake));
-		p.hatch = p.land + fr(b.settle);
-		p.ramp = p.hatch + fr(b.hatch);
-		p.out = p.ramp + fr(b.ramp);
-		p.release = p.out + fr(b.walk);
-		p.rampShut = p.release + fr(b.rampIn);
-		p.shut = p.rampShut + fr(b.doors);
-		p.takeoff = p.shut + fr(b.spool);
+		p.level = p.land - fr(b.level);
+		p.open = p.land - fr(b.open);
+		p.idle = p.land + fr(b.settle);
+		p.clear = p.land + fr(b.clear);
+		p.release = p.land + fr(b.walk);
+		p.shut = p.clear + fr(b.shut);
+		p.takeoff = p.shut + fr(b.ready);
+		p.spool = p.takeoff - fr(b.spool);
 		p.lifted = p.takeoff + fr(b.lift);
 		return p;
 	}
 	static float Part(int32_t age, int32_t from, int32_t to) {
 		return to > from ? std::clamp(static_cast<float>(age - from) / static_cast<float>(to - from), 0.0f, 1.0f) : (age >= to ? 1.0f : 0.0f);
 	}
-	// above the ground: an even fall, then evenly braked to TOUCH of its speed at the ground; flying away slowly, then faster and faster
+	// above the ground: an even fall, then braked softly to TOUCH of its speed at the ground; flying away slowly, then faster and faster
 	float Height(int32_t age, float drop, float climb) const {
 		constexpr float TOUCH = 0.05f;   // DESIGN
 		if (age < land) {
 			const float even = static_cast<float>(brake - start), slow = static_cast<float>(land - brake);
 			const float speed = drop / (even + slow * (1.0f + TOUCH) * 0.5f);
-			if (age < brake) return drop - speed * static_cast<float>(std::max(age, start) - start);
-			const float left = static_cast<float>(land - age);
-			return speed * (TOUCH * left + (1.0f - TOUCH) * left * left / (2.0f * slow));
+			const float x = Part(age, brake, land);   // the speed falls as x x (3 - 2 x); this is what is left of its way
+			const float braked = slow * ((1.0f - x) - (1.0f - TOUCH) * (0.5f - x * x * x + x * x * x * x * 0.5f));
+			return speed * (braked + static_cast<float>(std::max(0, brake - std::max(age, start))));
 		}
 		if (age <= takeoff) return 0;
 		const float u = static_cast<float>(age - takeoff) / static_cast<float>(lifted - takeoff);   // goes on past the beat, until the ship is out of sight
 		return climb * 0.5f * (u * u + u * u * u);
 	}
-	// seconds into a clip that opens in its first half and closes in its second: the hatch first and the ramp after it; back, the ramp first
-	float DoorTime(int32_t age, bool isRamp, float seconds) const {
-		const float half = seconds * 0.5f;
-		if (age < release) return half * (isRamp ? Part(age, ramp, out) : Part(age, hatch, ramp));
-		return half + half * (isRamp ? Part(age, release, rampShut) : Part(age, rampShut, shut));
+	// seconds into the clip CargoBay, which opens everything in its first half and shuts it in its second. lead: the clip's wait
+	// before the first piece moves, and after the last one stands; rest: where the first half comes to rest
+	float DoorTime(int32_t age, float seconds, float lead, float rest) const {
+		if (age < clear) return lead + (rest - lead) * Part(age, open, land);
+		return seconds - rest + (rest - lead) * Part(age, clear, shut);
 	}
 };
-// the pieces of a dropship that make its ramp (docs/art/MODEL-CONTRACT.md names); every other piece of the clip is the hatch
-inline bool RampPiece(const std::string& piece) {
-	for (const char* part : {"cdoor", "apron", "toe", "rod", "lift"}) if (piece.rfind(part, 0) == 0) return true;
-	return false;
+// when the first piece of a clip that opens in its first half and shuts in its second begins to move, and when the last one is open
+template<class Tracks> void OpenSpan(const Tracks& tracks, float seconds, float& lead, float& rest) {
+	constexpr float STEP = 0.02f, SHARE = 0.01f;   // DESIGN: seconds; of a piece's way
+	const float half = seconds * 0.5f;
+	const int32_t steps = static_cast<int32_t>(half / STEP);
+	lead = half;
+	rest = 0.0f;
+	for (const auto& t : tracks) {
+		const float shut = Sample(t.keys, 0.0f), open = Sample(t.keys, half), least = std::fabs(open - shut) * SHARE;
+		if (!(least > 0.0f)) continue;
+		for (int32_t i = 0; i <= steps; ++i) {
+			const float at = STEP * static_cast<float>(i), v = Sample(t.keys, at);
+			if (std::fabs(v - shut) <= least) continue;
+			lead = std::min(lead, std::max(0.0f, at - STEP));
+			if (std::fabs(v - open) > least) rest = std::max(rest, std::min(half, at + STEP));
+		}
+	}
+	if (rest <= lead) { lead = 0.0f; rest = half; }
 }
 // The walk out of a dropship, in the ship's model frame (elmos, +z forward): from the bay down the ramp to its foot, then
 // `away` further on the same heading. End: where the commander stops (the start point); the ship sits at -end from it.
