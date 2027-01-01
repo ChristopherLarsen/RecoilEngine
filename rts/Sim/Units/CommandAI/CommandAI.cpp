@@ -872,6 +872,7 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 void CCommandAI::GiveCommand(const Command& c, bool fromSynced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const KT1::Core::OrderGeom::PlayersOrder::Own own; // KT1 hook UI-156: in the leader's name, but no click of theirs (draw-side only)
 	GiveCommand(c, teamHandler.Team(owner->team)->leader, fromSynced, false);
 }
 // KT1 11-024 (parity, faf-re CUnitCommandQueue): while the unit patrols, a queued patrol point goes in front of the

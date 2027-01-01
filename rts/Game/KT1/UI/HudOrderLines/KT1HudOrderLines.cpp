@@ -314,7 +314,7 @@ private:
 			params.pop_back();
 			return v;
 		};
-		const int player = last(-1);
+		const int player = OG::PlayersOrder::Giver(last(-1));
 		last(0);                                  // the tag
 		const int options = last(0);
 		port.Ribbon().Event(Int(0), false);
@@ -326,7 +326,7 @@ private:
 		}
 		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
 		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
-		if (!OG::LeavesMark(player, Int(ORDER), OG::FormationCentres::Shared().Answering() || OG::PlayersOrder::Asked())) return;
+		if (!OG::LeavesMark(player, Int(ORDER), OG::FormationCentres::Shared().Answering() || OG::PlayersOrder::Clicked())) return;
 		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the
 		// click's mark is the load mark on the transport; a transport's own load order the rule took over keeps it on the cargo
 		if (Int(ORDER) == ::KT1::Core::Orders::CUSTOM_PICKUP) {

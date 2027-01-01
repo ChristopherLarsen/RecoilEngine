@@ -135,7 +135,11 @@ struct Giver {
 			const PlayersOrder answered(player);
 			if (!rule()) return;
 		}
-		if (LeavesMark(player, cmd, PlayersOrder::Asked())) marks.push_back(cmd);
+		if (LeavesMark(PlayersOrder::Giver(player), cmd, PlayersOrder::Clicked())) marks.push_back(cmd);
+	}
+	template <typename Rule> void Engine(int leader, int cmd, Rule rule) {   // GiveCommand(c): the engine's own, in the leader's name
+		const PlayersOrder::Own own;
+		Give(leader, cmd, rule);
 	}
 };
 }
@@ -154,4 +158,17 @@ KT1_CASE("ACK-REISSUED", "a player's order refused and given again by a rule (a 
 	g.Give(0, 20, yes);                                                                // accepted as given: one mark
 	g.Give(-1, 10, yes);
 	KT1_CHECK((g.marks == std::vector<int>{10, 39404, 20}));
+}
+
+KT1_CASE("ACK-FACTORY-EXIT", "the orders a factory gives the unit it made carry the leader's number and leave no mark, nor does a rule's answer to them; the player's own do (playtest 1291 item 33)") {
+	Giver g;
+	bool asked = false;
+	const auto yes = [] { return true; };
+	g.Engine(0, 10, yes);                                                              // the way out
+	g.Engine(0, 10, [&] { asked = PlayersOrder::Asked(); g.Give(-1, 10, yes); return false; });   // given again at its rest point
+	KT1_CHECK(g.marks.empty());
+	KT1_CHECK(asked && !PlayersOrder::Asked() && !PlayersOrder::Clicked());           // the formation rules read on as before
+	g.Give(0, 10, [&] { g.Engine(0, 10, yes); return false; });                        // one that answers a click stands for it
+	g.Give(0, 20, yes);
+	KT1_CHECK((g.marks == std::vector<int>{10, 20}));
 }
