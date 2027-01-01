@@ -24,7 +24,7 @@ KT1_CASE("RALLYRIBBON-ENDS", "the line starts at the footprint's edge and ends a
 	const auto c = RallyCut({{100, 0, 100}, {300, 0, 100}}, BOX, CIRCLE);
 	KT1_CHECK_EQ(static_cast<int>(c.size()), 2);
 	KT1_CHECK(Near(c[0].x, 132) && Near(c[0].z, 100));
-	KT1_CHECK(Near(c[1].x, 290) && Near(c[1].z, 100));
+	KT1_CHECK(Near(c[1].x, 300 - CIRCLE) && Near(c[1].z, 100));
 }
 
 KT1_CASE("RALLYRIBBON-TURNED", "a turned, long footprint (a mobile factory) is left at its own side") {
@@ -41,7 +41,7 @@ KT1_CASE("RALLYRIBBON-CHAIN", "several rally points in a row: through each of th
 	KT1_CHECK(Near(c[0].x, 132) && Near(c[0].z, 110));
 	KT1_CHECK(Near(c[1].x, 300) && Near(c[1].z, 110));
 	KT1_CHECK(Near(c[2].x, 300) && Near(c[2].z, 400));
-	KT1_CHECK(Near(c[3].x, 110) && Near(c[3].z, 400));
+	KT1_CHECK(Near(c[3].x, 100 + CIRCLE) && Near(c[3].z, 400));
 }
 
 KT1_CASE("RALLYRIBBON-NONE", "nothing is drawn for a rally in the factory, at its edge, or without a point") {
