@@ -26,5 +26,15 @@ inline bool HatchOpen(const State& state, int32_t owner, int32_t frame, float ho
 	return false;
 }
 
+// the same for one tube of a launcher of `tubes`, which the next of its missiles takes in turn (NextTube)
+inline bool TubeOpen(const State& state, int32_t owner, int32_t weaponDef, int32_t tube, int32_t tubes, int32_t frame, float holdS, float fps, int32_t born = 0) {
+	const int32_t hold = Frames(holdS, fps);
+	for (const auto& [id, m] : state.all) {
+		if (m.owner != owner || m.splitChild || m.orderFrame < born || tubes <= 0 || m.tube % tubes != tube || state.Of(m.def).weaponDef != weaponDef) continue;
+		if (frame >= m.orderFrame && frame < FireFrame(state, m, fps) + hold) return true;
+	}
+	return false;
+}
+
 } // namespace KT1::Core::Silo
 #endif
