@@ -209,6 +209,32 @@ KT1_CASE("STW-INTERCEPTOR-DRAWN", "on its pad at launch; on the drawn missile wh
 	KT1_CHECK(Near(met.x, m.x) && Near(met.y, m.y) && Near(met.z, m.z));
 }
 
+KT1_CASE("STW-INTERCEPTOR-TUBE", "an interceptor leaves along its tilted tube, and three tubes fire in turn") {
+	const StrategicLookConfig c;
+	StrategicLaunch e;
+	e.x = 4000.0f;
+	e.launchStep = 111;
+	e.hitStep = 600;
+	const FlightPlan p = PlanFlight(c, e, STEP);
+	const float t = 400 * STEP;
+	const Vec3 tube{0.0f, 15.0f, 6.3f}, tilted{0.0f, 0.848f, 0.53f}, up{0.0f, 1.0f, 0.0f};
+	const auto at = [&](float age, const Vec3* way) { return InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, age, t, STEP, FLAT, nullptr, &tube, way); };
+	const Vec3 a = at(0.0f, &tilted), b = at(0.01f, &tilted);
+	KT1_CHECK(Near(a.y, 15.0f) && Near(a.z, 606.3f) && Near(b.x, a.x));
+	KT1_CHECK(Near(std::atan2(b.z - a.z, b.y - a.y), std::atan2(tilted.z, tilted.y), 0.06f));   // 3 degrees
+	for (const float age: {0.1f, 0.3f, c.interceptor_climb_s}) {   // a tube that stands up: as without one
+		const Vec3 s = at(age, &up), none = at(age, nullptr);
+		KT1_CHECK(s == none);
+	}
+	KT1_CHECK(at(c.interceptor_climb_s, &tilted) == at(c.interceptor_climb_s, nullptr));   // on its path once it has climbed
+	const Vec3 level{0.0f, 0.0f, 1.0f};
+	KT1_CHECK(at(0.1f, &level) == at(0.1f, nullptr));
+	const std::vector<float> more = {2.0f, -4.0f, -2.0f, -4.0f};
+	KT1_CHECK(TubeOff(more, 0, 0.0f, 1.0f) == Vec3{} && TubeOff(more, 3, 0.0f, 1.0f) == Vec3{} && TubeOff({}, 5, 0.0f, 1.0f) == Vec3{});
+	const Vec3 one = TubeOff(more, 1, 0.0f, 1.0f), two = TubeOff(more, 5, 0.0f, 1.0f), turned = TubeOff(more, 1, 1.0f, 0.0f);
+	KT1_CHECK(one.x == -2.0f && one.z == -4.0f && two.x == 2.0f && two.z == -4.0f && turned.x == -4.0f && turned.z == 2.0f);
+}
+
 KT1_CASE("STW-ALLOWED", "warnings, marker and missile always; the rest follow the switches and reduce motion") {
 	const EffectSwitches guard = {false, false, false, false, false};
 	for (const auto e: {StrategicEffect::Warning, StrategicEffect::Marker, StrategicEffect::Missile}) KT1_CHECK(Allowed(e, guard));

@@ -61,6 +61,7 @@ struct InterceptorIn {
 	float mx = 0.0f, mz = 0.0f;
 	uint8_t hasTube = 0;               // the launch step: where its tube is. sx, sz stay the unit's middle, as the simulation flies it
 	float tubeX = 0.0f, tubeY = 0.0f, tubeZ = 0.0f;
+	float wayX = 0.0f, wayY = 1.0f, wayZ = 0.0f, frontX = 0.0f, frontZ = 1.0f;   // as StrategicInterceptor has them
 	int32_t launchStep = 0, lastStep = 0;
 	MissileEnd end = MissileEnd::Flying;
 };

@@ -118,7 +118,7 @@ void Silo::AimPoint(const CUnit& t, const SI::Def& missile, float rx, float rz, 
 
 // PARITY:lua/sim/weapons/DefaultProjectileWeapon.lua: the projectile is made at the muzzle bone of its rack (XSS0302 Projectile01 and
 // Projectile02, UEL0001 Back_Upgrade_Muzzle). Ours: the weapon's muzzles; a commander's missile, its back socket; else the unit's middle
-float3 Silo::Tube(const CUnit& u, int32_t weaponDef, int32_t tube) const {
+float3 Silo::Tube(const CUnit& u, int32_t weaponDef, int32_t tube, float3* way) const {
 	if (u.script == nullptr || weaponDef < 0) return u.pos;
 	int piece = -1;   // DESIGN: -1 none
 	for (int p = 0; p < static_cast<int>(u.script->pieces.size()); ++p)
@@ -128,6 +128,7 @@ float3 Silo::Tube(const CUnit& u, int32_t weaponDef, int32_t tube) const {
 			if (u.weapons[i]->weaponDef->id == weaponDef) piece = script->TubePiece(static_cast<int>(i), tube);
 	float3 pos, dir = FwdVector;
 	if (piece < 0 || !u.script->GetEmitDirPos(piece, pos, dir)) return u.pos;
+	if (way != nullptr) *way = u.GetObjectSpaceVec(dir);
 	return u.GetObjectSpacePos(pos);
 }
 
@@ -311,12 +312,14 @@ float Silo::InterceptorDamage(const CUnit& u) const {
 	return state.Of(u.unitDef->id).damage;   // DESIGN: a pack that carries it as the silo def's damage
 }
 
-bool Silo::InterceptorTube(int32_t unit, float3& out) const {
+bool Silo::InterceptorTube(int32_t unit, float3& out, float3& way, float3& front) const {
 	const CUnit* u = Unit(unit);
 	if (u == nullptr) return false;
 	const auto& all = u->unitDef->weapons;
 	const auto w = std::find_if(all.begin(), all.end(), [](const UnitDefWeapon& x) { return x.def != nullptr; });
-	out = Tube(*u, w != all.end() ? w->def->id : -1, 0);   // DESIGN: -1 none
+	way = UpVector;
+	front = u->frontdir;
+	out = Tube(*u, w != all.end() ? w->def->id : -1, 0, &way);   // DESIGN: -1 none
 	return true;
 }
 

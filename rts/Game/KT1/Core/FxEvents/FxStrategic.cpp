@@ -125,6 +125,11 @@ void Interceptors(const RelayEnv& env, std::span<const InterceptorIn> intercepto
 			e.tubeX = i.tubeX;
 			e.tubeY = i.tubeY;
 			e.tubeZ = i.tubeZ;
+			e.wayX = i.wayX;
+			e.wayY = i.wayY;
+			e.wayZ = i.wayZ;
+			e.frontX = i.frontX;
+			e.frontZ = i.frontZ;
 			env.out.Raise(e);
 		}
 		env.out.Raise(StrategicInterceptorPos{i.id, i.x, i.z, env.step, i.hasTarget, i.mx, i.mz});

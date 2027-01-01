@@ -92,11 +92,16 @@ Core::Fx::InterceptorIn Read(const Silo& silo, int32_t id, const SI::Icpt& i, in
 		in.mx = t.sx + (t.x - t.sx) * way;
 		in.mz = t.sz + (t.z - t.sz) * way;
 	}
-	if (float3 tube; i.launchFrame == step && silo.InterceptorTube(i.by, tube)) {   // told once, with its launch
+	if (float3 tube, way, front; i.launchFrame == step && silo.InterceptorTube(i.by, tube, way, front)) {   // told once, with its launch
 		in.hasTube = 1;
 		in.tubeX = tube.x;
 		in.tubeY = tube.y;
 		in.tubeZ = tube.z;
+		in.wayX = way.x;
+		in.wayY = way.y;
+		in.wayZ = way.z;
+		in.frontX = front.x;
+		in.frontZ = front.z;
 	}
 	in.launchStep = i.launchFrame;
 	in.lastStep = i.lastFrame;

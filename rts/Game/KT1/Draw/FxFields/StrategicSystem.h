@@ -78,7 +78,7 @@ private:
 		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
 		MissileModel model;
 		TrailLine trail;
-		Vec3 pos, before, tube;   // tube: as InterceptorDrawn takes it
+		Vec3 pos, before, tube, way{0.0f, 1.0f, 0.0f};   // tube, way: as InterceptorDrawn takes them
 		bool hasPos = false, trailOn = false;
 		int ended = -1;
 	};
@@ -202,6 +202,7 @@ private:
 	std::vector<Waiting> waiting;                    // events, until their step is run
 	std::map<int, Strategic> missiles;
 	std::map<int, Interceptor> interceptors;
+	std::map<std::pair<float, float>, int> tubeShots;   // by the defence's place: how many it has fired, for its tubes in turn
 	std::map<int, Tactical> tacticals;
 	std::map<int, Core::Fx::TacticalLaunch> tacticalFrom;   // every launch heard, seen or not: who flies it
 	std::map<std::string, const S3DModel*> models;

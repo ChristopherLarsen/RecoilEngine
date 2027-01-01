@@ -181,7 +181,7 @@ void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSecon
 
 Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float ix,
 	float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground, const float* simMissile,
-	const Vec3* tube) {
+	const Vec3* tube, const Vec3* way) {
 	float sx = 0.0f, sz = 0.0f;
 	if (simMissile != nullptr) {
 		sx = simMissile[0];
@@ -194,7 +194,22 @@ Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	const float rise = At(ground, ix, iz) + c.interceptor_climb * std::min(1.0f, age / c.interceptor_climb_s);
 	const float off = tube != nullptr ? (1.0f - k) * (1.0f - Clamp01(age / c.interceptor_climb_s)) : 0.0f;
 	const Vec3 by = tube != nullptr ? *tube : Vec3{};
-	return {ix + (to.x - ix) * k + by.x * off, rise + (to.y - rise) * k + by.y * off, iz + (to.z - iz) * k + by.z * off};
+	constexpr float LEVEL = 0.35f;     // DESIGN: a tube that lies flatter is no launch tube: straight up
+	float lean = 0.0f;                 // along a tilted tube: as steep as the tube at the mouth, nothing when it has climbed
+	if (way != nullptr && way->y > LEVEL) {
+		const float s = Clamp01(age / c.interceptor_climb_s);
+		lean = (1.0f - k) * c.interceptor_climb / way->y * s * (1.0f - s) * (1.0f - s);
+	}
+	return {ix + (to.x - ix) * k + by.x * off + (lean != 0.0f ? way->x * lean : 0.0f), rise + (to.y - rise) * k + by.y * off,
+		iz + (to.z - iz) * k + by.z * off + (lean != 0.0f ? way->z * lean : 0.0f)};
+}
+
+Vec3 TubeOff(const std::vector<float>& more, int shot, float frontX, float frontZ) {
+	const int tubes = 1 + static_cast<int>(more.size() / 2);   // DESIGN: pairs
+	const int k = shot % tubes;
+	if (k <= 0) return {};
+	const float side = more[2 * k - 2], ahead = more[2 * k - 1];   // DESIGN: pairs
+	return {frontX * ahead - frontZ * side, 0.0f, frontZ * ahead + frontX * side};
 }
 
 FlightPoint InterceptorAt(const FlightPlan& plan, const Vec3& from, const Vec3& meet, float now) {

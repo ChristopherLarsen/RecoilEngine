@@ -63,6 +63,7 @@ struct LargeLook {
 	TacticalLook tactical;
 	std::map<std::string, FlightClass> classes;
 	std::map<std::pair<MissileKind, std::string>, MissileLook> missiles;
+	std::map<std::string, std::vector<float>> tubes;   // a defence's further launch tubes, by unit name (TubeOff)
 	std::map<std::string, std::string> trees;        // faction slot, or a unit's whole name (a commander): the detonation variant
 
 	bool Read();                                     // false: no table

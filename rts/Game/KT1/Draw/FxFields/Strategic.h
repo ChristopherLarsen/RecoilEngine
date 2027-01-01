@@ -186,7 +186,11 @@ void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSecon
 Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan,
 	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground,
 	const float* simMissile = nullptr,    // x, z of a missile that flies its own path; none: SimMissileAt
-	const Core::Fx::Vec3* tube = nullptr);   // its tube less the simulated start on the ground: drawn from there, and off by nothing once it has climbed or arrived
+	const Core::Fx::Vec3* tube = nullptr,    // its tube less the simulated start on the ground: drawn from there, and off by nothing once it has climbed or arrived
+	const Core::Fx::Vec3* way = nullptr);    // along the tube: it climbs that way at first, and bends onto its path; none: straight up
+// a launcher with more tubes than its one muzzle fires them in turn, as a look: tube `shot` (0: the muzzle) off the muzzle.
+// more: to the side and ahead of the muzzle, a pair for each further tube (gamedata/fx_largelook "tubes")
+Core::Fx::Vec3 TubeOff(const std::vector<float>& more, int shot, float frontX, float frontZ);
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
 float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear = false);
 bool StrategicOffset(const Core::ViewSettings::Shake& event, const Core::Fx::Vec3& eye, float now, bool ortho, float strength, Core::Fx::Vec3& offset);
