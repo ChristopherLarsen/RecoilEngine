@@ -47,7 +47,7 @@ void BuildMinimap(MinimapState& state, const IconConfig& config, const IconState
                   std::span<const IconClass> classes, std::span<const Paint> paints, float iconScale) {
 	IconParams params;
 	params.force = true;   // PARITY icons I-13: the minimap is always past the switch
-	params.scale = NearestStep(config.sizes, iconScale);
+	params.scale = MinimapScale(config.sizes, iconScale);
 	const auto classOf = [classes](int32_t def) -> const IconClass* {
 		return (def >= 0 && def < static_cast<int32_t>(classes.size())) ? &classes[def] : nullptr;
 	};

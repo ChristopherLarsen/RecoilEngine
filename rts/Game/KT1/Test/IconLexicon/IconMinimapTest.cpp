@@ -65,7 +65,7 @@ KT1_CASE("ICOMM-SILHOUETTE", "full icons use world geometry, selection and the c
 		KT1_CHECK_EQ(m.state.instances.size(), units.size());
 		if (m.state.instances.size() != units.size()) return;
 		IconParams params;
-		params.scale = step;
+		params.scale = MinimapScale(m.config.sizes, step);
 		for (size_t i = 0; i < units.size(); ++i) {
 			const IconUnitFacts& u = units[i];
 			IconInstance world;
@@ -78,7 +78,7 @@ KT1_CASE("ICOMM-SILHOUETTE", "full icons use world geometry, selection and the c
 	m.Build({m.Own(1)}, 1.25f);
 	KT1_CHECK_EQ(m.state.instances.size(), size_t(1));
 	if (m.state.instances.empty()) return;
-	KT1_CHECK_EQ(m.state.instances[0].scale, 1.5f);
+	KT1_CHECK_EQ(m.state.instances[0].scale, MinimapScale(m.config.sizes, 1.2f));
 	KT1_CHECK((static_cast<int>(m.state.instances[0].flags) & SHADE_SELECTED) == 0);
 }
 
@@ -93,14 +93,14 @@ KT1_CASE("ICOMM-CONTACT", "unidentified returns use world contact geometry at th
 	KT1_CHECK_EQ(m.state.contacts.size(), size_t(2));
 	if (m.state.instances.size() != 2) return;
 	IconParams params;
-	params.scale = 2.0f;
+	params.scale = MinimapScale(m.config.sizes, 1.2f);
 	IconInstance world;
 	KT1_CHECK(MakeInstance(m.config, params, nullptr, ground, {}, IconKind::Contact, world));
 	KT1_CHECK(std::memcmp(&world, &m.state.instances[0], sizeof(world)) == 0);
 	KT1_CHECK(m.state.instances[1].shape != world.shape);
 	ground.pos[0] = 125.0f;
 	air.inRadar = false;
-	m.Build({ground, air}, 1.5f);
+	m.Build({ground, air}, 1.0f);
 	KT1_CHECK_EQ(m.state.contacts.size(), size_t(1));
 	KT1_CHECK_EQ(m.state.instances.size(), size_t(1));
 	if (m.state.instances.empty()) return;

@@ -94,7 +94,9 @@ public:
 	// GetVisibleUnits(-1, nil, true) for the hosted bars. Preserve quad order and the caller's read permissions.
 	void ReadVisibleUnitsInQuadOrder(int readAllyTeam, bool fullRead, VisibleUnitOrder& out) const;
 	bool Visible(int id) const;                              // ValidUnitID: lives and the viewer sees it
-	bool Carried(int id) const;                              // a live unit aboard a transporter (GetUnitTransporter)
+	bool Exists(int id) const;                               // the id is in use, by a unit seen or not (no fact of it is given)
+	// a live unit aboard a transporter (GetUnitTransporter); holderMoves: a carrier or a transport, not a landing pad
+	bool Carried(int id, bool& holderMoves) const;
 	float Heading(int id) const;                             // a seen unit's GetUnitHeading in degrees; else 0
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
 	bool SeenLiveModel(int id, int defId) const;            // in sight, alive and not posing as another definition

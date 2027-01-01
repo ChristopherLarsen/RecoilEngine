@@ -46,7 +46,7 @@ KT1_CASE("HUDHOST-LAYOUT-PRESET", "scale presets do not collide with the panel a
 	KT1_CHECK(std::string(OptionKey("layout")) == "layoutPreset" && std::string(OptionKey("uiscale")) == "uiscale");
 	const auto small = LayoutPreset("compact"), large = LayoutPreset("large"), normal = LayoutPreset("classic");
 	KT1_CHECK(small && small->ui == 75 && small->icon == 1.0f);
-	KT1_CHECK(large && large->ui == 150 && large->icon == 1.5f);
+	KT1_CHECK(large && large->ui == 150 && large->icon == 1.2f);
 	KT1_CHECK(normal && normal->ui == 100 && normal->icon == 1.0f);
 	KT1_CHECK(!LayoutPreset("c") && !LayoutPreset("a"));
 }

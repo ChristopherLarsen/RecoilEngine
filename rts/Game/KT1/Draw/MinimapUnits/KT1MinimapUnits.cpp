@@ -154,6 +154,7 @@ private:
 			unit.selected = frame.IsSelected(id);
 			facts.push_back(unit);
 		}
+		Icons::ReadGone(from, who, facts);
 		IL::BuildMinimap(state, Icons::Config(), Icons::Set(), facts, Icons::Classes(), paints, Icons::Options().iconScale);
 	}
 

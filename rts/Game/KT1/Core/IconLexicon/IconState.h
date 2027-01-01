@@ -58,7 +58,10 @@ struct IconUnitFacts {
 	int veterancy = 0;
 	// PARITY (icons I-7, I-8)
 	bool beingBuilt = false;           // under construction: no icon at any zoom
-	bool carried = false;              // aboard a transport or carrier: no icon
+	bool carried = false;              // aboard in a way that hides it (HiddenAboard): no icon
+	bool dead = false;                 // killed, its death still running: no icon from that moment
+	bool outside = false;              // beyond the playable area (read of the viewer's own units): no icon
+	bool remembered = false;           // a structure destroyed out of sight, drawn where it was last seen
 	bool stunned = false;              // the stun badge
 	uint8_t underlay = 0;              // script-set strategic underlay kind (UnderlayKindFor); 0: none
 };
@@ -85,6 +88,10 @@ struct Paint {
 };
 Rgb FillColour(const Rgb& team, const IconStyleConfig& style);   // darkened until white lines keep their contrast
 Paint PaintFor(const IconConfig& config, RelationMode mode, bool minimap, Relation relation, const Rgb& teamFill);
+
+// PARITY (bug 18): who loses the icon aboard another unit. The viewer's side: an aircraft in a carrier, not one on a landing
+// pad nor the load of a transport. The enemy: any aircraft.
+bool HiddenAboard(bool air, bool ownSide, bool holderMoves);
 
 // what a unit shows: past the switch every unit the viewer may see; below it radar-only enemies (not ghosts) alone;
 // a known fake never, a hidden one as any contact

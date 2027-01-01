@@ -79,7 +79,7 @@ struct LayoutScales { float ui, icon; };
 inline std::optional<LayoutScales> LayoutPreset(std::string_view name) {
 	if (name == "classic") return LayoutScales{100.0f, 1.0f};
 	if (name == "compact") return LayoutScales{75.0f, 1.0f};
-	if (name == "large") return LayoutScales{150.0f, 1.5f};
+	if (name == "large") return LayoutScales{150.0f, 1.2f};
 	return std::nullopt;
 }
 

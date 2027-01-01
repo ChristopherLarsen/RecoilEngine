@@ -47,6 +47,7 @@ struct IconClass {
 	uint8_t bars = 1;                  // tier bars drawn, 0..3
 	uint8_t drawGroup = 2;             // 0 walls, 1 structures, 2 ground and naval, 3 air, 4 experimentals and commanders
 	bool mark = false;                 // a role mark is drawn
+	bool builder = false;              // an engineer: a diamond with a cross (owner 2026-12-31, bug 15)
 	bool command = false;
 	bool wall = false;
 	bool rotates = false;
@@ -65,9 +66,10 @@ enum class Run : uint8_t { Ground = 0, Air = 1, Priority = 2, Selected = 3, Hove
 bool ParseNumber(std::string_view text, float& out);   // the whole text as a number; false: out unchanged
 IconClass ClassFor(const IconDefFacts& def, const IconConfig& config);
 std::string MapKey(const IconDefFacts& def);   // the atlas key of a def without a usable icon_key
-Shape ShapeFor(std::string_view outline, std::string_view glyph, int tier, bool command);
+Shape ShapeFor(std::string_view outline, std::string_view glyph, int tier, bool command, bool moves = false);
 int Lod(float px, const IconStyleConfig& style);                      // detail level 0..4
 float WorldScale(const IconSizeConfig& sizes, float value);           // the scale world icons are drawn at: that step of the option times world_base
+float MinimapScale(const IconSizeConfig& sizes, float value);         // and the minimap's: times minimap_base
 float NearestStep(const IconSizeConfig& sizes, float value);          // the scale option's step; a tie goes up
 
 void BodyOf(Shape shape, const IconConfig& config, float (&body)[2]);   // the filled shape at scale one
@@ -83,7 +85,7 @@ IconBox BoxFor(Shape shape, float scale, const IconConfig& config);
 constexpr uint16_t ICON_SELECTED = 1, ICON_HOVERED = 2, ICON_CONTACT = 4, ICON_DAMAGED = 8, ICON_CLOAKED = 16;   // DESIGN
 constexpr uint16_t ICON_OWN = 32;   // the viewer's own unit: its icon blinks on a hit (PARITY icons I-9)
 // the shader's flag bits (IconInstance::flags)
-constexpr int SHADE_SELECTED = 1, SHADE_HOVERED = 2, SHADE_MARK = 4;   // DESIGN
+constexpr int SHADE_SELECTED = 1, SHADE_HOVERED = 2, SHADE_MARK = 4, SHADE_BUILDER = 8;   // DESIGN
 constexpr int SHADE_STUNNED = 16;   // PARITY (icons I-7): the stun badge
 constexpr int SHADE_UNDERLAY = 64;   // DESIGN: a script-set strategic underlay ring behind the body
 
