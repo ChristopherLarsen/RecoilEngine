@@ -23,6 +23,7 @@ void Lines(const Rgba& colour, float width, std::initializer_list<Spot> ends);  
 void Loop(const Rgba& colour, float width, std::initializer_list<HudUnits::Spot> corners);      // GL_LINE_LOOP on the screen
 void Triangle(const Rgba& colour, float x, float y, float degrees, const Spot (&corners)[3]);   // turned about x, y
 void Sprite(const std::string& file, const Rgba& colour, float x, float y, float half, float degrees = 0.0f);   // a square image on the screen, tinted, turned about its middle
+void GroundDisc(const Rgba& colour, const Spot& at, float radius, int parts);                    // filled, over the ground's shape
 void GroundSprite(const std::string& file, const Rgba& colour, const Spot& at, float half);     // the same flat in the world, its top to the north
 void MapRing(const Rgba& colour, float x, float z, float radius, int parts);                    // inside DrawInMiniMap
 void End();                                                                                     // line width 1, white

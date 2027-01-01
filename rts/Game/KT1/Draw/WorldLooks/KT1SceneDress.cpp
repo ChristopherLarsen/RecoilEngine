@@ -6,7 +6,7 @@
 //   ring:      the strip outside a playable rectangle smaller than the map is darkened, and the units and props out there
 //              are not drawn (original parity)
 //   ghosts:    a seen unit behind terrain, or a selected unit behind a visible obstacle (REN-044)
-//   storage:   allied fill blocks and a low-stock tint on visible factory lamps
+//   storage:   a low-stock tint on visible factory lamps
 //   upgrading: sparks circling a seen unit while it builds an enhancement
 //   economy:   what each of your own and allied units in view makes and uses, as a label over it (UI-454)
 //
@@ -72,9 +72,6 @@ constexpr float LABEL_PX = 12.0f;         // DESIGN: economy label text height
 constexpr int MAX_LABELS = 200;           // DESIGN: per frame
 constexpr float LABEL_MIN = 0.05f;        // DESIGN: flows under this read as none
 constexpr float LABEL_REREAD_S = 1.0f;    // DESIGN: between reads of the setting
-constexpr float STORE_LOW = 0.6f;         // DESIGN: block height at empty, in unit radii
-constexpr float STORE_HIGH = 1.5f;        // DESIGN: and at full
-constexpr float STORE_HALF = 0.28f;       // DESIGN: block half-width, in unit radii
 constexpr int SPARKS = 10;                // DESIGN: per upgrading unit
 constexpr float SPARK_RATE = 3.6f;        // DESIGN: radians per second
 constexpr float SPARK_RISE = 0.6f;        // DESIGN: climbs per second
@@ -288,46 +285,19 @@ private:
 			auto [slot, added] = indicators.try_emplace(defId);
 			if (added) slot->second = SceneDraw::StoreOf(defId);
 			const SceneDraw::Store store = slot->second;
-			if (!store.mass && !store.energy && !store.factoryLamp) continue;
+			if (!store.factoryLamp) continue;   // playtest 1290 bug 30 (owner 2026-12-31): no fill square on storage
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon || !ctx.view.Status(id, status)) continue;
 			if (!Core::UnitAnim::Function::ShowStorage(status.readAsAlly, status.beingBuilt, status.buildProgress)) continue;
 			if (!status.hasBuild || !status.inLos || status.team != unit.team || status.defId != defId || unit.defId != defId) continue;
 			if (!SceneDraw::StockModelVisible(id, defId, unit.team)) continue;
-			if (store.factoryLamp) {
-				auto [entry, first] = warnings.try_emplace(unit.team, false);
-				if (first) {
-					float mass = 0.0f, power = 0.0f;
-					entry->second = ctx.view.TeamStorageFill(unit.team, false, mass)
-						&& ctx.view.TeamStorageFill(unit.team, true, power)
-						&& Core::UnitAnim::Function::FactoryStockLow(mass, power);
-				}
-				if (entry->second) SceneDraw::DrawFactoryLamp(id, defId, unit.team);
-				continue;
+			auto [entry, first] = warnings.try_emplace(unit.team, false);
+			if (first) {
+				float mass = 0.0f, power = 0.0f;
+				entry->second = ctx.view.TeamStorageFill(unit.team, false, mass)
+					&& ctx.view.TeamStorageFill(unit.team, true, power)
+					&& Core::UnitAnim::Function::FactoryStockLow(mass, power);
 			}
-			float fill = 0.0f;
-			if (!ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;
-			const float half = unit.radius * STORE_HALF;
-			const float x = unit.drawPos.x, z = unit.drawPos.z;
-			float y = unit.drawPos.y + unit.radius * (STORE_LOW + (STORE_HIGH - STORE_LOW) * std::clamp(fill, 0.0f, 1.0f));
-			// 22-029: keep the empty marker above the roof on final T1 storage models.
-			std::string_view art;
-			if (ctx.view.UnitDefParam(defId, "art_model", art) && (art.starts_with("t1_mstor_") || art.starts_with("t1_estor_"))) {
-				constexpr float ROOF_GAP = 0.05f, MIN_TRAVEL = 0.4f;   // DESIGN: fractions of the unit radius
-				const float height = ctx.view.UnitDefModelHeight(defId);
-				if (height > 0.0f) {
-					const float low = std::max(unit.radius * STORE_LOW, height + unit.radius * ROOF_GAP);
-					const float high = std::max(unit.radius * STORE_HIGH, low + unit.radius * MIN_TRAVEL);
-					y = unit.drawPos.y + low + (high - low) * std::clamp(fill, 0.0f, 1.0f);
-				}
-			}
-			if (store.mass) glColor4f(0.45f, 0.85f, 0.4f, 0.9f);   // DESIGN: mass green
-			else glColor4f(1.0f, 0.8f, 0.25f, 0.9f);               // DESIGN: energy amber
-			glBegin(GL_QUADS);
-			glVertex3f(x - half, y, z - half);
-			glVertex3f(x + half, y, z - half);
-			glVertex3f(x + half, y, z + half);
-			glVertex3f(x - half, y, z + half);
-			glEnd();
+			if (entry->second) SceneDraw::DrawFactoryLamp(id, defId, unit.team);
 		}
 	}
 	void Upgrading(const DrawContext& ctx) {

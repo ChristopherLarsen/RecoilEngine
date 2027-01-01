@@ -88,6 +88,24 @@ void Sprite(const std::string& file, const Rgba& c, float x, float y, float half
 	glPopMatrix();
 	Unbind();
 }
+void GroundDisc(const Rgba& c, const Spot& at, float radius, int parts) {
+	constexpr float TURN = 2.0f * std::numbers::pi_v<float>;   // DESIGN: a full turn
+	constexpr int BANDS = 10;                                  // DESIGN: rings of quads, so the fill follows the ground
+	const auto put = [&](int band, int i) {
+		const float a = static_cast<float>(i % parts) / static_cast<float>(parts) * TURN, r = radius * static_cast<float>(band) / BANDS;
+		const float x = at.x + std::cos(a) * r, z = at.z + std::sin(a) * r;
+		glVertex3f(x, CGround::GetHeightAboveWater(x, z, false), z);
+	};
+	glColor4f(c.r, c.g, c.b, c.a);
+	for (int band = 0; band < BANDS; ++band) {
+		glBegin(GL_TRIANGLE_STRIP);
+		for (int i = 0; i <= parts; ++i) {
+			put(band, i);
+			put(band + 1, i);
+		}
+		glEnd();
+	}
+}
 void GroundSprite(const std::string& file, const Rgba& c, const Spot& at, float half) {
 	if (!Bound(file, c)) return;
 	glBegin(GL_QUADS);

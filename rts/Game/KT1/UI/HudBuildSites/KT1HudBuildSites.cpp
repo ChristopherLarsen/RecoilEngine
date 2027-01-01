@@ -6,7 +6,10 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
+#include "Game/KT1/Core/HudMarks/ZoomCap.h"
+#include "Game/KT1/Core/OrderGeom/OrderFade.h"
 #include "Game/KT1/Core/OrderGeom/WhiteLines.h"
+#include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -25,7 +28,7 @@ constexpr float REFRESH = 0.2f;           // DESIGN: seconds
 constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's cell
 constexpr float MODEL = 0.45f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site (first-minute 2: hover is secondary)
 constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
-constexpr float ICON_SHARE = 0.5f, ICON_MIN = 12.0f, ICON_MAX = 40.0f, ICON_LIFT = 4.0f;   // DESIGN: of the smaller side; elmos
+constexpr float ICON_SHARE = 0.2f, ICON_MIN = 4.8f, ICON_MAX = 16.0f, ICON_LIFT = 4.0f;   // DESIGN: of the smaller side; elmos. Playtest 1290 bug 27: 40 % of 0.5, 12, 40
 constexpr float LABEL_LIFT = 24.0f, LABEL_SIZE = 11.0f, LABEL_ALPHA = 0.9f;   // DESIGN
 constexpr float BUILDER_ALPHA = 0.45f;    // DESIGN (first-minute 2): a hovered site's builders, secondary
 constexpr float PRIMARY_ALPHA = 0.9f;     // DESIGN (first-minute 2): the job the builder works on or goes to
@@ -92,7 +95,8 @@ private:
 		std::vector<int> out;
 		for (const int u: all ? U::OfTeam(M::MyTeam()) : M::Selection()) {
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->builder && !d->factory) out.push_back(u);
+			// playtest 1290 bug 33: a mobile factory (the T4 carrier submarine) has its products in the same queue: no sites
+			if (d != nullptr && d->builder && !d->factory && !d->MobileFactory()) out.push_back(u);
 		}
 		return out;
 	}
@@ -193,7 +197,9 @@ private:
 				H::DrawModel(q.site, c);
 				const auto skirt = H::SkirtSize(q.site.def, q.site.facing);
 				if (valid) {     // owner 2026-12-19: a wrench icon, not the yellow square; a blocked site keeps its outline
-					const float size = std::clamp(ICON_SHARE * std::min(skirt.w, skirt.h), ICON_MIN, ICON_MAX);
+					const float pixel = HudMarks::PixelWidth({q.site.x, q.site.y, q.site.z});
+					const float size = std::clamp(ICON_SHARE * std::min(skirt.w, skirt.h), ICON_MIN, ICON_MAX)
+						* Core::HudMarks::CapShare(pixel, static_cast<float>(HudKit::ViewSize().height));   // close up it stops growing, as the bars do
 					H::DrawSiteIcon(q.site.x, q.site.y + ICON_LIFT + size * 0.5f, q.site.z, size);
 				} else {
 					const auto at = H::SiteCentre(q.site.def, q.site.x, q.site.z, q.site.facing);
@@ -203,7 +209,7 @@ private:
 				c.a = IDLE;
 				H::DrawModel(q.site, c, IDLE_SCALE);
 			}
-			if (!bright) continue;
+			if (!bright || !all) continue;   // playtest 1290 bug 26: the pointer rests on the site just ordered; lines only with Shift
 			for (const auto& [u, tag]: q.builders) {
 				const auto at = H::Place(L, u);
 				if (at) lines.Add(at->x, at->z, q.site.x, q.site.z, BUILDER_ALPHA);   // bug 27: a white ribbon, not a thin line
@@ -216,15 +222,23 @@ private:
 	// first-minute 2: each selected builder's line follows its ordered work (Core/HudBuild/BuilderQueue.h): the next site before
 	// construction, the actual build target during it. Nothing here follows the pointer. Bug 29 (owner 2026-12-26): no outline
 	// round the site; its ghost model and wrench icon show it. Bug 27 (owner 2026-12-26): the line is the white order ribbon.
+	// Playtest 1290 bug 26 (owner 2026-12-31): without Shift the line is gone a quarter of a second after the order was given.
 	void Primary(Core::OrderGeom::WhiteLines& lines) {
+		const float now = HudKit::Now();
+		fade.Begin();
 		for (const int u: M::Selection()) {
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !d->builder || d->factory) continue;
+			std::vector<unsigned> tags;
+			for (const auto& o: U::Orders(L, u)) if (o.id < 0) tags.push_back(o.tag);
+			const float strength = fade.Strength(u, tags, now);
+			if (!all && strength <= 0.0f) continue;
 			const auto queue = HudBuilderQueue::Read(L, u);
 			const auto* t = queue.Primary();
 			const auto at = t == nullptr ? std::nullopt : H::Place(L, u);
-			if (at) lines.Add(at->x, at->z, t->x, t->z, PRIMARY_ALPHA);
+			if (at) lines.Add(at->x, at->z, t->x, t->z, PRIMARY_ALPHA * (all ? 1.0f : strength));
 		}
+		fade.End();
 	}
 	void Labels() {
 		if (hidden || sites.empty() || !Active()) return;
@@ -240,6 +254,7 @@ private:
 
 	std::map<Key, Queued> sites;
 	std::optional<Key> hovered;
+	Core::OrderGeom::OrderFade fade;
 	float since = REFRESH;
 	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
 	bool all = false, placing = false;

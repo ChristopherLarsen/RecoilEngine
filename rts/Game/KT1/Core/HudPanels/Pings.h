@@ -95,11 +95,14 @@ inline std::array<float, 3> PingSignColour(std::string_view kind) {
 	if (kind == "need") return {1.0f, 1.0f, 1.0f};
 	return PingColour(kind);
 }
+// DESIGN (owner 2026-12-31, playtest 1290 bug 35): a nuclear target is a still red ring with a thin border and a 20 % fill, and no
+// icon. Its radius is the strategic missiles' outer ring.
+constexpr float LAUNCH_RADIUS = 40.0f, LAUNCH_FILL = 0.2f, LAUNCH_BORDER = 2.0f;   // map units, opacity, pixels at scale 1
+inline bool LaunchMark(std::string_view kind) { return kind == "launch"; }
 inline const char* PingSign(std::string_view kind, float age) {   // empty: none
-	if (kind == "marker" || age < 0.0f || age >= PingLife(kind)) return "";
+	if (kind == "marker" || LaunchMark(kind) || age < 0.0f || age >= PingLife(kind)) return "";
 	if (kind == "move") return "LuaUI/skin/img/ping_move.png";
 	if (kind == "attack") return "LuaUI/skin/img/ping_attack.png";
-	if (kind == "launch") return "LuaUI/skin/img/ping_launch.png";
 	if (kind == "need") return "LuaUI/skin/img/ping_need.png";
 	return "LuaUI/skin/img/ping_alert.png";
 }
