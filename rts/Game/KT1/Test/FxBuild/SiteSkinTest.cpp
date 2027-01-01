@@ -104,3 +104,18 @@ KT1_CASE("FXB-SKIN-ARM", "under a factory's arm the beam reaches out beside the 
 	}
 	KT1_CHECK(way > 2.0f);
 }
+
+KT1_CASE("FXB-RIM", "the rim is the outline of the model at each height; a height with a gap takes its neighbour's") {
+	std::vector<Fx::Vec3> corners;
+	Box(corners, -10, 10, 8, -20, 20);
+	Box(corners, -4, 4, 32, -4, 4);
+	const Rim rim = MakeRim(corners);
+	KT1_CHECK(Near(rim.top, 32) && Near(rim.halfX, 10) && Near(rim.halfZ, 20));
+	KT1_CHECK(Near(rim.At(2, 0.0f), 20, 0.6f));               // along +z
+	KT1_CHECK(Near(rim.At(2, 1.5707963f), 10, 0.6f));         // along +x
+	KT1_CHECK(Near(rim.At(2, -1.5707963f), 10, 0.6f));
+	KT1_CHECK(Near(rim.At(24, 0.0f), 4, 0.6f));
+	for (int y = 0; y < 32; ++y)
+		for (int a = -40; a < 40; ++a) KT1_CHECK(rim.At(static_cast<float>(y), static_cast<float>(a) * 0.2f) > 3.0f);
+	KT1_CHECK(MakeRim({}).reach.empty() && MakeRim({}).At(1, 1) == 0.0f);
+}

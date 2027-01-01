@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Core/DrawHost/RingRange.h" // KT1 hook: instance ring
+#include "Game/KT1/Draw/UnitMaterial/BlockMesh.h" // KT1 hook: construction from blocks
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "3DModelVAO.hpp"
 
@@ -170,6 +171,17 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 
 		std::for_each(begIdx, endIdx, [offset = modelPiece->vertIndex](uint32_t& indx) { indx += offset; }); // add per piece vertex offset to indices
 	}
+}
+
+// KT1 hook: BlockMesh
+uint32_t S3DModelVAO::AppendMesh(const std::vector<SVertexData>& vertices, const std::vector<uint32_t>& indices)
+{
+	const auto first = static_cast<uint32_t>(vertBase + vertData.size());
+	const auto start = static_cast<uint32_t>(indxBase + indxData.size());
+	vertData.insert(vertData.end(), vertices.begin(), vertices.end());
+	indxData.reserve(indxData.size() + indices.size());
+	for (const uint32_t i : indices) indxData.push_back(first + i);
+	return start;
 }
 
 void S3DModelVAO::CreateVAO()
@@ -397,6 +409,9 @@ bool S3DModelVAO::AddToSubmission(const CUnit* unit)
 	// KT1 hook (shlod-lod-meshes): the unit's LOD mesh, for the draw and the shadow pass alike; same pieces, own matrices
 	const S3DModel* model = SupComModelCutoff::LodModel(unit);
 	assert(model);
+	// KT1 hook: under construction from blocks: its cut mesh, near enough to see them
+	if (uint32_t start, count; unit->beingBuilt && model == unit->model && KT1::BlockMesh::RangeOf(unit, start, count))
+		return AddToSubmissionImpl(unit, start, count, unit->paletteIndex);
 
 	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex);
 }

@@ -106,8 +106,7 @@ template<class HeightAt>
 bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit) {
 	if (!(variation < std::numeric_limits<float>::infinity())) return true;
 	const Heights h = RingHeights(heightAt, ring, stride);
-	const float base = std::ceil(h.lo / unit) * unit;
-	return std::fabs(h.hi - base) <= variation && std::fabs(h.lo - base) <= variation;
+	return h.hi - h.lo <= variation + LEVEL_EXTRA * unit;
 }
 
 template<class HeightAt>

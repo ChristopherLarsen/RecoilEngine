@@ -14,12 +14,12 @@
 
 namespace KT1::FxBuild {
 
-std::span<const SkinPoint> System::SkinOf(int defId) {
+const System::ModelSkin& System::SkinOf(int defId) {
 	const auto [it, fresh] = skins.try_emplace(defId);
 	if (!fresh) return it->second;
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
 	const S3DModel* model = def != nullptr ? def->LoadModel() : nullptr;
-	if (model == nullptr) return {};
+	if (model == nullptr) return it->second;
 	constexpr int32_t POINTS = 256;   // DESIGN: a point every three elmos on a land factory
 	// arms that stand elsewhere than in the model's own pose (Core/UnitAnim/RaisedArm.h) are no place to point at
 	const bool raised = Core::UnitAnim::RaisedArm::Model(DefParams::Text(*def, "art_model"));
@@ -40,7 +40,8 @@ std::span<const SkinPoint> System::SkinOf(int defId) {
 			}
 		}
 	}
-	it->second = MakeSkin(corners, POINTS);
+	it->second.points = MakeSkin(corners, POINTS);
+	it->second.rim = MakeRim(corners);
 	return it->second;
 }
 

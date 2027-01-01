@@ -56,8 +56,11 @@ void Samples(const Rect& rect, float stride, std::vector<Point>& out);
 template<class HeightAt>
 Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect, float stride, float minSurfaceDepth,
 	float variation, bool hasSub, float minSubDepth);
-// PARITY:FLATTEN-4: the original's slope test: the heights on the ring `ring` (its edges, every `stride`) lie within
-// `variation` of ceil(lowest) in map units (`unit` elmos each). True: flat enough
+// BLD-002-LOOSE (owner 2027-01-01, a decided difference): a kind that levels its site may stand where the highest point of the ring `ring`
+// (its edges, every `stride`) lies at most `variation` and LEVEL_EXTRA map units (`unit` elmos each) above the lowest. True: flat enough.
+// The original measures from the lowest point rounded up to a whole unit (faf-re STIMap.cpp 3555 to 3590), so it allows from `variation` to
+// one unit more, by where the plateau happens to lie between two whole heights; ours allows its best case everywhere and refuses nothing it takes
+inline constexpr float LEVEL_EXTRA = 1.0f;   // DESIGN: map units
 template<class HeightAt>
 bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit);
 // The same for a kind that does not level: over every point of `area`, its edges included, highest minus lowest is at most

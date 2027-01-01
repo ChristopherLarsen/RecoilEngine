@@ -637,13 +637,14 @@ KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprin
 	KT1_CHECK_EQ(s.size(), size_t(3));                 // x: 92, 100, 108 (the far edge); z: 100
 	KT1_CHECK_EQ(s[2].x, 108.0f);
 
-	// PARITY:FLATTEN-4: only the ring outside the skirt counts, against ceil(min) +/- variation. The ceil is to whole
-	// map units (8 elmos); the variation is in elmos, as Kind::variation (1 map unit, the default: 8)
+	// BLD-002-LOOSE: only the ring outside the skirt counts; highest minus lowest may be the variation and one map unit (8 elmos) more.
+	// The variation is in elmos, as Kind::variation (1 map unit, the default: 8)
 	const Rect ring{84, 84, 116, 116};
-	KT1_CHECK(TestRing(flat, ring, 8, 8.0f, 8.0f));         // 10: base 16, 6 off
+	KT1_CHECK(TestRing(flat, ring, 8, 8.0f, 8.0f));
 	KT1_CHECK(TestRing([](float x, float) { return x < 100 ? 8.0f : 16.0f; }, ring, 8, 8.0f, 8.0f));
-	KT1_CHECK(!TestRing([](float x, float) { return x < 100 ? 8.0f : 16.5f; }, ring, 8, 8.0f, 8.0f));
-	KT1_CHECK(!TestRing(flat, ring, 8, 1.0f, 8.0f));        // a variation under the ceil step refuses even flat ground
+	KT1_CHECK(TestRing([](float x, float) { return x < 100 ? 8.0f : 24.0f; }, ring, 8, 8.0f, 8.0f));       // exactly the limit
+	KT1_CHECK(!TestRing([](float x, float) { return x < 100 ? 8.0f : 24.5f; }, ring, 8, 8.0f, 8.0f));
+	KT1_CHECK(TestRing(flat, ring, 8, 1.0f, 8.0f));
 	KT1_CHECK(TestRing([](float x, float z) { return (x > 90 && x < 110 && z > 90 && z < 110) ? 99.0f : 8.0f; }, ring, 8, 8.0f, 8.0f)); // inside ignored
 	KT1_CHECK(TestRing(ramp, ring, 8, std::numeric_limits<float>::infinity(), 8.0f));
 }
@@ -888,9 +889,31 @@ KT1_CASE("BLD-002-M", "BLD-002 v3 R3a: a kind that levels is not refused for ste
 }
 
 KT1_CASE("BLD-002-N", "BLD-002 v3 R3a: a kind that levels is refused when the ring one square outside the skirt is steep") {
-	KT1_CHECK(SlopeOf(true, 224, 92) == Reason::TOO_STEEP);
-	KT1_CHECK(SlopeOf(true, 224, 88) == Reason::NONE);              // exactly the limit
+	KT1_CHECK(SlopeOf(true, 224, 97) == Reason::TOO_STEEP);
+	KT1_CHECK(SlopeOf(true, 224, 96) == Reason::NONE);              // exactly the limit: the kind's own and one map unit
 	KT1_CHECK(SlopeOf(true, 232, 104) == Reason::NONE);             // two squares outside
+}
+
+// BLD-002-LOOSE (owner 2027-01-01): the original measures from the next whole height step above the lowest point, so one bump passed on one
+// plateau and was refused on another a little higher. Ours gives every plateau the original's best case
+KT1_CASE("BLD-002-LOOSE", "a levelling kind: the same bump gives the same answer on every height, and nothing the original takes is refused") {
+	const Rect ring{84, 84, 116, 116};
+	for (const float limit : {8.0f, 8.8f, 9.6f}) {                  // 1, 1.1 and 1.2 map units
+		for (int low = -40; low <= 40; ++low) {                     // plateaus half an elmo apart, above and below a whole step
+			const float base = 200.0f + 0.5f * static_cast<float>(low);
+			const auto bump = [&](float rise) { return [=](float x, float) { return x < 100 ? base : base + rise; }; };
+			KT1_CHECK(TestRing(bump(limit + 7.9f), ring, 8, limit, 8.0f));
+			KT1_CHECK(!TestRing(bump(limit + 8.1f), ring, 8, limit, 8.0f));
+			for (float rise = 0; rise <= 24; rise += 0.5f) {
+				for (const float datum : {0.0f, 4.0f}) {            // the original's steps, wherever a map's water line puts them
+					const float pivot = std::ceil((base + datum) / 8.0f) * 8.0f - datum;
+					if (std::max(base + rise - pivot, pivot - base) <= limit) KT1_CHECK(TestRing(bump(rise), ring, 8, limit, 8.0f));
+				}
+			}
+		}
+	}
+	KT1_CHECK(TestArea([](float x, float) { return x < 100 ? 80.0f : 88.0f; }, ring, 8, 8.0f));
+	KT1_CHECK(!TestArea([](float x, float) { return x < 100 ? 80.0f : 88.5f; }, ring, 8, 8.0f));   // a kind that does not level keeps its own limit
 }
 
 KT1_CASE("BLD-002-O", "BLD-002 v3 R3b: a kind that does not level is refused for steep ground under its skirt, edges included") {
@@ -968,13 +991,13 @@ KT1_CASE("BLD-002-R3-OPPOSITE", "BLD-002 v3 R3: one ground, opposite answers: st
 	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, ring) == Reason::NONE);
 }
 
-KT1_CASE("BLD-002-R3-LIMIT", "BLD-002 v3 R3: exactly the limit is allowed; the ring counts from its lowest point rounded up to a map unit") {
+KT1_CASE("BLD-002-R3-LIMIT", "BLD-002 v3 R3: exactly the limit is allowed; the ring of a kind that levels may span one map unit more (BLD-002-LOOSE)") {
 	const auto low = [](float at, float height) { return [=](float x, float z) { return x == at && z == 200 ? height : 80.0f; }; };
-	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 72)) == Reason::NONE);          // 80 is 8 above 72
-	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 64.5f)) == Reason::NONE);       // 64.5 rounds up to 72: 8 above, 7.5 below
-	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 64)) == Reason::TOO_STEEP);     // 64 is whole: 16 above
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 72)) == Reason::NONE);          // 8 apart
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 64)) == Reason::NONE);          // 16 apart: 8 and one map unit
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 63.5f)) == Reason::TOO_STEEP);
 	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, low(216, 72)) == Reason::NONE);
-	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, low(216, 71.5f)) == Reason::TOO_STEEP); // no rounding for the area
+	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, low(216, 71.5f)) == Reason::TOO_STEEP); // nothing more for the area
 }
 
 KT1_CASE("BLD-002-R3-EDGE", "BLD-002 v3 R3: a skirt that ends at the map's edge reads the edge for the ring beyond it; a skirt over the edge is refused") {
@@ -986,12 +1009,12 @@ KT1_CASE("BLD-002-R3-EDGE", "BLD-002 v3 R3: a skirt that ends at the map's edge 
 		KT1_CHECK(GroundOf(SlopeKind(levels), 8, 200, flat) == Reason::OUTSIDE_MAP);        // the skirt starts at -8
 		KT1_CHECK(GroundOf(SlopeKind(levels), MAP - 8, 200, flat) == Reason::OUTSIDE_MAP);
 		// a steep point on the edge itself: under the skirt, and read again as the ring one square outside the map
-		KT1_CHECK(GroundOf(SlopeKind(levels), 16, 200, [](float x, float z) { return x == 0 && z == 200 ? 92.0f : 80.0f; }) == Reason::TOO_STEEP);
+		KT1_CHECK(GroundOf(SlopeKind(levels), 16, 200, [](float x, float z) { return x == 0 && z == 200 ? 100.0f : 80.0f; }) == Reason::TOO_STEEP);
 	}
 }
 
 KT1_CASE("BLD-002-R3-WATER", "BLD-002 v3 R3: steep ground takes away land and sea floor, never the water surface or the depth") {
-	const auto spike = [](float base, float at) { return [=](float x, float z) { return x == at && z == 200 ? base + 12 : base; }; };
+	const auto spike = [](float base, float at) { return [=](float x, float z) { return x == at && z == 200 ? base + 20 : base; }; };
 	for (const bool levels: {true, false}) {
 		const float at = levels ? 224.0f : 216.0f;
 		Kind k = SlopeKind(levels);

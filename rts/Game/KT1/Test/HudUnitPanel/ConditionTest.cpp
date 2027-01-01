@@ -183,6 +183,9 @@ KT1_CASE("HUD-UNIT-JOBS", "unfinished units use build progress, completed repair
 	activity.job = 1.2f;
 	const auto done = Read(unit, activity, 18);
 	KT1_CHECK(done.state == "Upgrading" && done.jobPercent == 100 && done.lit[2] == 18);
+	activity.hold = 1.0f;   // an order waits behind the upgrade
+	KT1_CHECK(Read(unit, activity, 18).state == "Upgrading");
+	activity.hold.reset();
 	activity.upgrading = false;
 	activity.building = "Engineer";
 	activity.repairing = true;

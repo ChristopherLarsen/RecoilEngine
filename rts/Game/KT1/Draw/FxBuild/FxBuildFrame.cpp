@@ -12,6 +12,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
+#include "Game/KT1/Draw/UnitMaterial/BlockMesh.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
@@ -26,6 +27,7 @@ namespace {
 using KT1::FxDraw::Switch;
 using KT1::FxDraw::SwitchState;
 namespace Fx = KT1::Core::Fx;
+using Core::UnitMaterial::BuildLook;
 
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
 
@@ -253,6 +255,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	const SwitchState state = KT1::FxDraw::View().State(Switch::BuildFx);
 	buildOn = state.effects && state.on;
 	UnitArtShade::SetConstruction(buildOn);
+	if (buildOn) BlockMesh::Step();
 	limiting = state.limiting && state.guard;
 	if (!buildOn) {
 		reclaimEnds.clear();
@@ -262,6 +265,8 @@ void System::StepBuild(const DrawContext& ctx) {
 		beams.sparks.clear();
 		beams.smokes.clear();
 		beams.cuts.clear();
+		beams.seams.clear();
+		floors.clear();
 		race.Clear();
 		beamsMemory.targets.clear();
 		return;
@@ -280,6 +285,10 @@ void System::StepBuild(const DrawContext& ctx) {
 	StepBeams(beams, config.beams, builders, env, beams.AdvanceWeldTime(clock.now, stepEnd));
 	StepRaceWork(ctx);
 	GatherFrames(ctx);
+	if (beamTextures) {
+		const CameraFacts& cam = ctx.facts.Camera();
+		DrawEmbers(beams, config.beams, embers, {{cam.pos.x, cam.pos.y, cam.pos.z}, {}, {}, limiting, beams.weldTime});
+	}
 	StepBands(beams, config.beams, frames, banded);
 	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
 	StepFinishes(ctx);
@@ -402,14 +411,14 @@ void System::StepFinishes(const DrawContext& ctx) {
 		const auto* def = defs->Current(site.def);
 		if (!def || (def->zsize <= 0 && !(def->descL > 0.0f))) return true;
 		// PARITY:G0-WVFXBLD size factors. DESIGN: KT1 model Z length in elmos,
-		// footprint fallback, existing glow mask, soft blue envelope, normal beam budget.
+		// footprint fallback, existing glow mask, the orange of the fire it rose from (owner 2027-01-01), normal beam budget.
 		const float halfZ = def->descL > 0.0f ? def->descL * 0.5f : BeamShape::ELMOS_PER_HALF_SQUARE * def->zsize;
 		const float half = halfZ * 0.75f * 3.5f;
 		const float t = (static_cast<float>(step - site.start) + std::clamp(ctx.facts.StepFraction(), 0.0f, 1.0f)) / static_cast<float>(life);
 		const float alpha = scale * 0.34f * 4.0f * t * (1.0f - t);
 		if (alpha <= 0.0f) return site.submitted;
 		const Vec3 at{v.drawMidPos.x, v.drawMidPos.y, v.drawMidPos.z};
-		if (!KT1::FxDraw::AddBeam(beams.beams, at, at, half, {0.15f, 0.48f, 1.0f, alpha},
+		if (!KT1::FxDraw::AddBeam(beams.beams, at, at, half, {1.0f, 0.42f, 0.08f, alpha},
 			0.0f, BeamShape::SPRITE_GLOW, 0.0f, BeamShape::FORM_SPRITE)) return true;
 		site.submitted = true;
 		++submitted;
@@ -504,7 +513,11 @@ void System::GatherBuilders(const DrawContext& ctx) {
 			}
 			if (!target.icon && target.defId > 0 && Welds(s->kind)) {
 				const auto vec = [](const float3& v) { return Vec3{v.x, v.y, v.z}; };
-				b.skin = {SkinOf(target.defId), vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ)};
+				const ModelSkin& shape = SkinOf(target.defId);
+				b.skin = {shape.points, vec(target.drawPos), vec(target.axisX), vec(target.axisY), vec(target.axisZ), &shape.rim};
+				const BuildLook look = UnitArtShade::BuildLookOfDef(target.defId);
+				b.rises = look == BuildLook::Rise;
+				b.pours = look == BuildLook::Pour;
 			}
 			// The generator's hit_mid is offset from its spinning cap. Use the stationary model origin.
 			if (s->points == 2 && s->targetBuild >= 1.0f && defs != nullptr && units != nullptr && units->Step() == samples->Step()) {
@@ -537,6 +550,8 @@ void System::GatherBuilders(const DrawContext& ctx) {
 void System::GatherFrames(const DrawContext& ctx) {
 	frames.clear();
 	framed.clear();
+	floors.clear();
+	embers.clear();
 	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
 	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
 	if (units == nullptr || defs == nullptr) return;
@@ -560,6 +575,7 @@ void System::GatherFrames(const DrawContext& ctx) {
 			SquaredFrom(eye, at), UnitArtShade::Shades(u.defId),
 			std::binary_search(worked.begin(), worked.end(), id)});
 		framed.push_back({u.defId, u.team, s->facing, at, s->build});
+		GatherFloor(u, *def, *s);
 	}
 }
 
