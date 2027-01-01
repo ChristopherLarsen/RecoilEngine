@@ -3,6 +3,7 @@
 // mark, the armed site's outline and the minimap mark, drawn in the widget's own call-ins. The maps' deposits are mass (m2_resource_points.json);
 // 05-023: hydrocarbon spots get their own colour, without the prop.
 
+#include "Game/KT1/Core/HudMarks/CrystalOutcrop.h"
 #include "Game/KT1/Core/HudMarks/Marks.h"
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Host/HudMarks.h"
@@ -11,6 +12,8 @@
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Rendering/Env/ISky.h"
+#include "Rendering/Env/SkyLight.h"
 #include "Rendering/GL/myGL.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
@@ -43,7 +46,6 @@ constexpr float ALPHAS = 32.0f;                    // DESIGN: the alpha's steps
 
 // concept B's ore nugget, a six-sided outline
 constexpr float NUG[6][2] = {{-1, 0.2f}, {-0.35f, -1}, {0.6f, -0.7f}, {1, 0.3f}, {0.2f, 1}, {-0.7f, 0.8f}};   // DESIGN
-constexpr float SPIKES[3][4] = {{0, 0, 1, 0.36f}, {0.5f, 0.25f, 0.65f, 0.26f}, {-0.42f, 0.38f, 0.55f, 0.24f}};   // DESIGN: x, z, height, width
 
 // the glyph's plane on the ground (z down) or on the screen
 struct Plane { float x, y, z, scale; bool screen; };
@@ -86,25 +88,43 @@ void Pip(float x, float y, const Rgb& c, float radius) {
 		glEnd();
 	}
 }
-// the deposit prop (PLACEHOLDER look): three shaded crystal spikes
-void Prop(float alpha) {   // PARITY (W032): alpha is the stage share, so the crystal hands over to the far icon smoothly
-	constexpr float LEAN = 0.9f, BASE = 0.55f, SIDE = 0.45f;   // DESIGN: faces lit from one side
-	glBegin(GL_TRIANGLES);
-	for (const auto& s: SPIKES) {
-		const float x = s[0], z = s[1], h = s[2], w = s[3];
-		const float base[4][2] = {{x - w, z}, {x, z - w}, {x + w, z}, {x, z + w}};
-		for (int k = 0; k < 4; ++k) {              // DESIGN: the spike's four faces
-			const auto& a = base[k];
-			const auto& b = base[(k + 1) % 4];     // DESIGN
-			const float shade = BASE + SIDE * (k % 2 == 1 ? 1.0f : SIDE);   // DESIGN
-			glColor4f(0.35f * shade, 0.85f * shade, 0.45f * shade, alpha);   // DESIGN
-			glVertex3f(a[0], 0.0f, a[1]);
-			glVertex3f(b[0], 0.0f, b[1]);
-			glVertex3f(x * LEAN, h, z * LEAN);
+// the deposit prop: the crystal outcrop, kept on the card as one list for each of its headings and drawn at the stage's share
+class Outcrops {
+public:
+	~Outcrops() { Drop(); }
+	void Drop() {
+		if (first != 0) glDeleteLists(first, C::Outcrop::TURNS);
+		first = 0;
+	}
+	void Draw(float heading, float alpha) {   // PARITY (W032): alpha is the stage share, so the crystal hands over to the far icon smoothly
+		const float4& dir = ISky::GetSky()->GetLight()->GetLightDir();
+		const C::Outcrop::Vec now{dir.x, dir.y, dir.z};
+		if (first == 0 || now != sun) Make(now);
+		if (first == 0) return;
+		glBlendColor(0.0f, 0.0f, 0.0f, alpha);
+		glCallList(first + C::Outcrop::TurnOf(heading));
+	}
+
+private:
+	void Make(const C::Outcrop::Vec& to) {
+		Drop();
+		sun = to;
+		first = glGenLists(C::Outcrop::TURNS);
+		if (first == 0) return;
+		for (int k = 0; k < C::Outcrop::TURNS; ++k) {
+			glNewList(first + k, GL_COMPILE);
+			glBegin(GL_TRIANGLES);
+			for (const auto& v: C::Outcrop::Build(k, sun)) {
+				glColor4f(v.colour[0], v.colour[1], v.colour[2], 1.0f);
+				glVertex3f(v.pos[0], v.pos[1], v.pos[2]);
+			}
+			glEnd();
+			glEndList();
 		}
 	}
-	glEnd();
-}
+	GLuint first = 0;
+	C::Outcrop::Vec sun{};
+};
 Rgb Dimmed(const Rgb& c) {
 	Rgb out;
 	for (size_t i = 0; i < c.size(); ++i) out[i] = c[i] * DIM + GREY * (1.0f - DIM);
@@ -283,15 +303,20 @@ private:
 			p.inView = HudMarks::InView(p.x, p.y, p.z, cell);
 			if (!p.inView) continue;
 			if (site && !p.hydro && P::Nested({site->x - 1.0f, site->z - 1.0f, site->x + 1.0f, site->z + 1.0f}, p.rect)) Outline(p);   // item 7
-			if (p.stage.badge > SEEN) Glyph({p.x, p.y + LIFT, p.z, (cell * C::HALF - BADGE_INSET) * BADGE_SCALE, false}, p.Colour(), p.stage.badge);
+			// a mass deposit is its outcrop alone (owner 2026-12-31, bug 23): the flat black-edged badge under it hid the crystals' shape
+			if (p.hydro && p.stage.badge > SEEN) Glyph({p.x, p.y + LIFT, p.z, (cell * C::HALF - BADGE_INSET) * BADGE_SCALE, false}, p.Colour(), p.stage.badge);
 			if (p.stage.prop > SEEN && !p.hydro) {
 				const float r = cell * C::HALF - PROP_INSET;
+				glPushAttrib(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+				glEnable(GL_BLEND);
+				glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+				glDepthMask(GL_TRUE);              // the crystals stand in front of each other
 				glPushMatrix();
 				glTranslatef(p.x, p.y, p.z);
-				glRotatef(p.heading, 0.0f, 1.0f, 0.0f);
 				glScalef(r, r * (p.y < 0.0f ? SEA_PROP : 1.0f), r);
-				Prop(p.stage.prop);
+				outcrops.Draw(p.heading, p.stage.prop);
 				glPopMatrix();
+				glPopAttrib();
 			}
 		}
 		glDisable(GL_POLYGON_OFFSET_FILL);
@@ -345,6 +370,7 @@ private:
 	}
 
 	std::vector<Point> points;
+	Outcrops outcrops;
 	bool loaded = false, shown = true;
 	int scanAt = -1, hoverId = 0;                  // hoverId: the order id the hover armed, 0: none
 	float cell = 16.0f;                            // PLACEHOLDER: until read
