@@ -67,6 +67,7 @@ public:
 	bool CriteriaEnabled() const { return criteriaOn; }
 	void DrawChunks() const;                  // ChunkDraw.cpp: the wreckage in the air, in the projectile drawer's passes
 	const BuildStats& Beams() const { return beams.stats; }
+	const std::vector<BuilderIn>& Builders() const { return builders; }   // the last drawn frame's
 	uint32_t Reclaimers() const { return beamsMemory.reclaim; }
 	uint32_t Ghosts() const { return ghostsDrawn; }
 	const CriteriaStats& Criteria() const { return criteria.stats; }

@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
 #include "Game/KT1/Core/UnitMaterial/MuzzleScale.h"
 
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -34,6 +35,28 @@ KT1_CASE("UNITMAT-MUZZLE-SCALE", "a Commander's muzzle point follows its drawn s
 	KT1_CHECK(MuzzleScale(Params{{"art_model", "t0_land_cmd_x"}}) == 1.95f);
 	KT1_CHECK(MuzzleScale(Params{{"art_model", "t3_land_deputy_a"}}) == 1.0f);
 	KT1_CHECK(MuzzleScale(Params{}) == 1.0f);
+}
+
+KT1_CASE("UNITMAT-DRAWN-POINT", "bug 25: a commander's build beam starts within 1 elmo of its build piece as drawn, whichever way it faces") {
+	struct P { float x, y, z; };
+	struct Row { const char* model; P piece; };
+	// the build pieces' rest places in the four models
+	constexpr Row rows[] = {{"t0_land_cmd_a", {2.35f, 15.95f, 2.02f}}, {"t0_land_cmd_x", {0.2f, 8.33f, 0.53f}},
+		{"t0_land_cmd_y", {0.36f, 14.98f, 6.03f}}, {"t0_land_cmd_z", {0.0f, 10.68f, 5.34f}}};
+	constexpr P place{100.0f, 50.0f, 200.0f}, up{0.0f, 1.0f, 0.0f};
+	const auto gap = [](const P& a, const P& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
+	for (const Row& row : rows) {
+		const float scale = CommanderScale(row.model);
+		for (int i = 0; i < 8; ++i) {
+			const float turn = static_cast<float>(i) * 0.785398f, s = std::sin(turn), c = std::cos(turn);
+			// as the model pass draws it: the posed point sized, then turned, then placed
+			const P sized{row.piece.x * scale, row.piece.y * scale, row.piece.z * scale};
+			const P seen{place.x + sized.x * c + sized.z * s, place.y + sized.y, place.z - sized.x * s + sized.z * c};
+			const P right{c, 0.0f, -s}, ahead{s, 0.0f, c};
+			KT1_CHECK(gap(DrawnPoint(place, right, up, ahead, row.piece, scale), seen) < 0.01f);
+			KT1_CHECK(gap(DrawnPoint(place, right, up, ahead, row.piece, 1.0f), seen) > 1.0f);   // the bug: the size left out
+		}
+	}
 }
 
 KT1_CASE("UNITMAT-BUILD-LAYER", "20-059: progress is measured from the model's own foundation even with an offset pivot") {
