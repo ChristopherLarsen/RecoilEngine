@@ -228,6 +228,27 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	const auto n = DemoName::Read("2026-11-30_12-34-56-789_Iron_Badlands 0.0.4_2026.09.01-5-gabc supcom.sdfz");
 	KT1_CHECK(n.date == "2026-11-30 12:34:56" && n.map == "Iron_Badlands 0.0.4" && n.version == "2026.09.01-5-gabc supcom");
 	KT1_CHECK(DemoName::Read("odd.sdfz").date == "odd.sdfz" && DemoName::Read("odd.sdfz").version == "?");
+	// a copy under a name of the player's own: what the recording says; the recorder's own name stands
+	KT1_CHECK(DemoName::Date(0) == "1970-01-01 00:00:00" && DemoName::Date(1709210096) == "2024-02-29 12:34:56");
+	DemoInfo inside;
+	inside.startTime = 1709210096;
+	inside.map = "Iron Badlands 0.0.4";
+	inside.engine = "2026.09.01-5-gabc supcom";
+	auto copy = DemoName::Read("my_fight.sdfz"), kept = n;
+	KT1_CHECK(copy.own == "my_fight" && n.own.empty());
+	copy.Tell(inside);
+	kept.Tell(inside);
+	KT1_CHECK(copy.date == "2024-02-29 12:34:56" && copy.map == inside.map && copy.version == inside.engine && copy.own == "my_fight");
+	KT1_CHECK(kept.date == n.date && kept.map == n.map && kept.version == n.version);
+	copy = DemoName::Read("my_fight.sdfz");
+	copy.Tell({});                            // a recording that says nothing: as before
+	KT1_CHECK(copy.date == "my_fight.sdfz" && copy.map == "?" && copy.version == "?");
+	// 40 letters in any script, none cut in two
+	std::string thirty, fifty;
+	for (int i = 0; i < 50; ++i) (i < 30 ? thirty : fifty) += "\xD0\x96";
+	fifty += thirty;
+	KT1_CHECK(FirstLetters(thirty, 40) == thirty && FirstLetters(fifty, 40) == fifty.substr(0, 80) && FirstLetters("abc", 2) == "ab" && FirstLetters("", 40).empty());
+	KT1_CHECK(FirstLetters("\xE6\x88\xA6\xF0\x9F\x8E\xAE" "a", 2) == "\xE6\x88\xA6\xF0\x9F\x8E\xAE");
 	const std::string mine = "2026.09.01-5-gabc supcom", other = "2026.08.01-1-g000 supcom";
 	const auto stamped = DemoReader::Read(Demo(90, 1, mine));
 	KT1_CHECK(stamped && stamped->engine == mine);

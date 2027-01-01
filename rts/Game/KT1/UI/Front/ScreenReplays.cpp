@@ -208,6 +208,7 @@ private:
 			host.Echo("replay header: cannot unpack " + r.file + " (" + std::to_string(data->size()) + " bytes)");
 			return;
 		}
+		r.is.Tell(*r.info);
 		if (length.IsNil()) lengths.Set(key, Value(r.info->length));
 		if (result.IsNil()) results.Set(key, Value(r.info->Result()));
 		r.length = lengths.At(key).Int(0);
@@ -260,14 +261,19 @@ private:
 			r.label = labels.At(Value(r.name)).Str();
 			list.push_back(std::move(r));
 		}
-		std::stable_sort(list.begin(), list.end(), [](const Replay& a, const Replay& b) { return a.is.date > b.is.date; });
+		const auto newest = [](const Replay& a, const Replay& b) { return a.is.date > b.is.date; };
+		std::stable_sort(list.begin(), list.end(), newest);
 		Value lengths = Kept("replayLengths"), results = Kept("replayResults");
-		size_t visible = 0;
-		for (auto& r: list) {
-			if (visible == HEADERS) break;
-			ReadHead(r, lengths, results);
-			if (!r.unreadable) ++visible; // the current session's empty file is removed below
+		// a copy under a name of the player's own has its date inside, so it is read before the newest are told
+		size_t visible[] = {0, 0};
+		for (const bool copies: {true, false}) {
+			for (auto& r: list) {
+				if (r.is.own.empty() == copies || visible[copies] == HEADERS) continue;
+				ReadHead(r, lengths, results);
+				if (!r.unreadable) ++visible[copies]; // the current session's empty file is removed below
+			}
 		}
+		std::stable_sort(list.begin(), list.end(), newest);
 		host.Remember("replayLengths", lengths);
 		host.Remember("replayResults", results);
 		std::erase_if(list, [](const Replay& r) { return r.unreadable; });
@@ -308,6 +314,8 @@ private:
 		return r.hasMap ? std::string() : T("replays.missing_map");
 	}
 	static std::string Players(const Replay& r) { return r.info ? F::DemoInfo::Names(r.info->players) : "?"; }
+	// what the player calls it: its label, or the name given to the copy
+	static std::string Called(const Replay& r) { return r.label.empty() ? r.is.own : r.label; }
 	static std::string Length(const Replay& r) { return r.length > 0 ? Clock(r.length) : "?"; }
 	// shown for the selected one only, so the list gives nothing away (DESIGN, MCH-008 R9)
 	static std::string Result(const Replay& r) {
@@ -320,7 +328,8 @@ private:
 	std::string Line(int i) {
 		const auto& r = list[i - 1];
 		const auto missing = Presence(r);
-		const std::string cells[] = {r.label.empty() ? r.is.date : r.label + "  " + r.is.date.substr(0, 10), MapText(r.is.map), Players(r), Length(r),   // DESIGN: the date's day
+		const auto called = Called(r);
+		const std::string cells[] = {called.empty() || called + ".sdfz" == r.is.date ? r.is.date : called + "  " + r.is.date.substr(0, 10), MapText(r.is.map), Players(r), Length(r),   // DESIGN: the date's day
 			Game(r) + (missing.empty() ? "" : " - " + missing)};
 		static constexpr const char* CLASS[] = {"", "", "", " num", " dim"};
 		const auto id = "rp" + std::to_string(i);
@@ -342,7 +351,7 @@ private:
 		constexpr std::string_view FLAVOUR = " supcom";
 		if (engine.ends_with(FLAVOUR)) engine.resize(engine.size() - FLAVOUR.size());
 		const auto missing = Presence(*r), map = MapText(r->is.map);
-		return "<div class=\"th-h2 rp-name\">" + Esc(r->label.empty() ? map : r->label) + "</div>" + Field("replays.col_map", map) + Field("replays.col_date", r->is.date)
+		return "<div class=\"th-h2 rp-name\">" + Esc(Called(*r).empty() ? map : Called(*r)) + "</div>" + Field("replays.col_map", map) + Field("replays.col_date", r->is.date)
 			+ Field("replays.col_players", Players(*r)) + Field("replays.col_length", Length(*r), "th-num") + Field("replays.col_game", Game(*r))
 			+ Field("replays.col_present", missing.empty() ? T("replays.present") : missing) + Field("replays.col_engine", engine) + Field("replays.col_result", Result(*r));
 	}
@@ -401,7 +410,7 @@ private:
 	// a label; the file keeps its name
 	void SetLabel(Replay& r, const std::string& text) {
 		Value labels = Kept("replayNames");
-		r.label = F::BuildStamp::Trim(text).substr(0, LABEL);
+		r.label = F::FirstLetters(F::BuildStamp::Trim(text), LABEL);
 		labels.Set(Value(r.name), r.label.empty() ? Value() : Value(r.label));
 		host.Remember("replayNames", labels);
 		host.Echo("replay label " + r.name + " = " + (r.label.empty() ? "nil" : r.label));
@@ -409,7 +418,7 @@ private:
 	// the recording written again beside itself, under the name given; no file is overwritten
 	void CopyAs(const Replay& r, const std::string& text) {
 		std::string name;
-		for (const char c: F::BuildStamp::Trim(text).substr(0, LABEL))
+		for (const char c: F::FirstLetters(F::BuildStamp::Trim(text), LABEL))
 			name += std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' ? c : '_';
 		if (name.empty()) return;
 		const std::filesystem::path from = Path(r.file);
