@@ -42,6 +42,7 @@
 #include "Game/KT1/Core/Plants/PlantsState.h"
 #include "Game/KT1/Core/PlantFall/PlantFallState.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/PlantFall/ClusterStems.h"
 #include "Game/KT1/Rules/Plants/PlantsApi.h"
 #include "Game/KT1/Rules/Plants/PlantsConfig.h"
 #include "Lua/LuaHandle.h"
@@ -111,7 +112,8 @@ public:
 			const FeatureDef* fd = featureDefHandler->GetFeatureDefByID(d);
 			if (fd == nullptr) continue;
 			const auto it = fd->customParams.find("prop_class");
-			if (it != fd->customParams.end() && (it->second == "knockable_single" || it->second == "knockable_cluster")) knock[d] = 1;
+			if (it != fd->customParams.end() && it->second == "knockable_single") knock[d] = SINGLE;
+			if (it != fd->customParams.end() && it->second == "knockable_cluster") knock[d] = CLUSTER;
 		}
 		const int n = unitDefHandler->NumUnitDefs();
 		treeR.assign(n + 1, -1.0f);
@@ -153,6 +155,12 @@ public:
 	}
 
 private:
+	// a cluster is as wide as its trees stand: its end is touched too, not only its middle
+	static bool StemTouched(const CFeature& cluster, const CUnit& u, float r) {
+		std::vector<Core::PlantFall::Stem> stems;
+		for (const ClusterStems::Child& c : ClusterStems::Of(cluster)) stems.push_back({c.pos.x, c.pos.z});
+		return Core::PlantFall::AnyStemWithin(stems, u.pos.x, u.pos.z, r);
+	}
 	void Probe(const CUnit* u, float r, int kind) {
 		QuadFieldQuery q;
 		q.threadOwner = 0;
@@ -161,7 +169,7 @@ private:
 		for (const CFeature* f : *q.features) {
 			const int fd = f->def->id;
 			if (fd > 0 && fd < (int)knock.size() && knock[fd] &&
-				Core::PlantFall::StemWithin(f->pos.x - u->pos.x, f->pos.z - u->pos.z, r))
+				(Core::PlantFall::StemWithin(f->pos.x - u->pos.x, f->pos.z - u->pos.z, r) || (knock[fd] == CLUSTER && StemTouched(*f, *u, r))))
 				hits.push_back(f->id);
 		}
 		std::sort(hits.begin(), hits.end());
@@ -211,7 +219,8 @@ private:
 	PlantsConfig cfg;
 	int treesEvery = 3, plantsEvery = 3;   // DESIGN: fallbacks of gamedata/kt1/plants.lua, frame counts (SIM-10HZ stage 0)
 	float treesReach = 0.6f, treesMin = 0.01f, plantsMargin = 4.0f, plantsMin = 0.05f;   // DESIGN: fallbacks of gamedata/kt1/plants.lua, except plantsMargin: PLACEHOLDER there (MAP-002 v5)
-	std::vector<char> knock;              // per feature def id
+	enum Knock : char { NONE = 0, SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
+	std::vector<char> knock;              // a Knock per feature def id
 	std::vector<float> treeR, plantR;     // per unit def id: probe radius, -1 = not probed
 	std::vector<int> hits, ids;           // scratch (not state: cleared before each use)
 	Core::Plants::State state;            // per probe: (unit, feature) pairs since the last pull (saved)
