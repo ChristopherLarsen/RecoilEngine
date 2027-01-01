@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudStrip/Types.h"
 #include "Game/KT1/Host/DrawView.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
