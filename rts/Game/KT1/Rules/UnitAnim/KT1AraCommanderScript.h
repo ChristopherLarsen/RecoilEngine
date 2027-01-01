@@ -70,6 +70,7 @@ private:
 	struct Definition {
 		Config cfg;
 		Clip walk, turn;
+		float stride = 0;   // customParams kt1_walk_stride: the elmos one Walk cycle covers; 0: the clip's own travel
 		int turret = -1, barrel = -1, muzzle = -1, flash = -1, nano = -1, nano2 = -1;
 	};
 

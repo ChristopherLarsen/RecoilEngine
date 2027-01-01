@@ -105,6 +105,14 @@ inline Pose StepGait(Gait& s, bool moving, float speed, int heading, int fps, fl
 	return {s.walkPhase, s.walkWeight, false};
 }
 
+// How far one turn cycle goes round, radians, when it is played in its own length at the unit's full turn rate (`turnRate`: heading
+// units a step), as the Grey and Hadean commanders' turns are (Rules/UnitScript/ClipWalk.cpp)
+inline float TurnCycle(float turnRate, int fps, float turnSeconds)
+{
+	constexpr float CIRCLE = 2.0f * std::numbers::pi_v<float> / 65536.0f;
+	return std::max(1.0f, turnRate) * CIRCLE * fps * turnSeconds;
+}
+
 // Water is not asked here: the gun aims in it, and CWeapon::CanFire holds the shot while its muzzle is under (PARITY:faf-re UnitWeapon.cpp:3099-3110)
 struct GunInput {
 	bool working = false;

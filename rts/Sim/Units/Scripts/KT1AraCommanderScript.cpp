@@ -2,6 +2,7 @@
 #include "Sim/Units/Scripts/NullUnitScript.h"
 #include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
 
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <set>
@@ -259,6 +260,10 @@ CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const 
 	};
 	loadClip("Walk", plan.walk);
 	loadClip("Turn", plan.turn);
+	if (const auto it = def.customParams.find("kt1_walk_stride"); it != def.customParams.end()) {
+		plan.stride = std::strtof(it->second.c_str(), nullptr) * model->kt1Scale;
+		if (!(plan.stride > 0)) throw content_error("Arachnid commander: kt1_walk_stride is not a positive number");
+	}
 	return plan;
 }
 
@@ -280,8 +285,12 @@ void CKT1AraCommanderScript::Create()
 
 void CKT1AraCommanderScript::StepPose()
 {
+	// Playtest 1291, item 22: the clip's feet go 2.4 elmos a cycle, so its own travel plays 5.6 cycles a second at full speed. With a
+	// stride in the unit's data the pace is the original's: a cycle in clip length / AnimationWalkRate seconds at full speed
+	const bool own = definition->stride > 0;
 	const auto pose = Ara::StepGait(gait, moving, unit->speed.w, unit->heading, GAME_SPEED, definition->walk.seconds, definition->turn.seconds,
-		definition->walk.travel, definition->turn.travel * Ara::RADIANS);
+		own ? definition->stride : definition->walk.travel,
+		own ? Ara::TurnCycle(unit->unitDef->turnRate, GAME_SPEED, definition->turn.seconds) : definition->turn.travel * Ara::RADIANS);
 	for (const Track& tr : (pose.turn ? definition->turn : definition->walk).tracks) {
 		const float offset = Ara::Sample(tr.keys, pose.phase) * pose.weight;
 		if (tr.rotation) TurnNow(tr.piece, tr.axis, offset * Ara::RADIANS);
@@ -343,7 +352,8 @@ void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 	if (weapon == 0) {
 		const auto aim = Ara::AimGun(ReadGun());
 		if (aim != Ara::GunAim::Aim) {
-			if (aim == Ara::GunAim::TrackWork) Turn(definition->turret, Y, definition->cfg.yaw, heading);
+			// once the work has begun the torso is the work's (PARITY: lua/sim/units/CommandUnit.lua OnPrepareArmToBuild)
+			if (aim == Ara::GunAim::TrackWork && !KT1::UnitScripts::AtWork(*unit, unit->inBuildStance)) Turn(definition->turret, Y, definition->cfg.yaw, heading);
 			unit->weapons[weapon]->AimScriptFinished(false);
 			return;
 		}
@@ -376,7 +386,8 @@ void CKT1AraCommanderScript::ApplyAim(int weapon, float heading, float pitch)
 void CKT1AraCommanderScript::RestTorso(int frame)
 {
 	const Definition& d = *definition;
-	if (!KT1::Core::UnitScript::TorsoRestDue(frame, lastAim, KT1::UnitScripts::TorsoRestSteps(*unit), unit->inBuildStance, unit->IsStunned()))
+	if (!KT1::Core::UnitScript::TorsoRestDue(frame, lastAim, KT1::UnitScripts::TorsoRestSteps(*unit),
+			KT1::UnitScripts::AtWork(*unit, unit->inBuildStance), unit->IsStunned()))
 		return;
 	if (TurnedAngle(d.turret, Y) != 0.0f) Turn(d.turret, Y, d.cfg.yaw, 0.0f);
 	if (TurnedAngle(d.barrel, X) != 0.0f) Turn(d.barrel, X, d.cfg.gunPitch, 0.0f);

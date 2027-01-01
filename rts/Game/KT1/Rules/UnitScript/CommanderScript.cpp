@@ -236,7 +236,7 @@ void CKT1CommanderScript::NativeFrame(int f) {
 // aim or a build that ended in between is replaced, and nothing is asked once they rest
 void CKT1CommanderScript::RestTorso(int f) {
 	const Definition& d = *definition;
-	if (!KT1::Core::UnitScript::TorsoRestDue(f, lastAim, US::TorsoRestSteps(*unit), building, unit->IsStunned())) return;
+	if (!KT1::Core::UnitScript::TorsoRestDue(f, lastAim, US::TorsoRestSteps(*unit), US::AtWork(*unit, building), unit->IsStunned())) return;
 	if (TurnedAngle(d.yaw, Y) != 0.0f) Turn(d.yaw, Y, d.cfg.yaw, 0.0f);
 	if (TurnedAngle(d.pitch[0], X) != 0.0f || TurnedAngle(d.pitch[1], X) != 0.0f) TurnGuns(0.0f, d.cfg.gunPitch);
 }
@@ -342,8 +342,9 @@ void CKT1CommanderScript::AimWeapon(int weapon, float heading, float pitch) {
 	aimWait[weapon] = 0;
 	if (weapon == 0) {
 		const bool working = Working(), locked = Locked();
-		if (working || locked) {   // the Human torso follows the target while the unit works (CMD-004 v3 R7)
-			if (working && !locked && !d.panels) Turn(d.yaw, Y, d.cfg.yaw, heading);
+		if (working || locked) {   // the Human torso follows the target until the work begins (CMD-004 v3 R7), then it is the work's:
+			// PARITY: lua/sim/units/CommandUnit.lua OnPrepareArmToBuild switches the gun off and gives the arm the torso
+			if (working && !locked && !d.panels && !US::AtWork(*unit, building)) Turn(d.yaw, Y, d.cfg.yaw, heading);
 			unit->weapons[weapon]->AimScriptFinished(false);
 			return;
 		}
