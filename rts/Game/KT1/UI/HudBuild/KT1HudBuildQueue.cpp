@@ -170,6 +170,7 @@ void HudBuild::Queue() {
 				return std::equal(first.begin(), first.end(), other.begin(), other.end(), [](const auto& a, const auto& b) { return a.def == b.def && a.n == b.n; });
 			});
 			if (!shared) rml = "<div class=\"qnote\">Several queues</div>";
+			else if (first.empty()) rml = "<div class=\"qnote\">Queue empty</div>";
 			else for (const auto& run: first) {
 				const auto* def = U::Find(run.def);
 				rml += std::string("<div class=\"bcell ghost") + B::CountClass(run.n) + "\">" + (run.n > 1 ? Fmt("<span class=\"count\">%d</span>", run.n) : std::string()) + Image(def, ICON, true) + "</div>";

@@ -53,6 +53,23 @@ KT1_CASE("HUD-UNIT-SUMMARY", "count veterans once, sum kills and show the larges
 	KT1_CHECK(marks.ends_with("<span class=\"uc-chevron\">^</span>"));
 }
 
+KT1_CASE("HUD-UNIT-NO-IDLE", "a building without orders or work of its own shows no state word; what moves, builds or shoots says Idle") {
+	KT1_CHECK(!CanIdle(false, false, false) && CanIdle(true, false, false) && CanIdle(false, true, false) && CanIdle(false, false, true));
+	Selection one;
+	one.count = one.types = 1;
+	Activity rest;
+	KT1_CHECK_EQ(Read(one, rest, 10).state, "Idle");
+	rest.canIdle = false;
+	KT1_CHECK(Read(one, rest, 10).state.empty());
+	rest.upgrading = true;            // an extractor at its upgrade still says so
+	KT1_CHECK_EQ(Read(one, rest, 10).state, "Upgrading");
+	Summary s;
+	s.Add(Task::None, 0, 0);
+	KT1_CHECK(s.ActivityLine(true).empty() && s.ActivityLine(false).empty());
+	s.Add(Task::Idle, 0, 0);
+	KT1_CHECK_EQ(s.ActivityLine(false), "1 idle");
+}
+
 KT1_CASE("HUD-UNIT-OUTPUT", "factory production excludes transfers, repeat send-offs, destroyed products and recycled IDs") {
 	FactoryOutput o;
 	o.CreatedFactory(15);

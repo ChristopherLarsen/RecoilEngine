@@ -31,7 +31,12 @@ struct Activity {
 	std::optional<float> work;
 	bool active = false;
 	bool constructing = false, upgrading = false, repairing = false;
+	bool canIdle = true;              // CanIdle() of the unit
 };
+
+// "Idle" says something only of a unit that could be at work: one that moves, builds or shoots. A generator, a store or a
+// radar has no orders or work of its own and shows no such word.
+inline bool CanIdle(bool moves, bool builds, bool shoots) { return moves || builds || shoots; }
 
 // UI-160, UI-163. A builder may also be restoring a completed unit's health.
 struct Job {

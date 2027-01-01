@@ -142,6 +142,7 @@ KT1_CASE("HUD-SCORE-MATCH-LINE", "share rule, size and map name on the line; gif
 	KT1_CHECK(MatchLine("", "Map B", 8192, 8192) == "Units to allies - 20x20 - Map B");
 	KT1_CHECK(MatchLine("killer", "Map B", 8192, 4096) == "Units to killer - 20x10 - Map B");
 	KT1_CHECK(MatchLine("keep", "", 4096, 4096) == "Units stay - 10x10");
+	KT1_CHECK(MatchLine("keep", "Frostbite Tundra 0.0.5", 4096, 4096) == "Units stay - 10x10 - Frostbite Tundra");   // no version in the match
 	KT1_CHECK(ShareRule("until_death") == "Units destroyed" && ShareRule("neutral") == "Units go neutral" && ShareRule("civilian") == "Units go neutral");
 	KT1_CHECK(ShareRule("partial") == "Part to allies" && ShareRule("defect") == "Units to enemy" && ShareRule("share") == "Units to allies");
 	KT1_CHECK(MatchDetail("no_builders", "keep", true) == "gifts: no builders  on defeat: kept, then destroyed  ranked");

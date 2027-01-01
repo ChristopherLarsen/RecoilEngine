@@ -3,6 +3,7 @@
 #ifndef KT1_CORE_HUD_SCORE_ROWS_H
 #define KT1_CORE_HUD_SCORE_ROWS_H
 
+#include "Game/KT1/Core/Front/Catalog.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 
 #include <algorithm>
@@ -151,7 +152,7 @@ inline std::string_view ShareRule(std::string_view mode) {
 // PARITY: lua.nx2 lua/ui/game/score.lua:464-550, 591-600: share rule, size and map name stand on the line
 inline std::string MatchLine(std::string_view fall, std::string_view map, float width, float height) {
 	std::string line = std::string(ShareRule(fall)) + " - " + std::to_string(MapKm(width)) + "x" + std::to_string(MapKm(height));
-	if (!map.empty()) line += " - " + std::string(map);
+	if (!map.empty()) line += " - " + Front::ShortName(std::string(map));   // without the version: that stands in the replay and room details
 	return line;
 }
 // what else the line's tooltip says

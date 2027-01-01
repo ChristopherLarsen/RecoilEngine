@@ -290,7 +290,7 @@ private:
 			const auto orders = U::ShownOrders(L, *id, 1);
 			const auto queue = orders.empty() || orders.front().id >= 0 ? Core::HudBuild::BuilderQueue{} : HudBuilderQueue::Read(L, *id);
 			const auto* next = queue.Primary() == nullptr ? nullptr : U::Find(queue.Primary()->def);
-			if (orders.empty()) text = "Idle";
+			if (orders.empty()) text = HudCanIdle(def.id) ? "Idle" : "";
 			else if (next != nullptr) text = Fmt("Next: %s  (%d remaining)", HudData::UnitName(next->name, next->title).c_str(), queue.Total());   // first-minute 1: not yet under construction
 			else {
 				const auto& o = orders.front();
