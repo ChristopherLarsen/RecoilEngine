@@ -257,6 +257,7 @@ public:
 	void ResetForNewOrder() {}
 	void ClassifyCoveredGoal(const float3&, std::vector<float3>* = nullptr) {}
 	static void CrossUnitDone(const CUnit* u);
+	static bool OtherPart(const CUnit&, const CUnit&) { return false; }   // every unit here is on the surface
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
 	static bool BuildCrossField();
