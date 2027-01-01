@@ -472,6 +472,16 @@ public:
 	bool NeedsConfirm(const std::string& installed, const std::string& name) const {
 		return !installed.empty() && installed != name && !PrerequisiteOf(installed, name);
 	}
+	// The owner 2027-01-01 (playtest of 1291, item 21): what must be installed first; empty: `name` is open. Queued is not enough.
+	std::string Locked(const std::string& name, const std::string& installed) const {
+		const auto* u = Find(name);
+		if (u == nullptr || u->requires_.empty() || installed == name || PrerequisiteOf(name, installed)) return {};
+		for (const auto& step: Chain(name)) {
+			if (step == name) break;
+			if (installed != step && !PrerequisiteOf(step, installed)) return step;
+		}
+		return {};
+	}
 	// UI-252: a restricted item has no install button. Never start a replacement that cannot finish.
 	bool Offered(const std::string& name, const std::set<std::string>& buttons) const {
 		const auto chain = Chain(name);
@@ -674,7 +684,7 @@ inline std::string AdjacencyRange(const Def& def, const char* key) {
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
 // removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
-inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed, const std::string& mode) {
+inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed, const std::string& mode, const std::string& locked = {}) {
 	using HudKit::CardNumber;
 	using HudKit::Esc;
 	if (mode == "off") return {};
@@ -684,7 +694,8 @@ inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed,
 	rml += "<div class=\"dc-cost\">Material " + CardNumber(u.mass) + " \xC2\xB7 Power " + CardNumber(u.energy) + "</div>";
 	if (buildSpeed > 0.0f && u.work > 0.0f) rml += "<div>Time " + MinutesSeconds(u.work / buildSpeed) + "</div>";
 	if (u.shield > 0.0f) rml += "<div>Shield " + CardNumber(u.shield) + "</div>";
-	if (!u.requires_.empty()) rml += "<div class=\"dc-desc\">Needs " + Esc(u.requires_) + "</div>";
+	if (!locked.empty()) rml += "<div class=\"dc-why\">" + Esc(locked) + "</div>";
+	else if (!u.requires_.empty()) rml += "<div class=\"dc-desc\">Needs " + Esc(u.requires_) + "</div>";
 	if (!u.effect.empty() && mode != "limited") rml += "<div class=\"dc-desc\">" + Esc(u.effect) + "</div>";
 	return rml;
 }

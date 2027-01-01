@@ -264,7 +264,9 @@ int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd, bool shifted) {
 			if (Task(c.GetID(), state.names.size(), prior, index)) state.Project(projected, prior, index);
 		}
 	}
-	if (state.CanStart(projected, kind, which)) return 0;
+	// The owner 2027-01-01 (playtest of 1291, item 21): an upgrade that needs another one is locked until that one is done, also behind it in the queue.
+	const bool unlocked = kind != AB::Task::Install || state.Unlocked(it->second, which);
+	if (unlocked && state.CanStart(projected, kind, which)) return 0;
 	if (kind != AB::Task::Install) return REFUSE;
 	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, which));
 	return REFUSE;
