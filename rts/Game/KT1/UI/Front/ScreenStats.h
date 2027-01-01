@@ -13,7 +13,7 @@ struct StatsOptions {
 	std::string outcome = "unknown";    // victory, defeat, draw
 	std::vector<int> winners;           // ally teams
 	std::string continueLabel;
-	Fn go, rematch, close;              // none: no such button
+	Fn go, close;              // none: no such button
 };
 
 class Stats final: public Screen {

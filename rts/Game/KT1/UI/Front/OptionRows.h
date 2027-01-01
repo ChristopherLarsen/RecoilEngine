@@ -29,6 +29,9 @@ struct DisplayChange {
 };
 void ChangeDisplay(Host& host, const DisplayChange& change);
 
+// what an option does, in a sentence or two (game/strings, "options.info.<id>"); empty: none written
+std::string OptionInfo(const std::string& id);
+std::string InfoMark();                           // the circle with an i before an option's name
 std::vector<OptionRow> VideoRows(Host& host);
 void OutsideRows(Host& host, const char* list, std::vector<OptionRow>& rows);   // "hud", "sound"
 // the rows' values a preset sets, by row id

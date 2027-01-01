@@ -120,7 +120,7 @@ KT1_CASE("HUDPLACES-PROFILE-REFLOW", "returning a map or clock home must look th
 	}
 	Layout live(1280, 720, false, false), reload(1280, 720, false, false);
 	live.Load("clk:232,200");
-	KT1_CHECK(live.PlaceOf(Id::Bars) == (Place{380,112}));
+	KT1_CHECK(live.PlaceOf(Id::Bars) == (Place{468,112}));
 	live.Home(Id::Clk);
 	KT1_CHECK(live.Save().empty());
 	reload.Load(live.Save());

@@ -120,7 +120,6 @@ void GameMenu::Results(bool final) {
 	o.winners = winners;
 	o.continueLabel = T(CanMenu() ? "game.continue" : "game.quit");
 	o.go = [this] { Leave(); };
-	if (RestartSetup()) o.rematch = [this] { Rematch(); };
 	o.close = finalResults ? Fn([this] { Leave(); }) : Fn([this] { Back(); });
 	host.Class("ig-banner", "hidden", true);
 	ShowPage("stats");

@@ -101,6 +101,10 @@ bool Host::Attach() {
 	lobbyBadge = T("lobby.badge_direct");
 	lobbyText = T("lobby.status_direct");
 	data.Load();
+	Listen(El(ids.modal), "click", [this](Rml::Event& e) {
+		const auto* at = e.GetTargetElement();
+		if (open && dialog.outside && at != nullptr && at->GetId() == ids.modal) Close();
+	});
 	return true;
 }
 void Host::Detach() {

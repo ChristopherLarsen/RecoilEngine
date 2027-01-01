@@ -88,7 +88,7 @@ public:
 	std::array<float, 2> SizeOf(Id id, float side = SIZE.mapSide) const {
 		switch (id) {
 			case Id::Res: return {760, 84};
-			case Id::Clk: return {148, 38};
+			case Id::Clk: return {236, 38};   // DESIGN: pause, the time, the frame rate, the camera, the menu
 			case Id::Eco: return EcoSize();
 			case Id::Bars: return {SIZE.barsWidth, barsHeight};
 			case Id::Score: return {ScoreWidth(), 34};
@@ -113,7 +113,7 @@ public:
 		const auto [ecoWidth, ecoHeight] = EcoSize();
 		switch (id) {
 			case Id::Res: return {W / 2 - 380, 0};
-			case Id::Clk: return {W / 2 - 74, 0};
+			case Id::Clk: return {W / 2 - 118, 0};
 			case Id::Eco: return {edge, edge};
 			case Id::Bars: return {barsLeft, edge + ecoHeight + 8};
 			case Id::Score: return {W - edge - ScoreWidth(), edge};

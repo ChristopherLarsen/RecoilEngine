@@ -308,7 +308,6 @@ void Stats::Render() {
 		t += th.Btn(id, T(key), "cta");
 		host.screen.On(id, fn);
 	};
-	button("st-rematch", "stats.rematch", opts.rematch);
 	button("st-close", "stats.close", opts.close);
 	host.screen.Html(t + "</div>" + Theme::Layer() + "</div>");
 	th.Apply();
