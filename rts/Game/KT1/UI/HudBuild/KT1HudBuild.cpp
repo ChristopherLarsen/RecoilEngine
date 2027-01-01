@@ -437,7 +437,7 @@ void HudBuild::Rebuild() {
 				if (it.kind == Item::Kind::Step && it.def != nullptr && !it.def->factory) return false;   // another selected structure's own upgrade
 				if (it.kind == Item::Kind::Arrow) return true;
 				if (support != nullptr && it.def == support) supportTarget = support;
-				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp) && next->Param("eco_code").find("-SFAC-") != std::string::npos) supportTarget = next;
+				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp) && next->ident.Annex()) supportTarget = next;
 				return false;
 			});
 		// the next factory first, so that it is never on the second page
@@ -863,7 +863,7 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 						ShowDetail(*target, true, reason, source);
 						return;
 					}
-					if (target->Param("eco_code").find("-SFAC-") != std::string::npos) {
+					if (target->ident.Annex()) {
 						const auto blocked = U::SupportNeedsHQ(L, u, target->id);
 						if (blocked.value_or(true)) {
 							const char* reason = blocked.has_value() ? "Needs a matching factory headquarters" : "Cannot verify factory upgrade";

@@ -35,15 +35,16 @@ inline std::string UpperWord(std::string w) {
 }
 
 // whether the unit is in the category word; unknown: nullopt
-// DESIGN: the words are the original's common category names, read from the unit's facts and the code's words
+// DESIGN: the words are the original's common category names, read from the unit's facts and its role
 inline std::optional<bool> InCategory(const std::string& word, const PickFacts& u) {
+	using enum Ident::Role;
 	const bool mobile = !u.kind.immobile;
 	if (word == "ALLUNITS") return true;
 	if (word == "MOBILE") return mobile;
 	if (word == "STRUCTURE") return u.kind.immobile;
-	if (word == "AIR") return (u.kind.layer == Layer::Air && mobile) || (u.factory && HasToken(u.code, "AIR"));
-	if (word == "NAVAL") return u.kind.layer == Layer::Naval || (u.factory && HasToken(u.code, "NAV"));
-	if (word == "LAND") return (u.kind.layer == Layer::Land && mobile) || (u.factory && HasToken(u.code, "LAND"));
+	if (word == "AIR") return (u.kind.layer == Layer::Air && mobile) || (u.factory && u.is.FactoryOf(Ident::Domain::Air));
+	if (word == "NAVAL") return u.kind.layer == Layer::Naval || (u.factory && u.is.FactoryOf(Ident::Domain::Naval));
+	if (word == "LAND") return (u.kind.layer == Layer::Land && mobile) || (u.factory && u.is.FactoryOf(Ident::Domain::Land));
 	if (word == "ENGINEER") return u.kind.engineer;
 	if (word == "COMMAND") return u.command;
 	if (word == "FACTORY") return u.factory;
@@ -60,16 +61,16 @@ inline std::optional<bool> InCategory(const std::string& word, const PickFacts& 
 	if (word == "TECH1") return u.kind.tier == 1;
 	if (word == "TECH2") return u.kind.tier == 2;
 	if (word == "TECH3") return u.kind.tier == 3;
-	if (word == "EXPERIMENTAL") return u.kind.tier == 4 || HasToken(u.code, "MEGA") || HasToken(u.code, "ORBIT");
-	if (word == "BOMBER") return Bomber(u);
-	if (word == "GUNSHIP" || word == "GROUNDATTACK") return HasToken(u.code, "GUN");
-	if (word == "FIGHTER") return HasToken(u.code, "FIGHT");
-	if (word == "SCOUT") return HasToken(u.code, "SCOUT");
-	if (word == "TORPEDOBOMBER") return HasToken(u.code, "TORP") && u.kind.layer == Layer::Air;
-	if (word == "SUBMARINE") return HasToken(u.code, "SUB") || HasToken(u.code, "STRIKESUB");
-	if (word == "BATTLESHIP") return HasToken(u.code, "BATT");
-	if (word == "ARTILLERY") return HasToken(u.code, "ARTY");
-	if (word == "TACTICALMISSILEPLATFORM") return HasToken(u.code, "TML");
+	if (word == "EXPERIMENTAL") return u.kind.tier == 4 || u.is.In({Giant, Orbital});
+	if (word == "BOMBER") return Input::Bomber(u);
+	if (word == "GUNSHIP" || word == "GROUNDATTACK") return u.is.Is(Gunship);
+	if (word == "FIGHTER") return u.is.Is(Fighter);
+	if (word == "SCOUT") return u.is.Is(Scout);
+	if (word == "TORPEDOBOMBER") return u.is.Is(Torpedo) && u.kind.layer == Layer::Air;
+	if (word == "SUBMARINE") return u.is.In({Submarine, MissileSub});
+	if (word == "BATTLESHIP") return u.is.Is(Battleship);
+	if (word == "ARTILLERY") return u.is.Is(Artillery);
+	if (word == "TACTICALMISSILEPLATFORM") return u.is.Is(MissileLauncher);
 	return std::nullopt;
 }
 

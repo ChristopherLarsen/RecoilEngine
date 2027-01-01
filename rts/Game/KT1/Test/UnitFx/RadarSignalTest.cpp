@@ -2,17 +2,16 @@
 // A007: the faint bows a working radar or omni sends from its mast.
 
 #include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
 using namespace UnitFxTest;
 using Fx::AmbientKind;
 
 KT1_CASE("UFXW-RADAR-KIND", "radars and omnis have the look while either sensor reaches; sonars have none") {
-	for (const char* code : {"T1-RADAR-A", "T2-RADAR-X", "T3-OMNI-Z"}) {
-		KT1_CHECK(Fx::AmbientKindOf(code, false) == AmbientKind::Radar);
-		KT1_CHECK_EQ(int(Fx::AmbientTierOf(code)), 0);
-	}
-	KT1_CHECK(Fx::AmbientKindOf("T1-SONAR-A", false) == AmbientKind::None);
+	KT1_CHECK(Fx::AmbientKindOf("radar", false) == AmbientKind::Radar);
+	KT1_CHECK_EQ(int(Fx::AmbientTierOf(AmbientKind::Radar, KT1::Test::Is("T3-BLD-OMNI"))), 0);
+	KT1_CHECK(Fx::AmbientKindOf("none", false) == AmbientKind::None);
 	Fx::UnitDefFx def;
 	def.ambient = AmbientKind::Radar;
 	KT1_CHECK(Fx::NeedOf(def).field == AmbientKind::Radar);

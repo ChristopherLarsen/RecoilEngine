@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "Game/KT1/Core/HudTemplates/Templates.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 
 #include <algorithm>
 #include <array>
@@ -25,25 +26,10 @@ inline Tag TagOf(char faction) {                   // DESIGN 2026-10-29: short a
 	}
 }
 
-inline bool Letters(std::string_view s) {
-	return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); });
-}
-// the faction's letter; 0: none (test fixtures, probes, map markers)
+// the race's letter in the picker; 0: none (test fixtures, probes, map markers)
 inline char FactionOf(const HudKit::Def& def) {
 	if (def.Param("test_only") == "1") return 0;
-	const auto code = def.Param("eco_code");
-	if (const auto dash = code.rfind('-'); code != def.name && dash != std::string::npos) {
-		const auto last = code.substr(dash + 1);
-		if (last == "A") return 'a';
-		if (last == "X") return 'x';
-		if (last == "Y") return 'y';
-		if (last == "Z") return 'z';
-	}
-	const auto prefix = def.name.substr(0, def.name.find('_'));   // command units without a code (unitdefs_post's rule)
-	if (prefix.size() == def.name.size() || !Letters(prefix)) return 0;
-	if (prefix == "hum") return 'a';
-	if (prefix == "ara" || prefix == "arachnid") return 'x';
-	return prefix == "y" || prefix == "z" ? prefix[0] : 0;
+	return Ident::Letter(def.ident.race);
 }
 // 27-012: the cheat picker is independent of the player's normal build list.
 struct SpawnFilter {

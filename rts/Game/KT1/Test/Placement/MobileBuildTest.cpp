@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 KT1_CASE("MB-KIND", "flagged mobile and flying defs are structure kinds, with the structure layers and variation") {
 	KT1::Core::Placement::PlacementConfig c;	// default_ground_variation 1 map unit (PARITY:FLATTEN-4)
@@ -63,8 +64,8 @@ KT1_CASE("MB-PLACED", "need_mobile_build=1 is Placed and not Structure; 0 or abs
 
 KT1_CASE("MB-GROUP", "a placed kind reaches a builder group as a structure, never the factory path") {
 	KT1::Core::HudBuildKeys::Table t;
-	t.groups = {{"mega", "Mega", {"MEGA"}, {}}};
-	const KT1::Core::HudBuildKeys::Kind k{"mega_test", "Mega", "T4-MEGA-A", true};
+	t.groups = {{"mega", "Mega", {"ARTY"}, {}}};
+	const KT1::Core::HudBuildKeys::Kind k{"mega_test", "Mega", KT1::Test::Is("T4-BLD-ARTY"), true};
 	const auto& g = t.groups[0];
 	const auto placed = t.Place(g, true, 42, k);
 	KT1_CHECK(placed && placed->id == 42 && placed->tier == 4 && placed->rank == 1);

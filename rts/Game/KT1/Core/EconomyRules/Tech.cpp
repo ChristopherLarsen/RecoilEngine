@@ -7,44 +7,28 @@
 
 namespace KT1::Core::EconomyRules::Tech {
 
-namespace {
-
-// the code the roles are read from: upper case, every underscore a hyphen
-std::string Normal(const std::string& code) {
-	std::string out = code;
-	for (char& c : out) {
-		if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-		else if (c == '_') c = '-';
-	}
-	return out;
-}
-
-bool Has(const std::string& code, const char* part) { return code.find(part) != std::string::npos; }
-
-} // namespace
-
 void Tech::Reset(const std::vector<DefInput>& inputs) {
 	defs.assign(inputs.size(), DefTech{});
 	domains.clear();
 	primaries.clear();
 	for (size_t i = 0; i < inputs.size(); ++i) {
 		const DefInput& in = inputs[i];
-		const std::string code = Normal(in.code);
 		// REQ ECO-013 R3, SPC-008 R2: static builders with a yard map also pass IsFactoryUnit().
 		// Neither a drone station nor a deputy command gate unlocks land production.
-		const bool factory = Has(code, "FAC-") || (in.factory && !Has(code, "-ENGSTN-") && !Has(code, "-GATE-"));
+		const bool factory = in.is.Factory() || (in.factory && !in.is.In({Ident::Role::EngineeringStation, Ident::Role::Gate}));
 		DefTech& d = defs[i];
 		d.tier = in.tier;
 		d.mobile = in.mobile;
-		d.engineer = in.mobile && Has(code, "-ENG-");
+		d.engineer = in.mobile && in.is.Engineer();
 		if (in.role) {
 			if (*in.role == "primary") d.role = Role::Primary;
 			else if (*in.role == "secondary") d.role = Role::Secondary;
 		} else if (factory) {
-			d.role = Has(code, "SFAC-") ? Role::Secondary : Role::Primary;
+			d.role = in.is.Annex() ? Role::Secondary : Role::Primary;
 		}
 		if (in.domain) d.domain = Intern(*in.domain);
-		else if (factory) d.domain = Intern(Has(code, "AIR") ? "air" : (Has(code, "NAV") ? "sea" : "land"));
+		else if (factory) d.domain = Intern(in.is.Air() || in.is.FactoryOf(Ident::Domain::Air) ? "air"
+			: in.is.Naval() || in.is.FactoryOf(Ident::Domain::Naval) ? "sea" : "land");
 	}
 }
 

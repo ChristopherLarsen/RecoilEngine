@@ -16,75 +16,72 @@
 
 namespace KT1::Core::HudTemplates {
 
-struct CtxPart { std::string base; int dx = 0, dz = 0; };   // base: "T<tier>-<family>", the faction letter left out (Base(eco_code))
+struct CtxPart { Ident::Line unit; int dx = 0, dz = 0; };   // the unit, of whatever race builds it
 enum class CtxLayout { Fixed, Storage, StorageAndFabs, Power, Enclosed };   // Enclosed: the Power ring and the four corners
 struct CtxTemplate {
 	std::string name;
 	int order = 0;                                           // PARITY: ascending order is the cycle order
 	bool land = false, water = false, mass = false, hydro = false;
-	std::vector<std::string> onUnit;                         // families (the code's middle word) or bases ("T1-PD") of a unit that triggers it
+	std::vector<Ident::Kind> onUnit;                         // the kinds of unit that trigger it
 	std::vector<CtxPart> parts;                              // the first is the template's anchor
 	CtxLayout layout = CtxLayout::Fixed;
 };
 
+// a building of this tier and role
+constexpr Ident::Kind Bld(int tier, Ident::Role role) { return {static_cast<uint8_t>(tier), Ident::Domain::Building, role}; }
+constexpr CtxPart At(int tier, Ident::Role role, int dx = 0, int dz = 0) { return {{Bld(tier, role), 1}, dx, dz}; }
 // Keep deposit templates separate from additions around existing structures.
 inline const std::vector<CtxTemplate>& CtxBuiltIn() {
+	using enum Ident::Role;
 	static const std::vector<CtxTemplate> all = {
-		{"Point defense", 10, true, false, false, false, {}, {{"T2-PD", 0, 0}}},
-		{"Air defense", 20, true, true, false, false, {}, {{"T2-AA", 0, 0}}},
-		{"Torpedo defense", 10, false, true, false, false, {}, {{"T2-TORP", 0, 0}}},
-		{"Hydrocarbon", 100, false, false, false, true, {}, {{"T1-HYDRO", 0, 0}}},
-		{"Extractor", 100, false, false, true, false, {}, {{"T3-MEX", 0, 0}}},
-		{"Extractor and storages", 102, false, false, true, false, {}, {{"T3-MEX"}, {"T1-MSTOR"}}, CtxLayout::Storage},
-		{"Extractor, storages and converters", 103, false, false, true, false, {}, {{"T3-MEX"}, {"T1-MSTOR"}, {"T2-MFAB"}}, CtxLayout::StorageAndFabs},
-		{"Storages", 100, false, false, false, false, {"MEX"}, {{"T1-MSTOR"}}, CtxLayout::Storage},
-		{"Storages and converters", 101, false, false, false, false, {"MEX"}, {{"T1-MSTOR"}, {"T2-MFAB"}}, CtxLayout::StorageAndFabs},
-		{"Power generators", 100, false, false, false, false, {"ARTY", "TML", "RADAR", "OMNI", "OPTICS"}, {{"T1-PGEN"}}, CtxLayout::Power},
+		{"Point defense", 10, true, false, false, false, {}, {At(2, PointDefence)}},
+		{"Air defense", 20, true, true, false, false, {}, {At(2, AntiAir)}},
+		{"Torpedo defense", 10, false, true, false, false, {}, {At(2, Torpedo)}},
+		{"Hydrocarbon", 100, false, false, false, true, {}, {At(1, Hydro)}},
+		{"Extractor", 100, false, false, true, false, {}, {At(3, Extractor)}},
+		{"Extractor and storages", 102, false, false, true, false, {}, {At(3, Extractor), At(1, MassStorage)}, CtxLayout::Storage},
+		{"Extractor, storages and converters", 103, false, false, true, false, {}, {At(3, Extractor), At(1, MassStorage), At(2, Fabricator)}, CtxLayout::StorageAndFabs},
+		{"Storages", 100, false, false, false, false, {Bld(1, Extractor), Bld(2, Extractor), Bld(3, Extractor)}, {At(1, MassStorage)}, CtxLayout::Storage},
+		{"Storages and converters", 101, false, false, false, false, {Bld(1, Extractor), Bld(2, Extractor), Bld(3, Extractor)}, {At(1, MassStorage), At(2, Fabricator)}, CtxLayout::StorageAndFabs},
+		{"Power generators", 100, false, false, false, false, {Bld(2, Artillery), Bld(3, Artillery), Bld(2, MissileLauncher), Bld(1, Radar), Bld(2, Radar), Bld(3, Omni), Bld(3, Optics)}, {At(1, Generator)}, CtxLayout::Power},
 		// PARITY (AppendWallsToPointDefense): a T1 point defense gets a ring of eight walls
-		{"Walls", 100, false, false, false, false, {"T1-PD"}, {{"T1-WALL"}}, CtxLayout::Enclosed},
+		{"Walls", 100, false, false, false, false, {Bld(1, PointDefence)}, {At(1, Wall)}, CtxLayout::Enclosed},
 		// PARITY (AppendPowerGeneratorsToEnergyStorage): one generator against each side of a T1 energy storage
-		{"Power generators", 100, false, false, false, false, {"T1-ESTOR"}, {{"T1-PGEN"}}, CtxLayout::Storage},
+		{"Power generators", 100, false, false, false, false, {Bld(1, EnergyStorage)}, {At(1, Generator)}, CtxLayout::Storage},
 		// PARITY (AppendT3FabricatorWithStorages): storages edge to edge round a T3 fabricator, three a side
-		{"Storages", 100, false, false, false, false, {"T3-MFAB"}, {{"T1-MSTOR"}}, CtxLayout::Power},
+		{"Storages", 100, false, false, false, false, {Bld(3, Fabricator)}, {At(1, MassStorage)}, CtxLayout::Power},
 		// PARITY (AppendAirGrid): round a T3 air factory, a T3 generator on each side and an air staging pad beyond each corner,
 		// at the original's 8-cell (64 elmo) spacing. The pads come first: the first part may fall back a tier, they have none
-		{"Air grid", 100, false, false, false, false, {"T3-FAC-AIR", "T3-SFAC-AIR"}, {
-			{"T1-AIRPAD", 64, 64}, {"T1-AIRPAD", -64, 64}, {"T1-AIRPAD", 64, -64}, {"T1-AIRPAD", -64, -64},
-			{"T3-PGEN", 64, 0}, {"T3-PGEN", -64, 0}, {"T3-PGEN", 0, -64}, {"T3-PGEN", 0, 64}}},
+		{"Air grid", 100, false, false, false, false, {Bld(3, FactoryAir), Bld(3, AnnexAir)}, {
+			At(1, AirPad, 64, 64), At(1, AirPad, -64, 64), At(1, AirPad, 64, -64), At(1, AirPad, -64, -64),
+			At(3, Generator, 64, 0), At(3, Generator, -64, 0), At(3, Generator, 0, -64), At(3, Generator, 0, 64)}},
 		// PARITY (AppendPowerGeneratorsToSalvation): a pinwheel of four T3 and four T1 generators round the rapid-fire
-		// artillery (the original's 20-cell artillery; ours shares the T4-MEGA base with the Mavor), the T1 ones first likewise
-		{"Power generators", 100, false, false, false, false, {"T4-MEGA"}, {
-			{"T1-PGEN", 48, 32}, {"T1-PGEN", -32, 48}, {"T1-PGEN", -48, -32}, {"T1-PGEN", 32, -48},
-			{"T3-PGEN", 72, -8}, {"T3-PGEN", 8, 72}, {"T3-PGEN", -72, 8}, {"T3-PGEN", -8, -72}}},
+		// artillery (the original's 20-cell artillery; ours shares its kind with the Mavor), the T1 ones first likewise
+		{"Power generators", 100, false, false, false, false, {Bld(4, Artillery)}, {
+			At(1, Generator, 48, 32), At(1, Generator, -32, 48), At(1, Generator, -48, -32), At(1, Generator, 32, -48),
+			At(3, Generator, 72, -8), At(3, Generator, 8, 72), At(3, Generator, -72, 8), At(3, Generator, -8, -72)}},
 	};
 	return all;
 }
 
 // what the player points at (or arms): the unit's family, else the ground
 struct CtxContext {
-	std::string family;        // empty: no unit context
-	std::string unitBase;      // the unit's own base, for its singleton template
+	Ident::Line unit;          // the unit, also for its singleton template; not listed: no unit context
 	bool fromCommand = false;  // the unit came from the armed build command: no singleton
 	int mass = 0, hydro = 0;   // deposits in reach of the mouse
 	bool onLand = true;
 	bool operator==(const CtxContext&) const = default;
 };
 
-inline std::string FamilyOf(const std::string& code) {   // "T2-MEX-A" -> "MEX"
-	const auto a = code.find('-');
-	const auto b = a == std::string::npos ? a : code.find('-', a + 1);
-	return b == std::string::npos ? std::string() : code.substr(a + 1, b - a - 1);
-}
-
 // PARITY: with a unit context only the templates triggered by that unit (its singleton first when it was not an armed command);
 // only without one, the ground's: a mass spot, else a hydro spot, else (no spot) land or water; a last try by the land or water alone
 inline std::vector<size_t> CtxCandidates(const CtxContext& c, const std::vector<CtxTemplate>& all) {
 	std::vector<size_t> out;
-	if (!c.family.empty())
+	if (c.unit.Listed())
 		for (size_t i = 0; i < all.size(); ++i)
-			if (std::any_of(all[i].onUnit.begin(), all[i].onUnit.end(), [&](const std::string& on) { return on == c.family || on == c.unitBase; }) &&
-			    !(all[i].layout == CtxLayout::StorageAndFabs && c.unitBase == "T1-MEX")) out.push_back(i);
-	const bool unitContext = !c.family.empty() && !out.empty();
+			if (std::any_of(all[i].onUnit.begin(), all[i].onUnit.end(), [&](const Ident::Kind& on) { return on == c.unit.kind && (c.unit.variant == 1 || on.role == Ident::Role::Extractor); }) &&
+			    !(all[i].layout == CtxLayout::StorageAndFabs && c.unit.kind == Bld(1, Ident::Role::Extractor))) out.push_back(i);
+	const bool unitContext = c.unit.Listed() && !out.empty();
 	if (!unitContext) {
 		const auto by = [&](bool strict) {
 			for (size_t i = 0; i < all.size(); ++i) {
@@ -103,17 +100,17 @@ inline std::vector<size_t> CtxCandidates(const CtxContext& c, const std::vector<
 }
 
 // the parts as a selection can build them: every part must be buildable; the anchor may fall back to the next lower tier of its family
-inline std::optional<std::vector<Part>> CtxResolve(const std::vector<CtxPart>& parts, const std::set<std::string>& can, const CodeOf& codeOf) {
-	std::map<std::string, std::string> byBase;
-	for (const auto& name: can) if (const auto b = Base(codeOf(name)); !b.empty()) byBase.emplace(b, name);
+inline std::optional<std::vector<Part>> CtxResolve(const std::vector<CtxPart>& parts, const std::set<std::string>& can, const IdentOf& identOf) {
+	const auto byLine = ByLine(can, identOf);
 	std::vector<Part> out;
 	for (size_t i = 0; i < parts.size(); ++i) {
-		auto it = byBase.find(parts[i].base);
-		for (int tier = parts[i].base.size() > 1 ? parts[i].base[1] - '0' : 0; i == 0 && it == byBase.end() && tier > 1;) {
-			--tier;
-			it = byBase.find("T" + std::to_string(tier) + parts[i].base.substr(2));
+		auto line = parts[i].unit;
+		auto it = byLine.find(line);
+		while (i == 0 && it == byLine.end() && line.kind.tier > 1) {
+			--line.kind.tier;
+			it = byLine.find(line);
 		}
-		if (it == byBase.end()) return std::nullopt;
+		if (it == byLine.end()) return std::nullopt;
 		out.push_back({it->second, parts[i].dx, parts[i].dz, 0, 1});
 	}
 	return out;
@@ -146,8 +143,8 @@ inline std::vector<Part> CtxExpand(const CtxTemplate& t, const std::vector<Part>
 	return out;
 }
 
-// the singleton of a unit the player points at, as a part list of its own base
-inline CtxTemplate CtxSingleton(const std::string& base) { return {"Single", -1, false, false, false, false, {}, {{base, 0, 0}}}; }
+// the singleton of a unit the player points at, as a part list of its own
+inline CtxTemplate CtxSingleton(const Ident::Line& unit) { return {"Single", -1, false, false, false, false, {}, {{unit, 0, 0}}}; }
 
 // PARITY: the step grows per press and wraps; 1-based position in the cycle
 inline int CtxStep(int step, int count) { return count <= 0 ? 0 : step % count; }

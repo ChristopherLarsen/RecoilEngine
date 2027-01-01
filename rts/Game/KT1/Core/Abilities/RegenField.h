@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string_view>
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 
 namespace KT1::Core::Abilities {
 
@@ -51,9 +52,11 @@ inline bool AuraAccepted(int frame, int advancedUntil, bool advanced) {
 
 // PARITY:XSL0001_unit.bp:285,471 UnitCategory, XSL0001_script.lua:90-107: only units of these categories get the buff. The satellite
 // (XEA0002: its base makes it), the stations' drones (XEA3204, UEA0003) and the guided missile (DAA0206: TRANSPORTBUILTBY... only) have none of them.
-inline bool AuraReaches(std::string_view code) {
-	// DESIGN: T2-AIR-DRONE-B-A, ours alone, comes from a factory and so is reached
-	return !code.starts_with("T4-AIR-ORBIT-") && code != "T2-AIR-SUICIDE-Y" && code != "T2-AIR-DRONE-A" && code != "T3-AIR-DRONE-A";
+inline bool AuraReaches(const Ident::Unit& is) {
+	using enum Ident::Role;
+	// DESIGN: the second tier 2 drone, ours alone, comes from a factory and so is reached
+	if (is.Is(Drone)) return is.tier == 2 && is.variant == 2;
+	return !is.In({Orbital, Pod}) && !is.Is(Ident::Domain::Air, Missile);
 }
 
 // Tech from a def's tier number (1..3, 4 experimental); an SCU apart. DESIGN: our defs carry no categories (OUTBOX)

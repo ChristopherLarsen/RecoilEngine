@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Format.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/UnitCap/UnitCapCore.h"
 
 #include <algorithm>
@@ -42,6 +43,7 @@ struct Weapon {
 };
 struct Def {                              // a unit definition's fields, named as Lua's UnitDefs
 	int id = 0;
+	Ident::Unit ident;                    // race, tier, domain, role: what the unit is, never read from its name or code
 	std::string name, title, tooltip, iconType;
 	bool factory = false, builder = false, immobile = false, building = false, canFly = false, canMove = false, floats = false, canCloak = false, canKamikaze = false;
 	int firstOption = 0;                  // the first build option's id, 0: none
@@ -94,49 +96,62 @@ struct Def {                              // a unit definition's fields, named a
 	}
 };
 
-// class token -> our wording (placeholder wording, UI-BUILD-NOTES 6)
-inline constexpr std::array<std::pair<std::string_view, std::string_view>, 34> CLASSES{{
-	{"LAND", "Land"}, {"AIR", "Air"}, {"NAV", "Naval"}, {"HOVER", "Hover"}, {"AMPH", "Amphibious"}, {"MEGA", "Super-unit"},
-	{"AA", "Anti-air"}, {"ABM", "Missile defence"}, {"SABM", "Strategic missile defence"}, {"ARTY", "Artillery"},
-	{"COUNTER", "Counter-intel"}, {"ENG", "Engineer"}, {"ENGSTN", "Engineering station"}, {"ESTOR", "Power storage"},
-	{"MSTOR", "Material storage"}, {"FAC", "Factory"}, {"SFAC", "Support factory"}, {"GATE", "Gateway"}, {"HYDRO", "Hydro power"},
-	{"MEX", "Extractor"}, {"MFAB", "Converter"}, {"OMNI", "Omni sensor"}, {"OPTICS", "Optics"}, {"PD", "Point defence"},
-	{"PGEN", "Power generator"}, {"RADAR", "Radar"}, {"SHIELD", "Shield"}, {"SONAR", "Sonar"}, {"STRIKE", "Strike"},
-	{"TML", "Tactical missile"}, {"TORP", "Torpedo"}, {"WALL", "Wall"}, {"AIRPAD", "Air service pad"}, {"TANK", "Tank"},
-}};
-inline std::string ClassName(std::string_view token) {
-	if (token == "CMD") return "Command unit";
-	for (const auto& [id, text]: CLASSES) if (id == token) return std::string(text);
-	return {};
+// a role in our wording (placeholder wording, UI-BUILD-NOTES 6); "": none
+inline std::string_view RoleName(Ident::Role role) {
+	using enum Ident::Role;
+	switch (role) {
+		case AntiAir: case EggAntiAir: return "Anti-air";
+		case Amphibious: return "Amphibious";
+		case Hover: return "Hover";
+		case Tank: return "Tank";
+		case Giant: return "Super-unit";
+		case Artillery: case EggArtillery: return "Artillery";
+		case Engineer: case CombatEngineer: case EggEngineer: return "Engineer";
+		case EngineeringStation: return "Engineering station";
+		case Shield: return "Shield";
+		case Sonar: return "Sonar";
+		case Torpedo: return "Torpedo";
+		case Jammer: return "Counter-intel";
+		case MissileDefence: return "Missile defence";
+		case StrategicDefence: return "Strategic missile defence";
+		case MissileLauncher: return "Tactical missile";
+		case StrategicLauncher: return "Strike";
+		case EnergyStorage: return "Power storage";
+		case MassStorage: return "Material storage";
+		case FactoryLand: case FactoryAir: case FactoryNaval: return "Factory";
+		case AnnexLand: case AnnexAir: case AnnexNaval: return "Support factory";
+		case Gate: return "Gateway";
+		case Hydro: return "Hydro power";
+		case Generator: return "Power generator";
+		case Extractor: return "Extractor";
+		case Fabricator: return "Converter";
+		case Omni: return "Omni sensor";
+		case Optics: return "Optics";
+		case Radar: return "Radar";
+		case PointDefence: return "Point defence";
+		case Wall: return "Wall";
+		case AirPad: return "Air service pad";
+		default: return {};
+	}
+}
+inline std::string_view RaceName(Ident::Race race) {
+	constexpr std::array<std::string_view, 5> NAMES{"", "Human", "Arachnid", "The Grey", "Hadean"};
+	const auto at = static_cast<size_t>(race);
+	return at < NAMES.size() ? NAMES[at] : std::string_view();
 }
 
 struct UnitClass { std::optional<int> tier; std::string domain, kind, faction; };
 inline UnitClass ClassOf(const Def& def) {
+	using enum Ident::Role;
 	UnitClass out;
-	std::string code = def.Param("eco_code");
-	if (code.empty()) return out;
-	constexpr size_t PREFIX = 3;          // DESIGN: "T<digit>-"
-	if (code.size() > PREFIX && code[0] == 'T' && code[1] >= '0' && code[1] <= '9' && code[2] == '-') {   // DESIGN: "T<digit>-"
-		out.tier = code[1] - '0';
-		code = code.substr(PREFIX);
-	}
-	// PARITY: the tech level is the definition's: the Human tier 1 submarine is coded T2. T0, a command unit, stays.
-	if (out.tier != 0) if (const auto own = def.Number(def.params.contains("tier") ? "tier" : "eco_tier")) out.tier = static_cast<int>(*own);
-	std::vector<std::string> parts;
-	for (size_t at = 0; at <= code.size();) {
-		const auto end = std::min(code.find('-', at), code.size());
-		if (end > at) parts.push_back(code.substr(at, end - at));
-		at = end + 1;
-	}
-	if (parts.empty()) return out;
-	const auto& f = parts.back();
-	out.faction = f == "A" ? "Human" : f == "X" ? "Arachnid" : f == "Y" ? "The Grey" : f == "Z" ? "Hadean" : "";
-	for (const auto& p: parts) {
-		if (p == "LAND" || p == "AIR" || p == "NAV" || ClassName(p).empty()) continue;
-		out.kind = ClassName(p);
-		break;
-	}
-	out.domain = ClassName(parts.front());
+	const auto& is = def.ident;
+	if (!is.Listed() || is.In({Commander, Drone, Pod, Drop, Blip, Vision, Ferry, Remnant})) return out;   // as before: no line for these
+	out.tier = is.tier;
+	// PARITY: the tech level is the definition's
+	if (const auto own = def.Number(def.params.contains("tier") ? "tier" : "eco_tier")) out.tier = static_cast<int>(*own);
+	out.faction = RaceName(is.race);
+	if (is.Building() || !is.Is(Jammer)) out.kind = RoleName(is.role);   // a mobile jammer has no wording of its own yet
+	out.domain = is.Building() || is.In({Engineer, CombatEngineer, Hover, Amphibious}) ? out.kind : is.Land() ? "Land" : is.Air() ? "Air" : "Naval";
 	return out;
 }
 // owner 2027-01-01: a unit's call sign, its own line under the name; a unit without one shows the placeholder, in red

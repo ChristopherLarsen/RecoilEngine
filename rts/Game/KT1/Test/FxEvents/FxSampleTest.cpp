@@ -6,12 +6,16 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <array>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Fx;
 using KT1::Core::Rate;
@@ -79,8 +83,10 @@ KT1_CASE("FXSM-COLOUR", "fx_muzzle_color is three numbers anywhere in the text")
 
 KT1_CASE("FXSM-WEAPON", "a weapon's row carries its look facts and flags") {
 	Plan p;
-	const WeaponFx w = p.plan.SampleWeapon(Weapon("had_nav_rail", "LaserCannon", {{"fx_class", "rail"}, {"fx_scale", "xl"},
-		{"fx_faction", "hadean"}, {"fx_variant", "heavy"}, {"shot_cost_energy", "50"}, {"fx_muzzle_color", "1 0 0"}}));
+	FxWeaponFacts rail = Weapon("had_nav_rail", "LaserCannon", {{"fx_class", "rail"}, {"fx_scale", "xl"},
+		{"fx_faction", "hadean"}, {"fx_variant", "heavy"}, {"shot_cost_energy", "50"}, {"fx_muzzle_color", "1 0 0"}});
+	rail.naval = true;   // a ship's
+	const WeaponFx w = p.plan.SampleWeapon(rail);
 	KT1_CHECK(std::string(w.fxClass) == "rail");
 	KT1_CHECK(std::string(w.fxVariant) == "heavy");
 	KT1_CHECK_EQ(w.look, NO_KEY);
@@ -129,34 +135,23 @@ KT1_CASE("FXSM-WEAPON2", "defaults, a death weapon, an orbital beam and a hit ow
 	KT1_CHECK(Has(depth.flags, WeaponFlag::Depth));
 }
 
-KT1_CASE("FXSM-FACTION", "the eco code's letter, else the name's prefix, else Human") {
-	KT1_CHECK(UnitFactionOf("T1-LAND-TANK-C", true, "x") == Faction::Human);
-	KT1_CHECK(UnitFactionOf("T1-LAND-TANK-X", true, "hum_a") == Faction::Arachnid);
-	KT1_CHECK(UnitFactionOf("T1-LAND-TANK-Y", true, "x") == Faction::Grey);
-	KT1_CHECK(UnitFactionOf("T1-LAND-TANK-Z", true, "x") == Faction::Hadean);
-	KT1_CHECK(UnitFactionOf("T1-LAND-TANK-Q", true, "had_cmd") == Faction::Human);   // a letter wins, known or not
-	KT1_CHECK(UnitFactionOf("odd", true, "had_cmd") == Faction::Hadean);
-	KT1_CHECK(UnitFactionOf("", false, "grey_cmd_01") == Faction::Grey);
-	KT1_CHECK(UnitFactionOf("", false, "arachnid_cmd") == Faction::Arachnid);
-	KT1_CHECK(UnitFactionOf("", false, "y_cmd") == Faction::Human);
-	KT1_CHECK(UnitFactionOf("", false, "gry") == Faction::Human);
+KT1_CASE("FXSM-FACTION", "the unit's race, or the race whose effects it borrows; none: Human") {
+	KT1_CHECK(UnitFactionOf(Is("T1-LAND-TANK"), "") == Faction::Human);
+	KT1_CHECK(UnitFactionOf(Is("T1-LAND-TANK", Race::Arachnid), "") == Faction::Arachnid);
+	KT1_CHECK(UnitFactionOf(Is("T1-LAND-TANK", Race::Grey), "") == Faction::Grey);
+	KT1_CHECK(UnitFactionOf(Is("T0-LAND-CMD", Race::Hadean), "") == Faction::Hadean);
+	KT1_CHECK(UnitFactionOf(Is("T0-LAND-CMD", Race::Grey), "human") == Faction::Human);
+	KT1_CHECK(UnitFactionOf({}, "") == Faction::Human);
 }
 
-KT1_CASE("FXSM-AMBIENT", "a jammer, else a power plant or an extractor by the code's class") {
-	KT1_CHECK(AmbientKindOf("T1-PGEN-A", true) == AmbientKind::Jammer);
-	KT1_CHECK(AmbientKindOf("T1-PGEN-A", false) == AmbientKind::Power);
-	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, true) == AmbientKind::Stealth);
-	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", true, true) == AmbientKind::Jammer);
-	KT1_CHECK(AmbientKindOf("T12-HYDRO-A", false) == AmbientKind::Power);
-	KT1_CHECK(AmbientKindOf("T2-MEX-X", false) == AmbientKind::Extract);
-	KT1_CHECK(AmbientKindOf("T1-LAND-TANK-A", false) == AmbientKind::None);
-	KT1_CHECK(AmbientKindOf("T-MEX-X", false) == AmbientKind::None);
-	KT1_CHECK(AmbientKindOf("", false) == AmbientKind::None);
-	KT1_CHECK(AmbientTierOf("T1-PGEN-A") == 1 && AmbientTierOf("T2-MEX-X") == 2 && AmbientTierOf("T3-PGEN-Y") == 3);
-	KT1_CHECK(AmbientTierOf("T1-HYDRO-A") == 4 && AmbientTierOf("T1-LAND-TANK-A") == 0 && AmbientTierOf("") == 0);
-	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, true) == AmbientKind::Stealth);   // a stealth field shows the field ambient
-	KT1_CHECK(AmbientKindOf("T2-COUNTER-Y", true, true) == AmbientKind::Jammer);         // a jammer stays a jammer
-	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, false) == AmbientKind::None);
+KT1_CASE("FXSM-AMBIENT", "a jammer, a stealth field, else the kind its definition names") {
+	KT1_CHECK(AmbientKindOf("power", true) == AmbientKind::Jammer && AmbientKindOf("power", false) == AmbientKind::Power);
+	KT1_CHECK(AmbientKindOf("none", false, true) == AmbientKind::Stealth);   // a stealth field shows the field ambient
+	KT1_CHECK(AmbientKindOf("none", true, true) == AmbientKind::Jammer);     // a jammer stays a jammer
+	KT1_CHECK(AmbientKindOf("extract", false) == AmbientKind::Extract && AmbientKindOf("radar", false) == AmbientKind::Radar);
+	KT1_CHECK(AmbientKindOf("none", false) == AmbientKind::None && AmbientKindOf("", false) == AmbientKind::None);
+	KT1_CHECK(AmbientTierOf(AmbientKind::Power, Is("T1-BLD-PGEN")) == 1 && AmbientTierOf(AmbientKind::Extract, Is("T2-BLD-MEX")) == 2 && AmbientTierOf(AmbientKind::Power, Is("T3-BLD-PGEN")) == 3);
+	KT1_CHECK(AmbientTierOf(AmbientKind::Power, Is("T1-BLD-HYDRO")) == 4 && AmbientTierOf(AmbientKind::None, Is("T1-LAND-TANK")) == 0);
 }
 
 KT1_CASE("FXSM-DESC", "the movement descriptor gives the locomotion, the legs and the track values") {
@@ -209,6 +204,7 @@ KT1_CASE("FXSM-UNIT", "a unit def's row and what its units need each step") {
 		{"kt1_death_shake_3_reach", "75"}, {"kt1_death_shake_3_max", "3"}, {"kt1_death_shake_3_min", "0"}, {"kt1_death_shake_3_time", "10"},
 		{"kt1_death_shake_3_delay", "4.6"},
 		{"kt1_death_shake_2_reach", "40"}, {"kt1_death_shake_2_max", "4"}, {"kt1_death_shake_2_min", "1"}, {"kt1_death_shake_2_time", "3.8"}};
+	u.ident = Is("T4-LAND-GIANT", Race::Arachnid);
 	u.canMove = u.builds = true;
 	u.speed = 30.0f;
 	u.radius = 40.0f;

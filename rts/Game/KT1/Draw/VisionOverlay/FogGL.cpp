@@ -294,7 +294,7 @@ void Renderer::DrawGhosts(const DrawView& view, const std::vector<const Ghost*>&
 		ghost->SetUniform("teamColor", rgba[0], rgba[1], rgba[2], rgba[3]);   // DESIGN: the channels
 		ghost->SetUniform("ghostDim", dims[i]);
 		UnitDefView def;
-		ghost->SetUniform("kt1Faction", static_cast<int>(view.UnitDefInfo(g.defId, def) ? FactionTeamColor::FromName(std::string(def.name)) : FactionTeamColor::None));
+		ghost->SetUniform("kt1Faction", static_cast<int>(view.UnitDefInfo(g.defId, def) ? FactionTeamColor::FromUnit(def.ident) : FactionTeamColor::None));
 		const std::string name = "%" + std::to_string(g.defId);
 		Bind(0, name + ":0");
 		Bind(1, name + ":1");

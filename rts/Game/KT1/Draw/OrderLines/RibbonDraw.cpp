@@ -250,7 +250,7 @@ public:
 					UnitStatus t;
 					has = view.Status(static_cast<int>(c.params[0]), t) && view.UnitDefInfo(t.defId, d);
 				}
-				const bool cmdr = has && d.name.find("_cmd_") != std::string_view::npos;
+				const bool cmdr = has && d.ident.Is(Core::Ident::Role::Commander);
 				// UnitDefs[].canStockpile is nil in this engine (LuaUnitDefs.cpp lists it inside a comment): the Lua excludes factories only
 				if (OG::ExcludedTarget(c.id, has, has && d.isFactory, false, cmdr)) fam = OG::Fam::None;
 			}

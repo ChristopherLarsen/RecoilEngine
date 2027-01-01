@@ -197,7 +197,7 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 		const bool fogged = !DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam;
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
-		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name)) : std::string();
+		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name), def.ident) : std::string();
 		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, !fogged, {}, m.defId, m.team, m.allyTeam, false, nullptr, true);
 	}});
 }

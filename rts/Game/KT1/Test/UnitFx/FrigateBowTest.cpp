@@ -5,17 +5,23 @@
 #include <string_view>
 
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
 using namespace UnitFxTest;
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 
-Fx::UnitDefFx Ship(const char* model, const char* desc = "a_class=light_ship;a_loco=wake") {
+const KT1::Core::Ident::Unit FRIGATE = Is("T1-NAV-FRIG"), DESTROYER = Is("T2-NAV-DEST"), ESCORT = Is("T1-NAV-ESCORT", Race::Grey), NO_SHIP;
+
+Fx::UnitDefFx Ship(const KT1::Core::Ident::Unit& is, const char* desc = "a_class=light_ship;a_loco=wake", const char* model = "ship") {
 	Fx::FxEventsConfig config;
 	Fx::FxFacts facts;
 	Fx::FxDefsPlan plan(config, facts, {}, {});
 	Fx::FxUnitFacts ship;
+	ship.ident = is;
 	ship.canMove = true;
 	ship.params = {{"art_model", model}, {"pm_desc", desc}};
 	return plan.SampleUnit(ship);
@@ -39,7 +45,7 @@ void Water(Rig& rig, int capacity = 16) {
 }
 
 void Sail(Seen& ship, int hz) {
-	ship.def = Ship("t1_nav_frig_a");
+	ship.def = Ship(FRIGATE);
 	ship.view.radius = 15;
 	ship.view.groundY = -30;
 	ship.view.pos = {100, 0, 20};
@@ -50,12 +56,13 @@ void Sail(Seen& ship, int hz) {
 } // namespace
 
 KT1_RATE_CASE("UFXW-MOVE-FRIGATE-FAMILY", "only tier one frigate art with the light ship wake takes the trial") {
-	for (const char* name : {"t1_nav_frig_a", "t1_nav_frig_x", "t1_nav_frig_y", "t1_nav_frig_z"})
-		KT1_CHECK((Ship(name).flags & Fx::UnitDefFlag::FrigateCrest) != 0);
-	for (const char* name : {"", "t1_nav_frig_a_variant", "t1_nav_aa_y", "t2_nav_frig_a", "t2_nav_dest_a", "t3_nav_batt_a"})
-		KT1_CHECK((Ship(name).flags & Fx::UnitDefFlag::FrigateCrest) == 0);
-	KT1_CHECK((Ship("t1_nav_frig_a", "a_class=ship;a_loco=wake").flags & Fx::UnitDefFlag::FrigateCrest) == 0);
-	KT1_CHECK((Ship("t1_nav_frig_a", "a_class=light_ship;a_loco=hover").flags & Fx::UnitDefFlag::FrigateCrest) == 0);
+	for (const Race race : {Race::Human, Race::Arachnid, Race::Grey, Race::Hadean})
+		KT1_CHECK((Ship(Is("T1-NAV-FRIG", race)).flags & Fx::UnitDefFlag::FrigateCrest) != 0);
+	for (const auto& is : {NO_SHIP, ESCORT, Is("T2-NAV-CRUISER"), DESTROYER, Is("T3-NAV-BATT")})
+		KT1_CHECK((Ship(is).flags & Fx::UnitDefFlag::FrigateCrest) == 0);
+	KT1_CHECK((Ship(FRIGATE, "a_class=light_ship;a_loco=wake", "").flags & Fx::UnitDefFlag::FrigateCrest) == 0);   // no model of its own yet
+	KT1_CHECK((Ship(FRIGATE, "a_class=ship;a_loco=wake").flags & Fx::UnitDefFlag::FrigateCrest) == 0);
+	KT1_CHECK((Ship(FRIGATE, "a_class=light_ship;a_loco=hover").flags & Fx::UnitDefFlag::FrigateCrest) == 0);
 }
 
 KT1_RATE_CASE("UFXW-MOVE-FRIGATE-EDGE", "project only forward speed, follow a turn and never propel a crest astern") {
@@ -131,7 +138,7 @@ KT1_RATE_CASE("UFXW-MOVE-FRIGATE-CAP", "the fast AA hull keeps the old crest and
 	const Env e = rig.Ask();
 	std::vector<Seen> ships{Seen(0, 100), Seen(hz / 5, 100)};
 	for (auto& u : ships) Sail(u, hz);
-	ships[0].def = Ship("t1_nav_aa_y");
+	ships[0].def = Ship(ESCORT);
 	ships[0].sample.vel = {64.0f / hz, 0, 0};
 	EmitMovement(rig.s, rig.At(0), e, Views(ships), 0, 0.5f);
 	KT1_CHECK_EQ(rig.counters.moveBow, 1u);
@@ -220,10 +227,10 @@ KT1_RATE_CASE("UFXW-MOVE-FRIGATE-SIGHT", "only an observed stop on a continuous 
 KT1_RATE_CASE("UFXW-MOVE-DESTROYER-BOW", "Human T2 destroyer follows turns and keeps stern foam astern") {
 	const int hz = testCase.StepsPerSecond(), beat = hz / 5;
 	constexpr auto flag = Fx::UnitDefFlag::DestroyerCrest;
-	for (const char* name : {"", "t1_nav_frig_a", "t2_nav_dest_a_alt", "t2_nav_dest_x", "t2_nav_dest_y", "t2_nav_dest_z"})
-		KT1_CHECK((Ship(name).flags & flag) == 0);
-	KT1_CHECK((Ship("t2_nav_dest_a", "a_class=ship;a_loco=wake").flags & flag) == 0);
-	KT1_CHECK((Ship("t2_nav_dest_a", "a_class=light_ship;a_loco=hover").flags & flag) == 0);
+	for (const auto& is : {NO_SHIP, FRIGATE, Is("T2-NAV-DEST", Race::Arachnid), Is("T2-NAV-DEST", Race::Grey), Is("T2-NAV-DEST", Race::Hadean)})
+		KT1_CHECK((Ship(is).flags & flag) == 0);
+	KT1_CHECK((Ship(DESTROYER, "a_class=ship;a_loco=wake").flags & flag) == 0);
+	KT1_CHECK((Ship(DESTROYER, "a_class=light_ship;a_loco=hover").flags & flag) == 0);
 
 	Rig rig(testCase, hz);
 	Water(rig);
@@ -232,7 +239,7 @@ KT1_RATE_CASE("UFXW-MOVE-DESTROYER-BOW", "Human T2 destroyer follows turns and k
 	std::vector<Seen> ships{Seen(0, 100)};
 	auto& u = ships[0];
 	Sail(u, hz);
-	u.def = Ship("t2_nav_dest_a");
+	u.def = Ship(DESTROYER);
 	KT1_CHECK((u.def.flags & flag) != 0);
 	u.view.radius = 22.195423f;
 	const auto& bows = rig.P(Pool::MoveBow);
@@ -267,7 +274,8 @@ KT1_RATE_CASE("UFXW-MOVE-DESTROYER-BOW", "Human T2 destroyer follows turns and k
 
 KT1_RATE_CASE("UFXW-MOVE-SHIP-REST", "two idle pulses between travel and restart on both legal drafts") {
 	const int hz = testCase.StepsPerSecond();
-	for (const char* model : {"t1_nav_aa_y", "t2_nav_frig_a", "t2_nav_dest_a", "t1_nav_frig_x"}) {
+	struct Row { KT1::Core::Ident::Unit is; float groundY; };
+	for (const Row& row : {Row{ESCORT, -2.0f}, Row{Is("T2-NAV-CRUISER"), -4.0f}, Row{DESTROYER, -30.0f}, Row{Is("T1-NAV-FRIG", Race::Arachnid), -30.0f}}) {
 		Rig rig(testCase, hz);
 		Water(rig);
 		KT1::FxDraw::ParticlePoolConfig cfg;
@@ -279,10 +287,9 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-REST", "two idle pulses between travel and restart
 		std::vector<Seen> ships{Seen(0, 100)};
 		auto& u = ships[0];
 		Sail(u, hz);
-		u.def = Ship(model);
+		u.def = Ship(row.is);
 		KT1_CHECK((u.def.flags & Fx::UnitDefFlag::SurfaceHull) != 0);
-		const std::string_view name = model;
-		u.view.groundY = name == "t1_nav_aa_y" ? -2.0f : (name == "t2_nav_frig_a" ? -4.0f : -30.0f);
+		u.view.groundY = row.groundY;
 		const Env e = rig.Ask();
 		EmitMovement(rig.s, rig.At(0), e, Views(ships), 0);
 		u.sample.vel = {};
@@ -342,14 +349,14 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-SHALLOW", "no new idle source for land, dry hover,
 	std::vector<Seen> ships;
 	for (int i = 0; i < 10; ++i) {
 		auto& u = ships.emplace_back(i, 100);
-		u.def = Ship("t1_nav_aa_y");
+		u.def = Ship(ESCORT);
 		u.view.groundY = -2.0f;
 		u.view.pos.y = 0.0f;
 	}
-	ships[0].def = Ship("", "a_loco=treads");
-	ships[1].def = Ship("", "a_loco=hover");
+	ships[0].def = Ship(NO_SHIP, "a_loco=treads");
+	ships[1].def = Ship(NO_SHIP, "a_loco=hover");
 	ships[1].view.groundY = 0.0f;  // M013 admits idle hover over shallow water.
-	ships[2].def = Ship("", "a_loco=submarine");
+	ships[2].def = Ship(NO_SHIP, "a_loco=submarine");
 	ships[3].view.groundY = -1.99f;
 	ships[4].view.groundY = 0.0f;
 	ships[5].view.visible = false;
@@ -374,7 +381,7 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-LIMITS", "only a surface hull in navigable water c
 	for (int i = 0; i < 6; ++i) {
 		auto& u = ships.emplace_back(i, 100);
 		Sail(u, hz);
-		u.def = Ship("t1_nav_aa_y");
+		u.def = Ship(ESCORT);
 		u.view.groundY = -2.0f;
 	}
 	ships[0].view.groundY = 1.0f;
@@ -382,7 +389,7 @@ KT1_RATE_CASE("UFXW-MOVE-SHIP-LIMITS", "only a surface hull in navigable water c
 	ships[2].view.groundY = -1.99f;
 	ships[3].view.pos.y = -9.0f;
 	ships[4].view.pos.y = 4.0f;
-	ships[5].def = Ship("", "a_loco=submarine");
+	ships[5].def = Ship(NO_SHIP, "a_loco=submarine");
 	ships[5].def.flags |= Fx::UnitDefFlag::Submarine;
 	ships[5].view.pos.y = -12.0f;
 	ships[5].view.groundY = -30.0f;

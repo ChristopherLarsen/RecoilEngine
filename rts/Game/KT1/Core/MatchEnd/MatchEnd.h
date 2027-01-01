@@ -5,6 +5,8 @@
 #ifndef KT1_CORE_MATCHEND_H
 #define KT1_CORE_MATCHEND_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -37,9 +39,9 @@ constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: the save's format
 constexpr int32_t NEVER = INT32_MAX;          // DESIGN: the Lua's math.huge
 // PARITY:MR2 (lua.nx2 VictoryConditionFactory.lua:25-43): what keeps a beaten army in Supremacy is the original's ENGINEER
 // category: our target class "maker", and the deputies, which are engineers there. A carrier or a giant that builds is none.
-inline bool KeepsArmy(std::string_view targetClasses, std::string_view ecoCode) {
-	constexpr std::string_view MAKER = "maker", DEPUTY = "T3-LAND-DEPUTY";
-	if (ecoCode.substr(0, DEPUTY.size()) == DEPUTY) return true;
+inline bool KeepsArmy(std::string_view targetClasses, const Ident::Unit& is) {
+	constexpr std::string_view MAKER = "maker";
+	if (is.Deputy()) return true;
 	while (!targetClasses.empty()) {
 		const size_t comma = targetClasses.find(',');
 		if (targetClasses.substr(0, comma) == MAKER) return true;
@@ -53,8 +55,8 @@ enum UnitKind : int32_t { COMMAND = 1, STRUCTURE = 2, BUILDER = 4, WALL = 8 };  
 
 // MCH-020 R1: deputies leave with their commanders. They do not count as
 // command units for any other purpose, including the command victory mode.
-inline bool LeavesOnRecall(int32_t kind, std::string_view code) {
-	return (kind & COMMAND) != 0 || code.starts_with("T3-LAND-DEPUTY-");
+inline bool LeavesOnRecall(int32_t kind, const Ident::Unit& is) {
+	return (kind & COMMAND) != 0 || is.Deputy();
 }
 
 struct Values {

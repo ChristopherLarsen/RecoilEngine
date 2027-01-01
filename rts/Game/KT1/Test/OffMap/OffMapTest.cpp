@@ -8,6 +8,10 @@
 #include "Game/KT1/Core/OffMap/OffMapCore.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/OffMap/OffMapConfig.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::OffMap;
 
@@ -109,12 +113,12 @@ KT1_CASE("OFFMAP-CONFIG", "the file's keys fill the config; a key it leaves out 
 }
 
 KT1_CASE("OFFMAP-BOMBER-CODE", "bombers, heavy bombers and fighter-bombers count as bombers by eco code; fighters and gunships do not (03-072 #4)") {
-	KT1_CHECK(BomberCode("T1-AIR-BOMB-A"));
-	KT1_CHECK(BomberCode("T3-AIR-HBOMB-B"));
-	KT1_CHECK(BomberCode("T2-AIR-FB-A"));
-	KT1_CHECK(!BomberCode("T1-AIR-FIGHT-A"));
-	KT1_CHECK(!BomberCode("T2-AIR-GUN-A"));
-	KT1_CHECK(!BomberCode(""));
+	KT1_CHECK(BomberRole(Is("T1-AIR-BOMB")));
+	KT1_CHECK(BomberRole(Is("T3-AIR-BOMB")));
+	KT1_CHECK(BomberRole(Is("T2-AIR-FIGHTBOMB")));
+	KT1_CHECK(!BomberRole(Is("T1-AIR-FIGHT")));
+	KT1_CHECK(!BomberRole(Is("T2-AIR-GUN")));
+	KT1_CHECK(!BomberRole({}));
 }
 
 KT1_CASE("OFFMAP-CARRIER-KIND", "a flying carrier with a hangar has its top speed as time, not the transports' time (MO12a)") {

@@ -957,8 +957,7 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 	std::string kt1Tarmac;
 	if (kt1TarmacUnit != nullptr && decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER) {
 		const auto& params = kt1TarmacUnit->unitDef->customParams;
-		const auto code = params.find("eco_code");
-		const std::string tile = KT1::FxDecals::Plate::TarmacName(KT1::FxDecals::Plate::Side(code == params.end() ? "" : code->second));
+		const std::string tile = KT1::FxDecals::Plate::TarmacName(KT1::FxDecals::Plate::Side(kt1TarmacUnit->unitDef->ident.race));
 		if (texFileNames.find(tile) != texFileNames.end()) {
 			kt1Tarmac = tile;
 			const auto w = params.find("tarmac_w"), l = params.find("tarmac_l");
@@ -1004,9 +1003,7 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 
 	std::string plateName = decalDef.groundDecalTypeName;
 	if (kt1Unit != nullptr && plateName == KT1::FxDecals::Plate::PLACEHOLDER) {
-		const auto& params = kt1Unit->unitDef->customParams;
-		const auto code = params.find("eco_code");
-		plateName = KT1::FxDecals::Plate::Name(code == params.end() ? "" : code->second);
+		plateName = KT1::FxDecals::Plate::Name(kt1Unit->unitDef->ident.race);
 		if (!kt1Tarmac.empty()) plateName = kt1Tarmac; // KT1 hook: bug 3 faction tarmac
 	}
 

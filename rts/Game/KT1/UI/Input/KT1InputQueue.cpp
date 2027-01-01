@@ -584,16 +584,16 @@ private:
 			const bool extractor = Input::GrowsAs(U::Seen(*target).def, false) == Input::Grows::Extractor;
 			kind = ringPresses.Press(*target, asked, extractor, M::Frame(), M::FramesPerSecond());
 		}
-		if (kind == I::RingKind::Storages) RingUnit(target, "MSTOR", I::Ring::Sides);
-		else if (kind == I::RingKind::Fabricators) RingUnit(target, "MFAB", I::Ring::Second);
+		if (kind == I::RingKind::Storages) RingUnit(target, Core::Ident::Role::MassStorage, I::Ring::Sides);
+		else if (kind == I::RingKind::Fabricators) RingUnit(target, Core::Ident::Role::Fabricator, I::Ring::Second);
 		else if (kind == I::RingKind::Power) {
 			const int tier = target ? PowerTier(*target) : 0;
-			RingUnit(target, "PGEN", tier > 0 ? I::Ring::Sides : I::Ring::Perimeter, {}, tier);   // DESIGN: our key also rings other structures
+			RingUnit(target, Core::Ident::Role::Generator, tier > 0 ? I::Ring::Sides : I::Ring::Perimeter, {}, tier);   // DESIGN: our key also rings other structures
 		}
 	}
 	static int PowerTier(int target) {
 		const auto* d = U::Find(U::Seen(target).def);
-		return d == nullptr ? 0 : I::PowerRingTier(d->Param("eco_code"), I::KindOf(*d, {}).tier);
+		return d == nullptr ? 0 : I::PowerRingTier(d->ident, I::KindOf(*d, {}).tier);
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)
@@ -626,19 +626,19 @@ private:
 			const auto fabricators = ProfileString("cap_fabs");
 			if (capTaps.Fabricators(tier, upgrading, shift, fabricators)) {
 				capTaps = {};
-				return RingUnit(target, "MFAB", fabricators == "all" ? I::Ring::Second : I::Ring::Corners, options);
+				return RingUnit(target, Core::Ident::Role::Fabricator, fabricators == "all" ? I::Ring::Second : I::Ring::Corners, options);
 			}
 			if (!capTaps.BasicRing(tier, upgrading, shift) || ProfileString("cap_extractor") == "off") return false;
 			if (tier == 1 || (tier == 2 && !upgrading)) capTaps = {};
-			return RingUnit(target, "MSTOR", I::Ring::Sides, options);
+			return RingUnit(target, Core::Ident::Role::MassStorage, I::Ring::Sides, options);
 		}
-		if (grows == Input::Grows::Radar || d->Param("eco_code").find("-OMNI-") != std::string::npos) {
+		if (grows == Input::Grows::Radar || d->ident.Is(Core::Ident::Role::Omni)) {
 			if (!capTaps.BasicRing(tier, upgrading, shift) || ProfileString("cap_radar") == "off") return false;
 			capTaps = {};
-			return RingUnit(target, "PGEN", I::Ring::Sides, options, 1);
+			return RingUnit(target, Core::Ident::Role::Generator, I::Ring::Sides, options, 1);
 		}
 		if (power > 0 && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
-			return RingUnit(target, "PGEN", I::Ring::Sides, options, power);
+			return RingUnit(target, Core::Ident::Role::Generator, I::Ring::Sides, options, power);
 		return false;
 	}
 	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}, int pieceTier = 0) {

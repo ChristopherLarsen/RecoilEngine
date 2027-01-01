@@ -18,7 +18,9 @@ Fields Read(std::string_view mode, std::string_view surface, float angle, bool s
 	return f;
 }
 
-bool DivesInFleet(std::string_view code, bool submarine) { return submarine && code != "T4-NAV-MEGA-A"; }
+bool DivesInFleet(const Ident::Unit& is, bool submarine) {
+	return submarine && !(is.Is(Ident::Domain::Naval, Ident::Role::Giant) && is.race == Ident::Race::Human);
+}
 
 float ApproachAngle(const Fields& f)
 {

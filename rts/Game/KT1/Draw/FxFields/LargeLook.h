@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Draw/FxFields/NukeBlast.h"
 #include "Game/KT1/Draw/FxFields/Strategic.h"
 
@@ -67,9 +68,9 @@ struct LargeLook {
 	std::map<std::string, std::string> trees;        // faction slot, or a unit's whole name (a commander): the detonation variant
 
 	bool Read();                                     // false: no table
-	const FlightClass* ClassOf(const std::string& launcher) const;   // by the launcher's unit name
+	const FlightClass* ClassOf(const Core::Ident::Unit& launcher) const;   // by the launcher's race, a ship's apart
 	const MissileLook* MissileOf(MissileKind kind, const std::string& launcher) const;   // nullptr: none told
-	std::string TreeOf(const std::string& launcher) const;           // "": none
+	std::string TreeOf(const std::string& launcher, const Core::Ident::Unit& is) const;   // "": none
 };
 
 // the puffs of one launch from `t0` (fx_warheads.lua Puffs)

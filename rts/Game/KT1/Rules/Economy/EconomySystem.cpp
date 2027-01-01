@@ -57,12 +57,11 @@ CE::DefEconomy Read(const UnitDef& def) {
 			|| Param(def, "kt1_intel_expand_max", 0) > 0 || Param(def, "kt1_visionpoints_rv_r", 0) > 0   // PARITY:IN8a, IN8b
 			|| Param(def, "int_stealth_radar", 0) > 0 || Param(def, "int_stealth_sonar", 0) > 0)
 		d.restartDelay = 0;
-	const auto code = def.customParams.find("eco_code");
 	// 09-012/013: command units and their deputies produce independently of energy-consuming abilities.
 	const bool command = Param(def, "command_unit", 0) == 1;
-	const bool deputy = code != def.customParams.end() && code->second.starts_with("T3-LAND-DEPUTY-");
+	const bool deputy = def.ident.Deputy();
 	d.natural = Param(def, "eco_natural_producer", (command || deputy) ? 1 : 0) != 0;
-	d.converter = code != def.customParams.end() && code->second.find("MFAB") != std::string::npos;
+	d.converter = def.ident.Is(Core::Ident::Role::Fabricator);
 	return d;
 }
 

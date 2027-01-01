@@ -106,7 +106,7 @@ std::vector<UnitDefFacts> UnitDefs() {
 		UnitDefFacts f;
 		f.defId = ud.id;
 		f.name = ud.name;
-		f.commandIcon = ud.customParams.find("icon_cmd") != ud.customParams.end();
+		f.command = ud.ident.Is(Core::Ident::Role::Commander) || ud.customParams.find("icon_cmd") != ud.customParams.end();
 		f.xsize = ud.xsize;
 		f.zsize = ud.zsize;
 		const std::string tier = Param(ud.customParams, "eco_tier");

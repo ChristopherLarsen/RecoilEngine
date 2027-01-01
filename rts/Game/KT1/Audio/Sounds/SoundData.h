@@ -38,11 +38,7 @@ struct Ambience {
 	std::vector<std::string> common;
 	float fade = 0.0f, length = 1.0f, fullRate = 1.0f;
 };
-struct Families {
-	std::map<std::string, std::pair<std::string, std::string>> classes;   // class code -> cue family, archetype
-	std::map<std::string, std::string> factions, tierSize;
-	std::vector<std::string> oneBand, structures;
-};
+struct Families { std::vector<std::string> structures; };   // the sound kinds of buildings
 
 struct SoundData {
 	std::map<std::string, Channel> channels;
@@ -52,7 +48,6 @@ struct SoundData {
 	std::vector<Slider> sliders;                          // master, effects, music, voice
 	std::map<std::string, float> density;
 	std::string defaultDensity, defaultFaction;
-	std::vector<std::pair<std::string, std::string>> prefixes;   // unit name prefix -> faction
 	Families families;
 	Ambience ambience;
 	Audio::AlertConfig alerts;

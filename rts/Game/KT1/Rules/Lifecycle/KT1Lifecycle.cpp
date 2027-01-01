@@ -19,6 +19,7 @@
 // Determinism: units in active-list or id order; std::map by id.
 // Doc:        game-build docs/engine/rules/lifecycle.md
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Data/Check.h"
 #include "LifecycleConfig.h"
 #include "Game/KT1/Core/Lifecycle/BuildWatch.h"
@@ -106,6 +107,13 @@ public:
 	}
 
 	void Start() override {
+		kinds.assign(unitDefHandler->NumUnitDefs() + 1, {});
+		for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
+			if (def.id <= 0) continue;
+			const std::string code = CodeOf(def);
+			const auto in = [&def, &code](const std::vector<std::string>& list) { return Core::Ident::Listed(list, def.ident, code); };
+			kinds[def.id] = {in(config.aim_kinds), in(config.air_kinds), in(config.centre_kinds), in(config.slope_kinds), LC::ValueOf(code, config.activation)};
+		}
 		watches.clear();
 		rebuilds.clear();
 		locked.clear();
@@ -329,13 +337,13 @@ private:
 	void Face(const SimContext& c, CUnit& u) {
 		const UnitDef& def = *u.unitDef;
 		if (!def.IsImmobileUnit()) return;
-		const std::string code = CodeOf(def);
-		const bool centre = LC::OfFamily(code, config.centre_families);
-		if (!centre && !LC::OfFamily(code, config.aim_families)) return;
+		const DefKind& kind = kinds[def.id];
+		const bool centre = kind.centre;
+		if (!centre && !kind.aims) return;
 
 		float3 at(mapDims.mapx * SQUARE_SIZE * MIDDLE, u.pos.y, mapDims.mapy * SQUARE_SIZE * MIDDLE);
 		if (!centre) {
-			const bool air = LC::OfFamily(code, config.air_families);
+			const bool air = kind.air;
 			const float radius = std::max(config.aim_min_radius, u.maxRange * config.aim_range_factor);
 			LC::FacePick pick;
 			const auto consider = [&](const float3& p, const UnitDef& known, LC::Knowledge knowledge) {
@@ -375,7 +383,7 @@ private:
 		if (u.unitDef->customParams.contains("drop_clips")) return;   // the commander's dropship flies: its own rule leans it
 		const auto horizontal = u.unitDef->customParams.find("horizontal_skirt");   // PARITY:FLATTEN-3, set by eco_unitdef.lua
 		const bool level = horizontal != u.unitDef->customParams.end() && (horizontal->second == "1" || horizontal->second == "true");
-		if (!LC::TiltsToSlope(u.unitDef->levelGround, level, LC::OfFamily(CodeOf(*u.unitDef), config.slope_families))) return;
+		if (!LC::TiltsToSlope(u.unitDef->levelGround, level, kinds[u.unitDef->id].slope)) return;
 		const std::string_view layer = SupComLayer::StaticName(u);
 		if (layer != "land" && layer != "seabed") return;
 		const auto angles = LC::SiteSlope(u.xsize, u.zsize, SQUARE_SIZE,
@@ -428,7 +436,7 @@ private:
 			if (bd == nullptr || bd->curBuild != dead) continue;   // only a builder actually repairing it, not one walking to it
 			// An explicit repair can have a later queued guard. Only ignore a guard's own assist.
 			if (cmd.IsInternalOrder() && queue.size() > 1 && queue[1].GetID() == CMD_GUARD &&
-				!CodeOf(*b->unitDef).starts_with("T3-LAND-DEPUTY-")) continue;
+				!b->unitDef->ident.Deputy()) continue;
 			const auto& options = b->unitDef->buildOptions;
 			const bool can = std::any_of(options.begin(), options.end(), [dead](const auto& o) { return o.second == dead->unitDef->name; });
 			if (can) rebuilds.push_back({b->id, dead->unitDef->id, dead->pos, dead->buildFacing, source});
@@ -440,7 +448,7 @@ private:
 
 	void Lock(const SimContext& c, CUnit& u) {
 		if (config.activation.empty()) return;
-		const float seconds = LC::ValueOf(CodeOf(*u.unitDef), config.activation);
+		const float seconds = kinds[u.unitDef->id].activation;
 		if (seconds <= 0.0f) return;
 		if (!c.Write([&u]() { u.noSelect = true; })) return;   // KT1 lint: allow direct-write inside c.Write
 		locked[u.id] = c.frame + Core::Rate::Every(seconds);
@@ -482,6 +490,8 @@ private:
 	}
 
 	LifecycleConfig config;
+	struct DefKind { bool aims = false, air = false, centre = false, slope = false; float activation = 0.0f; };   // the config's lists, read once
+	std::vector<DefKind> kinds;   // by def id
 	std::vector<Rebuild> rebuilds;
 	std::map<int, int> locked;   // unit -> release step
 	int terrainEvery = 0;

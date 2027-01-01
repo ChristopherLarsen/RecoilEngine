@@ -11,6 +11,10 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/AI/AiConfigData.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 using namespace KT1::Core::AI;
@@ -133,12 +137,11 @@ public:
 	}
 };
 
-Def MakeDef(const char* code, bool moves) {
+Def MakeDef(const char* code, Kind kind, bool moves) {
 	Def d;
 	d.known = d.hasCode = true;
 	d.code = d.name = code;
-	const std::string c = code;
-	d.kind = KindOfCode(&c, false);
+	d.kind = kind;
 	d.size = 16;
 	d.canMove = moves;
 	d.speed = 60;
@@ -151,12 +154,12 @@ Config MakeConfig() {
 	Config c;
 	c.mapX = c.mapZ = 4096;
 	c.defs.resize(5);
-	c.defs[1] = MakeDef("X-LAND-TANK-1", true);
-	c.defs[2] = MakeDef("X-CU", true);
+	c.defs[1] = MakeDef("X-LAND-TANK-1", Kind::Land, true);
+	c.defs[2] = MakeDef("X-CU", Kind::Other, true);
 	c.defs[2].kind = Kind::Cu;
 	c.defs[2].options = {3};
-	c.defs[3] = MakeDef("X-PGEN-1", false);
-	c.defs[4] = MakeDef("X-LAND-TANK-1", true);
+	c.defs[3] = MakeDef("X-PGEN-1", Kind::Gen, false);
+	c.defs[4] = MakeDef("X-LAND-TANK-1", Kind::Land, true);
 	Values& v = c.values;
 	v.path_queries = 1;
 	v.path_budget = 1;
@@ -226,7 +229,7 @@ KT1_CASE("AI-CDR-WITHDRAW", "14-050 a hurt idle commander withdraws only from a 
 		Fake w;
 		Brain b(w);
 		b.config = MakeConfig();
-		b.config.defs.push_back(MakeDef("T1-PD-A", false));
+		b.config.defs.push_back(MakeDef("T1-PD-A", Kind::Pd, false));
 		b.UseConfig();
 		b.state.started = true;
 		auto& t = b.state.teams[0];
@@ -299,8 +302,8 @@ KT1_CASE("AI-SALVAGE", "14-052: choose nearby unclaimed salvage before assistanc
 		Fake w;
 		Brain b(w);
 		b.config = MakeConfig();
-		b.config.defs[4] = MakeDef("T1-ENG-A", true);
-		b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", false));
+		b.config.defs[4] = MakeDef("T1-ENG-A", Kind::Engineer, true);
+		b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", Kind::FacLand, false));
 		b.UseConfig();
 		b.state.started = true;
 		auto& t = b.state.teams[0];
@@ -328,7 +331,7 @@ KT1_CASE("AI-DS187-SALVAGE-REACH", "DS-000187, 14-052: the salvage reach is 256 
 		Fake w;
 		Brain b(w);
 		b.config = MakeConfig();
-		b.config.defs[4] = MakeDef("T1-ENG-A", true);
+		b.config.defs[4] = MakeDef("T1-ENG-A", Kind::Engineer, true);
 		b.UseConfig();
 		b.state.started = true;
 		auto& t = b.state.teams[0];
@@ -348,7 +351,7 @@ KT1_CASE("AI-CARRIED-ENGINEER", "14-052 a carried engineer cannot reserve salvag
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T1-ENG-A", true);
+	b.config.defs[4] = MakeDef("T1-ENG-A", Kind::Engineer, true);
 	b.UseConfig();
 	b.state.started = true;
 	auto& t = b.state.teams[0];
@@ -395,7 +398,7 @@ KT1_CASE("AI-ADOPT-WORK", "14-001/051/052 army takeover keeps work, movement, ra
 	Brain b(w);
 	b.config = MakeConfig();
 	b.config.defs[4].kind = Kind::Engineer;
-	b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", false));
+	b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", Kind::FacLand, false));
 	b.config.defs[1].fields = UnitFields::Read("hold_fire", "0", 0, true);
 	b.config.settings[0] = "mine";
 	b.config.levels["mine"] = {{"held_rally_share", 0.25f}};
@@ -416,7 +419,7 @@ KT1_CASE("AI-SCOUT-EDGE", "14-052 transferred idle scout starts a patrol inside 
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T3-AIR-SCOUT-X", true);
+	b.config.defs[4] = MakeDef("T3-AIR-SCOUT-X", Kind::Scout, true);
 	b.config.defs[4].canFly = true;
 	b.UseConfig();
 	b.state.started = true;
@@ -436,8 +439,8 @@ KT1_CASE("AI-ROSTER-WORK", "14-052 deputies join the builder pool and idle scout
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T3-LAND-DEPUTY-A", true);
-	b.config.defs.push_back(MakeDef("T1-AIR-SCOUT-A", true));
+	b.config.defs[4] = MakeDef("T3-LAND-DEPUTY-A", Kind::Engineer, true);
+	b.config.defs.push_back(MakeDef("T1-AIR-SCOUT-A", Kind::Scout, true));
 	b.UseConfig();
 	b.state.started = true;
 	auto& t = b.state.teams[0];
@@ -512,7 +515,7 @@ KT1_CASE("AI-TRANSFER-WORK", "14-071: transfers start polling on the new owner, 
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T1-FAC-LAND-A", false);
+	b.config.defs[4] = MakeDef("T1-FAC-LAND-A", Kind::FacLand, false);
 	b.UseConfig();
 	b.state.started = true;
 	auto& t = b.state.teams[0];
@@ -536,7 +539,7 @@ KT1_CASE("AI-FERRY-PICKUP", "14-052/067: passengers accepted by a ferry receive 
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T1-AIR-TRANS-A", true);
+	b.config.defs[4] = MakeDef("T1-AIR-TRANS-A", Kind::Trans, true);
 	b.config.values.carry_min = 1;
 	b.UseConfig();
 	b.state.started = true;
@@ -598,9 +601,9 @@ KT1_CASE("AI-EXTRACTOR-ORDER", "14-075: the live brain orders one eligible upgra
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[3] = MakeDef("X-MEX-1", false);
+	b.config.defs[3] = MakeDef("X-MEX-1", Kind::Mex, false);
 	b.config.defs[3].upgradeTo = 4;
-	b.config.defs[4] = MakeDef("X-MEX-2", false);
+	b.config.defs[4] = MakeDef("X-MEX-2", Kind::Mex, false);
 	b.config.defs[4].tier = 2;
 	b.UseConfig();
 	b.state.waiting = {0};
@@ -682,16 +685,10 @@ KT1_CASE("AI-OWNER-RATES", "15-038: income and work bonuses follow the owner of 
 	KT1_CHECK(w.rate == 2 && w.extraMass == 1 && w.extraEnergy == -10);
 }
 
-KT1_CASE("AI-KINDS", "the kind of a code, the command unit first") {
-	const auto K = [](const std::string& c) { return KindOfCode(&c, false); };
-	const std::string any = "A-ENG-1";
-	KT1_CHECK(KindOfCode(&any, true) == Kind::Cu);
-	KT1_CHECK(KindOfCode(nullptr, false) == Kind::None);
-	KT1_CHECK(K("A-ENG-1") == Kind::Engineer);
-	KT1_CHECK(K("A-NAV-SUB") == Kind::Naval);
-	KT1_CHECK(K("A-AIR-HBOMB") == Kind::Air);
-	KT1_CHECK(K("A-SABM-1") == Kind::Abm);
-	KT1_CHECK(K("A-WALL") == Kind::Other);
+KT1_CASE("AI-KINDS", "the kind a definition names, by its word; an unknown word is refused") {
+	KT1_CHECK(KindNamed("engineer") == Kind::Engineer && KindNamed("naval") == Kind::Naval && KindNamed("abm") == Kind::Abm);
+	KT1_CHECK(KindNamed("cu") == Kind::Cu && KindNamed("other") == Kind::Other);
+	KT1_CHECK(KindNamed("") == Kind::None && KindNamed("none") == Kind::None && KindNamed("tank") == Kind::Count);
 }
 
 KT1_CASE("AI-TRANSPORT", "AI-015 R9: a transport only when wanted and below the tier's cap") {
@@ -721,9 +718,9 @@ KT1_CASE("AI-JOB-DOMAIN", "14-077: a support boat and an unfinished factory do n
 		c.defs[1].clsTier = 1;
 		c.defs[1].cls = "assault";
 		c.defs[1].domain = "land";
-		c.defs[4] = MakeDef("T1-FAC-LAND-A", false);
+		c.defs[4] = MakeDef("T1-FAC-LAND-A", Kind::FacLand, false);
 		c.defs[4].options = {1};
-		c.defs[5] = MakeDef("T3-FAC-LAND-A", false);
+		c.defs[5] = MakeDef("T3-FAC-LAND-A", Kind::FacLand, false);
 		c.defs[5].tier = 3;
 		c.defs[6] = c.defs[1];
 		c.defs[6].cls = "support";
@@ -780,10 +777,10 @@ KT1_CASE("AI-JOB", "AI-015 R6: the highest priority whose conditions hold; no dr
 	JobContext c;
 	int draws = 0;
 	const auto rnd = [&](int n) { draws += n > 1 ? 1 : 0; return 1; };
-	JobPick p = PickJob(v, {{7, "assault", 1, "land", "X"}}, c, rnd);
+	JobPick p = PickJob(v, {{7, "assault", 1, "land", {}}}, c, rnd);
 	KT1_CHECK(p.id == 7 && p.name == "land assault 1" && draws == 0);
 	c.haveTier[{"assault", 1}] = 10;
-	p = PickJob(v, {{7, "assault", 1, "land", "X"}}, c, rnd);
+	p = PickJob(v, {{7, "assault", 1, "land", {}}}, c, rnd);
 	KT1_CHECK(p.id == NONE);
 }
 
@@ -851,8 +848,8 @@ KT1_CASE("AI-NAV-GROUP-DIVES", "MOV-011 v5: a naval group's submersibles that ar
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[3] = MakeDef("T1-NAV-SHIP-X", true);
-	b.config.defs[4] = MakeDef("T1-NAV-SUB-X", true);
+	b.config.defs[3] = MakeDef("T1-NAV-SHIP-X", Kind::Naval, true);
+	b.config.defs[4] = MakeDef("T1-NAV-SUB-X", Kind::Naval, true);
 	b.config.defs[4].fields.divesInFleet = true;
 	b.config.defs[3].move = b.config.defs[4].move = "";   // no path query: the straight line
 	b.config.values.naval_wave = 3;
@@ -879,7 +876,7 @@ KT1_CASE("AI-POOL-OWNERSHIP", "14-052/076: a gift leaves its group, reservations
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T1-NAV-SHIP-A", true);
+	b.config.defs[4] = MakeDef("T1-NAV-SHIP-A", Kind::Naval, true);
 	b.UseConfig();
 	b.state.started = true;
 	auto& a = b.state.teams[0];
@@ -961,10 +958,10 @@ KT1_CASE("AI-DEFEND-PRODUCER", "14-051/052 emergencies preserve production and s
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4] = MakeDef("T1-ENG-A", true);
+	b.config.defs[4] = MakeDef("T1-ENG-A", Kind::Engineer, true);
 	b.config.defs[4].options = {5};
-	b.config.defs.push_back(MakeDef("T1-PD-A", false));
-	b.config.defs.push_back(MakeDef("T4-LAND-MEGA-A", true));
+	b.config.defs.push_back(MakeDef("T1-PD-A", Kind::Pd, false));
+	b.config.defs.push_back(MakeDef("T4-LAND-MEGA-A", Kind::Land, true));
 	b.config.defs[6].mobileFactory = true;
 	b.UseConfig();
 	b.state.started = true;
@@ -1020,7 +1017,7 @@ KT1_CASE("AI-OPENING-SUITE", "a higher generator is eligible only after the Comm
 		Fake w;
 		Brain b(w);
 		b.config = MakeConfig();
-		b.config.defs.push_back(MakeDef("X-PGEN-3", false));
+		b.config.defs.push_back(MakeDef("X-PGEN-3", Kind::Gen, false));
 		b.config.defs[5].tier = 3;
 		b.config.defs[2].options.push_back(5);
 		if (locked) w.locked = 5;
@@ -1081,7 +1078,7 @@ KT1_CASE("AI-JOB-GROUPS", "AI-015 R8, R11, R12: responses, the economy gate and 
 	v.low = {"land base"};
 	v.standard = {"land base", "land reaction"};
 	v.styles = {"land base", "land anti-air", "anti-air response"};
-	const std::vector<Offer> units = {{1, "assault", 1, "land", ""}, {2, "artillery", 1, "land", ""}, {3, "anti_air", 1, "land", ""}};
+	const std::vector<Offer> units = {{1, "assault", 1, "land", {}}, {2, "artillery", 1, "land", {}}, {3, "anti_air", 1, "land", {}}};
 	const auto first = [](int) { return 1; };
 	JobContext c;
 	c.groups = &v.Groups("style_mixed");
@@ -1117,17 +1114,17 @@ KT1_CASE("AI-JOB-NAVAL", "AI-015 R9, R10: the first ships, the escort chain, no 
 	v.t1FightersOnly = true;
 	for (const char* key : {"naval_first", "naval_t1", "naval_t2_t3", "air"}) v.economy[key] = {0, 0};
 	JobContext c;
-	KT1_CHECK(JobsFor(v, {1, "submarine", 1, "naval", ""}, c).size() == 2);
+	KT1_CHECK(JobsFor(v, {1, "submarine", 1, "naval", {}}, c).size() == 2);
 	c.have["submarine"] = 1;
-	KT1_CHECK(JobsFor(v, {1, "submarine", 1, "naval", ""}, c).empty());   // the share is full and the first one is there
+	KT1_CHECK(JobsFor(v, {1, "submarine", 1, "naval", {}}, c).empty());   // the share is full and the first one is there
 	c.have["cruiser"] = 1;
-	KT1_CHECK(JobsFor(v, {1, "escort_ship", 2, "naval", ""}, c).empty());
+	KT1_CHECK(JobsFor(v, {1, "escort_ship", 2, "naval", {}}, c).empty());
 	c.have["cruiser"] = 2;
-	KT1_CHECK(JobsFor(v, {1, "escort_ship", 2, "naval", ""}, c).size() == 1);
-	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", "T1-AIR-BOMB-A"}, c).empty());
-	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", "T1-AIR-TORP-A"}, c).empty());
+	KT1_CHECK(JobsFor(v, {1, "escort_ship", 2, "naval", {}}, c).size() == 1);
+	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", Is("T1-AIR-BOMB")}, c).empty());
+	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", Is("T1-AIR-TORP")}, c).empty());
 	c.navalThreat = 1;
-	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", "T1-AIR-TORP-A"}, c).size() == 1);
+	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", Is("T1-AIR-TORP")}, c).size() == 1);
 }
 
 KT1_CASE("AI-THREAT", "tier3-ai 2: the threat kind of a class") {
@@ -1187,9 +1184,9 @@ KT1_CASE("AI-LOADED", "a loaded game: the config handed in again keeps the state
 KT1_CASE("AI-RESUME", "a busy match: read back, given its config and match again, it decides as the one that ran on") {
 	const auto config = [] {
 		Config c = MakeConfig();
-		c.defs.push_back(MakeDef("X-FAC-LAND-1", false));       // 5
-		c.defs.push_back(MakeDef("X-ENG-1", true));             // 6
-		c.defs.push_back(MakeDef("X-MEX-1", false));            // 7
+		c.defs.push_back(MakeDef("X-FAC-LAND-1", Kind::FacLand, false));       // 5
+		c.defs.push_back(MakeDef("X-ENG-1", Kind::Engineer, true));             // 6
+		c.defs.push_back(MakeDef("X-MEX-1", Kind::Mex, false));            // 7
 		c.defs[2].options = {3, 5, 7};
 		c.defs[5].options = {1, 6};
 		c.defs[6].options = {3, 5, 7};
@@ -1297,7 +1294,7 @@ KT1_CASE("AI-DS215-EFFICIENCY", "DS-000215: income 10 against 20 asked is 0.5, w
 	v.air.t1 = 30;
 	v.t1FightersOnly = false;
 	v.economy["air"] = {0.9f, 0.9f};
-	const Offer bomber = {1, "bomber", 1, "air", "T1-AIR-BOMB-A"};
+	const Offer bomber = {1, "bomber", 1, "air", Is("T1-AIR-BOMB")};
 	JobContext c;
 	c.effEnergy = 2;
 	c.effMass = (Store{10, 100, 10, 20}).Efficiency(stocked);

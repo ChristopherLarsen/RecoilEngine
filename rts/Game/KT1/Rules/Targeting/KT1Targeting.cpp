@@ -142,7 +142,6 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	c.inflight_epsilon = t.GetFloat("inflight_epsilon", c.inflight_epsilon);
 	c.scan_phase_factor = t.GetInt("scan_phase_factor", c.scan_phase_factor);
 	c.fire_state_cmd = t.GetInt("fire_state_cmd", c.fire_state_cmd);
-	c.barrier_code_part = t.GetString("barrier_code_part", c.barrier_code_part);
 	ReadGunConfig(t.SubTable("command_gun"), c.command_gun);
 	SetUp();
 }

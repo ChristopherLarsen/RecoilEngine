@@ -60,10 +60,8 @@ inline Point SiteCentre(const HudKit::Def& d, float x, float z, int facing) {
 // our engineers build the original leaves out hydrocarbon plants, radar, sonar, omni, stealth generators and both optics
 // (units.nx2: UEB1102, UEB3101, UEB3102, UEB3104, UEB4203, XAB3301, XRB3301 and their kin)
 inline bool RowAllowed(const HudKit::Def& d) {
-	const auto code = d.Param("eco_code");
-	for (const char* word: {"-HYDRO-", "-RADAR-", "-SONAR-", "-OMNI-", "-COUNTER-", "-OPTICS-"})
-		if (code.find(word) != std::string::npos) return false;
-	return true;
+	using enum Ident::Role;
+	return !(d.ident.Building() && d.ident.In({Hydro, Radar, Sonar, Omni, Jammer, Optics})) && !d.ident.Is(Ident::Domain::Naval, Sonar);
 }
 inline Point TurnOffset(Point p, int turns) {
 	for (int t = 0; t < (turns & 3); ++t) p = {p.z, -p.x};

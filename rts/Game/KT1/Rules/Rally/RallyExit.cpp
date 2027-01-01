@@ -88,10 +88,7 @@ static bool Ship(const CUnit& u) { return u.moveDef != nullptr && u.moveDef->spe
 
 static bool Winged(const CUnit& u) { return u.unitDef->canfly && DefParams::Is(*u.unitDef, "supcom_air_winged", "1"); }
 
-static bool Shipyard(const CUnit& fac) {
-	const auto code = fac.unitDef->customParams.find("eco_code");
-	return code != fac.unitDef->customParams.end() && Has(code->second, "FAC-NAV");
-}
+static bool Shipyard(const CUnit& fac) { return fac.unitDef->ident.FactoryOf(Core::Ident::Domain::Naval); }
 
 static bool GuardGone(const RA::KeptOrder& o) {
 	return o.cmd == CMD_GUARD && Doors::Living(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;

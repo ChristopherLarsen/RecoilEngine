@@ -9,7 +9,7 @@
 namespace KT1::Core::View {
 
 ModelClass ClassOf(const ModelCullConfig& config, const ModelDefFacts& def) {
-	if (def.commandIcon || def.name.find(config.command_name_part) != std::string_view::npos) return ModelClass::Lead;
+	if (def.command) return ModelClass::Lead;
 	return std::min(def.xsize, def.zsize) >= config.large_squares ? ModelClass::Large : ModelClass::Small;
 }
 

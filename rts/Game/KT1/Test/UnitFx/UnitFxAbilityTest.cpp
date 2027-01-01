@@ -36,10 +36,10 @@ UnitNow At(float x, float y, float z, Faction faction = Faction::Human) {
 } // namespace
 
 KT1_RATE_CASE("UFXA-COMMANDER-TELE", "both visible charges, jump ends and allied line take only the TELE palette") {
-	struct Row { std::string_view name; float r, g, b; };
+	struct Row { Faction race; float r, g, b; };
 	constexpr Row rows[] = {
-		{"hum_cmd_01", 0.5f, 0.83f, 1}, {"ara_cmd_01", 0.62f, 0.95f, 0.2f},
-		{"y_cmd_01", 0.55f, 0.5f, 1}, {"z_cmd_01", 0.31f, 0.816f, 0.961f}
+		{Faction::Human, 0.5f, 0.83f, 1}, {Faction::Arachnid, 0.62f, 0.95f, 0.2f},
+		{Faction::Grey, 0.55f, 0.5f, 1}, {Faction::Hadean, 0.31f, 0.816f, 0.961f}
 	};
 	for (const auto& row : rows) {
 		const int rate = testCase.StepsPerSecond();
@@ -51,7 +51,7 @@ KT1_RATE_CASE("UFXA-COMMANDER-TELE", "both visible charges, jump ends and allied
 		had.main[2] = 0.961f;
 		Fx::UnitDefFx def;
 		def.flags = Fx::UnitDefFlag::Command;
-		std::copy(row.name.begin(), row.name.end(), def.name);
+		def.race = row.race;
 		auto& u = rig.scene.units[7];
 		u = At(100, 5, 100);
 		u.commander = KT1::FxDraw::CommanderFaction(def);

@@ -10,6 +10,8 @@
 #ifndef KT1_HOST_DRAWREADS_H
 #define KT1_HOST_DRAWREADS_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <cstdint>
 #include <string_view>
 
@@ -86,6 +88,7 @@ struct ObjectDrawState {
 
 struct UnitDefView {
 	int id = 0;
+	Core::Ident::Unit ident;
 	std::string_view name;
 	std::string_view modelName;
 	std::string_view iconType;   // the engine icon type now (DrawWrite::SetUnitDefIcon changes it)

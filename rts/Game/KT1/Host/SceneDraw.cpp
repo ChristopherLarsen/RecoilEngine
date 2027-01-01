@@ -71,7 +71,7 @@ bool StockModelVisible(int unitId, int defId, int team) {
 Store StoreOf(int defId) {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
 	if (def == nullptr || !def->IsImmobileUnit()) return {};
-	if (def->IsFactoryUnit() && def->IsBuildingUnit() && !def->buildOptions.empty() && def->name.starts_with("t")) {
+	if (def->IsFactoryUnit() && def->IsBuildingUnit() && !def->buildOptions.empty() && def->ident.Listed()) {
 		const auto it = def->customParams.find("pm_desc");
 		if (it != def->customParams.end() && it->second.find(";a_lights=1;") != std::string::npos)
 			return {false, false, true};

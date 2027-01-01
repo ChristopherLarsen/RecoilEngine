@@ -15,6 +15,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Lua/LuaParser.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Units/UnitDef.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Log/ILog.h"
 
@@ -126,6 +127,6 @@ float DepositCell() {
 	return Number(table ? &*table : nullptr, "cell_elmos", CELL);
 }
 
-bool Wall(const std::string& name, const std::string& code) { return name == "m1_wall" || code.find("-WALL-") != std::string::npos; }
+bool Wall(const UnitDef& def) { return def.ident.Is(Core::Ident::Role::Wall) || def.name == "m1_wall"; }   // m1_wall: the test wall
 
 } // namespace KT1::MatchFacts

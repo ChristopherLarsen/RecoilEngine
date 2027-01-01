@@ -15,11 +15,13 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/AI/AiLobby.h"
 #include "Game/KT1/Core/AI/AiUnitFields.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/Placement/DepositCells.h"
 
 namespace KT1::Core::AI {
@@ -35,7 +37,7 @@ enum class Kind : uint8_t {
 constexpr size_t KINDS = static_cast<size_t>(Kind::Count);
 constexpr size_t At(Kind k) { return static_cast<size_t>(k); }
 const char* KindName(Kind k);
-Kind KindOfCode(const std::string* code, bool commandUnit);
+Kind KindNamed(std::string_view name);   // customParams ai_kind; Count: no such kind
 inline bool IsFactory(Kind k) { return k == Kind::FacLand || k == Kind::FacAir || k == Kind::FacNav; }
 inline bool IsCombat(Kind k) {
 	return k == Kind::Land || k == Kind::Arty || k == Kind::Air || k == Kind::Aa || k == Kind::Support;
@@ -119,6 +121,7 @@ struct Def {
 	float metalCost = 0, buildTime = 0, speed = 0;
 	float makeMass = 0, makeEnergy = 0;                         // production per second, every source (AI-008 R1)
 	int transportTier = 1;
+	Ident::Unit ident;
 	std::string name, code, move;                               // move: the move class; empty: none, or it flies
 	bool hasCode = false;
 	bool classed = false;                                       // in the AI vocabulary (ai_classes)

@@ -221,7 +221,7 @@ KT1_CASE("VIEW-MODEL", "removal zoom by class, the detail factor and the 1500 ca
 	c.detail = TestDetail();
 	c.detail.sweeps.push_back({"models_lead", {100, 120}, {140, 160}, {180, 200}});
 	KT1_CHECK(ClassOf(c.model_cull, {"x", 2, 2, true}) == ModelClass::Lead);
-	KT1_CHECK(ClassOf(c.model_cull, {"a_cmd_b", 6, 6, false}) == ModelClass::Lead);
+	KT1_CHECK(ClassOf(c.model_cull, {"a_cmd_b", 6, 6, false}) == ModelClass::Large);
 	KT1_CHECK(ClassOf(c.model_cull, {"x", 2, 6, false}) == ModelClass::Small);
 	KT1_CHECK(ClassOf(c.model_cull, {"x", 6, 6, false}) == ModelClass::Large);
 	KT1_CHECK(CullZoom(c, ModelClass::Large, 1) == 1500);

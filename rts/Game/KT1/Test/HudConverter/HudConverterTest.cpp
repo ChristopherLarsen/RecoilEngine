@@ -2,20 +2,24 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudConverter/Panel.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <iterator>
 #include <map>
 #include <vector>
 
+using KT1::Test::Is;
+using KT1::Test::Race;
+
 using namespace KT1::Core::HudConverter;
 
 KT1_CASE("HUD-CONVERTER-DEFS", "the converter flag is exact and MFAB requires the original dash boundaries") {
-	KT1_CHECK(IsConverter("1", ""));
-	KT1_CHECK(IsConverter("true", "HUM-MFAB-01"));
-	KT1_CHECK(IsConverter("", "A-MFAB"));
-	KT1_CHECK(!IsConverter("01", "MFAB-01"));
-	KT1_CHECK(!IsConverter("true", "HUM-MFABULOUS"));
-	KT1_CHECK(!IsConverter("", "hum-mfab-01"));
+	KT1_CHECK(IsConverter("1", {}));
+	KT1_CHECK(IsConverter("true", Is("T2-BLD-MFAB")));
+	KT1_CHECK(IsConverter("", Is("T3-BLD-MFAB", Race::Grey)));
+	KT1_CHECK(!IsConverter("01", {}));
+	KT1_CHECK(!IsConverter("true", Is("T2-BLD-PGEN")));
+	KT1_CHECK(!IsConverter("", {}));
 }
 
 KT1_CASE("HUD-CONVERTER-TRACK", "converter lifecycle, ascending float sum and source-specific upkeep") {

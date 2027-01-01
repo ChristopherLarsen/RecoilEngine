@@ -135,7 +135,7 @@ void Publisher::Boarding(const CUnit& rider) {
 	const CUnit* host = rider.GetTransporter();
 	if (host == nullptr || host->isDead || rider.isDead || !host->unitDef->canfly ||
 		!CarryGlide::LiftActive(rider.id, host->unitDef->id)) return;
-	if (std::string_view(host->unitDef->name).find("_air_trans_") == std::string_view::npos) return;
+	if (!host->unitDef->ident.Is(Core::Ident::Domain::Air, Core::Ident::Role::Transport)) return;
 	for (const auto& link : host->transportedUnits) {
 		if (link.unit != &rider) continue;
 		if (link.piece <= 0 || static_cast<size_t>(link.piece) >= host->localModel.pieces.size()) return;

@@ -110,10 +110,10 @@ struct TreadCrushConfig {
 
 // an extra target class for units whose code holds a part
 struct ClassByCode {
-	std::string code_part;
+	std::string kinds;        // the kinds of unit ("T3-LAND-DEPUTY"), comma separated
 	std::string class_name;
 	template<class S> void Describe(S& s) {
-		s.Field("code_part", code_part);
+		s.Field("kinds", kinds);
 		s.Field("class_name", class_name);
 	}
 };

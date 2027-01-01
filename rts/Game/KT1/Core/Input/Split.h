@@ -29,20 +29,10 @@ struct Kind {
 };
 struct DefExtra { bool canAssist = false; };   // fields HudKit::Def has not
 
-// whether a dash-separated word of the unit code is exactly this token
-inline bool HasToken(const std::string& code, const char* token) {
-	for (size_t at = 0; at <= code.size();) {
-		const auto end = std::min(code.find('-', at), code.size());
-		if (code.compare(at, end - at, token) == 0 && end - at == std::char_traits<char>::length(token)) return true;
-		at = end + 1;
-	}
-	return false;
-}
-
-// DS-000262: a fighting unit that also builds or repairs is no engineer (PARITY:faf its category list says so). Our roster names
-// the engineers, their drones and the support commanders in the code; a unit without a code goes by its abilities alone
-inline bool EngineerCode(const std::string& code) {
-	return code.empty() || HasToken(code, "ENG") || HasToken(code, "DRONE") || HasToken(code, "DEPUTY");
+// DS-000262: a fighting unit that also builds or repairs is no engineer (PARITY:faf its category list says so). Our table names
+// the engineers, their drones and the support commanders; a unit that is not in it goes by its abilities alone
+inline bool EngineerRole(const Ident::Unit& is) {
+	return !is.Listed() || is.Engineer() || is.Deputy() || is.In({Ident::Role::EggEngineer, Ident::Role::Drone, Ident::Role::Pod, Ident::Role::Commander});
 }
 
 inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
@@ -58,15 +48,15 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 		tier = d.Number(key);
 		break;
 	}
-	if (!tier) if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = static_cast<float>(code[1] - '0');
+	if (!tier && d.ident.Listed()) tier = static_cast<float>(d.ident.tier);
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
 	// PARITY: a station's drone always holds its assist task (faf-re Unit.cpp:12917, 13386), so it is never among the idle engineers
 	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit()
-		&& d.Param("spc_eng_drone") != "1" && EngineerCode(d.Param("eco_code"));
+		&& d.Param("spc_eng_drone") != "1" && EngineerRole(d.ident);
 	k.command = d.CommandUnit();
 	k.support = d.Param("icon_cmd") == "support";
-	k.field = k.engineer && d.Param("eco_code").find("-ENG-B-") != std::string::npos;   // DESIGN: the code of our field engineer
+	k.field = k.engineer && d.ident.Is(Ident::Role::CombatEngineer);
 	k.faction = HudKit::ClassOf(d).faction;
 	return k;
 }

@@ -97,8 +97,7 @@ void Relations::FindWalls() {   // REQ CMD-013 R6's walls
 	for (int id = 1; id <= static_cast<int>(unitDefHandler->NumUnitDefs()); ++id) {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 		if (ud == nullptr) continue;
-		const auto code = ud->customParams.find("eco_code");
-		if (MatchFacts::Wall(ud->name, code != ud->customParams.end() ? code->second : std::string())) walls.push_back(id);
+		if (MatchFacts::Wall(*ud)) walls.push_back(id);
 	}
 }
 

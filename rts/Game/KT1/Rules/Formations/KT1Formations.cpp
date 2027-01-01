@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Prof/FlightHooks.h"
 #include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -100,15 +101,12 @@ F::Role RoleOf(const std::string& s) {
 }
 bool Bomber(const UnitDef& def) {
 	if (DefParams::Is(def, "bomber", "1")) return true;
-	const std::string code = DefParams::Text(def, "eco_code");
-	return code.find("-BOMB-") != std::string::npos || code.find("-HBOMB-") != std::string::npos;
+	return def.ident.Is(Core::Ident::Role::Bomber);
 }
 std::optional<int32_t> TierOf(const UnitDef& def) {
 	for (const char* key : {"tier", "eco_tier", "techlevel"})
 		if (const auto n = DefParams::Num(def, key)) return static_cast<int32_t>(*n);
-	const std::string code = DefParams::Text(def, "eco_code");
-	if (code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') return code[1] - '0';
-	return std::nullopt;
+	return def.ident.Listed() ? std::optional<int32_t>(def.ident.tier) : std::nullopt;
 }
 // FRM-001 v10: gated-in air is normalised (Core::Formations::AirFootprint); all else keeps frm_footprint / xsize
 Num Footprint(const UnitDef& def) {
@@ -116,7 +114,7 @@ Num Footprint(const UnitDef& def) {
 	const Num fallback = s.empty() ? static_cast<Num>(def.xsize) : std::strtof(s.c_str(), nullptr);
 	if (!def.IsAirUnit()) return fallback;
 	const bool bomber = Bomber(def);
-	const bool gunship = !bomber && (DefParams::Is(def, "gunship", "1") || DefParams::Text(def, "eco_code").find("-AIR-GUN-") != std::string::npos);
+	const bool gunship = !bomber && (DefParams::Is(def, "gunship", "1") || def.ident.Is(Core::Ident::Role::Gunship));
 	const bool transport = DefParams::Is(def, "air_transport", "1") || def.IsTransportUnit() || def.transportCapacity > 0;
 	const std::optional<int32_t> tier = TierOf(def);
 	const bool excluded = (tier && *tier >= 4) || DefParams::Is(def, "icon_tier", "X") || def.speed <= 0 || def.IsBuildingUnit() || (transport && !gunship);

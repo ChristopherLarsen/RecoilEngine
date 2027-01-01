@@ -31,7 +31,7 @@ struct PickFacts {
 	Kind kind;
 	bool factory = false, command = false, transport = false, sonar = false, radar = false, extractor = false;
 	bool idle = false, working = false, upgrading = false, spending = false;
-	std::string code;                     // the unit's eco_code, e.g. "T2-AIR-GUN-A"
+	Ident::Unit is;                       // what the unit is
 };
 
 inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
@@ -41,20 +41,20 @@ inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
 	f.command = d.CommandUnit();
 	f.transport = d.CargoTransport();
 	f.extractor = d.Extractor();
-	f.code = d.Param("eco_code");
+	f.is = d.ident;
 	// A ship with a sonar radius isn't a mobile sonar platform. Select by role on the roster.
-	f.sonar = HasToken(f.code, "SONAR") || (f.code.empty() && d.sonar > 0);
-	f.radar = HasToken(f.code, "RADAR") || HasToken(f.code, "OMNI") || (f.code.empty() && d.radar > 0);
+	f.sonar = f.is.Is(Ident::Role::Sonar) || (!f.is.Listed() && d.sonar > 0);
+	f.radar = f.is.In({Ident::Role::Radar, Ident::Role::Omni}) || (!f.is.Listed() && d.radar > 0);
 	return f;
 }
 
 inline bool Bomber(const PickFacts& u) {
-	return u.kind.layer == Layer::Air && (HasToken(u.code, "BOMB") || HasToken(u.code, "HBOMB")
-		|| HasToken(u.code, "FB") || HasToken(u.code, "TORP"));
+	return u.kind.layer == Layer::Air && u.is.In({Ident::Role::Bomber, Ident::Role::FighterBomber, Ident::Role::Torpedo});
 }
 
 // DESIGN: the land, air and naval keys pick the army: mobile units without engineers and the command unit
 inline bool Picked(Pick p, const PickFacts& u) {
+	using enum Ident::Role;
 	const bool army = !u.kind.immobile && !u.kind.engineer && !u.command;
 	const bool air = army && u.kind.layer == Layer::Air, naval = army && u.kind.layer == Layer::Naval;
 	switch (p) {
@@ -76,25 +76,24 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::UpgradingExtractors: return u.extractor && u.upgrading;
 		case Pick::Radars: return u.radar && u.kind.immobile;
 		// DESIGN: the class keys read the code's words (GUN, BOMB, TORP, FIGHT, SCOUT, MEGA, ARTY, SUB, BATT ...)
-		case Pick::AirGunships: return air && HasToken(u.code, "GUN");
-		case Pick::AirBombers: return air && Bomber(u);
-		case Pick::SurfaceBombers: return air && Bomber(u) && !HasToken(u.code, "TORP");
-		case Pick::AirTorpedo: return air && HasToken(u.code, "TORP");
-		case Pick::AirFighters: return air && HasToken(u.code, "FIGHT");
-		case Pick::IdleAirScouts: return air && HasToken(u.code, "SCOUT") && u.idle;
-		case Pick::ExpLand: return army && u.kind.layer == Layer::Land && HasToken(u.code, "MEGA");
-		case Pick::ExpAir: return air && (HasToken(u.code, "MEGA") || HasToken(u.code, "ORBIT"));
-		case Pick::Indirect: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "ARTY") || HasToken(u.code, "MML") || HasToken(u.code, "MSL"));
-		case Pick::Direct: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "TANK") || HasToken(u.code, "ASSAULT") ||
-			HasToken(u.code, "BOT") || HasToken(u.code, "LTANK") || HasToken(u.code, "AMPH"));
-		case Pick::Subs: return naval && (HasToken(u.code, "SUB") || HasToken(u.code, "STRIKESUB"));
-		case Pick::Battleships: return naval && HasToken(u.code, "BATT");
+		case Pick::AirGunships: return air && u.is.Is(Gunship);
+		case Pick::AirBombers: return air && Input::Bomber(u);
+		case Pick::SurfaceBombers: return air && Input::Bomber(u) && !u.is.Is(Torpedo);
+		case Pick::AirTorpedo: return air && u.is.Is(Torpedo);
+		case Pick::AirFighters: return air && u.is.Is(Fighter);
+		case Pick::IdleAirScouts: return air && u.is.Is(Scout) && u.idle;
+		case Pick::ExpLand: return army && u.kind.layer == Layer::Land && u.is.Is(Giant);
+		case Pick::ExpAir: return air && u.is.In({Giant, Orbital});
+		case Pick::Indirect: return army && u.kind.layer == Layer::Land && u.is.In({Artillery, Missile, Emp});
+		case Pick::Direct: return army && u.kind.layer == Layer::Land && u.is.In({Tank, Assault, Bot, Hover, Amphibious});
+		case Pick::Subs: return naval && u.is.In({Submarine, MissileSub});
+		case Pick::Battleships: return naval && u.is.Is(Battleship);
 		case Pick::T1Engineers: return u.kind.engineer && u.kind.tier == 1;
 		// DESIGN (17-155): the tactical missile launchers and the drone (pod) stations are read from the code's words
-		case Pick::MissileLaunchers: return u.kind.immobile && HasToken(u.code, "TML");
-		case Pick::DroneStations: return u.kind.immobile && HasToken(u.code, "ENGSTN");
+		case Pick::MissileLaunchers: return u.kind.immobile && u.is.Is(MissileLauncher);
+		case Pick::DroneStations: return u.kind.immobile && u.is.Is(EngineeringStation);
 		case Pick::T2Stations: return u.kind.tier == 2 && Picked(Pick::DroneStations, u);
-		case Pick::StationDrones: return u.kind.layer == Layer::Air && HasToken(u.code, "DRONE");
+		case Pick::StationDrones: return u.kind.layer == Layer::Air && u.is.Is(Drone);
 		case Pick::MobileFactories: return u.factory && !u.kind.immobile;
 		default: return false;
 	}

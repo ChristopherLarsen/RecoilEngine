@@ -90,7 +90,7 @@ struct SynUnitDef {
 	int32_t deathScript = -1;                        // DeathPlan::scripts index; -1: none
 	bool wreckSmokes = true;
 	float deathAnimS = 0.0f;                         // customParams death_anim_s: how long its death animation lasts; 0: none
-	bool deputy = false;                             // eco_code T3-LAND-DEPUTY
+	bool deputy = false;                             // a support commander
 
 	// PARITY: lua/EffectUtilitiesSeraphim.lua: the growing thread is for buildings (StructureUnit), the experimentals and
 	// the deputy; what a factory builds keeps its set at size 1 (CreateSeraphimFactoryBuildingEffects)

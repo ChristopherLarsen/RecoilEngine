@@ -50,16 +50,6 @@ void ReadAmbience(const Node& a, Ambience& out) {
 	if (const auto* driver = a.Find("battle_driver")) out.fullRate = Number(driver->Find("cues_per_s_full"), 1.0f);
 }
 
-void ReadFamilies(const Node& f, Families& out) {
-	Each(f.Find("classes"), [&](const std::string& id, const Node& n) {
-		if (n.items.size() > 1) out.classes[id] = {Text(&n.items[0]), Text(&n.items[1])};
-	});
-	Each(f.Find("factions"), [&](const std::string& id, const Node& n) { out.factions[id] = Text(&n); });
-	Each(f.Find("tier_size"), [&](const std::string& id, const Node& n) { out.tierSize[id] = Text(&n); });
-	out.oneBand = Texts(f.Find("one_band_arch"));
-	out.structures = Texts(f.Find("struct_arch"));
-}
-
 void ReadAlerts(const Node& a, Audio::AlertConfig& out) {
 	out.staleSeconds = Number(a.Find("stale_s"), 0.0f);
 	out.mergeRadiusMapUnits = Number(a.Find("merge_radius_mu"), 0.0f);
@@ -97,11 +87,8 @@ std::optional<SoundData> ReadSoundData(const Node& root) {
 		if (id == "default") out.defaultDensity = Text(&n);
 		else out.density[id] = Number(&n, 1.0f);
 	});
-	Each(root.Find("palettes"), [&](const std::string& id, const Node& n) {
-		if (id == "default") out.defaultFaction = Text(&n);
-		else for (const auto& prefix: Texts(n.Find("prefix"))) out.prefixes.emplace_back(prefix, id);
-	});
-	ReadFamilies(*root.Find("families"), out.families);
+	out.defaultFaction = Text(root.Find("palettes")->Find("default"));
+	out.families.structures = Texts(root.Find("families")->Find("struct_arch"));
 	ReadAmbience(*root.Find("ambience"), out.ambience);
 	ReadAlerts(*root.Find("alerts"), out.alerts);
 	if (const auto* mix = root.Find("mix"))

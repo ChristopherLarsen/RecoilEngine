@@ -23,7 +23,7 @@ struct Change {
 struct UnitDefFacts {
 	int defId = 0;
 	std::string name;
-	bool commandIcon = false;                // the custom parameter icon_cmd is present
+	bool command = false;                    // a commander, or it has the custom parameter icon_cmd
 	int xsize = 0, zsize = 0;                // footprint, map squares
 	int tier = 1;                            // customParams.eco_tier
 	std::string model;                       // the model's file name without folder and .s3o, lower case; empty: not an s3o

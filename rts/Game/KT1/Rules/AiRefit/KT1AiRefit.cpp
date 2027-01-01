@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/AiRefit/AiRefitState.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -52,12 +53,9 @@ constexpr int32_t CMD_DOCK = 39500;    // DESIGN: the game's order id
 constexpr int FROM_SYNCED = 8;         // DESIGN: AllowCommand's argument
 
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
-bool Refits(const std::string& code) {   // a fighter, bomber, gunship, fighter bomber, torpedo plane or scout: "T<digit>-AIR-<kind>..."
-	constexpr size_t KIND = 7;         // DESIGN: the length of "T1-AIR-"
-	if (code.size() < KIND || code[0] != 'T' || code[1] < '0' || code[1] > '9' || code.compare(2, KIND - 2, "-AIR-") != 0) return false;   // DESIGN: the code's letters
-	for (const char* kind : {"FIGHT", "BOMB", "HBOMB", "GUN", "FB", "TORP", "SCOUT"})
-		if (code.compare(KIND, std::char_traits<char>::length(kind), kind) == 0) return true;
-	return false;
+bool Refits(const Core::Ident::Unit& is) {   // a fighter, bomber, gunship, fighter bomber, torpedo plane or scout
+	using enum Core::Ident::Role;
+	return is.Air() && is.In({Fighter, Bomber, Gunship, FighterBomber, Torpedo, Scout});
 }
 
 class AiRefit : public Rule {
@@ -70,7 +68,7 @@ public:
 	void Start() override {
 		CTimeProfiler::RegisterTimer("KT1::AiRefit");
 		for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec())
-			if (ud.id > 0 && Refits(DefParams::Text(ud, "eco_code"))) state.kinds[ud.id] = DefParams::Num(ud, "spc_fuel_capacity").value_or(0.0f);
+			if (ud.id > 0 && Refits(ud.ident)) state.kinds[ud.id] = DefParams::Num(ud, "spc_fuel_capacity").value_or(0.0f);
 	}
 	uint32_t SaveVersion() const override { return AR::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& w) const override {

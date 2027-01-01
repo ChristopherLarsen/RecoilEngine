@@ -109,7 +109,8 @@ bool NoWayOut(const CUnit& u, const RA::DrivePlan& p) {
 
 int32_t SlowTicks(const UnitDef& d) {
 	if (d.IsBuilderUnit()) return SLOW_TICKS_ENGINEER;
-	if (d.name.rfind("t1_land_tank_x", 0) == 0) return SLOW_TICKS_TANK_X;   // DESIGN: the def name of the X faction's first-tier tank
+	const auto& is = d.ident;
+	if (is.race == Core::Ident::Race::Arachnid && is.tier == 1 && is.Is(Core::Ident::Domain::Land, Core::Ident::Role::Tank)) return SLOW_TICKS_TANK_X;
 	return SLOW_TICKS_TANK;
 }
 

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Host/OrderAsk.h"
 #include "Game/KT1/Core/MatchStart/Seats.h"
 #include "Game/KT1/Core/MatchStart/Showcase.h"
@@ -154,18 +155,11 @@ void Showcase(int team) {
 	std::vector<MS::Exhibit> units;
 	for (const auto& d : unitDefHandler->GetUnitDefsVec()) {
 		if (d.id <= 0) continue;
-		// Use the live roster, including replacement models and commanders.
-		// Test fixtures can share a model and even an economy code.
-		const bool commander = d.name.ends_with("_cmd_01");
-		const auto code = d.customParams.find(commander ? "parity_code" : "eco_code");
-		if (code == d.customParams.end() || code->second.empty()) continue;
-		if (!commander) {
-			if (d.name.size() < 4 || d.name[0] != 't' || d.name[1] < '1' || d.name[1] > '4' || d.name[2] != '_') continue;
-			auto key = StringToLower(code->second);
-			std::replace(key.begin(), key.end(), '-', '_');
-			if (key != d.name) continue;
-		}
-		MS::Exhibit e{code->second, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d)};
+		// Use the live roster, including replacement models and commanders. Test fixtures can share a model and even a code.
+		const auto test = d.customParams.find("test_only");
+		if (!d.ident.Listed() || (test != d.customParams.end() && test->second == "1")) continue;
+		if (d.ident.tier == 0 && !d.ident.Is(Core::Ident::Role::Commander)) continue;
+		MS::Exhibit e{d.name, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d)};
 		// on land the model counts too: a large aircraft reaches far past its footprint
 		if (const S3DModel* m = e.naval ? nullptr : d.LoadModel(); m != nullptr) {
 			e.width = std::max(e.width, int(2 * std::max(m->maxs.x, -m->mins.x)));
@@ -212,16 +206,17 @@ std::string StartUnit(int32_t team) {
 	if (!unit.empty()) return unit;
 	return sideParser.GetCount() > 0 ? sideParser.GetStartUnit(0u) : std::string();
 }
-// the race's letter (eco_values.lua FactionOf): the last of its start unit's code, lower case
-std::string RaceLetter(const std::string& unit) {
-	const UnitDef* d = unitDefHandler->GetUnitDefByName(unit);
-	if (d == nullptr) return "a";
-	// the command units of the other factions carry their code as parity_code (units/m3_commanders.lua), not eco_code
-	for (const char* key : {"eco_code", "parity_code"}) {
-		const auto code = d->customParams.find(key);
-		if (code != d->customParams.end() && !code->second.empty()) return StringToLower(code->second.substr(code->second.size() - 1));
+// the race's own first building of this role, else the Human one; -1: none
+int32_t BaseBuilding(Core::Ident::Race race, Core::Ident::Role role) {
+	int32_t human = -1;
+	for (const auto& d : unitDefHandler->GetUnitDefsVec()) {
+		const auto test = d.customParams.find("test_only");
+		if (d.id <= 0 || d.ident.tier != 1 || d.ident.variant != 1 || !d.ident.Is(Core::Ident::Domain::Building, role)) continue;
+		if (test != d.customParams.end() && test->second == "1") continue;
+		if (d.ident.race == race) return d.id;
+		if (d.ident.race == Core::Ident::Race::Human) human = d.id;
 	}
-	return "a";
+	return human;
 }
 } // namespace
 
@@ -409,13 +404,11 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 		const MS::Place place = at->second;
 		CommanderApi::BaseStores(t);
 		const auto SpawnOne = [&](const MS::Place& where) {   // one player's commander, with its base where prebuilt
-			const std::string race = base ? RaceLetter(name) : "";
-			const auto Own = [&race](const char* kind) {    // the faction's own where profiled, else the Human one
-				const int32_t id = DefOf(std::string("t1_") + kind + "_" + race);
-				return id >= 0 ? id : DefOf(std::string("t1_") + kind + "_a");
-			};
+			const UnitDef* commander = unitDefHandler->GetUnitDefByName(name);
+			const auto race = commander != nullptr ? commander->ident.race : Core::Ident::Race::Human;
 			StartArmy army = {t, DefOf(name)};
-			if (base) army = {t, DefOf(name), Own("fac_land"), Own("pgen"), Own("mex")};
+			if (base) army = {t, DefOf(name), BaseBuilding(race, Core::Ident::Role::FactoryLand),
+				BaseBuilding(race, Core::Ident::Role::Generator), BaseBuilding(race, Core::Ident::Role::Extractor)};
 			const int32_t id = MatchStart::Spawn(army, base, points, &where);
 			const CUnit* u = Doors::Unit(id);
 			const std::string shown = u != nullptr ? std::to_string(id) : "nil";

@@ -120,6 +120,7 @@ public:
 			d.tierText = HasParam(ud, "tier") ? CustomParam(ud, "tier") : HasParam(ud, "eco_tier") ? CustomParam(ud, "eco_tier") : "1";
 			d.commandUnit = CustomParam(ud, "command_unit") == "1";
 			d.ecoCode = CustomParam(ud, "eco_code");
+			d.is = ud.ident;
 			d.ecoMode = CustomParam(ud, "eco_mode");
 			d.canMove = ud.canmove;
 			d.canFly = ud.canfly;

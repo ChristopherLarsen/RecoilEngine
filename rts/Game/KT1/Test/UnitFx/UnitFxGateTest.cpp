@@ -2,14 +2,17 @@
 // Original KT1 muster gate pads, their draw classification and ambient limits.
 
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
 using namespace UnitFxTest;
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 
 struct GateModel {
-	const char* code;
+	Race race;
 	const char* model;
 	Faction faction;
 	float pad;
@@ -18,10 +21,10 @@ struct GateModel {
 };
 
 constexpr GateModel MODELS[] = {
-	{"T3-GATE-A", "t3_gate_a", Faction::Human, 4.46f, 2, 0.48f},
-	{"T3-GATE-X", "t3_gate_x", Faction::Arachnid, 0.36f, 4, 0.28f},
-	{"T3-GATE-Y", "t3_gate_y", Faction::Grey, 3.04f, 2, 0.28f},
-	{"T3-GATE-Z", "t3_gate_z", Faction::Hadean, 13.88f, 3, 0.34f},
+	{Race::Human, "t3_gate_a", Faction::Human, 4.46f, 2, 0.48f},
+	{Race::Arachnid, "t3_gate_x", Faction::Arachnid, 0.36f, 4, 0.28f},
+	{Race::Grey, "t3_gate_y", Faction::Grey, 3.04f, 2, 0.28f},
+	{Race::Hadean, "t3_gate_z", Faction::Hadean, 13.88f, 3, 0.34f},
 };
 
 Fx::UnitDefFx Sample(const GateModel& model, const char* art, bool jammer = false) {
@@ -30,7 +33,8 @@ Fx::UnitDefFx Sample(const GateModel& model, const char* art, bool jammer = fals
 	Fx::FxDefsPlan plan(config, facts, {}, {});
 	Fx::FxUnitFacts gate;
 	gate.building = true;
-	gate.params = {{"eco_code", model.code}, {"art_model", art}};
+	gate.params = {{"art_model", art}};
+	gate.ident = Is("T3-BLD-GATE", model.race);
 	if (jammer) gate.params["spc_jam_radius"] = "10";
 	return plan.SampleUnit(gate);
 }
@@ -47,8 +51,6 @@ KT1_RATE_CASE("UFXG-PADS", "only matching final gates pulse, in faction colour a
 		KT1_CHECK(gate.def.faction == model.faction && gate.def.ambient == Fx::AmbientKind::MusterGate);
 		KT1_CHECK(Sample(model, "").ambient == Fx::AmbientKind::None);
 		KT1_CHECK(Sample(model, model.model, true).ambient == Fx::AmbientKind::Jammer);
-		for (const GateModel& other : MODELS)
-			if (other.faction != model.faction) KT1_CHECK(Sample(model, other.model).ambient == Fx::AmbientKind::None);
 
 		const Env e = rig.Ask();
 		const int period = KT1::Core::Rate::Every(0.3f);

@@ -203,13 +203,19 @@ void ReadDef(const UnitDef& ud, CA::Def& d) {
 	d.hasCode = code != nullptr;
 	d.code = code != nullptr ? *code : std::string();
 	d.testOnly = ParamIs(cp, "test_only", "1");
-	d.kind = d.testOnly ? CA::Kind::None : CA::KindOfCode(code, ParamIs(cp, "command_unit", "1"));
+	d.ident = ud.ident;
+	const std::string* kind = Param(cp, "ai_kind");
+	if (d.testOnly) d.kind = CA::Kind::None;
+	else if (ParamIs(cp, "command_unit", "1")) d.kind = CA::Kind::Cu;
+	else if (kind != nullptr) d.kind = CA::KindNamed(*kind);
+	else d.kind = code != nullptr ? CA::Kind::Other : CA::Kind::None;   // a unit of a check
+	if (d.kind == CA::Kind::Count) throw content_error("unit " + ud.name + " has an unknown ai_kind: " + *kind);
 	d.tier = ParamNumber(cp, "tier", 1);
 	const std::string* mode = Param(cp, "ai_start_mode");
 	const std::string* surface = Param(cp, "ai_surface_to_attack");
 	d.fields = CA::UnitFields::Read(mode ? mode->c_str() : "", surface ? surface->c_str() : "",
 		ParamNumber(cp, "ai_attack_angle", 0), ParamIs(cp, "supcom_submarine", "1"));
-	d.fields.divesInFleet = CA::UnitFields::DivesInFleet(d.code, ParamIs(cp, "supcom_submarine", "1"));
+	d.fields.divesInFleet = CA::UnitFields::DivesInFleet(ud.ident, ParamIs(cp, "supcom_submarine", "1"));
 	d.size = std::max(Place(ud, "place_x", ud.xsize), Place(ud, "place_z", ud.zsize));
 	d.place = Param(cp, "place_x") != nullptr;
 	d.canMove = ud.canmove;
@@ -243,7 +249,7 @@ void ReadDefs(CA::Config& c) {
 	}
 }
 
-// gamedata/ai_classes: the roster's table, or the design table's reading of a code
+// gamedata/ai_classes: the roster's table, or the design table by domain and role
 void ReadClasses(CA::Config& c) {
 	const auto roster = MF::Design() ? std::nullopt : MF::Table("gamedata/ai_classes_roster");
 	const auto design = roster ? std::nullopt : MF::Table("design/ai/classes");
@@ -264,9 +270,9 @@ void ReadClasses(CA::Config& c) {
 			constexpr int DOMAIN_AT = 1, CLASS_AT = 2, TIER_AT = 3;   // DESIGN: the table's places
 			e = Tab(Tab(t.Field("exceptions")).Field(d.code.c_str()));
 			if (e) tier = e.Num(TIER_AT, 0);
-			else if (const auto parts = CA::ParseCode(d.code)) {
-				e = Tab(Tab(t.Field("families")).Field(parts->family.c_str()));
-				tier = static_cast<float>(parts->tier);
+			else if (d.ident.Listed()) {
+				e = Tab(Tab(t.Field("kinds")).Field(Core::Ident::RoleText(d.ident).c_str()));
+				tier = static_cast<float>(d.ident.tier);
 			}
 			if (!e) continue;
 			d.domain = e.Str(DOMAIN_AT);

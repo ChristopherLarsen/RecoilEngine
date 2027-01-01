@@ -33,11 +33,7 @@ System* Writer() {
 bool Engineer(const UnitDef& d) {
 	const auto command = d.customParams.find("command_unit");
 	if (command != d.customParams.end() && command->second == "1") return true;
-	const auto it = d.customParams.find("eco_code");
-	if (it == d.customParams.end()) return false;
-	const auto& code = it->second;
-	return code.starts_with("T1-ENG-") || code.starts_with("T2-ENG-") || code.starts_with("T3-ENG-")
-		|| code.starts_with("T3-LAND-DEPUTY-");
+	return d.ident.Engineer() || d.ident.Deputy();
 }
 
 struct Rebuild {
@@ -64,8 +60,7 @@ Rebuild Match(int builder, int def, float x, float z) {
 	const bool engineer = Engineer(*b->unitDef);
 	const UnitDef* d = unitDefHandler->GetUnitDefByID(def);
 	if (!d) return {};
-	const auto code = d->customParams.find("eco_code");
-	const bool own = code != d->customParams.end() && CW::RebuildsOwnKindOnly(code->second);
+	const bool own = CW::RebuildsOwnKindOnly(d->ident);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x, 0, z), 1.0f, false);   // DESIGN: narrow query, exact coordinates below
 	Rebuild result;

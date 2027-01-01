@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include "Game/KT1/Core/HudHelp/Help.h"
 
 using namespace KT1::Core::HudHelp;
@@ -27,7 +28,7 @@ KT1_CASE("HUD-HELP-UNIT", "a unit of the game, its facts in one line") {
 	d.title = "Tank";
 	d.name = "tank1";
 	d.tooltip = "Armoured support";
-	d.params["eco_code"] = "T1-LAND-TANK-A";
+	d.ident = KT1::Test::Is("T1-LAND-TANK");
 	d.metalCost = 50.0f;
 	d.energyCost = 300.0f;
 	d.buildTime = 200.0f;

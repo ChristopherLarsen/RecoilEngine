@@ -110,7 +110,7 @@ void ButtonWorld::Looked(CR::UnitId unit, int def, int, const std::optional<floa
 	CR::ReportLooked(unit, need, Reporter(checking));
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr || checking) return;
-	if (debug && u->unitDef->id == def && u->unitDef->name.find("sfac") != std::string::npos) {
+	if (debug && u->unitDef->id == def && u->unitDef->ident.Annex()) {
 		const std::string wanted = need ? std::to_string(static_cast<int>(*need)) : "nil";
 		LOG("[BLD] pass unit %d %s team %d need %s frozen %s descs %d", unit, u->unitDef->name.c_str(), u->team,
 			wanted.c_str(), need ? "true" : "false", static_cast<int>(u->commandAI->GetPossibleCommands().size()));

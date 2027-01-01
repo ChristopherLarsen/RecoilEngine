@@ -83,10 +83,12 @@ std::optional<Audio::Rules::UnitFacts> Facts(int id) {
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	if (d == nullptr) return std::nullopt;
 	Audio::Rules::UnitFacts f;
-	f.name = d->name;
 	f.ecoCode = Param(d->customParams, "eco_code");
 	f.soundFamily = Param(d->customParams, "sound_family");
+	f.soundKind = Param(d->customParams, "sound_kind");
 	f.soundSize = Param(d->customParams, "sound_size");
+	f.soundRace = Param(d->customParams, "sound_race");
+	if (f.soundRace.empty() && d->ident.race != Core::Ident::Race::None) f.soundRace = Core::Ident::RACES[static_cast<size_t>(d->ident.race)];
 	f.command = Param(d->customParams, "command_unit") == "1";
 	f.plant = Param(d->customParams, "plant") == "1";
 	f.defence = Param(d->customParams, "defence") == "1";

@@ -220,12 +220,12 @@ struct BandRanks {
 		if (d.Param("low_priority") == "1") return scout;
 		// The ship roster omits the reference table. Use KT1 roles before engine
 		// flags: carriers have cargo slots, and mobile factories can build.
-		if (code.find("-LAND-DEPUTY-") != std::string::npos) return combat;
+		if (d.ident.Deputy()) return combat;
 		if (code == "T4-LAND-MEGA-X") return structure;
-		if (code == "T3-AIR-DRONE-A" || alias == "T3-AIR-DRONE-A" || alias == "T0-AIR-POD-A") return drone;
-		if (code.find("-AIR-TRANS-") != std::string::npos) return transport;
-		if (code.find("-ENG-") != std::string::npos || code.find("-AIR-DRONE-") != std::string::npos) return builder;
-		if (d.MobileFactory() || (!code.empty() && code.front() == 'T')) return combat;
+		if ((d.ident.tier == 3 && d.ident.Is(Ident::Role::Drone)) || d.ident.Is(Ident::Role::Pod)) return drone;
+		if (d.ident.Is(Ident::Role::Transport)) return transport;
+		if (d.ident.Engineer() || d.ident.In({Ident::Role::EggEngineer, Ident::Role::Drone})) return builder;
+		if (d.MobileFactory() || d.ident.Listed()) return combat;
 		if (d.transportCapacity > 0) return transport;
 		return d.builder ? builder : combat;
 	}
@@ -448,7 +448,7 @@ inline float FaceScore(const HudKit::Def& d) {
 	if (GroupFactory(d)) return 0.0f;                                                         // REQ UI-HANDOFF v7 UI-113: factories last, even at tier 4
 	int tier = 1;
 	if (const auto own = d.params.contains("tier") ? d.Number("tier") : d.Number("eco_tier")) tier = static_cast<int>(*own);
-	else if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = code[1] - '0';
+	else if (d.ident.Listed()) tier = d.ident.tier;
 	if (d.Param("experimental") == "1" || tier >= 4) return 500.0f + d.metalCost / COST;       // DESIGN: second
 	return 10.0f * static_cast<float>(tier) + d.metalCost / COST;                             // DESIGN: by tier
 }

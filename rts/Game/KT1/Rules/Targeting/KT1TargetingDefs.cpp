@@ -3,6 +3,7 @@
 // read once at Start from the unit and weapon defs (LUA-FREE S19).
 
 #include "KT1TargetingDefs.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Game/KT1/Core/Targeting/TerrainBlock.h"   // KT1 hook: HIT-LOF
 
@@ -127,7 +128,7 @@ TG::UnitTargets ReadUnit(const UnitDef* ud, const TG::TargetingConfig& cfg) {
 	u.plant = ud->IsFactoryUnit() || Is1(cp, "plant");
 	u.generator = Num(cp, "eco_production_energy", 0) > 0 || Num(cp, "eco_production_mass", 0) > 0;
 	u.sensorPost = Num(cp, "eco_radar", 0) > 0;
-	u.barrier = Text(cp, "eco_code", "").find(cfg.barrier_code_part) != std::string::npos;
+	u.barrier = ud->ident.Is(Core::Ident::Role::Wall);
 	u.air = ud->canfly;
 	u.armed = !ud->weapons.empty();
 	u.guides = Num(cp, "attack_guidance", 0) > 0;
@@ -140,20 +141,19 @@ TG::UnitTargets ReadUnit(const UnitDef* ud, const TG::TargetingConfig& cfg) {
 // strategic-missile defence, T3 then T2 mass extractors, T3 then T2 power generators, mass fabricators, shields; 0 none
 int SnipeRankOf(const UnitDef* ud) {
 	const Params& cp = ud->customParams;
-	const std::string code = Text(cp, "eco_code", "");
+	using enum Core::Ident::Role;
+	const Core::Ident::Unit& is = ud->ident;
 	const std::string classes = "," + Text(cp, "target_classes", "") + ",";
 	const auto has = [&](const char* c) { return classes.find(std::string(",") + c + ",") != std::string::npos; };
-	const auto fam = [&](const char* f) { return code.find(std::string("-") + f + "-") != std::string::npos; };
-	const bool t3 = code.rfind("T3-", 0) == 0, t2 = code.rfind("T2-", 0) == 0;
 	if (Is1(cp, "command_unit") || has("chief")) return 1;
 	if ((ud->category & CCategoryHandler::Instance()->GetCategory("STRATEGIC")) != 0) return 2;
-	if (t3 && fam("SABM")) return 3;
-	if (fam("MEX") && t3) return 4;
-	if (fam("MEX") && t2) return 5;
-	if (fam("PGEN") && t3) return 6;
-	if (fam("PGEN") && t2) return 7;
-	if (fam("MFAB")) return 8;
-	if (!(ud->canmove && ud->speed > 0) && fam("SHIELD")) return 9;
+	if (is.Is(StrategicDefence)) return 3;
+	if (is.tier == 3 && is.Is(Extractor)) return 4;
+	if (is.tier == 2 && is.Is(Extractor)) return 5;
+	if (is.tier == 3 && is.Is(Generator)) return 6;
+	if (is.tier == 2 && is.Is(Generator)) return 7;
+	if (is.Is(Fabricator)) return 8;
+	if (!(ud->canmove && ud->speed > 0) && is.Is(Shield)) return 9;
 	return 0;
 }
 

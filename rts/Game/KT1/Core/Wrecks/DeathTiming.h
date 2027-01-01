@@ -6,6 +6,8 @@
 #ifndef KT1_CORE_WRECKS_DEATHTIMING_H
 #define KT1_CORE_WRECKS_DEATHTIMING_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -70,7 +72,7 @@ inline bool Floats(std::string_view mode) { return mode == "hover" || mode == "f
 // PARITY: Unit.lua PlayAnimationThread plays a NAVAL unit's death animation only while it sinks: a walking destroyer that dies
 // ashore plays none. Our naval units are those whose code says so (T2-NAV-DEST-X is no "surface ship": it also walks).
 // A shipyard is a structure (T1-FAC-NAV-Z): its animation plays wherever it stands.
-inline bool Naval(std::string_view code) { return code.find("-NAV-") != std::string_view::npos && code.find("FAC-NAV-") == std::string_view::npos; }
+inline bool Naval(const Ident::Unit& is) { return is.Naval(); }
 // landS: customParams death_land_s, what a naval unit killed ashore plays instead (URS0201 has a script and a clip of its own for it).
 // PARITY: AirUnit.lua, an aircraft killed in flight falls and plays none.
 inline float LandAnimSeconds(float animS, bool naval, float landS = 0.0f, bool airborne = false) {

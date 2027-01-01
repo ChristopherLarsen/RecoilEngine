@@ -71,7 +71,6 @@ struct TargetingConfig {
 	float inflight_epsilon = 1e-6f;        // DESIGN: in-flight damage this small is none
 	int scan_phase_factor = 7;             // DESIGN: spreads first scans: (unit * factor + weapon) mod the scan delay
 	int fire_state_cmd = 39405;            // DESIGN: the game's fire-state command id (ord_orders.lua)
-	std::string barrier_code_part = "WALL";    // DESIGN: a unit code holding this is of class "barrier"
 
 	CommandGunConfig command_gun;
 
@@ -96,7 +95,6 @@ struct TargetingConfig {
 		s.Field("inflight_epsilon", inflight_epsilon);
 		s.Field("scan_phase_factor", scan_phase_factor);
 		s.Field("fire_state_cmd", fire_state_cmd);
-		s.Field("barrier_code_part", barrier_code_part);
 		s.Object("command_gun", [this](auto& o) { command_gun.Describe(o); });
 	}
 };

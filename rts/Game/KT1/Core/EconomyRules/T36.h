@@ -5,6 +5,8 @@
 #ifndef KT1_CORE_ECONOMY_RULES_T36_H
 #define KT1_CORE_ECONOMY_RULES_T36_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <map>
 #include <optional>
 #include <span>
@@ -17,7 +19,7 @@ namespace KT1::Core::EconomyRules::T36 {
 enum class Kind : uint8_t { None, Scout, AirFactory, Dock };
 
 // which rule a unit def name carries (unit_t36.lua T.Kind)
-Kind KindOf(std::string_view name);
+Kind KindOf(const Ident::Unit& is);
 
 // the Lua's values (T.V and the gadget's exit margin), handed in before each use; the defaults stand until then
 struct Values {

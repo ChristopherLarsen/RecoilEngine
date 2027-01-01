@@ -3,13 +3,14 @@
 // Core/FxEvents/FxDefsPlan.h. Def ids are visited in rising order, so effect names are resolved in the same order on
 // every machine.
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Rules/FxEvents/FxDefsBuild.h"
 
 #include <vector>
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
-#include "Game/KT1/Draw/WorldLooks/FactionTeamColor.h"   // KT1 lint: allow sim-draw-include engine-free: the faction code of a name
+#include "Game/KT1/Draw/WorldLooks/FactionTeamColor.h"   // KT1 lint: allow sim-draw-include engine-free: the team colour blend of a race
 #include "Lua/LuaParser.h"
 #include "Lua/LuaSyncedRead.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -85,8 +86,7 @@ std::string ReadFacts(CoreFx::FxFacts& facts) {
 	facts.noCore = List(root.SubTable("no_core"));
 	facts.slotLetters = List(root.SubTable("slot_letters"));
 	const std::pair<const char*, CoreFx::FxTextMap*> maps[] = {{"family_of_class", &facts.familyOfClass},
-		{"death_of_weapon", &facts.deathOfWeapon}, {"tree_of_class", &facts.treeOfClass},
-		{"code_letters", &facts.codeLetters}, {"name_prefixes", &facts.namePrefixes}};
+		{"death_of_weapon", &facts.deathOfWeapon}, {"tree_of_class", &facts.treeOfClass}};
 	for (const auto& [key, map] : maps) {
 		if (!CoreFx::ReadLines(List(root.SubTable(key)), *map))
 			return std::string(FACTS_FILE) + ": " + key + ": a line is not 'key value'";
@@ -126,6 +126,12 @@ void Weapons(CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs*
 	for (int id = 0; id < count; ++id) {
 		if (const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id)) plan.NotePooled(Copy(wd->customParams));
 	}
+	std::vector<bool> naval(count, false);
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		if (!ud.ident.Naval()) continue;
+		for (const UnitDefWeapon& w : ud.weapons)
+			if (w.def != nullptr && w.def->id >= 0 && w.def->id < count) naval[w.def->id] = true;
+	}
 	for (int id = 0; id < count; ++id) {
 		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 		if (wd == nullptr) continue;
@@ -138,6 +144,7 @@ void Weapons(CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs*
 		facts.rgb[0] = wd->visuals.color.x;
 		facts.rgb[1] = wd->visuals.color.y;
 		facts.rgb[2] = wd->visuals.color.z;   // DESIGN: red, green, blue
+		facts.naval = naval[id];
 		defs.weapons[id] = plan.Weapon(facts);
 		if (draw != nullptr) draw->weapons.emplace_back(id, plan.SampleWeapon(facts));
 	}
@@ -152,6 +159,7 @@ void Units(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawD
 		if (ud == nullptr) continue;
 		CoreFx::FxUnitFacts facts;
 		facts.name = ud->name;
+		facts.ident = ud->ident;
 		facts.params = Copy(ud->customParams);
 		facts.canFly = ud->canfly;
 		facts.building = ud->IsBuildingUnit();
@@ -171,6 +179,12 @@ void Units(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawD
 		defs.units[id] = plan.Unit(facts);
 		if (draw != nullptr) draw->units.emplace_back(id, plan.SampleUnit(facts));
 	}
+}
+
+// the unit a wreck is left by: it has the unit's name
+Core::Ident::Unit OwnerOf(const FeatureDef& fd) {
+	const UnitDef* ud = unitDefHandler->GetUnitDefByName(fd.name);
+	return ud != nullptr ? ud->ident : Core::Ident::Unit();
 }
 
 // the size as FeatureDefs[id].radius and .height give it
@@ -199,7 +213,7 @@ void Features(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDr
 		if (draw == nullptr) continue;
 		CoreFx::FeatureDefFx row = plan.SampleFeature(params, 0.0f, 0.0f);
 		if (CoreFx::FeatureSampled(row)) FeatureSize(*fd, row);   // only these defs' features are drawn
-		row.wreckLook = static_cast<uint8_t>(FactionTeamColor::FromName(fd->name));     // a wreck is named after its unit
+		row.wreckLook = static_cast<uint8_t>(FactionTeamColor::FromUnit(OwnerOf(*fd)));
 		draw->features.emplace_back(id, row);
 	}
 }

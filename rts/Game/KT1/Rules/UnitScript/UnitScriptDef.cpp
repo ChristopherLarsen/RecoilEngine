@@ -285,7 +285,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	d.floorTouch = {Param(cp, "death_floor_s", 0.0f), Param(cp, "death_floor_per_mu", 0.0f)};
 	{ const auto m = cp.find("eco_mode"); d.ship = m != cp.end() && (m->second == "surface ship" || m->second == "submarine");
 		d.floats = m != cp.end() && KT1::Core::Wrecks::Timing::Floats(m->second); }
-	{ const auto code = cp.find("eco_code"); d.naval = code != cp.end() && KT1::Core::Wrecks::Timing::Naval(code->second); }
+	d.naval = KT1::Core::Wrecks::Timing::Naval(def.ident);
 	if (def.IsImmobileUnit() && (def.storage.metal > 0 || def.storage.energy > 0)) {
 		d.gaugeBars = in.List("gauge_bar_");
 		if (!d.gaugeBars.empty())
@@ -986,8 +986,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 		uint32_t caps = kinds != def.customParams.end() ? TC::MaskFromKinds(kinds->second) : 0;
 		// other mobile units with a switch (personal shields, sonar ships) carry parts it does not run
 		// PARITY: units/UEL0307/UEL0307_script.lua OnShieldDisabled stops its rotor
-		const auto role = def.customParams.find("eco_code");
-		const bool generator = role != def.customParams.end() && (role->second.starts_with("T2-LAND-SHIELD-") || role->second.starts_with("T3-LAND-SHIELD-"));
+		const bool generator = def.ident.Is(KT1::Core::Ident::Domain::Land, KT1::Core::Ident::Role::Shield);
 		if (!def.IsImmobileUnit()) caps = generator && TC::Test(caps, TC::Cap::Shield) ? caps : 0;
 		const auto point = def.customParams.find("eco_needs_point");
 		if (TC::Test(caps, TC::Cap::Production) && point != def.customParams.end() && point->second == "1") {

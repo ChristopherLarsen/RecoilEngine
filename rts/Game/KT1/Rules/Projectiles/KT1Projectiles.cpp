@@ -6,7 +6,7 @@
 //             layer 0) and keeps GG.CmbProjectiles as a bridge
 // Switch:     mod option kt1_projectiles = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/projectiles.lua
-// Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
+// Unit data:  the role (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, speed,
 //             turn_rate_random (deg/s), accel_random (mu/s^2): each shot's own, evenly drawn to either side; shot_variance (a share),
 //             stage_accel_random (mu/s^2, to the acceleration `stages` sets), loft_random (a share of a lofted shot's height),
@@ -298,8 +298,7 @@ private:
 		for (int id = 1; id <= nu; ++id) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 			if (ud == nullptr) continue;
-			const std::string* code = Param(ud->customParams, "eco_code");
-			const bool wall = code != nullptr && code->find("WALL") != std::string::npos;
+			const bool wall = ud->ident.Is(Core::Ident::Role::Wall);
 			world.passable[id] = ud->canmove && ud->speed > 0 && !wall;
 		}
 	}

@@ -3,6 +3,10 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudPlacement/Place.h"
 #include "Game/KT1/Core/HudPlacement/SiteOrders.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::HudPlacement;
 using KT1::Core::HudKit::Def;
@@ -165,10 +169,10 @@ KT1_CASE("HUD-PLACE-TEMPLATE-ORDERS", "BP1d: copy by copy in the template's own 
 KT1_CASE("HUD-PLACE-SENSORS", "17-023, BP1c: kinds without the original's DRAGBUILD mark place one site for row and rectangle gestures") {
 	Def d;
 	d.radar = d.sonar = 100;
-	d.params["eco_code"] = "T2-FACTORY-X";
+	d.ident = Is("T2-BLD-FAC-LAND");
 	KT1_CHECK(RowAllowed(d));
-	for (const auto* code: {"T1-RADAR-A", "T2-SONAR-Y", "T1-HYDRO-X", "T3-OMNI-Z", "T2-COUNTER-A", "T3-OPTICS-Y"}) {
-		d.params["eco_code"] = code;
+	for (const auto& is: {Is("T1-BLD-RADAR"), Is("T2-BLD-SONAR", Race::Grey), Is("T1-BLD-HYDRO", Race::Arachnid), Is("T3-BLD-OMNI", Race::Hadean), Is("T2-BLD-JAM"), Is("T3-BLD-OPTICS", Race::Grey)}) {
+		d.ident = is;
 		for (const bool rect: {false, true}) {
 			const auto sites = Layout({80, 48}, {320, 160}, rect, {32, 32}, RowAllowed(d));
 			KT1_CHECK(sites.size() == 1 && sites.front().x == 80 && sites.front().z == 48);

@@ -6,6 +6,10 @@
 #include <cmath>
 
 #include "Game/KT1/Draw/WorldLooks/FactionTeamColor.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 namespace F = KT1::FactionTeamColor;
@@ -13,12 +17,12 @@ bool Near(float a, float b) { return std::fabs(a - b) <= 0.0001f; }
 }
 
 KT1_CASE("FTC-NAME", "the unit name's code gives the faction") {
-	KT1_CHECK_EQ(F::FromName("t2_abm_a"), F::Uef);
-	KT1_CHECK_EQ(F::FromName("t2_abm_x"), F::Cybran);
-	KT1_CHECK_EQ(F::FromName("t1_airpad_y"), F::Aeon);
-	KT1_CHECK_EQ(F::FromName("t4_land_mega_z"), F::Seraphim);
-	KT1_CHECK_EQ(F::FromName("commander"), F::None);
-	KT1_CHECK_EQ(F::FromName("t1_b"), F::None);
+	KT1_CHECK_EQ(F::FromUnit(Is("T2-BLD-TMD")), F::Uef);
+	KT1_CHECK_EQ(F::FromUnit(Is("T2-BLD-TMD", Race::Arachnid)), F::Cybran);
+	KT1_CHECK_EQ(F::FromUnit(Is("T1-BLD-AIRPAD", Race::Grey)), F::Aeon);
+	KT1_CHECK_EQ(F::FromUnit(Is("T4-LAND-GIANT", Race::Hadean)), F::Seraphim);
+	KT1_CHECK_EQ(F::FromUnit(Is("T0-LAND-CMD")), F::None);
+	KT1_CHECK_EQ(F::FromUnit({}), F::None);
 }
 
 KT1_CASE("FTC-BLEND", "per-faction weight and team colour scale, as the original") {

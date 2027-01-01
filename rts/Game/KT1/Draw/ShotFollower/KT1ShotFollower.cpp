@@ -381,12 +381,7 @@ Core::Fx::RosterKey System::CommanderLook(const DrawContext& ctx, const Core::Fx
 	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
 	const auto* def = defs ? defs->Current(unit.defId) : nullptr;
 	if (!def || !(def->flags & Core::Fx::UnitDefFlag::Command)) return Core::Fx::NO_KEY;
-	// The starting definitions use compact prefixes outside the generic FX faction table.
-	const std::string_view name(def->name);
-	const auto side = name == "ara_cmd_01" ? Core::Fx::Faction::Arachnid :
-		name == "y_cmd_01" ? Core::Fx::Faction::Grey :
-		name == "z_cmd_01" ? Core::Fx::Faction::Hadean : def->faction;
-	const size_t index = static_cast<size_t>(side);
+	const size_t index = static_cast<size_t>(def->race);
 	return index < commanderKeys[kind].size() ? commanderKeys[kind][index] : Core::Fx::NO_KEY;
 }
 

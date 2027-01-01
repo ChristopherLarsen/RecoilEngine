@@ -100,14 +100,14 @@ constexpr Look LOOKS[] = {                         // DESIGN (2026-11-10, UI-GAP
 	{"radar", 1.3f, 0, 0, 0x33C8E0, 0x26E6FF}, {"sonar", 0.7f, 4, 6, 0x2EA0E0, 0x5973FF}, {"omni", 1.6f, 1, 3, 0xBFEFF5, 0xCC73FF},          // DESIGN
 	{"stealth_radar", 0.7f, 1, 3, 0xC7A6F2, 0x9E9E9E}};                                                                                    // DESIGN
 
-// ---- the build keys' groups (data/tables/design/ui/build_groups, with the class tokens the table does not carry) ----
+// ---- the build keys' groups (data/tables/design/ui/build_groups, with the roles the table does not carry) ----
 struct Group { std::string id, key, label, action, structures, units; };
 struct Tokens { const char* id; const char* key; const char* label; const char* structures; const char* units; };
 constexpr Tokens TOKENS[] = {                      // PLACEHOLDER (playtest): INT-61's groups, structures for builders, units for factories
-	{"power", "l", "Power", "PGEN HYDRO", "ENG"}, {"extraction", "x", "Extraction", "MEX MFAB", ""}, {"defence", "z", "Defence", "PD WALL TORP ARTY", "TANK BOT"},
-	{"antiair", ";", "Anti-air", "AA", "AA"}, {"intel", "=", "Intel", "RADAR SONAR OMNI OPTICS COUNTER", ""},
-	{"factory", "o", "Factories", "FAC SFAC GATE AIRPAD ENGSTN", "ENG"}, {"storage", "k", "Storage", "MSTOR ESTOR", ""}, {"shields", "h", "Shields", "SHIELD", "SHIELD"},
-	{"strategic", "u", "Strategic", "TML ABM SABM STRIKE", "ARTY MEGA STRIKE"}, {"naval", "y", "Naval", "NAV", "NAV TORP"}};
+	{"power", "l", "Power", "PGEN HYDRO", "ENG ENG-COMBAT"}, {"extraction", "x", "Extraction", "MEX MFAB", ""}, {"defence", "z", "Defence", "PD WALL TORP ARTY", "TANK HOVER AMPH BOT"},
+	{"antiair", ";", "Anti-air", "AA", "AA"}, {"intel", "=", "Intel", "RADAR SONAR OMNI OPTICS JAM", ""},
+	{"factory", "o", "Factories", "FAC-LAND FAC-AIR FAC-NAV ANNEX-LAND ANNEX-AIR ANNEX-NAV GATE AIRPAD ENGSTN", "ENG ENG-COMBAT"}, {"storage", "k", "Storage", "MSTOR PSTOR", ""}, {"shields", "h", "Shields", "SHIELD", "SHIELD"},
+	{"strategic", "u", "Strategic", "TML TMD SMD SML", "ARTY GIANT"}, {"naval", "y", "Naval", "", "NAV TORP"}};
 const Node* Wiring() {
 	const auto* t = HudData::Table("design/ui/build_groups");
 	return t != nullptr && t->Find("groups") != nullptr && t->Find("units") != nullptr ? t : nullptr;

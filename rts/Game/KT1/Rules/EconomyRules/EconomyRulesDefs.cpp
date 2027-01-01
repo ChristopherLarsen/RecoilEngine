@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Host/Check.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -76,17 +77,6 @@ CR::Upgrade::DefInput UpgradeOf(const UnitDef& def) {
 	return in;
 }
 
-// `list` is comma separated; a code is of a family when it continues it with '-'
-bool FamilyIn(const std::string& code, const std::string& list) {
-	for (size_t from = 0; from < list.size();) {
-		size_t to = list.find(',', from);
-		if (to == std::string::npos) to = list.size();
-		const size_t n = to - from;
-		if (n > 0 && code.compare(0, n, list, from, n) == 0 && (code.size() == n || code[n] == '-')) return true;
-		from = to + 1;
-	}
-	return false;
-}
 
 CR::Cancel::DefInput CancelOf(const UnitDef& def, const KT1::Core::EconomyRules::EconomyRulesConfig& config) {
 	CR::Cancel::DefInput in;
@@ -97,8 +87,7 @@ CR::Cancel::DefInput CancelOf(const UnitDef& def, const KT1::Core::EconomyRules:
 	in.energy = def.cost.energy;
 	in.buildTime = def.buildTime;   // DS-000028
 	// port 02-110: both values are seconds of the unit's own build time
-	const std::string* code = Text(def, "eco_code");
-	if (def.buildTime > 0 && code != nullptr && FamilyIn(*code, config.fast_decay_families)) {
+	if (def.buildTime > 0 && Core::Ident::Listed(config.fast_decay_kinds, def.ident)) {
 		in.fastBelow = config.fast_decay_work / def.buildTime;
 		in.fastPerSecond = config.fast_decay_rate / def.buildTime;
 	}
@@ -112,7 +101,7 @@ std::string CodeOf(const UnitDef& def) {
 
 CR::Tech::DefInput TechOf(const UnitDef& def) {
 	CR::Tech::DefInput in;
-	in.code = CodeOf(def);
+	in.is = def.ident;
 	in.role = Word(def, "tech_role");
 	in.domain = Word(def, "tech_domain");
 	in.factory = def.IsFactoryUnit();

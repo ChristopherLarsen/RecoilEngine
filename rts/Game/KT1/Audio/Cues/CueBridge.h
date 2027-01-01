@@ -18,7 +18,7 @@
 // Unsynced:
 //   BuildSoundSubtitle(strings, fallbacks, cue, selectedText, event, channel, length) -> caption
 //   SoundVisible(readViewer, readSpring, x, y, z, team), SoundCameraHeight(override, readSpring), SoundTeamFaction(factions, readSpring, team)
-//   ClassifySoundUnit(catalog, definition, prefixes, coarseFamilies), ClassifySoundWeapon(definition)
+//   ClassifySoundWeapon(definition)
 //   SoundDeviceBlocked(state, now), PlaySoundDevice(state, now, readSpring, name, ...) -> audio device policy
 //   AmbienceBiome(mapBiomes, name), AmbienceWaterNear(frameFacts, readSpring) -> original ambience environment rules
 //   DuckMultiplier, StepSoundDuck, HoldSoundDuck         -> volume and voice-triggered duck envelope

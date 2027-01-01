@@ -96,6 +96,7 @@ struct UnitDefFx {
 	float radius = 0.0f, height = 0.0f, speed = 0.0f;
 	float buildDistance = 0.0f;
 	int16_t xsize = 0, zsize = 0;              // engine squares
+	Faction race = Faction::Human;       // the unit's own race; `faction` is the one whose effects it has
 	Faction faction = Faction::Human;
 	DeathKind deathKind = DeathKind::Mobile;
 	AmbientKind ambient = AmbientKind::None;

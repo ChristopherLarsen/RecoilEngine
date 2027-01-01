@@ -2,6 +2,8 @@
 // Port 10-013, 10-014: where the pieces of a ring go around a structure. Offsets are from the structure's centre, elmos;
 // a half size is half a footprint's width (x) or depth (z).
 #pragma once
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -21,12 +23,13 @@ enum class Ring {
 
 // BP1d: the tier of the generators round a structure, one against each side: T1 round radar, omni and T2 artillery, T3 round T3 and
 // experimental artillery (lua/sim/commands/ringing/ring-with-power-tech1.lua:27, 43, -tech3.lua:27, 43-48). 0: the original rings
-// nothing there; T4-MEGA-Y is left out by name (lua/ui/game/hotkeys/capping.lua:152-153)
-inline int PowerRingTier(std::string_view code, int tier) {
-	const auto has = [code](std::string_view word) { return code.find(word) != std::string_view::npos; };
-	if (has("-RADAR-") || has("-OMNI-")) return 1;
-	if (has("-ARTY-")) return tier >= 3 ? 3 : tier == 2 ? 1 : 0;
-	return code == "T4-MEGA-A" ? 3 : 0;
+// nothing there; the Grey experimental artillery is left out by name (lua/ui/game/hotkeys/capping.lua:152-153)
+inline int PowerRingTier(const Ident::Unit& is, int tier) {
+	if (!is.Building()) return is.Land() && is.Is(Ident::Role::Artillery) ? (tier >= 3 ? 3 : tier == 2 ? 1 : 0) : 0;
+	if (is.In({Ident::Role::Radar, Ident::Role::Omni})) return 1;
+	if (!is.Is(Ident::Role::Artillery)) return 0;
+	if (tier >= 4) return is.race == Ident::Race::Grey ? 0 : 3;
+	return tier == 3 ? 3 : tier == 2 ? 1 : 0;
 }
 
 // Successive Shift-assists on a T3 extractor, or a T2 upgrading

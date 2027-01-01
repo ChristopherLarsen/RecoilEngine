@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../HudKit/UnitText.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 
 #include <array>
 #include <optional>
@@ -20,27 +21,24 @@ inline constexpr std::array GROUP_ICON{"t-factory", "t-res1", "t-defence", "t-in
 // a submenu's letters, left to right and top to bottom; B leaves the mode
 inline constexpr std::string_view ITEM_KEYS = "qwertyuiopasdfghjklzxcvnm";
 
-// The building kind in a definition's name ("t2_sfac_land_a": "sfac"), as the mock-up's list (docs/ui/concepts/src/build.py).
+// A building's group by its role, as the mock-up's list (docs/ui/concepts/src/build.py).
 // Decision 6: omni sensor under Sensors, strategic defence and launcher under Defence, gate, air pad and station under Support.
-inline std::optional<Group> GroupOfKind(std::string_view name) {
-	const auto first = name.find('_');
-	if (first == std::string_view::npos) return std::nullopt;
-	auto kind = name.substr(first + 1);
-	if (kind.starts_with("nav_sonar")) return SENSORS;
-	kind = kind.substr(0, kind.find('_'));
-	constexpr std::array<std::pair<std::string_view, Group>, 27> KINDS{{
-		{"fac", FACTORIES}, {"sfac", FACTORIES},
-		{"pgen", ECONOMY}, {"mex", ECONOMY}, {"hydro", ECONOMY}, {"estor", ECONOMY}, {"mstor", ECONOMY}, {"mfab", ECONOMY},
-		{"pd", DEFENCE}, {"aa", DEFENCE}, {"torp", DEFENCE}, {"wall", DEFENCE}, {"shield", DEFENCE}, {"arty", DEFENCE},
-		{"tml", DEFENCE}, {"abm", DEFENCE}, {"sabm", DEFENCE}, {"strike", DEFENCE},
-		{"radar", SENSORS}, {"sonar", SENSORS}, {"counter", SENSORS}, {"omni", SENSORS}, {"optics", SENSORS},
-		{"airpad", SUPPORT}, {"engstn", SUPPORT}, {"gate", SUPPORT}, {"spc", SUPPORT},
-	}};
-	for (const auto& [word, group]: KINDS) if (kind == word) return group;
-	return std::nullopt;
+inline std::optional<Group> GroupOfRole(const Ident::Unit& is) {
+	using enum Ident::Role;
+	if (is.Is(Ident::Domain::Naval, Sonar)) return SENSORS;
+	if (!is.Building()) return std::nullopt;
+	if (is.Factory()) return FACTORIES;
+	switch (is.role) {
+		case Generator: case Extractor: case Hydro: case EnergyStorage: case MassStorage: case Fabricator: return ECONOMY;
+		case PointDefence: case AntiAir: case Torpedo: case Wall: case Shield: case Artillery: case MissileLauncher: case MissileDefence:
+		case StrategicDefence: case StrategicLauncher: return DEFENCE;
+		case Radar: case Sonar: case Jammer: case Omni: case Optics: return SENSORS;
+		case AirPad: case EngineeringStation: case Gate: return SUPPORT;
+		default: return std::nullopt;
+	}
 }
 // superTier: the tier 4 tab. An unknown kind stays buildable, under Support.
-inline Group GroupOf(std::string_view name, bool superTier) { return superTier ? SUPERS : GroupOfKind(name).value_or(SUPPORT); }
+inline Group GroupOf(const Ident::Unit& is, bool superTier) { return superTier ? SUPERS : GroupOfRole(is).value_or(SUPPORT); }
 
 // a cell's cost: 250, 3.3k, 1.4M
 inline std::string ShortCost(float v) {

@@ -122,7 +122,7 @@ private:
 				if (Over(c.enemyAirCount, e.over) && Under(N("fighter", 1), e.cap))
 					Add("interceptor enemy air " + Plain(e.over), "interceptor", e.priority, gate);
 		} else if (Is("bomber")) {
-			if (u.code.find("AIR-TORP") != std::string::npos)
+			if (u.is.Is(Ident::Domain::Air, Ident::Role::Torpedo))
 				Add("torpedo bomber " + tier, "air base", base, gate && c.navalThreat > A.torpedoNavalOver);
 			else if (!fightersOnly) Add("air base " + tier, "air base", base, gate);
 		} else if (Is("gunship") || Is("giant")) {

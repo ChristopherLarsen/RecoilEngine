@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/DueWheel.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Types.h"
 
 namespace KT1::Core::Wrecks {
@@ -59,10 +60,11 @@ bool RebuildsOver(int def, float x, float z, int sourceDef, float wx, float wz, 
 // V10 Economy. PARITY: Economy.RebuildBonusIds names the line on radar (UEB3101_unit.bp:98), sonar and shields, but the kind alone
 // on factories (UEB0101), support factories (ZEB9501), extractors (UEB1103_unit.bp:83), the first Cybran station (XRB0104) and the
 // Cybran T3 shield (URB4206), which the T2 shield's list still names.
-// Those take no wreck of their upgrades: the engineer reclaims it first and its mass is paid. code: customparam eco_code
-inline bool RebuildsOwnKindOnly(std::string_view code) {
-	return code.find("-FAC-") != code.npos || code.find("-SFAC-") != code.npos || code.find("-MEX-") != code.npos
-		|| code == "T2-ENGSTN-X" || code == "T3-SHIELD-X";
+// Those take no wreck of their upgrades: the engineer reclaims it first and its mass is paid.
+inline bool RebuildsOwnKindOnly(const Ident::Unit& is) {
+	if (is.Factory() || is.Is(Ident::Role::Extractor)) return true;
+	return is.race == Ident::Race::Arachnid && is.variant == 1
+		&& ((is.tier == 2 && is.Is(Ident::Role::EngineeringStation)) || (is.tier == 3 && is.Is(Ident::Domain::Building, Ident::Role::Shield)));
 }
 
 class Book {

@@ -305,7 +305,7 @@ int Brain::PickByJob(Team& t, int factory, bool& known) {
 		const Def& d = config.DefAt(id);
 		if (!d.classed || !(d.domain == "land" || d.domain == "air" || d.domain == "naval") || !d.canMove || d.testOnly) continue;
 		if (d.cls == "scout" || d.cls == "engineer" || d.cls == "transport" || d.cls == "commander" || d.cls == "factory") continue;
-		offered.push_back({id, d.cls, static_cast<int>(d.clsTier), d.domain, d.code});
+		offered.push_back({id, d.cls, static_cast<int>(d.clsTier), d.domain, d.ident});
 	}
 	known = !offered.empty();
 	if (!known) return NONE;

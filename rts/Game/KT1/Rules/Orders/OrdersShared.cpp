@@ -245,8 +245,7 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	d.guardReturn = leash * config.elmos_per_mu;
 	// Dedicated mobile bubble escorts only. A transport or tank with an
 	// incidental shield still keeps its ordinary assist position.
-	const auto* code = Param(ud.customParams, "eco_code");
-	if (ud.canmove && !ud.canfly && code && code->find("-SHIELD-") != std::string::npos && Is(ud, "shd_kind", "bubble")) {
+	if (ud.canmove && !ud.canfly && ud.ident.Is(Core::Ident::Role::Shield) && Is(ud, "shd_kind", "bubble")) {
 		float radius = 0, height = 0;
 		if (NumberOf(ud.customParams, "shd_radius", radius)) d.coverRadius = radius * config.elmos_per_mu;
 		if (NumberOf(ud.customParams, "shd_center_height", height)) d.coverHeight = height * config.elmos_per_mu;
