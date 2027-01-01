@@ -65,9 +65,12 @@ KT1_CASE("ICOHUD-RML", "one icon: the tinted fill and the line work in a box of 
 	KT1_CHECK_EQ(HudRml(c, unknown, 14, {}, {}), std::string());
 }
 
-KT1_CASE("ICOHUD-SMALL", "playtest 1290, 38: a corner icon of 9 to 11 dp keeps the art with the role mark") {
+KT1_CASE("ICOHUD-SMALL", "playtest 1290, 38: a corner icon of 9 to 11 dp has the role mark where it is 20 pixels or more") {
 	const IconConfig c = Atlas();
-	for (const int px: {9, 10, 11}) KT1_CHECK_EQ(Count(HudRml(c, Tank(), px, {}, {}), "rect=\"3 4 24 24\""), 2);
+	for (const int px: {9, 10, 11}) {
+		KT1_CHECK_EQ(Count(HudRml(c, Tank(), px, {}, {}, 2880.0f / 1080.0f), "rect=\"3 4 24 24\""), 2);
+		KT1_CHECK_EQ(Count(HudRml(c, Tank(), px, {}, {}, 1.0f), "rect=\"1 2 18 18\""), 2);
+	}
 }
 
 KT1_CASE("ICOHUD-INVERTED", "an enemy in relation mode takes the dark line work; a cloaked unit's fill is faded") {

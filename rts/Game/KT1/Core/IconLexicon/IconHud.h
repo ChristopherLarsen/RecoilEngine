@@ -31,8 +31,9 @@ Badges BadgesFor(const IconStyleConfig& style, const IconClass& cls, const IconU
 // parameter (not known: full). False for a def without a capacity.
 bool FuelLow(const IconStyleConfig& style, std::string_view capacity, std::string_view lowShare, bool known, float fuel);
 
-// markup for one upright icon `px` wide: the fill tinted, the line work, then the badges. Empty for a key not in the atlas.
-std::string HudRml(const IconConfig& config, const IconClass& cls, int px, const Paint& paint, const Badges& badges);
+// markup for one upright icon `px` dp wide (pixelsPerDp: screen pixels in one dp): the fill tinted, the line work, then the badges. Empty for a key not in the atlas.
+std::string HudRml(const IconConfig& config, const IconClass& cls, int px, const Paint& paint, const Badges& badges,
+                   float pixelsPerDp = 1.0f);
 
 } // namespace KT1::Core::IconLexicon
 

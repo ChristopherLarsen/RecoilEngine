@@ -113,7 +113,7 @@ Badges BadgesFor(const IconStyleConfig& style, const IconClass& cls, const IconU
 	return badges;
 }
 
-std::string HudRml(const IconConfig& config, const IconClass& cls, int px, const Paint& paint, const Badges& badges) {
+std::string HudRml(const IconConfig& config, const IconClass& cls, int px, const Paint& paint, const Badges& badges, float pixelsPerDp) {
 	const IconAtlasEntry* entry = nullptr;
 	for (const IconAtlasEntry& e: config.atlas.icons) {
 		if (e.key == cls.key) {
@@ -122,8 +122,11 @@ std::string HudRml(const IconConfig& config, const IconClass& cls, int px, const
 		}
 	}
 	if (entry == nullptr) return {};
-	// px are dp: a 9 to 11 dp corner icon is 24 to 29 pixels at 2880 lines, and the lowest level has no role mark
-	const int level = std::max(Lod(static_cast<float>(px), config.style), 1);
+	// px are dp. The lowest level has no role mark: a 9 to 11 dp corner icon is 24 to 29 pixels at 2880 lines and takes the
+	// next one; at 1080 lines it is 9 to 11 pixels, where a mark would only cover the team colour
+	constexpr float MARK_PIXELS = 20.0f;   // DESIGN: the fewest screen pixels at which the marks read
+	int level = Lod(static_cast<float>(px), config.style);
+	if (level == 0 && static_cast<float>(px) * pixelsPerDp >= MARK_PIXELS) level = 1;
 	const float k = static_cast<float>(px) / config.atlas.bake[level];
 	const float* cell = CellOf(*entry, level);
 	const float rect[4] = {cell[0], cell[1], cell[2], cell[2]};   // DESIGN: x, y and the square cell's side twice

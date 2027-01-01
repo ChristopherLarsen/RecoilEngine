@@ -9,6 +9,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/IconLexicon/IconHud.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Rendering/GlobalRendering.h"
 
 namespace KT1::Icons {
 
@@ -150,7 +151,9 @@ std::string Markup(int defId, int px, int team, const IL::Badges& badges) {
 	if (cls == nullptr || px <= 0) return {};
 	const ViewerView who = r.view.Viewer();
 	const int of = team >= 0 ? team : who.team;
-	return IL::HudRml(r.config, *cls, px, TeamPaint(r.view, who, of, false), badges);
+	constexpr float DP_LINES = 1080.0f;   // one dp is one pixel on a view this tall, at interface scale 1
+	const float pixelsPerDp = static_cast<float>(globalRendering->viewSizeY) / DP_LINES * r.options.uiScale;
+	return IL::HudRml(r.config, *cls, px, TeamPaint(r.view, who, of, false), badges, pixelsPerDp);
 }
 
 std::string UnitMarkup(int unitId, int px) {
