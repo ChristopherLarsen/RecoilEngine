@@ -97,6 +97,8 @@ private:
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f; };
 	struct Turn { Core::Fx::MissileRedirected ev; float t0 = 0.0f; };
 	struct MapMark { float x = 0.0f, z = 0.0f, t0 = 0.0f; bool intercept = false; };
+	std::vector<PlumePoint> plumePoints;            // kept between frames, so a flight asks for no memory
+	PlumeMesh plumeSmoke, plumeHot;
 	struct Blast { Vec3 at; float t0 = 0.0f, ends = 0.0f, scale = 1.0f; NukePlan plan; const NukeBodySet* bodies = nullptr; size_t laid = 0;
 		int allyTeam = -1;                              // whose blast; -1: not known, so nobody's own
 		bool everyone = false;                          // nuclear: its bodies are drawn in fog too (BodyShown)

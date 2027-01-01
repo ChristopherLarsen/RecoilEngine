@@ -114,6 +114,16 @@ void Trail(const TrailLine& points, float now, float life, const Rgba& c) {
 	glEnd();
 }
 
+void Mesh(const PlumeMesh& mesh) {
+	if (mesh.empty()) return;
+	glBegin(GL_TRIANGLES);
+	for (const PlumeVertex& v: mesh) {
+		glColor4fv(v.rgba);
+		Vertex(v.at);
+	}
+	glEnd();
+}
+
 void GroundDisc(const GroundAt& g, float x, float z, float radius, const Rgba& c, float edge, float lift) {
 	glBegin(GL_TRIANGLE_FAN);
 	glColor4f(c.r, c.g, c.b, c.a);
