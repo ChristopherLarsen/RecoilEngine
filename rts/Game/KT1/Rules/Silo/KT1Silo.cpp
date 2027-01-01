@@ -301,7 +301,7 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	m.hitFrame = f + SI::Frames(delay + (strategic ? E.strategicLift : 0.0f) + d / speed, FPS);   // owner bug nuke speed: climb and turn, then cruise
 	m.tube = SI::NextTube(s, f, FPS);
 	m.waits = true;
-	const float3 from = Tube(*u, d0, m.tube);   // as the launcher stands now; LeaveTubes has it where it then is
+	const float3 from = Tube(*u, d0.weaponDef, m.tube);   // as the launcher stands now; LeaveTubes has it where it then is
 	m.sx = from.x; m.sy = from.y; m.sz = from.z;
 	m.dist = d;
 	SI::Route(m, d0, EngTrig(), FPS, MU, [] { return gsRNG.NextFloat(); });   // its own flight, where the def gives one

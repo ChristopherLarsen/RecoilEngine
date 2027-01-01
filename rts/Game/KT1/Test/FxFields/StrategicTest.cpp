@@ -199,6 +199,14 @@ KT1_CASE("STW-INTERCEPTOR-DRAWN", "on its pad at launch; on the drawn missile wh
 	const float own[2] = {sx - 500.0f, 40.0f};   // a missile on its own path is met where the simulation has it
 	const Vec3 d = InterceptorDrawn(c, e, p, own[0], own[1], 700.0f, 2.0f, t, STEP, FLAT, own);
 	KT1_CHECK(Near(d.x, m.x) && Near(d.y, m.y) && Near(d.z, m.z));
+	const Vec3 tube{0.0f, 12.0f, 11.0f};   // out of its tube; on its simulated path once it has climbed, and at the hit at any age
+	const Vec3 out = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, 0.0f, t, STEP, FLAT, nullptr, &tube);
+	KT1_CHECK(Near(out.x, a.x) && Near(out.y, a.y + 12.0f) && Near(out.z, a.z + 11.0f));
+	const Vec3 up = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, c.interceptor_climb_s, t, STEP, FLAT, nullptr, &tube);
+	const Vec3 same = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, c.interceptor_climb_s, t, STEP, FLAT);
+	KT1_CHECK(up.x == same.x && up.y == same.y && up.z == same.z);
+	const Vec3 met = InterceptorDrawn(c, e, p, sx, sz, 700.0f, 0.0f, t, STEP, FLAT, nullptr, &tube);
+	KT1_CHECK(Near(met.x, m.x) && Near(met.y, m.y) && Near(met.z, m.z));
 }
 
 KT1_CASE("STW-ALLOWED", "warnings, marker and missile always; the rest follow the switches and reduce motion") {

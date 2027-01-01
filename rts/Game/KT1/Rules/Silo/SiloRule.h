@@ -85,7 +85,7 @@ private:
 	// SiloFlight.cpp
 	static Core::Silo::Trig EngTrig();          // the engine's own, for a missile's path
 	void AimPoint(const CUnit& t, const Core::Silo::Def& missile, float rx, float rz, float& x, float& y, float& z) const;
-	float3 Tube(const CUnit& u, const Def& d, int32_t tube) const;   // where a missile leaves it
+	float3 Tube(const CUnit& u, int32_t weaponDef, int32_t tube) const;   // where a missile of that weapon leaves it
 	void LeaveTubes(int32_t f);
 	void PickAim(int32_t f);
 	void Engage(int32_t f);
@@ -115,6 +115,8 @@ public:
 	void DefsRead();   // after the defs are set
 	bool Launching(int32_t unit, float holdS, int32_t born = 0) const;   // Core/Silo/Hatch.h
 	bool Paused(const CUnit& u) const;
+	// where an interceptor of this unit is drawn to start; its flight is reckoned from the unit's middle. False: no such unit
+	bool InterceptorTube(int32_t unit, float3& out) const;
 };
 
 } // namespace KT1

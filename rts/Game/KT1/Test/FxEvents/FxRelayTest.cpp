@@ -23,6 +23,8 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	i.id = 4;
 	i.targetKey = 100;
 	i.owner = 9;
+	i.hasTube = 1;
+	i.tubeY = 12.0f;
 	r.world.units[9].defId = 43;
 	const std::array<MissileIn, 1> ms = {m};
 	std::array<InterceptorIn, 1> is = {i};
@@ -34,6 +36,7 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	KT1_CHECK_EQ(r.Get<StrategicLaunch>().ringElmos, 80.0f);
 	KT1_CHECK_EQ(r.Get<StrategicInterceptor>().missile, 1);
 	KT1_CHECK_EQ(r.Get<StrategicInterceptor>().ownerDef, 43);
+	KT1_CHECK(r.Get<StrategicInterceptor>().hasTube == 1 && r.Get<StrategicInterceptor>().tubeY == 12.0f);
 	r.out.Clear();
 	std::array<MissileIn, 1> dead = {m};
 	dead[0].end = MissileEnd::ShotDown;

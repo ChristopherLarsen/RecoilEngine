@@ -78,7 +78,7 @@ private:
 		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
 		MissileModel model;
 		TrailLine trail;
-		Vec3 pos, before;
+		Vec3 pos, before, tube;   // tube: as InterceptorDrawn takes it
 		bool hasPos = false, trailOn = false;
 		int ended = -1;
 	};
