@@ -310,7 +310,7 @@ void CKT1UnitScript::StrideFrame(int f) {
 	const UA::UnitState& U = state->unit;
 	if (!d.clips.Active() || d.clips.HasWater() || d.burster.active || !US::HasLandCycle(U.loco)) return;
 	if (!U.sensed || state->lockMotion || !Striding()) return;
-	const WC::Which which = WC::Pick(U.rate != 0 && math::fabs(U.vs) > 0.3f, math::fabs(U.turn) > 0.05f, U.turn);   // DESIGN: UnitScriptPose.h Loco
+	const WC::Which which = WC::Pick(U.rate != 0 && math::fabs(U.vs) > 0.3f, US::LegsTurn(U, math::fabs(U.turn) > 0.05f, false), U.turn);   // DESIGN: UnitScriptPose.h Loco
 	if (which == WC::REST || !d.clips.Fine(which)) return;
 	if (unit->GetTransporter() != nullptr || ClipsWait() || Stowed()) return;
 	const float since = (f - U.lastFrame) / static_cast<float>(GAME_SPEED);
