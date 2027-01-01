@@ -177,6 +177,7 @@ private:
 	void UnitDestroyed(int unit);
 	void FeatureDestroyed(int feature);
 	std::optional<Site> Front(const CUnit& u) const;
+	bool FrontIs(const CUnit& u, int def, float x, float z, int facing) const;
 	bool StillOrdered(const ClearSite& s) const;
 	const CUnit* Blocker(const CUnit& builder, const Site& s, const CUnit** assist = nullptr) const;
 	bool RedirectAssist(CUnit& builder, const Site& s, const CUnit& target, int building);

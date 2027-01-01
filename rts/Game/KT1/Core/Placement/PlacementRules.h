@@ -92,6 +92,10 @@ inline bool AttackHolds(int sinceShot, int restFrames) { return sinceShot > rest
 // a unit whose orders go on after the step aside: it steps off by a move ahead of them. That holds for one that guards the builder or has
 // the same site in its queue as for any other; an idle unit and the builder get a bare move goal
 inline bool KeepsOrders(const SiteUnit& u) { return !u.idle && !u.builder; }
+// Marks the site's own builder (-1: none). Playtest 12-31, bug 3: only once the site is its front order (`itsTurn`). A site queued behind other
+// work leaves it at that work: it walked off the half-built one at once. PARITY:faf-re CUnitMobileBuildTask.cpp: the task of an order, and
+// with it the walk clear of the site, begins when the order does
+void MarkBuilder(std::vector<SiteUnit>& units, int builder, bool itsTurn);
 
 // indices into the units given, each list in id order
 struct Blockers {
