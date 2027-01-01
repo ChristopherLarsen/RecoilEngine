@@ -58,7 +58,7 @@ struct State {
 Load ReadLoad() {
 	Load out;
 #ifdef _WIN32
-	const auto number = [](const FILETIME& t) { return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+	const auto number = [](const FILETIME& t) { return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };   // DESIGN: the high half
 	FILETIME idle, kernel, user, made, gone;
 	if (!GetSystemTimes(&idle, &kernel, &user)) return out;
 	out.all = number(kernel) + number(user);   // the kernel's time has the idle time in it
