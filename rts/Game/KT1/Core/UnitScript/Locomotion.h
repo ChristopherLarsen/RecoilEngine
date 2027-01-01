@@ -109,6 +109,12 @@ inline LandCycle StepLandCycle(UnitAnim::UnitState& u, bool moving, bool turning
 	return {effective, finishUnfold, wasMoving && u.rate == 0, weight};
 }
 
+// A turn on the spot plays its clip only where the legs walk. Afloat they are the Water clip's or folded: a turn clip on the same
+// pieces made them twitch. walksAfloat: its own clips walk it on the water too.
+inline bool LegsTurn(const UnitAnim::UnitState& u, bool turning, bool walksAfloat) {
+	return turning && (walksAfloat || UnitAnim::Transform::EffectiveLoco(u.loco, u.locoWater, u.transWant, u.transP) == u.loco);
+}
+
 } // namespace KT1::Core::UnitScript
 
 #endif

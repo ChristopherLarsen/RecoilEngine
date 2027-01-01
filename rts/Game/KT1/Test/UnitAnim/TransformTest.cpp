@@ -4,6 +4,7 @@
 // only once wet and folded.
 
 #include "Game/KT1/Core/UnitAnim/Transform.h"
+#include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -81,4 +82,18 @@ KT1_CASE("MOV-009-TRANSFORM-05", "a duration of zero snaps the pose to the wante
 	KT1_CHECK(Transform::BlendAngle(0.7f, foldRad, -0.5f) > 0.69f && Transform::BlendAngle(0.7f, foldRad, -0.5f) < 0.71f);
 	const float past = Transform::BlendAngle(0.7f, foldRad, 1.5f);
 	KT1_CHECK(past > foldRad - 0.001f && past < foldRad + 0.001f);
+}
+
+KT1_CASE("MOV-009-TRANSFORM-06", "a turn on the spot moves the legs on land only, or where the unit's own clips walk it afloat") {
+	using KT1::Core::UnitScript::LegsTurn;
+	UnitState u;
+	u.loco = L_LEGS; u.locoWater = L_WAKE;
+	KT1_CHECK(LegsTurn(u, true, false) && !LegsTurn(u, false, false));   // on land
+	u.transWant = true; u.transP = 1;                                    // afloat: the Water clip has the legs
+	KT1_CHECK(!LegsTurn(u, true, false));
+	KT1_CHECK(LegsTurn(u, true, true) && !LegsTurn(u, false, true));     // it strides on the water
+	u.transWant = false;                                                 // ashore again
+	KT1_CHECK(LegsTurn(u, true, false));
+	u.locoWater = L_LEGS; u.transWant = true;                            // no locomotion of its own on the water
+	KT1_CHECK(LegsTurn(u, true, false));
 }

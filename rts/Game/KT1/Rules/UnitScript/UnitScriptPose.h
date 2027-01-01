@@ -271,7 +271,7 @@ struct Pose {
 			const float rate = U.rate;
 			U.phase = LuaMod(U.phase + rate * dt, 1.0f);
 			U.cycle = U.cycle + rate * dt;
-			if (clips.Active()) ClipPose(U, S, u, clips, rate != 0 && moving, turning, dt);
+			if (clips.Active()) ClipPose(U, S, u, clips, rate != 0 && moving, Core::UnitScript::LegsTurn(U, turning, clips.HasWater()), dt);
 			if (U.loco != L_LEGS) {
 				for (size_t i = 0; i < U.wheels.size(); ++i) {
 					const float side = U.wside[i] > 0 ? U.sl : U.sr;
