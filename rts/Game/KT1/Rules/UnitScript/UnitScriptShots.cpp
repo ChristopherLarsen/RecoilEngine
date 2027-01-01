@@ -132,6 +132,10 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
+	if (TorsoAtWork() && w->yaw == definition->weapons[0].yaw) {   // the torso is the work's; the gun on it is off meanwhile (13-096)
+		unit->weapons[weapon]->AimScriptFinished(false);
+		return;
+	}
 	heading = Wrap(heading);
 	float yaw = 0, pit = 0;
 	const bool reach = Reach(*w, heading, pitch, yaw, pit);

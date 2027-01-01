@@ -60,7 +60,7 @@ public:
 	void Created() override;   // the Lua scripts started in the UnitCreated call-in, after the engine's own random draws for the unit
 	void NativeFrame(int frame) override;
 	void StartMoving(bool) override { Wake(); }
-	void StartBuilding(float, float) override { BuildStarted(); }
+	void StartBuilding(float heading, float) override { BuildStarted(); TorsoToWork(heading); }
 	void StartBuilding() override { BuildStarted(); }
 	void StopBuilding() override;
 	void Activate() override;
@@ -275,6 +275,8 @@ private:
 	const WeaponDef* Weapon(int weapon) const;
 	void Wake();
 	void BuildStarted();
+	void TorsoToWork(float heading);   // a plain-script command unit: its torso turns to what it works on
+	bool TorsoAtWork() const;
 	void Tick(int frame);
 	void StrideFrame(int frame);   // between two ticks: the pose of a walk or turn too quick for them
 	bool ClipsWait() const;        // the walk clips wait while a weapon stands unpacked

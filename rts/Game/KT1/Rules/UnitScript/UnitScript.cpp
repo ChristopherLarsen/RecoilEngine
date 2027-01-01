@@ -176,6 +176,10 @@ void CKT1UnitScript::NativeFrame(int f) {
 // PARITY (torso-rest, Core/UnitScript/AimRest.h TorsoRestDue): a command unit on the plain combat script (m3_unit.lua had no rest
 // pose) turns its mounts home as the animated units do, each weapon after its own TargetCheckInterval, at its own turret rates
 void CKT1UnitScript::RestCommandTorso(int f) {
+	if (TorsoAtWork()) {   // the rest delay counts from the end of the work, as after an aim
+		state->unit.W[0].aimFrame = f;
+		state->unit.W[0].rested = false;
+	}
 	const KT1::UnitAnimConfig& cfg = Config();
 	Pose pose;
 	pose.restDelay = KT1::Core::Rate::Steps(cfg.restDelayS);
@@ -252,6 +256,23 @@ void CKT1UnitScript::BuildStarted() {
 	if (d.kind == Base::Combat || d.kind == Base::Builder) SetUnitVal(INBUILDSTANCE, 1);
 	state->building = true;
 	Wake();
+}
+
+// Playtest 1291, item 5: the Hadean commander's torso turns to its work, as CommanderScript's StartBuilding does for the others.
+// PARITY: lua/sim/units/CommandUnit.lua OnPrepareArmToBuild, the same for all four command units
+void CKT1UnitScript::TorsoToWork(float heading) {
+	const Definition& d = *definition;
+	if (d.animated || !d.commandUnit || d.weapons.empty() || state->unit.W.empty()) return;
+	const WeaponDef& gun = d.weapons[0];
+	std::erase_if(state->aims, [&](const AimWait& a) { return d.weapons[a.weapon].yaw == gun.yaw; });   // those aims are off
+	float yaw = 0, pitch = 0;
+	Reach(gun, Wrap(heading), 0.0f, yaw, pitch);
+	TurnYaw(gun, yaw);
+}
+
+bool CKT1UnitScript::TorsoAtWork() const {
+	return !definition->animated && definition->commandUnit && !definition->weapons.empty() && !state->unit.W.empty()
+		&& AtWork(*unit, state->building);
 }
 
 void CKT1UnitScript::StopBuilding() {

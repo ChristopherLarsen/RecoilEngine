@@ -45,6 +45,29 @@ KT1_CASE("ANM-ARA-06", "authored travel advances and reverses across the signed 
 	KT1_CHECK(std::abs(gait.walkPhase - 0.18f) < 1e-5f);
 }
 
+KT1_CASE("ANM-ARA-09", "with the unit's own stride a walk cycle takes the original's time at full speed, and a turn cycle its own length") {
+	constexpr int FPS = 30;
+	constexpr float SPEED = 13.6f / FPS, STRIDE = 18.75f, WALK_S = 1.8f, TURN_S = 1.2f, RATE = 546.133f;   // T0-LAND-CMD-X
+	const auto cycles = [&](float stride, float turn, float speed, int headings, int frames) {
+		Ara::Gait gait;
+		float walked = 0, turned = 0;
+		Ara::StepGait(gait, false, 0, 0, FPS, WALK_S, TURN_S, stride, turn);
+		for (int i = 1; i <= frames; ++i) {
+			const float w = gait.walkPhase, t = gait.turnPhase;
+			Ara::StepGait(gait, speed > 0, speed, (i * headings) & 65535, FPS, WALK_S, TURN_S, stride, turn);
+			walked += std::fmod(gait.walkPhase - w + WALK_S, WALK_S) / WALK_S;
+			turned += std::fmod(gait.turnPhase - t + TURN_S, TURN_S) / TURN_S;
+		}
+		return speed > 0 ? walked : turned;
+	};
+	const float full = Ara::TurnCycle(RATE, FPS, TURN_S);
+	KT1_CHECK(std::abs(full - 108 * Ara::RADIANS) < 1e-2f);                          // 90 degrees a second for 1.2 s
+	KT1_CHECK(std::abs(cycles(STRIDE, full, SPEED, 0, 300) - 10 / 1.379f) < 0.05f);  // PARITY: URL0001, 2.0 s clip at rate 1.45
+	KT1_CHECK(cycles(2.4470337f, 24 * Ara::RADIANS, SPEED, 0, 300) > 50);            // what the clip's own travel gave: 5.6 a second
+	KT1_CHECK(std::abs(cycles(STRIDE, full, SPEED / 2, 0, 300) - 5 / 1.379f) < 0.05f);   // half the speed, half the pace
+	KT1_CHECK(std::abs(cycles(STRIDE, full, 0, 546, 300) - 10 / TURN_S) < 0.1f);
+}
+
 KT1_CASE("ANM-ARA-SAVE", "an armed special shot keeps its remaining launch delay through a save") {
 	namespace Save = KT1::Core::Registry;
 	struct Out { Save::Writer& w; void I(int v) { w.I32(v); } };

@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 
@@ -39,6 +40,15 @@ inline int TorsoRestSteps(const CUnit& unit) {
 	const auto it = gun->weaponDef->customParams.find("scan_interval");
 	const float s = it == gun->weaponDef->customParams.end() ? BLUEPRINT_S : static_cast<float>(std::atof(it->second.c_str()));
 	return KT1::Core::UnitScript::RestDelayFor(KT1::Core::Rate::Steps(s), KT1::Core::Rate::Steps(BLUEPRINT_S), gun->reaimTime);
+}
+
+// Playtest 1291, item 5: whether the unit really has a job in hand. Most jobs that give way to the next one end without
+// StopBuilding, and when that next one cannot start, the script alone would hold the torso to the old work for good
+inline bool AtWork(const CUnit& unit, bool building) {
+	if (!building) return false;
+	const auto* b = dynamic_cast<const CBuilder*>(&unit);
+	return b == nullptr || b->curBuild != nullptr || b->curReclaim != nullptr || b->curResurrect != nullptr || b->curCapture != nullptr
+		|| b->helpTerraform != nullptr || b->terraforming;
 }
 
 } // namespace KT1::UnitScripts
