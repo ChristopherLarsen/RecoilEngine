@@ -237,7 +237,7 @@ bool SeeMark(float x, float z, float radius, const SeesPoint& sees) {
 	return false;
 }
 
-bool BodyShown(bool own, bool playable, bool sees) { return own ? playable : sees; }
+bool BodyShown(bool own, bool playable, bool sees, bool everyone) { return everyone || (own ? playable : sees); }
 
 float BodyEnds(const NukePlan& plan) {
 	float ends = 0.0f;

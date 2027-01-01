@@ -221,7 +221,8 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 }
 
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
-	if (!c.mode.puffs) return;
+	const bool coreOnly = !c.mode.puffs;
+	if (coreOnly && !(c.mode.keep && CoreOf(r).puffs)) return;
 	ShotTracks& t = c.s.tracks;
 	const int32_t id = t.shots.IdOf(slot);
 	const Plan::Band band = static_cast<Plan::Band>(t.band[slot]);
@@ -240,6 +241,7 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 			TimedPuffs(c, slot, p, band, random);
 		}
 	}
+	if (coreOnly) return;
 	for (const PuffStream& q : r.extra_puffs) {     // further streams: their own cut-off, else near and mid
 		if ((!unseen || q.made_unseen) && Plan::ExtraStreamIn(q.layer_cutoff, q.cutoff, t.depth[slot], band) && q.every_s > 0.0f)
 			TimedPuffs(c, slot, q, Plan::BAND_NEAR, random);     // no thinning in the mid band

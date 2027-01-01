@@ -31,9 +31,9 @@ constexpr int PULSE_TTL_PRIORITY = 10;       // DESIGN: the fireball light's
 
 // ---------------------------------------------------------------- the large blast
 
-void StrategicRule::ShineLight(const NukeLight& l, const Vec3& at, float scale) {
-	// as AddMapLight from LuaUI: only with full read access
-	if (!view->Viewer().fullView || readMap == nullptr) return;
+void StrategicRule::ShineLight(const NukeLight& l, const Vec3& at, float scale, bool everyone) {
+	// as AddMapLight from LuaUI: only with full read access, or a blast that everyone sees
+	if ((!everyone && !view->Viewer().fullView) || readMap == nullptr) return;
 	GL::LightHandler* handler = readMap->GetGroundDrawer()->GetLightHandler();
 	if (handler == nullptr) return;
 	const float position[3] = {at.x, at.y + 200.0f * scale, at.z};   // DESIGN
@@ -50,7 +50,7 @@ void StrategicRule::ShineLight(const NukeLight& l, const Vec3& at, float scale) 
 	light.SetRadius(l.radius * scale);
 	light.SetTTL(static_cast<unsigned>(l.life / Core::Rate::StepSeconds()));
 	light.SetPriority(PULSE_TTL_PRIORITY);
-	light.SetIgnoreLOS(false);
+	light.SetIgnoreLOS(everyone);
 	handler->AddLight(light);
 }
 
@@ -74,7 +74,7 @@ void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 }
 
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
-		bool hidden, const MissileLook* own) {
+		bool hidden, const MissileLook* own, bool everyone) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
@@ -154,9 +154,10 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 	b.t0 = now;
 	b.scale = b.plan.scale;
 	b.allyTeam = allyTeam;
+	b.everyone = everyone;
 	b.bodies = b.plan.bodies;
 	b.ends = now + std::max(out.last, BodyEnds(b.plan));
-	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
+	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale, everyone);
 	if (b.plan.effect != nullptr) PlayEffect(*b.plan.effect, base);
 	blasts.push_back(std::move(b));
 }
@@ -210,7 +211,7 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
 		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name)) : std::string();
-		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, !fogged, {}, m.defId, m.team, m.allyTeam);
+		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, !fogged, {}, m.defId, m.team, m.allyTeam, false, nullptr, true);
 	}});
 }
 

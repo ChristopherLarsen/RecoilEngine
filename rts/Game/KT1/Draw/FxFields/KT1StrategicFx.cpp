@@ -311,7 +311,7 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 	m.ev.z = e.z;
 	const NukeWave wave = WaveOf(e.ringElmos, e.bands, e.spreadS, std::max(0.0f, Time(step) - Time(e.step)));
 	const bool sees = SeesPos(e.x, e.z, false);
-	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, sees, wave, -1, -1, m.ev.allyTeam);
+	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, sees, wave, -1, -1, m.ev.allyTeam, false, nullptr, true);
 }
 
 void StrategicRule::OnTacticalHit(const Core::Fx::StrategicTactical& m, int) {

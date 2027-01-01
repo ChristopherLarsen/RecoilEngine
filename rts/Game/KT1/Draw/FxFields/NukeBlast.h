@@ -165,7 +165,8 @@ using SeesPoint = std::function<bool(float x, float z)>;
 bool SeeMark(float x, float z, float radius, const SeesPoint& sees);
 // PARITY (faf-re entity/Entity.cpp:2153-2156, entity/UserEntity.cpp:837-857): a mesh body is a projectile. Its own side and allies see it
 // anywhere in the playable area, and not outside it; any other side only while it has vision, or water vision, of its place.
-bool BodyShown(bool own, bool playable, bool sees);
+// DESIGN (owner 2026-12-31): a nuclear explosion, a warhead's or a commander's, is drawn for everyone, in fog too; its particles always were.
+bool BodyShown(bool own, bool playable, bool sees, bool everyone = false);
 // when the plan is over: the last body end (t0+life), or the decals' life if that is later; 0: neither
 float BodyEnds(const NukePlan& plan);
 

@@ -110,6 +110,9 @@ struct MoveHistory {
 	int32_t riseStep = -1;
 };
 
+// a unit in view at the last health look, and when it was last seen to lose health
+struct LastHit { int32_t unit = -1; float health = 0.0f; int32_t step = -1; };   // step -1: not seen hit
+
 struct UnitFxState {
 	KT1::FxDraw::ParticlePool pools[static_cast<int>(Pool::Count)];   // spec column emitters
 	KT1::FxDraw::Random random;
@@ -119,6 +122,8 @@ struct UnitFxState {
 	Core::Column<float> health;                        // at the last look: a fall while heavy bursts
 	Core::Column<float> since, nextEmit, size;
 	Core::Column<int32_t> plays;                       // the effect's copies, by footprint volume
+	Core::Column<int32_t> hit;                         // step of the last hit, where a fire goes out (damage_fire_s)
+	std::vector<LastHit> hits, hitsNow;                // the units in view at the last look, by unit; scratch for the next
 	Core::Column<Vec3> pos;
 	float nextPoll = 0.0f, nextAmbientPoll = 0.0f;
 

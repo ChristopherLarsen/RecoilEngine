@@ -93,7 +93,7 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 				const NukeBody& body = *at.body;
 				if (at.alpha <= 0.0f || at.radius <= 0.0f || !Core::View::EffectVisible(cut.depth, body.cutoff, cut.scale)) continue;
 				const float3 place(b.at.x, b.at.y + at.height, b.at.z);
-				if (!BodyShown(own, own && DrawSight::OwnShown(place, true), !own && DrawSight::PosSeen(place.x, place.y, place.z))) continue;
+				if (!BodyShown(own, own && DrawSight::OwnShown(place, true), !own && !b.everyone && DrawSight::PosSeen(place.x, place.y, place.z), b.everyone)) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
 				if (!body.texture.empty()) {
 					Blend(false);

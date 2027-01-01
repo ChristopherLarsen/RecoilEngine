@@ -401,6 +401,22 @@ struct ShotRecipe {
 	}
 };
 
+// The parts that are the shot itself. Detail may be saved on everything else (the frame rate guard, the Medium setting, a heavy
+// fight), never on these: without them the weapon fires and hits and no shot is seen.
+struct ShotCore {
+	bool ribbon = false;              // its lit strip
+	bool dash = false;                // its lit dash, where that is the wider strip or the only one
+	bool puffs = false;               // its puffs, where it has neither a lit strip nor a solid
+};
+inline ShotCore CoreOf(const ShotRecipe& r) {
+	const auto lit = [](const RibbonPart& p) { return p.on && !p.smoke && p.rgba[3] > 0.0f; };
+	ShotCore core;
+	core.dash = lit(r.dash) && (!lit(r.ribbon) || r.dash.w0 > r.ribbon.w0);
+	core.ribbon = r.ribbon.on && (r.ribbon.essential || lit(r.ribbon) || core.dash);
+	core.puffs = !core.ribbon && !r.body.on && !r.prim.on && r.mesh.model.empty();
+	return core;
+}
+
 } // namespace KT1::ShotFollower
 
 #endif

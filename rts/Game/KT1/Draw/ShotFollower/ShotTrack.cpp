@@ -230,7 +230,7 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 		traits.missile = r.missile;
 		traits.flak = r.flak;
 		traits.highOnly = static_cast<int8_t>(r.ribbon.full ? 1 : r.high_only);
-		traits.essential = r.ribbon.essential;
+		traits.essential = CoreOf(r).ribbon;
 		traits.layered = r.layered;
 		out.want = Plan::Eligible(traits, band, c.mode, Has(t.flags[slot], TrackFlag::Started));
 	}
@@ -464,12 +464,14 @@ void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot 
 		const float wave = Waver(r.ribbon, head && history[0] != 0 ? from.time : end.time) * t.width[slot];
 		lay(0, r.ribbon, r.ribbon.w0 * wave, r.ribbon.w1 * wave, life);
 	}
-	if (!extras) return;
+	const bool dashIsShot = CoreOf(r).dash;
+	if (!extras && !dashIsShot) return;
 	const float speed = Length(t.vel[slot]) * Core::Rate::StepsPerSecond();
 	const Plan::Band band = static_cast<Plan::Band>(t.band[slot]);
 	const auto parts = std::array{&r.dash, &r.thread};
 	for (size_t i = 0; i < parts.size(); ++i) {
 		const RibbonPart& part = *parts[i];
+		if (!extras && i != 0) break;     // a heavy fight: only a dash that is the shot itself
 		if (!part.on || !Plan::PartIn(part.cutoff, part.has_cutoff, t.depth[slot], band, r.tiers, r.layered)) continue;
 		lay(i + 1, part, part.w0, part.w1, Plan::ExtraLife(plan, part.life, part.flight, part.length, speed));
 	}
