@@ -20,6 +20,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/ZoomFar.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -356,7 +357,7 @@ private:
 			&& C::ScreenPing(target->second, low->second, high->second);
 	}
 	void ScreenPings() const {
-		if (!FarPing()) return;
+		if (!FarPing() || HudZoom::OverlaysHidden(ProfileNumber("overlayzoom", 0.0f))) return;   // the signs on the ground stay
 		const float now = HudKit::Now();
 		const bool reduced = ProfileIs("reducemotion", true);
 		for (const auto& p: pings) {

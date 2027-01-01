@@ -204,14 +204,15 @@ private:
 	// ---- drawing ----
 	void Screen() {
 		drawn = 0;
-		const bool bars = !ProfileIs("bars", false);
+		const bool near = !HudZoom::OverlaysHidden(ProfileNumber("overlayzoom", 0.0f));   // the edge arrows stay at every zoom
+		const bool bars = near && !ProfileIs("bars", false);
 		ScreenTexts::nameTops.clear();
 		FindLabelled();
 		Upgrades(bars);
 		if (hidden) return;
 		if (bars) Names();
-		if (economy) Economy();
-		Labels();
+		if (economy && near) Economy();
+		if (near) Labels();
 		Arrows();
 	}
 	void Labels() {

@@ -320,16 +320,21 @@ private:
 	}
 
 	// an order on cargo goes to its transport; a capture that the rules will refuse says so
-	static bool ReclaimFar() {
+	bool ReclaimFar() const {
+		const float limit = ProfileNumber("reclaimzoom", I::RECLAIM_FAR_ZOOM);
+		if (limit <= 0.0f) return false;
 		const auto cam = M::CameraState();
 		const auto zoom = cam.state.find("zoom");
-		if (cam.name == "kardashev" && zoom != cam.state.end()) return I::ReclaimTooFar(zoom->second);
+		if (cam.name == "kardashev" && zoom != cam.state.end()) return I::ReclaimTooFar(zoom->second, limit);
 		const auto c = Input::CameraPosition();
-		return c.y - std::max(0.0f, U::Height(c.x, c.z)) > I::RECLAIM_FAR_HEIGHT;
+		return c.y - std::max(0.0f, U::Height(c.x, c.z)) > I::RECLAIM_FAR_HEIGHT * limit / I::RECLAIM_FAR_ZOOM;
 	}
 	bool Order() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
-		if (Args() >= 1 && static_cast<int>(ArgNumber(0)) == Input::RECLAIM && ReclaimFar()) return true;   // 19-071: refused zoomed far out
+		if (Args() >= 1 && static_cast<int>(ArgNumber(0)) == Input::RECLAIM && ReclaimFar()) {   // 19-071: refused zoomed far out
+			Call("WG.hudAlerts.Raise", {std::string("refused"), std::string("attack"), HudData::T("hud.order.reclaim_far"), std::string("caution")});
+			return true;
+		}
 		if (Args() != ALL) return false;
 		const int cmd = static_cast<int>(ArgNumber(0)), target = static_cast<int>(ArgNumber(1));
 		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target)) return false;

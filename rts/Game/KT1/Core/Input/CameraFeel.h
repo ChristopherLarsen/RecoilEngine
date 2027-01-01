@@ -209,6 +209,12 @@ inline float FarShare(float d, float fit) {            // K: 0 at play zoom, 1 a
 	return fit <= START ? (d >= fit ? 1.0f : 0.0f) : Smooth((d - START) / (fit - START));
 }
 
+// The option overlayzoom: floating labels and ping rings are not drawn from this visible width on (map units); 0: always drawn
+inline bool OverlaysHidden(float zoom, float limit) { return limit > 0.0f && zoom >= limit; }
+// Whether the view turns back to north when a turn ends. The look key's does unless the free camera keeps it (C-7), the rotate
+// keys' does not; the option cam_northup makes both turn back
+inline bool TurnsBack(bool northUp, bool freeCamera, bool rotateKey) { return northUp || (!freeCamera && !rotateKey); }
+
 // lib/farview_fade.lua
 // PARITY:UI19 every ring, the overlay's too, is as strong over the whole map as up close (rangeoverlayparams.lua has one colour for
 // both); DESIGN: a shade less where units are icons

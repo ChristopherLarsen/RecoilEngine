@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudQuiet (concept D). While the cursor is over the battlefield (no HUD element under it), every panel farther
 // than 5 rem from it fades (class "quiet", the skin's transition); a panel near the cursor, or attended (hud.Attend, tutorial), stays.
+// Option "fold", default off: the orders panel folds to a rim (class "folded") while the cursor is as far from it.
 // Option "quiet", default on. Works on mouse moves only; the rectangles are read again twice a second.
 //
 // Replaces:   code/LuaUI/Widgets/hud_quiet.lua
@@ -44,7 +45,11 @@ protected:
 			{"callin", "ViewResize", "refresh"},
 		}};
 	}
-	void Attach() override { quiet.clear(); }
+	void Attach() override {
+		quiet.clear();
+		fold.Forget();
+		folded = false;
+	}
 	void Update(float dt) override {
 		age += dt;
 		const bool fresh = age >= RECTS_EVERY;
@@ -67,13 +72,20 @@ protected:
 			return 1;
 		}
 		dirty = true;
-		if (name == "refresh") age = RECTS_EVERY;
+		if (name == "refresh") {
+			age = RECTS_EVERY;
+			fold.Forget();
+		}
 		return 0;
 	}
 
 private:
 	void ReadRects() {
 		rects.clear();
+		if (auto* e = HudKit::El("orders")) {
+			const float left = e->GetAbsoluteLeft(), top = e->GetAbsoluteTop();
+			fold.Measure({left, top, left + e->GetOffsetWidth(), top + e->GetOffsetHeight()});
+		}
 		for (const auto& part: PARTS) {
 			auto* e = HudKit::El(part.id);
 			if (e == nullptr || e->GetOffsetWidth() <= 0.0f || e->GetOffsetHeight() <= 0.0f) continue;
@@ -93,8 +105,18 @@ private:
 		lua_pop(L, 1);
 		return yes;
 	}
+	static bool OrdersInUse() {
+		const auto* hud = HudKit::El("hud");
+		const auto* menu = HudKit::El("firepop");
+		return (hud != nullptr && (hud->IsClassSet("orders-expanded") || hud->IsClassSet("edit"))) || (menu != nullptr && !menu->IsClassSet("hidden"));
+	}
 	void Apply() {
 		const float near = P::QUIET_NEAR_DP * HudKit::DpRatio();
+		const bool rim = fold.Step(ProfileIs("fold", true), Attended({"orders", {"orders"}}) || OrdersInUse(), x, y, near);
+		if (rim != folded) {
+			folded = rim;
+			HudKit::Class("orders", "folded", rim);
+		}
 		const bool active = over && !ProfileIs("quiet", false) && !hidden;
 		for (const auto& part: PARTS) {
 			const auto r = rects.find(part.id);
@@ -107,6 +129,8 @@ private:
 	}
 
 	std::map<std::string, P::Bounds> rects;
+	P::CursorFold fold;
+	bool folded = false;                             // the class on the orders panel
 	std::set<std::string> quiet;                     // the panels with the class
 	float age = RECTS_EVERY, x = -1.0f, y = -1.0f;
 	bool over = false, dirty = true;

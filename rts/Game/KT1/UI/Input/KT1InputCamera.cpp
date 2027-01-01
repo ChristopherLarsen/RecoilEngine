@@ -349,7 +349,7 @@ private:
 	}
 
 	// C-7: the look key, held: the mouse turns and tilts the view (the controller allows it below its gate zoom or in the
-	// free camera); let go, the view turns back unless the free camera keeps it
+	// free camera); let go, the view turns back unless the free camera keeps it (TurnsBack)
 	void StartLook(int key, bool forced) {
 		if (look) return;
 		const auto m = Input::Mouse();
@@ -364,11 +364,12 @@ private:
 		} else if (look) {
 			look.reset();
 			Input::State end{{"look", 0.0f}};
-			if (!Truthy("cam_free")) end["revert"] = 1.0f;
+			if (TurnsBack(false)) end["revert"] = 1.0f;
 			Input::SetCamera(end);
 		}
 	}
-	// C-7: the rotate keys turn the view while held, at any zoom, and the turn is kept (Ctrl: faster)
+	bool TurnsBack(bool rotateKey) const { return I::TurnsBack(Truthy("cam_northup"), Truthy("cam_free"), rotateKey); }
+	// C-7: the rotate keys turn the view while held, at any zoom, and the turn is kept unless cam_northup is on (Ctrl: faster)
 	static int KeyCodeOf(const char* id, bool held = false) {
 		for (const auto& spec: HudActions::Map().Keys(id)) {
 			const auto plus = spec.rfind('+');
@@ -392,7 +393,11 @@ private:
 	}
 	void SpinKeys(float dt) {
 		if (!spinKey) return;
-		if (!Input::KeyDown(spinKey->key)) return spinKey.reset();
+		if (!Input::KeyDown(spinKey->key)) {
+			spinKey.reset();
+			if (TurnsBack(true)) Input::SetCamera({{"revert", 1.0f}});
+			return;
+		}
 		const auto keys = U::Keys();
 		if (keys.alt) return;
 		// The two settings are stored relative to the tuned speeds. With

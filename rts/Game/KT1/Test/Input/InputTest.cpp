@@ -361,6 +361,8 @@ KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is atta
 
 KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
 	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
+	KT1_CHECK(!ReclaimTooFar(99.0f, 100.0f) && ReclaimTooFar(100.0f, 100.0f) && !ReclaimTooFar(299.0f, 300.0f));   // the option's other distances
+	KT1_CHECK(!ReclaimTooFar(5000.0f, 0.0f));                                                                     // and none
 	CursorFacts s;
 	s.reclaim = true;
 	KT1_CHECK(PickCursor(s) == "Reclaim");
@@ -865,6 +867,16 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(Near(WrapAngle(7), 7 - 2 * std::numbers::pi_v<float>) && Near(WrapAngle(-4), -4 + 2 * std::numbers::pi_v<float>));
 	KT1_CHECK(IconAlpha(1000) == 0 && IconAlpha(1040) == 1 && FarShare(1500, 9000) == 0 && FarShare(9000, 9000) == 1);
 	KT1_CHECK(RingAlpha(0) == 1 && RingAlpha(1) == 0.9f && RingWidth(2, 1) > RingWidth(2, 0));   // PARITY:UI19 far out: still there, and thicker
+}
+
+KT1_CASE("INPUT-NORTH-UP", "without the option the look key's turn goes back and the rotate keys' stays; with it both go back, free camera or not") {
+	KT1_CHECK(TurnsBack(false, false, false) && !TurnsBack(false, false, true));
+	KT1_CHECK(!TurnsBack(false, true, false) && !TurnsBack(false, true, true));
+	KT1_CHECK(TurnsBack(true, false, true) && TurnsBack(true, true, false) && TurnsBack(true, true, true));
+}
+
+KT1_CASE("INPUT-OVERLAY-ZOOM", "floating labels and ping rings hide from the chosen width on, never at 0") {
+	KT1_CHECK(!OverlaysHidden(149.9f, 150.0f) && OverlaysHidden(150.0f, 150.0f) && !OverlaysHidden(9000.0f, 0.0f));
 }
 
 KT1_CASE("INPUT-ICON-LOOK", "CAM-003: lines and ghosts take the far look at the icons' own view width, 130 map units, at every aspect") {
