@@ -323,6 +323,7 @@ void Commander::LoadShip(int32_t def) {
 	s.footX = num("drop_foot_x", 0.0f);
 	s.footZ = num("drop_foot_z", -30.0f);
 	s.away = num("drop_away", 30.0f);
+	s.inside = std::max(0.0f, num("drop_inside", 0.0f));
 	const auto bay = ud->customParams.find("drop_bay_piece");
 	s.bayPiece = bay != ud->customParams.end() ? bay->second : "apron";
 	const auto file = ud->customParams.find("drop_clips");

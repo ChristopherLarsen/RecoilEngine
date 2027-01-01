@@ -370,7 +370,7 @@ CO::Ramp Commander::RampOf(const CUnit& ship, const Ship& s) {
 	float bayX = 0, bayZ = 0;
 	for (const LocalModelPiece& p : ship.localModel.pieces)
 		if (p.original != nullptr && p.original->name == s.bayPiece) { bayX = p.original->bposeTransform.t.x; bayZ = p.original->bposeTransform.t.z; break; }
-	return CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away);
+	return CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away, s.inside);
 }
 
 // The faction dropship (DESIGN, dropship-arrival plan; playtest 1257 bug 4): lands just north of the start point, turned
@@ -460,7 +460,7 @@ void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
 			return;
 		}
 	}
-	WalkOut(id, c, age, plan.out, plan.release, 0.0f);
+	WalkOut(id, c, age, plan.out, plan.release, 0.0f, 0.0f);
 }
 
 // The long arrival: a slow banked way in (Flight.h), straight down with all doors opening, the walk from touchdown, the doors shut as soon
@@ -494,7 +494,7 @@ void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	for (const LocalModelPiece& p : ship->localModel.pieces)
 		if (p.original != nullptr && p.original->name == s.bayPiece) top = std::max(0.0f, p.original->goffset.y);
 	if (age >= plan.open && age < plan.land) Ride(id, c, age, height + top);
-	WalkOut(id, c, age, plan.land, plan.release, top);
+	WalkOut(id, c, age, plan.land, plan.release, top, s.inside);
 }
 
 // Its way in: where it is, which way it looks and leans. Returns how much higher than `height` it flies, to clear a hill.
@@ -565,7 +565,7 @@ void Commander::ShowCarrier(const CUnit& ship, const CO::Unit& c, const Ship& s,
 	carriers.Put(carrierCount++, static_cast<uint32_t>(ship.id), k);
 }
 
-void Commander::WalkOut(int32_t id, CO::Unit& c, int32_t age, int32_t out, int32_t release, float top) {
+void Commander::WalkOut(int32_t id, CO::Unit& c, int32_t age, int32_t out, int32_t release, float top, float inside) {
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || !c.arriving || age < out) return;
 	CScriptMoveType* um = ScriptMove(*u);
@@ -583,7 +583,7 @@ void Commander::WalkOut(int32_t id, CO::Unit& c, int32_t age, int32_t out, int32
 	float x = 0, z = 0, nx = 0, nz = 0;
 	path.At(CO::WalkPart(now), x, z);
 	path.At(CO::WalkPart(next), nx, nz);
-	um->SetPosition(float3(x, CGround::GetHeightReal(x, z) + path.Rise(CO::WalkPart(now), top), z));
+	um->SetPosition(float3(x, CGround::GetHeightReal(x, z) + path.Rise(CO::WalkPart(now), top, inside), z));
 	um->SetVelocity(float3(nx - x, 0.0f, nz - z));
 	const short walk = WalkHeading(c);
 	um->SetHeading(CO::WalkPart(now) < 1.0f ? walk : static_cast<short>(CO::TurnHeading(walk, FinalHeading(c, walk), CO::TurnPart(next))));
