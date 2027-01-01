@@ -106,6 +106,7 @@ inline float Dps(const Weapon& w) {
 
 // map units, to the nearest tenth, no ".0"
 inline std::string Distance(float mu) {
+	if (mu >= 1000.0f) return Amount(mu);   // DESIGN: no tenths on a figure this long
 	std::string out = Fmt("%.1f", mu);
 	if (out.ends_with(".0")) out.resize(out.size() - 2);
 	return out;

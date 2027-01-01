@@ -113,15 +113,15 @@ KT1_CASE("HUD-CARD-MISSILE", "UI14: a launcher states its rings, missile ranges 
 		{"spc_silo_ring_outer_damage", "500"}, {"spc_silo_ring_outer_radius", "40"}, {"spc_silo_missile_cost_mass", "12000"},
 		{"spc_silo_missile_cost_energy", "1500000"}, {"spc_silo_missile_work", "450000"}, {"spc_silo_range_max", "20000"}};
 	auto text = All(HK::WeaponLines(d));
-	KT1_CHECK(text.find("Damage 70500 within 30, 500 out to 40, range 20000\nMissile cost: Material 12000, Power 1500000, work 450000") != std::string::npos);
+	KT1_CHECK(text.find("Damage 70,500 within 30, 500 out to 40, range 20,000\nMissile cost: Material 12,000, Power 1,500,000, work 450,000") != std::string::npos);
 	d.weapons.clear();
-	KT1_CHECK(All(HK::WeaponLines(d)).find("Nuclear missile (manual fire)\nDamage 70500") != std::string::npos);
+	KT1_CHECK(All(HK::WeaponLines(d)).find("Nuclear missile (manual fire)\nDamage 70,500") != std::string::npos);
 	d.params.clear();
 	auto charged = Gun("Beam", "direct", 100.0f, 5.0f);
 	charged.chargeEnergy = 1150.0f;
 	charged.chargeDrain = 145.0f;
 	d.weapons = {charged};
-	KT1_CHECK(All(HK::WeaponLines(d)).find("Charge cost: Power 1150 (145/s)") != std::string::npos);
+	KT1_CHECK(All(HK::WeaponLines(d)).find("Charge cost: Power 1,150 (145/s)") != std::string::npos);
 }
 
 KT1_CASE("HUD-CARD-DEATH", "UI14: death weapons are listed apart, one area or two") {
@@ -130,7 +130,7 @@ KT1_CASE("HUD-CARD-DEATH", "UI14: death weapons are listed apart, one area or tw
 	d.deaths = {{400.0f, 48.0f, 0.0f, 0.0f}, {250.0f, 200.0f, 2000.0f, 80.0f}, {0.0f, 48.0f, 0.0f, 0.0f}};
 	const auto text = Joined(HK::DeathLines(d));
 	KT1_CHECK(HK::DeathLines(d).size() == 2);
-	KT1_CHECK(text.find("On death: damage 400, splash 6\nOn death: damage 2250 within 10, 250 out to 25") != std::string::npos);
+	KT1_CHECK(text.find("On death: damage 400, splash 6\nOn death: damage 2,250 within 10, 250 out to 25") != std::string::npos);
 }
 
 KT1_CASE("HUD-CARD-ABILITY", "UI14: one line an ability with its numbers; facts the list leaves out are added once") {
@@ -139,7 +139,7 @@ KT1_CASE("HUD-CARD-ABILITY", "UI14: one line an ability with its numbers; facts 
 	d.params = {{"abilities", "radar,area_shield"}, {"shd_max_health", "5000"}, {"shd_radius", "10"}, {"shd_regen_rate", "60"},
 		{"shd_recharge_time", "45"}, {"int_omni", "24"}};
 	const auto text = Joined(HK::AbilityLines(d, PLAIN));
-	KT1_CHECK(text.find("radar - radius 100\narea shield - radius 10, strength 5000, regeneration 60.0/s, recharge 45.0 s\ndeep sensor - radius 24") == 0);
+	KT1_CHECK(text.find("radar - radius 100\narea shield - radius 10, strength 5,000, regeneration 60.0/s, recharge 45.0 s\ndeep sensor - radius 24") == 0);
 	KT1_CHECK(text.find("radar", 5) == std::string::npos);
 	d.params["shd_by_upgrade"] = "1";
 	d.params["abilities"] = "";

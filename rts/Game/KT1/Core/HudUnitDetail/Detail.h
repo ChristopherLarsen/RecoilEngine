@@ -60,10 +60,17 @@ inline std::vector<Row> Regen(const Def& d) {
 	return out;
 }
 
+inline std::string RatesRml(const Def& d) {
+	std::string rows;
+	if (d.buildSpeed > 0.0f) rows += RowRml({"Build rate", InfoNumber(d.buildSpeed) + "/s"});
+	if (d.reclaimSpeed > 0.0f) rows += RowRml({"Reclaim rate", InfoNumber(d.reclaimSpeed) + "/s"});
+	return rows.empty() ? rows : Section("Rates", rows);
+}
+
 inline std::string EconomyRml(const Def& d) {
 	const auto number = [&](const char* key) { return d.Number(key).value_or(0.0f); };
 	const auto flow = [](float metal, float energy) { return "Material " + InfoNumber(metal) + "/s / Power " + InfoNumber(energy) + "/s"; };
-	std::string rows = RowRml({"Cost", "Material " + HudKit::Whole(d.metalCost) + " / Power " + HudKit::Whole(d.energyCost)})
+	std::string rows = RowRml({"Cost", "Material " + HudKit::Amount(d.metalCost) + " / Power " + HudKit::Amount(d.energyCost)})
 		+ RowRml({"Build work", InfoNumber(d.buildTime)});  // seconds also depend on the producer's build rate
 	const float pm = number("eco_production_mass"), pe = number("eco_production_energy");
 	const float um = d.Number("eco_upkeep_mass").value_or(d.metalUpkeep), ue = d.Number("eco_upkeep_energy").value_or(d.energyUpkeep);
