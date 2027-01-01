@@ -7,6 +7,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxBlast.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxBook.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxBridge.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/UnitFxCarrier.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxDamage.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxEmit.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxFrame.cpp"

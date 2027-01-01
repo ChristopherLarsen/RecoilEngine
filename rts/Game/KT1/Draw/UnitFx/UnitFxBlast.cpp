@@ -286,6 +286,10 @@ void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, 
 	Char(s, f, e, pos, radius * Shape::WRECK_CHAR, out);
 }
 
+void ScorchGround(UnitFxState& s, const Frame& f, const Env& e, const Vec3& at, float size, float alpha, float life, DecalOut& out) {
+	if (!e.scars.empty()) Scar(s, f, e, MarkKind::Scorch, at, size, alpha, life, nullptr, out);
+}
+
 float IgniteReach(const UnitFxConfig& c, BlastClass cls) {
 	const CraterRow* row = RowOf(c, cls);
 	return row != nullptr ? row->ignite_reach : 0.0f;

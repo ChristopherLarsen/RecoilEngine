@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Game/KT1/Core/Commander/Carrier.h"
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
@@ -187,6 +188,11 @@ void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, c
 	Core::Fx::Faction faction, uint32_t serial = 0);     // a new unit wreck starts to smoke
 void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out);
 void FeatureGone(UnitFxState& s, int32_t feature);
+// a burnt patch of the biome: size as a decal's, elmos; life in seconds
+void ScorchGround(UnitFxState& s, const Frame& f, const Env& e, const Vec3& at, float size, float alpha, float life, DecalOut& out);
+// the dust, spray and scorch under a carrier ship's engines (UnitFxCarrier.cpp), once a step
+struct CarrierSeen { int32_t unit = -1; float height = 0.0f; bool marked = false; };
+void EmitCarrier(UnitFxState& s, const Frame& f, const Env& e, const Core::Commander::Carrier& c, CarrierSeen& seen, DecalOut& out);
 float IgniteReach(const UnitFxConfig& c, Core::Fx::BlastClass cls);   // plants this near a blast catch fire; 0: none
 Core::Fx::BlastClass BlastClassOf(std::string_view name);             // a class's Lua name; None: unknown
 

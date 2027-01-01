@@ -10,7 +10,9 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Commander/Carrier.h"
 #include "Game/KT1/Core/Commander/CommanderState.h"
+#include "Game/KT1/Host/Snapshot.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 
@@ -84,6 +86,7 @@ public:
 	struct Ship {                     // a dropship def's customParams and its clips: rebuilt at load, not saved
 		float descend = 0, height = 0, open = 0, hold = 0, climb = 0, gone = 0, seconds = 0;
 		float footX = 0, footZ = 0, away = 0;   // the open ramp's foot (model elmos, +x left, +z forward); the walk on from it
+		std::string race;                 // the last letter of its name: its engines' sounds
 		std::string bayPiece;             // the piece whose bind position is the top of the ramp (the bay)
 		Clip landing, cargo, takeoff;     // Landing over the descent, CargoBay from touchdown, Takeoff from liftoff
 	};
@@ -101,6 +104,9 @@ private:
 	void WalkOut(int32_t unit, Core::Commander::Unit& c, int32_t age, int32_t out, int32_t release, float top);   // top: the bay floor, elmos up; 0: on the ground
 	void ReadLong();                  // the long arrival, when the match asks for it
 	bool LongArrival() const { return longPlan.has_value(); }
+	void ShowCarrier(const CUnit& ship, const Core::Commander::Unit& c, const Ship& s, int32_t age, float height);   // for the renderer, and its sounds
+	Snapshot<Core::Commander::Carrier> carriers;   // by team, or any free place; display only
+	int32_t carrierCount = 0;
 	Core::Commander::ShipPlan PlanOf(const Ship& s) const;
 	void PublishControl() const;
 	void UpdateControl(int32_t f);

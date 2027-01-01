@@ -93,6 +93,7 @@ private:
 	void Trails(const DrawContext& ctx, const Frame& f, const Env& e);
 	void Pulse(const DrawContext& ctx, const Frame& f, const Env& e);
 	void Plants(const DrawContext& ctx, const Frame& f, const Env& e);
+	void Carriers(const DrawContext& ctx, const Frame& f, const Env& e);   // the commanders' ships
 	void Gather(const DrawContext& ctx);      // the units in view into `seen`
 	void Tint(const Wreck& wreck) const;
 	void Apply(const DecalOut& out);
@@ -132,6 +133,7 @@ private:
 	std::vector<int32_t> pulsing;             // admitted ambient units, ascending id
 	std::vector<SeenUnit> pulsingNow;
 	std::vector<Wreck> wrecks;                // unit wrecks on the map, ascending feature id
+	std::vector<CarrierSeen> carriers;        // the ships of the last step
 	std::vector<std::string> scars;
 	std::string biome = "meadow";
 	std::map<std::string, std::string_view, std::less<>> terrainBiomes;

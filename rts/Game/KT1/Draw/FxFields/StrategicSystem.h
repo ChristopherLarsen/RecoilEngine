@@ -186,6 +186,7 @@ private:
 	void DrawDecals();
 	void DrawWorld(const DrawContext& ctx);
 	void DrawStrategic(const DrawContext& ctx);
+	void DrawCarriers(const DrawContext& ctx);                    // CarrierDraw.cpp
 	void DrawInterceptors(const CameraFacts& cam);
 	void DrawPools(const DrawContext& ctx);
 	void DrawTactical(const DrawContext& ctx);
