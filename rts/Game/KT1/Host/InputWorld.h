@@ -27,8 +27,6 @@ std::vector<int> AlliedInView();                               // Spring.GetVisi
 struct Sphere { HudUnits::Spot at; float radius = 0; };
 std::optional<Sphere> SphereOf(lua_State* L, int unit);        // the mid position and the radius of a unit in sight
 float RadiusOf(int unit);                                      // Spring.GetUnitRadius
-struct Sizes { int x = 0, z = 0; };
-Sizes SizesOf(int def);
 bool InView(const HudUnits::Spot& at, float radius);           // Spring.IsSphereInView
 
 bool ShieldUp(lua_State* L, int unit);                         // Spring.GetUnitShieldState

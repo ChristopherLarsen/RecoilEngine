@@ -12,13 +12,14 @@
 
 namespace KT1::Core::HudMarks {
 
-constexpr float TALL = 180.0f;             // DESIGN: 22.5 map units; a 1.5 map unit bar stops at 72 px on 1920 x 1080, 192 px on 5120 x 2880
+constexpr float TALL = 180.0f;             // DESIGN: 22.5 map units; the reticle's lines
+constexpr float BAR_TALL = 80.0f;          // DESIGN (owner 2027-01-01: "The health bar is too small"): the bars grow until the view is this high
 constexpr float WIDEST = 0.15f;            // DESIGN: no bar is wider than this share of the view's height (162 px at 1080, 432 px at 2880)
 constexpr float DEEPEST = 0.0125f;         // DESIGN: nor a row of it deeper than this share: a twelfth of that, the default bar's shape
 
 // px one elmo spans, limited; a view height of 0: no limit
-inline float CapScale(float pxPerElmo, float viewHeight) {
-	return viewHeight > 0.0f ? std::min(pxPerElmo, viewHeight / TALL) : pxPerElmo;
+inline float CapScale(float pxPerElmo, float viewHeight, float tall = TALL) {
+	return viewHeight > 0.0f ? std::min(pxPerElmo, viewHeight / tall) : pxPerElmo;
 }
 // the share of its world size a mark's line keeps, given the elmos one px spans there
 inline float CapShare(float elmosPerPx, float viewHeight) {

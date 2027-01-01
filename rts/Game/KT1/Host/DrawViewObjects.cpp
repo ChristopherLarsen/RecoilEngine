@@ -67,6 +67,13 @@ bool DrawView::UnitDefParam(int defId, const std::string& key, std::string_view&
 	return def != nullptr && FindParam(*def, key, out);
 }
 
+Core::HudMarks::Drawn DrawView::UnitDefDrawn(int defId) const {
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
+	const S3DModel* model = (def != nullptr) ? def->LoadModel() : nullptr;
+	if (model == nullptr) return {};
+	return Core::HudMarks::DrawnOf({model->mins.x, model->mins.y, model->mins.z}, {model->maxs.x, model->maxs.y, model->maxs.z});
+}
+
 float DrawView::UnitDefModelHeight(int defId) const {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
 	if (def == nullptr) return 0.0f;

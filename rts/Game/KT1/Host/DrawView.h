@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/DrawHost/IdBits.h"
+#include "Game/KT1/Core/HudMarks/MarkSize.h"
 #include "Game/KT1/Host/DrawReads.h"
 #include "Game/KT1/Host/Snapshot.h"
 #include "System/float3.h"
@@ -117,6 +118,7 @@ public:
 	int UnitDefCount() const;
 	bool UnitDefInfo(int defId, UnitDefView& out) const;
 	bool UnitDefParam(int defId, const std::string& key, std::string_view& out) const;   // false: no such def or key
+	Core::HudMarks::Drawn UnitDefDrawn(int defId) const;     // the model's reach at rest; all 0: none
 	float UnitDefModelHeight(int defId) const;               // loads the model the first time; 0: none
 	float UnitDefModelRadius(int defId) const;               // UnitDefs[].radius: loads the model the first time; 0: none
 	int FeatureDefCount() const;

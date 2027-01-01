@@ -190,10 +190,6 @@ float RadiusOf(int id) {
 	const auto* u = Unit(id);
 	return u == nullptr ? 0.0f : u->radius;
 }
-Sizes SizesOf(int id) {
-	const auto* d = unitDefHandler->GetUnitDefByID(id);
-	return d == nullptr ? Sizes{} : Sizes{d->xsize, d->zsize};
-}
 bool InView(const HudUnits::Spot& at, float radius) { return camera->InView(float3(at.x, at.y, at.z), radius); }
 
 bool ShieldUp(lua_State*, int id) {

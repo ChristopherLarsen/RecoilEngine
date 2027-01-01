@@ -21,6 +21,7 @@ std::optional<HudUnits::Spot> BracketPlace(lua_State* L, int unit);   // interpo
 float ReticleFloor(lua_State* L, int unit);             // lowest height a selection mark may sit at: model bottom, waterline when afloat; -inf: none
 float PixelWidth(const HudUnits::Spot& at);              // world units per screen pixel at this depth
 bool OnScreen(lua_State* L, int unit, float radius);     // Spring.IsUnitVisible(unit, radius, false)
+float ReticleHalf(int unit);                             // half the selection corners' square, from the model at rest (Core/HudMarks/MarkSize.h)
 float SelectionSize(int unit);                           // the selection volume's longer ground side, 0: none
 float Radius(int unit);
 

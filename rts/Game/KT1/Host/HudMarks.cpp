@@ -3,6 +3,8 @@
 #include "HudMarks.h"
 #include "HudMatchReads.h"
 
+#include "Game/KT1/Core/HudMarks/MarkSize.h"
+
 #include <limits>
 #include "Fakes.h"
 
@@ -97,6 +99,14 @@ bool OnScreen(lua_State* L, int id, float radius) {
 	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
 	const bool seen = ally < 0 ? CLuaHandle::GetHandleFullRead(L) : (unit->losStatus[ally] & LOS_INLOS) != 0;
 	return seen && camera->InView(unit->drawMidPos, radius);
+}
+float ReticleHalf(int id) {
+	const auto* unit = Unit(id);
+	if (unit == nullptr) return 0.0f;
+	Core::HudMarks::Drawn drawn;
+	if (const auto* m = unit->model; m != nullptr) drawn = Core::HudMarks::DrawnOf({m->mins.x, m->mins.y, m->mins.z}, {m->maxs.x, m->maxs.y, m->maxs.z});
+	const auto* def = unit->unitDef;
+	return Core::HudMarks::ReticleHalf(drawn, def->IsImmobileUnit() ? static_cast<float>(std::max(def->xsize, def->zsize)) * HALF_SQUARE : 0.0f);
 }
 float SelectionSize(int id) {
 	const auto* unit = Unit(id);

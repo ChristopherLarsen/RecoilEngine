@@ -6,7 +6,7 @@
 //             Lua's place among the HUD widgets) calls UnitBars::Draw, and its steps set the options.
 // Switch:     mod option kt1_unitbars = 0 / 1 (default). Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels); per def
-//             customParams hud_bar_size / hud_bar_height / hud_bar_offset (elmos, the blueprint LifeBar values)
+//             customParams hud_bar_size / hud_bar_height (elmos, the blueprint LifeBar values)
 // Reads:      DrawView and FrameFacts only; the HUD's choices and its effective selection from the HudBars panel (Options, Draw); the level-of-
 //             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
 // Draws:      from the HudBars panel (the Screen phase only keeps the frame's view and facts), in the Lua visible quad
@@ -66,7 +66,6 @@ constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
 constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
-constexpr float BAR_CLEAR = 2.0f;          // DESIGN (owner 2026-12-19): elmos between the model's drawn sphere and the bar
 
 // the unit parameters read for every bar, each frame: made once, since the longer ones would each take memory at every read
 namespace Param {
@@ -129,12 +128,11 @@ void main() { frag = vColour; }
 // per def, read once: what the widget read of UnitDefs each frame
 struct DefFacts {
 	bool known = false;
-	float size = 0.0f;             // customParams.hud_bar_size, elmos (PARITY:BAR-SIZE LifeBarSize); 0: the config's
-	float height = 0.0f;           // customParams.hud_bar_height (LifeBarHeight)
-	float offset = 0.0f;           // customParams.hud_bar_offset (LifeBarOffset)
+	float size = 0.0f;             // elmos: customParams.hud_bar_size (PARITY:BAR-SIZE LifeBarSize, else the config's), at least the model's width
+	float height = 0.0f;           // customParams.hud_bar_height (LifeBarHeight), else the config's
+	Core::HudMarks::Drawn drawn;   // the model at rest: where the bar stands goes by it, never by the moving model
 	float shieldMax = 0.0f;        // customParams.shd_max_health
 	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
-	float modelHeight = 0.0f;      // the model's height, elmos (a ghost's bar clearance)
 	bool noModel = false;          // no model to draw: a bar there would float over nothing (parity: bars only on drawn units)
 	bool hideBars = false;         // customParams.hud_hide_bars (recheck 02-007: this unit never shows a life bar)
 };
@@ -284,12 +282,13 @@ private:
 			std::string_view s;
 			if (view.UnitDefParam(id, "hud_bar_size", s)) ParseNumber(s, d.size);
 			if (view.UnitDefParam(id, "hud_bar_height", s)) ParseNumber(s, d.height);
-			if (view.UnitDefParam(id, "hud_bar_offset", s)) ParseNumber(s, d.offset);
+			d.drawn = view.UnitDefDrawn(id);
+			d.size = Core::HudMarks::BarWidth(d.drawn, d.size > 0.0f ? d.size : config.width);
+			d.height = Core::HudMarks::BarHeight(d.size, d.height > 0.0f ? d.height : config.height);
 			if (view.UnitDefParam(id, "shd_max_health", s)) ParseNumber(s, d.shieldMax);
 			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
 			d.hideBars = view.UnitDefParam(id, "hud_hide_bars", s) && s == "1";
 			d.noModel = info.modelName.empty() || !(height > 0.0f);
-			d.modelHeight = height;
 		}
 	}
 
@@ -387,20 +386,10 @@ private:
 			else if (u.mine && UnitWorkProgress(id, v)) u.work = v;
 			else if (u.mine && upgrade >= 0.0f) u.work = upgrade;
 			if (u.mine && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018
-			// PARITY:BAR-SIZE the drawn position dropped by (def offset + ui offset) along the camera's up axis, then
-			// projected; the size is world units at that depth
+			// DESIGN (owner 2026-12-19 and 2027-01-01, over PARITY:BAR-SIZE): just under the model at rest, along the camera's up
+			// axis; then projected, its size in world units at that depth
 			if (d != nullptr) { u.barSize = d->size; u.barHeight = d->height; }
-			float drop = ((d != nullptr) ? d->offset : 0.0f) + config.offset;
-			// DESIGN (owner 2026-12-19, over PARITY:BAR-SIZE): a bar never covers its unit. It drops at least to just under
-			// the model's drawn bounding sphere (seen along the view), so the bar's top edge clears the model.
-			UnitView shape;
-			if (view.Unit(id, shape)) {
-				const float3 mid = st.drawPos + (shape.drawMidPos - shape.drawPos);
-				const float half = HALF * ((d != nullptr && d->height > 0.0f) ? d->height : config.height);
-				const float under = shape.drawRadius + half + BAR_CLEAR - (mid - st.drawPos).dot(cam.up);
-				drop = std::max(drop, under);
-			}
-			const float3 at = st.drawPos - cam.up * drop;
+			const float3 at = Under(cam, st.drawPos, d);
 			Project(cam, at, u.screen);
 			float side[3];
 			Project(cam, at + cam.right, side);   // one elmo along the view's x axis
@@ -444,14 +433,7 @@ private:
 			u.ghostBuild = ghost.build;
 			u.barSize = d->size;
 			u.barHeight = d->height;
-			// DESIGN: no drawn sphere for a ghost; the def's model height stands in for it (half above the base as the
-			// sphere's middle, half as its radius), so the bar clears the ghost as the live bar clears its unit
-			const float3 base(record.x, view.GroundHeight(record.x, record.z), record.z);
-			const float radius = HALF * d->modelHeight;
-			const float half = HALF * (d->height > 0.0f ? d->height : config.height);
-			const float under = radius + half + BAR_CLEAR - (float3(0.0f, radius, 0.0f)).dot(cam.up);
-			const float drop = std::max(d->offset + config.offset, under);
-			const float3 at = base - cam.up * drop;
+			const float3 at = Under(cam, float3(record.x, view.GroundHeight(record.x, record.z), record.z), d);
 			const float4 clip = cam.viewProj * float4(at, 1.0f);
 			if (!(clip.w > 0.0f)) continue;   // behind the camera
 			Project(cam, at, u.screen);
@@ -465,6 +447,15 @@ private:
 				continue;
 			CB::AddUnitBars(state, config, options, u);
 		}
+	}
+
+	// the bar's middle for a unit that stands at `base`: nothing of the unit but its place and its def goes in
+	float3 Under(const CameraFacts& cam, const float3& base, const DefFacts* d) const {
+		const float half = HALF * ((d != nullptr) ? d->height : config.height);
+		const float3 toCamera = (cam.pos - base).SafeNormalize();
+		const float upY = (cam.up - toCamera * cam.up.dot(toCamera)).SafeNormalize().y;
+		const float drop = Core::HudMarks::BarDrop((d != nullptr) ? d->drawn : Core::HudMarks::Drawn{}, upY, half);
+		return base - cam.up * drop;
 	}
 
 	// Spring.WorldToScreenCoords (CCamera::CalcViewPortCoordinates)

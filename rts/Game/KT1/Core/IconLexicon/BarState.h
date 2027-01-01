@@ -25,9 +25,10 @@ struct BarConfig {
 	float bad_cutoff = 0.25f;                 // PARITY:BAR-CUT ui_LifeBarBadCutoff: above it medium, else bad
 	float width = 12.0f;                      // PARITY:BAR-SIZE ui_LifebarWidth 1.5 MU, elmos, where a def has no hud_bar_size
 	float height = 1.0f;                      // PARITY:BAR-SIZE ui_lifebarHeight 0.125 MU, elmos, where no hud_bar_height
-	float offset = 0.8f;                      // PARITY:BAR-SIZE ui_LifebarOffset 0.1 MU, elmos, added to hud_bar_offset
 	float gap = 2.0f;                         // PARITY:BAR-ROW kLifebarRowGap: px between rows
-	float inset = 1.0f;                       // PARITY:BAR-ROW the fill's inset from its backdrop's left and top, px
+	float inset = 1.0f;                       // PARITY:BAR-ROW the fill's inset from its row's left and top, px
+	float outline = 2.0f;                     // DESIGN (owner 2027-01-01: "a 50% thicker black outline", the original's is 1): px of black
+	                                          // round every fill; whole px, so 1.5 is 2. It grows outward: the fill keeps its size
 	float min_fill = 2.0f;                    // PARITY:BAR-ROW kLifebarMinFillHeight, px
 	float fuel_blink_rate = 0.1f;             // PARITY:BAR-FUEL ui_FuelEmptyBlinkRate, cycles per sim tick (10 a second)
 	float critical_mark[2] = {4.0f, 2.0f};    // REQ UI-GAP-002 v4 R7: with a colour-vision palette only, the marker's left and right, px left of the bar
@@ -52,9 +53,9 @@ struct BarConfig {
 		s.Field("bad_cutoff", bad_cutoff);
 		s.Field("width", width);
 		s.Field("height", height);
-		s.Field("offset", offset);
 		s.Field("gap", gap);
 		s.Field("inset", inset);
+		s.Field("outline", outline);
 		s.Field("min_fill", min_fill);
 		s.Field("fuel_blink_rate", fuel_blink_rate);
 		s.Field("critical_mark", critical_mark);
@@ -124,8 +125,8 @@ struct BarUnitFacts {
 	float pxPerElmo = 0.0f;            // view px one elmo spans at the unit's depth (the original's 1 / viewport row 2)
 	float viewHeight = 0.0f;           // view px; 0: the bar has no size limit
 	float iconFoot = 0.0f;             // the lower edge of the unit's drawn strategic icon, view px y (up); 0: none drawn
-	float barSize = 0.0f;              // elmos, the def's hud_bar_size; 0: the config's width
-	float barHeight = 0.0f;            // elmos, the def's hud_bar_height; 0: the config's height
+	float barSize = 0.0f;              // elmos (Core/HudMarks/MarkSize.h); 0: the config's width
+	float barHeight = 0.0f;            // elmos; 0: the config's height
 };
 
 enum class HealthBand : uint8_t { Healthy, Damaged, Critical };

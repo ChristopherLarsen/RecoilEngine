@@ -240,12 +240,9 @@ KT1_CASE("INPUT-RETICLE-CAP", "owner 2026-12-26: close up the reticle's arms and
 	KT1_CHECK(far[0].x == 5 && close[0].x == 7.5f && far[1].z == 10 && close[1].z == 10 && close[2].x == 10);
 }
 
-KT1_CASE("INPUT-RETICLE-CORNERS", "W017 geometry controls for radius, footprint, mirrored corners and physical zoom cap") {
+KT1_CASE("INPUT-RETICLE-CORNERS", "W017 geometry controls for mirrored corners and physical zoom cap") {
 	using KT1::Core::HudMarks::CapShare;
 	const auto closeTo = [](float a, float b) { return std::abs(a - b) < 0.0001f; };
-	// Synthetic dimensions exercise each bound, including a long footprint turned through 90 degrees.
-	KT1_CHECK(closeTo(ReticleHalf(2, 2, 3), 6) && closeTo(ReticleHalf(2, 2, 20), 18));
-	KT1_CHECK(closeTo(ReticleHalf(4, 16, 20), 36.8f) && closeTo(ReticleHalf(16, 4, 20), 36.8f));
 	for (float half: {6.0f, 18.0f, 36.8f}) {
 		for (float height: {720.0f, 1080.0f}) {
 			for (float span: {360.0f, 180.0f, 90.0f}) {

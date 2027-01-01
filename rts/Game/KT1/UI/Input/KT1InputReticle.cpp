@@ -27,9 +27,6 @@ namespace U = HudUnits;
 constexpr char NAME[] = "InputReticle";
 constexpr size_t MOST = 400;              // DESIGN: drawn a frame
 constexpr float LIFT = 1.5f, STEP = 6.0f, GLOW = 0.6f;     // DESIGN: elmos (glow 1.0 until owner 2026-12-09: thinner lines)
-// DESIGN (owner 2026-12-09, "fix the skew"): at least the selection volume's ground square (the share UnitMarks gives its
-// corner brackets), so a model taller than its footprint (the commander) does not hide the far corners
-constexpr float SELECTION_SHARE = 0.375f;
 constexpr float WHITE = 0.95f, DARK = 0.7f;                // DESIGN: the stroke's and the glow's opacity
 constexpr float AROUND = 1.5f, OFFSET = -4.0f;             // DESIGN: view test, depth bias
 constexpr I::Xz SIGNS[] = {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -1.0f}};
@@ -84,8 +81,7 @@ private:
 			if (list.size() >= MOST) break;
 			const auto p = HudMarks::BracketPlace(L, u);
 			if (!p) continue;
-			const auto size = Input::SizesOf(U::Seen(u).def);
-			const float half = std::max(I::ReticleHalf(size.x, size.z, Input::RadiusOf(u)), HudMarks::SelectionSize(u) * SELECTION_SHARE);
+			const float half = HudMarks::ReticleHalf(u);
 			const float base = HudMarks::ReticleFloor(L, u);
 			const U::Spot ground{p->x, std::max(U::Height(p->x, p->z), base), p->z};
 			if (!Input::InView(ground, half * AROUND)) continue;

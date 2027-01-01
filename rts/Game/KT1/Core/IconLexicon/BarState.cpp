@@ -137,25 +137,29 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	const float a = 1.0f;   // PARITY:BAR-COLOUR opaque, no fade
 	// PARITY:BAR-SIZE world size at the unit's depth; the anchor snapped to whole px (y down in the original: floor there)
 	// DESIGN (owner 2026-12-26): close up it stops growing (ZoomCap.h)
-	const float scale = HudMarks::CapScale(u.pxPerElmo, u.viewHeight);
+	const float scale = HudMarks::CapScale(u.pxPerElmo, u.viewHeight, HudMarks::BAR_TALL);
 	float W = (u.barSize > 0.0f ? u.barSize : c.width) * scale;
 	float H = (u.barHeight > 0.0f ? u.barHeight : c.height) * scale;
 	if (u.viewHeight > 0.0f) {
 		W = std::min(W, HudMarks::WIDEST * u.viewHeight);
 		H = std::min(H, HudMarks::DEEPEST * u.viewHeight);
 	}
-	const float left = std::floor(u.screen[0]) - W * HALF;
-	float top = std::ceil(u.screen[1]) + H * HALF;   // y up: the top edge of the health row
-	if (u.iconFoot > 0.0f) top = std::min(top, std::floor(u.iconFoot) - c.gap);   // DESIGN: below the unit's icon, never on it
+	W = std::max(1.0f, std::round(W));     // DESIGN: whole px, so the outline is as thick on every side
+	H = std::max(1.0f, std::round(H));
+	const float rim = std::max(0.0f, c.outline - c.inset);   // the black outside the original's row
+	const float left = std::floor(u.screen[0]) - std::floor(W * HALF);
+	float top = std::ceil(u.screen[1]) + std::floor(H * HALF);   // y up: the top edge of the health row
+	if (u.iconFoot > 0.0f) top = std::min(top, std::floor(u.iconFoot) - c.gap - rim);   // DESIGN: below the unit's icon, never on it
 	Row rows[MAX_ROWS - 1];
 	const int extra = ExtraRows(c, u, rows);
-	const float pitch = H + c.gap;
-	s.healthShown.push_back(u.id);
-	for (int r = 0; r <= extra; ++r)   // PARITY:BAR-ROW backdrops first
-		Rect(s, left, top - r * pitch - H, left + W, top - r * pitch, c.backdrop, c.backdrop[3] * a);
 	// PARITY:BAR-ROW fills: from one px in to f * (W - 1); one px down to max(2, H - 1)
 	const float track = W - 1.0f;
 	const float fillDepth = std::max(c.min_fill, H - c.gap + 1.0f);
+	const float depth = std::max(H, fillDepth + c.inset);    // the row under the fill, also where the fill is deeper than the row
+	const float pitch = depth + 2.0f * rim + c.gap;
+	s.healthShown.push_back(u.id);
+	for (int r = 0; r <= extra; ++r)   // PARITY:BAR-ROW backdrops first
+		Rect(s, left - rim, top - r * pitch - depth - rim, left + W + rim, top - r * pitch + rim, c.backdrop, c.backdrop[3] * a);
 	auto fill = [&](int r, float f, const float rgb[3]) {
 		const float rowTop = top - r * pitch;
 		Rect(s, left + c.inset, rowTop - fillDepth, left + f * track, rowTop - c.inset, rgb, a);
@@ -168,7 +172,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	if (u.mine && u.hasFuel) s.fuels += 1;
 	const float rowBottom = top - H;
 	if (o.paletteChosen && b == HealthBand::Critical)   // REQ UI-GAP-002 v4 R7: a marker besides the hue
-		Rect(s, left - c.critical_mark[0], rowBottom, left - c.critical_mark[1], top, HealthColour(c, o, b), a);
+		Rect(s, left - rim - c.critical_mark[0], rowBottom, left - rim - c.critical_mark[1], top, HealthColour(c, o, b), a);
 	const bool counting = u.selfDestructSeconds >= 0.0f;
 	const bool cancelled = !counting && u.selfDestructCancelAge >= 0.0f && u.selfDestructCancelAge < c.countdown_cancel_s;
 	if (u.allied && (counting || cancelled)) {   // whole seconds rounded up, above the bar; after a cancel the word fades out
@@ -178,7 +182,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		t.cancelled = cancelled;
 		t.seconds = counting ? static_cast<int32_t>(std::ceil(u.selfDestructSeconds - TEXT_EPS)) : 0;
 		t.x = std::floor(u.screen[0]);
-		t.y = top + c.text_offset;
+		t.y = top + rim + c.text_offset;
 		t.size = c.text_size;
 		t.colour[0] = c.countdown[0]; t.colour[1] = c.countdown[1]; t.colour[2] = c.countdown[2];
 		t.colour[3] = cancelled ? a * (1.0f - u.selfDestructCancelAge / c.countdown_cancel_s) : a;

@@ -1,7 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Core/IconLexicon/BarState, engine-free: the original's life bars as rectangles (game-build docs/parity/unit-bars.md;
 // UNITDRAW D11; UI-GAP-002 v4 R3/R5/R7, CAM-003 v4 R2, ORD-010 R4). Expected values are the original's arithmetic
-// (DrawUnitLifebars): W = size * px, H = height * px, rows H + 2 apart, fills inset 1 px to f * (W - 1).
+// (DrawUnitLifebars): W = size * px, H = height * px, fills inset 1 px to f * (W - 1); the black
+// reaches one px further out than the original's (owner 2027-01-01), so rows are H + 4 apart.
 
 #include "../KT1Test.h"
 
@@ -17,7 +18,7 @@ using KT1::Core::IconLexicon::HudOptions;
 
 namespace {
 
-// 4 px an elmo: the default bar is 12 x 1 elmos = 48 x 4 px; left 500 - 24 = 476, health row 298..302 (y up)
+// 4 px an elmo: the default bar is 12 x 1 elmos = 48 x 4 px; left 500 - 24 = 476, health row 298..302 (y up), its black 475..525 x 297..303
 BarUnitFacts Own(float hp = 100, float max = 100) {
 	BarUnitFacts u;
 	u.id = 7;
@@ -48,7 +49,7 @@ std::vector<BarInstance> Draw(const BarUnitFacts& u, HudOptions o = {}) {
 
 // the fill of row r (0: health) for fraction f at the fixture's size
 bool FillIs(const BarInstance& b, int r, float f) {
-	const float top = 302 - 6 * r;
+	const float top = 302 - 8 * r;
 	return RectIs(b, 477, top - 3, 476 + f * 47, top - 1);
 }
 
@@ -91,14 +92,14 @@ KT1_CASE("BARS-CUT", "PARITY:BAR-LOD no bars at or beyond 200 map units times th
 KT1_CASE("BARS-GEOMETRY", "PARITY:BAR-ROW centred on the anchor, backdrop then fill inset 1 px to f * (W - 1), max(2, H - 1) deep") {
 	auto r = Draw(Own());
 	KT1_CHECK_EQ(r.size(), size_t(2));
-	KT1_CHECK(RectIs(r[0], 476, 298, 524, 302));
+	KT1_CHECK(RectIs(r[0], 475, 297, 525, 303));
 	KT1_CHECK(FillIs(r[1], 0, 1));
 	r = Draw(Own(50));
 	KT1_CHECK(FillIs(r[1], 0, 0.5f));
 	BarUnitFacts u = Own();
 	u.screen[0] = 500.7f; u.screen[1] = 299.2f;   // the anchor snaps: x down, y up (the original floors y down)
 	r = Draw(u);
-	KT1_CHECK(RectIs(r[0], 476, 298, 524, 302));
+	KT1_CHECK(RectIs(r[0], 475, 297, 525, 303));
 }
 
 KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height in elmos, times px per elmo; no UI scale") {
@@ -110,11 +111,10 @@ KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height i
 	o.uiScale = 2.0f;   // the original has no UI factor on world bars
 	const auto r = Draw(u, o);
 	KT1_CHECK_EQ(r.size(), size_t(2));
-	KT1_CHECK(r[0].rect[0] == 464 && r[0].rect[2] == 536);
-	KT1_CHECK(std::fabs((r[0].rect[3] - r[0].rect[1]) - 1.2f) < 1e-4f);   // float steps are ~3e-5 at y ~300 px
-	KT1_CHECK(std::fabs((r[1].rect[3] - r[1].rect[1]) - 1.0f) < 1e-4f);   // fill at least 2 px down from 1 px in
+	KT1_CHECK(r[0].rect[0] == 463 && r[0].rect[2] == 537);
+	KT1_CHECK(r[0].rect[3] - r[0].rect[1] == 5 && r[1].rect[3] - r[1].rect[1] == 1);   // a one px fill and two px of black on each side
 	u.pxPerElmo = 1;    // further away: half the size
-	KT1_CHECK(Draw(u, o)[0].rect[2] == 518);
+	KT1_CHECK(Draw(u, o)[0].rect[2] == 519);
 	u.pxPerElmo = 0;    // no size: nothing drawn
 	KT1_CHECK(Draw(u, o).empty());
 }
@@ -122,26 +122,44 @@ KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height i
 KT1_CASE("BARS-ZOOM-CAP", "owner 2026-12-26: close up a bar stops growing; the same bar further out is untouched") {
 	BarUnitFacts u = Own();
 	u.viewHeight = 1080;
-	KT1_CHECK(RectIs(Draw(u)[0], 476, 298, 524, 302));   // 4 px an elmo, under the limit of 1080 / 180 = 6
+	KT1_CHECK(RectIs(Draw(u)[0], 475, 297, 525, 303));   // 4 px an elmo, under the limit of 1080 / 80 = 13.5
 	const auto size = [&](float px, float view, int axis) {
 		u.pxPerElmo = px;
 		u.viewHeight = view;
 		const auto r = Draw(u);
 		return r[0].rect[axis + 2] - r[0].rect[axis];
 	};
-	KT1_CHECK(size(36, 1080, 0) == 72 && size(36, 1080, 1) == 6 && size(400, 1080, 0) == 72);
-	KT1_CHECK(size(97, 2880, 0) == 192 && size(97, 2880, 1) == 16);   // the owner's screenshot: 1160 x 97 px before
+	KT1_CHECK(size(36, 1080, 0) == 164 && size(36, 1080, 1) == 16 && size(400, 1080, 0) == 164);
+	KT1_CHECK(size(97, 2880, 0) == 434 && size(97, 2880, 1) == 38);   // the owner's screenshot: 1160 x 97 px before
 	u.barSize = 160;    // the widest bar of the roster, 20 map units: held by the share of the view
 	u.barHeight = 8;
-	KT1_CHECK(std::fabs(size(36, 1080, 0) - 162.0f) < 1e-3f && std::fabs(size(36, 1080, 1) - 13.5f) < 1e-3f);
+	KT1_CHECK(size(36, 1080, 0) == 164 && size(36, 1080, 1) == 16);
+}
+
+KT1_CASE("BARS-OUTLINE", "owner 2027-01-01: thicker black, the same on all four sides of every row, at any size") {
+	for (const float px: {0.7f, 1.3f, 4.0f, 9.7f}) for (const float y: {299.2f, 300.0f}) {
+		BarUnitFacts u = Own();
+		u.screen[1] = y;
+		u.pxPerElmo = px;
+		u.hasFuel = true;
+		u.fuel = 1;
+		const auto r = Draw(u);
+		KT1_CHECK_EQ(r.size(), size_t(4));
+		for (size_t i = 0; i < 2; ++i) {
+			const auto &black = r[i].rect, &fill = r[i + 2].rect;
+			KT1_CHECK(fill[0] - black[0] == 2 && black[2] - fill[2] == 2 && black[3] - fill[3] == 2 && fill[1] - black[1] == 2);
+			KT1_CHECK(fill[3] > fill[1] && fill[2] > fill[0]);
+		}
+		KT1_CHECK_EQ(r[0].rect[1] - r[1].rect[3], 2.0f);   // the rows stay apart
+	}
 }
 
 KT1_CASE("BARS-UNDER-ICON", "a bar whose unit shows its strategic icon starts below the icon's foot") {
 	BarUnitFacts u = Own();
 	u.iconFoot = 290;
-	KT1_CHECK(RectIs(Draw(u)[0], 476, 284, 524, 288));
+	KT1_CHECK(RectIs(Draw(u)[0], 475, 282, 525, 288));
 	u.iconFoot = 320;   // the bar hangs lower already
-	KT1_CHECK(RectIs(Draw(u)[0], 476, 298, 524, 302));
+	KT1_CHECK(RectIs(Draw(u)[0], 475, 297, 525, 303));
 }
 
 KT1_CASE("BARS-ALLY", "PARITY:BAR-VIS allied units always show, at full health and unselected too") {
@@ -212,12 +230,12 @@ KT1_CASE("BARS-ATTACHED", "18-045: mounted units follow the option and stowed un
 	KT1_CHECK(!o.ShowsAttachment(false) && !o.ShowsAttachment(true));
 }
 
-KT1_CASE("BARS-FACTORY", "PARITY:BAR-ROW a producing factory: health, then work 6 px lower; backdrops first") {
+KT1_CASE("BARS-FACTORY", "PARITY:BAR-ROW a producing factory: health, then work 8 px lower; backdrops first") {
 	BarUnitFacts u = Own();
 	u.work = 0.25f;
 	const auto r = Draw(u);
 	KT1_CHECK_EQ(r.size(), size_t(4));
-	KT1_CHECK(RectIs(r[0], 476, 298, 524, 302) && RectIs(r[1], 476, 292, 524, 296));
+	KT1_CHECK(RectIs(r[0], 475, 297, 525, 303) && RectIs(r[1], 475, 289, 525, 295));
 	KT1_CHECK(FillIs(r[2], 0, 1) && FillIs(r[3], 1, 0.25f));
 	KT1_CHECK(ColourIs(r[3], BarConfig{}.progress));
 	u.work = 0;         // no work done yet: no row, as the original's "above 0"
@@ -316,7 +334,7 @@ KT1_CASE("BARS-SHIELD", "PARITY:BAR-ROW a shield is row 2; row 3 is fuel where t
 	u.work = 0.25f;
 	auto r = Draw(u);
 	KT1_CHECK_EQ(r.size(), size_t(6));
-	KT1_CHECK(RectIs(r[2], 476, 286, 524, 290));
+	KT1_CHECK(RectIs(r[2], 475, 281, 525, 287));
 	KT1_CHECK(FillIs(r[4], 1, 0.5f) && ColourIs(r[4], c.shield));
 	KT1_CHECK(FillIs(r[5], 2, 0.25f) && ColourIs(r[5], c.progress));
 	u.hasFuel = true; u.fuel = 0.75f;
@@ -342,7 +360,7 @@ KT1_CASE("BARS-CRITICAL-PALETTE", "R7: with a colour-vision palette a bad unit a
 	o.paletteChosen = true;
 	const auto r = Draw(Own(20), o);
 	KT1_CHECK_EQ(r.size(), size_t(3));
-	KT1_CHECK(RectIs(r[2], 472, 298, 474, 302));
+	KT1_CHECK(RectIs(r[2], 471, 298, 473, 302));
 }
 
 KT1_CASE("BARS-COUNTDOWN", "ORD-010 R4: the self-destruct seconds, rounded up, above the bar") {
@@ -353,7 +371,7 @@ KT1_CASE("BARS-COUNTDOWN", "ORD-010 R4: the self-destruct seconds, rounded up, a
 	AddUnitBars(s, BarConfig{}, HudOptions{}, u);
 	KT1_CHECK_EQ(s.texts.size(), size_t(1));
 	KT1_CHECK_EQ(s.texts[0].seconds, 3);
-	KT1_CHECK(s.texts[0].x == 500 && s.texts[0].y == 306 && s.texts[0].size == 12);
+	KT1_CHECK(s.texts[0].x == 500 && s.texts[0].y == 307 && s.texts[0].size == 12);
 	u.selfDestructSeconds = 3.0f;
 	AddUnitBars(s, BarConfig{}, HudOptions{}, u);
 	KT1_CHECK_EQ(s.texts[1].seconds, 3);

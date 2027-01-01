@@ -253,10 +253,6 @@ inline int CursorSize(float viewHeight, float scale) {
 
 // the selection reticle (all DESIGN, docs/ui/SELECTION-RETICLE.md)
 struct Xz { float x = 0, z = 0; };
-inline float ReticleHalf(int xsize, int zsize, float radius) {
-	constexpr float LEAST = 6.0f, PAD = 1.15f, SHARE = 0.9f;                     // DESIGN: elmos, margins
-	return std::max({LEAST, static_cast<float>(std::max(xsize, zsize)) * 2.0f * PAD, radius * SHARE});   // DESIGN: the def's sizes are half squares
-}
 inline float ReticleStroke(float half, float pixel = 0.0f) {
 	constexpr float SHARE = 0.05f, LEAST = 0.6f, MOST = 3.5f;                    // DESIGN: elmos (owner 2026-12-09: half the old width, "they do look thick")
 	// Keep the half-weight white line legible up to the icon handoff. Cap it before the corners fill in.
@@ -266,8 +262,8 @@ inline float ReticleStroke(float half, float pixel = 0.0f) {
 using Bracket = std::array<Xz, 4>;
 // share: what the arms keep of their length close up (Core/HudMarks/ZoomCap.h); the square always goes round the unit
 inline Bracket ReticleBracket(float half, float sx, float sz, float share = 1.0f) {
-	constexpr float ARM = 0.5f, CHAMFER = 0.4f;                                  // DESIGN: shares
-	const float arm = half * ARM * share, c = arm * CHAMFER;
+	constexpr float ARM = 0.5f, CHAMFER = 0.4f, LEAST = 0.25f;                   // DESIGN: shares; an arm never shrinks to a dot
+	const float arm = half * ARM * std::max(share, LEAST), c = arm * CHAMFER;
 	return {{{sx * (half - arm), sz * half}, {sx * (half - c), sz * half}, {sx * half, sz * (half - c)}, {sx * half, sz * (half - arm)}}};
 }
 // mitred offsets (a unit half-width) of a polyline's points

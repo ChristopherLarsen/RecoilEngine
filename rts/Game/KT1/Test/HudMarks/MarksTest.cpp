@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudMarks/Contours.h"
 #include "Game/KT1/Core/HudMarks/CrystalOutcrop.h"
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
+#include "Game/KT1/Core/HudMarks/MarkSize.h"
 #include "Game/KT1/Core/HudMarks/Marks.h"
 
 using namespace KT1::Core::HudMarks;
@@ -40,6 +41,26 @@ KT1_CASE("MARKS-WATER-HEIGHT", "pings, markers, waypoints and previews stand on 
 KT1_CASE("MARKS-SITE-HEIGHT", "a floating structure's site stands on the water surface, a sea-bed structure's on the floor") {
 	KT1_CHECK(SiteHeight(-120.0f, true) == 0.0f && SiteHeight(-120.0f, false) == -120.0f);
 	KT1_CHECK(SiteHeight(35.0f, true) == 35.0f && SiteHeight(35.0f, false) == 35.0f);
+}
+
+// model boxes at rest, elmos (synthetic, near the real ones)
+KT1_CASE("MARKS-SIZE-CORNERS", "owner 2027-01-01: the selection corners fit the drawn unit: no smallest size of 6, no height counted as width") {
+	const Drawn engineer = DrawnOf({-2.4f, 0, -3.2f}, {2.4f, 2.9f, 3.8f}), tower{3.3f, 3.3f, 13.4f}, ship{60, 12, 23};
+	KT1_CHECK(Near(engineer.ahead, 3.8f) && Near(engineer.aside, 2.4f) && Near(engineer.top, 2.9f));
+	KT1_CHECK(ReticleHalf(engineer, 0) > engineer.Long() && ReticleHalf(engineer, 0) < 1.2f * engineer.Long());
+	KT1_CHECK(Near(ReticleHalf(tower, 4), 4.6f));       // a structure's corners go round its ground
+	KT1_CHECK(Near(ReticleHalf(ship, 0), 48 * 1.15f));
+	KT1_CHECK(ReticleHalf(Drawn{}, 0) > 0 && ReticleHalf(DrawnOf({1e4f, 1e4f, 1e4f}, {-1e4f, -1e4f, -1e4f}), 0) < 3);   // no model
+}
+
+KT1_CASE("MARKS-SIZE-BAR", "owner 2027-01-01: the bar hangs close under the unit, clear of its model, and is as wide as the unit") {
+	const Drawn tank{5.2f, 3.5f, 5.2f}, walker{9.6f, 18, 43};
+	const float above = BarDrop(tank, 0, 0.35f), tilted = BarDrop(tank, 0.5f, 0.35f);
+	KT1_CHECK(above > tank.Reach() && above < tank.Long() + 1);
+	KT1_CHECK(tilted < above);                          // the ground is seen foreshortened
+	KT1_CHECK(BarDrop(walker, -0.3f, 0.5f) > 0.3f * 43);   // at the foot of the screen a tall model leans over its feet
+	KT1_CHECK(Near(BarWidth(tank, 6), 7) && Near(BarWidth(tank, 12), 12));
+	KT1_CHECK(Near(BarHeight(7, 0.6f), 0.7f) && Near(BarHeight(36, 0.6f), 1) && Near(BarHeight(36, 1.5f), 1.5f));
 }
 
 KT1_CASE("MARKS-BRACKETS", "20-063: hover stroke respects its pixel floor, rotation and line width cap") {
