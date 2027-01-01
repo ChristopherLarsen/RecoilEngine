@@ -10,12 +10,14 @@
 #include "IconRuntime.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/IconLexicon/IconForce.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawWrites.h"
 #include "Game/KT1/Prof/KT1ScopeTimer.h"
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/Input/KeyInput.h"
@@ -109,7 +111,9 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	out = IL::IconUnitFacts{};
 	out.id = id;
 	UnitStatus s;
-	if (!from.Status(id, s)) return false;
+	if (!from.Status(id, s)) return ReadRemembered(from, who, id, out);
+	if (s.dead && ReadRemembered(from, who, id, out)) return true;
+	out.dead = s.dead;
 	out.defId = s.defId > 0 ? s.defId : -1;
 	out.team = s.team;
 	out.unitSlot = s.uniformSlot;
@@ -127,13 +131,59 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	out.pos[2] = s.pos.z;
 	if (!s.inLos) out.groundHeight = from.GroundHeight(s.pos.x, s.pos.z);
 	out.beingBuilt = s.hasBuild && s.beingBuilt;   // PARITY (icons I-8)
-	out.carried = from.Carried(id);
+	const bool ownSide = out.fullView || out.relation == IL::Relation::Self || out.relation == IL::Relation::Ally;
+	if (!s.hasBuild && s.immobile && !ownSide) {   // PARITY (bug 18): an unfinished structure left in the fog stays unfinished
+		const auto* records = IntelMemoryApi::Records(who.allyTeam);
+		if (records != nullptr) {
+			const auto it = records->find(id);
+			out.beingBuilt = it != records->end() && !it->second.dead && it->second.build < 1.0f;
+		}
+	}
+	bool holderMoves = false;
+	if (from.Carried(id, holderMoves)) {
+		const IL::IconClass* cls = Class(out.defId);
+		out.carried = IL::HiddenAboard(cls != nullptr && cls->air, ownSide, holderMoves);
+	}
+	if (out.fullView || out.relation == IL::Relation::Self)   // PARITY (icons I-8): own units; a full view: every unit
+		out.outside = !Core::TerrainTypes::PathBounds().Contains(s.pos.x, s.pos.z);
 	out.stunned = s.stunned;
 	std::string underlay;
 	static const std::string key = "kt1_icon_underlay";
 	if (from.UnitRulesParamText(id, key, underlay))
 		out.underlay = IL::UnderlayKindFor(underlay);   // script-set ({public=true}); "": cleared, on a rewrite
 	return true;
+}
+
+bool Runtime::ReadRemembered(const DrawView& from, const ViewerView& who, int id, IL::IconUnitFacts& out) const {
+	if (IL::ReadsAll(who.spectating, who.fullView)) return false;
+	const auto* records = IntelMemoryApi::Records(who.allyTeam);
+	if (records == nullptr) return false;
+	const auto it = records->find(id);
+	if (it == records->end() || !it->second.dead || !it->second.snapshot) return false;
+	const Core::IntelMemory::Record& record = it->second;
+	out = IL::IconUnitFacts{};
+	out.id = id;
+	out.defId = record.def;
+	out.team = record.team;
+	out.relation = RelationOf(from, who, record.team);
+	out.immobile = out.seenBefore = out.remembered = true;
+	out.health = record.health;
+	out.maxHealth = record.maxHealth;
+	out.groundHeight = from.GroundHeight(record.x, record.z);
+	out.pos[0] = record.x;
+	out.pos[1] = std::max(out.groundHeight, 0.0f);   // at sea: on the surface
+	out.pos[2] = record.z;
+	out.beingBuilt = record.build < 1.0f;
+	return true;
+}
+
+void Runtime::ReadGone(const DrawView& from, const ViewerView& who, std::vector<IL::IconUnitFacts>& out) const {
+	const auto* records = IntelMemoryApi::Records(who.allyTeam);
+	if (records == nullptr) return;
+	IL::IconUnitFacts unit;
+	for (const auto& [id, record] : *records) {
+		if (record.dead && !from.Exists(id) && ReadRemembered(from, who, id, unit)) out.push_back(unit);
+	}
 }
 
 void Runtime::ReadViewer(const DrawView& from) {
@@ -265,6 +315,7 @@ void Runtime::Rebuild(const DrawContext& ctx) {
 		unit.selected = ctx.facts.IsSelected(id);
 		facts.push_back(unit);
 	}
+	ReadGone(ctx.view, viewer, facts);
 	ReadPaints(ctx.view);
 	IL::RebuildIcons(state, config, params, facts, classes, paints);
 	age = 0;
@@ -304,7 +355,12 @@ void Runtime::OnEvent(const DrawFeed::Event& e, bool running) {
 			IL::IconGone(state, e.id);   // an id used again whose old unit left unseen
 			IL::IconCreated(state, e.id);
 			break;
-		case Kind::UnitRemoved: IL::IconGone(state, e.id); break;
+		case Kind::UnitRemoved: {
+			IL::IconGone(state, e.id);
+			IL::IconUnitFacts unit;
+			if (ReadRemembered(view, viewer, e.id, unit)) IL::IconMark(state, e.id);   // it stays until its place is seen
+			break;
+		}
 		case Kind::UnitDestroyed:   // a killing hit does not blink
 			IL::IconDying(state, e.id);   // and its creation number: it draws first after the next rebuild
 			if (state.units.Has(e.id) && state.blinkUntil[state.units.SlotOf(e.id)] > 0.0f)

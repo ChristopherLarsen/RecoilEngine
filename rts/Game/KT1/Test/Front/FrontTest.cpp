@@ -62,14 +62,14 @@ KT1_CASE("FRONT-PROFILE-TIPS", "DS-000194 one loading-tips option, on until swit
 }
 
 KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and written as the Lua writes it") {
-	const std::string text = "return {\n\t[\"_v\"] = 2,\n\t[\"fe\"] = {\n\t\t[\"setup\"] = {\n\t\t\t[1] = 0.5,\n\t\t\t[\"a\\\"b\"] = true,\n\t\t},\n\t},\n}\n";
+	const std::string text = "return {\n\t[\"_v\"] = 3,\n\t[\"fe\"] = {\n\t\t[\"setup\"] = {\n\t\t\t[1] = 0.5,\n\t\t\t[\"a\\\"b\"] = true,\n\t\t},\n\t},\n}\n";
 	auto p = Profile::Read(text);
 	KT1_CHECK(!p.keep && p.Write() == text);
 	KT1_CHECK(p.Recall("setup").At("a\"b").b && p.Recall("none").IsNil());
 	p.Remember("tutorialOffered", Value("later"));
 	KT1_CHECK(Has(p.Write(), "[\"tutorialOffered\"] = \"later\""));
 	const auto old = Profile::Read("return { bars = 3, iconscale = 1.25, layout = 'c' } -- old");
-	KT1_CHECK(!old.keep && old.data.At("bars").IsNil() && old.data.At("iconscale").n == 1.5f && old.data.At("layout").s == "c");
+	KT1_CHECK(!old.keep && old.data.At("bars").IsNil() && old.data.At("iconscale").n == 1.0f && old.data.At("layout").s == "c");
 	const auto icons = Profile::Read("return { _v = 2, alwaysicons = true }");
 	KT1_CHECK(icons.data.At("alwaysIcons").b && icons.data.At("alwaysicons").IsNil());
 	const auto both = Profile::Read("return { _v = 2, alwaysicons = true, alwaysIcons = false }");
@@ -79,6 +79,19 @@ KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and
 	KT1_CHECK(Profile::Read("return { _v = 9 }").keep && Profile::Read("return os.exit()").keep && Profile::Read("{").keep);
 	KT1_CHECK(!Profile::Read(std::nullopt).keep);
 	KT1_CHECK(LuaReader::Read("return { 1, 'x\\065\\n', [3] = {} }")->At(2).s == "xA\n");
+}
+
+KT1_CASE("FRONT-ICON-SIZE", "bug 8: a saved icon size keeps its size on screen when the old 150 % becomes 100 %") {
+	const auto size = [](const char* text) { return Profile::Read(text).data.At("iconscale"); };
+	KT1_CHECK_EQ(size("return { _v = 2, iconscale = 1.0 }").n, 0.8f);
+	KT1_CHECK_EQ(size("return { _v = 2, iconscale = 1.5 }").n, 1.0f);
+	KT1_CHECK_EQ(size("return { _v = 2, iconscale = 2.0 }").n, 1.2f);
+	KT1_CHECK(size("return { _v = 2 }").IsNil());                        // never chosen: the default
+	KT1_CHECK_EQ(size("return { _v = 3, iconscale = 1.0 }").n, 1.0f);    // moved once only
+	KT1_CHECK_EQ(size("return { _v = 2, iconscale = 1.0, layoutPreset = 'classic' }").n, 1.0f);
+	KT1_CHECK_EQ(size("return { _v = 2, iconscale = 1.5, layoutPreset = 'large' }").n, 1.2f);
+	KT1_CHECK_EQ(size("return { _v = 2, iconscale = 2.0, layoutPreset = 'classic' }").n, 1.2f);   // chosen after the preset
+	KT1_CHECK_EQ(size(Profile::Read("return { _v = 2, iconscale = 1.5 }").Write().c_str()).n, 1.0f);
 }
 
 KT1_CASE("FRONT-RANDOM-MAP", "15-051: random maps respect occupied positions, filters and installation") {

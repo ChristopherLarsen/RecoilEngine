@@ -19,7 +19,6 @@ namespace IL = Core::IconLexicon;
 
 namespace {
 
-constexpr float HALF = 0.5f;   // DESIGN: a half size
 constexpr int NUMBER = 32;     // DESIGN: room for one number's text
 
 std::string Body(IL::Shape shape, const IL::IconConfig& config) {
@@ -97,10 +96,14 @@ std::string FragmentSource(const IL::IconConfig& config, const std::string& decl
 	Replace(source, "@RIM@", Literal(config.sizes.selected_rim_px));
 	Replace(source, "@HOVER@", Literal(style.hover_lighten));
 	Replace(source, "@MARK@", Literal(style.mark_radius));
-	Replace(source, "@BARS@", std::to_string(style.bars));
-	Replace(source, "@PITCH@", Literal(style.bar_pitch));
-	Replace(source, "@BAR_HALF_W@", Literal(style.bar_size[0] * HALF));
-	Replace(source, "@BAR_HALF_H@", Literal(style.bar_size[1] * HALF));
+	Replace(source, "@BORDER@", Literal(style.border_px));
+	Replace(source, "@RING@", Literal(style.ring_px));
+	Replace(source, "@PIP@", Literal(style.pip_px));
+	Replace(source, "@PIP_BORDER@", Literal(style.pip_border_px));
+	Replace(source, "@FRAME_IN@", Literal(style.frame_in_px));
+	Replace(source, "@FRAME@", Literal(style.frame_px));
+	Replace(source, "@CROSS@", Literal(style.cross_px));
+	Replace(source, "@CROSS_HALF@", Literal(style.cross_half_px));
 	Replace(source, "@RISE@", Literal(style.badge_rise));
 	Replace(source, "@STUN_W@", Literal(style.stun_px[0]));
 	Replace(source, "@STUN_H@", Literal(style.stun_px[1]));

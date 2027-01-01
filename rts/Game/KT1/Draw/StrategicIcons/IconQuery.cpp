@@ -133,6 +133,10 @@ bool ReadUnit(const DrawView& view, const ViewerView& who, int id, IL::IconUnitF
 	return current != nullptr && current->ReadUnit(view, who, id, out);
 }
 
+void ReadGone(const DrawView& view, const ViewerView& who, std::vector<IL::IconUnitFacts>& out) {
+	if (current != nullptr) current->ReadGone(view, who, out);
+}
+
 IL::Paint TeamPaint(const DrawView& view, const ViewerView& who, int team, bool minimap) {
 	if (current == nullptr) return {};
 	const Runtime& r = *current;

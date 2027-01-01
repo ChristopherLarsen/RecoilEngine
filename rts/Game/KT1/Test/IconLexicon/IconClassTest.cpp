@@ -55,7 +55,8 @@ KT1_CASE("ICOCLS-SHAPE", "the class sets the shape, command and experimental fir
 	KT1_CHECK(ShapeFor("hover", "none", 3, false) == Shape::Diamond);
 	KT1_CHECK(ShapeFor("square", "bolt", 2, false) == Shape::Square);
 	KT1_CHECK(ShapeFor("wall", "none", 1, false) == Shape::Wall);
-	KT1_CHECK(ShapeFor("circle", "none", 1, false) == Shape::Square);
+	KT1_CHECK(ShapeFor("circle", "none", 1, false) == Shape::Square);          // an engineering station stands
+	KT1_CHECK(ShapeFor("circle", "none", 1, false, true) == Shape::Diamond);   // bug 15: an engineer is a land unit
 	KT1_CHECK(ShapeFor("square", "facAir", 2, false) == Shape::Rect);
 	KT1_CHECK(ShapeFor("fbomber", "none", 2, false) == Shape::Triangle);
 	KT1_CHECK(ShapeFor("transport", "none", 1, false) == Shape::Gunship);
@@ -114,6 +115,16 @@ KT1_CASE("ICOCLS-FIELDS", "tier bars, mark, domain, draw group and size follow t
 	KT1_CHECK(ClassFor(sized, config).fake);
 }
 
+KT1_CASE("ICOCLS-BUILDER", "bug 15: an engineer is a land unit's diamond with the builder's mark; a station keeps its square") {
+	const IconConfig config;
+	IconDefFacts d = Def("circle", "none", "1");
+	d.canMove = true;
+	const IconClass engineer = ClassFor(d, config);
+	KT1_CHECK(engineer.shape == Shape::Diamond && engineer.builder && engineer.domain == Domain::Land);
+	KT1_CHECK(!ClassFor(Def("land", "none", "1"), config).builder);
+	KT1_CHECK(ClassFor(Def("circle", "none", "1"), config).shape == Shape::Square);
+}
+
 KT1_CASE("ICOCLS-COMMAND-LAND", "commander outlines count as ground units, never as aircraft") {
 	const IconConfig config;
 	const struct { const char* outline; const char* command; } rows[] = {{"command", "cmd"}, {"support", "support"}, {"crest", "cmd"}};
@@ -146,16 +157,17 @@ KT1_CASE("ICOCLS-LOD", "detail levels hold from their pixel sizes") {
 KT1_CASE("ICOCLS-STEP", "a stored scale reads as its nearest step, a tie going up") {
 	const IconSizeConfig sizes;
 	KT1_CHECK_EQ(NearestStep(sizes, 1.0f), 1.0f);
-	KT1_CHECK_EQ(NearestStep(sizes, 1.2f), 1.0f);
-	KT1_CHECK_EQ(NearestStep(sizes, 1.25f), 1.5f);
-	KT1_CHECK_EQ(NearestStep(sizes, 1.75f), 2.0f);
-	KT1_CHECK_EQ(NearestStep(sizes, 9.0f), 2.0f);
-	KT1_CHECK_EQ(NearestStep(sizes, -3.0f), 1.0f);
+	KT1_CHECK_EQ(NearestStep(sizes, 0.85f), 0.8f);
+	KT1_CHECK_EQ(NearestStep(sizes, 1.05f), 1.0f);
+	KT1_CHECK_EQ(NearestStep(sizes, 1.15f), 1.2f);
+	KT1_CHECK_EQ(NearestStep(sizes, 9.0f), 1.2f);
+	KT1_CHECK_EQ(NearestStep(sizes, -3.0f), 0.8f);
 }
 
-KT1_CASE("ICOCLS-WORLD-SCALE", "owner 2026-12-26: a world icon at 100 % is as large as at 200 % before, and the option goes on from there") {
+KT1_CASE("ICOCLS-WORLD-SCALE", "bug 8: a world icon at 100 % is as large as at 150 % before, and so is one on the minimap") {
 	const IconSizeConfig sizes;
-	KT1_CHECK(WorldScale(sizes, 1.0f) == 2.0f && WorldScale(sizes, 1.5f) == 3.0f && WorldScale(sizes, 2.0f) == 4.0f);
+	KT1_CHECK(WorldScale(sizes, 0.8f) == 0.8f * 3.0f && WorldScale(sizes, 1.0f) == 3.0f && WorldScale(sizes, 1.2f) == 1.2f * 3.0f);
+	KT1_CHECK(MinimapScale(sizes, 0.8f) == 0.8f * 1.5f && MinimapScale(sizes, 1.0f) == 1.5f && MinimapScale(sizes, 1.2f) == 1.2f * 1.5f);
 }
 
 KT1_CASE("ICOCLS-BODIES", "World and minimap use filled pixels before the outline and selection") {

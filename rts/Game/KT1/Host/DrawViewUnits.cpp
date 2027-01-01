@@ -215,9 +215,13 @@ void DrawView::ReadVisibleUnitsInQuadOrder(int readAllyTeam, bool fullRead, Visi
 
 bool DrawView::Visible(int id) const { return SeenUnit(id) != nullptr; }
 
-bool DrawView::Carried(int id) const {
+bool DrawView::Exists(int id) const { return id >= 0 && unitHandler.GetUnit(id) != nullptr; }
+
+bool DrawView::Carried(int id, bool& holderMoves) const {
 	const CUnit* u = unitHandler.GetUnit(id);
-	return u != nullptr && u->GetTransporter() != nullptr;
+	const CUnit* holder = u != nullptr ? u->GetTransporter() : nullptr;
+	holderMoves = holder != nullptr && !holder->unitDef->IsImmobileUnit();
+	return holder != nullptr;
 }
 
 float DrawView::Heading(int id) const {
@@ -261,6 +265,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	out.allyTeam = u->allyteam;
 	out.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
 	out.readAsAlly = ViewerRules::ReadsAsAlly(*u);
+	out.dead = u->isDead;
 	out.immobile = u->unitDef->IsImmobileUnit();
 	ReadLos(*u, out);
 

@@ -38,6 +38,7 @@ struct UnitStatus {
 	bool readAsAlly = false;   // allied, or the view is full: everything below is readable
 	bool inLos = false;
 	bool inRadar = false;
+	bool dead = false;         // killed; it stays until its death (a fall, a sinking, an animation) has run
 	bool immobile = false;     // a structure; known of any contact (PARITY 19-049: its generic shape tells it from a mobile unit)
 	bool seenBefore = false;   // the previous-sight bit; given only while the type is still known (both "previous" bits, or a structure)
 	// GetUnitPosition: a unit not read as an ally carries the radar error

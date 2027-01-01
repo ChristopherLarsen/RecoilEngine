@@ -36,10 +36,12 @@ struct IconSizeConfig {
 		{"factory", {13.0f, 7.0f}, {0.0f, 0.0f}},           // REQ UI-424 v4 R1 (design)
 	};
 	std::string unmeasured = "land_vehicle";   // DESIGN: the group of a shape with no measured size; its bar strip serves groups without extent
-	float steps[3] = {1.0f, 1.5f, 2.0f};       // REQ UI-424 v2 R4: the scale option's steps
+	float steps[3] = {0.8f, 1.0f, 1.2f};       // REQ owner 2026-12-31 (playtest 1290 bug 8): 80, 100 and 120 %
 	// DESIGN (owner 2026-12-26: "Strategic icon sizes are still wrong... even at 200%, they're still half the size they should be...
-	// let's start at 200%... double the size of all strategic icons"): a world icon is this many times its group's size at 100 %
-	float world_base = 2.0f;
+	// let's start at 200%... double the size of all strategic icons"), then owner 2026-12-31: the 150 % of that is the new 100 %.
+	// A world icon is this many times its group's size at 100 %
+	float world_base = 3.0f;
+	float minimap_base = 1.5f;                 // REQ owner 2026-12-31: the same step for the minimap's icons (1.0 before)
 	float selected_rim_px = 2.0f;              // PARITY (icons I-5): the selection ring, px each side (original: a 4 px larger box)
 	bool rotate = false;                       // REQ UI-424 R5: upright
 	template<class S> void Describe(S& s) {
@@ -47,6 +49,7 @@ struct IconSizeConfig {
 		s.Field("unmeasured", unmeasured);
 		s.Field("steps", steps);
 		s.Field("world_base", world_base);
+		s.Field("minimap_base", minimap_base);
 		s.Field("selected_rim_px", selected_rim_px);
 		s.Field("rotate", rotate);
 	}
@@ -79,10 +82,16 @@ struct IconStyleConfig {
 	float underlay_secondary[3] = {0.25f, 0.65f, 0.93f};  // DESIGN: a secondary objective's underlay ring
 	float underlay_bonus[3] = {0.35f, 0.85f, 0.45f};      // DESIGN: a bonus objective's underlay ring
 	float lod_px[4] = {12.0f, 18.0f, 28.0f, 48.0f};   // DESIGN: pixel sizes from which detail levels 1..4 hold
-	float bar_size[2] = {7.0f, 1.0f};      // DESIGN: one tier bar, px
-	float bar_pitch = 2.0f;                // DESIGN: px between bar centres
-	int bars = 3;                          // DESIGN: room for this many is always kept
+	// the drawn widths, px at scale one; the shader rounds each to whole pixels at the chosen size
+	float border_px = 1.0f;                // DESIGN: the black border
+	float ring_px = 1.5f;                  // DESIGN: the white ring round a selected icon
+	float pip_px = 1.34f;                  // REQ owner 2026-12-31 (bug 12): a tier mark is a white pip ..
+	float pip_border_px = 0.5f;            // .. in a thin black border, without a bar
 	float mark_radius = 1.5f;              // DESIGN: the role mark
+	float frame_in_px = 1.5f;              // DESIGN: an experimental's inner frame lies this far inside its edge
+	float frame_px = 0.75f;                // DESIGN: and is this wide
+	float cross_px = 2.2f;                 // DESIGN: a builder's cross, from its centre to the end of an arm
+	float cross_half_px = 0.7f;            // DESIGN: half the width of an arm
 	float fuel_low_fraction = 0.19f;       // DESIGN (2026-11-10, hud.Fuel): the low-fuel share where the unit sets none
 	template<class S> void Describe(S& s) {
 		s.Field("relation_self", relation_self);
@@ -110,10 +119,15 @@ struct IconStyleConfig {
 		s.Field("underlay_secondary", underlay_secondary);
 		s.Field("underlay_bonus", underlay_bonus);
 		s.Field("lod_px", lod_px);
-		s.Field("bar_size", bar_size);
-		s.Field("bar_pitch", bar_pitch);
-		s.Field("bars", bars);
+		s.Field("border_px", border_px);
+		s.Field("ring_px", ring_px);
+		s.Field("pip_px", pip_px);
+		s.Field("pip_border_px", pip_border_px);
 		s.Field("mark_radius", mark_radius);
+		s.Field("frame_in_px", frame_in_px);
+		s.Field("frame_px", frame_px);
+		s.Field("cross_px", cross_px);
+		s.Field("cross_half_px", cross_half_px);
 		s.Field("fuel_low_fraction", fuel_low_fraction);
 	}
 };

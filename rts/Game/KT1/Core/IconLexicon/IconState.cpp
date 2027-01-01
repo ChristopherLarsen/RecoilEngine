@@ -186,17 +186,20 @@ Run RunOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& par
 	return air ? Run::Air : Run::Ground;
 }
 
+bool HiddenAboard(bool air, bool ownSide, bool holderMoves) { return air && (holderMoves || !ownSide); }
+
 // PARITY (icons I-2, I-7, I-8): past its switch zoom a unit the viewer may see is an icon, unless it is under
 // construction or carried; below it (or with icons off) it shows none. DESIGN: a paused or switched-off unit has no
 // badge, unlike the original (owner, playtest 1257 bug 28: "No red icons.")
 IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params) {
+	if (unit.dead || unit.outside || unit.carried) return IconKind::None;   // PARITY (bug 18): at the kill, not when the wreck has come down
 	if (cls != nullptr && cls->fake) return IconKind::None;
 	const bool other = unit.relation == Relation::Enemy || unit.relation == Relation::Neutral;
 	const bool unseenEnemy = !unit.fullView && other && !unit.inLos;
-	const bool ghost = unit.seenBefore && cls != nullptr && (!cls->canMove || unit.inRadar);   // a structure seen before keeps its icon; 12-037: an identified mobile unit tracked on radar too, not a grey blip
+	const bool ghost = unit.seenBefore && cls != nullptr && (!cls->canMove || unit.inRadar || unit.remembered);   // a structure seen before keeps its icon; 12-037: an identified mobile unit tracked on radar too, not a grey blip
 	const bool contact = unseenEnemy && !ghost;
 	if (contact) return (unit.inRadar && !params.iconsOff) ? IconKind::Contact : IconKind::None;
-	if (cls == nullptr || unit.beingBuilt || unit.carried) return IconKind::None;
+	if (cls == nullptr || unit.beingBuilt) return IconKind::None;
 	return (!params.iconsOff && PastSwitch(cls, params)) ? IconKind::Full : IconKind::None;
 }
 
@@ -243,10 +246,14 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 		out.world[3] = 1.0f;
 		return true;
 	}
+	if (unit.remembered) {   // no unit is left to read the place from
+		for (int i = 0; i < AXES; ++i) out.world[i] = unit.pos[i];
+		out.world[3] = 1.0f;
+	}
 	out.bars = static_cast<float>(cls->bars);
 	const bool underlay = unit.underlay >= 1 && unit.underlay <= 3;   // Full only: Contact returned above
 	out.flags = static_cast<float>((unit.selected ? SHADE_SELECTED : 0) | (unit.id == params.hovered ? SHADE_HOVERED : 0)
-	                               | (cls->mark ? SHADE_MARK : 0) | (unit.stunned ? SHADE_STUNNED : 0)
+	                               | (cls->mark ? SHADE_MARK : 0) | (cls->builder ? SHADE_BUILDER : 0) | (unit.stunned ? SHADE_STUNNED : 0)
 	                               | (underlay ? SHADE_UNDERLAY : 0));
 	if (underlay) out.unused[0] = static_cast<float>(unit.underlay);   // spare slot: the shader's par.z
 	out.colour[0] = paint.colour.r;
@@ -314,11 +321,13 @@ void IconSeen(IconState& state, int32_t id) {
 	IconMark(state, id);
 }
 
-// icon_lex drops a dying unit's creation number at UnitDestroyed: it keeps its place now and is drawn first
-// at the next rebuild (no rebuild is forced here)
+// The unit is read again at the next drawn frame, which takes its icon away (KindOf). It gives up its creation number:
+// a structure still remembered is drawn first from the next rebuild on.
 void IconDying(IconState& state, int32_t id) {
 	const int32_t slot = state.units.SlotOf(id);
-	if (slot != DenseIndex::NONE) state.born[slot] = 0;
+	if (slot == DenseIndex::NONE) return;
+	state.born[slot] = 0;
+	IconMark(state, id);
 }
 
 void IconGone(IconState& state, int32_t id) {

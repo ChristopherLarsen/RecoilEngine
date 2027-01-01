@@ -107,12 +107,14 @@ bool ParseNumber(std::string_view text, float& out) {
 	return true;
 }
 
-Shape ShapeFor(std::string_view outline, std::string_view glyph, int tier, bool command) {
+Shape ShapeFor(std::string_view outline, std::string_view glyph, int tier, bool command, bool moves) {
 	if (command) return Shape::Circle;
 	if (tier == TIER_EXPERIMENTAL) return Shape::Experimental;
 	if (glyph == "facLand" || glyph == "facAir" || glyph == "facSea" ||
 	    glyph == "facLandA" || glyph == "facAirA" || glyph == "facSeaA") return Shape::Rect;
 	if (outline == "wall") return Shape::Wall;
+	// the circle is every builder's outline: a moving one is a land unit's diamond, an engineering station a structure
+	if (outline == "circle" && moves) return Shape::Diamond;
 	if (outline == "square" || outline == "circle") return Shape::Square;
 	if (outline == "gunship" || outline == "transport") return Shape::Gunship;
 	if (outline == "bomber") return Shape::Bomber;
@@ -139,8 +141,9 @@ IconClass ClassFor(const IconDefFacts& def, const IconConfig& config) {
 	if (cls.key.empty() || !InAtlas(config.atlas, cls.key)) cls.key = MapKey(def);
 	if (!InAtlas(config.atlas, cls.key)) cls.key = config.atlas.fallback_key;
 	cls.command = !def.command.empty();
-	cls.domain = DomainOf(outline);
-	cls.shape = ShapeFor(outline, glyph, tier, cls.command);
+	cls.builder = outline == "circle" && def.canMove && !cls.command && tier != TIER_EXPERIMENTAL;
+	cls.domain = cls.builder ? (def.canFly ? Domain::Air : Domain::Land) : DomainOf(outline);
+	cls.shape = ShapeFor(outline, glyph, tier, cls.command, def.canMove);
 	if (def.walker && cls.shape == Shape::Diamond) cls.shape = Shape::Rect;
 	cls.tier = static_cast<uint8_t>(std::clamp(tier, 0, static_cast<int>(UINT8_MAX)));
 	cls.bars = (cls.command || tier == TIER_EXPERIMENTAL || outline == "wall") ? 0 : static_cast<uint8_t>(std::clamp(tier, 1, MAX_BARS));
@@ -183,6 +186,7 @@ float NearestStep(const IconSizeConfig& sizes, float value) {
 }
 
 float WorldScale(const IconSizeConfig& sizes, float value) { return NearestStep(sizes, value) * sizes.world_base; }
+float MinimapScale(const IconSizeConfig& sizes, float value) { return NearestStep(sizes, value) * sizes.minimap_base; }
 
 void BodyOf(Shape shape, const IconConfig& config, float (&body)[2]) {
 	if (shape == Shape::Wall && config.style.wall_px > 0.0f) {

@@ -231,6 +231,54 @@ KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carrie
 	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_STUNNED));
 }
 
+KT1_CASE("ICOSET-REMOVAL", "bug 18: when an icon goes away: at the kill, outside the play area, aboard; a remembered structure stays") {
+	World w;
+	const IconClass* tank = &w.classes[0];
+	const IconClass* building = &w.classes[1];
+	IconParams past;
+	past.force = true;
+	IconUnitFacts dead = w.Own(1);
+	dead.dead = true;
+	KT1_CHECK(KindOf(tank, dead, past) == IconKind::None);
+	IconUnitFacts deadContact = w.Enemy(2, false, true);
+	deadContact.dead = true;
+	KT1_CHECK(KindOf(tank, deadContact, past) == IconKind::None);
+	IconUnitFacts outside = w.Own(3);
+	outside.outside = true;
+	KT1_CHECK(KindOf(tank, outside, past) == IconKind::None);
+	// destroyed out of sight: shown where it was last seen, with no unit to read from
+	IconUnitFacts gone = w.Enemy(4, false, false, 1);
+	gone.immobile = gone.seenBefore = gone.remembered = true;
+	gone.pos[0] = 40.0f;
+	gone.pos[2] = 60.0f;
+	KT1_CHECK(KindOf(building, gone, past) == IconKind::Full);
+	IconInstance out;
+	KT1_CHECK(MakeInstance(w.config, past, building, gone, w.paints[1], IconKind::Full, out));
+	KT1_CHECK_EQ(out.world[0], 40.0f);
+	KT1_CHECK_EQ(out.world[2], 60.0f);
+	KT1_CHECK_EQ(out.world[3], 1.0f);
+	gone.beingBuilt = true;   // never seen finished
+	KT1_CHECK(KindOf(building, gone, past) == IconKind::None);
+	// aboard: (aircraft, the viewer's side, the holder moves)
+	KT1_CHECK(HiddenAboard(true, true, true));      // own aircraft in a carrier
+	KT1_CHECK(!HiddenAboard(true, true, false));    // own aircraft on a landing pad
+	KT1_CHECK(!HiddenAboard(false, true, true));    // own tank in a transport
+	KT1_CHECK(HiddenAboard(true, false, false));    // any enemy aircraft
+	KT1_CHECK(!HiddenAboard(false, false, true));
+}
+
+KT1_CASE("ICOSET-KILLED", "bug 18: the kill queues the unit, and its next write hides the icon") {
+	World w;
+	IconCreated(w.state, 1);
+	w.Rebuild({w.Own(1)});
+	IconDying(w.state, 1);
+	KT1_CHECK_EQ(w.state.pending.size(), 1u);
+	IconUnitFacts dead = w.Own(1);
+	dead.dead = true;
+	KT1_CHECK(w.Apply(dead));
+	KT1_CHECK_EQ(w.At(0).width, 0.0f);
+}
+
 KT1_CASE("ICOSET-LAYER", "a contact's layer from its height over ground and water") {
 	const IconViewConfig view;
 	KT1_CHECK(LayerOf(100.0f, 20.0f, view) == ContactLayer::Air);

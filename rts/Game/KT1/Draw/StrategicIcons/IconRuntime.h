@@ -58,6 +58,10 @@ struct Runtime {
 
 	// what the set reads of one unit; false: dead or not seen (out then names the unit only, and it shows nothing)
 	bool ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::IconUnitFacts& out) const;
+	// a structure destroyed out of the viewer's sight, as the army's intel memory holds it; false: none
+	bool ReadRemembered(const DrawView& from, const ViewerView& who, int id, IL::IconUnitFacts& out) const;
+	// those whose id no unit holds any more, appended: a walk over the unit ids misses them
+	void ReadGone(const DrawView& from, const ViewerView& who, std::vector<IL::IconUnitFacts>& out) const;
 	IL::Relation RelationOf(const DrawView& from, const ViewerView& who, int team) const;
 	IL::Rgb TeamFill(const DrawView& from, int team) const;
 	const IL::IconClass* Class(int defId) const;

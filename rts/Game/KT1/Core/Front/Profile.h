@@ -1,15 +1,16 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 front end: the player's profile file (LuaUI/Config/kardashev_hud.lua, kind "hud" of LuaUI/lib/profile_migrate.lua,
-// version 2) and the front end's own part of it. No engine include.
+// version 3) and the front end's own part of it. No engine include.
 
 #ifndef KT1_CORE_FRONT_PROFILE_H
 #define KT1_CORE_FRONT_PROFILE_H
 
 #include "LuaText.h"
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 
 namespace KT1::Core::Front {
 
-constexpr int PROFILE_VERSION = 2;   // profile_migrate.lua CURRENT.hud
+constexpr int PROFILE_VERSION = 3;   // profile_migrate.lua CURRENT.hud
 
 struct Profile {
 	Value data = Value::Table();      // without its stamp
@@ -43,6 +44,7 @@ struct Profile {
 		out.data.Set("_v", Value());
 		if (from < 1) DropWrongTypes(out.data);
 		if (from < 2) IconSteps(out.data);
+		if (from < 3) IconSizes(out.data);
 		// Lua treats zero and "false" as true. Never skip the quit prompt or hide
 		// loading tips on the strength of a malformed stored preference.
 		for (const char* key: {"quickexit", "loadingtips"}) {
@@ -105,6 +107,20 @@ private:
 			}
 		}
 		t.Set("iconscale", Value::Float(best));
+	}
+	// 2026-12-31: the old 150 % is the new 100 %, and the steps are 80, 100 and 120 %. A chosen size keeps the nearest size
+	// on screen (an old 200 % is the largest now); one that came with a layout preset takes the preset's new size.
+	static void IconSizes(Value& t) {
+		const Value v = t.At("iconscale");
+		if (v.kind != Value::Kind::Number) return;
+		constexpr float SMALL = 1.25f, LARGE = 1.75f;   // DESIGN: the middles between the old steps
+		float now = v.n < SMALL ? 0.8f : v.n < LARGE ? 1.0f : 1.2f;
+		const Value name = t.At(HudHost::PRESET_KEY);
+		if (name.kind == Value::Kind::String) {
+			const float old = name.s == "large" ? 1.5f : 1.0f;
+			if (const auto preset = HudHost::LayoutPreset(name.s); preset && v.n == old) now = preset->icon;
+		}
+		t.Set("iconscale", Value::Float(now));
 	}
 };
 

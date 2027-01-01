@@ -47,6 +47,8 @@ std::string UnitMarkup(int unitId, int px);               // with the unit's liv
 bool Running();
 // what the set reads of one unit (`selected` left false); false: dead or not seen
 bool ReadUnit(const DrawView& view, const ViewerView& who, int id, Core::IconLexicon::IconUnitFacts& out);
+// appends the structures destroyed out of the viewer's sight, which no unit id names any more
+void ReadGone(const DrawView& view, const ViewerView& who, std::vector<Core::IconLexicon::IconUnitFacts>& out);
 Core::IconLexicon::Paint TeamPaint(const DrawView& view, const ViewerView& who, int team, bool minimap);
 const std::string* EngineIconType(int defId);             // the def's engine icon type before the swap; null: not swapped
 const char* Kind(int unitId);                             // "full", "contact", or null: no icon
