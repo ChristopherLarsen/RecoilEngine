@@ -967,6 +967,16 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		SetShield(a, unit, slot, NO_UNIT);
 		return;
 	}
+	// Playtest 12-31, bug 20. PARITY:faf-re CUnitGuardTask.cpp:1386-1388: an unfinished charge is work itself, a right click resumes it.
+	// CheckAssist below took the engine's own repair of it for a step of old work and removed it at every check: nobody built
+	if (g.beingBuilt && !def->Has(DefFlag::FactoryOrPlant) && HelpsCharge(*def)) {
+		if (def->Has(DefFlag::CanMove)) TakeRepair(a, unit, slot, guarded);
+		else AdoptRepair(a, unit, slot, guarded);   // what stands still builds only in its reach, which the engine looks at first
+		work.anchored = false;
+		a.state.guardRepair[slot] = NO_UNIT;   // it builds; it does not mend its charge
+		SetShield(a, unit, slot, NO_UNIT);
+		return;
+	}
 	if (def->Has(DefFlag::Repairs)) {   // R4
 		// DS-000167 PARITY:faf-re CUnitGuardTask: a landed aircraft short of fuel is work too
 		if ((g.health < g.maxHealth || (g.fuelShort && !g.airborne)) && !g.beingBuilt && standing) {
