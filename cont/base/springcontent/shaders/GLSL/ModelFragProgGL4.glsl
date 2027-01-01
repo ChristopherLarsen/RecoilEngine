@@ -142,6 +142,15 @@ vec3 kt1PerturbNormal(vec3 N, vec3 p, vec2 uv, vec3 t) {
 	return normalize(mat3(T * invmax, B * invmax, N) * t);
 }
 
+// KT1 hook: HighlightShoulder.h, bugs 25 and 28 of 2027-01-01: change both together
+vec3 kt1HighlightShoulder(vec3 c) {
+	const float KNEE = 0.6, WHITE = 2.8;
+	float peak = max(c.r, max(c.g, c.b));
+	if (peak <= KNEE) return c;
+	float over = min(peak, WHITE) - KNEE, room = 1.0 - KNEE, reach = WHITE - KNEE;
+	return c * ((KNEE + over / (1.0 + over * (1.0 / room - 1.0 / reach))) / peak);
+}
+
 vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	vec3 nm = texture(kt1NormalTex, uvCoord.xy).rgb * 2.0 - 1.0;
 	float emissive = t2.r;
@@ -185,6 +194,8 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
 	float reflectAmount = (1.0 - roughness) * (0.1 + 0.9 * metal) + fres * 0.15 * (1.0 - roughness);
 	color = mix(color, env * specTint * 2.0 + color * 0.3, clamp(reflectAmount, 0.0, 1.0) * kt1ArtEnv);
+
+	color = kt1HighlightShoulder(color); // KT1 hook: the lit paint keeps its colour instead of clipping to white
 
 	// KT1 hook: unit-emissive-add (UnitEmissive.h): PARITY emissive light is added, not mixed over the lit colour
 	color = kt1Underwater(color, albedo * kt1ArtEmissive * clamp(emissive, 0.0, 1.0)); // KT1 hook: underwater tint

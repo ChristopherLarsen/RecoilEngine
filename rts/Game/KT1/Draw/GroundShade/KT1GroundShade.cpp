@@ -208,6 +208,7 @@ System::FrameResult System::Frame(float now, bool show) {
 	if (dirty) Setup();
 	const int level = EffectiveLevel(state);
 	if (level < DETAIL_LEVEL || !renderer.Ready()) return result;
+	if (level == DETAIL_LEVEL && !debug.full && biome.amp <= 0.0f && biome.wet <= 0.0f) return result;   // nothing to shade: no second pass over the ground
 	const spring_time start = spring_gettime();
 	if (level > DETAIL_LEVEL && renderer.HasTextures()) result.painted = Paint(now);
 	if (!show) return result;
