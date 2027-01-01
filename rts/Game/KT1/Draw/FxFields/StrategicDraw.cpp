@@ -144,7 +144,6 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 }
 
 void StrategicRule::DrawPools(const DrawContext& ctx) {
-	CheckWarps();   // includes viewer changes between Genesis and World
 	const auto draw = [&](const std::string& name) {
 		if (const auto at = pools.find(name); at != pools.end()) at->second->renderer.Draw(at->second->pool, ctx.facts, now);
 	};

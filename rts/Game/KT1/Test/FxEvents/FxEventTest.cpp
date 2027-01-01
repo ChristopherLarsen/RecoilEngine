@@ -41,7 +41,7 @@ template<class... T> void All(KT1::Test::Case& testCase) {
 KT1_CASE("FXEV-ROUNDTRIP", "every event struct round trips through the output, each with its own type") {
 	All<BuildSet, DeathSet, WreckImpulse, WreckThud, ScriptBlast, DepthHit, DepthIntercept, DepthLaunch, Scorch, Scale,
 		ShotStart, ShotEnd, Impact, Death, Blast, CritDeath, FogDeath, Teleport, Crash, Remnant, Sacrifice, ShieldState,
-		ShieldHit, CommanderBlast, CommanderWarp, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
+		ShieldHit, CommanderBlast, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
 		StrategicInterceptorPos, StrategicInterceptorEnd, TacticalLaunch, TacticalPos, TacticalEnd, MissileRedirected,
 		RemnantBeam, ReclaimEnd, StrategicLeave>(testCase);
 }
@@ -89,14 +89,18 @@ KT1_CASE("FXEV-ORDER", "the output keeps the events in the order raised and Clea
 	KT1_CHECK(out.releaseWrecks.empty() && out.hideFeatures.empty() && out.showFeatures.empty());
 }
 
-// L033: display replay can follow several sim steps. A warp ignored on delivery is never delivered again.
-KT1_CASE("FXEV-WARP-QUEUE", "the first delayed delivery keeps the release step and consumes a rejected warp once") {
+// L033: display replay can follow several sim steps. A blast ignored on delivery is never delivered again.
+KT1_CASE("FXEV-QUEUE-ONCE", "the first delayed delivery keeps the release step and consumes a rejected event once") {
 	using KT1::Core::SimHost::DisplayEvent;
 	using KT1::Core::SimHost::DisplayQueue;
 	constexpr int32_t release = 153;   // DESIGN: test steps
 	DisplayQueue queue;
 	DisplayEvent event;
-	event.SetPayload(CommanderWarp{42, 7, 3, 2, {100.0f, 0.0f, 50.0f}});
+	CommanderBlast sent;
+	sent.unit = 42;
+	sent.allyTeam = 2;
+	sent.pos.x = 100.0f;
+	event.SetPayload(sent);
 	queue.Emit(event);
 	KT1_CHECK_EQ(queue.Pending(), size_t(0));
 	queue.Publish(release);
@@ -105,16 +109,16 @@ KT1_CASE("FXEV-WARP-QUEUE", "the first delayed delivery keeps the release step a
 
 	int delivered = 0;
 	queue.Replay([&](const DisplayEvent& e) {
-		CommanderWarp warp;
-		CommanderBlast wrong;
-		KT1_CHECK(e.Payload(warp));
+		CommanderBlast blast;
+		StrategicLaunch wrong;
+		KT1_CHECK(e.Payload(blast));
 		KT1_CHECK(!e.Payload(wrong));
 		KT1_CHECK_EQ(e.step, release);
-		KT1_CHECK_EQ(warp.unit, 42);
-		KT1_CHECK_EQ(warp.allyTeam, 2);
-		KT1_CHECK_EQ(warp.pos.x, 100.0f);
+		KT1_CHECK_EQ(blast.unit, 42);
+		KT1_CHECK_EQ(blast.allyTeam, 2);
+		KT1_CHECK_EQ(blast.pos.x, 100.0f);
 		++delivered;
-		// Deliberately consume without creating a blast, as when the point is hidden.
+		// Deliberately consume without drawing it, as when the point is hidden.
 	});
 	KT1_CHECK_EQ(delivered, 1);
 	KT1_CHECK_EQ(queue.Pending(), size_t(0));

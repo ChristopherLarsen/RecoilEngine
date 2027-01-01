@@ -133,7 +133,7 @@ bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 	for (const CO::ArrivalLook& l : state.ArrivalLooks(gs->GetLuaSimFrame(), shipOut)) {
 		CUnit* u = Doors::Unit(l.unit);
 		if (u == nullptr) continue;
-		Hide(*u, l.hidden);
+		HideArriving(*u, l.hidden);
 		u->noSelect = !LongArrival();
 	}
 	for (const int32_t id : state.Carriers()) {
@@ -181,6 +181,13 @@ void Commander::Log(const char* format, ...) {
 	LOG("%s", text);
 }
 
+// Before its ship has let it out a commander is not seen; without a ship it simply stands on its start point (owner 2027-01-01: no gate flash).
+void Commander::HideArriving(CUnit& u, bool hidden) const {
+	Hide(u, hidden);
+	const CO::Def* d = state.DefOf(u.unitDef->id);
+	if (d == nullptr || !ships.contains(d->ship)) u.noDraw = u.noMinimap = false;
+}
+
 // ------------------------------------------------------------------ the core
 void Commander::Created(int32_t id) {
 	CUnit* u = Doors::Unit(id);
@@ -193,7 +200,7 @@ void Commander::Created(int32_t id) {
 	c.regen = state.DefOf(u->unitDef->id)->regen;
 	Box(*u, CO::HitBoxOf(u->unitDef->customParams, state.values.arrival));
 	if (c.arriving) {                  // CMD-001 R3, R4: hidden, not clickable, frozen until R5
-		Hide(*u, true);
+		HideArriving(*u, true);
 		u->EnableScriptMoveType();
 		if (LongArrival()) {             // it takes orders from the first second, and starts on them when it is clear of the ship
 			u->noSelect = false;
@@ -588,7 +595,6 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	if (c.ship == CO::NONE) {
 		if (CUnit* pod = Doors::Unit(c.pod)) Doors::Kill(*pod, false, true);
 		c.pod = CO::NONE;
-		Cues::Raise("commander_arrive", id);
 	} else if (u != nullptr) {   // the ship stays for its takeoff; the walk ended on the start point
 		u->noSelect = false;
 		if (CScriptMoveType* um = ScriptMove(*u)) {
@@ -601,10 +607,6 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	Hide(*u, false);
 	Doors::Param(*u, "cmd_arriving", 0.0f);
 	if (LongArrival()) u->script->StopMoving();
-	if (!LongArrival() || c.ship == CO::NONE) {   // the long arrival walks in: no gate flash
-		DisplayEvents::Send(Core::Fx::CommanderWarp{id, u->unitDef->id, u->team, u->allyteam, {u->pos.x, u->pos.y, u->pos.z}});   // the warp-in look
-		Cues::Raise("commander_warp", id);   // its sound (event commander_warp; silent until a route names one)
-	}
 	const CCommandQueue& q = Doors::Queue(*u);   // R5: given again, so that they start with the standard latency
 	const std::vector<Command> queue(q.begin(), q.end());
 	u->DisableScriptMoveType();

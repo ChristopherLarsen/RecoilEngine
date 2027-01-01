@@ -100,6 +100,7 @@ public:
 private:
 	void BuildDefs();
 	void LoadShip(int32_t def);
+	void HideArriving(CUnit& u, bool hidden) const;
 	bool StartShip(int32_t unit, Core::Commander::Unit& c);
 	void StepShip(int32_t unit, Core::Commander::Unit& c, int32_t age);
 	void StepLong(int32_t unit, Core::Commander::Unit& c, int32_t age);                     // the long arrival's ship

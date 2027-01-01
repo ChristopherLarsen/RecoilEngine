@@ -48,7 +48,6 @@ public:
 
 	// Lua
 	void Commander(const Core::Fx::CommanderBlast& m);
-	void Warp(const Core::Fx::CommanderWarp& m);                 // the commander's warp-in (bug 4 add-on)
 	bool NoBlast(int unit) const { return removed.contains(unit); }
 	void DrawModels() const;                                     // MissileModels.cpp
 	void Script(const std::string& variant, const Vec3& at, int allyTeam = -1);      // a script tree at an explosion
@@ -123,21 +122,6 @@ private:
 	void OnScript(const Core::Fx::ScriptBlast& m, int step);
 
 	void ClearEvents();
-	struct WarpSlot {
-		KT1::FxDraw::ParticlePool* pool;
-		int32_t index;
-		uint32_t serial;
-		bool pending;
-	};
-	struct WarpGroup {
-		Vec3 source;
-		int allyTeam;
-		KT1::FxDraw::EffectView viewer;
-		std::vector<WarpSlot> slots;
-		float until = 0.0f;
-	};
-	std::vector<WarpGroup> warps;
-	void CheckWarps(bool reset = false);
 	bool Prepare(const DrawContext& ctx);
 	Pool* AddPool(const std::string& name, const KT1::FxDraw::ParticlePoolConfig& config);
 	Pool* PoolOf(const std::string& name);
