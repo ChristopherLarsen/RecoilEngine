@@ -91,6 +91,7 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 		Blend(true);
 		glLineWidth(3.0f);   // DESIGN
 		DrawStrategic(ctx);
+		DrawCarriers(ctx);
 		DrawInterceptors(cam);
 		const int viewer = ViewerKey();
 		for (const Blast& b: blasts) {

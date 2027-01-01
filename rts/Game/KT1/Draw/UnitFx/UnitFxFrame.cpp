@@ -53,6 +53,7 @@ void System::Genesis(const DrawContext& ctx) {
 		std::fill(state.motion.begin(), state.motion.end(), MoveHistory{});
 		walkers = {};
 		pulsing.clear();
+		carriers.clear();
 		lastStep = -1;
 	}
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
@@ -99,6 +100,7 @@ void System::RunStep(const DrawContext& ctx, int32_t step) {
 	Trails(ctx, f, e);
 	Pulse(ctx, f, e);
 	Plants(ctx, f, e);
+	Carriers(ctx, f, e);
 	Gather(ctx);
 	EmitMovement(state, f, e, seen, ctx.facts.Step(), ctx.facts.StepFraction());
 	EmitHoverGlow(state, f, e, seen, clock.now - f.time.now);
@@ -282,6 +284,23 @@ void System::Trails(const DrawContext& ctx, const Frame& f, const Env& e) {
 		Gather(ctx);
 		EmitExhaust(state, f, e, seen, clock.now - f.time.now);
 	}
+}
+
+void System::Carriers(const DrawContext& ctx, const Frame& f, const Env& e) {
+	const auto* ships = ctx.view.Snapshots<Core::Commander::Carrier>();
+	if (ships == nullptr || !ships->Ready() || ships->Ids().empty()) return carriers.clear();
+	std::vector<CarrierSeen> now;
+	DecalOut out;
+	for (const int id : ships->Ids()) {
+		const auto* c = ships->Current(id);
+		if (c == nullptr) continue;
+		const auto known = std::find_if(carriers.begin(), carriers.end(), [c](const CarrierSeen& k) { return k.unit == c->unit; });
+		CarrierSeen seen = known != carriers.end() ? *known : CarrierSeen{c->unit};
+		EmitCarrier(state, f, e, *c, seen, out);
+		now.push_back(seen);
+	}
+	carriers = std::move(now);
+	Apply(out);
 }
 
 // burning plants; one that is gone stops, and its id may burn again

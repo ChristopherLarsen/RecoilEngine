@@ -104,6 +104,8 @@ Commander* Commander::Find() {
 void Commander::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Commander");
 	BuildDefs();
+	carriers.Init(MAX_TEAMS);
+	if (LongArrival()) SnapshotBoard::Get().Publish(carriers);
 	consumer = Economy::AddConsumer(NAME, this, &Commander::Granted);
 }
 
@@ -460,14 +462,16 @@ void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	const float height = plan.Height(age, s.height, s.height);
 	CScriptMoveType* m = ScriptMove(*ship);
 	if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + height, c.startZ));
-	if (age <= plan.land) Pose(*ship, s.landing, s.landing.seconds * CO::LongPlan::Part(age, plan.brake, plan.land), false);
-	if (age == plan.land) Cues::Raise("commander_arrive", id);
+	// its legs are out, and the engines that swing point down, before they burn in full; they turn back once it is well up
+	if (age <= plan.land) Pose(*ship, s.landing, s.landing.seconds * CO::LongPlan::Part(age, plan.start, plan.brake), false);
+	ShowCarrier(*ship, c, s, age, height);
 	if (age >= plan.hatch && age <= plan.shut) {
 		const float seconds = s.cargo.seconds;
 		PoseBy(*ship, s.cargo, [&](const Track& t) { return plan.DoorTime(age, CO::RampPiece(t.piece), seconds); }, false);
 	}
 	if (age > plan.takeoff) {
-		Pose(*ship, s.takeoff, s.takeoff.seconds * CO::LongPlan::Part(age, plan.takeoff, plan.lifted), false);
+		const int32_t up = (plan.takeoff + 2 * plan.lifted) / 3;   // DESIGN
+		Pose(*ship, s.takeoff, s.takeoff.seconds * CO::LongPlan::Part(age, up, 2 * plan.lifted - up), false);
 		if (height > s.gone) {
 			Doors::Kill(*ship, false, true);
 			c.pod = CO::NONE;
@@ -478,6 +482,28 @@ void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
 	for (const LocalModelPiece& p : ship->localModel.pieces)
 		if (p.original != nullptr && p.original->name == s.bayPiece) top = std::max(0.0f, p.original->goffset.y);
 	WalkOut(id, c, age, plan.out, plan.release, top);
+}
+
+// Each sound is as long as its beat (tools/audio/make_own_sounds.py), so it starts with the beat and needs no end.
+void Commander::ShowCarrier(const CUnit& ship, const CO::Unit& c, const Ship& s, int32_t age, float height) {
+	const CO::LongPlan& plan = *longPlan;
+	if (age == plan.start) Cues::Raise("carrier_descend_" + s.race, ship.id);
+	if (age == plan.land) Cues::Raise("carrier_land", ship.id);
+	if (age == plan.hatch) Cues::Raise("carrier_hatch", ship.id);
+	if (age == plan.ramp) Cues::Raise("carrier_ramp", ship.id);
+	if (age == plan.release) Cues::Raise("carrier_ramp_in", ship.id);
+	if (age == plan.rampShut) Cues::Raise("carrier_doors", ship.id);
+	if (age == plan.shut) Cues::Raise("carrier_lift_" + s.race, ship.id);
+	CO::Carrier k;
+	k.unit = ship.id;
+	k.ground = {c.startX, c.podGround, c.startZ};
+	k.height = height;
+	k.span = ship.radius;
+	k.thrust = CO::ThrustAt(plan, age, GAME_SPEED);
+	k.heat = CO::HeatAt(plan, age, GAME_SPEED);
+	k.faction = s.race == "x" ? Core::Fx::Faction::Arachnid : s.race == "y" ? Core::Fx::Faction::Grey
+		: s.race == "z" ? Core::Fx::Faction::Hadean : Core::Fx::Faction::Human;
+	carriers.Put(carrierCount++, static_cast<uint32_t>(ship.id), k);
 }
 
 void Commander::WalkOut(int32_t id, CO::Unit& c, int32_t age, int32_t out, int32_t release, float top) {
@@ -618,11 +644,14 @@ void Commander::Frame(int32_t f, float incomeTick, float extraMass, float extraE
 	if (MatchFreezeApi::Frozen()) return;
 	std::vector<int32_t> keys;
 	for (const auto& [id, c] : state.units) keys.push_back(id);
+	carrierCount = 0;
+	if (LongArrival()) carriers.Begin(f);
 	for (const int32_t id : keys) {
 		CO::Unit& c = state.units[id];
 		if (!c.dead) Step(id, c, f, incomeTick, extraMass, extraEnergy);
 		else if (Doors::Unit(id) == nullptr) state.units.erase(id);
 	}
+	if (LongArrival()) carriers.Commit();
 	UpdateControl(f);
 }
 

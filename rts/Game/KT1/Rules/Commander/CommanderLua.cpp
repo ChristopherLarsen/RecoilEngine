@@ -312,6 +312,7 @@ void Commander::LoadShip(int32_t def) {
 		return it != ud->customParams.end() ? std::strtof(it->second.c_str(), nullptr) : fallback;
 	};
 	Ship& s = ships[def];
+	s.race = ud->name.empty() ? std::string() : ud->name.substr(ud->name.size() - 1);
 	s.descend = num("drop_descend_s", 2.0f);   // DESIGN defaults; the unit def's customParams label them
 	s.height = num("drop_height", 600.0f);
 	s.open = num("drop_open_s", 2.0f);
