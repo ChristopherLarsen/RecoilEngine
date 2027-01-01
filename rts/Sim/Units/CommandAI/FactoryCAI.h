@@ -13,6 +13,8 @@ class CUnit;
 class CFeature;
 struct Command;
 
+struct UnitDef;
+
 class CFactoryCAI final : public CCommandAI
 {
 public:

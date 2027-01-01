@@ -3,6 +3,7 @@
 #include "HudData.h"
 #include "HudMatchReads.h"
 
+#include "Game/KT1/Core/HudKit/UnitText.h"
 #include "Game/KT1/Data/Number.h"
 
 #include "Sim/Units/UnitDefHandler.h"
