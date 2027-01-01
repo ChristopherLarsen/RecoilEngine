@@ -82,6 +82,15 @@ protected:
 			else Command("pause");
 		});
 		on("sv-skip", [this] { Seek(M::Seconds() + B::SKIP_SECONDS); });
+		// Bulkhead's time line answers the pointer (its card), so the document takes the press and the widgets' never comes.
+		// The glass one lets the pointer through: there these never fire.
+		const auto x = [](const Rml::Dictionary& e) { return Rml::Get(e, "mouse_x", 0.0f); };
+		On("sv-tl", "mousedown", [this, x](const Rml::Dictionary& e) {
+			if (Rml::Get(e, "button", -1) == 0) Press(x(e), HudKit::ViewSize().height - Rml::Get(e, "mouse_y", 0.0f), 1);   // DESIGN: the left button, here and in Press
+		});
+		On("sv-tl", "drag", [this, x](const Rml::Dictionary& e) { Move(x(e)); });
+		On("sv-tl", "dragend", [this, x](const Rml::Dictionary& e) { Release(x(e)); });
+		On("sv-tl", "mouseup", [this, x](const Rml::Dictionary& e) { Release(x(e)); });   // a press without a move
 		if (!M::Replay()) return;
 		markFile = M::LocalReplay();
 		marks.Load(M::Config("KardashevReplayMarks"), markFile);
