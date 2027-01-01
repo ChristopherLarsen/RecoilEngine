@@ -339,6 +339,7 @@ void GameFiles::Watch() {
 		return Say("game.load_replay", T("replays.cannot_watch", One(stamp)));
 	}
 	if (!info->map.empty() && !Facts::Installed(info->map)) return Say("game.load_replay", T("replays.cannot_watch_map", One(info->map)));
+	if (const char* key = SaveMissing(*info); *key != '\0') return Say("game.load_replay", T(key));
 	M::SetConfig("KardashevReplayFile", file);
 	M::SetConfig("KardashevReplayVersion", verdict.played);
 	StartReplay(UserPath(file), -1, false);

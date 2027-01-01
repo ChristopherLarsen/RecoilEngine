@@ -5,8 +5,12 @@
 #include "LuaLoadSaveHandler.h"
 #include "SupComSaveState.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Front/ResumedFrom.h" // KT1 hook: StampOf
+#include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/Log/ILog.h"
+
+#include <fstream>
 
 SaveFileData globalSaveFileData;
 
@@ -47,6 +51,21 @@ bool ILoadSaveHandler::CreateSave(
 		LOG("[ILoadSaveHandler::%s] saved game to file \"%s\"", __func__, saveFile.c_str());
 	delete ls;
 	return true;
+}
+
+std::string ILoadSaveHandler::StampOf(const std::string& file)
+{
+	using KT1::Core::Front::SAVE_TAIL;
+	std::ifstream in(dataDirsAccess.LocateFile(FindSaveFile(file)), std::ios::binary | std::ios::ate);
+	if (!in)
+		return {};
+	const auto size = static_cast<std::streamoff>(in.tellg());
+	if (size < static_cast<std::streamoff>(SAVE_TAIL))
+		return {};
+	std::string tail(SAVE_TAIL, '\0');
+	in.seekg(size - static_cast<std::streamoff>(SAVE_TAIL));
+	in.read(tail.data(), SAVE_TAIL);
+	return in ? KT1::Core::Front::SaveStamp(tail, static_cast<uint64_t>(size)) : std::string();
 }
 
 std::string ILoadSaveHandler::FindSaveFile(const std::string& file)

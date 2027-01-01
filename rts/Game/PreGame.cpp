@@ -9,6 +9,7 @@
 
 #include "PreGame.h"
 #include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
+#include "Game/KT1/Core/Front/ResumedFrom.h" // KT1 hook: a resumed match's replay
 #include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: rr-051
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 
@@ -149,7 +150,9 @@ void CPreGame::LoadSaveFile(const std::string& save)
 		}
 
 		std::ostringstream savedScript;
+		tgame->remove("savestamp"); // KT1 hook: an earlier resume's
 		if (full) tgame->AddPair("SaveFile", save);
+		if (full) tgame->AddPair("SaveStamp", ILoadSaveHandler::StampOf(save)); // KT1 hook: the save may be written over before the replay
 		script.print(savedScript);
 		StartServer(savedScript.str());
 		return;
@@ -636,6 +639,12 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 		const std::string save = script.SGetValueDef("", "GAME\\SaveFile");
 
 		if (!save.empty()) {
+			// KT1 hook: the quick save has one name, so another match may lie there by now
+			using KT1::Core::Front::ResumedFrom;
+			const auto resumed = KT1::Core::Front::CheckResumed(save, script.SGetValueDef("", "GAME\\SaveStamp"), ILoadSaveHandler::StampOf(save));
+			if (resumed != ResumedFrom::Fits)
+				throw content_error("[PreGame] this match was resumed from the save \"" + save + "\", which has since been " + (resumed == ResumedFrom::Gone ? "removed" : "written over"));
+
 			saveFileHandler = ILoadSaveHandler::CreateHandler(save);
 
 			if (!saveFileHandler->LoadGameStartInfo(save, gameSetup))

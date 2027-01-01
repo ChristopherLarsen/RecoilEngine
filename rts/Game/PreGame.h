@@ -78,14 +78,15 @@ private:
 	std::shared_ptr<GameData> gameData;
 	std::shared_ptr<ClientSetup> clientSetup;
 
-	std::future<void> pendingTask;
-
 	std::string modFileName;
 	ILoadSaveHandler* saveFileHandler;
 
 	spring_time connectTimer;
 
 	bool wantDemo;
+
+	// KT1 hook: last, so that it goes first: its end waits for the thread, which reads the members above (Esc while joining)
+	std::future<void> pendingTask;
 };
 
 extern CPreGame* pregame;

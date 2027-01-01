@@ -16,6 +16,9 @@ struct Hold {
 	bool blocking = false, solid = false;   // its flags before
 	template<class A> void Walk(A& a) { a(heavy, blocking, solid); }
 };
+// Whether a light one may be held. One that is not solid is in another rule's hands (made in a mobile factory's bay): its flags, noted now
+// and given back at the release, would leave it not solid for good.
+constexpr bool MayHold(bool there, bool heavyThere, bool solid) { return there && heavyThere && solid; }
 // A heavy one has had its time to step beside. In a packed crowd the spot is taken: it drove against the others for good, or went from one
 // light one to the next, shook them, and they were held for as long (SETTLE MIXED). Then all are let be, and the push of two at rest parts
 // them. One time for all its trips: sent is the step of the first.

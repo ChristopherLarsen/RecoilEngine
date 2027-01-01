@@ -142,6 +142,7 @@ private:
 			for (const auto& b: U::ActiveButtons()) if (b.id == -id && !b.disabled) { U::Arm(b.index); break; }
 		} else {
 			pending = Pending{c.producers, id, shift ? BATCH : 1};
+			if (B::QueuesAtOnce(c.items.size())) Commit();
 		}
 		std::string rml = "<span class=\"cpv-key\">" + Core::HudKit::Esc(g->label) + "</span>";
 		for (size_t i = 0; i < c.items.size(); ++i) {

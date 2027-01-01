@@ -210,6 +210,19 @@ KT1_CASE("CARGO-DROP-NEAREST", "an unload where nothing fits goes to the nearest
 	KT1_CHECK_EQ(asked, 961);                                  // it gives up: the point and 15 rings
 }
 
+KT1_CASE("CARGO-DROP-FALLING", "a load still falling takes its place: the next transport goes to another one") {
+	using KT1::Core::Cargo::FallsInto;
+	KT1_CHECK(FallsInto({800, 800}, 16, 16, 784, 784, 816, 816));
+	KT1_CHECK(FallsInto({820, 800}, 16, 16, 784, 784, 816, 816));    // its centre is outside, its side is not
+	KT1_CHECK(!FallsInto({824, 800}, 16, 16, 784, 784, 816, 816));   // side to side
+	KT1_CHECK(!FallsInto({800, 840}, 16, 16, 784, 784, 816, 816));
+	const DropPoint point{800, 800};
+	const auto spot = NearestDrop(point, {0, 800}, 64, [&](DropPoint p) {
+		return !FallsInto(point, 16, 16, p.x - 16, p.z - 16, p.x + 16, p.z + 16);
+	});
+	KT1_CHECK(spot && spot->x == 736 && spot->z == 800);             // the next place, on the transport's side
+}
+
 KT1_CASE("CARGO-DROP-TRANSPORT", "MO10a: the drop place suits the transport: its square, its slope of 0.25, water allowed (Unit.cpp:15560-15640)") {
 	using KT1::Core::Cargo::TransportFits;
 	const DropPoint at{800, 800};

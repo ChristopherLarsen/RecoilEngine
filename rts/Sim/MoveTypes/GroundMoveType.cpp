@@ -1957,6 +1957,9 @@ void CGroundMoveType::UpdateControlledDrop()
 
 	// Ground impact ends vertical motion and stops the parachute animation.
 	owner->ClearPhysicalStateBit(CSolidObject::PSTATE_BIT_FALLING);
+	// KT1 hook: it stands on its squares from now on. The block map follows a move to another square only (UpdateGroundBlockMap), and that
+	// one was spent in the air, so the next load came down on it
+	owner->Block();
 	owner->script->Landed();
 }
 

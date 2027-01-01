@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Core/OwnPass/OwnPassState.h"
 #include "Game/KT1/Core/OwnPass/Approach.h"
+#include "Game/KT1/Core/PassHold/PassHoldState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -151,4 +152,11 @@ KT1_CASE("OWNP-SAVE-REFUSE", "another unit limit, bad ids, a list that disagrees
 
 	KT1_CHECK(Refused(bytes.substr(0, bytes.size() - 3)));
 	KT1_CHECK(Refused(bytes.substr(0, bytes.size() / 2)));
+}
+
+KT1_CASE("PASSHOLD-MAY-HOLD", "a tank still in its mobile factory's bay (not solid) is not held: the release would leave it not solid") {
+	using KT1::Core::PassHold::MayHold;
+	KT1_CHECK(MayHold(true, true, true));
+	KT1_CHECK(!MayHold(true, true, false));
+	KT1_CHECK(!MayHold(false, true, false) && !MayHold(true, false, true));
 }

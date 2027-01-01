@@ -3,6 +3,7 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Boxes.h"
 #include "Game/KT1/Core/Front/Demo.h"
+#include "Game/KT1/Core/Front/ResumedFrom.h"
 #include "Game/KT1/Core/Front/Displays.h"
 #include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/Front/Presets.h"
@@ -176,8 +177,8 @@ namespace {
 void Put(std::string& s, size_t at, int v) {
 	for (int i = 0; i < 4; ++i) s[at + i] = static_cast<char>(v >> (8 * i));
 }
-std::string Demo(int gameTime, int winners, const std::string& stamp = {}) {
-	const std::string script = "[game]\n{\ngametype=K 1;\nmapname=Flat 0.0.3;\n[player0]\n{\nname=Me;\nteam=0;\n}\n[player1]{\nname=Eye;\nspectator=1;\n}\n[ai0]\n{\nname=Bot;\nteam=1;\n}\n"
+std::string Demo(int gameTime, int winners, const std::string& stamp = {}, const std::string& more = {}) {
+	const std::string script = "[game]\n{\n" + more + "gametype=K 1;\nmapname=Flat 0.0.3;\n[player0]\n{\nname=Me;\nteam=0;\n}\n[player1]{\nname=Eye;\nspectator=1;\n}\n[ai0]\n{\nname=Bot;\nteam=1;\n}\n"
 		"[team0]{\nallyteam=0;\n}\n[team1]{\nallyteam=1;\n}\n}\n";
 	std::string s(352, '\0');
 	s.replace(0, 15, "spring demofile");
@@ -195,6 +196,19 @@ std::string Demo(int gameTime, int winners, const std::string& stamp = {}) {
 	Put(chunk, 4, 2);
 	return s + chunk + std::string(winners, '\1');
 }
+}
+
+KT1_CASE("FRONT-DEMO-RESUMED", "a resumed match is played only from the save it was resumed from") {
+	const auto info = DemoReader::Read(Demo(90, 1, {}, "savefile=Saves/quicksave.ssf;\nsavestamp=0102030405060708-99;\n"));
+	KT1_CHECK(info && info->save == "Saves/quicksave.ssf" && info->saveStamp == "0102030405060708-99" && info->map == "Flat 0.0.3");
+	KT1_CHECK(DemoReader::Read(Demo(90, 1))->save.empty());
+	const std::string tail("\x01\x02\x03\x04\x05\x06\x07\x08", 8), other("\x01\x02\x03\xff\x05\x06\x07\x08", 8);
+	KT1_CHECK(SaveStamp(tail, 99) == info->saveStamp && SaveStamp(other, 99) == "010203ff05060708-99" && SaveStamp("", 0).empty());
+	KT1_CHECK(CheckResumed(info->save, info->saveStamp, SaveStamp(tail, 99)) == ResumedFrom::Fits);
+	KT1_CHECK(CheckResumed(info->save, info->saveStamp, SaveStamp(other, 99)) == ResumedFrom::Overwritten);
+	KT1_CHECK(CheckResumed(info->save, info->saveStamp, "") == ResumedFrom::Gone);
+	KT1_CHECK(CheckResumed(info->save, "", SaveStamp(other, 99)) == ResumedFrom::Fits);   // recorded before the stamps
+	KT1_CHECK(CheckResumed("", "", "") == ResumedFrom::Fits);
 }
 
 KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {

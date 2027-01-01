@@ -5,6 +5,8 @@
 
 #include "Game/KT1/Core/HudBuildKeys/Groups.h"
 
+#include <utility>
+
 using namespace KT1::Core::HudBuildKeys;
 
 namespace {
@@ -39,6 +41,21 @@ KT1_CASE("HUD-BUILDKEYS-CYCLE", "advances, wraps, steps back; restarts on anothe
 	KT1_CHECK(c.Press("g", {1}, items, true, 2).index == 0 && c.Press("g", {1}, items, true, 3).index == 2);
 	KT1_CHECK(c.Press("g", {1}, items, false, 4).index == 0 && !c.Press("g", {2}, items, false, 4).continued);
 	KT1_CHECK(!c.Press("g", {2}, items, false, 5.2f).continued);
+}
+
+KT1_CASE("HUD-BUILDKEYS-ONE-PRODUCT", "five quick presses of a group with one product are five units; with two the last press counts") {
+	const auto queued = [](const std::vector<Item>& items) {   // as KT1HudBuildKeys.cpp Press and Commit
+		Cycle c;
+		int pending = 0, sent = 0;
+		for (int i = 0; i < 5; ++i) {
+			if (!c.Press("g", {1}, items, false, 0.2f * static_cast<float>(i)).continued) sent += std::exchange(pending, 0);
+			pending = 1;
+			if (QueuesAtOnce(items.size())) sent += std::exchange(pending, 0);
+		}
+		return sent + pending;
+	};
+	KT1_CHECK_EQ(queued({{1}}), 5);
+	KT1_CHECK_EQ(queued({{1}, {2}}), 1);
 }
 
 KT1_CASE("HUD-BUILDKEYS-SETTLE", "settle the previous factory pick on changed options, selection or configured timeout") {
