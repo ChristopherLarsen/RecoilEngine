@@ -13,6 +13,7 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/UnitScript/ClipWalk.h"
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Lua/LuaHandle.h"
@@ -295,6 +296,7 @@ void CKT1AraCommanderScript::StepPose()
 		const float offset = Ara::Sample(tr.keys, pose.phase) * pose.weight;
 		if (tr.rotation) TurnNow(tr.piece, tr.axis, offset * Ara::RADIANS);
 		else MoveNow(tr.piece, tr.axis, offset);
+		KT1::UnitScripts::ShowBetweenSteps(*this, tr.piece);
 	}
 }
 

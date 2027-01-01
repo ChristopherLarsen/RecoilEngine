@@ -97,6 +97,14 @@ ClipWalk ReadClipWalk(const UnitDef& def, const S3DModel& model)
 	return out;
 }
 
+void ShowBetweenSteps(CUnitScript& script, int piece)
+{
+	if (LocalModelPiece* p = script.SafeGetPiece(piece)) {
+		p->SetRotationNoInterpolation(false);
+		p->SetPositionNoInterpolation(false);
+	}
+}
+
 void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips, Ara::Gait& gait, bool still)
 {
 	if (still) gait.haveHeading = false;   // its transport's turn is not its own
@@ -116,6 +124,7 @@ void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips,
 		const float v = Ara::Sample(t.keys, time) * pose.weight;
 		if (t.rotation) script.TurnNow(t.piece, t.axis, v * Ara::RADIANS);
 		else script.MoveNow(t.piece, t.axis, v);
+		ShowBetweenSteps(script, t.piece);
 	}
 }
 
