@@ -541,3 +541,33 @@ KT1_RATE_CASE("UFXD-SUB-VOLUME", "a big damaged submarine still only sparks, its
 	KT1_CHECK(small.Added(Pool::Spark) > 0u);
 	KT1_CHECK_EQ(rig.Added(Pool::Spark), 3u * small.Added(Pool::Spark));
 }
+
+KT1_RATE_CASE("UFXD-FIRE-ENDS", "a hit unit burns two seconds, smokes two more and stops; a new hit starts it again") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.config.damage_fire_s = rig.config.damage_smoke_s = 2.0f;
+	const Env e = rig.Ask();
+	std::vector<Seen> units{Seen(1, 100)};
+	const int32_t poll = KT1::Core::Rate::Every(rig.config.poll_s);
+	const auto run = [&](float from, float to) {     // fire and smoke made between two times
+		const uint32_t fire = rig.counters.fire, smoke = rig.counters.smoke;
+		for (int32_t step = KT1::Core::Rate::Steps(from); step < KT1::Core::Rate::Steps(to); step++) {
+			rig.scene.units[1] = Now(units[0]);
+			if (step % poll == 0) PollDamage(rig.s, rig.At(step), e, Views(units));
+			EmitDamage(rig.s, rig.At(step), e);
+		}
+		return std::pair(rig.counters.fire - fire, rig.counters.smoke - smoke);
+	};
+	KT1_CHECK(run(0.0f, 1.0f) == std::pair(0u, 0u));
+	units[0].sample.health = 20.0f;
+	const auto burning = run(1.0f, 3.0f), smoking = run(3.0f, 5.0f), out = run(5.0f, 20.0f);
+	KT1_CHECK_MSG(burning.first > 0 && burning.second > 0, "fire and smoke for two seconds");
+	KT1_CHECK_MSG(smoking.first == 0 && smoking.second > 0, "then smoke alone");
+	KT1_CHECK_MSG(out == std::pair(0u, 0u), "then nothing, however long it stays damaged");
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 0);
+	units[0].sample.health = 15.0f;
+	KT1_CHECK_MSG(run(20.0f, 22.0f).first > 0 && run(24.0f, 26.0f) == std::pair(0u, 0u), "a new hit burns as long again");
+	std::vector<Seen> late{Seen(2, 20)};
+	rig.scene.units[2] = Now(late[0]);
+	PollDamage(rig.s, rig.At(KT1::Core::Rate::Steps(30.0f)), e, Views(late));
+	KT1_CHECK_MSG(rig.s.damaged.Size() == 0, "a unit that comes into view damaged is not on fire");
+}

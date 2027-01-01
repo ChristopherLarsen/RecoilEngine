@@ -18,7 +18,8 @@ namespace KT1::Core::Fx {
 
 struct BuildWorkConfig {
 	float range_slack = 24.0f;        // DESIGN: elmos beyond build distance plus target radius that still count as at work
-	std::string nano_names = "nano+emit+beam+flare";   // DESIGN: piece name parts that mark the nano source, best first
+	std::string nano_names = "nano+emit+beam+flare";   // DESIGN: piece name parts that mark the nano source, best first; "=x": the whole name
+	std::string nano_skip;                             // DESIGN: parts of names that are never one (a commander's upgrade mounts, nano_03)
 	int hear_max = 4;                 // DESIGN: owner 2026-10-30: construction loops heard at once
 	float loop_min_s = 0.5f;          // DESIGN: the shortest gap between passes
 	float loop_overlap = 0.95f;       // DESIGN: the next pass starts at this share of the last
@@ -26,6 +27,7 @@ struct BuildWorkConfig {
 	template<class S> void Describe(S& s) {
 		s.Field("range_slack", range_slack);
 		s.Field("nano_names", nano_names);
+		s.Field("nano_skip", nano_skip);
 		s.Field("hear_max", hear_max);
 		s.Field("loop_min_s", loop_min_s);
 		s.Field("loop_overlap", loop_overlap);

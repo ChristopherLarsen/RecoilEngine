@@ -15,6 +15,7 @@
 #include "Game/KT1/Host/HudScene.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "System/Misc/SpringTime.h"
 
 namespace KT1::FxFields {
@@ -93,7 +94,7 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 				const NukeBody& body = *at.body;
 				if (at.alpha <= 0.0f || at.radius <= 0.0f || !Core::View::EffectVisible(cut.depth, body.cutoff, cut.scale)) continue;
 				const float3 place(b.at.x, b.at.y + at.height, b.at.z);
-				if (!BodyShown(own, own && DrawSight::OwnShown(place, true), !own && DrawSight::PosSeen(place.x, place.y, place.z))) continue;
+				if (!BodyShown(own, own && DrawSight::OwnShown(place, true), !own && !b.everyone && DrawSight::PosSeen(place.x, place.y, place.z), b.everyone)) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
 				if (!body.texture.empty()) {
 					Blend(false);
@@ -170,48 +171,35 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 					tint(glow.lift, 0.9f * (1.0f - k)), DISC);                                                                   // DESIGN
 		}
 		if (ally != e.allyTeam && !(m.hasPos && SeesPos(m.pos.x, m.pos.z, true))) continue;
-		if (m.trailOn) {
-			const float stage = static_cast<float>(TrailStage(look, p, t));
-			Blend(false);
-			glLineWidth(m.look != nullptr ? m.look->width * (0.6f + 0.2f * stage) : 3.0f + 3.0f * stage);                        // DESIGN
-			Rgba c{0.94f, 0.94f, 0.96f, 0.75f};                                                                                  // DESIGN
-			if (m.look != nullptr) c = {m.look->rgb[0], m.look->rgb[1], m.look->rgb[2], 0.75f};                                  // DESIGN
-			Trail(m.trail, t, look.trail_life, c);
-			Blend(true);
-			glLineWidth(3.0f);                                                                                                   // DESIGN
-			Trail(m.interceptTrail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});                                              // DESIGN
-		}
+		// A trail, the flame at the tail and no more: the disc over the missile hid its model. The guard never takes them: one missile costs
+		// next to nothing, and it is the thing everyone looks for.
 		Vec3 at, d;
 		const bool flies = StrategicPose(m, at, d);
-		if (m.look != nullptr && m.look->beam && flies) {
-			const FlightClass& f = *m.look;
-			const float k = f.beamLength;
+		if (m.look != nullptr) {
+			const PlumeLook plume = PlumeOf(*m.look, look.trail_life, m.model.model != nullptr ? m.model.scale : 1.0f);
+			const float back = m.model.model != nullptr ? -m.model.model->mins.z * m.model.scale : 0.0f;
+			const Vec3 tail{at.x - d.x * back, at.y - d.y * back, at.z - d.z * back};
+			plumePoints.clear();
+			for (const TrailPoint& p: m.trail)
+				if (p.time < now && (!flies || (tail.x - p.at.x) * d.x + (tail.y - p.at.y) * d.y + (tail.z - p.at.z) * d.z > 0.0f || now - p.time > 1.0f)) plumePoints.push_back({p.at, p.time});
+			plumeSmoke.clear();
+			plumeHot.clear();
+			PlumeBand(plumePoints, tail, flies, now, cam.pos, plume, plumeSmoke, plumeHot);
+			if (flies) PlumeFlame(tail, d, now, cam.pos, plume, plumeHot);
+			Blend(false);
+			Mesh(plumeSmoke);
 			Blend(true);
-			glLineWidth(1.5f);                                                                                               // DESIGN: the least on screen
-			glBegin(GL_LINES);
-			glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], f.a0);
-			glVertex3f(at.x, at.y, at.z);
-			glColor4f(f.rgb1[0], f.rgb1[1], f.rgb1[2], f.a1);
-			glVertex3f(at.x - d.x * k, at.y - d.y * k, at.z - d.z * k);
-			glEnd();
-			// the same strip in the world: beamWidth elmos across, facing the camera, bright along its middle
-			const Vec3 eye{at.x - cam.pos.x, at.y - cam.pos.y, at.z - cam.pos.z};
-			Vec3 s{d.y * eye.z - d.z * eye.y, d.z * eye.x - d.x * eye.z, d.x * eye.y - d.y * eye.x};
-			const float n = std::hypot(s.x, s.y, s.z), r = n > 1e-3f ? f.beamWidth * 0.5f / n : 0.0f;   // DESIGN: seen end on, no strip
-			for (const float side: {-r, r}) {
-				glBegin(GL_TRIANGLES);
-				glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], f.a0);
-				glVertex3f(at.x, at.y, at.z);
-				glColor4f(f.rgb1[0], f.rgb1[1], f.rgb1[2], f.a1);
-				glVertex3f(at.x - d.x * k, at.y - d.y * k, at.z - d.z * k);
-				glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], 0.0f);
-				glVertex3f(at.x + s.x * side, at.y + s.y * side, at.z + s.z * side);
-				glEnd();
-			}
+			Mesh(plumeHot);
+			if (flies) Glow(cam, tail, 4.0f * plume.flameWidth, {plume.flame[0], plume.flame[1], plume.flame[2], 0.5f}, SMALL_DISC);   // DESIGN: the light around the nozzle
+		} else if (m.trailOn) {
+			glLineWidth(3.0f + 3.0f * static_cast<float>(TrailStage(look, p, t)));                                               // DESIGN
+			Blend(false);
+			Trail(m.trail, t, look.trail_life, {0.94f, 0.94f, 0.96f, 0.75f});                                                    // DESIGN
+			Blend(true);
 		}
-		if (flies && glow.head[3] > 0.0f) {
-			Glow(cam, at, 60.0f, tint(glow.head, 1.0f), DISC);                     // DESIGN
-			Glow(cam, at, 22.0f, {1.0f, 1.0f, 1.0f, glow.head[3]}, DISC);          // DESIGN
+		if (m.trailOn) {
+			glLineWidth(3.0f);                                                                                                   // DESIGN
+			Trail(m.interceptTrail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});                                              // DESIGN
 		}
 		if (m.hasIntercept) Glow(cam, m.intercept, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
 	}

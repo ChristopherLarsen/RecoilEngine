@@ -68,6 +68,7 @@ void Forget(UnitFxState& s, int32_t unit) {
 	s.nextEmit.Apply(move);
 	s.size.Apply(move);
 	s.plays.Apply(move);
+	s.hit.Apply(move);
 	s.pos.Apply(move);
 }
 
@@ -95,6 +96,38 @@ void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 	key.submarine = u.def != nullptr && (u.def->flags & UnitDefFlag::Submarine) != 0;
 	s.health[slot] = sample.health;
 	s.pos[slot] = u.pos;
+}
+
+enum class Burn : uint8_t { Fire, Smoke, Out };
+
+bool FiresGoOut(const UnitFxConfig& c) { return c.damage_fire_s > 0.0f || c.damage_smoke_s > 0.0f; }
+
+Burn BurnAt(const UnitFxConfig& c, int32_t hitStep, int32_t step) {
+	if (!FiresGoOut(c)) return Burn::Fire;
+	if (hitStep < 0) return Burn::Out;
+	const int32_t age = step - hitStep;
+	if (age < Core::Rate::Steps(c.damage_fire_s)) return Burn::Fire;
+	return age < Core::Rate::Steps(c.damage_fire_s + c.damage_smoke_s) ? Burn::Smoke : Burn::Out;
+}
+
+// Which units in view lost health since the last look. One that comes into view damaged was not seen hit: its fire is out.
+void LookForHits(UnitFxState& s, const Frame& f, std::span<const SeenUnit> units) {
+	const auto byUnit = [](const LastHit& a, const LastHit& b) { return a.unit < b.unit; };
+	s.hitsNow.clear();
+	for (const SeenUnit& u : units)
+		if (u.sample != nullptr && (f.fullView || u.visible)) s.hitsNow.push_back({u.unit, u.sample->health, -1});
+	std::sort(s.hitsNow.begin(), s.hitsNow.end(), byUnit);
+	for (LastHit& now : s.hitsNow) {
+		const auto before = std::lower_bound(s.hits.begin(), s.hits.end(), now, byUnit);
+		if (before == s.hits.end() || before->unit != now.unit) continue;
+		now.step = now.health < before->health ? f.time.step : before->step;
+	}
+	std::swap(s.hits, s.hitsNow);
+}
+
+int32_t HitStepOf(const UnitFxState& s, int32_t unit) {
+	const auto it = std::lower_bound(s.hits.begin(), s.hits.end(), unit, [](const LastHit& h, int32_t id) { return h.unit < id; });
+	return it != s.hits.end() && it->unit == unit ? it->step : -1;
 }
 
 // a point on the body, else near the top (the Lua's Point)
@@ -159,6 +192,8 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 		groups[n++] = &recipes[g];
 	}
 	const int32_t tick = f.time.step - StepOfTime(s.since[slot]);
+	const Burn phase = BurnAt(f.config, s.hit[slot], f.time.step);
+	if (phase == Burn::Out) return;
 	const bool burst = s.nextEmit[slot] > 0.0f;
 	bool due = false;
 	for (int32_t g = 0; g < n; g++)
@@ -183,6 +218,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	for (int32_t g = 0; g < n; g++)
 		for (const Part& in : groups[g]->parts) {
 			if (key.submarine && in.pool != Pool::Spark) continue;     // PARITY:DMGFX-SUB: no smoke or fire under water
+			if (phase == Burn::Smoke && in.pool != Pool::Smoke) continue;
 			if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
 			const Rgb colour = PartColour(f, key.faction, p);
 			if (detail != DetailBand::None) p.count *= std::max(1, s.plays[slot]);     // bigger units play the effect more times; an icon shows one puff
@@ -410,6 +446,7 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 } // namespace
 
 void ClearDamaged(UnitFxState& s) {
+	s.hits.clear();
 	while (s.damaged.Size() > 0) Forget(s, s.damaged.IdOf(s.damaged.Size() - 1));
 }
 
@@ -433,11 +470,13 @@ void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const Se
 		if (e.counters != nullptr) e.counters->units = 0;
 		return;
 	}
+	if (FiresGoOut(f.config)) LookForHits(s, f, units);
 	std::vector<Candidate> found;
 	for (size_t i = 0; i < units.size(); i++) {
 		const SeenUnit& u = units[i];
 		if (u.sample == nullptr) continue;
 		if (HealthBandOf(f.config, u.sample->health, u.sample->maxHealth, u.sample->build) == HealthBand::None) continue;
+		if (FiresGoOut(f.config) && BurnAt(f.config, HitStepOf(s, u.unit), f.time.step) == Burn::Out) continue;   // takes no place under the cap
 		if (e.gates.Of(Gate::Damage) == Why::Guard && DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
 		if ((u.sample->flags & UnitFlag::Cloaked) != 0 && !u.allied && !f.fullView) CountSkip(e, Skip::Cloak);
 		else if (f.fullView || u.visible) found.push_back({u.dist, u.unit, static_cast<int32_t>(i)});
@@ -454,7 +493,10 @@ void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const Se
 		const int32_t id = s.damaged.IdOf(slot);
 		if (!std::binary_search(kept.begin(), kept.end(), id)) Forget(s, id);
 	}
-	for (const Candidate& c : found) Look(s, f, e, units[static_cast<size_t>(c.at)]);
+	for (const Candidate& c : found) {
+		Look(s, f, e, units[static_cast<size_t>(c.at)]);
+		if (const auto slot = s.damaged.SlotOf(c.unit); slot != Core::DenseIndex::NONE) s.hit[slot] = HitStepOf(s, c.unit);
+	}
 	if (e.counters != nullptr) e.counters->units = static_cast<uint32_t>(s.damaged.Size());
 }
 

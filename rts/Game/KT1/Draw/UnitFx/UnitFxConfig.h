@@ -385,6 +385,10 @@ struct UnitFxConfig {
 	float medium_share = 0.5f;        // PARITY: second step adds its effects below this
 	float heavy_share = 0.25f;        // PARITY: third step adds its effects below this
 	float poll_s = 0.5f;              // DESIGN: health looks
+	// a damaged unit's fire goes out: seconds of the whole look after its last hit, then seconds of smoke alone, then nothing.
+	// Both 0: it burns until it is repaired (PARITY: Unit.lua ManageDamageEffects, emitters without an end)
+	float damage_fire_s = 0.0f;       // DATA
+	float damage_smoke_s = 0.0f;      // DATA
 	float ambient_poll_s = 1.0f;      // DESIGN
 	float size_ref = 18.0f;           // DESIGN: unit radius at which recipe sizes hold
 	float size_min = 0.6f;            // DESIGN
@@ -446,6 +450,8 @@ struct UnitFxConfig {
 		s.Field("medium_share", medium_share);
 		s.Field("heavy_share", heavy_share);
 		s.Field("poll_s", poll_s);
+		s.Field("damage_fire_s", damage_fire_s);
+		s.Field("damage_smoke_s", damage_smoke_s);
 		s.Field("ambient_poll_s", ambient_poll_s);
 		s.Field("size_ref", size_ref);
 		s.Field("size_min", size_min);

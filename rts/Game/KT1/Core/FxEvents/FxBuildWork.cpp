@@ -33,11 +33,16 @@ int32_t RankOf(std::string_view parts, std::string_view name) {
 	for (int32_t rank = 0; !parts.empty(); ++rank) {
 		const size_t plus = parts.find('+');
 		const std::string_view part = parts.substr(0, plus);
-		if (!part.empty() && Contains(name, part)) return rank;
+		const bool whole = part.starts_with('=');   // "=x": the piece named x, not each name with x in it
+		if (!part.empty() && (whole ? name == part.substr(1) : Contains(name, part))) return rank;
 		if (plus == std::string_view::npos) break;
 		parts.remove_prefix(plus + 1);
 	}
 	return -1;
+}
+
+int32_t NanoRank(const BuildWorkConfig& c, std::string_view name) {
+	return RankOf(c.nano_skip, name) >= 0 ? -1 : RankOf(c.nano_names, name);
 }
 
 } // namespace
@@ -64,7 +69,7 @@ bool InReach(const BuildWorkConfig& c, float distance, float buildDistance, floa
 int32_t NanoPiece(const BuildWorkConfig& c, std::span<const std::string_view> pieces) {
 	int32_t best = -1, bestRank = -1;
 	for (size_t i = 0; i < pieces.size(); ++i) {
-		const int32_t rank = RankOf(c.nano_names, pieces[i]);
+		const int32_t rank = NanoRank(c, pieces[i]);
 		if (rank < 0) continue;
 		if (best < 0 || rank < bestRank || (rank == bestRank && Before(pieces[i], pieces[best]))) {
 			best = static_cast<int32_t>(i);
@@ -77,10 +82,10 @@ int32_t NanoPiece(const BuildWorkConfig& c, std::span<const std::string_view> pi
 int32_t NanoPieces(const BuildWorkConfig& c, std::span<const std::string_view> pieces, std::span<int32_t> out) {
 	const int32_t first = NanoPiece(c, pieces);
 	if (first < 0 || out.empty()) return 0;
-	const int32_t rank = RankOf(c.nano_names, pieces[first]);
+	const int32_t rank = NanoRank(c, pieces[first]);
 	std::vector<int32_t> all;
 	for (size_t i = 0; i < pieces.size(); ++i)
-		if (RankOf(c.nano_names, pieces[i]) == rank) all.push_back(static_cast<int32_t>(i));
+		if (NanoRank(c, pieces[i]) == rank) all.push_back(static_cast<int32_t>(i));
 	std::stable_sort(all.begin(), all.end(), [&](int32_t a, int32_t b) { return Before(pieces[a], pieces[b]); });
 	const size_t n = std::min(all.size(), out.size());
 	std::copy_n(all.begin(), n, out.begin());

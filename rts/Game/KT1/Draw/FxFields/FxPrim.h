@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
+#include "Game/KT1/Draw/FxFields/FlightPlume.h"
 #include "Game/KT1/Draw/FxFields/Strategic.h"
 
 namespace KT1::FxFields {
@@ -26,6 +27,8 @@ void Blend(bool additive);
 void Glow(const CameraFacts& cam, const Vec3& at, float radius, const Rgba& colour, int segments);
 // a line through the points, each faded by its age over `life`
 void Trail(const TrailLine& points, float now, float life, const Rgba& colour);
+// the triangles of a missile's trail or flame
+void Mesh(const PlumeMesh& mesh);
 // a disc that follows the ground, alpha `edge` at its rim
 void GroundDisc(const GroundAt& ground, float x, float z, float radius, const Rgba& colour, float edge, float lift);
 void GroundRing(const GroundAt& ground, float x, float z, float radius, float width, const Rgba& colour, float lift);

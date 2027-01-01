@@ -97,8 +97,11 @@ private:
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f; };
 	struct Turn { Core::Fx::MissileRedirected ev; float t0 = 0.0f; };
 	struct MapMark { float x = 0.0f, z = 0.0f, t0 = 0.0f; bool intercept = false; };
+	std::vector<PlumePoint> plumePoints;            // kept between frames, so a flight asks for no memory
+	PlumeMesh plumeSmoke, plumeHot;
 	struct Blast { Vec3 at; float t0 = 0.0f, ends = 0.0f, scale = 1.0f; NukePlan plan; const NukeBodySet* bodies = nullptr; size_t laid = 0;
 		int allyTeam = -1;                              // whose blast; -1: not known, so nobody's own
+		bool everyone = false;                          // nuclear: its bodies are drawn in fog too (BodyShown)
 		std::map<int, std::vector<bool>> marksSeen;     // per viewing ally team (FULL_VIEW: all), the marks it has seen
 	};
 	static constexpr int FULL_VIEW = -2;
@@ -145,11 +148,11 @@ private:
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
 	void PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
-		bool hidden = false, const MissileLook* own = nullptr);   // NukeState::hidden; own: its hit in place of the variant's layers and light
+		bool hidden = false, const MissileLook* own = nullptr, bool everyone = false);   // NukeState::hidden; own: its hit in place of the variant's layers and light; everyone: Blast::everyone
 	int ViewerKey() const;                                        // of Blast::marksSeen
 	void LookAtMarks();
 	void PlayEffect(const std::string& name, const Vec3& at);
-	void ShineLight(const NukeLight& light, const Vec3& at, float scale);
+	void ShineLight(const NukeLight& light, const Vec3& at, float scale, bool everyone);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
 	void EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel);
 	void WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::LogLayer>& log, const char* look, const char* stage, const Vec3& at);

@@ -912,3 +912,45 @@ KT1_RATE_CASE("SHOTT-REMNANT-BEAM", "a remnant's strike is one strip in each of 
 	const auto& two = rig.Ribbons("fx8_lightning")->core;
 	KT1_CHECK(two.used == 2 && two.slots[0].shape[3] != two.slots[1].shape[3]);
 }
+
+KT1_RATE_CASE("SHOTT-GUARD-CORE", "the frame rate guard, Medium and a heavy fight never take the part that is the shot itself") {
+	using Plan = KT1::ShotFollower::Plan::Setting;
+	// a shot first fired while the guard limits: segments of its strip, puffs made
+	const auto fly = [&](auto&& change, bool limiting, Plan setting, int shots = 1) {
+		Rig rig(testCase.StepsPerSecond());
+		ShotRecipe& r = rig.config.recipes[0];
+		r = {};
+		r.name = "lit";
+		r.ribbon.look = "hot";
+		r.ribbon.w0 = r.ribbon.w1 = 1.0f;
+		r.ribbon.life = 0.4f;
+		r.dash.look = "hot";
+		r.dash.life = 0.4f;
+		change(r);
+		rig.config.ribbon_looks.push_back({"hot", {}});
+		InitFollower(rig.state, rig.config, 1024);
+		rig.limiting = limiting;
+		rig.setting = setting;
+		rig.scale = 2.0f;
+		for (int i = 0; i < shots; ++i) rig.Shot(0);
+		for (int i = 0; i < 2 * testCase.StepsPerSecond() / 5; ++i) rig.Step();
+		int dashes = 0;
+		if (const auto* hot = rig.Ribbons("hot"))
+			for (int i = 0; i < hot->core.used; ++i) dashes += Near(hot->core.slots[i].shape[0], 3.0f) ? 1 : 0;
+		struct Seen { uint32_t strips; uint32_t puffs; int dashes; };
+		return Seen{rig.state.stats.segments, rig.state.stats.puffs, dashes};
+	};
+	const auto strip = [](ShotRecipe& r) { r.ribbon.on = true; };
+	const auto smoke = [](ShotRecipe& r) { r.ribbon.on = r.ribbon.smoke = true; r.ribbon.look = "smoke"; r.body.on = true; r.body.look = "capsule"; r.body.length = 4.0f; };
+	const auto puffs = [](ShotRecipe& r) { r.puffs.pool = "smoke"; r.puffs.every_s = 0.1f; r.puffs.life = 0.5f; };
+	const auto bodyPuffs = [&](ShotRecipe& r) { puffs(r); r.body.on = true; r.body.look = "capsule"; r.body.length = 4.0f; };
+	const auto dash = [](ShotRecipe& r) { r.ribbon.on = r.dash.on = true; r.ribbon.w0 = 0.1f; r.dash.w0 = r.dash.w1 = 3.0f; };
+	KT1_CHECK_MSG(fly(strip, true, Plan::Full).strips > 0, "guard: a lit strip is the shot");
+	KT1_CHECK_MSG(fly(strip, false, Plan::Short).strips > 0, "Medium: a lit strip is the shot");
+	KT1_CHECK_MSG(fly(puffs, true, Plan::Full).puffs > 0, "guard: a shot of puffs alone keeps them");
+	KT1_CHECK_MSG(fly(dash, true, Plan::Full, 60).dashes > 0, "over 40 shots: a dash wider than its strip is the shot");
+	// what the guard saves
+	KT1_CHECK_MSG(fly(smoke, true, Plan::Full).strips == 0 && fly(smoke, false, Plan::Full).strips > 0, "guard: a smoke trail behind a body goes");
+	KT1_CHECK_MSG(fly(bodyPuffs, true, Plan::Full).puffs == 0 && fly(bodyPuffs, false, Plan::Full).puffs > 0, "guard: the puffs of a body go");
+	KT1_CHECK_MSG(fly(strip, false, Plan::None).strips == 0, "trails Off stays off");
+}

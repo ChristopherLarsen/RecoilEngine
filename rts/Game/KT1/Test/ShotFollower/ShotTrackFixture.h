@@ -92,6 +92,7 @@ struct Rig {
 	FollowWorld world;
 	int step = 0;
 	Plan::Setting setting = Plan::Setting::Full;
+	bool limiting = false;   // the frame rate guard limits
 	float scale = 1.0f;
 	Vec3 camera{0.0f, 500.0f, 0.0f};
 	float refPixel = 0.0f;
@@ -113,6 +114,7 @@ struct Rig {
 		in.simNow = static_cast<float>(step) * Rate::StepSeconds();
 		in.scale = scale;
 		in.setting = setting;
+		in.limiting = limiting;
 		in.camPos = camera;
 		in.refPixel = refPixel;
 		in.forward = {0.0f, -1.0f, 0.0f};

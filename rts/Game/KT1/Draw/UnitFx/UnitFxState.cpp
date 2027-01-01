@@ -72,6 +72,8 @@ void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits) {
 	s.health.Init(s.damaged);
 	s.since.Init(s.damaged);
 	s.plays.Init(s.damaged);
+	s.hit.Init(s.damaged, -1);
+	s.hits.clear();
 	s.nextEmit.Init(s.damaged);
 	s.size.Init(s.damaged, 1.0f);
 	s.pos.Init(s.damaged);

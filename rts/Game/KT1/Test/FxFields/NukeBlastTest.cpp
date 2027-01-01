@@ -327,6 +327,7 @@ KT1_CASE("NUKE-BODIES-GATE", "water and reduced keep the bodies; a height does n
 	KT1_CHECK(p.ok && p.bodies == nullptr && BodiesAt(p, 0.5f).empty());
 	KT1_CHECK(BodyShown(true, true, false) && !BodyShown(true, false, true));
 	KT1_CHECK(BodyShown(false, false, true) && !BodyShown(false, true, false));
+	KT1_CHECK(BodyShown(false, false, false, true) && BodyShown(true, false, false, true));   // a nuclear blast: everyone, in fog too
 	s = {};
 	s.reduced = true;
 	Planned(c, s, p);

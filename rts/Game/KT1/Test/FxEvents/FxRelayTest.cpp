@@ -185,6 +185,29 @@ KT1_CASE("FXREL-BUILDWORK", "a builder's target, reach and nano piece") {
 	KT1_CHECK_EQ(NanoPiece(c, std::span<const std::string_view>(pieces).first(1)), -1);
 }
 
+KT1_CASE("FX-NANO-CMD", "bug 25: each commander's beam starts at its build emitter, not at a gun or an upgrade mount; other builders keep all theirs") {
+	BuildWorkConfig c;
+	c.nano_names = "=build_emitter+nano+emit+beam+flare+muzzle_primary+muzzle1+muzzle";   // as game/data/kt1/fxevents.json
+	c.nano_skip = "nano_0";
+	std::array<int32_t, NANO_SOURCES> out{};
+	const std::array<std::string_view, 5> human = {"build_nozzle", "build_emitter", "muzzle_left", "muzzle_primary", "nano_03"};
+	KT1_CHECK_EQ(NanoPieces(c, human, out), 1);
+	KT1_CHECK_EQ(out[0], 1);
+	const std::array<std::string_view, 5> arachnid = {"muzzle1", "nano", "nano2", "muzzle_03", "nano_03"};
+	KT1_CHECK_EQ(NanoPieces(c, arachnid, out), 2);
+	KT1_CHECK(out[0] == 1 && out[1] == 2);
+	const std::array<std::string_view, 5> grey = {"muzzle_primary", "muzzle1", "build_emitter", "nano", "nano_03"};
+	KT1_CHECK_EQ(NanoPieces(c, grey, out), 1);
+	KT1_CHECK_EQ(out[0], 2);
+	const std::array<std::string_view, 4> hadean = {"build_emitter", "nano", "muzzle2", "muzzle1"};
+	KT1_CHECK_EQ(NanoPieces(c, hadean, out), 1);
+	KT1_CHECK_EQ(out[0], 0);
+	const std::array<std::string_view, 3> engineer = {"nano", "build_emitter_right", "nano2"};
+	KT1_CHECK_EQ(NanoPieces(c, engineer, out), 2);
+	const std::array<std::string_view, 2> gunOnly = {"base", "muzzle1"};
+	KT1_CHECK_EQ(NanoPieces(c, gunOnly, out), 1);
+}
+
 KT1_CASE("FX-NANO-SIX", "all six build bones of the original's largest builders are beam sources") {
 	const BuildWorkConfig c;
 	const std::array<std::string_view, 8> pieces = {"base", "nano6", "nano5", "nano4", "nano3", "nano2", "nano1", "flare"};
