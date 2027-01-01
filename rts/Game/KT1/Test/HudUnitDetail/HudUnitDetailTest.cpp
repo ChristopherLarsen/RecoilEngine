@@ -57,3 +57,19 @@ KT1_CASE("HUD-DETAIL-PIECES", "PARITY:lua ui/game/unitviewDetail.lua:612-617: a 
 	d.weapons.push_back(w);
 	KT1_CHECK(WeaponsRml(d).find("Damage 500, range 30, every 5.0s, 100/s") != std::string::npos);
 }
+
+KT1_CASE("HUD-DETAIL-AMOUNTS", "full numbers with a comma, never K; each rate on a row of its own") {
+	using namespace KT1::Core::HudKit;
+	KT1_CHECK(Amount(999.4f) == "999" && Amount(12000.0f) == "12,000" && Amount(5000000.0f) == "5,000,000");
+	KT1_CHECK(CardNumber(12250.0f) == "12,250" && CardNumber(22.0f) == "22.0" && InfoNumber(19000.0f) == "19,000" && InfoNumber(2.5f) == "2.500");
+	KT1_CHECK(Distance(4000.0f) == "4,000" && Distance(22.5f) == "22.5");
+	Def d;
+	KT1_CHECK(RatesRml(d).empty());
+	d.metalCost = 2000.0f;
+	d.energyCost = 5000000.0f;
+	d.buildTime = 6000000.0f;
+	d.buildSpeed = 10.0f;
+	d.reclaimSpeed = 1500.0f;
+	KT1_CHECK(EconomyRml(d).find(RowRml({"Cost", "Material 2,000 / Power 5,000,000"}) + RowRml({"Build work", "6,000,000"})) != std::string::npos);
+	KT1_CHECK(RatesRml(d).find(RowRml({"Build rate", "10/s"}) + RowRml({"Reclaim rate", "1,500/s"})) != std::string::npos);
+}
