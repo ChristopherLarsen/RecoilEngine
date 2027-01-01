@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudMarks/Contours.h"
+#include "Game/KT1/Core/HudMarks/CrystalOutcrop.h"
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudMarks/Marks.h"
 
@@ -70,6 +71,23 @@ KT1_CASE("MARKS-STAGES", "the badge fades first, the prop and the far icon cross
 	}
 	KT1_CHECK(DepositScale("1.5") == 1.5f && DepositScale("0") == 0.0f);
 	for (const auto* bad: {"", "-2", "foo", "1.2z", "nan", "inf"}) KT1_CHECK(DepositScale(bad) == 1.0f);
+}
+
+KT1_CASE("MARKS-OUTCROP", "bug 23: the deposit's crystals stand twice as tall as the old spikes (1), no wider (0.77), and cheap to draw") {
+	constexpr float OLD_HEIGHT = 1.0f, OLD_REACH = 0.77f, SLACK = 1e-3f;
+	for (int turn = 0; turn < Outcrop::TURNS; ++turn) {
+		const auto model = Outcrop::Build(turn, {0.616f, 0.559f, 0.555f});
+		KT1_CHECK(!model.empty() && model.size() % 3 == 0 && model.size() / 3 <= 160);
+		float top = 0.0f, reach = 0.0f;
+		for (const auto& v: model) {
+			top = std::max(top, v.pos[1]);
+			reach = std::max(reach, std::hypot(v.pos[0], v.pos[2]));
+			for (const float c: v.colour) KT1_CHECK(c >= 0.0f && c <= 1.0f);
+		}
+		KT1_CHECK(Near(top, 2.0f * OLD_HEIGHT));
+		KT1_CHECK(reach <= OLD_REACH + SLACK);
+	}
+	KT1_CHECK(Outcrop::TurnOf(0.0f) == 0 && Outcrop::TurnOf(359.0f) == 0 && Outcrop::TurnOf(90.0f) == 4);
 }
 
 KT1_CASE("MARKS-HEADING", "a site's heading is fixed by its cell, 0 to 359 whole degrees") {
