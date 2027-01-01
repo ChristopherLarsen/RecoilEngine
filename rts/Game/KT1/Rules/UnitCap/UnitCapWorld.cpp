@@ -63,9 +63,9 @@ int WaitFlagOf(int producer) {
 	return v == nullptr ? 0 : static_cast<int>(*v);
 }
 
-bool MobileBuilder(int producer) {
+bool KeepsOrder(int producer) {
 	const auto* unit = unitHandler.GetUnit(producer);
-	return unit != nullptr && unit->unitDef->IsBuilderUnit() && !unit->unitDef->IsFactoryUnit();
+	return unit != nullptr && (unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit());
 }
 
 void Restore(int producer, const Core::UnitCap::Wait& wait) {

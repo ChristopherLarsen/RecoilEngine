@@ -50,7 +50,7 @@ constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,n
 constexpr float ARMIES_DEFAULT = 15;                 // DESIGN: supported army count (mch_cap.lua)
 constexpr float CAP_DEFAULT = 1000;                  // DESIGN: owner 2026-12-30
 constexpr float SETTLE_S = 1;                        // DESIGN: a restored order has this long to start before the next is put back
-constexpr int32_t RETRY_TICKS = 10;                  // PARITY:MCH-003-B a factory held at the cap retries every 10 original ticks
+constexpr int32_t RETRY_TICKS = 10;                  // PARITY:MCH-003-B an order held apart (a save of 1290 or older) retries every 10 original ticks
 constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
 constexpr size_t ARG_3 = 2, ARG_4 = 3, ARG_5 = 4, ARG_6 = 5, ARG_7 = 6;   // DESIGN: the call-ins' arguments
 
@@ -222,7 +222,9 @@ private:
 	}
 	struct Ask { int def = 0, builder = -1, team = 0, facing = 0; bool hasPos = false; N x = 0, y = 0, z = 0; };
 	UC::Cap::CreateAnswer Creation(const Ask& q, int frame) {
-		const bool keep = q.builder >= 0 && UnitCapWorld::MobileBuilder(q.builder);   // REQ MCH-003 R3, BLD-004 v6 J: the order stays queued
+		// REQ MCH-003 R3, BLD-004 v6 J: the order stays queued. A factory's too (bug-hunt 2): it lost its whole queue, and the one order of each
+		// kind kept apart came back after a Stop. PARITY:faf-re CFactoryBuildTask.cpp: the task at the front waits and tries again
+		const bool keep = q.builder >= 0 && UnitCapWorld::KeepsOrder(q.builder);
 		const auto a = cap.AllowCreation(world, q.def, q.builder, q.team, q.hasPos, q.x, q.y, q.z, q.facing, frame, keep);
 		Native("create", q.def, q.builder, a.allow, q.team);
 		const bool flagged = keep && UnitCapWorld::WaitFlagOf(q.builder) == 1;
