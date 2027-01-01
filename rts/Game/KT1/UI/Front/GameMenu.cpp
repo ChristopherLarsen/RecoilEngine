@@ -12,7 +12,9 @@
 #include "Game/KT1/Core/Front/MapInfo.h"
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Core/Front/Score.h"
+#include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
+#include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 
 #include <algorithm>
@@ -243,6 +245,8 @@ void GameMenu::Open(int recallVote) {
 		Go("options");
 	}});
 	items.push_back({"game.key_bindings", action("keyeditor")});
+	items.push_back({"game.help", action("help"), false, false, "help"});         // owner 2026-12-31: both had only a key or a small button
+	items.push_back({"game.minimap", action("minimap"), false, false, "minimap"});
 	items.push_back({"game.notifications", action("notify")});
 	items.push_back({"game.match_info", [this] { Info(); }});
 	if (Bulkhead()) {                         // the buttons the other look has beside the score and the pings
@@ -257,7 +261,11 @@ void GameMenu::Open(int recallVote) {
 	Dialog d;
 	d.title = T(paused ? "game.paused" : "game.menu");
 	d.menu = true;
-	for (auto& i: items) d.buttons.push_back({.label = T(i.key), .primary = i.primary, .disabled = i.disabled, .fn = std::move(i.fn)});
+	const auto label = [](const Item& i) {
+		const auto key = i.action == nullptr ? std::string() : HudActions::KeyName(i.action);
+		return key.empty() ? T(i.key) : T("game.with_key", Two(T(i.key), Core::HudKit::PrettyKey(key)));
+	};
+	for (auto& i: items) d.buttons.push_back({.label = label(i), .primary = i.primary, .disabled = i.disabled, .fn = std::move(i.fn)});
 	d.buttons.push_back({.label = T("game.close"), .primary = !resume, .cancel = true});
 	host.Open(std::move(d));
 	host.Echo(paused ? "game menu opened (paused)" : "game menu opened");

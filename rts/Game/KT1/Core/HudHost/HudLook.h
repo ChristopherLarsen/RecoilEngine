@@ -22,6 +22,12 @@ inline bool ClassicResources(std::string_view saved) { return saved == "classic"
 // anything but the one word is the glass look: an old, a damaged and a missing setting alike
 inline Look LookOf(std::string_view saved) { return saved == "bulkhead" ? Look::Bulkhead : Look::Glass; }
 
+// owner 2026-12-31: the menu asks once which look the player wants. Only a player's own start carries the marker, so no test run,
+// match or replay ever waits for an answer.
+inline constexpr const char* ASK_OPTION = "ask_look";     // the mod option of the player's launcher
+inline constexpr const char* ASKED_KEY = "lookAsked";     // the front end's field, once the question is closed
+inline bool AskLook(std::string_view marker, bool asked) { return marker == "1" && !asked; }
+
 inline const char* DocumentPath(Look look) { return look == Look::Bulkhead ? "LuaUI/hud/bulkhead.rml" : "LuaUI/hud/hud.rml"; }
 
 // DESIGN: Bulkhead's 125 % below 900 px keeps its smallest text at 12 px, so it needs no floor of its own; it fits 1280 x 720 dp

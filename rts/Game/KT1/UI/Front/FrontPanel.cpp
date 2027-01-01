@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "FrontPanel.h"
-#include "Game/KT1/Core/HudHost/HudHostRules.h"
+#include "Game/KT1/Core/HudHost/HudLook.h"
 #include "FrontLua.h"
 #include "Game/KT1/UI/HudHost/SaveState.h"
 #include "Game/GameSetup.h"
@@ -85,6 +85,11 @@ Value FrontPanel::ReadProfile() const {
 		if (lua_istable(L, -1)) out = ReadLua(L, -1);
 		lua_pop(L, 1);
 	}
+	if (lua_istable(L, -1)) {              // the look is the HUD's own setting, beside the front end's part
+		lua_getfield(L, -1, Core::HudHost::LOOK_KEY);
+		if (lua_type(L, -1) == LUA_TSTRING) out.Set(Value(Core::HudHost::LOOK_KEY), ReadLua(L, -1));
+		lua_pop(L, 1);
+	}
 	lua_pop(L, 1);
 	return out;
 }
@@ -162,6 +167,7 @@ void FrontPanel::Option(const std::string& id, const Value& value) {
 	if (Session(id)) return Call("WG.hudDiag.Set", {HudKit::Value(id), v});
 	if (id == "uiscale") return Call("WG.hud.SetScale", {v});
 	SetProfile(Core::HudHost::OptionKey(id.c_str()), v);
+	if (id == Core::HudHost::LOOK_KEY) host->profile.Set(Value(id), value);   // the menu follows at its next page
 	if (id == "iconscale") Command("iconscaleui " + HudKit::Number(value.n, "%.2f"));
 }
 // the asks a running match sends: native calls only (zero Lua in a match)

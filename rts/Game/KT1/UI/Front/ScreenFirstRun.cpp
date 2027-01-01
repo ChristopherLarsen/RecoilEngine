@@ -128,6 +128,7 @@ private:
 	void Go(int to) {
 		page = to;
 		Render();
+		if (page == TUTORIAL) AskLook(host);   // before the first match, which may be the tutorial
 	}
 	void SkipAll() {
 		Finish("skipped");

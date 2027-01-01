@@ -37,7 +37,7 @@ public:
 
 private:
 	CheatPicks cheats;
-	struct Item { const char* key; Fn fn; bool primary = false, disabled = false; };
+	struct Item { const char* key; Fn fn; bool primary = false, disabled = false; const char* action = nullptr; };   // action: its key is shown
 	void AddMatch(std::vector<Item>& items, bool replay, bool several, int recallVote);
 	void AddLeave(std::vector<Item>& items, bool replay, bool several);
 	void ShowPage(const std::string& name);
