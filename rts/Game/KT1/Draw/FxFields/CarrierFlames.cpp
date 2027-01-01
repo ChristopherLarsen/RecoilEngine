@@ -6,18 +6,29 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace KT1::FxFields {
 
 using Core::Fx::Vec3;
 
-CarrierLook CarrierLookOf(Core::Fx::Faction faction) {
+namespace {
+CarrierLook RaceLook(Core::Fx::Faction faction) {
 	switch (faction) {
 		case Core::Fx::Faction::Arachnid: return {{1.0f, 0.62f, 0.16f}, 10.0f, 0.35f};
 		case Core::Fx::Faction::Grey: return {{0.24f, 0.95f, 0.85f}, 12.0f, 0.2f};
 		case Core::Fx::Faction::Hadean: return {{1.0f, 0.38f, 0.08f}, 10.0f, 1.0f};
 		default: return {{0.42f, 0.70f, 1.0f}, 11.0f, 0.3f};
 	}
+}
+} // namespace
+
+CarrierLook CarrierLookOf(Core::Fx::Faction faction, const std::string& colour) {
+	CarrierLook look = RaceLook(faction);
+	float own[3];
+	if (!colour.empty() && std::sscanf(colour.c_str(), "%f,%f,%f", &own[0], &own[1], &own[2]) == 3)
+		for (int i = 0; i < 3; ++i) look.flame[i] = std::clamp(own[i], 0.0f, 1.0f);
+	return look;
 }
 
 void SoftDisc(const Vec3& at, float radius, const float (&rgb)[3], float alpha, const Vec3& eye, PlumeMesh& hot) {

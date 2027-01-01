@@ -120,3 +120,12 @@ KT1_CASE("CARRIER-FLAME", "a flame grows with the thrust, points the way the noz
 	KT1_CHECK(low(300.0f, 1.0f) < low(300.0f, 0.3f) && low(300.0f, 1.0f) > 230.0f);
 	KT1_CHECK(low(10.0f, 1.0f) > -25.0f);                         // the soft light at its foot reaches a little under the ground, no flame does
 }
+
+KT1_CASE("CARRIER-COLOUR", "a ship's own flame colour stands before its race's; one that cannot be read does not") {
+	using namespace KT1::FxFields;
+	const CarrierLook race = CarrierLookOf(Faction::Hadean), own = CarrierLookOf(Faction::Hadean, "0.27,0.85,1.0"), bad = CarrierLookOf(Faction::Hadean, "blue");
+	KT1_CHECK(race.flame[0] > race.flame[2]);
+	KT1_CHECK(own.flame[0] == 0.27f && own.flame[1] == 0.85f && own.flame[2] == 1.0f);
+	KT1_CHECK(own.length == race.length && own.heat == race.heat);
+	KT1_CHECK(bad.flame[0] == race.flame[0] && bad.flame[1] == race.flame[1] && bad.flame[2] == race.flame[2]);
+}

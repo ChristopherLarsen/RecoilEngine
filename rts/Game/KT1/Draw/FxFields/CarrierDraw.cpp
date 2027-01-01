@@ -4,6 +4,7 @@
 // Where they burn: the model's own empty pieces thrust1, thrust2 and on, else the def's customParams fx_thrust_points
 // "piece,x,y,z;..." (elmos, in the piece's own space, moving and turning with it). fx_thrust_dir "x,y,z": the way they blow in that
 // space (default down); fx_thrust_width: a nozzle's half width, elmos.
+// fx_thrust_colour "r,g,b" (0 to 1): the colour of its flames and of their light on the ground; without it, its race's.
 
 #include <algorithm>
 #include <cmath>
@@ -83,7 +84,7 @@ void StrategicRule::DrawCarriers(const DrawContext& ctx) {
 		UnitView seen;
 		const CUnit* u = c.thrust > 0.0f || c.heat > 0.02f ? (view->Unit(c.unit, seen) ? unitHandler.GetUnit(c.unit) : nullptr) : nullptr;
 		if (u == nullptr || u->unitDef == nullptr || seen.hidden || !(seen.inLos || seen.allyTeam == ally)) continue;
-		const CarrierLook look = CarrierLookOf(c.faction);
+		const CarrierLook look = CarrierLookOf(c.faction, Param(*u, "fx_thrust_colour"));
 		const std::string wide = Param(*u, "fx_thrust_width");
 		const float width = wide.empty() ? WIDTH : std::max(0.0f, std::strtof(wide.c_str(), nullptr));
 		NozzlesOf(*u, seen.drawPos, nozzles);
@@ -95,7 +96,7 @@ void StrategicRule::DrawCarriers(const DrawContext& ctx) {
 			const float under = view->GroundHeight(n.at.x, n.at.z);
 			CarrierFlame(n, width, c.thrust, under, now, eye, look, plumeHot);
 			if (c.heat * look.heat > 0.02f && c.height <= 0.0f)                                                                        // DESIGN: the ground glows where the flames stood
-				GroundDisc(Ground(), n.at.x, n.at.z, width * 4.0f, {1.0f, 0.34f, 0.08f, 0.8f * c.heat * look.heat}, 0.0f, 2.5f);   // DESIGN
+				GroundDisc(Ground(), n.at.x, n.at.z, width * 4.0f, {look.flame[0], look.flame[1], look.flame[2], 0.8f * c.heat * look.heat}, 0.0f, 2.5f);   // DESIGN
 		}
 	}
 	Mesh(plumeHot);
