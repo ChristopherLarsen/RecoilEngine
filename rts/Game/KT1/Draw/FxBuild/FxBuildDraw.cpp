@@ -106,7 +106,9 @@ void System::DrawPart(Part part, const DrawContext& ctx) {
 			break;
 		case Part::Beams:
 			if (buildOn && beamsDrawable) {
+				DrawRaceWork(false);
 				beamRenderer.Draw(beams.beams, ctx.facts, clock.now);
+				DrawRaceWork(true);
 				DrawSites();
 			}
 			break;
@@ -154,6 +156,16 @@ void System::DrawSites() {
 		DrawSiteModel(site.defId, site.team, style.rgb, style.model, site.pos.x, site.pos.y, site.pos.z, site.facing, 1.0f);
 	}
 	ghostsDrawn += static_cast<uint32_t>(sites.size());
+}
+
+void System::DrawRaceWork(bool light) {
+	const auto& triangles = light ? race.light : race.veil;
+	if (triangles.empty()) return;
+	const WorldMatrices matrices;
+	using namespace GL::State;
+	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, light ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_TRUE),
+		DepthFunc(GL_LEQUAL), DepthMask(GL_FALSE), Culling(GL_FALSE));
+	DrawColoured(triangles, GL_TRIANGLES);
 }
 
 void System::DrawStream() {

@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Draw/FxBuild/RaceWork.h"
+
 namespace KT1::FxBuild {
 namespace {
 
@@ -43,17 +45,6 @@ template<class T, class Want> void Nearest(std::vector<int32_t>& order, std::spa
 	if (static_cast<int32_t>(order.size()) > most) order.resize(std::max(most, 0));
 }
 
-void ThrowSparks(BeamsState& s, const WeldLook& weld, const Vec3& at, float now, int count, float size = 0.0f,
-		const Rgb& colour = {}) {
-	for (int i = 0; i < count && weld.max_sparks > 0; i++) {
-		const float angle = s.random.Unit() * Shape::SPARK_TURN;
-		const float speed = weld.spark_speed * (Shape::SPARK_SPEED_FLOOR + Shape::SPARK_SPEED_SPAN * s.random.Unit());
-		const float up = speed * (Shape::SPARK_UP_FLOOR + Shape::SPARK_UP_SPAN * s.random.Unit());
-		if (static_cast<int>(s.sparks.size()) >= weld.max_sparks) s.sparks.erase(s.sparks.begin());   // the oldest gives way
-		s.sparks.push_back({at, {std::cos(angle) * speed, up, std::sin(angle) * speed}, now, size, colour});
-	}
-}
-
 // the target the builder's zap is on; without a memory every zap counts as on the same target
 bool SameTarget(const BeamsMemory* memory, int32_t builder, int32_t target) {
 	if (memory == nullptr) return true;
@@ -70,12 +61,6 @@ void Remember(BeamsMemory* memory, int32_t builder, int32_t target) {
 			return;
 		}
 	memory->targets.push_back({builder, target});
-}
-
-// each point a builder's beams start from: its first nano piece, then the others
-template <class F> void ForEachSource(const BuildSample& w, F&& f) {
-	f(w.source);
-	for (int i = 0; i < w.moreSources && i < Core::Fx::NANO_SOURCES - 1; i++) f(w.more[i]);
 }
 
 // the welding arc: the builder's zap while it lives on this target, else a new one with its sparks
@@ -188,9 +173,9 @@ void PanelTransition(Zap& fresh, const Zap& prior) {
 
 // the faction's textured construction beam: to a hit point that travels over the built part, with its glow, ring, licks and sparks
 void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const BeamForm& form, int32_t faction,
-		BeamsMemory* memory, float now) {
+		BeamsMemory* memory, float now, const CutCrowd* cut = nullptr) {
 	const BuildSample& w = *b.work;
-	const float hold = std::max(form.hold, Shape::SHORT_BEAM);
+	const float hold = std::max(cut != nullptr ? c.cut.hold : form.hold, Shape::SHORT_BEAM);
 	auto zap = std::find_if(s.zaps.begin(), s.zaps.end(), [&b](const Zap& z) { return z.builder == b.builder; });
 	const bool same = zap != s.zaps.end() && SameTarget(memory, b.builder, w.target);
 	if (!same || now < zap->born || now - zap->born >= hold) {
@@ -205,6 +190,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		}
 		if (basePick && b.faction == Core::Fx::Faction::Hadean && b.hadeanFront.on) next = OnFront(b.hadeanFront, raw);
 		Zap fresh{same ? zap->to : next, next, now, b.builder, hold, same ? zap->sparked : now - form.spark_every};
+		fresh.smoked = same ? zap->smoked : now;
 		fresh.panelShift = {next.x - raw.x, next.y - raw.y, next.z - raw.z};
 		if (same && b.faction == Core::Fx::Faction::Grey) PanelTransition(fresh, *zap);
 		if (zap == s.zaps.end()) {
@@ -217,7 +203,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		s.stats.welds++;
 	}
 	Vec3 at = zap->to;
-	if (form.slide) {
+	if (form.slide || cut != nullptr) {
 		const float t = std::clamp((now - zap->born) / hold, 0.0f, 1.0f);
 		const float k = t * t * (3.0f - 2.0f * t);  // DESIGN: ease into the turn
 		at = {zap->from.x + (zap->to.x - zap->from.x) * k, zap->from.y + (zap->to.y - zap->from.y) * k,
@@ -244,6 +230,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		at.y += deck.weight * (p.y + a.y * z - at.y);
 		at.z += deck.weight * (p.z + a.z * z - at.z);
 	}
+	if (cut != nullptr) return Cutting(s, c, b, *zap, at, *cut, now);
 	const Rgb colour{form.rgb[0], form.rgb[1], form.rgb[2]};   // DESIGN: red, green, blue
 	// DESIGN: the luminous contact is brighter than the feeder. Split the light
 	// between sources on multi-bone models, without multiplying the hit flash.
@@ -332,14 +319,16 @@ void ForgetZaps(BeamsState& s, const BeamsConfig& c, BeamsMemory* memory, float 
 // the sparks: short streaks along their fall
 void DrawSparks(BeamsState& s, const BeamsConfig& c, float now) {
 	const WeldLook& weld = c.weld;
-	std::erase_if(s.sparks, [&](const Spark& k) { return now - k.born >= weld.spark_life; });
+	const auto lifeOf = [&weld](const Spark& k) { return k.life > 0.0f ? k.life : weld.spark_life; };
+	std::erase_if(s.sparks, [&](const Spark& k) { return now - k.born >= lifeOf(k); });
 	for (const Spark& spark : s.sparks) {
 		const float t = now - spark.born;
 		if (t < 0.0f) continue;
-		const float alpha = 1.0f - Shape::SPARK_FADE * t / weld.spark_life;
+		const float life = lifeOf(spark);
+		const float alpha = 1.0f - Shape::SPARK_FADE * t / life;
 		if (spark.size > 0.0f) {
 			// DESIGN: incandescent at release, then narrow and cool to the faction hue.
-			const float heat = 1.0f - t / weld.spark_life;
+			const float heat = 1.0f - t / life;
 			const auto hot = [heat](float channel) { return channel + (1.0f - channel) * 0.48f * heat; };   // DESIGN: tip heat
 			const float width = spark.size * (0.5f + 0.5f * heat);   // DESIGN: shrink to half
 			const float intensity = heat * (2.0f - heat);   // DESIGN: quadratic fade to zero
@@ -468,14 +457,26 @@ float BeamsState::AdvanceWeldTime(float now, float stepEnd) {
 	return weldTime;
 }
 
+void ThrowSparks(BeamsState& s, const WeldLook& weld, const Vec3& at, float now, int count, float size, const Rgb& colour) {
+	for (int i = 0; i < count && weld.max_sparks > 0; i++) {
+		const float angle = s.random.Unit() * Shape::SPARK_TURN;
+		const float speed = weld.spark_speed * (Shape::SPARK_SPEED_FLOOR + Shape::SPARK_SPEED_SPAN * s.random.Unit());
+		const float up = speed * (Shape::SPARK_UP_FLOOR + Shape::SPARK_UP_SPAN * s.random.Unit());
+		if (static_cast<int>(s.sparks.size()) >= weld.max_sparks) s.sparks.erase(s.sparks.begin());   // the oldest gives way
+		s.sparks.push_back({at, {std::cos(angle) * speed, up, std::sin(angle) * speed}, now, size, colour});
+	}
+}
+
 void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
 	s.weldTime = 0.0f;
 	const int32_t sparks = std::max(c.weld.max_sparks, 0);
 	// two ribbons a weld, a band round each framed unit, one a spark
 	// two ribbons a weld; textured, a beam, a glow and a lick a source and a glow, a lick and a ring at the hit point
-	KT1::FxDraw::InitBeams(s.beams, c.max_beams * (3 * Core::Fx::NANO_SOURCES + 3) + Shape::BAND_EDGES * c.max_frames + sparks);   // DESIGN
+	KT1::FxDraw::InitBeams(s.beams, c.max_beams * (3 * Core::Fx::NANO_SOURCES + 3) + Shape::BAND_EDGES * c.max_frames + sparks + Shape::RECLAIM_ROOM);   // DESIGN
 	s.zaps.clear();
 	s.sparks.clear();
+	s.smokes.clear();
+	s.cuts.clear();
 	s.starts.clear();
 	s.order.clear();
 	s.zaps.reserve(static_cast<size_t>(std::max(c.max_beams, 0)));
@@ -486,9 +487,15 @@ void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
 
 void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> builders, const BeamsEnv& env, float now) {
 	s.beams.items.clear();
+	s.cuts.clear();
+	std::erase_if(s.smokes, [&](const Smoke& m) { return now < m.born || now - m.born >= c.cut.smoke_life; });
 	if (env.stream != nullptr) env.stream->clear();
 	NoteStarts(s, builders, now);
 	Nearest(s.order, builders, c.max_beams, [](const BuilderIn& b) { return b.visible && b.work != nullptr; });
+	// a site not yet whole is construction, whoever works at it and by which order; at a whole one the same order is a repair
+	const auto cuts = [&c](const BuildSample& w) { return c.cut.on && Welds(w.kind) && w.targetIsFeature == 0 && w.targetBuild < 1.0f; };
+	CutCrowd crowd{0, env.limiting};
+	for (const int32_t i : s.order) crowd.workers += cuts(*builders[i].work) ? 1 : 0;
 	for (const int32_t i : s.order) {
 		const BuilderIn& b = builders[i];
 		const BuildSample& w = *b.work;
@@ -498,12 +505,15 @@ void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> b
 		if (reclaim && env.stream != nullptr) {
 			int32_t slot = 0;
 			ForEachSource(w, [&](const Vec3& from) {
-				env.stream->push_back({b.builder, from, w.targetMid, RadiusOf(w), w.builderMoving != 0, slot++});
+				env.stream->push_back({b.builder, from, w.targetMid, RadiusOf(w), w.builderMoving != 0, slot++, b.faction, w.targetBase, w.targetHeight, w.targetIsFeature != 0 ? w.targetBuild : 1.0f,
+					w.targetIsFeature != 0 ? w.target : -1});
 			});
 		} else if (Welds(w.kind) && w.targetIsFeature == 0) {
 			int32_t f = static_cast<int32_t>(b.faction);
 			if (f < 0 || f >= static_cast<int32_t>(Core::Fx::Faction::Count)) f = 0;
-			if (c.forms[f].textured)
+			if (cuts(w))
+				Textured(s, c, b, c.forms[f], f, env.memory, now, &crowd);
+			else if (c.forms[f].textured)
 				Textured(s, c, b, c.forms[f], f, env.memory, now);
 			else
 				Weld(s, c, b, env.memory, now);

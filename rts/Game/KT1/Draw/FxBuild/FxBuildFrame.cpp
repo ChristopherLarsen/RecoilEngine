@@ -5,6 +5,7 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string_view>
 
@@ -14,6 +15,8 @@
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/Host/DrawWrites.h"
+#include "Rendering/Units/SupComModelCutoff.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
@@ -179,7 +182,7 @@ void System::Step(const DrawContext& ctx) {
 	StepBuild(ctx);
 	// Only the current visible pairs can emit. A disabled stream discards even
 	// the in-flight particles, including when toggled during a pause.
-	StepReclaim(reclaim, config.reclaim, buildOn ? reclaimVersion : 0, pairs, clock.delta, reclaimMemory);
+	StepReclaim(reclaim, config.reclaim, buildOn && reclaimVersion != RACE_LOOKS ? reclaimVersion : 0, pairs, clock.delta, reclaimMemory);
 	const CameraFacts& cam = ctx.facts.Camera();
 	BuildVertices(reclaim, config.reclaim, reclaimVersion, reclaimMemory, {cam.right.x, cam.right.y, cam.right.z},
 		{cam.up.x, cam.up.y, cam.up.z});
@@ -257,6 +260,9 @@ void System::StepBuild(const DrawContext& ctx) {
 		pairs.clear();
 		beams.zaps.clear();
 		beams.sparks.clear();
+		beams.smokes.clear();
+		beams.cuts.clear();
+		race.Clear();
 		beamsMemory.targets.clear();
 		return;
 	}
@@ -272,6 +278,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	if (env.stream == nullptr) pairs.clear();
 	const float stepEnd = (static_cast<float>(clock.step) + 1.0f) * Core::Rate::StepSeconds();
 	StepBeams(beams, config.beams, builders, env, beams.AdvanceWeldTime(clock.now, stepEnd));
+	StepRaceWork(ctx);
 	GatherFrames(ctx);
 	StepBands(beams, config.beams, frames, banded);
 	if (!limiting) DrawBoarding(ctx, beams, beamTextures);
@@ -281,6 +288,25 @@ void System::StepBuild(const DrawContext& ctx) {
 	for (const int32_t unit : banded) {
 		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);
 		if (it != frames.end() && it->unit == unit) sites.push_back(framed[it - frames.begin()]);
+	}
+}
+
+void System::StepRaceWork(const DrawContext& ctx) {
+	race.Clear();
+	const CameraFacts& cam = ctx.facts.Camera();
+	const auto vec = [](const float3& v) { return Vec3{v.x, v.y, v.z}; };
+	const WorkView from{vec(cam.pos), vec(cam.right), vec(cam.up), limiting, beams.weldTime};
+	DrawCuts(beams, config.beams, from, race);
+	if (reclaimVersion != RACE_LOOKS) return;
+	if (beamTextures) DrawReclaims(beams, config.reclaim.race, config.beams.crowd, pairs, from, race);
+	// A wreck is eaten on its own surface. What was eaten stays so when the work stops: that much of it is gone.
+	for (const ReclaimPair& w : pairs) {
+		if (w.slot != 0 || w.moving || w.feature < 0) continue;
+		const float eaten = EatenLayer(config.reclaim.race, w.faction, w.left);
+		if (eaten == 0.0f) continue;
+		float low = 0.0f, high = 0.0f;
+		if (!ctx.view.FeatureModelSpan(w.feature, low, high)) continue;
+		DrawWrite::SetFeatureUniforms(w.feature, SupComModelCutoff::DISSOLVE_SLOT + 1, std::array{eaten, low, 1.0f / (high - low)});
 	}
 }
 
