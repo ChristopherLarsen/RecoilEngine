@@ -45,7 +45,7 @@ KT1_CASE("ANM-ARA-06", "authored travel advances and reverses across the signed 
 	KT1_CHECK(std::abs(gait.walkPhase - 0.18f) < 1e-5f);
 }
 
-KT1_CASE("ANM-ARA-07", "with the unit's own stride a walk cycle takes the original's time at full speed, and a turn cycle its own length") {
+KT1_CASE("ANM-ARA-09", "with the unit's own stride a walk cycle takes the original's time at full speed, and a turn cycle its own length") {
 	constexpr int FPS = 30;
 	constexpr float SPEED = 13.6f / FPS, STRIDE = 18.75f, WALK_S = 1.8f, TURN_S = 1.2f, RATE = 546.133f;   // T0-LAND-CMD-X
 	const auto cycles = [&](float stride, float turn, float speed, int headings, int frames) {
