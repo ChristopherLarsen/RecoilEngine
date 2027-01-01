@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the pad pieces are sim geometry
 #include "Sim/Misc/GlobalSynced.h"
@@ -306,7 +307,10 @@ void Carry::DeckFrame(int32_t c, int32_t a) {
 			state.landing.erase(a);
 			Store(c, a);
 			if (!state.carrierOf.count(a)) u->DisableScriptMoveType();
-			else Cues::Raise("carrier_land", c);
+			else {
+				Cues::Raise("carrier_land", c);
+				UnitScripts::DeckUsed(c);
+			}
 			return;
 	}
 	static_cast<CScriptMoveType*>(u->moveType)->SetPosition(float3(at.x, at.y, at.z));

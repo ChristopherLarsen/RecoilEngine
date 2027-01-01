@@ -169,6 +169,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait, Stowed());
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!definition->followParts.empty()) FollowGuns();
+	if (definition->hatches.Active()) HatchFrame();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!definition->raisedArms.empty()) RaisedArmFrame();   // after the layers: it lowers the arms into the Upgrade clip's first pose
 	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);
@@ -584,7 +585,7 @@ void CKT1UnitScript::BayDoors(bool open) {
 	const auto& bay = definition->bay;
 	const float a = open ? bay.angle : 0.0f;
 	state->layers.bay = open;
-	if (definition->hasLayers && (definition->layers.Moves(UA::LayerClips::LAND, bay.left) || definition->layers.Moves(UA::LayerClips::OPEN, bay.left))) return;
+	if (definition->hasLayers && (definition->layers.Moves(UA::LayerClips::CARGO, bay.left) || definition->layers.Moves(UA::LayerClips::LAND, bay.left) || definition->layers.Moves(UA::LayerClips::OPEN, bay.left))) return;
 	if (bay.left >= 0) Turn(bay.left, 2, NP::BAY_DOOR_SPEED, a);
 	if (bay.right >= 0) Turn(bay.right, 2, NP::BAY_DOOR_SPEED, -a);
 }

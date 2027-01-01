@@ -593,6 +593,10 @@ bool Launching(int unit, float holdS, int born) {
 	const Silo* r = Silo::Find();
 	return r != nullptr && r->Launching(unit, holdS, born);
 }
+bool TubeOpen(int unit, int weaponDef, int tube, int tubes, float holdS, int born) {
+	const Silo* r = Silo::Find();
+	return r != nullptr && SI::TubeOpen(r->state, unit, weaponDef, tube, tubes, gs->GetLuaSimFrame(), holdS, FPS, born);
+}
 bool Aims(int unit) {
 	const Silo* r = Silo::Find();
 	return r != nullptr && std::any_of(r->state.missiles.begin(), r->state.missiles.end(), [r, unit](int32_t id) {

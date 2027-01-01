@@ -84,14 +84,17 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
 	if (definition->crane.Active() && US::CraneBattery::Tube(state->shots[weapon].shots) == 1)
 		return definition->crane.secondMuzzle;
+	return US::EmissionPiece(w->muzzle, w->muzzles, TubeSlot(weapon));   // no list: the one muzzle
+}
+
+int CKT1UnitScript::TubeSlot(int weapon) const {
+	const WeaponDef& w = definition->weapons[weapon];
 	const US::ShotState& s = state->shots[weapon];
 	const int f = gs->GetLuaSimFrame();
 	const CWeapon* gun = weapon < static_cast<int>(unit->weapons.size()) ? unit->weapons[weapon] : nullptr;
 	const int perShot = gun != nullptr ? gun->projectilesPerShot : 1;
-	if (w->order != US::BarrelOrder::Alternate && !w->muzzles.empty() && gun != nullptr) {
-		return US::EmissionPiece(w->muzzle, w->muzzles, US::SalvoSlot(s, f, gun->salvoSize, gun->salvoLeft, perShot));
-	}
-	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(s, f, perShot));   // no list: the one muzzle
+	if (w.order != US::BarrelOrder::Alternate && !w.muzzles.empty() && gun != nullptr) return US::SalvoSlot(s, f, gun->salvoSize, gun->salvoLeft, perShot);
+	return US::ShotSlot(s, f, perShot);
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -362,6 +365,7 @@ void CKT1UnitScript::Shot(int weapon) {
 	US::ShotState& s = state->shots[weapon];
 	const bool first = US::CountShot(s, gs->GetLuaSimFrame());
 	if (first && definition->hasLayers) ReloadFired(weapon);
+	if (definition->hatches.Active()) HatchFired(weapon);
 	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
 	if (US::Flashes(w->muzzles.size(), s)) MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!first || !definition->animated) return;   // one kick a shot

@@ -3,8 +3,11 @@
 // own (KardashevUnits pipeline/clips/small_clips.tsv and tables/).
 
 #include <cmath>
+#include <map>
 #include <string>
+#include <vector>
 
+#include "Game/KT1/Core/UnitAnim/Hatches.h"
 #include "Game/KT1/Core/UnitAnim/LayerClips.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -164,4 +167,49 @@ KT1_CASE("ANM-LAYER-OWNS", "the generic motion leaves the pieces of a door, pump
 	set.clips[RELOAD] = set.clips[LAND];
 	set.drives[RELOAD] = Drive::OWN;
 	KT1_CHECK(!set.Owns(3));
+}
+
+KT1_CASE("ANM-HATCH-READ", "a weapon names the hatch over each of its tubes; two tubes may share one, and a name the clip does not move is no hatch") {
+	namespace HA = KT1::Core::UnitAnim::Hatches;
+	const std::map<std::string, int> model = {{"door_a", 3}, {"door_b", 4}, {"hull", 1}};
+	const auto piece = [&](const std::string& n) { const auto at = model.find(n); return at != model.end() ? at->second : -1; };
+	HA::Rig rig;
+	rig.clip = Make(1.0f, 0.0f, 90.0f);
+	rig.clip.tracks.push_back({4, 0, true, {{0.0f, 0.0f}, {1.0f, 90.0f}}});
+	rig.tubes.resize(3);
+	rig.tubes[0] = HA::Read(rig, "door_b door_a door_b hull gone", piece);
+	rig.tubes[2] = HA::Read(rig, "door_a", piece);
+	KT1_CHECK(rig.Active() && rig.doors == std::vector<int>({4, 3}) && rig.tubes[0] == std::vector<int>({0, 1, 0, -1, -1}));
+	KT1_CHECK(rig.Over(0, 1) == 1 && rig.Over(0, 5) == 0 && rig.Over(0, 3) == -1 && rig.Over(2, 9) == 1);
+	KT1_CHECK(rig.Over(1, 0) == -1 && rig.Over(3, 0) == -1 && rig.Over(-1, 0) == -1);
+}
+
+KT1_RATE_CASE("ANM-HATCH-TIME", "a hatch is open when its shot is due, stays a second for it to clear, and shuts; an early shot opens it fast") {
+	namespace HA = KT1::Core::UnitAnim::Hatches;
+	const int rate = testCase.StepsPerSecond();
+	const float step = 1.0f / rate;
+	HA::Hatch h;
+	KT1_CHECK(!HA::Step(h, 1.0f, step, false) && h.time == 0);
+	for (int i = 0; i < rate; ++i) KT1_CHECK(HA::Step(h, 1.0f, step, true));
+	KT1_CHECK(h.time == 1.0f && !HA::Step(h, 1.0f, step, true));
+	HA::Left(h);
+	for (int i = 0; i < rate - 1; ++i) KT1_CHECK(!HA::Step(h, 1.0f, step, false) && h.time == 1.0f);
+	for (int i = 0; i < rate + 2; ++i) HA::Step(h, 1.0f, step, false);
+	KT1_CHECK(h.time == 0 && h.clear == 0);
+	HA::Left(h);
+	int steps = 0;
+	while (h.time < 1.0f && steps < rate) { HA::Step(h, 1.0f, step, false); ++steps; }
+	KT1_CHECK(h.time == 1.0f && steps * HA::HURRY <= rate + HA::HURRY);
+}
+
+KT1_CASE("ANM-LAYER-CARGO-DECK", "the cargo and deck clips have their names, and the generic door leaves their pieces alone") {
+	Set set;
+	for (const int role : {CARGO, DECK}) {
+		set.clips[role] = Make(1.2f, 0.0f, 46.0f);
+		KT1_CHECK(!set.Owns(3));
+		set.drives[role] = Drive::HELD;
+		KT1_CHECK(set.Owns(3));
+		set.drives[role] = Drive::NONE;
+	}
+	KT1_CHECK(std::string(NAMES[CARGO]) == "CargoOpen" && std::string(NAMES[DECK]) == "DeckLift");
 }

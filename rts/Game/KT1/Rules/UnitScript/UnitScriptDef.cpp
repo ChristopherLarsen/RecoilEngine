@@ -796,6 +796,37 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 	if (set.Has(CP::BUILD_OPEN) && maker != def.customParams.end() && (maker->second == "1" || maker->second == "true")) out.productPad = in.P("pad");
 }
 
+// Cargo clamps, a deck lift and hatches only move what is drawn: a track that would take a muzzle, a turret, a cargo place or a pad along is
+// left out, so that such a clip cannot change a match.
+void CKT1UnitScript::KeepClear(const UnitDef& def, const Definition& d, CP::Clip& clip, const char* name) {
+	const auto& parts = def.LoadModel()->pieceObjects;
+	std::vector<int> read;
+	for (const auto* list : {&d.attachPoints, &d.attachMedium, &d.attachLarge}) read.insert(read.end(), list->begin(), list->end());
+	for (const WeaponDef& w : d.weapons) {
+		for (const int p : {w.turret, w.barrel, w.yaw, w.yaw2, w.pitch, w.aimFrom, w.muzzle}) if (p != d.base) read.push_back(p);
+		read.insert(read.end(), w.muzzles.begin(), w.muzzles.end());
+	}
+	// the places Carry::SlotPos reads: dock_01.., and pad1.. where that one is missing
+	const auto named = [&](const std::string& n) {
+		const auto at = std::find_if(parts.begin(), parts.end(), [&](const S3DModelPiece* p) { return p->name == n; });
+		return at != parts.end() ? static_cast<int>(at - parts.begin()) : -1;
+	};
+	constexpr int SLOTS = 32;   // DESIGN: more than any deck has
+	for (int k = 1; k <= SLOTS; ++k) {
+		const int dock = named(US::DockName(k));
+		read.push_back(dock >= 0 ? dock : named("pad" + std::to_string(k)));
+	}
+	std::erase_if(clip.tracks, [&](const CP::Track& t) {
+		const bool carries = std::any_of(read.begin(), read.end(), [&](int piece) {
+			if (piece < 0) return false;
+			for (const S3DModelPiece* p = parts[piece]; p != nullptr; p = p->parent) if (p == parts[t.piece]) return true;
+			return false;
+		});
+		if (carries) LOG_L(L_WARNING, "[KT1] UnitScript: %s: %s moves %s, which carries a muzzle or a cargo place; that track is left out", def.name.c_str(), name, parts[t.piece]->name.c_str());
+		return carries;
+	});
+}
+
 // the clips that run beside it (Core/UnitAnim/LayerClips.h), after everything else is read: which one the unit has use for, and how
 // it is driven
 void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definition& out) {
@@ -877,6 +908,8 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		out.launches = set.clips[LC::FINISH_LAND].Active();
 	}
 	if (!def.canfly) set.clips[LC::LAND] = set.clips[LC::TAKE_OFF] = {};
+	KeepClear(def, out, set.clips[LC::CARGO], LC::NAMES[LC::CARGO]);
+	KeepClear(def, out, set.clips[LC::DECK], LC::NAMES[LC::DECK]);
 	// what a spinner turns stays the spinner's; the clip only moves that piece
 	std::vector<std::pair<int, int>> spins;
 	for (size_t i = 0; i < out.spinPieces.size(); ++i) if (out.spinners) spins.emplace_back(out.spinPieces[i], out.spinAxes[i]);
@@ -893,7 +926,9 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 			case LC::PERM_OPEN: drive = LC::Drive::ONCE; break;
 			case LC::WATER:
 			case LC::FINISH_LAND:
-			case LC::TRANSFORM: drive = LC::Drive::HELD; break;
+			case LC::TRANSFORM:
+			case LC::CARGO:
+			case LC::DECK: drive = LC::Drive::HELD; break;
 			default: drive = LC::Drive::OWN; break;
 		}
 	}
@@ -923,6 +958,23 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		if (!out.carried.empty()) out.reloadWeapon = static_cast<int>(i);
 	}
 	if (out.weapons.empty()) set.drives[LC::RELOAD] = LC::Drive::NONE;
+	// customParams hatch_pieces: the hatch over each tube
+	if (const auto file = def.customParams.find("clips"); file != def.customParams.end()) {
+		UA::Hatches::Rig rig;
+		for (size_t i = 0; i < out.weapons.size(); ++i) {
+			const Params& cp = def.GetWeapon(i).def->customParams;
+			const auto it = cp.find("hatch_pieces");
+			if (it == cp.end()) continue;
+			if (!rig.clip.Active()) {
+				constexpr const char* HATCH[] = {UA::Hatches::NAME};
+				ReadClips(file->second, in.scale, HATCH, false, [&](const std::string& n) { return in.P(n); }, &rig.clip);
+				KeepClear(def, out, rig.clip, UA::Hatches::NAME);
+			}
+			rig.tubes.resize(out.weapons.size());
+			rig.tubes[i] = UA::Hatches::Read(rig, it->second, [&](const std::string& n) { return in.P(n); });
+		}
+		if (rig.Active()) out.hatches = std::move(rig);
+	}
 	out.hasLayers = set.Any() || !out.carried.empty();
 }
 

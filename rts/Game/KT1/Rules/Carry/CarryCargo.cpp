@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -565,6 +566,7 @@ void Carry::Launches(int32_t f) {
 		if (l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
 		Fling(*carrier, *u);
 		Cues::Raise("carrier_launch", c);
+		UnitScripts::DeckUsed(c);
 	}
 }
 
@@ -600,6 +602,7 @@ void Carry::CarrierUndocks() {
 			FinishDock(c, a);
 			Fling(*carrier, *u);
 			Cues::Raise("carrier_launch", c);
+			UnitScripts::DeckUsed(c);
 			HoverHold(c);
 		}
 	}
