@@ -11,6 +11,7 @@
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 #include "Game/KT1/Draw/FxBuild/SiteFloorShaders.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
+#include "Game/KT1/Draw/UnitMaterial/BlockMesh.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/SubState.h"
@@ -84,6 +85,7 @@ void SiteFloorRenderer::Kill() { KT1::FxDraw::KillFxGl(gl); }
 void System::GatherFloor(const UnitView& u, const Fx::UnitDefFx& def, const Fx::UnitFxSample& s) {
 	const BuildLook look = UnitArtShade::BuildLookOfDef(u.defId);
 	if (look == BuildLook::Scaffold || floors.size() >= static_cast<size_t>(SiteFloorRenderer::MAX)) return;
+	if (look == BuildLook::Blocks) BlockMesh::Want(u.defId);
 	const Rim& rim = SkinOf(u.defId).rim;
 	if (rim.reach.empty()) return;
 	const FrameIn& frame = frames.back();

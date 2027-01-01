@@ -67,6 +67,7 @@ in vec4 kt1ModelPlace; // KT1 hook: wreck look
 flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
 in vec2 kt1Build;
 flat in int kt1Look; // KT1 hook: build look (ModelVertProgGL4.glsl)
+flat in vec2 kt1Block; // KT1 hook: build look 3
 flat in float kt1Tall; // KT1 hook: build look
 flat in float kt1InWorld; // KT1 hook: underwater tint (ModelVertProgGL4.glsl)
 in vec3 kt1ShadowNrm; // KT1 hook: bug 11 normal offset (ModelVertProgGL4.glsl)
@@ -379,10 +380,32 @@ vec3 kt1PouredSurface(vec3 c, vec3 p, float width, float grain, out float glow) 
 	glow = 0.7 * min(h, 1.0);
 	return kt1SiteLit(c * mix(vec3(1.0), vec3(0.50, 0.55, 0.56), smoothstep(0.0, 0.55, cool)), kt1SiteHeat(h) * 0.84);
 }
+// it comes together from blocks: one on its way glows, its inside most of all; in its place it flashes once and cools
+vec3 kt1BlockSurface(vec3 c, vec3 p, float width, out float glow) {
+	float built = 1.0 - kt1Build.x, cells = 22.0 / clamp(kt1Tall, 14.0, 60.0);
+	width *= cells;
+	float cr = width < 1.0 ? kt1SiteNoise(p * cells, width) : 0.5;
+	bool whole = kt1Block.x < 0.0, going = kt1Block.x >= 0.0 && kt1Block.x < 1.0;
+	if (going && dot(normalize(worldNormal), normalize(worldCameraDir)) < -0.1) { glow = 0.5; return kt1SiteLit(vec3(0.0), kt1SiteHeat(0.38 + 0.35 * cr)); }
+	// far off the mesh is not cut: the front is blocky instead
+	float cooled = whole ? clamp((built * 1.2 - kt1Build.y) / 0.25, 0.0, 1.0) : kt1Block.y;
+	float hot = (going ? 0.62 : 1.0 - cooled) * (1.0 - smoothstep(0.95, 1.0, built));
+	float vein = smoothstep(0.13, 0.0, abs(cr - 0.5)) * (1.0 - smoothstep(0.3, 1.0, width));
+	float flash = going || whole ? 0.0 : exp(-cooled * 9.0) * (1.0 - smoothstep(0.95, 1.0, built));
+	glow = 0.6 * min(hot * (0.3 + 0.55 * vein) + flash * 0.5, 1.0);
+	return kt1SiteLit(c * mix(vec3(1.0), vec3(0.6, 0.55, 0.5), hot * 0.8), kt1SiteHeat(hot * (0.30 + 0.55 * vein)) * 0.84 + KT1_SITE_PALE[clamp(kt1Faction, 0, 4)] * flash * 0.5);
+}
 #endif
+// the far mesh of look 3: a block not yet there
+bool kt1BlockMissing() {
+	if (kt1Look != 3 || kt1Block.x >= 0.0) return false;
+	float size = max(kt1Tall / 5.0, 2.0);
+	return kt1Build.y * 0.84 + 0.16 * kt1CellHash3(ivec3(floor(kt1ModelPlace.xyz / size)) + 64) > (1.0 - kt1Build.x) * 1.06;
+}
 
 void main(void)
 {
+	if (kt1BlockMissing()) discard; // KT1 hook: build look 3
 	if (kt1Look == 1 && kt1Build.y * kt1Tall < -0.3) discard; // KT1 hook: build look: still under the fire
 	vec3 kt1Dx = dFdx(kt1ModelPlace.xyz), kt1Dy = dFdy(kt1ModelPlace.xyz); // KT1 hook: wreck look: before any discard or branch
 	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -411,10 +434,11 @@ void main(void)
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
 		fragColor.a = kt1FactionGlow(texColor2.r, texColor1.a, teamCol.rgb); // KT1 hook: TCB-05/06 glow mask (BloomGlow.h)
 		if (constructing && kt1Look == 0) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
-		if (constructing && (kt1Look == 1 || kt1Look == 2)) { // KT1 hook: build look
+		if (constructing && kt1Look > 0) { // KT1 hook: build look
 			float glow, width = max(length(kt1Dx), length(kt1Dy));
 			fragColor.rgb = kt1Look == 1 ? kt1RaisedSurface(fragColor.rgb, kt1ModelPlace.xyz, width, glow)
-				: kt1PouredSurface(fragColor.rgb, kt1ModelPlace.xyz, width, grain, glow);
+				: kt1Look == 2 ? kt1PouredSurface(fragColor.rgb, kt1ModelPlace.xyz, width, grain, glow)
+				: kt1BlockSurface(fragColor.rgb, kt1ModelPlace.xyz, width, glow);
 			fragColor.a = max(fragColor.a, kt1Glow(glow));
 		}
 		if (kt1Eaten()) fragColor.rgb = kt1EatenLight(fragColor.rgb, eaten);

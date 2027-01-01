@@ -28,6 +28,7 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Common/DrawFeed.h"
+#include "Game/KT1/Draw/UnitMaterial/BlockMesh.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -176,6 +177,7 @@ void System::Draw(const DrawContext& ctx) {
 }
 
 void System::Kill() {
+	BlockMesh::End();
 	reclaimEnds.clear();
 	finishing.clear();
 	spent.clear();

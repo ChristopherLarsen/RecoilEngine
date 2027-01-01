@@ -39,9 +39,10 @@ inline BuildLayer RiseLayer(float built, float sunk, float low, float top, float
 // the glowing edge of a poured unit, as a share of its height; a little ahead at the end, so the top is closed before it is done
 inline float PourEdge(float built) { return built * 1.10f - 0.03f; }   // DESIGN; ModelFragProgGL4.glsl has the same
 
-inline BuildLayer PourLayer(float built, float low, float top) {
+// Pour and Blocks: the look, the share left and the height counted from foot to top
+inline BuildLayer LookLayer(BuildLook look, float built, float low, float top) {
 	if (!(built < 1.0f) || !(top > low)) return {};
-	return {LOOK_STEP * static_cast<float>(BuildLook::Pour) + 1.0f - std::max(built, 0.0f), low, 1.0f / (top - low)};
+	return {LOOK_STEP * static_cast<float>(look) + 1.0f - std::max(built, 0.0f), low, 1.0f / (top - low)};
 }
 
 } // namespace KT1::Core::UnitMaterial

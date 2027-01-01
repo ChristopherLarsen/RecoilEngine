@@ -207,7 +207,7 @@ struct CutLook {
 
 // how each race's units and buildings come into being (Core/UnitMaterial/BuildLook.h; owner 2027-01-01, item 7)
 struct SiteLooks {
-	int look[static_cast<int>(Core::Fx::Faction::Count)] = {0, 0, 2, 1};   // DESIGN (owner): 0 scaffold, 1 rises from the fire, 2 poured, 3 blocks
+	int look[static_cast<int>(Core::Fx::Faction::Count)] = {0, 3, 2, 1};   // DESIGN (owner): 0 scaffold, 1 rises from the fire, 2 poured, 3 blocks
 	float ember_rate = 40.0f;         // DESIGN: a second and site, close by
 	float ember_size = 0.55f;         // DESIGN
 	int ember_max = 600;              // DESIGN: at once, over all sites

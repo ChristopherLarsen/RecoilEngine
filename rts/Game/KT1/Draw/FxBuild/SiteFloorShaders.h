@@ -95,12 +95,29 @@ void main() {
 		hides = inside * 0.6 * live;
 		light += heat(0.75 * smoothstep(least * 0.10, 0.0, abs(d)) + 0.25 * inside) * exp(-built * 3.5) * live * smoothstep(0.0, 0.03, built);
 	}
+	if (int(vState.w + 0.5) == 3) {     // blocks come out of the ground: broken earth with light in the cracks
+		vec2 h = at / least, w = h + 0.25 * vec2(value(vec3(h * 5.0 + vTurn.w, 1.0)), value(vec3(h * 5.0 + vTurn.w, 9.0)));
+		float r = 1.0 + edge / least + 0.25 * (value(vec3(h * 4.0 + vTurn.w, 4.0)) - 0.5);
+		float zone = (1.0 - smoothstep(0.95, circle ? 1.12 : 1.28, r)) * live;
+		if (zone > 0.0) {
+			vec2 p = w * 2.3 + vTurn.w, i = floor(p);
+			float a = 9.0, b = 9.0;     // how far the two nearest middles are
+			for (int x = -1; x < 2; x++) for (int z = -1; z < 2; z++) {
+				vec2 c = i + vec2(x, z);
+				float d = length(c + 0.9 * vec2(cell(ivec3(c, 3) + 64), cell(ivec3(c, 11) + 64)) - p);
+				if (d < a) { b = a; a = d; } else if (d < b) b = d;
+			}
+			float crack = (1.0 - smoothstep(0.01, 0.01 + 0.09 * zone + px / least * 2.3, b - a)) * zone;
+			hides = max((1.0 - smoothstep(0.03, 0.03 + 0.16 * zone, b - a)) * 0.9, 0.5) * zone;
+			light += heat(0.62 + 0.15 * sin(mod(now, 512.0) * 2.0 + w.x * 4.0)) * crack;
+		}
+	}
 	if (!circle) {                      // the line around the footprint, filled clockwise from the north
 		float wide = max(0.45, 0.75 * px), d = abs(edge - 0.9);
 		float line = 1.0 - smoothstep(wide * 0.7, wide + 0.5 * px, d), halo = 0.35 * pow(max(1.0 - d / (wide * 5.0), 0.0), 3.0);
 		float turned = fract(atan(at.x / half_.x, -at.y / half_.y) / 6.2831853 + 1.0), on = step(turned, built);
 		float head = exp(-pow((turned - built) * 26.0, 2.0));
-		vec3 ink = pow(vInk.rgb, vec3(2.2));
+		vec3 ink = pow(vInk.rgb, vec3(2.7));   // a little deeper: the bright line would turn pale
 		hides = max(hides, (1.0 - smoothstep(wide, wide * 2.2, d)) * 0.55 * live);
 		light += ink * (line * mix(0.10, 2.0, on) + halo * on + 1.5 * head * line) * live;
 	}

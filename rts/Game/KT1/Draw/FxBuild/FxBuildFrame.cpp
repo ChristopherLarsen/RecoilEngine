@@ -12,6 +12,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
+#include "Game/KT1/Draw/UnitMaterial/BlockMesh.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
@@ -254,6 +255,7 @@ void System::StepBuild(const DrawContext& ctx) {
 	const SwitchState state = KT1::FxDraw::View().State(Switch::BuildFx);
 	buildOn = state.effects && state.on;
 	UnitArtShade::SetConstruction(buildOn);
+	if (buildOn) BlockMesh::Step();
 	limiting = state.limiting && state.guard;
 	if (!buildOn) {
 		reclaimEnds.clear();

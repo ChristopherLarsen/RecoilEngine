@@ -166,7 +166,8 @@ UM::BuildLayer BuildLayerOf(const CUnit* unit) {
 	const auto* model = unit->model;
 	if (!unit->beingBuilt || model == nullptr) return {};
 	const UM::BuildLook look = BuildLookOf(unit);
-	if (look == UM::BuildLook::Pour) return UM::PourLayer(unit->buildProgress, model->mins.y, model->maxs.y);
+	if (look == UM::BuildLook::Pour || look == UM::BuildLook::Blocks)
+		return UM::LookLayer(look, unit->buildProgress, model->mins.y, model->maxs.y);
 	if (look != UM::BuildLook::Rise)
 		return UM::ConstructionLayer(unit->buildProgress, model->mins.y, model->CalcDrawHeight());
 	const float top = model->maxs.y, fire = UM::FireOver(unit->pos.y, top);
