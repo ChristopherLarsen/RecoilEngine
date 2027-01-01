@@ -2,6 +2,7 @@
 // KT1 core tests: the icon instance set (LUA-FREE D01; parity plan 1): what a unit shows at which zoom, the instance's
 // fields, the draw runs, in-place writes against rebuilds, badges, the hit blink and the hit tests.
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -633,4 +634,49 @@ KT1_CASE("RND-006-I3-R6", "R6: an enemy known only by radar is an icon (a contac
 	KT1_CHECK(!PastSwitch(tank, w.params));
 	KT1_CHECK(KindOf(tank, w.Enemy(2, false, true), w.params) == IconKind::Contact);
 	KT1_CHECK(KindOf(tank, w.Enemy(2, true, true), w.params) == IconKind::None);
+}
+
+KT1_CASE("ICON-POINTER-FRAME", "playtest 1291: the frame round the icon under the pointer lies outside the icon at 80, 100 and 120 %, and grows with it") {
+	World w;
+	float last = 0.0f;
+	for (const float step: w.config.sizes.steps) {
+		w.params.scale = WorldScale(w.config.sizes, step);
+		for (const bool selected: {false, true}) for (const int def: {0, 1}) {
+			IconUnitFacts unit = w.Own(3, def);
+			unit.selected = selected;
+			IconInstance icon;
+			KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[def], unit, w.paints[0], IconKind::Full, icon));
+			const IconRect drawn = DrawnBox(w.config, icon, 500.3f, 300.8f), frame = FrameRound(w.config, icon, 500.3f, 300.8f);
+			KT1_CHECK_EQ(drawn.x, 500.5f);                            // about the pixel the shader draws it on
+			// inside the line there is room on every side, the tier marks' too
+			KT1_CHECK(frame.w * 0.5f - FRAME_PX > drawn.w * 0.5f);
+			KT1_CHECK(frame.h * 0.5f - FRAME_PX > drawn.h * 0.5f);
+			KT1_CHECK_EQ(frame.y, drawn.y);
+			KT1_CHECK_EQ(std::floor(frame.x - frame.w * 0.5f), frame.x - frame.w * 0.5f);   // the lines fall on whole pixels
+			KT1_CHECK_EQ(std::floor(frame.y - frame.h * 0.5f), frame.y - frame.h * 0.5f);
+		}
+		IconInstance tank;
+		KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], w.Own(3), w.paints[0], IconKind::Full, tank));
+		const float across = DrawnBox(w.config, tank, 0.0f, 0.0f).w;
+		KT1_CHECK(across > 26.0f);                                    // the fixed 26 px of 1291 cut across it at every step
+		KT1_CHECK(across > last);
+		last = across;
+	}
+	// at 100 %: an 11 px body drawn three times as large, its 3 px border, 4 px pips with a 2 px line below them
+	w.params.scale = WorldScale(w.config.sizes, 1.0f);
+	IconInstance tank;
+	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], w.Own(3), w.paints[0], IconKind::Full, tank));
+	const IconRect box = DrawnBox(w.config, tank, 0.0f, 0.0f);
+	KT1_CHECK_EQ(box.w, 39.0f);
+	KT1_CHECK_EQ(box.h, 45.0f);
+}
+
+KT1_CASE("ICON-POINTER-FRAME-CONTACT", "a radar contact has no tier marks: its frame is as high as wide, about its shown place") {
+	World w;
+	w.params.scale = WorldScale(w.config.sizes, 1.0f);
+	IconInstance icon;
+	KT1_CHECK(MakeInstance(w.config, w.params, nullptr, w.Enemy(5, false, true), w.paints[1], IconKind::Contact, icon));
+	const IconRect frame = FrameRound(w.config, icon, 10.0f, 20.0f);
+	KT1_CHECK_EQ(frame.w, frame.h);
+	KT1_CHECK_EQ(frame.y, 20.5f);
 }
