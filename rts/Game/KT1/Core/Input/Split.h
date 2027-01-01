@@ -48,7 +48,7 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 		tier = d.Number(key);
 		break;
 	}
-	if (!tier && d.ident.Listed()) tier = static_cast<float>(d.ident.tier);
+	if (!tier && d.ident.Tiered()) tier = static_cast<float>(d.ident.tier);
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
 	// PARITY: a station's drone always holds its assist task (faf-re Unit.cpp:12917, 13386), so it is never among the idle engineers

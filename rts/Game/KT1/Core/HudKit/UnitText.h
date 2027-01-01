@@ -145,13 +145,13 @@ inline UnitClass ClassOf(const Def& def) {
 	using enum Ident::Role;
 	UnitClass out;
 	const auto& is = def.ident;
-	if (!is.Listed() || is.In({Commander, Drone, Pod, Drop, Blip, Vision, Ferry, Remnant})) return out;   // as before: no line for these
+	if (!is.Tiered()) return out;
 	out.tier = is.tier;
 	// PARITY: the tech level is the definition's
 	if (const auto own = def.Number(def.params.contains("tier") ? "tier" : "eco_tier")) out.tier = static_cast<int>(*own);
 	out.faction = RaceName(is.race);
 	if (is.Building() || !is.Is(Jammer)) out.kind = RoleName(is.role);   // a mobile jammer has no wording of its own yet
-	out.domain = is.Building() || is.In({Engineer, CombatEngineer, Hover, Amphibious}) ? out.kind : is.Land() ? "Land" : is.Air() ? "Air" : "Naval";
+	out.domain = is.Building() || is.In({Engineer, CombatEngineer, Hover}) ? out.kind : is.Land() ? "Land" : is.Air() ? "Air" : "Naval";
 	return out;
 }
 // owner 2027-01-01: a unit's call sign, its own line under the name; a unit without one shows the placeholder, in red

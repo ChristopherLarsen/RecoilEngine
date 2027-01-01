@@ -86,6 +86,14 @@ struct Unit {
 	constexpr bool Factory() const { return FactoryOf(Domain::Land) || FactoryOf(Domain::Air) || FactoryOf(Domain::Naval); }
 	constexpr bool Deputy() const { return role == Role::Deputy || (role >= Role::DeputyAntiAir && role <= Role::DeputyStealth); }
 	constexpr bool Engineer() const { return In({Role::Engineer, Role::CombatEngineer}); }
+	// made by the rules, never built from a list: the dropship, the pods and the drones of no race, the markers, a giant's remnant
+	constexpr bool Helper() const {
+		return In({Role::Drop, Role::Pod, Role::Blip, Role::Vision, Role::Ferry, Role::Remnant}) || (role == Role::Drone && race == Race::None);
+	}
+	// its tier says how advanced it is: not a commander's nor a helper's
+	constexpr bool Tiered() const { return Listed() && !Helper() && role != Role::Commander; }
+	// drops bombs: the bombers and the tier 2 fighter-bombers; the tier 3 one fights with guns and missiles
+	constexpr bool Bombs() const { return role == Role::Bomber || (role == Role::FighterBomber && tier == 2); }
 	constexpr bool operator==(const Unit&) const = default;
 };
 

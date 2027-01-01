@@ -13,6 +13,7 @@ struct Exhibit {
 	std::string code;
 	int def, width, depth;
 	bool naval;
+	int section = 0;                          // on land: one for each race, from the west
 	int x = -1, z = -1;
 };
 
@@ -31,14 +32,13 @@ inline void Arrange(std::vector<Exhibit>& units, int width, int depth) {
 		return a.code < b.code;
 	});
 	std::vector<int> skyline(std::max(0, width / CELL - 2));
-	constexpr std::string_view factions = "AXYZ";
-	const int section = width / int(factions.size());
+	constexpr int SECTIONS = 4;               // DESIGN: the races
+	const int section = width / SECTIONS;
 	const int columns = section / LAND_STEP;
-	std::vector<std::vector<bool>> taken(factions.size());   // each section's places, row by row
+	std::vector<std::vector<bool>> taken(SECTIONS);   // each section's places, row by row
 	for (auto& u : units) {
 		if (!u.naval) {
-			const auto i = factions.find(u.code.back());
-			const int group = i == factions.npos ? 0 : int(i);
+			const int group = std::clamp(u.section, 0, SECTIONS - 1);
 			if (columns == 0) continue;
 			// a model wider than one place takes a square of them
 			const int side = std::clamp((std::max(u.width, u.depth) + LAND_GAP + LAND_STEP - 1) / LAND_STEP, 1, columns);

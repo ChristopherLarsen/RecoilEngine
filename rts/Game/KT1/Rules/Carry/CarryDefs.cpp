@@ -177,7 +177,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 		else if (ud.IsImmobileUnit() || ud.IsBuildingUnit() || !ud.canmove) reduction = config.cargoOther;
 		else {
 			int tier = 0;
-			if (code.size() >= 2 && code[0] == 't' && std::isdigit(static_cast<unsigned char>(code[1]))) tier = code[1] - '0';
+			if (ud.ident.Tiered()) tier = ud.ident.tier;
 			else if (const auto t = Num(ud, "eco_tier")) tier = static_cast<int>(*t);
 			else if (const auto t = Num(ud, "tier")) tier = static_cast<int>(*t);
 			reduction = tier == 1 ? config.cargoT1 : tier == 2 ? config.cargoT2 : tier == 3 ? config.cargoT3 : config.cargoOther;

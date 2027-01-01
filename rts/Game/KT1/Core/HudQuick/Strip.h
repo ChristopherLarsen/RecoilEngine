@@ -41,7 +41,7 @@ inline std::string_view Domain(const Def& d, const Def* first) {
 
 inline float Tier(const Def& d) {
 	if (const auto t = d.Number(d.params.contains("tier") ? "tier" : "eco_tier")) return *t;
-	return d.ident.Listed() ? static_cast<float>(d.ident.tier) : 1.0f;
+	return d.ident.Tiered() ? static_cast<float>(d.ident.tier) : 1.0f;
 }
 inline std::string TierText(float tier) { return HudKit::Fmt("%d", static_cast<int>(tier)); }
 

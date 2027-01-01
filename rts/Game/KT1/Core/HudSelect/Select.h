@@ -222,7 +222,7 @@ struct BandRanks {
 		// flags: carriers have cargo slots, and mobile factories can build.
 		if (d.ident.Deputy()) return combat;
 		if (code == "T4-LAND-MEGA-X") return structure;
-		if ((d.ident.tier == 3 && d.ident.Is(Ident::Role::Drone)) || d.ident.Is(Ident::Role::Pod)) return drone;
+		if ((d.ident.Is(Ident::Role::Drone) && (d.ident.tier == 3 || d.ident.tier == 0)) || d.ident.Is(Ident::Role::Pod)) return drone;
 		if (d.ident.Is(Ident::Role::Transport)) return transport;
 		if (d.ident.Engineer() || d.ident.In({Ident::Role::EggEngineer, Ident::Role::Drone})) return builder;
 		if (d.MobileFactory() || d.ident.Listed()) return combat;
@@ -448,7 +448,7 @@ inline float FaceScore(const HudKit::Def& d) {
 	if (GroupFactory(d)) return 0.0f;                                                         // REQ UI-HANDOFF v7 UI-113: factories last, even at tier 4
 	int tier = 1;
 	if (const auto own = d.params.contains("tier") ? d.Number("tier") : d.Number("eco_tier")) tier = static_cast<int>(*own);
-	else if (d.ident.Listed()) tier = d.ident.tier;
+	else if (d.ident.Tiered()) tier = d.ident.tier;
 	if (d.Param("experimental") == "1" || tier >= 4) return 500.0f + d.metalCost / COST;       // DESIGN: second
 	return 10.0f * static_cast<float>(tier) + d.metalCost / COST;                             // DESIGN: by tier
 }

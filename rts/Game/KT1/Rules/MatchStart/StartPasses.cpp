@@ -158,8 +158,8 @@ void Showcase(int team) {
 		// Use the live roster, including replacement models and commanders. Test fixtures can share a model and even a code.
 		const auto test = d.customParams.find("test_only");
 		if (!d.ident.Listed() || (test != d.customParams.end() && test->second == "1")) continue;
-		if (d.ident.tier == 0 && !d.ident.Is(Core::Ident::Role::Commander)) continue;
-		MS::Exhibit e{d.name, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d)};
+		if (d.ident.Helper()) continue;
+		MS::Exhibit e{d.name, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d), std::max(0, int(d.ident.race) - 1)};
 		// on land the model counts too: a large aircraft reaches far past its footprint
 		if (const S3DModel* m = e.naval ? nullptr : d.LoadModel(); m != nullptr) {
 			e.width = std::max(e.width, int(2 * std::max(m->maxs.x, -m->mins.x)));

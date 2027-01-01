@@ -106,7 +106,7 @@ bool Bomber(const UnitDef& def) {
 std::optional<int32_t> TierOf(const UnitDef& def) {
 	for (const char* key : {"tier", "eco_tier", "techlevel"})
 		if (const auto n = DefParams::Num(def, key)) return static_cast<int32_t>(*n);
-	return def.ident.Listed() ? std::optional<int32_t>(def.ident.tier) : std::nullopt;
+	return def.ident.Tiered() ? std::optional<int32_t>(def.ident.tier) : std::nullopt;
 }
 // FRM-001 v10: gated-in air is normalised (Core::Formations::AirFootprint); all else keeps frm_footprint / xsize
 Num Footprint(const UnitDef& def) {

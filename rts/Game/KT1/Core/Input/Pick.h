@@ -32,6 +32,7 @@ struct PickFacts {
 	bool factory = false, command = false, transport = false, sonar = false, radar = false, extractor = false;
 	bool idle = false, working = false, upgrading = false, spending = false;
 	Ident::Unit is;                       // what the unit is
+	bool afar = false;                    // its weapon reaches far over others, as a missile launcher's
 };
 
 inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
@@ -42,6 +43,7 @@ inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
 	f.transport = d.CargoTransport();
 	f.extractor = d.Extractor();
 	f.is = d.ident;
+	f.afar = f.is.In({Ident::Role::Artillery, Ident::Role::Missile}) || (f.is.Is(Ident::Role::Emp) && d.Param("ai_kind") == "arty");
 	// A ship with a sonar radius isn't a mobile sonar platform. Select by role on the roster.
 	f.sonar = f.is.Is(Ident::Role::Sonar) || (!f.is.Listed() && d.sonar > 0);
 	f.radar = f.is.In({Ident::Role::Radar, Ident::Role::Omni}) || (!f.is.Listed() && d.radar > 0);
@@ -49,8 +51,10 @@ inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
 }
 
 inline bool Bomber(const PickFacts& u) {
-	return u.kind.layer == Layer::Air && u.is.In({Ident::Role::Bomber, Ident::Role::FighterBomber, Ident::Role::Torpedo});
+	return u.kind.layer == Layer::Air && (u.is.Bombs() || u.is.Is(Ident::Role::Torpedo));
 }
+
+inline bool Fighter(const PickFacts& u) { return u.is.Is(Ident::Role::Fighter) || (u.is.Is(Ident::Role::FighterBomber) && !u.is.Bombs()); }
 
 // DESIGN: the land, air and naval keys pick the army: mobile units without engineers and the command unit
 inline bool Picked(Pick p, const PickFacts& u) {
@@ -80,12 +84,12 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::AirBombers: return air && Input::Bomber(u);
 		case Pick::SurfaceBombers: return air && Input::Bomber(u) && !u.is.Is(Torpedo);
 		case Pick::AirTorpedo: return air && u.is.Is(Torpedo);
-		case Pick::AirFighters: return air && u.is.Is(Fighter);
+		case Pick::AirFighters: return air && Input::Fighter(u);
 		case Pick::IdleAirScouts: return air && u.is.Is(Scout) && u.idle;
 		case Pick::ExpLand: return army && u.kind.layer == Layer::Land && u.is.Is(Giant);
 		case Pick::ExpAir: return air && u.is.In({Giant, Orbital});
-		case Pick::Indirect: return army && u.kind.layer == Layer::Land && u.is.In({Artillery, Missile, Emp});
-		case Pick::Direct: return army && u.kind.layer == Layer::Land && u.is.In({Tank, Assault, Bot, Hover, Amphibious});
+		case Pick::Indirect: return army && u.kind.layer == Layer::Land && u.afar;
+		case Pick::Direct: return army && u.kind.layer == Layer::Land && u.is.In({Tank, Assault, Bot, Hover, Amphibious, Emp}) && !u.afar;
 		case Pick::Subs: return naval && u.is.In({Submarine, MissileSub});
 		case Pick::Battleships: return naval && u.is.Is(Battleship);
 		case Pick::T1Engineers: return u.kind.engineer && u.kind.tier == 1;
@@ -93,7 +97,7 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::MissileLaunchers: return u.kind.immobile && u.is.Is(MissileLauncher);
 		case Pick::DroneStations: return u.kind.immobile && u.is.Is(EngineeringStation);
 		case Pick::T2Stations: return u.kind.tier == 2 && Picked(Pick::DroneStations, u);
-		case Pick::StationDrones: return u.kind.layer == Layer::Air && u.is.Is(Drone);
+		case Pick::StationDrones: return u.kind.layer == Layer::Air && u.is.Is(Drone) && !u.is.Helper();
 		case Pick::MobileFactories: return u.factory && !u.kind.immobile;
 		default: return false;
 	}

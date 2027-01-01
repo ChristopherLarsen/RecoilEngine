@@ -46,7 +46,7 @@ inline bool CountsForVeterancy(bool shield) {
 
 // V10 Veteran. The tier that picks the factor and the regeneration row: the unit's own (eco_tier), else the one of its kind, -1
 // none. They differ for T2-NAV-SUB-A, which is tech 1 (UES0203_unit.bp:40; lua/system/blueprints-units.lua:464 reads the tech).
-inline float TierOf(float own, const Ident::Unit& is) { return own >= 0 ? own : is.Listed() ? static_cast<float>(is.tier) : -1.0f; }
+inline float TierOf(float own, const Ident::Unit& is) { return own >= 0 ? own : is.Tiered() ? static_cast<float>(is.tier) : -1.0f; }
 
 // per unit def, made at Start from def data
 struct VetDef {

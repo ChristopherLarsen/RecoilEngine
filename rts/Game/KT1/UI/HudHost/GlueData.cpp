@@ -104,10 +104,10 @@ constexpr Look LOOKS[] = {                         // DESIGN (2026-11-10, UI-GAP
 struct Group { std::string id, key, label, action, structures, units; };
 struct Tokens { const char* id; const char* key; const char* label; const char* structures; const char* units; };
 constexpr Tokens TOKENS[] = {                      // PLACEHOLDER (playtest): INT-61's groups, structures for builders, units for factories
-	{"power", "l", "Power", "PGEN HYDRO", "ENG ENG-COMBAT"}, {"extraction", "x", "Extraction", "MEX MFAB", ""}, {"defence", "z", "Defence", "PD WALL TORP ARTY", "TANK HOVER AMPH BOT"},
-	{"antiair", ";", "Anti-air", "AA", "AA"}, {"intel", "=", "Intel", "RADAR SONAR OMNI OPTICS JAM", ""},
+	{"power", "l", "Power", "PGEN HYDRO", "ENG ENG-COMBAT"}, {"extraction", "x", "Extraction", "MEX MFAB", ""}, {"defence", "z", "Defence", "PD WALL TORP ARTY EGG-ARTY", "TANK HOVER AMPH BOT"},
+	{"antiair", ";", "Anti-air", "AA EGG-AA", "AA"}, {"intel", "=", "Intel", "RADAR SONAR OMNI OPTICS JAM", ""},
 	{"factory", "o", "Factories", "FAC-LAND FAC-AIR FAC-NAV ANNEX-LAND ANNEX-AIR ANNEX-NAV GATE AIRPAD ENGSTN", "ENG ENG-COMBAT"}, {"storage", "k", "Storage", "MSTOR PSTOR", ""}, {"shields", "h", "Shields", "SHIELD", "SHIELD"},
-	{"strategic", "u", "Strategic", "TML TMD SMD SML", "ARTY GIANT"}, {"naval", "y", "Naval", "", "NAV TORP"}};
+	{"strategic", "u", "Strategic", "TML TMD SMD SML", "ARTY GIANT"}, {"naval", "y", "Naval", "FAC-NAV ANNEX-NAV", "NAV TORP"}};
 const Node* Wiring() {
 	const auto* t = HudData::Table("design/ui/build_groups");
 	return t != nullptr && t->Find("groups") != nullptr && t->Find("units") != nullptr ? t : nullptr;

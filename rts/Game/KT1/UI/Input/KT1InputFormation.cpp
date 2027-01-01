@@ -289,7 +289,7 @@ private:
 			bool hasTier = false;
 			for (const char* key : {"tier", "eco_tier", "techlevel"})
 				if (const auto n = d.Number(key)) { tier = static_cast<int32_t>(*n); hasTier = true; break; }
-			if (!hasTier && d.ident.Listed()) { tier = d.ident.tier; hasTier = true; }
+			if (!hasTier && d.ident.Tiered()) { tier = d.ident.tier; hasTier = true; }
 			const bool excluded = (hasTier && tier >= 4) || d.Param("icon_tier") == "X" || d.Structure() || (transport && !gunship);
 			const int32_t tech = hasTier ? std::clamp(tier, 1, 3) : 0;
 			footprint = F::AirFootprint(bomber, gunship, tech, excluded, fallback);

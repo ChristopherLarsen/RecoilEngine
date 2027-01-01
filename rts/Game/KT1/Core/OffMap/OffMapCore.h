@@ -20,7 +20,7 @@ namespace KT1::Core::OffMap {
 // a bomber by its role: bombers and the tier 2 fighter-bombers (PARITY: the original's fighter-bombers carry the BOMBER
 // category, so they get the bomber off-map time; 03-072 #4). Any other unit that counts as one says so itself (customParams bomber)
 inline bool BomberRole(const Ident::Unit& is) {
-	return is.Is(Ident::Role::Bomber) || (is.tier == 2 && is.Is(Ident::Role::FighterBomber));
+	return is.Bombs();
 }
 
 // the config in sim units, made once at game setup (Rules/OffMap/OffMapConfig.h holds the file's keys)

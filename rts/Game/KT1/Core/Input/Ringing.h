@@ -25,11 +25,11 @@ enum class Ring {
 // experimental artillery (lua/sim/commands/ringing/ring-with-power-tech1.lua:27, 43, -tech3.lua:27, 43-48). 0: the original rings
 // nothing there; the Grey experimental artillery is left out by name (lua/ui/game/hotkeys/capping.lua:152-153)
 inline int PowerRingTier(const Ident::Unit& is, int tier) {
-	if (!is.Building()) return is.Land() && is.Is(Ident::Role::Artillery) ? (tier >= 3 ? 3 : tier == 2 ? 1 : 0) : 0;
+	if (!is.Building() && !is.Land()) return 0;
 	if (is.In({Ident::Role::Radar, Ident::Role::Omni})) return 1;
-	if (!is.Is(Ident::Role::Artillery)) return 0;
-	if (tier >= 4) return is.race == Ident::Race::Grey ? 0 : 3;
-	return tier == 3 ? 3 : tier == 2 ? 1 : 0;
+	if (!is.In({Ident::Role::Artillery, Ident::Role::EggArtillery})) return 0;
+	if (tier >= 4 && is.Building()) return is.race == Ident::Race::Grey ? 0 : 3;
+	return tier >= 3 ? 3 : tier == 2 ? 1 : 0;
 }
 
 // Successive Shift-assists on a T3 extractor, or a T2 upgrading

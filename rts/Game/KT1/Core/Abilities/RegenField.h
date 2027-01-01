@@ -54,8 +54,9 @@ inline bool AuraAccepted(int frame, int advancedUntil, bool advanced) {
 // (XEA0002: its base makes it), the stations' drones (XEA3204, UEA0003) and the guided missile (DAA0206: TRANSPORTBUILTBY... only) have none of them.
 inline bool AuraReaches(const Ident::Unit& is) {
 	using enum Ident::Role;
+	if (is.Helper()) return true;      // PLACEHOLDER: the drones and pods the rules make are reached too, unlike the original's
 	// DESIGN: the second tier 2 drone, ours alone, comes from a factory and so is reached
-	if (is.Is(Drone)) return is.tier == 2 && is.variant == 2;
+	if (is.Is(Drone)) return is.tier == 1 || (is.tier == 2 && is.variant == 2);
 	return !is.In({Orbital, Pod}) && !is.Is(Ident::Domain::Air, Missile);
 }
 

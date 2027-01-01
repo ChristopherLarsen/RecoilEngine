@@ -108,7 +108,7 @@ struct Fixture {
 
 FxWeaponFacts Gun(const std::string& cls, const std::string& scale, FxTextMap more = {}) {
 	FxWeaponFacts w;
-	w.name = "t1_gun";
+	w.name = "gun_a";
 	w.type = "Cannon";
 	w.areaOfEffect = 16.0f;
 	w.params = {{"fx_class", cls}, {"fx_faction", "hum"}, {"fx_scale", scale}, {"fx_hit", LibraryName("hum", cls, scale, "hit")}};
@@ -331,7 +331,7 @@ KT1_RATE_CASE("FXDEFS-SHIELD-SET", "a weapon's own set for a shield it strikes i
 KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprint of a unit") {
 	Fixture f;
 	FxUnitFacts u;
-	u.name = "t1_tank";
+	u.name = "tank_a";
 	u.canMove = true;
 	u.speed = 60.0f;
 	u.radius = 20.0f;
