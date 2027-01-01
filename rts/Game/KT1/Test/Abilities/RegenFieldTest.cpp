@@ -41,6 +41,10 @@ KT1_CASE("SP7-AURA-REACH", "regen aura: the satellite, the guided missile and th
 	KT1_CHECK(!AuraReaches(Is("T2-AIR-MSL", Race::Grey)));
 	KT1_CHECK(!AuraReaches(Is("T2-AIR-DRONE")));
 	KT1_CHECK(!AuraReaches(Is("T3-AIR-DRONE")));
+	KT1_CHECK(!AuraReaches(Is("T0-AIR-DRONE", Race::None)));   // m1_drone
+	KT1_CHECK(!AuraReaches(Is("T2-AIR-DRONE", Race::None)));   // spc_eng_drone
+	KT1_CHECK(!AuraReaches(Is("T3-AIR-DRONE", Race::None)));   // m3_deputy_drone
+	KT1_CHECK(AuraReaches(Is("T1-AIR-DRONE", Race::Arachnid)));
 	KT1_CHECK(AuraReaches(Is("T2-AIR-DRONE", Race::Human, 2)));
 	KT1_CHECK(AuraReaches(Is("T2-AIR-BOMB", Race::Grey)));
 	KT1_CHECK(AuraReaches(Is("T4-AIR-GIANT", Race::Grey)));
