@@ -82,6 +82,8 @@ std::array<int, 8> aheadTold{};   // the engine's tally
 bool BrakeBehindOn() { return true; }
 bool shovedDrives = true;
 bool ShovedDrivesOn() { return shovedDrives; }
+bool crossFirst = true;   // on by default
+bool CrossFirstOn() { return crossFirst; }
 
 constexpr int CMD_MOVE = 10, CMD_GUARD = 25;
 struct Command { int id; int GetID() const { return id; } int GetNumParams() const { return 3; } };
@@ -922,6 +924,23 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CHECK(plain.steps == exact.steps);
 			CHECK(exact.kept < field.kept / 2);
 		}
+	}
+}
+
+TEST_CASE("KT1 crowd: these crowds meet the rule that one through first does not give way, and every copy of the look has it")
+{
+	constexpr int AHEAD = 8 + 128 + 512;
+	for (const Crowd crowd: {CROSSING, MIXED}) {
+		CAPTURE(crowd);
+		const Tally plain = Run(crowd, 1, 0, NONE, SCRIPT, true, BEFORE);
+		const Tally ahead = Run(crowd, 1, AHEAD, NONE, SCRIPT, true, BEFORE, 4);
+		crossFirst = false;
+		const Tally plainOff = Run(crowd, 1, 0, NONE, SCRIPT, true, BEFORE);
+		const Tally aheadOff = Run(crowd, 1, AHEAD, NONE, SCRIPT, true, BEFORE, 4);
+		crossFirst = true;
+		CHECK((plain.steps == ahead.steps));
+		CHECK((plainOff.steps == aheadOff.steps));
+		CHECK((plain.steps != plainOff.steps));
 	}
 }
 
