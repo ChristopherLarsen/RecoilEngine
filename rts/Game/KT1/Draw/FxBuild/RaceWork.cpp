@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/UnitMaterial/BuildLook.h"
 #include "Game/KT1/Draw/FxBuild/BuildBeamsLogic.h"
 
 namespace KT1::FxBuild {
@@ -38,6 +39,13 @@ Vec3 Across(const Vec3& a, const Vec3& b, const Vec3& eye) {
 	const float n = std::hypot(s.x, s.y, s.z);
 	return n > 1e-4f ? Vec3{s.x / n, s.y / n, s.z / n} : Vec3{};   // DESIGN: end on, no width
 }
+
+// the way from a place to the viewer, one elmo long, and half the width of a pixel there
+Vec3 Toward(const Vec3& a, const Vec3& eye) {
+	const float n = std::max(Length(a, eye), 0.001f);   // DESIGN
+	return {(eye.x - a.x) / n, (eye.y - a.y) / n, (eye.z - a.z) / n};
+}
+float Pixel(const Vec3& a, const Vec3& eye) { return 0.0003f * Length(a, eye); }   // DESIGN: a 45 degree view 1440 lines high
 
 struct Cut { Vec3 at, side; float width; Ink ink; };
 
@@ -182,6 +190,84 @@ void Cutting(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, Zap& zap, 
 	}
 }
 
+bool Needles(const BeamsConfig& c, const BuilderIn& b) {
+	return c.cut.needle[static_cast<int>(b.faction)] && b.skin.rim != nullptr && !b.skin.rim->reach.empty();
+}
+
+Vec3 NeedlePoint(const BeamsConfig& c, const BuilderIn& b, float now) {
+	const Skin& skin = b.skin;
+	const Rim& rim = *skin.rim;
+	const Vec3 way{b.work->source.x - skin.origin.x, b.work->source.y - skin.origin.y, b.work->source.z - skin.origin.z};
+	const float x = way.x * skin.x.x + way.y * skin.x.y + way.z * skin.x.z, z = way.x * skin.z.x + way.y * skin.z.y + way.z * skin.z.z;
+	const float phase = static_cast<float>(b.builder % 64) * 1.7f;   // DESIGN: two builders do not swing together
+	// from the side it works on the near side; an arm over the target goes all the way round
+	const bool over = std::hypot(x, z) < 0.6f * std::max(rim.halfX, rim.halfZ);   // DESIGN
+	const float bearing = over ? now * 0.6f * c.cut.needle_speed + phase : std::atan2(x, z) + c.cut.needle_sweep * std::sin(now * c.cut.needle_speed + phase);   // DESIGN
+	const float built = std::clamp(b.work->targetBuild, 0.0f, 1.0f);
+	const float fire = b.rises ? Core::UnitMaterial::FireOver(skin.origin.y, rim.top) : 0.0f;
+	// a rising unit is cut by the fire at the height of its model that is not up yet
+	const float cut = b.rises ? Core::UnitMaterial::Sunk(built, rim.top, fire) + fire : rim.top * built;
+	Vec3 at = rim.Point(std::clamp(cut, 0.02f * rim.top, 0.98f * rim.top), bearing);   // DESIGN
+	if (b.rises) at.y = fire + 0.5f;   // DESIGN: elmos over the fire
+	return PlacedOn(skin, at);
+}
+
+void Needle(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const CutCrowd& crowd, float now) {
+	const CutLook& look = c.cut;
+	const Vec3 at = NeedlePoint(c, b, now);
+	bool first = true;
+	ForEachSource(*b.work, [&](const Vec3& from) {
+		s.cuts.push_back({from, at, b.builder, b.faction, first, true});
+		s.stats.beams++;
+		first = false;
+	});
+	auto seam = std::find_if(s.seams.begin(), s.seams.end(), [&b](const Seam& m) { return m.builder == b.builder; });
+	if (seam == s.seams.end()) seam = s.seams.insert(s.seams.end(), Seam{b.builder, b.work->target, b.faction, {}, now});
+	if (seam->target != b.work->target || (!seam->points.empty() && now < seam->points.back().born)) *seam = {b.builder, b.work->target, b.faction, {}, now};
+	constexpr float APART_S = 0.033f;   // DESIGN: seconds between two points of a seam
+	if (seam->points.empty() || now - seam->points.back().born >= APART_S) seam->points.push_back({at, now});
+	const float detail = WorkDetail(c.crowd, std::sqrt(std::max(b.dist, 0.0f)), crowd.workers, crowd.limiting);
+	if (now - seam->sparked < look.every / detail) return;
+	seam->sparked = now;
+	const float(&rgb)[3] = look.rgb[static_cast<int>(b.faction)];
+	s.random.SeedFrom(static_cast<uint32_t>(b.builder), 0x6b747563u, static_cast<uint32_t>(now * 1000.0f));   // DESIGN: of its builder and millisecond
+	ThrowSparks(s, c.weld, at, now, look.bits, 0.6f * look.bit_size, {rgb[0], rgb[1], rgb[2]});   // DESIGN
+	s.stats.showers[static_cast<int>(b.faction)]++;
+}
+
+void ForgetSeams(BeamsState& s, const BeamsConfig& c, float now) {
+	for (Seam& m : s.seams)
+		std::erase_if(m.points, [&](const Seam::Point& p) { return now < p.born || now - p.born >= c.cut.seam_life; });
+	std::erase_if(s.seams, [](const Seam& m) { return m.points.empty(); });
+}
+
+// sparks that leave the edge of the pool and go out on the way up; each one's place follows from its number and the time
+void DrawEmbers(BeamsState& s, const BeamsConfig& c, std::span<const EmberSite> sites, const WorkView& v) {
+	const SiteLooks& look = c.site;
+	int32_t left = look.ember_max;
+	for (const EmberSite& site : sites) {
+		const float detail = WorkDetail(c.crowd, site.dist, static_cast<int32_t>(sites.size()), v.limiting);
+		const float size = std::clamp(site.tall / 18.0f, 0.5f, 2.0f);   // DESIGN: larger over a large site
+		const float(&rgb)[3] = c.cut.rgb[static_cast<int>(site.faction)];
+		const int32_t many = std::min(left, static_cast<int32_t>(look.ember_rate * detail));
+		for (int32_t i = 0; i < many; ++i) {
+			const float life = 0.8f + 0.5f * Chance(site.unit, i, 0, 20), at = v.now / life + Chance(site.unit, i, 0, 21);   // DESIGN
+			const int32_t round = static_cast<int32_t>(std::floor(at));
+			const float t = at - static_cast<float>(round), k = Chance(site.unit, i, round, 22) * 4.0f, along = (k - std::floor(k)) * 2.0f - 1.0f;   // DESIGN
+			const int32_t side = static_cast<int32_t>(k);
+			Vec3 p{side < 2 ? along : (side == 2 ? 1.0f : -1.0f), 0.0f, side < 2 ? (side == 0 ? 1.0f : -1.0f) : along};
+			p = {site.at.x + p.x * site.halfX, site.at.y, site.at.z + p.z * site.halfZ};
+			const float up = (4.0f + 7.0f * Chance(site.unit, i, round, 23)) * size;   // DESIGN: elmos over its life
+			const Vec3 drift{(Chance(site.unit, i, round, 24) - 0.5f) * 5.0f * size, up, (Chance(site.unit, i, round, 25) - 0.5f) * 5.0f * size};   // DESIGN
+			const float pale = 0.45f * (1.0f - t);   // DESIGN
+			KT1::FxDraw::AddBeam(s.beams, Plus(p, drift, std::max(0.0f, t - 0.10f)), Plus(p, drift, t), look.ember_size * size * (1.0f - 0.6f * t),   // DESIGN
+				{rgb[0] + (1.0f - rgb[0]) * pale, rgb[1] + (1.0f - rgb[1]) * pale, rgb[2] + (1.0f - rgb[2]) * pale, std::min(1.0f, 8.0f * t) * (1.0f - t)}, 0.0f, 0.0f,
+				static_cast<float>(i % Shape::CELLS) / static_cast<float>(Shape::CELLS), Shape::FORM_TEX_SPARK);
+		}
+		if ((left -= many) <= 0) break;
+	}
+}
+
 void DrawCuts(const BeamsState& s, const BeamsConfig& c, const WorkView& v, RaceWorkDraw& out) {
 	const CutLook& look = c.cut;
 	for (const Smoke& m : s.smokes) {
@@ -191,8 +277,35 @@ void DrawCuts(const BeamsState& s, const BeamsConfig& c, const WorkView& v, Race
 		Disc(out.veil, at, look.smoke_size[0] + (look.smoke_size[1] - look.smoke_size[0]) * std::sqrt(t), v,
 			{look.smoke_rgb[0], look.smoke_rgb[1], look.smoke_rgb[2], look.smoke_alpha * std::min(1.0f, 6.0f * t) * (1.0f - t)});   // DESIGN
 	}
+	// a seam: white hot behind the needle, then the race's colour, then gone
+	for (const Seam& seam : s.seams) {
+		const float(&rgb)[3] = look.rgb[static_cast<int>(seam.faction)];
+		Cut last{};
+		for (size_t i = 0; i < seam.points.size(); ++i) {
+			const Seam::Point& p = seam.points[i];
+			const float left = std::clamp(1.0f - (v.now - p.born) / std::max(look.seam_life, 0.01f), 0.0f, 1.0f), hot = left * left * left;   // DESIGN
+			const Vec3& next = i + 1 < seam.points.size() ? seam.points[i + 1].at : p.at;
+			Cut cut{Plus(p.at, Toward(p.at, v.eye), 0.35f), i + 1 < seam.points.size() ? Across(p.at, next, v.eye) : last.side,   // DESIGN: in front of the wall it lies on
+				std::max(look.seam_width, Pixel(p.at, v.eye)),
+				{rgb[0] + (1.0f - rgb[0]) * hot, rgb[1] + (1.0f - rgb[1]) * hot, rgb[2] + (1.0f - rgb[2]) * hot, left * left}};
+			if (i > 0 && Length(seam.points[i - 1].at, p.at) < 5.0f) Band(out.light, last, cut);   // DESIGN: no line across a gap in the model
+			last = cut;
+		}
+	}
 	for (const CutNow& cut : s.cuts) {
 		const float(&rgb)[3] = look.rgb[static_cast<int>(cut.faction)];
+		if (cut.needle) {
+			const float beat = 0.93f + 0.07f * std::sin(v.now * 47.0f + static_cast<float>(cut.builder)), thin = Pixel(cut.at, v.eye);     // DESIGN: a slight flicker
+			const float wide = std::max(look.needle_width, 1.5f * thin), core = std::max(look.needle_core, 0.6f * thin);   // DESIGN: never finer than the screen shows
+			Straight(out.veil, cut.from, cut.at, v.eye, wide, wide, {rgb[0], rgb[1], rgb[2], 0.95f * beat});   // DESIGN
+			Straight(out.light, cut.from, cut.at, v.eye, wide * 2.4f, wide * 2.4f, {rgb[0], rgb[1], rgb[2], 0.30f * beat});   // DESIGN
+			Straight(out.light, cut.from, cut.at, v.eye, core, core, {1.0f, 1.0f, 1.0f, 1.0f});   // DESIGN
+			if (cut.first) Disc(out.light, cut.at, look.needle_contact, v, {rgb[0], rgb[1], rgb[2], 0.85f * beat});   // DESIGN
+			if (cut.first) Disc(out.light, cut.at, look.needle_contact * 0.3f, v, {1.0f, 1.0f, 1.0f, beat});   // DESIGN
+			Disc(out.light, cut.from, look.needle_contact * 0.3f, v, {rgb[0], rgb[1], rgb[2], 0.6f});   // DESIGN
+			++out.cuts;
+			continue;
+		}
 		const float beat = 0.93f + 0.07f * std::sin(v.now * 47.0f + static_cast<float>(cut.builder));     // DESIGN: a slight flicker
 		const Ink halo{rgb[0], rgb[1], rgb[2], look.halo_alpha * beat}, core{rgb[0] * 0.65f + 0.35f, rgb[1] * 0.65f + 0.35f, rgb[2] * 0.65f + 0.35f, beat};   // DESIGN
 		// wider where it cuts; both bands lie over the ground, so a red beam stays red on green grass

@@ -17,6 +17,7 @@
 #include "Game/KT1/Draw/WorldLooks/FactionTeamColor.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitMaterialValues.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/IModelParser.h"
 #include "Rendering/Shaders/Shader.h"
@@ -37,6 +38,8 @@ namespace UM = Core::UnitMaterial;
 struct State {
 	std::vector<float> modelScales;
 	std::vector<uint8_t> lowers;              // by definition id: a Hadean factory, which lowers its products onto the pad
+	std::vector<uint8_t> race;                // by definition id: FactionTeamColor::Faction
+	RaceLooks looks{};                        // by that race
 	std::vector<UM::LiftRow> lifts;           // by unit id; each unit is uploaded by one thread
 	std::vector<std::string> normalByType;    // by texture type; empty: the stock shading
 	std::vector<int> factionByType;           // by texture type: FactionTeamColor::Faction of its definitions
@@ -148,14 +151,39 @@ void SetOn(bool on) {
 }
 
 void SetConstruction(bool on) { s.construction = on; }
+void SetBuildLooks(const RaceLooks& looks) { s.looks = looks; }
+
+UM::BuildLook BuildLookOfDef(int unitDefID) {
+	if (!s.construction || !Shades(unitDefID) || static_cast<size_t>(unitDefID) >= s.race.size()) return UM::BuildLook::Scaffold;
+	return s.looks[s.race[unitDefID]];
+}
+
+UM::BuildLook BuildLookOf(const CUnit* unit) {
+	return unit->beingBuilt ? BuildLookOfDef(unit->unitDef->id) : UM::BuildLook::Scaffold;
+}
+
+UM::BuildLayer BuildLayerOf(const CUnit* unit) {
+	const auto* model = unit->model;
+	if (!unit->beingBuilt || model == nullptr) return {};
+	if (BuildLookOf(unit) != UM::BuildLook::Rise)
+		return UM::ConstructionLayer(unit->buildProgress, model->mins.y, model->CalcDrawHeight());
+	const float top = model->maxs.y, fire = UM::FireOver(unit->pos.y, top);
+	float sunk = UM::Sunk(unit->buildProgress, top, fire);
+	// the place drawn between the two steps (PadLiftOf), so the edge of the fire does not tremble on the model
+	if (const auto id = static_cast<size_t>(unit->id); id < s.lifts.size() && s.lifts[id].frame == gs->frameNum)
+		sunk = -(s.lifts[id].from + (s.lifts[id].lift - s.lifts[id].from) * std::clamp(globalRendering->timeOffset, 0.0f, 1.0f));
+	return UM::RiseLayer(unit->buildProgress, sunk, model->mins.y, top, fire);
+}
 
 void InitModelScales() {
 	s.modelScales.assign(unitDefHandler->NumUnitDefs() + 1, 1.0f);
 	s.lowers.assign(unitDefHandler->NumUnitDefs() + 1, 0);
+	s.race.assign(unitDefHandler->NumUnitDefs() + 1, 0);
 	s.lifts.assign(unitHandler.MaxUnits(), {});
 	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
 		if (def.id <= 0) continue;
 		s.modelScales[def.id] = UM::CommanderScale(Param(def, "art_model"));
+		s.race[def.id] = static_cast<uint8_t>(FactionTeamColor::FromName(def.name));
 		s.lowers[def.id] = def.IsFactoryUnit() && def.IsImmobileUnit() && Param(def, "art_model").ends_with("_z");
 	}
 }
@@ -167,9 +195,14 @@ float ModelScale(const CUnit* unit) {
 
 UM::LiftSamples PadLiftOf(const CUnit* unit) {
 	const auto id = static_cast<size_t>(unit->id);
-	if (id >= s.lifts.size() || unit->unitDef->IsImmobileUnit()) return {};
+	if (id >= s.lifts.size()) return {};
 	UM::LiftRow& row = s.lifts[id];
 	if (!unit->beingBuilt) return row.lift == 0.0f ? UM::LiftSamples{} : row.Next(gs->frameNum, 0.0f);
+	if (unit->model != nullptr && BuildLookOf(unit) == UM::BuildLook::Rise) {
+		const float top = unit->model->maxs.y;
+		return row.Next(gs->frameNum, -UM::Sunk(unit->buildProgress, top, UM::FireOver(unit->pos.y, top)));
+	}
+	if (unit->unitDef->IsImmobileUnit()) return {};
 	const CUnit* factory = unit->exitFactoryId >= 0 ? unitHandler.GetUnit(unit->exitFactoryId) : nullptr;
 	if (factory == nullptr || unit->model == nullptr) return {};
 	const auto def = static_cast<size_t>(factory->unitDef->id);

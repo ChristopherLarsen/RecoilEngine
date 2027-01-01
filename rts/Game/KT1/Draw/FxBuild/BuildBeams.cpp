@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/UnitMaterial/BuildLook.h"
 #include "Game/KT1/Draw/FxBuild/RaceWork.h"
 
 namespace KT1::FxBuild {
@@ -187,7 +188,10 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
 		bool basePick = false;
-		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick, b.skin);
+		Skin drawn = b.skin;
+		if (b.rises && drawn.rim != nullptr)   // another race helps: what is up of it is the top of the model
+			drawn.origin.y -= Core::UnitMaterial::Sunk(w.targetBuild, drawn.rim->top, Core::UnitMaterial::FireOver(drawn.origin.y, drawn.rim->top));
+		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick, drawn);
 		Vec3 next = raw;
 		if (basePick && b.faction == Core::Fx::Faction::Grey && b.greyPanel.up.y >= 0.996f) {
 			const float top = w.targetBase + std::max(c.weld.built_floor, w.targetBuild) * w.targetHeight + c.weld.over;
@@ -477,11 +481,12 @@ void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
 	const int32_t sparks = std::max(c.weld.max_sparks, 0);
 	// two ribbons a weld, a band round each framed unit, one a spark
 	// two ribbons a weld; textured, a beam, a glow and a lick a source and a glow, a lick and a ring at the hit point
-	KT1::FxDraw::InitBeams(s.beams, c.max_beams * (3 * Core::Fx::NANO_SOURCES + 3) + Shape::BAND_EDGES * c.max_frames + sparks + Shape::RECLAIM_ROOM);   // DESIGN
+	KT1::FxDraw::InitBeams(s.beams, c.max_beams * (3 * Core::Fx::NANO_SOURCES + 3) + Shape::BAND_EDGES * c.max_frames + sparks + Shape::RECLAIM_ROOM + std::max(c.site.ember_max, 0));   // DESIGN
 	s.zaps.clear();
 	s.sparks.clear();
 	s.smokes.clear();
 	s.cuts.clear();
+	s.seams.clear();
 	s.starts.clear();
 	s.order.clear();
 	s.zaps.reserve(static_cast<size_t>(std::max(c.max_beams, 0)));
@@ -516,7 +521,9 @@ void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> b
 		} else if (Welds(w.kind) && w.targetIsFeature == 0) {
 			int32_t f = static_cast<int32_t>(b.faction);
 			if (f < 0 || f >= static_cast<int32_t>(Core::Fx::Faction::Count)) f = 0;
-			if (cuts(w))
+			if (cuts(w) && Needles(c, b))
+				Needle(s, c, b, crowd, now);
+			else if (cuts(w))
 				Textured(s, c, b, c.forms[f], f, env.memory, now, &crowd);
 			else if (c.forms[f].textured)
 				Textured(s, c, b, c.forms[f], f, env.memory, now);
@@ -527,6 +534,7 @@ void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> b
 			Stream(s, c, b, env.limiting);
 	}
 	ForgetZaps(s, c, env.memory, now);
+	ForgetSeams(s, c, now);
 	DrawSparks(s, c, now);
 }
 

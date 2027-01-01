@@ -162,8 +162,26 @@ struct CutLook {
 	float smoke_rgb[3] = {0.44f, 0.43f, 0.42f};   // DESIGN (owner 2026-12-31): grey
 	float smoke_alpha = 0.55f;        // DESIGN
 	int smoke_max = 90;               // DESIGN
+	// the hot needle (owner 2027-01-01, item 30): one fine line whose end runs along the edge being built and leaves a seam that cools
+	bool needle[static_cast<int>(Core::Fx::Faction::Count)] = {false, false, true, true};   // DESIGN (owner)
+	float needle_width = 0.40f;       // DESIGN: half width of the colour, elmos
+	float needle_core = 0.14f;        // DESIGN: and of its white middle
+	float needle_contact = 3.0f;      // DESIGN: radius of the light where it touches
+	float needle_speed = 1.9f;        // DESIGN: how fast it swings to and fro along the edge
+	float needle_sweep = 1.05f;       // DESIGN: and how far to each side, in radians around the site
+	float seam_life = 1.5f;           // DESIGN: seconds
+	float seam_width = 0.34f;         // DESIGN: half width, elmos
 	template<class S> void Describe(S& s) {
 		s.Field("on", on);
+		static constexpr const char* NEEDLES[static_cast<int>(Core::Fx::Faction::Count)] = {"needle_human", "needle_arachnid", "needle_grey", "needle_hadean"};
+		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i) s.Field(NEEDLES[i], needle[i]);
+		s.Field("needle_width", needle_width);
+		s.Field("needle_core", needle_core);
+		s.Field("needle_contact", needle_contact);
+		s.Field("needle_speed", needle_speed);
+		s.Field("needle_sweep", needle_sweep);
+		s.Field("seam_life", seam_life);
+		s.Field("seam_width", seam_width);
 		static constexpr const char* KEYS[static_cast<int>(Core::Fx::Faction::Count)] = {"human", "arachnid", "grey", "hadean"};
 		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i) s.Field(KEYS[i], rgb[i]);
 		s.Field("hold", hold);
@@ -184,6 +202,21 @@ struct CutLook {
 		s.Field("smoke_rgb", smoke_rgb);
 		s.Field("smoke_alpha", smoke_alpha);
 		s.Field("smoke_max", smoke_max);
+	}
+};
+
+// how each race's units and buildings come into being (Core/UnitMaterial/BuildLook.h; owner 2027-01-01, item 7)
+struct SiteLooks {
+	int look[static_cast<int>(Core::Fx::Faction::Count)] = {0, 0, 0, 1};   // DESIGN (owner): 0 scaffold, 1 rises from the fire, 2 poured, 3 blocks
+	float ember_rate = 40.0f;         // DESIGN: a second and site, close by
+	float ember_size = 0.55f;         // DESIGN
+	int ember_max = 600;              // DESIGN: at once, over all sites
+	template<class S> void Describe(S& s) {
+		static constexpr const char* KEYS[static_cast<int>(Core::Fx::Faction::Count)] = {"human", "arachnid", "grey", "hadean"};
+		for (int i = 0; i < static_cast<int>(Core::Fx::Faction::Count); ++i) s.Field(KEYS[i], look[i]);
+		s.Field("ember_rate", ember_rate);
+		s.Field("ember_size", ember_size);
+		s.Field("ember_max", ember_max);
 	}
 };
 
@@ -209,6 +242,7 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 	WeldLook weld;
 	CutLook cut;
 	CrowdLook crowd;
+	SiteLooks site;
 	// the textures of the textured look, in the shader's order (FxBeamShaders.h): the beam of each faction, then
 	std::string tex_beam_human = "bitmaps/fx_world/build_beam_human.png";         // DESIGN
 	std::string tex_beam_arachnid = "bitmaps/fx_world/build_beam_arachnid.png";   // DESIGN
@@ -234,6 +268,7 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 		s.Object("weld", [&](auto& o) { weld.Describe(o); });
 		s.Object("cut", [&](auto& o) { cut.Describe(o); });
 		s.Object("crowd", [&](auto& o) { crowd.Describe(o); });
+		s.Object("site", [&](auto& o) { site.Describe(o); });
 		s.Field("tex_beam_human", tex_beam_human);
 		s.Field("tex_beam_arachnid", tex_beam_arachnid);
 		s.Field("tex_beam_grey", tex_beam_grey);
@@ -255,7 +290,15 @@ struct BeamLook {
 
 struct Spark { Vec3 pos, vel; float born = 0.0f; float size = 0.0f; Rgb colour; float life = 0.0f; };   // size 0: a plain streak; life 0: the weld's
 struct Smoke { Vec3 pos, drift; float born = 0.0f; };
-struct CutNow { Vec3 from, at; int32_t builder = -1; Core::Fx::Faction faction = Core::Fx::Faction::Human; bool first = true; };   // a cutting beam this frame
+struct CutNow { Vec3 from, at; int32_t builder = -1; Core::Fx::Faction faction = Core::Fx::Faction::Human; bool first = true, needle = false; };   // a cutting beam this frame
+// where a needle's end went, for the seam it leaves
+struct Seam {
+	struct Point { Vec3 at; float born = 0.0f; };
+	int32_t builder = -1, target = -1;
+	Core::Fx::Faction faction = Core::Fx::Faction::Human;
+	std::vector<Point> points;
+	float sparked = 0.0f;
+};
 // a welding arc, or in the textured look the hit point's travel from one place to the next
 struct Zap {
 	Vec3 from, to;
@@ -288,6 +331,7 @@ struct BuilderIn {                    // one working builder, as seen this frame
 	LandDeck landDeck = {};
 	GreyPanel greyPanel = {};
 	HadeanFront hadeanFront = {};
+	bool rises = false;               // the target comes up out of the fire (BuildLook::Rise)
 	Skin skin = {};                   // the target's surface; without points a hit point is a piece and a stray
 };
 
@@ -304,6 +348,7 @@ struct BeamsState {
 	std::vector<Spark> sparks;
 	std::vector<Smoke> smokes;
 	std::vector<CutNow> cuts;         // of this frame
+	std::vector<Seam> seams;
 	std::vector<WorkStart> starts;    // every builder at work, drawn or not
 	std::vector<int32_t> order;       // scratch: nearest first
 	KT1::FxDraw::Random random;

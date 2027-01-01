@@ -106,6 +106,7 @@ void System::DrawPart(Part part, const DrawContext& ctx) {
 			break;
 		case Part::Beams:
 			if (buildOn && beamsDrawable) {
+				floorRenderer.Draw(floors, ctx.facts, clock.now);
 				DrawRaceWork(false);
 				beamRenderer.Draw(beams.beams, ctx.facts, clock.now);
 				DrawRaceWork(true);

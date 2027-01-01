@@ -18,6 +18,7 @@
 
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 
@@ -27,6 +28,7 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Common/DrawFeed.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "System/Config/ConfigHandler.h"
@@ -92,6 +94,7 @@ void System::ConfigReloaded() {
 	finishing.clear();
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
+	floorRenderer.Kill();
 	prepared = beamTextures = false;     // the pools are made again, empty
 }
 
@@ -147,6 +150,11 @@ bool System::Prepare() {
 		pool.config.frames = 1;
 		drawable[i] = particles[i].Init(POOL_NAMES[i], pool.config);
 	}
+	UnitArtShade::RaceLooks looks{};           // by FactionTeamColor::Faction, one more than Core::Fx::Faction
+	for (size_t i = 0; i + 1 < looks.size(); ++i)
+		looks[i + 1] = static_cast<Core::UnitMaterial::BuildLook>(std::clamp(config.beams.site.look[i], 0, static_cast<int>(Core::UnitMaterial::BuildLook::Count) - 1));
+	if (!floorRenderer.Init()) LOG_L(L_WARNING, "[KT1] FxBuild: no ground under the building sites (no renderer)");
+	UnitArtShade::SetBuildLooks(looks);
 	beamsDrawable = beamRenderer.Init("FxBuild.beams", beams.beams.max);
 	if (!beamsDrawable) LOG_L(L_WARNING, "[KT1] FxBuild: build beams off (no beam renderer)");
 	const BeamsConfig& b = config.beams;
@@ -176,6 +184,9 @@ void System::Kill() {
 	if (shaking) camera->posOffset = camera->tiltOffset = ZeroVector;
 	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
 	beamRenderer.Kill();
+	floorRenderer.Kill();
+	floors.clear();
+	embers.clear();
 	criteria = {};
 	book = {};
 	beams = {};

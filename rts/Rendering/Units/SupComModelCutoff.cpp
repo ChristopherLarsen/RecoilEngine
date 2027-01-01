@@ -12,7 +12,7 @@
 #include "Game/KT1/Core/MeshDissolve/CutoffTable.h"
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Core/ModelLod/ModelLod.h"
-#include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/Camera.h"
@@ -219,10 +219,7 @@ namespace SupComModelCutoff {
 
 	void WriteDissolve(const CUnit* unit) {
 		// The rest of v[6] carries the construction front. Clear it on completion and slot reuse.
-		const auto* model = unit->model;
-		const auto layer = unit->beingBuilt && model
-			? KT1::Core::UnitMaterial::ConstructionLayer(unit->buildProgress, model->mins.y, model->CalcDrawHeight())
-			: KT1::Core::UnitMaterial::BuildLayer{};
+		const auto layer = KT1::UnitArtShade::BuildLayerOf(unit);
 		modelUniformsStorage.ChangeObjUniforms(unit, [&, faded = 1.0f - DissolveAlpha(unit)](ModelUniformData& uni) {
 			auto& values = uni.userDefined;
 			values[DISSOLVE_SLOT] = faded;

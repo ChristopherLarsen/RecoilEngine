@@ -13,6 +13,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/FxBuildFrame.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/RaceWork.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ReclaimStream.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/SiteFloor.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SiteGhost.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SiteGhostDraw.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SiteSkin.cpp"

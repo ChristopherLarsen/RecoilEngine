@@ -130,6 +130,8 @@ out vec4 kt1ModelPlace; // KT1 hook: wreck look: xyz place in model space, w: y 
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
 flat out float kt1InWorld; // KT1 hook: underwater tint: 0 for previews and build icons, which stand nowhere
 out vec2 kt1Build; // remaining fraction, height above the foundation in model space
+flat out int kt1Look; // KT1 hook: build look (Core/UnitMaterial/BuildLook.h): 0 scaffold, 1 rises from the fire, 2 poured, 3 blocks
+flat out float kt1Tall; // KT1 hook: build look: the height kt1Build.y counts in, elmos
 out vec3 kt1ShadowNrm; // KT1 hook: bug 11, the unit normal in shadow-map space, one elmo of xy = 1 (docs/fx/SHADOWS.md)
 // KT1 hook: D06b uses worldNormal, worldCameraDir and shadowVertexPos from the shared model pass.
 
@@ -383,7 +385,9 @@ void main(void)
 	vec4 layer = staticModel ? vec4(0.0) : kt1Uni[instData.y].v[6];
 	kt1Dissolve = layer.x;
 	kt1InWorld = staticModel ? 0.0 : 1.0;
-	kt1Build = vec2(layer.y, (modelPos.y - layer.z) * layer.w);
+	kt1Look = layer.y > 1.0001 ? int(layer.y * 0.5) : 0;
+	kt1Tall = layer.w > 0.0 ? 1.0 / layer.w : 1.0;
+	kt1Build = vec2(layer.y - 2.0 * float(kt1Look), (modelPos.y - layer.z) * layer.w);
 	uint paletteIndex = instData.z & 0x07FFu; // mask 11 bits: 0..254 = team, 256..2047 = custom
 	teamCol = teamColor[paletteIndex];
 	teamCol.a = teamColorAlpha;

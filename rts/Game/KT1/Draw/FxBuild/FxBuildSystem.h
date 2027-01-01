@@ -18,6 +18,7 @@
 #include "Game/KT1/Draw/FxBuild/FogPuffMesh.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildConfig.h"
 #include "Game/KT1/Draw/FxBuild/RaceWork.h"
+#include "Game/KT1/Draw/FxBuild/SiteFloor.h"
 #include "Game/KT1/Draw/FxBuild/ReclaimLogic.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
@@ -95,7 +96,8 @@ private:
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);
-	std::span<const SkinPoint> SkinOf(int defId);   // SkinLoad.cpp
+	struct ModelSkin { std::vector<SkinPoint> points; Rim rim; };
+	const ModelSkin& SkinOf(int defId);       // SkinLoad.cpp
 	void StepReclaimEnds(const DrawContext& ctx);
 	void StepFinishes(const DrawContext& ctx);
 	void GatherFrames(const DrawContext& ctx);
@@ -128,6 +130,10 @@ private:
 	struct EndPulse { Core::Fx::ReclaimEnd cue; int32_t start; };
 	std::vector<EndPulse> reclaimEnds;   // transient display only, fixed world points
 	RaceWorkDraw race;
+	std::vector<SiteFloor> floors;            // the grounds of the sites whose race has its own look (SiteFloor.h)
+	SiteFloorRenderer floorRenderer;
+	std::vector<EmberSite> embers;
+	void GatherFloor(const UnitView& u, const Core::Fx::UnitDefFx& def, const Core::Fx::UnitFxSample& sample);
 	void StepRaceWork(const DrawContext& ctx);   // FxBuildFrame.cpp
 	void DrawRaceWork(bool light);               // FxBuildDraw.cpp
 	ReclaimState reclaim;
@@ -137,7 +143,7 @@ private:
 	std::vector<Ask> asks;
 	std::vector<Core::Fx::BuildSample> work;  // the samples where they are drawn this frame
 	std::vector<BuilderIn> builders;
-	std::unordered_map<int, std::vector<SkinPoint>> skins;   // by unit type; `builders` points into it
+	std::unordered_map<int, ModelSkin> skins;   // by unit type; `builders` points into it
 	std::vector<FrameIn> frames;
 	std::vector<int32_t> banded;              // the framed units, nearest first
 	std::vector<int32_t> worked;              // scratch: the units a builder works at, ascending
