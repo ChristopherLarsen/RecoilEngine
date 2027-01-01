@@ -27,7 +27,7 @@ constexpr int PASSES = 3;                  // three box blurs are close to a Gau
 constexpr float MARGIN = 8.0f / 256.0f;    // DESIGN: left round the unit, for its light; the pictures leave 23 px or more empty
 constexpr int SEEN = 12;                   // DESIGN: the least opacity that counts as the unit, of 255
 // DESIGN: the owner's choice A was gamma 0.62, gain 1.08 and a little more colour on the Human units; these give them the same
-constexpr float BRIGHT = 108.0f;           // the average brightness a dark picture is brought to, of 255; a brighter one stays as it is
+constexpr float BRIGHT = 116.0f;           // the average brightness a dark picture is brought to, gain included, of 255; a brighter one stays as it is
 constexpr float STRONGEST = 0.52f;         // the strongest gamma: the black race stays dark, and its dark parts do not turn to fog
 constexpr float FULL_LIFT = 0.38f;         // 1 - gamma at which gain and colour are whole
 constexpr float GAIN = 1.08f, COLOUR = 0.16f;
@@ -66,18 +66,21 @@ inline Level Measure(const uint8_t* in, int width, int height) {
 		return sum * 255.0f;
 	};
 	if (mean(1.0f) >= BRIGHT) return out;
-	float low = STRONGEST, high = 1.0f;
-	for (int i = 0; i < 12; ++i) {           // DESIGN: to 1/8000
-		const float middle = (low + high) / 2;
-		(mean(middle) > BRIGHT ? low : high) = middle;
-	}
-	out.gamma = (low + high) / 2;
 	int brightest = 0;
 	for (float sum = share[0]; brightest < 255 && sum < 0.99f; ) sum += share[++brightest];
-	const float lift = std::min(1.0f, (1.0f - out.gamma) / FULL_LIFT);
-	const float top = 255.0f * std::pow(std::max(1, brightest) / 255.0f, out.gamma);
-	out.gain = std::max(1.0f, std::min(1.0f + (GAIN - 1.0f) * lift, TOP / top));
-	out.colour = 1.0f + COLOUR * lift;
+	const auto lift = [](float gamma) { return std::min(1.0f, (1.0f - gamma) / FULL_LIFT); };
+	const auto gain = [&](float gamma) {
+		const float top = 255.0f * std::pow(std::max(1, brightest) / 255.0f, gamma);
+		return std::max(1.0f, std::min(1.0f + (GAIN - 1.0f) * lift(gamma), TOP / top));
+	};
+	float low = STRONGEST, high = 1.0f;      // the gain counts toward the goal: a darker picture never ends above a brighter one
+	for (int i = 0; i < 12; ++i) {           // DESIGN: to 1/8000
+		const float middle = (low + high) / 2;
+		(mean(middle) * gain(middle) > BRIGHT ? low : high) = middle;
+	}
+	out.gamma = (low + high) / 2;
+	out.gain = gain(out.gamma);
+	out.colour = 1.0f + COLOUR * lift(out.gamma);
 	return out;
 }
 
