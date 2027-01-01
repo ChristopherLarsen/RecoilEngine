@@ -71,6 +71,7 @@ public:
 	void Deactivate() override;
 	int QueryNanoPiece() override;
 	int QueryBuildInfo() override;
+	bool KT1BuildsLow() const override { return definition->padPiece >= 0; }
 	int QueryWeapon(int weapon) override;
 	int TubePiece(int weapon, int k) const;     // the same, but -1 for a weapon without a muzzle of its own
 	int MuzzlePiece(int weapon, int k) const;   // the k-th muzzle of a firing, for a rule that launches its own shots
@@ -120,6 +121,7 @@ private:
 		// fire_spin<n>: a piece (a gatling's barrel cluster) that turns while this weapon charges or its salvo leaves
 		int fireSpin = -1, fireSpinAxis = 2;
 		float fireSpinSpeed = 0, fireSpinAccel = 0;   // rad/s; the change of rad/s each frame
+		int fireSpinAfter = 0;   // steps it goes on after the weapon last aimed: a single shot is over before anything turns
 		int yaw = -1, pitch = -1;        // the pieces an aim turns
 		int aimFrom = -1, muzzle = -1;
 		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for barrels that fire in turn or together
@@ -166,6 +168,8 @@ private:
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
+		bool orbitBase = false;   // a satellite base: its Open clip is the hatch, its Activate clip takes the arm aside (OrbitBase)
+		int padPiece = -1;   // the description's pad_piece: a factory's product is built and waits under this piece, at the factory's own height
 		float hullFloor = 0, hullDrop = 0;   // customParams supcom_hull_floor, supcom_hull_drop: a hull that follows the sea floor, elmos; 0: none
 		int hullEvery = 1;                   // customParams supcom_hull_period: the steps between two looks at the floor
 		std::vector<int> attachPoints;   // attach_point_01..: small riders; empty: piece 0, as before

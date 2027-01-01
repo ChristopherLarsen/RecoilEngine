@@ -202,6 +202,7 @@ public:
 	virtual void StartBuilding(float heading, float pitch) = 0;
 	virtual int  QueryNanoPiece() = 0; // returns piece
 	virtual int  QueryBuildInfo() = 0; // returns piece
+	virtual bool KT1BuildsLow() const { return false; }   // KT1: a factory's product stands at the factory's own height, whatever the piece's
 
 	virtual void Destroy() = 0;
 	virtual void StartMoving(bool reversing) = 0;
