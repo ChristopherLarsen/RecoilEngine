@@ -139,12 +139,8 @@ inline float BuiltTime(float progress, float seconds) {
 }
 
 // A hull that dives and comes up. PARITY: Unit.lua OnMotionVertEventChange: backward from the start of the dive, forward once it is up.
-// `calm`: it neither sinks nor rises
-inline float SurfaceTime(float time, float seconds, float step, bool under, bool sinks, bool calm) {
-	if (under) return 0.0f;
-	if (sinks) return Toward(time, seconds, step, false);
-	return time > 0 || calm ? Toward(time, seconds, step, true) : time;
-}
+// `below`: from the dive order until it is up again (SubDive::BelowSurface), not by its height: a long hull's radius reaches out of the water
+inline float SurfaceTime(float time, float seconds, float step, bool below) { return Toward(time, seconds, step, !below); }
 
 // the upgrade's clip: at the new unit's fraction complete; a cancelled one runs back to the first pose
 constexpr float UPGRADE_BACK_S = 2.0f;   // DESIGN: seconds the whole clip would take back

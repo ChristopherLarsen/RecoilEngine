@@ -63,16 +63,18 @@ KT1_CASE("ANM-LAYER-BUILT", "a clip of the build stands at its first pose until 
 	KT1_CHECK(Near(BuiltTime(0.9f, 3.0f), 0.375f) && Near(BuiltTime(1.0f, 3.0f), 3.0f));
 }
 
-KT1_CASE("ANM-LAYER-SURFACE", "a finished hull opens from its first pose, folds from the start of a dive, and opens again once it is up and level") {
+KT1_CASE("ANM-LAYER-SURFACE", "a finished hull opens from its first pose, folds from the start of a dive, stays shut down there, and opens again once it is up") {
 	constexpr float STEP = 1.0f / 30;
 	float t = 0;   // T4-NAV-MEGA-Y leaves the yard
-	for (int k = 0; k < 125; ++k) t = SurfaceTime(t, 4.0f, STEP, false, false, true);
+	for (int k = 0; k < 125; ++k) t = SurfaceTime(t, 4.0f, STEP, false);
 	KT1_CHECK(t == 4.0f);
-	for (int k = 0; k < 30; ++k) t = SurfaceTime(t, 4.0f, STEP, false, true, false);
+	for (int k = 0; k < 30; ++k) t = SurfaceTime(t, 4.0f, STEP, true);
 	KT1_CHECK(Near(t, 3.0f));
-	KT1_CHECK(SurfaceTime(t, 4.0f, STEP, true, true, false) == 0.0f);
-	KT1_CHECK(SurfaceTime(0.0f, 4.0f, STEP, false, false, false) == 0.0f);   // still rising
-	KT1_CHECK(SurfaceTime(0.0f, 4.0f, STEP, false, false, true) > 0.0f);
+	for (int k = 0; k < 600; ++k) {   // the rest of its way down, the time down there and the way up
+		t = SurfaceTime(t, 4.0f, STEP, true);
+		KT1_CHECK(k < 92 || t == 0.0f);
+	}
+	KT1_CHECK(SurfaceTime(t, 4.0f, STEP, false) > 0.0f);
 }
 
 KT1_CASE("ANM-LAYER-GEAR", "landing plays Land, an aborted landing plays it back, and a landed transport goes up with TakeOff") {

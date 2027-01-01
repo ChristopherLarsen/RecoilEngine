@@ -24,12 +24,12 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/Weapon.h"
-#include "Game/KT1/Core/Common/Rate.h"
 
 using namespace KT1::UnitScripts;
 namespace UA = KT1::Core::UnitAnim;
@@ -125,6 +125,12 @@ bool CKT1UnitScript::LayerWants(int role) const {
 	}
 }
 
+// from the dive order until the hull is up again
+static bool BelowSurface(const CUnit& unit) {
+	const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit.moveType);
+	return boat != nullptr && boat->BelowSurface();
+}
+
 // every clip where the unit's state has it now: a new unit, or one of a save older than these clips
 void CKT1UnitScript::LayerStart() {
 	const LC::Set& set = definition->layers;
@@ -135,9 +141,9 @@ void CKT1UnitScript::LayerStart() {
 		LC::Layer& l = layers[role];
 		const float end = set.clips[role].seconds;
 		if (set.drives[role] == LC::Drive::LOOP || (role == LC::ACTIVATE && definition->radarClip)) continue;
-		if (role == LC::RELOAD || role == LC::SURFACE || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND || role == LC::FOLD || role == LC::UNFOLD || role == LC::CARGO || role == LC::DECK) l.posed = true;
+		if (role == LC::RELOAD || (role == LC::SURFACE && unit->beingBuilt) || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND || role == LC::FOLD || role == LC::UNFOLD || role == LC::CARGO || role == LC::DECK) l.posed = true;
 		if (role == LC::RELOAD) l.time = end;
-		else if (role == LC::SURFACE) l.time = unit->beingBuilt ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose
+		else if (role == LC::SURFACE) l.time = unit->beingBuilt || BelowSurface(*unit) ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose; one made complete stands open
 		else if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, end) : end;
 		else if (role == LC::LAND) l.time = LayerDown() ? end : 0.0f;
 		else if (role != LC::UPGRADE && LayerWants(role)) l.time = end;
@@ -202,11 +208,8 @@ void CKT1UnitScript::LayerFrame() {
 	}
 	if (set.Has(LC::SURFACE) && !unit->beingBuilt) {
 		LC::Layer& l = L.layers[LC::SURFACE];
-		const float LEVEL = KT1::Core::Rate::Speed30(0.05f);   // DESIGN: elmos a step of 30 a second, a hull that neither sinks nor rises
-		const bool under = unit->IsUnderWater();
 		const float before = l.time;
-		if (under && before > 0.0f) l.posed = false;   // what is left of the fold nobody sees down there
-		l.time = LC::SurfaceTime(before, set.clips[LC::SURFACE].seconds, STEP * set.Pace(LC::SURFACE), under, unit->speed.y < -LEVEL, math::fabs(unit->speed.y) < LEVEL);
+		l.time = LC::SurfaceTime(before, set.clips[LC::SURFACE].seconds, STEP * set.Pace(LC::SURFACE), BelowSurface(*unit));
 		LayerPose(LC::SURFACE, l.time != before || l.time <= 0.0f);
 	}
 	if (set.Has(LC::LAND)) {
