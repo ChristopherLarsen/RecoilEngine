@@ -13,10 +13,10 @@
 
 #include "../HudHost/Glue.h"
 #include "Game/KT1/Core/IconLexicon/IconForce.h"
+#include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
-#include "Game/KT1/UI/ZoomFar.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
@@ -111,8 +111,8 @@ private:
 		}
 		if (on("19-071")) {
 			const float edge = Core::Input::RECLAIM_FAR_ZOOM;
-			const bool ok = Core::Input::ReclaimTooFar(edge) && !Core::Input::ReclaimTooFar(edge - 1.0f) && HudZoom::HIDE_SHARE > 0.0f
-				&& HudZoom::HIDE_SHARE < 1.0f;
+			const bool ok = Core::Input::ReclaimTooFar(edge) && !Core::Input::ReclaimTooFar(edge - 1.0f) 
+				&& !Core::Input::ReclaimTooFar(edge, 0.0f) && Core::Input::OverlaysHidden(edge, edge) && !Core::Input::OverlaysHidden(edge, 0.0f);
 			LOG("[PL19] 19-071 zoom gates %s", ok ? "ok" : "FAIL");
 		}
 	}

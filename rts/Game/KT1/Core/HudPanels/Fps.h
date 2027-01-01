@@ -43,6 +43,31 @@ inline float Distance(float x, float y, const Bounds& b) {   // 0 inside
 }
 constexpr float QUIET_NEAR_DP = 80.0f;    // DESIGN: 5 rem at 16 dp
 
+// The option "fold": the orders panel is a rim while the cursor is away. Judged by the place of the open panel, so that it does not
+// open and close by turns at the edge. That place is read only after the panel has stood open for a step: a panel that opens now
+// still has the rim's size.
+class CursorFold {
+public:
+	void Measure(const Bounds& b) {
+		if (!folded && settled && b.right > b.left && b.bottom > b.top) open = b;
+	}
+	void Forget() {                       // the layout or the scale changed: open it and measure again
+		open.reset();
+		folded = settled = false;
+	}
+	// held: something in the panel is in use (its menu, its tray, the tutorial points at it, the panels are being moved)
+	bool Step(bool wanted, bool held, float x, float y, float near) {
+		settled = !folded;
+		folded = wanted && !held && open && Distance(x, y, *open) >= near;
+		if (folded) settled = false;
+		return folded;
+	}
+
+private:
+	std::optional<Bounds> open;
+	bool folded = false, settled = false;
+};
+
 } // namespace KT1::Core::HudPanels
 
 #endif

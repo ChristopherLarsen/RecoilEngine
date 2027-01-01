@@ -23,6 +23,7 @@
 #include "Game/KT1/Host/ScreenTexts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
+#include "Game/KT1/UI/ZoomFar.h"
 #include "System/Platform/Misc.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -334,7 +335,7 @@ private:
 	bool Steal() const { return ProfileIs("groupsteal", true); }
 	// 18-142, 19-058: the two label positions share KT1's multi-group membership.
 	void GroupNames() {
-		if (hidden || ProfileIs("bars", false)) return;
+		if (hidden || ProfileIs("bars", false) || HudZoom::OverlaysHidden(ProfileNumber("overlayzoom", 0.0f))) return;
 		const bool below = !ProfileIs("groupnames", false), above = ProfileIs("setnames", true);
 		if ((!below && !above) || groups.All().empty()) return;
 		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);

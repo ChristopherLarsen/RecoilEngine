@@ -43,6 +43,21 @@ KT1_CASE("HUD-PANELS-FPS", "the graph's top, the newest bar on the right, the le
 	const auto r = LeastAndMean({10, 20, 60});
 	KT1_CHECK(r && r->first == 10.0f && r->second == 30.0f && !LeastAndMean({}));
 }
+KT1_CASE("HUD-PANELS-CURSOR-FOLD", "the orders fold away from the cursor by the open panel's place; in use, near or not wanted they stay open") {
+	constexpr float NEAR = 80.0f;
+	const Bounds open{0, 900, 300, 1034}, rim{0, 1016, 300, 1034};
+	CursorFold f;
+	KT1_CHECK(!f.Step(true, false, 900, 500, NEAR));                                // not measured yet
+	f.Measure(open);
+	KT1_CHECK(!f.Step(false, false, 900, 500, NEAR) && !f.Step(true, true, 900, 500, NEAR) && f.Step(true, false, 900, 500, NEAR));
+	f.Measure(rim);                                                                 // the rim's place is not the panel's
+	KT1_CHECK(!f.Step(true, false, 100, 830, NEAR));                                // near the open panel, far from the rim
+	f.Measure(rim);                                                                 // opened a moment ago: still the rim's size
+	KT1_CHECK(!f.Step(true, false, 100, 830, NEAR) && f.Step(true, false, 100, 810, NEAR));
+	f.Forget();
+	KT1_CHECK(!f.Step(true, false, 900, 500, NEAR));
+}
+
 KT1_CASE("HUD-PANELS-QUIET", "the distance from a panel: none inside, straight and diagonal outside") {
 	const Bounds b{10, 10, 30, 20};
 	KT1_CHECK(Distance(15, 15, b) == 0.0f && Distance(0, 15, b) == 10.0f && Distance(33, 24, b) == 5.0f);

@@ -21,7 +21,8 @@ enum class HoverKind { None, Unit, Contact, Feature };
 // 19-071: reclaim is not taken with the camera this high over the ground (UI-143 v5 F); the cursor shows it unavailable and a
 // reclaim order given there is dropped, as in the original
 constexpr float RECLAIM_FAR_ZOOM = 150.0f;   // PARITY:19-071 CanIssueReclaimOrders, visible width in map units
-inline bool ReclaimTooFar(float zoom) { return zoom >= RECLAIM_FAR_ZOOM; }
+// limit: the option reclaimzoom, the original's unless the player chose another; 0: no limit
+inline bool ReclaimTooFar(float zoom, float limit = RECLAIM_FAR_ZOOM) { return limit > 0.0f && zoom >= limit; }
 constexpr float RECLAIM_FAR_HEIGHT = 2600.0f;   // DESIGN: fallback for stock cameras without a width
 
 struct HoverFacts { bool transported = false, fullView = false, allied = false, los = false, radar = false, cloaked = false; };
