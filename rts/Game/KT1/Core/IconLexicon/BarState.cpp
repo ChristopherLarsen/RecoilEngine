@@ -146,7 +146,9 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	}
 	W = std::max(1.0f, std::round(W));     // DESIGN: whole px, so the outline is as thick on every side
 	H = std::max(1.0f, std::round(H));
-	const float rim = std::max(0.0f, c.outline - c.inset);   // the black outside the original's row
+	const float fillDepth = std::max(c.min_fill, H - c.gap + 1.0f);
+	const bool thin = fillDepth - c.inset <= 1.0f;           // one px of colour
+	const float rim = std::max(0.0f, (thin ? std::min(c.outline, c.outline_thin) : c.outline) - c.inset);   // the black outside the original's row
 	const float left = std::floor(u.screen[0]) - std::floor(W * HALF);
 	float top = std::ceil(u.screen[1]) + std::floor(H * HALF);   // y up: the top edge of the health row
 	if (u.iconFoot > 0.0f) top = std::min(top, std::floor(u.iconFoot) - c.gap - rim);   // DESIGN: below the unit's icon, never on it
@@ -154,7 +156,6 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	const int extra = ExtraRows(c, u, rows);
 	// PARITY:BAR-ROW fills: from one px in to f * (W - 1); one px down to max(2, H - 1)
 	const float track = W - 1.0f;
-	const float fillDepth = std::max(c.min_fill, H - c.gap + 1.0f);
 	const float depth = std::max(H, fillDepth + c.inset);    // the row under the fill, also where the fill is deeper than the row
 	const float pitch = depth + 2.0f * rim + c.gap;
 	s.healthShown.push_back(u.id);

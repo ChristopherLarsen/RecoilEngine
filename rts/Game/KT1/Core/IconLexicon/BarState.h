@@ -29,6 +29,7 @@ struct BarConfig {
 	float inset = 1.0f;                       // PARITY:BAR-ROW the fill's inset from its row's left and top, px
 	float outline = 2.0f;                     // DESIGN (owner 2027-01-01: "a 50% thicker black outline", the original's is 1): px of black
 	                                          // round every fill; whole px, so 1.5 is 2. It grows outward: the fill keeps its size
+	float outline_thin = 1.0f;                // DESIGN (coordinator 2027-01-01): px of black round a fill of one px, far out: else the bar looks black
 	float min_fill = 2.0f;                    // PARITY:BAR-ROW kLifebarMinFillHeight, px
 	float fuel_blink_rate = 0.1f;             // PARITY:BAR-FUEL ui_FuelEmptyBlinkRate, cycles per sim tick (10 a second)
 	float critical_mark[2] = {4.0f, 2.0f};    // REQ UI-GAP-002 v4 R7: with a colour-vision palette only, the marker's left and right, px left of the bar
@@ -56,6 +57,7 @@ struct BarConfig {
 		s.Field("gap", gap);
 		s.Field("inset", inset);
 		s.Field("outline", outline);
+		s.Field("outline_thin", outline_thin);
 		s.Field("min_fill", min_fill);
 		s.Field("fuel_blink_rate", fuel_blink_rate);
 		s.Field("critical_mark", critical_mark);

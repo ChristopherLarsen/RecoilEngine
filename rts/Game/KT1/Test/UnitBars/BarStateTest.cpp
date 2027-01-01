@@ -111,10 +111,10 @@ KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height i
 	o.uiScale = 2.0f;   // the original has no UI factor on world bars
 	const auto r = Draw(u, o);
 	KT1_CHECK_EQ(r.size(), size_t(2));
-	KT1_CHECK(r[0].rect[0] == 463 && r[0].rect[2] == 537);
-	KT1_CHECK(r[0].rect[3] - r[0].rect[1] == 5 && r[1].rect[3] - r[1].rect[1] == 1);   // a one px fill and two px of black on each side
+	KT1_CHECK(r[0].rect[0] == 464 && r[0].rect[2] == 536);
+	KT1_CHECK(r[0].rect[3] - r[0].rect[1] == 3 && r[1].rect[3] - r[1].rect[1] == 1);   // a one px fill and one px of black on each side
 	u.pxPerElmo = 1;    // further away: half the size
-	KT1_CHECK(Draw(u, o)[0].rect[2] == 519);
+	KT1_CHECK(Draw(u, o)[0].rect[2] == 518);
 	u.pxPerElmo = 0;    // no size: nothing drawn
 	KT1_CHECK(Draw(u, o).empty());
 }
@@ -136,7 +136,8 @@ KT1_CASE("BARS-ZOOM-CAP", "owner 2026-12-26: close up a bar stops growing; the s
 	KT1_CHECK(size(36, 1080, 0) == 164 && size(36, 1080, 1) == 16);
 }
 
-KT1_CASE("BARS-OUTLINE", "owner 2027-01-01: thicker black, the same on all four sides of every row, at any size") {
+KT1_CASE("BARS-OUTLINE", "owner 2027-01-01: 2 px of black on all four sides of every row, 1 px round a fill one px deep") {
+	int thin = 0, thick = 0;
 	for (const float px: {0.7f, 1.3f, 4.0f, 9.7f}) for (const float y: {299.2f, 300.0f}) {
 		BarUnitFacts u = Own();
 		u.screen[1] = y;
@@ -147,11 +148,14 @@ KT1_CASE("BARS-OUTLINE", "owner 2027-01-01: thicker black, the same on all four 
 		KT1_CHECK_EQ(r.size(), size_t(4));
 		for (size_t i = 0; i < 2; ++i) {
 			const auto &black = r[i].rect, &fill = r[i + 2].rect;
-			KT1_CHECK(fill[0] - black[0] == 2 && black[2] - fill[2] == 2 && black[3] - fill[3] == 2 && fill[1] - black[1] == 2);
+			const float rim = (fill[3] - fill[1] <= 1) ? 1 : 2;
+			(rim == 1 ? thin : thick) += 1;
+			KT1_CHECK(fill[0] - black[0] == rim && black[2] - fill[2] == rim && black[3] - fill[3] == rim && fill[1] - black[1] == rim);
 			KT1_CHECK(fill[3] > fill[1] && fill[2] > fill[0]);
 		}
 		KT1_CHECK_EQ(r[0].rect[1] - r[1].rect[3], 2.0f);   // the rows stay apart
 	}
+	KT1_CHECK(thin > 0 && thick > 0);
 }
 
 KT1_CASE("BARS-UNDER-ICON", "a bar whose unit shows its strategic icon starts below the icon's foot") {
