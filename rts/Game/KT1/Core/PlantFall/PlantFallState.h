@@ -108,6 +108,14 @@ inline bool StemWithin(float dx, float dz, float reach) {
 	return dx * dx + dz * dz <= reach * reach;
 }
 
+// A cluster is touched where one of its trees stands, however far that is from its middle.
+struct Stem { float x = 0, z = 0; };
+inline bool AnyStemWithin(const std::vector<Stem>& stems, float x, float z, float reach) {
+	for (const Stem& s : stems)
+		if (StemWithin(s.x - x, s.z - z, reach)) return true;
+	return false;
+}
+
 // PARITY:Sim.cpp:26720-26728, CUnitMotion.cpp:2377-2383 how deep a mover's own box, facing (fx, fz), reaches over a single tree at
 // (dx, dz) from its centre, elmos; 0 or less: it does not touch it (parity row MO13a)
 inline constexpr float TREE_HALF = 0.4f;   // PARITY:env.nx2 104 of 109 single trees: SizeX and SizeZ 0.1 map units

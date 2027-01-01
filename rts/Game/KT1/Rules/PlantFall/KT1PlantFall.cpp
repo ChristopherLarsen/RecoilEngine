@@ -31,6 +31,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/PlantFall/ClusterStems.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Features/Feature.h"
@@ -318,22 +319,13 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	if (t == nullptr || t->deleteMe) return out;   // 02-049: already broken this frame (deleteMe set, the slot still held)
 	const PF::Def* d = state.DefOf(t->def->id);
 	if (d == nullptr || d->kind != PF::CLUSTER) return out;
-	struct Child { int32_t def; float3 pos; };
-	std::vector<Child> children;
-	// An authored child piece names a single prop, optionally with a copy
-	// number. Prefer an exact name because our own variants also end in digits.
-	const auto resolve = [this](const std::string& name) -> const FeatureDef* {
-		if (name.empty()) return nullptr;
-		const auto* fd = featureDefHandler->GetFeatureDef(name, false);
-		const auto* single = fd != nullptr ? state.DefOf(fd->id) : nullptr;
-		return single != nullptr && single->kind == PF::SINGLE ? fd : nullptr;
-	};
-	for (size_t i = 1; i < t->localModel.pieces.size(); ++i) {
-		const auto& piece = t->localModel.pieces[i];
-		const auto& name = piece.original->name;
-		const auto* single = resolve(name);
-		if (single == nullptr) single = resolve(PF::UnnumberedPiece(name));
-		if (single != nullptr) children.push_back({single->id, t->GetObjectSpacePos(piece.GetAbsolutePos())});
+	std::vector<ClusterStems::Child> children = ClusterStems::Of(*t);
+	const bool authored = !children.empty();
+	const int32_t turn = t->heading;
+	// The cluster stands level on one point; the ground under each of its trees may be higher or lower.
+	for (ClusterStems::Child& c : children) {
+		c.pos = c.pos.cClampInBounds();
+		c.pos.y = CGround::GetHeightReal(c.pos.x, c.pos.z, true);
 	}
 	if (children.empty()) {
 		// Production scrub meshes have no child bones. Keep the four offsets
@@ -353,8 +345,9 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 		t->defResources.metal, t->defResources.energy, t->reclaimLeft);
 	featureHandler.DeleteFeature(t);
 	for (size_t i = 0; i < children.size(); ++i) {
-		const int32_t heading = (id * 7 + (static_cast<int32_t>(i) + 1) * 13) % 65536 - 32768;   // DESIGN: heading by id
-		const Child& child = children[i];
+		// A tree of the model keeps the turn it was seen with; scrub, which shows none, takes one by its id.
+		const int32_t heading = authored ? turn : (id * 7 + (static_cast<int32_t>(i) + 1) * 13) % 65536 - 32768;   // DESIGN: heading by id
+		const ClusterStems::Child& child = children[i];
 		CFeature* n = Make(child.def, child.pos.x, child.pos.y, child.pos.z, heading);
 		if (n == nullptr) continue;
 		yield.Apply(n->defResources.metal, n->resources.metal);
