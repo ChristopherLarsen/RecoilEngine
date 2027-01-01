@@ -242,6 +242,8 @@ void Commander::SetAuto(int32_t id, bool on) {
 void Commander::LoadConfig(const LuaTable& t) {
 	const LuaTable v = t.SubTable("values");
 	for (int i = 1; i <= v.GetLength(); ++i) list.push_back(v.GetFloat(i, 0.0f));
+	const LuaTable b = t.SubTable("arrival_full");
+	for (int i = 1; i <= b.GetLength(); ++i) beats.push_back(b.GetFloat(i, 0.0f));
 	const LuaTable a = t.SubTable("death_blast");
 	std::vector<std::string> classes;
 	a.GetKeys(classes);
@@ -254,6 +256,7 @@ void Commander::BuildDefs() {
 	size_t taken = 0;
 	if (!list.empty()) ReadValues(state.values, list, taken);
 	if (taken != list.size()) LOG_L(L_ERROR, "[KT1] Commander: %d values, not %d", static_cast<int>(list.size()), static_cast<int>(taken));
+	ReadLong();
 	const auto weapon = [](const char* name) {
 		const WeaponDef* wd = weaponDefHandler->GetWeaponDef(name);
 		return wd != nullptr ? static_cast<float>(wd->id) : static_cast<float>(Doors::NO_UNIT);

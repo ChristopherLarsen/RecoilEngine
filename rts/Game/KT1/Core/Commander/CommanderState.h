@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Common/DetMath.h"
@@ -128,6 +129,67 @@ struct ShipPlan {
 		return drop * static_cast<float>(land - age) / static_cast<float>(land - start);
 	}
 };
+// The long arrival (owner 2027-01-01, QA/2027-01-01/commander-arrival/PLAN.md): one beat after the other, in seconds, the same for
+// every race. Config arrival_full, mod option arrival_full; without it the short ShipPlan above runs, unchanged.
+struct Beats {
+	float descend = 0, brake = 0, settle = 0, hatch = 0, ramp = 0, walk = 0, rampIn = 0, doors = 0, spool = 0, lift = 0;
+	static std::optional<Beats> Of(const std::vector<float>& v) {
+		constexpr size_t COUNT = 10;
+		if (v.size() != COUNT) return std::nullopt;
+		for (const float s : v) if (!(s > 0)) return std::nullopt;
+		const Beats b{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
+		return b.brake <= b.descend ? std::optional<Beats>(b) : std::nullopt;
+	}
+};
+struct LongPlan {
+	// frames after the unit's creation, each on a tenth of a second: a step at 30 and at 10 steps a second
+	int32_t start = 0, brake = 0, land = 0, hatch = 0, ramp = 0, out = 0, release = 0, rampShut = 0, shut = 0, takeoff = 0, lifted = 0;
+	static LongPlan Of(const Beats& b, int32_t fps) {
+		const int32_t tenth = std::max<int32_t>(1, fps / 10);
+		const auto fr = [tenth](float s) { return std::max<int32_t>(1, static_cast<int32_t>(std::lround(s * 10.0f))) * tenth; };
+		LongPlan p;
+		p.start = tenth;
+		p.land = p.start + fr(b.descend);
+		p.brake = std::max(p.start, p.land - fr(b.brake));
+		p.hatch = p.land + fr(b.settle);
+		p.ramp = p.hatch + fr(b.hatch);
+		p.out = p.ramp + fr(b.ramp);
+		p.release = p.out + fr(b.walk);
+		p.rampShut = p.release + fr(b.rampIn);
+		p.shut = p.rampShut + fr(b.doors);
+		p.takeoff = p.shut + fr(b.spool);
+		p.lifted = p.takeoff + fr(b.lift);
+		return p;
+	}
+	static float Part(int32_t age, int32_t from, int32_t to) {
+		return to > from ? std::clamp(static_cast<float>(age - from) / static_cast<float>(to - from), 0.0f, 1.0f) : (age >= to ? 1.0f : 0.0f);
+	}
+	// above the ground: an even fall, then evenly braked to TOUCH of its speed at the ground; flying away slowly, then faster and faster
+	float Height(int32_t age, float drop, float climb) const {
+		constexpr float TOUCH = 0.05f;   // DESIGN
+		if (age < land) {
+			const float even = static_cast<float>(brake - start), slow = static_cast<float>(land - brake);
+			const float speed = drop / (even + slow * (1.0f + TOUCH) * 0.5f);
+			if (age < brake) return drop - speed * static_cast<float>(std::max(age, start) - start);
+			const float left = static_cast<float>(land - age);
+			return speed * (TOUCH * left + (1.0f - TOUCH) * left * left / (2.0f * slow));
+		}
+		if (age <= takeoff) return 0;
+		const float u = static_cast<float>(age - takeoff) / static_cast<float>(lifted - takeoff);   // goes on past the beat, until the ship is out of sight
+		return climb * 0.5f * (u * u + u * u * u);
+	}
+	// seconds into a clip that opens in its first half and closes in its second: the hatch first and the ramp after it; back, the ramp first
+	float DoorTime(int32_t age, bool isRamp, float seconds) const {
+		const float half = seconds * 0.5f;
+		if (age < release) return half * (isRamp ? Part(age, ramp, out) : Part(age, hatch, ramp));
+		return half + half * (isRamp ? Part(age, release, rampShut) : Part(age, rampShut, shut));
+	}
+};
+// the pieces of a dropship that make its ramp (docs/art/MODEL-CONTRACT.md names); every other piece of the clip is the hatch
+inline bool RampPiece(const std::string& piece) {
+	for (const char* part : {"cdoor", "apron", "toe", "rod", "lift"}) if (piece.rfind(part, 0) == 0) return true;
+	return false;
+}
 // The walk out of a dropship, in the ship's model frame (elmos, +z forward): from the bay down the ramp to its foot, then
 // `away` further on the same heading. End: where the commander stops (the start point); the ship sits at -end from it.
 struct Ramp {
@@ -140,6 +202,12 @@ struct Ramp {
 		r.endX = footX + dx / n * away;
 		r.endZ = footZ + dz / n * away;
 		return r;
+	}
+	// how far above the ground the commander stands at u: the bay floor's height `top` at the bay, nothing from the foot on
+	float Rise(float u, float top) const {
+		const float a = DetMath::Dist2(footX - bayX, footZ - bayZ), b = DetMath::Dist2(endX - footX, endZ - footZ);
+		const float d = std::clamp(u, 0.0f, 1.0f) * (a + b);
+		return d < a ? top * (1.0f - d / a) : 0.0f;
 	}
 	// the point at u (0: bay, 1: end), at an even pace along bay -> foot -> end
 	void At(float u, float& x, float& z) const {

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -96,10 +97,16 @@ private:
 	void LoadShip(int32_t def);
 	bool StartShip(int32_t unit, Core::Commander::Unit& c);
 	void StepShip(int32_t unit, Core::Commander::Unit& c, int32_t age);
+	void StepLong(int32_t unit, Core::Commander::Unit& c, int32_t age);                     // the long arrival's ship
+	void WalkOut(int32_t unit, Core::Commander::Unit& c, int32_t age, int32_t out, int32_t release, float top);   // top: the bay floor, elmos up; 0: on the ground
+	void ReadLong();                  // the long arrival, when the match asks for it
+	bool LongArrival() const { return longPlan.has_value(); }
 	Core::Commander::ShipPlan PlanOf(const Ship& s) const;
 	void PublishControl() const;
 	void UpdateControl(int32_t f);
 	std::vector<float> list;          // the values, in their structs' order
+	std::vector<float> beats;         // config arrival_full: the long arrival's beats, seconds
+	std::optional<Core::Commander::LongPlan> longPlan;   // from the beats and the mod option arrival_full at load, not saved; none: the short arrival
 	std::map<std::string, float> deathScale;
 	float regen = 0, incomeTick = 0;
 	bool FillsStores(int32_t unit, int32_t team) const;   // false: another start commander of a common army fills it

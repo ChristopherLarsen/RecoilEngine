@@ -719,11 +719,12 @@ private:
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !d->CommandUnit()) continue;
 			const auto f = M::Unit(L, u);
-			if (f.valid && S::StartCameraDue(frame, M::FramesPerSecond(), cameraDone)) {
+			const bool early = U::Rule(u, "cmd_early").value_or(0.0f) != 0.0f;   // the long arrival: the ship is seen from the start
+			if (f.valid && ((early && !cameraDone) || S::StartCameraDue(frame, M::FramesPerSecond(), cameraDone))) {
 				cameraDone = true;
 				Call("Spring.SetCameraTarget", {f.x, f.y, f.z, Glide(S::START_CAMERA_GLIDE)});
 			}
-			if (U::Rule(u, "cmd_arriving").value_or(0.0f) != 0.0f || !cameraDone) return;
+			if ((U::Rule(u, "cmd_arriving").value_or(0.0f) != 0.0f && !early) || !cameraDone) return;
 			U::Select(L, {u});
 			if (M::Selection().empty()) return;
 			autoDone = true;

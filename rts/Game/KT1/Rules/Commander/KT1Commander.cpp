@@ -28,6 +28,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Commander/CommanderApi.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
@@ -122,13 +123,14 @@ bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 	// as DS-000143: the engine does not save these flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
 	const auto shipOut = [this](int32_t def) {
 		const auto it = ships.find(def);
+		if (it != ships.end() && LongArrival()) return longPlan->out;
 		return it != ships.end() ? PlanOf(it->second).out : std::numeric_limits<int32_t>::max();
 	};
 	for (const CO::ArrivalLook& l : state.ArrivalLooks(gs->GetLuaSimFrame(), shipOut)) {
 		CUnit* u = Doors::Unit(l.unit);
 		if (u == nullptr) continue;
 		Hide(*u, l.hidden);
-		u->noSelect = true;
+		u->noSelect = !LongArrival();
 	}
 	for (const int32_t id : state.Carriers()) {
 		CUnit* u = Doors::Unit(id);
@@ -189,6 +191,10 @@ void Commander::Created(int32_t id) {
 	if (c.arriving) {                  // CMD-001 R3, R4: hidden, not clickable, frozen until R5
 		Hide(*u, true);
 		u->EnableScriptMoveType();
+		if (LongArrival()) {             // it takes orders from the first second, and starts on them when it is clear of the ship
+			u->noSelect = false;
+			Doors::Param(*u, "cmd_early", 1.0f);
+		}
 	}
 	if (c.atStart && controlFrame == CO::NONE) PublishControl();   // the clock holds 0:00 until the arrival ends
 	Doors::Param(*u, "cmd_arriving", c.arriving ? 1.0f : 0.0f);
@@ -205,7 +211,7 @@ void Commander::Destroyed(int32_t id) {
 
 bool Commander::Allow(int32_t id, int32_t cmd, bool player) {
 	const auto it = state.units.find(id);
-	if (it == state.units.end() || it->second.AcceptsOrder(gs->GetLuaSimFrame(), CO::OrderLock(state.values.arrival), player)) return true;
+	if (it == state.units.end() || it->second.AcceptsOrder(gs->GetLuaSimFrame(), LongArrival() ? 0.0f : CO::OrderLock(state.values.arrival), player)) return true;
 	Log("[M1] player order %d refused for unit %d while hidden, frame %d", cmd, id, gs->GetLuaSimFrame());
 	return false;
 }
@@ -243,6 +249,20 @@ void Commander::StartPod(int32_t id, CO::Unit& c) {
 	c.podGround = at.y;
 }
 
+// The long arrival replaces hidden + arrival, so that the order lock, the match clock and every reader of the release agree with it.
+void Commander::ReadLong() {
+	longPlan.reset();
+	const auto asked = MatchFacts::Given("arrival_full");
+	if (asked != "1" && asked != "true") return;
+	const auto b = CO::Beats::Of(beats);
+	if (!b) {
+		LOG_L(L_ERROR, "[KT1] Commander: arrival_full is asked for, but its beats are missing or wrong: the short arrival runs");
+		return;
+	}
+	longPlan = CO::LongPlan::Of(*b, GAME_SPEED);
+	state.values.arrival.arrival = static_cast<float>(longPlan->release) - state.values.arrival.hidden;
+}
+
 CO::ShipPlan Commander::PlanOf(const Ship& s) const {
 	const CO::Arrival& v = state.values.arrival;
 	return CO::ShipPlan::Of(v.hidden, v.arrival, s.descend, s.open, s.hold, s.seconds, static_cast<float>(GAME_SPEED));
@@ -250,25 +270,29 @@ CO::ShipPlan Commander::PlanOf(const Ship& s) const {
 
 namespace {
 // one clip's keys on the ship's pieces at t seconds; turns in degrees about the clip's axis (the engine's piece rotation)
-void Pose(CUnit& ship, const Commander::Clip& clip, float t) {
+// at(track): its seconds. snap: shown at once, as the short arrival does; else drawn smoothly between two steps
+template<class At> void PoseBy(CUnit& ship, const Commander::Clip& clip, const At& at, bool snap) {
 	for (const Commander::Track& tr : clip.tracks) {
 		for (LocalModelPiece& p : ship.localModel.pieces) {
 			if (p.original == nullptr || p.original->name != tr.piece) continue;
-			const float val = CO::Sample(tr.keys, t);
+			const float val = CO::Sample(tr.keys, at(tr));
 			if (tr.turn) {
 				float3 rot = p.GetRotation();
 				rot[tr.axis] = val * math::DEG_TO_RAD;
 				p.SetRotation(rot);
-				p.SetRotationNoInterpolation(true);
+				p.SetRotationNoInterpolation(snap);
 			} else {
 				float3 pos = p.GetPosition();
 				pos[tr.axis] = p.original->offset[tr.axis] + val;
 				p.SetPosition(pos);
-				p.SetPositionNoInterpolation(true);
+				p.SetPositionNoInterpolation(snap);
 			}
 			break;
 		}
 	}
+}
+void Pose(CUnit& ship, const Commander::Clip& clip, float t, bool snap = true) {
+	PoseBy(ship, clip, [t](const Commander::Track&) { return t; }, snap);
 }
 }
 
@@ -395,6 +419,7 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 }
 
 void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
+	if (LongArrival()) return StepLong(id, c, age);
 	const auto it = ships.find(c.ship);
 	CUnit* ship = Doors::Unit(c.pod);
 	if (it == ships.end() || ship == nullptr) { c.pod = CO::NONE; return; }
@@ -420,23 +445,59 @@ void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
 			return;
 		}
 	}
+	WalkOut(id, c, age, plan.out, plan.release, 0.0f);
+}
+
+// The long arrival: a braked descent, the hatch and then the ramp, the walk, ramp and doors shut, a slow lift-off. Every beat is a pure
+// function of the age, so a load or a replay goes on from the same moment.
+void Commander::StepLong(int32_t id, CO::Unit& c, int32_t age) {
+	const auto it = ships.find(c.ship);
+	CUnit* ship = Doors::Unit(c.pod);
+	if (it == ships.end() || ship == nullptr) { c.pod = CO::NONE; return; }
+	const Ship& s = it->second;
+	const CO::LongPlan& plan = *longPlan;
+	const float height = plan.Height(age, s.height, s.height);
+	CScriptMoveType* m = ScriptMove(*ship);
+	if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + height, c.startZ));
+	if (age <= plan.land) Pose(*ship, s.landing, s.landing.seconds * CO::LongPlan::Part(age, plan.brake, plan.land), false);
+	if (age == plan.land) Cues::Raise("commander_arrive", id);
+	if (age >= plan.hatch && age <= plan.shut) {
+		const float seconds = s.cargo.seconds;
+		PoseBy(*ship, s.cargo, [&](const Track& t) { return plan.DoorTime(age, CO::RampPiece(t.piece), seconds); }, false);
+	}
+	if (age > plan.takeoff) {
+		Pose(*ship, s.takeoff, s.takeoff.seconds * CO::LongPlan::Part(age, plan.takeoff, plan.lifted), false);
+		if (height > s.gone) {
+			Doors::Kill(*ship, false, true);
+			c.pod = CO::NONE;
+			return;
+		}
+	}
+	float top = 0.0f;
+	for (const LocalModelPiece& p : ship->localModel.pieces)
+		if (p.original != nullptr && p.original->name == s.bayPiece) top = std::max(0.0f, p.original->goffset.y);
+	WalkOut(id, c, age, plan.out, plan.release, top);
+}
+
+void Commander::WalkOut(int32_t id, CO::Unit& c, int32_t age, int32_t out, int32_t release, float top) {
 	CUnit* u = Doors::Unit(id);
-	if (u == nullptr || !c.arriving || age < plan.out) return;
+	if (u == nullptr || !c.arriving || age < out) return;
 	CScriptMoveType* um = ScriptMove(*u);
-	if (age == plan.out) {   // out of the bay, still not clickable until release
+	if (age == out) {        // out of the bay; in the short arrival still not clickable until release
 		Hide(*u, false);
-		u->noSelect = true;
+		u->noSelect = !LongArrival();
+		if (LongArrival()) u->script->StartMoving(false);   // its legs walk: a script move does not tell the unit's script
 	}
 	if (um == nullptr) return;
 	// bay -> ramp foot -> start point, at an even pace over the first part of the hold, facing the way it walks (south);
 	// then on the start point it turns to its match-start heading (bug 4)
-	const float span = static_cast<float>(std::max<int32_t>(1, plan.release - plan.out));
-	const float now = static_cast<float>(age - plan.out) / span, next = static_cast<float>(age + 1 - plan.out) / span;
+	const float span = static_cast<float>(std::max<int32_t>(1, release - out));
+	const float now = static_cast<float>(age - out) / span, next = static_cast<float>(age + 1 - out) / span;
 	const CO::Ramp path{c.bayX, c.bayZ, c.rampX, c.rampZ, c.endX, c.endZ};
 	float x = 0, z = 0, nx = 0, nz = 0;
 	path.At(CO::WalkPart(now), x, z);
 	path.At(CO::WalkPart(next), nx, nz);
-	um->SetPosition(float3(x, CGround::GetHeightReal(x, z), z));
+	um->SetPosition(float3(x, CGround::GetHeightReal(x, z) + path.Rise(CO::WalkPart(now), top), z));
 	um->SetVelocity(float3(nx - x, 0.0f, nz - z));
 	const short walk = WalkHeading(c);
 	um->SetHeading(CO::WalkPart(now) < 1.0f ? walk : static_cast<short>(CO::TurnHeading(walk, FinalHeading(c, walk), CO::TurnPart(next))));
@@ -460,8 +521,11 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	if (u == nullptr) return;
 	Hide(*u, false);
 	Doors::Param(*u, "cmd_arriving", 0.0f);
-	DisplayEvents::Send(Core::Fx::CommanderWarp{id, u->unitDef->id, u->team, u->allyteam, {u->pos.x, u->pos.y, u->pos.z}});   // the warp-in look
-	Cues::Raise("commander_warp", id);   // its sound (event commander_warp; silent until a route names one)
+	if (LongArrival()) u->script->StopMoving();
+	if (!LongArrival() || c.ship == CO::NONE) {   // the long arrival walks in: no gate flash
+		DisplayEvents::Send(Core::Fx::CommanderWarp{id, u->unitDef->id, u->team, u->allyteam, {u->pos.x, u->pos.y, u->pos.z}});   // the warp-in look
+		Cues::Raise("commander_warp", id);   // its sound (event commander_warp; silent until a route names one)
+	}
 	const CCommandQueue& q = Doors::Queue(*u);   // R5: given again, so that they start with the standard latency
 	const std::vector<Command> queue(q.begin(), q.end());
 	u->DisableScriptMoveType();
@@ -519,8 +583,8 @@ void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float
 	const auto* cd = self != nullptr ? state.DefOf(self->unitDef->id) : nullptr;
 	const auto sit = cd != nullptr ? ships.find(cd->ship) : ships.end();
 	if (c.arriving && sit != ships.end()) {   // dropship arrival
-		const CO::ShipPlan plan = PlanOf(sit->second);
-		if (c.ship == CO::NONE && static_cast<int32_t>(age) == plan.start && StartShip(id, c))
+		const int32_t start = LongArrival() ? longPlan->start : PlanOf(sit->second).start;
+		if (c.ship == CO::NONE && static_cast<int32_t>(age) == start && StartShip(id, c))
 			Log("[M1] command unit %d dropship starts frame %d", id, f);
 		if (c.pod != CO::NONE) StepShip(id, c, static_cast<int32_t>(age));
 		if (age >= v.hidden + v.arrival) EndArrival(id, c, f);
