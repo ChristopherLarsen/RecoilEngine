@@ -595,7 +595,7 @@ bool Launching(int unit, float holdS, int born) {
 }
 bool TubeOpen(int unit, int weaponDef, int tube, int tubes, float holdS, int born) {
 	const Silo* r = Silo::Find();
-	return r != nullptr && SI::TubeOpen(r->state, unit, weaponDef, tube, tubes, gs->GetLuaSimFrame(), holdS, FPS, born);
+	return r != nullptr && SI::TubeOpen(r->state, unit, weaponDef, tube, tubes, gs->GetLuaSimFrame(), holdS, Silo::FPS, born);
 }
 bool Aims(int unit) {
 	const Silo* r = Silo::Find();
