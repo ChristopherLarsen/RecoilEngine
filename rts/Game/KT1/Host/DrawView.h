@@ -97,6 +97,7 @@ public:
 	bool Exists(int id) const;                               // the id is in use, by a unit seen or not (no fact of it is given)
 	// a live unit aboard a transporter (GetUnitTransporter); holderMoves: a carrier or a transport, not a landing pad
 	bool Carried(int id, bool& holderMoves) const;
+	bool Carried(int id) const { bool moves = false; return Carried(id, moves); }
 	float Heading(int id) const;                             // a seen unit's GetUnitHeading in degrees; else 0
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
 	bool SeenLiveModel(int id, int defId) const;            // in sight, alive and not posing as another definition
