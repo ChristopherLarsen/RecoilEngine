@@ -641,7 +641,7 @@ private:
 
 	bool Animate() const { return !ProfileIs("uianim", false); }
 	void FitRail(Rml::Element& bar) const {
-		if (entries.empty() || fold.Gone()) return;
+		if (entries.empty()) return;
 		constexpr float CARD = 316.0f;   // DESIGN: the Glass unit card ends 170dp from the bottom and is 146dp high
 		const float dp = HudKit::DpRatio();
 		float edge = HudKit::ViewSize().height - CARD * dp;
@@ -654,9 +654,22 @@ private:
 			if (auto* grid = HudKit::El("orders-grid"))
 				for (int i = 0; i < grid->GetNumChildren(); ++i) reserve(grid->GetChild(i));
 		}
-		const int columns = S::GlassGroupColumns(entries.size(), edge / dp);
-		bar.SetClass("paired", columns == S::GLASS_PAIRED);
-		bar.SetClass("packed", columns == S::GLASS_PACKED);
+		std::optional<S::GlassBox> map;
+		if (auto* m = HudKit::El("minimap"); m && m->IsVisible(true) && m->GetOffsetWidth() > 0.0f) {
+			const float x = m->GetAbsoluteLeft(), y = m->GetAbsoluteTop();
+			map = S::GlassBox{x / dp, y / dp, (x + m->GetOffsetWidth()) / dp, (y + m->GetOffsetHeight()) / dp};
+		}
+		const auto rail = S::PlaceGlassGroups(fold.Gone() ? 0 : entries.size(), edge / dp, map);
+		// beside the open map; the sheet has the place without it
+		const auto stand = [&](const char* side, float at, float home) {
+			if (at != home) HudKit::Style(bar, side, HudKit::Number(at, "%.1f") + "dp");
+			else if (bar.GetLocalProperty(side) != nullptr) bar.RemoveProperty(side);
+		};
+		stand("left", rail.left, 0.0f);
+		stand("top", rail.top, S::GLASS_TOP);
+		if (fold.Gone()) return;
+		bar.SetClass("paired", rail.columns == S::GLASS_PAIRED);
+		bar.SetClass("packed", rail.columns == S::GLASS_PACKED);
 	}
 	void SlideBar(float dt) {             // UI24: the groups slide to the left edge and back
 		if (Bulkhead()) return;

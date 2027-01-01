@@ -25,6 +25,7 @@ using Core::HudKit::Fmt;
 
 constexpr const char* TABLE = "mmwin";    // of the profile
 constexpr const char* AWAY = "away";      // of the same table: closed in the Bulkhead look, whose map starts open; HudPlaces has its place
+constexpr const char* SHOWN = "shown";    // of the same table: the one-time opening of older profiles is done
 constexpr const char* CUE = "open";       // UI-GAP-022 R1: one cue, the same for every show and hide; DESIGN which
 
 class HudMmWindow final: public HudKit::Panel {
@@ -104,9 +105,10 @@ private:
 			if (const auto* b = std::get_if<bool>(&v)) return *b;
 			return std::nullopt;
 		};
-		// UI-433: Glass starts closed unless an old profile explicitly opened it.
-		const auto remember = win.LoadClosed(Bulkhead(), flag("closed"), !ProfileIs("minimapHidden", false), flag(AWAY).value_or(false));
-		if (remember.has_value()) SetProfileField(TABLE, "closed", *remember);
+		if (win.LoadClosed(Bulkhead(), flag("closed"), flag(AWAY).value_or(false), flag(SHOWN).value_or(false))) {
+			SetProfileField(TABLE, "closed", false);
+			SetProfileField(TABLE, SHOWN, true);   // written to disk with the player's first change; until then it opens anyway
+		}
 		if (Bulkhead()) return;
 		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
 		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};

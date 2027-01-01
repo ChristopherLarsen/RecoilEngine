@@ -49,11 +49,31 @@ struct GroupMix {
 // DESIGN: Glass uses the space above the card and the open order tray.
 // The top 160dp, two 3dp insets and the fixed 24dp arrow precede 42dp rows.
 constexpr int GLASS_PAIRED = 2, GLASS_PACKED = 4;
-inline int GlassGroupColumns(size_t count, float lowerEdge) {
-	constexpr float START = 190.0f, PITCH = 42.0f, GAP = 4.0f;
-	const auto fits = [=](size_t rows) { return START + PITCH * static_cast<float>(rows) + GAP <= lowerEdge; };
-	if (fits(count)) return 1;
-	return fits((count + GLASS_PAIRED - 1) / GLASS_PAIRED) ? GLASS_PAIRED : GLASS_PACKED;   // DESIGN: four columns stay left of the economy details
+constexpr float GLASS_TOP = 160.0f, GLASS_HEAD = 30.0f, GLASS_PITCH = 42.0f, GLASS_GAP = 4.0f;
+inline size_t GlassGroupRows(size_t count, int columns) { return (count + columns - 1) / columns; }
+inline bool GlassGroupsFit(size_t rows, float lowerEdge, float top) {
+	return top + GLASS_HEAD + GLASS_PITCH * static_cast<float>(rows) + GLASS_GAP <= lowerEdge;
+}
+inline int GlassGroupColumns(size_t count, float lowerEdge, float top = GLASS_TOP) {
+	if (GlassGroupsFit(count, lowerEdge, top)) return 1;
+	return GlassGroupsFit(GlassGroupRows(count, GLASS_PAIRED), lowerEdge, top) ? GLASS_PAIRED : GLASS_PACKED;   // DESIGN: four columns stay left of the economy details
+}
+// The overview map is open from the start (owner 2026-12-31) and its first place is the groups' own. Where the two would meet,
+// the groups stand under the map; with no room there, beside it. All in dp; count 0: the bar is folded to its arrow.
+struct GlassBox { float left = 0, top = 0, right = 0, bottom = 0; };
+struct GlassRail { float left = 0, top = GLASS_TOP; int columns = 1; };
+inline GlassRail PlaceGlassGroups(size_t count, float lowerEdge, const std::optional<GlassBox>& map) {
+	constexpr float CLEAR = 8.0f;        // DESIGN: between the map and the groups
+	GlassRail home{0.0f, GLASS_TOP, GlassGroupColumns(count, lowerEdge)};
+	if (!map) return home;
+	const float width = home.columns == GLASS_PACKED ? 212.0f : home.columns == GLASS_PAIRED ? 112.0f : 60.0f;   // hud_glass.rcss #groups
+	const float bottom = GLASS_TOP + GLASS_HEAD + GLASS_PITCH * static_cast<float>(GlassGroupRows(count, home.columns));
+	if (map->left >= width || map->right <= 0.0f || map->top >= bottom || map->bottom <= GLASS_TOP) return home;
+	const float below = map->bottom + CLEAR;
+	const int columns = GlassGroupColumns(count, lowerEdge, below);
+	if (GlassGroupsFit(GlassGroupRows(count, columns), lowerEdge, below)) return {0.0f, below, columns};
+	home.left = map->right + CLEAR;
+	return home;
 }
 
 // Quiet scripted changes name the actual resulting selection. If a player
