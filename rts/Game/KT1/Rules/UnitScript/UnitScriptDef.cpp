@@ -855,6 +855,12 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	}
 	if (out.hasRam) open = {};   // DESIGN: Ram.h plays the same stroke, with its flash and its sound
 	if (!def.IsFactoryUnit()) set.clips[LC::FINISH_LAND] = {};
+	else if (const auto clips = def.customParams.find("clips"); def.IsImmobileUnit() && !set.clips[LC::FINISH_LAND].Active() && clips != def.customParams.end()) {
+		// DESIGN: a factory whose original has no FinishBuildLand must not hold its product for one. Its launch shuttle only follows an aircraft out
+		constexpr const char* LAUNCH[] = {"Launch"};
+		ReadClips(clips->second, in.scale, LAUNCH, false, [&](const std::string& n) { return in.P(n); }, &set.clips[LC::FINISH_LAND]);
+		out.launches = set.clips[LC::FINISH_LAND].Active();
+	}
 	if (!def.canfly) set.clips[LC::LAND] = set.clips[LC::TAKE_OFF] = {};
 	// what a spinner turns stays the spinner's; the clip only moves that piece
 	std::vector<std::pair<int, int>> spins;

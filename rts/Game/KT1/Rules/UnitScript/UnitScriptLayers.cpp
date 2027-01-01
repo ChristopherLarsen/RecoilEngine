@@ -323,7 +323,7 @@ void CKT1UnitScript::LayerPose(int role, bool moves) {
 // PARITY: FactoryUnit.lua FinishBuildThread plays the clip for categories.LAND only
 int CKT1UnitScript::LetOut(const CUnit& product) {
 	const LC::Set& set = definition->layers;
-	if (!definition->hasLayers || !set.Has(LC::FINISH_LAND) || product.unitDef->canfly) return 0;
+	if (!definition->hasLayers || !set.Has(LC::FINISH_LAND) || definition->launches || product.unitDef->canfly) return 0;
 	if (product.moveDef == nullptr || product.moveDef->speedModClass == MoveDef::Ship) return 0;
 	state->layers.leaving = product.id;
 	return static_cast<int>(std::lround(set.clips[LC::FINISH_LAND].seconds * GAME_SPEED));

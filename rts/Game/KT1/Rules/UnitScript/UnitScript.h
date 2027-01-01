@@ -215,6 +215,7 @@ private:
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders, arm_yaw_b and arm_b on the Arachnid land factories
 		int thirdArmYaw = -1, thirdArm = -1;     // the middle arm of a three-arm builder, arm_yaw_c and arm_c; it moves with the first
 		std::vector<KT1::Core::UnitAnim::FactoryArm::Arm> factoryArms;   // a factory's arms that no clip moves
+		bool launches = false;                   // the FINISH_LAND layer is the model's Launch clip: it runs for an aircraft and holds no product
 		bool armsDeploy = false;                 // the build loop starts away from rest: ArmsDeploy and ArmsStow lead there and back
 		std::array<int, KT1::Core::UnitAnim::FoldArm::N_PIECE> foldArm{};   // the T3 Arachnid land factory's third arm
 		bool hasFoldArm = false;                 // all its pieces are there

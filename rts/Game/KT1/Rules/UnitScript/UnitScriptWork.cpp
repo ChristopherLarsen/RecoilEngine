@@ -212,6 +212,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		} else if (w.hasProduct) {
 			const CUnit* p = unitHandler.GetUnit(w.product);
 			if (p != nullptr && !p->beingBuilt && M.prel) { w.hasRel = true; w.relT0 = float(f); w.visible = 1; }
+			if (p != nullptr && !p->beingBuilt && definition->launches && p->unitDef->canfly) s.layers.leaving = p->id;
 			w.hasProduct = false;
 		}
 		const auto rp = unit->modParams.find("anm_release");   // the frame the finished product is held on the pad (anm_hold.lua)
