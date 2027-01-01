@@ -184,8 +184,9 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 				if (p.time < now && (!flies || (tail.x - p.at.x) * d.x + (tail.y - p.at.y) * d.y + (tail.z - p.at.z) * d.z > 0.0f || now - p.time > 1.0f)) plumePoints.push_back({p.at, p.time});
 			plumeSmoke.clear();
 			plumeHot.clear();
-			PlumeBand(plumePoints, tail, flies, now, cam.pos, plume, plumeSmoke, plumeHot);
-			if (flies) PlumeFlame(tail, d, now, cam.pos, plume, plumeHot);
+			const Vec3 eye{cam.pos.x, cam.pos.y, cam.pos.z};
+			PlumeBand(plumePoints, tail, flies, now, eye, plume, plumeSmoke, plumeHot);
+			if (flies) PlumeFlame(tail, d, now, eye, plume, plumeHot);
 			Blend(false);
 			Mesh(plumeSmoke);
 			Blend(true);
