@@ -38,7 +38,7 @@ KT1_CASE("INPUT-CURSOR-STAND-INS", "UI23: the sacrifice, ferry and teleport slot
 KT1_CASE("INPUT-CURSOR-READOUTS", "UI23: the teleport readout sums the energy of every jumping unit with its rate over the longest time, dashes off the map; the capture readout shows energy with its drain and mm:ss (lua.nx2:lua/ui/controls/reticles/teleport.lua:60-85, capture.lua:95-145)") {
 	KT1_CHECK(!C::TeleportReadout({}, true));
 	const auto two = C::TeleportReadout({{3000.0f, 10.0f}, {1000.0f, 20.0f}}, true);
-	KT1_CHECK(two && two->energy == "4000 (-200)" && two->time == "20.0");
+	KT1_CHECK(two && two->energy == "4,000 (-200)" && two->time == "20.0");
 	const auto off = C::TeleportReadout({{3000.0f, 10.0f}}, false);
 	KT1_CHECK(off && off->energy == "--" && off->time == "--");
 	const auto still = C::TeleportReadout({{500.0f, 0.0f}}, true);

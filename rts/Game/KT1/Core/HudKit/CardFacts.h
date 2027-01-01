@@ -107,7 +107,7 @@ inline float Dps(const Weapon& w) {
 // map units, to the nearest tenth, no ".0"
 inline std::string Distance(float mu) {
 	std::string out = Fmt("%.1f", mu);
-	if (out.ends_with(".0")) out.resize(out.size() - 2);
+	if (out.ends_with(".0")) return Separated(out.substr(0, out.size() - 2));
 	return out;
 }
 // one or two areas about a point: the smaller takes both, the ring outside it the wider one's alone

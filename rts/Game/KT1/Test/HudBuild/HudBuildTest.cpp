@@ -435,7 +435,7 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	c.key = "q";
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Tank &lt;x&gt;  (T2)  [Q]") != std::string::npos);
-	KT1_CHECK(rml.find("Material 250 (25/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
+	KT1_CHECK(rml.find("Material 250 (25/s) \xC2\xB7 Power 1,000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
 	KT1_CHECK(rml.find("Health 99.5") != std::string::npos && rml.find("speed 2.0") != std::string::npos);
 	KT1_CHECK(rml.find("deep sensor - radius 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
 	KT1_CHECK(rml.find("Yellow mark") == std::string::npos);

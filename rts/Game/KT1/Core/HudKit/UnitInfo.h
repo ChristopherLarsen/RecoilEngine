@@ -141,7 +141,7 @@ inline std::string HealthLine(float hp, float most, float regen, bool detailed) 
 // a shield that has one
 inline std::string ShieldLine(float fill, float most, float regen, bool detailed) {
 	if (!detailed || most <= 0.0f) return {};
-	return Fmt("Shield %d / %d", static_cast<int>(std::floor(most * std::clamp(fill, 0.0f, 1.0f) + 1e-3f)), static_cast<int>(most))
+	return "Shield " + Thousands(static_cast<int>(std::floor(most * std::clamp(fill, 0.0f, 1.0f) + 1e-3f))) + " / " + Thousands(static_cast<int>(most))
 		+ (regen > 0.0f ? Fmt(" +%d/s", static_cast<int>(regen)) : std::string());
 }
 

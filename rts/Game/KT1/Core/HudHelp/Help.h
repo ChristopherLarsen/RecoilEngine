@@ -92,7 +92,7 @@ inline Row Control(const HudActions::Action& a, const HudActions::Specs& keys, b
 inline std::optional<Row> Unit(const HudKit::Def& d, const HudKit::UnitValues& values) {
 	if (!d.params.contains("eco_code") && !d.CommandUnit()) return std::nullopt;
 	const auto c = HudKit::ClassOf(d);
-	const auto whole = [](float v) { return std::to_string(static_cast<int>(v)); };
+	const auto whole = [](float v) { return HudKit::Thousands(static_cast<int>(v)); };
 	Row out;
 	out.term = d.title.empty() ? d.name : d.title;
 	if (d.tooltip != out.term) out.detail = d.tooltip;
