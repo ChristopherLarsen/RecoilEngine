@@ -264,6 +264,36 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 	return true;
 }
 
+// IconShader.h rounds so too: keep the two alike
+static float WholePx(float px) { return std::max(1.0f, std::floor(px + HALF)); }
+
+IconRect DrawnBox(const IconConfig& config, const IconInstance& icon, float x, float y) {
+	constexpr float LEAST_PIP = 2.0f;   // DESIGN: as the shader
+	const IconStyleConfig& style = config.style;
+	const float scale = icon.scale;
+	float body[2];
+	BodyOf(static_cast<Shape>(static_cast<int>(icon.shape)), config, body);
+	const float halfW = std::floor(body[0] * scale * HALF) + HALF, halfH = std::floor(body[1] * scale * HALF) + HALF;
+	float around = WholePx(style.border_px * scale);
+	// the marks' row begins one frame line inside the border and ends one below the pips
+	const float marks = icon.bars > 0.0f ? std::max(LEAST_PIP, WholePx(style.pip_px * scale)) + WholePx(style.pip_border_px * scale) : 0.0f;
+	if ((static_cast<int>(icon.flags) & SHADE_SELECTED) != 0) around += WholePx(style.ring_px * scale);
+	IconRect out;
+	out.x = std::floor(x) + HALF;       // the body's centre is a pixel's
+	out.y = std::floor(y) + HALF - marks * HALF;
+	out.w = (halfW + around) / HALF;
+	out.h = (halfH + around) / HALF + marks;
+	return out;
+}
+
+IconRect FrameRound(const IconConfig& config, const IconInstance& icon, float x, float y) {
+	IconRect out = DrawnBox(config, icon, x, y);
+	const float clear = WholePx(config.style.border_px * icon.scale) + FRAME_PX;
+	out.w += clear / HALF;
+	out.h += clear / HALF;
+	return out;
+}
+
 int32_t HitRect(std::span<const IconRect> rects, float x, float y) {
 	for (auto it = rects.rbegin(); it != rects.rend(); ++it) {
 		if (std::abs(x - it->x) <= it->w * HALF && std::abs(y - it->y) <= it->h * HALF) return it->unit;

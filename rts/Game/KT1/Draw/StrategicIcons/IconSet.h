@@ -34,6 +34,7 @@ bool PastSwitch();                                         // as of the last upd
 std::span<const Core::IconLexicon::IconRect> Rects();
 int HitAt(int x, int y);                                   // view px, y up: the topmost box's unit, -1
 float Below(int unitId);                                   // px from a unit's point down to the foot of its drawn icon; 0: no full icon drawn
+bool Frame(int unitId, Core::IconLexicon::IconRect& out);   // the pointer's frame round its drawn icon, a radar contact's too; false: none drawn
 int Hovered();                                             // the unit under the pointer in the icon view, -1
 void SetPaused(bool paused);                               // draw nothing (tests, cost comparison)
 bool Paused();
