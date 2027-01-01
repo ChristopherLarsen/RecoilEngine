@@ -42,7 +42,7 @@ inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
 	{"load_units", "Pick units up with a transport."},
 	{"unload_units", "Set carried units down at a point."},
 	{"ferry", "Set a route for transports to carry units."},
-	{"pauseunit", "Pause or resume production and construction."},
+	{"pauseunit", "Pause or resume production, construction or an upgrade."},
 	{"dive", "Switch between diving and surfacing. Right-click this button to toggle automatic surfacing."},
 	{"autosurface", "Switch automatic surfacing on or off."},
 	{"drone_assist", "Click to select the drone. Right-click this button to toggle automatic assistance."},

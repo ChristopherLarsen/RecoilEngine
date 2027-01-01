@@ -139,6 +139,11 @@ KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps;
 	const BlueprintOrders::Def factory{true, "guard,move,patrol,pause,fire_state,stop", false, true, true, false};
 	for (const auto& d: {radar, power, wall, mex, store}) KT1_CHECK(TilesOf({d}) == V{-1});   // the toggles and upgrade only
 	KT1_CHECK(TilesOf({shield}) == V{STOP});
+	auto busy = mex;                           // playtest 2026-12-31, bug 4: pause while it upgrades, still without ring 1
+	busy.upgrading = true;
+	KT1_CHECK(TilesOf({busy}) == (V{PAUSE, -1}));
+	busy.list = "";                            // whatever its list says
+	KT1_CHECK(TilesOf({busy}) == (V{PAUSE, -1}) && TilesOf({mex, busy}) == (V{PAUSE, -1}));
 	KT1_CHECK(TilesOf({pd}) == (V{STOP, ATTACK, FIRE_STATE}));
 	KT1_CHECK(TilesOf({factory}) == (V{MOVE, STOP, PATROL, GUARD, FIRE_STATE, PAUSE, REPEAT}));
 	KT1_CHECK(TilesOf({radar, pd}) == (V{STOP, ATTACK, FIRE_STATE}));
@@ -150,6 +155,18 @@ KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps;
 	const BlueprintOrders::Def engineer{true, "move,stop,guard,patrol,reclaim,repair,capture,pause", true, false, true, false};
 	KT1_CHECK(TilesOf({engineer}) == (V{MOVE, STOP, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, PAUSE}));   // no repeat
 	KT1_CHECK(TilesOf({BlueprintOrders::Def{false, "", true, false, false, false}}) == (V{MOVE, STOP, ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE, FIRE_STATE}));   // a development unit
+}
+
+KT1_CASE("HUD-ORDERS-PAUSED", "the pause tile is on and says Resume while one of the units is paused") {
+	auto in = Base();
+	in.cmds = {Of(PAUSE)};
+	in.paused = Mode{0.0f, false};
+	KT1_CHECK(Build(in).rml.find("data-name=\"Pause\"") != std::string::npos);
+	in.paused = Mode{1.0f, false};
+	const auto held = Build(in);
+	KT1_CHECK(held.rml.find("data-name=\"Resume\"") != std::string::npos && held.rml.find(" on\"") != std::string::npos);
+	in.paused = Mode{1.0f, true};
+	KT1_CHECK(Build(in).rml.find("mixmark") != std::string::npos);
 }
 
 KT1_CASE("HUD-ORDERS-NO-RING1", "bug 22: a selection that takes no ring-1 order draws no ring 1") {

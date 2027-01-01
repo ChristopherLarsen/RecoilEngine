@@ -285,6 +285,26 @@ private:
 	}
 	static std::string FireLabel(size_t i) { return HudData::T(std::string("hud.fire.") + FIRE[i]); }
 
+	// a structure at work on its next tier, or with that order waiting
+	bool Upgrading(int unit, const U::Def& d) const {
+		return d.Structure() && U::Rule(unit, "eco_upgrade_state").value_or(0.0f) > 0.0f;
+	}
+	// the selected units the pause tile holds and lets go: builders, factories, missile launchers and upgrading structures
+	std::vector<int> Pausable() const {
+		auto units = M::Selection();
+		std::erase_if(units, [this](int u) {
+			const auto* d = U::Of(L, u);
+			return d == nullptr || !U::HasButton(L, u, O::PAUSE)
+				|| !(d->builder || d->factory || d->params.contains("spc_silo_kind") || Upgrading(u, *d));
+		});
+		return units;
+	}
+	bool Paused(int unit) const {
+		const auto* d = U::Of(L, unit);
+		const auto orders = d != nullptr && d->factory ? U::FactoryOrders(L, unit, 1) : U::Orders(L, unit, 1);
+		return !orders.empty() && orders.front().id == U::CMD_WAIT_ID;
+	}
+
 	void Rebuild() {
 		dirty = false;
 		const bool spectating = M::Spectating();
@@ -313,6 +333,8 @@ private:
 					support.Offer({d->params.contains("spc_accepts"), d->Param("spc_accepts"), d->speed > 0.0f, d->factory, d->builder,
 						d->params.contains("spc_silo_kind")},
 						[&](int id) { return U::HasButton(L, u, id); });
+				if (Upgrading(u, *d))               // not once per type: one of them upgrades, another may not
+					support.Offer({true, "", false, false, false, false, true}, [&](int id) { return U::HasButton(L, u, id); });
 				if (!d->factory && d->speed > 0.0f && (d->builder || !d->weapons.empty())) in.mobile = true; // UI-124
 				if (d->params.contains("spc_silo_kind"))
 					silos.push_back({d->Param("spc_silo_manual") == "true", d->Param("spc_silo_kind") == "missile interceptor",
@@ -344,6 +366,11 @@ private:
 					|| (cmd.id == O::ONOFF && locked && !native);
 			});
 			in.ring1 = support.AnyCaps();
+			if (support.Supports(O::PAUSE)) {
+				const auto held = Pausable();
+				const auto stopped = std::count_if(held.begin(), held.end(), [this](int u) { return Paused(u); });
+				if (!held.empty()) in.paused = O::Mode{stopped > 0 ? 1.0f : 0.0f, stopped > 0 && stopped < static_cast<std::ptrdiff_t>(held.size())};
+			}
 			if (support.Supports(O::FIRE_STATE) && in.ring1 && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& c) { return c.id == O::FIRE_STATE; }))
 				in.cmds.push_back({O::FIRE_STATE, O::TYPE_ICON, true, "Fire control", "firestate", {}});
 		}
@@ -467,7 +494,7 @@ private:
 			const auto* e = HudKit::El(id);
 			return e && !e->IsClassSet("hidden") && !e->IsClassSet("disabled");
 		};
-		if (!visible("build") || !visible("build-foot")) return {};
+		if (!visible("build") || !visible("build-foot") || HudKit::El("build")->IsClassSet("deck-types")) return {};   // the types alone: no foot
 		return {visible("bk-pause"), visible("bk-repeat")};
 	}
 	static void PlaceCount(Rml::Element& tile, int width) {
@@ -665,6 +692,10 @@ private:
 		}
 		ClosePopup();
 		if (c.id == O::STOP) Call("WG.hudOrders.Stop");   // one Stop rule for every unit (hud_queueedit.lua)
+		else if (c.id == O::PAUSE) {       // never turns a mixed selection round: it resumes the paused ones first
+			const auto units = Core::HudBuild::PauseChanges(Pausable(), Core::HudBuild::PauseMode::Toggle, [this](int u) { return Paused(u); });
+			if (!units.empty()) U::Give(L, units, O::PAUSE);
+		}
 		else if (O::GivenAtOnce(c)) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
 		else if (c.id == O::SILO_BUILD) {   // ORD-025: one missile
 			auto units = M::Selection();
