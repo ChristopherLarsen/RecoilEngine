@@ -25,10 +25,10 @@ namespace {
 
 const StrategicRule* running = nullptr;
 
-Vec3 Way(const Vec3& from, const Vec3& to) {
+Vec3 Way(const Vec3& from, const Vec3& to, const Vec3& standing = Vec3{0.0f, 1.0f, 0.0f}) {
 	const Vec3 d{to.x - from.x, to.y - from.y, to.z - from.z};
 	const float n = std::hypot(d.x, d.y, d.z);
-	if (n < 1e-3f) return {0.0f, 1.0f, 0.0f};   // DESIGN: it stands: straight up
+	if (n < 1e-3f) return standing;   // DESIGN: it stands: straight up, or along its tube
 	return {d.x / n, d.y / n, d.z / n};
 }
 
@@ -106,7 +106,7 @@ void StrategicRule::DrawModels() const {
 	for (const auto& [id, i]: interceptors) {
 		if (i.model.model == nullptr || !i.hasPos) continue;
 		if (ally != i.ev.defenceAlly && !SeesPos(i.pos.x, i.pos.z, false)) continue;
-		draw(i.model, i.pos, Way(i.before, i.pos), i.ev.team);
+		draw(i.model, i.pos, Way(i.before, i.pos, i.way), i.ev.team);
 	}
 	for (const auto& [id, m]: tacticals) {
 		if (m.model.model == nullptr || !TacticalShown(m)) continue;

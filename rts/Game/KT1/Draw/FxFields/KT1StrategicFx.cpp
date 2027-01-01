@@ -113,6 +113,7 @@ void StrategicRule::ClearEvents() {
 	removed.clear();
 	missiles.clear();
 	interceptors.clear();
+	tubeShots.clear();
 	tacticals.clear();
 	tacticalFrom.clear();
 	bursts.clear();
@@ -337,7 +338,14 @@ void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int 
 	i = {};
 	i.ev = ev;
 	const Vec3 middle{ev.sx, view->GroundHeight(ev.sx, ev.sz), ev.sz};
-	if (ev.hasTube != 0) i.tube = {ev.tubeX - middle.x, ev.tubeY - middle.y, ev.tubeZ - middle.z};
+	if (ev.hasTube != 0) {
+		i.tube = {ev.tubeX - middle.x, ev.tubeY - middle.y, ev.tubeZ - middle.z};
+		i.way = {ev.wayX, ev.wayY, ev.wayZ};
+		if (const auto more = large.tubes.find(DefName(ev.ownerDef)); more != large.tubes.end()) {
+			const Vec3 off = TubeOff(more->second, tubeShots[{ev.sx, ev.sz}]++, ev.frontX, ev.frontZ);
+			i.tube = {i.tube.x + off.x, i.tube.y + off.y, i.tube.z + off.z};
+		}
+	}
 	i.pos = i.before = {middle.x + i.tube.x, middle.y + i.tube.y, middle.z + i.tube.z};
 	i.model = ModelOf(MissileKind::Interceptor, DefName(ev.ownerDef));
 	i.trailOn = May(StrategicEffect::Trail);
@@ -362,7 +370,7 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 	}
 	i.before = i.pos;
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
-		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr, &i.tube);
+		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr, &i.tube, &i.way);
 	i.hasPos = true;
 	i.trail.push_back({i.pos, Time(e.step)});
 }

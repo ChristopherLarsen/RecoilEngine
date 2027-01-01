@@ -382,6 +382,11 @@ bool LargeLook::Read() {
 		const MissileKind k = kind == "strategic" ? MissileKind::Strategic : kind == "tactical" ? MissileKind::Tactical : MissileKind::Interceptor;
 		if (!m.model.empty() || !m.hit.empty()) missiles[{k, unit}] = m;
 	});
+	Each(*t, "tubes", [&](const Node& n) {
+		std::string unit;
+		Get(n, "unit", unit);
+		tubes[unit] = Floats(n.Find("more"));
+	});
 	if (const Node* m = t->Find("trees"); m != nullptr) {
 		for (size_t i = 0; i < m->keys.size(); ++i) trees[m->keys[i]] = m->items[i].text;
 	}

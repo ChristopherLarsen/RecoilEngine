@@ -283,6 +283,8 @@ struct StrategicInterceptor {           // [strat_icpt]
 	int32_t team = 0, ownerDef = -1;    // whose, and the launcher's unit type; -1: it is gone
 	uint8_t hasTube = 0;                // where its tube is: it is drawn out of it; sx, sz are the unit's middle
 	float tubeX = 0.0f, tubeY = 0.0f, tubeZ = 0.0f;
+	float wayX = 0.0f, wayY = 1.0f, wayZ = 0.0f;   // along the tube, out of it
+	float frontX = 0.0f, frontZ = 1.0f;            // where its launcher's front is
 };
 
 struct StrategicInterceptorPos {        // [strat_ipos]
