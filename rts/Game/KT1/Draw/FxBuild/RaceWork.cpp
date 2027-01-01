@@ -77,7 +77,7 @@ Vec3 Bend(const Vec3& a, const Vec3& mid, const Vec3& b, float t) { return Mix(M
 void Melt(BeamsState& s, const RaceReclaim& c, const ReclaimPair& w, const float (&rgb)[3], float detail, const WorkView& v, RaceWorkDraw& out) {
 	const int32_t streams = w.slot > 0 || detail < c.few_below ? 1 : std::max(1, c.streams);
 	const int32_t parts = detail < c.few_below ? std::max(2, c.parts / 2) : std::max(2, c.parts);   // DESIGN
-	const float far = Length(w.target, w.nozzle), top = w.height * std::clamp(w.left, 0.25f, 1.0f);   // DESIGN: never flat on the ground
+	const float way = Length(w.target, w.nozzle), top = w.height * std::clamp(w.left, 0.25f, 1.0f);   // DESIGN: never flat on the ground
 	for (int32_t i = 0; i < streams; ++i) {
 		const float k = streams > 1 ? static_cast<float>(i) / static_cast<float>(streams - 1) * 2.0f - 1.0f : 0.0f;   // DESIGN
 		const float turn = TURN * Chance(w.builder, i, w.slot, 1) + v.now * 0.35f;            // DESIGN: the start wanders slowly
@@ -85,7 +85,7 @@ void Melt(BeamsState& s, const RaceReclaim& c, const ReclaimPair& w, const float
 		Vec3 mid = Mix(from, w.nozzle, 0.5f);   // DESIGN
 		mid.x += -(w.nozzle.z - from.z) * 0.22f * k;                                         // DESIGN: the outer ones bow out
 		mid.z += (w.nozzle.x - from.x) * 0.22f * k;   // DESIGN
-		mid.y += far * (0.16f - 0.08f * std::abs(k));                                        // DESIGN: and all sag upward a little
+		mid.y += way * (0.16f - 0.08f * std::abs(k));                                        // DESIGN: and all sag upward a little
 		Cut last{};
 		for (int32_t n = 0; n <= parts; ++n) {
 			const float t = static_cast<float>(n) / static_cast<float>(parts);
@@ -117,7 +117,7 @@ void Melt(BeamsState& s, const RaceReclaim& c, const ReclaimPair& w, const float
 void Dissolve(BeamsState& s, const RaceReclaim& c, const ReclaimPair& w, const float (&rgb)[3], float detail, const WorkView& v, RaceWorkDraw& out) {
 	const float share = w.slot > 0 ? 0.35f : 1.0f;                                         // DESIGN: a builder's other nozzles
 	const int32_t motes = std::max(c.motes_min, static_cast<int32_t>(static_cast<float>(c.motes) * detail * share));
-	const float far = Length(w.target, w.nozzle), edge = w.base + w.height * std::clamp(w.left, c.left_min, 1.0f);
+	const float way = Length(w.target, w.nozzle), edge = w.base + w.height * std::clamp(w.left, c.left_min, 1.0f);
 	for (int32_t i = 0; i < motes; ++i) {
 		const float life = c.life[0] + (c.life[1] - c.life[0]) * Chance(w.builder, i, w.slot, 2);   // DESIGN
 		const float at = v.now / life + Chance(w.builder, i, w.slot, 3);   // DESIGN
@@ -126,9 +126,9 @@ void Dissolve(BeamsState& s, const RaceReclaim& c, const ReclaimPair& w, const f
 		const float a = TURN * Chance(w.builder, i, round, 4), r = 0.75f * w.targetRadius * std::sqrt(Chance(w.builder, i, round, 5));   // DESIGN
 		const Vec3 from{w.target.x + std::cos(a) * r, edge, w.target.z + std::sin(a) * r};
 		Vec3 mid = Mix(from, w.nozzle, 0.45f);   // DESIGN
-		mid.y += far * (0.22f + 0.16f * Chance(w.builder, i, round, 6));                       // DESIGN: the arc's height
-		mid.x += (Chance(w.builder, i, round, 7) - 0.5f) * 0.25f * far;   // DESIGN
-		mid.z += (Chance(w.builder, i, round, 8) - 0.5f) * 0.25f * far;   // DESIGN
+		mid.y += way * (0.22f + 0.16f * Chance(w.builder, i, round, 6));                       // DESIGN: the arc's height
+		mid.x += (Chance(w.builder, i, round, 7) - 0.5f) * 0.25f * way;   // DESIGN
+		mid.z += (Chance(w.builder, i, round, 8) - 0.5f) * 0.25f * way;   // DESIGN
 		const Vec3 here = Bend(from, mid, w.nozzle, e), was = Bend(from, mid, w.nozzle, std::max(0.0f, e - 0.022f));   // DESIGN: its tail
 		const float pale = 0.05f + 0.45f * Chance(w.builder, i, round, 9), bright = std::min(1.0f, t * 8.0f);   // DESIGN
 		KT1::FxDraw::AddBeam(s.beams, was, here, c.mote_size * (0.55f + 0.75f * Chance(w.builder, i, round, 10)),   // DESIGN
@@ -144,8 +144,8 @@ void Dissolve(BeamsState& s, const RaceReclaim& c, const ReclaimPair& w, const f
 } // namespace
 
 float WorkDetail(const CrowdLook& look, float distance, int32_t workers, bool limiting) {
-	const float span = std::max(1.0f, look.far - look.near);
-	float detail = 1.0f - (1.0f - look.least) * std::clamp((distance - look.near) / span, 0.0f, 1.0f);
+	const float span = std::max(1.0f, look.far_out - look.near_by);
+	float detail = 1.0f - (1.0f - look.least) * std::clamp((distance - look.near_by) / span, 0.0f, 1.0f);
 	if (workers > look.workers) detail *= static_cast<float>(look.workers) / static_cast<float>(workers);
 	if (limiting) detail *= look.limited;
 	return std::max(detail, look.floor);

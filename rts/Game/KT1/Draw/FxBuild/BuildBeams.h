@@ -124,14 +124,14 @@ struct WeldLook {
 
 // how many small parts a worker shows (RaceWork.h WorkDetail)
 struct CrowdLook {
-	float near = 700.0f, far = 2200.0f;   // DESIGN: elmos from the camera: all parts, and ...
+	float near_by = 700.0f, far_out = 2200.0f;   // DESIGN: elmos from the camera: all parts, and ...
 	float least = 0.3f;               // DESIGN: ... this share of them
 	int workers = 12;                 // DESIGN: more at work than this share the parts of so many
 	float limited = 0.5f;             // DESIGN: while the frame rate guard limits
 	float floor = 0.08f;              // DESIGN: never less
 	template<class S> void Describe(S& s) {
-		s.Field("near", near);
-		s.Field("far", far);
+		s.Field("near", near_by);
+		s.Field("far", far_out);
 		s.Field("least", least);
 		s.Field("workers", workers);
 		s.Field("limited", limited);

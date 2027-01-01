@@ -99,7 +99,7 @@ template <class F> void ForEachSource(const Core::Fx::BuildSample& w, F&& f) {
 
 // `count` sparks fly off `at`; a size makes them textured bits of that colour
 void ThrowSparks(BeamsState& s, const WeldLook& weld, const Core::Fx::Vec3& at, float now, int count, float size = 0.0f,
-	const KT1::FxDraw::Rgb& colour = {});
+	const KT1::FxDraw::Rgb& colour = KT1::FxDraw::Rgb{});
 
 struct CutCrowd { int32_t workers = 1; bool limiting = false; };     // builders with a cutting beam this frame
 // construction's cutting beam at its place on the part: its burning bits, sparks and smoke start here (RaceWork.cpp)
