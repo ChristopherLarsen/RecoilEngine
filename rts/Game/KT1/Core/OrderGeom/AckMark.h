@@ -115,13 +115,16 @@ inline LuaNumber Fog(bool inFog, const AckValues& v) { return inFog ? v.fog : 1.
 // hud_orderlines DrawMark's size: from the screen points of the mark (s0), 8 elmos along x (s1) and along z (s2), the
 // pixels per 8 elmos there (pxu), the size on screen px (clamped at 1440 lines, then by the view height) and the half size
 // r in elmos. False where the Lua draws nothing (pxu < 0.5).
+// DESIGN (owner 2026-12-31, playtest 1290 bug 27): the assist marks, repair's plus and guard's ring, at 40 % of their size
+inline LuaNumber KindShare(AckKind kind) { return kind == AckKind::Repair || kind == AckKind::Guard ? 0.4f : 1.0f; }
+
 struct MarkSize { LuaNumber pxu = 0, px = 0, r = 0; };
 inline bool SizeOf(AckKind kind, LuaNumber scale, const LuaNumber s0[2], const LuaNumber s1[2], const LuaNumber s2[2], LuaNumber viewH,
                    const AckValues& v, const LogFn& f, MarkSize& out) {
 	const LuaNumber ax = s1[0] - s0[0], ay = s1[1] - s0[1], bx = s2[0] - s0[0], by = s2[1] - s0[1];
 	out.pxu = std::max(std::sqrt(ax * ax + ay * ay), std::sqrt(bx * bx + by * by));
 	if (out.pxu < 0.5f) return false;
-	out.px = ClampPx(SizePx(kind, out.pxu, v, f) * scale, v) * (viewH / 1440.0f);   // DESIGN: the comparison resolution's 1440 lines
+	out.px = ClampPx(SizePx(kind, out.pxu, v, f) * scale * KindShare(kind), v) * (viewH / 1440.0f);   // DESIGN: the comparison resolution's 1440 lines
 	out.r = out.px / out.pxu * 8.0f * 0.5f;
 	return true;
 }

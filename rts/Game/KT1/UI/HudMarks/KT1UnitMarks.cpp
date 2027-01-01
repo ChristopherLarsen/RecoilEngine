@@ -260,7 +260,8 @@ private:
 		const auto ghost = Ghost();
 		shown = held || ghost;
 		const auto& eye = camera->GetPos();
-		beams = !shown && eye.y - U::Height(eye.x, eye.z) < BEAM_HEIGHT;
+		// playtest 1290 bug 11 (owner 2026-12-31): the faint lines of normal play are off unless the option is on
+		beams = !shown && ProfileIs("adjacencylinks", true) && eye.y - U::Height(eye.x, eye.z) < BEAM_HEIGHT;
 		ghostLinks.clear();
 		if (!shown && !beams) return;
 		if (clock >= nextScan) {
@@ -403,7 +404,6 @@ private:
 		}
 		return out;
 	}
-	const Rgb& Colour(Relation r) const { return r == Relation::Enemy ? look.enemy : r == Relation::Neutral ? look.neutral : look.hover; }
 	void Brackets() {
 		last = {};
 		// over the ground whatever its slope, and into the depth buffer: the water drawn later stays under a ship's brackets
@@ -429,7 +429,8 @@ private:
 		// capture without brackets on a tank (UI-GAP-028 R2) is a model that covers them
 		} else if (over) {
 			const auto r = HudMarks::RelationOf(L, *over);
-			if (r != Relation::None) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};
+			// playtest 1290 bug 13 (owner 2026-12-31): nothing is drawn round it; only the selection has a reticle
+			if (r != Relation::None) last = {*over, last.sets, "hover", std::nullopt, r};
 		}
 		Leave();
 		glDepthFunc(GL_LEQUAL);

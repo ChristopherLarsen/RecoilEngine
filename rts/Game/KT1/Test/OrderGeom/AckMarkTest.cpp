@@ -80,6 +80,8 @@ KT1_CASE("ACKMARK-DRAWSIZE", "DrawMark size: pixels per 8 elmos from the screen 
 	KT1_CHECK(SizeOf(AckKind::Move, 1.0f, s0, s1, s2, 1440.0f, v, f, m));
 	KT1_CHECK(m.pxu == 200.0f && m.px == 76.0f && m.r == 76.0f / 200.0f * 8.0f * 0.5f);
 	KT1_CHECK(SizeOf(AckKind::Move, 0.5f, s0, s1, s2, 720.0f, v, f, m) && m.px == 38.0f * 0.5f);
+	MarkSize plus;
+	KT1_CHECK(SizeOf(AckKind::Repair, 1.0f, s0, s1, s2, 1440.0f, v, f, plus) && plus.px == SizePx(AckKind::Repair, 200.0f, v, f) * 0.4f);   // playtest 1290 bug 27
 	const LuaNumber t1[2] = {100.3f, 100}, t2[2] = {100, 100.2f};
 	KT1_CHECK(!SizeOf(AckKind::Move, 1.0f, s0, t1, t2, 1440.0f, v, f, m));
 }

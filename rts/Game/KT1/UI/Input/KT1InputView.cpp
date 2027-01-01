@@ -43,13 +43,13 @@ constexpr float WEAPON = 0.82f, WEAPON_WIDTH = 2.0f;                            
 constexpr float INTEL_BRIGHT = 0.86f, INTEL_FAINT = 0.4f;                        // DESIGN (2026-10-31)
 constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
 constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
-constexpr float LABEL_OFF = 16.0f, LABEL = 14.0f;                               // DESIGN: pixels
-// first-minute 12: build reach reads at the opening zoom and wider: its own thicker stroke, a full dark edge and a larger label
-constexpr float BUILD_WIDTH = 3.0f, BUILD_SHADOW = 4.0f, BUILD_LABEL = 17.0f;    // DESIGN: pixels
+// first-minute 12: build reach reads at the opening zoom and wider: its own thicker stroke and a full dark edge
+constexpr float BUILD_WIDTH = 3.0f, BUILD_SHADOW = 4.0f;    // DESIGN: pixels
 
 const std::pair<const char*, const char*> WORDS[] = {{"direct", "direct fire"}, {"indirect", "indirect fire"}, {"antiair", "anti-air"}, {"antinaval", "anti-naval"},
 	{"defence", "defensive structures"}, {"build", "build reach"}, {"mil", "military range"}, {"radar", "radar"}, {"sonar", "sonar"}, {"omni", "omni"}, {"stealth_radar", "radar stealth"},
 	{"stealth_sonar", "sonar stealth"}, {"cloak_field", "cloak field"}, {"jam", "jamming"}};
+// what a ring is, for the checks (hudCamera.LabelAt). No text is drawn at a ring: playtest 1290 bug 10 (owner 2026-12-31)
 std::string LabelOf(const I::RangeRing& g) {
 	for (const auto& [role, word]: WORDS) if (g.role == role) return g.name + ": " + word;
 	return g.name + ": " + g.role;
@@ -78,7 +78,6 @@ protected:
 			{"callin", "KeyPress", "keydown"},
 			{"callin", "KeyRelease", "keyup"},
 			{"callin", "DrawWorld", "draw", {"inputView.Filters"}},
-			{"callin", "DrawScreen", "label"},
 			{"api", "hudCamera.Save", "save"},
 			{"api", "hudCamera.Recall", "recall"},
 			{"api", "hudCamera.Back", "back"},
@@ -165,7 +164,6 @@ protected:
 			ObserveHold(U::Keys().shift);
 			return Answer(false);
 		} else if (name == "draw") Draw(ArgString(0));
-		else if (name == "label") Label();
 		return 0;
 	}
 
@@ -616,18 +614,6 @@ private:
 		Sources(*d, *p, INTEL_BRIGHT * alpha, width);
 		placing = false;
 	}
-	void Label() {                         // UI-GAP-017 R4
-		if (hidden || drawn.empty()) return;
-		const auto m = Input::Mouse();
-		const auto p = Input::GroundAt(m.x, m.y);
-		const auto* g = p ? I::RingAt(drawn, labelEdges, p->x, p->z) : nullptr;
-		if (g == nullptr) return;
-		const bool build = g->role == "build";
-		const float size = build ? BUILD_LABEL : LABEL;
-		HudDraw::Text(LabelOf(*g), m.x + LABEL_OFF, m.y + LABEL_OFF, size, build ? HudDraw::Rgba{1.0f, 0.92f, 0.55f, 1.0f} : HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f});   // outlined text
-		HudDraw::End();
-	}
-
 	std::map<int, State> slots;
 	std::vector<State> history;
 	I::CameraPositions<State> list;

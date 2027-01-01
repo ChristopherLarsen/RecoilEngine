@@ -29,7 +29,8 @@ KT1_CASE("HUD-PANELS-NEED-SIGN", "only the two-colour resource ground sign bypas
 	KT1_CHECK(std::string(PingSign("need", 0.0f)) == "LuaUI/skin/img/ping_need.png");
 	KT1_CHECK(std::string(PingSign("need", -1.0f)).empty() && std::string(PingSign("need", PingLife("need"))).empty());
 	KT1_CHECK(PingSignColour("need") == white && PingColour("need") == need);
-	for (const char* kind: {"alert", "move", "attack", "launch"}) {
+	KT1_CHECK(LaunchMark("launch") && !LaunchMark("attack") && std::string(PingSign("launch", 0.0f)).empty());   // playtest 1290 bug 35: no icon
+	for (const char* kind: {"alert", "move", "attack"}) {
 		KT1_CHECK(PingSignColour(kind) == PingColour(kind));
 		KT1_CHECK(std::string(PingSign(kind, 0.0f)) == std::string("LuaUI/skin/img/ping_") + kind + ".png");
 	}
@@ -373,10 +374,10 @@ KT1_CASE("HUD-PING-ORIGINAL", "UI17: rings in pairs every 1.2 s for the life in 
 
 KT1_CASE("HUD-PING-SIGNS", "UI17, PNG-007: a sign per kind for the ping's own life, scale 0.2 to 0.6 at 3 rad/s, still with reduced motion, none for a marker (lua.nx2:lua/SimPing.lua:13-31, 92-104)") {
 	const auto about = [](float a, float b) { return a > b - 0.01f && a < b + 0.01f; };
-	KT1_CHECK(std::string(PingSign("alert", 5.9f)) != "" && std::string(PingSign("alert", 6.1f)).empty() && std::string(PingSign("launch", 9.9f)) != "");
+	KT1_CHECK(std::string(PingSign("alert", 5.9f)) != "" && std::string(PingSign("alert", 6.1f)).empty());
 	KT1_CHECK(std::string(PingSign("marker", 1.0f)).empty() && std::string(PingSign("alert", -1.0f)).empty());
-	const std::string signs[] = {PingSign("alert", 1), PingSign("move", 1), PingSign("attack", 1), PingSign("launch", 1)};
-	for (int i = 0; i < 4; ++i) for (int j = 0; j < i; ++j) KT1_CHECK(signs[i] != signs[j]);
+	const std::string signs[] = {PingSign("alert", 1), PingSign("move", 1), PingSign("attack", 1)};
+	for (int i = 0; i < 3; ++i) for (int j = 0; j < i; ++j) KT1_CHECK(signs[i] != signs[j]);
 	KT1_CHECK(about(SignHalf(0.0f, false), 4.52f) && about(SignHalf(0.5236f, false), 6.78f) && about(SignHalf(1.5708f, false), 2.26f));
 	KT1_CHECK(about(SignHalf(0.5236f, true), 4.52f));
 }

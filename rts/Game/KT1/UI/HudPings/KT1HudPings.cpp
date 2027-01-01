@@ -360,6 +360,7 @@ private:
 		const float now = HudKit::Now();
 		const bool reduced = ProfileIs("reducemotion", true);
 		for (const auto& p: pings) {
+			if (C::LaunchMark(p.kind)) continue;     // its own ring on the ground is the mark
 			const auto [x, y, depth] = S::OnScreen(p.place);
 			if (depth >= 1.0f) continue;
 			const float age = now - p.at;
@@ -382,6 +383,12 @@ private:
 		S::DepthTest(false);
 		for (const auto& p: pings) {
 			const float age = now - p.at;
+			if (C::LaunchMark(p.kind) && age >= 0.0f && age < C::PingLife(p.kind)) {
+				constexpr int PARTS = 96;           // DESIGN
+				S::GroundDisc(Colour(p.kind, C::LAUNCH_FILL), p.place, C::LAUNCH_RADIUS * UNIT, PARTS);
+				S::GroundCircle(Colour(p.kind, 1.0f), C::LAUNCH_BORDER * Scale(), p.place, C::LAUNCH_RADIUS * UNIT, PARTS);
+				continue;
+			}
 			const std::string sign = C::PingSign(p.kind, age);
 			if (sign.empty()) continue;
 			const auto [r, g, b] = C::PingSignColour(p.kind);

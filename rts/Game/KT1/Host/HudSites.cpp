@@ -336,12 +336,13 @@ std::optional<HudUnits::Spot> Place(lua_State* L, int id) {
 	const float3 at = unit->pos + (allied ? float3() : unit->GetLuaErrorVector(CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L)));
 	return HudUnits::Spot{at.x, at.y, at.z};
 }
+// playtest 1290 bug 34: my jammers' false contacts are units of mine too, hidden; none is a structure to outline
 std::vector<Structure> OwnInView(lua_State* L) {
 	std::vector<Structure> out;
 	for (const int id: HudUnits::OfTeam(HudMatch::MyTeam())) {
 		const auto* unit = unitHandler.GetUnit(id);
 		const auto* d = HudUnits::Of(L, id);
-		if (unit == nullptr || d == nullptr || d->canFly || unit->GetTransporter() != nullptr || unit->noSelect || unit->GetIsIcon() || !HudUnits::Drawn(id)) continue;
+		if (unit == nullptr || d == nullptr || d->canFly || unit->GetTransporter() != nullptr || unit->noSelect || Fakes::Is(unit) || unit->GetIsIcon() || !HudUnits::Drawn(id)) continue;
 		out.push_back({id, d->id, unit->buildFacing, unit->pos.x, unit->pos.z, d->canMove});
 	}
 	return out;
