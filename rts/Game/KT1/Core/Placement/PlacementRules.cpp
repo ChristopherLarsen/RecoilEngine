@@ -152,8 +152,11 @@ void Spots(const Rect& site, const SiteUnit& u, float cell, int rings, float gap
 }
 
 bool Under(const Rect& site, const Prop& f) {
-	if (f.hx > 0 || f.hz > 0) return Overlap(site, Around(f.x, f.z, Half{f.hx, f.hz}));
-	return f.x >= site.x1 - EPS && f.x <= site.x2 + EPS && f.z >= site.z1 - EPS && f.z <= site.z2 + EPS;
+	const auto at = [&](float x, float z) {
+		if (f.hx > 0 || f.hz > 0) return Overlap(site, Around(x, z, Half{f.hx, f.hz}));
+		return x >= site.x1 - EPS && x <= site.x2 + EPS && z >= site.z1 - EPS && z <= site.z2 + EPS;
+	};
+	return at(f.x, f.z) || std::any_of(f.trees.begin(), f.trees.end(), [&](const Prop::Tree& t) { return at(t.x, t.z); });
 }
 
 void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out, int onlyFeature) {
