@@ -13,6 +13,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxState.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1::Core::Fx {
 
@@ -271,7 +272,7 @@ void PushFrom(WreckState& s, const WreckConfig& c, const WreckParams& p, const W
 	if (!(share > 0.0f))
 		return;
 	const float mass = world.featureMass(world.ctx, e.feature);
-	const float v = p.pushSpeed * dmul * share / (1.0f + mass / c.push_mass_ref);
+	const float v = p.pushSpeed * dmul * share / (1.0f + mass / Core::Eco().Mass(c.push_mass_ref));
 	float ux = (e.feature % SIDES == 0) ? 1.0f : -1.0f, uz = 0.0f;
 	if (d > CENTRE_EPS) {
 		ux = ex / d;

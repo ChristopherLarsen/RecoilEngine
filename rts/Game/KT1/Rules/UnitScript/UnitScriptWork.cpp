@@ -35,6 +35,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -378,8 +379,8 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) {
 	const UnitDef* def = unit->unitDef;
 	if (!def->IsImmobileUnit() || def->buildSpeed > 0.0f) return;
 	const CTeam* team = teamHandler.Team(unit->team);
-	const bool material = def->storage.metal >= STORE;
-	if (!material && def->storage.energy < STORE) return;
+	const bool material = def->storage.metal >= KT1::Core::Eco().Mass(STORE);
+	if (!material && def->storage.energy < KT1::Core::Eco().Energy(STORE)) return;
 	const float capacity = material ? team->resStorage.metal : team->resStorage.energy;
 	const float stored = material ? team->res.metal : team->res.energy;
 	if (capacity > 0.0f) {

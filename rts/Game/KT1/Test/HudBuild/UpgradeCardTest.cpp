@@ -55,7 +55,7 @@ KT1_CASE("BCARD-02", "time reads 00:00 two-digit minutes; health on every card")
 	c.builder = true;
 	c.buildSpeed = 1;
 	c.from = &cheap;                                // a source dearer than the target: never negative
-	KT1_CHECK(Card(small, c).find("Material 0.0 ") != std::string::npos);
+	KT1_CHECK(Card(small, c).find("Material 0 ") != std::string::npos);
 }
 
 KT1_CASE("BCARD-ABILITIES", "PARITY:lua ui/game/unitviewDetail.lua:707-712: the card lists the unit's own ability labels") {

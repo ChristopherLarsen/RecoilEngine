@@ -8,6 +8,7 @@
 
 #include "Panel.h"
 #include "../Economy/EconomyTypes.h"
+#include "Game/KT1/Core/HudKit/Amount.h"
 
 #include <algorithm>
 #include <array>
@@ -55,7 +56,7 @@ struct Line {
 inline std::vector<Line> Lines(const Sources& from, bool material, const Resource& face) {
 	constexpr std::array<const char*, KINDS> NAMES{"extractors", "generators", "converters", "sensors", "others"};
 	const auto of = [material](const Economy::Amounts& a) { return material ? a.m : a.e; };
-	const auto shows = [](float v) { return PlainInt(std::fabs(v)) != "0"; };
+	const auto shows = [](float v) { return !HudKit::NoAmount(v); };
 	const bool converters = from.convertersOn + from.convertersOff > 0;   // their line stays when all are off
 	std::vector<Line> out;
 	for (std::size_t i = 0; i < KINDS; ++i) if (const float v = of(from.made[i]); shows(v) || (material && converters && static_cast<Kind>(i) == Kind::Converter)) out.push_back({NAMES[i], v});
@@ -70,7 +71,7 @@ inline std::vector<Line> Lines(const Sources& from, bool material, const Resourc
 		}
 	}
 	out.push_back({"building", -std::max(0.0f, rest)});
-	if (face.store && Empty(*face.store)) if (const float missing = face.request.value_or(0.0f) - granted; missing > 0.0f && shows(missing)) out.push_back({"missing", -missing});
+	if (face.store && Empty(*face.store, material)) if (const float missing = face.request.value_or(0.0f) - granted; missing > 0.0f && shows(missing)) out.push_back({"missing", -missing});
 	return out;
 }
 

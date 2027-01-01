@@ -435,7 +435,7 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	c.key = "q";
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Tank &lt;x&gt;  (T2)  [Q]") != std::string::npos);
-	KT1_CHECK(rml.find("Material 250 (25.0/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
+	KT1_CHECK(rml.find("Material 250 (25/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
 	KT1_CHECK(rml.find("Health 99.5") != std::string::npos && rml.find("speed 2.0") != std::string::npos);
 	KT1_CHECK(rml.find("deep sensor - radius 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
 	KT1_CHECK(rml.find("Yellow mark") == std::string::npos);
@@ -495,7 +495,7 @@ KT1_CASE("HUD-BUILD-CARD-PRODUCTION", "first-minute 11: the card shows separate 
 	c.upgradeTitle = "Big Generator";
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Build time 00:12") != std::string::npos);   // audit-unit-rollover: whole seconds, rounded down
-	KT1_CHECK(rml.find("Produces Power +20.0/s") != std::string::npos);
+	KT1_CHECK(rml.find("Produces Power +20/s") != std::string::npos);
 	KT1_CHECK(rml.find("Neighbours: power upkeep -6.3% - 1.3%") != std::string::npos);
 	KT1_CHECK(rml.find("Upgrades to Big Generator") != std::string::npos);
 	KT1_CHECK(rml.find("Hazard") == std::string::npos && rml.find("Upkeep") == std::string::npos);
@@ -538,7 +538,7 @@ KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to wh
 	c.builder = true;
 	c.buildSpeed = 20;
 	const auto rml = Card(d, c);
-	KT1_CHECK(rml.find("Material 50.0 (50.0/s) \xC2\xB7 Power 80.0 (80.0/s)") != std::string::npos && rml.find("Build time 00:01") != std::string::npos);
+	KT1_CHECK(rml.find("Material 50 (50/s) \xC2\xB7 Power 80 (80/s)") != std::string::npos && rml.find("Build time 00:01") != std::string::npos);
 }
 
 #include "Game/KT1/Core/HudBuild/BuilderQueue.h"

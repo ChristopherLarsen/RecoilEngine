@@ -2,6 +2,7 @@
 // KT1 EconomyRules core: cancel and decay (Cancel.h). Float operations in the Lua's order (LuaNumber is a float).
 
 #include "Cancel.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 #include <algorithm>
 #include <utility>
@@ -126,7 +127,7 @@ bool Cancels::DecayOne(UnitId unit, World& world, int elapsedSteps) {
 	// PARITY:02-110 natural decay still removes work. The fast component only removes HP,
 	// compensating for the progress loss already applied by this pass (C-ECO-R8).
 	const bool perDef = d->buildTime > 0;   // DS-000028
-	const float natural = NaturalPerSecond(d->metal, d->energy, d->buildTime, settings.decayPerSecond) * settings.decaySteps / settings.stepsPerSecond;
+	const float natural = NaturalPerSecond(Eco().MassOut(d->metal), Eco().EnergyOut(d->energy), d->buildTime, settings.decayPerSecond) * settings.decaySteps / settings.stepsPerSecond;
 	const float build = std::max(0.0f, h.build - natural);
 	const float base = perDef ? DecayedHealth(h.health + previous, h.maxHealth, h.build - build, build)
 	                          : std::min(h.health + previous, build * h.maxHealth);

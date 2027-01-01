@@ -31,6 +31,7 @@ inline bool ReclaimAnchorVisible(float x, float y, float z, float width, float h
 
 struct ReclaimLabel { float x, y, metal; float largest = 0.0f; };   // largest: the biggest piece of a merged label, 0 for one piece
 
+// ReclaimFont and ReclaimColour take the original's mass (Core/Common/EcoScale.h, MassOut).
 // UI16: reclaim labels as the original (PARITY: lua.nx2:lua/ui/game/reclaim.lua; ui-scan PNG-058 to 061, OPT-054 to 056)
 constexpr float RECLAIM_FLOOR = 10.0f;                         // PARITY: mass at or under which a label is the least and faded
 constexpr float RECLAIM_FONT_LEAST = 10.0f, RECLAIM_FONT_MOST = 30.0f;   // PARITY: px

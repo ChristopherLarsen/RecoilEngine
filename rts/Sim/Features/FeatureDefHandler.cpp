@@ -3,6 +3,8 @@
 #include "FeatureDefHandler.h"
 
 #include "FeatureDef.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
+#include "Game/KT1/Data/EcoScaleLoad.h"
 #include "Lua/LuaParser.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -19,6 +21,7 @@ CFeatureDefHandler* featureDefHandler = &gFeatureDefHandler;
 void CFeatureDefHandler::Init(LuaParser* defsParser)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::Data::LoadEcoScale();   // KT1 hook: EcoScale
 	const LuaTable rootTable = defsParser->GetRoot().SubTable("FeatureDefs");
 
 	if (!rootTable.IsValid())
@@ -167,7 +170,7 @@ FeatureDef* CFeatureDefHandler::CreateDefaultTreeFeatureDef(const std::string& n
 	fd.destructable = true;
 	fd.reclaimable = true;
 	fd.drawType = DRAWTYPE_TREE + atoi(name.substr(8).c_str());
-	fd.cost = {0.0f, 250.0f};
+	fd.cost = {0.0f, KT1::Core::Eco().Energy(250.0f)};   // KT1 hook: EcoScale
 	fd.reclaimTime = 1500;
 	fd.health = 5.0f;
 	fd.xsize = 2;

@@ -146,14 +146,14 @@ void Settlement::Save(Registry::Writer& w) const {
 	PutCount(w, armies.size());
 	for (const Army& a : armies) Put(w, a);
 	for (const uint32_t t : turn) w.U32(t);
-	w.F32(unit);
+	w.F32(units.front());   // kept for the format: the units follow from the config and the scale (Init)
 }
 bool Settlement::Load(Registry::Reader& r) {
 	size_t n = 0;
 	if (!GetCount(r, n, MOST) || n != armies.size()) return false;   // another team count: refused
 	for (Army& a : armies) Get(r, a);
 	for (uint32_t& t : turn) t = r.U32();
-	unit = r.F32();
+	r.F32();   // Save's unit
 	standing.clear();
 	requests = nullptr;
 	return r.Ok();

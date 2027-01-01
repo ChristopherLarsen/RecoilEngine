@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_HUD_KIT_UNIT_INFO_H
 #define KT1_CORE_HUD_KIT_UNIT_INFO_H
 
+#include "Amount.h"
 #include "UnitText.h"
 
 namespace KT1::Core::HudKit {
@@ -13,31 +14,20 @@ inline std::string InfoNumber(float v) {
 	const float whole = std::floor(v + 0.5f);   // DESIGN: to the nearest
 	return std::abs(v - whole) < 1e-6f ? Fmt("%.0f", whole) : Fmt("%.3f", v);   // DESIGN: unit_info.lua's tolerance; the engine's Lua prints its "%.3g" with three decimals
 }
-inline std::string CardFigure(float v) {  // the hover card's: whole, one or two decimals by size
-	const float a = std::abs(v);
-	if (a >= 100.0f) return Fmt("%d", static_cast<int>(std::floor(v + 0.5f)));   // DESIGN: the card's rounding
-	return a >= 10.0f ? Fmt("%.1f", v) : Fmt("%.2f", v);                         // DESIGN: the card's rounding
-}
+inline std::string CardFigure(float v) { return AmountText(v); }   // the hover card's amount of a resource
 // audit-unit-rollover: as the original, the hover card shows any seen unit's economy and kills, own, ally or enemy;
 // a unit out of sight (radar only) shows none
 inline bool CardShowsEconomy(bool allied, bool inSight, bool fullView) { return allied || inSight || fullView; }
-// PARITY:UI21 (unitview.lua:138-195): a net rate in its short form, "+2", "-1.25", "+20", "+350": three digits, two from `coarse` to 10,
-// whole from 100 on
-inline std::string SignedFigure(float v, float coarse) {
-	const float a = std::abs(v);
-	if (a < 0.005f) return "+0";          // DESIGN: no "+4e-05"
-	if (a >= 100.0f) return Fmt("%+d", static_cast<int>(std::floor(v + 0.5f)));   // PARITY:UI21
-	return Fmt(a >= coarse && a < 10.0f ? "%+.2g" : "%+.3g", v);   // PARITY:UI21
-}
-inline constexpr float COARSE_MATERIAL = 5.0f, COARSE_POWER = 0.0f;   // PARITY:UI21 unitview.lua:149-153, 184
+// PARITY:UI21 (unitview.lua:138-195): a net rate with its sign, "+2", "-1.3", "+350"; its digits are ours (Amount.h)
+inline std::string SignedFigure(float v) { return NoAmount(v) ? "+0" : SignedAmount(v); }
 // as the original: a resource the unit neither makes nor uses has no figure; neither: no row
 struct CardFlow { float made = 0.0f, used = 0.0f; };
 inline std::string EconomyRow(CardFlow material, CardFlow power) {
-	const auto cell = [](const char* cls, const char* word, CardFlow f, float coarse) {
+	const auto cell = [](const char* cls, const char* word, CardFlow f) {
 		if (!(f.made > 0.0f || f.used > 0.0f)) return std::string();
-		return std::string("<span class=\"ic-cell ") + cls + "\">" + word + " " + SignedFigure(f.made - f.used, coarse) + "</span>";
+		return std::string("<span class=\"ic-cell ") + cls + "\">" + word + " " + SignedFigure(f.made - f.used) + "</span>";
 	};
-	const auto cells = cell("ic-r1", "Material", material, COARSE_MATERIAL) + cell("ic-r2", "Power", power, COARSE_POWER);
+	const auto cells = cell("ic-r1", "Material", material) + cell("ic-r2", "Power", power);
 	return cells.empty() ? cells : "<div class=\"ic-row\">" + cells + "</div>";
 }
 

@@ -6,6 +6,7 @@
 #define KT1_CORE_HUD_HELP_HELP_H
 
 #include "Game/KT1/Core/HudActions/Keys.h"
+#include "Game/KT1/Core/HudKit/Amount.h"
 #include "Game/KT1/Core/HudKit/UnitText.h"
 
 #include <array>
@@ -96,7 +97,7 @@ inline std::optional<Row> Unit(const HudKit::Def& d, const HudKit::UnitValues& v
 	out.term = d.title.empty() ? d.name : d.title;
 	if (d.tooltip != out.term) out.detail = d.tooltip;
 	out.text = (c.kind.empty() ? "?" : c.kind) + (c.tier ? ", tier " + std::to_string(*c.tier) : "") + (c.faction.empty() ? "" : ", " + c.faction)
-		+ "; cost " + whole(d.metalCost) + " / " + whole(d.energyCost) + ", build time " + whole(d.buildTime) + "; health " + whole(d.health);
+		+ "; cost " + HudKit::AmountText(d.metalCost) + " / " + HudKit::AmountText(d.energyCost) + ", build time " + whole(d.buildTime) + "; health " + whole(d.health);
 	if (d.speed > 0.0f) out.text += HudKit::Fmt("; speed %.1f", HudKit::MapUnits(d.speed));
 	const auto intel = HudKit::IntelLine(d, values);
 	if (!intel.empty()) out.text += "; " + intel;

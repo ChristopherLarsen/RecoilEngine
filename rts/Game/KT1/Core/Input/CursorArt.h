@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/HudKit/Amount.h"
+
 namespace KT1::Core::Input {
 
 // PARITY: lua.nx2:lua/skins/skins.lua:184-218: the original's cursor sheets run at 12 frames a second, each with its own count.
@@ -81,6 +83,11 @@ inline std::string Formatted(const char* format, double a, double b = 0.0) {
 	std::snprintf(out, sizeof(out), format, a, b);
 	return out;
 }
+// an amount and what it costs a second; plain text, so never the interface's "&lt;0.1"
+inline std::string AmountAndRate(float amount, float second) {
+	const auto text = [](float v) { return HudKit::AmountText(v > 0.0f ? std::max(v, 0.1f) : 0.0f); };   // DESIGN: the least shown
+	return text(amount) + " (-" + text(second) + ")";
+}
 
 // PARITY: lua.nx2:lua/ui/controls/reticles/teleport.lua:60-85: the energy summed over the units that jump, the longest time, and the
 // energy a second over that time; "--" with the pointer off the map. DESIGN: only the units that take the order count (the original
@@ -94,7 +101,7 @@ inline std::optional<Readout> TeleportReadout(const std::vector<Jump>& jumps, bo
 		energy += j.energy;
 		time = std::max(time, j.time);
 	}
-	return Readout{Formatted("%.0f (-%.0f)", energy, time > 0.0f ? energy / time : 0.0f), Formatted("%.1f", time)};
+	return Readout{AmountAndRate(energy, time > 0.0f ? energy / time : 0.0f), Formatted("%.1f", time)};
 }
 
 // PARITY: lua.nx2:lua/ui/controls/reticles/capture.lua:95-145, lua/shared/captureCost.lua: time = (build time, or 10) over the
@@ -103,10 +110,10 @@ inline std::optional<Readout> TeleportReadout(const std::vector<Jump>& jumps, bo
 inline std::optional<Readout> CaptureReadout(float buildTime, float buildEnergy, float rate) {
 	if (!(rate > 0.0f)) return std::nullopt;
 	const float time = (buildTime > 0.0f ? buildTime : 10.0f) / rate / 2.0f;
-	const float energy = buildEnergy > 0.0f ? buildEnergy : 100.0f;
+	const float energy = buildEnergy > 0.0f ? buildEnergy : Eco().Energy(100.0f);
 	const float drain = time > 0.0f ? energy / time : energy * 10.0f;
 	const long secs = std::lround(time);
-	return Readout{Formatted("%.0f (%.0f)", energy, -drain), Formatted("%02.0f:%02.0f", static_cast<double>(secs / 60), static_cast<double>(secs % 60))};
+	return Readout{AmountAndRate(energy, drain), Formatted("%02.0f:%02.0f", static_cast<double>(secs / 60), static_cast<double>(secs % 60))};
 }
 
 } // namespace KT1::Core::Input

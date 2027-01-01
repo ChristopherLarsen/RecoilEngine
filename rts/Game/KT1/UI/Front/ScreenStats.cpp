@@ -2,6 +2,7 @@
 
 #include "ScreenStats.h"
 
+#include "Game/KT1/Core/HudKit/Amount.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/UI/MouseHandler.h"
 
@@ -94,7 +95,7 @@ std::string Stats::TableRow(const Army& a, const std::vector<float>& best, int w
 	size_t i = 0;
 	for (const auto& c: Score::Of(s.sub).columns) {
 		const float v = s.Cell(a, c), top = best[i++];
-		t += Cell(v > 0.0f && v == top, width) + (s.view == "rate" ? T("stats.rate", One(Whole(v))) : Number(v)) + "</div>";
+		t += Cell(v > 0.0f && v == top, width) + (s.view == "rate" ? T("stats.rate", One(Core::HudKit::AmountText(v))) : Number(v)) + "</div>";
 	}
 	return t + "</div>";
 }

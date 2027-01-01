@@ -123,11 +123,11 @@ struct Score {
 		if (std::find(Stats().begin(), Stats().end(), stat) != Stats().end()) graph = stat;
 	}
 
-	// R7: a whole number rounded down
+	// R7: a whole number rounded down; an amount a second to one decimal (docs/engine/rules/ecoscale.md)
 	float Cell(const ScoreArmy& a, const std::string& col) const {
 		const bool viewless = sub == "general" && (col == "score" || col == "mass" || col == "energy");
 		const auto v = a.values.find(sub + "/" + (viewless ? Of(sub).views.front() : view) + "/" + col);
-		return v == a.values.end() ? 0.0f : std::floor(v->second);
+		return v == a.values.end() ? 0.0f : view == "rate" && !viewless ? std::floor(v->second * 10.0f + 0.5f) / 10.0f : std::floor(v->second);
 	}
 	std::vector<const ScoreArmy*> Rows(const std::vector<ScoreArmy>& armies) const {
 		std::vector<const ScoreArmy*> out;

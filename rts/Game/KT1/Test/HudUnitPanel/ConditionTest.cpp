@@ -219,9 +219,9 @@ KT1_CASE("HUD-UNIT-JOBS", "unfinished units use build progress, completed repair
 KT1_CASE("HUD-UNIT-RECLAIM", "private lifetime figures show to owners and observers and retain small fractions") {
 	KT1_CHECK(ReclaimLine(false, false, 4.0f, 10.0f).empty());
 	KT1_CHECK(ReclaimLine(true, false, {}, {}).empty());
-	KT1_CHECK(ReclaimLine(true, false, 0.0f, 0.0f) == "0.00 Material, 0.00 Power");
-	KT1_CHECK(ReclaimLine(true, false, 0.25f, 150.0f) == "0.25 Material, 150 Power");
-	KT1_CHECK(ReclaimLine(false, true, 10.0f, 0.0f) == "10.0 Material, 0.00 Power");
+	KT1_CHECK(ReclaimLine(true, false, 0.0f, 0.0f) == "0 Material, 0 Power");
+	KT1_CHECK(ReclaimLine(true, false, 0.25f, 150.0f) == "0.3 Material, 150 Power");
+	KT1_CHECK(ReclaimLine(false, true, 10.0f, 0.0f) == "10 Material, 0 Power");
 }
 
 KT1_CASE("HUD-UNIT-HOVER", "hover follows assisting factories, rejects cycles and clips an owner's UTF-8 name at a character boundary") {

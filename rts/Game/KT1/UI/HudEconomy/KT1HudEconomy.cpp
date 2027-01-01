@@ -15,6 +15,7 @@
 #include "Game/KT1/UI/HudHost/HudDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
+#include "Game/KT1/Core/HudKit/Amount.h"
 
 #include <RmlUi/Core.h>
 #include <algorithm>
@@ -75,24 +76,22 @@ std::string Decimal(float value) {
 }
 
 std::string ReclaimNumber(float value) {
-	return std::abs(value) >= 100.0f ? E::PlainInt(value) : Decimal(value);   // DESIGN: economy-panel reclaim precision
+	return Core::HudKit::AmountText(value);
 }
 
-// The card's face as the original's economy.lua: whole numbers, no abbreviation or separators, fmtnum's clamp
+// The card's face as the original's economy.lua: one decimal at most, no separators, fmtnum's clamp
 // (0..99999999). The inspector keeps exact values with thousands separators.
 constexpr float FACE_MAX = 99999999.0f;   // PARITY: economy.lua fmtnum
 std::string Amount(float value, bool compact = true) {
-	if (compact) return E::PlainInt(std::clamp(value, 0.0f, FACE_MAX));
+	if (compact) return Core::HudKit::AmountText(std::clamp(value, 0.0f, FACE_MAX));
 	if (value < 0.0f) return "-" + Amount(-value, compact);
-	auto digits = E::PlainInt(value);
-	for (size_t i = digits.size(); i > 3; i -= 3) digits.insert(i - 3, ",");
-	return digits;
+	return Core::HudKit::AmountText(value, true);
 }
 
 std::string Net(float value, bool compact = true) {
 	if (compact) {   // PARITY: economy.lua string.format("%+d", income - expense): "+0" at zero
-		const std::string n = E::PlainInt(std::clamp(value, -FACE_MAX, FACE_MAX));
-		return n[0] == '-' ? n : "+" + n;
+		const std::string n = Core::HudKit::SignedAmount(std::clamp(value, -FACE_MAX, FACE_MAX));
+		return n == "0" ? "+0" : n;
 	}
 	if (std::abs(value) < 1000.0f) return E::SignedNet(value);
 	return (value > 0.0f ? "+" : "") + Amount(value, compact);
@@ -151,7 +150,7 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	if (bulkhead && !capped) {
 		Text(el.income, Signed(row.income));
 		Text(el.expense, Spent(row.spend));
-		HudKit::Class(el.card->GetId() + "-rec", "hidden", E::PlainInt(raw.reclaim) == "0");
+		HudKit::Class(el.card->GetId() + "-rec", "hidden", Core::HudKit::NoAmount(raw.reclaim));
 	} else {
 		Text(el.income, "+" + Flow(row.income, maxText, maxValue));
 		Text(el.expense, std::string(row.requested ? "REQ " : "") + "-" + spend);   // PARITY: economy.lua "-%d", "-0" too
@@ -263,7 +262,7 @@ std::string SourcesBox(size_t resource, const E::Resource& raw, const E::Readout
 	};
 	if (!from) {
 		line(HudData::T("hud.eco.income"), Signed(row.income));
-		if (E::PlainInt(row.reclaim) != "0") line(HudData::T("hud.eco.reclaim"), Signed(row.reclaim));
+		if (!Core::HudKit::NoAmount(row.reclaim)) line(HudData::T("hud.eco.reclaim"), Signed(row.reclaim));
 		line(HudData::T("hud.eco.spending"), Spent(row.spend));
 		return out;
 	}

@@ -31,11 +31,11 @@ KT1_CASE("HUD-ECO-SHORTAGE", "the empty requested rate and limiting tooltip inpu
 	const auto low = Read(power, false, Level::Clear);
 	KT1_CHECK(low.requested && low.rateRole == RateRole::Caution);
 	Readout rate;
-	rate.net = -0.3f;
+	rate.net = -0.03f;
 	rate.rateRole = RateRole::Caution;
 	KT1_CHECK(ShownRole(rate) == RateRole::Healthy);     // "+0" in the colour of a loss
 	rate.net = -0.6f;
-	KT1_CHECK(ShownRole(rate) == RateRole::Caution);     // "-1"
+	KT1_CHECK(ShownRole(rate) == RateRole::Caution);     // "-0.6"
 	rate.net = -0.3f;
 	rate.rateRole = RateRole::Alert;
 	KT1_CHECK(ShownRole(rate) == RateRole::Alert);       // an empty store stays red
@@ -153,7 +153,7 @@ KT1_CASE("HUD-ECO-RECLAIM-ETA", "reclaim is included in balance and net and excl
 	KT1_CHECK_EQ(row.fill, 50.0f);
 	KT1_CHECK_EQ(row.balanceIn, 50.0f);
 	KT1_CHECK(row.eta == "full in 1:02");
-	KT1_CHECK(SignedNet(-0.2f) == "0" && SignedNet(row.net) == "+8" && PlainInt(9999999.0f) == "9999999");
+	KT1_CHECK(SignedNet(-0.2f) == "-0.2" && SignedNet(-0.02f) == "0" && SignedNet(row.net) == "+8" && PlainInt(9999999.0f) == "9999999");
 	KT1_CHECK(ReclaimFigures("0.0", "50.0", true) == "+0.0/s  total 50.0  \xC2\xB7 store full");
 	KT1_CHECK(ReclaimFigures("25.0", "50.0", false) == "+25.0/s  total 50.0");
 }

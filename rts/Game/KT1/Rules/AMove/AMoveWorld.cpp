@@ -41,6 +41,7 @@
 #include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Core/Orders/AutoReclaim.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace {
 bool AutoReclaimableDef(const UnitDef& ud) {
@@ -262,7 +263,7 @@ CO::PatrolWork WorkOf(const CUnit& u) {
 	const float share = t->resStorage.metal > 0.0f ? t->res.metal / t->resStorage.metal : 0.0f;
 	const float energy = t->resStorage.energy > 0.0f ? t->res.energy / t->resStorage.energy : 0.0f;
 	const CO::PatrolConfig& c = Orders::Internal::Config().patrol;
-	return CO::PatrolWorkFor(share, energy, t->res.energy < 1.0f, c.mass_gate, c.energy_gate);
+	return CO::PatrolWorkFor(share, energy, t->res.energy < KT1::Core::Eco().Energy(1.0f), c.mass_gate, c.energy_gate);
 }
 
 } // namespace

@@ -62,8 +62,8 @@ inline std::vector<Row> Regen(const Def& d) {
 
 inline std::string EconomyRml(const Def& d) {
 	const auto number = [&](const char* key) { return d.Number(key).value_or(0.0f); };
-	const auto flow = [](float metal, float energy) { return "Material " + InfoNumber(metal) + "/s / Power " + InfoNumber(energy) + "/s"; };
-	std::string rows = RowRml({"Cost", "Material " + HudKit::Whole(d.metalCost) + " / Power " + HudKit::Whole(d.energyCost)})
+	const auto flow = [](float metal, float energy) { return "Material " + HudKit::AmountText(metal) + "/s / Power " + HudKit::AmountText(energy) + "/s"; };
+	std::string rows = RowRml({"Cost", "Material " + HudKit::AmountText(d.metalCost) + " / Power " + HudKit::AmountText(d.energyCost)})
 		+ RowRml({"Build work", InfoNumber(d.buildTime)});  // seconds also depend on the producer's build rate
 	const float pm = number("eco_production_mass"), pe = number("eco_production_energy");
 	const float um = d.Number("eco_upkeep_mass").value_or(d.metalUpkeep), ue = d.Number("eco_upkeep_energy").value_or(d.energyUpkeep);

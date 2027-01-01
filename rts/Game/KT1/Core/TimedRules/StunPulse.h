@@ -9,6 +9,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Game/KT1/Core/Common/EcoScale.h"
+
 namespace KT1::Core::TimedRules {
 
 struct StunPulseConfig {
@@ -20,7 +22,7 @@ struct StunPulseConfig {
 	int32_t reloadSteps = 50;      // sim steps from one firing to the next (PULSE_RELOAD_TICKS)
 	// PARITY: UAL0001_unit.bp "Chrono Dampener", EnergyRequired, EnergyDrainPerSecond. The first pulse is free (its
 	// EnergyChargeForFirstShot is false); each firing starts the charge of the next, target or not
-	float energy = 200;
+	float energy = 200;            // the original's amounts; MakeStunPulse scales them
 	float drain = 200;             // a second
 };
 
@@ -39,6 +41,8 @@ inline StunPulseConfig MakeStunPulse(int32_t stepsPerSecond)
 		return n > 1 ? n : 1;
 	};
 	StunPulseConfig c;
+	c.energy = Eco().Energy(c.energy);
+	c.drain = Eco().Energy(c.drain);
 	c.sliceSteps = steps(PULSE_SLICE_TICKS);
 	c.protectSteps = steps(PULSE_RELOAD_TICKS);
 	c.reloadSteps = steps(PULSE_RELOAD_TICKS);

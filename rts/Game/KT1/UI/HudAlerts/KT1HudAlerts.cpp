@@ -19,6 +19,7 @@
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1 {
 namespace {
@@ -315,8 +316,9 @@ private:
 	}
 	// Resource warnings have independent cooldowns. Low power must not hide depletion or a Material alert.
 	void Stores(const HudStore& power, const HudStore& material) {
-		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
-		constexpr float MASS_EMPTY = 0.52f, MASS_LOW = 0.105f;   // DESIGN: the material rows' near values
+		// DESIGN: hud_alerts.lua CheckResources; the stores that count as empty are the original's amounts
+		const float EMPTY = Core::Eco().Energy(0.5f), MASS_EMPTY = Core::Eco().Mass(0.52f), MASS_FULL = Core::Eco().Mass(0.5f);   // DESIGN: the material row's near value
+		constexpr float LOW = 0.1f, MASS_LOW = 0.105f;   // DESIGN: the material rows' near values
 		if (power.capacity > 0.0f) {
 			if (power.current <= EMPTY && power.spend > 0.0f) Raise("resource:power_depleted", "resource", "Power depleted", "critical");
 			else if (power.current < LOW * power.capacity && power.net < 0.0f) Raise("resource:power_low", "resource", "Power low", "caution");
@@ -325,7 +327,7 @@ private:
 			if (material.current <= MASS_EMPTY && material.spend > 0.0f) Raise("resource:material_depleted", "resource", "Material depleted", "critical");
 			else if (material.current < MASS_LOW * material.capacity && material.net < 0.0f) Raise("resource:material_low", "resource", "Material low", "caution");
 		}
-		if (material.capacity > 0.0f && material.current >= material.capacity - EMPTY && material.net > 0.0f)
+		if (material.capacity > 0.0f && material.current >= material.capacity - MASS_FULL && material.net > 0.0f)
 			Raise("resource:material_storage_full", "resource", "Material storage full", "");
 	}
 

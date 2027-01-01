@@ -25,7 +25,7 @@ KT1_CASE("HUD-DETAIL-ROWS", "weapons, regeneration, armour, economy and queue ro
 	d.params = {{"shd_max_health", "500"}, {"shd_regen_rate", "0"}, {"eco_production_mass", "1.5"}, {"cmb_armour_class", "tank"}};
 	KT1_CHECK(Regen(d).size() == 2 && Regen(d)[1].second == "500");
 	KT1_CHECK(ArmourClass(d) == "tank" && ArmourLine({{"b", 0.5f}, {"a", 1.5f}, {"c", 1.0f}}) == "a 1.500x, b 0.500x");
-	KT1_CHECK(EconomyRml(d).find("Material 1.500/s / Power 0/s") != std::string::npos);
+	KT1_CHECK(EconomyRml(d).find("Material 1.5/s / Power 0/s") != std::string::npos);
 	d.energyUpkeep = 3.0f;
 	d.buildTime = 120.0f;
 	KT1_CHECK(EconomyRml(d).find("Material 0/s / Power 3/s") != std::string::npos);

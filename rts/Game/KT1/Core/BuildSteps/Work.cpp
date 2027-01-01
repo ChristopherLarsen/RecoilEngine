@@ -6,12 +6,18 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Common/EcoScale.h"
+
 namespace KT1::Core::BuildSteps {
 
 namespace {
 
-constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's "none left" bound for a value
-constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound
+constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's "none left" bound for a value, in the original's amounts
+constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound, in the original's amounts (and for health)
+
+// PARITY: the original's reclaim time follows the larger of mass and energy, so they are compared in its amounts (EcoScale.h)
+float Larger(float mass, float energy) { return std::max(Eco().MassOut(mass), Eco().EnergyOut(energy)); }
+bool UsedUp(float mass, float energy) { return mass <= Eco().Mass(USED_UP) && energy <= Eco().Energy(USED_UP); }
 
 } // namespace
 
@@ -103,13 +109,13 @@ float Repaired(float health, float maxHealth, float gain) {
 }
 
 Amounts WreckValue(Amounts maxima, Amounts left) {
-	return {maxima.m > NOTHING ? maxima.m : std::max(0.0f, left.m), maxima.e > NOTHING ? maxima.e : std::max(0.0f, left.e)};
+	return {maxima.m > Eco().Mass(NOTHING) ? maxima.m : std::max(0.0f, left.m), maxima.e > Eco().Energy(NOTHING) ? maxima.e : std::max(0.0f, left.e)};
 }
 
 Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float multiplier, float tps) {
 	Taken t;
 	t.left = left;
-	const float full = std::max(value.m, value.e);
+	const float full = Larger(value.m, value.e);
 	if (full <= NOTHING) {
 		t.gone = true;
 		return t;
@@ -125,7 +131,7 @@ Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float mul
 	const float gainE = std::min(e0, wantE);
 	const float m1 = m0 - gainM;
 	const float e1 = e0 - gainE;
-	if (m1 <= USED_UP && e1 <= USED_UP) {       // used up: the rest, exactly
+	if (UsedUp(m1, e1)) {       // used up: the rest, exactly
 		t.gain = {m0, e0};
 		t.gone = true;
 		return t;
@@ -133,7 +139,7 @@ Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float mul
 	if (gainM <= 0 && gainE <= 0) return t;
 	t.gain = {gainM, gainE};
 	t.left = {m1, e1};
-	t.progress = std::max(m1 / std::max(value.m, NOTHING), e1 / std::max(value.e, NOTHING));
+	t.progress = std::max(m1 / std::max(value.m, Eco().Mass(NOTHING)), e1 / std::max(value.e, Eco().Energy(NOTHING)));
 	t.changed = true;
 	return t;
 }
@@ -144,9 +150,9 @@ Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float mul
 	// original Prop.lua GetReclaimCosts: time = multiplier x max(mass, energy) / rate, mass and energy paid evenly
 	const float m0 = std::max(0.0f, left.m);
 	const float e0 = std::max(0.0f, left.e);
-	const float vm = maxima.m > NOTHING ? maxima.m : m0;
-	const float ve = maxima.e > NOTHING ? maxima.e : e0;
-	const float full = std::max(vm, ve);
+	const float vm = maxima.m > Eco().Mass(NOTHING) ? maxima.m : m0;
+	const float ve = maxima.e > Eco().Energy(NOTHING) ? maxima.e : e0;
+	const float full = Larger(vm, ve);
 	if (full <= NOTHING) {
 		t.gone = true;
 		return t;
@@ -159,18 +165,18 @@ Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float mul
 	t.gain.m = takeM;   // DS-000007, ECO-008 v4 R3: banked in full; settlement spends, shares or clamps it (FAF CUnitReclaimTask)
 	t.gain.e = takeE;
 	t.left = {m1, e1};
-	t.gone = m1 <= USED_UP && e1 <= USED_UP;
+	t.gone = UsedUp(m1, e1);
 	if (t.gone) {
 		t.gain = {m0, e0};
 		return t;
 	}
-	t.progress = std::max(m1 / std::max(vm, NOTHING), e1 / std::max(ve, NOTHING));
+	t.progress = std::max(m1 / std::max(vm, Eco().Mass(NOTHING)), e1 / std::max(ve, Eco().Energy(NOTHING)));
 	t.changed = true;
 	return t;
 }
 
 UnitReclaim UnitReclaimStep(float costMass, float costEnergy, float rate, float factor, float multiplier, float tps) {
-	const float seconds = multiplier * std::max(costMass, costEnergy) / (factor * rate);
+	const float seconds = multiplier * Larger(costMass, costEnergy) / (factor * rate);
 	return {seconds * tps > 1 ? 1.0f / (seconds * tps) : 1.0f};   // at least one settle
 }
 

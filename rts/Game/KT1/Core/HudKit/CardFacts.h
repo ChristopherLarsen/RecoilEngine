@@ -198,10 +198,10 @@ inline std::string WeaponStats(const Weapon& w) {
 // the energy a shot takes and the missile's price; empty: neither
 inline std::vector<std::string> WeaponCosts(const Weapon& w) {
 	std::vector<std::string> out;
-	if (w.chargeEnergy > 0.0f) out.push_back("Charge cost: Power " + CardNumber(w.chargeEnergy)
-		+ (w.chargeDrain > 0.0f ? " (" + CardNumber(w.chargeDrain) + "/s)" : ""));
+	if (w.chargeEnergy > 0.0f) out.push_back("Charge cost: Power " + AmountText(w.chargeEnergy)
+		+ (w.chargeDrain > 0.0f ? " (" + AmountText(w.chargeDrain) + "/s)" : ""));
 	if (w.silo.set && (w.silo.mass > 0.0f || w.silo.energy > 0.0f))
-		out.push_back("Missile cost: Material " + CardNumber(w.silo.mass) + ", Power " + CardNumber(w.silo.energy)
+		out.push_back("Missile cost: Material " + AmountText(w.silo.mass) + ", Power " + AmountText(w.silo.energy)
 			+ (w.silo.work > 0.0f ? ", work " + CardNumber(w.silo.work) : ""));
 	return out;
 }

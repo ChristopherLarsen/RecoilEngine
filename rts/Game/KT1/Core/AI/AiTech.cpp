@@ -3,11 +3,13 @@
 // KT1 AI core: extractor upgrades and the tech path (port 14-075). No engine include.
 
 #include "Game/KT1/Core/AI/AiTech.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1::Core::AI::Tech {
 
 const std::vector<Gate>& Gates()
 {
+	// amounts in the original's mass and energy (Core/Common/EcoScale.h); Opens scales them
 	// fields: fromTier, mass/energy income per second, mass/energy efficiency, after seconds, mass stored, max upgrading, power2
 	static const std::vector<Gate> gates = {
 		{1, 24, 200, 0.9f, 1.2f, 480, 0, 1, false},   // PARITY:14-075 the timed first upgrade
@@ -25,11 +27,11 @@ bool Opens(const Gate& g, const Economy& e, int upgrading)
 {
 	if (e.lowPower || upgrading >= g.maxUpgrading) return false;
 	if (g.needsPower2 && !e.power2) return false;
-	if (e.massIncome < g.massIncome || e.energyIncome < g.energyIncome) return false;
+	if (e.massIncome < Eco().Mass(g.massIncome) || e.energyIncome < Eco().Energy(g.energyIncome)) return false;
 	if (g.massEff > 0 && e.massEff < g.massEff) return false;
 	if (g.energyEff > 0 && e.energyEff < g.energyEff) return false;
 	if (g.afterSeconds > 0 && e.time < g.afterSeconds) return false;
-	if (g.massStored > 0 && e.massStored < g.massStored) return false;
+	if (g.massStored > 0 && e.massStored < Eco().Mass(g.massStored)) return false;
 	return true;
 }
 }

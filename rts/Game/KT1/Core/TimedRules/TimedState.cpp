@@ -123,8 +123,8 @@ TimedParams MakeTimedParams(const TimedRulesConfig& c, int32_t stepsPerSecond) {
 	p.stunAreaPad = c.stun_area_pad;
 	p.stunHitPad = c.stun_hit_pad;
 	p.stunAreaEpsilon = c.stun_area_epsilon;
-	p.chargeReadyEpsilon = c.charge_ready_epsilon;
-	p.chargeMinRequest = c.charge_min_request;
+	p.chargeReadyEpsilon = Eco().Energy(c.charge_ready_epsilon);
+	p.chargeMinRequest = Eco().Energy(c.charge_min_request);
 	p.crushContactPad = c.crush_contact_pad;
 	p.crushQueryPad = c.crush_query_pad;
 	p.crushMoveThreshold = c.crush_move_threshold;
@@ -438,7 +438,7 @@ void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_
 		const float tick = PulseTick(cx, state.pulseOwed[s]);
 		if (!Economy::PayGrant(state.pulseRest[s], tick, state.pulsePending[s], want, share)) return;
 		state.pulseOwed[s] -= tick;
-		if (state.pulseOwed[s] <= PULSE_PAID) {
+		if (state.pulseOwed[s] <= Eco().Energy(PULSE_PAID)) {
 			state.pulseOwed[s] = state.pulsePending[s] = 0;
 			state.pulseCharging.Erase(unit);
 		}

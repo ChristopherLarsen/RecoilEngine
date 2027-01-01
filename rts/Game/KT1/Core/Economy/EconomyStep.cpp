@@ -2,6 +2,7 @@
 // KT1 Economy core: see EconomyStep.h. The order of the passes and of every float operation is game_eco.lua's.
 
 #include "EconomyStep.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +62,7 @@ namespace {
 // PARITY: when an army's converters go off (energy low, or less room than it uses) and come back.
 // lua.nx2 lua/shared/FabricatorBehaviorParams.lua:2-6 and
 // lua/aibrains/components/EnergyManagerBrainComponent.lua:165-216 (trend -1 a tick there)
+// The energies are the original's (Core/Common/EcoScale.h).
 constexpr float OFF_FILL = 0.8f;           // of the storage
 constexpr float OFF_STORED = 105000.0f;    // energy; a store this large is never short
 constexpr float ON_FILL = 0.9f;            // of the storage
@@ -91,9 +93,9 @@ void EconomyStep::ToggleConverters(const World& world) {
 		const float usage = drawn * values.settlesPerSecond;
 		// PARITY:EC6a the blueprint's use, without a neighbour's discount (component:178-181, 213-216)
 		const float draw = u.def.upkeep.e / values.settlesPerSecond;
-		const bool off = room <= 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
-		const bool on = !off && (stored >= storage * ON_FILL || stored > ON_STORED
-			|| (stored >= room && Income(team, ENERGY, world) - usage >= ON_TREND));
+		const bool off = room <= 0 || (stored < storage * OFF_FILL && stored < Eco().Energy(OFF_STORED) && stored < room * OFF_FILL);
+		const bool on = !off && (stored >= storage * ON_FILL || stored > Eco().Energy(ON_STORED)
+			|| (stored >= room && Income(team, ENERGY, world) - usage >= Eco().Energy(ON_TREND)));
 		// PARITY: 09-033. Only restarting needs room for another draw. A large
 		// converter must still shut down when the army loses storage.
 		// the original leaves a converter on whose draw is above the room left (component:181)

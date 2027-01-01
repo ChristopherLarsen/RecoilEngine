@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/AI/AiBrain.h"
 #include "Game/KT1/Core/AI/AiCommander.h"
 #include "Game/KT1/Core/AI/AiRoles.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1::Core::AI {
 
@@ -122,7 +123,7 @@ bool Brain::SalvageJob(Team& t, int unit) {
 	std::vector<Roles::Thing> things;
 	for (const Salvage& s : world.SalvageNear(unit, v.reclaimReach * MU)) {
 		if (claimed.contains(s.orderId) || (needEnergy && s.energy <= 0)) continue;
-		things.push_back({s.orderId, s.x / MU, s.z / MU, needEnergy ? s.energy : s.mass});
+		things.push_back({s.orderId, s.x / MU, s.z / MU, needEnergy ? Core::Eco().EnergyOut(s.energy) : Core::Eco().MassOut(s.mass)});   // as reclaimMinMass: the original's amounts
 	}
 	const int id = Roles::PickTarget(Roles::Platoon::Reclaim, p.x / MU, p.z / MU, things, v);
 	if (id == NONE) return false;

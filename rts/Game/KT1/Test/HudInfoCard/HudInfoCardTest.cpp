@@ -39,12 +39,12 @@ KT1_CASE("HUD-INFO-UPGRADES", "visible upgrades retain slot order and use instal
 }
 
 KT1_CASE("HUD-INFO-01", "figures, rates and abilities read as unit_info.lua's") {
-	KT1_CHECK(CardFigure(123.4f) == "123" && CardFigure(12.34f) == "12.3" && CardFigure(1.0f) == "1.00");
-	const auto metal = [](float v) { return SignedFigure(v, COARSE_MATERIAL); };
-	const auto power = [](float v) { return SignedFigure(v, COARSE_POWER); };
+	KT1_CHECK(CardFigure(123.4f) == "123" && CardFigure(12.34f) == "12.3" && CardFigure(1.0f) == "1");
+	const auto metal = [](float v) { return SignedFigure(v); };
+	const auto power = [](float v) { return SignedFigure(v); };
 	KT1_CHECK(metal(-2.0f) == "-2" && metal(0.0f) == "+0" && metal(-0.0001f) == "+0");   // PARITY:UI21 unitview.lua:138-195
-	KT1_CHECK(metal(1.25f) == "+1.25" && metal(7.26f) == "+7.3" && metal(20.0f) == "+20" && metal(33.75f) == "+33.8" && metal(-350.4f) == "-350");
-	KT1_CHECK(power(1.25f) == "+1.2" && power(-20.0f) == "-20" && power(12.34f) == "+12.3" && power(2500.0f) == "+2500");
+	KT1_CHECK(metal(1.25f) == "+1.3" && metal(7.26f) == "+7.3" && metal(20.0f) == "+20" && metal(33.75f) == "+33.8" && metal(-350.4f) == "-350");
+	KT1_CHECK(power(1.25f) == "+1.3" && power(-20.0f) == "-20" && power(12.34f) == "+12.3" && power(2500.0f) == "+2500");
 	KT1_CHECK(InfoNumber(30.0f) == "30" && InfoNumber(2.5f) == "2.500");
 	Def d;
 	KT1_CHECK(RateLine(d).empty());

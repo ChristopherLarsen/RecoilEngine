@@ -31,6 +31,7 @@
 #include "Game/KT1/Host/UiLooks.h"
 #include "Game/KT1/UI/ZoomFar.h"
 #include "lib/lua/include/LuaInclude.h"
+#include "Game/KT1/Core/HudKit/Amount.h"
 
 #include <algorithm>
 #include <map>
@@ -237,9 +238,10 @@ private:
 		const float scale = Scale(), option = ProfileNumber("reclaimscale", C::RECLAIM_SCALE_DEFAULT);
 		const auto size = ProfileString("textsize");
 		for (auto h = labels.rbegin(); h != labels.rend(); ++h) {   // larger drawn last, on top
-			const auto text = std::to_string(static_cast<int>(std::floor(h->metal + 0.5f)));
-			const float px = C::TextPx(C::ReclaimFont(h->metal, option), scale, size);
-			const auto c = C::ReclaimColour(h->metal, h->largest);
+			const auto text = Core::HudKit::AmountText(h->metal);
+			const float mass = Core::Eco().MassOut(h->metal);
+			const float px = C::TextPx(C::ReclaimFont(mass, option), scale, size);
+			const auto c = C::ReclaimColour(mass, Core::Eco().MassOut(h->largest));
 			const float left = h->x + C::RECLAIM_LEFT * scale, middle = h->y - C::RECLAIM_DOWN * scale, side = C::RECLAIM_ICON * scale;
 			HudDraw::Image("LuaUI/skin/img/reclaim_material.png", {left, middle - side * 0.5f, left + side, middle + side * 0.5f});
 			HudDraw::Text(text, h->x + C::RECLAIM_TEXT * scale + HudDraw::TextWidth(text) * px * 0.5f, middle, px,

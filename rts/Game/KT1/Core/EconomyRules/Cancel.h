@@ -51,7 +51,8 @@ struct Settings {
 };
 
 // DS-000028 (parity: FAF Unit::MotionTick, Materialize(-0.1 / max(BuildCostEnergy, BuildCostMass, BuildTime)) every 0.1 s):
-// the progress an abandoned unit loses a second follows its own def. A def with no costs keeps the flat handed-in rate
+// the progress an abandoned unit loses a second follows its own def. A def with no costs keeps the flat handed-in rate;
+// the costs are in the original's amounts (Core/Common/EcoScale.h): they are compared with a time
 constexpr float NaturalPerSecond(float metal, float energy, float buildTime, float flat) {
 	const float most = metal > energy ? (metal > buildTime ? metal : buildTime) : (energy > buildTime ? energy : buildTime);
 	return buildTime > 0 && most > 0 ? 1.0f / most : flat;

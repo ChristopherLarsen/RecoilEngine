@@ -43,6 +43,7 @@
 
 #include "Core/Common/Rate.h"
 #include "Data/DataEngine.h"
+#include "Data/EcoScaleLoad.h"
 #include "Data/Number.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
@@ -136,6 +137,7 @@ void Registry::EnsureInit() {
 	if (inited || gameSetup == nullptr) return;   // no game yet (menu, LuaIntro): every rule reads as off
 	inited = true;
 	Core::Rate::SetStepsPerSecond(GAME_SPEED);   // before any system turns seconds into steps
+	Data::LoadEcoScale();                        // before any system reads an amount
 
 	const auto& opts = CGameSetup::GetModOptions();
 	const auto source = opts.find("kt1_jsonconfig");

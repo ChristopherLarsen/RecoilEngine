@@ -2,6 +2,7 @@
 // KT1 Economy core: see Settlement.h.
 
 #include "Settlement.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,7 +43,7 @@ void Pool(Army& a) {
 } // namespace
 
 void Settlement::Init(int32_t teams, int32_t requestCount, int32_t standingCount, float accountingUnit) {
-	unit = accountingUnit;
+	units = {Eco().Mass(accountingUnit), Eco().Energy(accountingUnit)};
 	armies.assign(static_cast<size_t>(std::max<int32_t>(0, teams)), {});
 	turn.assign(armies.size() * RESOURCES, 0);
 	standing.clear();
@@ -146,6 +147,7 @@ void Settlement::Share() {
 // KT1 hot
 void Settlement::Rotate(int32_t team, int res) {
 	Army& a = armies[static_cast<size_t>(team)];
+	const float unit = units[static_cast<size_t>(res)];
 	const float share = a.share[static_cast<size_t>(res)];
 	const float other = a.share[static_cast<size_t>(1 - res)];
 	// Pool can fully supply single-resource users even when the whole request
@@ -188,7 +190,7 @@ void Settlement::Rotate(int32_t team, int res) {
 	const size_t n = parts.size();
 	if (n == 0) return;
 	std::sort(parts.begin(), parts.end(), [](const Part& x, const Part& y) { return x.unit != y.unit ? x.unit < y.unit : x.seq < y.seq; });
-	const float units = std::floor((Of(a.available, res) - fixed) / unit + UNIT_SLACK);
+	const float whole = std::floor((Of(a.available, res) - fixed) / unit + UNIT_SLACK);
 	float given = 0;
 	for (Part& p : parts) {
 		const float target = *p.granted >= 0 ? other : p.low >= 0 ? p.low : share;
@@ -198,7 +200,7 @@ void Settlement::Rotate(int32_t team, int res) {
 	// A mixed job can be the only one rounded up in the first pass. Let it use
 	// a spare unit here too, or sub-unit shares could never advance.
 	const float limit = static_cast<float>(limitMixed ? n : n - 1);
-	const size_t left = static_cast<size_t>(std::max(0.0f, std::min(limit, units - given)));
+	const size_t left = static_cast<size_t>(std::max(0.0f, std::min(limit, whole - given)));
 	uint32_t& counter = turn[static_cast<size_t>(team) * RESOURCES + static_cast<size_t>(res)];
 	const size_t start = counter % n;
 	++counter;

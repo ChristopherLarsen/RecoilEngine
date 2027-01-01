@@ -77,7 +77,7 @@ struct FullFlash {
 };
 
 Readout Read(const Resource& resource, bool material, Level previous);
-bool Empty(float store);
+bool Empty(float store, bool material);
 int WorkPercent(float share);
 // 100 while there is any in store, else the share of what was asked that was granted; work is as slow as the scarcer resource
 int BuildSpeed(const Readout& material, const Readout& power);

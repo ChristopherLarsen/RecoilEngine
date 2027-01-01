@@ -6,6 +6,7 @@
 #include "KT1HudBuild.h"
 
 #include "Game/KT1/Host/HudIcons.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 #include <cmath>
 
@@ -20,7 +21,7 @@ using HudKit::Class;
 
 namespace {
 constexpr float STALL_HOLD = 1.0f;        // REQ UI-GAP-008 v2 R5 (proposed): seconds
-constexpr float EMPTY = 0.5f, MARGIN = 0.01f;   // REQ UI-GAP-008 v2 R3, R6: an empty store, a pull above the expense
+constexpr float EMPTY = 0.5f, MARGIN = 0.01f;   // REQ UI-GAP-008 v2 R3, R6: an empty store, a pull above the expense, in the original's amounts
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
 constexpr int ICON = 36;                  // DESIGN: the strip's icon and picture size, dp
 constexpr int ASSIST_ORDERS = 3;          // DESIGN: a guard's own assist step stands in front of it
@@ -63,7 +64,8 @@ std::vector<std::string> HudBuild::Stalled(int factory) {
 	for (const bool metal: {true, false}) {
 		const auto f = U::Spending(L, M::MyTeam(), metal);
 		const int key = metal ? 0 : 1;
-		if (!working || !f || f->current > EMPTY || f->pull <= f->expense + MARGIN) {
+		const float scale = metal ? Core::Eco().mass : Core::Eco().energy;
+		if (!working || !f || f->current > EMPTY * scale || f->pull <= f->expense + MARGIN * scale) {
 			stallSince.erase(key);                // clears at once
 			continue;
 		}

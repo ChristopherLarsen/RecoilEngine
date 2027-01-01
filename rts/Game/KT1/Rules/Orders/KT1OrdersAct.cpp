@@ -48,6 +48,7 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "System/UnorderedMap.hpp"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1::Orders {
 
@@ -327,10 +328,10 @@ bool EngineActPort::BuildsStructure(CO::UnitId unit, int32_t buildId) {
 	return cai != nullptr && made != nullptr && made->IsImmobileUnit() && cai->buildOptions.find(buildId) != cai->buildOptions.end();
 }
 
-// DESIGN: under one unit of energy counts as an empty store (spending leaves fractions)
+// DESIGN: under one unit of the original's energy counts as an empty store (spending leaves fractions)
 bool EngineActPort::EnergyEmpty(CO::UnitId unit) {
 	const CUnit* u = U(unit);
-	return u != nullptr && teamHandler.IsValidTeam(u->team) && teamHandler.Team(u->team)->res.energy < 1.0f;
+	return u != nullptr && teamHandler.IsValidTeam(u->team) && teamHandler.Team(u->team)->res.energy < Core::Eco().Energy(1.0f);
 }
 
 float EngineActPort::MassShare(CO::UnitId unit) {

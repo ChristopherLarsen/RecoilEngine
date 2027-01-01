@@ -5,14 +5,16 @@
 #include "Walk.h"
 #include "Game/KT1/Core/Builders/RepairHold.h"
 
+#include "Game/KT1/Core/Common/EcoScale.h"
+
 #include <algorithm>
 
 namespace KT1::Core::BuildSteps {
 
 namespace {
 
-constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's "none left" bound
-constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound
+constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's "none left" bound, in the original's amounts
+constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound, in the original's amounts
 
 } // namespace
 
@@ -40,12 +42,12 @@ bool Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 	const int32_t team = world.Unit(builder).team;
 	const float stored = world.Stored(team).m;
 	const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
-	if (room <= NOTHING && (f.left.m > USED_UP || f.maxima.m > NOTHING)) Full(builder, team);
+	if (room <= Eco().Mass(NOTHING) && (f.left.m > Eco().Mass(USED_UP) || f.maxima.m > Eco().Mass(NOTHING))) Full(builder, team);
 	auto value = wreckValue.find(feature);
 	if (value == wreckValue.end()) value = wreckValue.emplace(feature, WreckValue(f.maxima, f.left)).first;
 	const Amounts worth = value->second;
 	Taken t;
-	if (std::max(worth.m, worth.e) <= NOTHING) {
+	if (worth.m <= Eco().Mass(NOTHING) && worth.e <= Eco().Energy(NOTHING)) {
 		world.ReclaimCue(builder, feature, true);
 		world.DestroyFeature(feature);
 		wreckValue.erase(feature);
@@ -79,10 +81,10 @@ bool Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
 	const float rate = At(builder).rate * StationShare(builder);
 	const float step = values.reclaimFactor * rate / values.settlesPerSecond;          // REQ ECO-008 R1
-	const bool mass = f.left.m > USED_UP;
+	const bool mass = f.left.m > Eco().Mass(USED_UP);
 	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, PROP_TIME_MULT, values.settlesPerSecond);
 	if (mass) {
-		if (room <= NOTHING) Full(builder, team);
+		if (room <= Eco().Mass(NOTHING)) Full(builder, team);
 		if (!(std::min(step, f.left.m) > 0)) return false;
 		AddGain(team, t.gain.m);
 	}

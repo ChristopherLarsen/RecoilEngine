@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../HudKit/UnitText.h"
+#include "Game/KT1/Core/HudKit/Amount.h"
 
 #include <array>
 #include <optional>
@@ -49,7 +50,7 @@ inline std::string ShortCost(float v) {
 		if (out.ends_with(".0")) out.resize(out.size() - 2);
 		return out + unit;
 	};
-	if (v < 999.5f) return HudKit::Fmt("%.0f", v);
+	if (v < 999.5f) return HudKit::AmountText(v);
 	if (v < 9950.0f) return one(v / 1000.0f, "k");
 	if (v < 999500.0f) return HudKit::Fmt("%.0fk", v / 1000.0f);
 	return one(v / 1000000.0f, "M");

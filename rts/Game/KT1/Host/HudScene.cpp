@@ -20,6 +20,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/FileSystem/FileSystem.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 #include <cmath>
 #include <numbers>
@@ -140,7 +141,7 @@ Spot OnScreen(const Spot& at) {
 	const auto p = camera->CalcViewPortCoordinates(float3(at.x, at.y, at.z));
 	return {p.x, p.y, p.z};
 }
-constexpr float MIN_RECLAIM = 10.0f;   // near the original: a label exists from this much metal
+constexpr float MIN_RECLAIM = 10.0f;   // in the original's mass: a label exists from this much
 std::vector<Wreck> WrecksInView() {
 	std::vector<Wreck> out;
 	const float width = static_cast<float>(mapDims.mapx * SQUARE_SIZE), depth = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
@@ -149,7 +150,7 @@ std::vector<Wreck> WrecksInView() {
 	for (const int id: featureHandler.GetActiveFeatureIDs()) {
 		const auto* f = featureHandler.GetFeature(id);
 		// port 02-052 #3: unreclaimable or indestructible features carry no label (PARITY: 02-052)
-		if (f == nullptr || f->noDraw || f->def->geoThermal || !f->def->reclaimable || !f->def->destructable || f->resources.metal < MIN_RECLAIM) continue;
+		if (f == nullptr || f->noDraw || f->def->geoThermal || !f->def->reclaimable || !f->def->destructable || f->resources.metal < Core::Eco().Mass(MIN_RECLAIM)) continue;
 		if (!gu->spectatingFullView && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
 		if (!bounds.Contains(f->pos.x, f->pos.z) || !Core::HudPanels::InReclaimArea(f->pos.x, f->pos.z, width, depth, fullMap) || !camera->InView(f->drawMidPos, 0.0f)) continue;
 		out.push_back({{f->pos.x, f->pos.y, f->pos.z}, f->resources.metal});

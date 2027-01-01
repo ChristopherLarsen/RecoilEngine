@@ -80,7 +80,7 @@ private:
 	std::vector<std::pair<int32_t, UnitId>> joins;                    // team, unit: this settle's
 	std::vector<uint32_t> turn;                                        // team * RESOURCES + res: the rotation counter
 	std::vector<int32_t> room;
-	float unit = 0;                                                    // the accounting unit
+	std::array<float, RESOURCES> units = {};                           // the accounting unit of each resource
 };
 
 } // namespace KT1::Core::Economy

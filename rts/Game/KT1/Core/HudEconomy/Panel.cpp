@@ -2,7 +2,7 @@
 // U02: the economy panel figures from the existing hud_economy.lua and eco_readout.lua.
 
 #include "Panel.h"
-#include "../HudKit/Format.h"
+#include "../HudKit/Amount.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 namespace KT1::Core::HudEconomy {
 namespace {
 
-constexpr float EMPTY = 0.5f;          // PLACEHOLDER: RE UI-300, empty store in eco_readout.lua
+constexpr float EMPTY = 0.5f;          // PLACEHOLDER: RE UI-300, empty store in eco_readout.lua, in the original's amounts
 constexpr float FULL_SHARE = 0.995f;   // PLACEHOLDER: eco_readout.lua, full work despite averaging noise
 // PARITY ui/game/economy.lua:339-366, 441-446: thresholds against the efficiency in whole percent; between the bands
 // the warning keeps its state.
@@ -22,12 +22,12 @@ constexpr float MATERIAL_YELLOW = 1.0f; // PARITY economy.lua:343
 constexpr float POWER_RED = 0.25f;     // PARITY economy.lua:355
 constexpr float POWER_YELLOW = 0.75f;  // PARITY economy.lua:357
 constexpr float POWER_CLEAR = 1.0f;    // PARITY economy.lua:359
-constexpr float ETA_DEAD = 0.5f;       // DESIGN: UI-GAP-009 R3, net rate per second
+constexpr float ETA_DEAD = 0.5f;       // DESIGN: UI-GAP-009 R3, net rate per second, in the original's amounts
 constexpr float ETA_LIMIT = 600.0f;    // DESIGN: UI-GAP-009 R4, seconds
 constexpr float STALL_SOON = 15.0f;    // DESIGN: seconds to empty (docs/design/econ-hud)
 
-Level WarningLevel(bool material, float fraction, float gross, float spend, Level previous) {
-	const float eff = spend == 0.0f ? gross * 100.0f : std::round(gross / spend * 100.0f);   // PARITY economy.lua:443-446
+Level WarningLevel(bool material, float fraction, float gross, float spend, float whole, Level previous) {
+	const float eff = spend == 0.0f ? whole * 100.0f : std::round(gross / spend * 100.0f);   // PARITY economy.lua:443-446
 	if (material) {
 		if (!(fraction > FULL_AT)) return Level::Clear;
 		if (eff > MATERIAL_RED) return Level::Alert;
@@ -40,10 +40,12 @@ Level WarningLevel(bool material, float fraction, float gross, float spend, Leve
 	return eff > POWER_CLEAR ? Level::Clear : previous;
 }
 
-std::optional<std::string> Eta(float store, float capacity, float net, bool full) {
+float Scaled(float amount, bool material) { return material ? Eco().Mass(amount) : Eco().Energy(amount); }
+
+std::optional<std::string> Eta(float store, float capacity, float net, bool full, bool material) {
 	if (capacity <= 0.0f) return std::nullopt;
 	if (full && net >= 0.0f) return "full";
-	if (std::abs(net) < ETA_DEAD) return std::nullopt;
+	if (std::abs(net) < Scaled(ETA_DEAD, material)) return std::nullopt;
 	const float seconds = net < 0.0f ? store / -net : (capacity - store) / net;
 	if (seconds > ETA_LIMIT) return std::nullopt;
 	const float minutes = std::floor(seconds / 60.0f);
@@ -54,12 +56,12 @@ std::optional<std::string> Eta(float store, float capacity, float net, bool full
 
 } // namespace
 
-bool Empty(float store) { return store <= EMPTY; }
+bool Empty(float store, bool material) { return store <= Scaled(EMPTY, material); }
 
 namespace {
 
-std::optional<float> Limiting(const Resource& in) {
-	if (!in.store || !in.request || !in.granted || !Empty(*in.store) || *in.request <= 0.0f) return std::nullopt;
+std::optional<float> Limiting(const Resource& in, bool material) {
+	if (!in.store || !in.request || !in.granted || !Empty(*in.store, material) || *in.request <= 0.0f) return std::nullopt;
 	const float share = std::clamp(*in.granted / *in.request, 0.0f, 1.0f);
 	if (share >= FULL_SHARE) return std::nullopt;
 	return share;
@@ -75,18 +77,16 @@ std::string PlainInt(float value) {
 }
 
 std::string SignedNet(float net) {
-	const std::string rounded = PlainInt(net);
-	return net > 0.0f && rounded != "0" ? "+" + rounded : rounded;
+	return HudKit::SignedAmount(net);
 }
 
 RateRole ShownRole(const Readout& row) {
-	return row.rateRole == RateRole::Caution && PlainInt(row.net) == "0" ? RateRole::Healthy : row.rateRole;
+	return row.rateRole == RateRole::Caution && HudKit::NoAmount(row.net) ? RateRole::Healthy : row.rateRole;
 }
 
 std::string OverlayRate(float net) {
 	// A neutral row must not show a gain or loss when the other resource is active.
-	if (!std::isfinite(net) || std::fabs(net) < 0.05f) return "0";
-	return HudKit::Fmt(std::fabs(net) < 10.0f ? "%+.1f" : "%+.0f", net);
+	return std::isfinite(net) ? HudKit::SignedAmount(net) : "0";
 }
 
 std::string ReclaimFigures(const std::string& rate, const std::string& total, bool storeFull) {
@@ -113,20 +113,21 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	out.reclaim = in.reclaim;
 	const float granted = in.granted.value_or(0.0f);
 	const float request = in.request.value_or(0.0f);
-	const bool empty = out.empty = Empty(out.store);
-	const bool full = in.capacity > 0.0f && out.store >= in.capacity - EMPTY;
+	const bool empty = out.empty = Empty(out.store, material);
+	const bool full = in.capacity > 0.0f && out.store >= in.capacity - Scaled(EMPTY, material);
 	out.storeFull = full;
 	out.spend = empty ? std::max(request, granted) : granted;
 	out.requested = empty && request > granted;
 	const float gross = out.income + out.reclaim;
 	out.net = gross - out.spend;
+	const float whole = material ? Eco().MassOut(gross) : Eco().EnergyOut(gross);   // the original's amount: with no expense it is the percentage
 	const float ratio = out.spend > 0.0f ? gross / out.spend : (gross > 0.0f ? std::numeric_limits<float>::infinity() : 0.0f);
 	// With zero expense the percentage is income times 100, capped at 100%.
-	out.efficiency = std::clamp(out.spend > 0.0f ? ratio : gross, 0.0f, 1.0f);
+	out.efficiency = std::clamp(out.spend > 0.0f ? ratio : whole, 0.0f, 1.0f);
 	if (in.capacity > 0.0f) {
 		const float fraction = out.store / in.capacity;
 		out.fill = 100.0f * std::clamp(fraction, 0.0f, 1.0f);
-		out.warning = WarningLevel(material, fraction, gross, out.spend, previous);
+		out.warning = WarningLevel(material, fraction, gross, out.spend, whole, previous);
 	}
 	const float largest = std::max(gross, out.spend);
 	if (largest > 0.0f) {
@@ -140,8 +141,8 @@ Readout Read(const Resource& in, bool material, Level previous) {
 		out.lowFlash = !material && out.rateRole == RateRole::Caution && out.store / in.capacity < LOW_AT;
 	}
 
-	out.eta = Eta(out.store, in.capacity, out.net, full);
-	out.limiting = Limiting(in);
+	out.eta = Eta(out.store, in.capacity, out.net, full, material);
+	out.limiting = Limiting(in, material);
 	if (out.limiting) {
 		out.status = Level::Alert;
 		out.word = "STALLING";

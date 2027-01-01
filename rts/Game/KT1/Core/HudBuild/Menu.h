@@ -697,7 +697,7 @@ inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed,
 	std::string rml = "<div class=\"dc-name\">" + Esc(u.name) + (u.kind.empty() ? std::string() : "  \xC2\xB7 " + Esc(u.kind))
 		+ "  (" + Esc(u.slot) + " slot)</div>";
 	if (removal) return rml + "<div class=\"dc-why\">Removes the installed upgrade.</div>";
-	rml += "<div class=\"dc-cost\">Material " + CardNumber(u.mass) + " \xC2\xB7 Power " + CardNumber(u.energy) + "</div>";
+	rml += "<div class=\"dc-cost\">Material " + HudKit::AmountText(u.mass) + " \xC2\xB7 Power " + HudKit::AmountText(u.energy) + "</div>";
 	if (buildSpeed > 0.0f && u.work > 0.0f) rml += "<div>Time " + MinutesSeconds(u.work / buildSpeed) + "</div>";
 	if (u.shield > 0.0f) rml += "<div>Shield " + CardNumber(u.shield) + "</div>";
 	if (!locked.empty()) rml += "<div class=\"dc-why\">" + Esc(locked) + "</div>";
@@ -730,7 +730,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		const float own = c.from != nullptr ? CardParam(*c.from, "eco_build_rate") : 0.0f;
 		const float speed = own > 0.0f ? own : c.buildSpeed;
 		const float t = speed > 0.0f ? std::max(1.0f, def.buildTime / speed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
-		const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
+		const auto cost = [&](float v) { return HudKit::AmountText(v) + (t > 0.0f ? " (" + HudKit::AmountText(v / t) + "/s)" : ""); };
 		div("dc-cost", Tx(c, "hud.card.material", "Material") + " " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
 			+ " \xC2\xB7 " + Tx(c, "hud.card.power", "Power") + " " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
 		if (t > 0.0f) div("", Tx(c, "hud.card.build_time", "Build time") + " " + MinutesSeconds(t));
@@ -751,14 +751,14 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	const float powerUse = def.energyUpkeep + CardParam(def, "eco_upkeep_energy");
 	const float materialUse = def.metalUpkeep + CardParam(def, "eco_upkeep_mass");
 	const auto rate = [&](const char* cls, const char* key, const char* fallback, const char* sign, const char* what, const char* whatFallback, float v) {
-		if (v > 0.0f) div(cls, Tx(c, key, fallback, {{"amount", sign + CardNumber(v)}, {"what", Tx(c, what, whatFallback)}}));
+		if (v > 0.0f) div(cls, Tx(c, key, fallback, {{"amount", sign + HudKit::AmountText(v)}, {"what", Tx(c, what, whatFallback)}}));
 	};
 	rate("dc-yield", "hud.card.produces", "Produces {what} {amount}/s", "+", "hud.card.power", "Power", powerMake);
 	rate("dc-yield", "hud.card.produces", "Produces {what} {amount}/s", "+", "hud.card.material", "Material", materialMake);
 	rate("dc-cost", "hud.card.upkeep", "Upkeep {what} {amount}/s", "-", "hud.card.power", "Power", powerUse);
 	rate("dc-cost", "hud.card.upkeep", "Upkeep {what} {amount}/s", "-", "hud.card.material", "Material", materialUse);
-	if (def.metalStorage > 0.0f) div("", Tx(c, "hud.card.stores", "Stores {what} {amount}", {{"what", Tx(c, "hud.card.material", "Material")}, {"amount", CardNumber(def.metalStorage)}}));
-	if (def.energyStorage > 0.0f) div("", Tx(c, "hud.card.stores", "Stores {what} {amount}", {{"what", Tx(c, "hud.card.power", "Power")}, {"amount", CardNumber(def.energyStorage)}}));
+	if (def.metalStorage > 0.0f) div("", Tx(c, "hud.card.stores", "Stores {what} {amount}", {{"what", Tx(c, "hud.card.material", "Material")}, {"amount", HudKit::AmountText(def.metalStorage)}}));
+	if (def.energyStorage > 0.0f) div("", Tx(c, "hud.card.stores", "Stores {what} {amount}", {{"what", Tx(c, "hud.card.power", "Power")}, {"amount", HudKit::AmountText(def.energyStorage)}}));
 	// adjacency: only the bonuses this unit carries (an unset adj_* list shows nothing)
 	const struct { const char* param; const char* key; const char* fallback; } adjacency[] = {
 		{"adj_upkeep_energy", "hud.card.adj_upkeep", "Neighbours: power upkeep -{range}"},

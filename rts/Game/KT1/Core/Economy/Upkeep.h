@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Economy/EconomyTypes.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
+#include "Game/KT1/Core/Common/EcoScale.h"
 
 namespace KT1::Core::Registry { class Writer; class Reader; }   // Core/Registry/SaveChunks.h (LUA-FREE H06)
 
@@ -59,7 +60,7 @@ inline float UpgradingFeed(bool paused, float upkeepShare, float massShare, floa
 	const float e = Frac(stored.e, perSecond.e, income.e, request.e);
 	if (paused) return e * upkeepShare;
 	const float low = std::min(massShare, energyShare);
-	if (!(stored.m < 1)) return e * low;
+	if (!(stored.m < Eco().Mass(1))) return e * low;   // under one of the original's mass: out of it
 	const float m = Frac(stored.m, perSecond.m, income.m, request.m);
 	return m > 0 ? low / m : 0.0f;
 }
