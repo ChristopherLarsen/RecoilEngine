@@ -95,7 +95,8 @@ private:
 		std::vector<int> out;
 		for (const int u: all ? U::OfTeam(M::MyTeam()) : M::Selection()) {
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->builder && !d->factory) out.push_back(u);
+			// playtest 1290 bug 33: a mobile factory (the T4 carrier submarine) has its products in the same queue: no sites
+			if (d != nullptr && d->builder && !d->factory && !d->MobileFactory()) out.push_back(u);
 		}
 		return out;
 	}
