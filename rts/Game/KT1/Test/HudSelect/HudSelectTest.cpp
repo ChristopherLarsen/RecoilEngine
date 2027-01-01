@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/Input/GuardDrag.h"
+#include <cmath>
 
 using namespace KT1::Core::HudSelect;
 
@@ -413,10 +414,10 @@ KT1_CASE("HUD-SELECT-NAME-CLEAR", "a commander's name grows with the screen and 
 	KT1_CHECK(Labels::NameSize(1, 1) == 14 && Labels::NameCentre(1, 14) == Labels::OVER);   // 1080 lines: as before
 	KT1_CHECK(Labels::NameSize(1, 0.67f) == 14);                                           // never smaller than before
 	const float tall = Labels::NameSize(1, 2.67f), y = Labels::NameCentre(1, tall);
-	KT1_CHECK(tall > 37 && y - tall / 2 == Labels::OVER - Labels::PLAYER / 2);
+	KT1_CHECK(tall > 37 && std::abs(y - tall / 2 - (Labels::OVER - Labels::PLAYER / 2)) < 0.01f);
 	const std::vector<Labels::Area> times = {{-50, 75, 50, 135}, {-50, 10, 50, 70}, {200, 10, 300, 70}};
 	const float up = Labels::ClearOf(times, 0, y, 90, tall);
-	KT1_CHECK(up - tall / 2 >= 135);                                     // past the first time it meets, and the one above that
+	KT1_CHECK(up - tall / 2 > 135);                                      // past the first time it meets, and the one above that
 	KT1_CHECK(Labels::ClearOf(times, 125, y, 90, tall) == y);            // beside both: stays
 	KT1_CHECK(Labels::ClearOf({}, 0, y, 90, tall) == y);
 }
