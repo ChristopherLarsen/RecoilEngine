@@ -211,7 +211,7 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 // (AirMoveExhaust01: a pale mist left behind; AirMoveExhaust03: a small blue glow that stays at the nozzle).
 struct AirPuff { std::string_view name; float glow; };   // glow: 0: mist, else the glow's scale
 constexpr AirPuff AIR_PUFFS[] = {
-	{"t1_air_bomb_y", 0.0f}, {"t2_air_bomb_y", 0.0f}, {"t2_air_fight_y", 0.0f}, {"t3_air_bomb_y", 0.0f},
+	{"t1_air_bomb_y", 0.0f}, {"t2_air_bomb_y", 0.0f}, {"t2_air_fight_y", 0.0f}, {"t3_air_torp_y", 0.0f},
 	{"t3_air_fight_y", 0.0f}, {"t3_air_hbomb_y", 0.0f}, {"t3_air_scout_y", 0.0f},
 	{"t3_air_fight_a", 0.0f}, {"t1_air_bomb_x", 0.0f}, {"t2_air_torp_x", 0.0f}, {"t3_air_scout_x", 0.0f},
 	{"t1_air_bomb_z", 1.0f}, {"t2_air_bomb_b_z", 0.5f}, {"t3_air_fight_z", 1.0f}, {"t3_air_hbomb_z", 1.0f},
