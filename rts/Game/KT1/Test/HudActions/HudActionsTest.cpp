@@ -122,6 +122,19 @@ KT1_CASE("HUD-KEYS-REBIND", "navigation, keypad and plus binds survive the key f
 	KT1_CHECK(ReadKeys(WriteKeys(saved.overrides)).keys == saved.overrides);
 }
 
+KT1_CASE("HUD-KEYS-GIVE-WAY", "an action that got its key later leaves it to the action a player has put it on, and takes it when it is free") {
+	KeyMap m;
+	m.actions = {{"minimap", "Interface", "", "", {"f9"}}, {"bars", "Interface", "", "", {"alt+l"}}};
+	m.GiveWay("minimap");
+	KT1_CHECK(m.overrides.empty() && m.Keys("minimap") == Specs({"f9"}));
+	m.overrides["bars"] = {"alt+l", "f9"};
+	m.GiveWay("minimap");
+	KT1_CHECK(m.Keys("minimap").empty() && m.Keys("bars") == Specs({"alt+l", "f9"}) && m.Duplicates().empty());
+	m.overrides = {{"minimap", {"f9"}}, {"bars", {"f9"}}};   // the player's own choice for both
+	m.GiveWay("minimap");
+	KT1_CHECK(m.Keys("minimap") == Specs({"f9"}));
+}
+
 KT1_CASE("HUD-KEYS-FILE", "the key file: read, migrated, kept when newer or broken, written the same") {
 	const auto f = ReadKeys("-- keys\nreturn {\n\t[\"_v\"] = 1,\n\t[\"bars\"] = {\n\t\t[1] = \"ctrl+b\",\n\t\t[2] = 'x',\n\t},\n\tmenu = {},\n}\n");
 	KT1_CHECK(f.state == FileState::CURRENT && f.keys.at("bars") == Specs({"ctrl+b", "x"}) && f.keys.at("menu").empty());

@@ -24,6 +24,7 @@ const char* SaveMissing(const Core::Front::DemoInfo& info);   // the text key wh
 std::optional<Core::Front::DemoInfo> ReadDemo(const std::string& file);   // a recording's head
 bool FirstRunDone(const Host& host);
 
+bool AskLook(Host& host, Fn after = {});      // the one question which look; false: not asked, and `after` is not called
 void StartTutorial(Host& host);         // the guided game (screens/tutorial.lua)
 void StartShowcase(Host& host);         // every unit on one map (screens/showcase.lua)
 

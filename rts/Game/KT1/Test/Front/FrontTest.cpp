@@ -499,6 +499,9 @@ KT1_CASE("FRONT-SCRIPT-TEAMS", "lobby humans: passwords, shared teams, observers
 	KT1_CHECK(Has(MatchScript::Text(cfg, {"G 1", {}, {}}), "[TEAM2]"));
 	KT1_CHECK(JoinScript("1.2.3.4", "9000", "Me", "pw") == "[GAME]\n{\n\tHostIP=1.2.3.4;\n\tHostPort=9000;\n\tIsHost=0;\n\tMyPlayerName=Me;\n\tMyPasswd=pw;\n}\n");
 	KT1_CHECK(Has(MenuScript("M", "Human", "w", "", {"G 1", {{"ai_log", "1"}}, {}}), "\t\tfrontend=1;\n\t\tsetup_writedir=w;\n\t\tsetup_config=;\n\t\tai_log=1;"));
+	// the marker of the look question goes from menu to menu and never into a match
+	KT1_CHECK(Has(MenuScript("M", "Human", "w", "", {"G 1", {{"ask_look", "1"}}, {}}), "\t\task_look=1;"));
+	KT1_CHECK(!Has(MenuScript("M", "Human", "w", "", {"G 1", {}, {}}), "ask_look") && !Has(MatchScript::Text(cfg, {"G 1", {{"ask_look", "1"}}, {}}), "ask_look"));
 }
 
 KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {

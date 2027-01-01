@@ -322,7 +322,7 @@ inline std::string MenuScript(const std::string& map, const std::string& side, c
 	t.Set("frontend", 1);
 	t.Set("setup_writedir", writeDir);
 	t.Set("setup_config", config);
-	for (const char* key: {"build_describe", "ai_log", "match_probe", "e2e_player", "e2e_plan", "rng_seed", "ai_levels"})
+	for (const char* key: {"build_describe", "ask_look", "ai_log", "match_probe", "e2e_player", "e2e_plan", "rng_seed", "ai_levels"})
 		if (!f.Get(key).empty()) t.Set(key, f.Get(key));
 	for (const auto& line: f.switches) t.Raw(line);
 	t.Close();

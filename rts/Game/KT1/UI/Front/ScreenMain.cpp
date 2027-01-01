@@ -47,7 +47,8 @@ public:
 		th.rerender = [this] { Render(); };
 		th.Reset();
 		Render();
-		OfferTutorial();
+		if (armed) OfferTutorial();
+		else Offer();
 	}
 	// the first run opens once the HUD's profile is there, which is after the first render
 	void Update(float dt) override {
@@ -56,6 +57,7 @@ public:
 		if (!armed || host.DialogOpen()) return;
 		armed = false;
 		if (!FirstRunDone(host)) host.Go("firstrun");
+		else Offer();
 	}
 	// Up and Down move through the menu; Enter opens the focused entry, or Skirmish
 	bool Key(int key, bool shift) override {
@@ -270,6 +272,15 @@ private:
 		if (!th.focus.empty()) {
 			if (auto* e = host.El(th.focus)) e->ScrollIntoView(false);
 		}
+	}
+	// the questions of the menu, one after the other
+	void Offer() {
+		if (host.DialogOpen()) return;
+		const auto after = [this] {
+			Render();                         // in the look just chosen
+			OfferTutorial();
+		};
+		if (!FirstRunDone(host) || !AskLook(host, after)) OfferTutorial();
 	}
 	// once, for a profile that finished the first run before the tutorial existed
 	void OfferTutorial() {

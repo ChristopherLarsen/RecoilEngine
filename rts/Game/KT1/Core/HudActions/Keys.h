@@ -183,6 +183,18 @@ public:
 		}
 		overrides[id] = std::move(keys);
 	}
+	// an action that got its key later: a key the player has put on another action stays there
+	void GiveWay(const std::string& id) {
+		const auto* a = Find(id);
+		if (a == nullptr || overrides.contains(id)) return;
+		const auto taken = [&](const std::string& spec) {
+			return std::ranges::any_of(overrides, [&](const auto& o) { return std::ranges::find(o.second, spec) != o.second.end(); });
+		};
+		if (std::ranges::none_of(a->keys, taken)) return;
+		auto rest = a->keys;
+		std::erase_if(rest, taken);
+		overrides[id] = std::move(rest);
+	}
 	void ResetKeys(const std::string& id) {
 		if (const auto* a = Find(id)) SetKeys(id, a->keys);
 		overrides.erase(id);

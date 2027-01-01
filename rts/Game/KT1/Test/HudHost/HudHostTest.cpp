@@ -7,10 +7,15 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
+#include "Game/KT1/Core/HudHost/HudLook.h"
 #include "Game/KT1/Core/HudHost/PanelVisibility.h"
 #include "Game/KT1/Core/HudHost/Status.h"
 
 using namespace KT1::Core::HudHost;
+
+KT1_CASE("HUDHOST-LOOK-ASK", "the look question: only a player's own start asks, and only until it was closed once") {
+	KT1_CHECK(AskLook("1", false) && !AskLook("1", true) && !AskLook("", false) && !AskLook("0", false));
+}
 
 KT1_CASE("HUDHOST-WHEEL-ZERO", "ignore only explicit zero vertical scroll, preserving direction-only calls and trackpad steps") {
 	KT1_CHECK(EmptyWheel(true, 0.0f));
