@@ -50,6 +50,7 @@ struct RouteFacts {
 	float fullTurn = 0;              // steps one whole turn takes it
 	bool moved = false;              // its place changed within the last tick, a push by others too
 	bool waitsForTraffic = false;    // a friend driving just ahead stops its clocks (switch SupComTrafficWaits)
+	bool restClock = false;          // only a unit at rest gives up soon; one that still changes its place goes on (switch SupComRestClock)
 	bool operator==(const RouteFacts&) const = default;
 };
 

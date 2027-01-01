@@ -409,8 +409,11 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) 
 		return;
 	}
 	const bool engineEnds = Ends(w, u);
-	const bool stuck = !engineEnds && IsStuck(m, dist, w.now, w.p);
-	const bool waited = !engineEnds && WaitedByPosition(m, u.f.x, u.f.z, w.now, w.p) && !AheadMoving(w, u, m);
+	// PARITY: faf-re CAiPathNavigator.cpp:1833-1863, pr-move-107: over 30 ticks in a row without any change of place, not 2 s, and no end for a
+	// unit that still gets on by small steps, as tanks do that get into line at the mouth of a gap (L23299)
+	const bool stuck = !engineEnds && IsStuck(m, dist, w.now, w.p) && (!route.restClock || AtRest(m, w.now));
+	const float wait = route.restClock ? PlaceClock(m, dist, w.now, w.p) : w.p.giveUp;
+	const bool waited = !engineEnds && WaitedByPosition(m, u.f.x, u.f.z, w.now, w.p, wait) && !AheadMoving(w, u, m);
 	if (stuck && !QueuedBehind(w, u, m))
 		Fail(w, u, m, FailReason::Unreachable);
 	else if (waited && dist > w.p.endSlack)
