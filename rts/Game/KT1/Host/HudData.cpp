@@ -95,6 +95,11 @@ const Data::Node& Combat() {
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args) { return Now().texts.T(key, args); }
 std::string Plain(const std::string& key) { return Now().texts.Plain(key); }
 std::string UnitText(const std::string& def, const char* field) { return Now().units.Plain("unit." + def + "." + field); }
+std::string UnitName(const std::string& def, const std::string& title) {
+	const auto name = UnitText(def, "name");
+	return name.empty() ? title : name;
+}
+std::string CallSignLine(const std::string& def) { return Core::HudKit::CallSignLine(UnitText(def, "callsign"), T("hud.card.call_sign")); }
 
 std::vector<std::pair<std::string, float>> ArmourMults(const std::string& armour) {
 	std::vector<std::pair<std::string, float>> rows;

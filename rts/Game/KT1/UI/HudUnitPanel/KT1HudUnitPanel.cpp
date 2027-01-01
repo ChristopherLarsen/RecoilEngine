@@ -255,12 +255,14 @@ private:
 		auto* card = HudKit::El("ucard");
 		const auto* def = lead ? U::Of(L, *lead) : nullptr;
 		if (card == nullptr || def == nullptr) return;
-		auto name = HudData::UnitText(def->name, "name");
-		if (name.empty()) name = def->title;
+		auto name = HudData::UnitName(def->name, def->title);
+		const bool one = selection.size() == 1;
+		const auto sign = one ? HudData::CallSignLine(def->name) : std::string();
+		card->SetClass("one", one);                // the skin makes room for the call sign
 		if (const auto given = U::GivenName(*lead); !given.empty() && selection.size() == 1) name = given;
 		if (Bulkhead()) {
 			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-name\" id=\"uc-name\">"
-				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div><div id=\"uc-state\"></div><div id=\"uc-nums\"></div>"
+				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div>" + sign + "<div id=\"uc-state\"></div><div id=\"uc-nums\"></div>"
 				"<div id=\"uc-vet\"></div><div id=\"uc-stats\"></div>");
 			if (selection.size() == 1) if (auto* el = HudKit::El("uc-name")) HudKit::Attribute(*el, "tip", name);
 			return;   // Update computes this selection once after Card
@@ -271,7 +273,7 @@ private:
 		if (kinds.size() > 1) kind = "Lead: " + std::exchange(name, "Mixed selection");
 		card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-cut\"></div>"
 			+ (selection.size() > 1 ? "<div class=\"uc-cnt\" id=\"uc-cnt\"></div>" : "") + "<div class=\"uc-name\">" + Esc(name)
-			+ "</div><div class=\"uc-st\"><span class=\"uc-cls\" id=\"uc-cls\">" + (kind.empty() ? std::string() : Esc(kind) + DOT)
+			+ "</div>" + sign + "<div class=\"uc-st\"><span class=\"uc-cls\" id=\"uc-cls\">" + (kind.empty() ? std::string() : Esc(kind) + DOT)
 			+ "</span><span id=\"uc-state\"></span><span class=\"an\" id=\"uc-nums\"></span></div><div class=\"uc-rate\" id=\"uc-rate\"></div>"
 			"<div class=\"uc-ord\" id=\"uc-ord\"></div>" + (selection.size() == 1 ? "<div id=\"uc-vet\"></div>" : ""));
 		lastVeteran.reset();

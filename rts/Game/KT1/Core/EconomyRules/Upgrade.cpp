@@ -144,6 +144,7 @@ void Upgrades::Start(UnitId unit, Kind kind, World& world, bool support) {
 	tasks[unit] = t;
 	world.Started(unit, t);
 	State(unit, STATE_RUNNING, world);
+	if (kind == Kind::Upgrade) world.Offer(unit, t.target);
 }
 
 // PARITY (faf-re CUnitUpgradeTask dtor, owner 2026-12-19): a cancelled upgrade returns nothing; the engine destroys the
@@ -155,6 +156,7 @@ std::optional<Refund> Upgrades::Return(UnitId, const Task&, World&) {
 bool Upgrades::Taken(UnitId unit, World& world) {
 	if (tasks.erase(unit) == 0) return false;
 	State(unit, STATE_NONE, world);
+	world.Offer(unit, NONE);
 	return true;
 }
 
@@ -184,6 +186,7 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 		a.refund = Return(unit, task->second, world);
 		tasks.erase(unit);
 		State(unit, STATE_NONE, world);
+		world.Offer(unit, NONE);
 	};
 	if (command == settings.upgradeCommand && d != nullptr && d->to != NONE) {
 		if (right) {

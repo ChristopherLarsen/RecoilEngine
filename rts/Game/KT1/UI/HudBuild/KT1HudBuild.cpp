@@ -258,7 +258,7 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 		}
 		// UI-247, UI-248: show every distinct reachable step, once per selection.
 		for (const auto* step: B::UpgradeChain(*def, U::Named, TakenOut)) {
-			if (!targets.insert(step->id).second) continue;
+			if (!B::StepOffered(*def, *step) || !targets.insert(step->id).second) continue;
 			const int tab = B::UpgradeTab(*step, factoryOnly, builderLed);
 			if (!def->factory) {
 				Item arrow;
@@ -378,8 +378,6 @@ std::string HudBuild::SupportReason() const {
 void HudBuild::RefreshSupport() {
 	if (supportTarget == nullptr) return;
 	if (supportCell == 0) {
-		if (upgradeItem && (upgradeItem->def == supportTarget || upgradeItem->kind == Item::Kind::TierUp)
-			&& upgradeItem->why != SupportReason()) dirty = true;
 		return;
 	}
 	auto& it = cells[supportCell - 1];
@@ -413,10 +411,8 @@ void HudBuild::Rebuild() {
 	}
 	auto model = MenuModel(sel);
 	deck = Bulkhead() ? DeckKind(model) : Deck::Plain;
-	upgradeItem.reset();
-	tierStep = -1;
 	if (deck == Deck::Factory) {
-		// A tier button has one destination. Leave mixed selections on their existing path.
+		// The upgrade is a tile of its own; a tier's button only opens that tier (owner 2027-01-01).
 		const auto producers = Producers();
 		const auto* source = U::Of(L, producers.front());
 		const bool same = source != nullptr && std::all_of(producers.begin(), producers.end(), [&](int u) { return U::Of(L, u) == source; });
@@ -426,26 +422,19 @@ void HudBuild::Rebuild() {
 			std::erase_if(model[B::BUILD][tr], [&](const Item& it) {
 				if (it.kind != Item::Kind::Step && it.kind != Item::Kind::TierUp && it.kind != Item::Kind::Arrow) return false;
 				if (it.kind == Item::Kind::Step && it.def != nullptr && !it.def->factory) return false;   // another selected structure's own upgrade
-				if (!same) {
-					if (producers.size() != sel.size()) return it.kind == Item::Kind::Arrow;   // also other units: the steps stay tiles
-					if (it.kind != Item::Kind::Arrow && !upgradeItem) { upgradeItem = it; tierStep = tr; }
-					return true;
-				}
-				// Keep the support conversion as a normal step with its own card and explicit target.
-				if (support != nullptr && it.def == support) { supportTarget = support; return false; }
-				// UpgradeTab shifted the cell down. Promote only the offered immediate step to its actual tier.
-				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp)
-					&& B::MenuTier(*next) == B::MenuTier(*source) + 1) {
-					upgradeItem = it;
-					tierStep = B::MenuTier(*next);
-					if (next->Param("eco_code").find("-SFAC-") != std::string::npos) supportTarget = next;
-				}
-				return true;
+				if (it.kind == Item::Kind::Arrow) return true;
+				if (support != nullptr && it.def == support) supportTarget = support;
+				if (next != nullptr && (it.def == next || it.kind == Item::Kind::TierUp) && next->Param("eco_code").find("-SFAC-") != std::string::npos) supportTarget = next;
+				return false;
+			});
+		// the next factory first, so that it is never on the second page
+		for (int tr = B::T1; tr < B::TEMPLATES; ++tr)
+			std::stable_partition(model[B::BUILD][tr].begin(), model[B::BUILD][tr].end(), [&](const Item& it) {
+				return it.kind == Item::Kind::TierUp || (it.kind == Item::Kind::Step && it.def != supportTarget);
 			});
 		if (supportTarget != nullptr) {
 			const auto unit = std::find_if(producers.begin(), producers.end(), Upgradable);
 			if (unit != producers.end()) supportUnit = *unit;
-			if (supportTarget == next && upgradeItem) upgradeItem->why = SupportReason();
 		}
 	}
 	for (int ty = 0; ty < B::TYPES; ++ty)
@@ -460,8 +449,8 @@ void HudBuild::Rebuild() {
 		type.reset();
 		firstCell = 0;
 		group = -1;
-		CountKinds(sel);
 	}
+	CountKinds(sel);                              // each time: an upgrading factory gains options while it stays selected
 	if (deck == Deck::Builder && type == B::UPGRADES) {   // Tab and hudBuild.SetCategory reach the slots as a type
 		type = B::BUILD;
 		group = B::SLOTS;
@@ -517,11 +506,12 @@ void HudBuild::Tabs() {
 		const char* reason = t == B::BUILD ? "No construction options for this selection" : "Select a unit with upgrade slots";
 		types += B::Tab(TypeId(t), t == type, can, B::TYPE_LABEL[t], can ? "Cycle views with Tab" : reason);
 	}
-	const bool slots = type == B::UPGRADES;
+	const bool slots = type == B::UPGRADES, factories = !M::Selection().empty() && Producers().size() == M::Selection().size();
 	const int count = slots ? static_cast<int>(B::SLOT_LABEL.size()) : int(B::TIERS);
 	for (int t = 0; type != B::SELECTION && t < count; ++t) {
 		const bool can = type && usable[*type][t] > 0;
-		const char* reason = slots ? "No upgrades in this slot" : t == B::TEMPLATES ? "No saved templates" : "No options at this tier";
+		const char* reason = slots ? "No upgrades in this slot" : t == B::TEMPLATES ? "No saved templates"
+			: factories && t <= B::T3 ? "Upgrade the factory first" : "No options at this tier";
 		tiers += B::Tab(TierId(t), t == tier, can, slots ? B::SLOT_LABEL[t] : B::TIER_LABEL[t], can ? nullptr : reason);
 	}
 	const auto set = [](const char* id, std::optional<std::string>& last, const std::string& rml) {
@@ -740,6 +730,8 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why, 
 	c.why = why;
 	c.values = values;
 	c.description = HudData::UnitText(def.name, "desc");
+	c.name = HudData::UnitName(def.name, def.title);
+	c.callSign = HudData::CallSignLine(def.name);
 	c.armourKind = Core::HudKit::ArmourClass(def);
 	c.armourLine = Core::HudKit::ArmourLine(HudData::ArmourMults(c.armourKind));
 	c.presetUpgrades = Core::HudOrders::UpgradeNames(def.Param("cmd_preset"), HudData::Plain);
@@ -1054,7 +1046,7 @@ void HudBuild::Update(float dt) {
 	// Match the skin's side margins and the cell pitch. Use the actual
 	// available grid width so changing UI scale keeps the last cell clickable.
 	if (auto* strip = HudKit::El("build-grid"); deck != Deck::Builder && strip && strip->GetClientWidth() > 0) {
-		const int capacity = std::max(1, static_cast<int>(strip->GetClientWidth() / (52.0f * HudKit::DpRatio())));
+		const int capacity = std::max(1, static_cast<int>(strip->GetClientWidth() / ((deck == Deck::Factory ? 46.0f : 52.0f) * HudKit::DpRatio())));
 		if (capacity != barSize) { barSize = capacity; dirty = true; }
 	}
 	if (shown && !hidden) {

@@ -86,9 +86,8 @@ private:
 	const Def* supportTarget = nullptr;
 	int supportUnit = -1, supportCell = 0;
 	Deck deck = Deck::Plain;
-	int group = -1, tierStep = -1;
+	int group = -1;
 	std::array<bool, Core::HudBuild::GROUPS> groupUsable{};
-	std::optional<Item> upgradeItem;             // a factory's next tier
 	struct Job { int unit = 0; float share = 0, at = 0, rate = 0; } job;
 	std::optional<std::string> lastNow;
 

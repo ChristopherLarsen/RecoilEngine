@@ -154,6 +154,7 @@ A::KeyMap& Map() {                                        // another match start
 void Build(lua_State* L) {
 	auto& map = Map();
 	map.GiveWay("minimap");                               // owner 2026-12-31: F9 is new, after players bound their own keys
+	map.GiveWay("fight");                                 // owner 2027-01-01: A is attack-move; whoever has put another action on A keeps it
 	for (const auto& command: map.Build()) HudKit::Panel::RunCommand(command);
 	for (const auto& t: map.TwinConflicts()) {
 		if (!state->reported.insert(t.spec + "/" + t.twinOf + "/" + t.owner).second) continue;
