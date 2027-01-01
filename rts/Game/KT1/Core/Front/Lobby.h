@@ -272,7 +272,8 @@ private:
 	void Ping(const std::string& name, int ms) {
 		if (!shown) return;
 		if (name == me) mine = ms;
-		if (auto* seat = shown->Find(name == me ? shown->host : name); seat != nullptr) seat->ping = ms;
+		if (auto* seat = shown->Find(name); seat != nullptr) seat->ping = ms;
+		if (name == me) if (auto* seat = shown->Find(shown->host); seat != nullptr) seat->ping = ms;
 		if (events.ping) events.ping();
 	}
 	void Show(Room r) {
