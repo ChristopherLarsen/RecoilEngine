@@ -8,7 +8,8 @@
 // Allow:      AllowCommand: an activating unit takes no order from a player
 // State:      rebuild orders due next step; the step each activating unit is released (both saved)
 // Rule:       02-069 a new weapon structure is built facing the greatest threat it knows of in reach, else the map
-//             centre; long artillery faces the centre in quarter turns; an oblong one only turns half round.
+//             centre, in quarter turns (the owner 2027-01-01: square to the grid; the original turns guns freely); long
+//             artillery faces the centre; an oblong one only turns half round.
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
 //             02-098 a ground unit on a listed terrain type gains or loses health; 05-036 reads the terrain type's
 //             Core row first (a fraction of max health), with the name list as the fallback.
@@ -361,7 +362,7 @@ private:
 				consider(e->pos + e->GetErrorVector(u.allyteam), *e->unitDef, knowledge);
 			}
 		}
-		const int step = def.xsize != def.zsize ? HALF_TURN : (centre ? QUARTER_TURN : 0);
+		const int step = def.xsize != def.zsize ? HALF_TURN : QUARTER_TURN;   // the owner 2027-01-01: every building stands square to the grid
 		const short heading = LC::SnapHeading(u.heading, GetHeadingFromVector(at.x - u.pos.x, at.z - u.pos.z), step);
 		c.Write([&u, heading]() { u.SetHeading(heading, !u.upright, false, 0.0f); });   // KT1 lint: allow direct-write inside c.Write
 	}
