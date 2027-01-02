@@ -54,6 +54,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/creg/STL_Tuple.h"
 #include "System/EventHandler.h"
+#include "Game/KT1/Rules/Common/OpenDeck.h" // KT1 hook: teleport pads
 #include "Game/KT1/Core/Move/StepAhead.h" // KT1 hook: march cost
 #include "System/Log/ILog.h"
 #include "System/FastMath.h"
@@ -3342,6 +3343,8 @@ void CGroundMoveType::HandleUnitCollisions(
 			continue;
 
 		// disable collisions between collider and collidee
+		// KT1 hook: a teleport pad is ground to walk on, not a body to meet
+		if (KT1::IsOpenDeck(*collidee->unitDef)) continue;
 		// if collidee is currently inside any transporter,
 		// or if collider is being transported by collidee
 		if (collider->GetTransporter() == collidee) continue;

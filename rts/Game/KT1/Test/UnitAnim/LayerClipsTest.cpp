@@ -184,7 +184,7 @@ KT1_CASE("ANM-HATCH-READ", "the descriptor names the hatch over each tube of a w
 	KT1_CHECK(rig.Over(1, 0) == -1 && rig.Over(3, 0) == -1 && rig.Over(-1, 0) == -1);
 }
 
-KT1_RATE_CASE("ANM-HATCH-TIME", "a hatch is open when its shot is due, stays a second for it to clear, and shuts; an early shot opens it fast") {
+KT1_RATE_CASE("ANM-HATCH-TIME", "a hatch is open when its shot is due, stays a second for it to clear, and shuts; a shot that nothing announced finds it open") {
 	namespace HA = KT1::Core::UnitAnim::Hatches;
 	const int rate = testCase.StepsPerSecond();
 	const float step = 1.0f / rate;
@@ -192,14 +192,14 @@ KT1_RATE_CASE("ANM-HATCH-TIME", "a hatch is open when its shot is due, stays a s
 	KT1_CHECK(!HA::Step(h, 1.0f, step, false) && h.time == 0);
 	for (int i = 0; i < rate; ++i) KT1_CHECK(HA::Step(h, 1.0f, step, true));
 	KT1_CHECK(h.time == 1.0f && !HA::Step(h, 1.0f, step, true));
-	HA::Left(h);
+	KT1_CHECK(!HA::Left(h, 1.0f));   // it stood open: nothing to move
 	for (int i = 0; i < rate - 1; ++i) KT1_CHECK(!HA::Step(h, 1.0f, step, false) && h.time == 1.0f);
 	for (int i = 0; i < rate + 2; ++i) HA::Step(h, 1.0f, step, false);
 	KT1_CHECK(h.time == 0 && h.clear == 0);
-	HA::Left(h);
-	int steps = 0;
-	while (h.time < 1.0f && steps < rate) { HA::Step(h, 1.0f, step, false); ++steps; }
-	KT1_CHECK(h.time == 1.0f && steps * HA::HURRY <= rate + HA::HURRY);
+	KT1_CHECK(HA::Left(h, 1.0f) && h.time == 1.0f);   // shut, and open in the step of the shot
+	for (int i = 0; i < rate - 1; ++i) KT1_CHECK(!HA::Step(h, 1.0f, step, false) && h.time == 1.0f);
+	for (int i = 0; i < rate + 2; ++i) HA::Step(h, 1.0f, step, false);
+	KT1_CHECK(h.time == 0 && h.clear == 0);
 }
 
 KT1_CASE("ANM-LAYER-CARGO-DECK", "the cargo and deck clips have their names, and the generic door leaves their pieces alone") {

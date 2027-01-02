@@ -462,11 +462,12 @@ private:
 		const std::string a = one ? one->energy + " " + one->time : std::string(), b = two ? two->energy + " " + two->time : std::string();
 		LOG("[PL17] 17-066 capture readout %s (%s | %s)", ok ? "ok" : "FAIL", a.c_str(), b.c_str());
 	}
-	void ReadJump() {                      // gamedata/cmd_values upgrades.TELE: the jump's cost and time
+	void ReadJump() {                      // gamedata/cmd_values teleport (older data: upgrades.TELE): the jump's cost and time
 		jump.reset();
 		const auto* table = HudData::Table("gamedata/cmd_values");
 		const auto* ups = table == nullptr ? nullptr : table->Find("upgrades");
-		const auto* t = ups == nullptr ? nullptr : ups->Find("TELE");
+		const auto* own = table == nullptr ? nullptr : table->Find("teleport");
+		const auto* t = own != nullptr ? own : ups == nullptr ? nullptr : ups->Find("TELE");
 		if (t == nullptr) return;
 		const auto num = [&](const char* key) {
 			const auto* n = t->Find(key);

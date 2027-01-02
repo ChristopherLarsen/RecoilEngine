@@ -189,6 +189,7 @@ void IWater::DrawReflections(const double* clipPlaneEqs, bool drawGround, bool d
 
 		// rest needs the plane in model-space; V is combined with P
 		SetModelClippingPlane(&clipPlaneEqs[4]);
+		glDisable(GL_BLEND); // KT1 hook: a model's alpha is its glow here; only the ground's draw turned this off, so without it ships were see-through
 		unitDrawer->Draw(true);
 		featureDrawer->Draw(true);
 		projectileDrawer->DrawOpaque(true);

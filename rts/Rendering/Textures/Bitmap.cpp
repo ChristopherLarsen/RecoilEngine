@@ -16,6 +16,7 @@
 #endif
 
 #include "Bitmap.h"
+#include "Game/KT1/Prof/FreezeHooks.h" // KT1 hook: freeze recorder
 #include "Game/KT1/Core/UnitMaterial/TextureOrigin.h"
 #include "Rendering/GL/TexBind.h"
 #include "System/ScopedFPUSettings.h"
@@ -1223,6 +1224,7 @@ bool CBitmap::CondReinterpret(int w, int h, int c, uint32_t dt)
 bool CBitmap::Load(std::string const& filename, float defaultAlpha, uint32_t reqChannel, uint32_t reqDataType, bool forceReplaceAlpha)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::Freeze::Note("picture file", filename.c_str()); // KT1 hook: freeze recorder
 	bool isLoaded = false;
 	bool isValid  = false;
 	bool hasAlpha = false;

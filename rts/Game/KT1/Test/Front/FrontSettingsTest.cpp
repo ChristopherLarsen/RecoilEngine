@@ -222,6 +222,9 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	const auto won = DemoReader::Read(Demo(90, 1));
 	KT1_CHECK(won && won->game == "K 1" && won->map == "Flat 0.0.3" && won->players.size() == 2 && won->length == 90 && won->startTime == 1000);
 	KT1_CHECK(won && won->Result() == "won:Bot");
+	auto broken = Demo(90, 1);
+	Put(broken, 20, -8);                                        // a damaged header
+	KT1_CHECK(!DemoReader::Read(broken));
 	const auto cut = DemoReader::Read(Demo(0, 0));
 	KT1_CHECK(cut && cut->length == 13 && cut->Result() == "unfinished" && DemoReader::Read(Demo(5, 0))->Result() == "none");
 	KT1_CHECK(!DemoReader::Read("x") && DemoReader::Read(std::string_view("spring demofile")).has_value());

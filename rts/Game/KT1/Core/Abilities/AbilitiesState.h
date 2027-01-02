@@ -22,9 +22,9 @@ namespace KT1::Core::Abilities {
 // 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
 // 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work;
 // 11: a teleport's place is chosen at its start; 12: an upgrade whose buffs outlast its removal, and each unit's such removals, and
-// a station's docked drones; 14: the donors with a sacrifice under way and their waits).
+// a station's docked drones; 14: the donors with a sacrifice under way and their waits; 15: the teleport pads).
 // A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
-constexpr uint32_t SAVE_VERSION = 14;
+constexpr uint32_t SAVE_VERSION = 15;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
@@ -252,7 +252,7 @@ struct CarriedUpgrades {
 		u.presetPending = presetPending;   // override the fresh UnitFinished preset even when the original removed it
 	}
 };
-enum class AskKind : int32_t { Station = 0, Carrier = 1, Assist = 2, Task = 3 };   // DESIGN: the save's codes
+enum class AskKind : int32_t { Station = 0, Carrier = 1, Assist = 2, Task = 3, Pad = 4 };   // DESIGN: the save's codes
 struct Ask {
 	int32_t kind = 0, unit = 0, serial = 0, job = 0;
 	float part = 0;
@@ -269,6 +269,13 @@ struct DetachedDrone {
 struct SacrificeWait {
 	float site = 0, at = 0, seen = 0;
 	template<class A> void Walk(A& a) { a(site, at, seen); }
+};
+
+// A teleport pad (TeleportPad.h): its disc's radius and top, how far over the top its reach goes (elmos), and its running charge
+struct Pad {
+	float radius = 0, top = 0, clear = 0;
+	std::optional<TaskNow> task;
+	template<class A> void Walk(A& a) { a(radius, top, clear, task); }
 };
 
 struct State {
@@ -289,10 +296,12 @@ struct State {
 	std::array<int32_t, EXTRA_ROLES> extraRoles{};   // a name's place by ExtraRole, 0: none
 	std::map<int32_t, AuraBuff> auras;               // by buffed unit
 	std::map<int32_t, SacrificeWait> sacrificing;    // by donor
+	std::map<int32_t, Pad> pads;                     // by unit
 	template<class A> void Walk(A& a) {
 		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef, extraRoles, auras);
 		a.Since(14, sacrificing);
+		a.Since(15, pads);
 	}
 	const Def& Of(int32_t def) const;
 	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade

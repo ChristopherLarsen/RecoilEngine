@@ -97,6 +97,8 @@ public:
 			tasks.clear();
 		}
 		link.reset();
+		starting.reset();                      // who leaves starts no match, and the old link's end closes no new one
+		closeAt.reset();
 		role = Role::None;
 		Gone();
 	}
@@ -288,9 +290,9 @@ private:
 	}
 	void PushRoom() {
 		Room copy = room;
-		copy.rated = world.rated(room.options);
+		copy.rated = world.rated(room.options) && std::none_of(room.players.begin(), room.players.end(), [](const RoomPlayer& p) { return p.ai && p.difficulty == "cheating"; });
 		for (auto& v: copy.votes) {
-			v.needed = static_cast<int>(room.players.size()) / 2 + 1;
+			v.needed = room.Humans() / 2 + 1;
 			v.left = std::max(0, static_cast<int>(std::ceil(v.expires - clock)));
 		}
 		Value m = Message("room");
@@ -318,7 +320,7 @@ private:
 	void Resolve(int id) {
 		const auto it = std::find_if(room.votes.begin(), room.votes.end(), [id](const RoomVote& v) { return v.id == id; });
 		if (it == room.votes.end()) return;
-		const int n = static_cast<int>(room.players.size());
+		const int n = room.Humans();
 		const bool passed = it->yes * 2 > n, failed = it->no * 2 >= n && !passed;
 		if (!passed && !failed && clock < it->expires) return;
 		const RoomVote vote = *it;
@@ -327,7 +329,7 @@ private:
 		if (passed) {
 			if (vote.kind == "map") ChangeMap(vote.value.Text());
 			else room.options[vote.key] = vote.value;
-			for (auto& p: room.players) p.ready = false;
+			for (auto& p: room.players) p.ready = p.ai;
 		}
 		Sys(passed ? "lobby.vote_passed" : "lobby.vote_failed", what);
 		CancelCountdown("lobby.cancel_vote");
@@ -336,8 +338,10 @@ private:
 	void ChangeMap(const std::string& map) {
 		room.map = map;
 		room.max = MapMax(map);
-		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:2126-2130: a player beyond the new map's seats becomes an observer
+		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:2126-2134: beyond the new map's seats a computer army goes and a player becomes
+		// an observer. DESIGN: KT1 seats have no numbers, so the computer armies go first
 		while (static_cast<int>(room.players.size()) > room.max) {
+			if (room.DropAi()) continue;
 			const auto name = room.players.back().name;
 			room.players.pop_back();
 			room.observers.push_back(name);
@@ -354,6 +358,9 @@ private:
 		vote.kind = a.At("kind").Str();
 		vote.key = a.At("key").Str();
 		vote.value = a.At("value");
+		// DESIGN: room for any option or map name, and votes enough for a full room, yet never more than a message carries
+		constexpr size_t LONGEST = 200, MOST_VOTES = 32;
+		if (vote.kind.size() > LONGEST || vote.key.size() > LONGEST || vote.value.IsTable() || vote.value.Text().size() > LONGEST || room.votes.size() >= MOST_VOTES) return;
 		for (const auto& v: room.votes) {
 			if (v.kind != vote.kind || (vote.kind != "map" && v.key != vote.key)) continue;
 			if (by == me) Error("", T("lobby.vote_open"));
@@ -447,6 +454,7 @@ private:
 			if (!text.empty() && (p != nullptr || room.Observes(who))) Announce(who, text.substr(0, LINE), "chat");
 			return;
 		}
+		if (cmd == "ai") return Computer(who, a);
 		if (cmd == "observe" || cmd == "seat") return Move(who, a.At("name").Str(who), cmd == "observe");
 		if (cmd == "start") {                         // the host's alone, whether it plays or observes (OBS-06)
 			if (who != room.host) return;
@@ -458,13 +466,7 @@ private:
 		if (p == nullptr) return;
 		if (cmd == "ready") Ready(*p, a);
 		else if (cmd == "faction" || cmd == "team" || cmd == "colour") {
-			const auto& v = a.At("value");
-			if (cmd == "faction") p->faction = world.catalog->SideName(v.Text());
-			else if (cmd == "colour") {
-				const int colour = v.Int(0);
-				if (colour < 1 || colour > MOST_ARMIES || room.ColourUsed(colour)) return;
-				p->colour = colour;
-			} else p->team = v.Int(1);
+			if (!Change(*p, cmd, a.At("value"))) return;
 			p->ready = false;
 			CancelCountdown("lobby.cancel_setting", {who});
 			PushRoom();
@@ -479,6 +481,38 @@ private:
 				break;
 			}
 		}
+	}
+	// an army's race, team or colour; false: not possible
+	bool Change(RoomPlayer& p, const std::string& what, const Value& v) const {
+		if (what == "faction") p.faction = world.catalog->SideName(v.Text());
+		else if (what == "team") p.team = v.Int(1);
+		else if (what == "colour") {
+			const int colour = v.Int(0);
+			if (colour < 1 || colour > MOST_ARMIES || room.ColourUsed(colour)) return false;
+			p.colour = colour;
+		} else return false;
+		return true;
+	}
+	// The host's computer armies: do = add; or a name with remove, faction, team, colour, difficulty or level. PARITY: lua.nx2
+	// lua/ui/lobby/lobby.lua:1120, 1144 (race, colour and team of a computer army are the host's), :674, 7092 (RemoveAI),
+	// :678-679 (the slot menu lists the kinds of computer army). Its name is nobody's to choose there (:1923 AssignAINames).
+	void Computer(const std::string& who, const Value& a) {
+		if (who != room.host) return;
+		const auto what = a.At("do").Str();
+		if (what == "add") {
+			if (const char* why = room.AddAi(); *why != '\0') return Error("", T(why));
+			return PushRoom();
+		}
+		auto* p = room.Find(a.At("name").Str());
+		if (p == nullptr || !p->ai) return;
+		if (what == "remove") room.players.erase(room.players.begin() + (p - room.players.data()));
+		else if (what == "difficulty") p->difficulty = a.At("value").Str() == "cheating" ? "cheating" : "normal";
+		else if (what == "level") {
+			const auto level = a.At("value").Str();
+			if (std::find(AI_LEVEL_NAMES.begin(), AI_LEVEL_NAMES.end(), level) == AI_LEVEL_NAMES.end()) return;
+			p->level = level;
+		} else if (!Change(*p, what, a.At("value"))) return;
+		PushRoom();
 	}
 	// observe: a player becomes an observer; seat: an observer takes a free seat. The host moves anyone, others only
 	// themselves; an observer's own seat request is granted by the host at once. PARITY: lua.nx2
@@ -537,6 +571,7 @@ private:
 			return Refuse(peer, Refusal("version", T("lobby.refuse_version", {world.game, world.engine, game.Text(), engine.Text()}), std::move(e)));
 		}
 		const auto name = LobbyName(m.At("name").IsNil() ? "" : m.At("name").Text());
+		if (!name.empty() && !room.Frozen()) room.YieldName(name);
 		if (name.empty() || room.Find(name) != nullptr || room.Observes(name)) return Refuse(peer, Refusal("name", T("lobby.refuse_name")));
 		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:7255-7261 (TryAddPlayer: with no slot free a human is made an observer,
 		// whatever AllowObservers says)

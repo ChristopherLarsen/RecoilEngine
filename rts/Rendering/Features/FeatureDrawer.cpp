@@ -395,14 +395,14 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		// KT1 hook: D06b: a wreck drawn with a unit's own finished model has our texture 2 (alpha is metalness, not a cut-out)
-		if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i));
+		KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 	}
 	modelDrawerData->GetGone().of[modelType].Batches( // KT1 hook: gone features
 		[&](const KT1::GoneFeaturePicture& p) { return AddGone(smv, p, thisPassMask, DrawFlags::SO_ALPHAF_FLAG); },
 		[&](int texture) {
 			CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
-			if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, texture);
+			KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, texture);
 			smv.Submit(GL_TRIANGLES, false);
 		});
 	smv.Unbind();

@@ -12,6 +12,7 @@
 
 #include "AMoveFake.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 
 using namespace AMoveTest;
 using KT1::Core::Rate;
@@ -758,4 +759,73 @@ KT1_RATE_CASE("AMOVE-AHEAD", "answers looked up before the walk are those of the
 	KT1_CHECK(world.walks > 10);
 	KT1_CHECK(world.used > 100);
 	KT1_CHECK(a.find("goal") != std::string::npos);
+}
+
+namespace {
+
+// some targets are out of weapon 1's layer, some out of every weapon's
+struct LayerWorld final : World {
+	EngagedPair Engage2(UnitId u, UnitId t) override {
+		EngagedPair p = World::Engage2(u, t);
+		if (t % 7 == 0) p = {};
+		else if (t % 5 == 0) {
+			p.primary = {};
+			p.any.rank += 1;      // the other weapon's rank is no better
+		}
+		return p;
+	}
+};
+
+} // namespace
+
+KT1_RATE_CASE("AMOVE-PICK-WORTH", "asked for its worth first, a pick is the one the strip's look gives: blips, walls, ties, dead, far from the route, no-rush circle") {
+	const KT1::Core::Move::SpeedChoices before = KT1::Core::Move::matchSpeed;
+	uint32_t seed = 12345;
+	const auto draw = [&seed](uint32_t n) {
+		seed = seed * 1664525u + 1013904223u;
+		return static_cast<int32_t>((seed >> 16) % n);
+	};
+	int taken = 0, none = 0, blips = 0, plainAsks = 0, worthAsks = 0;
+	for (int round = 0; round < 400; ++round) {
+		Run run;
+		LayerWorld world;
+		world.Add(1, 0, 0, Soldier());
+		if (round % 4 == 0) world.path = {{0, 0}, {300, 200}, {700, -100}, {1000, 0}};
+		if (round % 3 == 0) world.area = {200, 0, 250};
+		const int enemies = 1 + draw(40);
+		for (int i = 0; i < enemies; ++i) {
+			// on a coarse grid, so that many are equally far
+			Body& b = world.Add(2 + i, static_cast<float>(draw(21) * 50), static_cast<float>(draw(13) * 50 - 300), Soldier(), 1);
+			b.rank = 1 + draw(3);
+			b.primary = draw(3) != 0;
+			b.wall = draw(8) == 0;
+			b.seen = draw(3) != 0;
+			if (!b.seen) b.radar = draw(2) == 0 ? Sight::Blip : Sight::SeenBefore;
+		}
+		Walker w{run.state, world, run.params, run.config.patrol, run.scratch, run.now};
+		StartTask(w, 1, TAG, {1000, 0, 0});
+		for (int look = 0; look < 3; ++look) {
+			const float x = static_cast<float>(look * 100);
+			world.engage2Asks = 0;
+			KT1::Core::Move::matchSpeed.amovePick = 0;
+			const Choice plain = PickEnemy(w, 1, x, 0);
+			plainAsks += world.engage2Asks;
+			world.engage2Asks = 0;
+			KT1::Core::Move::matchSpeed.amovePick = 1;
+			const Choice worth = PickEnemy(w, 1, x, 0);
+			worthAsks += world.engage2Asks;
+			KT1_CHECK_EQ(worth.target, plain.target);
+			KT1_CHECK_EQ(worth.primary, plain.primary);
+			KT1_CHECK_EQ(worth.harmless, plain.harmless);
+			if (plain.target == Ord::NO_UNIT) ++none;
+			else {
+				++taken;
+				if (world.SightOf(0, plain.target) == Sight::Blip) ++blips;
+				world.At(plain.target).alive = false;      // the seen list still holds it
+			}
+		}
+	}
+	KT1::Core::Move::matchSpeed = before;
+	KT1_CHECK(taken > 300 && none > 20 && blips > 5);
+	KT1_CHECK(worthAsks <= plainAsks * 2);
 }

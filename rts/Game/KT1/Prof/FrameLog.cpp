@@ -2,6 +2,7 @@
 // KT1 frame rate log: see FrameLog.h; the rules are in Core/FrameLog/SlowSpell.h.
 
 #include "FrameLog.h"
+#include "FreezeRecorder.h"
 
 #include "Game/Camera.h"
 #include "Game/KT1/Host/PictureClock.h"
@@ -147,6 +148,7 @@ void Begin() {
 	st.on = configHandler->GetBool("KT1FrameLog");
 	PictureClock::Watch(st.on, PictureClock::FRAME_LOG);
 	if (!st.on) return;
+	Freeze::Begin();
 	std::error_code error;
 	const std::filesystem::path file = FilePath(FILE_NAME);
 	if (std::filesystem::file_size(file, error) > FULL && !error) std::filesystem::rename(file, FilePath(std::string(FILE_NAME) + ".old"), error);
@@ -154,6 +156,7 @@ void Begin() {
 
 void End() {
 	if (!st.on) return;
+	Freeze::End();
 	if (gs->frameNum > 0) Heed(st.spells.Stop());
 	PictureClock::Watch(false, PictureClock::FRAME_LOG);
 	st = {};
@@ -164,6 +167,7 @@ void Picture() {
 	if (gs->frameNum <= 0 || !globalRendering->active) {   // loading, or a hidden window: no rate to speak of
 		if (st.picture.isTime()) Heed(st.spells.Stop());
 		Forget();
+		Freeze::Quiet();
 		return;
 	}
 	const spring_time now = spring_gettime();
@@ -171,6 +175,7 @@ void Picture() {
 		Forget();
 		st.picture = st.lap = now;
 		st.load = ReadLoad();
+		Freeze::First(now);
 		return;
 	}
 	if (!st.drawn) return;   // the loop came round without a picture: its time belongs to the next one
@@ -180,7 +185,9 @@ void Picture() {
 	st.part[CL::WAIT] += swap + st.idle;
 	st.part[CL::STEPS] += st.steps;
 	st.part[CL::REST] += std::max(0.0f, since - swap - st.idle - st.steps);
-	const bool full = st.spells.Picture((now - st.picture).toMilliSecsf(), st.part, PictureClock::Card());
+	const float card = PictureClock::Card();
+	Freeze::Picture(st.picture, now, st.part, card);
+	const bool full = st.spells.Picture((now - st.picture).toMilliSecsf(), st.part, card);
 	st.picture = st.lap = now;
 	st.drawn = false;
 	st.idle = st.steps = 0.0f;

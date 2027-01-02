@@ -96,6 +96,16 @@ public:
 		if (system) system->UnitDestroyed(gone.unit, gone.def, gone.weapon);
 		return true;
 	}
+	bool PassHit(const std::string&, const Blow& hit) override {
+		if (system) system->UnitDamaged(hit.unit, hit.damage, hit.paralyzer);
+		return true;
+	}
+	bool PassPropBlow(const std::string&, Blow& blow) override {
+		if (!system) return true;
+		blow.damage = system->FeatureDamaged(blow.unit, blow.damage, blow.weapon);
+		blow.push = 1;
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (!system) return 0;
 		const int id = luaL_checkint(L, first);

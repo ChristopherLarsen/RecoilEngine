@@ -79,12 +79,12 @@ void Arm(const std::string& map) { armed = !mapName.empty() && Ready(map) && map
 bool TakeKeep() {
 	kept = armed;
 	armed = false;
-	if (kept) {   // the match mounts the map itself; the archive moves to the temp sections like the others
-		mapName.clear();
-		pending.clear();
-		total = done = 0;
-		readyAtOnce = false;
-	}
+	// kept: the match mounts the map itself; the archive moves to the temp sections like the others. Not kept: the restart unmounts
+	// the map, so what was still to load cannot be found any more
+	mapName.clear();
+	pending.clear();
+	total = done = 0;
+	readyAtOnce = false;
 	return kept;
 }
 bool Kept() {

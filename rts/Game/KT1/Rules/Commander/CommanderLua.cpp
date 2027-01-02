@@ -163,7 +163,7 @@ int LCoreAllow(lua_State* L) {   // u, cmd, numeric player (including zero), fro
 	return Yes(L, r->Allow(Int(L, A1), Int(L, A2), CO::PlayerOrder(r->playerOrder, Int(L, A3), Bool(L, A4))));
 }
 int LPod(lua_State* L) {         // the pod and the dropships never take damage
-	if (Int(L, A1) != static_cast<int>(Self(L)->state.values.arrival.podDef) && !Self(L)->IsShip(Int(L, A1))) return 0;
+	if (!Self(L)->Untouchable(Int(L, A1))) return 0;
 	lua_pushnumber(L, 0.0f);
 	lua_pushnumber(L, 0.0f);
 	return 2;   // DESIGN: the values pushed
@@ -402,6 +402,15 @@ OrderAnswer Commander::PassAllow(const std::string& name, const OrderAsk& ask) {
 bool Commander::PassShot(const std::string&, bool made, int projectile, int owner, int weapon) {
 	if (!made) ShotGone(projectile);
 	else if (IsShotWeapon(weapon)) ShotCreated(projectile, owner);
+	return true;
+}
+
+bool Commander::PassBlow(const std::string&, Blow& blow) {
+	if (Untouchable(blow.def)) blow.damage = blow.push = 0;
+	return true;
+}
+bool Commander::PassBlast(const std::string&, int weapon, const float (&at)[3], int owner, int projectile) {
+	if (IsShotWeapon(weapon)) Impact(projectile, at, owner != NONE_THERE ? owner : Doors::NO_UNIT, weapon);
 	return true;
 }
 

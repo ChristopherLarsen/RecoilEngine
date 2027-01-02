@@ -1747,6 +1747,16 @@ KT1_CASE("INPUT-CONVERT-PATROL", "17-160, OR4b: a right click on a queued move t
 	KT1_CHECK(!PatrolOffered(0, MOVE, false));        // the last marker, or not a queue of moves
 }
 
+KT1_CASE("INPUT-AREA-MESSAGES", "the spread's points go out in few messages: 200 units in one, and never past the limit of 8192 bytes") {
+	constexpr int XYZ = 3;
+	KT1_CHECK(OrdersPerMessage(200, XYZ) >= AREA_POINTS);
+	for (const int units: {1, 200, 1000, 2000, 4000}) {
+		const int orders = OrdersPerMessage(units, XYZ);
+		KT1_CHECK(orders > 0 && 17 + 2 * units + orders * (7 + 4 * XYZ) <= 8192);
+	}
+	KT1_CHECK(OrdersPerMessage(5000, XYZ) == 0);
+}
+
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {
 	const Point c{100, 0, 200};
 	KT1_CHECK(AreaSpread(c, 50, 0).empty());

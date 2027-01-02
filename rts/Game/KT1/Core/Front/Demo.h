@@ -56,6 +56,7 @@ public:
 		DemoInfo out;
 		out.engine = r.Stamp();
 		out.startTime = r.Int(296);
+		if (r.Int(20) < 0 || r.Int(304) < 0) return std::nullopt;   // damaged
 		const size_t header = r.Int(20), script = r.Int(304);
 		if (script > 0 && script < 65536 && header + script <= data.size()) r.Script(std::string(data.substr(header, script)), out);
 		out.length = r.Int(312) > 0 ? r.Int(312) : r.Walk();

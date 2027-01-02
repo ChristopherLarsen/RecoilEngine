@@ -19,6 +19,8 @@ void Want(int unitDefID);
 void Step();
 // before the models go
 void End();
+// the buffers the meshes lie in are gone: none of them is used again, even if new buffers stand at the same address
+void Forget();
 // the cut or two-sided mesh of a unit under construction; false: it has none, or not yet
 bool RangeOf(const CUnit* unit, uint32_t& start, uint32_t& count);
 

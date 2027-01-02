@@ -117,7 +117,7 @@ KT1_CASE("SPC-007-SAVE", "a wait under way is saved; a save of version 13 has no
 	Writer e;
 	WalkOut outNone(e);
 	outNone(none);
-	const std::string old = e.Bytes().substr(0, e.Bytes().size() - sizeof(uint32_t));   // DESIGN: the empty list's count is last
+	const std::string old = e.Bytes().substr(0, e.Bytes().size() - 2 * sizeof(uint32_t));   // DESIGN: the counts of the empty list and, since 15, of the pads are last
 	Reader r13(old);
 	WalkIn in13(r13, 13);
 	in13(past);

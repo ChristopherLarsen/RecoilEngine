@@ -6,5 +6,6 @@
 #include <string>
 
 void TakeScreenshot(std::string type, unsigned quality);
+void FinishScreenshots(); // KT1: the game ends; waits until all are saved
 
 #endif

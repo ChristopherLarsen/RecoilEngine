@@ -65,7 +65,7 @@ private:
 		const FlightClass* look = nullptr;
 		MissileModel model;
 		TrailLine trail, interceptTrail;
-		bool warned = false, prep = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
+		bool warned = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
 		int ended = -1;
 		Vec3 pos, intercept;
 		std::vector<bool> phaseDone;
@@ -76,6 +76,7 @@ private:
 		bool hasTarget = false;
 		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
 		MissileModel model;
+		const MissileLook* look = nullptr;   // into LargeLook::missiles, which stay as read for the match
 		TrailLine trail;
 		Vec3 pos, before, tube, way{0.0f, 1.0f, 0.0f};   // tube, way: as InterceptorDrawn takes them
 		bool hasPos = false, trailOn = false;
@@ -90,7 +91,7 @@ private:
 		bool known = false, trailOn = false, hasVis = false, hasBefore = false;
 		Vec3 vis, before;
 		TrailLine trail;
-		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; } shot;
+		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; DefenceShotLook look; } shot;
 	};
 	struct Burst { Vec3 at; float t0 = 0.0f; bool on = false; };
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f, y = 0.0f; };   // y: LaunchPlace's
@@ -136,7 +137,8 @@ private:
 		bool hidden = false, const MissileLook* own = nullptr, bool everyone = false);   // NukeState::hidden; own: its hit in place of the variant's layers and light; everyone: Blast::everyone
 	int ViewerKey() const;                                        // of Blast::marksSeen
 	void LookAtMarks();
-	void PlayEffect(const std::string& name, const Vec3& at);
+	void PlayEffect(const std::string& name, const Vec3& at, const Vec3& dir = {0.0f, 1.0f, 0.0f}, bool shotStruck = false);   // shotStruck: it met a missile
+	const MissileLook* InterceptorNear(int missile, const Vec3& at) const;   // whose interceptor met the missile there; nullptr: not known
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale, bool everyone);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
 	void EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel);

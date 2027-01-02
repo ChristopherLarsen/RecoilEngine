@@ -31,6 +31,8 @@ public:
 	std::vector<CA::Salvage> SalvageNear(int unit, float radius) override;
 	int CommandCount(int unit) override;
 	bool FirstCommand(int unit, CA::Order& out) override;
+	bool FirstGiven(int unit, CA::Order& out) override;
+	bool Paused(int unit) override;
 	int FactoryCommandCount(int unit) override;
 	int Building(int unit) override;
 	int Transporter(int unit) override;
@@ -41,6 +43,8 @@ public:
 	std::string SightName(int unit, int ally) override;
 	std::vector<CA::MemoryRecord> Memory(int ally) override;
 	bool SuiteAllows(int unit, int def) override;
+	bool Barred(int def, int team) override;
+	bool MayMake(int factory, int def, int team) override;
 	bool TestBuild(int def, const CA::Vec& p) override;
 	CA::Vec BuildPos(int def, const CA::Vec& p) override;
 	bool PlacementRefuses(int def, const CA::Vec& p, int team) override;

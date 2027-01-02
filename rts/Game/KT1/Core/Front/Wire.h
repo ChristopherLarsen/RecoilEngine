@@ -108,11 +108,13 @@ private:
 			std::string key;
 			Value value;
 			if (!Is('"') || !Quoted(key) || !Is(':') || !Any(value, depth + 1)) return false;
+			if (out.entries.size() >= MOST) return false;
 			out.Set(Value(key), std::move(value));
 			if (Is('}')) return true;
 			if (!Is(',')) return false;
 		}
 	}
+	static constexpr int MOST = 256;   // DESIGN: entries of one list or object; a longer one from the network would hold up the window
 	bool Array(Value& out, int depth) {
 		out = Value::Table();
 		if (Is(']')) return true;
@@ -120,7 +122,8 @@ private:
 		while (true) {
 			Value value;
 			if (!Any(value, depth + 1)) return false;
-			if (!value.IsNil()) out.Set(Value(++n), std::move(value));
+			if (n >= MOST) return false;
+			if (!value.IsNil()) out.entries.emplace_back(Value(++n), std::move(value));
 			if (Is(']')) return true;
 			if (!Is(',')) return false;
 		}

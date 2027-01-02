@@ -87,6 +87,10 @@ CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const Dra
 	env.world = &ctx.view;
 	env.sourceStep = ctx.facts.Step();
 	env.wreck = &WreckOf;
+	env.hull = [](const void* world, int32_t unit, int32_t defId) {
+		UnitView own;
+		return static_cast<const DrawView*>(world)->Unit(unit, own) && own.defId == defId && !own.hidden;
+	};
 	env.ground = [](const void* world, float x, float z) { return static_cast<const DrawView*>(world)->GroundHeight(x, z); };
 	const float3 eye = ctx.facts.Camera().pos;
 	env.eye = {eye.x, eye.y, eye.z};
