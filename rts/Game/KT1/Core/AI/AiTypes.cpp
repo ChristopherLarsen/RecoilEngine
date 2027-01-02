@@ -84,9 +84,13 @@ const Def& Config::DefAt(int id) const {
 }
 
 void MarkGiantFactories(Config& c) {
+	for (Def& d : c.defs) d.gantryMade = false;
 	for (Def& d : c.defs) {
 		d.giantFactory = d.known && !d.canMove && !d.testOnly && !IsFactory(d.kind)
 			&& std::any_of(d.options.begin(), d.options.end(), [&c](int id) { return c.DefAt(id).Giant(); });
+		if (!d.giantFactory) continue;
+		for (const int id : d.options)
+			if (c.DefAt(id).Giant()) c.defs[static_cast<size_t>(id)].gantryMade = true;
 	}
 }
 

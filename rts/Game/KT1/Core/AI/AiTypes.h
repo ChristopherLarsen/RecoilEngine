@@ -130,6 +130,7 @@ struct Def {
 	UnitFields::Fields fields;                                   // 14-001: definition data, not saved
 	bool mobileFactory = false;                                 // 14-051: owns a builder queue instead of a factory queue
 	bool giantFactory = false;                                  // a Gantry: a structure that builds mobile fourth-tier units (MarkGiantFactories)
+	bool gantryMade = false;                                    // a giant on a Gantry's list
 	bool Giant() const { return tier == 4 && canMove && !testOnly; }
 };
 

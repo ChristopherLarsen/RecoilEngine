@@ -461,10 +461,13 @@ struct GantryArmy {
 
 KT1_CASE("AI-GANTRY-KNOWN", "a structure that builds mobile fourth-tier units is a Gantry; a land, air or naval factory stays what it is") {
 	GantryArmy a({7});
-	for (int id = 1; id < 13; ++id) KT1_CHECK(a.b.config.defs[id].giantFactory == (id == 7));
+	for (int id = 1; id < 13; ++id) {
+		KT1_CHECK(a.b.config.defs[id].giantFactory == (id == 7));
+		KT1_CHECK(a.b.config.defs[id].gantryMade == (id == 5 || id == 6));
+	}
 	a.b.config.defs[7].options = {};   // all restricted in the lobby
 	MarkGiantFactories(a.b.config);
-	KT1_CHECK(!a.b.config.defs[7].giantFactory);
+	KT1_CHECK(!a.b.config.defs[7].giantFactory && !a.b.config.defs[5].gantryMade);
 	a.Engineers();
 	KT1_CHECK(a.Ordered(7) == 0);
 }
@@ -518,6 +521,7 @@ KT1_CASE("AI-GANTRY-MAKE", "a Gantry makes its list in turn, one giant at a time
 	a.Poll(20);
 	KT1_CHECK(a.Ordered(5) + a.Ordered(6) == 0);
 	a.w.units.erase(21);
+	a.w.units[23] = {12, 0, {1800, 0, 1800}};   // the air factory's aircraft does not count
 	a.w.units[22] = {7, 0, {1700, 0, 1700}};   // a second Gantry already has an order
 	a.w.ordered = {22};
 	a.Poll(20);

@@ -332,7 +332,13 @@ bool Brain::TaskGantry(Team& t, int unit, int def) {
 		if (config.DefAt(r.def).giantFactory) return false;
 	const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: where the factories go
 	Vec p;
-	if (!Spot(t, def, a.x, a.z, 900, p)) return false;   // DESIGN: the factories' reach
+	if (!Spot(t, def, a.x, a.z, 900, p)) {   // DESIGN: the factories' reach
+		if (t.noTechSpotLog < Frame()) {
+			t.noTechSpotLog = Frame() + F(30);   // KT1 lint: allow frame-literal,number-label DESIGN: as TaskTech's, which shares it
+			Emit(Make("gantry_no_spot", t.team).S("def", config.DefAt(def).name));
+		}
+		return false;
+	}
 	Build(t, unit, def, p, "gantry");
 	return true;
 }

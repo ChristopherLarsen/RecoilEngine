@@ -450,13 +450,15 @@ int Brain::ProduceNaval(Team& t, int factory, const Options& o) {
 
 // A Gantry makes what the engineers made in the field before it: one giant alive or under way for an army, its list
 // in turn, the cheapest first.
-int Brain::ProduceGiant(Team& t, int factory, const Counts& c) {
-	if (c.tech.giants) return NONE;
-	for (const int u : world.TeamUnits(t.team))   // ordered at another Gantry, its frame not begun
-		if (u != factory && DefOf(u).giantFactory && world.FactoryCommandCount(u) > 0) return NONE;
+int Brain::ProduceGiant(Team& t, int factory) {
+	for (const int u : world.TeamUnits(t.team)) {
+		const Def& d = DefOf(u);
+		if (d.gantryMade) return NONE;   // not every fourth-tier unit: a satellite from an air factory does not hold the Gantry back
+		if (u != factory && d.giantFactory && world.FactoryCommandCount(u) > 0) return NONE;   // ordered there, its frame not begun
+	}
 	DropStale(t);
 	for (const auto& [cell, r] : t.reserves)
-		if (config.DefAt(r.def).Giant()) return NONE;
+		if (config.DefAt(r.def).gantryMade) return NONE;
 	std::vector<int> list;
 	for (const int id : DefOf(factory).options)
 		if (config.DefAt(id).Giant()) list.push_back(id);
@@ -492,7 +494,7 @@ void Brain::Produce(Team& t, int factory) {
 	const Def& producer = DefOf(factory);
 	const Kind k = PlantOf(config, producer);
 	int pick = NONE;
-	if (producer.giantFactory) pick = ProduceGiant(t, factory, c);
+	if (producer.giantFactory) pick = ProduceGiant(t, factory);
 	else if (k == Kind::FacLand) pick = ProduceLand(t, factory, o, c);
 	else if (k == Kind::FacAir) pick = ProduceAir(t, factory, o, c);
 	else if (k == Kind::FacNav) pick = ProduceNaval(t, factory, o);
