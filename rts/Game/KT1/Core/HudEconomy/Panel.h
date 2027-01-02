@@ -84,6 +84,13 @@ int BuildSpeed(const Readout& material, const Readout& power);
 int Deficit(const Readout& power);   // the missing part, in percent; 0: none
 std::string PlainInt(float value);
 std::string SignedNet(float net);
+// The card's figures, both looks: whole, commas from 1,000 up, never k or M (Christopher), held at 99,999,999 (the original's
+// fmtnum, which writes no commas).
+std::string Face(float value);            // 0 and up
+std::string FaceNet(float net);           // always signed: "+0" at zero, as the original's "%+d"
+// Which text size the card takes for what its two lines hold, in characters
+enum class Size { Usual, Dense, Tight };
+Size FaceSize(bool bulkhead, float most, size_t top, size_t low);
 RateRole ShownRole(const Readout& row);   // the rate's colour: a rate that reads 0 is no loss while the store holds something
 std::string OverlayRate(float net);
 std::string ReclaimFigures(const std::string& rate, const std::string& total, bool storeFull);
