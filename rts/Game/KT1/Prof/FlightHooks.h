@@ -6,6 +6,8 @@
 #ifndef KT1_FLIGHT_HOOKS_H
 #define KT1_FLIGHT_HOOKS_H
 
+#include "FreezeHooks.h"
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -28,11 +30,13 @@ inline bool On() { return level.load(std::memory_order_relaxed) != OFF; }
 
 // begins now: the line is on the drive before this returns, on the main and the loading thread. Any other thread never waits
 inline void Stage(const char* kind, const char* what = "", int number = NO_NUMBER) {
+	Freeze::Note(kind, what);
 	if (On() && stageHook != nullptr) stageHook(kind, what, number, true);
 }
 
 // one of very many (a model, a texture): no thread waits, the line is on the drive a moment later
 inline void Item(const char* kind, const char* what, int number = NO_NUMBER) {
+	Freeze::Note(kind, what);
 	if (On() && stageHook != nullptr) stageHook(kind, what, number, false);
 }
 

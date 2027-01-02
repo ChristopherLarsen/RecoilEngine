@@ -75,6 +75,19 @@ void StrategicRule::TacticalPlume(int id, const Vec3& at) {
 		KT1::FxDraw::AddParticle(pool->pool, p);
 }
 
+const MissileLook* StrategicRule::InterceptorNear(int missile, const Vec3& at) const {
+	const MissileLook* found = nullptr;
+	float best = 0.0f;
+	for (const auto& [id, i]: interceptors) {
+		if (i.ev.missile != missile) continue;
+		const float d = std::hypot(i.pos.x - at.x, i.pos.z - at.z);
+		if (found != nullptr && d >= best) continue;
+		found = i.look;
+		best = d;
+	}
+	return found;
+}
+
 void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 	tacticalFrom[m.id] = m;
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
@@ -166,8 +179,10 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 	}
 	if (!seesShot) return;
 	auto& s = m.shot;
-	if (!s.on) {
+	if (!s.on || s.sx != e.shotFromX || s.sz != e.shotFromZ) {   // the first, or another defence's
 		s.on = true;
+		s.trail.clear();
+		s.look = large.ShotOf(DefName(e.shotDef));
 		s.sx = e.shotFromX;
 		s.sz = e.shotFromZ;
 		s.sy = view->GroundHeight(s.sx, s.sz) + 2.0f * MAP_UNIT;   // DESIGN
@@ -188,6 +203,8 @@ void StrategicRule::OnTacticalEnd(const Core::Fx::TacticalEnd& e, int step) {
 		Vec3 p{e.x, view->GroundHeight(e.x, e.z) + PEAK_CAP * 0.5f, e.z};   // DESIGN: half the cap
 		if (known && at->second.hasVis) p = at->second.vis;
 		tacticalBursts.push_back({p, now, May(StrategicEffect::Burst)});
+		if (known && at->second.shot.on && !at->second.shot.look.hit.empty() && May(StrategicEffect::Burst))   // the defence's own hit besides
+			PlayEffect(at->second.shot.look.hit, p, {0.0f, 1.0f, 0.0f}, true);
 	}
 	if (known) {
 		at->second.ended = step;

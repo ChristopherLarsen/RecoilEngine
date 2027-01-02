@@ -65,6 +65,14 @@ private:
 		}});
 		d.buttons.push_back({.label = T("dlg.cancel"), .cancel = true});
 		host.Open(std::move(d));
+		host.TextInput("pf-name", "", [](const std::string&) {});   // ready to type in, as the save and replay dialogs
+		auto* input = host.El("pf-name");
+		Listen(input, "change", [this](Rml::Event& e) {
+			if (!e.GetParameter("linebreak", false)) return;
+			host.BlurText();
+			host.DialogKey(Key::ENTER);
+		});
+		if (input != nullptr) input->Focus();
 	}
 	void Switch(const std::string& name) {
 		const auto& catalog = host.data.Catalog();

@@ -106,6 +106,10 @@ void Exp::RunPass(const std::string&, int frame) {
 	Flush();
 }
 OrderAnswer Exp::PassAllow(const std::string&, const OrderAsk& ask) { return state.Of(ask.def).builder ? OrderAnswer::Ask : OrderAnswer::Nothing; }
+bool Exp::PassBlow(const std::string&, Blow& blow) {   // R7: a remnant cannot be damaged or killed
+	if (state.IsRemnant(blow.unit)) blow.damage = blow.push = 0;
+	return true;
+}
 int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), team = lua_toint(L, first + 2);
 	if (callin == "AllowCommand") {

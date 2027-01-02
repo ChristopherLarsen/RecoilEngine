@@ -185,7 +185,11 @@ public:
 		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
 		// A transfer can replace an interior member without changing either end or the count.
-		if (regroup || units != lastUnits) { regroup = false; lastUnits = units; Regroup(units, rd); }
+		if (regroup || units != lastUnits) {
+			if (regroup || !Joined(units)) Regroup(units, rd);
+			regroup = false;
+			lastUnits = units;
+		}
 		if (selDirty) {
 			selDirty = false;
 			for (const int h : grouper.list) {
@@ -424,6 +428,27 @@ private:
 			slots.Free(g.first);
 			g.first = -1; g.nInst = 0;
 		}
+	}
+
+	// A few units born or lost: only their own lines are read again and the others stay. False: too much changed, build anew.
+	bool Joined(const std::vector<int>& units) {
+		constexpr size_t FEW = 4;             // DESIGN: at most one unit in so many came or went
+		if (units.empty() || lastUnits.empty()) return false;
+		const int legs = LegsPerUnit(static_cast<int>(units.size()), look);
+		if (legs * 4 < curMaxCmds * 3 || legs * 3 > curMaxCmds * 4) return false;   // DESIGN: the legs budget may drift by a quarter
+		const std::unordered_set<int> now(units.begin(), units.end());
+		std::vector<int> changed;
+		for (const int u : lastUnits) if (now.count(u) == 0) changed.push_back(u);
+		const size_t gone = changed.size();
+		for (const int u : units) if (inSet.count(u) == 0) changed.push_back(u);
+		if (changed.size() * FEW > units.size()) return false;
+		for (size_t i = 0; i < changed.size(); ++i) {
+			const int u = changed[i];
+			if (i < gone) inSet.erase(u); else inSet.insert(u);
+			if (dirty.insert(u).second) dirtyList.push_back(u);
+		}
+		ferryScan = true;
+		return true;
 	}
 
 	void Regroup(const std::vector<int>& units, const RibbonReader& rd) {

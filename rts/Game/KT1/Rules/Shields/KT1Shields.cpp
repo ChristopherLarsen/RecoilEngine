@@ -180,6 +180,19 @@ public:
 		Flush();
 		return true;
 	}
+	bool PassBlow(const std::string&, Blow& blow) override {
+		bool stopped = false;
+		blow.damage = Struck(blow.unit, blow.damage, blow.weapon, blow.projectile, blow.attacker != NONE_THERE ? blow.attacker : NONE, stopped);
+		if (stopped) blow.push = 0;
+		Flush();
+		return true;
+	}
+	bool PassBlast(const std::string&, int weapon, const float (&at)[3], int owner, int projectile) override {
+		const int32_t by = owner != NONE_THERE ? owner : NONE;
+		book.Exploded(state, weapon, at, by, AllyOf(by), projectile, gs->frameNum, world, &world);
+		Flush();
+		return true;
+	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (callin == "AllowCommand") {
 			const bool ours = lua_toint(L, first + 3) == CMD_DISCHARGE;   // DESIGN: the call-in's fourth argument
@@ -553,19 +566,23 @@ private:
 		return Pending(L, r);
 	}
 
+	// a hit on the unit -> the damage that reaches it; stopped: and no impulse
+	float Struck(int32_t unit, float damage, int32_t weapon, int32_t projectile, int32_t attacker, bool& stopped) {
+		SH::ShieldBook::Hit h;
+		h.unit = unit;
+		h.weapon = weapon;
+		h.projectile = projectile;
+		h.attacker = attacker;
+		const CUnit* u = unitHandler.GetUnit(h.unit);
+		h.carrier = (u != nullptr && u->transporter != nullptr) ? u->transporter->id : NONE;
+		return book.PreDamaged(state, h, damage, gs->frameNum, stopped, world, world);
+	}
 	static int LPreDamaged(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		float damage = luaL_checkfloat(L, 2);
 		bool stopped = false;
 		if (r != nullptr) {
-			SH::ShieldBook::Hit h;
-			h.unit = luaL_checkint(L, 1);
-			h.weapon = IdOr(L, 3);
-			h.projectile = IdOr(L, 4);
-			h.attacker = IdOr(L, 5);
-			const CUnit* u = unitHandler.GetUnit(h.unit);
-			h.carrier = (u != nullptr && u->transporter != nullptr) ? u->transporter->id : NONE;
-			damage = r->book.PreDamaged(r->state, h, damage, gs->frameNum, stopped, r->world, r->world);
+			damage = r->Struck(luaL_checkint(L, 1), damage, IdOr(L, 3), IdOr(L, 4), IdOr(L, 5), stopped);
 		}
 		lua_pushnumber(L, damage);
 		lua_pushboolean(L, stopped);

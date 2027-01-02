@@ -37,6 +37,7 @@
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
 #include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
+#include "Game/KT1/Prof/FreezeHooks.h" // KT1 hook: freeze recorder
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
@@ -1059,6 +1060,7 @@ size_t CSound::LoadSoundBuffer(const std::string& path)
 	if (failureSet.find(path) != failureSet.end())
 		return 0;
 
+	KT1::Freeze::Note("sound", path.c_str()); // KT1 hook: freeze recorder
 	CFileHandler file("", "");
 
 	loadBuffer.clear();

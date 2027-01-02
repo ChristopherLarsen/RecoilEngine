@@ -4,9 +4,11 @@
 // count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <set>
@@ -136,8 +138,13 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "selection") {
-			if (popup) ClosePopup();
-			expanded = false;
+			auto now = M::Selection();
+			std::sort(now.begin(), now.end());
+			if (!Core::Input::KeepArmed(chosen, now)) {   // a lost unit closes nothing; Rebuild closes a popup no unit has any more
+				if (popup) ClosePopup();
+				expanded = false;
+			}
+			chosen = std::move(now);
 			markup.reset();
 			readyFor.clear();
 			dirty = true;
@@ -499,6 +506,7 @@ private:
 	Core::HudKit::OnBeat glowBeat;
 	float unshown = 0.0f;   // seconds the glows have still to move
 	bool expanded = false;
+	std::vector<int> chosen;                   // the selection of the last event, sorted
 	using Footer = std::pair<bool, bool>;
 	Footer buildButtons{};
 	static Footer BuildButtons() {

@@ -11,6 +11,9 @@
 
 namespace KT1::Core::Front {
 
+// a computer army's level or style; the first is the default
+inline constexpr std::initializer_list<const char*> AI_LEVEL_NAMES = {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech", "random", "adaptive"};
+
 // texts are string keys (literal: the text itself, development rows only)
 struct OptionChoice {
 	Value value;
@@ -117,7 +120,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.rows.back().choices.push_back({Value("removed"), "skirmish.off", ""});
 	o.Switch("Game", "civilian_reveal", 1, true, {1, 0});   // 15-041: reveal civilian structures by default
 	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
-	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech", "random", "adaptive"});
+	o.Named("AI", "ai_level", false, AI_LEVEL_NAMES);
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});
 	o.Switch("AI", "ai_replacement", 0, true, {0, 1});
 	{   // 15-038: the cheating AI's multipliers, 0.5 to 5.9 by tenths, 1.5 by default (PARITY:CheatMult, PARITY:BuildMult)

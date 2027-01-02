@@ -213,14 +213,20 @@ public:
 	void UnitTaken(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitTaken", u, oldTeam, newTeam); }
 	void UnitGiven(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitGiven", u, newTeam, oldTeam); }
 	void UnitDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer) override {
-		Tell("UnitDamaged", u, [&](lua_State* L) { Damage(L, *u, attacker, damage, weapon, projectile, paralyzer); });
+		const auto args = [&](lua_State* L) { Damage(L, *u, attacker, damage, weapon, projectile, paralyzer); };
+		if (!HitsDirect()) return Tell("UnitDamaged", u, args);
+		const Only only(*this, Fakes::Is(u));        // as Tell
+		const Rule::Blow hit = BlowOn(*u, attacker, damage, weapon, projectile, paralyzer);
+		Direct("UnitDamaged", [&](Rule* rule, const std::string& name) { return rule->PassHit(name, hit); }, args);
 	}
 	bool UnitPreDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer, float* newDamage, float* impulse) override {
 		const Only only(*this, Fakes::Is(u));
-		return Change("UnitPreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) { Damage(L, *u, attacker, d, weapon, projectile, paralyzer); });
+		const auto args = [&](lua_State* L, float d) { Damage(L, *u, attacker, d, weapon, projectile, paralyzer); };
+		if (!HitsDirect()) return Change("UnitPreDamaged", damage, newDamage, impulse, args);
+		return ChangeDirect("UnitPreDamaged", BlowOn(*u, attacker, damage, weapon, projectile, paralyzer), newDamage, impulse, &Rule::PassBlow, args);
 	}
 	bool FeaturePreDamaged(const CFeature* f, const CUnit* attacker, float damage, int weapon, int projectile, float* newDamage, float* impulse) override {
-		return Change("FeaturePreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) {
+		const auto args = [&](lua_State* L, float d) {
 			lua_pushnumber(L, f->id);
 			lua_pushnumber(L, f->def->id);
 			lua_pushnumber(L, f->team);
@@ -228,7 +234,11 @@ public:
 			lua_pushnumber(L, weapon);
 			lua_pushnumber(L, projectile);
 			LuaUtils::PushAttackerInfo(L, attacker);
-		});
+		};
+		if (!HitsDirect()) return Change("FeaturePreDamaged", damage, newDamage, impulse, args);
+		Rule::Blow blow{f->id, f->def->id, f->team, damage, false, weapon, projectile};
+		Struck(blow, attacker);
+		return ChangeDirect("FeaturePreDamaged", blow, newDamage, impulse, &Rule::PassPropBlow, args);
 	}
 	void UnitCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
 		const auto args = [&](lua_State* L) { OrderAsk::Push(L, u, c, player, fromSynced, fromLua); };
@@ -244,14 +254,30 @@ public:
 	void ProjectileDestroyed(const CProjectile* p) override { Shot("ProjectileDestroyed", *p, p->GetOwnerID()); }
 	bool Explosion(int weapon, const WeaponDef*, const CExplosionParams& e) override {
 		if (!Watched(&Core::Registry::LayerPass::blasts, blasts, weapon)) return false;
-		bool hidden = false;                         // the first yes: no effect is drawn
-		Each("Explosion", [&](lua_State* L) {
+		const auto args = [&](lua_State* L) {
 			lua_pushnumber(L, weapon);
 			for (const float v : {e.pos.x, e.pos.y, e.pos.z}) lua_pushnumber(L, v);
 			if (e.owner != nullptr) lua_pushnumber(L, e.owner->id);
 			else lua_pushnil(L);
 			lua_pushnumber(L, e.projectileID);
-		}, [&](lua_State* L, int first) { hidden = lua_toboolean(L, first) != 0; return hidden; });
+		};
+		bool hidden = false;                         // the first yes: no effect is drawn
+		const auto answer = [&](lua_State* L, int first) { hidden = lua_toboolean(L, first) != 0; return hidden; };
+		// a blast of no shot has an id that Lua's numbers do not hold exactly: it goes the old way, which alone says what a pass then reads
+		if (!HitsDirect() || e.projectileID > LUA_EXACT) {
+			Each("Explosion", args, answer);
+			return hidden;
+		}
+		if (!missing.empty()) return false;
+		const float at[3] = {e.pos.x, e.pos.y, e.pos.z};
+		const int owner = e.owner != nullptr ? e.owner->id : Rule::NONE_THERE;
+		const CallIn& c = PassesOf("Explosion");
+		for (const Listed& l : c.list) {
+			Rule* rule = Of(*l.pass);
+			if (rule == nullptr) continue;
+			if (!PassWatch::Watched(l.pass->name, "Explosion") && rule->PassBlast(l.pass->name, weapon, at, owner, static_cast<int>(e.projectileID))) continue;
+			if (Call(c, l, rule, lua_gettop(stack.L), [&] { args(stack.L); }, answer)) break;
+		}
 		return hidden;
 	}
 	bool CommandFallback(const CUnit* u, const Command& c) override {
@@ -387,12 +413,47 @@ private:
 			if (PassWatch::Watched(l.pass->name, callin) || !hears(rule, l.pass->name)) One(c, l, rule, args);
 		}
 	}
+	static constexpr uint32_t LUA_EXACT = 1u << 24;   // DESIGN: Lua's numbers are floats here: every whole number up to this is one
+	static bool HitsDirect() { return (Core::Move::matchSpeed.ruleDirect & Core::Move::RULE_HITS) != 0; }
+	static void Struck(Rule::Blow& blow, const CUnit* attacker) {
+		if (attacker == nullptr) return;
+		blow.attacker = attacker->id;
+		blow.attackerDef = attacker->unitDef->id;
+		blow.attackerTeam = attacker->team;
+	}
+	static Rule::Blow BlowOn(const CUnit& u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer) {
+		Rule::Blow blow{u.id, u.unitDef->id, u.team, damage, paralyzer, weapon, projectile};
+		Struck(blow, attacker);
+		return blow;
+	}
+	static void TakeChange(lua_State* L, int first, float& damage, float& push) {
+		if (lua_isnumber(L, first)) damage = lua_tofloat(L, first);
+		if (lua_gettop(L) > first && lua_isnumber(L, first + 1)) push = lua_tofloat(L, first + 1);
+	}
+	// as Change, but a pass that can answers in the engine
+	template<class Args> bool ChangeDirect(const char* callin, Rule::Blow blow, float* newDamage, float* impulse, bool (Rule::*answers)(const std::string&, Rule::Blow&), Args args) {
+		if (missing.empty()) {
+			const CallIn& c = PassesOf(callin);
+			const bool fakesOnly = std::exchange(fake, false);
+			for (const Listed& l : c.list) {
+				Rule* rule = !fakesOnly || l.seesFakes ? Of(*l.pass) : nullptr;
+				if (rule == nullptr) continue;
+				if (!PassWatch::Watched(l.pass->name, callin) && (rule->*answers)(l.pass->name, blow)) continue;
+				Call(c, l, rule, lua_gettop(stack.L), [&] { args(stack.L, blow.damage); }, [&](lua_State* L, int first) {
+					TakeChange(L, first, blow.damage, blow.push);
+					return false;
+				});
+			}
+		}
+		*newDamage = blow.damage;
+		*impulse = blow.push;
+		return blow.damage == 0.0f && blow.push == 0.0f;
+	}
 	// each pass gets the damage the one before returned; the last impulse given stands
 	template<class Args> bool Change(const char* callin, float damage, float* newDamage, float* impulse, Args args) {
 		float now = damage, push = 1.0f;
 		Each(callin, [&](lua_State* L) { args(L, now); }, [&](lua_State* L, int first) {
-			if (lua_isnumber(L, first)) now = lua_tofloat(L, first);
-			if (lua_gettop(L) > first && lua_isnumber(L, first + 1)) push = lua_tofloat(L, first + 1);
+			TakeChange(L, first, now, push);
 			return false;
 		}, true);
 		*newDamage = now;

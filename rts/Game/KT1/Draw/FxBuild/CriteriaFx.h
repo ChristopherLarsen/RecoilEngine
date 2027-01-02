@@ -176,10 +176,12 @@ enum class DeathBand : uint8_t { Small, Medium, Large, AirSmall, AirMedium, AirL
 
 enum class Timed : uint8_t { Main, Chain, Debris, Cloud, Scorch };
 struct TimedEvent { float at = 0.0f; Timed kind = Timed::Main; int32_t death = -1; Core::Fx::Vec3 pos; float radius = 0.0f; };
-struct Dying {                        // the model drawn until the main blast
+struct Dying {                        // a stand-in for the body until the main blast, while the unit's own hull is not there
 	int32_t unit = -1, defId = -1, team = 0, heading = 0;
 	Core::Fx::Vec3 pos;
 	float radius = 0.0f, from = 0.0f, until = 0.0f;
+	float stood = 0.0f;               // the last time its own hull was seen; 0: never
+	bool hull = false, gone = false;  // its own hull stands now: not drawn; it has left: its id may be another unit's
 };
 struct Plume { Core::Fx::Vec3 pos; float scale = 1.0f, until = 0.0f, next = 0.0f; };
 

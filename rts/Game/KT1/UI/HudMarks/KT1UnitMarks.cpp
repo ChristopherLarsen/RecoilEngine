@@ -224,7 +224,21 @@ private:
 		else return 0;
 		return 1;
 	}
+	// the unit under the pointer, for the checks alone: nothing is drawn round it (playtest 1290 bug 13, owner 2026-12-31), so the
+	// search through all units waits until one asks
+	void PickHover() {
+		last = {-1, last.sets, "hover", std::nullopt, Relation::None};
+		const auto mouse = U::Mouse();
+		const auto over = U::UnitNear(L, static_cast<int>(mouse.x), static_cast<int>(mouse.y));   // OR11: the pick square
+		if (!over) return;
+		const auto selection = M::Selection();
+		const bool chosen = std::find(selection.begin(), selection.end(), *over) != selection.end();
+		const auto r = HudMarks::RelationOf(L, *over);
+		// any unselected unit in sight, whichever side (20-017)
+		if (chosen || r != Relation::None) last = {*over, last.sets, chosen ? "selected" : "hover", std::nullopt, r};
+	}
 	int State() {                                  // unit, mode, rectangle, relation, thickness
+		PickHover();
 		if (last.unit < 0) return 0;
 		lua_pushinteger(L, last.unit);
 		lua_pushstring(L, last.mode);
@@ -410,8 +424,6 @@ private:
 		glEnable(GL_DEPTH_TEST);
 		glDepthMask(GL_TRUE);
 		glDepthFunc(GL_ALWAYS);
-		const auto mouse = U::Mouse();
-		const auto over = U::UnitNear(L, static_cast<int>(mouse.x), static_cast<int>(mouse.y));   // OR11: the pick square
 		// DESIGN (owner 2026-12-26: "There should be one type of selection reticle only"): InputReticle marks the selected units, whoever
 		// owns them (an observer's selection is never his own), so no bracket is drawn on one
 		const auto selection = M::Selection();
@@ -420,17 +432,6 @@ private:
 			if (selected(u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
 			Set(u, look.selected);
 			++last.sets;
-		}
-		if (over && selected(*over)) {
-			last.unit = *over;
-			last.mode = "selected";
-			last.relation = HudMarks::RelationOf(L, *over);
-		// any unselected unit in sight, whichever side (20-017). The original's hover pass asks for no class of unit; its
-		// capture without brackets on a tank (UI-GAP-028 R2) is a model that covers them
-		} else if (over) {
-			const auto r = HudMarks::RelationOf(L, *over);
-			// playtest 1290 bug 13 (owner 2026-12-31): nothing is drawn round it; only the selection has a reticle
-			if (r != Relation::None) last = {*over, last.sets, "hover", std::nullopt, r};
 		}
 		Leave();
 		glDepthFunc(GL_LEQUAL);

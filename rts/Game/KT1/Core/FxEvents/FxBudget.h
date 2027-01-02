@@ -57,6 +57,8 @@ public:
 	void Init(const BudgetConfig& config, float scale);   // after Rate is set; keeps its own copy
 	void SetScale(float scale);
 	void NewStep(int32_t step);
+	// for a caller that may pass over steps (the picture): a new second whenever one began since the step it came with last
+	void NewStep(int32_t step, int32_t before);
 	bool Admit(Priority priority, Refusal* why = nullptr);
 	bool AdmitUncapped(Priority priority);   // counted against the limits, refused only while the option is off
 	float ScaleValue() const { return scale; }

@@ -116,6 +116,12 @@ public:
 		return 0;
 	}
 
+	bool PassHit(const std::string&, const Blow& h) override {
+		const auto Or = [&h](int v) { return h.attacker != NONE_THERE ? v : CA::NONE; };
+		Run(false, [&](CA::Brain& b) { b.UnitDamaged(h.unit, h.def, h.team, Or(h.attacker), Or(h.attackerDef), Or(h.attackerTeam)); });
+		return true;
+	}
+
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Take", LTake);
 		LuaPushRawNamedCFunc(L, "Teams", LTeams);
@@ -228,7 +234,7 @@ private:
 			kept.push_back(std::move(e));
 		}
 		world.events.clear();
-		if (kept.size() > EVENTS) kept.erase(kept.begin(), kept.end() - static_cast<std::ptrdiff_t>(EVENTS));
+		if (kept.size() > 2 * EVENTS) kept.erase(kept.begin(), kept.end() - static_cast<std::ptrdiff_t>(EVENTS));
 	}
 
 	static void Put(lua_State* L, const char* key, float v) {

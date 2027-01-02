@@ -215,6 +215,12 @@ public:
 			{"UnitDestroyed", LBlastDied, {0, 6}}});   // DESIGN: the call-in's arguments
 	}
 
+	bool PassHit(const std::string&, const Blow& hit) override {
+		const CUnit* u = driven ? unitHandler.GetUnit(hit.unit) : nullptr;   // as CallInUnit
+		if (u != nullptr) Damaged(HitOn(*u, hit.attacker != NONE_THERE ? hit.attacker : NONE, hit.attacker != NONE_THERE ? hit.attackerTeam : NONE, hit.paralyzer));
+		return true;
+	}
+
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Hooks", LHooks);
 		LuaPushRawNamedCFunc(L, "LastKill", LLastKill);
@@ -420,6 +426,16 @@ private:
 		Drain();
 	}
 
+	static UnitDamage HitOn(const CUnit& u, int32_t attacker, int32_t attackerTeam, bool paralyzer) {
+		UnitDamage d;
+		d.unit = u.id;
+		d.unitDef = u.unitDef != nullptr ? u.unitDef->id : NONE;
+		d.team = u.team;
+		d.attacker = attacker;
+		d.attackerTeam = attackerTeam;
+		d.paralyzer = paralyzer;
+		return d;
+	}
 	// REQ MOV-014 R1, SPC-014 R3: a hit, as death_blast's UnitDamaged
 	void Damaged(const UnitDamage& d) {
 		BlastUnitDamaged(blast, Bx(), d, gs->frameNum, world);
@@ -472,14 +488,7 @@ private:
 		// order 1: after Veterancy (0) has recorded the lethal hit's share, which AirFall then pays (DS-000021)
 		SimHooks::AddUnitDamaged(NAME, 1, [this](const CUnit* u, const CUnit* a, float, int, int, bool paralyzer) {
 			if (driven) return;                                                        // death_blast calls BlastDamaged
-			UnitDamage d;
-			d.unit = u->id;
-			d.unitDef = u->unitDef != nullptr ? u->unitDef->id : NONE;
-			d.team = u->team;
-			d.attacker = a != nullptr ? a->id : NONE;
-			d.attackerTeam = a != nullptr ? a->team : NONE;
-			d.paralyzer = paralyzer;
-			Damaged(d);
+			Damaged(HitOn(*u, a != nullptr ? a->id : NONE, a != nullptr ? a->team : NONE, paralyzer));
 		});
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated), [this](const SimContext& c) {
 			c.events.ForEachRaised([&](const Core::SimHost::Event& e) {               // death_blast UnitCreated: an earlier unit's marks
@@ -679,14 +688,7 @@ private:
 		DamageRule* r = nullptr;
 		const CUnit* u = CallInUnit(L, r);
 		if (u == nullptr) return 0;
-		UnitDamage d;
-		d.unit = u->id;
-		d.unitDef = u->unitDef != nullptr ? u->unitDef->id : NONE;
-		d.team = u->team;
-		d.attacker = lua_isnumber(L, 2) ? lua_toint(L, 2) : NONE;
-		d.attackerTeam = lua_isnumber(L, 3) ? lua_toint(L, 3) : NONE;   // KT1 lint: allow number-label the Lua arguments
-		d.paralyzer = lua_toboolean(L, 4) != 0;   // KT1 lint: allow number-label the Lua arguments
-		r->Damaged(d);
+		r->Damaged(HitOn(*u, lua_isnumber(L, 2) ? lua_toint(L, 2) : NONE, lua_isnumber(L, 3) ? lua_toint(L, 3) : NONE, lua_toboolean(L, 4) != 0));   // KT1 lint: allow number-label the Lua arguments
 		return 0;
 	}
 	static int LBlastDied(lua_State* L) {

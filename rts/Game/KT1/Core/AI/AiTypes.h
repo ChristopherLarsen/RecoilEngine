@@ -179,7 +179,7 @@ std::string TraceText(const Event& e);                          // kt1_ai_trace:
 
 struct Vec { float x = 0, y = 0, z = 0; };
 struct Salvage { int orderId = NONE; float x = 0, z = 0, mass = 0, energy = 0; };
-struct Order { int id = 0; bool hasParam = false; float param = 0; int tag = 0; };
+struct Order { int id = 0; bool hasParam = false; float param = 0; int tag = 0; bool internal = false; };   // internal: the engine's own work for the order behind it
 struct MemoryRecord { int unit = NONE; float x = 0, z = 0; int def = NONE; bool dead = false; };
 // PARITY:DS-000216 (UnitCapCheckLess): the army's cap cost against its own cap
 inline bool NearCap(float used, float limit, float margin) { return used >= limit - margin; }
@@ -219,6 +219,8 @@ public:
 	virtual std::vector<Salvage> SalvageNear(int, float) { return {}; }
 	virtual int CommandCount(int unit) = 0;                     // NONE: no such unit; a factory: its new units' orders
 	virtual bool FirstCommand(int unit, Order& out) = 0;
+	virtual bool FirstGiven(int unit, Order& out) { return FirstCommand(unit, out); }   // past the engine's own work
+	virtual bool Paused(int) { return false; }                  // a pause is in front; a factory: of its production
 	virtual int FactoryCommandCount(int unit) = 0;              // 0: not a factory
 	virtual int Building(int unit) = 0;                         // what it builds now
 	virtual int Transporter(int unit) = 0;
@@ -229,6 +231,8 @@ public:
 	virtual std::string SightName(int unit, int ally) = 0;      // as Lua's tostring
 	virtual std::vector<MemoryRecord> Memory(int ally) = 0;     // ascending unit id
 	virtual bool SuiteAllows(int, int) { return true; }
+	virtual bool Barred(int, int) { return false; }             // (def, team) a support factory whose main factory does not stand
+	virtual bool MayMake(int, int, int) { return true; }        // (factory, def, team) the tier rule on a factory's products
 	virtual bool TestBuild(int def, const Vec& p) = 0;
 	virtual Vec BuildPos(int def, const Vec& p) = 0;
 	virtual bool PlacementRefuses(int def, const Vec& p, int team) = 0;   // PARITY:10-019 also refuses a site over a builder's queued one

@@ -622,3 +622,8 @@ KT1_CASE("FRONT-SETUP-UNIT-CAP", "1,000 is the standard match; 2,000 stays a cho
 	KT1_CHECK(restored("1500", false) == "1500");
 	KT1_CHECK(restored("500", true) == "500");
 }
+
+KT1_CASE("FRONT-SCRIPT-SAFE", "a value from another PC adds no key to the start script") {
+	KT1_CHECK(JoinScript("1.2.3.4", "8452;\nDemoFile=x", "Me", "").find("HostPort=8452DemoFile=x;") != std::string::npos);
+	KT1_CHECK(JoinScript("h", "1\r\nIsHost=1", "a", "").find("\nIsHost=1") == std::string::npos);
+}

@@ -23,7 +23,27 @@ namespace HA = KT1::Core::UnitAnim::Hatches;
 
 void CKT1UnitScript::HatchFired(int weapon) {
 	const int k = definition->hatches.Over(weapon, TubeSlot(weapon));
-	if (k >= 0 && k < static_cast<int>(state->hatches.size())) HA::Left(state->hatches[k]);
+	if (k >= 0 && k < static_cast<int>(state->hatches.size()) && HA::Left(state->hatches[k], definition->hatches.clip.seconds)) PoseHatch(k);
+}
+
+void CKT1UnitScript::PoseHatch(int k) {
+	const HA::Rig& rig = definition->hatches;
+	for (const auto& t : rig.clip.tracks) {
+		if (t.piece != rig.doors[k]) continue;
+		LocalModelPiece* p = pieces[t.piece];
+		const float offset = KT1::Core::UnitAnim::AraCommander::Sample(t.keys, state->hatches[k].time);
+		if (t.turn) {
+			float3 rotation = p->GetRotation();
+			rotation[t.axis] = Rad(offset);
+			p->SetRotation(rotation);
+			p->SetRotationNoInterpolation(false);
+		} else {
+			float3 position = p->GetPosition();
+			position[t.axis] = p->original->offset[t.axis] + offset;
+			p->SetPosition(position);
+			p->SetPositionNoInterpolation(false);
+		}
+	}
 }
 
 void CKT1UnitScript::HatchFrame() {
@@ -46,22 +66,6 @@ void CKT1UnitScript::HatchFrame() {
 			if (KT1::SiloApi::TubeOpen(unit->id, gun->weaponDef->id, tube, n, HA::CLEAR_S, unit->creationFrame)) want(tube);
 	}
 	for (size_t k = 0; k < hatches.size(); ++k) {
-		if (!HA::Step(hatches[k], rig.clip.seconds, STEP, due[k])) continue;
-		for (const auto& t : rig.clip.tracks) {
-			if (t.piece != rig.doors[k]) continue;
-			LocalModelPiece* p = pieces[t.piece];
-			const float offset = KT1::Core::UnitAnim::AraCommander::Sample(t.keys, hatches[k].time);
-			if (t.turn) {
-				float3 rotation = p->GetRotation();
-				rotation[t.axis] = Rad(offset);
-				p->SetRotation(rotation);
-				p->SetRotationNoInterpolation(false);
-			} else {
-				float3 position = p->GetPosition();
-				position[t.axis] = p->original->offset[t.axis] + offset;
-				p->SetPosition(position);
-				p->SetPositionNoInterpolation(false);
-			}
-		}
+		if (HA::Step(hatches[k], rig.clip.seconds, STEP, due[k])) PoseHatch(static_cast<int>(k));
 	}
 }

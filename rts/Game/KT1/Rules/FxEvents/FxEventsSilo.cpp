@@ -64,6 +64,7 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int
 	in.outerSpreadS = d.outer.spread;
 	if (m.shot) {
 		in.hasShot = 1;
+		in.shotOwner = m.shot->by;
 		in.shotX = m.shot->x;
 		in.shotZ = m.shot->z;
 		in.shotFromX = m.shot->sx;

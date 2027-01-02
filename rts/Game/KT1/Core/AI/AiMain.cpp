@@ -48,18 +48,23 @@ bool Brain::NearWater(float cx, float cz, Point2& out) {
 	return found;
 }
 
-void Brain::Setup(int team) {
+// takenOver: the army's base is at its start, wherever its commander went since
+void Brain::Setup(int team, bool takenOver) {
 	Team t;
 	t.team = team;
 	const Vec own = world.StartPos(team);
 	t.sx = own.x;
 	t.sz = own.z;
+	if (takenOver) world.GivenStart(team, t.sx, t.sz);
+	const bool placed = takenOver && t.sx >= 0;
 	std::string cuMove;
 	for (const int u : world.TeamUnits(team)) {
 		if (KindOf(u) != Kind::Cu) continue;
 		const Vec p = world.Position(u);
-		t.sx = p.x;
-		t.sz = p.z;
+		if (!placed) {
+			t.sx = p.x;
+			t.sz = p.z;
+		}
 		cuMove = DefOf(u).move;
 	}
 	const auto setting = config.settings.find(team);
@@ -244,7 +249,7 @@ void Brain::Adopt(int team) {
 		return;
 	}
 	if (state.teams.count(team) != 0) return;
-	Setup(team);
+	Setup(team, true);
 	Team& t = state.teams.at(team);
 	for (const int u : world.TeamUnits(team)) {
 		if (!Alive(u) || world.BuildProgress(u) < 1) continue;
@@ -253,6 +258,8 @@ void Brain::Adopt(int team) {
 		ResumeUnit(t, u, d.kind);
 	}
 }
+
+constexpr float ASSIST_MOST = 20;   // DESIGN: seconds at one factory without a look at other work
 
 void Brain::GameFrame(int f) {
 	const float now = static_cast<float>(f);
@@ -299,6 +306,11 @@ void Brain::GameFrame(int f) {
 				t.nextPoll.erase(u);
 				continue;
 			}
+			// a factory that came from another army is paused in the middle of its work; no task here ever pauses one
+			if (!d.mobileFactory && !world.BeingBuilt(u) && world.Paused(u)) {
+				world.Give(u, CMD_WAIT, {}, 0);
+				continue;
+			}
 			if (world.BeingBuilt(u) || world.Upgrading(u) || world.Building(u) != NONE) continue;
 			if (d.mobileFactory ? world.Transporter(u) != NONE || world.CommandCount(u) > 0 : world.FactoryCommandCount(u) > 0) continue;
 			Produce(t, u);
@@ -312,13 +324,22 @@ void Brain::GameFrame(int f) {
 						|| !Alive(u) || world.Transporter(u) != NONE || world.Upgrading(u)) continue;
 				if (world.CommandCount(u) > 0) {   // a guard never goes idle: end an assist job after the retask interval (AI-009-A)
 					const auto j = t.jobs.find(u);
-					if (j == t.jobs.end() || j->second.what != "assist" || now - j->second.start < Retask(A.engineer_retask)) continue;
+					if (j == t.jobs.end() || (j->second.what != "assist" && j->second.what != "help_upgrade") || now - j->second.start < Retask(A.engineer_retask)) continue;
+					const bool upgrade = j->second.what == "help_upgrade";
+					if (upgrade && world.Upgrading(j->second.target)) continue;
 					// A player or another task may have replaced the guard, or
 					// queued work behind it. Retire only this tagged assist order.
 					Order front;
+					// The engine puts its own repair in front of the guard while the factory makes
+					// a unit. It ends between two units, or after ASSIST_MOST; never forget the
+					// job before, or nothing ends the guard (code review C-ai, 2 January 2027).
 					if (!world.FirstCommand(u, front)) continue;
-					if (front.id == CMD_GUARD && front.hasParam &&
-							(j->second.target == NONE || front.param == static_cast<float>(j->second.target))) {
+					if (front.internal) {
+						if (!upgrade && now - j->second.start < F(ASSIST_MOST)) continue;
+						if (!world.FirstGiven(u, front)) continue;
+					}
+					if (front.id == CMD_GUARD && front.hasParam &&   // an upgraded factory's guards have moved to its new unit
+							(upgrade || j->second.target == NONE || !Valid(j->second.target) || front.param == static_cast<float>(j->second.target))) {
 						if (front.tag > 0) world.Give(u, CMD_REMOVE, {static_cast<float>(front.tag)}, 0);
 						else if (world.CommandCount(u) == 1) world.Give(u, CMD_STOP, {}, 0);
 						else continue;
@@ -496,7 +517,6 @@ void Brain::UnitFinished(int unit, int def, int team) {
 void Brain::UnitDamaged(int unit, int def, int team, int attacker, int attackerDef, int attackerTeam) {
 	Team* t = Find(team);
 	if (t == nullptr) return;
-	Use(*t);
 	if (attackerTeam == NONE || world.Allied(team, attackerTeam)) return;
 	const Def& hit = config.DefAt(def);
 	if (hit.canMove) return;
@@ -504,6 +524,7 @@ void Brain::UnitDamaged(int unit, int def, int team, int attacker, int attackerD
 	const auto until = t->defendUntil.find(unit);
 	if (until != t->defendUntil.end() && until->second > f) return;
 	t->defendUntil[unit] = f + F(5);   // DESIGN: the Lua's 5 s
+	Use(*t);
 	const Vec p = world.Position(unit);
 	const int ally = world.AllyOf(team);
 	float threat = 0;

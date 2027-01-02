@@ -57,7 +57,6 @@ struct StrategicLookConfig {          // "strategic"
 	float interceptor_climb = 220.0f; // DESIGN
 	float interceptor_climb_s = 0.667f;   // DESIGN
 	float min_liftoff_s = 0.5f;       // DESIGN
-	bool prep_glow = true;            // DESIGN
 	float trail_life = 3.0f;          // DESIGN
 	float flash_time = 0.9f;          // DESIGN
 	float flash_radius = 1400.0f;     // DESIGN
@@ -102,7 +101,6 @@ struct StrategicLookConfig {          // "strategic"
 		s.Field("interceptor_climb", interceptor_climb);
 		s.Field("interceptor_climb_s", interceptor_climb_s);
 		s.Field("min_liftoff_s", min_liftoff_s);
-		s.Field("prep_glow", prep_glow);
 		s.Field("trail_life", trail_life);
 		s.Field("flash_time", flash_time);
 		s.Field("flash_radius", flash_radius);
@@ -122,7 +120,7 @@ struct StrategicLookConfig {          // "strategic"
 	}
 };
 
-enum class StrategicEffect : uint8_t { Warning, Marker, Missile, Prep, Launch, Trail, Flash, Ring, Cloud, Crater, Shake, Burst };
+enum class StrategicEffect : uint8_t { Warning, Marker, Missile, Launch, Trail, Flash, Ring, Cloud, Crater, Shake, Burst };
 enum class Viewer : uint8_t { Own, Enemy, Spectator };
 
 struct EffectSwitches { bool particles = true, lights = true, decals = true, shake = true, reduceMotion = false; };
@@ -147,7 +145,6 @@ struct FlightPlan {                   // seconds
 };
 // the engine's own lights at a silo launch and on the missile, per warhead class: red, green, blue and strength (0: off)
 struct LaunchGlow {
-	float wait[4] = {1.0f, 0.45f, 0.15f, 1.0f};   // DESIGN: the pulsing ground disc between the order and the lift-off
 	float ring[4] = {1.0f, 0.7f, 0.4f, 1.0f};     // DESIGN: the ground ring at the lift-off
 	float lift[4] = {1.0f, 0.75f, 0.45f, 1.0f};   // DESIGN: the glow at the lift-off
 	float head[4] = {1.0f, 0.97f, 0.92f, 1.0f};   // DESIGN: the missile's head; its white core takes the strength only

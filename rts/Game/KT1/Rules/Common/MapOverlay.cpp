@@ -7,6 +7,7 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
+#include "System/SupComMatch.h"
 
 namespace KT1::MapOverlay {
 
@@ -39,10 +40,13 @@ void Config::Describe(Data::Schema& s) {
 const Row& Current() {
 	static Row row;
 	static std::string loaded;
+	static auto match = SupComMatch::Number();
 	static bool read = false;
 	const std::string name = gameSetup != nullptr ? gameSetup->mapName : std::string();
-	if (read && name == loaded) return row;
+	// the match too: another version of the game can have another row for the same map
+	if (read && name == loaded && match == SupComMatch::Number()) return row;
 	read = true;
+	match = SupComMatch::Number();
 	loaded = name;
 	row = Row();
 	CFileHandler file("data/kt1/map_terrain.json", SPRING_VFS_ZIP);

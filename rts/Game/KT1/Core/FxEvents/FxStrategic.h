@@ -47,6 +47,7 @@ struct MissileIn {
 	int32_t outerSteps = 1;
 	float outerSpreadS = 0.0f;
 	uint8_t hasShot = 0;               // tactical: a defence shot is after it
+	int32_t shotOwner = 0;             // the defence that fired it
 	float shotX = 0.0f, shotZ = 0.0f, shotFromX = 0.0f, shotFromZ = 0.0f;
 	uint8_t hasInterceptPos = 0;
 	float interceptX = 0.0f, interceptZ = 0.0f;

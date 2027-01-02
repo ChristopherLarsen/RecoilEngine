@@ -28,6 +28,8 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	bool PassShot(const std::string& name, bool made, int projectile, int owner, int weapon) override;
+	bool PassBlow(const std::string& name, Blow& blow) override;
+	bool PassBlast(const std::string& name, int weapon, const float (&at)[3], int owner, int projectile) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	bool PlayerMessage(const std::string& msg, int player) override;
@@ -97,6 +99,7 @@ public:
 	std::map<int32_t, Core::Commander::Shot> shots;   // [weapon def] the deputies' overcharges: rebuilt at load, not saved
 	std::map<int32_t, int32_t> shotDefs;              // [unit def] its weapon def in shots
 	bool IsShip(int32_t def) const { return ships.count(def) != 0; }
+	bool Untouchable(int32_t def) const { return def == static_cast<int32_t>(state.values.arrival.podDef) || IsShip(def); }   // the pod and the dropships never take damage
 
 private:
 	void BuildDefs();
