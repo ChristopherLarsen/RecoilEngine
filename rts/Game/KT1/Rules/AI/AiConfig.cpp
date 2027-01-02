@@ -220,6 +220,8 @@ void ReadDef(const UnitDef& ud, CA::Def& d) {
 	d.speed = ud.speed;
 	d.makeMass = ParamNumber(cp, "eco_production_mass", 0) + ud.resourceMake.metal;
 	d.makeEnergy = ParamNumber(cp, "eco_production_energy", 0) + ud.resourceMake.energy;
+	d.armed = ud.HasWeapons();
+	if (d.Generates()) d.kind = CA::Kind::Other;   // it parks: neither one of the base's generators nor of the army
 	d.transportTier = TransportTier(ud);
 	if (!ud.canfly && ud.pathType != -1u) {
 		if (const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud.pathType)) d.move = md->name;

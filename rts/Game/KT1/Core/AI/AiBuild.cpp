@@ -571,7 +571,7 @@ bool Brain::Withdraw(Team& t, int unit, const Vec& p) {
 		if (!enemy.canMove) continue;
 		if (enemy.canFly) ++in.airNear;
 		else ++in.landNear;
-		if (enemy.tier >= 4) in.giantNear = true;
+		if (enemy.tier >= 4 && !enemy.Generates()) in.giantNear = true;
 	}
 	if (!in.giantNear && in.airNear <= v.runCount && in.landNear <= v.runCount) return false;
 	int shelter = NONE;

@@ -87,10 +87,10 @@ void MarkGiantFactories(Config& c) {
 	for (Def& d : c.defs) d.gantryMade = false;
 	for (Def& d : c.defs) {
 		d.giantFactory = d.known && !d.canMove && !d.testOnly && !IsFactory(d.kind)
-			&& std::any_of(d.options.begin(), d.options.end(), [&c](int id) { return c.DefAt(id).Giant(); });
+			&& std::any_of(d.options.begin(), d.options.end(), [&c](int id) { return c.DefAt(id).Fights(); });
 		if (!d.giantFactory) continue;
 		for (const int id : d.options)
-			if (c.DefAt(id).Giant()) c.defs[static_cast<size_t>(id)].gantryMade = true;
+			if (c.DefAt(id).Fights()) c.defs[static_cast<size_t>(id)].gantryMade = true;
 	}
 }
 
@@ -100,7 +100,7 @@ int GantryFor(const Config& c, const Def& builder) {
 		const Def& d = c.DefAt(id);
 		if (!d.giantFactory) continue;
 		for (const int made : d.options)
-			if (c.DefAt(made).Giant() && std::find(own.begin(), own.end(), made) == own.end()) return id;
+			if (c.DefAt(made).Fights() && std::find(own.begin(), own.end(), made) == own.end()) return id;
 	}
 	return NONE;
 }
