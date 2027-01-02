@@ -197,10 +197,10 @@ KT1_CASE("MCH-CORE-PRESET-UPGRADES", "PARITY:MR6 (UnitsRestrictions.lua:181-216)
 		return out;
 	};
 	KT1_CHECK(banned({}) == "" && banned({{"restrict_presets", "nukes,air,shields,nonsense"}}) == "");   // the personal shield is not the original's bubble
-	KT1_CHECK(banned({{"restrict_presets", "teleport"}}).empty() && banned({{"restrict_presets", "upgrade_economy"}}) == "RES ");
+	KT1_CHECK(banned({{"restrict_presets", "teleport"}}) == "TELE " && banned({{"restrict_presets", "upgrade_economy"}}) == "RES ");
 	KT1_CHECK(banned({{"restrict_presets", "engineer_drones"}}) == "DRONE1 DRONE2 POD ");
 	KT1_CHECK(banned({{"restrict_presets", "cloak"}}) == "CLOAK " && banned({{"restrict_presets", "stealth_land"}}) == "CLOAK STEALTH ");
-	KT1_CHECK(banned({{"restrict_presets", "nukes,teleport"}, {"restrict_units", "tank, gun"}}) == "GUN ");   // by name as before
+	KT1_CHECK(banned({{"restrict_presets", "nukes,teleport"}, {"restrict_units", "tank, gun"}}) == "GUN TELE ");   // by name as before
 	std::vector<DefFacts> defs = {Def(1, "station", "2", false), Def(2, "stationx", "2", false), Def(3, "drone", "2"), Def(4, "mobilestealth", "2"), Def(5, "scout", "1"),
 		Def(6, "scoutx", "1"), Def(7, "boss", "4")};
 	const char* codes[] = {"T2-ENGSTN-A", "T2-ENGSTN-B-X", "T2-AIR-DRONE-B-A", "T2-LAND-STEALTH-X", "T1-LAND-SCOUT-Z", "T1-LAND-SCOUT-X", "T0-LAND-CMD-X"};
