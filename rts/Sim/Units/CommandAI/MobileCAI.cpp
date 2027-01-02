@@ -1344,7 +1344,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 	// KT1 hook: N45, as for a unit: the first weapon that can fire at the ground sets where the attacker stops
 	const CWeapon* const kt1Setter = KT1GroundWeapon(attackPos);
 	const float kt1Reach = (kt1Setter != nullptr) ? kt1Setter->range : owner->maxRange;
-	bool kt1Fires = false;   // KT1 hook: a gun that reaches farther fires on the way
+	bool kt1Fires = false;   // KT1 hook: a gun that reaches farther fires on the way and has tries left
 
 	for (CWeapon* w: owner->weapons) {
 		if (w->kt1Off || !w->Kt1ModeOn())
@@ -1356,7 +1356,8 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		if (!w->TryTargetHeading(attackHeading, attackTgtInfo))
 			continue;
 		if (kt1Setter != nullptr && w != kt1Setter && owner->moveState != MOVESTATE_HOLDPOS) {
-			kt1Fires |= owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
+			const bool takes = owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
+			kt1Fires |= takes && KT1::Core::Orders::GroundShotsAt(w->kt1GroundShots, w->kt1GroundX, w->kt1GroundZ, attackPos.x, attackPos.z) < KT1::Core::Orders::GROUND_TRIES;
 			continue;
 		}
 

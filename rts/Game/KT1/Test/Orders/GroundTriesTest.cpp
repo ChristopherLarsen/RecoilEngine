@@ -15,7 +15,7 @@ KT1_CASE("ORDERS-GROUND-WAY", "an attack on a point that cannot be reached ends 
 	KT1_CHECK(GroundWayNext(false, false, false, false, true) == GroundWay::SetOut);  // stopped in range, then pushed out of it
 	KT1_CHECK(GroundWayNext(false, false, false, false, false) == GroundWay::SetOut);
 	KT1_CHECK(GroundWayNext(false, true, false, false, false) == GroundWay::GoOn);    // nothing waits: it stands with its order
-	KT1_CHECK(GroundWayNext(false, true, false, true, true) == GroundWay::GoOn);      // its longer gun fires: the tries end it
+	KT1_CHECK(GroundWayNext(false, true, false, true, true) == GroundWay::GoOn);      // its longer gun has tries left
 }
 
 KT1_CASE("ORDERS-GROUND-TRIES", "after 3 shots at a point a queued order takes over; with none queued it fires on") {
