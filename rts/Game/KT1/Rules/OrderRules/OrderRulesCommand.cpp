@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -300,7 +301,10 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 			const bool down = sub != nullptr && sub->IsSubmergedOrdered();
 			const bool wanted = Rows::DiveWanted(has, has ? c.GetParam(X) : 0.0f, down);
 			// PARITY:orders.lua:383-416 (OR3c): a change of depth replaces the queue, with Shift too; already there, the queue stays
-			if (Rows::DiveClearsQueue(wanted, down)) Internal::Give(u.id, CMD_STOP, {}, 0);
+			if (Rows::DiveClearsQueue(wanted, down)) {
+				const SiloApi::KeepsWork missiles;   // the depth is no order to its silo
+				Internal::Give(u.id, CMD_STOP, {}, 0);
+			}
 			Internal::SetDive(u.id, wanted);
 			return false;
 		}
