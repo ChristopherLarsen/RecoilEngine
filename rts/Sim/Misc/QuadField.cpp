@@ -57,7 +57,7 @@ CR_BIND(CQuadField::Quad, )
 CR_REG_METADATA_SUB(CQuadField, Quad, (
 	CR_MEMBER(units),
 	CR_IGNORED(unitIds),
-	CR_IGNORED(teamUnits),
+	CR_MEMBER(teamUnits), // KT1: its order is not that of units (both erase by swapping the last in), and targets are picked in it
 	CR_MEMBER(features),
 	CR_MEMBER(projectiles),
 	CR_MEMBER(repulsers),
@@ -74,10 +74,6 @@ void CQuadField::Quad::PostLoad()
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifndef UNIT_TEST
 	Resize(teamHandler.ActiveAllyTeams());
-
-	for (CUnit* unit: units) {
-		spring::VectorInsertUnique(teamUnits[unit->allyteam], unit, false);
-	}
 #endif
 }
 
@@ -554,7 +550,6 @@ void CQuadField::CountTeamUnits()
 	numAllyTeams = teamHandler.ActiveAllyTeams();
 	allyTeamCellUnits.assign(numCellsX * ((numQuadsZ + CELL_QUADS - 1) / CELL_QUADS) * numAllyTeams, 0);
 
-	// from Quad::units, which unlike Quad::teamUnits is saved
 	for (size_t qi = 0; qi < baseQuads.size(); ++qi) {
 		for (const CUnit* unit: baseQuads[qi].units) {
 			allyTeamCellUnits[CellUnitsIndex(qi, unit->allyteam)] += 1;
