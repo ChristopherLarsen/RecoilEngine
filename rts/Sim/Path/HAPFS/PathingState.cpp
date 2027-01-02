@@ -9,6 +9,7 @@
 #include "Game/LoadScreen.h"
 #include "Net/Protocol/NetProtocol.h"
 
+#include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
@@ -993,13 +994,16 @@ std::uint32_t PathingState::CalcHash(const char* caller) const
 	const unsigned int hmChecksum = readMap->CalcHeightmapChecksum();
 	const unsigned int tmChecksum = readMap->CalcTypemapChecksum();
 	const unsigned int mdChecksum = moveDefHandler.GetCheckSum();
-	const unsigned int peHashCode = (hmChecksum + tmChecksum + mdChecksum + BLOCK_SIZE + PATHESTIMATOR_VERSION + (CMoveMath::SupComAdjacentSlopeOn()? 0: 1000)); // KT1: the old slope rule has its own cache
+	// KT1: what stands on the map. A loaded save places it later, and its file must not pass for a normal start's
+	const unsigned int bmChecksum = groundBlockingObjectMap.CalcChecksum();
+	const unsigned int peHashCode = (hmChecksum + tmChecksum + mdChecksum + bmChecksum + BLOCK_SIZE + PATHESTIMATOR_VERSION + (CMoveMath::SupComAdjacentSlopeOn()? 0: 1000)); // KT1: the old slope rule has its own cache
 
 	LOG("[PathingState::%s][%s] BLOCK_SIZE=%u", __func__, caller, BLOCK_SIZE);
 	LOG("[PathingState::%s][%s] PATHESTIMATOR_VERSION=%u", __func__, caller, PATHESTIMATOR_VERSION);
 	LOG("[PathingState::%s][%s] heightMapChecksum=%x", __func__, caller, hmChecksum);
 	LOG("[PathingState::%s][%s] typeMapChecksum=%x", __func__, caller, tmChecksum);
 	LOG("[PathingState::%s][%s] moveDefChecksum=%x", __func__, caller, mdChecksum);
+	LOG("[PathingState::%s][%s] blockMapChecksum=%x", __func__, caller, bmChecksum);
 	LOG("[PathingState::%s][%s] estimatorHashCode=%x", __func__, caller, peHashCode);
 
 	return peHashCode;
