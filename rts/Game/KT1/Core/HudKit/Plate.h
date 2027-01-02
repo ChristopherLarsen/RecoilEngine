@@ -82,7 +82,8 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 	}
 
 	// the step's slant at a height, `in` pixels inside its line, measured along a side
-	const float stepAt = std::clamp(style.stepAt, x0, std::max(x0, w - deep));
+	const float room = style.line + 1.0f, first = x0 + room;   // its edge line stays inside the box
+	const float stepAt = std::clamp(style.stepAt, first, std::max(first, w - deep - room));
 	const auto slant = [&](float y, float in) { return step > 0.0f ? stepAt + y - in : stepAt + deep - y + in; };
 	bool above = false;                  // the row stands beside the step
 	const auto left = [&](float y) {
