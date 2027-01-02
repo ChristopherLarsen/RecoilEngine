@@ -179,8 +179,10 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 	}
 	if (!seesShot) return;
 	auto& s = m.shot;
-	if (!s.on) {
+	if (!s.on || s.sx != e.shotFromX || s.sz != e.shotFromZ) {   // the first, or another defence's
 		s.on = true;
+		s.trail.clear();
+		s.look = large.ShotOf(DefName(e.shotDef));
 		s.sx = e.shotFromX;
 		s.sz = e.shotFromZ;
 		s.sy = view->GroundHeight(s.sx, s.sz) + 2.0f * MAP_UNIT;   // DESIGN
@@ -201,6 +203,8 @@ void StrategicRule::OnTacticalEnd(const Core::Fx::TacticalEnd& e, int step) {
 		Vec3 p{e.x, view->GroundHeight(e.x, e.z) + PEAK_CAP * 0.5f, e.z};   // DESIGN: half the cap
 		if (known && at->second.hasVis) p = at->second.vis;
 		tacticalBursts.push_back({p, now, May(StrategicEffect::Burst)});
+		if (known && at->second.shot.on && !at->second.shot.look.hit.empty() && May(StrategicEffect::Burst))   // the defence's own hit besides
+			PlayEffect(at->second.shot.look.hit, p, {0.0f, 1.0f, 0.0f}, true);
 	}
 	if (known) {
 		at->second.ended = step;

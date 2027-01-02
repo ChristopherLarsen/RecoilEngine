@@ -155,6 +155,20 @@ KT1_CASE("FXREL-TACTICAL-PATH", "a missile with its own path: the share of the w
 	KT1_CHECK_EQ(r.Get<TacticalPos>().progress, 0.05f);
 	KT1_CHECK_EQ(r.Get<TacticalPos>().hasHeight, 1);
 	KT1_CHECK_EQ(r.Get<TacticalPos>().height, 64.0f);
+	KT1_CHECK(r.Get<TacticalPos>().shot == 0 && r.Get<TacticalPos>().shotDef == -1);
+}
+
+KT1_CASE("FXREL-TACTICAL-SHOT", "a defence shot after a missile tells its defence's unit type") {
+	Rig r;
+	r.world.units[9].defId = 52;
+	MissileIn m;
+	m.key = 1;
+	m.hitStep = 10;
+	m.hasPos = m.hasShot = 1;
+	m.shotOwner = 9;
+	const std::array<MissileIn, 1> ms = {m};
+	RelayStrategic(r.state.strategic, r.config.strategic, ms, {}, {}, 2, r.query, r.out);
+	KT1_CHECK(r.Get<TacticalPos>().shot == 1 && r.Get<TacticalPos>().shotDef == 52);
 }
 
 KT1_CASE("FXREL-CHAIN", "a death's delay and chain are rolled from the unit id, in the Lua's order") {

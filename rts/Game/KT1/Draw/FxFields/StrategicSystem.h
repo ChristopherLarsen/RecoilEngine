@@ -91,7 +91,7 @@ private:
 		bool known = false, trailOn = false, hasVis = false, hasBefore = false;
 		Vec3 vis, before;
 		TrailLine trail;
-		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; } shot;
+		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; DefenceShotLook look; } shot;
 	};
 	struct Burst { Vec3 at; float t0 = 0.0f; bool on = false; };
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f, y = 0.0f; };   // y: LaunchPlace's

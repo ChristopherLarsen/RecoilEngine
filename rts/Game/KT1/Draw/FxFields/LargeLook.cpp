@@ -382,6 +382,17 @@ bool LargeLook::Read() {
 		const MissileKind k = kind == "strategic" ? MissileKind::Strategic : kind == "tactical" ? MissileKind::Tactical : MissileKind::Interceptor;
 		if (m.Told()) missiles[{k, unit}] = m;
 	});
+	Each(*t, "shots", [&](const Node& n) {
+		std::string slot;
+		DefenceShotLook s;
+		Get(n, "slot", slot);
+		Get(n, "beam", s.beam);
+		Get(n, "colour", s.colour);
+		Get(n, "width", s.width);
+		Get(n, "glow", s.glow);
+		Get(n, "hit", s.hit);
+		if (slot.size() == 1) shots[slot[0]] = s;
+	});
 	Each(*t, "tubes", [&](const Node& n) {
 		std::string unit;
 		Get(n, "unit", unit);

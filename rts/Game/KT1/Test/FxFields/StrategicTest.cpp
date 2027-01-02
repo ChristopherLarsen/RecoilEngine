@@ -287,6 +287,13 @@ KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the loo
 	KT1_CHECK(look.ClassOf("nothing") == nullptr);
 }
 
+KT1_CASE("STW-SHOT-OF", "a defence's shot has its race's look, by the slot in its name; the plain one without a row") {
+	LargeLook look;
+	look.shots['x'] = {.beam = true, .hit = "burn"};
+	KT1_CHECK(look.ShotOf("t2_abm_x").beam && look.ShotOf("t2_nav_cruiser_x").hit == "burn");
+	KT1_CHECK(!look.ShotOf("t2_abm_a").beam && look.ShotOf("").hit.empty());
+}
+
 KT1_CASE("STW-MISSILE-OF", "a launcher's missile has its model by kind: a submarine flies two") {
 	LargeLook look;
 	look.missiles[{MissileKind::Strategic, "t3_nav_strikesub_a"}] = {.model = "shots/a_nuke.s3o", .scale = 0.286f, .cutoff = 0.0f};

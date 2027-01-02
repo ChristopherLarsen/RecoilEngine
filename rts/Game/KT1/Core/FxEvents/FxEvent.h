@@ -322,6 +322,7 @@ struct TacticalPos {                    // [tac_pos]
 	uint8_t hasHeight = 0;              // 1: it flies its own path, at this height (elmos)
 	float height = 0.0f;
 	uint8_t shot = 0;                   // 1: a defence shot is after it
+	int32_t shotDef = -1;               // the defence's unit type; -1: it is gone
 	float shotX = 0.0f, shotZ = 0.0f, shotFromX = 0.0f, shotFromZ = 0.0f;
 	SeenMask seenMissile = 0, seenShot = 0;
 };
