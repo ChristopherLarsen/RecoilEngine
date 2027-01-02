@@ -2,6 +2,7 @@
 #ifndef KT1_UI_HUD_SELECT_SAME_IN_VIEW_H
 #define KT1_UI_HUD_SELECT_SAME_IN_VIEW_H
 
+#include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 
 namespace KT1::HudUnits {
@@ -16,8 +17,8 @@ inline std::vector<int> SameInView(lua_State* L, int team, int clicked) {
 	if (def == nullptr || TeamOf(clicked) != team) return result;
 	result.push_back(clicked);
 	for (const int id: OfTeam(team)) {
-		if (id == clicked || Of(L, id) != def || !Selectable(id) || !Drawn(id) || Transporter(id)) continue;
-		result.push_back(id);
+		if (id == clicked || Of(L, id) != def) continue;
+		if (Core::HudSelect::KindInView({true, Selectable(id), Drawn(id), Transporter(id).has_value()})) result.push_back(id);
 	}
 	return result;
 }

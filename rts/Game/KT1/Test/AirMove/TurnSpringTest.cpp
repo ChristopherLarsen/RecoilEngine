@@ -47,3 +47,15 @@ KT1_RATE_CASE("AIRMOVE-TURN-KINDS", "N49: a circling gunship (KTurn x 3) and a d
 	drone.Ticks(40, QUARTER, testCase.StepsPerSecond());
 	KT1_CHECK(Near(drone.angle, QUARTER, 0.01f) && Near(drone.rate, 0, 0.02f));   // and comes to rest
 }
+
+KT1_RATE_CASE("AIRMOVE-TURN-SATELLITE", "the satellite (1, 10) and the flying fortress come round slowly: half of any turn in 7 s, nine tenths in 23 s, never past it") {
+	for (const float turn : {0.5f, QUARTER, 3.0f}) {
+		Turner s{1, 10};
+		s.Ticks(70, turn, testCase.StepsPerSecond());
+		KT1_CHECK(Near(s.angle, 0.5f * turn, 0.02f * turn));
+		s.Ticks(160, turn, testCase.StepsPerSecond());
+		KT1_CHECK(Near(s.angle, 0.9f * turn, 0.02f * turn));
+		s.Ticks(600, turn, testCase.StepsPerSecond());
+		KT1_CHECK(Near(s.angle, turn, 0.01f * turn) && s.most <= turn);
+	}
+}

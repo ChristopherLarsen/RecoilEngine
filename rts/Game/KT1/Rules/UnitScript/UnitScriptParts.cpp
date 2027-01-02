@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitScript: parts the descriptor names one by one: engine pods, flaps, and guns that go where another one points
+// KT1 UnitScript: parts the descriptor names one by one: engine pods, flaps, fins, and guns that go where another one points
 // (Core/UnitScript/MovingParts.h). None of them has a state of its own, so a save needs nothing for them.
 #pragma GCC optimize("fp-contract=off")
 
@@ -9,6 +9,8 @@
 #include "Game/KT1/Core/UnitScript/MovingParts.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Units/Unit.h"
 #include "System/Log/ILog.h"
 
@@ -31,6 +33,10 @@ void CKT1UnitScript::ReadParts(const US::Desc& D, const std::function<int(const 
 		const float port = modelX[p] >= 0 ? 1.0f : -1.0f;
 		out.flapParts.push_back({p, port, {flap.axis[0], port * flap.axis[1], port * flap.axis[2]}});
 	}
+	int port = 0, starboard = 0;
+	for (const US::Fin& fin : US::ReadFins(D.Str("fins")))
+		if (const int p = named("fins", fin.name); p >= 0)
+			out.finParts.push_back({p, fin.x >= 0 ? port++ : starboard++, fin.x * out.scale, fin.y * out.scale, Rad(fin.degrees)});
 	for (const US::Follow& f : US::ReadFollows(D.Str("follow"))) {
 		const int p = named("follow", f.name);
 		const int yaw = f.yaw.empty() ? -1 : named("follow", f.yaw), pitch = f.pitch.empty() ? -1 : named("follow", f.pitch);
@@ -51,6 +57,24 @@ void CKT1UnitScript::FlightParts() {
 		const float turn = Rad(US::FlapDegrees(flying, flap.port, U.turn, climb));
 		for (int axis = 0; axis < 3; ++axis)   // DESIGN: x, y, z
 			if (flap.axis[axis] != 0) Turn(flap.piece, axis, Rad(US::FLAP_RATE) * math::fabs(flap.axis[axis]), turn * flap.axis[axis]);
+	}
+}
+
+void CKT1UnitScript::Fins() {
+	const Definition& d = *definition;
+	if (d.finParts.empty()) return;
+	struct { float sin(float a) const { return math::sin(a); } float cos(float a) const { return math::cos(a); } } const trig{};
+	const UA::UnitState& U = state->unit;
+	const float vs = unit->GetTransporter() == nullptr ? U.vs : 0.0f;
+	constexpr float AHEAD = 1.2f, LEAST = 0.05f;   // DESIGN: there a little before the next pose, as the walk clips; the least speed
+	const float rate = AHEAD / std::max(U.dt, LEAST);
+	for (const auto& fin : d.finParts) {
+		const US::FinPose to = US::FinAt(trig, fin.x, fin.y, fin.most, fin.order, U.t, vs, U.vmax);
+		const LocalModelPiece& piece = unit->localModel.pieces[fin.piece];
+		const float3 moved = piece.GetPosition() - piece.original->offset;
+		Turn(fin.piece, 2, std::max(LEAST, math::fabs(to.turn - piece.GetRotation().z) * rate), to.turn);
+		Move(fin.piece, 0, std::max(LEAST, math::fabs(to.dx - moved.x) * rate), to.dx);
+		Move(fin.piece, 1, std::max(LEAST, math::fabs(to.dy - moved.y) * rate), to.dy);
 	}
 }
 

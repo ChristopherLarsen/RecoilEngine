@@ -122,3 +122,13 @@ KT1_CASE("ANM-LINK-BIND", "native binding translates model indices to script slo
 	KT1_CHECK_EQ(Link::Cell(2), 16.0f);
 	KT1_CHECK_EQ(Link::Cell(6), 48.0f);
 }
+
+KT1_CASE("ANM-LINK-EAST", "a model whose east and west plugs have each other's names gets them, and their lamps, changed round") {
+	using namespace KT1::Core::UnitAnim;
+	LinkSaved m;
+	for (int k = 0; k < N_LINK_PIECE; ++k) m.pieces[k] = k + 1;
+	Link::EastIsEast(m, 3.1f);
+	KT1_CHECK(m.pieces[1] == 2 && m.pieces[3] == 4);
+	Link::EastIsEast(m, -3.1f);
+	KT1_CHECK(m.pieces[0] == 1 && m.pieces[1] == 4 && m.pieces[2] == 3 && m.pieces[3] == 2 && m.pieces[5] == 8 && m.pieces[7] == 6);
+}
