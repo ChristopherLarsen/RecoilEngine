@@ -72,7 +72,7 @@ bool ReadLeaver(int unit, int def, int factory, int factoryDef, CR::T36::Leaver&
 	const UnitDef* built = unitDefHandler->GetUnitDefByID(def);
 	const UnitDef* kind = unitDefHandler->GetUnitDefByID(factoryDef);
 	if (kind == nullptr) return false;
-	out.factory = CR::T36::KindOf(kind->name);
+	out.factory = CR::T36::KindOf(kind->ident);
 	if (out.factory != CR::T36::Kind::AirFactory && out.factory != CR::T36::Kind::Dock) return false;
 	const CUnit* f = unitHandler.GetUnit(factory);
 	if (built == nullptr || f == nullptr || unitHandler.GetUnit(unit) == nullptr) return false;
