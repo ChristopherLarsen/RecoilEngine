@@ -28,6 +28,7 @@
 #include "Game/KT1/Rules/Settle/SettleApi.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -74,10 +75,12 @@ public:
 			CUnit* u = unitHandler.GetUnit(id);
 			if (u == nullptr) continue;
 			// under way from the order on, before it has any speed, and while it only turns
-			const bool underWay = u->moveType != nullptr && u->moveType->progressState == AMoveType::Active;
+			const auto* mover = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+			const bool atStop = mover != nullptr && mover->CoverHolding() && !mover->StartedAsFollower();   // beyond a crowd on its goal: it stands, its order open
+			const bool underWay = u->moveType != nullptr && u->moveType->progressState == AMoveType::Active && !atStop;
 			const ST::Input in{ST::Ready(u->beingBuilt, u->IsStunned(), u->GetTransporter() != nullptr),
 				underWay || ST::Moves(u->speed.SqLength(), GAME_SPEED), u->pos.x, u->pos.z,
-				u->commandAI != nullptr && !u->commandAI->commandQue.empty()};
+				!atStop && u->commandAI != nullptr && !u->commandAI->commandQue.empty()};
 			const bool held = state.Held(id);
 			if (state.Step(id, in, f, waits[u->unitDef->id], rises[u->unitDef->id])) Economy::SetProductionOff(context, id, !state.Settled(id));
 			if (state.Held(id)) u->kt1MotionLock = true;
