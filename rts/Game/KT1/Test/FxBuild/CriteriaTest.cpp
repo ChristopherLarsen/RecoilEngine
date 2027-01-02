@@ -207,6 +207,26 @@ KT1_CASE("FXC-DEATH-PLAN", "a death queues the planned blasts and keeps the mode
 	KT1_CHECK_EQ(rig.s.stats.deaths, 1u);
 }
 
+KT1_CASE("FXC-DEATH-HULL", "no second body while the killed unit's own hull stands, nor after a hull that stood through its death") {
+	static bool stands;
+	for (const float hull : {0.0f, 0.2f, 0.9f}) {     // removed at once, the land delay, a death animation
+		Rig rig;
+		rig.env.hull = [](const void*, int32_t unit, int32_t defId) { return stands && unit == 77 && defId == 5; };
+		rig.Die(Fx::DeathMedium::Land, 3.0f);
+		rig.s.dying[0].until = 5.0f;
+		for (int i = 0; i <= 15; i++) {
+			const float age = 0.1f * static_cast<float>(i);
+			stands = age <= hull && hull > 0.0f;
+			rig.Step(3.0f + age, 1 + i);
+			if (hull > 0.5f && !stands) KT1_CHECK(rig.s.dying.empty());
+			else KT1_CHECK(rig.s.dying.size() == 1 && rig.s.dying[0].hull == stands);
+		}
+		stands = true;     // another unit of the same kind with its number
+		rig.Step(4.6f, 20);
+		KT1_CHECK(rig.s.dying.empty() || !rig.s.dying[0].hull);
+	}
+}
+
 KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks for a mark and leaves a cloud and plumes") {
 	Rig rig;
 	const Fx::DeathChain plan = rig.Plan(Fx::DeathMedium::Land);

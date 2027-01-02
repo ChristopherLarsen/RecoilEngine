@@ -324,6 +324,17 @@ int32_t Debris(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& sha
 	return n;
 }
 
+// The engine draws a killed unit for as long as it stands, in its death's own pose. A stand-in over it is a second, darker body
+// that does not move (1297: the black hull of the first second).
+static void StepDying(std::vector<Dying>& dying, const CriteriaEnv& env, float now) {
+	for (Dying& g : dying) {
+		g.hull = !g.gone && env.hull != nullptr && env.hull(env.world, g.unit, g.defId);
+		if (g.hull) g.stood = now;
+		else g.gone = true;
+	}
+	std::erase_if(dying, [now](const Dying& g) { return now > g.until || (g.gone && g.stood - g.from > Crit::HULL_DEATH_S); });
+}
+
 void StepCriteria(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c, const ShakeConfig& shake,
 	const CriteriaEnv& env, float now, uint32_t frame, std::vector<DeathMarkAsk>& marks) {
 	Step st{s, book, c, shake, env, now, frame, marks};
@@ -336,7 +347,7 @@ void StepCriteria(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c,
 			Pool(s, CriteriaPool::Smoke), s.random);
 	}
 	Forget(st);
-	std::erase_if(s.dying, [now](const Dying& g) { return now > g.until; });
+	StepDying(s.dying, env, now);
 }
 
 } // namespace KT1::FxBuild
