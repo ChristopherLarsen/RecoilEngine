@@ -1400,7 +1400,8 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 
 	auto& mm = unitMinMaxHeights[unit->id];
 
-	if (!CanReceiveTracks(decalPos) || (unit->IsInWater() && !unit->IsOnGround())
+	// KT1 hook: a unit in the making, or hidden, lays none: a mobile factory carries its product along in its bay
+	if (unit->beingBuilt || unit->noDraw || !CanReceiveTracks(decalPos) || (unit->IsInWater() && !unit->IsOnGround())
 	|| !KT1::Core::TerrainTypes::TreadsOnGround(CGround::GetHeightReal(decalPos.x, decalPos.z, false))) { // KT1 hook: tread-seabed, none under water as the original
 		decalOwners.erase(unit); // restart with new decal next time
 		mm = {};
