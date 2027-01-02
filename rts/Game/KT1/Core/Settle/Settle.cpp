@@ -9,10 +9,10 @@ namespace KT1::Core::Settle {
 
 namespace {
 
-// down while settled, up while not; held from the order on, before it has begun to drive, until the body is up
-void Body(Unit& u, bool ordered, int32_t riseSteps) {
+// down while settled, up while not; held until the body is up (and from the start of a move: Hold)
+void Body(Unit& u, int32_t riseSteps) {
 	u.down = u.settled ? std::min(u.down + 1, riseSteps) : std::max(u.down - 1, 0);
-	u.held = u.down > 0 && (!u.settled || ordered);
+	u.held = u.down > 0 && !u.settled;
 }
 
 } // namespace
@@ -26,7 +26,7 @@ bool State::Step(int32_t unit, const Input& in, int32_t step, int32_t waitSteps,
 	if (!in.ready || in.moving || drifted) {
 		u.stillSince = NOT_STILL;
 		u.settled = false;
-		Body(u, in.ordered, riseSteps);
+		Body(u, riseSteps);
 		return first || was;
 	}
 	if (u.stillSince == NOT_STILL) {
@@ -35,7 +35,7 @@ bool State::Step(int32_t unit, const Input& in, int32_t step, int32_t waitSteps,
 		u.z = in.z;
 	}
 	if (!was && step - u.stillSince >= waitSteps) u.settled = true;
-	Body(u, in.ordered, riseSteps);
+	Body(u, riseSteps);
 	return first || u.settled != was;
 }
 

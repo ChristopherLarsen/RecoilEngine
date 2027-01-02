@@ -75,9 +75,9 @@ KT1_CASE("SETTLE-INCOME", "the ledger books all it makes while settled and nothi
 	KT1_CHECK(ledger.Booked(1).m == 0 && ledger.Booked(1).e == 0 && ledger.Rates(1, 1, false).made.e == 0);
 }
 
-KT1_CASE("SETTLE-RISE", "with an order it is held until the body is up again, and only for as long as it had gone down") {
+KT1_CASE("SETTLE-RISE", "on the move it is held until the body is up again, and only for as long as it had gone down") {
 	constexpr int32_t RISE = 60;
-	constexpr Input ORDERED{true, false, 100, 200, true}, DRIVES{true, true, 100, 200, true};
+	constexpr Input DRIVES{true, true, 100, 200};
 	State s;
 	int32_t at = 0;
 	const auto run = [&](const Input& in, int32_t steps) { for (int32_t i = 0; i < steps; ++i) s.Step(1, in, at++, WAIT, RISE); };
@@ -85,9 +85,8 @@ KT1_CASE("SETTLE-RISE", "with an order it is held until the body is up again, an
 	run(DRIVES, 5);
 	KT1_CHECK(!s.Held(1));                                   // never down: nothing to wait for
 	run(STILL, WAIT + 200);
-	KT1_CHECK(s.Settled(1) && !s.Held(1));                   // settled with no order: not held, a push still moves it
-	run(ORDERED, 1);
-	KT1_CHECK(s.Held(1));                                    // from the order on, before it is under way
+	KT1_CHECK(s.Settled(1) && !s.Held(1));                   // settled and no move: not held, whatever its queue; a push still moves it
+	KT1_CHECK(s.Hold(1));                                    // a move starts
 	KT1_CHECK(heldFor() == RISE - 1 && !s.Settled(1));
 	run(STILL, WAIT + 20);                                   // settled at the wait's last step, so down for 20
 	KT1_CHECK(s.Settled(1) && heldFor() == 20 - 1);
@@ -107,24 +106,21 @@ KT1_CASE("SETTLE-AT-ONCE", "a move that starts after the rule's turn holds the u
 	for (int32_t f = 0; f <= WAIT + 9; ++f) s.Step(1, STILL, f, WAIT, 60);
 	KT1_CHECK(s.Settled(1) && !s.Held(1));
 	KT1_CHECK(s.Hold(1) && s.Held(1));                       // ten steps down, and no step between
-	const Input ordered{true, false, 100, 200, true};
 	int32_t held = 0;
-	for (int32_t f = WAIT + 10; s.Held(1) && held < 100; ++f) { s.Step(1, {true, true, 100, 200, true}, f, WAIT, 60); ++held; }
+	for (int32_t f = WAIT + 10; s.Held(1) && held < 100; ++f) { s.Step(1, BUSY, f, WAIT, 60); ++held; }
 	KT1_CHECK(held == 10);                                   // as long as it went down, no longer for the early hold
 	KT1_CHECK(!s.Hold(1));                                   // up: it drives at once
 	for (int32_t f = 200; f <= 200 + WAIT + 9; ++f) s.Step(1, STILL, f, WAIT, 60);
 	KT1_CHECK(s.Hold(1));
 	s.Step(1, STILL, 210 + WAIT, WAIT, 60);                  // the move came to nothing: let go again, still settled
 	KT1_CHECK(!s.Held(1) && s.Settled(1));
-	s.Step(1, ordered, 211 + WAIT, WAIT, 60);
-	KT1_CHECK(s.Held(1));
 	for (int32_t f = 0; f <= WAIT; ++f) s.Step(2, STILL, f, WAIT);
 	KT1_CHECK(!s.Hold(2));                                   // a def without a rise time
 }
 
 KT1_CASE("SETTLE-SAVE", "the saved state comes back, writes the same bytes and goes on in step; a cut chunk is refused") {
 	State a;
-	a.Step(3, STILL, 0, WAIT); a.Step(3, STILL, 90, WAIT); a.Step(4, STILL, 0, WAIT, 60); a.Step(4, {true, false, 100, 200, true}, 90, WAIT, 60); a.Step(7, At(5, 6), 50, WAIT); a.Step(9, BUSY, 90, WAIT);
+	a.Step(3, STILL, 0, WAIT); a.Step(3, STILL, 90, WAIT); a.Step(4, STILL, 0, WAIT, 60); a.Step(4, STILL, 90, WAIT, 60); a.Hold(4); a.Step(7, At(5, 6), 50, WAIT); a.Step(9, BUSY, 90, WAIT);
 	KT1::Core::Registry::Writer w; a.Save(w);
 	const std::string bytes = w.Bytes();
 	State b;
