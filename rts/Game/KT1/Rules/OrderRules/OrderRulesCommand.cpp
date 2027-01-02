@@ -25,6 +25,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Lua/SupComTargeting.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
@@ -352,7 +353,7 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 					.targetMarker = Core::Orders::FirstFerry(*state, other->id) != Core::Orders::NO_UNIT,
 					.targetFerrying = its != Core::DenseIndex::NONE && state->ferry[its].active, .self = other == &u});
 			}
-			if (Core::Orders::EndsFerryRoute(ask.kind, c.IsInternalOrder(), join)) Internal::EndFerry(u.id);
+			if (Core::Orders::EndsFerryRoute(ask.kind, c.IsInternalOrder(), join, u.commandAI->IsAttackCapable())) Internal::EndFerry(u.id);
 			return true;
 		}
 		case Condition::HeldIdleMode: {

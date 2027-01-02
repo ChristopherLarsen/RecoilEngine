@@ -87,6 +87,16 @@ void MarkBlockChange(const SimContext& context, float x, float z, float radius);
 // ---- ferry routes (ORD-007 R4, R5) ---------------------------------------------------------------------------------
 
 bool HasFerry(const SimContext& context, int transport);
+// while one stands, an order given is a rule's own and ends no ferry (the EndsFerry row)
+class FerryStays {
+public:
+	FerryStays();
+	~FerryStays();
+	FerryStays(const FerryStays&) = delete;
+	FerryStays& operator=(const FerryStays&) = delete;
+private:
+	bool before = false;
+};
 int FerryMarker(const SimContext& context, int transport);         // -1: no route
 int FerryEndMarker(const SimContext& context, int transport);      // always -1: a route has one marker (UI-GAP-024 R4)
 void FerryWaiting(const SimContext& context, int transport, std::vector<int>& units);   // in arrival order, appended

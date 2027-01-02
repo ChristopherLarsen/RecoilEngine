@@ -26,6 +26,7 @@
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Orders/AttackReach.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
@@ -94,6 +95,7 @@ bool AirAttack::Load(Core::Registry::Reader& r, uint32_t version) {
 }
 void AirAttack::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
 	giving = true;
+	const Orders::FerryStays ferry;
 	const int picked = u.commandAI->kt1PickedTarget;   // IN2: the next pass at its own pick stays its own
 	Doors::Order(u, cmd, params, options);
 	u.commandAI->kt1PickedTarget = picked;   // KT1 lint: allow direct-write the users have no check mode
@@ -167,6 +169,7 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s, int32_t f) {
 			if (owned) s.nextAfter = f + 1;   // the gun looks again on its own interval
 			return;
 		}
+		const Orders::FerryStays ferry;   // its own pick, not the player's order: a transport that waits at its beacon keeps the route
 		Doors::Order(g, CMD_ATTACK, {static_cast<float>(next)});
 		g.commandAI->kt1PickedTarget = next;   // IN2; KT1 lint: allow direct-write the users have no check mode
 	}

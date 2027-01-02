@@ -149,6 +149,7 @@ public:
 	bool KT1GhostOver();               // the front attack was on a ghost that no longer stands: the order ended
 	virtual bool KT1DriveOn() { return false; } // a drive to the last spot is queued behind the front order
 	void KT1RemoveFront();             // the front order goes and is not repeated
+	bool IsAttackCapable() const;   // public: KT1's order rules ask it
 	float3 KT1PatrolAnchor(bool shift) const; // KT1 hook: where a new patrol starts (queue tail with shift, else here)   // public: KT1Formations calls it
 	void KT1GiveRallyOrder(const Command& c); // KT1 hook ORD-004 v14 R16: a factory rally order given on as the player's
 protected:
@@ -157,7 +158,6 @@ protected:
 	// return true by default so non-AirCAI's trigger FinishCommand
 	virtual bool SelectNewAreaAttackTargetOrPos(const Command& ac) { return true; }
 
-	bool IsAttackCapable() const;
 	bool SkipCrashingTarget(const CUnit* target) const;
 	bool SkipParalyzeTarget(const CUnit* target) const;
 
