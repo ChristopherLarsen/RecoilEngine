@@ -231,6 +231,28 @@ KT1_CASE("RACEW-NEEDLE", "builders of every race draw the hot needle; one whose 
 	}
 }
 
+KT1_CASE("RACEW-END-FLOOR", "a floor a little over the beam's end hides neither the end nor half of its glow, and both stay where they were on the screen") {
+	const WorkView v = Eye();
+	for (const bool needle : {false, true}) {
+		CutRig rig;
+		const Fx::Vec3 from{60, 30, 0}, at{60, 5, 0};
+		rig.s.cuts.push_back({from, at, 3, Core::Human, true, needle});
+		RaceWorkDraw out;
+		DrawCuts(rig.s, rig.c, v, out);
+		const float contact = needle ? rig.c.cut.needle_contact : rig.c.cut.contact;
+		float lowest = 1e9f, widest = 0.0f;
+		for (const auto* list : {&out.veil, &out.light}) {
+			for (const ReclaimVertex& p : *list) {
+				lowest = std::min(lowest, p.pos[1]);
+				const float k = (v.eye.y - at.y) / (v.eye.y - p.pos[1]);   // where the eye sees it on the level of the end
+				if (p.pos[1] < at.y + 2.1f) widest = std::max(widest, std::abs(v.eye.x + (p.pos[0] - v.eye.x) * k - at.x));
+			}
+		}
+		KT1_CHECK(lowest > at.y + 1.7f);
+		KT1_CHECK(widest > 0.9f * contact && widest < 1.3f * contact);
+	}
+}
+
 KT1_CASE("RACEW-NEEDLE-EDGE", "its end runs on the model's outline at the height being built, or where a rising one leaves the fire, without a jump") {
 	for (const bool rises : {false, true}) {
 		NeedleRig rig;

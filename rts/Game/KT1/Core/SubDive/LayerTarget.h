@@ -24,6 +24,11 @@ constexpr bool LayerAllows(unsigned int targetCat, unsigned int onlyCat, bool wa
 	return waterWeapon || ownerUnder || !targetUnder;
 }
 
+// Whether a weapon of a ship that dives has any target in the ship's layer now: dived, only a weapon for under water (a torpedo) and one
+// that fires from there (a submarine's missiles) do, the same targets as at the surface. PARITY: the original's weapons name their targets
+// per layer of the shooter, and the deck guns and anti-air racks name none for Sub
+constexpr bool ShooterLayerHasTargets(bool down, bool waterWeapon, bool fireSubmersed) { return !down || waterWeapon || fireSubmersed; }
+
 // DS-000162 (PARITY:faf-re UnitWeapon::CanAttackTarget, a ground target needs the Land or Water layer): a weapon that takes
 // aircraft only cannot fire at a point on the ground
 // PARITY:DS-000198 (UnitWeapon::CanAttackTarget, CannotAttackGround): noGround, the weapon takes no point on the ground whatever

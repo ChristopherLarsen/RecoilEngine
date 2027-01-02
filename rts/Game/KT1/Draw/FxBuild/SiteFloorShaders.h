@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 FxBuild: the shaders of SiteFloor.cpp, the only file that includes them.
+// KT1 FxBuild: the shaders of SiteFloor.cpp, the only file that includes them beside their test.
 
 #ifndef KT1_SITE_FLOOR_SHADERS_H
 #define KT1_SITE_FLOOR_SHADERS_H
@@ -15,8 +15,10 @@ layout (location = 4) in vec4 ink;      // the line's colour, race
 uniform mat4 viewProj;
 uniform sampler2D heightTex;
 uniform vec2 mapSize;
+uniform vec4 eye;                       // the camera; w: how far to it the ground may hide the pattern, a share of the way
 out vec2 at;                            // from the middle, in the site's own axes, elmos
 flat out vec4 vPlace, vState, vTurn, vInk;
+out vec4 depths;                        // z and w of the point, and of the one that much nearer
 void main() {
 	vec2 reach = place.zw * 1.3 + 2.0;
 	at = corner * reach;
@@ -25,7 +27,9 @@ void main() {
 	vec2 huv = clamp(xz / mapSize, 0.0, 1.0) * (hs - 1.0) / hs + 0.5 / hs;
 	// a pool is level, and the ground shows where it is higher; on a factory's pad the unit's own height counts
 	float y = turn.z > 0.5 ? state.x : max(texture(heightTex, huv).r, state.x);
-	gl_Position = viewProj * vec4(xz.x, y + 0.3, xz.y, 1.0);
+	vec3 p = vec3(xz.x, y + 0.3, xz.y);
+	gl_Position = viewProj * vec4(p, 1.0);
+	depths = vec4(gl_Position.zw, (viewProj * vec4(mix(p, eye.xyz, eye.w), 1.0)).zw);
 	vPlace = place, vState = state, vTurn = turn, vInk = ink;
 }
 )";
@@ -33,7 +37,10 @@ void main() {
 inline constexpr const char* SITE_FLOOR_FS = R"(#version 330
 in vec2 at;
 flat in vec4 vPlace, vState, vTurn, vInk;
+in vec4 depths;
 uniform float now;
+uniform sampler2D groundDepth;          // the ground alone, as it was drawn
+uniform vec4 window;                    // the view's corner; window depth of one clip depth; 1: groundDepth is there
 out vec4 frag;
 float cell(ivec3 p) {
 	uint h = (uint(p.x) * 1597334677u) ^ (uint(p.y) * 3812015801u) ^ (uint(p.z) * 2798796415u);
@@ -61,7 +68,17 @@ vec3 heat(float h) {
 	h = clamp(h, 0.0, 1.0);
 	return INK[f] * 2.9 * h * h + PALE[f] * 2.6 * pow(h, 6.0);
 }
+// The ground is drawn from fewer corners the farther it is, and may so stand a little over its true height: the pattern lies on
+// the ground that is seen. What stands in front of the ground still hides it
+float depth() {
+	float own = gl_FragCoord.z, slope = fwidth(own);
+	if (window.w < 0.5 || vTurn.z > 0.5) return own;
+	float seen = texelFetch(groundDepth, ivec2(gl_FragCoord.xy - window.xy), 0).r - 2.0 * slope;
+	float least = own + (depths.z / depths.w - depths.x / depths.y) * window.z;
+	return seen < own && seen >= least ? seen : own;
+}
 void main() {
+	gl_FragDepth = depth();
 	float built = vState.z, px = max(fwidth(at.x), fwidth(at.y));
 	vec2 half_ = vPlace.zw, q = abs(at);
 	float least = min(half_.x, half_.y);
@@ -116,7 +133,7 @@ void main() {
 		float wide = max(0.45, 0.75 * px), d = abs(edge - 0.9);
 		float line = 1.0 - smoothstep(wide * 0.7, wide + 0.5 * px, d), halo = 0.35 * pow(max(1.0 - d / (wide * 5.0), 0.0), 3.0);
 		float turned = fract(atan(at.x / half_.x, -at.y / half_.y) / 6.2831853 + 1.0), on = step(turned, built);
-		float head = exp(-pow((turned - built) * 26.0, 2.0));
+		float ahead = (turned - built) * 26.0, head = exp(-ahead * ahead);   // no pow: undefined below 0
 		vec3 ink = pow(vInk.rgb, vec3(2.7));   // a little deeper: the bright line would turn pale
 		hides = max(hides, (1.0 - smoothstep(wide, wide * 2.2, d)) * 0.55 * live);
 		light += ink * (line * mix(0.10, 2.0, on) + halo * on + 1.5 * head * line) * live;

@@ -25,12 +25,12 @@ KT1_CASE("BCARD-01", "an upgrade card shows the target's whole price and time; a
 	c.from = &from;
 	const auto whole = Card(to, c);                                  // nx2 game.lua:57: not flagged, nothing taken off
 	KT1_CHECK(whole.find("Material 900") != std::string::npos);
-	KT1_CHECK(whole.find("Power 5400") != std::string::npos);
+	KT1_CHECK(whole.find("Power 5,400") != std::string::npos);
 	KT1_CHECK(whole.find("Build time 01:40") != std::string::npos);
 	to.params["eco_upgrade_differential"] = "1";
 	const auto part = Card(to, c);                                   // nx2 game.lua:60-61
 	KT1_CHECK(part.find("Material 850") != std::string::npos);
-	KT1_CHECK(part.find("Power 5040") != std::string::npos);
+	KT1_CHECK(part.find("Power 5,040") != std::string::npos);
 	KT1_CHECK(part.find("Build time 01:40") != std::string::npos);   // nx2 game.lua:54,73: never reduced
 	c.from = nullptr;
 	KT1_CHECK(Card(to, c).find("Material 900") != std::string::npos);

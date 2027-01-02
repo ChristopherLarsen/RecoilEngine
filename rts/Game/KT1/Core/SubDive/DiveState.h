@@ -57,6 +57,22 @@ inline bool BelowSurface(bool ordered, bool changing) {
 	return ordered || changing;
 }
 
+// Who is in whose way goes by the layer, not by how deep the model reaches: a long hull at full depth still has its back near the surface.
+// Two movers in different parts of the water neither meet, block nor give way. PARITY: faf-re ai/CAiSteeringImpl.cpp:854-868, one test for
+// steering, collisions and blocked squares
+enum class WaterPart { Top, Sub, Floor };
+
+constexpr WaterPart PartOf(bool dives, bool down, bool underWater) {
+	if (dives) return down ? WaterPart::Sub : WaterPart::Top;
+	return underWater ? WaterPart::Floor : WaterPart::Top;
+}
+
+// The frame from which an ordered dive or rise counts for the others: its end. A shallow floor can end a dive within a hull's own step,
+// while other threads look at it: that end counts from the next frame, so that every look in this one finds the same.
+inline int PartFrame(int start, float duration) { return start + static_cast<int>(std::ceil(std::fmax(0.0f, duration))); }
+constexpr int PartFrameFloor(int now) { return now + 1; }
+constexpr bool DownFor(int frame, int from, bool ordered, bool wasDown) { return frame >= from ? ordered : wasDown; }
+
 // N40: a submarine's deck gun behind doors. It is off while the hull is in the submerged layer, and after surfacing until its opening
 // clip has ended; a hull on its way down from the surface keeps it until it is down. `leftSub`: the last move left from the submerged
 // layer, also after a turn back part-way. elapsed, moveFrames: of the last move; a hull that never moved has 0 for its length.

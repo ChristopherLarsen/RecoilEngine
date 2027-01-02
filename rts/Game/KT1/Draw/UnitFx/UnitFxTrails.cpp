@@ -118,7 +118,8 @@ void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	for (size_t i = 0; i < wrecks.size() && n < t.max_wrecks; i++) {
 		const Vec3 pos = wrecks[i].pos;
 		if (DetailOf(f.config, Distance(e.camera, pos), false, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
-		if (pos.y - GroundAt(e, pos.x, pos.z) <= t.wreck_min_air || !SeenAt(f, e, pos)) continue;
+		// a wreck afloat or sinking is not in the air: from the water's surface, not from the lake bed
+		if (pos.y - std::max(GroundAt(e, pos.x, pos.z), 0.0f) <= t.wreck_min_air || !SeenAt(f, e, pos)) continue;
 		n++;
 		Reseed(s, Seed::Wreck, static_cast<int32_t>(i), f.time.step);
 		EmitPart(s, f, recipe.parts[0], pos, PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);

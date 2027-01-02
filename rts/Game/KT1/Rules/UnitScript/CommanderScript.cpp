@@ -258,6 +258,7 @@ void CKT1CommanderScript::Walk() {
 		const float v = (track.values[k0] * (1 - t) + track.values[k1] * t) * weight;
 		if (track.rotation) TurnNow(track.piece, track.axis, v);
 		else MoveNow(track.piece, track.axis, v);
+		US::ShowBetweenSteps(*this, track.piece);
 	}
 }
 

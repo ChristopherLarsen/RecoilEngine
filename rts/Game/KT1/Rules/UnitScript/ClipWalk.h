@@ -26,6 +26,9 @@ struct ClipWalk {
 
 // empty without kt1_walk_clips; content_error on a bad file or a missing piece
 ClipWalk ReadClipWalk(const UnitDef& def, const S3DModel& model);
+// After a TurnNow or MoveNow of every step: the piece is shown on its way between two steps. Else its turn is a step ahead of its place
+// and the foot stands off the leg.
+void ShowBetweenSteps(CUnitScript& script, int piece);
 // one sim frame of the pose. `still`: the unit is moved, it does not walk; the clip fades out
 void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips, KT1::Core::UnitAnim::AraCommander::Gait& gait, bool still = false);
 

@@ -6,6 +6,7 @@
 #include "HudDocument.h"
 #include "HudProfile.h"
 
+#include "Game/KT1/Core/HudHost/Dialogs.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/UI/Front/FrontLua.h"
 #include "Lua/LuaHandle.h"
@@ -259,7 +260,7 @@ int LModalOpen(lua_State* L) {           // the dialog, its close function
 	const std::string id = luaL_checkstring(L, 1);
 	lua_settop(L, 2);                    // DESIGN: the arguments
 	if (Flag(L, "hideAll")) SetHideAll(L, false);   // a dialog needs the HUD back
-	CloseTop(L);
+	H::CloseWhole([old = state->modal] { return !old.empty() && state->modal == old; }, [L] { CloseTop(L); });
 	state->modal = id;
 	if (state->modalClose != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, state->modalClose);
 	state->modalClose = luaL_ref(L, LUA_REGISTRYINDEX);

@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/UnitAnim/RadarClip.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/OrbitBase/OrbitBaseApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
@@ -24,12 +25,12 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/Weapon.h"
-#include "Game/KT1/Core/Common/Rate.h"
 
 using namespace KT1::UnitScripts;
 namespace UA = KT1::Core::UnitAnim;
@@ -97,6 +98,7 @@ bool CKT1UnitScript::LayerWants(int role) const {
 		case LC::ACTIVATE:
 		case LC::OPEN:
 			if (!built) return false;
+			if (d.orbitBase) return KT1::OrbitBaseApi::WayOf(*unit) >= (role == LC::OPEN ? KT1::Core::OrbitBase::Way::OPEN : KT1::Core::OrbitBase::Way::CLEAR);
 			if (role == LC::ACTIVATE && (d.radarClip || d.radarIdle) && KT1::IntelCoverageApi::Active()) {
 				// DESIGN: use the last stamp for this unit, including recharge and averaged power.
 				KT1::Core::IntelCoverage::RingRadii radii{};
@@ -110,6 +112,9 @@ bool CKT1UnitScript::LayerWants(int role) const {
 			return PartsRun();
 		case LC::WATER: return built && unit->GetTransporter() == nullptr && CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
 		// PARITY: Unit.lua OnStartTransportBeamUp: a KT1 transport takes its cargo when the rise begins (Carry::Board), not at its end
+		// PermOpen may have the same pieces: it ends first
+		case LC::CARGO: return built && state->layers.bay && (!d.layers.Has(LC::PERM_OPEN) || state->layers.layers[LC::PERM_OPEN].time >= d.layers.clips[LC::PERM_OPEN].seconds);
+		case LC::DECK: return built && state->layers.deck;
 		case LC::FOLD: return built && unit->GetTransporter() != nullptr;
 		case LC::TRANSFORM: return built && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f;   // ashore
 		case LC::FINISH_LAND: {   // until the product is off the pad or the next one is begun
@@ -122,6 +127,12 @@ bool CKT1UnitScript::LayerWants(int role) const {
 	}
 }
 
+// from the dive order until the hull is up again
+static bool BelowSurface(const CUnit& unit) {
+	const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit.moveType);
+	return boat != nullptr && boat->BelowSurface();
+}
+
 // every clip where the unit's state has it now: a new unit, or one of a save older than these clips
 void CKT1UnitScript::LayerStart() {
 	const LC::Set& set = definition->layers;
@@ -132,9 +143,9 @@ void CKT1UnitScript::LayerStart() {
 		LC::Layer& l = layers[role];
 		const float end = set.clips[role].seconds;
 		if (set.drives[role] == LC::Drive::LOOP || (role == LC::ACTIVATE && definition->radarClip)) continue;
-		if (role == LC::RELOAD || role == LC::SURFACE || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND || role == LC::FOLD || role == LC::UNFOLD) l.posed = true;
+		if (role == LC::RELOAD || (role == LC::SURFACE && unit->beingBuilt) || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND || role == LC::FOLD || role == LC::UNFOLD || role == LC::CARGO || role == LC::DECK) l.posed = true;
 		if (role == LC::RELOAD) l.time = end;
-		else if (role == LC::SURFACE) l.time = unit->beingBuilt ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose
+		else if (role == LC::SURFACE) l.time = unit->beingBuilt || BelowSurface(*unit) ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose; one made complete stands open
 		else if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, end) : end;
 		else if (role == LC::LAND) l.time = LayerDown() ? end : 0.0f;
 		else if (role != LC::UPGRADE && LayerWants(role)) l.time = end;
@@ -173,7 +184,7 @@ void CKT1UnitScript::LayerFrame() {
 	// PARITY: UEB2401_script.lua OnGotTarget: the gun opens at its first target and never shuts
 	if (!L.aimed && !unit->beingBuilt && set.drives[LC::OPEN] == LC::Drive::ONCE)
 		L.aimed = std::any_of(unit->weapons.begin(), unit->weapons.end(), [](const CWeapon* w) { return w->HaveTarget(); });
-	for (const int role : {LC::ACTIVATE, LC::OPEN, LC::PERM_OPEN, LC::WATER, LC::FINISH_LAND, LC::TRANSFORM}) {
+	for (const int role : {LC::ACTIVATE, LC::OPEN, LC::PERM_OPEN, LC::WATER, LC::FINISH_LAND, LC::TRANSFORM, LC::CARGO, LC::DECK}) {
 		if (!set.Has(role)) continue;
 		if (role == LC::ACTIVATE && definition->radarClip) { RadarLayer(resumed); continue; }
 		LC::Layer& l = L.layers[role];
@@ -188,6 +199,7 @@ void CKT1UnitScript::LayerFrame() {
 			}
 			l.time = LC::Next(set.drives[role], before, set.clips[role].seconds, STEP * set.Pace(role), want);
 		}
+		if (role == LC::DECK && l.time >= set.clips[role].seconds) L.deck = false;   // and back
 		// on the water the wheels and legs are the clip's; a loop's arms are shared with the way out of the factory
 		if (role == LC::TRANSFORM && LC::LegsOf(l.time, set.clips[role].seconds) == LC::Legs::STANDING && Striding()) {   // the walk clips have it
 			l.live = false;
@@ -198,11 +210,8 @@ void CKT1UnitScript::LayerFrame() {
 	}
 	if (set.Has(LC::SURFACE) && !unit->beingBuilt) {
 		LC::Layer& l = L.layers[LC::SURFACE];
-		const float LEVEL = KT1::Core::Rate::Speed30(0.05f);   // DESIGN: elmos a step of 30 a second, a hull that neither sinks nor rises
-		const bool under = unit->IsUnderWater();
 		const float before = l.time;
-		if (under && before > 0.0f) l.posed = false;   // what is left of the fold nobody sees down there
-		l.time = LC::SurfaceTime(before, set.clips[LC::SURFACE].seconds, STEP * set.Pace(LC::SURFACE), under, unit->speed.y < -LEVEL, math::fabs(unit->speed.y) < LEVEL);
+		l.time = LC::SurfaceTime(before, set.clips[LC::SURFACE].seconds, STEP * set.Pace(LC::SURFACE), BelowSurface(*unit));
 		LayerPose(LC::SURFACE, l.time != before || l.time <= 0.0f);
 	}
 	if (set.Has(LC::LAND)) {

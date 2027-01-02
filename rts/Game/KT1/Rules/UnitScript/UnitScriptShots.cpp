@@ -84,14 +84,17 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
 	if (definition->crane.Active() && US::CraneBattery::Tube(state->shots[weapon].shots) == 1)
 		return definition->crane.secondMuzzle;
+	return US::EmissionPiece(w->muzzle, w->muzzles, TubeSlot(weapon));   // no list: the one muzzle
+}
+
+int CKT1UnitScript::TubeSlot(int weapon) const {
+	const WeaponDef& w = definition->weapons[weapon];
 	const US::ShotState& s = state->shots[weapon];
 	const int f = gs->GetLuaSimFrame();
 	const CWeapon* gun = weapon < static_cast<int>(unit->weapons.size()) ? unit->weapons[weapon] : nullptr;
 	const int perShot = gun != nullptr ? gun->projectilesPerShot : 1;
-	if (w->order != US::BarrelOrder::Alternate && !w->muzzles.empty() && gun != nullptr) {
-		return US::EmissionPiece(w->muzzle, w->muzzles, US::SalvoSlot(s, f, gun->salvoSize, gun->salvoLeft, perShot));
-	}
-	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(s, f, perShot));   // no list: the one muzzle
+	if (w.order != US::BarrelOrder::Alternate && !w.muzzles.empty() && gun != nullptr) return US::SalvoSlot(s, f, gun->salvoSize, gun->salvoLeft, perShot);
+	return US::ShotSlot(s, f, perShot);
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -113,13 +116,15 @@ bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float
 void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
 	if (w.yaw2 >= 0) {
 		const float upper = US::UpperYaw(yaw, w.yawCentre, w.yaw2Range);   // port 06-001: the centre is the upper joint's
-		Turn(w.yaw2, 1, w.yaw2Rate, upper);
+		TurnInArc(w.yaw2, w.yaw2Rate, upper, w.yawCentre, w.yaw2Range);
 		yaw = US::WrapAngle(yaw - upper);
 	}
 	if (w.yaw < 0) return;
-	const float heading = w.aft ? US::WrapAngle(yaw - float(math::PI)) : yaw;
-	Turn(w.yaw, 1, w.yawRate, heading);
-	if (definition->pairedYaw >= 0) Turn(definition->pairedYaw, 1, w.yawRate, heading);
+	const float stands = w.aft ? float(math::PI) : 0.0f;
+	const float heading = US::WrapAngle(yaw - stands);
+	const float centre = w.yaw2 >= 0 ? 0.0f : US::WrapAngle(w.yawCentre - stands);   // on an upper joint it turns about that one's front
+	TurnInArc(w.yaw, w.yawRate, heading, centre, w.yawRange);
+	if (definition->pairedYaw >= 0) TurnInArc(definition->pairedYaw, w.yawRate, heading, centre, w.yawRange);
 }
 
 void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
@@ -362,6 +367,7 @@ void CKT1UnitScript::Shot(int weapon) {
 	US::ShotState& s = state->shots[weapon];
 	const bool first = US::CountShot(s, gs->GetLuaSimFrame());
 	if (first && definition->hasLayers) ReloadFired(weapon);
+	if (definition->hatches.Active()) HatchFired(weapon);
 	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
 	if (US::Flashes(w->muzzles.size(), s)) MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!first || !definition->animated) return;   // one kick a shot

@@ -525,6 +525,24 @@ KT1_CASE("BLD-P2-MIXED", "clearing an empty auto-reclaim target leaves the other
 	KT1_CHECK_EQ(ids[1], 7);
 }
 
+KT1_CASE("BLD-CLUSTER-END", "a site over the end tree of a wide cluster is over the cluster, which its builder reclaims first; one between or past the trees is not") {
+	Prop cluster{21, 200, 200, 4, 4};                        // TEST-ONLY: 50 elmos wide, its middle one 8 x 8 square
+	cluster.trees = {{200, 200}, {172, 200}, {222, 218}};
+	std::vector<int> ids;
+	PropsToClear(Site(228, 220, 8), {cluster}, ids);
+	KT1_CHECK(ids == std::vector<int>({21}));
+	const Prop middleOnly{21, 200, 200, 4, 4};
+	KT1_CHECK(!Under(Site(228, 220, 8), middleOnly));        // as it was: the building stood in the trees
+	KT1_CHECK(!Under(Site(186, 216, 8), cluster));
+	KT1_CHECK(!Under(Site(240, 218, 8), cluster));
+	QueueHead q;
+	q.hasFront = q.hasNext = true;
+	constexpr int MAX_UNITS = 32000, RECLAIM = 90;
+	q.frontId = RECLAIM; q.frontParams = 1; q.frontParam0 = float(21 + MAX_UNITS); q.nextId = -7;
+	const Rect site = Site(228, 220, 8);
+	KT1_CHECK(SiteClearing(q, cluster, MAX_UNITS, false, RECLAIM, &site));
+}
+
 // The other half of Z, a wreck of the same kind on the exact spot, is WRECK-REBUILD and ECOB-REBUILD-HEALTH
 KT1_CASE("BLD-001-Z-CLEARED", "BLD-001-Z, R4: a wreck on the site is reclaimed before the start; one whose centre is a cell past the edge is left") {
 	const Rect site = Site(200, 200, 8);                     // a T1 generator's footprint, [192, 208]
