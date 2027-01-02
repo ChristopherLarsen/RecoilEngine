@@ -109,6 +109,7 @@ protected:
 
 	bool highQuality = false;
 	bool earlyOut = false;   // KT1DecalEarlyOut
+	bool lean = false;       // KT1DecalLean
 	ScopedDepthBufferCopy sdbc;
 };
 
