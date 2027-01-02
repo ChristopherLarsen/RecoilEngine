@@ -8,6 +8,7 @@
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Textures/Bitmap.h"
 #include "System/StringUtil.h"
+#include "Game/KT1/Prof/FreezeHooks.h" // KT1 hook: freeze recorder
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/FileSystem/FileSystem.h"
@@ -39,6 +40,7 @@ void TakeScreenshot(std::string type, unsigned quality)
 		return;
 
 	if (fut.valid()) {
+		const KT1::Freeze::Scope kt1Scope("Screenshot::WaitForLast"); // KT1 hook: freeze recorder
 		fut.get();
 		fut = {};
 	}
@@ -53,6 +55,8 @@ void TakeScreenshot(std::string type, unsigned quality)
 	const std::string curTime = CTimeUtil::GetCurrentTimeStr(true);
 	args.filename.assign("screenshots/screen_" + curTime + "." + type);
 	args.quality = quality;
+	const KT1::Freeze::Scope kt1Scope("Screenshot::Read"); // KT1 hook: freeze recorder
+	KT1::Freeze::Note("screenshot", args.filename.c_str());
 	args.pixelbuf.resize(args.x * args.y * 4);
 
 	glReadPixels(0, 0, args.x, args.y, GL_RGBA, GL_UNSIGNED_BYTE, &args.pixelbuf[0]);

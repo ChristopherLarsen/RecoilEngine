@@ -27,6 +27,7 @@
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
 #include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
+#include "Game/KT1/Prof/FreezeHooks.h" // KT1 hook: freeze recorder
 #include "Game/KT1/Prof/FlightRecorder.h" // KT1 hook: flight recorder
 #ifndef HEADLESS
 #include "aGui/Gui.h"
@@ -951,10 +952,15 @@ int SpringApp::Run()
 
 		while (!gu->globalQuit) {
 			Watchdog::ClearTimer(WDT_MAIN);
-			input.PushEvents();
+			{
+				const KT1::Freeze::Scope kt1Scope("Input"); // KT1 hook: freeze recorder
+				input.PushEvents();
+			}
 
 			// move to clear global data if a save is queued
-			ILoadSaveHandler::CreateSave(std::move(globalSaveFileData)); globalSaveFileData = {}; // KT1: empty, so NetCommands takes frames again
+			if (const KT1::Freeze::Scope kt1Scope("Save"); true) // KT1 hook: freeze recorder
+				ILoadSaveHandler::CreateSave(std::move(globalSaveFileData));
+			globalSaveFileData = {}; // KT1: empty, so NetCommands takes frames again
 
 			if (gu->globalReload) {
 				// copy; reloadScript is cleared by ResetState

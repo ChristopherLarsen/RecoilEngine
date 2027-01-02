@@ -1275,7 +1275,11 @@ bool CGame::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::Update");
 
-	jobDispatcher.Update();
+	{
+		const KT1::Freeze::Scope kt1Scope("Jobs"); // KT1 hook: freeze recorder (garbage of the scripts and others)
+		jobDispatcher.Update();
+	}
+	const KT1::Freeze::Scope kt1Scope("Net"); // KT1 hook: freeze recorder (the match steps are in here)
 	clientNet->Update();
 
 	// When video recording do step by step simulation, so each simframe gets a corresponding videoframe
