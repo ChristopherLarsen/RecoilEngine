@@ -197,7 +197,7 @@ struct Room {
 		out.name = v.At("name").Str();
 		out.host = v.At("host").Str();
 		out.map = v.At("map").Str();
-		out.max = v.At("max").Int(0);
+		out.max = std::clamp(v.At("max").Int(0), 0, MOST_ARMIES);   // the seats are drawn one by one
 		out.status = v.At("status").Str("waiting");
 		out.countdown = v.At("countdown").Int(0);
 		for (const auto& [key, value]: v.At("options").entries) if (key.kind == Value::Kind::String) out.options[key.s] = value;

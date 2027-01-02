@@ -286,8 +286,9 @@ private:
 			});
 		});
 		t += ButtonRow("options.keys.notify", "oc-notify", "options.keys.open", run("notify"));
-		t += "<div class=\"th-help op-note\">" + TE("options.keys.note") + "</div>" + Heading(T("options.first.head"));
-		return t + ButtonRow("options.first.again", "oc-firstrun", "options.first.run", [this] {
+		t += "<div class=\"th-help op-note\">" + TE("options.keys.note") + "</div>";
+		if (host.overlay) return t;           // in a match there is no first-time setup to go to
+		return t + Heading(T("options.first.head")) + ButtonRow("options.first.again", "oc-firstrun", "options.first.run", [this] {
 			host.firstRunPage = 2;            // DESIGN: past the licences
 			host.Go("firstrun");
 		});

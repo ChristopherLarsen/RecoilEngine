@@ -49,6 +49,12 @@ void Budget::NewStep(int32_t step) {
 	if (step % Rate::Every(1) == 0) secondUsed = 0;
 }
 
+void Budget::NewStep(int32_t step, int32_t before) {
+	stepUsed = 0;
+	const int32_t second = Rate::Every(1);
+	if (before < 0 || step / second != before / second) secondUsed = 0;
+}
+
 bool Budget::AdmitUncapped(Priority priority) {
 	if (perSecond <= 0) return Admit(priority);      // off: refused and counted as any other
 	const size_t at = static_cast<size_t>(priority) - 1;

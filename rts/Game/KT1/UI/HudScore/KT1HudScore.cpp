@@ -222,19 +222,25 @@ private:
 		}
 	}
 	std::map<int, float> flashes;
+	bool replayBoard = true;                       // Bulkhead, in a replay: the board is open
 	bool Visible() const {
 		const auto* e = HudKit::El("score");
 		return !hidden && e != nullptr && !e->IsClassSet("hidden");
 	}
 	void Toggle() {
 		if (hidden) return;
+		if (Bulkhead() && M::Replay()) {           // a replay's board starts open each time and leaves the setting for live matches alone
+			replayBoard = !replayBoard;
+			since = REFRESH;
+			return;
+		}
 		Open(Bulkhead() ? !Kept() : !Visible());
 	}
 	// The Bulkhead look: the line is always there. The list opens while the mouse is on it, and the Score button keeps it open; one who
 	// watches has the board, open as in the other look.
 	static bool Watching() { return M::Spectating() || M::Replay(); }
 	static const char* KeptKey() { return Bulkhead() && !Watching() ? "scorekept" : "scoreopen"; }
-	bool Kept() const { return Watching() ? M::Replay() || !ProfileIs("scoreopen", false) : ProfileIs("scorekept", true); }
+	bool Kept() const { return M::Replay() ? replayBoard : Watching() ? !ProfileIs("scoreopen", false) : ProfileIs("scorekept", true); }
 	bool Hovers() const {
 		if (hidden) return false;
 		for (auto* e = HudKit::Hover(); e != nullptr; e = e->GetParentNode())

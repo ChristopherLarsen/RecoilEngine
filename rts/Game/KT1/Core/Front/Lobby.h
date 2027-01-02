@@ -97,6 +97,8 @@ public:
 			tasks.clear();
 		}
 		link.reset();
+		starting.reset();                      // who leaves starts no match, and the old link's end closes no new one
+		closeAt.reset();
 		role = Role::None;
 		Gone();
 	}
@@ -356,6 +358,9 @@ private:
 		vote.kind = a.At("kind").Str();
 		vote.key = a.At("key").Str();
 		vote.value = a.At("value");
+		// DESIGN: room for any option or map name, and votes enough for a full room, yet never more than a message carries
+		constexpr size_t LONGEST = 200, MOST_VOTES = 32;
+		if (vote.kind.size() > LONGEST || vote.key.size() > LONGEST || vote.value.IsTable() || vote.value.Text().size() > LONGEST || room.votes.size() >= MOST_VOTES) return;
 		for (const auto& v: room.votes) {
 			if (v.kind != vote.kind || (vote.kind != "map" && v.key != vote.key)) continue;
 			if (by == me) Error("", T("lobby.vote_open"));

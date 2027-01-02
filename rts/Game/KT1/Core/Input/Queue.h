@@ -606,6 +606,18 @@ inline std::vector<Point> AreaSpread(const Point& centre, float radius, int coun
 	return out;
 }
 
+// The spread's points go out together: a message per point, each naming every unit, filled the player's share of the link (2 KB a
+// second after the first 32), so that from 150 units on the next orders waited for many seconds (code review 2, D2-W1).
+constexpr int AREA_POINTS = 200;       // DESIGN: most points of a spread; each unit gets one order a point, each checked against its queue
+// how many orders with params floats each fit one message that names units units; 0: the units alone fill it
+constexpr int OrdersPerMessage(int units, int params) {
+	constexpr int MOST = 8192;         // DESIGN: SelectedUnitsHandler.cpp SendCommandsToUnits' limit in bytes
+	constexpr int HEAD = 32;           // DESIGN: its fixed part (17) with room to spare
+	constexpr int UNIT = 2, PARAM = 4, FIXED = 7;   // DESIGN: bytes of a unit's id, of a number, of an order's own fields
+	const int left = MOST - HEAD - units * UNIT;
+	return left > 0 ? left / (FIXED + params * PARAM) : 0;
+}
+
 // DS-000006 (faf-re UiRuntimeTypes/CWldSession: the command is built from the modifiers at the press and dispatched at the
 // release): while a mouse press is held, the queue key (append or replace) is the one read at that press
 inline bool QueueKeyFromPress(bool pressHeld, bool atPress, bool live) { return pressHeld ? atPress : live; }
