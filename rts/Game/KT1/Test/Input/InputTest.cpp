@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Core/Input/StockDrag.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
+#include "Game/KT1/Core/HudMarks/MapLayers.h"
 #include "Game/KT1/Core/MinimapTerrain/Cartographic.h"
 
 using namespace KT1::Core::Input;
@@ -1898,6 +1899,27 @@ KT1_CASE("MINIMAP-TERRAIN-READABLE", "snow stays under the ceiling so that units
 	KT1_CHECK(std::abs(r[0] / r[2] - rock[0] / rock[2]) < 0.01f);
 	KT1_CHECK(T::Brightness(T::Expose(snow, T::GAIN_MAX)) <= T::CEILING && T::Expose(lava, T::GAIN_MAX)[0] <= 1.0f);
 	KT1_CHECK(T::Gain({}) == 1.0f && T::Gain({0.0f}) == T::GAIN_MAX && T::Gain({1.0f}) == T::GAIN_MIN);
+}
+
+KT1_CASE("MINIMAP-TERRAIN-SNOW", "snow reads as snow on the overview map, with the map's own light on it; the light never lifts it past white") {
+	namespace T = KT1::Core::MinimapTerrain;
+	const T::Colour surface{0.2f, 0.4f, 0.8f}, snow{0.76f, 0.79f, 0.89f};
+	const float flat[4] = {10.0f, 10.0f, 10.0f, 10.0f};
+	const float snowy = T::LevelLight({0.7f, 0.7f, 0.97f}, {0.973f, 0.909f, 0.742f}, 0.515f);   // a snow map's own light
+	const float dim = T::LevelLight({0.3f, 0.3f, 0.3f}, {0.8f, 0.8f, 0.8f}, 0.5f);
+	KT1_CHECK(snowy > 0.9f && snowy <= 1.0f && dim > 0.55f && dim < 0.6f);
+	KT1_CHECK(T::LevelLight({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, -1.0f) == T::LIGHT_MIN);
+	for (const float light: {snowy, dim}) {      // what the player sees: the picture times the light on level ground
+		const auto img = T::BuildImage({snow, snow, snow, snow}, 2, flat, 1, 1, 0.0f, surface, light);
+		const float seen = T::Brightness({img[0] * light, img[1] * light, img[2] * light});
+		KT1_CHECK(seen > 145.0f && seen <= T::CEILING * 255.0f && img[2] >= img[0]);
+	}
+	const float under[4] = {-50.0f, -50.0f, -50.0f, -50.0f};     // water keeps its colour: the shading lights it in another way
+	KT1_CHECK(T::BuildImage({snow, snow, snow, snow}, 2, under, 1, 1, 0.0f, surface, dim)[2] == 204);
+}
+
+KT1_CASE("MINIMAP-LINES-UNDER-ICONS", "the overview map's shore and contour lines are drawn before its models, fog and unit icons") {
+	KT1_CHECK(KT1::Core::HudMarks::MAP_LINES_LAYER < KT1::Core::HudMarks::MAP_UNITS_LAYER);
 }
 
 KT1_CASE("INPUT-MINIMAP-WATER-SURFACE", "an overview map point over water stands on the surface, on land on the ground") {
