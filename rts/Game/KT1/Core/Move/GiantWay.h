@@ -65,6 +65,11 @@ inline bool Aim(const Line& line, Point p, float left, const std::vector<Box>& b
 	const int from = static_cast<int>(std::floor(t0 / CELL + 0.5f));
 	const auto at = [&](int k, float t) { return line.At(s0 + k * CELL, t); };
 
+	// the way straight to the end is clear: nothing to skirt, also for one that stands a little beside the line
+	bool clear = true;
+	for (int k = 1; k <= n && clear; ++k) clear = Deep(at(k, t0 * (1.0f - k * CELL / rem)), boxes, half) == 0;
+	if (clear) return false;
+
 	std::array<std::array<int16_t, W>, STEPS + 1> deep{};
 	int any = 0;
 	for (int k = 1; k <= n; ++k)
@@ -122,6 +127,16 @@ inline bool Aim(const Line& line, Point p, float left, const std::vector<Box>& b
 	aim = at(to, way[to] * CELL);
 	const float ax = aim.x - p.x, az = aim.z - p.z, bx = line.b.x - p.x, bz = line.b.z - p.z;
 	return ax * bx + az * bz >= OFF_COS * std::sqrt(ax * ax + az * az) * std::sqrt(bx * bx + bz * bz);
+}
+
+// a giant in a row that skirts a building: does it keep to its own way (from p to its end place), or go to the place that moves with
+// the leader? It keeps to it while that place lies within 45 degrees of it, or alongside: the place may stand for a moment, and the
+// giant would turn into it almost sideways
+inline bool KeepsWay(Point p, Point end, Point place) {
+	constexpr float ALONGSIDE = LANES * CELL;      // DESIGN: no more than it may have gone aside
+	const Line way = LineOf(p, end);
+	const float on = way.Along(place), off = std::fabs(way.Aside(place));
+	return way.length > 0 && (on > off || (off <= ALONGSIDE && on > -ALONGSIDE));
 }
 
 // what one mover keeps between its looks. Plain values: it is copied with the mover

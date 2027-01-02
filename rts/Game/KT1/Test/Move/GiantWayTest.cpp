@@ -112,3 +112,16 @@ KT1_CASE("GIANTWAY-LINE", "a target that moves on along the line keeps it; one o
 	KT1_CHECK(Follow(t, {20, 2}, {900, 0}, {110, -60}, 7) && t.spent == 30 && t.budget == budget);   // the same order: the same budget
 	KT1_CHECK(Follow(t, {20, 2}, {20, 500}, {20, 500}, 8) && t.spent == 0);
 }
+
+// the outer giant of three, as the match had it (Mac log, 2027-01-02): the factory stands before the middle one
+KT1_CASE("GIANTWAY-ROW", "an outer giant a little beside its line with a clear way has no bend; one that skirts keeps on alongside its place") {
+	const std::vector<Box> base{{790, 1200, F, F}, {990, 1260, 28, 28}};
+	const Line line = LineOf({340, 1130}, {1338, 1068});
+	Point aim;
+	for (const float x : {500.0f, 609.0f, 671.0f, 760.0f})
+		for (const float aside : {-12.0f, -5.0f, 0.0f, 5.0f}) KT1_CHECK(!Aim(line, line.At(x - 340, aside), 100, base, 21, aim));
+	KT1_CHECK(Aim(line, {609, 1108}, 100, {{790, 1100, F, F}}, 21, aim));   // one in its own way still counts
+	const Point p{700, 1100}, end{1338, 1100};
+	KT1_CHECK(KeepsWay(p, end, {860, 1140}) && KeepsWay(p, end, {730, 1060}) && KeepsWay(p, end, {690, 1140}));
+	KT1_CHECK(!KeepsWay(p, end, {800, 1220}) && !KeepsWay(p, end, {600, 1100}) && !KeepsWay(p, end, {700, 1180}));   // the leader goes elsewhere
+}

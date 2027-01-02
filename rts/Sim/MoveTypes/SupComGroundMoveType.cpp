@@ -2551,7 +2551,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		if (followAim.SqDistance2D(opos) > Square(float(SQUARE_SIZE))) {
 			// a giant in a row looks along its own way to its end place, as far as the moving place lies that way too
 			float3 aim = followAim;
-			if (const float3 way = goalPos - opos, place = followAim - opos; way.dot2D(place) > 0.7f * way.Length2D() * place.Length2D()) {   // DESIGN: 45 degrees
+			if (KT1::Core::Move::GiantWay::KeepsWay({opos.x, opos.z}, {goalPos.x, goalPos.z}, {followAim.x, followAim.z})) {
 				if (const float3 giant = GiantAim(goalPos, opos); giantTrack.aims)
 					aim = giant;
 			}
