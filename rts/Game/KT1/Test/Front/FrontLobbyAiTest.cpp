@@ -35,7 +35,7 @@ KT1_CASE("FRONT-LOBBY-AI", "the host seats computer armies and sets them; every 
 	KT1_CHECK(t.errors.size() == 1 && t.errors.back().At("text").s == "lobby.refuse_full" && host.Now()->players.size() == 4);
 	const auto name = seat(host, 1).name;
 	// a guest may not
-	for (const char* what: {"add", "remove", "faction", "team", "colour", "difficulty"}) guest.Send("ai", Ai(what, name, Value(4)));
+	for (const char* what: {"add", "remove", "faction", "team", "colour", "difficulty", "level"}) guest.Send("ai", Ai(what, name, Value(4)));
 	host.Send("observe", V("name", name));
 	t.Run(1);
 	KT1_CHECK(host.Now()->players.size() == 4 && seat(host, 1).faction == "Random" && seat(host, 1).team == 2 && seat(host, 1).difficulty == "normal" && host.Now()->observers.empty());
@@ -46,14 +46,17 @@ KT1_CASE("FRONT-LOBBY-AI", "the host seats computer armies and sets them; every 
 	host.Send("ai", Ai("colour", name, Value(3)));
 	host.Send("ai", Ai("colour", name, Value(7)));
 	host.Send("ai", Ai("difficulty", name, Value("cheating")));
+	host.Send("ai", Ai("level", name, Value("tech")));
+	host.Send("ai", Ai("level", name, Value("nonsense")));
 	host.Send("ai", Ai("team", "Guest", Value(4)));
+	host.Send("ai", Ai("level", "Guest", Value("low")));
 	host.Send("ai", Ai("remove", "Guest"));
 	host.Send("ai", Ai("remove", "Nobody"));
 	t.Run(1);
 	for (const auto* l: {&host, &guest, &third}) {
 		const auto p = seat(*l, 1);
-		KT1_CHECK(p.name == name && p.ai && p.ready && p.faction == "Red" && p.team == 4 && p.colour == 7 && p.difficulty == "cheating");
-		KT1_CHECK(seat(*l, 2).name == "Guest" && seat(*l, 2).team == 3 && seat(*l, 2).ready && l->Now()->rated == false);
+		KT1_CHECK(p.name == name && p.ai && p.ready && p.faction == "Red" && p.team == 4 && p.colour == 7 && p.difficulty == "cheating" && p.level == "tech");
+		KT1_CHECK(seat(*l, 2).name == "Guest" && seat(*l, 2).team == 3 && seat(*l, 2).ready && seat(*l, 2).level.empty() && l->Now()->rated == false);
 	}
 	host.Send("ready", V("value", true));
 	third.Send("ready", V("value", true));
@@ -64,7 +67,7 @@ KT1_CASE("FRONT-LOBBY-AI", "the host seats computer armies and sets them; every 
 	t.Run(6);
 	KT1_CHECK(t.started && t.started->slots.size() == 4 && t.joins.size() == 2);
 	const auto& s = t.started->slots[1];
-	KT1_CHECK(s.kind == "ai" && s.name == name && s.faction == "Red" && s.team == 4 && s.colour == 7 && s.difficulty == "cheating" && s.level == "hard" && s.password.empty());
+	KT1_CHECK(s.kind == "ai" && s.name == name && s.faction == "Red" && s.team == 4 && s.colour == 7 && s.difficulty == "cheating" && s.level == "tech" && s.password.empty());
 	KT1_CHECK(t.started->slots[2].kind == "human" && !t.started->slots[2].password.empty());
 	const auto script = MatchScript::Text(*t.started, {});
 	KT1_CHECK(script.find("[AI0]") != std::string::npos && script.find("[AI1]") == std::string::npos && script.find("Name=" + name + ";") != std::string::npos);

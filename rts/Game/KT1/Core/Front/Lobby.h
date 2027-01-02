@@ -488,8 +488,9 @@ private:
 		} else return false;
 		return true;
 	}
-	// The host's computer armies: do = add; or a name with remove, faction, team, colour or difficulty. PARITY: lua.nx2
-	// lua/ui/lobby/lobby.lua:1120, 1144 (race, colour and team of a computer army are the host's), :674, 7092 (RemoveAI).
+	// The host's computer armies: do = add; or a name with remove, faction, team, colour, difficulty or level. PARITY: lua.nx2
+	// lua/ui/lobby/lobby.lua:1120, 1144 (race, colour and team of a computer army are the host's), :674, 7092 (RemoveAI),
+	// :678-679 (the slot menu lists the kinds of computer army). Its name is nobody's to choose there (:1923 AssignAINames).
 	void Computer(const std::string& who, const Value& a) {
 		if (who != room.host) return;
 		const auto what = a.At("do").Str();
@@ -501,7 +502,11 @@ private:
 		if (p == nullptr || !p->ai) return;
 		if (what == "remove") room.players.erase(room.players.begin() + (p - room.players.data()));
 		else if (what == "difficulty") p->difficulty = a.At("value").Str() == "cheating" ? "cheating" : "normal";
-		else if (!Change(*p, what, a.At("value"))) return;
+		else if (what == "level") {
+			const auto level = a.At("value").Str();
+			if (std::find(AI_LEVELS.begin(), AI_LEVELS.end(), level) == AI_LEVELS.end()) return;
+			p->level = level;
+		} else if (!Change(*p, what, a.At("value"))) return;
 		PushRoom();
 	}
 	// observe: a player becomes an observer; seat: an observer takes a free seat. The host moves anyone, others only
