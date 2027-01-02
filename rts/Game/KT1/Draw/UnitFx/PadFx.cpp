@@ -46,6 +46,14 @@ const float* ColourOf(const PadLook& look, Core::Fx::Faction f) {
 
 bool Live(const Pad& p) { return p.fired < 0.0f; }
 
+// every tear has a shape of its own, by its pad and its place: the same for all who see it, whenever they come
+float SeedOf(const Core::Fx::TeleportPad& m) {
+	const auto whole = [](float v) { return static_cast<uint32_t>(static_cast<int32_t>(std::lround(v))); };
+	uint32_t h = static_cast<uint32_t>(m.unit) * 2654435761u;
+	for (const uint32_t v : {whole(m.to.x), whole(m.to.z)}) h = (h ^ v) * 2246822519u ^ (h >> 15);
+	return static_cast<float>((h ^ (h >> 13)) % 9973u) / 9973.0f;
+}
+
 Pad& Begin(PadFxState& s, const Core::Fx::TeleportPad& m, float now) {
 	Pad p;
 	p.unit = m.unit;
@@ -57,7 +65,7 @@ Pad& Begin(PadFxState& s, const Core::Fx::TeleportPad& m, float now) {
 	p.charge = m.charge;
 	p.told = now;
 	p.shown = m.charge;                    // a viewer who comes late meets it as it stands: the fade brings it in
-	p.seed = std::fmod(static_cast<float>(++s.count) * 0.618034f, 1.0f);
+	p.seed = SeedOf(m);
 	s.pads.push_back(p);
 	return s.pads.back();
 }

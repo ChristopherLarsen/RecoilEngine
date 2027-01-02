@@ -203,6 +203,28 @@ KT1_CASE("UFXP-QUIET", "an opponent who sees both ends hears the pad's charge, n
 	}
 }
 
+KT1_CASE("UFXP-SHAPE", "a tear's shape is the same for all who see it, also for one who comes late; its two ends and other pads differ") {
+	PadRig first, late;
+	late.Charge(0.0f, 0.5f, 1.0f);                     // this viewer saw another charge before
+	late.Say(Fx::TeleportPadKind::Cancel, 0.5f);
+	late.Step(5.0f);
+	first.Charge(0.0f, 0.5f, 1.0f);
+	late.Charge(0.4f, 0.5f, 0.3f);
+	KT1_CHECK(first.out.size() == 2 && late.out.size() == 2);
+	KT1_CHECK(first.out[0].burst[2] == late.out[0].burst[2] && first.out[1].burst[2] == late.out[1].burst[2]);
+	KT1_CHECK(std::fabs(first.out[0].burst[2] - first.out[1].burst[2]) > 0.05f);
+	std::vector<float> seen;
+	for (int32_t unit = 100; unit < 120; unit++) {
+		PadRig r;
+		r.Say(Fx::TeleportPadKind::Charge, 0.5f, unit);
+		r.Step(0.2f);
+		const float seed = r.out[1].burst[2];
+		KT1_CHECK(seed >= 0.0f && seed < 1.0f);
+		for (const float other : seen) KT1_CHECK(seed != other);
+		seen.push_back(seed);
+	}
+}
+
 KT1_CASE("UFXP-LEVELS", "the switch and the option turn it off, the guard only thins it; far off half, beyond that nothing, nearest first") {
 	KT1::FxDraw::SwitchState on, off = on, guarded = on;
 	off.on = false;

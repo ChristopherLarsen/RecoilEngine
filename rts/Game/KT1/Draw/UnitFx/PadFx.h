@@ -66,7 +66,7 @@ struct Pad {
 struct PadFxState {
 	std::vector<Pad> pads;
 	float last = -1.0f;
-	uint32_t count = 0, pops = 0, cancels = 0;
+	uint32_t pops = 0, cancels = 0;
 };
 
 // one end as the shaders take it; five vec4
