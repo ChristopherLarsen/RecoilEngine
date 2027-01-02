@@ -75,7 +75,7 @@ std::string Joined(const std::vector<std::string>& list) {
 }
 std::string FactionLabel(const std::string& f) { return f == RANDOM ? T("lobby.random") : f; }
 std::string Strength(const F::RoomPlayer& p) { return T(p.difficulty == "cheating" ? "lobby.ai_cheating" : "lobby.ai_normal"); }
-std::string LevelOf(const F::RoomPlayer& p) { return p.level.empty() ? *F::AI_LEVELS.begin() : p.level; }
+std::string LevelOf(const F::RoomPlayer& p) { return p.level.empty() ? *F::AI_LEVEL_NAMES.begin() : p.level; }
 std::string LevelText(const F::RoomPlayer& p) { return TE("skirmish.level." + LevelOf(p)); }
 std::string Who(const F::Room& r, const F::RoomPlayer& p) { return p.ai ? SayE("lobby.player_ai", {p.name}) : p.name == r.host ? SayE("lobby.player_host", {p.name}) : Esc(p.name); }
 std::string Or(const Value& v, const std::string& def) { return v.IsNil() ? def : v.Text(); }
@@ -512,7 +512,7 @@ private:
 		players.On("rp-c" + n, [change, colour] { change("colour", Value(colour)); });
 		if (!p.ai) return;
 		players.On("rp-d" + n, [change, next = p.difficulty == "cheating" ? "normal" : "cheating"] { change("difficulty", Value(next)); });
-		players.On("rp-l" + n, [change, next = Cycle(std::vector<std::string>(F::AI_LEVELS.begin(), F::AI_LEVELS.end()), LevelOf(p), 1)] { change("level", Value(next)); });
+		players.On("rp-l" + n, [change, next = Cycle(std::vector<std::string>(F::AI_LEVEL_NAMES.begin(), F::AI_LEVEL_NAMES.end()), LevelOf(p), 1)] { change("level", Value(next)); });
 		players.On("rp-x" + n, [change] { change("remove", Value()); });
 	}
 	void Chat() {
@@ -585,7 +585,7 @@ private:
 			t += Button("rm-observe", T("lobby.become_observer"));
 			foot.On("rm-observe", [this] { lobby->Send("observe"); });
 		} else if (r->status == "waiting" && r->Observes(lobby->Me())) {
-			const bool free = static_cast<int>(r->players.size()) < r->max;
+			const bool free = r->Humans() < r->max;   // a computer army gives its seat up (Room::ToPlayer)
 			t += Button("rm-seat", T("lobby.take_seat"), free ? "primary" : "disabled");
 			if (free) foot.On("rm-seat", [this] { lobby->Send("seat"); });
 		}
@@ -606,7 +606,7 @@ private:
 		const auto* r = lobby->Now();
 		if (r == nullptr) return;
 		std::vector<std::string> maps;
-		for (const auto& m: host.data.Catalog().maps) if (m.maxOpponents + 1 >= static_cast<int>(r->players.size())) maps.push_back(F::ShortName(m.name));
+		for (const auto& m: host.data.Catalog().maps) if (m.maxOpponents + 1 >= r->Humans()) maps.push_back(F::ShortName(m.name));
 		const int count = static_cast<int>(maps.size());
 		mapAt = std::max(0, std::min(mapAt, count - 1));
 		const std::string map = maps.empty() ? "" : maps[mapAt];

@@ -253,7 +253,7 @@ std::string Skirmish::SlotLevel(int i) {
 	const auto& s = setup.cfg.slots[i];
 	if (s.kind != "ai") return {};
 	DropSpec d;
-	for (const char* level: F::AI_LEVELS) d.values.emplace_back(level);
+	for (const char* level: F::AI_LEVEL_NAMES) d.values.emplace_back(level);
 	d.cur = Value(s.level.empty() ? "standard" : s.level);
 	d.show = [](const Value& v) { return T("skirmish.level." + v.s); };
 	d.pick = [this, i](const Value& v) { setup.cfg.slots[i].level = v.s, Changed(); };

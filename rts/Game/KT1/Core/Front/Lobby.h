@@ -504,7 +504,7 @@ private:
 		else if (what == "difficulty") p->difficulty = a.At("value").Str() == "cheating" ? "cheating" : "normal";
 		else if (what == "level") {
 			const auto level = a.At("value").Str();
-			if (std::find(AI_LEVELS.begin(), AI_LEVELS.end(), level) == AI_LEVELS.end()) return;
+			if (std::find(AI_LEVEL_NAMES.begin(), AI_LEVEL_NAMES.end(), level) == AI_LEVEL_NAMES.end()) return;
 			p->level = level;
 		} else if (!Change(*p, what, a.At("value"))) return;
 		PushRoom();
