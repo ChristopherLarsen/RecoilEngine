@@ -34,7 +34,7 @@ float Dist3(const float (&a)[3], const float (&c)[3]) {
 	return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 bool Stopper(const ShieldDef& d) { return d.radius > 0 && (d.kind == Kind::Bubble || d.kind == Kind::AntiArtillery); }
-bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE && ally != world.AllyTeam(unit); }
+bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE && !world.SameSide(ally, unit); }
 
 struct Entry { Shield* s = nullptr; float t = 2; float p[3] = {0, 0, 0}; };   // DESIGN: t past the segment's end: none met
 // shield-overlap-order: of the bubbles that stop this shot and that prev..at enters, the first one the path touches (ties:

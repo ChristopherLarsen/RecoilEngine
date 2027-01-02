@@ -227,11 +227,11 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 	return true;
 }
 
-void DrawToFlares(State& state, std::vector<Defence::FlareAt>& flares, int32_t f, float fps, float mu, SinFn sine, RandomFn random) {
+void DrawToFlares(State& state, std::vector<Defence::FlareAt>& flares, int32_t f, float fps, float mu, SinFn sine, RandomFn random, SidesFn sameSide) {
 	for (Defence::FlareAt& flare : flares) {
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];
-			if (m.kind != static_cast<int32_t>(Kind::Tactical) || !m.Alive() || m.redirected || m.ally == flare.ally || f < m.launchFrame || f >= m.hitFrame) continue;
+			if (m.kind != static_cast<int32_t>(Kind::Tactical) || !m.Alive() || m.redirected || sameSide(m.ally, flare.ally) || f < m.launchFrame || f >= m.hitFrame) continue;
 			const Def& d = state.Of(m.def);
 			float x, z;
 			PositionAt(m, f, d.zigMu.value_or(0.0f), fps, mu, sine, x, z);
