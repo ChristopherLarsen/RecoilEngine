@@ -2518,7 +2518,7 @@ float3 CSupComGroundMoveType::GiantAim(const float3& target, const float3& opos)
 		const float half = std::min(footprintX, footprintZ) * 0.5f;
 		const float3 ahead = (target - opos) * XZVector;
 		const float look = std::min(ahead.Length2D(), REACH);
-		const float3 mid = opos + ahead.SafeNormalize2D() * (look * 0.5f);
+		const float3 mid = opos + float3(ahead).SafeNormalize2D() * (look * 0.5f);
 
 		std::vector<GW::Box> boxes;
 		QuadFieldQuery q;
