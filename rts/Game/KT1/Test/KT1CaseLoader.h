@@ -25,6 +25,9 @@ namespace KT1::Test {
 
 	// appends the cases of every <dir>/<system>/*.json to cases
 	void LoadJsonCases(const std::string& dir, std::vector<CaseDef>& cases);
+
+	// a baked table of the game checkout the cases came from, "gamedata/input_actions"; throws when it is not there
+	simdjson::dom::element GameTable(simdjson::dom::parser& parser, const std::string& name);
 }
 
 #define KT1_JSON_CASES_(fn, system) \

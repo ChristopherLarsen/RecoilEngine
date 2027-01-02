@@ -11,6 +11,7 @@ in Data {
 	vec4 uvCoord;
 	vec3 kt1Place; // KT1 hook: build look 4 (ShadowGenVertProgGL4.glsl)
 	flat vec3 kt1Frame;
+	flat int kt1Look;
 };
 
 bool AlphaDiscard(float a) {
@@ -42,11 +43,22 @@ float kt1Framed(vec3 place, float high, float built, float tall, vec3 dx, vec3 d
 	return grain < mix(bar, 0.5, smoothstep(0.5, 1.4, fine)) ? d : FRAME_NONE; // too fine to see: half of it, no shimmer
 }
 
+// KT1 hook: build look 3, a mesh that is not cut: a block not yet there casts no shadow (kt1BlockMissing in ModelFragProgGL4.glsl)
+bool kt1BlockMissing(float high, float tall) {
+	float size = max(tall / 5.0, 2.0);
+	return high * 0.84 + 0.16 * kt1CellHash3(ivec3(floor(kt1Place / size)) + 64) > kt1Frame.x * 1.06;
+}
+
 void main() {
 	vec3 kt1Dx = dFdx(kt1Place), kt1Dy = dFdy(kt1Place); // KT1 hook: build look 4: the shadow of the girders
-	if (kt1Frame.x >= 0.0) {
+	float kt1High = (kt1Place.y - kt1Frame.y) * kt1Frame.z;
+	if (kt1Frame.x >= 0.0 && kt1Look == 3) {
+		if (kt1BlockMissing(kt1High, 1.0 / kt1Frame.z)) discard;
+	} else if (kt1Frame.x >= 0.0 && kt1Look == 2) { // KT1 hook: build look 2: not yet poured, only its outline there (as in the model pass)
+		if (kt1Frame.x < 1.0 && kt1High > kt1Frame.x * 1.10 - 0.03) discard;
+	} else if (kt1Frame.x >= 0.0) {
 		float seam, fine, grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-		if (kt1Framed(kt1Place, (kt1Place.y - kt1Frame.y) * kt1Frame.z, kt1Frame.x, 1.0 / kt1Frame.z, kt1Dx, kt1Dy, grain, seam, fine) == FRAME_NONE) discard;
+		if (kt1Framed(kt1Place, kt1High, kt1Frame.x, 1.0 / kt1Frame.z, kt1Dx, kt1Dy, grain, seam, fine) == FRAME_NONE) discard;
 	}
 	if (AlphaDiscard(texture(tex2, uvCoord.xy).a))
 		discard;

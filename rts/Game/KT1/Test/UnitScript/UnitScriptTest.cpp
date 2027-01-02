@@ -822,6 +822,39 @@ KT1_CASE("UNITSCRIPT-07", "port 06-001: a heading arc sits on its centre; rear a
 	KT1_CHECK(near(ArcYaw(CarriedYaw(-PI + 0.1f, PI - 0.1f), 0, A), 0.2f));   // across the stern
 }
 
+KT1_CASE("UNITSCRIPT-ARC-MIDDLE", "a gun with a limited arc goes from side to side through the arc's middle, never through its dead sector") {
+	constexpr float DEG = 3.14159265358979f / 180;
+	// the steps from one bearing to another and the furthest it stood from the arc's middle on the way, degrees
+	struct Went { int steps = 0; float furthest = 0, end = 0; };
+	const auto go = [&](float from, float to, float centre, float half) {
+		Went w;
+		float now = from * DEG;
+		const float goal = WrapAngle(to * DEG);
+		for (; w.steps < 400 && std::fabs(WrapAngle(now - goal)) > 1e-4f; ++w.steps) {
+			now = WrapAngle(TurnStep(now, goal, 3 * DEG, ArcWay(now, goal, centre * DEG, half * DEG)));   // 90 degrees a second
+			w.furthest = std::max(w.furthest, std::fabs(WrapAngle(now - centre * DEG)) / DEG);
+		}
+		w.end = now / DEG;
+		return w;
+	};
+	// a bow gun, 140 each side: 280 degrees over the bow, not 80 over the stern
+	for (const float side : {1.0f, -1.0f}) {
+		const Went w = go(140 * side, -140 * side, 0, 140);
+		KT1_CHECK(w.steps == 93 || w.steps == 94);
+		KT1_CHECK(w.furthest < 140.1f && std::fabs(w.end + 140 * side) < 0.1f);
+	}
+	// an aft gun that stands facing the bow in its own angles, and one on the side of the hull
+	KT1_CHECK(go(-45, 45, 180, 140).furthest < 140.1f);
+	KT1_CHECK(go(45, -45, 180, 140).furthest < 140.1f);
+	KT1_CHECK(go(-170, 20, -90, 110).furthest < 110.1f);
+	// where the short way lies inside the arc nothing changes, and an all-round gun always takes it
+	KT1_CHECK(go(-60, 60, 0, 140).steps == 40);
+	KT1_CHECK(go(140, -140, 0, 180).steps == 27);
+	KT1_CHECK(ArcWay(140 * DEG, -140 * DEG, 0, 180 * DEG) == 0 && ArcWay(1.0f, -1.0f, 0, 1.0f) == 0);
+	// the same step with the side given, just before the goal and on it
+	KT1_CHECK(TurnStep(0.5f, 0.51f, 0.1f, 1) == 0.51f && TurnStep(0.51f, 0.51f, 0.1f, 1) == 0.51f);
+}
+
 namespace {
 // a turret on a crossing target, in the engine's order: the aim (when the bearing has drifted far enough), the shot, the look
 // at the waiting aim, then the pieces turn. The share of the last ten seconds in which the weapon may fire

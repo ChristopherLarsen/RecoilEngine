@@ -169,6 +169,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait, Stowed());
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!definition->followParts.empty()) FollowGuns();
+	if (definition->hatches.Active()) HatchFrame();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!definition->raisedArms.empty()) RaisedArmFrame();   // after the layers: it lowers the arms into the Upgrade clip's first pose
 	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);
@@ -216,7 +217,15 @@ void CKT1UnitScript::FireSpins() {
 	for (size_t i = 0; i < d.weapons.size() && i < unit->weapons.size(); ++i) {
 		const WeaponDef& w = d.weapons[i];
 		if (w.fireSpin < 0) continue;
-		const bool firing = unit->weapons[i]->salvoLeft > 0 || (i < s.unit.W.size() && s.unit.W[i].charging);
+		// several weapons may share one barrel cluster: its last one answers for all of them
+		bool firing = false, last = true;
+		for (size_t k = 0; k < d.weapons.size() && k < unit->weapons.size(); ++k) {
+			if (d.weapons[k].fireSpin != w.fireSpin) continue;
+			last = last && k <= i;
+			firing = firing || unit->weapons[k]->salvoLeft > 0 || (k < s.unit.W.size() && (s.unit.W[k].charging
+				|| (d.weapons[k].fireSpinAfter > 0 && gs->GetLuaSimFrame() - s.unit.W[k].aimFrame < d.weapons[k].fireSpinAfter)));
+		}
+		if (!last) continue;
 		if (firing) Spin(w.fireSpin, w.fireSpinAxis, w.fireSpinSpeed, w.fireSpinAccel);
 		else StopSpin(w.fireSpin, w.fireSpinAxis, w.fireSpinAccel);
 	}
@@ -230,7 +239,7 @@ void CKT1UnitScript::FollowCheeks() {
 	const auto turn = FindAnim(ATurn, yaw, 1);
 	if (turn == anims.end()) return;
 	float next = SafeGetPiece(yaw)->GetRotation().y;
-	TurnToward(next, turn->dest, turn->speed / float(GAME_SPEED));
+	TurnToward(next, turn->dest, turn->speed / float(GAME_SPEED), turn->way);
 	const float angle = Deg(Wrap(next));
 	Turn(rig.otherYaw, 1, turn->speed, next);
 	const auto guide = [&](int feed, int slide, float outward) {
@@ -298,6 +307,7 @@ void CKT1UnitScript::Deactivate() {
 int CKT1UnitScript::QueryNanoPiece() { return definition->nano; }
 int CKT1UnitScript::QueryBuildInfo() {
 	if (definition->kind != Base::Factory) return -1;
+	if (definition->padPiece >= 0) return definition->padPiece;
 	const int pad = KT1::MusterGate::Pad(unit);
 	return pad >= 0 ? pad : definition->base;
 }
@@ -584,7 +594,7 @@ void CKT1UnitScript::BayDoors(bool open) {
 	const auto& bay = definition->bay;
 	const float a = open ? bay.angle : 0.0f;
 	state->layers.bay = open;
-	if (definition->hasLayers && (definition->layers.Moves(UA::LayerClips::LAND, bay.left) || definition->layers.Moves(UA::LayerClips::OPEN, bay.left))) return;
+	if (definition->hasLayers && (definition->layers.Moves(UA::LayerClips::CARGO, bay.left) || definition->layers.Moves(UA::LayerClips::LAND, bay.left) || definition->layers.Moves(UA::LayerClips::OPEN, bay.left))) return;
 	if (bay.left >= 0) Turn(bay.left, 2, NP::BAY_DOOR_SPEED, a);
 	if (bay.right >= 0) Turn(bay.right, 2, NP::BAY_DOOR_SPEED, -a);
 }

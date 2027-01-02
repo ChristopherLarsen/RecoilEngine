@@ -199,7 +199,7 @@ Our own engine-side switches and services (`SupCom*`):
 - SupComCallinBatch.h, SupComIntFacts.cpp, SupComIntFacts.h, SupComIntIndex.cpp, SupComIntIndex.h
 - SupComTargeting.cpp, SupComTargeting.h, SupComUnitQuery.cpp, SupComUnitQuery.h, SupComMeshStats.h
 - SupComLuaMapShadows.cpp, SupComLuaMapShadows.h, SupComHeightStamp.cpp, SupComHeightStamp.h, SupComTerrain.cpp
-- SupComTerrain.h, SupComDecalCut.h, SupComRibbonProjectile.cpp, SupComRibbonProjectile.h, SupComFeatureDrawSkip.h
+- SupComTerrain.h, SupComDecalCut.h, SupComFeatureDrawSkip.h
 - SupComFogMask.cpp, SupComFogMask.h, SupComZoomLevel.cpp, SupComZoomLevel.h, SupComGhosts.cpp, SupComGhosts.h
 - SupComModelCutoff.cpp, SupComModelCutoff.h, SupComFeatureStatic.h, SupComPathFast.cpp, SupComPathFast.h
 - SupComAirMoveType.cpp, SupComAirMoveType.h, SupComAirRest.cpp, SupComAirRest.h, SupComAvoidSnapshot.cpp

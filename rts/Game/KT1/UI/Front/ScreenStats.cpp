@@ -309,7 +309,7 @@ std::string Stats::Readout(float time) const {
 	for (size_t i = 0; i < lines.size(); ++i) {
 		const std::pair<float, float>* best = nullptr;
 		for (const auto& p: lines[i]) if (best == nullptr || std::abs(p.first - time) < std::abs(best->first - time)) best = &p;
-		if (best != nullptr) text += (text.empty() ? "" : "   ") + T("stats.readout", {{"1", facts.armies[i].name}, {"2", Number(best->second)}, {"3", Clock(best->first)}});
+		if (best != nullptr) text += "<span class=\"st-at\">" + Esc(T("stats.readout", {{"1", facts.armies[i].name}, {"2", Number(best->second)}, {"3", Clock(best->first)}})) + "</span>";
 	}
 	return text;
 }
@@ -325,7 +325,7 @@ void Stats::Update(float) {
 	const bool over = w > 10.0f && x >= 0.0f && x <= w && y >= 0.0f && y <= el->GetOffsetHeight();   // DESIGN: a laid-out graph
 	if (over) cursor->SetProperty("left", Percent(x / w * 100.0f));   // DESIGN: per cent
 	cursor->SetClass("hidden", !over);
-	const auto rml = over ? Esc(Readout(x / w * maxTime)) : TE("stats.hover");
+	const auto rml = over ? Readout(x / w * maxTime) : TE("stats.hover");
 	if (readout->GetInnerRML() != rml) readout->SetInnerRML(rml);
 }
 

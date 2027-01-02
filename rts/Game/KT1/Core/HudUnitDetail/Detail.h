@@ -60,6 +60,13 @@ inline std::vector<Row> Regen(const Def& d) {
 	return out;
 }
 
+inline std::string RatesRml(const Def& d) {
+	std::string rows;
+	if (d.buildSpeed > 0.0f) rows += RowRml({"Build rate", InfoNumber(d.buildSpeed) + "/s"});
+	if (d.reclaimSpeed > 0.0f) rows += RowRml({"Reclaim rate", InfoNumber(d.reclaimSpeed) + "/s"});
+	return rows.empty() ? rows : Section("Rates", rows);
+}
+
 inline std::string EconomyRml(const Def& d) {
 	const auto number = [&](const char* key) { return d.Number(key).value_or(0.0f); };
 	const auto flow = [](float metal, float energy) { return "Material " + HudKit::AmountText(metal) + "/s / Power " + HudKit::AmountText(energy) + "/s"; };

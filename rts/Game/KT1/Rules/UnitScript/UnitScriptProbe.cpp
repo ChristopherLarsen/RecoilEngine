@@ -121,6 +121,11 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		lua_setfield(L, -2, "layers");
 		Num(L, "layer_hidden", static_cast<float>(s.layers.hidden));
 	}
+	if (d.hatches.Active()) {   // hatches = { <piece> = clip seconds ... }
+		lua_newtable(L);
+		for (size_t k = 0; k < d.hatches.doors.size() && k < s.hatches.size(); ++k) Num(L, pieces[d.hatches.doors[k]]->original->name.c_str(), s.hatches[k].time);
+		lua_setfield(L, -2, "hatches");
+	}
 	Num(L, "visible", s.work.w.visible); Num(L, "yaw", s.work.w.yawDeg);
 	if (s.work.w.hasRel) Num(L, "rel_t0", s.work.w.relT0);
 	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));

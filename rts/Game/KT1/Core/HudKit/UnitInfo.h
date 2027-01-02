@@ -12,7 +12,7 @@ namespace KT1::Core::HudKit {
 
 inline std::string InfoNumber(float v) {
 	const float whole = std::floor(v + 0.5f);   // DESIGN: to the nearest
-	return std::abs(v - whole) < 1e-6f ? Fmt("%.0f", whole) : Fmt("%.3f", v);   // DESIGN: unit_info.lua's tolerance; the engine's Lua prints its "%.3g" with three decimals
+	return std::abs(v - whole) < 1e-6f ? Amount(whole) : Fmt("%.3f", v);   // DESIGN: unit_info.lua's tolerance; the engine's Lua prints its "%.3g" with three decimals
 }
 inline std::string CardFigure(float v) { return AmountText(v); }   // the hover card's amount of a resource
 // audit-unit-rollover: as the original, the hover card shows any seen unit's economy and kills, own, ally or enemy;

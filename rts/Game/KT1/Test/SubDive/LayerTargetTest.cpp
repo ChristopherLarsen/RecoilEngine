@@ -109,3 +109,9 @@ KT1_CASE("SUBDIVE-AIR-WHEN-DOWN", "DAA0206: the guided-missile aircraft takes an
 	KT1_CHECK(ShooterLayerTakesAir(false, flying, flying, AIR));  // every other unit
 }
 
+KT1_CASE("SUBDIVE-SHOOTER-LAYER", "a dived ship's deck guns and anti-air racks have no target; its torpedoes and missiles keep theirs") {
+	KT1_CHECK(!ShooterLayerHasTargets(true, false, false));   // a deck gun, an anti-air rack
+	KT1_CHECK(ShooterLayerHasTargets(true, true, false));     // a torpedo, an anti-torpedo
+	KT1_CHECK(ShooterLayerHasTargets(true, false, true));     // the missiles of a missile submarine
+	KT1_CHECK(ShooterLayerHasTargets(false, false, false) && ShooterLayerHasTargets(false, true, false));   // at the surface: all
+}

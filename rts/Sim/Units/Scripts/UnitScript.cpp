@@ -86,6 +86,7 @@ CR_REG_METADATA_SUB(CUnitScript, AnimInfo,(
 	CR_MEMBER(speed),
 	CR_MEMBER(dest),
 	CR_MEMBER(accel),
+	CR_MEMBER(way),
 	CR_MEMBER(done),
 	CR_MEMBER(hasWaiting),
 	CR_MEMBER(ahead)
@@ -143,12 +144,13 @@ bool CUnitScript::MoveToward(float& cur, float dest, float speed)
  * @param speed float max increment per tick
  * @return returns true if destination was reached, false otherwise
  */
-bool CUnitScript::TurnToward(float& cur, float dest, float speed)
+bool CUnitScript::TurnToward(float& cur, float dest, float speed, int way)
 {
 	assert(dest < math::TWOPI);
 	assert(cur  < math::TWOPI);
 
 	float delta = math::fmod(dest - cur + math::THREEPI, math::TWOPI) - math::PI;
+	if (way != 0) delta = KT1::Core::UnitScript::TurnOff(cur, dest, way); // KT1 hook
 
 	if (math::fabsf(delta) <= speed) {
 		cur = dest;
@@ -337,7 +339,7 @@ bool CUnitScript::TickTurnAnim(int tickRate, LocalModelPiece& lmp, AnimInfo& ai)
 		ai.ahead = false;
 		return rot[ai.axis] == ai.dest;
 	}
-	const bool ret = TurnToward(rot[ai.axis], ai.dest, ai.speed / tickRate);
+	const bool ret = TurnToward(rot[ai.axis], ai.dest, ai.speed / tickRate, ai.way);
 	lmp.SetRotation(rot);
 	lmp.SetRotationNoInterpolation(false);
 	if (ai.axis == 0) PitchUpdated(ai.piece, rot.x); // KT1 hook: linked hydraulic cylinders
@@ -373,7 +375,18 @@ float CUnitScript::TurnedAngle(int piece, int axis)
 	if (p == nullptr) return 0.0f;
 	const float now = p->GetRotation()[axis];
 	const auto turn = FindAnim(ATurn, piece, axis);
-	return (turn == anims.end() || turn->ahead) ? now : KT1::Core::UnitScript::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED));
+	return (turn == anims.end() || turn->ahead) ? now : KT1::Core::UnitScript::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED), turn->way);
+}
+
+// KT1 hook: a turret with a limited arc goes from one side to the other through the middle of the arc
+void CUnitScript::TurnInArc(int piece, float speed, float dest, float centre, float half)
+{
+	constexpr int Y = 1;
+	const auto* p = SafeGetPiece(piece);
+	Turn(piece, Y, speed, dest);
+	if (p == nullptr) return;
+	if (const auto turn = FindAnim(ATurn, piece, Y); turn != anims.end())
+		turn->way = KT1::Core::UnitScript::ArcWay(p->GetRotation()[Y], dest, centre, half);
 }
 
 // KT1 hook: the piece takes this step's turn now, and TickTurnAnim leaves it out: a gun found on its target by TurnedAngle fires from
@@ -387,7 +400,7 @@ void CUnitScript::TakeTurn(int piece, int axis)
 	if (turn == anims.end() || turn->ahead) return;
 	float3 rot = p->GetRotation();
 	rot[axis] = ClampRad(rot[axis]);
-	TurnToward(rot[axis], turn->dest, turn->speed / float(GAME_SPEED));
+	TurnToward(rot[axis], turn->dest, turn->speed / float(GAME_SPEED), turn->way);
 	p->SetRotation(rot);
 	p->SetRotationNoInterpolation(false);
 	if (axis == 0) PitchUpdated(piece, rot.x);
@@ -503,6 +516,7 @@ void CUnitScript::AddAnim(AnimType type, int piece, int axis, float speed, float
 	ai->dest  = destf;
 	ai->speed = speed;
 	ai->accel = accel;
+	ai->way = 0;
 	ai->done = false;
 }
 

@@ -114,3 +114,19 @@ KT1_CASE("ORB-OPENS", "the first satellite is there when the arms are open, and 
 	s.Adopt(10, 20);
 	KT1_CHECK(!s.First(10) && s.opens.empty());
 }
+
+KT1_CASE("ORB-WAY", "the hatch opens for a satellite in the making; the arm goes aside once it is there, and both come back after it has left") {
+	using KT1::Core::OrbitBase::Way;
+	State s;
+	KT1_CHECK(s.WayOf(10, false) == Way::SHUT);
+	s.Opened(10, 1000, 100);
+	KT1_CHECK(s.WayOf(10, false) == Way::OPEN);
+	s.Adopt(10, 20);
+	s.held[10] = 1150;
+	KT1_CHECK(s.WayOf(10, false) == Way::CLEAR && s.Leaves(10, 1150));
+	KT1_CHECK(s.WayOf(10, true) == Way::CLEAR && s.WayOf(10, false) == Way::SHUT);
+	s.Unlink(20);
+	s.Adopt(10, 21, true);
+	KT1_CHECK(s.WayOf(10, true) == Way::OPEN);
+	KT1_CHECK(s.Finished(10, 2000, 150) && s.WayOf(10, true) == Way::CLEAR);
+}

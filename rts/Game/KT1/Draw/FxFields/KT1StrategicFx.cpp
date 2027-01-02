@@ -371,6 +371,7 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 	i.before = i.pos;
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
 		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr, &i.tube, &i.way);
+	if (e.step <= i.ev.launchStep) i.before = i.pos;   // it stands in its tube yet, though the match has moved it on level: drawn along the tube
 	i.hasPos = true;
 	i.trail.push_back({i.pos, Time(e.step)});
 }

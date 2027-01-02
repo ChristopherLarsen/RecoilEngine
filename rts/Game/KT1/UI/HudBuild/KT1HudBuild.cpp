@@ -1035,7 +1035,12 @@ void HudBuild::ToggleRepeat() {                   // only when every selected un
 }
 void HudBuild::TogglePause(B::PauseMode mode) {
 	if (drag) return;
-	const auto list = B::PauseChanges(PausableUnits(), mode, [this](int u) { return Paused(u); });
+	auto units = M::Selection();
+	std::erase_if(units, [&](int unit) {
+		const auto* def = U::Of(L, unit);
+		return def == nullptr || !B::PauseKeyHolds(*def);
+	});
+	const auto list = B::PauseChanges(units, mode, [this](int u) { return Paused(u); });
 	if (list.empty()) return;
 	U::Give(L, list, U::CMD_WAIT_ID);
 	dirty = true;

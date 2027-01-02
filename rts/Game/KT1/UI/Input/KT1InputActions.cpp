@@ -177,6 +177,7 @@ void Ready(lua_State* L) {
 	Map();
 	HudActions::SetLive(true);
 	const auto file = HudActions::Load();
+	Map().GiveWay();
 	if (file == A::FileState::NEWER) LOG("[Input] Your settings were saved by a newer version of the game. They were left as they are, and defaults are used for this session.");
 	if (file == A::FileState::INVALID) LOG("[Input] Your settings file could not be read. It was left as it is, and defaults are used for this session.");
 	if (file == A::FileState::MIGRATED) LOG("[Input] Your settings from an earlier version were brought up to date.");

@@ -37,6 +37,8 @@ constexpr float TAU = 6.28318530717958647692f;   // DESIGN: a full turn
 constexpr float LIFTOFF_S = 4.0f / 3.0f;         // DESIGN: the liftoff blast
 constexpr float LIFT_S = 0.5f, TURN_S = 1.2f, TAC_BURST_S = 0.7f, TAC_TRAIL_S = 0.6f, SHOT_TRAIL_S = 0.4f;   // DESIGN: KT1StrategicFx.cpp
 constexpr float BURST = 3.75f * MAP_UNIT;        // DESIGN: the tactical burst's first radius
+// DESIGN: an interceptor without a model (T3-SABM-Z) is a small light at the head of its trail. It was 45 and 16: a white ball over its launcher
+constexpr float BARE_GLOW = 10.0f, BARE_HEART = 3.0f;
 
 // the state the widgets draw in, put back after
 class State {
@@ -225,8 +227,8 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 		if (view->Viewer().allyTeam != i.ev.defenceAlly && !(place && SeesPos(p.x, p.z, true))) continue;
 		if (i.trailOn) Trail(i.trail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});   // DESIGN
 		if (!i.hasPos || i.model.model != nullptr) continue;   // its model flies instead of the light
-		Glow(cam, i.pos, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
-		Glow(cam, i.pos, 16.0f, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);    // DESIGN
+		Glow(cam, i.pos, BARE_GLOW, {0.6f, 0.85f, 1.0f, 0.8f}, DISC);     // DESIGN
+		Glow(cam, i.pos, BARE_HEART, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);     // DESIGN
 	}
 }
 

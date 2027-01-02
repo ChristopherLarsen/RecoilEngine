@@ -211,6 +211,10 @@ int LetOut(CUnit& factory, const CUnit& product) {
 	CKT1UnitScript* us = dynamic_cast<CKT1UnitScript*>(factory.script);
 	return us != nullptr ? us->LetOut(product) : 0;
 }
+void DeckUsed(int32_t carrier) {
+	const CUnit* u = unitHandler.GetUnit(carrier);
+	if (CKT1UnitScript* us = u != nullptr ? dynamic_cast<CKT1UnitScript*>(u->script) : nullptr; us != nullptr) us->DeckUsed();
+}
 
 } // namespace UnitScripts
 

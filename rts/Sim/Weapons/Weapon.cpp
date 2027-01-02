@@ -33,6 +33,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Scripts/CobInstance.h"
@@ -1449,7 +1450,14 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	}
 
 	// water weapon checks
-	if (!weaponDef->waterweapon) {
+	// KT1 hook: a submarine by its layer, not by how deep its model reaches: a long hull at full depth is never wholly under water
+	const auto* diver = (!weaponDef->waterweapon && owner->moveDef != nullptr && owner->moveDef->isSubmarine)? dynamic_cast<const CSupComGroundMoveType*>(owner->moveType): nullptr;
+	if (diver != nullptr && diver->IsSubmarine()) {
+		if (!Kt1ShooterLayerHasTargets())
+			return false;
+		if (TargetUnderWater(tgtPos, trg))
+			return false;
+	} else if (!weaponDef->waterweapon) {
 		// we cannot pick targets underwater, check where target is in relation to us
 		if (!owner->IsUnderWater() && TargetUnderWater(tgtPos, trg))
 			return false;
@@ -1461,6 +1469,16 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	}
 
 	return true;
+}
+
+// KT1: of a submarine's weapons, those that have a target on the layer it is on now
+bool CWeapon::Kt1ShooterLayerHasTargets() const
+{
+	if (weaponDef->waterweapon || owner->moveDef == nullptr || !owner->moveDef->isSubmarine)
+		return true;
+	const auto* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
+	return smt == nullptr || !smt->IsSubmarine() ||
+		KT1::Core::SubDive::ShooterLayerHasTargets(std::string_view(smt->GetLayerName()) == "sub", false, weaponDef->fireSubmersed);
 }
 
 bool CWeapon::CanTargetLayer(const CUnit* unit) const

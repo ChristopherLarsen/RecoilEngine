@@ -64,13 +64,20 @@ void Straight(std::vector<ReclaimVertex>& out, const Vec3& a, const Vec3& b, con
 	Band(out, {a, side, w0, ink}, {b, side, w1, ink});
 }
 
-// a soft round spot facing the viewer
-void Disc(std::vector<ReclaimVertex>& out, const Vec3& at, float radius, const WorkView& v, const Ink& ink) {
+// the same place on the viewer's screen, moved towards the viewer until it is no lower than `low`
+Vec3 NotUnder(const Vec3& p, float low, const Vec3& eye) {
+	constexpr float REACH = 12.0f;            // DESIGN: elmos at most, for a viewer who looks along the ground
+	if (p.y >= low || eye.y <= low) return p;
+	return Plus(p, Toward(p, eye), std::min((low - p.y) / (eye.y - p.y) * Length(p, eye), REACH));
+}
+
+// a soft round spot facing the viewer. Its lower half lies on the level `low`, so that a floor does not cut it in a straight line
+void Disc(std::vector<ReclaimVertex>& out, const Vec3& at, float radius, const WorkView& v, const Ink& ink, float low = -1e9f) {   // DESIGN: no level
 	constexpr int32_t SIDES = 8;              // DESIGN
 	const Ink rim{ink.r, ink.g, ink.b, 0.0f};
 	const auto point = [&](int32_t i) {
 		const float a = TURN * static_cast<float>(i) / static_cast<float>(SIDES);
-		return Plus(Plus(at, v.right, std::cos(a) * radius), v.up, std::sin(a) * radius);
+		return NotUnder(Plus(Plus(at, v.right, std::cos(a) * radius), v.up, std::sin(a) * radius), low, v.eye);
 	};
 	for (int32_t i = 0; i < SIDES; ++i) Put(out, at, ink), Put(out, point(i), rim), Put(out, point(i + 1), rim);
 }
@@ -293,7 +300,10 @@ void DrawCuts(const BeamsState& s, const BeamsConfig& c, const WorkView& v, Race
 			last = cut;
 		}
 	}
-	for (const CutNow& cut : s.cuts) {
+	for (CutNow cut : s.cuts) {
+		// DESIGN: elmos over the point that is worked at. A factory's floor stands up to 1.8 over the place its units are built at
+		const float low = cut.at.y + 2.0f;
+		cut.at = NotUnder(cut.at, low, v.eye);
 		const float(&rgb)[3] = look.rgb[static_cast<int>(cut.faction)];
 		if (cut.needle) {
 			const float beat = 0.93f + 0.07f * std::sin(v.now * 47.0f + static_cast<float>(cut.builder)), thin = Pixel(cut.at, v.eye);     // DESIGN: a slight flicker
@@ -301,8 +311,8 @@ void DrawCuts(const BeamsState& s, const BeamsConfig& c, const WorkView& v, Race
 			Straight(out.veil, cut.from, cut.at, v.eye, wide, wide, {rgb[0], rgb[1], rgb[2], 0.95f * beat});   // DESIGN
 			Straight(out.light, cut.from, cut.at, v.eye, wide * 2.4f, wide * 2.4f, {rgb[0], rgb[1], rgb[2], 0.30f * beat});   // DESIGN
 			Straight(out.light, cut.from, cut.at, v.eye, core, core, {1.0f, 1.0f, 1.0f, 1.0f});   // DESIGN
-			if (cut.first) Disc(out.light, cut.at, look.needle_contact, v, {rgb[0], rgb[1], rgb[2], 0.85f * beat});   // DESIGN
-			if (cut.first) Disc(out.light, cut.at, look.needle_contact * 0.3f, v, {1.0f, 1.0f, 1.0f, beat});   // DESIGN
+			if (cut.first) Disc(out.light, cut.at, look.needle_contact, v, {rgb[0], rgb[1], rgb[2], 0.85f * beat}, low);   // DESIGN
+			if (cut.first) Disc(out.light, cut.at, look.needle_contact * 0.3f, v, {1.0f, 1.0f, 1.0f, beat}, low);   // DESIGN
 			Disc(out.light, cut.from, look.needle_contact * 0.3f, v, {rgb[0], rgb[1], rgb[2], 0.6f});   // DESIGN
 			++out.cuts;
 			continue;
@@ -313,8 +323,8 @@ void DrawCuts(const BeamsState& s, const BeamsConfig& c, const WorkView& v, Race
 		Straight(out.veil, cut.from, cut.at, v.eye, look.width * 0.7f, look.width, halo);   // DESIGN
 		Straight(out.veil, cut.from, cut.at, v.eye, look.core * 0.7f, look.core, core);   // DESIGN
 		Straight(out.light, cut.from, cut.at, v.eye, look.width * 1.5f, look.width * 2.1f, {rgb[0], rgb[1], rgb[2], 0.28f * beat});   // DESIGN
-		if (cut.first) Disc(out.light, cut.at, look.contact, v, {rgb[0] * 0.85f + 0.15f, rgb[1] * 0.85f + 0.15f, rgb[2] * 0.85f + 0.15f, 0.8f * beat});   // DESIGN
-		if (cut.first) Disc(out.light, cut.at, look.contact * 0.35f, v, {1.0f, 1.0f, 1.0f, 0.8f * beat});   // DESIGN: white hot in the middle
+		if (cut.first) Disc(out.light, cut.at, look.contact, v, {rgb[0] * 0.85f + 0.15f, rgb[1] * 0.85f + 0.15f, rgb[2] * 0.85f + 0.15f, 0.8f * beat}, low);   // DESIGN
+		if (cut.first) Disc(out.light, cut.at, look.contact * 0.35f, v, {1.0f, 1.0f, 1.0f, 0.8f * beat}, low);   // DESIGN: white hot in the middle
 		++out.cuts;
 	}
 }

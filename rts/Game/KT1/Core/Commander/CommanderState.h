@@ -221,20 +221,24 @@ template<class Tracks> void OpenSpan(const Tracks& tracks, float seconds, float&
 // `away` further on the same heading. End: where the commander stops (the start point); the ship sits at -end from it.
 struct Ramp {
 	float bayX = 0, bayZ = 0, footX = 0, footZ = 0, endX = 0, endZ = 0;
-	static Ramp Of(float bayX, float bayZ, float footX, float footZ, float away) {
+	// inside: how far behind the hinge the walk begins, straight back from the ramp
+	static Ramp Of(float bayX, float bayZ, float footX, float footZ, float away, float inside = 0.0f) {
 		Ramp r{bayX, bayZ, footX, footZ, footX, footZ};
 		float dx = footX - bayX, dz = footZ - bayZ, n = std::sqrt(dx * dx + dz * dz);
 		if (n <= 0) { dx = footX; dz = footZ; n = std::sqrt(dx * dx + dz * dz); }   // no bay: out from the centre
 		if (n <= 0) { dx = 0; dz = 1; n = 1; }
 		r.endX = footX + dx / n * away;
 		r.endZ = footZ + dz / n * away;
+		r.bayX -= dx / n * inside;
+		r.bayZ -= dz / n * inside;
 		return r;
 	}
-	// how far above the ground the commander stands at u: the bay floor's height `top` at the bay, nothing from the foot on
-	float Rise(float u, float top) const {
+	// how far above the ground the commander stands at u: the bay floor's height `top` as far as the hinge, nothing from the foot on
+	float Rise(float u, float top, float inside = 0.0f) const {
 		const float a = DetMath::Dist2(footX - bayX, footZ - bayZ), b = DetMath::Dist2(endX - footX, endZ - footZ);
 		const float d = std::clamp(u, 0.0f, 1.0f) * (a + b);
-		return d < a ? top * (1.0f - d / a) : 0.0f;
+		if (d <= inside) return top;
+		return d < a ? top * (1.0f - (d - inside) / (a - inside)) : 0.0f;
 	}
 	// the point at u (0: bay, 1: end), at an even pace along bay -> foot -> end
 	void At(float u, float& x, float& z) const {

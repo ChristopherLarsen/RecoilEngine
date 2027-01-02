@@ -23,6 +23,7 @@
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Common/UnitsOfDefs.h"
+#include "Game/KT1/Rules/OrbitBase/OrbitBaseApi.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -111,11 +112,22 @@ public:
 			if (alive && !child->beingBuilt) {
 				if (state.Finished(id, f, Core::Rate::Steps(OB::ARMS_S + OB::CAGE_S))) Hold(*child, true);
 				if (state.Leaves(id, f)) Hold(*child, false);
-				else if (state.held.count(id) != 0) Doors::PlaceAt(*child, u->pos.x, u->pos.y, u->pos.z);
+				else if (state.held.count(id) != 0) {
+					const float3 at = Berth(*u, cd);
+					Doors::PlaceAt(*child, at.x, at.y, at.z);
+				}
 			}
 			const bool idle = (fac == nullptr || fac->curBuild == nullptr) && u->commandAI != nullptr && u->commandAI->commandQue.empty();
 			if (state.Wants(id, alive, idle)) Doors::Order(*u, -cd, {}, INTERNAL_ORDER);
 		}
+	}
+
+	OB::Way WayOf(const CUnit& base) const {
+		if (base.beingBuilt || base.unitDef->id >= static_cast<int>(childDef.size()) || childDef[base.unitDef->id] == 0) return OB::Way::SHUT;
+		const CUnit* c = Doors::Living(state.Of(base.id));
+		const bool near = c != nullptr && !c->beingBuilt && c->pos.y - base.pos.y < OB::NEAR_UP
+			&& math::fabs(c->pos.x - base.pos.x) < OB::NEAR_ASIDE && math::fabs(c->pos.z - base.pos.z) < OB::NEAR_ASIDE;
+		return state.WayOf(base.id, near);
 	}
 
 	uint32_t MinLoadVersion() const override { return OB::PAIRS_SAVE_VERSION; }
@@ -129,8 +141,14 @@ private:
 	static void Hold(CUnit& child, bool on) {
 		if (Doors::Paused(child) != on) Doors::Order(child, CMD_WAIT, {}, INTERNAL_ORDER);
 	}
+	// where the base builds: PARITY: XEB2402_Script.lua CreateSatellite, at the attach point
+	static float3 Berth(CUnit& base, int def) {
+		auto* fac = dynamic_cast<CFactory*>(&base);
+		return fac != nullptr ? fac->CalcBuildPos(-1, unitDefHandler->GetUnitDefByID(def)) : float3(base.pos);
+	}
 	void Gift(CUnit& base, int def, int f) {
-		CUnit* c = Doors::Create(unitDefHandler->GetUnitDefByID(def), base.pos.x, base.pos.y, base.pos.z, base.buildFacing, base.team);
+		const float3 at = Berth(base, def);
+		CUnit* c = Doors::Create(unitDefHandler->GetUnitDefByID(def), at.x, at.y, at.z, base.buildFacing, base.team);
 		if (c == nullptr) return;
 		state.Adopt(base.id, c->id);
 		if (auto* fac = dynamic_cast<CFactory*>(&base)) fac->KT1SendOff(c);
@@ -146,6 +164,11 @@ private:
 };
 
 } // namespace
+
+OB::Way OrbitBaseApi::WayOf(const CUnit& base) {
+	const auto* r = static_cast<OrbitBase*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? r->WayOf(base) : OB::Way::SHUT;
+}
 
 KT1_REGISTER_SYSTEM(OrbitBase, 4745, OrbitBase)
 

@@ -20,6 +20,7 @@
 #include "Game/KT1/Core/UnitAnim/FoldArm.h"
 #include "Game/KT1/Core/UnitAnim/RaisedArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
+#include "Game/KT1/Core/UnitAnim/Hatches.h"
 #include "Game/KT1/Core/UnitAnim/LayerClips.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/FactoryArm.h"
@@ -71,6 +72,7 @@ public:
 	void Deactivate() override;
 	int QueryNanoPiece() override;
 	int QueryBuildInfo() override;
+	bool KT1BuildsLow() const override { return definition->padPiece >= 0; }
 	int QueryWeapon(int weapon) override;
 	int TubePiece(int weapon, int k) const;     // the same, but -1 for a weapon without a muzzle of its own
 	int MuzzlePiece(int weapon, int k) const;   // the k-th muzzle of a firing, for a rule that launches its own shots
@@ -105,6 +107,7 @@ public:
 		return {state->gait.walkWeight, state->gait.turnWeight};
 	}
 	int LetOut(const CUnit& product);   // UnitScriptLayers.cpp: UnitScriptApi.h, LetOut
+	void DeckUsed() { state->layers.deck = definition->layers.Has(KT1::Core::UnitAnim::LayerClips::DECK); }   // UnitScriptApi.h
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
@@ -120,6 +123,7 @@ private:
 		// fire_spin<n>: a piece (a gatling's barrel cluster) that turns while this weapon charges or its salvo leaves
 		int fireSpin = -1, fireSpinAxis = 2;
 		float fireSpinSpeed = 0, fireSpinAccel = 0;   // rad/s; the change of rad/s each frame
+		int fireSpinAfter = 0;   // steps it goes on after the weapon last aimed: a single shot is over before anything turns
 		int yaw = -1, pitch = -1;        // the pieces an aim turns
 		int aimFrom = -1, muzzle = -1;
 		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for barrels that fire in turn or together
@@ -166,6 +170,8 @@ private:
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
+		bool orbitBase = false;   // a satellite base: its Open clip is the hatch, its Activate clip takes the arm aside (OrbitBase)
+		int padPiece = -1;   // the description's pad_piece: a factory's product is built and waits under this piece, at the factory's own height
 		float hullFloor = 0, hullDrop = 0;   // customParams supcom_hull_floor, supcom_hull_drop: a hull that follows the sea floor, elmos; 0: none
 		int hullEvery = 1;                   // customParams supcom_hull_period: the steps between two looks at the floor
 		std::vector<int> attachPoints;   // attach_point_01..: small riders; empty: piece 0, as before
@@ -187,6 +193,7 @@ private:
 		bool foldsWhenPaused = false;     // an Arachnid engineering station closes slowly while its work is paused
 		int reloadWeapon = 0;             // the weapon whose salvo starts the Reload clip
 		std::vector<int> carried, clamps;  // its customParams fired_pieces: the missiles that go as it fires, and what holds each (-1: nothing)
+		KT1::Core::UnitAnim::Hatches::Rig hatches;   // over the tubes of its weapons
 		KT1::UnitScripts::ClipWalk walk;
 		int productPad = -1;              // a mobile factory's build point, in a bay its BuildOpen clip opens; -1: it has no bay
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
@@ -276,6 +283,7 @@ private:
 		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		KT1::Core::UnitAnim::LayerClips::State layers;   // saved
 		KT1::Core::SubDive::HullDive hull;             // saved
+		std::vector<KT1::Core::UnitAnim::Hatches::Hatch> hatches;   // saved
 		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
 	};
 
@@ -289,6 +297,7 @@ private:
 	static void ReadRoleClips(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadFactoryArms(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLayers(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void KeepClear(const UnitDef& def, const Definition& d, KT1::Core::UnitAnim::ClipPlayer::Clip& clip, const char* name);   // no such clip moves what the match reads
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
 
 	void Bind();
@@ -298,6 +307,7 @@ private:
 	bool Unpack(const std::string& bytes);
 
 	const WeaponDef* Weapon(int weapon) const;
+	int TubeSlot(int weapon) const;   // the tube of the shot that leaves now, or else of the next one, counted from 0
 	void Wake();
 	void BuildStarted();
 	void TorsoToWork(float heading);   // a plain-script command unit: its torso turns to what it works on
@@ -365,6 +375,8 @@ private:
 	void ReloadFired(int weapon);
 	void ReloadStep();
 	void ShowCarried();
+	void HatchFired(int weapon);   // UnitScriptHatches.cpp
+	void HatchFrame();
 	bool RunningUpgrade() const;   // the upgrade no longer waits for the current product
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
 	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat

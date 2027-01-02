@@ -768,6 +768,23 @@ KT1_RATE_CASE("SILO-HATCH-LAUNCH", "a silo door opens at the launch order, holds
 	KT1_CHECK(!open(20, 0));
 }
 
+KT1_RATE_CASE("SILO-HATCH-TUBE", "only the hatch over the tube a missile leaves from opens, for that launcher alone") {
+	const float fps = testCase.StepsPerSecond();
+	State state;
+	state.defs.resize(2);
+	state.defs[1].weaponDef = 40;
+	Missile& m = state.all[1];
+	m.kind = static_cast<int32_t>(Kind::Strategic);
+	m.owner = 7;
+	m.def = 1;
+	m.tube = 3;
+	m.orderFrame = Frames(1, fps);
+	m.launchFrame = Frames(6, fps);
+	const auto open = [&](float t, int tube, int weapon = 40) { return TubeOpen(state, 7, weapon, tube, 2, Frames(t, fps), 1.0f, fps); };
+	KT1_CHECK(!open(0.5f, 1) && open(1, 1) && open(6.5f, 1) && !open(7, 1));
+	KT1_CHECK(!open(2, 0) && !open(2, 1, 41) && !TubeOpen(state, 7, 40, 0, 0, Frames(2, fps), 1.0f, fps));
+}
+
 KT1_CASE("SILO-TWO-NUKES", "SPC-003 v3 R1 (PARITY: one interceptor per strategic missile): a claimed or ended missile is not engaged again; a second missile in flight stays engageable") {
 	Missile a, b;
 	a.kind = b.kind = static_cast<int32_t>(Kind::Strategic);
