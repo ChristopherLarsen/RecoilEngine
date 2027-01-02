@@ -132,6 +132,7 @@ struct State {
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
 	std::vector<int32_t> HiddenUnits() const;   // every stored aircraft, by carrier id: neither drawn nor selectable while inside
+	bool Hidden(int32_t unit) const;            // one of them. Rules ask this, never noDraw: drawing writes that flag too, at another time on each PC
 	float FreePlaces(int32_t carrier, int32_t carrierDef) const;   // a carrier def's storage less what it stores
 	float UnreservedPlaces(int32_t carrier, int32_t carrierDef) const;
 	int32_t Destination(int32_t aircraft) const;

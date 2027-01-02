@@ -450,3 +450,24 @@ KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the obser
 	KT1_CHECK(std::string(r.ToObserver("B")) == "lobby.refuse_name" && std::string(r.ToObserver("A")).empty() && std::string(r.ToPlayer("A", "Red")).empty());
 	KT1_CHECK(r.players.size() == 1 && r.players[0].faction == "Red" && r.observers.empty());
 }
+
+KT1_CASE("LOBBY-HOST-SILENT", "a joiner is told when the host's PC is gone without closing the line, and not for a short hang of either side") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	host.Host("Big 0.0.1", {}, 9000, false);
+	t.Run(1);
+	guest.Join("x", false);
+	t.Run(60);
+	KT1_CHECK(t.errors.empty() && guest.Now() != nullptr && host.Now()->players.size() == 2);
+	const auto Alone = [&guest](float seconds) { for (float at = 0; at < seconds; at += 0.25f) guest.Pump(0.25f); };
+	Alone(10);      // the host hangs for a while
+	t.Run(5);
+	KT1_CHECK(t.errors.empty() && guest.Now() != nullptr);
+	host.Pump(3);   // a ping waits while the guest hangs
+	guest.Pump(30);
+	t.Run(5);
+	KT1_CHECK(t.errors.empty() && guest.Now() != nullptr);
+	Alone(25);
+	KT1_CHECK(t.LastCode() == "lost" && guest.Now() == nullptr);
+}

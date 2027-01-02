@@ -45,6 +45,9 @@ CDemoRecorder::CDemoRecorder(const std::string& mapName, const std::string& modN
 
 	std::string absoluteFilePath = dataDirsAccess.LocateFile(demoName, FileQueryFlags::WRITE);
 	file = gzopen(absoluteFilePath.c_str(), "wb9");
+
+	if (file == nullptr)
+		LOG_L(L_ERROR, "[DemoRecorder::%s] cannot create \"%s\", this match is not recorded", __func__, absoluteFilePath.c_str());
 }
 
 CDemoRecorder::~CDemoRecorder()
@@ -91,9 +94,11 @@ void CDemoRecorder::WriteDemoFile()
 	std::function<void(gzFile, std::string&)> func = [](gzFile file, std::string& data) {
 		std::lock_guard<spring::mutex> lock(demoMutex);
 
-		gzwrite(file, data.c_str(), data.size());
-		gzflush(file, Z_FINISH);
-		gzclose(file);
+		const bool written = (gzwrite(file, data.c_str(), data.size()) == static_cast<int>(data.size()));
+		const bool flushed = (gzflush(file, Z_FINISH) == Z_OK);
+
+		if (gzclose(file) != Z_OK || !written || !flushed)
+			LOG_L(L_ERROR, "[DemoRecorder] the replay could not be written whole, is the disk full?");
 	};
 
 	LOG("[DemoRecorder::%s] writing %s-demo \"%s\" (" _STPF_ " bytes)", __func__, (isServerDemo? "server": "client"), demoName.c_str(), data.size());

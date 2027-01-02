@@ -131,6 +131,9 @@ struct FakeChannel {
 	}
 	void SetVolume(float v) { volume = v; if (cur >= 0) srcs[size_t(cur)].gain = v; }
 	float GetVolume() const { return volume; }
+	void StreamPause() { ++pauses; }
+	float StreamGetPlayTime() const { return cur >= 0 ? 1.0f : 0.0f; }
+	int pauses = 0;
 	int Running() const { int n = 0; for (const Src& s : srcs) n += s.runs ? 1 : 0; return n; }
 };
 }
@@ -154,4 +157,25 @@ KT1_CASE("MUSICP-12", "a new cue starts at the music volume, not at full volume"
 		KT1_CHECK(ch.cur >= 0 && ch.srcs[size_t(ch.cur)].gain == 0.3f);
 	}
 	KT1_CHECK(ch.GetVolume() == 0.3f);
+}
+
+KT1_CASE("MUSICP-13", "the way back to the menu: the sound shuts down before the match ends, and the music's stop finds no channel") {
+	FakeChannel real;
+	FakeChannel* ch = &real;
+	ChannelSink<FakeChannel> sink(ch);
+	MusicPlayer m(&sink);
+	m.SetCatalog({"p1"}, {"b1"});
+	m.MatchStart();
+	KT1_CHECK(real.Running() == 1 && sink.Playing());
+	ch = nullptr;
+	m.Frame(1.0, true, 0.5f);
+	m.Frame(1.0, false, 1.0f);
+	m.MatchEnd();
+	KT1_CHECK(!sink.Playing() && !sink.started && real.pauses == 0);
+	FakeChannel next;   // the next match has a new channel
+	ch = &next;
+	m.MatchStart();
+	KT1_CHECK(next.Running() == 1 && sink.Playing());
+	m.MatchEnd();
+	KT1_CHECK(next.Running() == 0);
 }

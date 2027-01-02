@@ -237,6 +237,7 @@ bool MusicStream::DecodeStream(ALuint buffer)
 	int size = 0;
 	int section = 0;
 	int result = 0;
+	int errors = 0;
 
 	while (size < static_cast<int>(pcmDecodeBuffer.size())) {
 		result = std::visit([&](auto&& d) {
@@ -250,7 +251,10 @@ bool MusicStream::DecodeStream(ALuint buffer)
 
 		if (result < 0) {
 			LOG_L(L_WARNING, "Error reading Ogg stream (%s)", ErrorString(result).c_str());
-			continue;
+
+			// KT1: a gap in the file reads on after one error; a damaged one fails for ever, and this loop holds the sound lock
+			if (++errors < 8)
+				continue;
 		}
 
 		break;

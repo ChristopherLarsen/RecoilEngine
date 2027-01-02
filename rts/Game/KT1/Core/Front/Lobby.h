@@ -165,6 +165,7 @@ public:
 private:
 	// DESIGN: the lobby's times in seconds and its limits (docs/net/LOBBY.md)
 	static constexpr float VOTE = 30.0f, CONNECT = 8.0f, ANSWER = 10.0f;   // KT1 lint: allow frame-literal seconds
+	static constexpr float SILENT = 20.0f;            // DESIGN: a host unheard for so long is gone; its window may hang for some seconds
 	static constexpr float PING = 2.0f;               // DESIGN: seconds between two measurements of a peer
 	static constexpr int COUNT = 3, HOST_WAIT = 14, JOIN_WAIT = 12, ACCEPTS = 4, PASSWORD = 10, LINE = 200, CHAT = 200;
 	enum class Role { None, Host, Client };
@@ -184,7 +185,7 @@ private:
 		std::string host;
 		int port = 0;
 		State state = State::Connecting;
-		float since = 0.0f;
+		float since = 0.0f, heard = 0.0f;            // heard: the clock at the host's last message (it pings every PING seconds)
 		bool spectate = false;
 	};
 	struct Task {
@@ -663,9 +664,13 @@ private:
 				return;
 			}
 		}
-		for (const auto& m: link->net.Read()) if (!Heard(m)) return;
+		for (const auto& m: link->net.Read()) {
+			link->heard = clock;
+			if (!Heard(m)) return;
+		}
 		link->net.Flush();
 		if (link->net.closed && !closeAt) Fail("lost", T("lobby.lost_connection"));
+		else if (link->state == State::Online && !closeAt && clock - link->heard > SILENT) Fail("lost", T("lobby.lost_connection"));
 		else if (link->state == State::Joining && clock - link->since > ANSWER) Fail("unreachable", T("lobby.no_answer"), Place(link->host, link->port));
 	}
 	// false: the connection is over

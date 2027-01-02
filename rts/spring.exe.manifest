@@ -11,6 +11,8 @@
 	<asmv3:application xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
 		<asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">
 			<dpiAware>true/PM</dpiAware>
+			<!-- KT1: paths are UTF-8; without this zlib and minizip miss folders with letters outside the Windows code page -->
+			<activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
 		</asmv3:windowsSettings>
 	</asmv3:application>
 </assembly>
