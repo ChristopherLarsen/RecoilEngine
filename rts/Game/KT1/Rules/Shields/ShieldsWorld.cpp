@@ -16,6 +16,7 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -110,6 +111,7 @@ int32_t EngineWorld::AllyTeam(int32_t unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	return u == nullptr ? NONE : u->allyteam;
 }
+bool EngineWorld::SameSide(int32_t ally, int32_t unit) { return Sides::Same(ally, AllyTeam(unit)); }
 bool EngineWorld::TeamsAllied(int32_t a, int32_t b) {
 	const CUnit* ua = unitHandler.GetUnit(a);
 	const CUnit* ub = unitHandler.GetUnit(b);

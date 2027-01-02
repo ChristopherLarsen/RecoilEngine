@@ -141,6 +141,8 @@ public:
 	virtual void Cargo(int32_t /*unit*/, std::vector<int32_t>& /*out*/) {}   // V19: adds the units a transport carries
 	virtual bool Frame(int32_t /*unit*/, UnitFrame& /*frame*/) { return false; }   // false: gone, or not known
 	virtual int32_t AllyTeam(int32_t unit) = 0;
+	// an ally team and a unit are on one side; the engine also asks for alliances between different ally teams
+	virtual bool SameSide(int32_t ally, int32_t unit) { return ally == AllyTeam(unit); }
 	virtual bool TeamsAllied(int32_t unitA, int32_t unitB) = 0;       // Spring.AreTeamsAllied of the units' teams
 	virtual float ArmourMult(const std::string& armour, const std::string& dtype) = 0;   // CV().mult or the fixture's
 };

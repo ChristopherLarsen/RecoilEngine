@@ -30,6 +30,7 @@
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Buffs/BuffApply.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Map/ReadMap.h"
@@ -335,7 +336,7 @@ bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
 	const bool mends = state.Given(b, {CMD_REPAIR, static_cast<float>(u.id)}) || StationHelps(b, u.id);
 	// an ally's builder helps too, paying its own part; station pods scan allies, so recheck in case of a transfer
-	if (x->allyteam != u.allyteam) return false;
+	if (!Sides::Same(x->allyteam, u.allyteam)) return false;
 	// Factory queues hold rally orders for future units.
 	if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit()) return false;
 	if (Core::Builders::RepairsInstall(Doors::Queue(*x), u.id, Doors::Building(*x), CMD_REPAIR)) return true;

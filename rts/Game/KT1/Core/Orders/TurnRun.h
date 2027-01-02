@@ -22,10 +22,13 @@ namespace KT1::Core::Orders {
 
 struct OrdersConfig;
 
+// The side of a unit as the one that acts sees it: an allied unit counts as its own, whatever its ally team
+constexpr int32_t SideFor(int32_t viewer, int32_t other, bool sameSide) { return sameSide ? viewer : other; }
+
 // a unit as the actions read it
 struct UnitView {
 	int32_t defId = 0;
-	int32_t ally = -1;
+	int32_t ally = -1;               // SideFor the unit whose turn it is
 	float x = 0, y = 0, z = 0;
 	float vx = 0, vz = 0;            // elmos per step
 	float radius = 0;

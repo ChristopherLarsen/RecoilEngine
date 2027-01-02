@@ -55,6 +55,11 @@ inline float FloatingHeight(float terrainHeight, float changeOffset, float water
 	return Wet(terrainHeight, changeOffset) ? waterHeight : terrainHeight;
 }
 
+// what a ship on dry ground loses in one step: 1% of its full health a tick of a tenth of a second (03-078/083), at any step rate
+inline float DryShipDamage(float maxHealth, int stepsPerTick) {
+	return maxHealth * 0.01f / float(stepsPerTick);
+}
+
 // share of the blend done after `elapsed` frames of `frames` (0..1); frames <= 0 = no transition (1)
 inline float Share(int elapsed, int frames) {
 	if (frames <= 0 || elapsed >= frames)

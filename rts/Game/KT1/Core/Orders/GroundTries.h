@@ -24,4 +24,13 @@ inline int GroundShotsAt(int shots, float x, float z, float px, float pz) {
 
 inline bool GroundAttackGivesWay(int shots, int tries, bool nextQueued) { return nextQueued && shots >= tries; }
 
+// out of reach of the point on the ground: drive on, set out again (stopped in range, then pushed out of it), or end, for the order behind it waits
+// and the way to the point failed or ended short. Without an order behind it, and while a longer gun fires, it stands as before
+enum class GroundWay { GoOn, SetOut, End };
+constexpr GroundWay GroundWayNext(bool driving, bool failed, bool endedAtPoint, bool fires, bool orderBehind) {
+	if (driving || fires) return GroundWay::GoOn;
+	if (!failed && !endedAtPoint) return GroundWay::SetOut;
+	return orderBehind ? GroundWay::End : GroundWay::GoOn;
+}
+
 } // namespace KT1::Core::Orders

@@ -5,7 +5,9 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
@@ -31,6 +33,8 @@ public:
 	bool Position(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
+	std::set<std::pair<int32_t, int32_t>> friends;   // ally teams of different numbers that are allied
+	bool SameSide(int32_t ally, int32_t u) override { return ally == AllyTeam(u) || friends.count({ally, AllyTeam(u)}) > 0; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
 	float ArmourMult(const std::string& a, const std::string& t) override {
 		auto it = armour.find(a + ":" + t);
@@ -121,6 +125,25 @@ KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one
 	b.Crossing(s, 2, w, w);
 	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && b.flying.size() == 2 && s.Find(5)->health == 960);
 	KT1_CHECK(s.notes.size() == 2 && s.notes[0].kind == NoteKind::Hit && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].weapon == SHOT);
+}
+
+KT1_CASE("SHD-CROSS-ALLIED", "teams not locked: a shot of an allied ally team with another number passes the bubble; without the alliance it is stopped") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
+	for (const bool allied : {true, false}) {
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		if (allied) w.friends.insert({1, 0});
+		w.units[5] = {0, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		w.shots[10] = {150, 0, 0, 0};
+		b.Created(s, 10, 7, 1, SHOT, w, w);
+		b.Crossing(s, 1, w, w);
+		w.shots[10].x = 90;
+		b.Crossing(s, 2, w, w);
+		KT1_CHECK(w.deleted.empty() == allied);
+		KT1_CHECK(s.Find(5)->health == (allied ? 1000 : 960));
+	}
 }
 
 KT1_CASE("SHD-PASS-THROUGH", "DS-000111: a shot that crosses a whole bubble between two steps is stopped at its surface; one whose path misses the sphere passes") {

@@ -329,7 +329,10 @@ inline bool Orphaned(const Missile& m, int32_t f, int32_t climb, bool launcher) 
 // not, the three full or not. A redirected one is no longer its launcher's: left alone. flares: ascending projectile id, their `drawn`
 // counted on. random: 0 to 1, asked once for each missile drawn
 using RandomFn = float (*)();
-void DrawToFlares(State& state, std::vector<Defence::FlareAt>& flares, int32_t f, float fps, float mu, SinFn sine, RandomFn random);
+using SidesFn = bool (*)(int32_t allyA, int32_t allyB);   // the engine's also asks for alliances
+inline bool SameNumber(int32_t a, int32_t b) { return a == b; }
+void DrawToFlares(State& state, std::vector<Defence::FlareAt>& flares, int32_t f, float fps, float mu, SinFn sine, RandomFn random,
+	SidesFn sameSide = SameNumber);
 // DS-000159 (PARITY:faf-re SIM_DoDamageArea): a blast is a sphere at the impact point, the edge inside. dist: the straight-line
 // distance from that point to the unit's collision volume (0 inside it); lo and hi in the same unit, lo -1 for the centre too
 inline bool InBlast(float dist, float lo, float hi) { return dist > lo + EPS && dist <= hi + EPS; }

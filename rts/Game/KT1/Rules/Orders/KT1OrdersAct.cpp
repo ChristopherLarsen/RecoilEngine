@@ -37,6 +37,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -165,7 +166,8 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	const CUnit* u = U(unit);
 	if (u == nullptr) return false;
 	out.defId = u->unitDef->id;
-	out.ally = u->allyteam;
+	const CUnit* viewer = U(current);
+	out.ally = viewer != nullptr ? CO::SideFor(viewer->allyteam, u->allyteam, Sides::Same(viewer->allyteam, u->allyteam)) : u->allyteam;
 	out.x = u->pos.x;
 	out.y = u->pos.y;
 	out.z = u->pos.z;

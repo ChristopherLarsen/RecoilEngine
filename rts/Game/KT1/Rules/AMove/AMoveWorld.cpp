@@ -11,6 +11,7 @@
 #include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 
 #include <algorithm>
 #include <cstring>
@@ -224,7 +225,7 @@ void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
 	SCOPED_TIMER("KT1::AMove::Seen");
 	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMSeen);
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (u->allyteam == ally || u->isDead || Fakes::Is(u) || SightBy(*u, ally) == CA::Sight::None) continue;
+		if (Sides::Same(u->allyteam, ally) || u->isDead || Fakes::Is(u) || SightBy(*u, ally) == CA::Sight::None) continue;
 		out.push_back({u->id, u->pos.x, u->pos.z});
 	}
 	std::sort(out.begin(), out.end(), [](const CA::SeenUnit& a, const CA::SeenUnit& b) { return a.id < b.id; });
@@ -279,7 +280,7 @@ void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::ve
 	QuadFieldQuery q;
 	quadField.GetUnitsExactMid(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *q.units) {
-		if (u->id == builder || u->allyteam != self->allyteam || Fakes::Is(u)) continue;
+		if (u->id == builder || !Sides::Same(u->allyteam, self->allyteam) || Fakes::Is(u)) continue;
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || u->midPos.SqDistance2D(centre) > r2) continue;
 		if (u->isDead || (u->unitDef->canfly && u->IsInAir()) || !area.Contains(u->pos.x, u->pos.z)) continue;
 		if (u->health >= u->maxHealth || CBuilderCaches::IsUnitBeingReclaimed(u)) continue;
@@ -305,7 +306,7 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 	QuadFieldQuery units;
 	quadField.GetUnitsExactMid(units, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *units.units) {
-		if (u->allyteam == self->allyteam || u->IsNeutral() || Fakes::Is(u) || !AutoReclaimableDef(*u->unitDef)) continue;   // DS-000041
+		if (Sides::Same(u->allyteam, self->allyteam) || u->IsNeutral() || Fakes::Is(u) || !AutoReclaimableDef(*u->unitDef)) continue;   // DS-000041
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || !(u->losStatus[self->allyteam] & LOS_INLOS)) continue;
 		if (u->isDead || (u->unitDef->canfly && u->IsInAir()) || !area.Contains(u->pos.x, u->pos.z)) continue;
 		if (u->midPos.SqDistance2D(float3(x, 0.0f, z)) > radius * radius) continue;

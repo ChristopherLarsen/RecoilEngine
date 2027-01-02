@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 
 namespace KT1::Core::PassHold {
 
@@ -31,6 +32,14 @@ struct State {
 	std::map<int32_t, Hold> open;           // by light unit
 	std::map<int32_t, int32_t> sent;        // by heavy unit at rest: the step in which it was first sent beside, or GAVE_UP
 	template<class A> void Walk(A& a) { a(apart, check, sizes, open); a.Since(2, sent); }
+	// another rule takes the unit: its hold ends, and its own flags are handed out once
+	std::optional<Hold> LetGo(int32_t light) {
+		const auto it = open.find(light);
+		if (it == open.end()) return std::nullopt;
+		const Hold h = it->second;
+		open.erase(it);
+		return h;
+	}
 };
 
 } // namespace KT1::Core::PassHold

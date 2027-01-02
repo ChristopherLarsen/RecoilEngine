@@ -5738,7 +5738,7 @@ bool CSupComGroundMoveType::LookRound(bool moved, bool noGap)
 	if (owner->moveDef != nullptr && owner->moveDef->speedModClass == MoveDef::Ship && !submarine &&
 	    CGround::GetHeightReal(owner->pos.x, owner->pos.z) > 0.0f && !owner->isDead) {
 		KT1::Core::Move::stepAhead.Stale(); // KT1 hook: march cost; whatever listens may do anything
-		owner->DoDamage(DamageArray(owner->maxHealth * 0.01f), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);
+		owner->DoDamage(DamageArray(KT1::Core::Move::LayerTransition::DryShipDamage(owner->maxHealth, TICK_STEPS)), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);
 	}
 
 	// arrived (or stopped) after making way: an ordinary idle unit again

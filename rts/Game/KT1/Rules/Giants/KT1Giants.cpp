@@ -35,6 +35,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Giants/GiantsApi.h"
 #include "Game/KT1/Rules/Common/UnitsOfDefs.h"
+#include "Game/KT1/Rules/PassHold/PassHoldApi.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Models/LocalModelPiece.hpp"
@@ -275,6 +276,7 @@ private:
 
 	// the arm has it: it no longer moves itself, stands in no one's way and forgets what it was doing
 	void Take(CUnit& t, Claw& c) const {
+		PassHoldApi::LetGo(t.id);   // one held while a heavy unit passes is not solid now: noted so, it stayed not solid after the claw
 		c.blocking = t.HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
 		c.solid = t.HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
 		c.neutral = t.neutral;
