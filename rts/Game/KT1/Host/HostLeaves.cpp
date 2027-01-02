@@ -474,12 +474,16 @@ void Door::TakeOver(CGameServer& s) {
 	s.canReconnect = true;       // the list is kept: whoever comes late gets it
 	TakeRules(s, *line.Known(), m);
 	s.refClientVersion = {s.players[me].name, taking->from->version};
+	bool running = false;
 	list.After({}, [&](HL::Bytes b) {
 		s.packetCache.push_back(PacketOf(b));
 		if (b[0] == NETMSG_GAMEID && b.size() > sizeof(s.gameID)) std::memcpy(s.gameID.charArray, b.data() + 1, sizeof(s.gameID));
+		// the players' map data is compared here too; who left before the match has no say
+		if (b[0] == NETMSG_STARTPLAYING) running |= std::all_of(b.begin() + 1, b.end(), [](uint8_t v) { return v == 0; });
+		if (b[0] == NETMSG_PLAYERLEFT && !running && b.size() > 1) s.kt1PathSums.erase(b[1]);
 		uint32_t sum = 0;
-		if (b[0] == NETMSG_PATH_CHECKSUM && b.size() >= 2 + sizeof(sum) && b[1] < s.players.size()) {   // the players' map data is compared here too
-			std::memcpy(&sum, b.data() + 2, sizeof(sum));
+		if (b[0] == NETMSG_PATH_CHECKSUM && b.size() > 1 + sizeof(sum) && b[1] < s.players.size()) {
+			std::memcpy(&sum, &b[2], sizeof(sum));   // KT1 lint: allow number-label behind the type and the player
 			s.kt1PathSums[b[1]] = sum;
 		}
 	});

@@ -1323,7 +1323,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			if (gameHasStarted && demoReader == nullptr && !players[a].spectator && !players[a].isLocal
 					&& !KT1::Core::MatchGuard::MayReturn(KT1PathSums(false), playerCheckSum)) {
 				Message(spring::format("%s cannot join the match, because its map data was different and has been deleted, so it can join again now.", players[a].name.c_str()));
-				KickPlayer(a);
+				KT1DropSilent(a, "different map data", 0); // as a lost line: the army waits for its player; after a kick it would fall
 				break;
 			}
 			kt1PathSums[playerNum] = playerCheckSum;
@@ -2405,6 +2405,8 @@ bool CGameServer::KT1PathsDiffer()
 			players[split.odd].name.c_str(), players[split.other].name.c_str()));
 	}
 	kt1PathSplit = split;
+	if (split)
+		readyTime = spring_notime; // a countdown under way is over
 	return static_cast<bool>(split);
 }
 
@@ -2458,6 +2460,7 @@ void CGameServer::StartGame(bool forced)
 	assert(!gameHasStarted);
 	gameHasStarted = true;
 	startTime = gameTime;
+	std::erase_if(kt1PathSums, [&](const auto& p) { return players[p.first].myState != GameParticipant::INGAME; }); // KT1: who left before has no say in who may return
 
 	if (!canReconnect && !allowSpecJoin)
 		packetCache.clear(); // free memory

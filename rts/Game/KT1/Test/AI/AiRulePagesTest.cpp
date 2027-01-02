@@ -553,7 +553,7 @@ KT1_CASE("AI-007-BASE", "AI-007: structures stand on the grid, 0 to 4 apart, wit
 
 // ---------------------------------------------------------------------------- AI-008, the cheating computer player
 
-KT1_CASE("AI-008-INCOME", "AI-008 R1: every source of a cheating army yields exactly cheat_income times its own, and nobody else's does") {
+KT1_CASE("AI-008-INCOME", "AI-008 R1: every source of a cheating army yields exactly cheat_income times its own, a fair army's its own") {
 	for (const bool cheats : {false, true}) {
 		Config c = MakeConfig();
 		c.defs[GEN].makeEnergy = 20;
@@ -573,15 +573,17 @@ KT1_CASE("AI-008-INCOME", "AI-008 R1: every source of a cheating army yields exa
 }
 
 KT1_CASE("AI-008-FASTER", "AI-008 R2: a cheating army has more engineers and factories at two minutes") {
-	int count[2] = {0, 0};
+	int engineers[2] = {0, 0}, factories[2] = {0, 0};
 	for (const bool cheats : {false, true}) {
 		Config c = MakeConfig();
 		if (cheats) c.cheats.insert(0);
 		Game g(c);
 		g.w.Run(120);
-		count[cheats ? 1 : 0] = g.w.Have(ENGINEER) + g.w.Have(LANDFAC) + g.w.Have(AIRFAC);
+		engineers[cheats ? 1 : 0] = g.w.Have(ENGINEER);
+		factories[cheats ? 1 : 0] = g.w.Have(LANDFAC) + g.w.Have(AIRFAC);
 	}
-	KT1_CHECK(count[1] > count[0]);
+	KT1_CHECK(engineers[1] > engineers[0]);
+	KT1_CHECK(factories[1] > factories[0]);
 }
 
 // ---------------------------------------------------------------------------- AI-009, levels and styles
@@ -636,7 +638,7 @@ KT1_CASE("AI-009-DEFENCE", "AI-009 R1b: an attack on a structure makes the stand
 	}
 }
 
-KT1_CASE("AI-009-FACTION", "AI-009 R3, R4: the setting decides the play; another faction plays the same") {
+KT1_CASE("AI-009-FACTION", "AI-009 R4: the setting decides the play, not the name of the army's faction") {
 	std::vector<std::vector<std::pair<int, int>>> played;
 	for (const auto& [name, side] : std::vector<std::pair<const char*, const char*>>{{"level_standard", "x"}, {"level_standard", "y"}, {"level_low", "x"}}) {
 		Game g(AtSetting(name));
@@ -690,6 +692,7 @@ KT1_CASE("AI-013-SHIPS", "AI-013 R2: light ships and submarines come first, crui
 	}
 	for (int i = 0; i < 3; ++i) KT1_CHECK(built[static_cast<size_t>(i)] == "light_ship" || built[static_cast<size_t>(i)] == "submarine");
 	KT1_CHECK(built[3] == "cruiser" && built[4] == "cruiser");
+	KT1_CHECK(!JobsFor(v, yard[3], c).empty());   // now an escort may come
 }
 
 KT1_CASE("AI-013-FIGHTERS", "AI-013 R4: fighters come before any bomber") {
@@ -719,7 +722,7 @@ KT1_CASE("AI-013-ENEMY-AIR", "AI-013 R6: aircraft beside the base bring mobile a
 
 // ---------------------------------------------------------------------------- AI-019, across the water
 
-KT1_CASE("AI-019-TRANSPORT", "AI-019 R2, R4: water on the straight line to the enemy brings a transport by 900 s, even where a way leads round it") {
+KT1_CASE("AI-019-TRANSPORT", "AI-019 R2, R4: water on the straight line to the enemy brings a transport by 900 s, even if the way finder finds a way") {
 	for (const bool water : {false, true}) {
 		Config c = MakeConfig();
 		c.defs[AIRFAC].options.push_back(TRANSPORT);
