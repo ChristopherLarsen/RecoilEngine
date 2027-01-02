@@ -23,6 +23,7 @@
 #include "Rendering/GL/glDebugGroupTimers.h"
 #include "Rendering/GL/glVRAMTracker.h"
 #include "Rendering/GL/FBO.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/glxHandler.h"
 #include "Rendering/GL/MacEGLBridge.h"
@@ -2520,7 +2521,8 @@ bool CGlobalRendering::ToggleGLDebugOutput(unsigned int msgSrceIdx, unsigned int
 
 void CGlobalRendering::LoadViewport()
 {
-	glViewport(viewPosX, viewPosY, viewSizeX, viewSizeY);
+	const auto r = sceneTarget.DrawRect(); // the view, smaller while KT1SceneShare draws the world smaller
+	glViewport(r[0], r[1], r[2], r[3]);
 }
 
 void CGlobalRendering::LoadDualViewport()

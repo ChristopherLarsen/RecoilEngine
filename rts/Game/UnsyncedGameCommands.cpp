@@ -1,4 +1,5 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+#include <algorithm>
 #include <array>
 #include <format>
 #include <functional>
@@ -423,6 +424,26 @@ public:
 			nextWaterRendererMode = -1;
 
 		IWater::SetWater(nextWaterRendererMode);
+		return true;
+	}
+};
+
+class SceneShareActionExecutor : public IUnsyncedActionExecutor { // KT1 hook: KT1SceneShare
+public:
+	SceneShareActionExecutor() : IUnsyncedActionExecutor("SceneShare", "Draws the 3D picture smaller and scales it up sharply", false, {
+			{"", "Next of 100, 90, 85 and 75 percent"},
+			{"<percent>", "This share of the view's width and height, 50 to 100"},
+			}) {}
+
+	bool Execute(const UnsyncedAction& action) const final {
+		const int now = configHandler->GetInt("KT1SceneShare");
+		bool parseFailure = false;
+		int next = StringToInt(action.GetArgs(), &parseFailure);
+		if (action.GetArgs().empty() || parseFailure)
+			next = (now > 90)? 90: (now > 85)? 85: (now > 75)? 75: 100;
+		next = std::clamp(next, 50, 100);
+		configHandler->Set("KT1SceneShare", next);
+		LOG("3D picture drawn at %d percent", next);
 		return true;
 	}
 };
@@ -4138,6 +4159,7 @@ void UnsyncedGameCommands::AddDefaultActionExecutors()
 	AddActionExecutor(AllocActionExecutor<MapMeshDrawerActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<MapBorderActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<WaterActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<SceneShareActionExecutor>()); // KT1 hook: KT1SceneShare
 	AddActionExecutor(AllocActionExecutor<AdvMapShadingActionExecutor>()); // [maint]
 	AddActionExecutor(AllocActionExecutor<UnitDrawerTypeActionExecutor>()); // [maint]
 	AddActionExecutor(AllocActionExecutor<FeatureDrawerTypeActionExecutor>()); // [maint]

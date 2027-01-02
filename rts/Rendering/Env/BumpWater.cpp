@@ -915,6 +915,24 @@ static double WaterTime()
 	return drawn;
 }
 
+// the copies are as large as the picture they are taken from (KT1SceneShare)
+void CBumpWater::FitScreenCopies(int width, int height)
+{
+	if (width == screenTextureX && height == screenTextureY)
+		return;
+	screenTextureX = width;
+	screenTextureY = height;
+	if (refraction > 0) {
+		glBindTexture(target, refractTexture);
+		glTexImage2D(target, 0, GL_RGBA8, screenTextureX, screenTextureY, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	}
+	if (depthCopy) {
+		glBindTexture(target, depthTexture);
+		glTexImage2D(target, 0, depthTextureFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+	}
+	glBindTexture(target, 0);
+}
+
 void CBumpWater::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -932,15 +950,17 @@ void CBumpWater::Draw()
 	}
 	// the shader looks up to 60 pixels aside for what is under the waves (refractDistortion in BumpWaterFS.glsl)
 	constexpr int LOOK_ASIDE = 64; // DESIGN: pixels
-	const auto copied = seen.Grown(LOOK_ASIDE, globalRendering->viewSizeX, globalRendering->viewSizeY);
-	const bool partly = (seen.Width() < globalRendering->viewSizeX || seen.Height() < globalRendering->viewSizeY);
+	const auto view = sceneTarget.DrawRect();
+	const auto copied = seen.Grown(LOOK_ASIDE, view[2], view[3]);
+	const bool partly = (seen.Width() < view[2] || seen.Height() < view[3]);
+	FitScreenCopies(view[2], view[3]);
 
 	ScopedSceneReadResolve sceneRead;
 
 	if (refraction == 1) {
 		// _SCREENCOPY_ REFRACT TEXTURE
 		glBindTexture(target, refractTexture);
-		glCopyTexSubImage2D(target, 0, copied.x0, copied.y0, globalRendering->viewPosX + copied.x0, globalRendering->viewPosY + copied.y0, copied.Width(), copied.Height()); // KT1 hook: WaterSeen
+		glCopyTexSubImage2D(target, 0, copied.x0, copied.y0, view[0] + copied.x0, view[1] + copied.y0, copied.Width(), copied.Height()); // KT1 hook: WaterSeen
 	}
 
 	if (depthCopy) {
@@ -952,7 +972,7 @@ void CBumpWater::Draw()
 			glTexImage2D(target, 0, depthTextureFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
 		}
 
-		glCopyTexSubImage2D(target, 0, copied.x0, copied.y0, globalRendering->viewPosX + copied.x0, globalRendering->viewPosY + copied.y0, copied.Width(), copied.Height()); // KT1 hook: WaterSeen
+		glCopyTexSubImage2D(target, 0, copied.x0, copied.y0, view[0] + copied.x0, view[1] + copied.y0, copied.Width(), copied.Height()); // KT1 hook: WaterSeen
 	}
 
 	glDisable(GL_ALPHA_TEST);
@@ -980,6 +1000,7 @@ void CBumpWater::Draw()
 	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
 	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
 	KT1::HillShade::Bind(waterShader, sunLighting->groundShadowDensity); // KT1 hook: HillShade
+	waterShader->SetUniform("drawView", float(view[0]), float(view[1]), 1.0f / view[2], 1.0f / view[3]);
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
 	const double waterTime = WaterTime();
 	waterShader->SetUniform("frame", static_cast<float>(waterTime * KT1::Fx::FRAMES / 15000.0));
@@ -1013,7 +1034,7 @@ void CBumpWater::Draw()
 	if (partly) { // KT1 hook: WaterSeen, outside it the copies are old
 		glPushAttrib(GL_SCISSOR_BIT);
 		glEnable(GL_SCISSOR_TEST);
-		glScissor(globalRendering->viewPosX + seen.x0, globalRendering->viewPosY + seen.y0, seen.Width(), seen.Height());
+		glScissor(view[0] + seen.x0, view[1] + seen.y0, seen.Width(), seen.Height());
 	}
 	rb.DrawArrays(GL_TRIANGLES);
 	if (partly) glPopAttrib();

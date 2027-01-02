@@ -1701,6 +1701,7 @@ bool CGame::Draw() {
 	}
 
 	sceneTarget.Present(CSceneTarget::Boundary::AfterWorld);
+	if (sceneTarget.WasSmall()) worldDrawer.DrawOverSmallWorld(); // KT1 hook: KT1SceneShare
 	KT1::FrameLog::Lap(KT1::Core::FrameLog::WORLD); // KT1 hook: frame rate log
 	KT1::AsyncView::World(*camera, gs->frameNum); // KT1 hook: AsyncView
 

@@ -56,6 +56,8 @@ void DepthBufferCopy::DelConsumer(bool ms)
 
 void DepthBufferCopy::ViewResize()
 {
+	const std::array<int, 4> r = sceneTarget.DrawRect();
+	madeSize = { r[2], r[3] };
 	for (size_t ms = 0; ms < depthFBOs.size(); ++ms) {
 		if (consumersCount[ms] == 0)
 			continue;
@@ -79,8 +81,12 @@ void DepthBufferCopy::MakeDepthBufferCopy()
 		ViewResize();
 	}
 
-	const std::array<int, 4> srcScreenRect = { globalRendering->viewPosX, globalRendering->viewPosY, globalRendering->viewPosX + globalRendering->viewSizeX, globalRendering->viewPosY + globalRendering->viewSizeY };
-	const std::array<int, 4> dstScreenRect = { 0, 0, globalRendering->viewSizeX, globalRendering->viewSizeY };
+	const std::array<int, 4> r = sceneTarget.DrawRect();
+	if (madeSize != std::array<int, 2>{ r[2], r[3] }) // KT1SceneShare changed
+		ViewResize();
+
+	const std::array<int, 4> srcScreenRect = { r[0], r[1], r[0] + r[2], r[1] + r[3] };
+	const std::array<int, 4> dstScreenRect = { 0, 0, r[2], r[3] };
 
 	/*
 	for (size_t ms = 0; ms < depthFBOs.size(); ++ms) {
@@ -144,9 +150,9 @@ void DepthBufferCopy::CreateTextureAndFBO(bool ms)
 	glTexParameteri(target, GL_TEXTURE_COMPARE_MODE, GL_NONE);
 
 	if (target == GL_TEXTURE_2D)
-		glTexImage2D(target, 0, depthFormat, globalRendering->viewSizeX, globalRendering->viewSizeY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+		glTexImage2D(target, 0, depthFormat, madeSize[0], madeSize[1], 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 	else
-		glTexImage2DMultisample(target, globalRendering->msaaLevel, depthFormat, globalRendering->viewSizeX, globalRendering->viewSizeY, GL_TRUE);
+		glTexImage2DMultisample(target, globalRendering->msaaLevel, depthFormat, madeSize[0], madeSize[1], GL_TRUE);
 
 	glBindTexture(target, 0);
 	glDisable(target);

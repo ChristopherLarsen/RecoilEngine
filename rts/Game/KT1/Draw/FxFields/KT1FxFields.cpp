@@ -39,6 +39,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Log/ILog.h"
 
@@ -286,8 +287,9 @@ bool System::GatherShocks() {
 bool PartOf(const float3& at, float radius, ScreenPart& out) {
 	const float dist = camera->GetPos().distance(at);
 	if (dist < radius * 3.0f) return false;
-	const int w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
-	const float3 mid = camera->CalcViewPortCoordinates(at);
+	const auto view = sceneTarget.DrawRect();   // the pixels drawn to, fewer than the window's with KT1SceneShare
+	const int w = view[2], h = view[3];
+	const float3 mid = camera->CalcViewPortCoordinates(at) * (static_cast<float>(h) / static_cast<float>(globalRendering->viewSizeY));
 	const float r = radius / dist * 0.5f * static_cast<float>(h) / camera->GetTanHalfFov() * 1.2f + 4.0f;   // DESIGN: some room
 	const int x0 = std::clamp(static_cast<int>(mid.x - r), 0, w), x1 = std::clamp(static_cast<int>(mid.x + r), 0, w);
 	const int y0 = std::clamp(static_cast<int>(mid.y - r), 0, h), y1 = std::clamp(static_cast<int>(mid.y + r), 0, h);

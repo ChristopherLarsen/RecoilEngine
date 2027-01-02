@@ -10,6 +10,7 @@
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
 #include "Game/KT1/Draw/FxFields/FieldShaders.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
@@ -118,7 +119,8 @@ bool CloakRenderer::Init(const CloakConfig& c) {
 }
 
 void CloakRenderer::CopyScreen(const std::vector<ScreenPart>& parts) {
-	const int w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
+	const auto view = sceneTarget.DrawRect();
+	const int w = view[2], h = view[3];
 	glActiveTexture(GL_TEXTURE0);
 	if (screen == 0) glGenTextures(1, &screen);
 	glBindTexture(GL_TEXTURE_2D, screen);
@@ -131,8 +133,9 @@ void CloakRenderer::CopyScreen(const std::vector<ScreenPart>& parts) {
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	}
-	const auto copy = [](const ScreenPart& p) {
-		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, p.x, p.y, globalRendering->viewPosX + p.x, globalRendering->viewPosY + p.y, p.w, p.h);
+	ScopedSceneReadResolve sceneRead(GL_COLOR_BUFFER_BIT);
+	const auto copy = [&view](const ScreenPart& p) {
+		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, p.x, p.y, view[0] + p.x, view[1] + p.y, p.w, p.h);
 	};
 	if (parts.empty()) copy({0, 0, w, h});
 	for (const ScreenPart& p: parts) copy(p);
@@ -150,8 +153,8 @@ void CloakRenderer::Draw(const KT1::FxDraw::InstanceList<CloakInstance>& list, c
 	sh.Enable();
 	Common(sh, facts.Camera(), now);
 	sh.SetUniform("screenTex", 0);
-	sh.SetUniform("view", static_cast<float>(globalRendering->viewPosX), static_cast<float>(globalRendering->viewPosY),
-		static_cast<float>(globalRendering->viewSizeX), static_cast<float>(globalRendering->viewSizeY));
+	const auto view = sceneTarget.DrawRect();
+	sh.SetUniform("view", static_cast<float>(view[0]), static_cast<float>(view[1]), static_cast<float>(view[2]), static_cast<float>(view[3]));
 	sh.SetUniform("refract", refract ? 1.0f : 0.0f);
 	KT1::FxDraw::DrawFx(*gl, n);
 	sh.Disable();

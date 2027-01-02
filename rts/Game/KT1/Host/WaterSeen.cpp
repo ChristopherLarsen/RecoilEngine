@@ -3,7 +3,7 @@
 
 #include "Game/Camera.h"
 #include "Map/ReadMap.h"
-#include "Rendering/GlobalRendering.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Rectangle.h"
@@ -24,7 +24,8 @@ void HeightsChanged(const SRectangle& r) {
 }
 
 Core::DrawHost::WaterWindow Now() {
-	const int width = globalRendering->viewSizeX, height = globalRendering->viewSizeY;
+	const auto view = sceneTarget.DrawRect();
+	const int width = view[2], height = view[3];
 	if (!configHandler->GetBool("KT1WaterSeen")) return {true, 0, 0, width, height};
 	if (cells.Empty()) cells.Build(readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy);
 	return cells.Window(camera->GetViewProjectionMatrix(), width, height, SQUARE_SIZE);

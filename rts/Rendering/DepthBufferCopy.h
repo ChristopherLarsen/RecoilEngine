@@ -43,6 +43,7 @@ private:
 	}
 
 	int32_t depthFormat;
+	std::array<int, 2> madeSize = {};
 	std::array<uint32_t, 2> consumersCount = {};
 	std::array<uint32_t, 2> depthTextures = {};
 	std::array<std::unique_ptr<FBO>, 2> depthFBOs = {};

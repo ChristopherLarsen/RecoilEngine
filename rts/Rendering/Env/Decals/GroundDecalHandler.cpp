@@ -28,6 +28,7 @@
 #include "Rendering/Env/WaterRendering.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/FBO.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GL/TexBind.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/glHelpers.h"
@@ -876,6 +877,8 @@ void CGroundDecalHandler::Draw()
 	decalShader->SetUniform("infoTexIntensityMul", float(infoTextureHandler->InMetalMode()) + 1.0f);
 	decalShader->SetUniform("distanceFade", distanceFade.x, distanceFade.y, distanceFade.z, distanceFade.w);
 	decalShader->SetUniform("curAdjustedFrame", std::max(gs->frameNum, 0) + globalRendering->timeOffset);
+	const auto view = sceneTarget.DrawRect(); // fewer pixels than the window with KT1SceneShare
+	decalShader->SetUniform("screenSizeInverse", 1.0f / view[2], 1.0f / view[3]);
 	if (shadowHandler.ShadowsLoaded())
 		decalShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
 

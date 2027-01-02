@@ -22,6 +22,7 @@
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Shaders/Shader.h"
@@ -119,9 +120,18 @@ public:
 	void GlowSnapshot() {
 		if (!glowNow) return;
 		glowNow = false;
+		const auto view = sceneTarget.DrawRect();   // KT1SceneShare: the mask is as large as the picture it is taken from
+		if (maskSize != std::array<int, 2>{view[2], view[3]}) {
+			maskSize = {view[2], view[3]};
+			if (!mask.Make(view[2], view[3], GL_RGBA8, false)) {
+				maskSize = {};
+				return;
+			}
+		}
+		ScopedSceneReadResolve sceneRead(GL_COLOR_BUFFER_BIT);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, mask.Texture());
-		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, made[2], made[3], made[0], made[1]);
+		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view[0], view[1], view[2], view[3]);
 		glBindTexture(GL_TEXTURE_2D, 0);
 		glowFrame = true;
 	}
@@ -161,6 +171,7 @@ public:
 		DrawGl::Release(BLUR, blur);
 		for (DrawTarget* t: {&screen, &mask, &a, &b}) t->Kill();
 		made = {};
+		maskSize = {};
 		ready = failed = timed = polledOnce = glowNow = glowFrame = false;
 	}
 
@@ -175,6 +186,7 @@ private:
 		made = key;
 		const int w = std::max(1, key[0] / SHRINK), h = std::max(1, key[1] / SHRINK);
 		glowFrame = false;
+		maskSize = {key[0], key[1]};
 		failed = !screen.Make(key[0], key[1], GL_RGBA8, true) || !mask.Make(key[0], key[1], GL_RGBA8, false) || !a.Make(w, h, GL_RGBA8, true) || !b.Make(w, h, GL_RGBA8, true);
 		if (failed) LOG_L(L_WARNING, "[FXPOST] no render targets: bloom off");
 		return !failed;
@@ -242,6 +254,7 @@ private:
 	Shader::IProgramObject* blur = nullptr;
 	DrawTarget screen, mask, a, b;
 	ViewKey made = {};
+	std::array<int, 2> maskSize = {};
 	spring_time last, polled;
 	float fade = 0.0f, mix = 0.0f;
 	bool on = false, limits = false, ready = false, failed = false, timed = false, polledOnce = false;

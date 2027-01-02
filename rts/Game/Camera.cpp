@@ -10,6 +10,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/SpringMath.h"
 #include "System/float3.h"
@@ -302,6 +303,12 @@ void CCamera::LoadMatrices() const
 void CCamera::LoadViewport() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// the viewport stays in the window's pixels (CalcViewPortCoordinates); only what GL draws to may be smaller (KT1SceneShare)
+	if (sceneTarget.IsSmall() && viewport[0] == globalRendering->viewPosX && viewport[1] == globalRendering->viewPosY
+			&& viewport[2] == globalRendering->viewSizeX && viewport[3] == globalRendering->viewSizeY) {
+		globalRendering->LoadViewport();
+		return;
+	}
 	glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 

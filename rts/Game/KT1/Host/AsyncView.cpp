@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/DrawHost/PictureTurn.h"
 #include "Game/KT1/Prof/KT1ScopeTimer.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/UniformConstants.h"
 #include "Game/Camera.h"
@@ -671,6 +672,7 @@ void World(const CCamera& view, int tick) {
 	Prof::ScopeTimer timer("KT1::AsyncView::World");
 	auto& s = *state;
 	s.valid = s.staged = false;
+	if (sceneTarget.WasSmall()) return;   // it draws terrain and models again, at the window's size (KT1SceneShare)
 	const int w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
 	GLint src = 0, samples = 0;
 	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &src);
