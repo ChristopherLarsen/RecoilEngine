@@ -215,6 +215,9 @@ void Rally::Destroyed(int32_t u) {
 	state.drivenRally.erase(u);
 	state.TargetGone(u, [this](int32_t factory) { Publish(factory); });
 }
+void Rally::TargetUpgraded(const RA::State::TargetCarry& carry, int32_t old, int32_t made) {
+	state.RestoreTargets(carry, old, made, [this](int32_t factory) { Publish(factory); });
+}
 bool Rally::ScriptRally(int32_t fac) const {
 	const auto it = state.scriptRally.find(fac);
 	return it != state.scriptRally.end() && it->second;

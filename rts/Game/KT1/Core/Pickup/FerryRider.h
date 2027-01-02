@@ -112,12 +112,24 @@ inline bool AddBehindWait(FerryRiders& riders, int32_t unit, bool exitOrder, Add
 	it->second.added.push_back(std::move(order));
 	return true;
 }
+inline bool NamesUnit(const Rally::KeptOrder& o, int32_t unit) { return !o.point && o.target == unit; }
+inline bool NamesUnit(const AddedOrder& o, int32_t unit) { return o.params.size() == 1 && static_cast<int32_t>(o.params[0]) == unit; }
 // a dead unit's id can be used again: no kept order may still name it
 inline void ForgetFerryTarget(FerryRiders& riders, int32_t unit) {
 	for (auto& [id, r] : riders) {
-		std::erase_if(r.rest, [unit](const Rally::KeptOrder& o) { return !o.point && o.target == unit; });
-		std::erase_if(r.added, [unit](const AddedOrder& o) { return o.params.size() == 1 && static_cast<int32_t>(o.params[0]) == unit; });
+		std::erase_if(r.rest, [unit](const Rally::KeptOrder& o) { return NamesUnit(o, unit); });
+		std::erase_if(r.added, [unit](const AddedOrder& o) { return NamesUnit(o, unit); });
 	}
+}
+// it waits by that unit, or one of its kept orders names it
+inline bool NamesUnit(const FerryRider& r, int32_t unit) {
+	const auto names = [unit](const auto& o) { return NamesUnit(o, unit); };
+	return r.factory == unit || std::any_of(r.rest.begin(), r.rest.end(), names) || std::any_of(r.added.begin(), r.added.end(), names);
+}
+inline void RenameUnit(FerryRider& r, int32_t old, int32_t made) {
+	if (r.factory == old) r.factory = made;
+	for (Rally::KeptOrder& o : r.rest) if (NamesUnit(o, old)) o.target = made;
+	for (AddedOrder& o : r.added) if (NamesUnit(o, old)) o.params[0] = static_cast<float>(made);
 }
 
 } // namespace KT1::Core::Pickup

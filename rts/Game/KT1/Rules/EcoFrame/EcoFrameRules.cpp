@@ -27,6 +27,7 @@
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/Pickup/PickupRule.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -158,6 +159,9 @@ int EcoFrame::Replace(int unit, int def) {
 	// DS-000096: the old unit's death drops the assist records of and on it
 	Rally* rally = Rally::Find();
 	const Core::Rally::State::AssistCarry assist = rally != nullptr ? rally->state.CarryAssist(unit) : Core::Rally::State::AssistCarry();
+	const Core::Rally::State::TargetCarry targets = rally != nullptr ? rally->state.CarryTargets(unit) : Core::Rally::State::TargetCarry();
+	Pickup* pickup = Pickup::Find();
+	const Core::Pickup::State::FerryCarry ferry = pickup != nullptr ? pickup->state.CarryFerry(unit) : Core::Pickup::State::FerryCarry();
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
 	// PARITY: the upgraded unit keeps the old one's fire state (as the original's upgrade task)
 	const Core::Orders::State* orderState = Orders::Internal::State();
@@ -176,6 +180,8 @@ int EcoFrame::Replace(int unit, int def) {
 	if (maxHealth > 0) Doors::Health(*made, CR::Upgrade::CarriedHealth(health, maxHealth, made->maxHealth));
 	if (loanOwner > 0) Doors::Param(*made, RelationsApi::LOAN_OWNER, loanOwner);
 	MoveGuards(unit, *made);
+	if (rally != nullptr) rally->TargetUpgraded(targets, unit, made->id);
+	if (pickup != nullptr) pickup->state.RestoreFerry(ferry, unit, made->id);   // behind MoveGuards: the transports' guards name the new unit by then
 	if (fire) Orders::Internal::SetFireState(made->id, *fire);
 	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
 	if (rally != nullptr && Rally::Factory(*made)) rally->state.RestoreAssist(assist, made->id);

@@ -111,6 +111,31 @@ struct State {
 		if (carry.own) put(made, *carry.own, carry.own->of);
 		for (const auto& [helper, record] : carry.helpers) put(helper, record, made);
 	}
+	// the same for the rallies of other factories that name the unit: they go on to its upgrade. The whole rally is kept, for the
+	// order's place in it
+	struct TargetCarry { std::vector<std::pair<int32_t, std::pair<std::vector<KeptOrder>, std::optional<bool>>>> rallies; };
+	TargetCarry CarryTargets(int32_t old) const {
+		TargetCarry carry;
+		for (const auto& [factory, orders] : rally) {
+			if (factory == old) continue;
+			for (const KeptOrder& order : orders) {
+				if (order.point || order.target != old) continue;
+				const auto script = scriptRally.find(factory);
+				carry.rallies.push_back({factory, {orders, script != scriptRally.end() ? std::optional<bool>(script->second) : std::nullopt}});
+				break;
+			}
+		}
+		return carry;
+	}
+	template<class Publish> void RestoreTargets(const TargetCarry& carry, int32_t old, int32_t made, Publish publish) {
+		for (const auto& [factory, kept] : carry.rallies) {
+			std::vector<KeptOrder> orders = kept.first;
+			for (KeptOrder& order : orders) if (!order.point && order.target == old) order.target = made;
+			rally[factory] = std::move(orders);
+			if (kept.second) scriptRally[factory] = *kept.second;
+			publish(factory);
+		}
+	}
 	std::map<int32_t, DrivePlan> driven;                       // by unit: driven out of its factory (FAC-002 v8 R8d)
 	std::map<int32_t, bool> scriptRally;                       // by factory: its rally was set by script (FAC-002 v9 R8e)
 	std::map<int32_t, int32_t> drivenRally;                    // by unit: driven to the rally of this factory (R8e)

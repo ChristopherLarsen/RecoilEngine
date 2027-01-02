@@ -67,6 +67,8 @@ public:
 
 	Core::Rally::State state;
 
+	void TargetUpgraded(const Core::Rally::State::TargetCarry& carry, int32_t old, int32_t made);   // after the old one is gone
+
 private:
 	void Publish(int32_t fac);
 	void GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list);

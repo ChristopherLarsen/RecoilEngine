@@ -192,6 +192,26 @@ KT1_CASE("RALLY-TARGET-GONE", "losing a ferry marker removes only its target ord
 	KT1_CHECK(!s.launches.contains(10) && s.launches.contains(11));
 }
 
+KT1_CASE("RALLY-TARGET-UPGRADED", "a rally that names a building goes on to its upgrade, in the same place of the same rally") {
+	using namespace KT1::Core::Rally;
+	State s;
+	const KeptOrder mine{25, 8, false}, move{10, -1, true, 8, 0, 64}, other{25, 7, false};
+	s.rally[1] = {mine, move, other};
+	s.rally[2] = {mine};
+	s.rally[3] = {other};
+	s.rally[8] = {mine};
+	s.scriptRally[1] = true;
+	const auto carry = s.CarryTargets(8);
+	s.rally.erase(8);                                     // what the old building's death does
+	s.TargetGone(8, [](int32_t) {});
+	std::vector<int32_t> published;
+	s.RestoreTargets(carry, 8, 18, [&](int32_t factory) { published.push_back(factory); });
+	KT1_CHECK(published == std::vector<int32_t>({1, 2}));
+	KT1_CHECK(s.rally[1].size() == 3 && s.rally[1][0].target == 18 && s.rally[1][1].x == 8 && s.rally[1][2].target == 7);
+	KT1_CHECK(s.rally[2].size() == 1 && s.rally[2][0].target == 18 && s.rally[3][0].target == 7 && !s.rally.contains(8));
+	KT1_CHECK(s.scriptRally.at(1) && !s.scriptRally.contains(2));
+}
+
 KT1_CASE("RALLY-PRESERVE-ORDERS", "launch cleanup requires an intact rally and leaves unrelated tasks alone") {
 	using namespace KT1::Core::Rally;
 	const QueueEntry step{10, true, false, true, 100, 100, 1};
