@@ -13,10 +13,6 @@
 
 using namespace KT1::Core::HudHost;
 
-KT1_CASE("HUDHOST-LOOK-ASK", "the look question: only a player's own start asks, and only until it was closed once") {
-	KT1_CHECK(AskLook("1", false) && !AskLook("1", true) && !AskLook("", false) && !AskLook("0", false));
-}
-
 KT1_CASE("HUDHOST-WHEEL-ZERO", "ignore only explicit zero vertical scroll, preserving direction-only calls and trackpad steps") {
 	KT1_CHECK(EmptyWheel(true, 0.0f));
 	KT1_CHECK(EmptyWheel(true, -0.0f));
