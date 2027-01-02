@@ -6,6 +6,7 @@
 // among them; the units, the quad field and the priority facts around them are small ones. Not covered: the engine's other writers
 // (each calls CrowdTouch or counts crowdOutside; kt1crowdfast 15 in the game logs a difference).
 
+#include "System/Threading/SharedGuard.h"
 #include "CrowdShim.h"
 
 #include <atomic>

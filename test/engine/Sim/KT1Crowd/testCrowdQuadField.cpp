@@ -4,6 +4,7 @@
 // build time; the class around them is a small one. Not covered: that the engine calls Kt1Mirror wherever it moves or
 // resizes a unit. After a load the shot gather finds the same units (LoadedGather).
 
+#include "System/Threading/SharedGuard.h"
 #include "CrowdShim.h"
 #include "Game/KT1/Core/Common/MidRect.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
