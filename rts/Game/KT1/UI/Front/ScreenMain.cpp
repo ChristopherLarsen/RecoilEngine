@@ -224,7 +224,7 @@ private:
 	void RenderBulkhead() {
 		th.Begin();
 		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"bk-title\">" + TE("main.game_name") + "<div class=\"bk-bar\"></div></div>"
-			+ "<div class=\"bk-stamp\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div><div class=\"bk-nav\">";
+			+ "<div class=\"bk-stamp\" id=\"fe-ver\"><div class=\"bk-tester\">" + TE("main.stamp", One(Facts::GameVersion())) + "</div>" + Esc(Facts::BuildLine()) + "</div><div class=\"bk-nav\">";
 		int at = 0;
 		for (const auto& e: ENTRIES) {
 			const std::string key = std::string("main.") + e.word;
