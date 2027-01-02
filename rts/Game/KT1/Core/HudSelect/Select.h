@@ -12,6 +12,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace KT1::Core::HudSelect {
 
@@ -286,6 +287,26 @@ struct KindFact { bool same = false, selectable = false, carried = false; float 
 inline bool KindAcrossMap(const KindFact& f) {
 	return f.same && f.selectable && f.build >= 1.0f;   // PARITY: faf-re CWldSession Ctrl-click skips units being built, not carried ones
 }
+
+// Two clicks on one unit within the player's double click time are a double click. The pair is used up by it: a third
+// click is a first one again. A box, an empty place, another army's unit or one that cannot be selected ends the pair.
+class ClickPair {
+public:
+	bool Twice(int unit, float now, float gap) {
+		const bool twice = last && last->first == unit && now - last->second <= gap;
+		if (twice) last.reset();
+		else last = {unit, now};
+		return twice;
+	}
+	void End() { last.reset(); }
+private:
+	std::optional<std::pair<int, float>> last;
+};
+
+// A double click takes the clicked unit and those of its kind that stand in the picture, in any part. Upgrading structures
+// count; unfinished units that take no selection yet and carried ones do not.
+struct ViewFact { bool same = false, selectable = false, inView = false, carried = false; };
+inline bool KindInView(const ViewFact& f) { return f.same && f.selectable && f.inView && !f.carried; }
 
 // REQ UI-HANDOFF v7 UI-109/110: drone stations are stationary builders too, but do not produce units.
 inline bool GroupFactory(const HudKit::Def& d) {

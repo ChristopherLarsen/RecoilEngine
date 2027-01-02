@@ -445,7 +445,7 @@ private:
 		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (p->latched || S::BoxLatched(m.x - p->x, m.y - p->y)) {   // once a box, a box, as the original's latch
-			lastClick.reset();
+			clicks.End();
 			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y), keys.shift);
 			if (!keys.shift) Inspect({});
 			U::Select(L, S::Band(band, p->before, keys.shift));
@@ -455,7 +455,7 @@ private:
 		}
 		const auto u = U::UnitNear(L, static_cast<int>(p->x), static_cast<int>(p->y));   // OR11: the pick square
 		if (u && !U::Selectable(*u)) {
-			lastClick.reset();
+			clicks.End();
 			// PARITY:faf-re CWldSession.cpp:10707: a plain click on a unit of one's own that cannot be selected empties the selection
 			if (!armed && !keys.shift && !keys.ctrl) {
 				Inspect({});
@@ -464,7 +464,7 @@ private:
 			return;
 		}
 		if (u && !armed && !U::CanSelectTeam(U::TeamOf(*u))) {
-			lastClick.reset();
+			clicks.End();
 			// PARITY: faf-re sim/CWldSession.cpp:10674-10679,10705-10710 (OR12): a plain click on another army's unit empties the
 			// selection; Shift or Ctrl keep it. Inspecting the clicked unit is an extra, on only with the option (ui-scan SEL-005, UI25)
 			if (ProfileIs("inspectclick", true) && !keys.ctrl) {
@@ -475,16 +475,13 @@ private:
 			if (!S::KeepOnForeignClick(keys.shift, keys.ctrl)) U::Select(L, {});
 		} else if (u && !armed) {
 			if (!keys.shift) Inspect({});
-			const float now = HudKit::Now();
-			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= Platform::DoubleClickSeconds();
-			if (twice) lastClick.reset();
-			else lastClick = {*u, now};
+			const bool twice = clicks.Twice(*u, HudKit::Now(), Platform::DoubleClickSeconds());
 			const auto all = keys.ctrl ? OfKind(U::Of(L, *u), U::TeamOf(*u)) : Units{};
 			const auto shown = twice && !keys.ctrl ? U::SameInView(L, U::TeamOf(*u), *u) : Units{};
 			U::Select(L, S::Click(p->before, *u, {keys.shift, keys.ctrl}, twice, [this](int v) { return U::Of(L, v); }, all, shown));
 		}
 		if (!u) {
-			lastClick.reset();
+			clicks.End();
 			if (!keys.shift && !armed) Inspect({});
 		}
 	}
@@ -748,7 +745,7 @@ private:
 	std::optional<Press> press;
 	std::optional<Boxed> box;
 	std::optional<Units> bandApplied;
-	std::optional<std::pair<int, float>> lastClick;
+	S::ClickPair clicks;
 	S::RecallTaps recallTaps;
 	std::optional<float> shiftInspect, noted;
 	float barSince = 0.0f;
