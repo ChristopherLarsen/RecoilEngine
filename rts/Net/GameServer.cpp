@@ -326,6 +326,8 @@ void CGameServer::PostLoad(int newServerFrameNum)
 {
 	std::lock_guard<spring::recursive_mutex> scoped_lock(gameServerMutex);
 	serverFrameNum = newServerFrameNum;
+	if (demoReader != nullptr)
+		kt1ResumeStep = newServerFrameNum;
 
 	gameHasStarted = !PreSimFrame();
 
@@ -859,8 +861,13 @@ void CGameServer::Update()
 		// if we are not playing a demo, or have no local client, or the
 		// local client is less than <GAME_SPEED> frames behind, advance
 		// <modGameTime>
-		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED)
+		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED) {
 			modGameTime += (tdif * internalSpeed);
+			// KT1: the recording's clock goes on from the time of the save, this one starts at 0. Until the first step is sent, don't wait the
+			// whole time played before the save
+			if (demoReader != nullptr && serverFrameNum == kt1ResumeStep)
+				modGameTime = std::max(modGameTime, demoReader->GetNextDemoReadTime());
+		}
 	}
 
 	if (lastPlayerInfo < (spring_gettime() - playerInfoTime)) {
