@@ -87,7 +87,7 @@ public:
 
 	std::array<float, 2> SizeOf(Id id, float side = SIZE.mapSide) const {
 		switch (id) {
-			case Id::Res: return {760, 60};
+			case Id::Res: return {760, 84};
 			case Id::Clk: return {236, 38};   // DESIGN: pause, the time, the frame rate, the camera, the menu
 			case Id::Eco: return EcoSize();
 			case Id::Bars: return {SIZE.barsWidth, barsHeight};
