@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Front/ReplayClock.h"
 #include "Game/KT1/Core/Front/ReplayStamp.h"
 
 using namespace KT1::Core::Front;
@@ -59,4 +60,11 @@ KT1_CASE("REPLAY-STAMP-RESOLVE", "the installed engine folder of a recorded vers
 	const auto args = RelaunchArgs("E/spring.exe", "D", "D/springsettings.cfg", "D/replay-relaunch.txt");
 	KT1_CHECK((args.size() == 7 && args[1] == "--isolation" && args[3] == "D" && args[5] == "D/springsettings.cfg" && args[6] == "D/replay-relaunch.txt"));
 	KT1_CHECK((RelaunchArgs("E", "D", "", "S").size() == 5));
+}
+
+KT1_CASE("REPLAY-CLOCK", "a replay waits neither for the recorded loading nor for the time played before a save") {
+	KT1_CHECK((ReplayClock(0.1f, 36.1f, -1, -1) == 36.1f));        // from the beginning, before the first step
+	KT1_CHECK((ReplayClock(36.1f, 36.2f, 0, -1) == 36.1f));        // from then on at the recorded pace
+	KT1_CHECK((ReplayClock(0.1f, 2100.0f, 63000, 63000) == 2100.0f && ReplayClock(2100.0f, 2100.1f, 63001, 63000) == 2100.0f));
+	KT1_CHECK((ReplayClock(40.0f, 36.1f, -1, -1) == 40.0f));       // never back
 }
