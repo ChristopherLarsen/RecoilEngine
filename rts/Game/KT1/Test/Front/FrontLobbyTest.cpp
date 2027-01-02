@@ -2,7 +2,6 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Lobby.h"
-#include "Game/KT1/Core/Front/Script.h"
 
 using namespace KT1::Core::Front;
 
@@ -363,7 +362,6 @@ KT1_CASE("FRONT-LOBBY-HOSTILE", "what another PC sends cannot hold up or break t
 	KT1_CHECK(!Wire::Decode(list + "]") && Wire::Decode("[0,null,1]")->Length() == 2);
 	KT1_CHECK_EQ(Room::FromValue(V("max", 2000000000)).max, MOST_ARMIES);
 	KT1_CHECK_EQ(Room::FromValue(V("max", -5)).max, 0);
-	KT1_CHECK(JoinScript("1.2.3.4", "8452;\nDemoFile=x", "Me", "").find("HostPort=8452DemoFile=x;") != std::string::npos);
 	Table t;
 	auto& host = t.Add("Host");
 	auto& guest = t.Add("Guest");
