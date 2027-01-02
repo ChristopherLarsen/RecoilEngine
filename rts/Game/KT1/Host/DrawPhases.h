@@ -25,6 +25,9 @@
 #ifndef KT1_HOST_DRAWPHASES_H
 #define KT1_HOST_DRAWPHASES_H
 
+#include <initializer_list>
+#include <string_view>
+
 #include "Game/KT1/Core/DrawHost/PhaseList.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Host/DrawView.h"
@@ -60,6 +63,7 @@ public:
 	static void Add(DrawSystem* system);
 
 	static void Run(DrawPhase phase);              // KT1 hook: DrawPhases (WorldDrawer, MiniMap)
+	static void Run(DrawPhase phase, std::initializer_list<std::string_view> only);   // these systems alone (the map view)
 	static void WorldAlpha(bool aboveWater);       // KT1 hook: DrawPhases (WorldDrawer; runs once, in the above-water pass)
 	static void FrameEnd();                        // KT1 hook: DrawPhases (GlobalRendering::SwapBuffers)
 	static void Kill();                            // KT1 hook: DrawPhases (CWorldDrawer::Kill)
