@@ -7,6 +7,9 @@
 
 #include "Game/KT1/Core/MinimapTerrain/Cartographic.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Env/ISky.h"
+#include "Rendering/Env/SkyLight.h"
+#include "Rendering/Env/SunLighting.h"
 #include "Rendering/Env/WaterRendering.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -85,7 +88,10 @@ uint32_t MakeGroundPicture(uint32_t mapPicture) {
 	if (!layers) colours = T::FromPicture(Read2D(mapPicture), SIZE);     // the engine draws this map's ground from one picture
 	if (colours.empty()) colours.assign(static_cast<size_t>(SIZE) * SIZE, {0.4f, 0.4f, 0.4f});     // DESIGN: no colours at all: grey, with the contours
 	const auto& s = waterRendering->surfaceColor;
-	const auto img = T::BuildImage(colours, SIZE, readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy, 0.0f, {s[0], s[1], s[2]});   // the water line: the converter puts the map's water elevation at the plane
+	const auto& ambient = sunLighting->groundAmbientColor;
+	const auto& diffuse = sunLighting->groundDiffuseColor;
+	const float light = T::LevelLight({ambient.x, ambient.y, ambient.z}, {diffuse.x, diffuse.y, diffuse.z}, ISky::GetSky()->GetLight()->GetLightDir().y);
+	const auto img = T::BuildImage(colours, SIZE, readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy, 0.0f, {s[0], s[1], s[2]}, light);   // the water line: the converter puts the map's water elevation at the plane
 	GLuint texture = 0;
 	glGenTextures(1, &texture);
 	glBindTexture(GL_TEXTURE_2D, texture);
@@ -93,7 +99,7 @@ uint32_t MakeGroundPicture(uint32_t mapPicture) {
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
-	LOG("[MAPGROUND] overview map from %s, %.1f ms", layers ? "the ground's layers" : "the map's own picture", (spring_gettime() - start).toMilliSecsf());
+	LOG("[MAPGROUND] overview map from %s, level ground lit %.2f, %.1f ms", layers ? "the ground's layers" : "the map's own picture", light, (spring_gettime() - start).toMilliSecsf());
 	return texture;
 }
 

@@ -7,6 +7,7 @@
 // Reads:      the map's ground and its pack's levels, the camera's distance
 // Lua:        none
 
+#include "Game/KT1/Core/HudMarks/MapLayers.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudTerrainLines.h"
@@ -24,7 +25,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-5, {   // DESIGN: the widget's layer
+		return {Core::HudMarks::MAP_LINES_LAYER, {
 			{"start", "", "build"},
 			{"callin", "DrawInMiniMap", "map"},
 			{"callin", "DrawWorldPreUnit", "ground"},

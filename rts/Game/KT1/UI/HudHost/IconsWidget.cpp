@@ -9,6 +9,7 @@
 #include "HudCoreState.h"
 
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/HudMarks/MapLayers.h"
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/MinimapUnits/MinimapLayer.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
@@ -449,7 +450,7 @@ int LMouseRelease(lua_State* L) {
 
 int LMake(lua_State* L) {
 	enum Place { WG = 1, SPRING };        // DESIGN: argument places
-	constexpr int LAYER = -58;            // DESIGN: the widget's layer
+	constexpr int LAYER = Core::HudMarks::MAP_UNITS_LAYER;
 	lua_settop(L, SPRING);
 	if (CLuaHandle::GetHandleSynced(L) || !lua_istable(L, WG) || !lua_istable(L, SPRING)) return 0;
 	state = std::make_unique<State>();
