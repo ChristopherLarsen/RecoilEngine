@@ -10,6 +10,8 @@ namespace KT1::SettleApi {
 
 bool Settles(int32_t def);     // the def makes its income only while settled
 bool Settled(int32_t unit);    // the unit is settled now
+bool Held(int32_t unit);       // it has an order and its body is not up yet: it may not drive or turn
+float RiseSeconds(int32_t def);   // the time its body takes up again
 
 } // namespace KT1::SettleApi
 

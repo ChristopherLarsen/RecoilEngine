@@ -4,6 +4,8 @@
 // DESIGN (owner, 2027-01-01, the T4 mobile generators): a move order ends the income at once; a unit that has stood still for its
 // def's settle time settles and makes its income again. Being pushed, carried, stunned or unfinished is not standing still. A new
 // unit, and one just set down, waits the same time.
+// Settled, its body goes down for the def's rise time; else it comes up again, as far as it had gone down. With an order it neither
+// drives nor turns until it is all the way up (owner, 2027-01-02).
 
 #ifndef KT1_CORE_SETTLE_H
 #define KT1_CORE_SETTLE_H
@@ -32,26 +34,36 @@ inline int32_t WaitSteps(float seconds, int32_t stepsPerSecond) {
 	return steps > 1 ? steps : 1;
 }
 
+// the rise time; none: it drives at once
+inline int32_t RiseSteps(float seconds, int32_t stepsPerSecond) { return seconds > 0 ? WaitSteps(seconds, stepsPerSecond) : 0; }
+
 struct Input {                         // what the sim says about a unit this step
 	bool ready = false;            // Ready(): may it settle at all
 	bool moving = false;           // it is under way, or has speed
 	float x = 0, z = 0;            // where it stands, elmos
+	bool ordered = false;          // it has an order, begun or not
 };
 
 struct Unit {
 	int32_t stillSince = NOT_STILL;   // the step it came to rest
 	bool settled = false;
 	float x = 0, z = 0;               // where it came to rest
+	int32_t down = 0;                 // steps its body has gone down
+	bool held = false;                // it may not drive or turn
 };
 
 struct State {
 	std::map<int32_t, Unit> units;    // ordered: determinism
 
 	// one step for one unit; true: its income changes now (settled says which way), or this is the unit's first step
-	bool Step(int32_t unit, const Input& in, int32_t step, int32_t waitSteps);
+	bool Step(int32_t unit, const Input& in, int32_t step, int32_t waitSteps, int32_t riseSteps = 0);
 	bool Settled(int32_t unit) const {
 		const auto it = units.find(unit);
 		return it != units.end() && it->second.settled;
+	}
+	bool Held(int32_t unit) const {
+		const auto it = units.find(unit);
+		return it != units.end() && it->second.held;
 	}
 
 	void Save(Registry::Writer& out) const;

@@ -972,6 +972,8 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	out.hasLayers = set.Any() || !out.carried.empty();
 	out.settles = KT1::SettleApi::Settles(def.id);
 	out.settleLight = out.settles ? in.P("lamp1") : -1;
+	if (const float rise = KT1::SettleApi::RiseSeconds(def.id), clip = set.clips[LC::ACTIVATE].seconds; out.settles && set.Has(LC::ACTIVATE) && math::fabs(rise - clip) > 0.01f)   // DESIGN: under one step
+		LOG_L(L_WARNING, "[KT1] UnitScript: %s rises for %.2f s before it drives, its Activate clip takes %.2f s", def.name.c_str(), rise, clip);
 }
 
 // pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init

@@ -75,15 +75,41 @@ KT1_CASE("SETTLE-INCOME", "the ledger books all it makes while settled and nothi
 	KT1_CHECK(ledger.Booked(1).m == 0 && ledger.Booked(1).e == 0 && ledger.Rates(1, 1, false).made.e == 0);
 }
 
+KT1_CASE("SETTLE-RISE", "with an order it is held until the body is up again, and only for as long as it had gone down") {
+	constexpr int32_t RISE = 60;
+	constexpr Input ORDERED{true, false, 100, 200, true}, DRIVES{true, true, 100, 200, true};
+	State s;
+	int32_t at = 0;
+	const auto run = [&](const Input& in, int32_t steps) { for (int32_t i = 0; i < steps; ++i) s.Step(1, in, at++, WAIT, RISE); };
+	const auto heldFor = [&] { int32_t n = 0; while (n < 1000) { run(DRIVES, 1); if (!s.Held(1)) break; ++n; } return n; };
+	run(DRIVES, 5);
+	KT1_CHECK(!s.Held(1));                                   // never down: nothing to wait for
+	run(STILL, WAIT + 200);
+	KT1_CHECK(s.Settled(1) && !s.Held(1));                   // settled with no order: not held, a push still moves it
+	run(ORDERED, 1);
+	KT1_CHECK(s.Held(1));                                    // from the order on, before it is under way
+	KT1_CHECK(heldFor() == RISE - 1 && !s.Settled(1));
+	run(STILL, WAIT + 20);                                   // settled at the wait's last step, so down for 20
+	KT1_CHECK(s.Settled(1) && heldFor() == 20 - 1);
+	run(STILL, WAIT + 200);
+	run(DRIVES, 10);
+	run(STILL, 20);                                          // halted on the way up: it goes on up, then waits out its time
+	KT1_CHECK(s.Held(1) && !s.Settled(1));
+	run(STILL, WAIT - 20);
+	KT1_CHECK(!s.Held(1) && !s.Settled(1));
+	s.Step(2, STILL, 0, WAIT); s.Step(2, STILL, WAIT, WAIT); s.Step(2, DRIVES, WAIT + 1, WAIT);
+	KT1_CHECK(!s.Held(2));                                   // a def without a rise time
+}
+
 KT1_CASE("SETTLE-SAVE", "the saved state comes back, writes the same bytes and goes on in step; a cut chunk is refused") {
 	State a;
-	a.Step(3, STILL, 0, WAIT); a.Step(3, STILL, 90, WAIT); a.Step(7, At(5, 6), 50, WAIT); a.Step(9, BUSY, 90, WAIT);
+	a.Step(3, STILL, 0, WAIT); a.Step(3, STILL, 90, WAIT); a.Step(4, STILL, 0, WAIT, 60); a.Step(4, {true, false, 100, 200, true}, 90, WAIT, 60); a.Step(7, At(5, 6), 50, WAIT); a.Step(9, BUSY, 90, WAIT);
 	KT1::Core::Registry::Writer w; a.Save(w);
 	const std::string bytes = w.Bytes();
 	State b;
 	KT1::Core::Registry::Reader r(bytes);
 	KT1_CHECK(b.Load(r) && r.AtEnd());
-	KT1_CHECK(b.Settled(3) && !b.Settled(7) && !b.Settled(9));
+	KT1_CHECK(b.Held(4) && !b.Held(3) && b.Settled(3) && !b.Settled(7) && !b.Settled(9));
 	KT1::Core::Registry::Writer w2; b.Save(w2);
 	KT1_CHECK(w2.Bytes() == bytes);
 	KT1_CHECK(!b.Step(7, At(5, 6), 139, WAIT) && b.Step(7, At(5, 6), 140, WAIT) && !b.Step(3, STILL, 140, WAIT));
@@ -95,7 +121,7 @@ KT1_CASE("SETTLE-SAVE", "the saved state comes back, writes the same bytes and g
 
 KT1_RATE_CASE("SETTLE-RATE", "three seconds are three seconds, and a unit moves above 0.3 elmos a second, at both rates") {
 	const int32_t sps = testCase.StepsPerSecond();
-	KT1_CHECK(WaitSteps(3.0f, sps) == 3 * sps && WaitSteps(0.001f, sps) == 1);
+	KT1_CHECK(WaitSteps(3.0f, sps) == 3 * sps && WaitSteps(0.001f, sps) == 1 && RiseSteps(2.0f, sps) == 2 * sps && RiseSteps(0, sps) == 0);
 	const auto moves = [sps](float elmosPerSecond) { return Moves(elmosPerSecond / sps * (elmosPerSecond / sps), sps); };
 	KT1_CHECK(!moves(0) && !moves(0.25f) && moves(0.35f));
 }
