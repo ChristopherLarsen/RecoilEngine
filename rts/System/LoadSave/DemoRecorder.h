@@ -45,6 +45,7 @@ public:
 
 
 	bool IsValid() const { return (file != nullptr); }
+	size_t GetSize() const; // KT1 hook: bytes recorded so far, as they are in memory
 
 	void WriteSetupText(const std::string& text);
 	void SaveToDemo(const unsigned char* buf, const unsigned length, const float modGameTime);

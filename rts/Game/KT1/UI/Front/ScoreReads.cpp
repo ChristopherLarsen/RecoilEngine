@@ -146,6 +146,7 @@ ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners) {
 	if (Core::HudScore::VisibleStats(false, observer, over, scoresOn).score)
 		out.values = Values();
 	for (const auto& army: M::Armies()) if (!army.gaia) out.armies.push_back(ReadArmy(L, host, army, winners));
+	out.replayLost = M::ReplayLost();
 	out.time = M::Seconds();
 	for (const auto& a: out.armies) out.time = std::max(out.time, a.Last().time);
 	out.matchTime = KT1::MatchClockSeconds(out.time);

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle music
+#include "Game/KT1/Core/HudBuild/RepeatSelect.h" // KT1 hook: repeat on the first selection, once
 #include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
@@ -1878,6 +1879,7 @@ void CUnit::ChangeTeamReset()
 		// shields stay as they were. PARITY:faf-re SimUtils.lua TransferUnitsOwnership. That order also set off the mobile bombs (KT1Toggles)
 		// reset repeat state
 		commandAI->GiveCommand(Command(CMD_REPEAT, 0, 0));
+		modParams.erase(KT1::Core::HudBuild::REPEAT_GIVEN); // KT1 hook: its new owner has not chosen yet
 
 		// reset cloak state
 		if (unitDef->canCloak)

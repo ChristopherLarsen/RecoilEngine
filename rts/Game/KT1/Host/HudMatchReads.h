@@ -55,6 +55,7 @@ namespace HudMatch {
 	bool Allied(int a, int b);
 	std::string MapName();
 	std::string SetupText();  // the start script of the running match; a loaded game's is the one its save holds
+	bool ReplayLost();        // this match is recorded, and the recording is certain not to reach the disk
 	std::string DemoName();   // this match's recording, without folders; empty when none is made
 	HudKit::Value GameParam(const char* key);       // Spring.GetGameRulesParam
 	HudKit::Value TeamParam(lua_State* L, int team, const std::string& key);
