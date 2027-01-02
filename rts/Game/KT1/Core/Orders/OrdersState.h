@@ -155,6 +155,8 @@ struct ReachStall {                  // a builder's repair or reclaim target out
 	bool walked = false;             // walkFrom and walkFor are set
 	Step walkFrom = NO_STEP;
 	float walkFor = 0;               // steps (a float, as the Lua keeps it)
+	Step standAt = NO_STEP;          // out of reach it has not left the place at standX, standZ since this step; NO_STEP: no such clock runs
+	float standX = 0, standZ = 0;
 };
 
 struct ReachWalk {                   // the move steps of a walk to a spot, by tag

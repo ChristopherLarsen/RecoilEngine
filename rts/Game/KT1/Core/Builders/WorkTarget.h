@@ -46,6 +46,12 @@ constexpr WorkStep NextWorkStep(WorkOn kind, const WorkTargetFacts& f) {
 	return WorkStep::Go;
 }
 
+// a builder that cannot move ends an order on something past its reach, the player's own too: nothing will bring the two
+// together, and a station helps what is in its circle only while it has no order. Sites have a check of their own when given.
+constexpr bool EndsOutOfReach(bool canMove, bool site, bool work, bool outOfReach) {
+	return !canMove && !site && work && outOfReach;
+}
+
 constexpr float FACE_DOT = 0.95f;   // PARITY:faf-re CUnitRepairTask.cpp:514-541, 18.2 degrees
 
 // the nose points at the target, seen from above. front, to: x and z, of any length

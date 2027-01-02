@@ -38,7 +38,7 @@ ReachAction PlanReach(const TurnUnit& unit, bool assists, const TurnParams& para
 	if (unit.walking)
 		return ReachAction::CheckWalk;
 	const OrderView& front = unit.queue[0];
-	const bool work = front.kind == CommandKind::Repair || front.kind == CommandKind::Reclaim;
+	const bool work = front.kind == CommandKind::Repair || front.kind == CommandKind::Reclaim || front.kind == CommandKind::Capture;
 	return (work && front.numParams == 1) ? ReachAction::CheckReach : ReachAction::ForgetStall;
 }
 

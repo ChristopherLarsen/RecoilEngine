@@ -113,6 +113,7 @@ public:
 	DenseIndex::Slot SlotOf(UnitId unit) const { return units.index.SlotOf(unit); }
 	bool Running(UnitId unit, uint32_t tag) const;
 	UnitId FightTarget(UnitId unit) const;   // the enemy the unit's task fights now; NO_UNIT: none
+	UnitId HeldOn(UnitId unit, uint32_t tag) const;   // on this order it stands at its weapon's reach of this enemy; NO_UNIT: it does not
 	void SetMode(UnitId unit, Mode mode, UnitId target);     // keeps `attackers`
 	std::span<const Attacker> AttackersOf(UnitId target) const;
 	void TargetDied(UnitId target);                          // the units on it are due at once

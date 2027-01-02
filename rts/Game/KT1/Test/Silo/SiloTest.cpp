@@ -615,6 +615,20 @@ KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their bu
 	KT1_CHECK(s.Stop(3) && s.silos.at(3).queued == 0);
 }
 
+KT1_CASE("SILO-DIVE-KEEPS", "a change of depth clears a submarine's orders, the launch waiting behind them too, and leaves its missiles alone") {
+	State s;
+	s.silos[3].automatic = true;
+	s.silos[3].store = 1;
+	s.silos[3].queued = 2;
+	s.silos[3].prog = 0.625f;
+	s.queuedAt[3] = {12, 230};
+	KT1_CHECK(s.Stop(3, true) && !s.Stop(4, true));
+	KT1_CHECK(!s.queuedAt.contains(3));
+	KT1_CHECK(s.silos.at(3).automatic && s.silos.at(3).queued == 2);
+	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.625f);
+	KT1_CHECK(s.Stop(3) && !s.silos.at(3).automatic && s.silos.at(3).prog == 0.0f);   // the player's Stop still ends them
+}
+
 KT1_CASE("SILO-QUEUE-ONE", "UI-SCAN ORD-025: a queued missile is built with auto build off, one for each order, never past a full silo") {
 	SiloUnit s;
 	s.automatic = false;

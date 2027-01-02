@@ -449,6 +449,7 @@ KT1_RATE_CASE("ORD-TURN-SELECT", "what each turn does: attack-move start, reach 
 	TurnUnit repair = U(5, {E(K::Repair, 3, false, 1, 9)}, true);
 	KT1_CHECK(VisitUnit(*s, p, due, repair).reach == ReachAction::CheckReach);
 	KT1_CHECK(VisitUnit(*s, p, due + 1, repair).reach == ReachAction::None);
+	KT1_CHECK(VisitUnit(*s, p, due, U(5, {E(K::Capture, 3, false, 1, 9)}, true)).reach == ReachAction::CheckReach);
 	Walking(repair, 40);
 	KT1_CHECK(VisitUnit(*s, p, due, repair).reach == ReachAction::CheckWalk);
 	KT1_CHECK(VisitUnit(*s, p, due + p.reachWalkingEvery, repair).reach == ReachAction::CheckWalk);

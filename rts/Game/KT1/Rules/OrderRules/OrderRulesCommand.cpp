@@ -9,10 +9,12 @@
 
 #include "OrderRulesAdapter.h"
 #include "Game/KT1/Core/Move/Arrival.h"
+#include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -23,6 +25,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Lua/SupComTargeting.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
@@ -300,7 +303,10 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 			const bool down = sub != nullptr && sub->IsSubmergedOrdered();
 			const bool wanted = Rows::DiveWanted(has, has ? c.GetParam(X) : 0.0f, down);
 			// PARITY:orders.lua:383-416 (OR3c): a change of depth replaces the queue, with Shift too; already there, the queue stays
-			if (Rows::DiveClearsQueue(wanted, down)) Internal::Give(u.id, CMD_STOP, {}, 0);
+			if (Rows::DiveClearsQueue(wanted, down)) {
+				const SiloApi::KeepsWork missiles;   // the depth is no order to its silo
+				Internal::Give(u.id, CMD_STOP, {}, 0);
+			}
 			Internal::SetDive(u.id, wanted);
 			return false;
 		}
@@ -337,13 +343,17 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 		case Condition::EndsFerry: {
 			const Core::Orders::State* state = Internal::State();
 			if (state == nullptr || state->givingFerryOrder) return true;
-			// UI-GAP-024 v4 R7, R8: loading (a rider's pickup, a load order) does not end the route
-			const int id = c.GetID();
-			if (id == CMD_LOAD_UNITS || id == Core::Orders::CUSTOM_PICKUP || id == CMD_REMOVE
-			    || (id == CMD_INSERT && c.GetNumParams() >= 2 && static_cast<int>(c.GetParam(1)) == CMD_LOAD_UNITS))
-				return true;
 			const auto slot = state->SlotOf(u.id);
-			if (slot != Core::DenseIndex::NONE && state->ferry[slot].active) Internal::EndFerry(u.id);
+			if (slot == Core::DenseIndex::NONE || !state->ferry[slot].active) return true;
+			Core::Orders::FerryJoin join = Core::Orders::FerryJoin::None;
+			const CUnit* other = ask.kind == CommandKind::Guard && c.GetNumParams() >= 1 ? unitHandler.GetUnit(static_cast<int>(c.GetParam(0))) : nullptr;
+			if (other != nullptr) {
+				const auto its = state->SlotOf(other->id);
+				join = Core::Orders::FerryJoinOf({.airTransport = true, .sameTeam = other->team == u.team,   // it runs a route: it is one
+					.targetMarker = Core::Orders::FirstFerry(*state, other->id) != Core::Orders::NO_UNIT,
+					.targetFerrying = its != Core::DenseIndex::NONE && state->ferry[its].active, .self = other == &u});
+			}
+			if (Core::Orders::EndsFerryRoute(ask.kind, c.IsInternalOrder(), join, u.commandAI->IsAttackCapable())) Internal::EndFerry(u.id);
 			return true;
 		}
 		case Condition::HeldIdleMode: {

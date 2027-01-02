@@ -181,6 +181,20 @@ KT1_CASE("FERRY-POINT-SPOTS", "MO11: a rider keeps the beacon place it set out f
 	KT1_CHECK(s.ferrySpots.empty());
 }
 
+KT1_CASE("FERRY-ENDS", "any order that takes the transport elsewhere ends its ferry; loads, switches, a pause and a guard that joins a ferry do not") {
+	using K = CommandKind;
+	for (const K kind: {K::Stop, K::Move, K::Patrol, K::Fight, K::AMove, K::Attack, K::Guard, K::GuardGround, K::LoadOnto, K::UnloadUnit, K::UnloadUnits})
+		KT1_CHECK_MSG(EndsFerryRoute(kind, false, FerryJoin::None, true), CommandKindName(kind));
+	for (const K kind: {K::LoadUnits, K::Pickup, K::Ferry, K::Wait, K::Remove, K::Insert, K::FireState, K::GameFireState, K::SelfDestruct, K::Toggle})
+		KT1_CHECK_MSG(!EndsFerryRoute(kind, false, FerryJoin::None, true), CommandKindName(kind));
+	KT1_CHECK(!EndsFerryRoute(K::Guard, false, FerryJoin::Marker, true) && !EndsFerryRoute(K::Guard, false, FerryJoin::Transport, true));
+	KT1_CHECK(EndsFerryRoute(K::Stop, true, FerryJoin::None, true) && EndsFerryRoute(K::Move, true, FerryJoin::None, true));   // as before
+	KT1_CHECK(!EndsFerryRoute(K::Guard, true, FerryJoin::None, true) && !EndsFerryRoute(K::UnloadUnits, true, FerryJoin::None, true));   // a rule's own step
+	for (const K kind: {K::Attack, K::AreaAttack, K::ManualFire})
+		KT1_CHECK_MSG(!EndsFerryRoute(kind, false, FerryJoin::None, false), CommandKindName(kind));   // no gun: the order is refused
+	KT1_CHECK(EndsFerryRoute(K::AMove, false, FerryJoin::None, false));
+}
+
 KT1_CASE("FERRY-HELD", "UI-GAP-024 v6 R8: loads with Shift wait behind the ferry order, those of one command together (PARITY: faf-re CUnitCallTransport.cpp:202-213)") {
 	State s;
 	s.Init(64, 1, 1024.0f, 1024.0f, OrdersConfig{});

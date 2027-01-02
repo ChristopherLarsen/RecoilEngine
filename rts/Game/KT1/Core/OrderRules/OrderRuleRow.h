@@ -54,7 +54,7 @@ enum class Condition : uint8_t {
 	Carried,               // a carried unit's move, fight, patrol or guard (internal ones are refused silently)
 	FerryNotTransport,     // ferry order without transport room or six parameters
 	FerryRoute,            // native, refuses: sets the route
-	EndsFerry,             // native, allows: a load, stop, move or pickup order ends the route
+	EndsFerry,             // native, allows: an order that takes the transport elsewhere ends the route (Orders::EndsFerryRoute)
 	// ord_orders.lua unit call-ins
 	LivingReclaim,         // native, allows (build step): remember a reclaim step on a unit that may not take it
 	TransportGate,         // native: the load and set-down clocks (ORD-007, ORD-011)

@@ -112,6 +112,12 @@ bool OrderFillBeyond(const SimContext&, float, float, float, float) { return fal
 bool TieNear(const SimContext&, float, float, float, float, float) { return false; }
 void MarkBlockChange(const SimContext&, float, float, float) {}
 
+FerryStays::FerryStays() {
+	if (CO::State* s = Internal::State(); s != nullptr) { before = s->givingFerryOrder; s->givingFerryOrder = true; }
+}
+FerryStays::~FerryStays() {
+	if (CO::State* s = Internal::State(); s != nullptr) s->givingFerryOrder = before;
+}
 bool HasFerry(const SimContext&, int transport) { return Route(transport) != nullptr; }
 int FerryMarker(const SimContext&, int transport) {
 	const CO::FerryRoute* route = Route(transport);

@@ -373,7 +373,7 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 			default: return YES;
 		}
 	}
-	if (cmd == CMD_STOP && state.Stop(id)) return STOPPED;   // 17-215: keep stored and partial work, discard queue timing
+	if (cmd == CMD_STOP && state.Stop(id, SiloApi::KeepsWork::Now())) return STOPPED;   // 17-215: keep stored and partial work, discard queue timing
 	if (cmd != CMD_BUILD) return YES;
 	if (!silo) return REFUSE_BUILD;
 	SI::BuildOrder(it->second, state.Of(it->second.def).max, p);
@@ -570,6 +570,10 @@ bool Silo::TubeOpen(int32_t unit, int32_t weaponDef, int32_t tube, int32_t tubes
 }
 
 namespace SiloApi {
+namespace { int keepers = 0; }   // not saved: raised only inside one call that gives a Stop
+KeepsWork::KeepsWork() { ++keepers; }
+KeepsWork::~KeepsWork() { --keepers; }
+bool KeepsWork::Now() { return keepers > 0; }
 bool Active() { return Silo::Find() != nullptr; }
 float Store(int unit) {
 	const Silo* r = Silo::Find();

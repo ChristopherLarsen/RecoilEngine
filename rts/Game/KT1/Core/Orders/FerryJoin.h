@@ -38,6 +38,22 @@ inline FerryJoin FerryJoinOf(const FerryJoinFacts& f) {
 	return FerryJoin::None;
 }
 
+// Whether an order to a transport on a ferry route ends the route: every order that takes the transport elsewhere, with Shift too, as a
+// move always did. Not one that loads it (a rider's pickup, UI-GAP-024 v4 R7), not a switch or a pause, not a step a rule puts in
+// front of its orders, and not a guard that joins a ferry (JoinFerry leaves the old route itself, and keeps the one it is on).
+// canAttack: it has a gun; an attack given to one without is refused later, so its route stays.
+inline bool EndsFerryRoute(CommandKind kind, bool internal, FerryJoin join, bool canAttack) {
+	switch (kind) {
+		case CommandKind::Stop: case CommandKind::Move: return true;
+		case CommandKind::Guard: return !internal && join == FerryJoin::None;
+		case CommandKind::Attack: case CommandKind::AreaAttack: case CommandKind::ManualFire: return !internal && canAttack;
+		case CommandKind::Patrol: case CommandKind::Fight: case CommandKind::AMove: case CommandKind::GuardGround:
+		case CommandKind::Repair: case CommandKind::Reclaim: case CommandKind::Capture: case CommandKind::Resurrect:
+		case CommandKind::LoadOnto: case CommandKind::UnloadUnit: case CommandKind::UnloadUnits: return !internal;
+		default: return false;
+	}
+}
+
 // 11-047: a shifted trip remains queued while the rider completes earlier player orders.
 // An internal steering step belongs to its parent and does not block the active guard.
 enum class FerryGuard { Missing, Queued, Active };

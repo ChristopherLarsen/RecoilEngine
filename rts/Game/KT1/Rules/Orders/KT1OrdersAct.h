@@ -41,6 +41,8 @@ public:
 	int32_t TargetLane(Core::Orders::UnitId unit, Core::Orders::UnitId enemy) override;
 	Core::Orders::UnitId Building(Core::Orders::UnitId builder) override;
 	bool Reclaiming(Core::Orders::UnitId builder, int32_t target, bool feature) override;
+	bool Capturing(Core::Orders::UnitId builder, Core::Orders::UnitId target) override;
+	Core::Orders::WayIn WayTo(Core::Orders::UnitId unit, float x, float z, float reach) override;
 	void Queue(Core::Orders::UnitId unit, int32_t max, std::vector<Core::Orders::OrderView>& out) override;
 	bool Feature(int32_t feature, float& x, float& z, float& radius) override;
 	float GroundHeight(float x, float z) override;
@@ -70,6 +72,7 @@ private:
 	void Order(Core::Orders::UnitId unit, int commandID, std::span<const float> params, std::uint8_t options);
 
 	bool write = false;
+	int longLook = -1;   // the step of the last long look for a way (WayTo); not saved: it only spaces looks within one step
 	const SimContext* context = nullptr;
 	Core::Orders::UnitId current = Core::Orders::NO_UNIT;
 	std::vector<Core::Orders::OrderView> inserted;   // check: the turn's inserts, front first

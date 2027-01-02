@@ -267,10 +267,12 @@ struct State {
 	}
 	// Unsettled work is reserved against capacity, keyed by the producer's lifetime.
 	std::map<int32_t, float> PendingWork() const;
-	bool Stop(int32_t id) {
+	// keepsWork: the Stop with which another rule clears the orders (a change of depth): only the launches waiting behind them go
+	bool Stop(int32_t id, bool keepsWork = false) {
 		const auto it = silos.find(id);
 		if (it == silos.end()) return false;
 		queuedAt.erase(id);
+		if (keepsWork) return true;
 		it->second.automatic = false;
 		it->second.queued = 0;
 		it->second.prog = 0;   // PARITY: the original's silo stop turns auto off and drops the missile in progress; stored missiles stay

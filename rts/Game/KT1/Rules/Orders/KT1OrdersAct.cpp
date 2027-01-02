@@ -27,6 +27,7 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/GuardQuiet.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaPathFinder.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -34,6 +35,7 @@
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -189,6 +191,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 		out.reclaimable = KT1::Core::Orders::AutoReclaimable(u->unitDef->reclaimable, eco);
 	}
 	out.neutral = IntelCoverageApi::BodyOf(u)->IsNeutral();   // IN2: a false contact goes by its jammer
+	out.held = u->kt1MotionLock || u->IsStunned() || u->GetTransporter() != nullptr;
 	return true;
 }
 
@@ -255,6 +258,31 @@ bool EngineActPort::Reclaiming(CO::UnitId builder, int32_t target, bool feature)
 	const CBuilder* b = dynamic_cast<const CBuilder*>(U(builder));
 	if (b == nullptr || b->curReclaim == nullptr || b->curReclaim->id != target) return false;
 	return feature == (dynamic_cast<const CFeature*>(b->curReclaim) != nullptr);
+}
+
+bool EngineActPort::Capturing(CO::UnitId builder, CO::UnitId target) {
+	const CBuilder* b = dynamic_cast<const CBuilder*>(U(builder));
+	return b != nullptr && b->curCapture != nullptr && b->curCapture->id == target;
+}
+
+CO::WayIn EngineActPort::WayTo(CO::UnitId unit, float x, float z, float reach) {
+	constexpr int SHORT_LOOK = 8192;    // DESIGN: squares, nearest the target first: enough where the ground is open, and cheap
+	constexpr int LONG_LOOK = 262144;   // DESIGN: that many with none in reach: no way worth the name. One such look a step
+	const CUnit* u = U(unit);
+	if (u == nullptr) return CO::WayIn::Open;
+	// a building closes its own squares, so the look seldom ends at the target itself: what counts is how near it came
+	const auto inReach = [&](const UnitReachPoint& to) {
+		const float dx = to.x - x, dz = to.z - z;
+		return to.reached || dx * dx + dz * dz <= reach * reach;
+	};
+	UnitReachPoint to;
+	if (!GetUnitReach(*u, x, z, SHORT_LOOK, to, true)) return CO::WayIn::Open;   // it flies, or stands where it does not fit
+	if (inReach(to)) return CO::WayIn::Open;
+	if (!to.limited) return CO::WayIn::Shut;
+	if (longLook == gs->frameNum) return CO::WayIn::Later;
+	longLook = gs->frameNum;
+	if (!GetUnitReach(*u, x, z, LONG_LOOK, to, true)) return CO::WayIn::Open;
+	return inReach(to) ? CO::WayIn::Open : CO::WayIn::Shut;
 }
 
 void EngineActPort::Queue(CO::UnitId unit, int32_t max, std::vector<CO::OrderView>& out) {
