@@ -295,7 +295,7 @@ void Brain::GameFrame(int f) {
 				continue;
 			}
 			const Def& d = DefOf(u);
-			if (!IsFactory(d.kind) && !d.mobileFactory) {
+			if (!PollsProducts(d)) {
 				t.nextPoll.erase(u);
 				continue;
 			}
@@ -428,7 +428,7 @@ void Brain::UnitGiven(int unit, int def, int team, int oldTeam) {
 void Brain::ResumeUnit(Team& t, int unit, Kind kind) {
 	Use(t);
 	PoolIdle(t, unit, kind);
-	if (IsFactory(kind)) t.nextPoll[unit] = Frame();
+	if (IsFactory(kind) || DefOf(unit).giantFactory) t.nextPoll[unit] = Frame();
 	if (kind == Kind::Engineer || kind == Kind::Cu) t.retask[unit] = Frame();
 	if (kind == Kind::Scout && Alive(unit) && world.Transporter(unit) == NONE) {
 		if (world.CommandCount(unit) == 0) ScoutOut(t, unit);
@@ -485,7 +485,7 @@ void Brain::UnitFinished(int unit, int def, int team) {
 		if (k == Kind::Engineer) world.Give(unit, CMD_STOP, {}, 0);   // straight to work
 		t->retask[unit] = Frame();
 	}
-	if (!IsFactory(k)) return;
+	if (!IsFactory(k) && !d.giantFactory) return;
 	t->nextPoll[unit] = Frame();
 	if (k == Kind::FacNav) return;
 	world.Give(unit, CMD_MOVE_STATE, {1}, 0);

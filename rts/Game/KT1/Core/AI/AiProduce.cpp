@@ -12,6 +12,7 @@
 namespace KT1::Core::AI {
 
 namespace {
+constexpr const char* GANTRY_TURN = "gantry";   // the Gantries' turn, kept beside the roles' (Team::roleSeq); no role has this name
 constexpr int TIERS = 4;                 // DESIGN: the Lua's tiers
 constexpr float GOLDEN = 0.6180339887f;  // DESIGN: the Lua's golden-ratio step
 size_t Turn(float seq, size_t n) { return static_cast<size_t>(DetMath::Mod(seq, static_cast<float>(n))); }
@@ -447,6 +448,27 @@ int Brain::ProduceNaval(Team& t, int factory, const Options& o) {
 	return pick != NONE ? pick : o[Kind::Naval][Turn(t.navSeq, o[Kind::Naval].size())];
 }
 
+// A Gantry makes what the engineers made in the field before it: one giant alive or under way for an army, its list
+// in turn, the cheapest first.
+int Brain::ProduceGiant(Team& t, int factory, const Counts& c) {
+	if (c.tech.giants) return NONE;
+	for (const int u : world.TeamUnits(t.team))   // ordered at another Gantry, its frame not begun
+		if (u != factory && DefOf(u).giantFactory && world.FactoryCommandCount(u) > 0) return NONE;
+	DropStale(t);
+	for (const auto& [cell, r] : t.reserves)
+		if (config.DefAt(r.def).Giant()) return NONE;
+	std::vector<int> list;
+	for (const int id : DefOf(factory).options)
+		if (config.DefAt(id).Giant()) list.push_back(id);
+	if (list.empty()) return NONE;
+	std::sort(list.begin(), list.end(), [this](int a, int b) {
+		const float ca = config.DefAt(a).metalCost, cb = config.DefAt(b).metalCost;
+		return ca != cb ? ca < cb : a < b;
+	});
+	const auto made = t.roleSeq.find(GANTRY_TURN);
+	return list[static_cast<size_t>(made != t.roleSeq.end() ? made->second : 0) % list.size()];
+}
+
 void Brain::Produce(Team& t, int factory) {
 	const Options o = OptionsOf(factory);
 	const Counts c = Count(t.team);
@@ -470,7 +492,8 @@ void Brain::Produce(Team& t, int factory) {
 	const Def& producer = DefOf(factory);
 	const Kind k = PlantOf(config, producer);
 	int pick = NONE;
-	if (k == Kind::FacLand) pick = ProduceLand(t, factory, o, c);
+	if (producer.giantFactory) pick = ProduceGiant(t, factory, c);
+	else if (k == Kind::FacLand) pick = ProduceLand(t, factory, o, c);
 	else if (k == Kind::FacAir) pick = ProduceAir(t, factory, o, c);
 	else if (k == Kind::FacNav) pick = ProduceNaval(t, factory, o);
 	if (pick == NONE) return;
@@ -479,6 +502,7 @@ void Brain::Produce(Team& t, int factory) {
 		Emit(Make("hold", t.team).N("unit", factory).S("why", "stalled").S("what", d.name));
 		return;
 	}
+	if (producer.giantFactory) ++t.roleSeq[GANTRY_TURN];
 	if (producer.mobileFactory) {
 		// As for QueueProducts in HudUnitReads, BuilderCAI needs a site and Shift.
 		const Vec p = world.Position(factory);

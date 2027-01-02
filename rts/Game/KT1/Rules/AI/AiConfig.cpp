@@ -294,6 +294,7 @@ void ReadOptions(const std::set<int>& restricted, CA::Config& c) {
 		d.mobileFactory = !d.testOnly && !d.options.empty() && d.canMove && !ud->IsFactoryUnit()
 			&& (ParamIs(ud->customParams, "spc_unit_builder", "1") || ParamIs(ud->customParams, "spc_unit_builder", "true"));
 	}
+	CA::MarkGiantFactories(c);
 }
 
 void SetValues(const Tab& t, CA::Config& c, bool all) {

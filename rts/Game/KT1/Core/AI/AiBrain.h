@@ -154,6 +154,9 @@ private:
 	bool TaskStore(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskAirPad(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskGiant(Team& t, int unit, const Counts& c);
+	bool TaskGantry(Team& t, int unit, int def);
+	bool PollsProducts(const Def& d) const { return IsFactory(d.kind) || d.giantFactory || d.mobileFactory; }
+	int ProduceGiant(Team& t, int factory, const Counts& c);
 	bool TaskDefences(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
 	bool TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);

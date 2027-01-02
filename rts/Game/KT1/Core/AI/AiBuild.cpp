@@ -322,13 +322,31 @@ bool Brain::TaskAirPad(Team& t, int unit, const Options& o, const Counts& c) {
 	return false;
 }
 
+// The Gantry (owner, 2027-01-02): the fourth-tier units in its list are built only there. One stands per army; a lost one is
+// built again, whether or not a giant is alive. What it builds is ProduceGiant's.
+bool Brain::TaskGantry(Team& t, int unit, int def) {
+	for (const int u : world.TeamUnits(t.team))
+		if (DefOf(u).giantFactory && Alive(u)) return false;
+	DropStale(t);
+	for (const auto& [cell, r] : t.reserves)
+		if (config.DefAt(r.def).giantFactory) return false;
+	const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: where the factories go
+	Vec p;
+	if (!Spot(t, def, a.x, a.z, 900, p)) return false;   // DESIGN: the factories' reach
+	Build(t, unit, def, p, "gantry");
+	return true;
+}
+
 // 14-075: mobile fourth-tier projects are built by engineers on the
 // played roster. Only offer a project the builder actually has.
 bool Brain::TaskGiant(Team& t, int unit, const Counts& c) {
-	if (c.tech.giants || !c.tech.fac3 || !c.tech.units3 || KindOf(unit) != Kind::Engineer) return false;
+	if (!c.tech.fac3 || !c.tech.units3 || KindOf(unit) != Kind::Engineer) return false;
 	Tech::Have have = c.tech;
+	have.giants = 0;
 	have.giantOffered = true;
 	if (Tech::NextStep(have) != Tech::Step::Giant) return false;
+	if (const int gantry = GantryFor(config, DefOf(unit)); gantry != NONE) return TaskGantry(t, unit, gantry);
+	if (c.tech.giants) return false;
 	DropStale(t);
 	for (const auto& [cell, r] : t.reserves) {
 		const Def& d = config.DefAt(r.def);
@@ -339,7 +357,7 @@ bool Brain::TaskGiant(Team& t, int unit, const Counts& c) {
 	for (const int id : builder.options) {
 		if (builder.kind == Kind::Cu && !world.SuiteAllows(unit, id)) continue;
 		const Def& d = config.DefAt(id);
-		if (d.tier != 4 || !d.canMove || d.testOnly || d.kind != Kind::Land) continue;
+		if (!d.Giant() || d.kind != Kind::Land) continue;
 		Vec p;
 		if (!Spot(t, id, t.rx, t.rz, EXPAND, p)) continue;
 		Build(t, unit, id, p, "giant");
@@ -496,7 +514,7 @@ bool Brain::TaskFrames(Team& t, int unit, const Options& o, const Counts& c) {
 	for (const int s : world.TeamUnits(t.team)) {
 		const Def& d = DefOf(s);
 		if (d.kind == Kind::None || d.canMove || !world.BeingBuilt(s)) continue;
-		if (IsFactory(d.kind) || d.kind == Kind::Strike) {
+		if (IsFactory(d.kind) || d.giantFactory || d.kind == Kind::Strike) {
 			if (static_cast<float>(Helpers(t, s)) < (d.kind == Kind::Strike ? A.strike_helpers : 2.0f)) facFrame = s;   // DESIGN: the Lua's
 			continue;
 		}
