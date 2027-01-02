@@ -104,7 +104,7 @@ public:
 	}
 	bool Key(int key, bool) override {
 		if (view != View::Room || key != Key::ESC) return false;
-		lobby->Leave();
+		LeaveRoom();
 		return true;
 	}
 	std::vector<Value> Call(const std::string& access, const std::vector<Value>& args) override {
@@ -165,6 +165,11 @@ private:
 		lobby = std::make_unique<F::Lobby>(std::move(w), std::move(e), PlayerName());
 		host.lobbyClass = "ok";
 	}
+	// whoever leaves, or whose host closed the room, no longer follows the host's start
+	void LeaveRoom() {
+		joining = Value();
+		lobby->Leave();
+	}
 	void Tick(float dt) {
 		if (!joining.IsNil()) {
 			joinIn -= dt;
@@ -215,6 +220,7 @@ private:
 	// events
 	void Failed(const Value& e) {
 		const bool coded = !e.At("code").IsNil();
+		if (e.At("code").Str() == "closed") joining = Value();
 		if (!up) {
 			if (coded) pendingError = e;              // shown when the screen is next opened
 		} else if (coded) ShowError(e);
@@ -544,7 +550,7 @@ private:
 		}
 		if (Bulkhead()) t += ready;
 		foot.On("rm-start", [this] { Start(); });
-		foot.On("rm-leave", [this] { lobby->Leave(); });
+		foot.On("rm-leave", [this] { LeaveRoom(); });
 		foot.Html(t);
 	}
 	// With observers off, the host is asked before those seated are removed. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:2226-2234

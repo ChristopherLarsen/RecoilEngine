@@ -57,7 +57,11 @@ public:
 		indent.pop_back();
 		Line("}");
 	}
-	void Set(const std::string& key, const std::string& value) { Line(key + "=" + value + ";"); }
+	void Set(const std::string& key, const std::string& value) {
+		std::string safe;                      // what ends a value or a line begins no new key (a name or port from another PC)
+		for (const char c: value) if (c != ';' && static_cast<unsigned char>(c) >= ' ') safe += c;
+		Line(key + "=" + safe + ";");
+	}
 	void Set(const std::string& key, const char* value) { Set(key, std::string(value)); }
 	void Set(const std::string& key, int value) { Set(key, std::to_string(value)); }
 	void Raw(const std::string& line) { text += line + "\n"; }

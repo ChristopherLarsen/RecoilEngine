@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Lobby.h"
+#include "Game/KT1/Core/Front/Script.h"
 
 using namespace KT1::Core::Front;
 
@@ -145,6 +146,44 @@ KT1_CASE("FRONT-LOBBY-REPLAY", "a returning player joins as a viewer without col
 	t.Run(3);
 	KT1_CHECK(t.started && t.started->replay == "demos/game.sdfz" && t.started->port == 9001);
 	KT1_CHECK(t.joins.size() == 1 && t.joins.front().At("name").s == "Guest (spec)" && t.joins.front().At("port").n == 9001);
+}
+
+KT1_CASE("FRONT-LOBBY-LEAVE-START", "a host who leaves in the second after the start was sent starts nothing; the guests hear that the room closed") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	host.Host("Big 0.0.1", {}, 9000, false);
+	guest.Join("127.0.0.1:9000", false);
+	t.Run(1);
+	KT1_CHECK(host.StartReplay("demos/game.sdfz"));
+	host.Leave();
+	t.Run(3);
+	KT1_CHECK(!t.started && t.LastCode() == "closed");
+	host.Host("Big 0.0.1", {}, 9000, false);                   // and nothing of the old start closes the next room
+	guest.Join("127.0.0.1:9000", false);
+	t.Run(3);
+	KT1_CHECK(!t.started && guest.Now() != nullptr && guest.Now()->players.size() == 2);
+}
+
+KT1_CASE("FRONT-LOBBY-HOSTILE", "what another PC sends cannot hold up or break this one") {
+	std::string list = "[0";
+	for (int i = 1; i < 300; ++i) list += ",0";
+	KT1_CHECK(!Wire::Decode(list + "]") && Wire::Decode("[0,null,1]")->Length() == 2);
+	KT1_CHECK_EQ(Room::FromValue(V("max", 2000000000)).max, MOST_ARMIES);
+	KT1_CHECK_EQ(Room::FromValue(V("max", -5)).max, 0);
+	KT1_CHECK(JoinScript("1.2.3.4", "8452;\nDemoFile=x", "Me", "").find("HostPort=8452DemoFile=x;") != std::string::npos);
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	host.Host("Big 0.0.1", {}, 9000, false);
+	guest.Join("127.0.0.1:9000", false);
+	t.Run(1);
+	Value a = V("kind", "option");
+	a.Set("key", std::string(5000, 'x'));
+	a.Set("value", 1);
+	guest.Send("propose", a);
+	t.Run(1);
+	KT1_CHECK(host.Now()->votes.empty());
 }
 
 KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
