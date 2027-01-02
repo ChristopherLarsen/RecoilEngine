@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -24,6 +25,7 @@
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/OwnPass/OwnPassApi.h"
+#include "Game/KT1/Rules/PassHold/PassHoldApi.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/MoveType.h"
@@ -101,6 +103,17 @@ public:
 		a(state);
 		return a.Ok();
 	}
+	static PassHold* Find() {
+		Rule* r = Registry::Get().Find(NAME);
+		return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<PassHold*>(r) : nullptr;
+	}
+	void LetGo(int32_t light) {
+		const std::optional<PH::Hold> h = state.LetGo(light);
+		if (!h) return;
+		if (CUnit* u = Doors::Unit(light); u != nullptr) Free(*u, *h);
+		OwnPassApi::Closed(light);
+	}
+
 private:
 	float SizeOf(const CUnit& u) const {
 		const auto it = state.sizes.find(u.unitDef->id);
@@ -204,6 +217,8 @@ private:
 };
 
 } // namespace
+
+void PassHoldApi::LetGo(int light) { if (PassHold* r = PassHold::Find()) r->LetGo(light); }
 
 // ORDER: 4820, no phase: its pass
 KT1_REGISTER_SYSTEM(PassHold, 4820, PassHold)
