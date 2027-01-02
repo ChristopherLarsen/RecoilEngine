@@ -31,3 +31,12 @@ KT1_CASE("PLC-BERTH-TURN", "the berth turns with the yard as its exit points do"
 	KT1_CHECK(is(TurnBerth(-14, 6, 2), 14, -6));
 	KT1_CHECK(is(TurnBerth(-14, 6, 3), -6, -14));
 }
+
+KT1_CASE("PLC-GANTRY-TOWER", "a hull built on a Gantry stands clear in front of the tower, its centre over the pad; an aircraft too long for that is built above the tower") {
+	const auto is = [](PadPlace p, float ahead, float lift) { return p.ahead == ahead && p.lift == lift; };
+	KT1_CHECK(is(ClearOfTower(-16, 31, 12, 23, false), 0, 0));    // short: in the middle
+	KT1_CHECK(is(ClearOfTower(-16, 31, 30, 23, false), 16, 0));   // its stern 2 in front of the tower
+	KT1_CHECK(is(ClearOfTower(-16, 31, 50, 23, false), 23, 0));   // a ground unit never stands off the pad
+	KT1_CHECK(is(ClearOfTower(-16, 31, 32, 23, true), 18, 0));
+	KT1_CHECK(is(ClearOfTower(-14, 60, 76, 23, true), 0, 62));
+}

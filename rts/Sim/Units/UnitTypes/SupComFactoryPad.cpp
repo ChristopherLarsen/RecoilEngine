@@ -68,12 +68,25 @@ int SupComFactoryPad::BuildSpin(const CFactory* factory)
 
 float3 SupComFactoryPad::Berth(const CFactory* factory, const UnitDef* buildeeDef)
 {
+	const S3DModel* dock = factory->model;
+	const S3DModel* hull = (buildeeDef != nullptr)? buildeeDef->LoadModel(): nullptr;
+
+	// a Gantry (customParams eco_tower_z, eco_tower_y): in front of its tower, or above it
+	if (const auto front = KT1::DefParams::Num(*factory->unitDef, "eco_tower_z"); front.has_value()) {
+		if (hull == nullptr)
+			return ZeroVector;
+		const float reach = std::max(std::fabs(hull->mins.z), std::fabs(hull->maxs.z)); // it may lie either way round
+		const float room = factory->unitDef->zsize * (SQUARE_SIZE >> 1) - 1.0f; // the centre stays over the pad
+		const float top = KT1::DefParams::Num(*factory->unitDef, "eco_tower_y").value_or(0.0f);
+		const auto p = KT1::Core::Placement::ClearOfTower(*front, top, reach, room, buildeeDef->canfly);
+		const auto o = KT1::Core::Placement::TurnBerth(0.0f, p.ahead, factory->buildFacing);
+		return {o.x, p.lift, o.z};
+	}
+
 	const auto side = KT1::DefParams::Num(*factory->unitDef, "eco_berth_x");
 	if (!side.has_value())
 		return ZeroVector;
 
-	const S3DModel* dock = factory->model;
-	const S3DModel* hull = (buildeeDef != nullptr)? buildeeDef->LoadModel(): nullptr;
 	const float edge = (dock == nullptr)? 0.0f: std::max(0.0f, (*side < 0.0f)? -dock->mins.x: dock->maxs.x);
 	const float beam = (hull == nullptr)? 0.0f: std::max(std::fabs(hull->mins.x), std::fabs(hull->maxs.x)); // it may lie either way round
 	const float ahead = KT1::DefParams::Num(*factory->unitDef, "eco_berth_z").value_or(0.0f);
