@@ -32,6 +32,12 @@ std::vector<int32_t> State::HiddenUnits() const {
 	return out;
 }
 
+bool State::Hidden(int32_t unit) const {
+	const auto at = carrierOf.find(unit);
+	const auto list = at == carrierOf.end() ? stored.end() : stored.find(at->second);
+	return list != stored.end() && std::find(list->second.begin(), list->second.end(), unit) != list->second.end();
+}
+
 float State::FreePlaces(int32_t carrier, int32_t carrierDef) const {
 	return Of(carrierDef).storage.value_or(0.0f) - static_cast<float>(StoredCount(carrier));
 }
