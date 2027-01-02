@@ -547,3 +547,17 @@ KT1_CASE("AI-GANTRY-GIVEN", "a Gantry taken over from another army is put to wor
 	a.b.UnitDestroyed(20, 0);
 	KT1_CHECK(!a.T().nextPoll.contains(20));
 }
+
+KT1_CASE("AI-GANTRY-DEAR", "a unit at more than four times the price of a Gantry's cheapest is never its turn") {
+	for (const float price : {4.0f, 5.0f}) {
+		GantryArmy a({7}, {6, 5});
+		a.b.config.defs[5].metalCost = 1;
+		a.b.config.defs[6].metalCost = price;
+		a.w.units[20] = {7, 0, {1500, 0, 1500}};
+		a.b.UnitFinished(20, 7, 0);
+		a.Poll(20);
+		KT1_CHECK(a.Ordered(5) == 1);
+		a.Poll(20);
+		KT1_CHECK(a.Ordered(6) == (price > 4 ? 0u : 1u) && a.Ordered(5) == (price > 4 ? 1u : 0u));
+	}
+}

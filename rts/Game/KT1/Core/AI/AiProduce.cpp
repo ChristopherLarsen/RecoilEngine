@@ -13,6 +13,7 @@ namespace KT1::Core::AI {
 
 namespace {
 constexpr const char* GANTRY_TURN = "gantry";   // the Gantries' turn, kept beside the roles' (Team::roleSeq); no role has this name
+constexpr float GANTRY_DEAR = 4;         // DESIGN: a giant at more than this many times the price of the Gantry's cheapest is left to players
 constexpr int TIERS = 4;                 // DESIGN: the Lua's tiers
 constexpr float GOLDEN = 0.6180339887f;  // DESIGN: the Lua's golden-ratio step
 size_t Turn(float seq, size_t n) { return static_cast<size_t>(DetMath::Mod(seq, static_cast<float>(n))); }
@@ -449,7 +450,7 @@ int Brain::ProduceNaval(Team& t, int factory, const Options& o) {
 }
 
 // A Gantry makes what the engineers made in the field before it: one giant alive or under way for an army, its list
-// in turn, the cheapest first.
+// in turn, the cheapest first; one far dearer than that is passed over.
 int Brain::ProduceGiant(Team& t, int factory) {
 	for (const int u : world.TeamUnits(t.team)) {
 		const Def& d = DefOf(u);
@@ -467,6 +468,8 @@ int Brain::ProduceGiant(Team& t, int factory) {
 		const float ca = config.DefAt(a).metalCost, cb = config.DefAt(b).metalCost;
 		return ca != cb ? ca < cb : a < b;
 	});
+	const float most = GANTRY_DEAR * config.DefAt(list.front()).metalCost;
+	std::erase_if(list, [this, most](int id) { return config.DefAt(id).metalCost > most; });
 	const auto made = t.roleSeq.find(GANTRY_TURN);
 	return list[static_cast<size_t>(made != t.roleSeq.end() ? made->second : 0) % list.size()];
 }
