@@ -485,6 +485,26 @@ inline std::optional<LoadPhase> LoadFirst(const Queue& queue) {
 	out.rest.assign(queue.begin() + static_cast<std::ptrdiff_t>(end), queue.end());
 	return out;
 }
+// the units of a plan that get the same orders, together: one message names them all. Order within each unit's queue stays
+struct GivenAll {
+	std::vector<int> units;
+	std::vector<Given::One> orders;
+};
+inline std::vector<GivenAll> Together(const std::vector<Given>& plan) {
+	const auto same = [](const Given::One& a, const Given::One& b) {
+		return a.order.id == b.order.id && a.order.params == b.order.params && a.Options() == b.Options();
+	};
+	std::vector<GivenAll> out;
+	for (const auto& g: plan) {
+		if (g.orders.empty()) continue;
+		const auto at = std::find_if(out.begin(), out.end(), [&](const GivenAll& all) {
+			return std::equal(all.orders.begin(), all.orders.end(), g.orders.begin(), g.orders.end(), same);
+		});
+		if (at != out.end()) at->units.push_back(g.unit);
+		else out.push_back({{g.unit}, g.orders});
+	}
+	return out;
+}
 inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& targets, bool distribute, bool append) {
 	using namespace QueueDetail;
 	std::vector<Given> out;

@@ -177,6 +177,13 @@ struct QueueCell {
 		return def == group.def && count != 0 && count == group.tags.size()
 			&& first == group.tags.front() && last == group.tags.back();
 	}
+	// where the run stands now, by its own orders: one of its units may have been finished since. 0: it is gone
+	int Locate(const std::vector<TaggedRun>& runs) const {
+		if (count == 0) return 0;
+		for (size_t i = 0; i < runs.size(); ++i)
+			if (runs[i].def == def) for (const float tag: runs[i].tags) if (tag == first || tag == last) return static_cast<int>(i) + 1;
+		return 0;
+	}
 };
 inline bool QueueButton(int button) { return button == 0 || button == 1; } // DESIGN: RmlUi left and right
 inline constexpr int REMOVE_BASE = 39250; // DESIGN: Abilities::REMOVE followed by one command per slot

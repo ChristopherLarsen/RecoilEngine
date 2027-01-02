@@ -222,6 +222,18 @@ KT1_CASE("HUD-BUILD-QUEUE-STALE", "a drag or click cannot edit the replacement f
 	runs.front().tags.pop_back();
 	KT1_CHECK(!first.Matches(runs) && !second.Matches(runs) && !last.Matches(runs));
 }
+KT1_CASE("HUD-BUILD-QUEUE-FOLLOW", "a click finds its run after a unit was finished, never another run of the same type") {
+	std::vector<TaggedRun> runs{{4, {10}}, {5, {11, 12}}, {4, {13}}};
+	const auto first = QueueCell::Production(17, 1, runs[0]);
+	const auto second = QueueCell::Production(17, 2, runs[1]);
+	const auto last = QueueCell::Production(17, 3, runs[2]);
+	KT1_CHECK(first.Locate(runs) == 1 && second.Locate(runs) == 2 && last.Locate(runs) == 3);
+	runs.erase(runs.begin());
+	runs[0].tags = {12};
+	KT1_CHECK(first.Locate(runs) == 0 && second.Locate(runs) == 1 && last.Locate(runs) == 2);
+	runs[0].tags = {20, 21};
+	KT1_CHECK(second.Locate(runs) == 0 && QueueCell{}.Locate(runs) == 0);
+}
 KT1_CASE("HUD-BUILD-QUEUE-MOVE", "BLD-007 A, B, C and H preserve the active job, counts and merged neighbours") {
 	const std::vector<Run> runs{{4, 1}, {1, 3}, {2, 2}, {3, 1}};
 	const auto earlier = Reorder(runs, 4, 2);

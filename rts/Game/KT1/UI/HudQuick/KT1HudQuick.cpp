@@ -478,7 +478,8 @@ private:
 			if (p.button == RIGHT && Ours()) p.button = LEFT;   // the original's right is its own gesture
 			Click(kind, p);
 		});
-		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) {
+		On("qb-" + kind, "mouseout", [this, kind, drawn = drawings](const Rml::Dictionary&) {
+			if (drawn != drawings) return;   // the button was drawn again under the pointer, which did not leave it
 			if (Bulkhead() && kind == "cmd") clicks[kind].Leave();
 			else clicks.erase(kind);
 		});
@@ -497,6 +498,7 @@ private:
 		auto* strip = HudKit::El("quick");
 		if (strip == nullptr) return;
 		if (lastMarkup != text) {
+			++drawings;
 			strip->SetInnerRML(text);
 			lastMarkup = std::move(text);
 			if (!Bulkhead()) HudKit::Slide("quick", "qb-fold", fold.Px(true));   // UI24: new items stand where the slide is
@@ -515,7 +517,7 @@ private:
 					++i;
 					if (e.units.empty()) continue;
 					const auto cell = "qf-" + std::to_string(i);
-					On(cell, "mouseout", [this, id = flyout + "/" + e.key](const Rml::Dictionary&) { clicks.erase(id); });
+					On(cell, "mouseout", [this, id = flyout + "/" + e.key, drawn = drawings](const Rml::Dictionary&) { if (drawn == drawings) clicks.erase(id); });
 					On(cell, "mousedown", [this, key = e.key](const Rml::Dictionary& ev) {
 						if (Editing()) return;
 						FlyClick(key, Rml::Get(ev, "button", 0), Rml::Get(ev, "shift_key", 0) != 0);
@@ -583,6 +585,7 @@ private:
 	std::map<std::string, int> keyed;
 	size_t factoryAt = 0;                  // the idle factory key's place in its list
 	std::map<std::string, Q::ClickState> clicks;
+	unsigned drawings = 0;               // how often the strip was drawn: a document event comes a step later
 	Q::CreationOrder order;
 	Q::IdleFocus focus;
 	int lastFrame = -1;

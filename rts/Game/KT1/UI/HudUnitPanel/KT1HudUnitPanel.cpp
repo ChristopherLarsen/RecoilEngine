@@ -215,6 +215,7 @@ private:
 	// the card's markup depends on the lead and on one, one kind or mixed
 	std::string Signature(const std::vector<int>& selection) const {
 		if (selection.empty()) return {};
+		if (selection.size() == 1) return std::to_string(selection.front()) + ":one:" + U::GivenName(selection.front());   // the card shows its name
 		if (Bulkhead()) return std::to_string(selection.front()) + (selection.size() > 1 ? ":many" : ":one");
 		const auto* first = U::Of(L, selection.front());
 		const bool mixed = std::any_of(selection.begin() + 1, selection.end(), [&](int u) { return U::Of(L, u) != first; });

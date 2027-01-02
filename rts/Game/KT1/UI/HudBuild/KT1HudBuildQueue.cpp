@@ -283,13 +283,14 @@ void HudBuild::ClearProduction(const std::vector<int>& producers, bool keepActiv
 // REQ BLD-007 v5 R3: a left press adds the step to the run, a right press removes it
 void HudBuild::ClickQueue(const QueueCell& cell, int button) {
 	const auto runs = Runs(cell.unit);
-	if (!cell.Matches(runs)) return;
+	const int run = cell.Locate(runs);
+	if (run == 0) return;
 	const auto mods = U::Keys();
 	const int n = B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 	if (button == 1) {
-		RemoveRun(cell.unit, runs, cell.run, n);
+		RemoveRun(cell.unit, runs, run, n);
 	} else {
-		Apply(cell.unit, B::Add(Counts(runs), cell.run, n));
+		Apply(cell.unit, B::Add(Counts(runs), run, n));
 	}
 	dirty = true;
 }
@@ -318,7 +319,8 @@ void HudBuild::DragPaint(int over) {
 }
 void HudBuild::DragPress(int i) {
 	const auto& cell = queue[i - 1];
-	if (!U::Selected(cell.unit) || !cell.Matches(Runs(cell.unit))) return;
+	if (!U::Selected(cell.unit)) return;
+	if (!cell.Matches(Runs(cell.unit))) return ClickQueue(cell, 0);   // the row has moved on: no drag of it, the click counts
 	drag.emplace();
 	drag->from = drag->over = i;
 	// 17-007: WAIT is a toggle. Pair the commands even for a same-frame

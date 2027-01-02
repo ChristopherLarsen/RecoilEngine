@@ -759,8 +759,10 @@ private:
 			} else if (pressed->rally) {
 				if (w->rally && w->unit == pressed->unit && w->index == pressed->index && StillHeld(*pressed))
 					RemoveRally(*pressed);
-			} else if (!w->PointOrder() && !w->rally) {
-				w->ferry ? RemoveFerryPoint(*w) : RemoveWaypoint(*w);
+			} else if (pressed->ferry) {
+				if (w->ferry && w->index == pressed->index && w->pos.x == pressed->pos.x && w->pos.z == pressed->pos.z) RemoveFerryPoint(*w);
+			} else if (w->target && w->target == pressed->target && w->cmd == pressed->cmd) {   // another unit's marker on the same target will do
+				RemoveWaypoint(*w);
 			}
 			return;
 		}
@@ -1189,7 +1191,7 @@ private:
 	}
 
 	void GiveAll(const std::vector<I::Given>& plan) const {
-		for (const auto& g: plan) for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.Options());
+		for (const auto& all: I::Together(plan)) for (const auto& o: all.orders) Input::Give(L, all.units, o.order.id, o.order.params, o.Options());
 	}
 	// audit-waypoint-editing W5: from a factory with a rally, its rally points go to the target factories (rally_set) and,
 	// as orders, to the other units, as the original's copy-queue reissues the factory's queue

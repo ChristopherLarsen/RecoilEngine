@@ -90,7 +90,7 @@ private:
 	Deck deck = Deck::Plain;
 	int group = -1;
 	std::array<bool, Core::HudBuild::GROUPS> groupUsable{};
-	struct Job { int unit = 0; float share = 0, at = 0, rate = 0; } job;
+	struct Job { int unit = 0; float share = 0, at = 0, rate = 0; bool known = false; } job;
 	std::optional<std::string> lastNow;
 
 	// card
@@ -174,7 +174,8 @@ private:
 	bool cardBuilder = false;
 	const Def* cardFrom = nullptr;
 	std::string cardWhy;
-	std::vector<int> lastSelection;
+	std::vector<int> lastSelection;                // sorted, as drawn
+	std::vector<int> keysFor;                      // sorted, as the last selection event told it: a draw may come before that
 	bool selectionKnown = false;
 	std::map<int, std::map<int, int>> commanderTier;   // unit -> type -> tier
 	std::map<int, int> kindCount;

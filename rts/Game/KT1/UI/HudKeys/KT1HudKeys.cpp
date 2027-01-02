@@ -83,7 +83,7 @@ protected:
 		});
 	}
 	void Update(float) override {
-		if (!open || !assigning.empty()) return;
+		if (!open || !assigning.empty() || HudKit::El("ke-category") != nullptr) return;   // the category's own field has the keys
 		if (auto* e = HudKit::El("ke-search"); e != nullptr && !e->IsPseudoClassSet("focus")) e->Focus();
 	}
 	int Event(const std::string& name) override {

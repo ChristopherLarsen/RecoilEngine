@@ -85,7 +85,10 @@ void HudBuild::DeckTabs(const Model& model, const std::vector<int>& sel) {
 		button(TypeTabId(B::SELECTION), mark("vsel"), type == B::SELECTION, "Selected types");
 	}
 	for (int g = 0; g < B::GROUPS; ++g) groupUsable[g] = deck == Deck::Builder && !DeckRows(model, g).empty();
-	if (group >= 0 && !groupUsable[group]) group = -1;
+	if (group >= 0 && !groupUsable[group]) {       // it went with a lost unit: its letters too
+		group = -1;
+		if (keys == Keys::Items) keys = Keys::Types;
+	}
 	if (deck == Deck::Builder && type != B::SELECTION) {
 		for (int g = 0; g < B::GROUPS; ++g) {
 			if (!groupUsable[g]) continue;
@@ -219,13 +222,17 @@ void HudBuild::DeckNow() {
 		share = M::Unit(L, *now).build;
 		const float at = HudKit::Now();
 		if (job.unit != *now) job = {*now, share, at, 0.0f};
-		else if (at - job.at >= SAMPLE) {
+		else if (M::Paused() || M::ReplayPaused()) {   // the game stands, not the work
+			job.share = share;
+			job.at = at;
+		} else if (at - job.at >= SAMPLE) {
 			job.rate = (share - job.share) / (at - job.at);
+			job.known = true;
 			job.share = share;
 			job.at = at;
 		}
 		const float own = def->buildTime > 0.0f ? BuilderRate(unit) / def->buildTime : 0.0f;
-		const float rate = job.rate > 0.0f ? job.rate : own;
+		const float rate = job.known ? job.rate : own;   // measured at nothing: the work is stalled
 		std::string left = "--:--";
 		if (rate > 0.0f && !Paused(unit)) {
 			const int s = static_cast<int>(std::ceil((1.0f - share) / rate));

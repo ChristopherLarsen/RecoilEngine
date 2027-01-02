@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <map>
+#include <tuple>
 
 namespace KT1 {
 namespace {
@@ -72,7 +73,10 @@ protected:
 		EnginePreview(armed);
 		hover.reset();
 		if (hidden) shown = false;
-		else View(Pointer());
+		else {
+			Redrag();
+			View(Pointer());
+		}
 		if (drag && U::Mouse().right) Cancel();
 		if (stamp && stamp->from && U::Mouse().right) stamp.reset();
 		Refused();
@@ -236,6 +240,11 @@ private:
 	}
 	bool Press(const std::optional<P::Point>& p, int button, bool overHud, bool overMap) {
 		CheckStamp();
+		if (button == RIGHT && overMap && (stamp || Armed() != 0)) {   // as on the ground: it puts the building away, and is no order there
+			stamp.reset();
+			Cancel();
+			return true;
+		}
 		if (stamp && !overHud && !overMap) {
 			if (button == MIDDLE) {
 				if (!ProfileIs("tplrotate", true)) return false;
@@ -271,6 +280,16 @@ private:
 		const auto sites = StampRun(*stamp->from, p.value_or(stamp->to));
 		stamp->from.reset();
 		CheckStamp(Issue(sites));   // UI-GAP-006: a refused one stays
+	}
+	// the release reads the ground, Alt, the facing and the spacing afresh: what is shown follows them with the mouse still too
+	void Redrag() {
+		const auto p = drag || (stamp && stamp->from) ? Pointer() : std::nullopt;
+		if (!p) return dragKey.reset();
+		const DragKey key{p->x, p->z, U::Keys().alt, static_cast<int>(H::Facing()), static_cast<int>(H::Spacing())};
+		if (dragKey == key) return;
+		dragKey = key;
+		if (drag) MoveTo(p, U::Keys().alt);
+		else MoveStamp(p);
 	}
 	void MoveTo(const std::optional<P::Point>& p, bool rect) {
 		if (p) drag->sites = Row(drag->def, drag->a, *p, rect);
@@ -435,6 +454,8 @@ private:
 	}
 
 	std::vector<int> chosen;                       // the selection of the last event, sorted
+	using DragKey = std::tuple<float, float, bool, int, int>;
+	std::optional<DragKey> dragKey;
 	std::optional<Gesture> drag;
 	std::optional<Stamp> stamp;
 	P::StampHold stampHold;
