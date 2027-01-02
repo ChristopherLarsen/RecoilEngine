@@ -295,4 +295,5 @@ KT1_CASE("STW-MISSILE-OF", "a launcher's missile has its model by kind: a submar
 	KT1_CHECK(look.MissileOf(MissileKind::Tactical, "t3_nav_strikesub_a")->cutoff == 1840.0f);
 	KT1_CHECK(look.MissileOf(MissileKind::Interceptor, "t3_nav_strikesub_a") == nullptr);
 	KT1_CHECK(look.MissileOf(MissileKind::Strategic, "") == nullptr);
+	KT1_CHECK(!MissileLook{}.Told() && MissileLook{.launch = "flash"}.Told());   // T3-SABM-Z has no model, only effects
 }

@@ -225,7 +225,9 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 		const bool place = i.hasPos || !i.trail.empty();
 		const Vec3 p = i.hasPos || !place ? i.pos : i.trail.back().at;
 		if (view->Viewer().allyTeam != i.ev.defenceAlly && !(place && SeesPos(p.x, p.z, true))) continue;
-		if (i.trailOn) Trail(i.trail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});   // DESIGN
+		static const MissileLook PLAIN{.trail = {0.55f, 0.8f, 1.0f}};   // DESIGN: one without a look
+		const float (&c)[3] = (i.look != nullptr ? *i.look : PLAIN).trail;
+		if (i.trailOn) Trail(i.trail, t, look.trail_life, {c[0], c[1], c[2], 0.9f});   // DESIGN
 		if (!i.hasPos || i.model.model != nullptr) continue;   // its model flies instead of the light
 		Glow(cam, i.pos, BARE_GLOW, {0.6f, 0.85f, 1.0f, 0.8f}, DISC);     // DESIGN
 		Glow(cam, i.pos, BARE_HEART, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);     // DESIGN

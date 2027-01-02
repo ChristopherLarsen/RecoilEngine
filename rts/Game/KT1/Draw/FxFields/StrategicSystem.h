@@ -76,6 +76,7 @@ private:
 		bool hasTarget = false;
 		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
 		MissileModel model;
+		const MissileLook* look = nullptr;   // into LargeLook::missiles, which stay as read for the match
 		TrailLine trail;
 		Vec3 pos, before, tube, way{0.0f, 1.0f, 0.0f};   // tube, way: as InterceptorDrawn takes them
 		bool hasPos = false, trailOn = false;
@@ -136,7 +137,8 @@ private:
 		bool hidden = false, const MissileLook* own = nullptr, bool everyone = false);   // NukeState::hidden; own: its hit in place of the variant's layers and light; everyone: Blast::everyone
 	int ViewerKey() const;                                        // of Blast::marksSeen
 	void LookAtMarks();
-	void PlayEffect(const std::string& name, const Vec3& at);
+	void PlayEffect(const std::string& name, const Vec3& at, const Vec3& dir = {0.0f, 1.0f, 0.0f}, bool shotStruck = false);   // shotStruck: it met a missile
+	const MissileLook* InterceptorNear(int missile, const Vec3& at) const;   // whose interceptor met the missile there; nullptr: not known
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale, bool everyone);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
 	void EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel);

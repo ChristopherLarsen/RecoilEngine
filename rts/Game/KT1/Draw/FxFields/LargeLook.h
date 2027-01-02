@@ -48,9 +48,10 @@ enum class MissileKind : uint8_t { Strategic, Tactical, Interceptor };
 struct MissileLook {
 	std::string model;               // under objects3d/
 	float scale = 1.0f, cutoff = 0.0f;   // elmos of view width; <= 0: never cut
-	// a tactical missile with effects of its own (explosion generators) in place of the shared look; "": the shared one
+	// a tactical missile or an interceptor with effects of its own (explosion generators) in place of the shared look; "": the shared one
 	std::string launch, hit, unitHit;    // unitHit "": as hit
-	float trail[3] = {1.0f, 1.0f, 1.0f}; // times the shared trail's colour
+	float trail[3] = {1.0f, 1.0f, 1.0f}; // times the shared trail's colour; an interceptor's: the colour itself
+	bool Told() const { return !model.empty() || !launch.empty() || !hit.empty(); }   // a row that says nothing of these is left out
 };
 
 struct LargeLook {

@@ -380,7 +380,7 @@ bool LargeLook::Read() {
 		Get(n, "unit_hit", m.unitHit);
 		Get(n, "trail", m.trail);
 		const MissileKind k = kind == "strategic" ? MissileKind::Strategic : kind == "tactical" ? MissileKind::Tactical : MissileKind::Interceptor;
-		if (!m.model.empty() || !m.hit.empty()) missiles[{k, unit}] = m;
+		if (m.Told()) missiles[{k, unit}] = m;
 	});
 	Each(*t, "tubes", [&](const Node& n) {
 		std::string unit;

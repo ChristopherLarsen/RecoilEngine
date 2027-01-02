@@ -75,6 +75,19 @@ void StrategicRule::TacticalPlume(int id, const Vec3& at) {
 		KT1::FxDraw::AddParticle(pool->pool, p);
 }
 
+const MissileLook* StrategicRule::InterceptorNear(int missile, const Vec3& at) const {
+	const MissileLook* found = nullptr;
+	float best = 0.0f;
+	for (const auto& [id, i]: interceptors) {
+		if (i.ev.missile != missile) continue;
+		const float d = std::hypot(i.pos.x - at.x, i.pos.z - at.z);
+		if (found != nullptr && d >= best) continue;
+		found = i.look;
+		best = d;
+	}
+	return found;
+}
+
 void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 	tacticalFrom[m.id] = m;
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
