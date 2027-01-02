@@ -424,7 +424,8 @@ private:
 				const char* picture = Picture(p.faction);
 				t += std::string("<div class=\"bk-seat") + (mine ? " me" : "") + "\"><div class=\"bk-c\" id=\"rp-c" + n + "\" style=\"background-color: " + F::ColourOf(p.colour, 1).hex
 					+ ";\"></div><div class=\"bk-u\">" + (picture == nullptr ? std::string() : std::string("<img src=\"../../unitpics/") + picture + ".png\"/>") + "</div><div class=\"bk-who\">"
-					+ Who(r, p) + (p.ai ? std::string("<div class=\"bk-lv") + (sets ? " pick" : "") + "\" id=\"rp-l" + n + "\">" + LevelText(p) + "</div>" : std::string())
+					+ (p.ai ? Who(r, p) : Esc(p.name)) + (!p.ai && p.name == r.host ? "<div class=\"bk-lv\">" + SayE("lobby.player_host", {""}) + "</div>" : std::string())   // a long name does not hide the mark
+					+ (p.ai ? std::string("<div class=\"bk-lv") + (sets ? " pick" : "") + "\" id=\"rp-l" + n + "\">" + LevelText(p) + "</div>" : std::string())
 					+ "</div><div class=\"bk-rc" + (mine || sets ? " pick" : "") + "\" id=\"rp-f" + n + "\">"
 					+ Esc(FactionLabel(p.faction)) + "</div>";
 				if (mine || p.ai) t += std::string("<div class=\"bk-rc") + (mine || sets ? " pick" : "") + " bk-tm\" id=\"rp-t" + n + "\">" + SayE("lobby.team", {std::to_string(p.team)}) + "</div>";

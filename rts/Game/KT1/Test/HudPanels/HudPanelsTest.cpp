@@ -95,6 +95,8 @@ KT1_CASE("HUD-PANELS-MAP-SHOWN", "owner 2026-12-31: the overview map is open fro
 KT1_CASE("HUD-PANELS-MAP-RESTORE", "18-054: a saved rectangle on a larger display keeps its drag strip reachable") {
 	MapWindow w;
 	w.place = MapWindow::Place{1400, 870, 480, 320};
+	const auto small = w.Shown(1280, 720);      // a smaller window shows it inside, and forgets nothing
+	KT1_CHECK(small && small->x == 800 && small->y == 400 && small->w == 480 && w.place->x == 1400 && w.place->y == 870);
 	w.Keep(800, 600, 24);
 	KT1_CHECK(w.place->x == 320 && w.place->y == 280);
 	w.place = MapWindow::Place{-5, -8, 1250, 720};
