@@ -91,7 +91,7 @@ void main() {
 inline constexpr const char* PAD_PIECES_VS = KT1_PAD_COMMON R"(
 uniform vec3 camRight, camUp;
 uniform vec4 counts;                     // filaments, arcs, sparks, pulled: the piece numbers run in this order, then glow, tear, flash, ring, debris
-uniform float bends;
+uniform float bends, slitHeight;
 out vec2 vUV;
 out vec4 vColor;                         // rgb, alpha
 flat out vec4 vMore;                     // of the tear: rise, seed, closing 0..1, energy
@@ -187,7 +187,7 @@ void main() {
 		vec3 up = normalize(vec3(0.0, 1.0, 0.0) + camUp * 0.55);
 		float shut = age >= 0.0 ? 1.0 - age / 0.14 : 1.0;
 		vec3 side = normalize(cross(up, camPos - middle));
-		w = middle + (side * mesh.x * 0.62 + up * mesh.y * 0.66) * T;
+		w = middle + (side * mesh.x * 0.62 + up * mesh.y * slitHeight) * T;
 		vKind = 5;
 		vColor = vec4(colour.rgb, (0.80 + 0.45 * pulse) * fade * shut);
 	} else if (id < 2.5) {                                                // the flash, and the glow that gathers before it
@@ -224,6 +224,7 @@ in vec2 vUV;
 in vec4 vColor;
 flat in vec4 vMore;
 flat in int vKind;
+uniform vec4 slit;                       // PadLook: width, vary, rough, opacity
 out vec4 frag;
 )" KT1_PAD_NOISE R"(
 float h(float n) { return hash(vec3(n, vMore.y * 91.0, 7.0)); }   // of this tear
@@ -249,7 +250,7 @@ void main() {
 		float u = y + (h(1.0) - 0.5) * 0.9 * in01;                 // where it is widest: above or below the middle
 		float taper = pow(max(1.0 - u * u, 0.0), 1.1 + 0.7 * h(2.0));
 		float mid = ((h(3.0) - 0.5) * 0.10 + 0.05 * (noise(vec3(y * 1.6, s, t * 0.35)) - 0.5) + 0.025 * (noise(vec3(y * 5.0, s + 2.0, t * 0.5)) - 0.5)) * in01;
-		float rough = 0.35 + 0.55 * h(4.0), wide = (0.125 + 0.060 * h(5.0)) * (1.0 - 0.8 * vMore.z);
+		float rough = slit.z * (0.35 + 0.55 * h(4.0)), wide = (slit.x + slit.y * h(5.0)) * (1.0 - 0.8 * vMore.z);
 		float half_ = x > mid ? noise(vec3(y * 3.0, s + 9.0, t * 0.8)) * 0.78 + noise(vec3(y * 11.0, s + 3.0, t * 1.3)) * 0.22
 			: noise(vec3(y * 3.0, s + 19.0, t * 0.8)) * 0.78 + noise(vec3(y * 11.0, s + 13.0, t * 1.3)) * 0.22;       // each side has its own edge
 		half_ = wide * taper * max(1.0 + rough * (half_ * 2.0 - 1.0), 0.15);
@@ -264,9 +265,9 @@ void main() {
 		float square = 1.0 - smoothstep(0.72, 1.0, max(abs(vUV.x), abs(vUV.y)));
 		float inside = smoothstep(0.0, 0.03, -e);
 		float deep = noise(vec3(vUV * vec2(7.0, 3.0) + vec2(t * 0.2, -t * 0.9), s));
-		vec3 fill = vColor.rgb * (0.22 + 0.45 * deep);               // half see-through: the ground and the units show in it
+		vec3 fill = vColor.rgb * (0.22 + 0.45 * deep);               // see-through: the ground and the units show in it
 		vec3 light = (mix(vColor.rgb, vec3(1.0), rim * rim * 0.85) * rim * 1.5 + vColor.rgb * halo * 0.34 * (1.0 - inside)) * vColor.a * square;
-		float cover = inside * 0.50 * min(vColor.a * 1.3, 1.0);
+		float cover = inside * slit.w * min(vColor.a * 1.3, 1.0);
 		frag = vec4(fill * cover + light, max(cover, min(rim + halo * 0.35, 1.0) * 0.30 * square * min(vColor.a, 1.0) * (1.0 - inside)));
 	} else {
 		float g = max(1.0 - d, 0.0);
