@@ -59,6 +59,7 @@ private:
 
 namespace Engine {
 void DropRestoredTerrain();
+void FadeRestoredMarks();
 std::vector<std::string> KnownTextures();
 std::string MapBiome(const std::string& fallback = {}); // authored biome in the mounted map metadata
 // the decal rates of gamedata/render_values.lua (RateRows); empty: the game ships none

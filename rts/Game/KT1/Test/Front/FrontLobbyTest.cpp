@@ -302,6 +302,12 @@ KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	KT1_CHECK(t.LastCode() == "name");
 	twin.Join("not an address", false);
 	KT1_CHECK(t.LastCode() == "address");
+	t.known = false;
+	twin.Join("nowhere", false);
+	KT1_CHECK(t.LastCode() == "address");      // still looking it up
+	t.Run(0.25f);
+	KT1_CHECK(t.LastCode() == "unreachable" && twin.Now() == nullptr);   // told at once, not after the wait
+	t.known = true;
 	auto& guest = t.Add("Guest", "G 1", "a=2");
 	guest.Join("x", false);
 	auto& watcher = t.Add("Watcher");

@@ -277,7 +277,10 @@ bool System::Prepare(const DrawContext& ctx) {
 	decalsOn = Engine::DecalsOn();
 	nextOptions = 0.0f;
 	prepared = true;
-	if (decalsOn) PlaceTerrain();
+	if (decalsOn) {
+		Engine::FadeRestoredMarks();     // before this match lays any of its own
+		PlaceTerrain();
+	}
 	LOG("[KT1] FxDecals: %d weapons, %d unit defs, %d scorch textures", static_cast<int>(weapons->Ids().size()),
 		static_cast<int>(defs->Ids().size()), static_cast<int>(scorch.textures.size()));
 	return true;

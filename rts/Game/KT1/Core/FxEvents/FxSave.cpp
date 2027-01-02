@@ -148,6 +148,7 @@ bool LoadStrategic(Read& r, StrategicState& strategic) {
 			missile.launched > 1 || missile.turned > 1) return false;
 		previous = missile.id;
 	}
+	strategic.retell = true;
 	return true;
 }
 

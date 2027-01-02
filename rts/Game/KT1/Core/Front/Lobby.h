@@ -663,6 +663,9 @@ private:
 				m.Set("engine", world.engine);
 				if (link->spectate) m.Set("spectate", true);
 				link->net.Put(m);
+			} else if (std::string why; link->net.socket->Failed(why)) {
+				Fail("unreachable", T("lobby.cannot_connect", {link->host, std::to_string(link->port), why}), Place(link->host, link->port));
+				return;
 			} else {
 				if (clock - link->since > CONNECT)
 					Fail("unreachable", T("lobby.cannot_reach", {link->host, std::to_string(link->port)}), Place(link->host, link->port));

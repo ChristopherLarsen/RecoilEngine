@@ -32,6 +32,13 @@ struct FakeSocket final: LobbySocket {
 	}
 	std::shared_ptr<Pipe> in, out;
 };
+struct LostSocket final: LobbySocket {                // a host name nobody knows
+	bool Connected() override { return false; }
+	bool Failed(std::string& why) override { why = "host not found"; return true; }
+	int Send(std::string_view) override { return 0; }
+	int Receive(char*, int) override { return 0; }
+};
+
 using Waiting = std::vector<std::unique_ptr<LobbySocket>>;
 struct FakeListener final: LobbyListener {
 	explicit FakeListener(std::shared_ptr<Waiting> w): waiting(std::move(w)) {}
@@ -47,7 +54,7 @@ struct FakeListener final: LobbyListener {
 struct Table {
 	std::shared_ptr<Waiting> waiting = std::make_shared<Waiting>();
 	Catalog catalog;
-	bool listening = true;
+	bool listening = true, known = true;
 	std::vector<Value> errors;
 	std::vector<Value> joins;
 	std::optional<Config> started;
@@ -68,6 +75,7 @@ struct Table {
 			return listening ? std::make_unique<FakeListener>(waiting) : nullptr;
 		};
 		w.connect = [this](const std::string&, int, std::string&) -> std::unique_ptr<LobbySocket> {
+			if (!known) return std::make_unique<LostSocket>();
 			auto a = std::make_shared<Pipe>(), b = std::make_shared<Pipe>();
 			waiting->push_back(std::make_unique<FakeSocket>(a, b));
 			return std::make_unique<FakeSocket>(b, a);

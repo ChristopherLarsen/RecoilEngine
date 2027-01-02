@@ -21,6 +21,8 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Env/Decals/GroundDecal.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Sim/Misc/GlobalSynced.h"   // KT1 lint: allow draw-sim-include the step number, read only
 #include "Sim/Misc/TeamHandler.h"    // KT1 lint: allow draw-sim-include validate the local viewing army
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "Map/Ground.h"
@@ -34,6 +36,12 @@ namespace {
 // DESIGN: Creg saves both user vectors. Reserve this tag in vector 1 only for marks
 // that PlaceTerrain regenerates (also read by GroundDecalsVertProg.glsl).
 constexpr float MAP_DRESSING_TAG = -20009.0f;
+// DESIGN: the same field of a mark that passes, with the step it is gone by in y: our handles are not saved, so after a
+// load nobody else knows its life. One that stays for good has no tag.
+constexpr float PASSING_TAG = -20010.0f;
+
+float StepNow() { return static_cast<float>(std::max(gs->frameNum, 0)); }
+float GoneBy(float lifeS) { return StepNow() + lifeS * static_cast<float>(Core::Rate::StepsPerSecond()); }
 
 // Spring.SetGroundDecalPosAndDims: the corners round the middle, and the projection height
 void Place(GroundDecal& d, float x, float z, float halfX, float halfZ) {
@@ -78,6 +86,8 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 		}
 		if (r.mapDressing)
 			d->userDefined[1] = float4(MAP_DRESSING_TAG, WaterOnly(terrainType) ? 1.0f : 0.0f, r.minAlpha, TerrainMaskThreshold(terrainType));
+		else if (r.lifeS > 0.0f && r.alphaFalloff <= 0.0f)
+			d->userDefined[1] = float4(PASSING_TAG, GoneBy(r.lifeS), 0.0f, 0.0f);
 		d->rot = r.rotation;
 		d->alpha = r.alpha;
 		d->alphaFalloff = r.alphaFalloff / GAME_SPEED;     // KT1 lint: allow frame-literal the engine stores a loss per frame, as its Lua call does
@@ -105,6 +115,7 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 	GroundDecal* d = groundDecals->GetDecalById(at->second);
 	if (d == nullptr) return false;
 	d->alpha = r.alpha;
+	if (r.lifeS > 0.0f && d->userDefined[1].x == PASSING_TAG) d->userDefined[1].y = GoneBy(r.lifeS);
 	if (r.kind == MarkKind::Scorch) infos[r.handle].concealed = r.alpha <= 0.0f;
 	return true;
 }
@@ -130,6 +141,26 @@ void DropRestoredTerrain() {
 	for (const GroundDecal& d : groundDecals->GetAllDecals()) {
 		if (d.info.type == static_cast<uint8_t>(GroundDecal::Type::DECAL_LUA) && d.userDefined[1].x == MAP_DRESSING_TAG)
 			groundDecals->DeleteLuaDecal(d.info.id);
+	}
+}
+
+// the marks of a loaded match pale evenly to the step they would have been gone by; those past it go now
+void FadeRestoredMarks() {
+	if (groundDecals == nullptr) return;
+	const float now = StepNow();
+	for (const GroundDecal& d : groundDecals->GetAllDecals()) {
+		if (d.info.type != static_cast<uint8_t>(GroundDecal::Type::DECAL_LUA) || d.userDefined[1].x != PASSING_TAG) continue;
+		const float left = d.userDefined[1].y - now;
+		const float alpha = d.alpha - (now - d.createFrameMax) * d.alphaFalloff;     // a second load: it was fading already
+		if (left <= 0.0f || alpha <= 0.0f) {
+			groundDecals->DeleteLuaDecal(d.info.id);
+			continue;
+		}
+		GroundDecal* mark = groundDecals->GetDecalById(d.info.id);
+		if (mark == nullptr) continue;
+		mark->alpha = alpha;
+		mark->alphaFalloff = alpha / left;
+		mark->createFrameMin = mark->createFrameMax = now;
 	}
 }
 

@@ -84,6 +84,7 @@ struct StrategicState {
 	std::vector<TrackedMissile> tracked;       // in the order first seen
 	std::vector<int32_t> interceptors;         // announced and not ended, by id
 	int32_t nextId = 0;
+	bool retell = false;                       // set by a load, never saved: the picture starts empty and hears of them again
 };
 
 void RelayStrategic(StrategicState& s, const StrategicConfig& c, std::span<const MissileIn> missiles,

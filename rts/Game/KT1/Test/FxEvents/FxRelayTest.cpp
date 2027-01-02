@@ -58,6 +58,34 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	KT1_CHECK(r.state.strategic.tracked.empty());
 }
 
+KT1_CASE("FXREL-RESUME", "after a load each missile and interceptor on its way is told once more, as one under way") {
+	Rig r;
+	MissileIn big, small;
+	big.key = 1;
+	big.strategic = 1;
+	small.key = 2;
+	small.hasPos = 1;
+	big.hitStep = small.hitStep = 90;
+	InterceptorIn i;
+	i.id = 4;
+	i.targetKey = 1;
+	const std::array<MissileIn, 2> ms = {big, small};
+	const std::array<InterceptorIn, 1> is = {i};
+	const auto relay = [&](int step) { RelayStrategic(r.state.strategic, r.config.strategic, ms, is, {}, step, r.query, r.out); };
+	relay(5);
+	KT1_CHECK(r.Get<StrategicLaunch>().resumed == 0 && r.Get<TacticalLaunch>().resumed == 0 && r.Get<StrategicInterceptor>().resumed == 0);
+	r.out.Clear();
+	r.state.strategic.retell = true;     // as LoadFxState leaves it
+	relay(6);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<StrategicLaunch>(), Kind<TacticalLaunch>(), Kind<StrategicInterceptor>(),
+		Kind<StrategicInterceptorPos>(), Kind<TacticalPos>()}));
+	KT1_CHECK(r.Get<StrategicLaunch>().resumed == 1 && r.Get<TacticalLaunch>().resumed == 1 && r.Get<StrategicInterceptor>().resumed == 1);
+	KT1_CHECK(r.Get<StrategicLaunch>().id == 1 && r.Get<TacticalLaunch>().id == 2 && r.Get<StrategicInterceptor>().missile == 1);
+	r.out.Clear();
+	relay(7);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<StrategicInterceptorPos>(), Kind<TacticalPos>()}));
+}
+
 KT1_CASE("FXREL-LEAVE", "a strategic missile's start is told at the order and again, once, when it leaves its tube") {
 	Rig r;
 	MissileIn m;

@@ -254,7 +254,7 @@ void StrategicRule::Announce(Warning w, const char* kind, int team) {
 
 // ---------------------------------------------------------------- strategic missiles
 
-void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
+void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int step) {
 	Strategic& m = missiles[ev.id];
 	m = {};
 	m.ev = ev;
@@ -265,6 +265,13 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.model = ModelOf(MissileKind::Strategic, owner);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);
+	if (ev.resumed == 0) return;
+	const float was = Time(step - 1);   // what fell due before the save has been shown and told
+	m.warned = ev.launchStep < step;
+	m.vented = was >= m.plan.order;
+	m.plumed = was >= m.plan.liftoff;
+	if (m.look == nullptr) return;
+	for (const auto& phase: m.look->phases) m.phaseDone.push_back(was >= m.plan.liftoff + phase.tick * 0.1f);   // DESIGN: ticks of 0.1 s
 }
 
 void StrategicRule::OnLeave(const Core::Fx::StrategicLeave& e, int) {
@@ -354,7 +361,7 @@ void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int 
 	i.trailOn = May(StrategicEffect::Trail);
 	// its weapon is no engine weapon, so nobody else plays its flash: at the tube, along it
 	i.look = large.MissileOf(MissileKind::Interceptor, DefName(ev.ownerDef));
-	if (i.look != nullptr && !i.look->launch.empty() && ev.hasTube != 0 && May(StrategicEffect::Launch)
+	if (ev.resumed == 0 && i.look != nullptr && !i.look->launch.empty() && ev.hasTube != 0 && May(StrategicEffect::Launch)
 			&& (view->Viewer().allyTeam == ev.defenceAlly || SeesPos(ev.sx, ev.sz, false)))
 		PlayEffect(i.look->launch, i.pos, i.way);
 	if (const auto m = missiles.find(ev.missile); m != missiles.end()) {
@@ -379,7 +386,7 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 	i.before = i.pos;
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
 		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr, &i.tube, &i.way);
-	if (e.step <= i.ev.launchStep) i.before = i.pos;   // it stands in its tube yet, though the match has moved it on level: drawn along the tube
+	if (e.step <= i.ev.launchStep || (i.ev.resumed != 0 && !i.hasPos)) i.before = i.pos;   // it stands in its tube yet, though the match has moved it on level: drawn along the tube
 	i.hasPos = true;
 	i.trail.push_back({i.pos, Time(e.step)});
 }

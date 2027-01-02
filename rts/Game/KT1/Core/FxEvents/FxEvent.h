@@ -255,6 +255,7 @@ struct StrategicLaunch {                // [strat_launch]
 	float ringElmos = 0.0f;
 	float sy = 0.0f;                    // the height of its tube
 	uint8_t hasHeight = 0;              // 0: no height known; it starts on the ground
+	uint8_t resumed = 0;                // told again after a load: it is on its way already
 };
 
 struct StrategicEnd {                   // [strat_end]
@@ -285,6 +286,7 @@ struct StrategicInterceptor {           // [strat_icpt]
 	float tubeX = 0.0f, tubeY = 0.0f, tubeZ = 0.0f;
 	float wayX = 0.0f, wayY = 1.0f, wayZ = 0.0f;   // along the tube, out of it
 	float frontX = 0.0f, frontZ = 1.0f;            // where its launcher's front is
+	uint8_t resumed = 0;                // as in StrategicLaunch
 };
 
 struct StrategicInterceptorPos {        // [strat_ipos]
@@ -312,6 +314,7 @@ struct TacticalLaunch {                 // [tac_launch]
 	int32_t team = 0, ownerDef = -1;    // whose, and the launcher's unit type; -1: it is gone
 	float sy = 0.0f;                    // as in StrategicLaunch
 	uint8_t hasHeight = 0;
+	uint8_t resumed = 0;
 };
 
 struct TacticalPos {                    // [tac_pos]
