@@ -69,6 +69,7 @@ public:
 	bool IsSmall() const { return worldPhase && small; }
 	// This picture's world was, or is being, drawn smaller than the view
 	bool WasSmall() const { return small; }
+	void RefuseSmall(const std::string& why);
 	// x, y, width, height of the view in the framebuffer standing for the window. Whoever reads or writes that framebuffer's
 	// own pixels in the world phase goes by this; the places of the mouse and the interface stay with viewSizeX and viewSizeY.
 	std::array<int, 4> DrawRect() const;
@@ -152,6 +153,7 @@ private:
 	bool wantHDR = false;
 	int share = 100;
 	bool smallFailed = false;
+	std::array<int, 2> failedView = {};
 	bool small = false;
 	bool forceFailure = false;
 	Boundary boundary = Boundary::AfterWorld;

@@ -44,6 +44,7 @@ private:
 
 	int32_t depthFormat;
 	std::array<int, 2> madeSize = {};
+	bool copyChecked = false;   // KT1SceneShare: once for each allocation
 	std::array<uint32_t, 2> consumersCount = {};
 	std::array<uint32_t, 2> depthTextures = {};
 	std::array<std::unique_ptr<FBO>, 2> depthFBOs = {};

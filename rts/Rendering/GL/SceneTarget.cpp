@@ -428,6 +428,9 @@ std::array<int, 4> CSceneTarget::DrawRect() const
 bool CSceneTarget::BeginSmall()
 {
 #ifndef HEADLESS
+	// a view of another size is worth another try
+	if (smallFailed && failedView != std::array<int, 2>{globalRendering->viewSizeX, globalRendering->viewSizeY})
+		smallFailed = false;
 	if (share >= 100 || smallFailed || globalRendering->viewSizeX <= 0 || globalRendering->viewSizeY <= 0)
 		return false;
 	// it copies the window's pixels by the window's size
@@ -455,9 +458,8 @@ bool CSceneTarget::BeginSmall()
 		std::string error;
 		if (!Allocate(want, res, error)) {
 			info.allocationFailures++;
-			smallFailed = true;
 			sceneFBO = 0;
-			LOG_L(L_WARNING, "[SceneTarget] KT1SceneShare=%d: %s; the 3D picture stays at the full size", share, error.c_str());
+			RefuseSmall(error);
 			return false;
 		}
 		info.revision++;
@@ -490,6 +492,14 @@ bool CSceneTarget::BeginSmall()
 #else
 	return false;
 #endif
+}
+
+// full size from the next picture on, until the settings or the size of the view change
+void CSceneTarget::RefuseSmall(const std::string& why)
+{
+	smallFailed = true;
+	failedView = {globalRendering->viewSizeX, globalRendering->viewSizeY};
+	LOG_L(L_WARNING, "[SceneTarget] KT1SceneShare=%d: %s; the 3D picture stays at the full size", share, why.c_str());
 }
 
 void CSceneTarget::PresentSmall()
@@ -701,6 +711,9 @@ GLint CSceneTarget::GetDepthCopyFormat() const
 	// copying float depth into fixed point is slow, and blitting it there fails
 	if (worldPhase && res.desc.depthFormat == GL_DEPTH32F_STENCIL8)
 		return GL_DEPTH_COMPONENT32F;
+	// a blit out of a target of our own needs the same format: this card refuses D24S8 into plain 24 bits
+	if (IsSmall())
+		return GL_DEPTH24_STENCIL8;
 
 	return CGlobalRendering::DepthBitsToFormat(globalRendering->supportDepthBufferBitDepth);
 }

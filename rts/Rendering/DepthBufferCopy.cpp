@@ -2,8 +2,10 @@
 
 #include <array>
 #include <cassert>
+#include <string>
 
 #include "System/EventHandler.h"
+#include "System/Log/ILog.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/FBO.h"
@@ -85,6 +87,10 @@ void DepthBufferCopy::MakeDepthBufferCopy()
 	if (madeSize != std::array<int, 2>{ r[2], r[3] }) // KT1SceneShare changed
 		ViewResize();
 
+	const bool check = sceneTarget.IsSmall() && !copyChecked;
+	if (check)
+		while (glGetError() != GL_NO_ERROR) {}
+
 	const std::array<int, 4> srcScreenRect = { r[0], r[1], r[0] + r[2], r[1] + r[3] };
 	const std::array<int, 4> dstScreenRect = { 0, 0, r[2], r[3] };
 
@@ -102,6 +108,14 @@ void DepthBufferCopy::MakeDepthBufferCopy()
 	if (consumersCount[false] > 0) {
 		const auto srcFboID = depthFBOs[true] ? depthFBOs[true]->GetId() : -1;
 		FBO::Blit(srcFboID, depthFBOs[false]->GetId(), srcScreenRect, dstScreenRect, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+	}
+
+	if (check) {
+		copyChecked = true;
+		if (const GLenum err = glGetError(); err != GL_NO_ERROR)
+			sceneTarget.RefuseSmall("the card does not copy the ground's depth (GL error " + std::to_string(err) + ")");
+		else
+			LOG("[DepthBufferCopy] depth copied out of the smaller picture, %dx%d", r[2], r[3]);
 	}
 }
 
@@ -136,6 +150,7 @@ void DepthBufferCopy::CreateTextureAndFBO(bool ms)
 
 	assert(depthTexture == 0);
 	glGenTextures(1, &depthTexture);
+	copyChecked = false;
 
 	glEnable(target);
 	glBindTexture(target, depthTexture);
