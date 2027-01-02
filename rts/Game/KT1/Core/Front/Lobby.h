@@ -364,8 +364,7 @@ private:
 		if (vote.kind.size() > LONGEST || vote.key.size() > LONGEST || vote.value.IsTable() || vote.value.Text().size() > LONGEST || room.votes.size() >= MOST_VOTES) return;
 		for (const auto& v: room.votes) {
 			if (v.kind != vote.kind || (vote.kind != "map" && v.key != vote.key)) continue;
-			if (by == me) Error("", T("lobby.vote_open"));
-			return;
+			return Tell(by, "", T("lobby.vote_open"));
 		}
 		const int id = nextVote++;
 		vote.id = id;
@@ -443,10 +442,23 @@ private:
 		Tick(COUNT, room.gen);
 	}
 
+	// why not, to the one who asked alone
+	void Tell(const std::string& who, const char* code, const std::string& text) {
+		if (who == me) return Error(code, text);
+		for (auto& peer: peers) {
+			if (peer->name != who) continue;
+			Value m = Message("chat");
+			m.Set("from", "");
+			m.Set("text", text);
+			m.Set("kind", "error");
+			peer->net.Put(m);
+		}
+	}
+
 	// a command of a player (the host's own, or a peer's)
 	void Apply(const std::string& who, const std::string& cmd, const Value& a) {
 		if (const std::string why = room.Refusal(who, cmd); !why.empty()) {
-			if (who == me) Error("", T(why.c_str()));
+			Tell(who, "", T(why.c_str()));
 			return;
 		}
 		auto* p = room.Find(who);
@@ -550,15 +562,7 @@ private:
 		p.ready = false;
 		const std::string who = p.name, reason = T("lobby.refuse_options", {d.id, d.host, d.player});
 		world.log("ready of " + who + " refused: option " + d.id + " differs (host " + d.host + ", player " + d.player + ")");
-		if (who == me) Error("options", reason);
-		else for (auto& peer: peers) {
-			if (peer->name != who) continue;
-			Value m = Message("chat");
-			m.Set("from", "");
-			m.Set("text", reason);
-			m.Set("kind", "error");
-			peer->net.Put(m);
-		}
+		Tell(who, "options", reason);
 		Sys("lobby.refused_options", {who, d.id});
 		PushRoom();
 	}

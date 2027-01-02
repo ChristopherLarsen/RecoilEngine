@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 
@@ -453,11 +454,17 @@ void HudBuild::Rebuild() {
 	for (int ty = 0; ty < B::TYPES; ++ty)
 		for (int tr = 0; tr < B::TIERS; ++tr) usable[ty][tr] = static_cast<int>(model[ty][tr].size());
 	usable[B::SELECTION][0] = static_cast<int>(sel.size());
-	if (!selectionKnown || sel != lastSelection) {
+	auto chosen = sel;
+	std::sort(chosen.begin(), chosen.end());
+	const bool changed = selectionKnown && chosen != lastSelection;
+	if (changed) HideDetail();
+	// a lost unit closes nothing, as it ends no armed order (KeepArmed)
+	const bool kept = selectionKnown && Core::Input::KeepArmed(lastSelection, chosen);
+	lastSelection = std::move(chosen);
+	if (!kept) {
 		HideDetail();
 		if (auto* row = HudKit::El("build-queue")) row->SetScrollLeft(0);
 		selectionKnown = true;
-		lastSelection = sel;
 		tier.reset();
 		type.reset();
 		firstCell = 0;
@@ -468,7 +475,12 @@ void HudBuild::Rebuild() {
 		type = B::BUILD;
 		group = B::SLOTS;
 	}
+	// a lost unit may take a tier along: the open one stays while it has something, else its letters go with it
+	const bool lost = kept && changed;
+	const auto open = tier;
+	if (lost && type && tier && usable[*type][*tier] > 0) lastTierCount = B::TierCount(usable, *type);
 	ChooseTier(sel, model);
+	if (lost && open && tier != open && group < 0 && keys == Keys::Items) keys = deck == Deck::Factory ? Keys::Off : TierKeys() ? Keys::Tiers : Keys::Types;
 	if (deck == Deck::Builder && type != B::SELECTION) type = B::BUILD;
 	// Bulkhead (the mock-up): an army or buildings that make nothing show their types alone; an upgrade is a tile of the orders
 	const bool typesOnly = Bulkhead() && deck == Deck::Plain && Producers().empty() && !B::TypeUsable(usable, B::UPGRADES);
@@ -1048,7 +1060,10 @@ void HudBuild::TogglePause(B::PauseMode mode) {
 void HudBuild::SelectionChanged() {
 	if (drag) DragEnd();
 	dirty = true;
-	keys = Keys::Off;
+	auto chosen = M::Selection();
+	std::sort(chosen.begin(), chosen.end());
+	if (!Core::Input::KeepArmed(keysFor, chosen)) keys = Keys::Off;
+	keysFor = std::move(chosen);
 	answers.clear();                              // a key may have been bound since
 	asked.clear();
 	if (!ProfileIs("repeatselect", true)) return;   // OPT-REPEATSELECT: each factory once

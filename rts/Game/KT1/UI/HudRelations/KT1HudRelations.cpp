@@ -246,9 +246,10 @@ private:
 
 	void Render() {
 		const auto view = Read();
-		auto page = R::Render(view);
-		if (lastRml && *lastRml == page.rml) return;
-		lastRml = page.rml;
+		auto shape = R::Shape(view);
+		if (lastRml && *lastRml == shape) return;
+		lastRml = std::move(shape);
+		const auto page = R::Render(view);
 		if (auto* e = HudKit::El("relations")) e->SetInnerRML(page.rml);
 		for (const auto& bind: page.binds) {
 			OnClick(bind.id, [this, bind, share = view.share, allied = view.alliedVictory, draw = view.draw, allies = !view.allies.empty()] {

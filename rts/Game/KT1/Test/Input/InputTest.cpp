@@ -714,6 +714,17 @@ KT1_CASE("INPUT-COPY-FLAGS", "copy and distribute keep source modifiers but reca
 	KT1_CHECK(append[0].orders[0].Options() == (64 | 32) && append[1].orders[0].Options() == (128 | 32 | 16 | 4));
 }
 
+KT1_CASE("INPUT-COPY-TOGETHER", "units that get the same orders are named in one message") {
+	const Queue q = {{10, 0, {1, 0, 1}}, {16, 0, {2, 0, 2}}};
+	std::vector<int> army;
+	for (int u = 1; u <= 200; ++u) army.push_back(u);
+	const auto all = Together(CopyPlan(q, army, false, true));
+	KT1_CHECK(all.size() == 1 && all[0].units == army && all[0].orders.size() == 2 && all[0].orders[0].shift);
+	const auto spread = Together(CopyPlan({{10, 1, {1, 0, 1}}, {10, 2, {2, 0, 2}}}, {1, 2}, true, false));
+	KT1_CHECK(spread.size() == 2 && spread[0].units == std::vector<int>{1} && spread[1].units == std::vector<int>{2});
+	KT1_CHECK(Together({}).empty() && Together({{1, {}}}).empty());
+}
+
 KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the first order replaces") {
 	const Queue q = {{10, 0, {1, 0, 1}}, {16, 0, {2, 0, 2}}, {20, 0, {9}}};
 	const auto all = CopyPlan(q, {1, 2}, false, false);

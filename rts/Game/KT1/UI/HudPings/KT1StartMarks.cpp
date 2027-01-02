@@ -17,6 +17,7 @@
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <cctype>
 #include <map>
 #include <string>
@@ -137,22 +138,26 @@ private:
 		for (auto& one : shown) one.box = {PARK, PARK, PARK, PARK};
 		if (hidden || shown.empty()) return;
 		const auto view = HudKit::ViewSize();
+		// with the screen and the larger text, never smaller than on a small one
+		const float grow = std::max(1.0f, HudKit::DpRatio()), font = FONT * grow, inset = FRAME_INSET * grow;
 		for (auto& one : shown) {
 			const auto& mark = one.mark;
 			const auto at = S::OnScreen({mark.x, mark.y, mark.z});
-			const float nameW = HudDraw::TextWidth(mark.name) * FONT;
-			const auto plaque = C::PlaqueBox(nameW, FONT, mark.hasIcon);
+			const float nameW = HudDraw::TextWidth(mark.name) * font;
+			auto plaque = C::PlaqueBox(nameW / grow, FONT, mark.hasIcon);
+			plaque.w *= grow;
+			plaque.h *= grow;
 			const C::Box box{at.x - plaque.w * C::HALF, at.y - plaque.h * C::HALF, plaque.w, plaque.h};
 			if (!C::FullyInside(box, view.width, view.height, at.z >= BEHIND)) continue;   // behind, or an edge out of view
 			one.box = {box.x, box.y, box.x + box.w, box.y + box.h};
 			HudDraw::Rect({0.0f, 0.0f, 0.0f, 1.0f}, one.box);   // DESIGN: the black box, under the frame
 			HudDraw::Rect({mark.rgb[0], mark.rgb[1], mark.rgb[2], 1.0f},
-				{one.box.x0 + FRAME_INSET, one.box.y0 + FRAME_INSET, one.box.x1 - FRAME_INSET, one.box.y1 - FRAME_INSET});
-			const float centre = at.x + (mark.hasIcon ? FONT * C::HALF : 0.0f);   // the name shifted right by half the icon
-			HudDraw::Text(mark.name, centre, at.y, FONT, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);
+				{one.box.x0 + inset, one.box.y0 + inset, one.box.x1 - inset, one.box.y1 - inset});
+			const float centre = at.x + (mark.hasIcon ? font * C::HALF : 0.0f);   // the name shifted right by half the icon
+			HudDraw::Text(mark.name, centre, at.y, font, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);
 			if (mark.hasIcon && !one.icon.empty()) {
-				const float right = centre - nameW * C::HALF - ICON_GAP;   // the icon's right edge, left of the name
-				HudDraw::Image(one.icon, {right - FONT, at.y - FONT * C::HALF, right, at.y + FONT * C::HALF});
+				const float right = centre - nameW * C::HALF - ICON_GAP * grow;   // the icon's right edge, left of the name
+				HudDraw::Image(one.icon, {right - font, at.y - font * C::HALF, right, at.y + font * C::HALF});
 			}
 		}
 		HudDraw::End();

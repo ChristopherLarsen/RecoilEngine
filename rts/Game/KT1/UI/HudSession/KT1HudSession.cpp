@@ -80,7 +80,11 @@ protected:
 		ShowPaused();
 		ShowPauseControl();
 	}
-	void Update(float) override {
+	void Update(float dt) override {
+		if (since += dt; since >= LOOK_EVERY) {   // the army may be lost, or the last other player gone
+			since = 0.0f;
+			ShowPauseControl();
+		}
 		menu.ClicksDrained();   // Panel::DoStep has delivered the queued document events
 		if (menu.row) Unfold();
 		if (bannerAt && !paused && HudKit::Now() - *bannerAt >= RESUMED_S) {
@@ -219,7 +223,7 @@ private:
 		s.observer = M::Spectating();
 		s.alone = connected <= 1 && M::ModOption("mch_t3_multi") != "1";
 		s.gameOver = gameOver;
-		s.paused = M::Paused();
+		s.paused = M::Paused() || M::ReplayPaused();   // a replay stands still on its own, the match in it does not know
 		s.used = used;
 		const auto legacy = M::ModOption("pause");
 		const auto allowance = Core::MatchGuard::Allowance(M::String(M::GameParam("mch_timeouts")),
@@ -229,6 +233,7 @@ private:
 		s.elapsed = pausedAt ? HudKit::Now() - *pausedAt : 0.0f;
 		return s;
 	}
+	static constexpr float LOOK_EVERY = 0.5f;   // DESIGN: seconds
 	void ShowPauseControl() {   // UIA-102: a player waiting to resume can still request it in chat.
 		const auto s = State();
 		Class("cb-pause", "disabled", s.paused ? s.observer && !s.replay && !s.alone : !S::CanPause(s));
@@ -276,7 +281,7 @@ private:
 	S::Controls controls;
 	S::Menu menu;
 	bool paused = false, gameOver = false, attributed = false;
-	float used = 0.0f, few = 0.0f;
+	float used = 0.0f, few = 0.0f, since = 0.0f;
 	int pausedBy = -1;
 	std::optional<float> pausedAt, bannerAt;
 };

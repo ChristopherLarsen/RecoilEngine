@@ -22,6 +22,7 @@ class Theme {
 public:
 	explicit Theme(Host& h): host(h) {}
 	Fn rerender;
+	std::string show;                   // brought into view in its kept list after the next render; empty: none
 	std::string focus, menu;            // the focused control, the dropdown whose list is open; empty: none
 
 	void Reset() { focus.clear(), menu.clear(), pending = false; }

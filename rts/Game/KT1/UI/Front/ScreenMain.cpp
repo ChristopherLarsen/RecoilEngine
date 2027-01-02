@@ -158,7 +158,7 @@ private:
 	// the last match again, as the chosen side; without one, the skirmish setup
 	void Play(const std::string& side) {
 		auto cfg = Last();
-		if (!cfg) return host.Go("skirmish");
+		if (!cfg || !cfg->Again()) return host.Go("skirmish");
 		for (auto& s: cfg->slots) if (s.kind == "me") s.faction = side;
 		const auto& catalog = host.data.Catalog();
 		if (!F::Check(*cfg, catalog, true).ok) return host.Go("skirmish");

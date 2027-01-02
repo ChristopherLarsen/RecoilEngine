@@ -43,6 +43,12 @@ struct MapWindow {
 		p.x = std::max(0.0f, std::min(sw - p.w, p.x));
 		p.y = std::max(top, std::min(sh - p.h, p.y));
 	}
+	// where it stands in this view; its own place waits for a view that has room for it again
+	std::optional<Place> Shown(float sw, float sh, float strip = 0.0f) const {
+		MapWindow copy = *this;
+		copy.Keep(sw, sh, strip);
+		return copy.place;
+	}
 	bool SetClosed(bool now, bool hidden) {
 		if (hidden || closed == now) return false;
 		closed = now;

@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
 #include "System/Log/ILog.h"
+#include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -342,7 +343,7 @@ private:
 
 	void Add(const std::string& text, const std::string& kind, C::Link link = {}, std::optional<int> team = {}, std::optional<std::string> sender = {}, bool observer = false, bool diagnostic = false) {
 		const int senderId = sender ? Recipient(*sender).id : -1;
-		lines.push_back({++lastId, text, kind, Core::HudKit::Clock(static_cast<int>(static_cast<float>(M::Frame()) / M::FramesPerSecond())),
+		lines.push_back({++lastId, text, kind, Core::HudKit::Clock(static_cast<int>(MatchClockSeconds(static_cast<float>(M::Frame()) / M::FramesPerSecond()))),
 			HudKit::Now(), std::move(link), team, std::move(sender), observer, diagnostic, senderId});
 		while (lines.size() > C::SCROLLBACK) lines.pop_front();
 		dirty = true;
@@ -612,7 +613,11 @@ private:
 		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
 		else if (!console && !prompt && (a.kind == C::Action::Kind::Say || a.kind == C::Action::Kind::Whisper)) sentHistory.Push(Core::HudKit::Trim(text));   // PARITY: the last 32 sent lines
 		Do(a, to);
-		if (a.kind != C::Action::Kind::Recipient) Close();
+		using K = C::Action::Kind;
+		if (a.kind == K::Help || a.kind == K::Error) {   // its answer stands in the open chat, to be read
+			SetTyped("");
+			Focus();
+		} else if (a.kind != K::Recipient) Close();
 	}
 
 	void Marker(int team, const std::string& name, float x, float y, float z) {   // a named marker: its line and link

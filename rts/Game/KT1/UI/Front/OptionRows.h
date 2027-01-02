@@ -36,6 +36,8 @@ std::vector<OptionRow> VideoRows(Host& host);
 void OutsideRows(Host& host, const char* list, std::vector<OptionRow>& rows);   // "hud", "sound"
 // the rows' values a preset sets, by row id
 std::vector<std::pair<std::string, Value>> PresetRows(const std::string& preset);
+// the rows a choice sets besides its own; they must follow it, or their old values are written over it
+std::vector<std::pair<std::string, Value>> FollowingRows(const std::string& id, const Value& value);
 
 } // namespace KT1::Front
 

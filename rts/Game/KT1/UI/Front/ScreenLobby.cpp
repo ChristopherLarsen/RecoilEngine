@@ -188,6 +188,12 @@ private:
 		if (!host.togetherPath.empty() && host.roomHost) lobby->StartReplay(host.togetherPath);
 		host.togetherPath.clear();
 		lobby->Pump(dt);
+		// the seconds left run down here: the host tells them with each change of the room only
+		const int before = static_cast<int>(voteAge);
+		voteAge += dt;
+		if (!up || view != View::Room || static_cast<int>(voteAge) == before) return;
+		if (const auto* now = lobby->Now(); now != nullptr)
+			for (const auto& v: now->votes) if (auto* e = host.El("vl" + std::to_string(v.id))) e->SetInnerRML(VoteLine(v));
 	}
 
 	// the start
@@ -234,6 +240,7 @@ private:
 		}
 	}
 	void RoomChanged() {
+		voteAge = 0.0f;
 		if (!up) return;
 		const bool in = lobby->Now() != nullptr;
 		if (in && view != View::Room) RenderRoom();
@@ -417,7 +424,8 @@ private:
 				const char* picture = Picture(p.faction);
 				t += std::string("<div class=\"bk-seat") + (mine ? " me" : "") + "\"><div class=\"bk-c\" id=\"rp-c" + n + "\" style=\"background-color: " + F::ColourOf(p.colour, 1).hex
 					+ ";\"></div><div class=\"bk-u\">" + (picture == nullptr ? std::string() : std::string("<img src=\"../../unitpics/") + picture + ".png\"/>") + "</div><div class=\"bk-who\">"
-					+ Who(r, p) + (p.ai ? std::string("<div class=\"bk-lv") + (sets ? " pick" : "") + "\" id=\"rp-l" + n + "\">" + LevelText(p) + "</div>" : std::string())
+					+ (p.ai ? Who(r, p) : Esc(p.name)) + (!p.ai && p.name == r.host ? "<div class=\"bk-lv\">" + SayE("lobby.player_host", {""}) + "</div>" : std::string())   // a long name does not hide the mark
+					+ (p.ai ? std::string("<div class=\"bk-lv") + (sets ? " pick" : "") + "\" id=\"rp-l" + n + "\">" + LevelText(p) + "</div>" : std::string())
 					+ "</div><div class=\"bk-rc" + (mine || sets ? " pick" : "") + "\" id=\"rp-f" + n + "\">"
 					+ Esc(FactionLabel(p.faction)) + "</div>";
 				if (mine || p.ai) t += std::string("<div class=\"bk-rc") + (mine || sets ? " pick" : "") + " bk-tm\" id=\"rp-t" + n + "\">" + SayE("lobby.team", {std::to_string(p.team)}) + "</div>";
@@ -535,6 +543,9 @@ private:
 		e->SetInnerRML(t);
 		e->SetScrollTop(e->GetScrollHeight());
 	}
+	std::string VoteLine(const F::RoomVote& v) const {
+		return SayE("lobby.vote_line", {v.by, std::to_string(v.yes), std::to_string(v.no), std::to_string(v.needed), std::to_string(std::max(0, v.left - static_cast<int>(voteAge)))});
+	}
 	void RefreshVotes() {
 		const auto* r = lobby->Now();
 		if (r == nullptr) return;
@@ -543,10 +554,10 @@ private:
 		for (const auto& v: r->votes) {
 			const auto id = std::to_string(v.id);
 			const auto what = v.kind == "map" ? Say("lobby.vote_map_value", {v.value.Text()}) : Say("lobby.vote_option_value", {v.key, v.value.Text()});
-			t += "<div class=\"fe-card\" style=\"padding: 6dp;\">" + Esc(what) + "<br/><span class=\"k\">"
-				+ SayE("lobby.vote_line", {v.by, std::to_string(v.yes), std::to_string(v.no), std::to_string(v.needed), std::to_string(v.left)}) + "</span><br/>";
+			t += "<div class=\"fe-card\" style=\"padding: 6dp;\">" + Esc(what) + "<br/><span class=\"k\" id=\"vl" + id + "\">"
+				+ VoteLine(v) + "</span><br/>";
 			if (!v.mine.empty()) t += "<span class=\"k\">" + TE(v.mine == "yes" ? "lobby.voted_yes" : "lobby.voted_no") + "</span>";
-			else {
+			else if (!r->Observes(lobby->Me())) {
 				t += Button("vy" + id, T("lobby.yes"), "primary") + Button("vn" + id, T("lobby.no"));
 				for (const bool yes: {true, false}) votes.On((yes ? "vy" : "vn") + id, [this, vote = v.id, yes] {
 					Value a = Field("id", vote);
@@ -624,8 +635,9 @@ private:
 		};
 		const auto kept = wanted.find(choice.key);
 		const Value now = kept == wanted.end() ? option(choice) : kept->second;
-		std::string t = Head(Say("lobby.room_map", {r->map, std::to_string(r->max)})) + Stepper("pm-map", T("lobby.propose_map"), map.empty() ? "-" : map) + "<div class=\"fe-row\">"
-			+ Button("pm-map-go", T("lobby.propose_map_go")) + "</div>" + Head(T("lobby.options"));
+		const bool seated = !r->Observes(lobby->Me());   // who only watches proposes nothing
+		const auto go = [seated](const char* id, const char* key) { return seated ? "<div class=\"fe-row\">" + Button(id, T(key)) + "</div>" : std::string(); };
+		std::string t = Head(Say("lobby.room_map", {r->map, std::to_string(r->max)})) + Stepper("pm-map", T("lobby.propose_map"), map.empty() ? "-" : map) + go("pm-map-go", "lobby.propose_map_go") + Head(T("lobby.options"));
 		// Bulkhead lists the options in force in the side plate; the pickers stay with the map
 		if (auto* side = Bulkhead() ? host.El("lb-options") : nullptr) {
 			std::string list = "<div class=\"bk-h2\">" + TE("lobby.options") + "</div>";
@@ -635,8 +647,7 @@ private:
 		if (r->rated) t += Note(T("match.rated.label") + ": " + T(*r->rated ? "match.rated.yes" : "match.rated.no"));
 		if (r->Frozen()) t += "<div class=\"fe-warn\" style=\"padding: 1dp 6dp;\">" + TE("lobby.frozen_note") + "</div>";
 		if (!Bulkhead()) for (const auto& c: choices) t += Note(Say("lobby.option_line", {T(c.label), Shown(c, option(c))}));
-		t += Stepper("pm-key", T("lobby.propose_option"), T(choice.label)) + Stepper("pm-val", T("lobby.to"), Shown(choice, now)) + "<div class=\"fe-row\">"
-			+ Button("pm-opt-go", T("lobby.propose_option_go")) + "</div>";
+		t += Stepper("pm-key", T("lobby.propose_option"), T(choice.label)) + Stepper("pm-val", T("lobby.to"), Shown(choice, now)) + go("pm-opt-go", "lobby.propose_option_go");
 		propose.Step("pm-map", [this, count](int by) {
 			if (count > 0) mapAt = (mapAt + by + count) % count;
 			RenderPropose();
@@ -670,6 +681,7 @@ private:
 	int errorsShown = 0;
 	Value pendingError, joining;         // joining: the host's engine is coming up
 	float joinIn = 0.0f;
+	float voteAge = 0.0f;                // seconds since the room was last told
 	int mapAt = 0, choiceAt = 0;         // what would be proposed
 	std::map<std::string, Value> wanted;
 };

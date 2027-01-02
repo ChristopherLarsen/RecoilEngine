@@ -67,6 +67,8 @@ struct Config {
 	bool watch = false;                 // the local seat has no army: this player observes the match
 
 	int Count() const { return static_cast<int>(slots.size()); }
+	// may be played again at a press of the button: not a network game, whose players are gone, nor one only watched
+	bool Again() const { return port == 0 && !watch; }
 	int Own() const {                   // the local player's slot, from 0; -1: none
 		const auto s = std::find_if(slots.begin(), slots.end(), [](const Slot& o) { return o.kind == "me"; });
 		return s == slots.end() ? -1 : static_cast<int>(s - slots.begin());

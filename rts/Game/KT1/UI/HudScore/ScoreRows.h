@@ -72,7 +72,7 @@ inline std::string Row(const HudScoreRow& row, const Look& look, const std::stri
 // the Bulkhead look's list: the same cells, with the race after the name
 inline std::string ListRow(const HudScoreRow& row, const Look& look, const std::string& race) {
 	const auto team = std::to_string(row.team);
-	std::string html = std::string("<div class=\"sb-row") + (row.team == look.player ? " me" : "") + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
+	std::string html = std::string("<div class=\"sb-row") + (row.team == look.player ? " me" : row.ally ? " ally" : "") + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
 		+ "\"><div class=\"sb-swatch\" style=\"background-color: " + Colour(row) + ";\"></div>";
 	html += Cell("sb-name", team, Esc(row.name) + "<span class=\"sb-race\">" + Esc(race) + "</span>");
 	for (const char* id: {"sb-score", "sb-r1", "sb-r2", "sb-u"}) html += Cell(id, team, "");

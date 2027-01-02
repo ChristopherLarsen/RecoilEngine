@@ -325,6 +325,15 @@ KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	watcher.Send("ready", V("value", true));
 	t.Run(1);
 	KT1_CHECK(!host.Now()->players[1].ready && guest.Chat()[guest.Chat().size() - 2].kind == "error");
+	const auto& told = watcher.Chat();
+	KT1_CHECK(std::any_of(told.begin(), told.end(), [](const auto& line) { return line.kind == "error"; }));   // why it cannot
+	Config last;
+	KT1_CHECK(last.Again());
+	last.port = 9001;
+	KT1_CHECK(!last.Again());                  // a network game's players are gone
+	last.port = 0;
+	last.watch = true;
+	KT1_CHECK(!last.Again());
 	watcher.Leave();
 	t.Run(1);
 	KT1_CHECK(host.Now()->observers.empty());

@@ -114,20 +114,23 @@ private:
 		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};
 		win.expanded = flag("expanded").value_or(false);
 	}
+	std::optional<MapWindow::Place> Shown() const {
+		const auto view = HudKit::ViewSize();
+		constexpr float STRIP_DP = 16.0f;   // DESIGN: #mm-bar in hud.rcss
+		return win.Shown(view.width, view.height, std::ceil(STRIP_DP * HudKit::DpRatio()));
+	}
 	// the window to the panel's style (screen pixels, not dp); the core re-reads the engine's geometry
 	void Geometry(Rml::Element* map) {
 		if (Bulkhead()) return;
-		const auto view = HudKit::ViewSize();
-		constexpr float STRIP_DP = 16.0f;   // DESIGN: #mm-bar in hud.rcss
-		win.Keep(view.width, view.height, std::ceil(STRIP_DP * HudKit::DpRatio()));
-		if (win.place && !win.expanded) {   // expanded: the skin's own place, at the skin's expanded size
+		const auto place = Shown();
+		if (place && !win.expanded) {   // expanded: the skin's own place, at the skin's expanded size
 			const auto px = [&](const char* property, float v) { map->SetProperty(property, HudKit::Number(v, "%.14g") + "px"); };
-			px("left", win.place->x);
-			px("top", win.place->y);
+			px("left", place->x);
+			px("top", place->y);
 			map->SetProperty("right", "auto");
 			map->SetProperty("bottom", "auto");
-			px("width", win.place->w);
-			px("height", win.place->h);
+			px("width", place->w);
+			px("height", place->h);
 		} else for (const char* property: {"left", "top", "right", "bottom", "width", "height"}) map->RemoveProperty(property);   // back to the skin
 	}
 	void Apply() {
@@ -186,6 +189,7 @@ private:
 		}
 		Call("WG.hudMinimapInput.ResetClick");
 		Base();
+		win.place = Shown();                  // moved from where it is seen
 		mode = Inside("mm-grip", x, y) ? Mode::Move : Mode::Size;
 		atX = x;
 		atY = y;
@@ -209,8 +213,8 @@ private:
 	}
 	int State() {
 		lua_newtable(L);
-		if (win.place)
-			for (const auto& [field, v]: {std::pair{"x", win.place->x}, {"y", win.place->y}, {"w", win.place->w}, {"h", win.place->h}}) {
+		if (const auto place = Shown())
+			for (const auto& [field, v]: {std::pair{"x", place->x}, {"y", place->y}, {"w", place->w}, {"h", place->h}}) {
 				lua_pushnumber(L, v);
 				lua_setfield(L, -2, field);
 			}

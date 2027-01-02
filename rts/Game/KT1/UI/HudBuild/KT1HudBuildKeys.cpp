@@ -253,7 +253,7 @@ void HudBuild::Answered() {                       // after the questions of one 
 
 int HudBuild::Query(const std::string& name) {    // what still-Lua parts and the checks read
 	if (name == "tier") {                         // "T": the template keys live
-		if (type == B::BUILD && tier == B::TEMPLATES) lua_pushstring(L, "T");
+		if (type == B::BUILD && (tier == B::TEMPLATES || (deck == Deck::Builder && group == B::SAVED))) lua_pushstring(L, "T");
 		else if (type == B::BUILD && tier) lua_pushstring(L, std::to_string(*tier + 1).c_str());
 		else lua_pushnil(L);
 	} else if (name == "type") {
