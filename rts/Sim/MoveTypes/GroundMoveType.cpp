@@ -54,6 +54,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/creg/STL_Tuple.h"
 #include "System/EventHandler.h"
+#include "Game/KT1/Rules/Common/OpenDeck.h" // KT1 hook: teleport pads
 #include "Game/KT1/Core/Move/StepAhead.h" // KT1 hook: march cost
 #include "System/Log/ILog.h"
 #include "System/FastMath.h"
@@ -3250,12 +3251,6 @@ bool CGroundMoveType::PutBackByParked(const float3& step) const
 	return false;
 }
 
-// KT1: a structure with a raised platform whose every square is open to walking ("u" in its yardmap)
-static bool KT1OpenDeck(const UnitDef& def)
-{
-	return !def.yardmap.empty() && std::all_of(def.yardmap.begin(), def.yardmap.end(), [](YardMapStatus s) { return s == YARDMAP_UNBUILDABLE; });
-}
-
 void CGroundMoveType::HandleUnitCollisions(
 	CUnit* collider,
 	const float3& colliderParams, // .x := speed, .y := radius, .z := fpstretch
@@ -3349,7 +3344,7 @@ void CGroundMoveType::HandleUnitCollisions(
 
 		// disable collisions between collider and collidee
 		// KT1 hook: a teleport pad is ground to walk on, not a body to meet
-		if (!collidee->unitDef->raisedPlatforms.empty() && KT1OpenDeck(*collidee->unitDef)) continue;
+		if (KT1::IsOpenDeck(*collidee->unitDef)) continue;
 		// if collidee is currently inside any transporter,
 		// or if collider is being transported by collidee
 		if (collider->GetTransporter() == collidee) continue;

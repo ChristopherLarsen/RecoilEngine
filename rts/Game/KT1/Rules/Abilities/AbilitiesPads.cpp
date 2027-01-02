@@ -20,6 +20,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
@@ -146,7 +147,9 @@ void Abilities::PadFire(int32_t id, AB::Pad& p) {
 			if (u->id == id || u->isDead || u->beingBuilt || u->unitDef->IsImmobileUnit() || u->IsFlying()) continue;
 			if (u->GetTransporter() != nullptr || u->UsingScriptMoveType()) continue;                     // it goes with its carrier, or is on its way down
 			if (state.droneOwner.contains(u->id) || state.cmdDroneOwner.contains(u->id)) continue;        // a docked drone follows its host
-			if (!AB::OnDisc(p, u->pos.x - at.x, u->pos.z - at.z, u->pos.y - at.y)) continue;
+			const auto* drive = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+			const float cushion = drive != nullptr ? drive->GetHoverHeight() : 0.0f;                      // a hovering unit stands on its air cushion
+			if (!AB::OnDisc(p, u->pos.x - at.x, u->pos.z - at.z, u->pos.y - cushion - at.y)) continue;
 			riders.push_back({u->id, u->pos.x - at.x, u->pos.z - at.z, static_cast<float>(std::max(u->xsize, u->zsize) * SQUARE_SIZE) / 2});   // DESIGN: half
 		}
 	}
