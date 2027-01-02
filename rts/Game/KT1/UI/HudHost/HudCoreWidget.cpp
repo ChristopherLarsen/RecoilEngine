@@ -7,6 +7,7 @@
 #include "HudStatusPanel.h"
 
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
+#include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/UI/Front/FrontLua.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Log/ILog.h"
@@ -124,6 +125,7 @@ void LoadProfile(lua_State* L) {
 	Front::PushLua(L, stored.profile.data);
 	lua_setfield(L, -2, "profile");
 	lua_pop(L, 1);
+	if (const auto look = HudMatch::ModOption(H::TEST_OPTION); !look.empty() && stored.profile.data.At(H::LOOK_KEY).IsNil()) SetProfile(L, H::LOOK_KEY, look);
 }
 void StartLayout(lua_State* L) {         // one in-match layout (owner 2026-11-08)
 	const auto saved = ProfileValue(L, "layout");

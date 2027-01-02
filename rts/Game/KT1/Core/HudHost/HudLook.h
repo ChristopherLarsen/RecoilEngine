@@ -10,7 +10,7 @@
 
 namespace KT1::Core::HudHost {
 
-// DESIGN (owner 2026-12-26): Bulkhead beside the glass look until it is accepted in play
+// DESIGN (owner 2027-01-01): Bulkhead is the standard look; Glass is kept for who chooses it
 enum class Look { Glass, Bulkhead };
 
 inline constexpr const char* LOOK_KEY = "hudlook";   // the profile's field
@@ -19,14 +19,11 @@ inline constexpr const char* LOOK_KEY = "hudlook";   // the profile's field
 inline constexpr const char* RESOURCES_KEY = "ecolook";
 inline bool ClassicResources(std::string_view saved) { return saved == "classic"; }
 
-// anything but the one word is the glass look: an old, a damaged and a missing setting alike
-inline Look LookOf(std::string_view saved) { return saved == "bulkhead" ? Look::Bulkhead : Look::Glass; }
+// anything but the one word is the standard look: a missing and a damaged setting alike. The options write the word only when the player
+// changes the row, and the old default was never written, so a saved "glass" is a player's own choice.
+inline Look LookOf(std::string_view saved) { return saved == "glass" ? Look::Glass : Look::Bulkhead; }
 
-// owner 2026-12-31: the menu asks once which look the player wants. Only a player's own start carries the marker, so no test run,
-// match or replay ever waits for an answer.
-inline constexpr const char* ASK_OPTION = "ask_look";     // the mod option of the player's launcher
-inline constexpr const char* ASKED_KEY = "lookAsked";     // the front end's field, once the question is closed
-inline bool AskLook(std::string_view marker, bool asked) { return marker == "1" && !asked; }
+inline constexpr const char* TEST_OPTION = "hud_look";    // a test run's mod option: the look of a profile that names none
 
 inline const char* DocumentPath(Look look) { return look == Look::Bulkhead ? "LuaUI/hud/bulkhead.rml" : "LuaUI/hud/hud.rml"; }
 

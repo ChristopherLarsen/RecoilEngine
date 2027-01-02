@@ -260,9 +260,9 @@ private:
 		const auto sign = one ? HudData::CallSignLine(def->name) : std::string();
 		card->SetClass("one", one);                // the skin makes room for the call sign
 		if (const auto given = U::GivenName(*lead); !given.empty() && selection.size() == 1) name = given;
+		const size_t shortName = Bulkhead() ? 16 : 18;     // DESIGN: characters; a name this long fits one line at the full size, a longer one is smaller and may take two
+		card->SetClass("long", one && name.size() > shortName);
 		if (Bulkhead()) {
-			constexpr size_t SHORT_NAME = 16;     // DESIGN: characters; a name this long fits one line at the full size, a longer one is smaller and may take two
-			card->SetClass("long", one && name.size() > SHORT_NAME);
 			card->SetInnerRML("<div class=\"uc-port\">" + face + "</div><div class=\"uc-lines\"><div class=\"uc-name\" id=\"uc-name\">"
 				+ (selection.size() == 1 ? Esc(name) : std::string()) + "</div>" + sign + "<div id=\"uc-state\"></div><div id=\"uc-nums\"></div></div>"
 				"<div id=\"uc-vet\"></div><div id=\"uc-stats\"></div>");

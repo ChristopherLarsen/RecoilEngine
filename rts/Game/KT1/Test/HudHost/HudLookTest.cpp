@@ -14,9 +14,9 @@ namespace {
 bool Near(float a, float b) { return std::abs(a - b) < 1e-5f; }
 }
 
-KT1_CASE("HUDHOST-LOOK-CHOICE", "only the exact word chooses Bulkhead") {
-	KT1_CHECK(LookOf("bulkhead") == Look::Bulkhead);
-	for (const char* other: {"", "glass", "Bulkhead", "bulkhead ", "true", "2"}) KT1_CHECK(LookOf(other) == Look::Glass);
+KT1_CASE("HUDHOST-LOOK-CHOICE", "Bulkhead is the look of every profile that does not say glass") {
+	KT1_CHECK(LookOf("glass") == Look::Glass);
+	for (const char* other: {"", "bulkhead", "Glass", "glass ", "true", "2"}) KT1_CHECK(LookOf(other) == Look::Bulkhead);
 	KT1_CHECK_EQ(std::string(DocumentPath(Look::Glass)), std::string("LuaUI/hud/hud.rml"));
 	KT1_CHECK_EQ(std::string(DocumentPath(Look::Bulkhead)), std::string("LuaUI/hud/bulkhead.rml"));
 }
