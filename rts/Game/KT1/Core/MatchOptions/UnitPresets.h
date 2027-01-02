@@ -66,7 +66,7 @@ inline constexpr const char* UNIT_FAMILIES[] = {
 	"T3-MFAB", 	"T3-NAV-BATT", 	"T3-NAV-CARR", 	"T3-NAV-SONAR", 	"T3-NAV-STRIKESUB", 	"T3-NAV-SUB", 	"T3-OMNI", 	"T3-OPTICS",
 	"T3-PD", 	"T3-PGEN", 	"T3-SABM", 	"T3-SFAC-AIR", 	"T3-SFAC-LAND", 	"T3-SFAC-NAV", 	"T3-SHIELD", 	"T3-STRIKE",
 	"T3-TORP", 	"T4-AIR-MEGA", 	"T4-AIR-ORBIT", 	"T4-FAC-AIR", 	"T4-LAND-MEGA", 	"T4-MEGA", 	"T4-NAV-MEGA", 	"T4-PGEN",
-	"T4-STRIKE", 	"T4-TELE",
+	"T4-STRIKE",
 };
 
 // a unit's eco code belongs to `family`: the same code, or the code with a suffix after a dash
