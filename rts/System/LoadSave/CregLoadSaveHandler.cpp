@@ -67,6 +67,7 @@
 #include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Exceptions.h"
+#include "System/Sync/SysHash.h"
 #include "System/FileSystem/ArchiveScanner.h"
 #include "System/TdfParser.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
@@ -381,6 +382,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 	LOG("[LSH::%s] saving game to \"%s\"", __func__, path.c_str());
 	LOG("[SAVETERRAIN] saved f=%d derived=%08x", gs->frameNum, readMap->CalcDerivedChecksum()); // KT1: a load must make the same
 	LOG("[SAVEORDER] saved f=%d cells=%08x", gs->frameNum, quadField.OrderDigest()); // KT1: the same
+	KT1::SysHash::SaveHash(gs->frameNum, "saved"); // KT1: every part by itself (off unless SaveHashFrom > 0)
 
 	const auto request = SaveRequest::Take(path);
 	// NB: Selection leaves CObject reference as Unit's listener,
@@ -616,6 +618,7 @@ void CCregLoadSaveHandler::LoadGame()
 		KT1::Registry::LoadState(iss); // KT1 hook: load state (LUA-FREE H06), after every rule's Start (Game.cpp Setup)
 		LOG("[SAVETERRAIN] loaded f=%d derived=%08x", gs->frameNum, readMap->CalcDerivedChecksum());
 		LOG("[SAVEORDER] loaded f=%d cells=%08x", gs->frameNum, quadField.OrderDigest()); // KT1: the same
+		KT1::SysHash::SaveHash(gs->frameNum, "loaded");
 	}
 
 	LEAVE_SYNCED_CODE();

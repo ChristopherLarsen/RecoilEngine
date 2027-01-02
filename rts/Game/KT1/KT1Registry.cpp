@@ -277,6 +277,20 @@ void Registry::SaveState(std::ostream& out) {
 	LOG("[KT1] save: %u rule chunk(s), %u bytes", static_cast<unsigned>(chunks.size()), static_cast<unsigned>(block.size()));
 }
 
+void Registry::ForEachChunk(const std::function<void(const std::string& name, const std::string& bytes)>& fn) {
+	{
+		Core::Registry::Writer w;
+		SimEvents::Save(w);
+		fn(HOST_CHUNK, w.Bytes());
+	}
+	for (const auto& r : Get().rules) {
+		if (!SavesState(*r)) continue;
+		Core::Registry::Writer w;
+		r->Save(w);
+		fn(r->Info().name, w.Bytes());
+	}
+}
+
 void Registry::LoadState(std::istream& in) {
 	// a save from an engine without H06 has no block: rewind, so the AI data after it still reads, and every running
 	// Saved rule is then refused below as having no chunk

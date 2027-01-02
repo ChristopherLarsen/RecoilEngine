@@ -7,27 +7,45 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/SimHost/EngineSync.h"
 #include "Game/KT1/Host/SyncState.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Lua/SupComIntFacts.h"
+#include "Lua/SupComIntIndex.h"
+#include "Lua/SupComTargeting.h"
+#include "Map/MapDamage.h"
+#include "Sim/Ecs/Helper.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/SmoothHeightMesh.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/MoveType.h"
+#include "Sim/Path/IPathManager.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
 CONFIG(float, SysHashPeriodS).defaultValue(0.0f).minimumValue(0.0f)
 	.description("KT1: log [SYSHASH] per-system sync hashes every this many seconds (0 = off); also keeps a ring of the last frames for the desync dump");
+CONFIG(int, SaveHashFrom).defaultValue(0).minimumValue(0)
+	.description("KT1: with SaveHashTo, log a hash of each part of the save ([SAVEHASH]) at every step from this one on, and at each save and load (0 = off)");
+CONFIG(int, SaveHashTo).defaultValue(0).minimumValue(0)
+	.description("KT1: the last step of SaveHashFrom's range");
 
 namespace {
 	constexpr int RING = 32; // frames kept for the desync dump (3.2 s at 10 Hz)
@@ -129,8 +147,78 @@ namespace {
 	}
 }
 
+// A match that was loaded must hold, step for step, what the match it was saved from holds. Each part a save is made of is hashed by itself, so
+// the first part that differs names where the load lost something, long before a unit moves another way. Three parts are not in the save as such
+// but are what the rules read: sight, orders, guns
+void KT1::SysHash::SaveHash(int frameNum, const char* when)
+{
+	static const int from = configHandler->GetInt("SaveHashFrom");
+	static const int to = configHandler->GetInt("SaveHashTo");
+	if (from <= 0 || (when == nullptr && (frameNum < from || frameNum > to)))
+		return;
+
+	std::ostringstream line;
+	line << "[SAVEHASH] f=" << frameNum << " at=" << (when != nullptr ? when : "step") << std::hex;
+	const auto add = [&line](const std::string& name, const std::string& bytes) {
+		Hasher h;
+		h.Bytes(bytes.data(), bytes.size());
+		line << ' ' << name << '=' << h.Get();
+	};
+	const auto stream = [&add](const char* name, const auto& write) {
+		std::stringstream out;
+		write(out);
+		add(name, out.str());
+	};
+	stream("@Moves", [](std::stringstream& out) { Sim::SaveComponents(out); });
+	stream("@Paths", [](std::stringstream& out) { pathManager->SaveState(out); });
+	stream("@Smooth", [](std::stringstream& out) { smoothGround.SaveState(out); });
+	stream("@Craters", [](std::stringstream& out) { mapDamage->SaveState(out); });
+	stream("@IntIndex", [](std::stringstream& out) { SupComIntIndex::SaveState(out); });
+	stream("@IntFacts", [](std::stringstream& out) { SupComIntFacts::SaveState(out); });
+	stream("@Targeting", [](std::stringstream& out) { SupComTargeting::SaveState(out); });
+	line << " @Cells=" << quadField.OrderDigest();
+
+	Hasher order, sight, queues, guns;
+	for (const CUnit* u: unitHandler.GetActiveUnits())
+		order.Add(u->id);   // the list in its own order
+	for (unsigned id = 0; id < unitHandler.MaxUnits(); ++id) {
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr)
+			continue;
+		sight.Add(u->id);
+		for (int a = 0; a < teamHandler.ActiveAllyTeams(); ++a) sight.Add(u->losStatus[a]);
+		sight.Add(u->IsNeutral()); sight.Add(u->IsStunned()); sight.Add(u->fireState);
+
+		queues.Add(u->id);
+		if (u->commandAI != nullptr) {
+			for (const Command& c: u->commandAI->commandQue) {
+				queues.Add(c.GetID()); queues.Add(c.GetTag()); queues.Add(c.GetOpts());
+				for (unsigned p = 0; p < c.GetNumParams(); ++p) queues.Add(float(c.GetParam(p)));
+			}
+		}
+		if (u->moveType != nullptr) {
+			queues.Add(u->moveType->goalPos.x); queues.Add(u->moveType->goalPos.z);
+			queues.Add(int(u->moveType->progressState)); queues.Add(u->moveType->GetMaxWantedSpeed());
+		}
+		const auto target = [&guns](const SWeaponTarget& t) {
+			guns.Add(int(t.type)); guns.Add(t.isUserTarget); guns.Add(t.type == Target_Unit && t.unit != nullptr ? t.unit->id : -1);
+		};
+		guns.Add(u->id);
+		target(u->curTarget);
+		for (const CWeapon* w: u->weapons) {
+			target(w->GetCurrentTarget());
+			guns.Add(w->reloadStatus); guns.Add(w->nextSalvo); guns.Add(w->salvoLeft); guns.Add(w->angleGood);
+			guns.Add(w->wantedDir.x); guns.Add(w->wantedDir.y); guns.Add(w->wantedDir.z);
+		}
+	}
+	line << " @UnitOrder=" << order.Get() << " @Sight=" << sight.Get() << " @Orders=" << queues.Get() << " @Guns=" << guns.Get();
+	KT1::Registry::ForEachChunk(add);
+	LOG("%s", line.str().c_str());
+}
+
 void KT1::SysHash::Frame(int frameNum)
 {
+	SaveHash(frameNum);
 	if (!configRead) {
 		periodS = configHandler->GetFloat("SysHashPeriodS");
 		configRead = true;

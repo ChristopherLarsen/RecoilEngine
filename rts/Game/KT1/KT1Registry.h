@@ -5,6 +5,7 @@
 #ifndef KT1_REGISTRY_H
 #define KT1_REGISTRY_H
 
+#include <functional>
 #include <memory>
 #include <iosfwd>
 #include <vector>
@@ -43,6 +44,8 @@ namespace KT1 {
 		// KT1 hook: save state (CCregLoadSaveHandler::SaveGame, after the engine's state): the KT1S block, one chunk per
 		// running synced rule that declares Persist::Saved (Core/Registry/SaveChunks.h)
 		static void SaveState(std::ostream& out);
+		// each chunk SaveState would write now, by name: the save-hash log (System/Sync/SysHash.h) compares them one by one
+		static void ForEachChunk(const std::function<void(const std::string& name, const std::string& bytes)>& fn);
 		// KT1 hook: load state (CCregLoadSaveHandler::LoadGame, at its end): reads the block and each rule's chunk; throws
 		// content_error for a missing or foreign block, a missing chunk, another version or a chunk read short
 		static void LoadState(std::istream& in);
