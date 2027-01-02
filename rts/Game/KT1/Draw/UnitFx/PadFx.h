@@ -53,6 +53,7 @@ struct Pad {
 	float fired = -1.0f, ended = -1.0f;    // when; below 0: not
 	float phase = 0.0f, rise = 0.0f;       // turned and risen so far: summed, so a change of speed never jumps
 	float fade[PAD_ENDS] = {};             // 0 out of sight
+	bool popped[PAD_ENDS] = {};            // its POP was given to be heard
 	float seed = 0.0f;
 };
 

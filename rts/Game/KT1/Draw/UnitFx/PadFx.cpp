@@ -31,6 +31,8 @@ constexpr Key KEYS[] = {                   // the height is a share of PadLook::
 	{0.95f, {1.00f, 9.5f, 1.00f, 1.00f, 1.00f, 1.0f}},
 };
 
+// the ground may rise or sink under a charge: that is no other place
+bool Moved(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z) > MOVED; }
 float Distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 
 const float* ColourOf(const PadLook& look, Core::Fx::Faction f) {
@@ -116,12 +118,14 @@ void OnTeleportPad(PadFxState& s, const PadLook& look, const Core::Fx::TeleportP
 		if (it != s.pads.end()) End(s, *it, now);
 		return;
 	}
-	if (it != s.pads.end() && (Distance(it->at[0], m.from) > MOVED || Distance(it->at[1], m.to) > MOVED)) {
+	if (it != s.pads.end() && (Moved(it->at[0], m.from) || Moved(it->at[1], m.to))) {
 		End(s, *it, now);
 		it->unit = -1;
 		it = s.pads.end();
 	}
 	Pad& p = it != s.pads.end() ? *it : Begin(s, m, now);
+	p.at[0].y = m.from.y;
+	p.at[1].y = m.to.y;
 	if (m.kind == TeleportPadKind::Fire) {
 		p.fired = now;
 		p.ended = -1.0f;
@@ -164,7 +168,8 @@ void StepPads(PadFxState& s, const PadLook& look, const PadView& v, std::vector<
 			p.fade[i] = Live(p) ? std::min(p.fade[i] + dt / FADE_IN_S, 1.0f) : 1.0f;
 			if (v.detail <= 0.0f) continue;
 			const float age = Live(p) ? -1.0f : v.now - p.fired;
-			sounds.push_back({p.unit, i, p.at[i], Live(p) ? p.shown * unwound : 0.0f, !Live(p) && age <= dt});
+			sounds.push_back({p.unit, i, p.at[i], Live(p) ? p.shown * unwound : 0.0f, !Live(p) && !p.popped[i]});
+			p.popped[i] = !Live(p);   // once, when the end is first seen
 			const float dist = Distance(v.camera, p.at[i]);
 			if (dist > v.midDist || p.fade[i] <= 0.0f) continue;
 			order.push_back({dist, out.size()});

@@ -27,12 +27,13 @@ struct PadRig {
 		v.ctx = this;
 		v.seen = [](void* c, const Fx::Vec3& at) { const auto* r = static_cast<PadRig*>(c); return at.x < 500 ? r->seePad : r->seeDest; };
 	}
+	float ground = 5.0f;
 	void Say(Fx::TeleportPadKind kind, float charge, int32_t unit = 7) {
 		Fx::TeleportPad m;
 		m.kind = kind;
 		m.unit = unit;
 		m.faction = Fx::Faction::Arachnid;
-		m.from = {100, 5, 0};
+		m.from = {100, ground, 0};
 		m.to = {900, -30, 0};
 		m.radius = 11.6f;
 		m.charge = charge;
@@ -73,6 +74,10 @@ KT1_CASE("UFXP-GROWS", "both ends stand from the first charge on, alike, and gro
 		phase = p.motion[0];
 	}
 	KT1_CHECK(height > 0.9f * r.look.height);
+	r.ground = 8.0f; // the ground under it rose: the same charge, standing higher
+	r.Say(Fx::TeleportPadKind::Charge, 1.0f);
+	r.Step(0.1f);
+	KT1_CHECK(r.out.size() == 2 && r.s.cancels == 0 && r.out[0].place[1] == 8.0f);
 	KT1_CHECK_EQ(r.out[1].place[1], 0.0f);      // on the water, not on its bed
 	KT1_CHECK_EQ(r.out[0].colour[0], 1.0f);     // amber
 }
@@ -109,6 +114,22 @@ KT1_CASE("UFXP-POP", "it is pulled in before it fires, flashes on the shot, and 
 	r.Say(Fx::TeleportPadKind::Charge, 0.01f);      // the pad starts again under its own burst
 	r.Step(1.0f);
 	KT1_CHECK(r.out.size() == 2 && r.out[0].burst[0] < 0.0f && r.s.pops == 1);
+
+	// the arrivals bring the sight of a place in the fog two frames late; the shot and the first frame share one clock
+	PadRig fog;
+	fog.seeDest = false;
+	fog.Charge(0.0f, 1.0f, 5.0f);
+	fog.Say(Fx::TeleportPadKind::Fire, 1.0f);
+	int heard[PAD_ENDS] = {};
+	for (int i = 0; i < 8; i++) {
+		fog.v.now = fog.now;
+		StepPads(fog.s, fog.look, fog.v, fog.out, fog.sounds);
+		for (const auto& s : fog.sounds) heard[s.end] += s.pop ? 1 : 0;
+		fog.now += 1.0f / 60.0f;
+		fog.seeDest = i >= 1;
+	}
+	KT1_CHECK_EQ(heard[0], 1);
+	KT1_CHECK_EQ(heard[1], 1);
 }
 
 KT1_CASE("UFXP-CANCEL", "a cancel, or a pad that falls silent, unwinds at both ends and never pops") {
