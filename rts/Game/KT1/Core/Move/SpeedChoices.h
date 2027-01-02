@@ -35,6 +35,8 @@ struct SpeedChoices {
 	// 8 each unit's own part of the ground step is worked out on all threads (StepAhead.h, with 1). Changes the checksum, not the match
 	int stepReads = 0;       // DESIGN: check mode, never for play: is everything counted that changes what a step of kt1hashonce 8 has read? n: compared after every n-th unit's turn (Host/StepReadsCheck.h)
 	int amoveAhead = 1;     // the attack-move's walk asks for its fights on all threads before it (AMoveStep.h AheadAsk); 2 checks each answer against a fresh one
+	int amovePick = 0;      // DESIGN: 1 an attack-move's pick asks first what an enemy is worth, and looks at the route and the sight only for one that
+	                        // would be taken (AMovePick.cpp PickByWorth): the same pick. Off until checked
 	// DESIGN: reads made on all threads ahead of a serial pass of the step's listeners: 1 the held units' look (Formations::RunPass), 2 a formation
 	// leader's members, 4 the busy units' turn (TurnStands), 8 the move tracking's facts, 16 check each answer against a fresh one and log a difference,
 	// 32 the samples of units and shots for the effects (Fx::Publisher), 64 a structure's bonuses are summed over the structures that give (Adjacency),
@@ -88,6 +90,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.hashOnce = read("kt1hashonce", c.hashOnce, 31);
 	c.stepReads = read("kt1stepreads", c.stepReads, 100000);
 	c.amoveAhead = read("kt1amoveahead", c.amoveAhead, 2);
+	c.amovePick = read("kt1amovepick", c.amovePick, 1);
 	c.listenAhead = read("kt1listenahead", c.listenAhead, 4095);
 	c.stepLight = read("kt1steplight", c.stepLight, 1023);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
