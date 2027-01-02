@@ -354,6 +354,18 @@ KT1_RATE_CASE("UFXD-LINGER", "a new wreck smokes for 4 to 11.5 s, fading, from m
 	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(4));
 }
 
+KT1_CASE("UFXD-LINGER-WATER", "a wreck over water does not smoke, afloat or on the bottom; one on the shore does") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	rig.scene.groundY = -20.0f;
+	SmokeWreck(rig.s, rig.At(0), e, 7, {10, 0, 30}, 20.0f, 20.0f, Faction::Human);
+	SmokeWreck(rig.s, rig.At(0), e, 8, {10, -20, 30}, 20.0f, 20.0f, Faction::Human);
+	KT1_CHECK(rig.s.lingering.empty());
+	rig.scene.groundY = -0.5f;
+	SmokeWreck(rig.s, rig.At(0), e, 9, {10, 0, 30}, 20.0f, 20.0f, Faction::Human);
+	KT1_CHECK_EQ(rig.s.lingering.empty(), false);
+}
+
 KT1_RATE_CASE("UFXD-BUILDING-FIRE", "a building smokes below 75 %, burns below 50 % and burns more below 25 %, each step added to the last") {
 	uint32_t smoke[3] = {}, fire[3] = {};
 	const float health[3] = {60, 40, 20};
