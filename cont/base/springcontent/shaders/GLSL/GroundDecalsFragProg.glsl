@@ -55,6 +55,10 @@ flat in vec3 vMarkOrMask; // KT1: map dressing flags or preceding tarmac mask, m
 flat in vec4 vTarmac; // KT1: bug 3 faction tarmac (world tile period, mask core, roughness, shape); x = 0: none
 
 flat in mat3 vRotMat;
+#ifdef KT1_LEAN
+flat in vec4 vAcross;   // KT1: see the vertex stage
+flat in vec4 vAlong;
+#endif
 
 out vec4 fragColor;
 
@@ -433,6 +437,18 @@ void main() {
 	}
 
 	vec4 relUV;
+#ifdef KT1_LEAN
+	bool even = vAcross.xyz != vec3(0.0);   // a parallelogram: the same place as ProjectOntoPlane's, without its two triangles
+	if (even) {
+		vec3 fromMid = worldPos - midPoint.xyz;
+		vec2 at = vec2(dot(fromMid, vAcross.xyz) + vAcross.w, dot(fromMid, vAlong.xyz) + vAlong.w);
+		relUV = vec4(at.x, at.y * u, at);       // before the return: the neighbours on the rim take their mip level from it
+		if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) {
+			fragColor = vec4(0.0);
+			return;
+		}
+	} else
+#endif
 	if (!ProjectOntoPlane(worldPos, vTranformedPos[1].xyz, vTranformedPos[2].xyz, vTranformedPos[3].xyz, vTranformedPos[4].xyz, vRotMat[1], u, relUV)) {
 		fragColor = vec4(0.0);
 		return;
@@ -513,6 +529,10 @@ void main() {
 	}
 #endif
 
+#ifdef KT1_LEAN
+	// KT1 (KT1DecalLean): what only explosion marks, glowing or slope-faded marks need is worked out for those alone. Same picture
+	if (vDecalType == DECAL_EXPLOSION) mainCol.rgb *= 2.0 * textureLod(miniMapTex, worldPos.xz * mapDims.zw, 0.0).rgb;
+#else
 	vec3 mapDiffuse = textureLod(miniMapTex, worldPos.xz * mapDims.zw, 0.0).rgb;
 	#if 0
 		const vec3 LUMA = vec3(0.2125, 0.7154, 0.0721);
@@ -521,6 +541,7 @@ void main() {
 		vec3 mapDecalMix = 2.0 * mainCol.rgb * mapDiffuse.rgb;
 	#endif
 	mainCol.rgb = mix(mainCol.rgb, mapDecalMix, float(vDecalType == DECAL_EXPLOSION)); //only apply mapDecalMix for explosions
+#endif
 
 	vec3 N = GetFragmentNormal(worldPos.xz);
 	vec3 tanDir = vTarmac.x > 0.0 ? vec3(1.0, 0.0, 0.0) : vRotMat[0]; // KT1 (bug 3): tarmac relief is world-aligned
@@ -548,6 +569,10 @@ void main() {
 		// KT1 hook: match terrain_stack_pilot.frag on the painted source, leaving coverage intact.
 		if (kt1PlayableRect.z > kt1PlayableRect.x && (any(lessThan(worldPos.xz, kt1PlayableRect.xy)) || any(greaterThan(worldPos.xz, kt1PlayableRect.zw))))
 			fragColor.rgb *= 0.45;
+#ifdef KT1_LEAN
+	} else if (vGlowColor.a == 0.0 && glow <= 0.0) {
+		// nothing glows: the sum below adds nothing
+#endif
 	} else if (vGlowColor.a == 0.0) {
 		// overglow
 		glow += smoothstep(0.75, 1.0, glow) * 0.2 * abs(sin(0.02 * curAdjustedFrame));
@@ -598,12 +623,18 @@ void main() {
 
 	fragColor.a = cutout ? 1.0 : mainCol.a * alpha;
 
+#ifdef KT1_LEAN
+	if (vDecalType == DECAL_EXPLOSION) {
+#endif
 	vec3 rotWorldPos = transpose(vRotMat) * (worldPos - midPoint.xyz);
 	//fragColor.xyz=vec3(1);
 	vec3 ellipseAxes = vec3(vTranformedPos[1].w, vHeight, vTranformedPos[2].w);
 	fragColor.a *= mix(1.0, EllipsoidRedunction(rotWorldPos, ellipseAxes), float(vDecalType == DECAL_EXPLOSION));
+#ifdef KT1_LEAN
+	}
+	if (vDotElimExp > 0.0)
+#endif
 	// artistic adjustments
-
 	fragColor  *= mix(1.0, pow(max(dot(vRotMat[1], N), 0.0), vDotElimExp), float(vDotElimExp > 0.0));
 
 	fragColor.a *=
