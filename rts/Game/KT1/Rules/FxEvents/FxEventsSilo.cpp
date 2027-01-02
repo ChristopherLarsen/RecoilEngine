@@ -73,7 +73,7 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int
 	return in;
 }
 
-Core::Fx::InterceptorIn Read(const Silo& silo, int32_t id, const SI::Icpt& i, int32_t step, float fps) {
+Core::Fx::InterceptorIn Read(const Silo& silo, int32_t id, const SI::Icpt& i, int32_t step, float fps, bool retell) {
 	const SI::State& state = silo.state;
 	constexpr int32_t HIT = 1;   // DESIGN: the result's code (SiloFlight.cpp)
 	Core::Fx::InterceptorIn in;
@@ -93,7 +93,7 @@ Core::Fx::InterceptorIn Read(const Silo& silo, int32_t id, const SI::Icpt& i, in
 		in.mx = t.sx + (t.x - t.sx) * way;
 		in.mz = t.sz + (t.z - t.sz) * way;
 	}
-	if (float3 tube, way, front; i.launchFrame == step && silo.InterceptorTube(i.by, tube, way, front)) {   // told once, with its launch
+	if (float3 tube, way, front; (i.launchFrame == step || retell) && silo.InterceptorTube(i.by, tube, way, front)) {   // told with its launch, and again after a load
 		in.hasTube = 1;
 		in.tubeX = tube.x;
 		in.tubeY = tube.y;
@@ -113,7 +113,9 @@ Core::Fx::InterceptorIn Read(const Silo& silo, int32_t id, const SI::Icpt& i, in
 } // namespace
 
 void ReportSilo(const Silo& silo, int32_t step) {
-	if (Live() == nullptr) return;
+	const System* live = Live();
+	if (live == nullptr) return;
+	const bool retell = live->state.strategic.retell;
 	const float fps = static_cast<float>(Core::Rate::StepsPerSecond());
 	std::vector<Core::Fx::MissileIn> missiles;
 	std::vector<Core::Fx::InterceptorIn> interceptors;
@@ -121,7 +123,7 @@ void ReportSilo(const Silo& silo, int32_t step) {
 	for (const auto& [id, m]: silo.state.all)
 		if (m.Alive() || m.deadFrame == step) missiles.push_back(Read(id, m, silo.state.Of(m.def), step, fps));
 	for (const auto& [id, i]: silo.state.allIcpt)
-		if (i.result == 0 || i.lastFrame == step) interceptors.push_back(Read(silo, id, i, step, fps));
+		if (i.result == 0 || i.lastFrame == step) interceptors.push_back(Read(silo, id, i, step, fps, retell));
 	for (const Silo::Redirected& r: silo.redirected) {
 		Core::Fx::RedirectIn in;
 		in.missileKey = r.missile;
