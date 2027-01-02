@@ -12,12 +12,15 @@
 #define KT1_UNIT_FX_API_H
 
 #include <cstdint>
+#include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 
 struct lua_State;
 
 namespace KT1::UnitFx {
+
+struct PadInstance;
 
 bool Active();
 // one foot contact (Draw/Decals' track pass raises it): dust, spray or silt by what is under the foot
@@ -26,6 +29,7 @@ void Foot(int32_t unit, float x, float y, float z, Core::Fx::SizeBucket size, in
 void Blast(Core::Fx::BlastClass cls, float x, float y, float z, int32_t weaponDef);
 int32_t HealthBandOfUnit(int32_t unit);          // 0 none, 1..3 light, medium, heavy
 uint32_t Particles();                            // added since the game began
+const std::vector<PadInstance>& PadEnds();       // the teleport rifts in sight, as last drawn: FxFields bends the picture round them (PadFx.h LensOf)
 
 void PushUnitFxBridge(lua_State* L);             // fills Spring.KT1.UnitFx (Rule::PushLua)
 

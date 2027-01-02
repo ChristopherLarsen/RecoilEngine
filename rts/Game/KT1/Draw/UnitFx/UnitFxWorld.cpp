@@ -357,7 +357,7 @@ void System::DrawnPads(const DrawContext& ctx) {
 	const auto& cam = ctx.facts.Camera().pos;
 	PadView v;
 	v.now = clock.now;
-	v.camera = {cam.x, cam.y, cam.z};
+	v.eye = {cam.x, cam.y, cam.z};
 	v.nearDist = ZoomGates::GateOpen(zoomFull) ? config.near_dist : 0.0f;
 	v.midDist = config.mid_dist;
 	v.detail = ZoomGates::GateOpen(zoomAny) ? PadDetail(KT1::FxDraw::View().State(Switch::Abilities), KT1::FxDraw::View().Scale()) : 0.0f;

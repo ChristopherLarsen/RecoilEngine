@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitFx: the two meshes of the teleport pad's whirlwind (PadFxShaders.h). Engine-free.
+// KT1 UnitFx: the two meshes of the teleport pad's rift (PadFxShaders.h). Engine-free.
 
 #ifndef KT1_UNIT_FX_PAD_MESH_H
 #define KT1_UNIT_FX_PAD_MESH_H
@@ -11,7 +11,7 @@
 
 namespace KT1::UnitFx {
 
-inline std::vector<float> PadFunnelMesh() {
+inline std::vector<float> PadCageMesh() {
 	std::vector<float> m;
 	const auto at = [&m](int layer, int s, int r) {
 		m.insert(m.end(), {static_cast<float>(s) / PAD_SECTORS, static_cast<float>(r) / PAD_RINGS, static_cast<float>(layer)});
@@ -31,9 +31,9 @@ inline std::vector<float> PadPieceMesh() {
 		for (const auto& c : {std::pair{x0, -1.0f}, {x1, -1.0f}, {x1, 1.0f}, {x0, -1.0f}, {x1, 1.0f}, {x0, 1.0f}})
 			m.insert(m.end(), {c.first, c.second, id});
 	};
-	const int pieces = PAD_DUST + PAD_WISPS + PAD_SPARKS + PAD_PULL + 2 + PAD_DEBRIS;   // DESIGN: the flash and the ring
+	const int pieces = PAD_FILAMENTS + PAD_ARCS + PAD_SPARKS + PAD_PULL + PAD_SINGLES + PAD_DEBRIS;
 	for (int i = 0; i < pieces; i++) {
-		const int bends = i >= PAD_DUST && i < PAD_DUST + PAD_WISPS ? PAD_BENDS : 1;
+		const int bends = i < PAD_FILAMENTS + PAD_ARCS ? PAD_BENDS : 1;
 		for (int b = 0; b < bends; b++)
 			quad(-1.0f + 2.0f * static_cast<float>(b) / bends, -1.0f + 2.0f * static_cast<float>(b + 1) / bends, static_cast<float>(i));
 	}

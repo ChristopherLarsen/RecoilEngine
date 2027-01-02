@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitFx Core tests: the teleport pad's whirlwind, its POP and its unwinding (Draw/UnitFx/PadFx.h).
+// KT1 UnitFx Core tests: the teleport pad's rift, its POP and its closing (Draw/UnitFx/PadFx.h).
 
 #include <cmath>
 
@@ -23,7 +23,7 @@ struct PadRig {
 	PadRig() {
 		v.nearDist = 1400.0f;
 		v.midDist = 3200.0f;
-		v.camera = {500, 600, 0};
+		v.eye = {500, 600, 0};
 		v.ctx = this;
 		v.seen = [](void* c, const Fx::Vec3& at) { const auto* r = static_cast<PadRig*>(c); return at.x < 500 ? r->seePad : r->seeDest; };
 	}
@@ -58,7 +58,7 @@ struct PadRig {
 
 } // namespace
 
-KT1_CASE("UFXP-GROWS", "both ends stand from the first charge on, alike, and grow with it without a jump") {
+KT1_CASE("UFXP-GROWS", "both ends open with the first charge and grow with it without a jump; the two tears are always the same size") {
 	PadRig r;
 	r.Charge(0.0f, 0.05f, 1.0f);
 	KT1_CHECK_EQ(r.out.size(), size_t(2));
@@ -69,7 +69,7 @@ KT1_CASE("UFXP-GROWS", "both ends stand from the first charge on, alike, and gro
 		const auto& p = r.out[0];
 		KT1_CHECK(p.motion[2] >= height - 1e-3f && p.motion[2] - height < 2.0f);
 		KT1_CHECK(p.motion[0] > phase && p.motion[0] - phase < 2.5f);
-		KT1_CHECK(r.out[1].motion[2] == p.motion[2] && r.out[1].place[3] == p.place[3]);
+		KT1_CHECK(r.out[1].amount[1] == p.amount[1] && p.place[3] == 11.6f);
 		height = p.motion[2];
 		phase = p.motion[0];
 	}
@@ -80,6 +80,46 @@ KT1_CASE("UFXP-GROWS", "both ends stand from the first charge on, alike, and gro
 	KT1_CHECK(r.out.size() == 2 && r.s.cancels == 0 && r.out[0].place[1] == 8.0f);
 	KT1_CHECK_EQ(r.out[1].place[1], 0.0f);      // on the water, not on its bed
 	KT1_CHECK_EQ(r.out[0].colour[0], 1.0f);     // amber
+}
+
+KT1_CASE("UFXP-TEAR", "the destination starts as one small tear, grows evenly with the charge, and has the pad's size as it fires") {
+	PadRig r;
+	r.Say(Fx::TeleportPadKind::Charge, 0.0f);
+	r.Step(0.25f);
+	const float full = r.look.height * TEAR_SHARE;
+	KT1_CHECK(r.look.tear_start < 0.2f);
+	KT1_CHECK(std::abs(r.out[1].amount[1] - r.look.tear_start * full) < 0.1f);
+	KT1_CHECK(r.out[1].place[3] < 0.2f * r.out[0].place[3]);     // nothing of it is wider than the tear warrants
+	float last = r.out[1].amount[1];
+	for (int i = 1; i <= 100; i++) {
+		const float charge = 0.01f * static_cast<float>(i);
+		r.Say(Fx::TeleportPadKind::Charge, charge);
+		r.Step(0.25f);
+		const float tall = r.out[1].amount[1];
+		KT1_CHECK(tall > last && std::abs(tall - TearSize(r.look, charge) * full) < 0.02f * full);
+		last = tall;
+	}
+	r.Say(Fx::TeleportPadKind::Fire, 1.0f);
+	r.Step(1.0f / 60.0f);
+	KT1_CHECK_EQ(r.out.size(), size_t(2));
+	KT1_CHECK_EQ(r.out[1].place[3], r.out[0].place[3]);
+	KT1_CHECK_EQ(r.out[1].motion[2], r.out[0].motion[2]);
+	KT1_CHECK_EQ(r.out[1].amount[1], r.out[0].amount[1]);
+	KT1_CHECK_EQ(r.out[0].amount[1], full);
+	PadLens pad, far;
+	KT1_CHECK(LensOf(r.out[0], pad) && LensOf(r.out[1], far) && pad.radius == far.radius && pad.rim == 1.0f);
+}
+
+KT1_CASE("UFXP-LENS", "no lens round a young tear, a faint one without a rim round an open one, none after the POP") {
+	PadRig r;
+	PadLens lens;
+	r.Charge(0.0f, 0.15f, 2.0f);
+	KT1_CHECK(!LensOf(r.out[0], lens) && !LensOf(r.out[1], lens));
+	r.Charge(0.15f, 0.8f, 4.0f);
+	KT1_CHECK(LensOf(r.out[1], lens) && lens.amount < 0.4f && lens.rim == 0.0f);
+	r.Say(Fx::TeleportPadKind::Fire, 1.0f);
+	r.Step(0.6f);
+	KT1_CHECK(r.out.size() == 2 && !LensOf(r.out[0], lens) && !LensOf(r.out[1], lens));
 }
 
 KT1_CASE("UFXP-SIGHT", "each end shows only while that spot is in sight, asked every frame, whoever owns the pad") {
@@ -132,7 +172,7 @@ KT1_CASE("UFXP-POP", "it is pulled in before it fires, flashes on the shot, and 
 	KT1_CHECK_EQ(heard[1], 1);
 }
 
-KT1_CASE("UFXP-CANCEL", "a cancel, or a pad that falls silent, unwinds at both ends and never pops") {
+KT1_CASE("UFXP-CANCEL", "a cancel, or a pad that falls silent, closes at both ends and never pops") {
 	for (const bool told : {true, false}) {
 		PadRig r;
 		r.Charge(0.0f, 0.8f, 20.0f);
@@ -153,13 +193,13 @@ KT1_CASE("UFXP-LEVELS", "the switch and the option turn it off, the guard only t
 	KT1_CHECK(PadDetail(on, 2.0f) == 1.0f && PadDetail(off, 2.0f) == 0.0f && PadDetail(on, 0.0f) == 0.0f);
 	KT1_CHECK(PadDetail(guarded, 2.0f) > 0.0f && PadDetail(guarded, 2.0f) < PadDetail(on, 1.0f));
 	PadRig r;
-	r.v.camera = {100, 2000, 0};
+	r.v.eye = {100, 2000, 0};
 	r.Charge(0.0f, 0.5f, 2.0f);
 	KT1_CHECK(r.out.size() == 2 && r.out[0].burst[3] == 0.5f);
 	r.look.max_ends = 1;
 	r.Charge(0.5f, 0.6f, 1.0f);
 	KT1_CHECK(r.out.size() == 1 && r.out[0].place[0] == 100.0f);
-	r.v.camera = {100, 9000, 0};
+	r.v.eye = {100, 9000, 0};
 	r.Step(0.1f);
 	KT1_CHECK(r.out.empty() && r.sounds.size() == 2);
 }

@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 engine-free
-// KT1 UnitFx: the teleport pad's whirlwind (PadFx.h). Every number is DESIGN.
+// KT1 UnitFx: the teleport pad's rift (PadFx.h). Every number is DESIGN.
 
 #include "Game/KT1/Draw/UnitFx/PadFx.h"
 
@@ -23,12 +23,12 @@ constexpr float REFERENCE_RADIUS = 11.6f;
 
 struct Key { float at; PadStage stage; };
 constexpr Key KEYS[] = {                   // the height is a share of PadLook::height, the spin radians a second
-	{0.00f, {0.03f, 0.9f, 0.00f, 0.00f, 0.00f, 0.0f}},
-	{0.05f, {0.05f, 1.5f, 0.16f, 0.16f, 0.00f, 0.0f}},
-	{0.30f, {0.14f, 2.8f, 0.48f, 0.34f, 0.04f, 0.0f}},
-	{0.50f, {0.42f, 4.2f, 0.60f, 0.62f, 0.30f, 0.0f}},
-	{0.70f, {0.72f, 6.2f, 0.78f, 0.82f, 0.65f, 0.4f}},
-	{0.95f, {1.00f, 9.5f, 1.00f, 1.00f, 1.00f, 1.0f}},
+	{0.00f, {0.06f, 0.9f, 0.00f, 0.00f, 0.0f}},
+	{0.05f, {0.10f, 1.5f, 0.20f, 0.00f, 0.0f}},
+	{0.30f, {0.24f, 2.8f, 0.48f, 0.10f, 0.0f}},
+	{0.50f, {0.48f, 4.2f, 0.62f, 0.34f, 0.1f}},
+	{0.70f, {0.74f, 6.2f, 0.80f, 0.66f, 0.4f}},
+	{0.95f, {1.00f, 9.5f, 1.00f, 1.00f, 1.0f}},
 };
 
 // the ground may rise or sink under a charge: that is no other place
@@ -74,7 +74,7 @@ void Move(PadFxState& s, Pad& p, const PadLook& look, float now, float dt) {
 		p.shown = 1.0f;
 		spin = BURST_SPIN;
 	} else if (p.ended >= 0.0f) {
-		// unwinding: it sinks back through its own stages, slower and lower
+		// it sinks back through its own stages, slower and lower, and closes
 		p.shown *= std::exp(-dt * 3.0f / look.unwind_s);
 		p.snap = std::max(p.snap - dt / look.snap_s, 0.0f);
 	} else {
@@ -100,8 +100,26 @@ PadStage StageAt(float charge) {
 	const float t = (charge - a.at) / (next->at - a.at);
 	const auto mix = [t](float x, float y) { return x + (y - x) * t; };
 	const PadStage& b = next->stage;
-	return {mix(a.stage.height, b.height), mix(a.stage.spin, b.spin), mix(a.stage.wind, b.wind), mix(a.stage.dust, b.dust),
-		mix(a.stage.sparks, b.sparks), mix(a.stage.pull, b.pull)};
+	return {mix(a.stage.height, b.height), mix(a.stage.spin, b.spin), mix(a.stage.energy, b.energy), mix(a.stage.sparks, b.sparks), mix(a.stage.pull, b.pull)};
+}
+
+float TearSize(const PadLook& look, float charge) { return look.tear_start + (1.0f - look.tear_start) * std::clamp(charge, 0.0f, 1.0f); }
+
+bool LensOf(const PadInstance& end, PadLens& out) {
+	constexpr float LIFE = 0.5f, SIZE = 1.75f;       // of the bubble: seconds, its width by the disc's
+	constexpr float FAINT = 0.34f, LEAST = 0.04f;
+	const float age = end.burst[0], tall = end.amount[1];
+	if (age >= LIFE) return false;
+	if (age >= 0.0f) {
+		const float t = age / LIFE, left = 1.0f - t;
+		const float r = end.place[3] * SIZE * (0.3f + 0.7f * (1.0f - left * left));   // it springs open
+		out = {{end.place[0], end.place[1], end.place[2]}, r, r * 0.85f, 1.0f - t * t, 1.0f};
+		return true;
+	}
+	const float amount = FAINT * end.amount[0] * end.amount[0] * end.motion[3];
+	if (amount < LEAST) return false;
+	out = {{end.place[0], end.place[1] + TEAR_LIFT * end.place[3] + 0.5f * tall, end.place[2]}, 0.52f * tall, 0.62f * tall, amount, 0.0f};
+	return true;
 }
 
 float PadDetail(const KT1::FxDraw::SwitchState& abilities, float scale) {
@@ -157,7 +175,7 @@ void StepPads(PadFxState& s, const PadLook& look, const PadView& v, std::vector<
 		Move(s, p, look, v.now, dt);
 		const PadStage stage = StageAt(p.shown);
 		const float unwound = p.ended >= 0.0f ? 1.0f - (v.now - p.ended) / look.unwind_s : 1.0f;
-		const float size = p.radius / REFERENCE_RADIUS;
+		const float full = look.height * p.radius / REFERENCE_RADIUS, size = TearSize(look, p.shown) * unwound;
 		const float* colour = ColourOf(look, p.faction);
 		for (int i = 0; i < PAD_ENDS; i++) {
 			if (v.seen != nullptr && !v.seen(v.ctx, p.at[i])) {
@@ -170,12 +188,13 @@ void StepPads(PadFxState& s, const PadLook& look, const PadView& v, std::vector<
 			const float age = Live(p) ? -1.0f : v.now - p.fired;
 			sounds.push_back({p.unit, i, p.at[i], Live(p) ? p.shown * unwound : 0.0f, !Live(p) && !p.popped[i]});
 			p.popped[i] = !Live(p);   // once, when the end is first seen
-			const float dist = Distance(v.camera, p.at[i]);
+			const float dist = Distance(v.eye, p.at[i]);
 			if (dist > v.midDist || p.fade[i] <= 0.0f) continue;
 			order.push_back({dist, out.size()});
-			out.push_back({{p.at[i].x, p.at[i].y, p.at[i].z, p.radius},
-				{p.phase, p.rise, stage.height * look.height * size, p.fade[i] * unwound},
-				{stage.wind, stage.dust, stage.sparks, stage.pull},
+			// at the pad the energy orbits the disc; at the destination the tear, so that all of it has the tear's size
+			out.push_back({{p.at[i].x, p.at[i].y, p.at[i].z, i == 0 ? p.radius : p.radius * size},
+				{p.phase, p.rise, full * (i == 0 ? stage.height : size), p.fade[i] * unwound},
+				{stage.energy, full * TEAR_SHARE * size, stage.sparks, stage.pull},
 				{age, p.snap, std::fmod(p.seed + 0.37f * static_cast<float>(i), 1.0f), v.detail * (dist > v.nearDist ? 0.5f : 1.0f)},
 				{colour[0], colour[1], colour[2], 0.55f + 0.45f * p.shown}});
 		}

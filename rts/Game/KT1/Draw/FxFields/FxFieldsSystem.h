@@ -42,7 +42,7 @@ public:
 	DepthState depth;
 
 private:
-	using Event = std::variant<Core::Fx::Blast, Core::Fx::TeleportPad, Core::Fx::DepthHit, Core::Fx::DepthIntercept, Core::Fx::DepthLaunch,
+	using Event = std::variant<Core::Fx::Blast, Core::Fx::DepthHit, Core::Fx::DepthIntercept, Core::Fx::DepthLaunch,
 		Core::Fx::ShieldState, Core::Fx::ShieldHit>;
 	template<class T> void Hear();
 	bool Prepare(const DrawView& view);
@@ -61,9 +61,9 @@ private:
 	void GatherShields(const DrawContext& ctx);
 	bool GatherCloaks(const DrawContext& ctx);      // true: a haze is drawn
 	void World(const DrawContext& ctx);
-	struct Shock { float x, y, z, radius, born, life; bool bubble = false; float colour[3] = {1.0f, 0.85f, 0.65f}; };   // bubble: of a teleport pad
+	struct Shock { float x, y, z, radius, born, life; float colour[3] = {1.0f, 0.85f, 0.65f}; };
 	void AddShock(const Core::Fx::Blast& m);
-	void On(const Core::Fx::TeleportPad& m, const DrawContext& ctx);   // the bubbles of the POP, one at each end
+	bool GatherLenses();                            // round the teleport rifts; true: one is drawn
 	bool GatherShocks();                            // true: one is drawn
 	struct Ping { float x, y, z, born; int unit, observer; bool fullView; };
 	void ScanPings(const DrawContext& ctx);         // 12-053: a ring for each working sonar whose pulse is due this step
@@ -75,6 +75,7 @@ private:
 	KT1::FxDraw::EffectView viewer;
 	std::vector<Event> events;
 	std::vector<Shock> shocks;
+	std::vector<ScreenPart> lensParts;              // of the screen, behind the lenses
 	static constexpr size_t MAX_SHOCKS = 24;        // DESIGN: live at once
 	static constexpr float SHOCK_MODE = 4.0f;       // DESIGN: the cloak shader's mode
 	static constexpr float BUBBLE_MODE = 6.0f;      // DESIGN: the cloak shader's mode

@@ -76,6 +76,7 @@ public:
 	const Counters& Stats() const { return counters; }
 	struct PadStats { uint32_t ends = 0, pops = 0, cancels = 0; };
 	PadStats Pads() const { return {static_cast<uint32_t>(padEnds.size()), pads.pops, pads.cancels}; }   // ends: drawn now
+	const std::vector<PadInstance>& PadEnds() const { return padEnds; }
 	const std::vector<PadSound>& PadSounds() const { return padSounds; }   // of the last drawn frame (the sound hook)
 	AmbientLane* TraceAmbient(int32_t unit, bool reset);
 	int32_t Damaged() const { return state.damaged.Size(); }

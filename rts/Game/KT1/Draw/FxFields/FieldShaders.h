@@ -232,7 +232,7 @@ void main() {
 		} else {
 			frag = vec4(vColor.rgb * rim * 0.3 * amt, 0.0);
 		}
-	} else if (mode == 6) {                                 // a teleport pad's bubble: a lens about its centre; only ever drawn with the copy
+	} else if (mode == 6) {                                 // a teleport pad's lens about its centre (seed: how bright its rim is, 0 round a tear); only ever drawn with the copy
 		if (refract < 0.5 || !gl_FrontFacing) discard;
 		vec2 suv = (gl_FragCoord.xy - view.xy) / view.zw;
 		vec4 mid = viewProj * vec4(vCentre, 1.0);
@@ -244,7 +244,7 @@ void main() {
 		vec3 c = vec3(texture(screenTex, clamp(suv - d * bend * 0.985, vec2(0.0), vec2(1.0))).r,
 			texture(screenTex, clamp(suv - d * bend, vec2(0.0), vec2(1.0))).g,
 			texture(screenTex, clamp(suv - d * bend * 1.015, vec2(0.0), vec2(1.0))).b);
-		frag = vec4(c * cover + mix(vec3(1.0), vColor.rgb, 0.6) * smoothstep(0.80, 0.97, rho) * cover * 0.34 * amt, cover);
+		frag = vec4(c * cover + mix(vec3(1.0), vColor.rgb, 0.6) * smoothstep(0.80, 0.97, rho) * cover * 0.34 * amt * vShape.w, cover);
 	} else if (mode == 5) {                                 // sonar ping: a thin ring where the flat shell's side is vertical
 		float band = 1.0 - smoothstep(0.0, 0.3, abs(n.y));   // DESIGN
 		frag = vec4(vColor.rgb * band * 1.2 * amt, 0.0);

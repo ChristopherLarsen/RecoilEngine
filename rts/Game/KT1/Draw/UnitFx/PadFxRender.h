@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitFx: draws the teleport pad's whirlwinds (PadFx.h): two draw calls for all ends together.
+// KT1 UnitFx: draws the teleport pad's rifts (PadFx.h): two draw calls for all ends together.
 
 #ifndef KT1_UNIT_FX_PAD_RENDER_H
 #define KT1_UNIT_FX_PAD_RENDER_H
@@ -24,7 +24,7 @@ public:
 	void Kill();
 
 private:
-	std::unique_ptr<KT1::FxDraw::FxGl> funnel, pieces;
+	std::unique_ptr<KT1::FxDraw::FxGl> cage, pieces;
 	bool failed = false;
 };
 
