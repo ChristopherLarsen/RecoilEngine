@@ -1131,8 +1131,10 @@ private:
 		return I::AreaFollows(units, ground);
 	}
 	int SpreadAttack(const std::vector<int>& units, const I::Point& c, float radius) {
-		const auto spread = I::AreaSpread(c, radius, static_cast<int>(units.size()));
-		for (const auto& p: spread) Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);
+		const auto spread = I::AreaSpread(c, radius, std::min(static_cast<int>(units.size()), I::AREA_POINTS));
+		std::vector<std::vector<float>> points;
+		for (const auto& p: spread) points.push_back({p.x, CGround::GetHeightReal(p.x, p.z, false), p.z});
+		Input::GiveAt(L, units, Input::ATTACK, points, Input::SHIFT);
 		return static_cast<int>(spread.size());
 	}
 	int Area() {                     // checks: (units..., then x, y, z, radius or nil, append) as the driver spreads them

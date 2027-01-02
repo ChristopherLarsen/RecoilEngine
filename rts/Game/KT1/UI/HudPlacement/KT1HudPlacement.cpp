@@ -5,11 +5,13 @@
 
 #include "Game/KT1/Core/EconomyRules/Adjacency.h"
 #include "Game/KT1/Core/HudPlacement/SiteOrders.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <map>
 
 namespace KT1 {
@@ -98,7 +100,7 @@ protected:
 		} else if (name == "dragging") return Answer(drag.has_value());
 		else if (name == "stamping") return Answer(stamp.has_value());
 		else if (name == "armstamp") ArmStamp();
-		else if (name == "selection") { stamp.reset(); drag.reset(); }
+		else if (name == "selection") Selected();
 		else if (name == "shown") return PushShown();
 		else if (name == "contacts") {
 			lua_newtable(L);
@@ -424,6 +426,15 @@ private:
 		refusedAt = f;
 	}
 
+	// a lost unit ends neither the row being drawn nor the template in hand, as the engine keeps the building armed (KeepArmed)
+	void Selected() {
+		auto now = M::Selection();
+		std::sort(now.begin(), now.end());
+		if (!Core::Input::KeepArmed(chosen, now)) { stamp.reset(); drag.reset(); }
+		chosen = std::move(now);
+	}
+
+	std::vector<int> chosen;                       // the selection of the last event, sorted
 	std::optional<Gesture> drag;
 	std::optional<Stamp> stamp;
 	P::StampHold stampHold;

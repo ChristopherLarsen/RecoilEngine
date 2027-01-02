@@ -328,6 +328,28 @@ KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; 
 	KT1_CHECK(b.groups == 0 && b.slots.high == 0 && b.instances == 0);          // nothing shown: regrouped empty
 }
 
+KT1_CASE("RIBBON-JOIN", "a unit born or lost reads only its own line again; a large change builds all anew") {
+	Fake w;
+	RibbonBook b(PW);
+	auto units = FixtureUnits(w, 12);
+	for (int i = 0; i < 12; ++i) b.Frame(units, false, w);
+	const int regroups = b.regroups, groups = b.groups, reads = w.entryReads;
+	KT1_CHECK(regroups == 1 && groups == 12);
+	const int lost = units.back();
+	units.pop_back();
+	w.units.erase(lost);
+	b.Frame(units, false, w);
+	KT1_CHECK(b.regroups == regroups && b.groups == groups - 1);   // the others stay on the screen
+	KT1_CHECK(b.GroupKeyOf(units.front()) != 0 && b.GroupKeyOf(lost) == 0 && w.entryReads - reads <= 1);
+	units.push_back(900);
+	w.units[900] = E(900, 5000, 5000, 6000, 6000);
+	for (int i = 0; i < 2; ++i) b.Frame(units, false, w);
+	KT1_CHECK(b.regroups == regroups && b.groups == groups && b.GroupKeyOf(900) != 0);
+	units.resize(units.size() / 2);
+	b.Frame(units, false, w);
+	KT1_CHECK_EQ(b.regroups, regroups + 1);
+}
+
 // The scene of UI-150 v3: p (1) selected with two queued moves, q (2) not selected with one. Ribbons::Draw hands the book the army's
 // units while the queue-modifier key is held and none while it is not; the key itself is read in a match (ui150_check=1).
 namespace {

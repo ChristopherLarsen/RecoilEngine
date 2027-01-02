@@ -165,6 +165,13 @@ void End() {
 	s.open.clear();
 }
 
+void Forget() {
+	End();
+	s.ranges.clear();
+	s.owner = nullptr;
+	s.bytes = 0;
+}
+
 bool RangeOf(const CUnit* unit, uint32_t& start, uint32_t& count) {
 	if (!unit->beingBuilt || s.ranges.empty()) return false;
 	const auto look = UnitArtShade::BuildLookOf(unit);

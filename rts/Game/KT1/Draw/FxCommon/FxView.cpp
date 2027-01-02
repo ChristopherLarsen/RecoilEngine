@@ -77,8 +77,8 @@ void FxView::Frame(const FrameFacts& facts) {
 			states[i] = {scale > 0.0f, On(SWITCH_KEYS[i]), limiting, guard};
 	}
 	if (facts.Step() != budgetStep) {
+		budget.NewStep(facts.Step(), budgetStep);   // several steps may have gone by since the last picture
 		budgetStep = facts.Step();
-		budget.NewStep(budgetStep);
 	}
 }
 
