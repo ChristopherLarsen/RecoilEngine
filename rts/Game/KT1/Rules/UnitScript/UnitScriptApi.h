@@ -31,6 +31,7 @@ bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no
 bool ProductBay(const CUnit& maker, float3& at, bool& open);
 // a factory's finished product: the frames it is held while the model's FinishBuildLand clip clears the way; 0: no such clip, or no land unit
 int LetOut(CUnit& factory, const CUnit& product);
+void DeckUsed(int32_t carrier);   // an aircraft leaves it or has come aboard: its DeckLift clip runs to its end and back
 
 // MO10: the attach points riders of these size classes (0, 1, 2) take beside those aboard, one after the other, as offsets in the
 // transport's own space; zero: none left, or a model without points

@@ -195,14 +195,17 @@ public:
 		std::erase_if(rest, taken);
 		overrides[id] = std::move(rest);
 	}
+	void GiveWay() {                          // every action: a default key that came with an update
+		for (const auto& a: actions) GiveWay(a.id);
+	}
 	void ResetKeys(const std::string& id) {
 		if (const auto* a = Find(id)) SetKeys(id, a->keys);
 		overrides.erase(id);
 	}
 	void Swap(const std::string& a, const std::string& b) {
 		const auto ka = Keys(a), kb = Keys(b);
-		overrides[a] = kb;
-		overrides[b] = ka;
+		SetKeys(a, kb);                       // a third action on one of these keys loses it: it would answer first
+		SetKeys(b, ka);
 	}
 
 	// the engine commands that put the map in force; fills what Pressed reads

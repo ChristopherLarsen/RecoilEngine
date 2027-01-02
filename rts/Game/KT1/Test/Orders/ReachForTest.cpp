@@ -34,6 +34,17 @@ KT1_CASE("ORDER-REACH-BY-LAYER", "an attacker closes in by its first weapon that
 	KT1_CHECK(Reach(aa, SURF, false) == 0);       // nothing can take it: the caller keeps the unit's longest, as before
 }
 
+KT1_CASE("ORDER-REACH-DIVED", "a dived ship closes in to its torpedo's reach, not to its deck gun's; with no weapon for down there, to the gun's") {
+	const auto pick = [](const std::vector<Gun>& guns, bool down) {
+		return Orders::AttackWeapon(guns, [](const Gun& g) { return !g.manual; }, [down](const Gun& g) { return SubDive::ShooterLayerHasTargets(down, g.water, false); });
+	};
+	const std::vector<Gun> ship{{1200, SURF}, {520, SURF | UNDER, true}}, gunOnly{{1200, SURF, false, true}, {900, SURF}};
+	KT1_CHECK(pick(ship, false) == 0);
+	KT1_CHECK(pick(ship, true) == 1);
+	KT1_CHECK(pick(gunOnly, true) == 1);   // the special shot never counts
+	KT1_CHECK(pick({}, true) == -1);
+}
+
 KT1_CASE("CMB-004-K-REACH", "the longer special shot does not set where an attack order stops") {
 	const std::vector<Gun> commander{{15 * MU, SURF}, {22 * MU, SURF, false, true}};   // REQ CMB-004 v6 SF-CMB-4: gun 15; the fixture's special shot 22
 	KT1_CHECK(Reach(commander, SURF, false) == 15 * MU);

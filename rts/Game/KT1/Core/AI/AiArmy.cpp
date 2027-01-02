@@ -75,7 +75,7 @@ std::vector<int> Brain::WavePool(Team& t) {
 		std::vector<int> ground;
 		for (const int u : units)
 			if (!DefOf(u).move.empty()) ground.push_back(u);
-		if (static_cast<float>(ground.size()) >= A.carry_min && (t.fleetOut || !t.hasWater)) {
+		if (static_cast<float>(ground.size()) >= A.carry_min && !FleetFirst(t)) {
 			const Target c = EnemyTarget(t, "");
 			if (!c.pending) Carry(t, ground, c.x, c.z);
 			// Carry removes accepted passengers from the pool. Keep this
@@ -390,7 +390,9 @@ void Brain::Waves(Team& t) {
 		} else if (w.phase == Phase::Target && f - w.retarget > F(5)) {   // DESIGN: the Lua's
 			w.retarget = f;
 			if (!HalfIdle(alive)) continue;
-			const Target to = EnemyTarget(t, w.move);   // at the target point: on to the nearest known structure
+			const Target to = EnemyTarget(t, w.move);
+			if (to.pending) continue;   // over this frame's budget: at the next look
+			// at the target point: on to the nearest known structure
 			FormationAttack(alive, to.x, to.z);   // R6: on in formation
 			t.waves[i].goal = {to.x, to.z};
 			Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z).B("final", true));

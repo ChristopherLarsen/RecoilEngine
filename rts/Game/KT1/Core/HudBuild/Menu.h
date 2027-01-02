@@ -202,6 +202,8 @@ bool AnyPaused(const std::vector<int>& units, IsPaused isPaused) {
 inline bool Pausable(const Def& def) {
 	return def.factory || def.builder || def.CommandUnit() || def.MobileFactory() || !def.Param("eco_upgrade_to").empty();
 }
+// what the pause key holds: the build panel's units, and the missile launchers that have only the order button
+inline bool PauseKeyHolds(const Def& def) { return Pausable(def) || !def.Param("spc_silo_kind").empty(); }
 // SPC-015: mobile factories use a shifted build at a shared point beside
 // the producer. Mirror the accepted 40-elmo offset at the map boundary.
 inline float ProductSiteX(float x, float width) {

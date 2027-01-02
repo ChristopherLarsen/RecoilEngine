@@ -115,6 +115,7 @@ private:
 public:
 	void DefsRead();   // after the defs are set
 	bool Launching(int32_t unit, float holdS, int32_t born = 0) const;   // Core/Silo/Hatch.h
+	bool TubeOpen(int32_t unit, int32_t weaponDef, int32_t tube, int32_t tubes, float holdS, int32_t born) const;
 	bool Paused(const CUnit& u) const;
 	// where an interceptor of this unit is drawn to start; its flight is reckoned from the unit's middle. False: no such unit
 	bool InterceptorTube(int32_t unit, float3& out, float3& way, float3& front) const;   // for the look only: where, along what, and the launcher's front

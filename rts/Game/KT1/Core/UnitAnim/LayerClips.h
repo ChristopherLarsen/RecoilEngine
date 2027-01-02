@@ -8,6 +8,8 @@
 // that stands still while off); TConstructionUnit.lua and CConstructionUnit.lua (Water); UEA0107, URA0107, URA0104 (Land, TakeOff);
 // FactoryUnit.lua FinishBuildThread (FinishBuildLand); URS0201_script.lua TransformThread (Transform, a ship that walks ashore); Unit.lua OnStartTransportBeamUp and
 // OnDetachedFromTransport (Fold, Unfold); an upgrade's clip stands at the new unit's fraction complete.
+// DESIGN, the original has neither: CargoOpen opens a transport's clamps and bay doors while it loads or unloads, and shuts them again; DeckLift
+// goes to its end and back for each aircraft that leaves a carrier or comes aboard. Both only move what is drawn.
 
 #ifndef KT1_CORE_UNITANIM_LAYER_CLIPS_H
 #define KT1_CORE_UNITANIM_LAYER_CLIPS_H
@@ -25,8 +27,8 @@ namespace KT1::Core::UnitAnim::LayerClips {
 using ClipPlayer::Clip;
 using ClipPlayer::Track;
 
-enum Role : int32_t { RELOAD, FINISH_LAND, ACTIVATE, OPEN, PERM_OPEN, SURFACE, WATER, LAND, TAKE_OFF, UPGRADE, TRANSFORM, FOLD, UNFOLD, N_ROLE };   // saved in this order: a new role goes last
-constexpr const char* NAMES[N_ROLE] = {"Reload", "FinishBuildLand", "Activate", "Open", "PermOpen", "Surface", "Water", "Land", "TakeOff", "Upgrade", "Transform", "Fold", "Unfold"};
+enum Role : int32_t { RELOAD, FINISH_LAND, ACTIVATE, OPEN, PERM_OPEN, SURFACE, WATER, LAND, TAKE_OFF, UPGRADE, TRANSFORM, FOLD, UNFOLD, CARGO, DECK, N_ROLE };   // saved in this order: a new role goes last
+constexpr const char* NAMES[N_ROLE] = {"Reload", "FinishBuildLand", "Activate", "Open", "PermOpen", "Surface", "Water", "Land", "TakeOff", "Upgrade", "Transform", "Fold", "Unfold", "CargoOpen", "DeckLift"};
 
 // how a clip's time goes. NONE: no clip. ONCE: when the unit is built, held at its first pose until then. HELD: forward while
 // wanted, backward while not. LOOP: round while wanted, else it stands. BUILT: with the end of the unit's own construction (BuiltTime).
@@ -47,7 +49,7 @@ struct Set {
 	// the generic motion (door, activation, landing gear) leaves such a piece alone, also while its clip stands
 	bool Owns(int piece) const {
 		if (piece < 0) return false;
-		for (const int role : {ACTIVATE, OPEN, PERM_OPEN, LAND, TAKE_OFF}) if (Moves(role, piece)) return true;
+		for (const int role : {ACTIVATE, OPEN, PERM_OPEN, LAND, TAKE_OFF, CARGO, DECK}) if (Moves(role, piece)) return true;
 		return false;
 	}
 };
@@ -85,9 +87,10 @@ struct State {
 	bool aimed = false;          // a weapon of the unit has had a target
 	bool folds = false;          // the cargo's clip goes towards the folded pose
 	float foldWait = 0;          // seconds since it was picked up or set down, until the clip turns round
+	bool deck = false;           // the deck lift is on its way to its end
 };
 // `roles`: how many the record has. The clips an older one lacks stand at their start and leave the pieces alone.
-constexpr int32_t ROLES_BEFORE_FOLD = FOLD;
+constexpr int32_t ROLES_BEFORE_FOLD = FOLD, ROLES_BEFORE_CARGO = CARGO;
 template<class A> void Walk(A& a, State& s, int32_t roles = N_ROLE) {
 	int32_t n = s.layers.empty() ? 0 : roles;
 	a.I(n);
@@ -98,6 +101,8 @@ template<class A> void Walk(A& a, State& s, int32_t roles = N_ROLE) {
 	a.I(s.leaving); a.B(s.salvo); a.B(s.reloading); a.I(s.hidden); a.I(s.still); a.B(s.bay); a.B(s.aimed);
 	if (roles > ROLES_BEFORE_FOLD) { a.B(s.folds); a.F(s.foldWait); }
 	else { s.folds = false; s.foldWait = 0; }
+	if (roles > ROLES_BEFORE_CARGO) a.B(s.deck);
+	else s.deck = false;
 }
 
 // A ship with legs (Transform: 0 afloat, its end standing ashore). Its walk clips are made on the standing pose, so they play only
@@ -134,12 +139,8 @@ inline float BuiltTime(float progress, float seconds) {
 }
 
 // A hull that dives and comes up. PARITY: Unit.lua OnMotionVertEventChange: backward from the start of the dive, forward once it is up.
-// `calm`: it neither sinks nor rises
-inline float SurfaceTime(float time, float seconds, float step, bool under, bool sinks, bool calm) {
-	if (under) return 0.0f;
-	if (sinks) return Toward(time, seconds, step, false);
-	return time > 0 || calm ? Toward(time, seconds, step, true) : time;
-}
+// `below`: from the dive order until it is up again (SubDive::BelowSurface), not by its height: a long hull's radius reaches out of the water
+inline float SurfaceTime(float time, float seconds, float step, bool below) { return Toward(time, seconds, step, !below); }
 
 // the upgrade's clip: at the new unit's fraction complete; a cancelled one runs back to the first pose
 constexpr float UPGRADE_BACK_S = 2.0f;   // DESIGN: seconds the whole clip would take back

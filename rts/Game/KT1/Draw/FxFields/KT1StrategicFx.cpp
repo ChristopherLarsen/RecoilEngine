@@ -266,7 +266,6 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.tree = large.TreeOf(owner, def.ident);
 	m.look = large.ClassOf(def.ident);
 	m.model = ModelOf(MissileKind::Strategic, owner);
-	m.prep = May(StrategicEffect::Prep);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);
 }
@@ -313,7 +312,11 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 		Vec3 met{m.ev.sx, LaunchPlace(m.ev).y + look.climb_height * 0.5f, m.ev.sz};   // DESIGN: half the climb
 		if (p.phase != FlightPhase::None) met = p.pos;
 		const bool sees = SeesPos(met.x, met.z, false);
-		if (sees || who.allyTeam == m.ev.allyTeam) bursts.push_back({met, now, May(StrategicEffect::Burst)});
+		if (sees || who.allyTeam == m.ev.allyTeam) {
+			// the interceptor's own burst; the plain light only for one without
+			if (const MissileLook* own = InterceptorNear(e.id, met); own == nullptr || own->hit.empty()) bursts.push_back({met, now, May(StrategicEffect::Burst)});
+			else if (May(StrategicEffect::Burst)) PlayEffect(own->hit, met, {0.0f, 1.0f, 0.0f}, true);
+		}
 		// ui-scan UI25: the original says nothing of an intercept (its "Nuke intercepted" line, lua.nx2:lua/ui/game/vo_computer.lua,
 		// is never played): no row, ping or cue unless the option interceptwarn is on
 		if (interceptWarn) Announce(InterceptWarning(look, m.ev, ViewerOf(m.ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
@@ -352,6 +355,11 @@ void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int 
 	i.pos = i.before = {middle.x + i.tube.x, middle.y + i.tube.y, middle.z + i.tube.z};
 	i.model = ModelOf(MissileKind::Interceptor, DefName(ev.ownerDef));
 	i.trailOn = May(StrategicEffect::Trail);
+	// its weapon is no engine weapon, so nobody else plays its flash: at the tube, along it
+	i.look = large.MissileOf(MissileKind::Interceptor, DefName(ev.ownerDef));
+	if (i.look != nullptr && !i.look->launch.empty() && ev.hasTube != 0 && May(StrategicEffect::Launch)
+			&& (view->Viewer().allyTeam == ev.defenceAlly || SeesPos(ev.sx, ev.sz, false)))
+		PlayEffect(i.look->launch, i.pos, i.way);
 	if (const auto m = missiles.find(ev.missile); m != missiles.end()) {
 		float x = 0.0f, z = 0.0f;
 		SimMissileAt(m->second.ev, Time(ev.launchStep > 0 ? ev.launchStep : step), Core::Rate::StepSeconds(), x, z);
@@ -374,6 +382,7 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 	i.before = i.pos;
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
 		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr, &i.tube, &i.way);
+	if (e.step <= i.ev.launchStep) i.before = i.pos;   // it stands in its tube yet, though the match has moved it on level: drawn along the tube
 	i.hasPos = true;
 	i.trail.push_back({i.pos, Time(e.step)});
 }

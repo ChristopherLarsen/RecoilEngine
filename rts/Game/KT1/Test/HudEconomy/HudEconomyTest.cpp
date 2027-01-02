@@ -9,6 +9,9 @@
 using KT1::Test::Is;
 using KT1::Test::Race;
 
+#include <algorithm>
+#include <cmath>
+
 using namespace KT1::Core::HudEconomy;
 
 KT1_CASE("HUD-ECO-OVERLAY", "per-unit labels retain fractional rates and never give zero an income or expense sign") {
@@ -158,6 +161,16 @@ KT1_CASE("HUD-ECO-RECLAIM-ETA", "reclaim is included in balance and net and excl
 	KT1_CHECK_EQ(row.balanceIn, 50.0f);
 	KT1_CHECK(row.eta == "full in 1:02");
 	KT1_CHECK(SignedNet(-0.2f) == "0" && SignedNet(row.net) == "+8" && PlainInt(9999999.0f) == "9999999");
+	KT1_CHECK(Face(0.0f) == "0" && Face(-5.0f) == "0" && Face(999.4f) == "999" && Face(999.5f) == "1,000" && Face(1234567.0f) == "1,234,567");
+	KT1_CHECK(Face(99999990.0f) == "99,999,992" && Face(1e8f) == "99,999,999" && Face(2e9f) == "99,999,999" && Face(1e30f) == "99,999,999");
+	KT1_CHECK(FaceNet(0.0f) == "+0" && FaceNet(-0.3f) == "+0" && FaceNet(12500.0f) == "+12,500" && FaceNet(-999.0f) == "-999" && FaceNet(-1000.0f) == "-1,000" && FaceNet(-2e9f) == "-99,999,999" && FaceNet(NAN) == "+0");
+	const auto size = [](bool bulkhead, float store, float capacity, float net) {
+		return FaceSize(bulkhead, std::max({store, capacity, std::fabs(net)}), Face(store).size() + Face(capacity).size() + FaceNet(net).size(), 0);
+	};
+	KT1_CHECK(size(false, 9000, 9999, 50) == Size::Usual && size(false, 885600, 1152000, 10350) == Size::Dense && size(false, 9999999, 9999999, 1234567) == Size::Tight);
+	KT1_CHECK(size(true, 885600, 1152000, 10350) == Size::Usual && size(true, 1152000, 1152000, 10350) == Size::Dense && size(true, 9999999, 9999999, 1234567) == Size::Dense);
+	KT1_CHECK(size(false, 9999999, 9999999, 10000) == Size::Dense && size(false, 9999999, 9999999, 100000) == Size::Tight && size(true, 2e9f, 2e9f, 2e9f) == Size::Tight);
+	KT1_CHECK(FaceSize(false, 0, 0, 25) == Size::Tight && FaceSize(true, 0, 0, 25) == Size::Usual);   // Bulkhead's low line is a panel wide
 	KT1_CHECK(ReclaimFigures("0.0", "50.0", true) == "+0.0/s  total 50.0  \xC2\xB7 store full");
 	KT1_CHECK(ReclaimFigures("25.0", "50.0", false) == "+25.0/s  total 50.0");
 }

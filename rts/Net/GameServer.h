@@ -258,6 +258,7 @@ private:
 	spring_time lastBandwidthUpdate = spring_notime;
 
 	float modGameTime = 0.0f;
+	int kt1ResumeStep = -1; // KT1: the step a replay goes on from (Core/Front/ReplayClock.h); -1: from the beginning
 	float gameTime = 0.0f;
 	float startTime = 0.0f;
 	float frameTimeLeft = 0.0f;

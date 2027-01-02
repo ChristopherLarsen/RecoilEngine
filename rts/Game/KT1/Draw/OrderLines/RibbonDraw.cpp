@@ -327,7 +327,7 @@ void ReplaceFirst(std::string& s, const std::string& mark, const std::string& wi
 struct Ribbons::Impl {
 	const OG::Pow pw{EngPow};
 	OG::RibbonBook book{pw};
-	std::vector<int> units;
+	std::vector<int> units, teamUnits;
 	std::vector<uint8_t> bytes;
 	Shader::IProgramObject* shader = nullptr;
 	bool shaderShadow = false, failed = false;
@@ -563,7 +563,12 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	if (in.replay.active) {
 		m.units = in.replay.units;
 	} else if (in.shown) {                                    // GEOM.ShownUnits: the army's units, at most MAX_UNITS
-		view.TeamUnits(view.Viewer().team, m.units);
+		const int me = view.Viewer().team;
+		// PARITY audit-command-queue-display allied-lines: the allies' queues too, as in the classic look
+		for (const int t: OG::QueueTeams(me, view.TeamCount(), [&](int t) { return view.TeamsAllied(me, t); })) {
+			view.TeamUnits(t, m.teamUnits);
+			m.units.insert(m.units.end(), m.teamUnits.begin(), m.teamUnits.end());
+		}
 		const auto& hit = facts.Pointer().hit;
 		OG::LimitArmy(m.units, MAX_UNITS, hit.kind == RayHit::Unit ? hit.unitId : -1, [&](int unit) { return facts.IsSelected(unit); });
 	}

@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -255,6 +256,9 @@ inline bool DeckStart(float flat, float reach, bool shut, bool paced, int32_t fr
 inline bool DockAsksFor(bool frontIsDock, bool named, int32_t target, int32_t platform) {
 	return frontIsDock && (!named || target == platform);
 }
+// A platform's deck is shut while it is in a submerged layer: from the end of its dive until it is up again (SupComLayer::Name). Not by
+// its height: a long carrier's radius reaches out of the water. PARITY: faf-re CUnitCarrierLand.cpp:187, CUnitRefuel.cpp:387, Unit.cpp:14774
+inline bool DeckShut(std::string_view layer) { return layer == "sub" || layer == "seabed"; }
 enum class DeckStep : uint8_t { BreakOff, Descend, Store };
 inline DeckStep DeckTurn(bool inbound, bool shut, bool there, int32_t frame, int32_t due) {
 	if (!inbound || shut) return DeckStep::BreakOff;

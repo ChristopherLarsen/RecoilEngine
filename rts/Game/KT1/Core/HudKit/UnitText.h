@@ -121,6 +121,8 @@ inline std::string_view RoleName(Ident::Role role) {
 		case FactoryLand: case FactoryAir: case FactoryNaval: return "Factory";
 		case AnnexLand: case AnnexAir: case AnnexNaval: return "Support factory";
 		case Gate: return "Gateway";
+		case Gantry: return "Gantry";
+		case Teleport: return "Teleport pad";
 		case Hydro: return "Hydro power";
 		case Generator: return "Power generator";
 		case Extractor: return "Extractor";
@@ -172,8 +174,9 @@ inline std::string ClassLine(const Def& def) {
 
 inline float MapUnits(float elmos) { return elmos / ELMOS_PER_MU; }
 inline std::string Whole(float v) { return std::to_string(static_cast<int>(std::floor(v + 0.5f))); }   // DESIGN: to the nearest
+inline std::string Amount(float v) { return Thousands(static_cast<int>(std::floor(v + 0.5f))); }   // DESIGN: to the nearest; 12000 -> "12,000", never 12K
 // the card's number: whole from 100 up, one decimal under it
-inline std::string CardNumber(float v) { return v >= 100.0f ? Whole(v) : Fmt("%.1f", v); }   // DESIGN: the card's rounding
+inline std::string CardNumber(float v) { return v >= 100.0f ? Amount(v) : Fmt("%.1f", v); }   // DESIGN: the card's rounding
 
 // what the game's data says beside the definition (gamedata/int_values.lua, cmd_values.lua), handed over by the widget
 struct UnitValues { float commandRegen = 0; bool reqWater = false; };

@@ -193,6 +193,7 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 	e.seenMissile = SeenGround(env, m.gx, m.gz);
 	if (m.hasShot != 0) {
 		e.shot = 1;
+		e.shotDef = DefOf(env, m.shotOwner);
 		e.shotX = m.shotX;
 		e.shotZ = m.shotZ;
 		e.shotFromX = m.shotFromX;

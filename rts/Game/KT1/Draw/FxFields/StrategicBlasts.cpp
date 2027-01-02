@@ -66,11 +66,13 @@ void StrategicRule::WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::Lo
 
 // Outside the sim step, like the host's DisplaySink: a generator makes unsynced projectiles only. FxEvents loaded the name at game setup
 // (FxEventsNames.cpp), so this gives out no new id.
-void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
+void StrategicRule::PlayEffect(const std::string& name, const Vec3& at, const Vec3& dir, bool shotStruck) {
 	const unsigned int id = explGenHandler.LoadCustomGeneratorID(name.c_str());
 	if (id == CExplosionGeneratorHandler::EXPGEN_ID_INVALID) return;
 	const CCustomExplosionGenerator::MadeUnseen unseen(true);   // PARITY: a nuke's blast emitters have EmitIfVisible = false (effects.nx2 nuke_base, nuke_head_*, nuke_plume ...)
-	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), UpVector, 0.0f, 0.0f, 1.0f, nullptr, ExplosionHitObject());
+	using namespace Core::Projectiles;
+	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), float3(dir.x, dir.y, dir.z), 0.0f, 0.0f, 1.0f, nullptr,
+		ExplosionHitObject(shotStruck ? Struck::Shot : Struck::Nothing, shotStruck ? EndCause::Struck : EndCause::Unknown));
 }
 
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,

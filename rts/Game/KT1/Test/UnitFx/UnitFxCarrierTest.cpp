@@ -62,7 +62,7 @@ KT1_RATE_CASE("CARRIER-DUST", "dust starts as the ship comes near the ground, bu
 	c.dust = 0.9f;
 	for (int k = hz + 1; k <= 2 * hz; ++k) EmitCarrier(rig.s, rig.At(k), e, c, seen, out);
 	const int rolling = Alive(rig.s, 2.0f);
-	KT1_CHECK(rolling > 110 && rolling < 260);                    // the same a second at either rate
+	KT1_CHECK(rolling > 110 && rolling < 240);                    // the same a second at either rate
 	KT1_CHECK_EQ(static_cast<int>(out.wanted.size()), 1);
 	c.height = 0.0f;
 	EmitCarrier(rig.s, rig.At(2 * hz + 1), e, c, seen, out);
@@ -119,4 +119,13 @@ KT1_CASE("CARRIER-FLAME", "a flame grows with the thrust, points the way the noz
 	KT1_CHECK(low(300.0f, 0.0f) == 300.0f);
 	KT1_CHECK(low(300.0f, 1.0f) < low(300.0f, 0.3f) && low(300.0f, 1.0f) > 230.0f);
 	KT1_CHECK(low(10.0f, 1.0f) > -25.0f);                         // the soft light at its foot reaches a little under the ground, no flame does
+}
+
+KT1_CASE("CARRIER-COLOUR", "a ship's own flame colour stands before its race's; one that cannot be read does not") {
+	using namespace KT1::FxFields;
+	const CarrierLook race = CarrierLookOf(Faction::Hadean), own = CarrierLookOf(Faction::Hadean, "0.27,0.85,1.0"), bad = CarrierLookOf(Faction::Hadean, "blue");
+	KT1_CHECK(race.flame[0] > race.flame[2]);
+	KT1_CHECK(own.flame[0] == 0.27f && own.flame[1] == 0.85f && own.flame[2] == 1.0f);
+	KT1_CHECK(own.length == race.length && own.heat == race.heat);
+	KT1_CHECK(bad.flame[0] == race.flame[0] && bad.flame[1] == race.flame[1] && bad.flame[2] == race.flame[2]);
 }

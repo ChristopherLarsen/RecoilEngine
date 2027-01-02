@@ -50,6 +50,7 @@ struct BlueprintOrders {
 	uint32_t allowed = 0;                 // bits by CAPS place, and REPEAT_BIT
 	uint32_t pauseBit = 0;                // pause alone draws no ring 1
 	bool restricted = false;              // a selected unit states its caps
+	bool others = false;                  // something selected is no factory: no repeat then, as for its key and the build panel's button (RE UI-232)
 	static bool Lists(std::string_view list, std::string_view word) {
 		while (!list.empty()) {
 			const size_t comma = list.find(',');
@@ -71,6 +72,7 @@ struct BlueprintOrders {
 			if (has(id)) allowed |= uint32_t(1) << i;
 		}
 		if (d.factory && has(REPEAT)) allowed |= REPEAT_BIT;
+		others |= !d.factory;
 	}
 	// the list alone, as a mobile unit's (an empty list: none stated)
 	template<class Has>
@@ -79,7 +81,7 @@ struct BlueprintOrders {
 	// (the original's radar, power, stores, walls) shows none of them, only its toggles and upgrade
 	bool AnyCaps() const { return !restricted || (allowed & ~REPEAT_BIT & ~pauseBit) != 0; }
 	bool Supports(int id) const {
-		if (id == REPEAT) return (allowed & REPEAT_BIT) != 0;
+		if (id == REPEAT) return (allowed & REPEAT_BIT) != 0 && !others;
 		for (size_t i = 0; i < CAPS.size(); ++i)
 			if (id == CAPS[i].first) return (!restricted && id != PAUSE) || (allowed & (uint32_t(1) << i)) != 0;
 		return true;
@@ -516,7 +518,7 @@ inline Grid Build(const Input& in) {
 			label = (c->id == SILO_BUILD ? label : "Launch") + " \xC2\xB7 " + stock.Label();
 		}
 		const std::string action = spec ? spec->action : c->action;
-		if (in.letter && !action.empty()) {
+		if (in.letter && !action.empty() && drone < 0) {   // no key does a drone tile's click: drone_assist is its right click
 			const auto k = in.letter(action);
 			if (!k.empty()) extra += "<div class=\"tk\">" + HudKit::Esc(k) + "</div>";
 		}

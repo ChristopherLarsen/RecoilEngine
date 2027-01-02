@@ -90,6 +90,13 @@ public:
 	Counts Count(int team);
 	const Values& Now() const { return A; }
 
+	// asked by the core cases as well
+	std::vector<int> Offers(int unit);                          // its build list less what the tier rule bars now
+	Options OptionsOf(int unit);
+	bool FleetFirst(const Team& t);                             // its ferries wait for its fleet
+	struct Tiers { float land = 0, air = 0, naval = 0; float& Of(Kind k) { return k == Kind::FacLand ? land : k == Kind::FacAir ? air : naval; } };
+	Tiers FacTiers(int team);
+
 private:
 	// AiBase.cpp: shared pieces
 	float F(float seconds) const { return seconds * static_cast<float>(config.fps); }
@@ -109,10 +116,10 @@ private:
 	const Template* Tpl(const Team& t) const;
 	Event Make(const char* kind, int team);
 	void Emit(const Event& e) { world.Emit(e); }
-	Options OptionsOf(int unit);
 	bool FreePoint(float x, float z);
 	bool Spot(Team& t, int def, float ax, float az, float maxR, Vec& out);
 	void DropStale(Team& t);
+	int Ordered(Team& t, Kind kind);                            // sites reserved for one whose frame is not begun
 	BaseAreas Bases(Team& t, bool naval);
 	bool Reserved(Team& t, int def, const Vec& p);
 	void Reserve(Team& t, int unit, int def, const Vec& p);
@@ -141,8 +148,6 @@ private:
 	Eco Economy(Team& t);
 	void SetPhase(Team& t, const Counts& c, float time);
 	bool UpgradeDue(const Team& t, bool naval, float time, int mex, int ships) const;
-	struct Tiers { float land = 0, air = 0, naval = 0; float& Of(Kind k) { return k == Kind::FacLand ? land : k == Kind::FacAir ? air : naval; } };
-	Tiers FacTiers(int team);
 	int Helpers(const Team& t, int structure) const;
 	bool Withdraw(Team& t, int unit, const Vec& p);
 	void Task(Team& t, int unit);
@@ -217,7 +222,7 @@ private:
 	void ReactivePd(Team& t, int structure, float x, float z, int attacker);
 
 	// AiMain.cpp
-	void Setup(int team);
+	void Setup(int team, bool takenOver = false);
 	bool NearWater(float cx, float cz, Point2& out);
 	void LogFrame(Team& t, int f);
 	void Census(Team& t, int f);

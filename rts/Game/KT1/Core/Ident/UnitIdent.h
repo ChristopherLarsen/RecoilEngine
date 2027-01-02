@@ -38,8 +38,8 @@ enum class Role : uint8_t {
 	DeputyPod, DeputyRepair, DeputyShield, DeputyStealth,
 	// buildings; some roles above also have one (anti-air, artillery, shield, sonar, torpedo, jammer)
 	AirPad, AnnexAir, AnnexLand, AnnexNaval, EggAntiAir, EggArtillery, EggAssault, EggEngineer, EngineeringStation, FactoryAir, FactoryLand,
-	FactoryNaval, Gate, Hydro, Extractor, Fabricator, MassStorage, Omni, Optics, PointDefence, Generator, EnergyStorage, Radar,
-	StrategicDefence, StrategicLauncher, MissileDefence, MissileLauncher, Wall,
+	FactoryNaval, Gantry, Gate, Hydro, Extractor, Fabricator, MassStorage, Omni, Optics, PointDefence, Generator, EnergyStorage, Radar,
+	StrategicDefence, StrategicLauncher, Teleport, MissileDefence, MissileLauncher, Wall,
 	Unknown
 };
 inline constexpr std::array<std::string_view, static_cast<std::size_t>(Role::Unknown)> ROLES{"",
@@ -49,8 +49,8 @@ inline constexpr std::array<std::string_view, static_cast<std::size_t>(Role::Unk
 	"DEPUTY-ANTIAIR", "DEPUTY-ASSAULT", "DEPUTY-CLOAK", "DEPUTY-COMBAT", "DEPUTY-ECONOMY", "DEPUTY-ELITE", "DEPUTY-ENGINEER", "DEPUTY-JAMMER",
 	"DEPUTY-MISSILE", "DEPUTY-POD", "DEPUTY-REPAIR", "DEPUTY-SHIELD", "DEPUTY-STEALTH",
 	"AIRPAD", "ANNEX-AIR", "ANNEX-LAND", "ANNEX-NAV", "EGG-AA", "EGG-ARTY", "EGG-ASSAULT", "EGG-ENG", "ENGSTN", "FAC-AIR", "FAC-LAND",
-	"FAC-NAV", "GATE", "HYDRO", "MEX", "MFAB", "MSTOR", "OMNI", "OPTICS", "PD", "PGEN", "PSTOR", "RADAR",
-	"SMD", "SML", "TMD", "TML", "WALL"};
+	"FAC-NAV", "GANTRY", "GATE", "HYDRO", "MEX", "MFAB", "MSTOR", "OMNI", "OPTICS", "PD", "PGEN", "PSTOR", "RADAR",
+	"SMD", "SML", "TELE", "TMD", "TML", "WALL"};
 
 // a word's place in its list; no text: None; a text that is not in the list: Unknown
 template<class E, std::size_t N> constexpr E Word(const std::array<std::string_view, N>& list, std::string_view text) {

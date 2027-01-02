@@ -4,9 +4,11 @@
 // count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/UI/HudHost/HudDocument.h"
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <set>
@@ -77,6 +79,7 @@ protected:
 			{"action", "toggle_cloakjammingstealth", "counterintel"},
 			{"action", "toggle_intelshield", "intelshield"},
 			{"action", "cycle_firestate", "cyclefire"},   // audit-order-panel op-19: the original's `[`
+			{"action", "silobuild", "silobuild"},
 			{"action", "select_drones", "selectdrones"},   // port 17-131
 			{"action", "dive_all", "diveall"},        // port leaf 17-106
 			{"action", "undive_all", "surfaceall"},
@@ -135,8 +138,13 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "selection") {
-			if (popup) ClosePopup();
-			expanded = false;
+			auto now = M::Selection();
+			std::sort(now.begin(), now.end());
+			if (!Core::Input::KeepArmed(chosen, now)) {   // a lost unit closes nothing; Rebuild closes a popup no unit has any more
+				if (popup) ClosePopup();
+				expanded = false;
+			}
+			chosen = std::move(now);
 			markup.reset();
 			readyFor.clear();
 			dirty = true;
@@ -151,6 +159,7 @@ protected:
 		else if (name == "intelshield") ToggleGroup(O::ToggleGroup::IntelShield);
 		else if (name.rfind("toggle_", 0) == 0) ApplyToggle(name.substr(7));
 		else if (name == "cyclefire") CycleFire();
+		else if (name == "silobuild") BuildMissile();
 		else if (name == "selectdrones") SelectDrones();
 		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "preferhover") PreferHovered();
@@ -497,6 +506,7 @@ private:
 	Core::HudKit::OnBeat glowBeat;
 	float unshown = 0.0f;   // seconds the glows have still to move
 	bool expanded = false;
+	std::vector<int> chosen;                   // the selection of the last event, sorted
 	using Footer = std::pair<bool, bool>;
 	Footer buildButtons{};
 	static Footer BuildButtons() {
@@ -678,6 +688,13 @@ private:
 		}
 	}
 
+	void BuildMissile() {                  // ORD-025: one missile, by the button or its key
+		auto units = M::Selection();
+		std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::SILO_BUILD); });
+		if (!units.empty()) U::Give(L, units, O::SILO_BUILD, {O::SILO_QUEUE_ONE});
+		dirty = true;
+	}
+
 	void Click(int position, bool right) {
 		const auto* slot = grid.At(position);
 		if (slot == nullptr || !slot->cmd) return;
@@ -707,11 +724,7 @@ private:
 			if (!units.empty()) U::Give(L, units, O::PAUSE);
 		}
 		else if (O::GivenAtOnce(c)) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
-		else if (c.id == O::SILO_BUILD) {   // ORD-025: one missile
-			auto units = M::Selection();
-			std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::SILO_BUILD); });
-			if (!units.empty()) U::Give(L, units, c.id, {O::SILO_QUEUE_ONE});
-		}
+		else if (c.id == O::SILO_BUILD) BuildMissile();
 		else if (c.type == O::TYPE_MODE) U::Give(L, M::Selection(), c.id, {O::NextState(c, ModeOf(c.id))});
 		else if (U::ActiveId() == c.id) U::Arm(-1);       // the armed button again cancels (RE UI-130)
 		else for (const auto& b: U::ActiveButtons()) {

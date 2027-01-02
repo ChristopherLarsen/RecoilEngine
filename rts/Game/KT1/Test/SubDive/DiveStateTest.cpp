@@ -99,3 +99,25 @@ KT1_CASE("SUBDIVE-SINE-CURVE", "audit-dive-surface: the original's sine-speed di
 	}
 	KT1_CHECK(Near(SineFraction(0.5f, 0.0f), 1.0f));                  // no move: already there
 }
+
+KT1_CASE("SUBDIVE-WATER-PARTS", "a dived ship and a surface ship are not in each other's way, whatever the length of the hull") {
+	const WaterPart ship = PartOf(false, false, false), walker = PartOf(false, false, true);
+	const WaterPart down = PartOf(true, true, false), up = PartOf(true, false, false);
+	KT1_CHECK(down != ship && down != up);          // the long hull's back is near the surface: no matter
+	KT1_CHECK(up == ship);                          // a surfaced submarine meets ships
+	KT1_CHECK(down == PartOf(true, true, true));    // two dived ones meet, long or short
+	KT1_CHECK(down != walker && ship != walker);    // one on the floor meets neither
+	KT1_CHECK(PartOf(true, false, true) == ship);   // a low hull that is up is up
+}
+
+KT1_CASE("SUBDIVE-PART-FRAME", "the layer counts for the others from the end of the dive, and never changes within a step") {
+	const int from = PartFrame(100, 45.5f);
+	KT1_CHECK(from == 146);
+	KT1_CHECK(Timing(145 - 100, 45.5f).changing && !Timing(from - 100, 45.5f).changing);   // the same frame as the layer's own
+	KT1_CHECK(!DownFor(145, from, true, false) && DownFor(146, from, true, false));         // down
+	KT1_CHECK(DownFor(145, from, false, true) && !DownFor(146, from, false, true));         // up
+	// a shallow floor ends the dive within the step of frame 120: before and after that write the others find the same
+	KT1_CHECK(DownFor(120, from, true, false) == DownFor(120, PartFrameFloor(120), true, false));
+	KT1_CHECK(DownFor(121, PartFrameFloor(120), true, false));
+	KT1_CHECK(DownFor(7, 0, true, false) && !DownFor(7, 0, false, false));                  // never dived: as it was made
+}

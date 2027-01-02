@@ -288,6 +288,7 @@ void S3DModelVAO::Init()
 void S3DModelVAO::Kill()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::BlockMesh::Forget(); // KT1 hook: BlockMesh
 	instance = nullptr;
 }
 

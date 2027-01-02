@@ -48,7 +48,7 @@ public:
 		th.Reset();
 		Render();
 		if (armed) OfferTutorial();
-		else Offer();
+		else if (!host.DialogOpen()) OfferTutorial();
 	}
 	// the first run opens once the HUD's profile is there, which is after the first render
 	void Update(float dt) override {
@@ -57,7 +57,7 @@ public:
 		if (!armed || host.DialogOpen()) return;
 		armed = false;
 		if (!FirstRunDone(host)) host.Go("firstrun");
-		else Offer();
+		else if (!host.DialogOpen()) OfferTutorial();
 	}
 	// Up and Down move through the menu; Enter opens the focused entry, or Skirmish
 	bool Key(int key, bool shift) override {
@@ -224,7 +224,7 @@ private:
 	void RenderBulkhead() {
 		th.Begin();
 		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"bk-title\">" + TE("main.game_name") + "<div class=\"bk-bar\"></div></div>"
-			+ "<div class=\"bk-stamp\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div><div class=\"bk-nav\">";
+			+ "<div class=\"bk-stamp\" id=\"fe-ver\"><div class=\"bk-tester\">" + TE("main.stamp", One(Facts::GameVersion())) + "</div>" + Esc(Facts::BuildLine()) + "</div><div class=\"bk-nav\">";
 		int at = 0;
 		for (const auto& e: ENTRIES) {
 			const std::string key = std::string("main.") + e.word;
@@ -272,15 +272,6 @@ private:
 		if (!th.focus.empty()) {
 			if (auto* e = host.El(th.focus)) e->ScrollIntoView(false);
 		}
-	}
-	// the questions of the menu, one after the other
-	void Offer() {
-		if (host.DialogOpen()) return;
-		const auto after = [this] {
-			Render();                         // in the look just chosen
-			OfferTutorial();
-		};
-		if (!FirstRunDone(host) || !AskLook(host, after)) OfferTutorial();
 	}
 	// once, for a profile that finished the first run before the tutorial existed
 	void OfferTutorial() {

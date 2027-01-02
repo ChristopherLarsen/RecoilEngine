@@ -23,7 +23,7 @@ using Core::HudPlaces::MAP_CUT;
 
 constexpr float BAND = 2.0f;             // DESIGN (the mock-up's hull): dp, each band's height
 
-struct Parts { Rml::Colourb top, bottom, light, dark, cover, edge; Rml::NumericValue line, reach, hole; };
+struct Parts { Rml::Colourb top, bottom, light, dark, cover, edge; Rml::NumericValue line, reach, hole, step, stepAt; };
 
 class Plate final: public Rml::Decorator {
 public:
@@ -45,6 +45,8 @@ public:
 		PlateStyle look{colour(parts.top), colour(parts.bottom), colour(parts.light), colour(parts.dark), colour(parts.cover), colour(parts.edge),
 			parts.light.alpha > 0 || parts.dark.alpha > 0 ? whole(BAND * Density(*element)) : 0.0f, whole(element->ResolveLength(parts.line)),
 			whole(element->ResolveLength(parts.hole)), MAP_CUT * Density(*element)};
+		look.step = std::round(element->ResolveLength(parts.step));
+		look.stepAt = std::round(element->ResolveNumericValue(parts.stepAt, size.x));
 		const auto cut = box.GetBorderRadius();
 		const auto built = BuildPlate(size.x, size.y, {cut[0], cut[1], cut[2], cut[3]}, look, whole(element->ResolveLength(parts.reach)));
 
@@ -86,16 +88,18 @@ public:
 		line = length("line");
 		reach = length("reach");
 		hole = length("hole");
-		RegisterShorthand("decorator", "top, bottom, light, dark, cover, edge, line, reach, hole", Rml::ShorthandType::FallThrough);
+		step = length("step");           // see PlateStyle: how far the upper side goes down at step-at, or up (negative)
+		stepAt = RegisterProperty("step-at", "0px").AddParser("length_percent").GetId();   // from the left; percent of the width
+		RegisterShorthand("decorator", "top, bottom, light, dark, cover, edge, line, reach, hole, step, step-at", Rml::ShorthandType::FallThrough);
 	}
 	Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String&, const Rml::PropertyDictionary& given, const Rml::DecoratorInstancerInterface&) override {
 		const auto colour = [&](Rml::PropertyId id) { return given.GetProperty(id)->Get<Rml::Colourb>(); };
 		const auto length = [&](Rml::PropertyId id) { return given.GetProperty(id)->GetNumericValue(); };
-		return Rml::MakeShared<Plate>(Parts{colour(top), colour(bottom), colour(light), colour(dark), colour(cover), colour(edge), length(line), length(reach), length(hole)});
+		return Rml::MakeShared<Plate>(Parts{colour(top), colour(bottom), colour(light), colour(dark), colour(cover), colour(edge), length(line), length(reach), length(hole), length(step), length(stepAt)});
 	}
 
 private:
-	Rml::PropertyId top, bottom, light, dark, cover, edge, line, reach, hole;
+	Rml::PropertyId top, bottom, light, dark, cover, edge, line, reach, hole, step, stepAt;
 };
 
 } // namespace

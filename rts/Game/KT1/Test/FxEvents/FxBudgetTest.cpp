@@ -114,3 +114,14 @@ KT1_RATE_CASE("FXBUD-SPAWN", "pooled and unknown effects ask nothing; low settin
 	KT1_CHECK(Spawn(env, {5, 4, false}, {}, {}, Priority::Hit));
 	KT1_CHECK_EQ(r.out.spawns[2].effect, 5);
 }
+
+KT1_RATE_CASE("FXBUD-SKIPPED", "a picture that passes over the second's own step still begins the new second") {
+	Budget b;
+	b.Init({}, 1.0f);
+	const int sps = testCase.StepsPerSecond();
+	for (int i = 0; i < 1200; ++i) b.Admit(Priority::Hit);
+	b.NewStep(sps - 1, sps - 2);
+	KT1_CHECK(!b.Admit(Priority::Death));
+	b.NewStep(sps + 1, sps - 1);
+	KT1_CHECK(b.Admit(Priority::Death));
+}

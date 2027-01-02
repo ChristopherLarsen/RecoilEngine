@@ -12,6 +12,7 @@
 #include "GameServer.h"
 
 // KT1 lint: allow stock-includes-kt1 the server holds the pace rule
+#include "Game/KT1/Core/Front/ReplayClock.h"
 #include "Game/KT1/Core/HudSession/PaceRule.h"
 
 #include "GameParticipant.h"
@@ -326,6 +327,8 @@ void CGameServer::PostLoad(int newServerFrameNum)
 {
 	std::lock_guard<spring::recursive_mutex> scoped_lock(gameServerMutex);
 	serverFrameNum = newServerFrameNum;
+	if (demoReader != nullptr)
+		kt1ResumeStep = newServerFrameNum;
 
 	gameHasStarted = !PreSimFrame();
 
@@ -859,8 +862,11 @@ void CGameServer::Update()
 		// if we are not playing a demo, or have no local client, or the
 		// local client is less than <GAME_SPEED> frames behind, advance
 		// <modGameTime>
-		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED)
+		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED) {
 			modGameTime += (tdif * internalSpeed);
+			if (demoReader != nullptr) // KT1: no waiting for the recorded loading time, nor for the time played before a save
+				modGameTime = KT1::Core::Front::ReplayClock(modGameTime, demoReader->GetNextDemoReadTime(), serverFrameNum, kt1ResumeStep);
+		}
 	}
 
 	if (lastPlayerInfo < (spring_gettime() - playerInfoTime)) {

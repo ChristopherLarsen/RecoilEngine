@@ -307,6 +307,10 @@ KT1_CASE("COMMANDER-LONG-DOORS", "the long arrival opens all doors together befo
 	KT1_CHECK(lead == 0 && rest == 2.5f);
 	const CO::Ramp r = CO::Ramp::Of(0, 40, 0, 60, 30);
 	KT1_CHECK(r.Rise(0, 4) == 4 && std::fabs(r.Rise(0.2f, 4) - 2) < 0.001f && r.Rise(0.4f, 4) == 0 && r.Rise(1, 4) == 0);
+	// it waits 10 behind the hinge: level to the hinge, then down; the ship stands where it stood
+	const CO::Ramp in = CO::Ramp::Of(0, 40, 0, 60, 30, 10);
+	KT1_CHECK(in.bayZ == 30 && in.endZ == r.endZ && in.footZ == r.footZ);
+	KT1_CHECK(in.Rise(0, 4, 10) == 4 && std::fabs(in.Rise(10.0f / 60, 4, 10) - 4) < 0.001f && std::fabs(in.Rise(20.0f / 60, 4, 10) - 2) < 0.001f && in.Rise(0.5f, 4, 10) == 0);
 }
 
 KT1_CASE("COMMANDER-FLY-IN", "the ship comes from the south-east facing north, nose down, turns left in one banked arc without a jump, and is level over its place") {

@@ -318,19 +318,17 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		if (d.commandUnit) RestMounts(d);   // torso-rest (L23715): the plain script's command unit rests its mounts too
 		return d;
 	}
-	// An older install may still have the rotor model. Bind only the named
-	// R6 joints, never the old rotor pieces or a whole pod.
 	const auto modelName = cp.find("art_model");
-	if (def.name == "t3_air_gun_a" || (modelName != cp.end() && modelName->second == "t3_air_gun_a"))
+	if (in.desc.Is1("vector_rig"))   // the description's word for it: two outlets, a twin nose gun on slides, sinking feet
 		d.vtol = US::RocketVtol::Bind([&](const char* name) { return in.P(name); });
 	if (d.kind == Base::Combat) ReadAimWeapons(def, in, d);
 	if (d.vtol.Active()) {
 		if (!d.vtol.Twin() || d.base < 0 || in.P("gear1") < 0 || in.P("gear2") < 0 ||
 		    d.weapons.empty() || d.weapons[0].yaw < 0 || d.weapons[0].pitch < 0 ||
 		    d.weapons[0].barrelb < 0 || in.P("muzzle1") < 0)
-			throw content_error("incomplete T3-AIR-GUN-A vector rig");
+			throw content_error(def.name + ": vector_rig, but the model lacks some of its pieces");
 		if (d.weapons.size() > 1 && (d.weapons[1].yaw < 0 || d.weapons[1].pitch < 0 || in.P("muzzle2") < 0))
-			throw content_error("incomplete T3-AIR-GUN-A rail rig");
+			throw content_error(def.name + ": vector_rig, but the model lacks the rail gun's pieces");
 	}
 	// Spit Mound R2 encodes its parked bore in a single direction vertex.
 	// R1's empty muzzle keeps its original binding. Preserve the weapon's arc and recoil band.
@@ -557,7 +555,9 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		char name[32] = {};
 		int axis = 2;
 		float dps = 0, dps2 = 0;
-		if (std::sscanf(fire.c_str(), "%31[^:]:%d:%f:%f", name, &axis, &dps, &dps2) == 4 && axis >= 0 && axis <= 2) {
+		float after = 0;   // the fifth value, seconds
+		if (std::sscanf(fire.c_str(), "%31[^:]:%d:%f:%f:%f", name, &axis, &dps, &dps2, &after) >= 4 && axis >= 0 && axis <= 2) {
+			w.fireSpinAfter = static_cast<int>(std::max(0.0f, after) * GAME_SPEED + 0.5f);
 			w.fireSpin = in.P(name);
 			w.fireSpinAxis = axis;
 			w.fireSpinSpeed = Rad(dps);
@@ -796,6 +796,37 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 	if (set.Has(CP::BUILD_OPEN) && maker != def.customParams.end() && (maker->second == "1" || maker->second == "true")) out.productPad = in.P("pad");
 }
 
+// Cargo clamps, a deck lift and hatches only move what is drawn: a track that would take a muzzle, a turret, a cargo place or a pad along is
+// left out, so that such a clip cannot change a match.
+void CKT1UnitScript::KeepClear(const UnitDef& def, const Definition& d, CP::Clip& clip, const char* name) {
+	const auto& parts = def.LoadModel()->pieceObjects;
+	std::vector<int> read;
+	for (const auto* list : {&d.attachPoints, &d.attachMedium, &d.attachLarge}) read.insert(read.end(), list->begin(), list->end());
+	for (const WeaponDef& w : d.weapons) {
+		for (const int p : {w.turret, w.barrel, w.yaw, w.yaw2, w.pitch, w.aimFrom, w.muzzle}) if (p != d.base) read.push_back(p);
+		read.insert(read.end(), w.muzzles.begin(), w.muzzles.end());
+	}
+	// the places Carry::SlotPos reads: dock_01.., and pad1.. where that one is missing
+	const auto named = [&](const std::string& n) {
+		const auto at = std::find_if(parts.begin(), parts.end(), [&](const S3DModelPiece* p) { return p->name == n; });
+		return at != parts.end() ? static_cast<int>(at - parts.begin()) : -1;
+	};
+	constexpr int SLOTS = 32;   // DESIGN: more than any deck has
+	for (int k = 1; k <= SLOTS; ++k) {
+		const int dock = named(US::DockName(k));
+		read.push_back(dock >= 0 ? dock : named("pad" + std::to_string(k)));
+	}
+	std::erase_if(clip.tracks, [&](const CP::Track& t) {
+		const bool carries = std::any_of(read.begin(), read.end(), [&](int piece) {
+			if (piece < 0) return false;
+			for (const S3DModelPiece* p = parts[piece]; p != nullptr; p = p->parent) if (p == parts[t.piece]) return true;
+			return false;
+		});
+		if (carries) LOG_L(L_WARNING, "[KT1] UnitScript: %s: %s moves %s, which carries a muzzle or a cargo place; that track is left out", def.name.c_str(), name, parts[t.piece]->name.c_str());
+		return carries;
+	});
+}
+
 // the clips that run beside it (Core/UnitAnim/LayerClips.h), after everything else is read: which one the unit has use for, and how
 // it is driven
 void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definition& out) {
@@ -877,6 +908,8 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		out.launches = set.clips[LC::FINISH_LAND].Active();
 	}
 	if (!def.canfly) set.clips[LC::LAND] = set.clips[LC::TAKE_OFF] = {};
+	KeepClear(def, out, set.clips[LC::CARGO], LC::NAMES[LC::CARGO]);
+	KeepClear(def, out, set.clips[LC::DECK], LC::NAMES[LC::DECK]);
 	// what a spinner turns stays the spinner's; the clip only moves that piece
 	std::vector<std::pair<int, int>> spins;
 	for (size_t i = 0; i < out.spinPieces.size(); ++i) if (out.spinners) spins.emplace_back(out.spinPieces[i], out.spinAxes[i]);
@@ -893,7 +926,9 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 			case LC::PERM_OPEN: drive = LC::Drive::ONCE; break;
 			case LC::WATER:
 			case LC::FINISH_LAND:
-			case LC::TRANSFORM: drive = LC::Drive::HELD; break;
+			case LC::TRANSFORM:
+			case LC::CARGO:
+			case LC::DECK: drive = LC::Drive::HELD; break;
 			default: drive = LC::Drive::OWN; break;
 		}
 	}
@@ -923,6 +958,16 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		if (!out.carried.empty()) out.reloadWeapon = static_cast<int>(i);
 	}
 	if (out.weapons.empty()) set.drives[LC::RELOAD] = LC::Drive::NONE;
+	// the descriptor's hatches: the one over each tube
+	const auto clipFile = def.customParams.find("clips");
+	if (const std::string hatches = in.desc.Str("hatches"); !hatches.empty() && clipFile != def.customParams.end()) {
+		constexpr const char* HATCH[] = {UA::Hatches::NAME};
+		UA::Hatches::Rig rig;
+		ReadClips(clipFile->second, in.scale, HATCH, false, [&](const std::string& n) { return in.P(n); }, &rig.clip);
+		KeepClear(def, out, rig.clip, UA::Hatches::NAME);
+		UA::Hatches::Read(rig, hatches, out.weapons.size(), [&](const std::string& n) { return in.P(n); });
+		if (rig.Active()) out.hatches = std::move(rig);
+	}
 	out.hasLayers = set.Any() || !out.carried.empty();
 }
 
@@ -988,6 +1033,8 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	F.open = open == "none" ? UA::FN_OPEN_NONE : (open == "opens_once" ? UA::FN_OPEN_ONCE : UA::FN_OPEN_FUNCTION);
 	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights") || !out.gaugeBars.empty(); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
 	F.carrier = D.Is1("a_carrier"); F.cpose = D.Is1("a_cpose"); F.gear = D.Is1("a_gear"); F.h = h;
+	out.padPiece = in.P(D.Str("pad_piece"));
+	out.orbitBase = def.customParams.contains("kt1_orbitbase_child");
 	F.openS = std::max(0.0f, static_cast<float>(D.Num("a_open_s", 0)));   // anim-open-clips: the unit's open clip length
 	out.holdS = std::max(0.0f, static_cast<float>(D.Num("a_hold_s", 0)));
 	// a model with a "missile" piece has its door halves moved by the Silo rule, and t2_tml_x turns its own lids

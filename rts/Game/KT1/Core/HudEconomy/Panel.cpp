@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 
 namespace KT1::Core::HudEconomy {
 namespace {
@@ -72,6 +73,33 @@ std::string PlainInt(float value) {
 	constexpr float WHOLE_FLOAT = 8388608.0f;   // 2^23, the engine Lua number's mantissa precision
 	const float rounded = std::abs(value) >= WHOLE_FLOAT ? value : std::floor(value + 0.5f);
 	return std::to_string(static_cast<long long>(rounded));
+}
+
+namespace {
+int FaceInt(float value) {
+	if (std::isnan(value)) return 0;
+	constexpr int MOST = 99999999;          // PARITY: economy.lua fmtnum
+	constexpr float OVER = 1e8f;            // the next float; MOST itself has none
+	return std::clamp(std::stoi(PlainInt(std::clamp(value, -OVER, OVER))), -MOST, MOST);
+}
+} // namespace
+
+std::string Face(float value) { return HudKit::Thousands(FaceInt(std::max(0.0f, value))); }
+
+std::string FaceNet(float net) {
+	const int whole = FaceInt(net);
+	return (whole < 0 ? "" : "+") + HudKit::Thousands(whole);
+}
+
+// The room is measured in the theme's fonts: store, capacity and rate stand side by side on the top line, in Glass income,
+// reclaim and spending on the low one.
+Size FaceSize(bool bulkhead, float most, size_t top, size_t low) {
+	const size_t topTight = bulkhead ? 28 : 25;   // DESIGN: characters, as in 9,999,999 / 9,999,999 +1,234,567 and +10,000
+	constexpr size_t LOW_TIGHT = 24;        // DESIGN: characters, as in +9,999,999 +100 -9,999,999
+	constexpr size_t TOP_DENSE = 23;        // DESIGN: characters, as in 885,600 / 1,152,000 +10,350
+	constexpr float DENSE_FROM = 10000.0f;  // DESIGN: Glass's first step
+	if (top > topTight || (!bulkhead && low > LOW_TIGHT)) return Size::Tight;
+	return (bulkhead ? top > TOP_DENSE : most >= DENSE_FROM) ? Size::Dense : Size::Usual;
 }
 
 std::string SignedNet(float net) {

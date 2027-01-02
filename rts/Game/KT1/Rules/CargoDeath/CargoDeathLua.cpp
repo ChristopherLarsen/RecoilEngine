@@ -77,11 +77,7 @@ int LSilent(lua_State* L) {
 }
 int32_t KillerTeam(lua_State* L, int i) { return lua_isnumber(L, i) ? Int(L, i) : Doors::NO_UNIT; }
 int LDamaged(lua_State* L) {   // u, paralyzer, the attacker's team or nil
-	CargoDeath* r = Self(L);
-	const int u = Int(L, A1);
-	if (lua_toboolean(L, A2) || !r->Lethal(u)) return 0;
-	const CargoKiller::Scope killer(KillerTeam(L, A3));
-	if (Damage::CrashingSince(u) < 0) r->GroundKill(u);   // falling: FallStarted
+	Self(L)->Struck(Int(L, A1), lua_toboolean(L, A2) != 0, KillerTeam(L, A3));
 	return 0;
 }
 int LDied(lua_State* L) {   // u, the attacker's team or nil
@@ -117,6 +113,18 @@ int LFrame(lua_State* L) { Self(L)->Frame(Int(L, A1)); return 0; }
 int LNotes(lua_State* L) { Self(L)->takes = true; return Doors::PushNotes(L, Self(L)->notes); }
 
 } // namespace
+
+void CargoDeath::Struck(int32_t unit, bool paralyzer, int32_t attackerTeam) {
+	if (paralyzer || !Lethal(unit)) return;
+	const CargoKiller::Scope killer(attackerTeam);
+	if (Damage::CrashingSince(unit) < 0) GroundKill(unit);   // falling: FallStarted
+}
+
+bool CargoDeath::PassHit(const std::string&, const Blow& hit) {
+	Struck(hit.unit, hit.paralyzer, hit.attacker != NONE_THERE ? hit.attackerTeam : Doors::NO_UNIT);
+	Flush();
+	return true;
+}
 
 int CargoDeath::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int n = PassDoors::Answer(L, first, callin, {{"UnitDamaged", LDamaged, {0, 4, 9}}, {"UnitLoaded", LLoaded, {0, 3}}, {"UnitUnloaded", LUnloaded, {0}},   // DESIGN: the call-ins' arguments

@@ -194,6 +194,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
 	CR_MEMBER(diveFromSub),
+	CR_MEMBER(partFrom),
 	CR_MEMBER(depthTo),
 	CR_MEMBER(depthFrames),
 	CR_MEMBER(depthStartFrame),
@@ -1446,10 +1447,12 @@ int CSupComGroundMoveType::BlockedSquares(const float3& pos, float* cx, float* c
 
 std::vector<int> CSupComGroundMoveType::coastPolls;
 std::vector<int> CSupComGroundMoveType::arrivePolls;
+KT1::Core::Move::StepAsks CSupComGroundMoveType::coverAsks;
 
 void CSupComGroundMoveType::FlushCoastPolls()
 {
 	FlushRouteOps(); // SupComRouteFollow: searches and order ends asked for in the move update
+	FlushCoverAsks();
 	// one-line hook in CUnitHandler::Update after the move-type loop: the command AI polls of units coasting between
 	// queued points (MOV-020 R1), outside the loop, in the order they were asked for
 	if (!arrivePolls.empty()) {
@@ -1788,7 +1791,7 @@ static bool SupComMover(const CUnit* u, const CUnit* owner)
 		return false;
 	if (u->moveType->progressState != AMoveType::Active)
 		return false;
-	if (u->IsUnderWater() != owner->IsUnderWater())   // PARITY: faf-re CAiSteeringImpl.cpp:866-868, not between layers
+	if (CSupComGroundMoveType::OtherPart(*u, *owner))   // PARITY: faf-re CAiSteeringImpl.cpp:866-868, not between layers
 		return false;
 
 	return KT1::Core::Move::Moves(u->speed.SqLength2D(), GAME_SPEED);
@@ -3289,24 +3292,44 @@ void CSupComGroundMoveType::CoverCrossHold()
 	// covered with an open lane, the move goes on to the goal itself (StartMoving classifies it anew)
 	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
 	if (KT1::Core::Move::CrossHoldRecheck(coverHolding, due)) {
-		coverRecheckFrame = gs->frameNum;
-		const float3 goal = coverFor;
-		ClassifyCoveredGoal(goal);
-		if (KT1::Core::Move::CrossHoldReleases(coveredGoal)) {
-			if (YieldLog())
-				LOG("[SupComSteer] f=%d unit %d: the crowd at its covered goal (%.0f, %.0f) left: the hold ends, on to the goal", gs->frameNum, owner->id, goal.x, goal.z);
-			coveredGoal = COVERED_NONE;
-			coverCrossOk = false;
-			coverHolding = false;
-			StartMoving(goal, COVER_CROSS_RADIUS);
-			return;
-		}
+		// this pass runs on worker threads, where a new move may not ask for its path: FlushCoverAsks looks, later in this step
+		coverAsks.Add(owner->id);
 	}
 
 	pathingArrived = false;
 	if (!coverHolding && YieldLog())
 		LOG("[SupComSteer] f=%d unit %d at its stop beyond the covered goal (%.0f, %.0f): the order held (R4)", gs->frameNum, owner->id, coverFor.x, coverFor.z);
 	coverHolding = true;
+}
+
+// the looks asked for by CoverCrossHold, serially after the move loop. Code review, 2 January 2027: two units released in one step asked
+// for their paths at once from two threads, so the path numbers, and the order of the searches, hung on the threads
+void CSupComGroundMoveType::FlushCoverAsks()
+{
+	for (const int id: coverAsks.Take()) {
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->isDead)
+			continue;
+		if (CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType); mt != nullptr)
+			mt->CoverHoldLook();
+	}
+}
+
+void CSupComGroundMoveType::CoverHoldLook()
+{
+	if (!coverHolding || coveredGoal != COVERED_CROSS || progressState != Active || owner->GetTransporter() != nullptr)
+		return;   // the move ended since
+	coverRecheckFrame = gs->frameNum;
+	const float3 goal = coverFor;
+	ClassifyCoveredGoal(goal);
+	if (!KT1::Core::Move::CrossHoldReleases(coveredGoal))
+		return;
+	if (YieldLog())
+		LOG("[SupComSteer] f=%d unit %d: the crowd at its covered goal (%.0f, %.0f) left: the hold ends, on to the goal", gs->frameNum, owner->id, goal.x, goal.z);
+	coveredGoal = COVERED_NONE;
+	coverCrossOk = false;
+	coverHolding = false;
+	StartMoving(goal, COVER_CROSS_RADIUS);
 }
 
 // KT1: near a goal that parked units cover. On the way there it goes round crowds and plans round those who stand in the way as to any goal: a
@@ -4708,6 +4731,27 @@ bool CSupComGroundMoveType::BelowSurface() const
 	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::BelowSurface(subOrdered, IsDiving());
 }
 
+// reads only what no step changes for this frame (partFrom), so any thread may ask while others take their steps
+bool CSupComGroundMoveType::OtherPart(const CUnit& a, const CUnit& b)
+{
+	using namespace KT1::Core::SubDive;
+	const auto part = [](const CUnit& u) {
+		if (u.moveDef != nullptr && u.moveDef->isSubmarine) {
+			if (const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType); mt != nullptr && mt->submarine)
+				return PartOf(true, mt->diveDepth > 0.0f && DownFor(gs->frameNum, mt->partFrom, mt->subOrdered, mt->diveFromSub), false);
+		}
+		return PartOf(false, false, u.IsUnderWater());
+	};
+	return part(a) != part(b);
+}
+
+bool CSupComGroundMoveType::DivedPast(const CSolidObject* a, const CSolidObject* b)
+{
+	if (a == nullptr || b == nullptr || a->moveDef == nullptr || b->moveDef == nullptr || !(a->moveDef->isSubmarine || b->moveDef->isSubmarine))
+		return false;
+	return OtherPart(*static_cast<const CUnit*>(a), *static_cast<const CUnit*>(b));   // a solid object with a move def is a unit
+}
+
 bool CSupComGroundMoveType::DeckGunShut(float openFrames) const
 {
 	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::DeckGunShut(subOrdered, diveFromSub, gs->frameNum - depthStartFrame, depthFrames, openFrames);
@@ -4735,6 +4779,7 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 
 	// a reversal part-way takes the matching part of the full time
 	depthFrames = (diveDepth > 0.0f)? std::min(diveFrames, diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
+	partFrom = KT1::Core::SubDive::PartFrame(depthStartFrame, depthFrames);
 }
 
 bool CSupComGroundMoveType::ParityReverse() const
@@ -5138,6 +5183,7 @@ void CSupComGroundMoveType::SnapToLayer()
 		if (subOrdered && IsDiving() && KT1::Core::SubDive::FloorEndsDive(true, CurrentDepth(), depthTo, floor, floorClearance)) {
 			liftDepth = KT1::Core::SubDive::AvailableDepth(floor, floorClearance);
 			depthFrames = 0.0f;
+			partFrom = KT1::Core::SubDive::PartFrameFloor(gs->frameNum);
 		}
 		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, 0.0f);
 		if (subOrdered && !IsDiving() && height > -CurrentDepth())
@@ -6097,7 +6143,7 @@ bool CSupComGroundMoveType::GapHasStander(const float3& at, const float3& dir, f
 
 		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 
-		if (mt == nullptr || mt->progressState == Active || mt->scYielding || u->GetTransporter() != nullptr)
+		if (mt == nullptr || mt->progressState == Active || mt->scYielding || u->GetTransporter() != nullptr || DivedPast(u, owner))
 			continue;
 
 		const float3 to = (u->pos - at) * XZVector;
@@ -7073,7 +7119,7 @@ template<class Faces> KT1::Core::Move::CrossChoice CSupComGroundMoveType::GiveWa
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: units) {
-		if (u == owner || u->IsUnderWater() != owner->IsUnderWater())
+		if (u == owner || OtherPart(*u, *owner))
 			continue;
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
 			continue;
@@ -7733,7 +7779,7 @@ bool CSupComGroundMoveType::YieldSpotFree(const float3& p) const
 	quadField.GetUnitsExact(qfQuery, p, HalfSize() + SQUARE_SIZE * 0.5f, false);
 
 	for (const CUnit* u: *qfQuery.units) {
-		if (u != owner)
+		if (u != owner && !DivedPast(u, owner))
 			return false;
 	}
 	return true;
@@ -7877,7 +7923,7 @@ void CSupComGroundMoveType::CheckYield()
 
 		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
 
-		if (mt == nullptr || !mt->CanYield())
+		if (mt == nullptr || !mt->CanYield() || DivedPast(u, owner))
 			continue;
 
 		const float3 d = (u->pos - pos) * XZVector;
@@ -7965,7 +8011,7 @@ bool CSupComGroundMoveType::MakeWay(const CSupComGroundMoveType* mover)
 		quadField.GetUnitsExact(qfQuery, p, HalfSize() + SQUARE_SIZE * 0.5f, false);
 
 		for (const CUnit* u: *qfQuery.units) {
-			if (u != owner)
+			if (u != owner && !DivedPast(u, owner))
 				return false;
 		}
 		return true;

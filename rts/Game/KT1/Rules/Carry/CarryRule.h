@@ -38,6 +38,8 @@ public:
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	bool PassGone(const std::string& name, const UnitGone& gone) override;
+	bool PassBlow(const std::string& name, Blow& blow) override;
+	bool PassHit(const std::string& name, const Blow& hit) override;
 	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	bool PassHears(const std::string& name, const OrderAsk& order) override;
 	void PushLua(lua_State* L) override;
@@ -73,6 +75,8 @@ public:
 	void Pend(int32_t c, int32_t a, bool dock = false);
 	void CancelLandings(int32_t c);
 	bool IsCarrier(int32_t c) const;
+	static bool DeckShut(const CUnit& platform);
+	void RaiseDeck(int32_t carrier);   // a launch or load order brings a dived carrier up
 	float FreePlaces(int32_t c) const;
 	float LandingRoom(int32_t c, bool countPending) const;   // unfinished builds reserve slots from their first frame
 	bool AllowCargoOrder(const OrderIn& o);

@@ -74,41 +74,31 @@ std::string Decimal(float value) {
 	return buffer;
 }
 
-std::string ReclaimNumber(float value) {
-	return std::abs(value) >= 100.0f ? E::PlainInt(value) : Decimal(value);   // DESIGN: economy-panel reclaim precision
-}
-
-// The card's face as the original's economy.lua: whole numbers, no abbreviation or separators, fmtnum's clamp
-// (0..99999999). The inspector keeps exact values with thousands separators.
-constexpr float FACE_MAX = 99999999.0f;   // PARITY: economy.lua fmtnum
-std::string Amount(float value, bool compact = true) {
-	if (compact) return E::PlainInt(std::clamp(value, 0.0f, FACE_MAX));
-	if (value < 0.0f) return "-" + Amount(-value, compact);
+// The inspector and the reclaim totals: exact, with thousands separators
+std::string Amount(float value) {
+	if (value < 0.0f) return "-" + Amount(-value);
 	auto digits = E::PlainInt(value);
 	for (size_t i = digits.size(); i > 3; i -= 3) digits.insert(i - 3, ",");
 	return digits;
 }
 
-std::string Net(float value, bool compact = true) {
-	if (compact) {   // PARITY: economy.lua string.format("%+d", income - expense): "+0" at zero
-		const std::string n = E::PlainInt(std::clamp(value, -FACE_MAX, FACE_MAX));
-		return n[0] == '-' ? n : "+" + n;
-	}
+std::string ReclaimNumber(float value) {
+	return std::abs(value) >= 100.0f ? Amount(value) : Decimal(value);   // DESIGN: economy-panel reclaim precision
+}
+
+std::string Net(float value) {
 	if (std::abs(value) < 1000.0f) return E::SignedNet(value);
-	return (value > 0.0f ? "+" : "") + Amount(value, compact);
+	return (value > 0.0f ? "+" : "") + Amount(value);
 }
 
 // Bulkhead: a sign on every change, zero too, and thousands separated
 std::string Signed(float value) {
-	const std::string digits = Amount(std::min(std::abs(value), FACE_MAX), false);
+	const std::string digits = E::Face(std::abs(value));
 	return (value < 0.0f && digits != "0" ? "\xE2\x88\x92" : "+") + digits;
 }
-std::string Spent(float value) { return "\xE2\x88\x92" + Amount(std::clamp(value, 0.0f, FACE_MAX), false); }
+std::string Spent(float value) { return "\xE2\x88\x92" + E::Face(value); }
 
-std::string Flow(float value, const char* maxText, float maxValue) {
-	if (maxText != nullptr && value >= maxValue) return maxText;
-	return Amount(std::max(0.0f, value));
-}
+std::string Flow(float value, bool limited, float limit) { return E::Face(limited ? std::min(value, limit) : value); }
 
 void Text(Rml::Element* element, const Rml::String& text) {
 	if (element != nullptr && element->GetInnerRML() != text) element->SetInnerRML(text);
@@ -127,37 +117,31 @@ void Role(Rml::Element* element, const char* prefix, const char* const (&names)[
 }
 
 std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Readout& row,
-		bool bulkhead, bool efficiency, bool warningsOff, const char* flash, const char* forcedEta, const char* maxText, float maxValue) {
-	bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= 10000.0f;
-	if (bulkhead) {                          // the top line's place is fixed: smaller figures when it holds more than this
-		constexpr size_t FITS = 23;          // DESIGN: characters, as in 885,600 / 1,152,000 +10,350
-		dense = Amount(row.store, false).size() + Amount(row.capacity, false).size() + Amount(std::abs(row.net), false).size() + 1 > FITS;
-	}
-	el.card->SetClass("dense", dense);
-	if (bulkhead) {
-		Text(el.store, Amount(std::clamp(row.store, 0.0f, FACE_MAX), false));
-		Text(el.capacity, Amount(std::clamp(row.capacity, 0.0f, FACE_MAX), false));
-	} else {
-		Text(el.store, Amount(row.store));
-		Text(el.capacity, Amount(row.capacity));
-	}
-	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : bulkhead ? Signed(row.net) : Net(row.net));   // DESIGN: percent
+		bool bulkhead, bool efficiency, bool warningsOff, const char* flash, const char* forcedEta, bool limited, float limit) {
+	const auto store = E::Face(row.store), capacity = E::Face(row.capacity), net = E::FaceNet(row.net);
+	const auto income = Flow(row.income, limited, limit), spend = Flow(row.spend, limited, limit), reclaimed = E::Face(raw.reclaim);
+	const auto size = E::FaceSize(bulkhead, std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}),
+		store.size() + capacity.size() + net.size(), income.size() + spend.size() + reclaimed.size() + 3);   // three signs
+	el.card->SetClass("dense", size == E::Size::Dense);
+	el.card->SetClass("tight", size == E::Size::Tight);
+	Text(el.store, store);
+	Text(el.capacity, capacity);
+	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : bulkhead ? Signed(row.net) : net);   // DESIGN: percent
 	Text(el.unit, efficiency ? "eff." : "/s");
 	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(E::ShownRole(row)));
 	if (flash != nullptr) HudKit::Style(*el.rate, "color", flash);
 	else el.rate->RemoveProperty("color");
-	const auto spend = Flow(row.spend, maxText, maxValue);
-	const bool capped = maxText != nullptr && std::max(row.income, row.spend) >= maxValue;
+	const bool capped = limited && std::max(row.income, row.spend) >= limit;
 	if (bulkhead && !capped) {
 		Text(el.income, Signed(row.income));
 		Text(el.expense, Spent(row.spend));
 		HudKit::Class(el.card->GetId() + "-rec", "hidden", E::PlainInt(raw.reclaim) == "0");
 	} else {
-		Text(el.income, "+" + Flow(row.income, maxText, maxValue));
+		Text(el.income, "+" + income);
 		Text(el.expense, std::string(row.requested ? "REQ " : "") + "-" + spend);   // PARITY: economy.lua "-%d", "-0" too
 	}
 	el.expense->SetClass("requested", row.requested);
-	Text(el.reclaim, "+" + Amount(raw.reclaim));   // PARITY: economy.lua '+' .. fmtnum(reclaimRate)
+	Text(el.reclaim, "+" + reclaimed);   // PARITY: economy.lua '+' .. fmtnum(reclaimRate), with commas
 	Width(el.fill, row.fill);
 	Width(el.balanceIn, row.balanceIn);
 	Width(el.balanceOut, row.balanceOut);
@@ -216,13 +200,13 @@ std::string Inspector(const Focus& focus, const E::Resource& raw, const E::Reado
 	const auto line = [&](const char* label, const std::string& value) {
 		result += std::string("<div class=\"eco-detail-line\"><span>") + value + "</span>" + label + "</div>";
 	};
-	const auto rate = [](float n) { return Amount(n, false) + "/s"; };
+	const auto rate = [](float n) { return Amount(n) + "/s"; };
 	std::string note;
 	if (key == "store" || key == "gauge" || key == "status") {
-		line("Stored", Amount(row.store, false));
-		line("Capacity", Amount(row.capacity, false));
+		line("Stored", Amount(row.store));
+		line("Capacity", Amount(row.capacity));
 		if (key != "status") line("Fill", E::PlainInt(row.fill) + "%");
-		line("Net", Net(row.net, false) + "/s");
+		line("Net", Net(row.net) + "/s");
 		if (row.limiting) {
 			line("Work share", std::to_string(E::WorkPercent(*row.limiting)) + "%");
 			if (other.limiting) line("Combined share", std::to_string(E::WorkPercent(std::min(*row.limiting, *other.limiting))) + "%");
@@ -243,7 +227,7 @@ std::string Inspector(const Focus& focus, const E::Resource& raw, const E::Reado
 			note = raw.fullReclaimers > 0.0f ? "Storage full. Reclaimers are waiting." : "Production excludes reclaim.";
 		} else {
 			line(row.requested ? "Requested" : "Spending", rate(row.spend));
-			line("Net", Net(row.net, false) + "/s");
+			line("Net", Net(row.net) + "/s");
 			line("Efficiency", E::PlainInt(100.0f * row.efficiency) + "%");
 			note = key == "bal" ? "Income extends left. Spending extends right." :
 				(efficiency ? "Click to show net income." : "Click to show efficiency.");
@@ -275,7 +259,7 @@ std::string SourcesBox(size_t resource, const E::Resource& raw, const E::Readout
 		line(label, one.amount > 0.0f || (material && one.amount == 0.0f && std::string_view(one.text) == "converters") ? Signed(one.amount) : Spent(-one.amount));
 	}
 	if (!material && from->convertersOff > 0)
-		out += "<div class=\"eco-detail-note\">" + HudData::T("hud.eco.converters_need", {{"n", Amount(from->convertersNeed, false)}}) + "</div>";
+		out += "<div class=\"eco-detail-note\">" + HudData::T("hud.eco.converters_need", {{"n", Amount(from->convertersNeed)}}) + "</div>";
 	return out;
 }
 
@@ -468,7 +452,7 @@ private:
 			const char* blink = i == 0 ? fullFlash.Next(rows[i].storeFull && !warningsOff, rows[i].net < 0.0f)
 				: lowFlash.Next(rows[i].lowFlash && !warningsOff);
 			reclaim[i] = ApplyRow(*card, viewed.resources[i], rows[i], bulkhead, efficiency[i], warningsOff, bulkhead && !classic ? nullptr : blink,
-				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f);
+				forced[i] ? forced[i]->c_str() : nullptr, limit.has_value(), limit ? std::strtof(limit->c_str(), nullptr) : 0.0f);
 		}
 	}
 

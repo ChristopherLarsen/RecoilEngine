@@ -310,6 +310,20 @@ KT1_CASE("UFXW-FOOT-RULES", "six legs: every second contact; far contacts skip; 
 	KT1_CHECK_EQ(w.counted, 0);
 }
 
+KT1_CASE("UFXW-WRECK-AFLOAT", "a wreck afloat or sinking leaves no trail; one that falls over water does") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	rig.scene.groundY = -40.0f;
+	std::vector<Fx::FeatureFxSample> wrecks(2);
+	wrecks[0].pos = {0, 0, 0};
+	wrecks[1].pos = {0, -20, 0};
+	EmitWreckTrails(rig.s, rig.At(3), e, wrecks);
+	KT1_CHECK_EQ(rig.counters.wreckTrail, 0u);
+	wrecks[1].pos = {0, 20, 0};
+	EmitWreckTrails(rig.s, rig.At(6), e, wrecks);
+	KT1_CHECK_EQ(rig.counters.wreckTrail, 1u);
+}
+
 KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wrecks in the air and high fast aircraft trail") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();

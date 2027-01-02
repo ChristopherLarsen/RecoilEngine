@@ -8,6 +8,7 @@
 #include "HudUnitReads.h"
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Ident/UnitIdent.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
@@ -266,10 +267,27 @@ std::vector<float> Params(lua_State* L, int from, int count) {
 static GivenFn given = nullptr;
 void OnGiven(GivenFn fn) { given = fn; }
 void NoteGiven(unsigned char options) { if (given != nullptr) given(options); }
-void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options) {
-	if (units.empty() || gs->PreSimFrame() || gs->noHelperAIs) return;
+static bool MayGive(lua_State* L, const std::vector<int>& units) {
+	if (units.empty() || gs->PreSimFrame() || gs->noHelperAIs) return false;
 	const int team = CLuaHandle::GetHandleCtrlTeam(L);
-	if (!gu->GetMyPlayer()->CanControlTeam(team) && (gu->spectating || team != gu->myTeam || team < 0)) return;
+	return gu->GetMyPlayer()->CanControlTeam(team) || !(gu->spectating || team != gu->myTeam || team < 0);
+}
+void GiveAt(lua_State* L, const std::vector<int>& units, int id, const std::vector<std::vector<float>>& points, unsigned char options) {
+	if (points.empty() || !MayGive(L, units)) return;
+	const auto most = static_cast<size_t>(Core::Input::OrdersPerMessage(static_cast<int>(units.size()), static_cast<int>(points.front().size())));
+	if (most == 0) return;                 // more units than one message names: Give would fail too
+	std::vector<Command> commands;
+	for (size_t i = 0; i < points.size(); ++i) {
+		Command& c = commands.emplace_back(id, options);
+		for (const float p: points[i]) c.PushParam(p);
+		if (commands.size() < most && i + 1 < points.size()) continue;
+		selectedUnitsHandler.SendCommandsToUnits(units, commands);
+		commands.clear();
+	}
+	if (given != nullptr) given(options);
+}
+void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options) {
+	if (!MayGive(L, units)) return;
 	Command c(id, options);
 	for (const float p: params) c.PushParam(p);
 	selectedUnitsHandler.SendCommandsToUnits(units, {c});

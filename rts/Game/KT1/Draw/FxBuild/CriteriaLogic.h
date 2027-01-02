@@ -127,6 +127,9 @@ constexpr float ARC_FLASH_SIZE1 = 5.0f;      // DESIGN
 constexpr float ARC_FLASH_ALPHA = 0.8f;      // DESIGN
 // the dying model's cull sphere: this many unit radii plus the height
 constexpr float GHOST_CULL_RADII = 3.0f;     // DESIGN
+// a hull that stood this long after the kill was its death to see (an animation, a giant's delay): no stand-in after it.
+// A shorter one only waited to be removed (0.3 s on land), and the body still has to stand until the blast
+constexpr float HULL_DEATH_S = 0.5f;         // DESIGN
 // death marks kept for the Lua decals until they are taken
 constexpr size_t MARKS_WAITING_MAX = 800;    // DESIGN: gfx_scorch.lua's cap of marks at its highest setting (400 x 2)
 // camera shake wobble (gfx_criteria_shake.lua)
@@ -180,6 +183,7 @@ struct CriteriaEnv {
 	float (*ground)(const void*, float, float) = nullptr;     // where a thrown chunk lands
 	Core::Fx::Vec3 eye;                      // the camera: far chunks do not smoke
 	int32_t sourceStep = -1;
+	bool (*hull)(const void*, int32_t, int32_t) = nullptr;    // the killed unit (id, def) is still in the game, and drawn as itself
 	WispState (*wreck)(const void*, int32_t, WispOwner&, Core::Fx::Vec3&) = nullptr;
 	bool Visible(const Core::Fx::Vec3& pos) const { return seen == nullptr || seen(pos.x, pos.y, pos.z); }
 };

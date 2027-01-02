@@ -27,7 +27,7 @@ constexpr CriteriaPool POOL_ORDER[] = {CriteriaPool::Smoke, CriteriaPool::Spark,
 constexpr float HEADING_DEGREES = 180.0f / 32768.0f;   // DESIGN: degrees per unit of engine heading
 constexpr float BURN_MIN_S = 0.05f;       // DESIGN: the dying model's burn takes at least this
 
-// the dying model: the engine's full draw, then a multiply pass that burns it toward the wreck's tint as the main blast nears
+// the dying model, where the unit's own hull has gone: the engine's full draw, then a multiply pass that burns it toward the wreck's tint as the main blast nears
 void DrawGhost(const Dying& g, const CriteriaConfig& c, float now) {
 	glPushMatrix();
 	glTranslatef(g.pos.x, g.pos.y, g.pos.z);
@@ -136,7 +136,7 @@ void System::DrawDying() {
 	using namespace GL::State;
 	auto state = GL::SubState(DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL), DepthMask(GL_TRUE));
 	for (const Dying& g : criteria.dying) {
-		if (clock.now > g.until || !DrawSight::PosSeen(g.pos.x, g.pos.y, g.pos.z)) continue;
+		if (g.hull || clock.now > g.until || !DrawSight::PosSeen(g.pos.x, g.pos.y, g.pos.z)) continue;
 		if (drawCull && !camera->InView(float3(g.pos.x, g.pos.y, g.pos.z), g.radius)) continue;
 		DrawGhost(g, config.criteria, clock.now);
 	}

@@ -75,6 +75,16 @@ int LStation(lua_State* L) {
 	else lua_pushnil(L);
 	return 2;   // DESIGN: the values pushed
 }
+int LPad(lua_State* L) {   // (u): a teleport pad's charge, how many of its lights are on and the disc's radius; none: no pad
+	const Abilities* r = Self(L);
+	const auto it = r->state.pads.find(Int(L, A1));
+	const auto lit = r->padLights.find(Int(L, A1));
+	if (it == r->state.pads.end()) return 0;
+	lua_pushnumber(L, it->second.task ? it->second.task->progress : 0.0f);
+	lua_pushnumber(L, static_cast<float>(lit != r->padLights.end() ? lit->second : 0));
+	lua_pushnumber(L, it->second.radius);
+	return 3;   // DESIGN: the values pushed
+}
 int LFixed(lua_State* L) {   // (team, seconds | nil): a development build's build time
 	Abilities* r = Self(L);
 	if (lua_isnumber(L, A2)) r->fixed[Int(L, A1)] = lua_tofloat(L, A2);
@@ -127,7 +137,7 @@ int LInstalled(lua_State* L) {
 
 void Abilities::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"SetUpgrades", LSetUpgrades}, {"SetRebuild", LSetRebuild}, {"Carrier", LCarrier}, {"SetRate", LSetRate},
-		{"Drones", LDrones}, {"Station", LStation}, {"Fixed", LFixed}, {"Now", LNow}, {"Upgraded", LUpgraded}, {"Slot", LSlot},
+		{"Drones", LDrones}, {"Station", LStation}, {"Fixed", LFixed}, {"Pad", LPad}, {"Now", LNow}, {"Upgraded", LUpgraded}, {"Slot", LSlot},
 		{"Installed", LInstalled}, {"Names", LNames}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }

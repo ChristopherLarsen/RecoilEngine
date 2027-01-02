@@ -222,19 +222,25 @@ private:
 		}
 	}
 	std::map<int, float> flashes;
+	bool replayBoard = true;                       // Bulkhead, in a replay: the board is open
 	bool Visible() const {
 		const auto* e = HudKit::El("score");
 		return !hidden && e != nullptr && !e->IsClassSet("hidden");
 	}
 	void Toggle() {
 		if (hidden) return;
+		if (Bulkhead() && M::Replay()) {           // a replay's board starts open each time and leaves the setting for live matches alone
+			replayBoard = !replayBoard;
+			since = REFRESH;
+			return;
+		}
 		Open(Bulkhead() ? !Kept() : !Visible());
 	}
 	// The Bulkhead look: the line is always there. The list opens while the mouse is on it, and the Score button keeps it open; one who
 	// watches has the board, open as in the other look.
 	static bool Watching() { return M::Spectating() || M::Replay(); }
 	static const char* KeptKey() { return Bulkhead() && !Watching() ? "scorekept" : "scoreopen"; }
-	bool Kept() const { return Watching() ? M::Replay() || !ProfileIs("scoreopen", false) : ProfileIs("scorekept", true); }
+	bool Kept() const { return M::Replay() ? replayBoard : Watching() ? !ProfileIs("scoreopen", false) : ProfileIs("scorekept", true); }
 	bool Hovers() const {
 		if (hidden) return false;
 		for (auto* e = HudKit::Hover(); e != nullptr; e = e->GetParentNode())
@@ -357,13 +363,14 @@ private:
 		}
 		for (const auto& row: view->rows) Figures(row, look);
 		if (Bulkhead()) ReplayHead(*view);
-		Class("sb-spec", "hidden", !M::Spectating());
+		// a replay in Bulkhead has "Watch as" in the bar at the top
+		Class("sb-spec", "hidden", !M::Spectating() || (M::Replay() && HudKit::El("rh-eyes") != nullptr));
 		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
 		HudKit::Text("sb-mode", "Material / Power: " + (look.mode == Score::Mode::Stored ? std::string("stored") : modeText));
 	}
 
 	// Bulkhead, watching (the mock-up): each team's score with its share of the whole, or the viewed army's own figures while
-	// watching as that player
+	// watching as that player. Half stands on each side of "Watch as" (HudSpecbar's)
 	void ReplayHead(const HudScoreView& view) {
 		Class("replayhead", "hidden", !look.observer || hidden);
 		if (!look.observer) return;
@@ -381,26 +388,29 @@ private:
 		auto& lead = Core::HudSpecbar::WhoLeads().now;     // the graph over the replay bar has room for two sides
 		if (constexpr size_t PAIR = 2; sides.size() == PAIR) lead = {share(sides.begin()->second), sides.begin()->second.colour, sides.rbegin()->second.colour};
 		else lead.reset();
-		std::string out;
+		std::array<std::string, 2> half;      // left, right
 		if (look.player >= 0) {
 			for (const auto& row: view.rows) {
 				if (row.team != look.player) continue;
-				out += "<div class=\"rh-side\"><div class=\"rh-name\" style=\"color: " + Colour(row) + ";\">" + Esc(row.name) + "</div>";
-				static constexpr const char* KIND[] = {"rh-r1", "rh-r2"};
-				for (size_t i = 0; i < row.resources.size(); ++i)
-					out += std::string("<span class=\"") + KIND[i] + "\">+" + Format(Score::Figure(row.resources[i], Score::Mode::Income)) + " ("
-						+ Format(Score::Figure(row.resources[i], Score::Mode::Stored)) + ")</span>";
-				out += "<span class=\"rh-u\">" + Whole(row.count.value_or(0.0f)) + " units</span></div>";
+				static constexpr std::array<const char*, 2> KIND{"rh-r1", "rh-r2"};
+				static_assert(KIND.size() == half.size());
+				for (size_t i = 0; i < std::min<size_t>(row.resources.size(), half.size()); ++i)
+					half[i] = std::string("<div class=\"rh-side rh-own\"><span class=\"") + KIND[i] + "\">+"
+						+ Format(Score::Figure(row.resources[i], Score::Mode::Income)) + " (" + Format(Score::Figure(row.resources[i], Score::Mode::Stored))
+						+ ")</span></div>";
+				half.back() += "<div class=\"rh-side rh-own\"><span class=\"rh-u\">" + Whole(row.count.value_or(0.0f)) + " units</span></div>";
 			}
 		} else {
 			int number = 0;
 			for (const auto& [ally, side]: sides) {
-				out += "<div class=\"rh-side\"><div class=\"rh-top\"><span class=\"rh-score\">" + Format(side.score) + "</span><span class=\"rh-team\">"
+				auto& to = half[static_cast<size_t>(number) < (sides.size() + 1) / half.size() ? 0 : 1];
+				to += "<div class=\"rh-side\"><div class=\"rh-top\"><span class=\"rh-score\">" + Format(side.score) + "</span><span class=\"rh-team\">"
 					+ Esc(HudData::T("lobby.team", {{"1", std::to_string(++number)}})) + "</span></div><div class=\"rh-bar\"><div class=\"rh-share\" style=\"width: "
 					+ HudKit::Number(100.0f * share(side), "%.1f") + "%; background-color: " + side.colour + ";\"></div></div></div>";   // DESIGN: percent
 			}
 		}
-		HudKit::Text("replayhead", out);
+		HudKit::Text("rh-left", half.front());
+		HudKit::Text("rh-right", half.back());
 	}
 
 	std::string List(const HudScoreView& view) {   // in the order of the marks, a line between two teams

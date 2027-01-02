@@ -114,7 +114,7 @@ void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the la
 void Abilities::RunPass(const std::string& name, int frame) {
 	ScopedTimer t(hashString("KT1::Abilities"));
 	if (name == SPECIAL) Frame(frame);
-	if (name == UPGRADES) { UpgradesFrame(frame, fixed); AurasFrame(frame); Rules::Buffs::Frame(frame); }
+	if (name == UPGRADES) { UpgradesFrame(frame, fixed); PadsFrame(fixed); AurasFrame(frame); Rules::Buffs::Frame(frame); }
 	Flush();
 }
 
@@ -196,7 +196,7 @@ void Abilities::UpgradeButtons(CUnit& u, int32_t set) {
 		Doors::InsertDesc(u, Desc(REMOVE + k + 1, CMDTYPE_ICON, ("Remove " + slot).c_str(), ("cmd_upgrade_remove_" + slot).c_str(), ("Remove the upgrade in the " + slot + " slot").c_str()));
 	}
 	const auto tele = state.values.roles[Core::Abilities::TELE];
-	if (!DefParams::Is(*u.unitDef, "command_unit", "1") && (tele == 0 || !tips[static_cast<size_t>(set)].count(tele))) return;
+	if (tele == 0 || !tips[static_cast<size_t>(set)].count(tele)) return;
 	SCommandDescription d = Desc(TELEPORT, CMDTYPE_ICON_MAP, "Teleport", "cmd_teleport", "Teleport (needs the TELE upgrade)");
 	d.disabled = true;
 	Doors::InsertDesc(u, std::move(d));
@@ -223,12 +223,12 @@ int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first)
 		if (cmd < 0) return Yes(L, BuildCommandAllowed(unit, -cmd, PassDoors::Shift(L, first + 5)));   // 10-096: a build target's tab
 		const char* reason = UpgradeReason(cmd);
 		if (reason == nullptr) return Yes(L, true);
-		const int32_t r = AllowUpgrade(unit, cmd, PassDoors::Shift(L, first + 5));   // DESIGN: options table
+		const int32_t r = cmd == TELEPORT && state.pads.contains(unit) ? 0 : AllowUpgrade(unit, cmd, PassDoors::Shift(L, first + 5));   // DESIGN: options table
 		CUnit* u = r == 2 ? Doors::Unit(unit) : nullptr;   // DESIGN: refused, with the reason
 		if (u != nullptr) Doors::Refuse(*u, reason);
 		return Yes(L, r == 0);
 	}
-	if (callin == "CommandFallback") return Yes(L, UpgradeReason(cmd) != nullptr && state.units.count(unit) != 0) + Yes(L, false);
+	if (callin == "CommandFallback") return Yes(L, UpgradeReason(cmd) != nullptr && (state.units.count(unit) != 0 || (cmd == TELEPORT && state.pads.contains(unit)))) + Yes(L, false);
 	if (callin == "UnitDestroyed") UpgradeDestroyed(unit);
 	if (callin == "UnitFinished") {   // CMD-007 v3: its preset waits for the next upgrades frame
 		const auto it = state.units.find(unit);
@@ -240,6 +240,7 @@ int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first)
 			Doors::Param(*u, "cmd_preset_issued", 1);
 		return 0;
 	}
+	if (const CUnit* u = callin == "UnitCreated" ? Doors::Unit(unit) : nullptr) PadCreated(unit, *u->unitDef);
 	if (callin != "UnitCreated" || state.defs.size() <= static_cast<size_t>(def) || state.defs[static_cast<size_t>(def)].upgrades == 0) return 0;
 	const int32_t set = state.defs[static_cast<size_t>(def)].upgrades - 1;
 	UpgradeCreated(unit, def, lua_toint(L, first + 2));
@@ -256,10 +257,8 @@ OrderAnswer Abilities::PassAllow(const std::string& name, const OrderAsk& ask) {
 
 bool Abilities::PassGone(const std::string& name, const UnitGone& gone) {
 	if (name == UPGRADES) UpgradeDestroyed(gone.unit);
-	else {
-		Destroyed(gone.unit);
-		Flush();
-	}
+	else Destroyed(gone.unit);
+	Flush();
 	return true;
 }
 

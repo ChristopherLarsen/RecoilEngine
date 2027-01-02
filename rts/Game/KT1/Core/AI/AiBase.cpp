@@ -92,6 +92,13 @@ int Options::FacAt(Kind k, float tier) const {
 	return it != by->second.end() ? it->second : NONE;
 }
 
+std::vector<int> Brain::Offers(int unit) {
+	std::vector<int> out = DefOf(unit).options;
+	const int team = world.TeamOf(unit);
+	std::erase_if(out, [&](int id) { return world.Barred(id, team) || !world.MayMake(unit, id, team); });
+	return out;
+}
+
 // by kind the highest tier on offer (extractors stay tier 1)
 Options Brain::OptionsOf(int unit) {
 	Options t;
@@ -101,7 +108,7 @@ Options Brain::OptionsOf(int unit) {
 	bool anyFighter = false;
 	// Commander definitions include future engineering suites. Rank only legal orders.
 	const Def& builder = DefOf(unit);
-	for (const int id : builder.options) {
+	for (const int id : Offers(unit)) {
 		if (builder.kind == Kind::Cu && !world.SuiteAllows(unit, id)) continue;
 		const Def& d = config.DefAt(id);
 		const Kind k = d.kind;
@@ -184,6 +191,13 @@ void Brain::DropStale(Team& t) {
 		}
 		++it;
 	}
+}
+
+int Brain::Ordered(Team& t, Kind kind) {
+	DropStale(t);
+	int n = 0;
+	for (const auto& [cell, r] : t.reserves) n += config.DefAt(r.def).kind == kind && world.Building(r.unit) == NONE ? 1 : 0;
+	return n;
 }
 
 bool BaseAreas::Contains(float x, float z) const {

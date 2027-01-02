@@ -3,7 +3,8 @@
 // colours of the ground that is drawn, mixed from the same layers, masks and top layer as terrain_stack.frag with every
 // layer's detail at its mean, as the ground looks from far up. Water takes the map's own water surface colour. One
 // brightness for the whole map, then a ceiling, so that units and marks stand out on snow and on black rock alike. The
-// original's contour bands stay, as thin lines. The light comes from the engine's shading texture when it is drawn.
+// original's contour bands stay, as thin lines. The light comes from the engine's shading texture when it is drawn: level ground
+// in the sun is to show the brightness made here, so its share of that light is taken out of the picture beforehand.
 #ifndef KT1_CORE_MINIMAP_TERRAIN_CARTOGRAPHIC_H
 #define KT1_CORE_MINIMAP_TERRAIN_CARTOGRAPHIC_H
 
@@ -26,8 +27,8 @@ inline constexpr float DEEP_DEPTH = 20.0f;     // elmos: the original's surface 
 inline constexpr float CONTOUR_DARKEN = 0.85f; // DESIGN: a band edge's brightness
 inline constexpr float BRIGHT_PART = 0.9f;     // DESIGN: this share of the land is at most as bright as BRIGHT
 inline constexpr float BRIGHT = 0.5f;          // DESIGN: brightness that share is brought to
-inline constexpr float GAIN_MIN = 0.6f, GAIN_MAX = 1.5f;   // DESIGN: snow stays the lightest ground, black rock the darkest
-inline constexpr float KNEE = 0.45f, CEILING = 0.62f;      // DESIGN: above the knee brightness runs up to the ceiling, never past it
+inline constexpr float GAIN_MIN = 0.9f, GAIN_MAX = 1.5f;   // DESIGN: snow and dunes stay as light as they look from above, black rock the darkest
+inline constexpr float KNEE = 0.55f, CEILING = 0.78f;      // DESIGN: above the knee brightness runs up to the ceiling, never past it
 
 // minH, maxH: the map's height range; water: the water line; hasWater: some ground lies under it.
 struct Levels { float minH, maxH, water; bool hasWater = true; };
@@ -147,8 +148,19 @@ inline Colour Expose(const Colour& c, float gain) {
 	return {std::min(c[0] * k, 1.0f), std::min(c[1] * k, 1.0f), std::min(c[2] * k, 1.0f)};
 }
 
-// RGBA, row z = 0 first, size x size, from as many ground colours and a (w+1) x (h+1) corner height map.
-inline std::vector<std::uint8_t> BuildImage(const std::vector<Colour>& ground, int size, const float* heights, int w, int h, float water, const Colour& surface) {
+inline constexpr float SHADED_DEPTH = 10.0f;   // elmos: the shader fades its light out from the water line to this depth
+inline constexpr float LIGHT_MIN = 0.5f;       // DESIGN: no more than twice as bright, on a map with hardly any light on level ground
+// How bright the engine's shading texture (SMFShadingTextureFragProg.glsl) shows level ground that no hill shades.
+// sunUp: the height of the direction to the sun, 0 to 1
+inline float LevelLight(const Colour& ambient, const Colour& diffuse, float sunUp) {
+	constexpr float INTENSITY = 210.0f / 255.0f;     // the shader's SMF_INTENSITY_MULT
+	Colour c;
+	for (int i = 0; i < 3; ++i) c[i] = std::clamp((ambient[i] + diffuse[i] * std::max(sunUp, 0.0f)) * INTENSITY, 0.0f, 1.0f);
+	return std::clamp(Brightness(c), LIGHT_MIN, 1.0f);
+}
+
+// RGBA, row z = 0 first, size x size, from as many ground colours and a (w+1) x (h+1) corner height map. light: LevelLight.
+inline std::vector<std::uint8_t> BuildImage(const std::vector<Colour>& ground, int size, const float* heights, int w, int h, float water, const Colour& surface, float light = 1.0f) {
 	std::vector<std::uint8_t> img(static_cast<std::size_t>(std::max(size, 0)) * std::max(size, 0) * 4);
 	if (!heights || w <= 0 || h <= 0 || size <= 0 || ground.size() != static_cast<std::size_t>(size) * size) return img;
 	const int cw = w + 1;
@@ -167,6 +179,8 @@ inline std::vector<std::uint8_t> BuildImage(const std::vector<Colour>& ground, i
 		const std::size_t i = static_cast<std::size_t>(z) * size + x;
 		const float v = at(x, z);
 		Colour c = Expose(ground[i], gain);
+		const float lit = light + (1.0f - light) * std::clamp((water - v) / SHADED_DEPTH, 0.0f, 1.0f);
+		for (float& part: c) part = std::min(part / lit, 1.0f);
 		if (lv.hasWater && v <= water) c = Mix(c, surface, std::clamp((water - v) / DEEP_DEPTH, 0.0f, 1.0f));
 		const int b = Band(v, lv);
 		const bool edge = b >= 0 && ((x + 1 < size && Band(at(x + 1, z), lv) != b) || (z + 1 < size && Band(at(x, z + 1), lv) != b));

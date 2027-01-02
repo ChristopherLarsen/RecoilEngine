@@ -27,7 +27,7 @@ inline const CWeapon* AttackWeaponOf(const CUnit* owner, const CUnit* target, bo
 	const auto counts = [&](const CWeapon* w) {
 		return !w->weaponDef->manualfire && !w->weaponDef->interceptor && !Core::Orders::LeftOut(w->kt1Off, w->Kt1ModeOn(), diving) && w->CanTargetLayer(target);
 	};
-	const int first = Core::Orders::AttackWeapon(owner->weapons, counts);
+	const int first = Core::Orders::AttackWeapon(owner->weapons, counts, [](const CWeapon* w) { return w->Kt1ShooterLayerHasTargets(); });
 	if (first < 0)
 		return nullptr;
 	const CWeapon* pick = owner->weapons[first];

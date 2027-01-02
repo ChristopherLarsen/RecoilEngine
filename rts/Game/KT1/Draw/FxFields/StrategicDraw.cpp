@@ -37,6 +37,8 @@ constexpr float TAU = 6.28318530717958647692f;   // DESIGN: a full turn
 constexpr float LIFTOFF_S = 4.0f / 3.0f;         // DESIGN: the liftoff blast
 constexpr float LIFT_S = 0.5f, TURN_S = 1.2f, TAC_BURST_S = 0.7f, TAC_TRAIL_S = 0.6f, SHOT_TRAIL_S = 0.4f;   // DESIGN: KT1StrategicFx.cpp
 constexpr float BURST = 3.75f * MAP_UNIT;        // DESIGN: the tactical burst's first radius
+// DESIGN: an interceptor without a model (T3-SABM-Z) is a small light at the head of its trail. It was 45 and 16: a white ball over its launcher
+constexpr float BARE_GLOW = 10.0f, BARE_HEART = 3.0f;
 
 // the state the widgets draw in, put back after
 class State {
@@ -169,10 +171,6 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 		LaunchGround under{view, &e};
 		const GroundAt floor{&under, &LaunchGround::At};
 		Blend(true);
-		if (glow.wait[3] > 0.0f && m.prep && t >= p.order && t < p.liftoff) {
-			const float k = 0.5f + 0.5f * std::sin(t * 12.0f);                                                             // DESIGN
-			GroundDisc(floor, e.sx, e.sz, 90.0f + 40.0f * k, tint(glow.wait, 0.5f + 0.3f * k), 0.0f, 4.0f);                     // DESIGN
-		}
 		if (m.launch && t >= p.liftoff && t < p.liftoff + LIFTOFF_S) {
 			const float k = (t - p.liftoff) / LIFTOFF_S;
 			if (glow.ring[3] > 0.0f)
@@ -223,10 +221,12 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 		const bool place = i.hasPos || !i.trail.empty();
 		const Vec3 p = i.hasPos || !place ? i.pos : i.trail.back().at;
 		if (view->Viewer().allyTeam != i.ev.defenceAlly && !(place && SeesPos(p.x, p.z, true))) continue;
-		if (i.trailOn) Trail(i.trail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});   // DESIGN
+		static const MissileLook PLAIN{.trail = {0.55f, 0.8f, 1.0f}};   // DESIGN: one without a look
+		const float (&c)[3] = (i.look != nullptr ? *i.look : PLAIN).trail;
+		if (i.trailOn) Trail(i.trail, t, look.trail_life, {c[0], c[1], c[2], 0.9f});   // DESIGN
 		if (!i.hasPos || i.model.model != nullptr) continue;   // its model flies instead of the light
-		Glow(cam, i.pos, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
-		Glow(cam, i.pos, 16.0f, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);    // DESIGN
+		Glow(cam, i.pos, BARE_GLOW, {0.6f, 0.85f, 1.0f, 0.8f}, DISC);     // DESIGN
+		Glow(cam, i.pos, BARE_HEART, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);     // DESIGN
 	}
 }
 
@@ -326,10 +326,21 @@ void StrategicRule::DrawTacticalOne(const CameraFacts& cam, const Tactical& m, f
 		}
 	}
 	if (m.shot.on && step - m.shot.step <= 1) {
-		glLineWidth(3.0f);                                                                              // DESIGN
-		Trail(m.shot.trail, t, SHOT_TRAIL_S, {0.55f, 0.85f, 1.0f, 1.0f});                               // DESIGN
-		Glow(cam, m.shot.at, 14.0f, {0.6f, 0.9f, 1.0f, 1.0f}, SMALL_DISC);                              // DESIGN
-		Glow(cam, m.shot.at, 5.0f, {1.0f, 1.0f, 1.0f, 1.0f}, SMALL_DISC);                               // DESIGN
+		const DefenceShotLook& s = m.shot.look;
+		const Rgba colour{s.colour[0], s.colour[1], s.colour[2], 1.0f};
+		glLineWidth(s.width);
+		if (s.beam) {
+			glBegin(GL_LINES);
+			glColor4f(colour.r, colour.g, colour.b, colour.a);
+			glVertex3f(m.shot.sx, m.shot.sy, m.shot.sz);
+			glVertex3f(at.x, at.y, at.z);
+			glEnd();
+			Glow(cam, at, s.glow, colour, SMALL_DISC);
+			return;
+		}
+		Trail(m.shot.trail, t, SHOT_TRAIL_S, colour);
+		Glow(cam, m.shot.at, s.glow, colour, SMALL_DISC);
+		Glow(cam, m.shot.at, s.glow * 0.36f, {1.0f, 1.0f, 1.0f, 1.0f}, SMALL_DISC);                     // DESIGN: its white heart
 	}
 }
 

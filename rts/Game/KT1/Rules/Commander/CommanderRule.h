@@ -28,6 +28,8 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	bool PassShot(const std::string& name, bool made, int projectile, int owner, int weapon) override;
+	bool PassBlow(const std::string& name, Blow& blow) override;
+	bool PassBlast(const std::string& name, int weapon, const float (&at)[3], int owner, int projectile) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	OrderAnswer PassAllow(const std::string& name, const OrderAsk& ask) override;
 	bool PlayerMessage(const std::string& msg, int player) override;
@@ -87,6 +89,7 @@ public:
 	struct Ship {                     // a dropship def's customParams and its clips: rebuilt at load, not saved
 		float descend = 0, height = 0, open = 0, hold = 0, climb = 0, gone = 0, seconds = 0;
 		float footX = 0, footZ = 0, away = 0;   // the open ramp's foot (model elmos, +x left, +z forward); the walk on from it
+		float inside = 0;                 // how far behind the ramp's hinge the commander stands, so that the shut doors clear it
 		std::string race;                 // the last letter of its name: its engines' sounds
 		std::string bayPiece;             // the piece whose bind position is the top of the ramp (the bay)
 		float doorLead = 0, doorRest = 0;  // of cargo: when its first piece begins to open, and when the last one is open, seconds
@@ -96,6 +99,7 @@ public:
 	std::map<int32_t, Core::Commander::Shot> shots;   // [weapon def] the deputies' overcharges: rebuilt at load, not saved
 	std::map<int32_t, int32_t> shotDefs;              // [unit def] its weapon def in shots
 	bool IsShip(int32_t def) const { return ships.count(def) != 0; }
+	bool Untouchable(int32_t def) const { return def == static_cast<int32_t>(state.values.arrival.podDef) || IsShip(def); }   // the pod and the dropships never take damage
 
 private:
 	void BuildDefs();
@@ -108,7 +112,7 @@ private:
 	void Ride(int32_t unit, const Core::Commander::Unit& c, int32_t age, float up);         // in the open bay until touchdown; up: elmos over the landing place
 	static Core::Commander::Ramp RampOf(const CUnit& ship, const Ship& s);
 	std::map<int32_t, Core::Commander::Flight> flights;   // by ship: made when asked, not saved
-	void WalkOut(int32_t unit, Core::Commander::Unit& c, int32_t age, int32_t out, int32_t release, float top);   // top: the bay floor, elmos up; 0: on the ground
+	void WalkOut(int32_t unit, Core::Commander::Unit& c, int32_t age, int32_t out, int32_t release, float top, float inside);   // top: the bay floor, elmos up (0: on the ground), level for `inside` elmos
 	void ReadLong();                  // the long arrival, when the match asks for it
 	bool LongArrival() const { return longPlan.has_value(); }
 	void ShowCarrier(const CUnit& ship, const Core::Commander::Unit& c, const Ship& s, int32_t age, float height);   // for the renderer, and its sounds

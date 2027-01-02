@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Core/Input/StockDrag.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
+#include "Game/KT1/Core/HudMarks/MapLayers.h"
 #include "Game/KT1/Core/MinimapTerrain/Cartographic.h"
 #include "Game/KT1/Test/TestIdent.h"
 
@@ -1750,6 +1751,16 @@ KT1_CASE("INPUT-CONVERT-PATROL", "17-160, OR4b: a right click on a queued move t
 	KT1_CHECK(!PatrolOffered(0, MOVE, false));        // the last marker, or not a queue of moves
 }
 
+KT1_CASE("INPUT-AREA-MESSAGES", "the spread's points go out in few messages: 200 units in one, and never past the limit of 8192 bytes") {
+	constexpr int XYZ = 3;
+	KT1_CHECK(OrdersPerMessage(200, XYZ) >= AREA_POINTS);
+	for (const int units: {1, 200, 1000, 2000, 4000}) {
+		const int orders = OrdersPerMessage(units, XYZ);
+		KT1_CHECK(orders > 0 && 17 + 2 * units + orders * (7 + 4 * XYZ) <= 8192);
+	}
+	KT1_CHECK(OrdersPerMessage(5000, XYZ) == 0);
+}
+
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {
 	const Point c{100, 0, 200};
 	KT1_CHECK(AreaSpread(c, 50, 0).empty());
@@ -1902,6 +1913,27 @@ KT1_CASE("MINIMAP-TERRAIN-READABLE", "snow stays under the ceiling so that units
 	KT1_CHECK(std::abs(r[0] / r[2] - rock[0] / rock[2]) < 0.01f);
 	KT1_CHECK(T::Brightness(T::Expose(snow, T::GAIN_MAX)) <= T::CEILING && T::Expose(lava, T::GAIN_MAX)[0] <= 1.0f);
 	KT1_CHECK(T::Gain({}) == 1.0f && T::Gain({0.0f}) == T::GAIN_MAX && T::Gain({1.0f}) == T::GAIN_MIN);
+}
+
+KT1_CASE("MINIMAP-TERRAIN-SNOW", "snow reads as snow on the overview map, with the map's own light on it; the light never lifts it past white") {
+	namespace T = KT1::Core::MinimapTerrain;
+	const T::Colour surface{0.2f, 0.4f, 0.8f}, snow{0.76f, 0.79f, 0.89f};
+	const float flat[4] = {10.0f, 10.0f, 10.0f, 10.0f};
+	const float snowy = T::LevelLight({0.7f, 0.7f, 0.97f}, {0.973f, 0.909f, 0.742f}, 0.515f);   // a snow map's own light
+	const float dim = T::LevelLight({0.3f, 0.3f, 0.3f}, {0.8f, 0.8f, 0.8f}, 0.5f);
+	KT1_CHECK(snowy > 0.9f && snowy <= 1.0f && dim > 0.55f && dim < 0.6f);
+	KT1_CHECK(T::LevelLight({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, -1.0f) == T::LIGHT_MIN);
+	for (const float light: {snowy, dim}) {      // what the player sees: the picture times the light on level ground
+		const auto img = T::BuildImage({snow, snow, snow, snow}, 2, flat, 1, 1, 0.0f, surface, light);
+		const float seen = T::Brightness({img[0] * light, img[1] * light, img[2] * light});
+		KT1_CHECK(seen > 145.0f && seen <= T::CEILING * 255.0f && img[2] >= img[0]);
+	}
+	const float under[4] = {-50.0f, -50.0f, -50.0f, -50.0f};     // water keeps its colour: the shading lights it in another way
+	KT1_CHECK(T::BuildImage({snow, snow, snow, snow}, 2, under, 1, 1, 0.0f, surface, dim)[2] == 204);
+}
+
+KT1_CASE("MINIMAP-LINES-UNDER-ICONS", "the overview map's shore and contour lines are drawn before its models, fog and unit icons") {
+	KT1_CHECK(KT1::Core::HudMarks::MAP_LINES_LAYER < KT1::Core::HudMarks::MAP_UNITS_LAYER);
 }
 
 KT1_CASE("INPUT-MINIMAP-WATER-SURFACE", "an overview map point over water stands on the surface, on land on the ground") {

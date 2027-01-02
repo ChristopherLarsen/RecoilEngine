@@ -144,6 +144,12 @@ public:
 	OrderAnswer PassAllow(const std::string&, const OrderAsk& ask) override {
 		return MO::AllowCommand(Passes().setup, ask.def, ask.Id()) ? OrderAnswer::Nothing : OrderAnswer::No;
 	}
+	bool PassBlow(const std::string&, Blow& blow) override {
+		const bool truce = OptionsPasses::Truce(Passes().setup, blow.attacker != NONE_THERE ? blow.attackerTeam : NONE_THERE, blow.team);
+		if (truce) blow.damage = 0;
+		blow.push = truce ? 0 : 1;
+		return true;
+	}
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override {
 		OptionsPasses::Book b = Passes();
 		return OptionsPasses::CallIn(b, pass, callin, L, first);

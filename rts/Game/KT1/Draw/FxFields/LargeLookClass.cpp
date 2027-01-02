@@ -32,4 +32,9 @@ std::string LargeLook::TreeOf(const std::string& name, const Core::Ident::Unit& 
 	return at != trees.end() ? at->second : std::string();
 }
 
+DefenceShotLook LargeLook::ShotOf(const Core::Ident::Unit& is) const {
+	const auto at = shots.find(Core::Ident::Letter(is.race));
+	return at != shots.end() ? at->second : DefenceShotLook{};
+}
+
 } // namespace KT1::FxFields

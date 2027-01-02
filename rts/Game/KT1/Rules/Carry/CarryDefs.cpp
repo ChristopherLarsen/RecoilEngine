@@ -335,6 +335,17 @@ bool Carry::PassGone(const std::string& name, const UnitGone& gone) {
 	return true;
 }
 
+bool Carry::PassBlow(const std::string& name, Blow& blow) {
+	if (name == STAGING) return false;
+	if (PreDamaged(blow.unit, blow.damage)) blow.damage = 0.0f;
+	return true;
+}
+bool Carry::PassHit(const std::string& name, const Blow& hit) {
+	if (name != STAGING) return false;
+	if (hit.damage > 0) Damaged(hit.unit, hit.damage);
+	return true;
+}
+
 int Carry::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	return name == STAGING ? StagingCallIn(callin, L, first) : CargoCallIn(callin, L, first);
 }

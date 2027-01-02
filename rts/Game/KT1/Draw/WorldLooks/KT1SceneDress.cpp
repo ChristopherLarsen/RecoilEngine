@@ -130,8 +130,11 @@ public:
 		if (ctx.phase == DrawPhase::WorldPreUnit) {
 			glEnable(GL_POLYGON_OFFSET_FILL);
 			glPolygonOffset(-2.0f, -2.0f);   // DESIGN: pulled over the ground
-			if (clutter) Tarmacs(ctx);
-			if (clutter) Clutter(ctx);
+			const float zoom = ctx.facts.ZoomDist();
+			if (clutter && zoom > 0.0f && zoom <= CLUTTER_ZOOM && props.Ready(biome)) {   // the sites only clear clutter
+				Tarmacs(ctx);
+				Clutter(ctx);
+			}
 			Glow(ctx);
 		} else if (ctx.phase == DrawPhase::World) {
 			if (ghosts) Ghosts(ctx);
@@ -190,9 +193,7 @@ private:
 	static bool Wet(const DrawView& view, float x, float z) { return view.GroundHeight(x, z) < 0.0f; }
 
 	void Clutter(const DrawContext& ctx) {
-		const float zoom = ctx.facts.ZoomDist();
 		const auto& cam = ctx.facts.Camera();
-		if (zoom <= 0.0f || zoom > CLUTTER_ZOOM || !props.Ready(biome)) return;
 		const auto map = HudMarks::Map();
 		const auto xs = Core::TerrainView::Cells(cam.pos.x, Core::Clutter::RADIUS, map.x, Core::Clutter::CELL);
 		const auto zs = Core::TerrainView::Cells(cam.pos.z, Core::Clutter::RADIUS, map.z, Core::Clutter::CELL);

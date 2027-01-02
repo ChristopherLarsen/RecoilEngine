@@ -92,6 +92,48 @@ KT1_CASE("HUDKIT-PLATE-PLAIN", "one colour, no bands and no edge draws a cut til
 	for (const auto& v: BuildPlate(20, 10, {90, 90, 90, 90}, Hull(1.0f)).vertices) KT1_CHECK(v.x >= -0.01f && v.x <= 20.01f && v.y >= -0.01f && v.y <= 10.01f);
 }
 
+KT1_CASE("HUDKIT-PLATE-STEP", "the upper side goes down or up by a slant: empty over the low half, an even edge along all of it, one layer everywhere") {
+	for (const float dp: {1.0f, 2.0f}) for (const bool down: {true, false}) {
+		const float w = 1920 * dp, h = 196 * dp, deep = 36 * dp, at = 1130 * dp;
+		auto style = Hull(dp);
+		style.step = down ? deep : -deep;
+		style.stepAt = at;
+		const auto mesh = BuildPlate(w, h, {}, style);
+		const auto a = [&](float x, float y) { return At(mesh, x + 0.3f, y + 0.4f).a; };
+		const float high = down ? 400 * dp : 1700 * dp, low = down ? 1700 * dp : 400 * dp;
+		KT1_CHECK(a(high, 0) > 0.9f && a(high, deep + 6 * dp) < 0.9f && a(high, deep + 6 * dp) > 0.7f);
+		KT1_CHECK(a(low, 0) == 0.0f && a(low, deep - 2) == 0.0f && a(low, deep) > 0.9f);
+		KT1_CHECK(a(low, deep + 6 * dp) < 0.9f && a(low, deep + 6 * dp) > 0.7f);
+		for (const float t: {0.1f, 0.5f, 0.9f}) {
+			const float x = at + deep * t, y = down ? deep * t : deep * (1 - t), in = down ? -0.7071f : 0.7071f;
+			const auto on = [&](float by) { return At(mesh, x + in * by, y + 0.7071f * by).a; };
+			KT1_CHECK_EQ(on(-2.0f), 0.0f);
+			KT1_CHECK(on(1.0f) > 0.9f);
+			KT1_CHECK(on(style.line + 1.5f) < 0.9f && on(style.line + 1.5f) > 0.7f);
+		}
+		for (const float y: {h * 0.5f + 0.25f, h * 0.7f + 0.25f}) {
+			const auto got = At(mesh, at + deep * 0.5f + 0.3f, y), want = Wanted(style, y, h);
+			KT1_CHECK(Near(got.r, want.r) && Near(got.a, want.a));
+		}
+	}
+	for (const float step: {-900.0f, 900.0f}) for (const float at: {-50.0f, 500.0f}) {   // too large and out of place is safe
+		auto style = Hull(1.0f);
+		style.step = step;
+		style.stepAt = at;
+		for (const auto& v: BuildPlate(200, 40, {9, 9, 9, 9}, style).vertices) KT1_CHECK(v.x >= -1.5f && v.x <= 201.5f && v.y >= -0.01f && v.y <= 40.01f);
+	}
+}
+
+KT1_CASE("HUDKIT-PLATE-BAR", "the line under a title: its lower corners are cut over its whole height") {
+	const auto live = Straight(0.75f, 0.9f, 0.94f, 1.0f);
+	PlateStyle bar;
+	bar.top = bar.bottom = live;
+	const auto mesh = BuildPlate(190, 7, {0, 0, 7, 7}, bar);
+	KT1_CHECK(At(mesh, 95.3f, 0.4f).a == 1.0f && At(mesh, 95.3f, 6.4f).a == 1.0f);
+	KT1_CHECK(At(mesh, 1.8f, 0.4f).a > 0.9f && At(mesh, 1.8f, 4.4f).a == 0.0f && At(mesh, 9.3f, 6.4f).a == 1.0f);
+	KT1_CHECK(At(mesh, 188.2f, 4.4f).a == 0.0f);
+}
+
 KT1_CASE("HUDKIT-PLATE-HOLE", "a frame round the engine's map: nothing over the map, plate all round it, also behind a cut corner") {
 	for (const float dp: {1.0f, 2.0f}) {
 		const float side = 216 * dp, c = 18 * dp;

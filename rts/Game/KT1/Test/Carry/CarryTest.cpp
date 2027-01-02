@@ -407,6 +407,11 @@ KT1_CASE("CARRY-SHIFT-LOAD-WAITS", "DS-000091: a Shift-loaded aircraft runs its 
 	KT1_CHECK(!s.HoldsLoad(20, true));    // the carrier did not take it
 }
 
+KT1_CASE("CARRY-DECK-SHUT", "a deck is shut in the submerged layers") {
+	KT1_CHECK(DeckShut("sub") && DeckShut("seabed"));
+	KT1_CHECK(!DeckShut("water") && !DeckShut("land") && !DeckShut("air"));
+}
+
 KT1_CASE("CARRY-DECK-LANDING", "DS-000158: an aircraft in reach flies down to the carrier's deck and is stored only there, at its turn") {
 	KT1_CHECK(!DeckStart(161, 160, false, false, 0, 0, 0));    // out of reach
 	KT1_CHECK(DeckStart(160, 160, false, false, 0, 0, 50));    // unpaced: at once

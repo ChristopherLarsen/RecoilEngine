@@ -20,7 +20,7 @@ namespace D = Core::HudUnitDetail;
 namespace K = Core::HudKit;
 namespace U = HudUnits;
 using Core::HudKit::Esc;
-using Core::HudKit::Whole;
+using Core::HudKit::Amount;
 
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds
 constexpr float LOW_HEALTH = 0.3f;        // PLACEHOLDER
@@ -122,7 +122,7 @@ private:
 		}
 		const bool brief = ProfileString("udformat") == "brief";
 		std::string rml = Identify(*def) + Condition(*def, facts);
-		if (const auto rates = K::RateLine(*def); !brief && !rates.empty()) rml += D::Section("Rates", "<div class=\"ud-v\">" + Esc(rates) + "</div>");
+		if (!brief) rml += D::RatesRml(*def);
 		const auto army = HudMatch::Army(facts.team);
 		const bool readable = army && (HudMatch::FullView() || army->allyTeam == HudMatch::MyAllyTeam());
 		if (readable) rml += WorkGroup(*def, *army) + Orders();
@@ -131,7 +131,7 @@ private:
 		if (!brief) rml += Armour(*def) + D::EconomyRml(*def);
 		const auto given = U::GivenName(*target);   // 02-089
 		if (readable) rml += Queue(*def);
-		Write(Esc(given.empty() ? HudData::UnitName(def->name, def->title) : given), std::move(rml));
+		Write(given.empty() ? std::string("Unit detail") : Esc(given), std::move(rml));   // the unit's own name stands first in the body
 	}
 
 	static std::string Identify(const U::Def& def) {
@@ -147,33 +147,33 @@ private:
 		std::string rows;
 		if (f.maxHealth > 0.0f) {
 			const float hp = std::clamp(f.health, 0.0f, f.maxHealth);
-			rows += D::RowRml({"Health", Whole(hp) + " / " + Whole(f.maxHealth)});
+			rows += D::RowRml({"Health", Amount(hp) + " / " + Amount(f.maxHealth)});
 			const float part = hp / f.maxHealth;
 			rows += D::BarRml(part < LOW_HEALTH ? "hp low" : "hp", part);
 		}
-		if (const auto kills = U::Rule(u, "kills"); kills && *kills > 0) rows += D::RowRml({"Kills", Whole(*kills)});
+		if (const auto kills = U::Rule(u, "kills"); kills && *kills > 0) rows += D::RowRml({"Kills", Amount(*kills)});
 		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) rows += D::RowRml({"Upgrades", Core::HudOrders::UpgradeNames(fitted, HudData::Plain)});
 		if (const float most = def.Number("shd_max_health").value_or(0.0f); most > 0.0f) {
 			const float shield = U::Rule(u, "shield_health").value_or(0.0f);
-			rows += D::RowRml({"Shield", Whole(shield) + " / " + Whole(most) + (U::Rule(u, "shield_up") == 1.0f ? "" : " (down)")}) + D::BarRml("sh", shield / most);
+			rows += D::RowRml({"Shield", Amount(shield) + " / " + Amount(most) + (U::Rule(u, "shield_up") == 1.0f ? "" : " (down)")}) + D::BarRml("sh", shield / most);
 		}
-		if (f.hasBuild && f.build < 1.0f) rows += D::RowRml({"Construction", Whole(100.0f * f.build) + "%"});   // DESIGN: per cent
+		if (f.hasBuild && f.build < 1.0f) rows += D::RowRml({"Construction", Amount(100.0f * f.build) + "%"});   // DESIGN: per cent
 		if (const auto building = U::Building(L, u)) {
 			const auto* d = U::Of(L, *building);
 			const auto targetFacts = U::Seen(*building);
 			if (targetFacts.hasBuild) {
 				const auto job = Core::HudUnitPanel::TargetJob(targetFacts.build, targetFacts.health, targetFacts.maxHealth);
-				rows += D::RowRml({job.repairing ? "Repairing" : "Building", (d == nullptr ? std::string("unit") : HudData::UnitName(d->name, d->title)) + " " + Whole(100.0f * job.part) + "%"});
+				rows += D::RowRml({job.repairing ? "Repairing" : "Building", (d == nullptr ? std::string("unit") : HudData::UnitName(d->name, d->title)) + " " + Amount(100.0f * job.part) + "%"});
 			}
 		} else if (const auto upgrading = ReadHudUpgrade(u)) {
-			rows += D::RowRml({"Upgrading", Whole(100.0f * *upgrading) + "%"});
+			rows += D::RowRml({"Upgrading", Amount(100.0f * *upgrading) + "%"});
 		}
 		// leaf 18-179: what an engineer has reclaimed, on one's own units and to spectators
 		if (const auto reclaimed = ReadHudReclaim(u); !reclaimed.empty()) rows += D::RowRml({"Reclaimed", reclaimed});
 		// leaf 18-181: what is boosting or slowing the unit, by name
 		std::string effects;
 		const auto effect = [&effects](const std::string& name) { effects += (effects.empty() ? "" : ", ") + name; };
-		if (const float level = U::Rule(u, "vet_level").value_or(0.0f); level > 0.0f) effect("Veterancy " + Whole(level));
+		if (const float level = U::Rule(u, "vet_level").value_or(0.0f); level > 0.0f) effect("Veterancy " + Amount(level));
 		if (const auto adjacent = U::TextParam(u, "kt1_adjacency"); !adjacent.empty()) effect("Adjacency: " + adjacent);
 		if (U::Stunned(u)) effect("Stunned");
 		if (!effects.empty()) rows += D::RowRml({"Effects", effects});
@@ -249,8 +249,8 @@ private:
 		for (auto& line: K::EngineeringLines(def)) lines.push_back({K::LineKind::Engineering, std::move(line)});
 		// what the list cannot know of this unit: its stored missiles, a teleport button
 		if (def.params.contains("spc_silo_kind"))
-			lines.push_back({K::LineKind::Ability, "Missiles stored " + Whole(U::Rule(*target, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f)))
-				+ " / " + Whole(def.Number("spc_silo_storage_max").value_or(1.0f))});
+			lines.push_back({K::LineKind::Ability, "Missiles stored " + Amount(U::Rule(*target, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f)))
+				+ " / " + Amount(def.Number("spc_silo_storage_max").value_or(1.0f))});
 		if (def.params.contains("teleport") || def.params.contains("cmd_teleport") || U::HasButton(L, *target, CMD_TELEPORT))
 			lines.push_back({K::LineKind::Ability, "Teleport"});
 		const auto body = D::LinesRml(lines);

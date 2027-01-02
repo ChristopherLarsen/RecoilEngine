@@ -17,6 +17,13 @@ int AttackWeapon(const Weapons& weapons, Counts&& counts) {
 	}
 	return -1;
 }
+// The same for a ship that dives: the first whose targets hold on the ship's layer now (`here`), so that a dived one closes in to its
+// torpedo's reach and not to its deck gun's. None: the first at the surface, where such an order brings it (AutoSurface)
+template<class Weapons, class Counts, class Here>
+int AttackWeapon(const Weapons& weapons, Counts&& counts, Here&& here) {
+	const int now = AttackWeapon(weapons, [&](const auto& w) { return counts(w) && here(w); });
+	return now >= 0 ? now : AttackWeapon(weapons, counts);
+}
 
 // PARITY:faf-re unit/core/UnitWeapon.cpp:3290: a switched-off weapon still counts, unless its blueprint has IgnoreIfDisabled. Of the
 // mobile units' guns only the two of XSL0305 have it (XSL0305_unit.bp:229,301), which are ours with a mode; its first weapon, a dummy,

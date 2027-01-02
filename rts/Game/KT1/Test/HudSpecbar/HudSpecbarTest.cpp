@@ -153,6 +153,35 @@ KT1_CASE("HUD-SPECBAR-LEAD", "who was ahead: one value a piece of the bar, kept 
 	KT1_CHECK(m.Rml(60.0f, [](int) { return std::string("#abcdef"); }).find("left: 50.00%; background-color: #abcdef;") != std::string::npos);
 }
 
+KT1_CASE("HUD-SPECBAR-LATER", "what comes later than watched stays hidden until asked for, also after a jump back") {
+	Marks m;
+	m.Add(30.0f, "commander", 1);
+	m.Add(45.0f, "army", 1);
+	Watched far;
+	far.Watch("a");
+	far.Note(31.0f);
+	far.Note(5.0f);                                                     // a jump back
+	KT1_CHECK(far.Furthest() == 31.0f && m.Until(far.Until()).size() == 1);
+	const auto rml = m.Rml(60.0f, {}, far.Until());
+	KT1_CHECK(rml.find("sv-mark1") != std::string::npos && rml.find("sv-mark2") == std::string::npos);
+	KT1_CHECK(m.At(150.0f, 0, 200, 60.0f) && !m.At(150.0f, 0, 200, 60.0f, far.Until()));
+	far.later = true;
+	KT1_CHECK(m.Until(far.Until()).size() == 2 && m.At(150.0f, 0, 200, 60.0f, far.Until()));
+	far.Watch("a");
+	KT1_CHECK(far.later);
+	far.Watch("b");
+	KT1_CHECK(!far.later && m.Until(far.Until()).empty());
+}
+
+KT1_CASE("HUD-SPECBAR-WATCH-COLUMNS", "two sides stand in a column each; more sides or one fill two columns in order") {
+	using Column = std::vector<size_t>;
+	const auto two = WatchColumns({3, 1, 3, 1, 3});
+	KT1_CHECK(two[0] == Column({1, 3}) && two[1] == Column({0, 2, 4}));
+	const auto four = WatchColumns({0, 1, 2, 3, 4});
+	KT1_CHECK(four[0] == Column({0, 1, 2}) && four[1] == Column({3, 4}));
+	KT1_CHECK(WatchColumns({0})[1].empty() && WatchColumns({})[0].empty());
+}
+
 KT1_CASE("HUD-SPECBAR-PICKER", "OBS-13: the picker lists every army in order, then Observer (the full view)") {
 	const auto list = ViewChoices({{4, "Alpha"}, {7, "Beta"}}, 7, false);
 	KT1_CHECK(list.size() == 3 && list[0].target == 4 && list[0].label == "Alpha" && !list[0].current);

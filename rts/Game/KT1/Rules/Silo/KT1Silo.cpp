@@ -565,6 +565,9 @@ void Silo::Frame(int32_t f) {
 }
 
 bool Silo::Launching(int32_t unit, float holdS, int32_t born) const { return SI::HatchOpen(state, unit, gs->GetLuaSimFrame(), holdS, FPS, born); }
+bool Silo::TubeOpen(int32_t unit, int32_t weaponDef, int32_t tube, int32_t tubes, float holdS, int32_t born) const {
+	return SI::TubeOpen(state, unit, weaponDef, tube, tubes, gs->GetLuaSimFrame(), holdS, FPS, born);
+}
 
 namespace SiloApi {
 bool Active() { return Silo::Find() != nullptr; }
@@ -573,6 +576,12 @@ float Store(int unit) {
 	if (r == nullptr) return -1.0f;   // DESIGN: -1 no silo
 	const auto it = r->state.silos.find(unit);
 	return it != r->state.silos.end() ? it->second.store : -1.0f;   // DESIGN: -1 no silo
+}
+int Weapon(int unit) {
+	const Silo* r = Silo::Find();
+	if (r == nullptr) return -1;   // DESIGN: -1 none
+	const auto it = r->state.silos.find(unit);
+	return it != r->state.silos.end() ? r->state.Of(it->second.def).weaponDef : -1;   // DESIGN: -1 none
 }
 bool Loading(int unit) {
 	const Silo* r = Silo::Find();
@@ -592,6 +601,10 @@ float Progress(int unit) {
 bool Launching(int unit, float holdS, int born) {
 	const Silo* r = Silo::Find();
 	return r != nullptr && r->Launching(unit, holdS, born);
+}
+bool TubeOpen(int unit, int weaponDef, int tube, int tubes, float holdS, int born) {
+	const Silo* r = Silo::Find();
+	return r != nullptr && r->TubeOpen(unit, weaponDef, tube, tubes, holdS, born);
 }
 bool Aims(int unit) {
 	const Silo* r = Silo::Find();
