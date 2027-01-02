@@ -567,34 +567,11 @@ inline bool CBuilderCAI::OutOfImmobileRange(const Command& cmd) const
 	if (owner->unitDef->canmove)
 		return false;
 
-	// not an internal object-targeted command
-	if (!cmd.IsInternalOrder() || (cmd.GetNumParams() != 1))
-		return false;
-
-	const int objID = cmd.GetParam(0);
-	const CWorldObject* obj = unitHandler.GetUnit(objID);
-
-	if (obj == nullptr) {
-		// features don't move, but maybe the unit was transported?
-		obj = featureHandler.GetFeature(objID - unitHandler.MaxUnits());
-
-		if (obj == nullptr)
-			return false;
-	}
-
-	switch (cmd.GetID()) {
-		case CMD_REPAIR:
-		case CMD_RECLAIM:
-		case CMD_RESURRECT:
-		case CMD_CAPTURE: {
-			if (!IsInBuildRange(obj))
-				return true;
-
-			break;
-		}
-	}
-
-	return false;
+	// KT1 hook: the player's orders too, a guard among them (Core/Builders/WorkTarget.h). Before, only internal ones on one object
+	// ended, and a station given something past its circle kept that order for good and helped nobody
+	bool outOfRange = false;
+	const bool work = KT1WorkOrder(cmd, outOfRange);
+	return KT1::Core::Builders::EndsOutOfReach(false, cmd.GetID() < 0, work, outOfRange);
 }
 
 
@@ -887,6 +864,7 @@ void CBuilderCAI::SlowUpdate()
 	}
 
 	if (OutOfImmobileRange(c)) {
+		InterruptWork();   // KT1 hook: what it worked on has left its reach
 		FinishCommand();
 		return;
 	}

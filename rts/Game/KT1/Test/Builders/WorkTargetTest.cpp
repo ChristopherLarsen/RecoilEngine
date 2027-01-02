@@ -61,6 +61,14 @@ KT1_CASE("BLDR-WORK-RECLAIM-DRIVES", "a reclaim of a unit ends once the unit is 
 }
 
 // PARITY:faf-re CUnitRepairTask.cpp:514-541: the dot of the nose and the way to the target over 0.95 (18.2 degrees)
+KT1_CASE("BLDR-STATION-REACH", "a builder that cannot move ends an order on something past its reach; one that can walks there, and sites are checked when given") {
+	KT1_CHECK(EndsOutOfReach(false, false, true, true));
+	KT1_CHECK(!EndsOutOfReach(false, false, true, false));   // in its circle: it works
+	KT1_CHECK(!EndsOutOfReach(true, false, true, true));
+	KT1_CHECK(!EndsOutOfReach(false, true, true, true));
+	KT1_CHECK(!EndsOutOfReach(false, false, false, true));   // no work order
+}
+
 KT1_CASE("BLDR-FACE-REPAIR", "a unit that must face its repair starts it within 18 degrees of its nose, not at 19") {
 	KT1_CHECK(Faces(0, 1, 0, 40));
 	KT1_CHECK(Faces(0, 1, 12.36f, 38.04f));      // 18 degrees
