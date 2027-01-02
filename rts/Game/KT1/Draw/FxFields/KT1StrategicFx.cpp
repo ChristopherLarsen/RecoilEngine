@@ -270,6 +270,7 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int step) {
 	m.warned = ev.launchStep < step;
 	m.vented = was >= m.plan.order;
 	m.plumed = was >= m.plan.liftoff;
+	if (view->Viewer().allyTeam == ev.allyTeam) LOG("[KT1] StrategicFx: missile %d is shown again after the load", ev.id);   // save scene silo_tube
 	if (m.look == nullptr) return;
 	for (const auto& phase: m.look->phases) m.phaseDone.push_back(was >= m.plan.liftoff + phase.tick * 0.1f);   // DESIGN: ticks of 0.1 s
 }
