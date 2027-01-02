@@ -579,6 +579,26 @@ void CQuadField::PostLoad()
 	}
 }
 
+uint32_t CQuadField::OrderDigest() const
+{
+	uint32_t h = 2166136261u;
+	const auto add = [&h](uint32_t v) { h = (h ^ v) * 16777619u; };
+	const auto list = [&add](const std::vector<CUnit*>& units) {
+		add(units.size());
+		for (const CUnit* unit: units)
+			add(unit->id + 1);
+	};
+
+	for (const Quad& quad: baseQuads) {
+		list(quad.units);
+
+		for (const auto& units: quad.teamUnits)
+			list(units);
+	}
+
+	return h;
+}
+
 bool CQuadField::MayHaveEnemyUnits(float3 pos, float radius, int allyTeam) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
