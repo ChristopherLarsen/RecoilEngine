@@ -957,7 +957,10 @@ TEST_CASE("KT1 crowd: the looks listed ahead decide as the plain one, on any num
 			CHECK(plain.steps == one.steps);
 			CHECK(one.aheadWrong == 0);
 			CHECK(one.aheadLooks > one.looks / 4);
-			CHECK(one.looseUnits > 100);
+			// Units that moved or turned further in a step than the lists allow for, over the 60 steps: each later look must test them
+			// itself, which this case is there to compare. More than one a step meets that. The exact number hangs on the last digits
+			// of the sums: 105 to 162 in the Windows build, 96 and 97 in the Mac's. It says nothing about how many get through.
+			CHECK(one.looseUnits > 60);
 			CHECK(one.pushed > one.looks / 4);
 			CHECK(one.caps > 300);
 			for (const int threads: {2, 4, 7, all}) {
