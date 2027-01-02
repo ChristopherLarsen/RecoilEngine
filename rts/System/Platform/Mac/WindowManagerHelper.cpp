@@ -36,6 +36,11 @@ void SetNoInitialFocus(SDL_Window* window)
 }
 
 
+bool CloakWindow(SDL_Window* window, bool cloak)
+{
+	return false;
+}
+
 void DisableWindowGhosting()
 {
 	// no ghost windows on macOS

@@ -509,6 +509,9 @@ SDL_Window* CGlobalRendering::CreateSDLWindow(const char* title) const
 	         sdlFlags |= GetFullScreenFlag(borderless_) * (fullScreen_ || IsBorderlessFullScreen(borderless_, winPosX_, winPosY_, newRes.x, newRes.y));
 	         // a background window is shown later, once it is behind the other windows
 	         sdlFlags |= (SDL_WINDOW_HIDDEN * backgroundWindow);
+#if defined(_WIN32) && !defined(HEADLESS)
+	         sdlFlags |= SDL_WINDOW_HIDDEN; // KT1: CreateWindowAndContext shows it, kept off the display until its first picture
+#endif
 	         sdlFlags |= (SDL_WINDOW_BORDERLESS * borderless_);
 
 #ifdef MAC_EGL_BRIDGE_AVAILABLE
@@ -612,6 +615,8 @@ SDL_GLContext CGlobalRendering::CreateGLContext(const int2& minCtx)
 	return (newContext = SDL_GL_CreateContext(sdlWindow));
 }
 
+static bool awaitsPicture = false; // KT1: the window is kept off the display until the first swap
+
 bool CGlobalRendering::CreateWindowAndContext(const char* title)
 {
 #ifdef __APPLE__
@@ -694,6 +699,16 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 		UpdateWindowBorders(sdlWindow);
 		LOG("[GR::%s] background window: shown without activation, lowered, never minimized", __func__);
 	}
+
+#if defined(_WIN32) && !defined(HEADLESS)
+	// KT1: until the first swap the window has nothing to show and Windows draws it white or lets the desktop through
+	if (!backgroundWindow) {
+		awaitsPicture = WindowManagerHelper::CloakWindow(sdlWindow, true);
+		SDL_ShowWindow(sdlWindow);
+		UpdateWindowBorders(sdlWindow);
+		LOG("[GR::%s] window %s", __func__, awaitsPicture? "waits for its first picture": "shown at once, it cannot be kept off the display");
+	}
+#endif
 
 	if (backgroundWindow || configHandler->GetInt("MinimizeOnFocusLoss") == 0)
 		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
@@ -864,6 +879,11 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		else
 #endif
 		SDL_GL_SwapWindow(sdlWindow);
+		if (awaitsPicture) { // KT1: see CreateWindowAndContext
+			glFinish();
+			awaitsPicture = false;
+			LOG("[GR::%s] first picture, window on the display: %d", __func__, int(WindowManagerHelper::CloakWindow(sdlWindow, false)));
+		}
 		KT1::AsyncView::Presented(); // KT1 hook: AsyncView
 
 		#ifdef _WIN32
