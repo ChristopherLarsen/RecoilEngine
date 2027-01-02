@@ -111,6 +111,33 @@ KT1_CASE("ECOS-SAVE-ROUNDTRIP", "a loaded step writes the same bytes and settles
 	KT1_CHECK(Saved(a) == Saved(b));
 }
 
+KT1_CASE("ECOS-SAVE-FREE-SENSORS", "DS-000251: sensors that need no upkeep still need none after a load, and the two matches settle alike") {
+	EconomyStep a, b;
+	Game ga;
+	a.Init(8, 2, Values());
+	ga.team[1] = 0;
+	ga.stored[0] = {100, 0};   // no energy: the upkeep gets nothing
+	DefEconomy unit;
+	unit.upkeep = {0, 40};
+	unit.radar = 1000;
+	unit.freeSensors = true;
+	a.Units().Finished(1, unit);
+	for (Step s = 3; s < 30; s += 3) Settle(a, ga, s);
+	const auto bytes = Saved(a);
+	Reader r(bytes);
+	b.Init(8, 2, Values());
+	KT1_CHECK(SaveAccess::Load(b, r) && r.AtEnd());
+	KT1_CHECK(b.Units().At(1).def.freeSensors && !b.Units().At(1).def.Field());
+	Game gb = ga;
+	for (Step s = 30; s < 120; s += 3) {
+		if (s == 60) ga.stored[0].e = gb.stored[0].e = 500;   // power returns: only a field skips the unit's own wait
+		Settle(a, ga, s);
+		Settle(b, gb, s);
+		KT1_CHECK(a.FieldWrites().size() == b.FieldWrites().size());
+	}
+	KT1_CHECK(Saved(a) == Saved(b));
+}
+
 KT1_CASE("ECOS-NATURAL", "09-012/013: losing upkeep never takes down a command unit's own production") {
 	EconomyStep a, b;
 	a.Init(8, 2, Values());
