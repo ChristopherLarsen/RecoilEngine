@@ -25,6 +25,7 @@
 
 
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Screenshot.h"
 #include "System/SpringApp.h"
 #include "Game/KT1/Prof/FlightHooks.h" // KT1 hook: flight recorder
 #include "Game/KT1/Prof/FreezeHooks.h" // KT1 hook: freeze recorder
@@ -1033,6 +1034,7 @@ void SpringApp::Kill(bool fromRun)
 	killedCount += 1;
 
 	LOG("[SpringApp::%s][1] fromRun=%d", __func__, fromRun);
+	FinishScreenshots(); // KT1: saved by a thread of their own
 	ThreadPool::SetThreadCount(0);
 	LOG("[SpringApp::%s][2]", __func__);
 	LuaVFSDownload::Free(true);
