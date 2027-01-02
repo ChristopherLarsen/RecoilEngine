@@ -255,6 +255,8 @@ public:
 	}
 
 
+	uint32_t OrderDigest() const; // KT1: of every list of units in the cells, in its order; a load must make the same
+
 	int GetNumQuadsX() const { return numQuadsX; }
 	int GetNumQuadsZ() const { return numQuadsZ; }
 
