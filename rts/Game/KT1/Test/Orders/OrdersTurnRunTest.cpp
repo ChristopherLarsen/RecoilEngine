@@ -1485,6 +1485,45 @@ KT1_RATE_CASE("ORD-ACT-REACH", "a builder held out of reach walks round to a spo
 	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(1));
 }
 
+KT1_RATE_CASE("ORD-ACT-REACH-GIVES-UP", "the player's repair, reclaim or capture of something out of reach for good ends after a clear try, and the order behind it is next") {
+	const int steps = testCase.StepsPerSecond();
+	enum class How { Stuck, Walks, Internal, Held, Drives, Works };
+	// seconds until the order is gone; -1: it still stands after three minutes
+	const auto run = [&](CommandKind kind, How how) {
+		Rig rig(steps);
+		rig.Put(1, DEF_BUILDER, 0, 100, 500);
+		rig.Put(2, DEF_TANK, kind == CommandKind::Repair ? 0 : 1, 500, 500, 40);
+		rig.world.units[1].held = how == How::Held;
+		if (how == How::Works) rig.world.capturing[1] = 2;
+		auto behind = Order(CommandKind::Move, 8, 900);
+		rig.world.queues[1] = {Order(kind, 7, 2, how == How::Internal), behind};
+		for (int half = 0; half <= 360; ++half) {
+			Actor a = rig.At(half * steps / 2);
+			const auto slot = rig.state.SlotOf(1);
+			if (how == How::Drives) rig.world.units[1].z += 20;   // a long way round: no nearer, but under way
+			if (rig.state.walk[slot].active) {                    // the walks lead nowhere, whether it gets along on them or not
+				if (how == How::Walks) rig.world.units[1].z = (half % 8 < 4) ? 500.0f : 560.0f;
+				CheckWalk(a, 1);
+			} else {
+				CheckReach(a, 1, kind, 2);
+			}
+			const auto& q = rig.world.queues[1];
+			if (std::none_of(q.begin(), q.end(), [](const OrderView& o) { return o.tag == 7; })) {
+				KT1_CHECK(q.size() == 1 && q[0].tag == 8);
+				return half / 2;
+			}
+		}
+		return -1;
+	};
+	for (const CommandKind kind: {CommandKind::Repair, CommandKind::Reclaim, CommandKind::Capture})
+		KT1_CHECK_EQ(run(kind, How::Stuck), 8);
+	KT1_CHECK(run(CommandKind::Repair, How::Walks) > 20);        // it gets every try round the target
+	KT1_CHECK_EQ(run(CommandKind::Repair, How::Internal), -1);   // a guard's own step is the guard's to end
+	KT1_CHECK_EQ(run(CommandKind::Capture, How::Held), -1);
+	KT1_CHECK_EQ(run(CommandKind::Capture, How::Drives), -1);
+	KT1_CHECK_EQ(run(CommandKind::Capture, How::Works), -1);
+}
+
 KT1_RATE_CASE("ORD-ACT-WORK", "the attack-move starts before the reach work; the strip removes and notes the step") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_TANK, 0, 100, 100);

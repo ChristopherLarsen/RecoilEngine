@@ -65,6 +65,9 @@ void Busy(State& s) {
 	s.stall[a].kind = CommandKind::Reclaim;
 	s.stall[a].tried = 2;
 	s.stall[a].spots[1] = {1.5f, -2.25f};
+	s.stall[a].standAt = 61;
+	s.stall[a].standX = 7.5f;
+	s.stall[a].standZ = -8;
 	s.pending[a] = {true, CommandKind::Reclaim, OwnKind::Reclaim, 1009};
 	s.walk[a].active = true;
 	s.walk[a].count = 1;
@@ -115,16 +118,31 @@ void Busy(State& s) {
 	s.move[a].offGrid = true;
 }
 
-// what a block before version 17, and before 16, does not have
-void NoVersion17(State& s) { s.ferry[s.SlotOf(12)].held.clear(); }
+// what a block before version 18, before 17, and before 16, does not have
+void NoVersion18(State& s) {
+	ReachStall& stall = s.stall[s.SlotOf(3)];
+	stall.standAt = NO_STEP;
+	stall.standX = stall.standZ = 0;
+}
+void NoVersion17(State& s) {
+	NoVersion18(s);
+	s.ferry[s.SlotOf(12)].held.clear();
+}
 void NoVersion16(State& s) {
 	NoVersion17(s);
 	s.ferry[s.SlotOf(12)].single = false;
 	s.ferryMoves.clear();
 }
 
-// the bytes of version 16: without the two loads that wait behind Busy's ferry, which version 17 writes last
+// the bytes of version 17: without the clock of Busy's one builder out of reach, which version 18 writes last
+std::string BeforeVersion18(std::string bytes) {
+	bytes.resize(bytes.size() - 5 * sizeof(int32_t));   // a count, the builder, the step, x, z
+	return bytes;
+}
+
+// the bytes of version 16: also without the two loads that wait behind Busy's ferry, which version 17 writes last
 std::string BeforeVersion17(std::string bytes) {
+	bytes = BeforeVersion18(std::move(bytes));
 	bytes.resize(bytes.size() - 7 * sizeof(int32_t));   // a count; the transport, the unit, its load, twice
 	return bytes;
 }
@@ -206,6 +224,8 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(Saved(b) == bytes);
 	const PatrolPending& job = b.pending[b.SlotOf(3)];   // DS-000245
 	KT1_CHECK(job.active && job.kind == CommandKind::Reclaim && job.own == OwnKind::Reclaim && job.param == 1009);
+	const ReachStall& out = b.stall[b.SlotOf(3)];
+	KT1_CHECK(out.standAt == 61 && out.standX == 7.5f && out.standZ == -8 && b.stall[b.SlotOf(5)].standAt == NO_STEP);
 	const RiderOrders& rider = b.riderOrders[0];
 	KT1_CHECK(b.ferry[b.SlotOf(12)].helper && b.riderOrders.size() == 1 && rider.unit == 5 && rider.transport == 12 && rider.down);
 	KT1_CHECK(rider.orders.size() == 2 && rider.orders[0].command == 10 && (rider.orders[0].params == std::vector<float>{1.5f, 2, 3}));
@@ -464,5 +484,19 @@ KT1_CASE("ORDS-SAVE-V16", "a version 16 block loads whole; no load waits behind 
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(now.ferry[now.SlotOf(12)].single && now.ferry[now.SlotOf(12)].held.empty());
 	NoVersion17(old);
+	KT1_CHECK(Saved(now) == Saved(old));
+}
+
+KT1_CASE("ORDS-SAVE-V17", "a version 17 block loads whole; a builder out of reach starts its clock anew") {
+	State old;
+	Busy(old);
+	const std::string bytes = BeforeVersion18(Saved(old));
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 17));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(now.stall[now.SlotOf(3)].active && now.stall[now.SlotOf(3)].standAt == NO_STEP);
+	NoVersion18(old);
 	KT1_CHECK(Saved(now) == Saved(old));
 }

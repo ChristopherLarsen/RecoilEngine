@@ -156,6 +156,8 @@ struct ReachParams {
 	float arcStep = 0;               // radians
 	float doneInside = 0;
 	float featureRadius = 0;
+	float giveUp = 0;                // steps
+	float stand = 0;
 	float unitRadius = 0;
 	float stepsPerSecond = 0;
 	int32_t spots = 0;
@@ -167,6 +169,8 @@ ReachParams MakeReachParams(const OrdersConfig& config);
 bool ReachCheckDue(UnitId unit, Step now, bool walking, const ReachParams& p);   // spread over units by id
 // keeps the stall record of this target; true: look for a free spot now
 bool NoteReach(ReachStall& stall, CommandKind kind, float target, float dist, float reach, Step now, const ReachParams& p);
+// the clock of a builder out of reach: whether it has stayed near one place for p.giveUp. held: its script or a stun keeps it there
+bool StandsOut(ReachStall& stall, float x, float z, bool held, Step now, const ReachParams& p);
 float SpotRadius(float targetRadius, float reach, const ReachParams& p);
 void SpotPoint(int32_t i, float tx, float tz, float r, const ReachParams& p, float& sx, float& sz);
 bool SpotTried(const ReachStall& stall, float sx, float sz, const ReachParams& p);

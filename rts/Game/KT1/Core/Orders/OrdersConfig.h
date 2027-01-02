@@ -72,6 +72,8 @@ struct ReachConfig {
 	float done_inside_elmo = 2.0f;       // DESIGN: a walk ends this far inside the reach
 	float feature_radius_elmo = 16.0f;   // DESIGN: radius of a wreck whose def gives none
 	float unit_radius_elmo = 16.0f;      // DESIGN: radius of a unit that reports none
+	float give_up_s = 8.0f;              // DESIGN: after a try and standing this long out of reach, the player's order ends ...
+	float stand_elmo = 24.0f;            // DESIGN: ... as long as it stays this near one place (3 map units): a long way round goes on
 
 	template<class S> void Describe(S& s) {
 		s.Field("every_s", every_s);
@@ -91,6 +93,8 @@ struct ReachConfig {
 		s.Field("done_inside_elmo", done_inside_elmo);
 		s.Field("feature_radius_elmo", feature_radius_elmo);
 		s.Field("unit_radius_elmo", unit_radius_elmo);
+		s.Field("give_up_s", give_up_s);
+		s.Field("stand_elmo", stand_elmo);
 	}
 };
 

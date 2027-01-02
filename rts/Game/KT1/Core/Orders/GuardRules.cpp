@@ -282,6 +282,8 @@ ReachParams MakeReachParams(const OrdersConfig& config) {
 	p.doneInside = c.done_inside_elmo;
 	p.featureRadius = c.feature_radius_elmo;
 	p.unitRadius = c.unit_radius_elmo;
+	p.giveUp = c.give_up_s * p.stepsPerSecond;
+	p.stand = c.stand_elmo;
 	p.spots = c.spots;
 	p.tries = std::min(c.tries, static_cast<int>(REACH_TRIED));
 	return p;
@@ -307,6 +309,16 @@ bool NoteReach(ReachStall& stall, CommandKind kind, float target, float dist, fl
 		return false;
 	}
 	return !(static_cast<float>(now - stall.since) < p.stall) && stall.tries < p.tries;
+}
+
+bool StandsOut(ReachStall& stall, float x, float z, bool held, Step now, const ReachParams& p) {
+	if (held || stall.standAt == NO_STEP || Gap2(stall.standX, stall.standZ, x, z) > Square(p.stand)) {
+		stall.standAt = now;
+		stall.standX = x;
+		stall.standZ = z;
+		return false;
+	}
+	return static_cast<float>(now - stall.standAt) >= p.giveUp;
 }
 
 float SpotRadius(float targetRadius, float reach, const ReachParams& p) {

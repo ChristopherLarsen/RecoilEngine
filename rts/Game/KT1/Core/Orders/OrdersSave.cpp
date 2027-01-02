@@ -24,6 +24,7 @@ constexpr size_t SPOT_BYTES = 20;    // DESIGN: a FerrySpot, as written below
 constexpr size_t MOVE_BYTES = 20;    // DESIGN: a FerryMove with no leg, as written below
 constexpr size_t LEG_BYTES = 8;      // DESIGN: a FerryLeg, as written below
 constexpr size_t HELD_BYTES = 12;    // DESIGN: a transport, a FerryHeld, as written below
+constexpr size_t STAND_BYTES = 16;   // DESIGN: a builder, its standAt, standX, standZ, as written below
 constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -441,6 +442,13 @@ void SaveState(const State& s, Writer& w) {
 	for (const UnitId t : s.ferryUnits.Ids())
 		if (const DenseIndex::Slot i = s.SlotOf(t); i != DenseIndex::NONE)
 			for (const FerryHeld& h : s.ferry[i].held) { w.I32(t); w.I32(h.unit); w.I32(h.load); }
+	size_t standing = 0;
+	for (DenseIndex::Slot i = 0; i < index.Size(); ++i) standing += s.stall[i].standAt != NO_STEP ? 1 : 0;
+	PutCount(w, standing);
+	for (DenseIndex::Slot i = 0; i < index.Size(); ++i) {
+		const ReachStall& k = s.stall[i];
+		if (k.standAt != NO_STEP) { w.I32(index.IdOf(i)); w.I32(k.standAt); w.F32(k.standX); w.F32(k.standZ); }
+	}
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -540,6 +548,15 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 			const DenseIndex::Slot i = InUnits(t, maxUnits) ? s.SlotOf(t) : DenseIndex::NONE;
 			if (i == DenseIndex::NONE || !s.ferry[i].active || !InUnits(h.unit, maxUnits)) return false;
 			s.ferry[i].held.push_back(h);
+		}
+	}
+	if (version >= 18) {                                       // before: a builder out of reach stood without a clock
+		if (!GetCount(r, n, maxUnits, STAND_BYTES)) return false;
+		for (size_t k = 0; k < n; ++k) {
+			const int32_t id = r.I32();
+			const DenseIndex::Slot i = InUnits(id, maxUnits) ? s.SlotOf(id) : DenseIndex::NONE;
+			if (i == DenseIndex::NONE) return false;
+			s.stall[i].standAt = r.I32(); s.stall[i].standX = r.F32(); s.stall[i].standZ = r.F32();
 		}
 	}
 	s.turnThisStep.clear();

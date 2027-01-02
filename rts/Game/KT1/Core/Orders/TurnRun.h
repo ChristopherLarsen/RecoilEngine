@@ -41,6 +41,7 @@ struct UnitView {
 	bool fuelShort = false;          // uses fuel and its tank is not full
 	bool reclaimable = true;
 	bool neutral = false;            // a neutral unit (ORD-004 v6 R5: not reclaimed)
+	bool held = false;               // its script, a stun or a carrier keeps it where it is
 };
 
 struct RingView {
@@ -75,6 +76,7 @@ public:
 	virtual int32_t TargetLane(UnitId unit, UnitId enemy) { (void)unit; (void)enemy; return 0; }
 	virtual UnitId Building(UnitId builder) = 0;           // GetUnitIsBuilding; NO_UNIT: nothing
 	virtual bool Reclaiming(UnitId builder, int32_t target, bool feature) = 0;   // it is at work on that unit or feature
+	virtual bool Capturing(UnitId builder, UnitId target) { (void)builder; (void)target; return false; }
 	// the unit's queue now, at most `max` entries; `out` is cleared
 	virtual void Queue(UnitId unit, int32_t max, std::vector<OrderView>& out) = 0;
 	virtual bool Feature(int32_t feature, float& x, float& z, float& radius) = 0;   // radius < 0: its def gives none

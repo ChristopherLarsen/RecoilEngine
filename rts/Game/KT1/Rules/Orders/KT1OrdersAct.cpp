@@ -189,6 +189,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 		out.reclaimable = KT1::Core::Orders::AutoReclaimable(u->unitDef->reclaimable, eco);
 	}
 	out.neutral = IntelCoverageApi::BodyOf(u)->IsNeutral();   // IN2: a false contact goes by its jammer
+	out.held = u->kt1MotionLock || u->IsStunned() || u->GetTransporter() != nullptr;
 	return true;
 }
 
@@ -255,6 +256,11 @@ bool EngineActPort::Reclaiming(CO::UnitId builder, int32_t target, bool feature)
 	const CBuilder* b = dynamic_cast<const CBuilder*>(U(builder));
 	if (b == nullptr || b->curReclaim == nullptr || b->curReclaim->id != target) return false;
 	return feature == (dynamic_cast<const CFeature*>(b->curReclaim) != nullptr);
+}
+
+bool EngineActPort::Capturing(CO::UnitId builder, CO::UnitId target) {
+	const CBuilder* b = dynamic_cast<const CBuilder*>(U(builder));
+	return b != nullptr && b->curCapture != nullptr && b->curCapture->id == target;
 }
 
 void EngineActPort::Queue(CO::UnitId unit, int32_t max, std::vector<CO::OrderView>& out) {

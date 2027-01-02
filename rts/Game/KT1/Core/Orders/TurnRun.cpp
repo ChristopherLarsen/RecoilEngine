@@ -308,7 +308,7 @@ struct Target {
 	bool feature = false;
 };
 
-// WorkTarget: the target of a one-target repair or reclaim order; false: gone
+// WorkTarget: the target of a one-target repair, reclaim or capture order; false: gone
 bool WorkTarget(Actor& a, CommandKind kind, float param, Target& out) {
 	const int32_t p = static_cast<int32_t>(param);
 	out.feature = kind == CommandKind::Reclaim && p >= a.params.maxUnits;
@@ -1184,7 +1184,8 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	Target t;
 	// a builder at work is no stalled one: the engine's own reach (Common/Reach.h, both footprints) lets it work from further
 	// away than buildReach + radius below
-	if (!WorkTarget(a, kind, target, t) || (!t.feature && a.port.Building(unit) == t.id) || a.port.Reclaiming(unit, t.id, t.feature)) {
+	if (!WorkTarget(a, kind, target, t) || (!t.feature && a.port.Building(unit) == t.id) || a.port.Reclaiming(unit, t.id, t.feature)
+	    || (kind == CommandKind::Capture && a.port.Capturing(unit, t.id))) {
 		stall = ReachStall{};
 		return;
 	}
@@ -1206,7 +1207,23 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 			RemoveOne(a, unit, a.scratch.queue2[0].tag);
 		stall.tries = a.params.reach.tries;   // PatrolBuild skips this target while the stall remembers it
 	};
-	if (!NoteReach(stall, kind, target, dist, reach, a.now, a.params.reach)) {
+	const bool search = NoteReach(stall, kind, target, dist, reach, a.now, a.params.reach);
+	// the player's order on something it cannot get to (up a cliff, over water) ends once it has tried a way round and has stood in one
+	// place for a while, and the orders behind it run on. Before, it waited there for good. A capture has no tries: no walk round for it
+	if (dist <= reach && kind != CommandKind::Capture) {   // a capture works from nearer than the build reach, and its work is asked above
+		stall.standAt = NO_STEP;
+	} else if (StandsOut(stall, me.x, me.z, me.held, a.now, a.params.reach) && !onPatrol
+	           && (kind == CommandKind::Capture || stall.tries > 0)) {
+		a.port.Queue(unit, 1, a.scratch.queue2);
+		if (!a.scratch.queue2.empty() && !a.scratch.queue2[0].internal) {
+			drop();
+			stall = ReachStall{};   // ordered there again, it tries again
+			return;
+		}
+	}
+	if (kind == CommandKind::Capture)
+		return;
+	if (!search) {
 		if (onPatrol && dist > reach && stall.tries >= a.params.reach.tries && !(static_cast<float>(a.now - stall.since) < a.params.reach.stall))
 			drop();
 		return;
@@ -1242,14 +1259,17 @@ void CheckWalk(Actor& a, UnitId unit) {
 	}
 	const bool onWork = work != nullptr && (work->kind == CommandKind::Repair || work->kind == CommandKind::Reclaim)
 	                    && work->numParams == 1;
+	ReachStall& stall = a.state.stall[slot];
 	bool done = a.scratch.tags.empty() || !onWork;
 	if (!done) {
 		Target t;
 		UnitView me;
 		done = !WorkTarget(a, work->kind, work->params[0], t) || !a.port.Unit(unit, me)
 		       || WalkArrived(me.x, me.z, t.x, t.z, def->buildReach + t.radius, a.params.reach);
+		// the walk gets it nowhere: CheckReach ends the player's order at its next look
+		if (!done && !work->internal && stall.active)
+			done = StandsOut(stall, me.x, me.z, me.held, a.now, a.params.reach);
 	}
-	ReachStall& stall = a.state.stall[slot];
 	if (!done && !WalkExpired(stall, a.now))
 		return;
 	if (!a.scratch.tags.empty())
