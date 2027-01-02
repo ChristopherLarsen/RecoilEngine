@@ -66,7 +66,6 @@ CONFIG(bool, KT1HudRedrawParts).defaultValue(false).description("When something 
 CONFIG(int, KT1HudReuseCheck).defaultValue(0).minimumValue(0).description("For tests, slow: every so many frames a kept or partly redrawn HUD picture is compared with one drawn anew in full, aside: the shown one is never mended. 0: never.");
 CONFIG(bool, KT1HudReuseCheckPlant).defaultValue(false).description("For tests: puts a spot of wrong pixels in the kept HUD picture, which KT1HudReuseCheck must go on seeing.");
 CONFIG(bool, KT1HudReuseLog).defaultValue(false).description("Log how often the HUD picture is drawn anew and which call changed.");
-CONFIG(bool, KT1HudSkipEmpty).defaultValue(false).description("Where the HUD picture is empty it isn't laid over the scene. Same picture either way.");
 CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
 CONFIG(bool, KT1HudKeepGLState).defaultValue(false).description("Read the GL state the interface has to restore once in 60 frames instead of every frame.");
 
@@ -247,18 +246,6 @@ void main() {
 }
 )";
 
-// KT1 hook: HUD picture reuse (KT1HudSkipEmpty). Laying nothing over a pixel changes nothing, but the card reads and writes all its samples
-static const char* shader_frag_show = RMLUI_SHADER_HEADER R"(
-uniform sampler2D _tex;
-in vec2 fragTexCoord;
-out vec4 finalColor;
-
-void main() {
-	finalColor = texelFetch(_tex, ivec2(fragTexCoord * vec2(textureSize(_tex, 0))), 0);
-	if (finalColor == vec4(0.0)) discard;
-}
-)";
-
 static const char* shader_frag_color_matrix = RMLUI_SHADER_HEADER R"(
 uniform sampler2D _tex;
 uniform mat4 _color_matrix;
@@ -358,7 +345,6 @@ enum class ProgramId
 	BlendMask,
 	Blur,
 	DropShadow,
-	Show,
 	Count,
 };
 enum class VertShaderId
@@ -379,7 +365,6 @@ enum class FragShaderId
 	BlendMask,
 	Blur,
 	DropShadow,
-	Show,
 	Count,
 };
 
@@ -458,7 +443,6 @@ static const FragShaderDefinition frag_shader_definitions[] = {
 	{FragShaderId::BlendMask,   "blend_mask",   shader_frag_blend_mask},
 	{FragShaderId::Blur,        "blur",         shader_frag_blur},
 	{FragShaderId::DropShadow,  "drop_shadow",  shader_frag_drop_shadow},
-	{FragShaderId::Show,        "show",         shader_frag_show},
 };
 static const ProgramDefinition program_definitions[] = {
 	{ProgramId::Color,       "color",        VertShaderId::Main,        FragShaderId::Color},
@@ -470,7 +454,6 @@ static const ProgramDefinition program_definitions[] = {
 	{ProgramId::BlendMask,   "blend_mask",   VertShaderId::Passthrough, FragShaderId::BlendMask},
 	{ProgramId::Blur,        "blur",         VertShaderId::Blur,        FragShaderId::Blur},
 	{ProgramId::DropShadow,  "drop_shadow",  VertShaderId::Passthrough, FragShaderId::DropShadow},
-	{ProgramId::Show,        "show",         VertShaderId::Passthrough, FragShaderId::Show},
 };
 // clang-format on
 
@@ -748,7 +731,6 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	int logged = 0, changed = 0, forgot = 0;
 	int check = 0, sinceCheck = 0, checks = 0, wrong = 0; // KT1HudReuseCheck
 	bool plant = false;             // KT1HudReuseCheckPlant
-	bool skipEmpty = false;         // KT1HudSkipEmpty
 	int seen = 0;                   // checks in a row that saw the planted spot; 0: there is none
 	int age = 0, ageParts = 0;      // frames since the picture was drawn in full, and those of them drawn in parts
 	int told = 0;                   // the age the log last named, in steps
@@ -808,7 +790,6 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 {
 	reuse->allowed = configHandler->GetBool("KT1HudReuse");
 	reuse->log = configHandler->GetBool("KT1HudReuseLog");
-	reuse->skipEmpty = configHandler->GetBool("KT1HudSkipEmpty");
 	reuse->parts = configHandler->GetBool("KT1HudRedrawParts");
 	reuse->same = reuse->parts || configHandler->GetBool("KT1HudReuseSame");
 	reuse->check = configHandler->GetInt("KT1HudReuseCheck");
@@ -1048,7 +1029,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	// Instead, if we had a transparent destination that didn't use premultiplied alpha, we would need to perform a manual un-premultiplication step.
 	glActiveTexture(GL_TEXTURE0);
 	Gfx::BindTexture(fb_postprocess);
-	UseProgram(reuse->skipEmpty ? ProgramId::Show : ProgramId::Passthrough);
+	UseProgram(ProgramId::Passthrough);
 	DrawFullscreenQuad();
 
 	render_layers.EndFrame();
