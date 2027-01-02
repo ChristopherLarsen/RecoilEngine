@@ -17,6 +17,7 @@
 #include "Game/GameData.h"
 // KT1 lint: allow stock-includes-kt1 the server holds the eject votes
 #include "Game/KT1/Core/HudSession/Eject.h"
+#include "Game/KT1/Core/MatchGuard/PathSums.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
@@ -328,6 +329,10 @@ private:
 	spring_time kt1SilenceTick = spring_notime;
 	int kt1HeldBy = -1; // the player the match stands still for
 	std::vector<int> kt1LeftBeforeStart; // dropped before the match; told again once it runs
+	std::vector<KT1::Core::MatchGuard::PathSum> KT1PathSums(bool here) const;
+	bool KT1PathsDiffer();
+	std::map<int, std::uint32_t> kt1PathSums; // by player: the checksum of its map data
+	KT1::Core::MatchGuard::PathSplit kt1PathSplit; // what the players were told last
 
 	std::unique_ptr<netcode::UDPListener> udpListener;
 	std::unique_ptr<CDemoReader> demoReader;

@@ -477,6 +477,11 @@ void Door::TakeOver(CGameServer& s) {
 	list.After({}, [&](HL::Bytes b) {
 		s.packetCache.push_back(PacketOf(b));
 		if (b[0] == NETMSG_GAMEID && b.size() > sizeof(s.gameID)) std::memcpy(s.gameID.charArray, b.data() + 1, sizeof(s.gameID));
+		uint32_t sum = 0;
+		if (b[0] == NETMSG_PATH_CHECKSUM && b.size() >= 2 + sizeof(sum) && b[1] < s.players.size()) {   // the players' map data is compared here too
+			std::memcpy(&sum, b.data() + 2, sizeof(sum));
+			s.kt1PathSums[b[1]] = sum;
+		}
 	});
 
 	const auto own = std::make_shared<netcode::CLocalConnection>();

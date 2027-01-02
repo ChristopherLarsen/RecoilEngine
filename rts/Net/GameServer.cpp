@@ -1298,6 +1298,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				}
 				pckt >> players[playerNum].name;
 				players[playerNum].myState = GameParticipant::INGAME;
+				if (!gameHasStarted) kt1PathSums.erase(playerNum); // KT1: loaded anew, its new checksum follows
 				players[playerNum].isReconn |= gameHasStarted; // KT1 rr-046: after a forced start it plays the steps it missed first
 				Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(a, 0, 0)); // reset pathing display
 				Message(spring::format(PlayerJoined, players[playerNum].GetType(), players[playerNum].name.c_str()), false);
@@ -1317,6 +1318,15 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				Message(spring::format(WrongPlayer, msgCode, a, playerNum));
 				break;
 			}
+			// KT1: a player whose map data differs may not come back: its routes would differ. Its own machine has deleted the data on the
+			// checksums it was sent; its checksum goes to nobody, so nobody else deletes good data
+			if (gameHasStarted && demoReader == nullptr && !players[a].spectator && !players[a].isLocal
+					&& !KT1::Core::MatchGuard::MayReturn(KT1PathSums(false), playerCheckSum)) {
+				Message(spring::format("%s cannot join the match, because its map data was different and has been deleted, so it can join again now.", players[a].name.c_str()));
+				KickPlayer(a);
+				break;
+			}
+			kt1PathSums[playerNum] = playerCheckSum;
 			Broadcast(CBaseNetProtocol::Get().SendPathCheckSum(playerNum, playerCheckSum));
 		} break;
 
@@ -2370,9 +2380,40 @@ void CGameServer::GenerateAndSendGameID()
 	generatedGameID = true;
 }
 
+// KT1: the checksums of the players' map data. here: only of those who are in the match now
+std::vector<KT1::Core::MatchGuard::PathSum> CGameServer::KT1PathSums(bool here) const
+{
+	std::vector<KT1::Core::MatchGuard::PathSum> sums;
+	for (const auto& [player, sum]: kt1PathSums) {
+		const GameParticipant& p = players[player];
+		if (p.isFromDemo || p.spectator || (here && p.myState != GameParticipant::INGAME))
+			continue;
+		sums.push_back({player, sum});
+	}
+	return sums;
+}
+
+// KT1: players with different map data do not start: the same order would take another way on each machine. Every machine deletes its
+// data when it is sent a different checksum (NetCommands.cpp), so the next start makes it anew
+bool CGameServer::KT1PathsDiffer()
+{
+	if (demoReader != nullptr)
+		return false;
+	const auto split = KT1::Core::MatchGuard::SplitOf(KT1PathSums(true));
+	if (split && split != kt1PathSplit) {
+		Message(spring::format("The match cannot start, because the map data of %s and %s was different and has been deleted, so please start the match again.",
+			players[split.odd].name.c_str(), players[split.other].name.c_str()));
+	}
+	kt1PathSplit = split;
+	return static_cast<bool>(split);
+}
+
 void CGameServer::CheckForGameStart(bool forced)
 {
 	assert(!gameHasStarted);
+	if (KT1PathsDiffer())
+		return;
+
 	bool allReady = true;
 	// anyReady is needed for the case when *nodoby* is connected to the server yet, so in principle
 	// everybody that is, is ready. Without that logic the game will start after XX seconds (see below)
