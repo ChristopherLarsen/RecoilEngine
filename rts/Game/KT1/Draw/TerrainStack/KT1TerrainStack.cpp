@@ -303,7 +303,7 @@ private:
 			return;
 		}
 		const bool shadows = shadowHandler.ShadowsLoaded();
-		HillShade::Bind(prog, sunLighting->groundShadowDensity);
+		HillShade::Bind(prog, sunLighting->groundShadowDensity, KT1::HillShade::Reads::Ground);
 		if (u.lightDir >= 0) glUniform4fv(u.lightDir, 1, &ISky::GetSky()->GetLight()->GetLightDir().x);
 		if (u.ambient >= 0) glUniform3fv(u.ambient, 1, &sunLighting->groundAmbientColor[0]);
 		if (u.diffuse >= 0) glUniform3fv(u.diffuse, 1, &sunLighting->groundDiffuseColor[0]);

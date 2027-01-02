@@ -979,7 +979,7 @@ void CBumpWater::Draw()
 			std::max(waterRendering->fresnelMax - waterRendering->fresnelMin, 0.0f));
 	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
 	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
-	KT1::HillShade::Bind(waterShader, sunLighting->groundShadowDensity); // KT1 hook: HillShade
+	KT1::HillShade::Bind(waterShader, sunLighting->groundShadowDensity, KT1::HillShade::Reads::Air); // KT1 hook: HillShade
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
 	const double waterTime = WaterTime();
 	waterShader->SetUniform("frame", static_cast<float>(waterTime * KT1::Fx::FRAMES / 15000.0));

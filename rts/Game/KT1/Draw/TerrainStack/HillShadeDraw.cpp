@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Draw/TerrainStack/HillShadeDraw.h"
 
+#include <cstdint>
 #include <vector>
 
 #include "Game/KT1/Core/TerrainTypes/HillShade.h"
@@ -26,16 +27,24 @@ constexpr float SHADING_S = 1.0f;           // DESIGN: seconds between two renew
 
 Core::HillShade::Field field;
 std::vector<Core::HillShade::Rect> waiting;
-GLuint texture = 0;
+GLuint textures[2] = {0, 0};                // by Reads: one 16-bit channel each, as no shader reads both
+std::vector<std::uint16_t> part;            // one channel of a changed piece
 bool groundReads = false, wanted = true, made = false, shadingDue = false;
 float4 sunMade;
 spring_time shadingAt;
 
 void Free() {
-	if (texture != 0) glDeleteTextures(1, &texture);
-	texture = 0;
+	if (textures[0] != 0) glDeleteTextures(2, textures);
+	textures[0] = textures[1] = 0;
 	made = false;
 	waiting.clear();
+}
+
+const std::uint16_t* Channel(int channel, const Core::HillShade::Rect& r) {
+	part.clear();
+	for (int z = r.z0; z <= r.z1; ++z)
+		for (int x = r.x0; x <= r.x1; ++x) part.push_back(field.Texels()[(static_cast<size_t>(z) * field.Width() + x) * 2 + channel]);
+	return part.data();
 }
 
 void Make(const float4& sun) {
@@ -44,14 +53,20 @@ void Make(const float4& sun) {
 	sunMade = sun;
 	const spring_time start = spring_gettime();
 	if (!field.Full(readMap->GetCornerHeightMapUnsynced(), mapDims.mapxp1, mapDims.mapyp1, sun.x, sun.y, sun.z)) return;
-	glGenTextures(1, &texture);
-	glBindTexture(GL_TEXTURE_2D, texture);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16, field.Width(), field.Height(), 0, GL_RG, GL_UNSIGNED_SHORT, field.Texels().data());
-	glGenerateMipmap(GL_TEXTURE_2D);
+	glGenTextures(2, textures);
+	for (int c = 0; c < 2; ++c) {
+		glBindTexture(GL_TEXTURE_2D, textures[c]);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);     // the ground's shaders read .g, the others .r
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 2);                             // rows of 2-byte values, an odd number of them
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R16, field.Width(), field.Height(), 0, GL_RED, GL_UNSIGNED_SHORT,
+		             Channel(c, {0, 0, field.Width() - 1, field.Height() - 1}));
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);                             // GL's own default
+		glGenerateMipmap(GL_TEXTURE_2D);
+	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 	shadingDue = true;
 	LOG("[HILLSHADE] %dx%d, %.0f elmos a texel, %.1f MiB, %.1f ms", field.Width(), field.Height(), field.Cell(),
@@ -64,17 +79,20 @@ void RefreshWaiting() {
 	for (size_t i = 0; i < n; ++i) {
 		const auto r = field.Refresh(readMap->GetCornerHeightMapUnsynced(), waiting[i]);
 		if (r.Empty()) continue;
-		glBindTexture(GL_TEXTURE_2D, texture);
-		glPixelStorei(GL_UNPACK_ROW_LENGTH, field.Width());
-		glTexSubImage2D(GL_TEXTURE_2D, 0, r.x0, r.z0, r.x1 - r.x0 + 1, r.z1 - r.z0 + 1, GL_RG, GL_UNSIGNED_SHORT,
-		                field.Texels().data() + (static_cast<size_t>(r.z0) * field.Width() + r.x0) * 2);   // DESIGN: two channels
-		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 2);                             // rows of 2-byte values
+		for (int c = 0; c < 2; ++c) {
+			glBindTexture(GL_TEXTURE_2D, textures[c]);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, r.x0, r.z0, r.x1 - r.x0 + 1, r.z1 - r.z0 + 1, GL_RED, GL_UNSIGNED_SHORT, Channel(c, r));
+		}
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);                             // GL's own default
 		all.Add(r.x0, r.z0);
 	}
 	waiting.erase(waiting.begin(), waiting.begin() + n);
 	if (all.Empty()) return;
-	glBindTexture(GL_TEXTURE_2D, texture);
-	glGenerateMipmap(GL_TEXTURE_2D);
+	for (const GLuint t : textures) {
+		glBindTexture(GL_TEXTURE_2D, t);
+		glGenerateMipmap(GL_TEXTURE_2D);
+	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 	shadingDue = true;
 }
@@ -83,10 +101,10 @@ void RefreshWaiting() {
 
 void GroundReady(bool ready) { groundReads = ready; }
 
-bool On() { return groundReads && wanted && texture != 0; }
+bool On() { return groundReads && wanted && textures[0] != 0; }
 
 void Changed(const SRectangle& c) {
-	if (texture != 0) waiting.push_back({c.x1, c.z1, c.x2, c.z2});
+	if (textures[0] != 0) waiting.push_back({c.x1, c.z1, c.x2, c.z2});
 }
 
 void Update() {
@@ -110,13 +128,13 @@ void Kill() {
 	shadingDue = false;
 }
 
-void Bind(Shader::IProgramObject* program, float density) {
+void Bind(Shader::IProgramObject* program, float density, Reads reads) {
 	const bool on = On();
 	program->SetUniform("kt1HillTex", UNIT);
 	// 1 / elmos a texel, lowest height, height range (0: off), density
 	program->SetUniform("kt1Hill", 1.0f / (on ? field.Cell() : 1.0f), field.Low(), on ? field.Range() : 0.0f, density);
 	glActiveTexture(GL_TEXTURE0 + UNIT);
-	glBindTexture(GL_TEXTURE_2D, on ? texture : 0);
+	glBindTexture(GL_TEXTURE_2D, on ? textures[static_cast<int>(reads)] : 0);
 	glActiveTexture(GL_TEXTURE0);
 }
 

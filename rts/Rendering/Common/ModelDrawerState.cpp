@@ -334,7 +334,7 @@ void CModelDrawerStateGL4::Enable(bool deferredPass, bool alphaPass) const
 	float gtThreshold = mix(0.5, 0.1, static_cast<float>(alphaPass));
 	modelShader->SetUniform("alphaCtrl", gtThreshold, 1.0f, 0.0f, 0.0f); // test > 0.1 | 0.5
 
-	KT1::HillShade::Bind(modelShader, sunLighting->modelShadowDensity); // KT1 hook: HillShade
+	KT1::HillShade::Bind(modelShader, sunLighting->modelShadowDensity, KT1::HillShade::Reads::Air); // KT1 hook: HillShade
 	if (!deferredPass) { // KT1 hook: underwater tint
 		const bool water = globalRendering->drawWater && readMap != nullptr && readMap->HasVisibleWater();
 		const float3& base = waterRendering->baseColor;

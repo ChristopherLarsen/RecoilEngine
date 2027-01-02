@@ -18,7 +18,8 @@ bool On();                                    // in use now
 void Changed(const SRectangle& corners);      // the drawn ground changed (ReadMap::UpdateDraw)
 void Update();                                // once a drawn frame: the whole map the first time, later only changed ground
 void Kill();
+enum class Reads { Air, Ground };     // the shade's height in the air (models, water), or over the ground (the ground itself)
 // sets kt1HillTex and kt1Hill of an enabled program and binds the texture; density: how dark a full shadow is there
-void Bind(Shader::IProgramObject* program, float density);
+void Bind(Shader::IProgramObject* program, float density, Reads reads);
 
 } // namespace KT1::HillShade

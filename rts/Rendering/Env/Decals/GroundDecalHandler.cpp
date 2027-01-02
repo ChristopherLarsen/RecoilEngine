@@ -868,7 +868,7 @@ void CGroundDecalHandler::Draw()
 		decalShader->SetUniform("waterAbsorbColor", waterRendering->absorb.x, waterRendering->absorb.y, waterRendering->absorb.z);
 	}
 
-	KT1::HillShade::Bind(decalShader, sunLighting->groundShadowDensity); // KT1 hook: HillShade
+	KT1::HillShade::Bind(decalShader, sunLighting->groundShadowDensity, KT1::HillShade::Reads::Ground); // KT1 hook: HillShade
 	decalShader->SetUniform("infoTexIntensityMul", float(infoTextureHandler->InMetalMode()) + 1.0f);
 	decalShader->SetUniform("distanceFade", distanceFade.x, distanceFade.y, distanceFade.z, distanceFade.w);
 	decalShader->SetUniform("curAdjustedFrame", std::max(gs->frameNum, 0) + globalRendering->timeOffset);
