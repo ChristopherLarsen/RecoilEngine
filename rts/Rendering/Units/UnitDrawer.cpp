@@ -2043,7 +2043,7 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
-		const bool kt1Shaded = !drawReflection && !drawRefraction && // KT1 hook: D06b
+		const bool kt1Shaded = // KT1 hook: D06b, in the water's passes too
 			KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i)); // KT1 hook: D06b
 
 		static vector<const ObjType*> beingBuilt;

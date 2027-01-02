@@ -437,6 +437,7 @@ void main(void)
 	kt1ShadowNrm = mat3(shadowView) * normalize(worldNormal) / max(length(vec3(shadowView[0][0], shadowView[1][0], shadowView[2][0])), 1e-9);
 
 	vec4 cameraPos = cameraViewInv * vec4(0, 0, 0, 1);
+	if (cameraMode == 1) cameraPos.y = -cameraPos.y; // KT1 hook: the water's mirror image is seen from under the water plane
 	worldCameraDir = cameraPos.xyz - worldPos.xyz; //from fragment to camera, world space, not normalized(!)
 
 	#if (DEFERRED_MODE == 0)
