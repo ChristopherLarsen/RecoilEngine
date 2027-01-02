@@ -71,8 +71,13 @@ void Abilities::Save(Core::Registry::Writer& w) const {
 }
 bool Abilities::Load(Core::Registry::Reader& r, uint32_t version) {
 	if (version < AB::MIN_SAVE_VERSION || version > AB::SAVE_VERSION) return false;
+	const std::vector<std::string> names = state.names;   // this game's, from the config
 	Core::Registry::WalkIn a(r, version);
 	a(state);
+	if (a.Ok() && state.names != names) {   // the saved order ids and slots count by these names
+		LOG_L(L_ERROR, "[KT1] Abilities: the save is of a game with other upgrades, it cannot be continued");
+		return false;
+	}
 	return a.Ok();
 }
 

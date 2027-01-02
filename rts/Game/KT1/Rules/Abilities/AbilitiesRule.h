@@ -85,6 +85,7 @@ public:
 
 	State state;
 	std::vector<Doors::Note> notes;
+	std::map<int32_t, int32_t> padLights;                    // by pad: how many of its lights are on; not saved
 
 	uint32_t LockedSwitches(int32_t unit) const;           // V19
 	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
@@ -147,7 +148,6 @@ private:
 	void PadCancel(int32_t id, Core::Abilities::Pad& p, const char* reason);
 	void PadFire(int32_t id, Core::Abilities::Pad& p);
 	void PadProgress(int32_t id, int32_t serial, float part, float share);
-	std::map<int32_t, int32_t> padLights;                    // by pad: how many of its lights are on; not saved
 	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed, bool paused);
 	void Progress(int32_t u, int32_t serial, float dp, float factor);
 	bool Assists(int32_t builder, const CUnit& u) const;

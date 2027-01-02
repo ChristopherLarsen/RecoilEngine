@@ -37,7 +37,7 @@ inline constexpr UnitPreset UNIT_PRESETS[] = {
 	{"hover", "hover", "", "engineer"},
 	// PARITY:MR6 (lua.nx2 UnitsRestrictions.lua:154, 176, 181-216): the presets that ban upgrades, units included. Only the Human (UEF) engineering
 	// station goes with the drones. Its missile, small nuke, bubble shield, nanite missile and torpedo upgrades are not in our game (CMD-008)
-	{"teleport", "", "", "", "TELE"},
+	{"teleport", "", "T4-TELE"},   // the owner 2027-01-02: teleport is the pads', no upgrade's
 	{"upgrade_economy", "", "", "", "RES"},
 	{"engineer_drones", "", "T2-ENGSTN-A T3-ENGSTN-A T0-AIR-POD T2-AIR-DRONE T3-AIR-DRONE", "", "DRONE1 DRONE2 POD"},
 	{"cloak", "", "", "", "CLOAK"},
@@ -66,7 +66,7 @@ inline constexpr const char* UNIT_FAMILIES[] = {
 	"T3-MFAB", 	"T3-NAV-BATT", 	"T3-NAV-CARR", 	"T3-NAV-SONAR", 	"T3-NAV-STRIKESUB", 	"T3-NAV-SUB", 	"T3-OMNI", 	"T3-OPTICS",
 	"T3-PD", 	"T3-PGEN", 	"T3-SABM", 	"T3-SFAC-AIR", 	"T3-SFAC-LAND", 	"T3-SFAC-NAV", 	"T3-SHIELD", 	"T3-STRIKE",
 	"T3-TORP", 	"T4-AIR-MEGA", 	"T4-AIR-ORBIT", 	"T4-FAC-AIR", 	"T4-LAND-MEGA", 	"T4-MEGA", 	"T4-NAV-MEGA", 	"T4-PGEN",
-	"T4-STRIKE",
+	"T4-STRIKE", 	"T4-TELE",
 };
 
 // a unit's eco code belongs to `family`: the same code, or the code with a suffix after a dash
