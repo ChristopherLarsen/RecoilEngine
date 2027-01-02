@@ -1448,12 +1448,10 @@ int CSupComGroundMoveType::BlockedSquares(const float3& pos, float* cx, float* c
 
 std::vector<int> CSupComGroundMoveType::coastPolls;
 std::vector<int> CSupComGroundMoveType::arrivePolls;
-KT1::Core::Move::StepAsks CSupComGroundMoveType::coverAsks;
 
 void CSupComGroundMoveType::FlushCoastPolls()
 {
 	FlushRouteOps(); // SupComRouteFollow: searches and order ends asked for in the move update
-	FlushCoverAsks();
 	// one-line hook in CUnitHandler::Update after the move-type loop: the command AI polls of units coasting between
 	// queued points (MOV-020 R1), outside the loop, in the order they were asked for
 	if (!arrivePolls.empty()) {
@@ -3293,44 +3291,24 @@ void CSupComGroundMoveType::CoverCrossHold()
 	// covered with an open lane, the move goes on to the goal itself (StartMoving classifies it anew)
 	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
 	if (KT1::Core::Move::CrossHoldRecheck(coverHolding, due)) {
-		// this pass runs on worker threads, where a new move may not ask for its path: FlushCoverAsks looks, later in this step
-		coverAsks.Add(owner->id);
+		coverRecheckFrame = gs->frameNum;
+		const float3 goal = coverFor;
+		ClassifyCoveredGoal(goal);
+		if (KT1::Core::Move::CrossHoldReleases(coveredGoal)) {
+			if (YieldLog())
+				LOG("[SupComSteer] f=%d unit %d: the crowd at its covered goal (%.0f, %.0f) left: the hold ends, on to the goal", gs->frameNum, owner->id, goal.x, goal.z);
+			coveredGoal = COVERED_NONE;
+			coverCrossOk = false;
+			coverHolding = false;
+			StartMoving(goal, COVER_CROSS_RADIUS);
+			return;
+		}
 	}
 
 	pathingArrived = false;
 	if (!coverHolding && YieldLog())
 		LOG("[SupComSteer] f=%d unit %d at its stop beyond the covered goal (%.0f, %.0f): the order held (R4)", gs->frameNum, owner->id, coverFor.x, coverFor.z);
 	coverHolding = true;
-}
-
-// the looks asked for by CoverCrossHold, serially after the move loop. Code review, 2 January 2027: two units released in one step asked
-// for their paths at once from two threads, so the path numbers, and the order of the searches, hung on the threads
-void CSupComGroundMoveType::FlushCoverAsks()
-{
-	for (const int id: coverAsks.Take()) {
-		CUnit* u = unitHandler.GetUnit(id);
-		if (u == nullptr || u->isDead)
-			continue;
-		if (CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType); mt != nullptr)
-			mt->CoverHoldLook();
-	}
-}
-
-void CSupComGroundMoveType::CoverHoldLook()
-{
-	if (!coverHolding || coveredGoal != COVERED_CROSS || progressState != Active || owner->GetTransporter() != nullptr)
-		return;   // the move ended since
-	coverRecheckFrame = gs->frameNum;
-	const float3 goal = coverFor;
-	ClassifyCoveredGoal(goal);
-	if (!KT1::Core::Move::CrossHoldReleases(coveredGoal))
-		return;
-	if (YieldLog())
-		LOG("[SupComSteer] f=%d unit %d: the crowd at its covered goal (%.0f, %.0f) left: the hold ends, on to the goal", gs->frameNum, owner->id, goal.x, goal.z);
-	coveredGoal = COVERED_NONE;
-	coverCrossOk = false;
-	coverHolding = false;
-	StartMoving(goal, COVER_CROSS_RADIUS);
 }
 
 // KT1: near a goal that parked units cover. On the way there it goes round crowds and plans round those who stand in the way as to any goal: a

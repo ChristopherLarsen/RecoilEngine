@@ -9,7 +9,6 @@
 #include "Game/KT1/Core/Move/CrossField.h"     // KT1 hook: march cost
 #include "Game/KT1/Core/Move/LineSquares.h"    // KT1 hook: march cost
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
-#include "Game/KT1/Core/Move/StepAsks.h"       // asked for in a threaded pass, done after it
 #include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
 
@@ -253,7 +252,6 @@ private:
 	bool CoverRouteAim(const float3& opos, float3& aim);   ///< PTH-008 v5 R4e: round a crowd to the open way to its clear goal
 	void CoveredStopOnContact();
 	void CoverCrossHold();
-	void CoverHoldLook();   // serial, from FlushCoverAsks
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	// Update's two halves, and the first one ahead of its turn (kt1hashonce 8)
 	enum StepBits { STEP_MOVED = 1, STEP_GOES_ON = 2, STEP_NO_GAP = 4 };
@@ -364,7 +362,6 @@ public:
 	static void FlushCoastPolls();
 	/// SupComRouteFollow: the route searches and order ends asked for in the move update, made serially (FlushCoastPolls)
 	static void FlushRouteOps();
-	static void FlushCoverAsks();   // the crowds looked at again by units that wait beyond them (CoverCrossHold)
 	void PostLoad() override;
 	/// MOV-PAR M-14: the distance (elmos) the unit needs to stop from its current speed
 	float BrakingDistance() const { return StoppingDistance(math::fabs(scSpeed)); }
@@ -374,7 +371,6 @@ private:
 	static bool routeFlushing;
 	static std::vector<int> routeOps;
 	static std::vector<int> coastPolls;
-	static KT1::Core::Move::StepAsks coverAsks;
 	static std::vector<int> arrivePolls; // MOV-020-A: arrivals found after the move, reported after the loop
 	/// the waypoint, or the nearest point where the footprint fits; round a corner, a point to go to first
 	float3 FitWaypoint(const float3& wp) const;
