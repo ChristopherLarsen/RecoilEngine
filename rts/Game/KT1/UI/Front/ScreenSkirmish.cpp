@@ -77,7 +77,9 @@ void Skirmish::StepMap(int by) {
 	if (n == 0) return;
 	int at = -1;
 	for (int i = n - 1; i >= 0; --i) if (rows[i]->name == setup.cfg.map) at = i;
-	SelectMap(std::string(rows[at < 0 ? 0 : (at + by + n) % n]->name));
+	const int to = at < 0 ? 0 : (at + by + n) % n;
+	if (to != at) th.show = "sk-map" + std::to_string(to + 1);   // RenderMaps numbers the rows from 1
+	SelectMap(std::string(rows[to]->name));
 }
 bool Skirmish::RandomMap() {
 	const auto rows = F::RandomMaps(setup.cfg, host.data.Catalog(), filter, Facts::Installed);
@@ -111,8 +113,17 @@ void Skirmish::Update(float) {
 	th.Update();
 	if (!F::RandomAtStart(setup.cfg) && Facts::Installed(setup.cfg.map)) ModelKeep::Prepare(setup.cfg.map);
 	if (!ModelKeep::Tick()) return;
-	if (ModelKeep::Ready(setup.cfg.map)) { Render(); return; }
-	if (auto* m = host.El("sk-msg")) m->SetInnerRML(Esc(Invalid()));
+	// only the foot changes: a new page would take the cursor out of a field the player is typing in
+	const auto why = Invalid();
+	if (auto* m = host.El("sk-msg")) {
+		m->SetClass("th-warn", !why.empty());
+		m->SetClass("th-dim", why.empty());
+		m->SetInnerRML(Esc(why.empty() ? Standing() : why));
+	}
+	if (auto* b = host.El("sk-start")) {
+		b->SetClass("primary", why.empty());
+		b->SetClass("disabled", !why.empty());
+	}
 }
 
 std::string Skirmish::Invalid() const {

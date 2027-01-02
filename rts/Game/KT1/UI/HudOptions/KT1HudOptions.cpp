@@ -212,6 +212,9 @@ private:
 				}
 			}
 		}
+		if (r.video >= 0 && previous != r.copy)
+			for (const auto& [id, v]: Front::FollowingRows(r.id, FromKit(r.copy)))
+				for (auto& row: rows) if (row.video >= 0 && row.id == id) row.copy = ToKit(v);
 		Render();
 	}
 	void Render() {

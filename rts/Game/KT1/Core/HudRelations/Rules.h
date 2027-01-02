@@ -157,6 +157,12 @@ inline Page Render(const View& v) {
 	return page;
 }
 
+// the page without where the sliders stand: a page drawn again takes a slider out of the player's hand
+inline std::string Shape(View v) {
+	if (v.giving) v.giving->metal = v.giving->energy = 0.0f;
+	return Render(v).rml;
+}
+
 // 15-068: the surrender vote's line: whole seconds left and the yes / no tally of the armies that vote
 inline std::string RecallLine(float framesLeft, float framesPerSecond, int yes, int no, int size) {
 	const int secs = framesPerSecond > 0.0f && framesLeft > 0.0f ? static_cast<int>(std::ceil(framesLeft / framesPerSecond)) : 0;

@@ -153,13 +153,14 @@ void Theme::Update() {
 			if (!list) continue;
 			if (list->GetOffsetHeight() <= 0) return;
 			list->SetScrollTop(scroll.top);
-			if (!focus.empty()) {
-				auto* e = host.El(focus);
+			for (const auto& name: {focus, show}) {
+				auto* e = name.empty() ? nullptr : host.El(name);
 				for (auto* parent = e; parent; parent = parent->GetParentNode()) {
 					if (parent == list) { Reveal(*list, *e); break; }
 				}
 			}
 		}
+		show.clear();
 		restoreList = false;
 	}
 	if (!pending) return;

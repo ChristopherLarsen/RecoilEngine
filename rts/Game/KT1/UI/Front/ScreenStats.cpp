@@ -318,7 +318,7 @@ std::string Stats::Readout(float time) const {
 	for (size_t i = 0; i < lines.size(); ++i) {
 		const std::pair<float, float>* best = nullptr;
 		for (const auto& p: lines[i]) if (best == nullptr || std::abs(p.first - time) < std::abs(best->first - time)) best = &p;
-		if (best != nullptr) text += "<span class=\"st-at\">" + Esc(T("stats.readout", {{"1", facts.armies[i].name}, {"2", Number(best->second)}, {"3", Clock(best->first)}})) + "</span>";
+		if (best != nullptr) text += "<span class=\"st-at\">" + Esc(T("stats.readout", {{"1", facts.armies[i].name}, {"2", Number(best->second)}, {"3", Clock(std::max(0.0f, best->first - (facts.time - facts.matchTime)))}})) + "</span>";
 	}
 	return text;
 }

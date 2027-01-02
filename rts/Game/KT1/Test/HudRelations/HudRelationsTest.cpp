@@ -51,6 +51,15 @@ KT1_CASE("HUD-RELATIONS-PAGE", "rows, escaped names, locked teams, AI and dead a
 	v.allies[0].dead = true;
 	KT1_CHECK(!Binds(Render(v), Act::GiveConfirm) && !Binds(Render(v), Act::GiveResources));
 }
+KT1_CASE("HUD-RELATIONS-SLIDER", "a slider in the player's hand does not draw the page again, a change of the armies does") {
+	auto v = Two();
+	v.giving = Giving{v.allies.front().team, 0.25f, 0.25f};
+	const auto before = Shape(v);
+	v.giving->metal = 0.8f;
+	KT1_CHECK(Shape(v) == before && Has(Render(v).rml, "value=\"80\""));
+	v.allies.front().dead = true;
+	KT1_CHECK(Shape(v) != before);
+}
 KT1_CASE("HUD-RELATIONS-QUEUE", "offers answer in order, one per sender, and the recall vote comes first") {
 	OfferQueue q;
 	KT1_CHECK(q.Scan(3, "Three", true) && !q.Scan(3, "Three", true));

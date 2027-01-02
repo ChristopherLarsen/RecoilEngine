@@ -375,4 +375,11 @@ std::vector<std::pair<std::string, Value>> PresetRows(const std::string& preset)
 	return out;
 }
 
+std::vector<std::pair<std::string, Value>> FollowingRows(const std::string& id, const Value& value) {
+	if (id == "v_preset") return PresetRows(value.Str());
+	if (id != "v_fidelity") return {};
+	const auto& f = F::FIDELITY[std::clamp(value.Int(F::FIDELITY_DEFAULT), 0, 2)];
+	return {{"v_water", Value::Float(f.water)}, {"v_lod", Value::Float(f.groundDetail)}};
+}
+
 } // namespace KT1::Front

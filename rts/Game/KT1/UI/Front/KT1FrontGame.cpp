@@ -192,14 +192,15 @@ private:
 		if (!host->DialogCancels()) return OpenMenu();
 		if (!HudCore::BlocksGameMenu(L, host->TextFocused())) host->DialogKey(Front::Key::ESC);
 	}
+	static constexpr float TOLD_S = 3.0f;   // DESIGN: seconds
 	void QuickSave() {
 		if (menu->CanSave()) menu->files.Save(Core::Front::QUICK_SAVE);
-		else host->Echo("quick save not available");
+		else host->Toast("The match cannot be saved now.", TOLD_S);
 	}
 	void QuickLoad() {
 		const auto file = std::string("Saves/") + Core::Front::QUICK_SAVE + ".ssf";
-		if (!menu->CanLoad()) host->Echo("quick load not available");
-		else if (!CFileHandler::FileExists(file, SPRING_VFS_RAW)) host->Echo("no quick save");
+		if (!menu->CanLoad()) host->Toast("This command requires a single-player match.", TOLD_S);
+		else if (!CFileHandler::FileExists(file, SPRING_VFS_RAW)) host->Toast("There is no quick save yet.", TOLD_S);
 		else menu->files.Load(file);
 	}
 

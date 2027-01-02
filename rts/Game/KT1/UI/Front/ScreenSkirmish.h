@@ -72,6 +72,7 @@ private:
 	std::string OptionRowMarkup(int number, const Row& o);
 	std::string RestrictionControl(const std::string& id, const Value& v);
 	std::string MapOptionRows();
+	std::string Standing() const;        // the foot's line of a setup that can start
 	std::string Footer(const std::string& why);
 	std::string ChangedMark(bool changed) const;
 	std::string ShownChoice(const Row& o, const Value& v) const;

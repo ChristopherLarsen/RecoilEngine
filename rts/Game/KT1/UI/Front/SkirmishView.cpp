@@ -396,10 +396,13 @@ std::string Skirmish::Options(int height) {
 	return t + "</div><div class=\"sk-help th-help\" id=\"sk-help\">" + Esc(help.empty() ? T("skirmish.help_default") : help) + "</div></div>";
 }
 
+std::string Skirmish::Standing() const {
+	return T(setup.cfg.Option("spawn") == "fixed" ? "skirmish.status_placed" : "skirmish.status_drawn", {{"n", to_string(setup.cfg.Armies())}, {"map", ShortMap()}});
+}
 std::string Skirmish::Footer(const std::string& why) {
 	std::string status = !message.empty() ? message : why;
 	const bool bad = !status.empty();
-	if (!bad) status = T(setup.cfg.Option("spawn") == "fixed" ? "skirmish.status_placed" : "skirmish.status_drawn", {{"n", to_string(setup.cfg.Armies())}, {"map", ShortMap()}});
+	if (!bad) status = Standing();
 	host.screen.On("sk-start", [this] { Start(); });
 	host.screen.On("sk-back", [this] { host.Back(); });
 	std::string t = std::string("<div class=\"sk-foot\"><div class=\"sk-status") + (bad ? " th-warn" : " th-dim") + "\" id=\"sk-msg\">" + Esc(status) + "</div><div class=\"sk-cta\">";
@@ -439,6 +442,7 @@ void Skirmish::Render() {
 	const auto why = Invalid();
 	th.KeepScroll("sk-right", tab);
 	th.KeepScroll("sk-armies", "armies");
+	th.KeepScroll("sk-maplist", filter.players + "/" + filter.size + "/" + filter.ai + "/" + filter.kind + "/" + filter.text);   // another choice of maps starts at the top
 	std::string t = std::string("<div class=\"th-screen") + (Compact() ? " sk-compact" : "") + "\" id=\"sk-root\">" + Header();
 	t += MapColumn();
 	t += "<div class=\"sk-col sk-mid\">" + Preview() + Info() + "</div>";

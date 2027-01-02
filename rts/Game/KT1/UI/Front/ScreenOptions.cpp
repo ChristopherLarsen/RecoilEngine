@@ -234,8 +234,8 @@ private:
 		// the rows a preset also sets follow it: a row left at its old value would undo the preset
 		if (r.id == "v_preset") {
 			basePreset = copy[r.id].Str() == "Custom" ? "" : copy[r.id].Str();
-			if (!basePreset.empty()) for (const auto& [id, v]: PresetRows(basePreset)) copy[id] = v;
-		}
+			if (!basePreset.empty()) for (const auto& [id, v]: FollowingRows(r.id, copy[r.id])) copy[id] = v;
+		} else for (const auto& [id, v]: FollowingRows(r.id, value)) copy[id] = v;
 		Render();
 	}
 	std::string Picker(size_t i) {
@@ -327,7 +327,8 @@ private:
 		host.screen.On("op-reset", [this] {
 			host.Confirm(T("options.reset_title"), T("options.reset_text"), T("options.reset"), [this] {
 				basePreset.clear();
-				for (const auto& r: rows) copy[r.id] = r.def;
+				// the monitor and the size stay: no value suits every screen
+				for (const auto& r: rows) if (r.id != "v_monitor" && r.id != "v_res") copy[r.id] = r.def;
 				ApplyAndStay();
 			});
 		});

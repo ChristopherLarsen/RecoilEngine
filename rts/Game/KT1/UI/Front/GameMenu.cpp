@@ -219,13 +219,13 @@ void GameMenu::ChatCommand(const std::string& command, const std::string& slot) 
 
 void GameMenu::Open(int recallVote) {
 	if (host.DialogOpen() || !page.empty()) return;
-	const bool replay = M::Replay(), several = Several(), paused = M::Paused();
+	const bool replay = M::Replay(), several = Several(), paused = M::Paused() || M::ReplayPaused();
 	std::vector<Item> items;
 	const auto action = [this](const char* name) { return [this, name] { host.Ask("action", {Value(name)}); }; };
 	const bool resume = paused && (replay || !several || !M::Spectating());   // a lone observer runs the match
 	if (resume) items.push_back({"game.resume", [this] {
 		// Another player may already have resumed while the menu was open. Use the HUD's normal resume rules.
-		if (M::Paused()) host.Ask("action", {Value("pausegame")});
+		if (M::Paused() || M::ReplayPaused()) host.Ask("action", {Value("pausegame")});
 	}, true});
 	if (!replay && !several) {
 		items.push_back({"game.save_title", [this] { files.SaveDialog({}); }, false, ended});
