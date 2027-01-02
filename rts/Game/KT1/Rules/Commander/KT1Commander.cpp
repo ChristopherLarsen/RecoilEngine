@@ -537,6 +537,7 @@ void Commander::Ride(int32_t id, const CO::Unit& c, int32_t age, float up) {
 	um->SetVelocity(float3(0.0f, 0.0f, 0.0f));
 	um->SetPosition(float3(c.bayX, c.podGround + up, c.bayZ));
 	um->SetHeading(WalkHeading(c));
+	if (age == longPlan->open) u->UpdatePrevFrameTransform();   // picture only: else it is first drawn where it waited, on the start point
 }
 
 // Each sound is as long as its beat (tools/audio/make_own_sounds.py), so it starts with the beat and needs no end.
@@ -586,6 +587,10 @@ void Commander::WalkOut(int32_t id, CO::Unit& c, int32_t age, int32_t out, int32
 	um->SetPosition(float3(x, CGround::GetHeightReal(x, z) + path.Rise(CO::WalkPart(now), top, inside), z));
 	um->SetVelocity(float3(nx - x, 0.0f, nz - z));
 	const short walk = WalkHeading(c);
+	if (age == out && !LongArrival()) {
+		um->SetHeading(walk);
+		u->UpdatePrevFrameTransform();   // as in Ride: first drawn in the bay, not on its way there
+	}
 	um->SetHeading(CO::WalkPart(now) < 1.0f ? walk : static_cast<short>(CO::TurnHeading(walk, FinalHeading(c, walk), CO::TurnPart(next))));
 }
 
