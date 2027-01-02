@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -46,6 +47,10 @@ CONFIG(int, SaveHashFrom).defaultValue(0).minimumValue(0)
 	.description("KT1: with SaveHashTo, log a hash of each part of the save ([SAVEHASH]) at every step from this one on, and at each save and load (0 = off)");
 CONFIG(int, SaveHashTo).defaultValue(0).minimumValue(0)
 	.description("KT1: the last step of SaveHashFrom's range");
+CONFIG(std::string, SaveHashDump).defaultValue("")
+	.description("KT1: with SaveHashFrom, an existing folder that gets the bytes of SaveHashParts as <step>-<step|saved|loaded>-<part>.bin, to compare two runs field by field (empty = off)");
+CONFIG(std::string, SaveHashParts).defaultValue("Economy,IntelFacts,Shields,@IntIndex,@Units")
+	.description("KT1: the parts SaveHashDump writes, with commas between them");
 
 namespace {
 	constexpr int RING = 32; // frames kept for the desync dump (3.2 s at 10 Hz)
@@ -159,7 +164,13 @@ void KT1::SysHash::SaveHash(int frameNum, const char* when)
 
 	std::ostringstream line;
 	line << "[SAVEHASH] f=" << frameNum << " at=" << (when != nullptr ? when : "step") << std::hex;
-	const auto add = [&line](const std::string& name, const std::string& bytes) {
+	static const std::string dump = configHandler->GetString("SaveHashDump");
+	static const std::string parts = "," + configHandler->GetString("SaveHashParts") + ",";
+	const auto add = [&](const std::string& name, const std::string& bytes) {
+		if (!dump.empty() && parts.find("," + name + ",") != std::string::npos) {
+			std::ofstream out(dump + "/" + std::to_string(frameNum) + "-" + (when != nullptr ? when : "step") + "-" + name + ".bin", std::ios::binary);
+			out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+		}
 		Hasher h;
 		h.Bytes(bytes.data(), bytes.size());
 		line << ' ' << name << '=' << h.Get();
@@ -177,6 +188,18 @@ void KT1::SysHash::SaveHash(int frameNum, const char* when)
 	stream("@IntFacts", [](std::stringstream& out) { SupComIntFacts::SaveState(out); });
 	stream("@Targeting", [](std::stringstream& out) { SupComTargeting::SaveState(out); });
 	line << " @Cells=" << quadField.OrderDigest();
+	// what the economy and the intel ask of a unit itself
+	stream("@Units", [](std::stringstream& out) {
+		const auto put = [&out](const auto& v) { out.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
+		for (unsigned id = 0; id < unitHandler.MaxUnits(); ++id) {
+			const CUnit* u = unitHandler.GetUnit(id);
+			if (u == nullptr) continue;
+			const int32_t flags = (u->activated ? 1 : 0) | (u->kt1Stored ? 2 : 0) | (u->beingBuilt ? 4 : 0) | (u->IsStunned() ? 8 : 0);
+			put(int32_t(u->id)); put(int32_t(u->unitDef->id)); put(int32_t(u->team)); put(flags);
+			put(int32_t(u->GetTransporter() != nullptr ? u->GetTransporter()->id : -1));
+			put(float(u->buildProgress)); put(float(u->health)); put(int32_t(u->realLosRadius));
+		}
+	});
 
 	Hasher order, sight, queues, guns;
 	for (const CUnit* u: unitHandler.GetActiveUnits())
