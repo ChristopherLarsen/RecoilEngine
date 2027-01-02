@@ -295,6 +295,7 @@ private:
 		const auto plan = Plan(r);
 		if (plan.kind == F::ReplayPlan::Kind::Refuse) {
 			if (plan.failed == "game") return T("replays.cannot_watch_game", One(r.info->game));
+			if (plan.failed == "amounts") return T("replays.cannot_watch_amounts");
 			const std::string stamp = r.info->engine.empty() ? "?" : r.info->engine;
 			return T("replays.cannot_watch", One(stamp));
 		}
@@ -305,7 +306,7 @@ private:
 	// here, with the engine of its version, or not at all (25-004)
 	static F::ReplayPlan Plan(const Replay& r) {
 		if (!r.info) return {F::ReplayPlan::Kind::Here, "", ""};
-		const auto verdict = F::Decide(r.info->engine, r.info->game, SpringVersion::GetSync(), MineGame(), MismatchAllowed());
+		const auto verdict = F::Decide(r.info->engine, r.info->game, SpringVersion::GetSync(), MineGame(), MismatchAllowed(), r.info->amounts);
 		return F::PlanReplay(verdict, r.engineFolder, r.hasGame);
 	}
 	static std::string Game(const Replay& r) { return r.info && !r.info->game.empty() ? r.info->game : "?"; }
@@ -473,7 +474,7 @@ private:
 		}
 		std::string playedAs = SpringVersion::GetSync();
 		if (r.info) {
-			const auto verdict = F::Decide(r.info->engine, r.info->game, playedAs, MineGame(), MismatchAllowed());
+			const auto verdict = F::Decide(r.info->engine, r.info->game, playedAs, MineGame(), MismatchAllowed(), r.info->amounts);
 			if (!verdict.played.empty()) playedAs = verdict.played;
 		}
 		HudMatch::SetConfig("KardashevReplayFile", r.file);

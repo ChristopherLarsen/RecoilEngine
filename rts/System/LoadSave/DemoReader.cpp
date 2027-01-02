@@ -72,7 +72,9 @@ CDemoReader::CDemoReader(const std::string& filename, float curTime): playbackDe
 	// the recorded game is not in the header, so only the engine stamp is judged here (the browser checks both)
 	using DemoDecision = KT1::Core::Front::DemoDecision;
 	const bool allowMismatch = disableCheck || !SpringVersion::IsRelease();
-	const auto verdict = KT1::Core::Front::Decide(fileHeader.versionString, "", SpringVersion::GetSync(), "", allowMismatch);
+	const auto recorded = KT1::Core::SplitAmounts(fileHeader.versionString);
+	const std::string recordedEngine(recorded.engine);
+	const auto verdict = KT1::Core::Front::Decide(recordedEngine, "", SpringVersion::GetSync(), "", allowMismatch, recorded.amounts);
 
 	const bool headerFits = CheckDemoHeader(fileHeader);
 
@@ -84,6 +86,9 @@ CDemoReader::CDemoReader(const std::string& filename, float curTime): playbackDe
 			+ std::to_string(KT1::Core::StampRate(fileHeader.versionString)) + " simulation steps a second by \"" + fileHeader.versionString
 			+ "\"; this engine runs " + std::to_string(GAME_SPEED));
 	}
+	// KT1 hook: nor one from before the economy numbers changed, whatever build or setting
+	if (headerFits && verdict.failed == "amounts")
+		throw content_error("This replay was recorded before the game's economy numbers changed and can no longer be watched.");
 #endif
 
 	if (!headerFits || verdict.outcome == DemoDecision::Outcome::Refuse) {

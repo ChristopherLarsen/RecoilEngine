@@ -9,6 +9,7 @@
 #include "DemoFileExtension.h"
 #include "base64.h"
 #include "Game/GameVersion.h"
+#include "Game/KT1/Core/Common/AmountsForm.h" // KT1 hook: the economy numbers a replay was recorded with
 #include "Sim/Misc/TeamStatistics.h"
 #include "System/TimeUtil.h"
 #include "System/StringUtil.h"
@@ -72,7 +73,8 @@ void CDemoRecorder::SetFileHeader()
 	strcpy(fileHeader.magic, DEMOFILE_MAGIC);
 	fileHeader.version = DEMOFILE_VERSION;
 	fileHeader.headerSize = sizeof(DemoFileHeader);
-	STRNCPY(fileHeader.versionString, (SpringVersion::GetSync()).c_str(), sizeof(fileHeader.versionString) - 1);
+	// KT1 hook: and the economy numbers it is played with (AmountsForm.h)
+	STRNCPY(fileHeader.versionString, KT1::Core::WithAmounts(SpringVersion::GetSync()).c_str(), sizeof(fileHeader.versionString) - 1);
 	fileHeader.unixTime = CTimeUtil::GetCurrentTime();
 	fileHeader.playerStatElemSize = sizeof(PlayerStatistics);
 	fileHeader.teamStatElemSize = sizeof(TeamStatistics);

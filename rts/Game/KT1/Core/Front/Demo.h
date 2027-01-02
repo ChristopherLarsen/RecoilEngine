@@ -6,6 +6,7 @@
 #define KT1_CORE_FRONT_DEMO_H
 
 #include "Launch.h"
+#include "../Common/AmountsForm.h"
 #include "../Common/StampRate.h"
 
 #include <chrono>
@@ -18,6 +19,7 @@ struct DemoInfo {
 	int startTime = 0, length = 0;           // unix time, seconds; 0: not known
 	std::string game, map, engine;           // engine: the version stamp at offset 24, "" when not known
 	std::string save, saveStamp;             // the save it was resumed from (ResumedFrom.h); "" for a match played from its start
+	int amounts = 1;                         // the economy numbers it was recorded with (AmountsForm.h)
 	std::vector<std::string> players, winners;
 	std::string outcome;                     // "won", "none" (ended without a winner), "unfinished"
 	std::string Result() const { return outcome == "won" ? "won:" + Names(winners) : outcome; }   // as the profile keeps it
@@ -33,14 +35,17 @@ struct DemoDecision {
 	enum class Outcome { Play, PlayAsCurrent, Refuse };
 	Outcome outcome = Outcome::Refuse;
 	std::string played;                      // the engine stamp played as; empty when refused
-	std::string failed;                      // "", "engine", "game" or "rate": the stamp that did not fit
+	std::string failed;                      // "", "engine", "game", "rate" or "amounts": the stamp that did not fit
 };
 // an empty recorded game is unknown and passes, as before; an empty recorded engine, or a recorded rate other
-// than this engine's (StampRate), is refused even when a mismatch is allowed: its steps are not ours
-inline DemoDecision Decide(const std::string& recordedEngine, const std::string& recordedGame, const std::string& myEngine, const std::string& myGame, bool allowMismatch) {
+// than this engine's (StampRate), is refused even when a mismatch is allowed: its steps are not ours. So are other economy
+// numbers (AmountsForm.h): the orders would meet other stores and prices
+inline DemoDecision Decide(const std::string& recordedEngine, const std::string& recordedGame, const std::string& myEngine, const std::string& myGame, bool allowMismatch, int recordedAmounts = AMOUNTS_FORM) {
 	if (recordedEngine.empty()) return {DemoDecision::Outcome::Refuse, "", "engine"};
 	if (StampRate(recordedEngine) != StampRate(myEngine))
 		return {DemoDecision::Outcome::Refuse, "", "rate"};
+	if (recordedAmounts != AMOUNTS_FORM)
+		return {DemoDecision::Outcome::Refuse, "", "amounts"};
 	const bool engineFits = recordedEngine == myEngine;
 	const bool gameFits = recordedGame.empty() || recordedGame == myGame;
 	if (engineFits && gameFits) return {DemoDecision::Outcome::Play, recordedEngine, ""};
@@ -54,7 +59,10 @@ public:
 		if (!data.starts_with("spring demofile")) return std::nullopt;
 		DemoReader r(data);
 		DemoInfo out;
-		out.engine = r.Stamp();
+		const std::string stamp = r.Stamp();
+		const auto recorded = SplitAmounts(stamp);
+		out.engine = recorded.engine;
+		out.amounts = recorded.amounts;
 		out.startTime = r.Int(296);
 		const size_t header = r.Int(20), script = r.Int(304);
 		if (script > 0 && script < 65536 && header + script <= data.size()) r.Script(std::string(data.substr(header, script)), out);

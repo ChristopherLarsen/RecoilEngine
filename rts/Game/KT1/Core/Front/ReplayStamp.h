@@ -94,6 +94,7 @@ inline ReplayPlan PlanReplay(const DemoDecision& decided, const std::optional<st
 		if (!gameInstalled) return {ReplayPlan::Kind::Refuse, "", "game"};
 		return {ReplayPlan::Kind::Relaunch, *engineFolder, ""};
 	}
+	// "amounts" too: its engine may be installed, but the game data of its time is not
 	return {ReplayPlan::Kind::Refuse, "", decided.failed};
 }
 

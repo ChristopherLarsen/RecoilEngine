@@ -251,7 +251,15 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	KT1_CHECK(FirstLetters("\xE6\x88\xA6\xF0\x9F\x8E\xAE" "a", 2) == "\xE6\x88\xA6\xF0\x9F\x8E\xAE");
 	const std::string mine = "2026.09.01-5-gabc supcom", other = "2026.08.01-1-g000 supcom";
 	const auto stamped = DemoReader::Read(Demo(90, 1, mine));
-	KT1_CHECK(stamped && stamped->engine == mine);
+	KT1_CHECK(stamped && stamped->engine == mine && stamped->amounts == 1);                 // recorded before the mark
+	using KT1::Core::AMOUNTS_FORM;
+	using KT1::Core::SplitAmounts;
+	using KT1::Core::WithAmounts;
+	const auto marked = DemoReader::Read(Demo(90, 1, WithAmounts(mine + " gs10")));
+	KT1_CHECK(marked && marked->engine == mine + " gs10" && marked->amounts == AMOUNTS_FORM);
+	KT1_CHECK(SplitAmounts(WithAmounts(mine, 12)).amounts == 12 && SplitAmounts(WithAmounts(mine, 12)).engine == mine);
+	for (const char* odd: {" kt1-amounts", " kt1-amountsX", " kt1-amounts2x", " kt1-amounts0"})
+		KT1_CHECK(SplitAmounts(mine + odd).amounts == 1 && SplitAmounts(mine + odd).engine == mine + odd);
 	const auto play = stamped ? Decide(stamped->engine, stamped->game, mine, "K 1", false) : DemoDecision();
 	KT1_CHECK(play.outcome == DemoDecision::Outcome::Play && play.played == mine && play.failed.empty());
 	KT1_CHECK(Decide(mine, "", mine, "K 1", false).outcome == DemoDecision::Outcome::Play);   // an unknown game passes, as before

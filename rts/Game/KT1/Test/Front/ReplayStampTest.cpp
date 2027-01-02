@@ -56,6 +56,14 @@ KT1_CASE("REPLAY-STAMP-RESOLVE", "the installed engine folder of a recorded vers
 		KT1_CHECK((PlanReplay(otherRate, folder, false).failed == "game"));
 	}
 
+	// from before the economy's new numbers: refused here whatever is allowed, and its own engine is not started for it
+	for (const auto& recorded: {s.engine, mine}) {
+		const auto old = Decide(recorded, "K 1", mine, "K 1", true, 1);
+		KT1_CHECK((old.outcome == DemoDecision::Outcome::Refuse && old.failed == "amounts" && old.played.empty()));
+		const auto plan = PlanReplay(old, ResolveEngine(s, installed), true);
+		KT1_CHECK((plan.kind == K::Refuse && plan.failed == "amounts" && plan.folder.empty()));
+	}
+
 	const auto args = RelaunchArgs("E/spring.exe", "D", "D/springsettings.cfg", "D/replay-relaunch.txt");
 	KT1_CHECK((args.size() == 7 && args[1] == "--isolation" && args[3] == "D" && args[5] == "D/springsettings.cfg" && args[6] == "D/replay-relaunch.txt"));
 	KT1_CHECK((RelaunchArgs("E", "D", "", "S").size() == 5));

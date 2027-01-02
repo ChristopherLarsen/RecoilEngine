@@ -332,9 +332,10 @@ void GameFiles::Watch() {
 	// MCH-008 v1: the recorded stamps decide, as in the replay browser
 	const auto allowText = M::Config("DisableDemoVersionCheck");
 	const bool allow = allowText == "1" || F::Lower(allowText) == "true";
-	const auto verdict = F::Decide(info->engine, info->game, SpringVersion::GetSync(), modInfo.humanName + " " + modInfo.version, allow);
+	const auto verdict = F::Decide(info->engine, info->game, SpringVersion::GetSync(), modInfo.humanName + " " + modInfo.version, allow, info->amounts);
 	if (verdict.outcome == F::DemoDecision::Outcome::Refuse) {
 		if (verdict.failed == "game") return Say("game.load_replay", T("replays.cannot_watch_game", One(info->game)));
+		if (verdict.failed == "amounts") return Say("game.load_replay", T("replays.cannot_watch_amounts"));
 		const std::string stamp = info->engine.empty() ? "?" : info->engine;
 		return Say("game.load_replay", T("replays.cannot_watch", One(stamp)));
 	}
