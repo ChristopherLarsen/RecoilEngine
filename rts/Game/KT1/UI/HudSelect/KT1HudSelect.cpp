@@ -341,6 +341,8 @@ private:
 		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);
 		const bool attached = !ProfileIs("lifebars_attached", false);
 		const float scale = Scale(), size = ProfileNumber("unitnamesize", S::Labels::NAME);
+		{
+		const HudDraw::Texts together;
 		for (const auto& [u, text]: groups.LabelsByUnit(GROUPS)) {
 			if (U::TeamOf(u) != M::MyTeam() || !U::LabelVisible(L, u, attached)) continue;
 			const bool under = below && !U::AsIcon(u);
@@ -359,6 +361,7 @@ private:
 				if (const auto top = ScreenTexts::nameTops.find(u); top != ScreenTexts::nameTops.end()) offset = std::max(offset, top->second + size * scale * 0.5f + 1.0f);   // DESIGN: a pixel clear
 				HudDraw::Text(text, at.x, at.y + offset, size * scale, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: white
 			}
+		}
 		}
 		HudDraw::End();
 	}

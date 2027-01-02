@@ -372,6 +372,14 @@ std::vector<Order> Orders(lua_State* L, int id, int most) {
 	const auto* factory = dynamic_cast<const CFactoryCAI*>(unit->commandAI);
 	return Copy(factory == nullptr ? unit->commandAI->commandQue : factory->newUnitCommands, most);
 }
+void EachOrder(lua_State* L, int id, const std::function<void(size_t, const OrderView&)>& see) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return;
+	const auto* factory = dynamic_cast<const CFactoryCAI*>(unit->commandAI);
+	size_t at = 0;
+	for (const auto& c: factory == nullptr ? unit->commandAI->commandQue : factory->newUnitCommands)
+		see(at++, {c.GetID(), c.GetTag(), c.GetOpts(), c.GetNumParams() == 0 ? nullptr : c.GetParams(), c.GetNumParams()});
+}
 std::vector<Order> ShownOrders(lua_State* L, int id, int most) {
 	return KT1::Core::Orders::VisibleQueue(Orders(L, id), most);   // DS-000060: no internal entries anywhere in the queue
 }

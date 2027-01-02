@@ -7,6 +7,9 @@
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/SunLighting.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelMisc.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Units/SupComModelCutoff.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Features/FeatureDef.h"
@@ -29,6 +32,15 @@ static bool Draw(const SolidObjectDef* def, int team, bool rawState, bool opaque
 
 bool UnitDef(int defId, int team, bool rawState, bool opaque) {
 	return unitDefHandler != nullptr && Draw(unitDefHandler->GetUnitDefByID(defId), team, rawState, opaque);
+}
+
+Copies::Copies() { S3DModelHelpers::BindLegacyAttrVBOs(); }
+Copies::~Copies() { S3DModelHelpers::UnbindLegacyAttrVBOs(); }
+void Copies::Draw(int defId) const {
+	const auto* def = unitDefHandler != nullptr ? unitDefHandler->GetUnitDefByID(defId) : nullptr;
+	const S3DModel* model = def != nullptr ? def->LoadModel() : nullptr;
+	if (model == nullptr) return;
+	for (const S3DModelPiece* piece: model->pieceObjects) piece->DrawStaticLegacy(false, true);   // as S3DModel::DrawStatic
 }
 
 bool FeatureDef(int defId, int team, bool rawState, bool opaque) {

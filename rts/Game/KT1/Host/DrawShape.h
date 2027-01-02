@@ -13,6 +13,16 @@ namespace KT1::DrawShape {
 // matrix mode must be modelview). rawState: only the geometry, in the caller's GL state and colour; else the engine's
 // full state with the team's colour. opaque: the opaque or the alpha path. false: no such def or no model.
 bool UnitDef(int defId, int team, bool rawState, bool opaque);
+// Many copies in the caller's state and colour (UnitDef with rawState): the models' buffers stay bound from first to last, so nothing
+// else is drawn while one lives.
+class Copies {
+public:
+	Copies();
+	~Copies();
+	Copies(const Copies&) = delete;
+	Copies& operator=(const Copies&) = delete;
+	void Draw(int defId) const;
+};
 bool FeatureDef(int defId, int team, bool rawState, bool opaque);   // gl.FeatureShape
 
 // For rawState draws after it: one colour under the map's sun as on units (ambient + diffuse, no texture or shadow). Call it with

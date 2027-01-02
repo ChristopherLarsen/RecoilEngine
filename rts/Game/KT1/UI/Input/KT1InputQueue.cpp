@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputWorld.h"
+#include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
 #include "Game/KT1/Core/OrderGeom/DragPreview.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
@@ -22,6 +23,7 @@
 #include "Map/Ground.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "System/Log/ILog.h"
 #include "System/Platform/Misc.h"
@@ -31,6 +33,7 @@
 #include <cmath>
 #include <set>
 #include <map>
+#include <tuple>
 
 namespace KT1 {
 namespace {
@@ -216,7 +219,7 @@ protected:
 		}
 		if (name == "hovering") {
 			const auto m = Input::Mouse();
-			return Answer(!m.left && U::ActiveId().value_or(0) == 0 && ArgBool(KEY) && At(m.x, m.y));
+			return Answer(!m.left && U::ActiveId().value_or(0) == 0 && ArgBool(KEY) && Shown(m.x, m.y));
 		}
 		if (name == "order") {             // an engine stop goes through the same rule
 			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
@@ -418,7 +421,7 @@ private:
 	}
 	static std::vector<int> OwnUnits() {   // UI-151 v2 R2, R4: any own unit, not only the selection
 		auto out = U::OfTeam(M::MyTeam());
-		for (const int u: M::Selection()) if (std::find(out.begin(), out.end(), u) == out.end()) out.push_back(u);
+		for (const int u: M::Selection()) if (U::TeamOf(u) != M::MyTeam()) out.push_back(u);   // another side's, under its control
 		return out;
 	}
 	static std::optional<I::Point> Ground(float x, float y) {
@@ -426,10 +429,10 @@ private:
 		return at ? std::optional<I::Point>(ToPoint(*at)) : std::nullopt;
 	}
 	// where a queued order points
-	std::optional<I::Point> PointOf(const I::Order& c) const {
+	std::optional<I::Point> PointOf(const U::OrderView& c) const {
 		constexpr size_t PLACE = 3;        // DESIGN: x, y, z
-		if (c.params.size() >= PLACE) return I::Point{c.params[0], c.params[1], c.params[2]};   // DESIGN: x, y, z
-		if (c.params.size() != 1) return std::nullopt;
+		if (c.count >= PLACE) return I::Point{c.params[0], c.params[1], c.params[2]};   // DESIGN: x, y, z
+		if (c.count != 1) return std::nullopt;
 		const int id = static_cast<int>(c.params[0]);
 		if (id >= Input::MaxUnits()) {
 			const int feature = id - Input::MaxUnits();
@@ -448,33 +451,49 @@ private:
 	}
 	// the queued order under a screen point; centres: a formation's shared marker counts too (an edit of one is not offered)
 	std::optional<Waypoint> At(float x, float y, bool centres = false) const {
-		std::optional<Waypoint> best;
-		I::NodePick pick{GRAB * Scale()};
+		const auto found = Search(x, y);
+		return centres ? found.marked : found.plain;
+	}
+	// the same for the hints at the pointer, which ask several times a picture: one search for all of them
+	std::optional<Waypoint> Shown(float x, float y, bool centres = false) const {
+		const auto now = std::tuple(globalRendering->drawFrame, gs->frameNum, Core::HudUnitPanel::OrderStamp(), x, y);
+		if (!shown || shown->first != now) shown.emplace(now, Search(x, y));
+		return centres ? shown->second.marked : shown->second.plain;
+	}
+	struct Under { std::optional<Waypoint> plain, marked; };   // At without and with centres
+	mutable std::optional<std::pair<std::tuple<decltype(CGlobalRendering::drawFrame), int, uint32_t, float, float>, Under>> shown;
+	Under Search(float x, float y) const {
+		Under best;
+		I::NodePick plain{GRAB * Scale()}, marked = plain;
 		for (const int u: OwnUnits()) {
-			const auto queue = QueueOf(L, u);
-			for (size_t i = 0; i < queue.size(); ++i) {
-				const auto& c = queue[i];
+			bool after = false;            // the moves behind the marker are still to be counted
+			U::EachOrder(L, u, [&](size_t i, const U::OrderView& c) {
 				// bug 26: an order the engine adds itself (a patrol's leading fight at its current goal) is not grabbed: the patrol
 				// point under it is, and the draw moves the internal order with it (DragPreview::Apply)
 				const bool own = (c.options & INTERNAL_ORDER) == 0;
 				const auto p = own && I::Draggable(c.id) ? PointOf(c) : std::nullopt;
-				if (!p) continue;
+				if (!p) return;
 				const auto at = HudSites::OnScreen(p->x, p->y, p->z);
 				float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
-				const bool move = centres && c.id == Input::MOVE;
+				Waypoint w{*p, c.id, c.count == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
+				w.tag = c.tag;
+				if (plain.Takes(d)) best.plain = w;
+				const bool move = c.id == Input::MOVE;
 				const I::Point mark = move ? MarkOf(u)(*p) : *p;
 				if (mark.x != p->x || mark.z != p->z) {
 					const auto centre = HudSites::OnScreen(mark.x, CGround::GetHeightReal(mark.x, mark.z, false), mark.z);
 					d = std::min(d, std::max(std::abs(centre.x - x), std::abs(centre.y - y)));
 				}
-				if (!pick.Takes(d)) continue;
-				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
-				best->tag = c.tag;
-				if (move) {
-					best->mark = mark;
-					best->after = I::MoveMarksAfter(queue, i, mark, MarkOf(u));
-				}
-			}
+				if (!marked.Takes(d)) return;
+				if (move) w.mark = mark;
+				after = move;
+				best.marked = w;
+			});
+			if (after) best.marked->after = I::MoveMarksAfter(QueueOf(L, u), best.marked->index, best.marked->mark, MarkOf(u));
+			const auto take = [&](float d, const Waypoint& w, bool ferry = false) {
+				if (plain.Takes(d, ferry)) best.plain = w;
+				if (marked.Takes(d, ferry)) best.marked = w;
+			};
 			// audit-waypoint-editing W2, W3: a factory's rally points (KT1Rally rules params), grabbed like waypoints
 			const int n = static_cast<int>(U::Rule(u, "rally_n").value_or(0.0f));
 			for (int i = 1; i <= n; ++i) {
@@ -482,16 +501,15 @@ private:
 				if (U::Rule(u, (at + "t").c_str()).value_or(0.0f) != 0.0f) continue;   // a guard rally on a unit stays put
 				const I::Point p{U::Rule(u, (at + "x").c_str()).value_or(0.0f), U::Rule(u, (at + "y").c_str()).value_or(0.0f), U::Rule(u, (at + "z").c_str()).value_or(0.0f)};
 				const auto s = HudSites::OnScreen(p.x, p.y, p.z);
-				const float d = std::max(std::abs(s.x - x), std::abs(s.y - y));
-				if (!pick.Takes(d)) continue;
-				best = Waypoint{p, static_cast<int>(U::Rule(u, (at + "cmd").c_str()).value_or(0.0f)), std::nullopt, u, static_cast<size_t>(i - 1), true};
+				take(std::max(std::abs(s.x - x), std::abs(s.y - y)),
+					Waypoint{p, static_cast<int>(U::Rule(u, (at + "cmd").c_str()).value_or(0.0f)), std::nullopt, u, static_cast<size_t>(i - 1), true});
 			}
 			const auto points = FerryPointsOf(u);
 			for (size_t i = 0; i < points.size(); ++i) {
 				const auto s = HudSites::OnScreen(points[i].x, points[i].y, points[i].z);
-				if (!pick.Takes(std::max(std::abs(s.x - x), std::abs(s.y - y)), true)) continue;
-				best = Waypoint{points[i], I::QueueDetail::FERRY, std::nullopt, u, i};
-				best->ferry = true;
+				Waypoint w{points[i], I::QueueDetail::FERRY, std::nullopt, u, i};
+				w.ferry = true;
+				take(std::max(std::abs(s.x - x), std::abs(s.y - y)), w, true);
 			}
 		}
 		return best;
@@ -843,17 +861,17 @@ private:
 		}
 	}
 	// port 17-160: the queued move under the pointer that a click restarts as a patrol, with no drag needed
-	std::optional<Waypoint> Convertible(bool key, float x, float y) const {
+	std::optional<Waypoint> Convertible(bool key, float x, float y, bool hint = false) const {
 		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
 		const int armed = U::ActiveId().value_or(0), byDefault = Input::DefaultCommand().value_or(0);
 		if (!I::PatrolOffered(armed, byDefault, true)) return std::nullopt;   // before the search over every queue
-		const auto w = At(x, y, true);
+		const auto w = hint ? Shown(x, y, true) : At(x, y, true);
 		return w && CanRestartAsPatrol(*w) ? w : std::nullopt;
 	}
 	void ConvertHint(bool key) const {
 		if (patrolText || drag || offered) return;
 		const auto m = Input::Mouse();
-		if (!Convertible(key, m.x, m.y)) return;
+		if (!Convertible(key, m.x, m.y, true)) return;
 		const float s = Scale();
 		HudDraw::Text(CONVERT_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
 		HudDraw::End();
@@ -871,11 +889,11 @@ private:
 	// selected unit has gives the selection that attack (the first click) and links the two (the second): whoever reaches
 	// its order first waits for the others (Rules/Orders/OrdersCoordinate.cpp)
 	static bool AttackArmed() { return U::ActiveId().value_or(0) == Input::ATTACK; }
-	std::optional<Offered> Offer(bool key, float x, float y) const {
+	std::optional<Offered> Offer(bool key, float x, float y, bool hint = false) const {
 		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
 		const bool attacks = AttackArmed() || (U::ActiveId().value_or(0) == 0 && Input::DefaultCommand().value_or(0) == Input::ATTACK);
 		if (!attacks) return std::nullopt;              // before the search over every queue
-		const auto w = At(x, y);
+		const auto w = hint ? Shown(x, y) : At(x, y);
 		if (!w) return std::nullopt;
 		bool selected = false, shared = false;
 		for (const int u: M::Selection()) {
@@ -915,12 +933,12 @@ private:
 	void CoordinateHint(bool key) {
 		const auto m = Input::Mouse();
 		if (offered) {
-			const auto w = key ? At(m.x, m.y) : std::nullopt;
+			const auto w = key ? Shown(m.x, m.y) : std::nullopt;
 			const bool same = w && w->cmd == offered->w.cmd && w->target == offered->w.target &&
 				(w->target || (std::abs(w->pos.x - offered->w.pos.x) <= SAME_PLACE && std::abs(w->pos.z - offered->w.pos.z) <= SAME_PLACE));
 			if (!same) offered.reset();
 		}
-		if (!offered) offered = Offer(key, m.x, m.y);
+		if (!offered) offered = Offer(key, m.x, m.y, true);
 		if (!offered || patrolText) return;
 		const float s = Scale();
 		HudDraw::Text(AttackArmed() ? COORDINATE_LEFT : COORDINATE_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
@@ -963,8 +981,10 @@ private:
 	}
 	// MO11: a beacon's route as KT1OrdersFerry.cpp publishes it: the beacon, the points, the end; empty: no beacon
 	std::vector<I::Point> FerryPointsOf(int u) const {
-		const auto ex = U::Rule(u, "ferry_ex"), ez = U::Rule(u, "ferry_ez"), n = U::Rule(u, "ferry_n");
-		if (!ex || !ez || !n) return {};
+		const auto ex = U::Rule(u, "ferry_ex");
+		if (!ex) return {};                // nearly every unit
+		const auto ez = U::Rule(u, "ferry_ez"), n = U::Rule(u, "ferry_n");
+		if (!ez || !n) return {};
 		const auto on = [](float x, float z) { return I::Point{x, CGround::GetHeightReal(x, z, false), z}; };
 		const auto at = HudSites::Place(L, u);
 		if (!at) return {};

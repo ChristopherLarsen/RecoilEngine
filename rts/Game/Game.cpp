@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/MockPlayers.h" // KT1 hook: multiplayer stress harness
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
+#include "Game/KT1/Host/UnitPictures.h" // KT1 hook: unit pictures
 #include "Game/KT1/Core/DrawHost/StepClock.h" // KT1 hook: drawing between steps
 #include "Game/KT1/Core/HudChat/PublicLine.h" // KT1 hook: HudChat
 #include "Game/KT1/Core/MatchObservers/Observers.h" // KT1 hook: who hears a chat line
@@ -974,6 +975,7 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	if (!dryRun) {
 		loadscreen->SetLoadMessage("Loading LuaUI");
 		auto lock = CLoadLock::GetUniqueLock();
+		KT1::UnitPictures::Prepare(); // KT1 hook: the build menu's pictures, before a panel asks for them
 		CLuaUI::LoadFreeHandler();
 	}
 }

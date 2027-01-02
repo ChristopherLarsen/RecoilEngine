@@ -20,6 +20,7 @@
 
 #include "System/StringUtil.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <map>
 
@@ -388,7 +389,22 @@ private:
 	// ---- corner brackets, on the ground before the units: a unit's model covers them (UI-GAP-028 R1, R2)
 	float base = 0.0f;   // the unit being bracketed: see HudMarks::ReticleFloor
 	float Ground(float x, float z) const { return std::max(U::Height(x, z), base) + look.lift; }
+	using Lines = std::vector<std::array<float, 3>>;   // pairs
+	static void DrawLines(const Lines& lines, float thick, const Rgb& colour) {
+		glColor4f(colour[0], colour[1], colour[2], 1.0f);
+		glLineWidth(thick);
+		glBegin(GL_LINES);
+		for (const auto& v: lines) glVertex3fv(v.data());
+		glEnd();
+	}
 	std::optional<Bracket> Set(int unit, const Rgb& colour) {
+		Lines lines;
+		const auto out = Shape(unit, lines, true);
+		if (out) DrawLines(lines, out->thick, colour);
+		return out;
+	}
+	// the four corners of a unit's bracket, added to lines; rect: also where they are on the screen
+	std::optional<Bracket> Shape(int unit, Lines& lines, bool rect) {
 		const auto at = HudMarks::BracketPlace(L, unit);
 		if (!at) return std::nullopt;
 		base = HudMarks::ReticleFloor(L, unit);
@@ -399,17 +415,16 @@ private:
 		const auto right = HudSites::OnScreen(at->x + h, Ground(at->x + h, at->z), at->z);
 		Bracket out;
 		out.thick = C::BracketWidth(right.x - left.x, right.y - left.y, HudKit::ViewSize().height, look.least, look.thickness, ARM);
-		glColor4f(colour[0], colour[1], colour[2], 1.0f);
-		glLineWidth(out.thick);
 		bool first = true;
 		for (const auto& c: CORNERS) {
 			const float x = at->x + c[0] * h, z = at->z + c[1] * h;
-			glBegin(GL_LINE_STRIP);
-			glVertex3f(x - c[0] * arm, Ground(x - c[0] * arm, z), z);
-			glVertex3f(x, Ground(x, z), z);
-			glVertex3f(x, Ground(x, z - c[1] * arm), z - c[1] * arm);
-			glEnd();
-			const auto s = HudSites::OnScreen(x, Ground(x, z), z);
+			const std::array<float, 3> corner{x, Ground(x, z), z};
+			lines.push_back({x - c[0] * arm, Ground(x - c[0] * arm, z), z});
+			lines.push_back(corner);
+			lines.push_back(corner);
+			lines.push_back({x, Ground(x, z - c[1] * arm), z - c[1] * arm});
+			if (!rect) continue;
+			const auto s = HudSites::OnScreen(x, corner[1], z);
 			out.x0 = first ? s.x : std::min(out.x0, s.x);
 			out.x1 = first ? s.x : std::max(out.x1, s.x);
 			out.y0 = first ? s.y : std::min(out.y0, s.y);
@@ -426,13 +441,20 @@ private:
 		glDepthFunc(GL_ALWAYS);
 		// DESIGN (owner 2026-12-26: "There should be one type of selection reticle only"): InputReticle marks the selected units, whoever
 		// owns them (an observer's selection is never his own), so no bracket is drawn on one
-		const auto selection = M::Selection();
-		const auto selected = [&](int u) { return std::find(selection.begin(), selection.end(), u) != selection.end(); };
+		auto selection = M::Selection();
+		std::sort(selection.begin(), selection.end());
+		std::map<int, Lines> byWidth;             // one draw for all brackets of a width
+		constexpr float STEPS = 4.0f;             // DESIGN: widths a quarter of a pixel apart
 		for (const int u: U::BoxPreview()) {      // OR11: what the box being dragged would take (faf-re ui/SelectionDragger.cpp:508-531)
-			if (selected(u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
-			Set(u, look.selected);
+			if (std::binary_search(selection.begin(), selection.end(), u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
+			own.clear();
+			if (const auto b = Shape(u, own, false)) {
+				auto& all = byWidth[static_cast<int>(std::lround(b->thick * STEPS))];
+				all.insert(all.end(), own.begin(), own.end());
+			}
 			++last.sets;
 		}
+		for (const auto& [width, lines]: byWidth) DrawLines(lines, static_cast<float>(width) / STEPS, look.selected);
 		Leave();
 		glDepthFunc(GL_LEQUAL);
 		glDisable(GL_DEPTH_TEST);
@@ -475,6 +497,7 @@ private:
 	bool beams = false;                        // the faint links of normal play
 	int key = 0, target = -1;  // unit zero is a valid assisted factory
 	float clock = 0.0f, nextScan = 0.0f;
+	Lines own;                                 // one bracket, while they are gathered
 	Last last;
 };
 

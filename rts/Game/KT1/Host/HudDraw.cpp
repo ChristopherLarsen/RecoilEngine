@@ -39,6 +39,8 @@ void Text(const std::string& text, float x, float y, float size, const Rgba& c, 
 	font->SetTextColor(c.r, c.g, c.b, c.a);
 	font->glPrint(x, y, size, options, text);
 }
+Texts::Texts() { font->Begin(); }
+Texts::~Texts() { font->End(); }
 float TextWidth(const std::string& text) { return font->GetTextWidth(text); }
 void Image(const std::string& file, const Box& box) {
 	glEnable(GL_TEXTURE_2D);
