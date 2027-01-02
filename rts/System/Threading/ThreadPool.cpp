@@ -45,6 +45,7 @@
 
 #ifndef UNIT_TEST
 CONFIG(int, WorkerThreadCount).defaultValue(-1).safemodeValue(0).minimumValue(-1).description("Number of workers (including the main thread!) used by ThreadPool.");
+CONFIG(int, KT1ShuffleThreads).defaultValue(0).safemodeValue(0).minimumValue(0).description("KT1 development: not 0, the jobs of every threaded loop run on one thread in an order drawn from this number. Two numbers must give the same match. Very slow. 0: off.");
 #endif
 
 
@@ -643,8 +644,28 @@ void SetMaximumThreadCount()
  * ThreadPolicyObject
  */
 
+std::vector<int> ShuffledJobs(int jobs)
+{
+	static thread_local std::uint64_t calls = 0;
+	std::uint64_t state = (std::uint64_t(shuffle.load(std::memory_order_relaxed)) << 32) ^ ++calls;
+	const auto draw = [&state] {   // splitmix64
+		std::uint64_t z = (state += 0x9E3779B97F4A7C15ull);
+		z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+		z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+		return z ^ (z >> 31);
+	};
+	std::vector<int> order(jobs);
+	for (int i = 0; i < jobs; ++i) order[i] = i;
+	for (int i = jobs - 1; i > 0; --i) std::swap(order[i], order[draw() % (i + 1)]);
+	return order;
+}
+
 void SetDefaultThreadCount()
 {
+	#ifndef UNIT_TEST
+	shuffle = configHandler->GetInt("KT1ShuffleThreads");
+	if (shuffle != 0) LOG("[KT1ShuffleThreads] every threaded loop runs in the order of number %u", shuffle.load());
+	#endif
 	#if !defined(THREADPOOL)
 	return;
 	#endif

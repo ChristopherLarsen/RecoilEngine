@@ -14,17 +14,18 @@ KT1_CASE("PATH-CAP", "only a complete nonnegative mod option overrides the per-a
 	KT1_CHECK_EQ(ParseCap("4294967296", 20), 20);
 }
 
-KT1_CASE("PATH-QUEUE", "each army plans its oldest requests independently and unlimited work preserves order") {
+KT1_CASE("PATH-QUEUE", "each army plans its oldest requests independently, and the order never depends on how the work lies") {
 	// Even and odd request IDs are from separate armies, with one ownerless request in slot 2.
 	const auto team = [](int id) { return id == 10 ? 2 : id % 2; };
 	const auto idOf = [](int id) { return id; };
 	int counts[3] = {};
 	std::vector<int> work = {8, 10, 5, 7, 3, 2, 1};
-	const auto original = work;
+	const std::vector<int> newestFirst = {10, 8, 7, 5, 3, 2, 1};
 	Select(work, counts, 0, team, idOf);
-	KT1_CHECK(work == original);
+	KT1_CHECK(work == newestFirst);
+	work = {1, 7, 2, 10, 3, 8, 5};   // the same requests, as other threads came first
 	Select(work, counts, 4, team, idOf);
-	KT1_CHECK(work == original);
+	KT1_CHECK(work == newestFirst);
 	Select(work, counts, 2, team, idOf);
 	KT1_CHECK((work == std::vector<int>{1, 2, 3, 8, 10}));
 }

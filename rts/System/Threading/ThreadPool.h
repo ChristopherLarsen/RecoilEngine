@@ -135,6 +135,11 @@ namespace ThreadPool {
 	int GetNumThreads();
 	void NotifyWorkerThreads(bool force, bool async);
 
+	// KT1 development (KT1ShuffleThreads): not 0, every for_mt runs on the calling thread, in an order drawn from this number. Whatever the threads
+	// of a loop append then comes in another order, as it may on another computer: two numbers must still give the same match
+	inline std::atomic<unsigned> shuffle = {0};
+	std::vector<int> ShuffledJobs(int jobs);
+
 	#ifdef UNIT_TEST
 	// KT1: faults that testThreadPool.cpp plants, to show that its tests see them
 	struct Planted {
@@ -838,7 +843,11 @@ static inline void for_mt(int start, int end, int step, F&& f)
 {
 	MultithreadedSection mtSection;
 
-	if (!ThreadPool::HasThreads() || ((end - start) < step)) {
+	if (ThreadPool::shuffle.load(std::memory_order_relaxed) != 0 && end > start) {
+		for (const int job: ThreadPool::ShuffledJobs((end - start + step - 1) / step))
+			f(start + job * step);
+	}
+	else if (!ThreadPool::HasThreads() || ((end - start) < step)) {
 		for (int i = start; i < end; i += step) {
 			f(i);
 		}
