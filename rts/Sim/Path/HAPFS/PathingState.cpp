@@ -244,12 +244,10 @@ void PathingState::InitEstimator(const std::string& peFileName, const std::strin
 		auto& nodeFlags = blockStates.nodeLinksObsoleteFlags;
 		std::for_each(nodeFlags.begin(), nodeFlags.end(), [](std::uint8_t& f){ f = PATH_DIRECTIONS_HALF_MASK; });
 
-		// note: only really needed if numExtraThreads > 0
-		spring::barrier pathBarrier(numThreads);
-
-		for_mt(0, numThreads, [this, &pathBarrier](int i) {
-			CalcOffsetsAndPathCosts(ThreadPool::GetThreadNum(), &pathBarrier);
-		});
+		// KT1: two loops, no barrier within one: the costs need every offset, and the end of the first loop says so. Jobs that wait for each
+		// other hang where one thread runs them all (KT1ShuffleThreads)
+		for_mt(0, numThreads, [this](int) { CalcBlockOffsets(ThreadPool::GetThreadNum()); });
+		for_mt(0, numThreads, [this](int) { CalcBlockPathCosts(ThreadPool::GetThreadNum()); });
 
 		std::for_each(nodeFlags.begin(), nodeFlags.end(), [](std::uint8_t& f){ f = 0; });
 
@@ -282,23 +280,27 @@ void PathingState::InitBlocks()
 
 
 __FORCE_ALIGN_STACK__
-void PathingState::CalcOffsetsAndPathCosts(unsigned int threadNum, spring::barrier* pathBarrier)
+void PathingState::CalcBlockOffsets(unsigned int threadNum)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// reset FPU state for synced computations
 	//streflop::streflop_init<streflop::Simple>();
 
 	// NOTE: EstimatePathCosts() [B] is temporally dependent on CalculateBlockOffsets() [A],
-	// A must be completely finished before B_i can be safely called. This means we cannot
-	// let thread i execute (A_i, B_i), but instead have to split the work such that every
-	// thread finishes its part of A before any starts B_i.
+	// A must be completely finished before B_i can be safely called. So each has its own
+	// threaded loop: every thread finishes its part of A before any starts B_i.
 	const unsigned int maxBlockIdx = blockStates.GetSize() - 1;
 	int i;
 
 	while ((i = --offsetBlockNum) >= 0)
 		CalculateBlockOffsets(maxBlockIdx - i, threadNum);
+}
 
-	pathBarrier->wait();
+void PathingState::CalcBlockPathCosts(unsigned int threadNum)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const unsigned int maxBlockIdx = blockStates.GetSize() - 1;
+	int i;
 
 	while ((i = --costBlockNum) >= 0)
 		EstimatePathCosts(maxBlockIdx - i, threadNum);
