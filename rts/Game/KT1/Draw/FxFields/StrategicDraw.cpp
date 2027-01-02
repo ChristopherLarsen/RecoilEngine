@@ -171,10 +171,6 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 		LaunchGround under{view, &e};
 		const GroundAt floor{&under, &LaunchGround::At};
 		Blend(true);
-		if (glow.wait[3] > 0.0f && m.prep && t >= p.order && t < p.liftoff) {
-			const float k = 0.5f + 0.5f * std::sin(t * 12.0f);                                                             // DESIGN
-			GroundDisc(floor, e.sx, e.sz, 90.0f + 40.0f * k, tint(glow.wait, 0.5f + 0.3f * k), 0.0f, 4.0f);                     // DESIGN
-		}
 		if (m.launch && t >= p.liftoff && t < p.liftoff + LIFTOFF_S) {
 			const float k = (t - p.liftoff) / LIFTOFF_S;
 			if (glow.ring[3] > 0.0f)

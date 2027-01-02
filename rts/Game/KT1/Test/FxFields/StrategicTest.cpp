@@ -269,12 +269,11 @@ KT1_CASE("STW-LAUNCH-PARTS", "the order's part of a launch starts at the order a
 	KT1_CHECK(PartDue(now, LaunchPart::Order, 1.0f) && PartDue(now, LaunchPart::Liftoff, 1.0f));
 }
 
-KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the four old ones, all on") {
+KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the three old ones, all on") {
 	const LaunchGlow g;
-	KT1_CHECK(Near(g.wait[0], 1.0f) && Near(g.wait[1], 0.45f) && Near(g.wait[2], 0.15f));
 	KT1_CHECK(Near(g.ring[1], 0.7f) && Near(g.ring[2], 0.4f) && Near(g.lift[1], 0.75f) && Near(g.lift[2], 0.45f));
 	KT1_CHECK(Near(g.head[1], 0.97f) && Near(g.head[2], 0.92f));
-	KT1_CHECK(g.wait[3] == 1.0f && g.ring[3] == 1.0f && g.lift[3] == 1.0f && g.head[3] == 1.0f);
+	KT1_CHECK(g.ring[3] == 1.0f && g.lift[3] == 1.0f && g.head[3] == 1.0f);
 }
 
 KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the look's classes stand in the pack's order a, y, x, z") {

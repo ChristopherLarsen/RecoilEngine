@@ -326,7 +326,6 @@ FlightClass ReadClass(const Node& n) {
 	}
 	Get(n, "rgb", c.rgb);
 	Get(n, "width", c.width);
-	Get(n, "wait_glow", c.glow.wait);
 	Get(n, "lift_ring", c.glow.ring);
 	Get(n, "lift_glow", c.glow.lift);
 	Get(n, "head_glow", c.glow.head);

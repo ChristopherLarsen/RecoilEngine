@@ -263,7 +263,6 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m.tree = large.TreeOf(owner);
 	m.look = large.ClassOf(owner);
 	m.model = ModelOf(MissileKind::Strategic, owner);
-	m.prep = May(StrategicEffect::Prep);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);
 }

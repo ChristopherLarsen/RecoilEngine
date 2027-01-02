@@ -65,7 +65,7 @@ private:
 		const FlightClass* look = nullptr;
 		MissileModel model;
 		TrailLine trail, interceptTrail;
-		bool warned = false, prep = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
+		bool warned = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
 		int ended = -1;
 		Vec3 pos, intercept;
 		std::vector<bool> phaseDone;
