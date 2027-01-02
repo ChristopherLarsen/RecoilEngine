@@ -399,6 +399,9 @@ void main() {
 			vAlong.xyz  = (b * aa - a * ab) / area;
 			vAcross.w = dot(corner, vAcross.xyz);
 			vAlong.w  = dot(corner, vAlong.xyz);
+			// ProjectOntoPlane drops the point along the normal first, and a nearly level mark lies not quite across it
+			vAcross.xyz -= groundNormal * dot(vAcross.xyz, groundNormal);
+			vAlong.xyz  -= groundNormal * dot(vAlong.xyz, groundNormal);
 		}
 	}
 #endif
