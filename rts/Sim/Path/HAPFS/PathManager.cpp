@@ -62,6 +62,44 @@ namespace HAPFS {
 
 int debugLoggingActive = -1;
 
+// KT1 development, mod option kt1pathtakeovers (default 0, main thread only, changes nothing): how often a unit's waiting next piece of a route
+// is taken over by a whole new route, and how often two such routes of one step start in one block of a rough map with goals in one block. Only
+// then could the order in which the threads came reach a route (PathQueue.h, kt1pathinorder 0). A line each 10 s.
+namespace {
+struct TakeoverCount {
+	struct Route { int pathType; int2 start, goal; float radius; };
+	std::vector<Route> step;
+	int all = 0, steps = 0, two = 0, medium = 0, low = 0;
+
+	static bool On() { static const SupComSimSwitch::Switch on{"KT1PathTakeovers", false}; return on; }
+	void Note(const MoveDef* md, const float3& start, const float3& goal, float radius) {
+		const auto square = [](const float3& p) { return int2(int(p.x) / SQUARE_SIZE, int(p.z) / SQUARE_SIZE); };
+		step.push_back({ int(md->pathType), square(start), square(goal), radius });
+	}
+	bool Shared(int block) const {
+		const auto same = [block](const int2& a, const int2& b) { return a.x / block == b.x / block && a.y / block == b.y / block; };
+		for (size_t i = 0; i < step.size(); ++i) {
+			for (size_t j = i + 1; j < step.size(); ++j) {
+				const Route& a = step[i];
+				const Route& b = step[j];
+				if (a.pathType == b.pathType && a.radius == b.radius && same(a.start, b.start) && same(a.goal, b.goal)) return true;
+			}
+		}
+		return false;
+	}
+	void EndStep(int frame) {
+		all += int(step.size());
+		steps += !step.empty();
+		two += step.size() > 1;
+		medium += Shared(MEDRES_PE_BLOCKSIZE);
+		low += Shared(LOWRES_PE_BLOCKSIZE);
+		step.clear();
+		if (frame > 0 && frame % (10 * GAME_SPEED) == 0)
+			LOG("[KT1PathTakeovers] frame=%d taken over=%d in %d steps, steps with two or more=%d, of these in one block: medium map %d, low map %d", frame, all, steps, two, medium, low);
+	}
+} takeovers;
+}
+
 // KT1 hook: PTH-002-G (Core/Move/TrafficChecks.h OtherStart). A max-res search that ran out of squares short of its goal is run again from the
 // squares beside the unit's, which reach the rows and columns it stepped over; all of them together test no more squares than one search may.
 // Synced mod option SupComPathOtherStart, default 1 (0: the stock single search)
@@ -593,6 +631,8 @@ unsigned int CPathManager::RequestPath(
 		if (caller != nullptr) {
 			const entt::entity found = FindSearchOf(caller);
 			if (found != entt::null) {
+				if (TakeoverCount::On() && registry.all_of<PathExtension>(found))
+					takeovers.Note(moveDef, startPos, goalPos, goalRadius);
 				// A new destination replaces the whole route. Leaving the extension tag here
 				// would refine an empty path and leave its result permanently pending.
 				registry.remove<PathExtension>(found);
@@ -989,6 +1029,8 @@ void CPathManager::Update()
 		planned.assign(pathSearchView.begin(), pathSearchView.end());
 		if (pathRequestCap < 0)
 			pathRequestCap = SupComPathStats::PathRequestCap();
+		if (TakeoverCount::On())
+			takeovers.EndStep(gs->frameNum);
 		static const SupComSimSwitch::Switch inOrder{"KT1PathInOrder", true};
 		KT1::Core::PathQueue::Select(planned, perTeam, pathRequestCap,
 			[&pathSearchView](entt::entity e) {
