@@ -14,6 +14,8 @@ struct RoomPlayer {
 	int team = 1, colour = 1;
 	bool ready = false;
 	int ping = -1;                               // ms to the host and back; the host's row: the reader's own. -1: not measured yet
+	bool ai = false;                             // a computer army: the host's to set, always ready, no vote
+	std::string difficulty, level;               // a computer army's, as Slot; empty: none
 };
 struct RoomVote {
 	int id = 0;
@@ -42,6 +44,12 @@ struct Room {
 		return nullptr;
 	}
 	bool Observes(const std::string& who) const { return std::find(observers.begin(), observers.end(), who) != observers.end(); }
+	int Humans() const { return static_cast<int>(std::count_if(players.begin(), players.end(), [](const RoomPlayer& p) { return !p.ai; })); }
+	// a computer army's name nobody in the room has: a command names its army by it
+	std::string FreeAiName() const {
+		for (int i = 1; i <= MOST_ARMIES; ++i) if (!Taken(AiName(i))) return AiName(i);
+		for (int i = 1;; ++i) if (const auto name = AiName(i) + std::to_string(i); !Taken(name)) return name;
+	}
 	bool AllReady() const { return players.size() >= 2 && std::all_of(players.begin(), players.end(), [](const RoomPlayer& p) { return p.ready; }); }
 	bool ColourUsed(int c) const { return std::any_of(players.begin(), players.end(), [c](const RoomPlayer& p) { return p.colour == c; }); }
 	int FreeColour() const {
@@ -53,8 +61,41 @@ struct Room {
 		while (std::any_of(players.begin(), players.end(), [t](const RoomPlayer& p) { return p.team == t; })) ++t;
 		return t;
 	}
+	// The host puts a computer army on a free seat. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:678-679 (the host's slot menu) and
+	// :570-608 (GetAIPlayerData: ready from the start, the first free colour). Level, difficulty and race as the setup
+	// screen's "fill with computer armies" (Setup::FillWithAi).
+	const char* AddAi() {
+		if (Frozen()) return "lobby.options_frozen";
+		if (static_cast<int>(players.size()) >= max) return "lobby.refuse_full";
+		const auto option = [this](const char* key) {
+			const auto o = options.find(key);
+			return o == options.end() ? std::string() : o->second.Text();
+		};
+		RoomPlayer p;
+		p.name = FreeAiName();
+		p.faction = "Random";
+		p.team = FreeTeam();
+		p.colour = FreeColour();
+		p.ready = p.ai = true;
+		p.difficulty = option("ai_difficulty") == "cheating" ? "cheating" : "normal";
+		p.level = option("ai_level");
+		players.push_back(std::move(p));
+		return "";
+	}
+	// the last computer army goes; false: there is none
+	bool DropAi() {
+		const auto it = std::find_if(players.rbegin(), players.rend(), [](const RoomPlayer& p) { return p.ai; });
+		if (it == players.rend()) return false;
+		players.erase(std::next(it).base());
+		return true;
+	}
+	// a person's name wins: a computer army that has it takes another
+	void YieldName(const std::string& name) {
+		if (auto* p = Find(name); p != nullptr && p->ai) p->name = FreeAiName();
+	}
 	// why `who` may not do `cmd`: a string key; empty: allowed
 	const char* Refusal(const std::string& who, const std::string& cmd) const {
+		if (cmd == "ai") return Frozen() ? "lobby.options_frozen" : "";   // the host's alone, whether it plays or observes (Lobby::Computer)
 		static const std::set<std::string> changes = {"propose", "vote", "faction", "team", "colour", "ready"};
 		if (!changes.contains(cmd)) return "";
 		if (Observes(who)) return "lobby.observer_only";
@@ -78,7 +119,7 @@ struct Room {
 	// observers, whatever AllowObservers says). KT1 also refuses it once the room is frozen.
 	const char* ToObserver(const std::string& who) {
 		if (Frozen()) return "lobby.refuse_started";
-		const auto it = std::find_if(players.begin(), players.end(), [&who](const RoomPlayer& p) { return p.name == who; });
+		const auto it = std::find_if(players.begin(), players.end(), [&who](const RoomPlayer& p) { return p.name == who && !p.ai; });
 		if (it == players.end()) return "lobby.refuse_name";
 		players.erase(it);
 		observers.push_back(who);
@@ -86,11 +127,12 @@ struct Room {
 	}
 	// an observer takes a free seat. PARITY: lobby.lua:5436-5447 (an observer's request to the host) and :7027
 	// (ConvertObserverToPlayer: refused when the seat is taken, else default options and the first free colour).
-	// KT1 seats have no numbers: a free seat is fewer players than the map's maximum.
+	// KT1 seats have no numbers: a free seat is fewer players than the map's maximum. With none free a computer army gives
+	// its seat up (lobby.lua:7032-7041).
 	const char* ToPlayer(const std::string& who, const std::string& faction) {
 		if (Frozen()) return "lobby.refuse_started";
 		if (!Observes(who)) return "lobby.refuse_name";
-		if (static_cast<int>(players.size()) >= max) return "lobby.refuse_full";
+		if (static_cast<int>(players.size()) >= max && !DropAi()) return "lobby.refuse_full";
 		std::erase(observers, who);
 		players.push_back({who, faction, FreeTeam(), FreeColour()});
 		return "";
@@ -108,11 +150,15 @@ struct Room {
 		std::vector<Slot> out;
 		for (const auto& p: players) {
 			Slot s;
-			s.kind = p.name == me ? "me" : "human";
+			s.kind = p.ai ? "ai" : p.name == me ? "me" : "human";
 			s.name = p.name;
 			s.faction = p.faction;
 			s.team = p.team;
 			s.colour = p.colour;
+			if (p.ai) {
+				s.difficulty = p.difficulty;
+				s.level = p.level;
+			}
 			if (s.kind == "human") s.password = password(p.name);
 			out.push_back(std::move(s));
 		}
@@ -157,7 +203,8 @@ struct Room {
 		for (const auto& [key, value]: v.At("options").entries) if (key.kind == Value::Kind::String) out.options[key.s] = value;
 		for (int i = 1; i <= v.At("players").Length(); ++i) {
 			const auto& p = v.At("players").At(i);
-			out.players.push_back({p.At("name").Str(), p.At("faction").Str(), p.At("team").Int(1), p.At("colour").Int(1), p.At("ready").Truthy(), p.At("ping").Int(-1)});
+			out.players.push_back({p.At("name").Str(), p.At("faction").Str(), p.At("team").Int(1), p.At("colour").Int(1), p.At("ready").Truthy(), p.At("ping").Int(-1),
+				p.At("ai").Truthy(), p.At("difficulty").Str(), p.At("level").Str()});
 		}
 		for (int i = 1; i <= v.At("observers").Length(); ++i) out.observers.push_back(v.At("observers").At(i).Str());
 		for (int i = 1; i <= v.At("votes").Length(); ++i) out.votes.push_back(ReadVote(v.At("votes").At(i)));
@@ -166,6 +213,9 @@ struct Room {
 	}
 
 private:
+	bool Taken(const std::string& who) const {
+		return Observes(who) || std::any_of(players.begin(), players.end(), [&who](const RoomPlayer& p) { return p.name == who; });
+	}
 	static Value PlayerValue(const RoomPlayer& p) {
 		Value out = Value::Table();
 		out.Set("name", p.name);
@@ -174,6 +224,9 @@ private:
 		out.Set("colour", p.colour);
 		out.Set("ready", p.ready);
 		out.Set("ping", p.ping);
+		if (p.ai) out.Set("ai", true);
+		if (!p.difficulty.empty()) out.Set("difficulty", p.difficulty);
+		if (!p.level.empty()) out.Set("level", p.level);
 		return out;
 	}
 	static Value VoteValue(const RoomVote& v) {
