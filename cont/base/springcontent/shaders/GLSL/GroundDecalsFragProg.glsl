@@ -55,6 +55,10 @@ flat in vec3 vMarkOrMask; // KT1: map dressing flags or preceding tarmac mask, m
 flat in vec4 vTarmac; // KT1: bug 3 faction tarmac (world tile period, mask core, roughness, shape); x = 0: none
 
 flat in mat3 vRotMat;
+#ifdef KT1_LEAN
+flat in vec4 vAcross;   // KT1: see the vertex stage
+flat in vec4 vAlong;
+#endif
 
 out vec4 fragColor;
 
@@ -433,6 +437,18 @@ void main() {
 	}
 
 	vec4 relUV;
+#ifdef KT1_LEAN
+	bool even = vAcross.xyz != vec3(0.0);   // a parallelogram: the same place as ProjectOntoPlane's, without its two triangles
+	if (even) {
+		vec3 fromMid = worldPos - midPoint.xyz;
+		vec2 at = vec2(dot(fromMid, vAcross.xyz) + vAcross.w, dot(fromMid, vAlong.xyz) + vAlong.w);
+		relUV = vec4(at.x, at.y * u, at);       // before the return: the neighbours on the rim take their mip level from it
+		if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) {
+			fragColor = vec4(0.0);
+			return;
+		}
+	} else
+#endif
 	if (!ProjectOntoPlane(worldPos, vTranformedPos[1].xyz, vTranformedPos[2].xyz, vTranformedPos[3].xyz, vTranformedPos[4].xyz, vRotMat[1], u, relUV)) {
 		fragColor = vec4(0.0);
 		return;

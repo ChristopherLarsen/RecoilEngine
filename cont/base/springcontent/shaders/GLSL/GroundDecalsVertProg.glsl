@@ -36,6 +36,11 @@ flat out vec3 vMarkOrMask; // KT1: map dressing flags or preceding tarmac mask, 
 flat out vec4 vTarmac; // KT1: bug 3 faction tarmac (period, core, rough, shape); x = 0: none
 
 flat out mat3 vRotMat;
+#ifdef KT1_LEAN
+// KT1 (KT1DecalLean): where a point lies across and along the mark is dot(point - midPoint, xyz) + w, 0 to 1. Both 0: no parallelogram
+flat out vec4 vAcross;
+flat out vec4 vAlong;
+#endif
 
 /////////////////////////////////////////////////////////
 
@@ -382,6 +387,21 @@ void main() {
 	vTranformedPos[4].xyz = vRotMat * (vec3(posB.x, 0.0, posB.y) - vec3(midPoint.x, 0.0, midPoint.z)) + midPoint.xyz;
 
 	// distances
+#ifdef KT1_LEAN
+	vAcross = vec4(0.0);
+	vAlong  = vec4(0.0);
+	{
+		vec3 a = vTranformedPos[1].xyz - vTranformedPos[2].xyz, b = vTranformedPos[3].xyz - vTranformedPos[2].xyz;   // from TL to BL and to TR
+		float aa = dot(a, a), bb = dot(b, b), ab = dot(a, b), area = aa * bb - ab * ab;
+		if (distance(vTranformedPos[4].xyz - vTranformedPos[2].xyz, a + b) < 0.0005 * min(length(a), length(b)) && area > 0.0001 * aa * bb) {
+			vec3 corner = midPoint.xyz - vTranformedPos[2].xyz;
+			vAcross.xyz = (a * bb - b * ab) / area;
+			vAlong.xyz  = (b * aa - a * ab) / area;
+			vAcross.w = dot(corner, vAcross.xyz);
+			vAlong.w  = dot(corner, vAlong.xyz);
+		}
+	}
+#endif
 	vTranformedPos[1].w = distance(posBL, posBR) * 0.5;
 	vTranformedPos[2].w = distance(posTL, posBL) * 0.5;
 	vTranformedPos[3].w = distance(posTR, posTL) * 0.5;
