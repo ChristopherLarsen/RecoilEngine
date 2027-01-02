@@ -137,7 +137,8 @@ private:
     void InitEstimator(const std::string& peFileName, const std::string& mapFileName);
     void InitBlocks();
 
-    void CalcOffsetsAndPathCosts(unsigned int threadNum, spring::barrier* pathBarrier);
+    void CalcBlockOffsets(unsigned int threadNum);
+    void CalcBlockPathCosts(unsigned int threadNum);
     void CalculateBlockOffsets(unsigned int, unsigned int);
     void EstimatePathCosts(unsigned int, unsigned int);
 

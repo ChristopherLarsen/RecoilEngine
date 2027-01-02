@@ -136,7 +136,8 @@ namespace ThreadPool {
 	void NotifyWorkerThreads(bool force, bool async);
 
 	// KT1 development (KT1ShuffleThreads): not 0, every for_mt runs on the calling thread, in an order drawn from this number. Whatever the threads
-	// of a loop append then comes in another order, as it may on another computer: two numbers must still give the same match
+	// of a loop append then comes in another order, as it may on another computer: two numbers must still give the same match.
+	// So the jobs of a loop must never wait for each other
 	inline std::atomic<unsigned> shuffle = {0};
 	std::vector<int> ShuffledJobs(int jobs);
 
