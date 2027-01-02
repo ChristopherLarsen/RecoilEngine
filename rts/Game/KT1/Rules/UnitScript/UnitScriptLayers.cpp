@@ -15,6 +15,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/OrbitBase/OrbitBaseApi.h"
+#include "Game/KT1/Rules/Settle/SettleApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
@@ -90,6 +91,12 @@ bool CKT1UnitScript::LayerDown() const {
 	return agl < UA::Function::GEAR_LOW;
 }
 
+// a unit that makes its income only while settled shows its light only then: every frame, so a sleeping Tick cannot hold it back
+void CKT1UnitScript::SettleFrame() {
+	if (definition->settleLight >= 0) SetVisibility(definition->settleLight, KT1::SettleApi::Settled(unit->id));
+	if (definition->spinners && (state->spinState == 1) != KT1::SettleApi::Settled(unit->id)) Wake();
+}
+
 bool CKT1UnitScript::LayerWants(int role) const {
 	const Definition& d = *definition;
 	const bool built = !unit->beingBuilt;
@@ -98,6 +105,7 @@ bool CKT1UnitScript::LayerWants(int role) const {
 		case LC::ACTIVATE:
 		case LC::OPEN:
 			if (!built) return false;
+			if (role == LC::ACTIVATE && d.settles) return KT1::SettleApi::Settled(unit->id);   // down while settled, up again on the way
 			if (d.orbitBase) return KT1::OrbitBaseApi::WayOf(*unit) >= (role == LC::OPEN ? KT1::Core::OrbitBase::Way::OPEN : KT1::Core::OrbitBase::Way::CLEAR);
 			if (role == LC::ACTIVATE && (d.radarClip || d.radarIdle) && KT1::IntelCoverageApi::Active()) {
 				// DESIGN: use the last stamp for this unit, including recharge and averaged power.
