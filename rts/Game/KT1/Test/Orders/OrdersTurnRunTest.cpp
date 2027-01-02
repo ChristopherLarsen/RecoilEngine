@@ -1487,7 +1487,7 @@ KT1_RATE_CASE("ORD-ACT-REACH", "a builder held out of reach walks round to a spo
 
 KT1_RATE_CASE("ORD-ACT-REACH-GIVES-UP", "the player's repair, reclaim or capture of something out of reach for good ends after a clear try, and the order behind it is next") {
 	const int steps = testCase.StepsPerSecond();
-	enum class How { Stuck, Walks, Internal, Held, Drives, Works };
+	enum class How { Stuck, Walks, Internal, Held, Drives, Works, Jam, Later, Patrol };
 	// seconds until the order is gone; -1: it still stands after three minutes
 	const auto run = [&](CommandKind kind, How how) {
 		Rig rig(steps);
@@ -1495,8 +1495,15 @@ KT1_RATE_CASE("ORD-ACT-REACH-GIVES-UP", "the player's repair, reclaim or capture
 		rig.Put(2, DEF_TANK, kind == CommandKind::Repair ? 0 : 1, 500, 500, 40);
 		rig.world.units[1].held = how == How::Held;
 		if (how == How::Works) rig.world.capturing[1] = 2;
+		rig.world.way = how == How::Jam ? WayIn::Open : WayIn::Shut;
+		rig.world.laterLooks = how == How::Later ? 4 : 0;
 		auto behind = Order(CommandKind::Move, 8, 900);
 		rig.world.queues[1] = {Order(kind, 7, 2, how == How::Internal), behind};
+		if (how == How::Patrol) {
+			OrderView there = Order(CommandKind::Patrol, 8, 900), back = Order(CommandKind::Patrol, 9, 100);
+			there.numParams = back.numParams = 3;
+			rig.world.queues[1] = {Order(kind, 7, 2), there, back};
+		}
 		for (int half = 0; half <= 360; ++half) {
 			Actor a = rig.At(half * steps / 2);
 			const auto slot = rig.state.SlotOf(1);
@@ -1509,7 +1516,7 @@ KT1_RATE_CASE("ORD-ACT-REACH-GIVES-UP", "the player's repair, reclaim or capture
 			}
 			const auto& q = rig.world.queues[1];
 			if (std::none_of(q.begin(), q.end(), [](const OrderView& o) { return o.tag == 7; })) {
-				KT1_CHECK(q.size() == 1 && q[0].tag == 8);
+				KT1_CHECK(q.size() == (how == How::Patrol ? 2u : 1u) && q[0].tag == 8);
 				return half / 2;
 			}
 		}
@@ -1522,6 +1529,10 @@ KT1_RATE_CASE("ORD-ACT-REACH-GIVES-UP", "the player's repair, reclaim or capture
 	KT1_CHECK_EQ(run(CommandKind::Capture, How::Held), -1);
 	KT1_CHECK_EQ(run(CommandKind::Capture, How::Drives), -1);
 	KT1_CHECK_EQ(run(CommandKind::Capture, How::Works), -1);
+	for (const CommandKind kind: {CommandKind::Repair, CommandKind::Reclaim, CommandKind::Capture})
+		KT1_CHECK_EQ(run(kind, How::Jam), -1);               // a way leads there, others stand in it: it waits its turn
+	KT1_CHECK_EQ(run(CommandKind::Capture, How::Later), 10);     // put off four checks of half a second
+	KT1_CHECK_EQ(run(CommandKind::Capture, How::Patrol), 8);     // Shift patrol points behind it
 }
 
 KT1_RATE_CASE("ORD-ACT-WORK", "the attack-move starts before the reach work; the strip removes and notes the step") {

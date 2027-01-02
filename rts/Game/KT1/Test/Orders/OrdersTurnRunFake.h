@@ -85,6 +85,9 @@ public:
 		const auto it = atWork.find(u);
 		return it != atWork.end() && it->second == std::pair(target, feature);
 	}
+	WayIn way = WayIn::Open;
+	int32_t laterLooks = 0;   // so many questions are put off first
+	WayIn WayTo(UnitId, float, float, float) override { return laterLooks-- > 0 ? WayIn::Later : way; }
 	std::map<UnitId, UnitId> capturing;
 	bool Capturing(UnitId u, UnitId target) override { const auto it = capturing.find(u); return it != capturing.end() && it->second == target; }
 	void Queue(UnitId u, int32_t max, std::vector<OrderView>& out) override {

@@ -57,6 +57,9 @@ struct StepOrderSpec {               // an order the turn puts in front
 	float params[4] = {0, 0, 0, 0};         // a build: x, y, z, facing
 };
 
+// whether the ground lets a builder come within reach of its work. Later: not looked now, ask again at the next check
+enum class WayIn : uint8_t { Open, Shut, Later };
+
 class ActPort {
 public:
 	virtual ~ActPort() = default;
@@ -77,6 +80,8 @@ public:
 	virtual UnitId Building(UnitId builder) = 0;           // GetUnitIsBuilding; NO_UNIT: nothing
 	virtual bool Reclaiming(UnitId builder, int32_t target, bool feature) = 0;   // it is at work on that unit or feature
 	virtual bool Capturing(UnitId builder, UnitId target) { (void)builder; (void)target; return false; }
+	// over the ground alone: slopes, water and buildings. Units that stand in the way do not count, so a jam is Open; Open too when it cannot tell
+	virtual WayIn WayTo(UnitId unit, float x, float z, float reach) { (void)unit; (void)x; (void)z; (void)reach; return WayIn::Open; }
 	// the unit's queue now, at most `max` entries; `out` is cleared
 	virtual void Queue(UnitId unit, int32_t max, std::vector<OrderView>& out) = 0;
 	virtual bool Feature(int32_t feature, float& x, float& z, float& radius) = 0;   // radius < 0: its def gives none
