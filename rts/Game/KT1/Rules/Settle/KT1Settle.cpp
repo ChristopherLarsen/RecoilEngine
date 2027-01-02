@@ -9,7 +9,7 @@
 // so the army's income and the unit's own rates leave it out from the same step's settle on. The sea floor is ground like any other.
 // The unit's script asks SettleApi.h: its Activate clip goes forward while settled and back while not, its light shows and its
 // spinners turn while settled.
-// Held (its body is not up and it has an order), kt1MotionLock keeps it from driving and turning, as it does a unit that unpacks a gun:
+// Held (its body is not up and a move has started), kt1MotionLock keeps it from driving and turning, as it does a unit that unpacks a gun:
 // its order waits, it does not count as stuck, and no unit pushes it. A script that sets the lock itself asks SettleApi::Held too.
 // Determinism: units in id order (std::map, sorted ids); synced reads only.
 // Saved game: Persist::Saved, Core/Settle/Settle.h. A save from before the rule has no such unit and loads.
@@ -29,7 +29,6 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
-#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -79,8 +78,7 @@ public:
 			const bool atStop = mover != nullptr && mover->CoverHolding() && !mover->StartedAsFollower();   // beyond a crowd on its goal: it stands, its order open
 			const bool underWay = u->moveType != nullptr && u->moveType->progressState == AMoveType::Active && !atStop;
 			const ST::Input in{ST::Ready(u->beingBuilt, u->IsStunned(), u->GetTransporter() != nullptr),
-				underWay || ST::Moves(u->speed.SqLength(), GAME_SPEED), u->pos.x, u->pos.z,
-				!atStop && u->commandAI != nullptr && !u->commandAI->commandQue.empty()};
+				underWay || ST::Moves(u->speed.SqLength(), GAME_SPEED), u->pos.x, u->pos.z};
 			const bool held = state.Held(id);
 			if (state.Step(id, in, f, waits[u->unitDef->id], rises[u->unitDef->id])) Economy::SetProductionOff(context, id, !state.Settled(id));
 			if (state.Held(id)) u->kt1MotionLock = true;
@@ -100,6 +98,7 @@ public:
 	}
 	bool Settled(int32_t unit) const { return state.Settled(unit); }
 	bool Held(int32_t unit) const { return state.Held(unit); }
+	void MoveStarts(CUnit& unit) { if (state.Hold(unit.id)) unit.kt1MotionLock = true; }   // GameFrame lets it go
 
 private:
 	ST::State state;
@@ -116,6 +115,7 @@ namespace SettleApi {
 bool Settles(int32_t def) { return Settle::Find() != nullptr && Seconds(def) > 0; }   // from the def: a script may ask before Start
 bool Settled(int32_t unit) { const Settle* r = Settle::Find(); return r != nullptr && r->Settled(unit); }
 bool Held(int32_t unit) { const Settle* r = Settle::Find(); return r != nullptr && r->Held(unit); }
+void MoveStarts(CUnit& unit) { if (Settle* r = Settle::Find(); r != nullptr) r->MoveStarts(unit); }
 float RiseSeconds(int32_t def) { return Settles(def) ? Seconds(def, "rise_s") : 0.0f; }
 
 } // namespace SettleApi
