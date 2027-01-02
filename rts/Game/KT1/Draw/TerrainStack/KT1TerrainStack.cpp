@@ -60,7 +60,6 @@
 #include "System/Log/ILog.h"
 
 CONFIG(bool, KT1TerrainSkip).defaultValue(true).description("Leave out what can't show at a pixel of the ground: layers with no weight there, layers under a full one, detail that has faded to its mean colour. Same picture either way.");
-CONFIG(bool, KT1TerrainCorners).defaultValue(false).description("With KT1TerrainSkip: the layer that is laid in turned patches leaves out a patch that has under 1/512 of the weight at a pixel. At most one step of 255 apart.");
 
 namespace KT1 {
 namespace TerrainStack {
@@ -344,7 +343,7 @@ private:
 		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
-		if (u.skipUnseen >= 0) glUniform1i(u.skipUnseen, s->SkipUnseen());
+		if (u.skipUnseen >= 0) glUniform1i(u.skipUnseen, s->SkipUnseen() ? 1 : 0);
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
@@ -363,8 +362,8 @@ private:
 	}
 
 	// read again every 64th ground draw, as Tier()
-	int SkipUnseen() {     // the shader's skipUnseen: 0 off, 1 on, 2 also KT1TerrainCorners
-		if ((skipDraws++ & 63u) == 0) skip = !configHandler->GetBool("KT1TerrainSkip") ? 0 : configHandler->GetBool("KT1TerrainCorners") ? 2 : 1;     // DESIGN: 64 draws, about one second
+	bool SkipUnseen() {
+		if ((skipDraws++ & 63u) == 0) skip = configHandler->GetBool("KT1TerrainSkip");     // DESIGN: 64 draws, about one second
 		return skip;
 	}
 
@@ -372,7 +371,7 @@ private:
 	Textures tex;
 	Loc uniforms;
 	unsigned tierDraws = 0, skipDraws = 0;
-	int skip = 0;
+	bool skip = false;
 	int tier = 1;
 	Shader::IProgramObject* program = nullptr;
 	bool tried = false;
