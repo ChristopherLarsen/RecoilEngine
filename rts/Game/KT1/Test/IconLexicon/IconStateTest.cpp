@@ -612,6 +612,17 @@ KT1_CASE("ICOSET-HIT", "the topmost box under the point wins; a double click nee
 	KT1_CHECK(!IsDoubleClick(0.1f, 0.0f, 0.0f, false, 0.2f, 6.0f));
 }
 
+KT1_CASE("SEL-CLICK-ICONS", "from far out icons lie on each other: the top one is clicked, and a double click holds over two units of a kind") {
+	std::vector<IconRect> rects{{1, 10.0f, 10.0f, 18.0f, 18.0f}, {2, 14.0f, 10.0f, 18.0f, 18.0f}, {3, 60.0f, 10.0f, 18.0f, 18.0f}};
+	KT1_CHECK_EQ(HitRect(rects, 12.0f, 10.0f), 2);
+	rects[0].x = 11.0f;                   // both drive on: the second click, 2 pixels off, finds the other tank
+	rects[1].x = 30.0f;
+	KT1_CHECK_EQ(HitRect(rects, 14.0f, 10.0f), 1);
+	KT1_CHECK(IsDoubleClick(0.2f, 2.0f, 0.0f, true, 0.5f, 6.0f));
+	KT1_CHECK(!IsDoubleClick(0.2f, 48.0f, 0.0f, true, 0.5f, 6.0f));    // the third tank's icon, elsewhere
+	KT1_CHECK(!IsDoubleClick(0.2f, 2.0f, 0.0f, false, 0.5f, 6.0f));    // another kind drove over it
+}
+
 KT1_CASE("ICON-IDENTIFIED-BLIP", "12-037: an identified mobile unit tracked on radar keeps its icon; lost from radar it shows none") {
 	World w;
 	const IconClass* tank = &w.classes[0];

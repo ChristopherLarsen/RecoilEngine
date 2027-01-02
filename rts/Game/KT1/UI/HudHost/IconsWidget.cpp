@@ -10,6 +10,7 @@
 
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/HudMarks/MapLayers.h"
+#include "Game/KT1/Core/IconLexicon/IconState.h"
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/MinimapUnits/MinimapLayer.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
@@ -229,7 +230,7 @@ void Click(lua_State* L, const Press& p, int x, int y, bool shift) {
 	const float now = HudKit::Now(), gap = Platform::DoubleClickSeconds();
 	const int def = HudUnits::Seen(p.unit).def;
 	auto& last = state->click;
-	if (last && def != 0 && last->def == def && now - last->t <= gap && std::abs(x - last->x) <= DOUBLE_PX && std::abs(y - last->y) <= DOUBLE_PX) {
+	if (last && IL::IsDoubleClick(now - last->t, static_cast<float>(x - last->x), static_cast<float>(y - last->y), def != 0 && last->def == def, gap, DOUBLE_PX)) {
 		last.reset();
 		if (!Mine(p.unit)) return;
 		auto same = HudUnits::SameInView(L, gu->myTeam, p.unit);

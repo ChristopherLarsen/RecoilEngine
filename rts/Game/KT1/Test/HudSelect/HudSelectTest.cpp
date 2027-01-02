@@ -315,6 +315,115 @@ KT1_CASE("HUD-SELECT-CLICK", "plain, Shift, Ctrl, both, and a double click") {
 	KT1_CHECK(Click({2}, 1, {true, false}, true, kind, all, shown) == Units({2, 3}));
 }
 
+// A field as a player sees it: units of a few kinds, some out of the picture. Each press goes the way the game's does:
+// the pair of clicks, the kind in view, then the new selection.
+namespace {
+struct Field {
+	struct One { int id; int kind; ViewFact fact{true, true, true, false}; };
+	std::vector<One> units;
+	Units selection;
+	ClickPair pair;
+	void Press(int u, float now, Mods mods = {}) {
+		const auto kind = [this](int v) { for (const auto& o: units) if (o.id == v) return o.kind; return -1; };
+		const bool twice = pair.Twice(u, now, 0.5f);
+		Units all, shown;
+		if (mods.ctrl) for (const auto& o: units) if (o.kind == kind(u) && KindAcrossMap({true, o.fact.selectable, o.fact.carried, 1.0f})) all.push_back(o.id);
+		if (twice && !mods.ctrl) {
+			shown = {u};
+			for (const auto& o: units) {
+				ViewFact f = o.fact;
+				f.same = o.kind == kind(u);
+				if (o.id != u && KindInView(f)) shown.push_back(o.id);
+			}
+		}
+		selection = Click(selection, u, mods, twice, kind, all, shown);
+	}
+};
+constexpr int TANK = 1, GUN = 2, PLANT = 3;
+constexpr ViewFact AWAY{true, true, false, false}, UNBUILT{true, false, true, false}, ABOARD{true, true, true, true};
+Field Mixed() {   // tanks 1 to 3 in view, 4 out of view, 5 aboard a transport; guns 11, 12; plants 21, 22 and 23, which cannot be selected yet
+	return {{{1, TANK}, {2, TANK}, {3, TANK}, {4, TANK, AWAY}, {5, TANK, ABOARD}, {11, GUN}, {12, GUN}, {21, PLANT}, {22, PLANT}, {23, PLANT, UNBUILT}}, {}, {}};
+}
+constexpr Mods SHIFT{true, false};
+}
+
+KT1_CASE("SEL-CLICK-PAIR", "two clicks on one unit in time are a double click; a third, a late or another unit's is a first one") {
+	ClickPair p;
+	KT1_CHECK(!p.Twice(1, 10.0f, 0.5f));
+	KT1_CHECK(p.Twice(1, 10.5f, 0.5f));
+	KT1_CHECK(!p.Twice(1, 10.6f, 0.5f));
+	KT1_CHECK(!p.Twice(1, 11.2f, 0.5f));
+	KT1_CHECK(p.Twice(1, 11.3f, 0.5f));
+	KT1_CHECK(!p.Twice(1, 12.0f, 0.5f));
+	KT1_CHECK(!p.Twice(2, 12.1f, 0.5f));
+	KT1_CHECK(!p.Twice(1, 12.2f, 0.5f));
+	p.End();                              // a box or an empty place between two clicks
+	KT1_CHECK(!p.Twice(1, 12.3f, 0.5f));
+}
+
+KT1_CASE("SEL-CLICK-SINGLE", "a click takes the one unit, out of a mixed group too; two kinds clicked fast stay two single clicks") {
+	Field f = Mixed();
+	f.Press(1, 0.0f);
+	KT1_CHECK(f.selection == Units({1}));
+	f.selection = {1, 2, 11, 21};
+	f.Press(11, 2.0f);
+	KT1_CHECK(f.selection == Units({11}));
+	f.Press(1, 2.1f);
+	KT1_CHECK(f.selection == Units({1}));
+	f.Press(2, 2.2f);                     // another tank, not a double click
+	KT1_CHECK(f.selection == Units({2}));
+}
+
+KT1_CASE("SEL-CLICK-DOUBLE", "a double click takes the kind in view and drops the rest of a mixed group; the late second click does not") {
+	Field f = Mixed();
+	f.selection = {11, 21};
+	f.Press(1, 0.0f);
+	f.Press(1, 0.2f);
+	KT1_CHECK(f.selection == Units({1, 2, 3}));
+	f.Press(1, 0.3f);                     // the third click of a fast row: one unit again
+	KT1_CHECK(f.selection == Units({1}));
+	f = Mixed();
+	f.Press(1, 0.0f);
+	f.Press(1, 0.8f);
+	KT1_CHECK(f.selection == Units({1}));
+}
+
+KT1_CASE("SEL-CLICK-SHIFT", "Shift adds or removes one unit; with a double click it adds the kind in view to a mixed group") {
+	Field f = Mixed();
+	f.Press(11, 0.0f);
+	f.Press(1, 1.0f, SHIFT);
+	KT1_CHECK(f.selection == Units({11, 1}));
+	f.Press(1, 1.2f, SHIFT);
+	KT1_CHECK(f.selection == Units({11, 1, 2, 3}));
+	f.Press(2, 3.0f, SHIFT);
+	KT1_CHECK(f.selection == Units({11, 1, 3}));
+	f.selection = {1, 11};                // the clicked unit was selected: the first click takes it out, and it stays out
+	f.Press(1, 5.0f, SHIFT);
+	f.Press(1, 5.2f, SHIFT);
+	KT1_CHECK(f.selection == Units({11, 2, 3}));
+}
+
+KT1_CASE("SEL-CLICK-BUILDINGS", "a building is clicked like a unit; its double click leaves out one that cannot be selected yet") {
+	Field f = Mixed();
+	f.Press(21, 0.0f);
+	KT1_CHECK(f.selection == Units({21}));
+	f.Press(21, 0.2f);
+	KT1_CHECK(f.selection == Units({21, 22}));
+	f.Press(1, 2.0f);
+	f.Press(22, 3.0f, SHIFT);
+	KT1_CHECK(f.selection == Units({1, 22}));
+	f.Press(22, 3.2f, SHIFT);
+	KT1_CHECK(f.selection == Units({1, 22, 21}));
+}
+
+KT1_CASE("SEL-CLICK-VIEW", "the kind in view: in any part of the picture, selectable, not aboard a transport") {
+	KT1_CHECK(KindInView({true, true, true, false}));
+	KT1_CHECK(!KindInView({false, true, true, false}));
+	KT1_CHECK(!KindInView(UNBUILT));
+	KT1_CHECK(!KindInView(AWAY));
+	KT1_CHECK(!KindInView(ABOARD));
+}
+
 KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths and joins") {
 	Groups g;
 	const auto alive = [](int u) { return u != 9; };
