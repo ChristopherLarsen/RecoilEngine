@@ -50,7 +50,6 @@ Pad& Begin(PadFxState& s, const Core::Fx::TeleportPad& m, float now) {
 	p.faction = m.faction;
 	p.at[0] = m.from;
 	p.at[1] = m.to;
-	for (Vec3& at : p.at) at.y = std::max(at.y, 0.0f);   // over water it stands on the surface
 	p.radius = m.radius;
 	p.charge = m.charge;
 	p.told = now;
@@ -109,7 +108,9 @@ float PadDetail(const KT1::FxDraw::SwitchState& abilities, float scale) {
 	return scale >= 2.0f ? 1.0f : scale >= 1.0f ? 0.7f : 0.45f;
 }
 
-void OnTeleportPad(PadFxState& s, const PadLook& look, const Core::Fx::TeleportPad& m, float now) {
+void OnTeleportPad(PadFxState& s, const PadLook& look, const Core::Fx::TeleportPad& word, float now) {
+	Core::Fx::TeleportPad m = word;
+	for (Vec3* at : {&m.from, &m.to}) at->y = std::max(at->y, 0.0f);   // over water it stands on the surface
 	auto it = std::find_if(s.pads.begin(), s.pads.end(), [&m](const Pad& p) { return p.unit == m.unit && Live(p); });
 	if (m.kind == TeleportPadKind::Cancel) {
 		if (it != s.pads.end()) End(s, *it, now);
