@@ -144,6 +144,9 @@ KT1_CASE("HUD-ORDERS-STRUCTURE-CAPS", "bug 22: a structure offers only its caps;
 	KT1_CHECK(TilesOf({busy}) == (V{PAUSE, -1}));
 	busy.list = "";                            // whatever its list says
 	KT1_CHECK(TilesOf({busy}) == (V{PAUSE, -1}) && TilesOf({mex, busy}) == (V{PAUSE, -1}));
+	auto raised = BlueprintOrders::Def{true, "", false, false, false, false, true};   // said after the unit's own, as the panel does
+	KT1_CHECK(TilesOf({factory, raised}) == TilesOf({factory}));                     // an upgrading factory keeps its repeat
+	KT1_CHECK(TilesOf({factory, mex, raised}) == (V{MOVE, STOP, PATROL, GUARD, FIRE_STATE, PAUSE}));   // not beside another structure
 	KT1_CHECK(TilesOf({pd}) == (V{STOP, ATTACK, FIRE_STATE}));
 	KT1_CHECK(TilesOf({factory}) == (V{MOVE, STOP, PATROL, GUARD, FIRE_STATE, PAUSE, REPEAT}));
 	KT1_CHECK(TilesOf({radar, pd}) == (V{STOP, ATTACK, FIRE_STATE}));

@@ -72,7 +72,7 @@ struct BlueprintOrders {
 			if (has(id)) allowed |= uint32_t(1) << i;
 		}
 		if (d.factory && has(REPEAT)) allowed |= REPEAT_BIT;
-		others |= !d.factory;
+		others |= !d.factory && !d.upgrading;   // the second word of a unit at work on its next tier: a factory keeps its repeat
 	}
 	// the list alone, as a mobile unit's (an empty list: none stated)
 	template<class Has>
