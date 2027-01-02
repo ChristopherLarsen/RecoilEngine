@@ -25,7 +25,7 @@ void Put(Writer& w, const DefEconomy& d) {
 	Put(w, d.production); Put(w, d.engineMake); Put(w, d.upkeep);
 	w.F32(d.radar); w.F32(d.sonar); w.F32(d.restartDelay);
 	// The former converter boolean in v2 is 0 or 1, leaving bit 1 clear.
-	w.U8((d.converter ? 1 : 0) | (d.natural ? 2 : 0));
+	w.U8((d.converter ? 1 : 0) | (d.natural ? 2 : 0) | (d.freeSensors ? 4 : 0));
 	w.Bool(d.infinite); Put(w, d.productionCap);
 }
 void Get(Reader& r, DefEconomy& d) {
@@ -34,6 +34,7 @@ void Get(Reader& r, DefEconomy& d) {
 	const auto flags = r.U8();
 	d.converter = (flags & 1) != 0;
 	d.natural = (flags & 2) != 0;
+	d.freeSensors = (flags & 4) != 0;
 	d.infinite = r.Bool(); Get(r, d.productionCap);
 }
 
