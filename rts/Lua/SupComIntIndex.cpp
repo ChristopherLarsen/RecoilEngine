@@ -30,6 +30,8 @@
 #include <vector>
 
 #include "LuaHandle.h"
+#include "Game/KT1/Core/Intel/BoxChange.h" // KT1 hook: kt1ruleslight 32
+#include "Game/KT1/Host/RulesLightCheck.h" // KT1 hook: kt1ruleslight 8
 #include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide choices between equal results
 #include "Sim/Path/HAPFS/PathStateIO.h"   // supcom: the save-game Put/Get helpers (SaveState/LoadState)
 #include "LuaUtils.h"
@@ -89,15 +91,36 @@ namespace {
 		return kinds[name];
 	}
 
+	void UnhookAt(Team& t, int id, long long gx, long long gz) {
+		auto it = t.buckets.find(Key(gx, gz));
+		if (it == t.buckets.end()) return;
+		auto& v = it->second;
+		for (size_t i = 0; i < v.size(); ++i) if (v[i] == id) { v[i] = v.back(); v.pop_back(); break; }
+		if (v.empty()) t.buckets.erase(it);
+	}
+
 	void Unhook(Team& t, int id, const Circle& c) {
 		for (long long gx = c.gx0; gx <= c.gx1; ++gx)
-			for (long long gz = c.gz0; gz <= c.gz1; ++gz) {
-				auto it = t.buckets.find(Key(gx, gz));
-				if (it == t.buckets.end()) continue;
-				auto& v = it->second;
-				for (size_t i = 0; i < v.size(); ++i) if (v[i] == id) { v[i] = v.back(); v.pop_back(); break; }
-				if (v.empty()) t.buckets.erase(it);
-			}
+			for (long long gz = c.gz0; gz <= c.gz1; ++gz) UnhookAt(t, id, gx, gz);
+	}
+
+	KT1::Core::Intel::SquareSpan Span(const Circle& c) { return {c.gx0, c.gx1, c.gz0, c.gz1}; }
+
+	// kt1ruleslight 8 with 32: id stands once in every square of c, and in none that only o has
+	void CheckMoved(const Team& t, int id, const Circle& o, const Circle& c) {
+		namespace Check = KT1::RulesLightCheck;
+		++Check::counts.moves;
+		const auto times = [&](long long gx, long long gz) {
+			const auto it = t.buckets.find(Key(gx, gz));
+			return it == t.buckets.end() ? 0 : (int)std::count(it->second.begin(), it->second.end(), id);
+		};
+		bool good = true;
+		for (long long gx = c.gx0; gx <= c.gx1; ++gx)
+			for (long long gz = c.gz0; gz <= c.gz1; ++gz) good = good && times(gx, gz) == 1;
+		for (long long gx = o.gx0; gx <= o.gx1; ++gx)
+			for (long long gz = o.gz0; gz <= o.gz1; ++gz)
+				if (gx < c.gx0 || gx > c.gx1 || gz < c.gz0 || gz > c.gz1) good = good && times(gx, gz) == 0;
+		if (!good && Check::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH circle of %d moved", id);
 	}
 
 	Kind* GetKind(lua_State* L, int idx, bool create) {
@@ -134,6 +157,16 @@ namespace {
 			if (o.gx0 == c.gx0 && o.gx1 == c.gx1 && o.gz0 == c.gz0 && o.gz1 == c.gz1) {
 				if (!(o.x == c.x && o.z == c.z && o.r2 == c.r2 && o.ce == c.ce)) Touch(*k, c);   // a new stamp alone answers the same
 				it->second = c;
+				return;
+			}
+			if (KT1::Core::Move::Lighter(KT1::Core::Move::RULES_CIRCLES)) {
+				// the squares both boxes have keep it; the change numbers are given as below, for both whole boxes
+				KT1::Core::Intel::OnlyIn(Span(o), Span(c), [&](long long gx, long long gz) { UnhookAt(t, id, gx, gz); });
+				Touch(*k, o);
+				it->second = c;
+				KT1::Core::Intel::OnlyIn(Span(c), Span(o), [&](long long gx, long long gz) { t.buckets[Key(gx, gz)].push_back(id); });
+				Touch(*k, c);
+				if (KT1::Core::Move::Lighter(KT1::Core::Move::RULES_CHECK)) CheckMoved(t, id, o, c);
 				return;
 			}
 			Unhook(t, id, o);
