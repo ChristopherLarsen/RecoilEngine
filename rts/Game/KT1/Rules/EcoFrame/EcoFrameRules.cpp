@@ -14,6 +14,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
+#include "Game/KT1/Core/HudBuild/RepeatSelect.h"
 #include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
@@ -71,6 +72,7 @@ int Refuse(lua_State* L, int unit, const char* reason) {
 // PARITY:02-101 an upgrade replaces the unit, unlike a gift. Preserve queued work and repeat.
 struct UpgradeOrders {
 	bool repeat;
+	bool repeatGiven;      // its player has switched it on or off
 	bool factory;
 	std::vector<::Command> queue, rally;
 
@@ -79,7 +81,7 @@ struct UpgradeOrders {
 	bool scripted = false;
 
 	UpgradeOrders(int id, const CCommandAI& ai)
-		: repeat(ai.repeatOrders), factory(false), queue(ai.commandQue.begin(), ai.commandQue.end()) {
+		: repeat(ai.repeatOrders), repeatGiven(ai.owner->modParams.find(Core::HudBuild::REPEAT_GIVEN) != ai.owner->modParams.end()), factory(false), queue(ai.commandQue.begin(), ai.commandQue.end()) {
 		if (const auto* fac = dynamic_cast<const CFactoryCAI*>(&ai)) {
 			factory = true;
 			rally.assign(fac->newUnitCommands.begin(), fac->newUnitCommands.end());
@@ -102,7 +104,7 @@ struct UpgradeOrders {
 			for (unsigned i = 0; i < command.GetNumParams(); ++i) params.push_back(command.GetParam(i));
 			Doors::Order(made, CMD_INSERT, params, ALT_KEY | (production ? CONTROL_KEY : 0));
 		};
-		if (repeat) Doors::Order(made, CMD_REPEAT, {1});
+		if (repeat || repeatGiven) Doors::Order(made, CMD_REPEAT, {repeat ? 1.0f : 0.0f});
 		if (factory && !made.unitDef->IsFactoryUnit()) return;
 		for (const auto& command : queue) append(command, factory);
 		for (const auto& command : rally) append(command, false);

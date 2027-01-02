@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/ReplayClock.h"
+#include "Game/KT1/Core/Front/ReplayLost.h"
 #include "Game/KT1/Core/Front/ReplayStamp.h"
 
 using namespace KT1::Core::Front;
@@ -67,4 +68,10 @@ KT1_CASE("REPLAY-CLOCK", "a replay waits neither for the recorded loading nor fo
 	KT1_CHECK((ReplayClock(36.1f, 36.2f, 0, -1) == 36.1f));        // from then on at the recorded pace
 	KT1_CHECK((ReplayClock(0.1f, 2100.0f, 63000, 63000) == 2100.0f && ReplayClock(2100.0f, 2100.1f, 63001, 63000) == 2100.0f));
 	KT1_CHECK((ReplayClock(40.0f, 36.1f, -1, -1) == 40.0f));       // never back
+}
+
+KT1_CASE("REPLAY-LOST", "a replay without a file, or without room for it on the disk, is lost; a nearly full disk says nothing") {
+	constexpr uint64_t MB = 1 << 20;
+	KT1_CHECK(ReplayLost(false, 0, 1000 * MB) && ReplayLost(true, 8 * MB, 0) && ReplayLost(true, 8 * MB, MB - 1));
+	KT1_CHECK(!ReplayLost(true, 8 * MB, MB) && !ReplayLost(true, 8 * MB, UINT64_MAX) && !ReplayLost(true, 0, 0));
 }

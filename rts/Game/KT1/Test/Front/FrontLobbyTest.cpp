@@ -74,6 +74,7 @@ KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
 	KT1_CHECK(host.Now()->players[1].colour == 3);
 	guest.Send("say", V("text", "hi"));
 	guest.Send("faction", V("value", "Red"));
+	guest.Send("faction", V("value", "Nobody's"));   // no race the game knows: nothing changes
 	guest.Send("ready", V("value", true));
 	host.Send("start");
 	KT1_CHECK(t.errors.size() == 1 && t.LastCode().empty());

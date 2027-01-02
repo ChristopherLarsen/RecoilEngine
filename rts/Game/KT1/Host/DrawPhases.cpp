@@ -5,6 +5,7 @@
 #include "DisplaySink.h"
 #include "HostAudit.h"
 
+#include <algorithm>
 #include <deque>
 #include <memory>
 #include <string>
@@ -170,6 +171,18 @@ void DrawPhases::Add(DrawSystem* system) {
 void DrawPhases::Run(DrawPhase phase) {
 	if (State().client == nullptr) return;   // no game's draw side (before Init, after Kill)
 	RunPhase(phase);
+}
+
+void DrawPhases::Run(DrawPhase phase, std::initializer_list<std::string_view> only) {
+	HostState& s = State();
+	if (s.client == nullptr || !s.systems.Wants(phase)) return;
+	s.view.BeginFrame(globalRendering->drawFrame);
+	DrawContext ctx{phase, s.view, s.facts};
+	s.systems.ForPhase(phase, [&](const PhaseList<DrawSystem>::Entry& e) {
+		if (std::find(only.begin(), only.end(), e.name) == only.end()) return;
+		ScopedTimer timer(hashString(TimerName(e.name.c_str())));
+		e.system->Draw(ctx);
+	});
 }
 
 void DrawPhases::WorldAlpha(bool aboveWater) {

@@ -4,9 +4,20 @@
 #include "Game/KT1/Core/HudBuild/DevMode.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudBuild/RepeatSelect.h"
 
 using namespace KT1::Core::HudBuild;
 namespace HK = KT1::Core::HudKit;
+
+KT1_CASE("HUD-REPEAT-SELECT", "repeat on the first selection: once for each factory, also in the panel of a loaded match") {
+	RepeatSelect panel;
+	KT1_CHECK(panel.Starts(7, false, 100) && !panel.Starts(7, false, 110));      // the order is on its way
+	KT1_CHECK(!panel.Starts(7, true, 120));
+	KT1_CHECK(panel.Starts(7, false, 130));                                      // the factory is gone and a new one has its number
+	KT1_CHECK(panel.Starts(8, false, 130) && panel.Starts(8, false, 400));       // an order that never arrived
+	RepeatSelect loaded;
+	KT1_CHECK(!loaded.Starts(7, true, 500) && loaded.Starts(9, false, 500));     // the mark is in the save, whether repeat is on or off
+}
 
 KT1_CASE("HUD-SPAWN-FILTER", "27-012: combine faction, unit type and tech, cycle real armies and list one object per row") {
 	using KT1::Core::DevMode::SpawnFilter;

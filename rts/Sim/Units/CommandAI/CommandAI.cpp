@@ -34,6 +34,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Orders/WorkOrder.h" // KT1 hook: DS-000042
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
+#include "Game/KT1/Core/HudBuild/RepeatSelect.h" // KT1 hook: repeat on the first selection, once
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061, DS-000183
@@ -989,6 +990,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 				// we can not accept any other values as valid
 				return false;
 			}
+			owner->modParams[KT1::Core::HudBuild::REPEAT_GIVEN].value.emplace<float>(1.0f); // KT1 hook: saved with the unit, seen by its own side
 
 			SetCommandDescParam0(c);
 			selectedUnitsHandler.PossibleCommandChange(owner);

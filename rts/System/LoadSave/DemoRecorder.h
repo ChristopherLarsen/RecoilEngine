@@ -45,6 +45,8 @@ public:
 
 
 	bool IsValid() const { return (file != nullptr); }
+	bool Started() const { return (fileHeader.magic[0] != 0); } // KT1 hook: a recording was begun, with or without a file; the empty one a connection starts with was not
+	size_t GetSize() const; // KT1 hook: bytes recorded so far, as they are in memory
 
 	void WriteSetupText(const std::string& text);
 	void SaveToDemo(const unsigned char* buf, const unsigned length, const float modGameTime);
