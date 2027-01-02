@@ -2414,6 +2414,13 @@ void CGameServer::CheckForGameStart(bool forced)
 	assert(!gameHasStarted);
 	if (KT1PathsDiffer())
 		return;
+#ifdef SYNCCHECK
+	// KT1: a player's checksum comes right behind its name (LoadScreen.cpp), and our matches start without a countdown: wait for it
+	if (!forced && demoReader == nullptr && std::any_of(players.begin(), players.end(), [&](const GameParticipant& p) {
+			return !p.isFromDemo && !p.spectator && p.myState == GameParticipant::INGAME && !kt1PathSums.contains(p.id);
+		}))
+		return;
+#endif
 
 	bool allReady = true;
 	// anyReady is needed for the case when *nodoby* is connected to the server yet, so in principle
