@@ -119,10 +119,11 @@ void CKT1UnitScript::Created() {
 		if (d.hasRam) RamStart(f);
 		if (d.hasRadar) RadarStart(f);
 	}
+	if (d.settles) SettleFrame();
 	if (d.hasLayers) LayerFrame();
 	if (d.commandUnit) HoldToTolerance(*unit);
 	state->started = true;
-	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers || d.walk.Active()) unitScriptEngine->AddNativeInstance(this);
+	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers || d.settles || d.walk.Active()) unitScriptEngine->AddNativeInstance(this);
 }
 
 void CKT1UnitScript::NativeFrame(int f) {
@@ -170,6 +171,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!definition->followParts.empty()) FollowGuns();
 	if (definition->hatches.Active()) HatchFrame();
+	if (definition->settles) SettleFrame();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!definition->raisedArms.empty()) RaisedArmFrame();   // after the layers: it lowers the arms into the Upgrade clip's first pose
 	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);

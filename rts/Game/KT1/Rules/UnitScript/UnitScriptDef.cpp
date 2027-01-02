@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/Settle/SettleApi.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -969,6 +970,8 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		if (rig.Active()) out.hatches = std::move(rig);
 	}
 	out.hasLayers = set.Any() || !out.carried.empty();
+	out.settles = KT1::SettleApi::Settles(def.id);
+	out.settleLight = out.settles ? in.P("lamp1") : -1;
 }
 
 // pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init
