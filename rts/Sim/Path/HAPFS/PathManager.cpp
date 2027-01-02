@@ -983,18 +983,19 @@ void CPathManager::Update()
 		// supcom (SupComPathStats.h, PTH-005 v5 R8, R9): at most PathRequestCap() queued requests of one army (the caller's
 		// team) are planned in one frame; the rest of that army's wait in order (oldest path id first) for the next frames.
 		// Armies never wait for each other (R9: two armies' bursts take the time of one). While no army is over the cap the
-		// order and the work are as before. Team and path id are synced, so every client plans the same requests.
+		// newest path id goes first. Team and path id are synced, so every client, and a loaded match, plans the same requests in the same order.
 		static std::vector<entt::entity> planned;
 		static std::vector<int> perTeam(MAX_TEAMS + 1, 0);
 		planned.assign(pathSearchView.begin(), pathSearchView.end());
 		if (pathRequestCap < 0)
 			pathRequestCap = SupComPathStats::PathRequestCap();
+		static const SupComSimSwitch::Switch inOrder{"KT1PathInOrder", true};
 		KT1::Core::PathQueue::Select(planned, perTeam, pathRequestCap,
 			[&pathSearchView](entt::entity e) {
 				const CSolidObject* c = pathSearchView.get<PathSearch>(e).caller;
 				return (c != nullptr && c->team >= 0 && c->team < MAX_TEAMS) ? c->team : MAX_TEAMS;
 			},
-			[&pathSearchView](entt::entity e) { return pathSearchView.get<PathSearch>(e).pathId; });
+			[&pathSearchView](entt::entity e) { return pathSearchView.get<PathSearch>(e).pathId; }, inOrder);
 		const int statRequests = int(planned.size());
 		const int statLeft = int(pathSearchView.size()) - statRequests;
 		const spring_time statStart = spring_gettime();

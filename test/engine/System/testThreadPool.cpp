@@ -7,6 +7,7 @@
 #include "System/SpringMath.h"
 #include "System/GlobalRNG.h"
 
+#include <algorithm>
 #include <vector>
 #include <atomic>
 #include <future>
@@ -428,6 +429,25 @@ TEST_CASE("test_self_deleting")
 		const auto add = [](int a, std::shared_future<int> b) -> int { return (a + b.get()); };
 		if (parallel_reduce<SyncTask<decltype(one)>>(one, add) != ThreadPool::GetNumThreads()) FAIL("a thread's answer is missing");
 	}
+}
+
+// KT1ShuffleThreads: every job once, in another order than they lie
+TEST_CASE("test_shuffled_loop")
+{
+	ThreadPool::SetThreadCount(ThreadPool::GetMaxThreads());
+	ThreadPool::shuffle = 7;
+	std::vector<int> ran;
+	for_mt(3, 300, 4, [&ran](const int i) { ran.push_back(i); });
+	std::vector<int> none;
+	for_mt(5, 5, 1, [&none](const int i) { none.push_back(i); });
+	ThreadPool::shuffle = 0;
+
+	std::vector<int> wanted;
+	for (int i = 3; i < 300; i += 4) wanted.push_back(i);
+	CHECK(none.empty());
+	CHECK(ran != wanted);
+	std::sort(ran.begin(), ran.end());
+	CHECK(ran == wanted);
 }
 
 TEST_CASE("Cleanup")
