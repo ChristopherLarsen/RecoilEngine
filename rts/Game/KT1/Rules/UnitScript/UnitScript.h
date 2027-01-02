@@ -377,6 +377,7 @@ private:
 	void ShowCarried();
 	void HatchFired(int weapon);   // UnitScriptHatches.cpp
 	void HatchFrame();
+	void PoseHatch(int k);
 	bool RunningUpgrade() const;   // the upgrade no longer waits for the current product
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
 	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat
