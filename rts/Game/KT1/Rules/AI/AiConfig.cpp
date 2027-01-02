@@ -220,6 +220,8 @@ void ReadDef(const UnitDef& ud, CA::Def& d) {
 	d.speed = ud.speed;
 	d.makeMass = ParamNumber(cp, "eco_production_mass", 0) + ud.resourceMake.metal;
 	d.makeEnergy = ParamNumber(cp, "eco_production_energy", 0) + ud.resourceMake.energy;
+	d.armed = ud.HasWeapons();
+	if (d.Generates()) d.kind = CA::Kind::Other;   // it parks: neither one of the base's generators nor of the army
 	d.transportTier = TransportTier(ud);
 	if (!ud.canfly && ud.pathType != -1u) {
 		if (const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud.pathType)) d.move = md->name;
@@ -294,6 +296,7 @@ void ReadOptions(const std::set<int>& restricted, CA::Config& c) {
 		d.mobileFactory = !d.testOnly && !d.options.empty() && d.canMove && !ud->IsFactoryUnit()
 			&& (ParamIs(ud->customParams, "spc_unit_builder", "1") || ParamIs(ud->customParams, "spc_unit_builder", "true"));
 	}
+	CA::MarkGiantFactories(c);
 }
 
 void SetValues(const Tab& t, CA::Config& c, bool all) {

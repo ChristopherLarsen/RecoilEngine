@@ -284,6 +284,10 @@ void Brain::GameFrame(int f) {
 				if (world.CommandCount(u) == 0 && world.Transporter(u) == NONE) ScoutOut(t, u);
 				continue;
 			}
+			if (DefOf(u).Generates()) {
+				Park(t, u);
+				continue;
+			}
 			const auto opening = t.jobs.find(u);
 			if (KindOf(u) == Kind::Cu && opening != t.jobs.end() && opening->second.what == "gen"
 					&& opening->second.start < F(A.open_delay) && now >= F(A.open_delay)
@@ -302,7 +306,7 @@ void Brain::GameFrame(int f) {
 				continue;
 			}
 			const Def& d = DefOf(u);
-			if (!IsFactory(d.kind) && !d.mobileFactory) {
+			if (!PollsProducts(d)) {
 				t.nextPoll.erase(u);
 				continue;
 			}
@@ -361,6 +365,19 @@ void Brain::GameFrame(int f) {
 			Landed(t);
 		}
 	}
+}
+
+// A mobile generator makes its income standing still: once to a free place among the base's generators, and it stays there.
+void Brain::Park(Team& t, int unit) {
+	if (const auto j = t.jobs.find(unit); j != t.jobs.end() && j->second.what == "park") return;
+	if (world.Transporter(unit) != NONE) {
+		t.retask[unit] = Frame() + F(1);
+		return;
+	}
+	Vec p;
+	if (!Spot(t, world.DefOf(unit), t.gx, t.gz, 700, p)) p = {t.gx, world.Height(t.gx, t.gz), t.gz};   // DESIGN: the generators' reach
+	Give(t, unit, CMD_MOVE, {p.x, p.y, p.z}, "park");
+	SetJob(t, unit, "park", NONE);
 }
 
 void Brain::UnitFromFactory(int factory, int team) {
@@ -449,8 +466,8 @@ void Brain::UnitGiven(int unit, int def, int team, int oldTeam) {
 void Brain::ResumeUnit(Team& t, int unit, Kind kind) {
 	Use(t);
 	PoolIdle(t, unit, kind);
-	if (IsFactory(kind)) t.nextPoll[unit] = Frame();
-	if (kind == Kind::Engineer || kind == Kind::Cu) t.retask[unit] = Frame();
+	if (IsFactory(kind) || DefOf(unit).giantFactory) t.nextPoll[unit] = Frame();
+	if (kind == Kind::Engineer || kind == Kind::Cu || DefOf(unit).Generates()) t.retask[unit] = Frame();
 	if (kind == Kind::Scout && Alive(unit) && world.Transporter(unit) == NONE) {
 		if (world.CommandCount(unit) == 0) ScoutOut(t, unit);
 		else {
@@ -502,11 +519,12 @@ void Brain::UnitFinished(int unit, int def, int team) {
 	} else if (k == Kind::Scout) {
 		ScoutOut(*t, unit);
 	}
+	if (d.Generates()) t->retask[unit] = Frame() + F(1);   // the factory's rally order comes after this call
 	if (k == Kind::Cu || k == Kind::Engineer) {
 		if (k == Kind::Engineer) world.Give(unit, CMD_STOP, {}, 0);   // straight to work
 		t->retask[unit] = Frame();
 	}
-	if (!IsFactory(k)) return;
+	if (!IsFactory(k) && !d.giantFactory) return;
 	t->nextPoll[unit] = Frame();
 	if (k == Kind::FacNav) return;
 	world.Give(unit, CMD_MOVE_STATE, {1}, 0);

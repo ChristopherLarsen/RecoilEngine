@@ -83,6 +83,28 @@ const Def& Config::DefAt(int id) const {
 	return (id >= 0 && static_cast<size_t>(id) < defs.size()) ? defs[static_cast<size_t>(id)] : none;
 }
 
+void MarkGiantFactories(Config& c) {
+	for (Def& d : c.defs) d.gantryMade = false;
+	for (Def& d : c.defs) {
+		d.giantFactory = d.known && !d.canMove && !d.testOnly && !IsFactory(d.kind)
+			&& std::any_of(d.options.begin(), d.options.end(), [&c](int id) { return c.DefAt(id).Fights(); });
+		if (!d.giantFactory) continue;
+		for (const int id : d.options)
+			if (c.DefAt(id).Fights()) c.defs[static_cast<size_t>(id)].gantryMade = true;
+	}
+}
+
+int GantryFor(const Config& c, const Def& builder) {
+	const std::vector<int>& own = builder.options;
+	for (const int id : own) {
+		const Def& d = c.DefAt(id);
+		if (!d.giantFactory) continue;
+		for (const int made : d.options)
+			if (c.DefAt(made).Fights() && std::find(own.begin(), own.end(), made) == own.end()) return id;
+	}
+	return NONE;
+}
+
 bool Config::ArmyRole(const std::string& role) const { return std::find(army.begin(), army.end(), role) != army.end(); }
 
 std::string Parts(const Event& e) {

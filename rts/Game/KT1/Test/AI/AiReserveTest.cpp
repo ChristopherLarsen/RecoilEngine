@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -59,7 +60,8 @@ public:
 		}
 		return false;
 	}
-	int FactoryCommandCount(int) override { return 0; }
+	std::set<int> ordered;   // the factories with an order
+	int FactoryCommandCount(int u) override { return ordered.contains(u) ? 1 : 0; }
 	int Building(int) override { return NONE; }
 	int Transporter(int) override { return NONE; }
 	float Speed(int) override { return 1; }
@@ -76,7 +78,8 @@ public:
 		return true;
 	}
 	bool CanStand(int, const Vec&) override { return true; }
-	Store Mass(int) override { return {100, 100, 5, 1}; }
+	float massStock = 100;
+	Store Mass(int) override { return {massStock, 100, 5, 1}; }
 	Store Energy(int) override { return {100, 100, 5, 1}; }
 	float Income(int, bool) override { return 5; }
 	int UnitLimit(int) override { return 500; }
@@ -401,4 +404,253 @@ KT1_CASE("AI-RESERVE-TOUCHING", "BLD-005 v3: the ring-1 spot touches the reserve
 	const P::Rect two = P::Around(builds[1]->params[0], builds[1]->params[2], {8, 8});
 	KT1_CHECK(!P::Overlap(one, two));
 	KT1_CHECK(std::fabs(one.x1 - two.x2) < 1e-3f && std::fabs(one.z1 - two.z2) < 1e-3f);
+}
+
+namespace {
+// defs: 4 engineer, 5 and 6 land and air giant, 7 Gantry, 8 T3 factory, 9 T2 extractor, 10 T3 tank, 11 T4 air factory, 12 its aircraft,
+// 13 mobile generator
+struct GantryArmy {
+	Fake w;
+	Brain b{w};
+	GantryArmy(const std::vector<int>& engineer, const std::vector<int>& gantry = {5, 6}) {
+		b.config = MakeConfig();
+		auto& c = b.config;
+		c.defs.resize(14);
+		c.defs[13] = MakeDef("T4-LAND-PGEN-A", true);
+		c.defs[13].kind = Kind::Other;   // as the adapter reads it
+		c.defs[13].makeMass = 10;
+		c.defs[13].makeEnergy = 1000;
+		c.defs[4] = MakeDef("T3-ENG-A", true);
+		c.defs[4].options = engineer;
+		c.defs[5] = MakeDef("T4-LAND-MEGA-A", true);
+		c.defs[6] = MakeDef("T4-AIR-MEGA-A", true);
+		c.defs[6].canFly = true;
+		c.defs[7] = MakeDef("SOME-STRUCTURE", false);   // a Gantry is known by what it builds, not by its name
+		c.defs[7].options = gantry;
+		c.defs[8] = MakeDef("T3-FAC-LAND-A", false);
+		c.defs[9] = MakeDef("T2-MEX-A", false);
+		c.defs[10] = MakeDef("T3-LAND-TANK-A", true);
+		c.defs[11] = MakeDef("T4-FAC-AIR-A", false);
+		c.defs[11].options = {12};
+		c.defs[12] = MakeDef("T4-AIR-ORBIT-A", true);
+		c.defs[4].tier = c.defs[8].tier = c.defs[10].tier = 3;
+		c.defs[9].tier = 2;
+		for (const int id : {5, 6, 7, 11, 12, 13}) c.defs[id].tier = 4;
+		for (const int id : {5, 6, 12}) c.defs[id].armed = true;
+		MarkGiantFactories(c);
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		t.sx = t.sz = t.rx = t.rz = 1000;
+		w.units[5] = w.units[6] = {4, 0, {1000, 0, 1000}};
+		w.units[7] = {8, 0, {1100, 0, 1100}};
+		w.units[8] = {9, 0, {1200, 0, 1200}};
+		w.units[9] = {10, 0, {1300, 0, 1300}};
+		w.frame = 301;
+	}
+	Team& T() { return b.state.teams[0]; }
+	size_t Ordered(int def) { return Builds(w, -def).size(); }
+	void Engineers() {   // both free again
+		w.given.clear();
+		T().retask[5] = T().retask[6] = 0;
+		w.frame += 1;
+		b.GameFrame(w.frame);
+	}
+	void Poll(int unit) {
+		w.given.clear();
+		T().nextPoll[unit] = 0;
+		w.frame += 1;
+		b.GameFrame(w.frame);
+	}
+};
+} // namespace
+
+KT1_CASE("AI-GANTRY-KNOWN", "a structure that builds mobile fourth-tier units is a Gantry; a land, air or naval factory stays what it is") {
+	GantryArmy a({7});
+	for (int id = 1; id < 13; ++id) {
+		KT1_CHECK(a.b.config.defs[id].giantFactory == (id == 7));
+		KT1_CHECK(a.b.config.defs[id].gantryMade == (id == 5 || id == 6));
+	}
+	a.b.config.defs[7].options = {};   // all restricted in the lobby
+	MarkGiantFactories(a.b.config);
+	KT1_CHECK(!a.b.config.defs[7].giantFactory && !a.b.config.defs[5].gantryMade);
+	a.Engineers();
+	KT1_CHECK(a.Ordered(7) == 0);
+}
+
+KT1_CASE("AI-GANTRY-FIELD", "while the engineers' own lists have all its units, nobody builds a Gantry and the giant is made in the field") {
+	GantryArmy a({5, 6, 7});
+	a.Engineers();
+	KT1_CHECK(a.Ordered(5) == 1 && a.Ordered(6) == 0 && a.Ordered(7) == 0);
+	GantryArmy none({5, 6});
+	none.Engineers();
+	KT1_CHECK(none.Ordered(5) == 1);
+}
+
+KT1_CASE("AI-GANTRY-BUILD", "one Gantry for an army once the tech path asks for a giant; a lost one is built again") {
+	GantryArmy a({7});
+	a.w.units[9].built = false;   // no third-tier unit yet
+	a.Engineers();
+	KT1_CHECK(a.Ordered(7) == 0);
+	a.w.units[9].built = true;
+	a.T().reserves.clear();
+	a.Engineers();
+	KT1_CHECK(a.Ordered(7) == 1 && a.Ordered(5) == 0 && a.Ordered(6) == 0);
+	a.w.units[20] = {7, 0, {1500, 0, 1500}, false};   // its frame: helped, not built twice
+	a.T().reserves.clear();
+	a.T().jobs.clear();
+	a.Engineers();
+	KT1_CHECK(a.Ordered(7) == 0);
+	a.w.units[20].built = true;
+	a.Engineers();
+	KT1_CHECK(a.Ordered(7) == 0);
+	a.w.units[21] = {5, 0, {1600, 0, 1600}};   // a giant lives
+	a.w.units.erase(20);
+	a.b.UnitDestroyed(20, 0);
+	a.Engineers();
+	KT1_CHECK(a.Ordered(7) == 1);
+}
+
+KT1_CASE("AI-GANTRY-MAKE", "a Gantry makes its list in turn, one giant at a time, and not while the economy stalls") {
+	GantryArmy a({7}, {6, 5});
+	a.b.config.defs[5].metalCost = 1;   // the cheapest first, whatever the list's order
+	a.b.config.defs[6].metalCost = 2;
+	a.w.units[20] = {7, 0, {1500, 0, 1500}};
+	a.b.UnitFinished(20, 7, 0);
+	KT1_CHECK(a.T().nextPoll.contains(20));
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) == 1 && a.Ordered(6) == 0);
+	a.w.units[21] = {5, 0, {1500, 0, 1500}, false};   // the frame, then the unit
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) + a.Ordered(6) == 0);
+	a.w.units[21].built = true;
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) + a.Ordered(6) == 0);
+	a.w.units.erase(21);
+	a.w.units[23] = {12, 0, {1800, 0, 1800}};   // the air factory's aircraft does not count
+	a.w.units[22] = {7, 0, {1700, 0, 1700}};   // a second Gantry already has an order
+	a.w.ordered = {22};
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) + a.Ordered(6) == 0);
+	a.w.ordered.clear();
+	a.b.config.values.stall_share = 0.5f;
+	a.b.UseConfig();
+	a.w.massStock = 0;
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) + a.Ordered(6) == 0);
+	a.w.massStock = 100;
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(6) == 1 && a.Ordered(5) == 0);   // the turn was not lost to the stall
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) == 1);
+}
+
+KT1_CASE("AI-GANTRY-GIVEN", "a Gantry taken over from another army is put to work, one that is lost is forgotten") {
+	GantryArmy a({7});
+	a.w.units[20] = {7, 0, {1500, 0, 1500}};
+	a.b.UnitGiven(20, 7, 0, 1);
+	KT1_CHECK(a.T().nextPoll.contains(20));
+	a.b.UnitDestroyed(20, 0);
+	KT1_CHECK(!a.T().nextPoll.contains(20));
+}
+
+KT1_CASE("AI-GANTRY-DEAR", "a unit at more than four times the price of a Gantry's cheapest is never its turn") {
+	for (const float price : {4.0f, 5.0f}) {
+		GantryArmy a({7}, {6, 5});
+		a.b.config.defs[5].metalCost = 1;
+		a.b.config.defs[6].metalCost = price;
+		a.w.units[20] = {7, 0, {1500, 0, 1500}};
+		a.b.UnitFinished(20, 7, 0);
+		a.Poll(20);
+		KT1_CHECK(a.Ordered(5) == 1);
+		a.Poll(20);
+		KT1_CHECK(a.Ordered(6) == (price > 4 ? 0u : 1u) && a.Ordered(5) == (price > 4 ? 1u : 0u));
+	}
+}
+
+KT1_CASE("AI-GANTRY-CHEAP-UNARMED", "prices are compared among fighting units; a generator or a unit without a definition changes nothing") {
+	GantryArmy a({7}, {13, 99, 6, 5});   // 99: listed, no definition
+	a.b.config.defs[13].metalCost = 1;
+	a.b.config.defs[5].metalCost = 20;
+	a.b.config.defs[6].metalCost = 40;
+	KT1_CHECK(a.b.config.defs[7].giantFactory && !a.b.config.defs[13].gantryMade);
+	a.w.units[20] = {7, 0, {1500, 0, 1500}};
+	a.b.UnitFinished(20, 7, 0);
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) == 1 && a.Ordered(13) == 0);
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(6) == 1 && a.Ordered(13) == 0);
+}
+
+KT1_CASE("AI-GANTRY-MENUS-NOT-YET", "a generator that only the Gantry offers is no reason to build one") {
+	GantryArmy a({5, 6, 7}, {5, 6, 13});
+	a.Engineers();
+	KT1_CHECK(a.Ordered(5) == 1 && a.Ordered(7) == 0);
+	GantryArmy only({7}, {13});
+	only.Engineers();
+	KT1_CHECK(only.Ordered(7) == 0);
+}
+
+KT1_CASE("AI-GANTRY-GENERATOR", "a mobile generator only when the economy is short, one alive, never before the first fighting unit") {
+	GantryArmy a({7}, {5, 13});
+	a.b.config.values.stall_share = 0.5f;
+	a.b.UseConfig();
+	a.w.units[20] = {7, 0, {1500, 0, 1500}};
+	a.b.UnitFinished(20, 7, 0);
+	a.w.massStock = 0;
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(13) + a.Ordered(5) == 0);
+	a.w.massStock = 100;
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) == 1);
+	a.w.units[21] = {5, 0, {1500, 0, 1500}};
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(13) + a.Ordered(5) == 0);
+	a.w.massStock = 0;
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(13) == 1 && a.Ordered(5) == 0);
+	a.w.units[22] = {13, 0, {1500, 0, 1500}, false};
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(13) == 0);
+	a.w.massStock = 100;   // the generator does not hold back the next fighting unit
+	a.w.units.erase(21);
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(5) == 1);
+}
+
+KT1_CASE("AI-GANTRY-GENERATOR-GIVEN", "a fighting giant that the army did not order itself counts as the first") {
+	GantryArmy a({7}, {5, 13});
+	a.b.config.values.stall_share = 0.5f;
+	a.b.UseConfig();
+	a.w.massStock = 0;
+	a.w.units[20] = {7, 0, {1500, 0, 1500}};
+	a.w.units[21] = {5, 0, {1500, 0, 1500}};
+	a.b.UnitFinished(20, 7, 0);
+	a.Poll(20);
+	KT1_CHECK(a.Ordered(13) == 1);
+}
+
+KT1_CASE("AI-GANTRY-PARK", "a mobile generator goes to the base's generators once, stays there and joins no attack group") {
+	GantryArmy a({7}, {5, 13});
+	auto& t = a.T();
+	t.gx = t.gz = 900;
+	a.w.units[22] = {13, 0, {1500, 0, 1500}};
+	a.b.UnitFinished(22, 13, 0);
+	const auto Moves = [&]() {
+		int n = 0;
+		for (const Given& g : a.w.given) n += g.unit == 22 ? 1 : 0;
+		return n;
+	};
+	a.w.given.push_back({22, CMD_MOVE, {2000, 0, 2000}, 0});   // the factory's rally order, after the call-in
+	a.w.frame = 330;
+	for (int i = 0; i < 3; ++i) {
+		a.w.frame += 30;   // whole seconds: the groups are looked at then
+		a.b.GameFrame(a.w.frame);
+		a.b.UnitIdle(22, 13, 0);
+	}
+	KT1_CHECK_EQ(Moves(), 2);   // the rally order and ours, which is the last
+	const Given last = a.w.given.back();
+	KT1_CHECK(last.unit == 22 && last.cmd == CMD_MOVE && std::hypot(last.params[0] - 900, last.params[2] - 900) < 300);
+	KT1_CHECK(!t.pool.contains(22) && !t.inWave.contains(22) && t.waves.empty());
+	KT1_CHECK_EQ(a.b.Count(0).tech.giants, 0);
 }

@@ -129,6 +129,12 @@ struct Def {
 	std::vector<int> options;                                   // what it builds, in the engine's order, less the restricted
 	UnitFields::Fields fields;                                   // 14-001: definition data, not saved
 	bool mobileFactory = false;                                 // 14-051: owns a builder queue instead of a factory queue
+	bool giantFactory = false;                                  // a Gantry: a structure that builds mobile fourth-tier units (MarkGiantFactories)
+	bool gantryMade = false;                                    // a fighting giant on a Gantry's list
+	bool armed = false;
+	bool Giant() const { return known && tier == 4 && canMove && !testOnly; }
+	bool Fights() const { return Giant() && armed; }
+	bool Generates() const { return Giant() && !armed && (makeMass > 0 || makeEnergy > 0); }   // a mobile generator
 };
 
 struct Config {
@@ -156,6 +162,12 @@ struct Config {
 	const Def& DefAt(int id) const;
 	bool ArmyRole(const std::string& role) const;
 };
+
+// Which structures are Gantries, from the build lists alone (those with a fighting giant); call it again whenever the lists change. The land, air and naval
+// factories stay what they are, whatever they build.
+void MarkGiantFactories(Config& c);
+// The Gantry a builder offers for fighting units that it cannot build itself; NONE: none, or the builder's own list has them all.
+int GantryFor(const Config& c, const Def& builder);
 
 // an event (GG.AI.events): the Lua bridge keeps the list
 struct Field {
