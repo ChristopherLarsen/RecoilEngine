@@ -160,7 +160,7 @@ std::string MapName() { return mapInfo->map.name; }
 std::string SetupText() { return gameSetup != nullptr ? gameSetup->setupText : std::string(); }
 bool ReplayLost() {
 	auto* recorder = clientNet == nullptr ? nullptr : clientNet->GetDemoRecorder();
-	if (recorder == nullptr) return false;   // nothing is recorded: a replay, or the recording is switched off
+	if (recorder == nullptr || !recorder->Started()) return false;   // nothing is recorded: a replay, or the recording is switched off
 	std::error_code failed;
 	const auto file = Core::Utf8File::Path(dataDirsAccess.LocateFile(recorder->GetName(), FileQueryFlags::WRITE));
 	const auto disk = std::filesystem::space(file.parent_path(), failed);
