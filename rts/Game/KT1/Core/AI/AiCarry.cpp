@@ -44,11 +44,18 @@ Point2 Brain::LandingPoint(const std::vector<int>& loads, float lx, float lz) {
 	return out;
 }
 
+// the fleet escorts only where there is one: an army without a shipyard and with too few ships for a fleet does not wait for it
+bool Brain::FleetFirst(const Team& t) {
+	if (!t.hasWater || t.fleetOut) return false;
+	const Counts c = Count(t.team);
+	return c[Kind::FacNav] > 0 || (c[Kind::Naval] > 0 && static_cast<float>(c[Kind::Naval]) >= A.joint_naval_min);
+}
+
 void Brain::Carry(Team& t, const std::vector<int>& ground, float tx, float tz) {
 	std::vector<int> able;
 	for (const int u : ground)
 		if (t.noCarry.count(world.DefOf(u)) == 0 && !DefOf(u).cantBeTransported) able.push_back(u);
-	if ((t.hasWater && !t.fleetOut) || static_cast<float>(able.size()) < A.carry_min) return;   // the fleet escorts only where there is one
+	if (FleetFirst(t) || static_cast<float>(able.size()) < A.carry_min) return;   // the fleet escorts only where there is one
 	std::vector<int> trans;
 	for (const int u : world.TeamUnits(t.team))
 		if (KindOf(u) == Kind::Trans && !world.BeingBuilt(u) && world.CommandCount(u) <= 0 && !t.carryBusy.contains(u)) trans.push_back(u);

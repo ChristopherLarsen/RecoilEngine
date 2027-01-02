@@ -165,6 +165,11 @@ bool CanStartFactoryBuild(int32_t unit, int32_t team) {
 	const EcoFrame* r = EcoFrame::Find();
 	return r == nullptr || Core::EconomyRules::Tech::Start(false, r->state.Free(team), r->Upgrading(unit)).allow;
 }
+bool NeedsHQ(int32_t def, int32_t team) {
+	const EcoFrame* r = EcoFrame::Find();
+	const auto* rules = EconomyRules::Running();
+	return r != nullptr && rules != nullptr && !r->state.Free(team) && rules->tech.Frozen(def, team);
+}
 bool FactoryMayBuild(int32_t unit, int32_t product, int32_t team) {
 	const EcoFrame* r = EcoFrame::Find();
 	return r == nullptr || r->state.Free(team) || EconomyRules::Running()->MayBuild(unit, product);

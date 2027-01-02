@@ -13,6 +13,7 @@ bool Active();
 // Only the HQ condition on a direct support conversion. No answer for other targets or unavailable state.
 std::optional<bool> SupportNeedsHQ(int32_t unit, int32_t target);
 bool CanStartFactoryBuild(int32_t unit, int32_t team);
+bool NeedsHQ(int32_t def, int32_t team);       // a support factory's def while the team has no main factory of its tier and domain
 bool FactoryMayBuild(int32_t unit, int32_t product, int32_t team);   // product: a unit def id
 bool RemovesPausedBuild(int order, bool waiting, std::size_t position);
 bool FactoryCancelled(int32_t item);        // true when KT1 handles cancellation and the engine must skip its metal refund
