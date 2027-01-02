@@ -17,6 +17,7 @@ struct ScoreFacts {
 	float time = 0.0f;                  // raw sim seconds (graphs, rates)
 	float matchTime = 0.0f;             // player-facing match clock (plan item 5)
 	bool recorder = false;              // the recorder gadget ran
+	bool replayLost = false;            // the match's replay will not be kept
 };
 ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners);
 std::string Badge(const Core::Front::Catalog& catalog, const std::string& side, const std::string& style = {});   // LuaUI/lib/faction_badge.lua
