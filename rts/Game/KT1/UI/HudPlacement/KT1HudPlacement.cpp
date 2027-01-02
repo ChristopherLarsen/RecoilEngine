@@ -72,11 +72,9 @@ protected:
 		EngineRange(armed);
 		EnginePreview(armed);
 		hover.reset();
+		Redrag();
 		if (hidden) shown = false;
-		else {
-			Redrag();
-			View(Pointer());
-		}
+		else View(Pointer());
 		if (drag && U::Mouse().right) Cancel();
 		if (stamp && stamp->from && U::Mouse().right) stamp.reset();
 		Refused();
@@ -87,10 +85,8 @@ protected:
 			enum Place { MAP, X, Y, BUTTON };      // DESIGN: argument places
 			return Answer(Press(Ground(X), static_cast<int>(ArgNumber(BUTTON)), HudKit::OverHud(), ArgBool(MAP)));
 		}
-		if (name == "move") {
-			if (stamp && stamp->from) MoveStamp(Ground());
-			else if (drag) MoveTo(Ground(), U::Keys().alt);
-		} else if (name == "release") {
+		if (name == "move") return 0;              // Redrag follows the mouse, once a frame
+		if (name == "release") {
 			const bool stamping = stamp && stamp->from;
 			if ((!drag && !stamping) || static_cast<int>(ArgNumber(2)) != LEFT) return 0;                       // DESIGN: argument place
 			if (stamping) FinishStamp(Ground());

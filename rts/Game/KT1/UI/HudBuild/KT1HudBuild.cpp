@@ -456,7 +456,8 @@ void HudBuild::Rebuild() {
 	usable[B::SELECTION][0] = static_cast<int>(sel.size());
 	auto chosen = sel;
 	std::sort(chosen.begin(), chosen.end());
-	if (selectionKnown && chosen != lastSelection) HideDetail();
+	const bool changed = selectionKnown && chosen != lastSelection;
+	if (changed) HideDetail();
 	// a lost unit closes nothing, as it ends no armed order (KeepArmed)
 	const bool kept = selectionKnown && Core::Input::KeepArmed(lastSelection, chosen);
 	lastSelection = std::move(chosen);
@@ -474,7 +475,12 @@ void HudBuild::Rebuild() {
 		type = B::BUILD;
 		group = B::SLOTS;
 	}
+	// a lost unit may take a tier along: the open one stays while it has something, else its letters go with it
+	const bool lost = kept && changed;
+	const auto open = tier;
+	if (lost && type && tier && usable[*type][*tier] > 0) lastTierCount = B::TierCount(usable, *type);
 	ChooseTier(sel, model);
+	if (lost && open && tier != open && group < 0 && keys == Keys::Items) keys = deck == Deck::Factory ? Keys::Off : TierKeys() ? Keys::Tiers : Keys::Types;
 	if (deck == Deck::Builder && type != B::SELECTION) type = B::BUILD;
 	// Bulkhead (the mock-up): an army or buildings that make nothing show their types alone; an upgrade is a tile of the orders
 	const bool typesOnly = Bulkhead() && deck == Deck::Plain && Producers().empty() && !B::TypeUsable(usable, B::UPGRADES);

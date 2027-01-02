@@ -442,7 +442,7 @@ void Skirmish::Render() {
 	const auto why = Invalid();
 	th.KeepScroll("sk-right", tab);
 	th.KeepScroll("sk-armies", "armies");
-	th.KeepScroll("sk-maplist", filter.players + "/" + filter.size + "/" + filter.ai + "/" + filter.kind + "/" + filter.text);   // another choice of maps starts at the top
+	th.KeepScroll("sk-maplist", filter.players + "/" + filter.size + "/" + filter.ai + "/" + filter.kind);   // another choice of maps starts at the top
 	std::string t = std::string("<div class=\"th-screen") + (Compact() ? " sk-compact" : "") + "\" id=\"sk-root\">" + Header();
 	t += MapColumn();
 	t += "<div class=\"sk-col sk-mid\">" + Preview() + Info() + "</div>";
