@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Move/LineSquares.h"    // KT1 hook: march cost
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
 #include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
+#include "Game/KT1/Core/Move/GiantWay.h"       // after GroundMoveType.h, as HoverLean.h
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
 
 #include <array>
@@ -425,6 +426,7 @@ private:
 	bool Arriving() const;   ///< within 4 footprints of its goal
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
+	float3 GiantAim(const float3& target, const float3& opos);   ///< a giant skirts the large buildings on its way
 	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way
 
 	/// a step rounded to the float grid around position p
@@ -530,6 +532,7 @@ private:
 	int scDetourStage = 0;
 	int scDetourCheckFrame = 0;
 	int scDetourPastFrame = 0;   // until this frame, path waypoints left behind by a detour are skipped
+	KT1::Core::Move::GiantWay::Track giantTrack;   ///< GiantAim: the line it looks along and where it steers
 	float holdBestDist = -1.0f;      ///< HoldLastLeg: the closest the unit came to holdGoal (elmos; <0: not holding)
 	float holdBestAlign = 1.0f;      ///< HoldLastLeg: the best it faced holdGoal since then (HeldLegAlign)
 	int holdBestFrame = 0;           ///< HoldLastLeg: the frame of that closest approach
