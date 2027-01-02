@@ -12,6 +12,7 @@
 #include "GameServer.h"
 
 // KT1 lint: allow stock-includes-kt1 the server holds the pace rule
+#include "Game/KT1/Core/Front/ReplayClock.h"
 #include "Game/KT1/Core/HudSession/PaceRule.h"
 
 #include "GameParticipant.h"
@@ -863,10 +864,8 @@ void CGameServer::Update()
 		// <modGameTime>
 		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED) {
 			modGameTime += (tdif * internalSpeed);
-			// KT1: the recording's clock goes on from the time of the save, this one starts at 0. Until the first step is sent, don't wait the
-			// whole time played before the save
-			if (demoReader != nullptr && serverFrameNum == kt1ResumeStep)
-				modGameTime = std::max(modGameTime, demoReader->GetNextDemoReadTime());
+			if (demoReader != nullptr) // KT1: no waiting for the recorded loading time, nor for the time played before a save
+				modGameTime = KT1::Core::Front::ReplayClock(modGameTime, demoReader->GetNextDemoReadTime(), serverFrameNum, kt1ResumeStep);
 		}
 	}
 
