@@ -64,7 +64,8 @@ public:
 	void GameFrame(int f) override {
 		if (settlers.empty()) return;
 		ids.clear();
-		ForUnitsOfDefs(settlers, [this](const CUnit* u) { ids.push_back(u->id); });
+		// not the dead: the economy's record of one is cleared already, and the next unit with its number would take over "off"
+		ForUnitsOfDefs(settlers, [this](const CUnit* u) { if (!u->isDead) ids.push_back(u->id); });
 		std::sort(ids.begin(), ids.end());
 		std::erase_if(state.units, [this](const auto& p) { return !std::binary_search(ids.begin(), ids.end(), p.first); });
 		static const Core::SimHost::EventBatch NONE;
