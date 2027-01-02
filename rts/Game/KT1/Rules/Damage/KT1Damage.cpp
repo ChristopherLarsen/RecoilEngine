@@ -377,8 +377,8 @@ private:
 			const std::string* code = Param(ud.customParams, "eco_code");
 			u.damageable = dmg == nullptr || *dmg != "0";
 			u.profiled = code != nullptr;
-			if (ud.ident.Is(Ident::Role::Wall)) u.kind |= KIND_WALL;
-			if (ud.ident.tier == 3 && ud.ident.Is(Ident::Role::Bomber)) u.kind |= KIND_STRATEGIC_BOMBER;
+			if (ud.ident.Is(Core::Ident::Role::Wall)) u.kind |= KIND_WALL;
+			if (ud.ident.tier == 3 && ud.ident.Is(Core::Ident::Role::Bomber)) u.kind |= KIND_STRATEGIC_BOMBER;
 			// REQ CMB-007 R1 (death_blast armourOf): cmb_armour_class, else armour_profile, else the default class
 			const std::string* cls = Param(ud.customParams, "cmb_armour_class") ? Param(ud.customParams, "cmb_armour_class") : Param(ud.customParams, "armour_profile");
 			u.armourClass = armour.ClassIndex(cls != nullptr ? *cls : config.default_armour_class);

@@ -641,7 +641,7 @@ private:
 			return RingUnit(target, Core::Ident::Role::Generator, I::Ring::Sides, options, power);
 		return false;
 	}
-	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}, int pieceTier = 0) {
+	bool RingUnit(std::optional<int> target, Core::Ident::Role kind, I::Ring shape, std::optional<unsigned char> guard = {}, int pieceTier = 0) {
 		const auto failed = [&](const char* why) { if (!guard) Echo(why); return false; };
 		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
 		if (!base) return failed("[HUD] Ring: point at one of your structures");

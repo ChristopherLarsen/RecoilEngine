@@ -374,7 +374,7 @@ private:
 			const std::string* eco = Param(cp, "eco_code");
 			const std::string* parity = Param(cp, "parity_code");
 			d.code = eco != nullptr ? *eco : (parity != nullptr ? *parity : std::string());
-			d.cls = ClassOf(cp);
+			d.cls = ClassOf(cp, ud.ident);
 			float tier = 0;
 			d.tier = (Number(Param(cp, "eco_tier"), tier) && tier == std::floor(tier)) ? static_cast<int32_t>(tier) : 0;   // a fraction indexes no row
 			float own = -1;

@@ -13,6 +13,8 @@
 #include "Game/KT1/Core/Placement/DepositCells.h"
 #include "Game/KT1/Data/Json.h"
 
+struct UnitDef;
+
 namespace KT1::MatchFacts {
 
 std::string Option(const std::string& key);                     // a mod option, "": not given
