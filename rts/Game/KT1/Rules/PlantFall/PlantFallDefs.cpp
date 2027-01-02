@@ -156,6 +156,12 @@ void PlantFall::RunPass(const std::string&, int frame) {
 	}
 	Frame(frame, PlantsApi::Active() ? PlantsApi::TakePlants() : std::vector<int32_t>());
 }
+bool PlantFall::PassPropBlow(const std::string&, Blow& blow) {
+	if (!Hit(blow.unit, blow.def)) return true;
+	Damaged(blow.unit, blow.weapon, gs->GetLuaSimFrame());
+	blow.damage = blow.push = 0;
+	return true;
+}
 int PlantFall::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int32_t feature = lua_toint(L, first);
 	if (callin == "FeatureCreated") Created(feature);

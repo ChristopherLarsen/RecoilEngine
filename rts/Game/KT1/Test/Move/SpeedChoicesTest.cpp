@@ -22,6 +22,7 @@ KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
 	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1pathprobe", "128"}, {"kt1crowdfast", "15"}, {"kt1patrolprobe", "1"},
 		{"supcompathfast", "2"}, {"kt1fieldprobe", "0"}, {"pathearlystop", "0"}, {"kt1amoveahead", "2"}, {"kt1listenahead", "4095"}, {"kt1steplight", "1013"}, {"kt1orderask", "2"}, {"kt1orderspread", "400"}, {"kt1ruledirect", "7"}});
 	KT1_CHECK(c.orderAsk == 2 && c.orderSpread == 400 && c.ruleDirect == 7);
+	KT1_CHECK((ReadSpeedChoices(Options{}).ruleDirect & RULE_HITS) == 0 && ReadSpeedChoices(Options{{"kt1ruledirect", "15"}}).ruleDirect == 15);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1orderspread", "10400"}}).orderSpread == 10400);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1ruleslight", "7"}}).rulesLight == 7 && ReadSpeedChoices(Options{{"kt1ruleslight", "99"}}).rulesLight == 15);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1orderspread", "20400"}}).orderSpread == 20400);

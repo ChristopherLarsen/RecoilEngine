@@ -56,7 +56,8 @@ struct SpeedChoices {
 	int orderSpread = 20400;   // DESIGN (Christopher, 31 December): group orders start this many units a step of 30 a second at most, whole groups at a time (Formations::Serve); 0 all at once;
 	                        // over 10000: so many more, and a larger group starts over several steps too (FormationState.h SpreadSplits);
 	                        // over 20000: one army's order to more units than that starts half now, half in the next step, at any step rate (SPREAD_HALVES)
-	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too
+	int ruleDirect = 7;     // DESIGN: 1 only builders with bots are looked at (Builders), 2 the rules' passes hear of a shot in the engine, without Lua (Host/PassHost.cpp), 4 of a unit's end too,
+	                        // 8 of hits on units and map objects and of blasts too. Off until checked
 	int findPlace = 0;      // DESIGN: an army's order looks for free places faster, for the same places: 1 the places given before are tested for a whole search at once
 	                        // (FormationLayout.h SpiralTaken), 2 a square is asked once an order whether a path class can stand there (StandMemory.h)
 	int rulesLight = 0;     // DESIGN: savings of the step's rules, each with the same result: 1 a sight mark is no neighbour of a structure (EconomyRules::System::Add),
@@ -93,7 +94,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.orderAsk = read("kt1orderask", c.orderAsk, 2);
 	c.orderSpread = read("kt1orderspread", c.orderSpread, 30000);
-	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 7);
+	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 15);
 	c.findPlace = read("kt1findplace", c.findPlace, 3);
 	c.rulesLight = read("kt1ruleslight", c.rulesLight, 15);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
@@ -104,7 +105,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 inline SpeedChoices matchSpeed;   // this match's choices
 
 enum FindPlace : int { FIND_IN_ONE_GO = 1, FIND_REMEMBER = 2 };
-enum RuleDirect : int { RULE_BOTS = 1, RULE_SHOTS = 2, RULE_DEATHS = 4 };
+enum RuleDirect : int { RULE_BOTS = 1, RULE_SHOTS = 2, RULE_DEATHS = 4, RULE_HITS = 8 };
 enum ListenAhead : int { LISTEN_REST = 1, LISTEN_LEAD = 2, LISTEN_TURN = 4, LISTEN_TRACK = 8, LISTEN_CHECK = 16, LISTEN_FX = 32, LISTEN_GIVERS = 64, LISTEN_TARGETS = 256, LISTEN_SHOTS = 512, LISTEN_REACH = 1024, LISTEN_DRIVES = 2048 };
 constexpr int LISTEN_FEW = 64;     // DESIGN: fewer units cost less than waking the threads
 constexpr int LISTEN_CHUNK = 32;   // DESIGN: the least units a thread takes
