@@ -100,6 +100,7 @@ public:
 	}
 	bool Settled(int32_t unit) const { return state.Settled(unit); }
 	bool Held(int32_t unit) const { return state.Held(unit); }
+	void MoveStarts(CUnit& unit) { if (state.Hold(unit.id)) unit.kt1MotionLock = true; }   // GameFrame lets it go
 
 private:
 	ST::State state;
@@ -116,6 +117,7 @@ namespace SettleApi {
 bool Settles(int32_t def) { return Settle::Find() != nullptr && Seconds(def) > 0; }   // from the def: a script may ask before Start
 bool Settled(int32_t unit) { const Settle* r = Settle::Find(); return r != nullptr && r->Settled(unit); }
 bool Held(int32_t unit) { const Settle* r = Settle::Find(); return r != nullptr && r->Held(unit); }
+void MoveStarts(CUnit& unit) { if (Settle* r = Settle::Find(); r != nullptr) r->MoveStarts(unit); }
 float RiseSeconds(int32_t def) { return Settles(def) ? Seconds(def, "rise_s") : 0.0f; }
 
 } // namespace SettleApi

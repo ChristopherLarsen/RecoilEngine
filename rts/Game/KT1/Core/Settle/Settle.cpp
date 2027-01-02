@@ -39,6 +39,12 @@ bool State::Step(int32_t unit, const Input& in, int32_t step, int32_t waitSteps,
 	return first || u.settled != was;
 }
 
+bool State::Hold(int32_t unit) {
+	const auto it = units.find(unit);
+	if (it == units.end() || it->second.down == 0) return false;
+	return it->second.held = true;
+}
+
 void State::Save(Registry::Writer& w) const {
 	w.U32(static_cast<uint32_t>(units.size()));
 	for (const auto& [id, u] : units) {

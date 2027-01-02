@@ -70,6 +70,7 @@
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
+#include "Game/KT1/Rules/Settle/SettleApi.h" // KT1 hook: a mobile generator comes up before it drives
 #include "Game/KT1/Core/Move/PathAhead.h"
 #include "Game/KT1/Core/Common/Rate.h" // KT1 hook: counts set at 30 steps a second
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
@@ -918,6 +919,7 @@ void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveG
 {
 	SetReturnPad(owner, -1);
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
+	KT1::SettleApi::MoveStarts(*owner); // KT1 hook: Settle, its body comes up first
 	// MOV-020 R3: an advance moves on from a point the unit has (nearly) reached; a new order from elsewhere is no advance
 	// after a coast (the dip already taken at the soft stop) the next order is no second advance
 	wpFromCoast = wpCoast;
@@ -1005,6 +1007,7 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
 	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
+	KT1::SettleApi::MoveStarts(*owner); // KT1 hook: Settle, its body comes up first
 	// KT1 hook: bug 32. SlowUpdate clears rawFromFactory before reissuing
 	// this same goal on a path. A fresh raw move or StopMoving clears the tag.
 	const bool handoff = owner->exitFactoryId < 0 && useRawMovement

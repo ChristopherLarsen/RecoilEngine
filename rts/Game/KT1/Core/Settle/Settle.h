@@ -66,6 +66,9 @@ struct State {
 		return it != units.end() && it->second.held;
 	}
 
+	// a move starts in the middle of a step, after Step: held at once while the body is down, not a step later; true: held
+	bool Hold(int32_t unit);
+
 	void Save(Registry::Writer& out) const;
 	bool Load(Registry::Reader& in);
 };
