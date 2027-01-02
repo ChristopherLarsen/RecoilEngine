@@ -64,6 +64,7 @@ private:
 	void UploadCoastline(const bool forceFull = false);
 	void UpdateCoastmap(const bool initialize = false);
 	void UpdateDynWaves(const bool initialize = false);
+	void FitScreenCopies(int width, int height);
 
 	int atlasX,atlasY;
 

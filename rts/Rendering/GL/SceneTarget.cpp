@@ -2,9 +2,11 @@
 
 #include "SceneTarget.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
+#include "Rendering/Env/IWater.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/glDebugGroup.hpp"
 #include "Rendering/Shaders/Shader.h"
@@ -23,6 +25,7 @@ CONFIG(std::string, DisplayTransform).defaultValue("khronos-neutral").descriptio
 CONFIG(float, DisplayExposureEV).defaultValue(0.0f).description("Manual exposure in EV stops (linear multiplier 2^EV).");
 CONFIG(std::string, DisplayBoundary).defaultValue("after-world").description("after-world (screen effects draw into the window) or after-screen-effects (they draw into the scene and are tone-mapped).");
 CONFIG(std::string, DisplayDither).defaultValue("triangular").description("triangular (grain of 1/255 hiding banding in the 8-bit output) or off.");
+CONFIG(int, KT1SceneShare).defaultValue(100).minimumValue(50).maximumValue(100).description("The 3D picture is drawn at this share (percent) of the view's width and height and scaled up sharply; icons, names, interface and pointer keep the full size. 100: as the window. Works at once in a running match. Not with SceneTarget=hdr nor with the water that bends light (Water=3).");
 CONFIG(bool, SceneTargetForceFailure).defaultValue(false).description("Test only: make the allocation fail to exercise the fallback to direct.");
 
 CSceneTarget sceneTarget;
@@ -40,13 +43,55 @@ namespace {
 	const std::vector<std::string> CONFIG_KEYS = {
 		"SceneTarget", "SceneDepthFormat", "SceneColorFormat", "DisplayTransform",
 		"DisplayExposureEV", "DisplayBoundary",
-		"SceneTargetForceFailure", "DisplayDither",
+		"SceneTargetForceFailure", "DisplayDither", "KT1SceneShare",
 	};
 
 	const char* DepthFormatName(GLenum f) { return (f == GL_DEPTH32F_STENCIL8)? DEPTH_D32FS8: DEPTH_D24S8; }
 	GLenum DepthFormatType(GLenum f) { return (f == GL_DEPTH32F_STENCIL8)? GL_FLOAT_32_UNSIGNED_INT_24_8_REV: GL_UNSIGNED_INT_24_8; }
 
 	void DrainGLErrors() { while (glGetError() != GL_NO_ERROR) {} }
+
+#ifndef HEADLESS
+	// While the world is drawn smaller, lines and points shrink with it, so that they are as wide as ever once it is scaled up.
+	// One pixel is the least; whatever reads a width back and restores it ends there.
+	float widthShare = 1.0f;
+	PFNGLLINEWIDTHPROC fullLineWidth = nullptr;
+	PFNGLPOINTSIZEPROC fullPointSize = nullptr;
+	float Width(float asked) { return (asked > 1.0f)? std::max(1.0f, asked * widthShare): asked; }
+	void APIENTRY SmallLineWidth(GLfloat w) { fullLineWidth(Width(w)); }
+	void APIENTRY SmallPointSize(GLfloat w) { fullPointSize(Width(w)); }
+
+	void ShareWidths(float share) {
+		if (share < 1.0f && fullLineWidth == nullptr) {
+			fullLineWidth = glLineWidth;
+			fullPointSize = glPointSize;
+			glLineWidth = SmallLineWidth;
+			glPointSize = SmallPointSize;
+		} else if (share >= 1.0f && fullLineWidth != nullptr) {
+			glLineWidth = fullLineWidth;
+			glPointSize = fullPointSize;
+			fullLineWidth = nullptr;
+			fullPointSize = nullptr;
+		}
+		widthShare = share;
+	}
+
+	// Textures are read as finely as at the full size
+	void SharpenTextures(float bias) {
+		static const int units = [] {
+			GLint n = 0;
+			glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &n);
+			return std::clamp(n, 1, 32);
+		}();
+		GLint active = 0;
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+		for (int i = 0; i < units; ++i) {
+			glActiveTexture(GL_TEXTURE0 + i);
+			glTexEnvf(GL_TEXTURE_FILTER_CONTROL, GL_TEXTURE_LOD_BIAS, bias);
+		}
+		glActiveTexture(active);
+	}
+#endif
 
 	GLuint MakeTexture(GLenum internalFormat, GLenum format, GLenum type, int w, int h) {
 		GLuint tex = 0;
@@ -184,6 +229,18 @@ void CSceneTarget::CreatePrograms()
 		depthCopyShader->SetUniform("sceneDepth", 0);
 		depthCopyShader->Disable();
 	}
+
+	scaleShader = shaderHandler->CreateProgramObject(SHADER_POOL, "SceneScale");
+	scaleShader->AttachShaderObject(shaderHandler->CreateShaderObject("GLSL/FullscreenTriangleVS.glsl", "", GL_VERTEX_SHADER));
+	scaleShader->AttachShaderObject(shaderHandler->CreateShaderObject("GLSL/SceneScaleFS.glsl", "", GL_FRAGMENT_SHADER));
+	scaleShader->Link();
+	if (scaleShader->IsValid()) {
+		scaleShader->Enable();
+		scaleShader->SetUniform("scene", 0);
+		scaleShader->Disable();
+	} else {
+		LOG_L(L_ERROR, "[SceneTarget] scaling shader failed; KT1SceneShare stays at 100:\n%s", scaleShader->GetLog().c_str());
+	}
 }
 
 void CSceneTarget::Kill()
@@ -196,10 +253,12 @@ void CSceneTarget::Kill()
 	Free(res);
 	sceneFBO = 0;
 	worldPhase = false;
+	small = false;
 	if (programsCreated)
 		shaderHandler->ReleaseProgramObjects(SHADER_POOL);
 	displayShader = nullptr;
 	depthCopyShader = nullptr;
+	scaleShader = nullptr;
 	programsCreated = false;
 	emptyVAO.Delete();
 	initialized = false;
@@ -223,6 +282,8 @@ void CSceneTarget::ReadSettings()
 
 	info.requested = configHandler->GetString("SceneTarget");
 	wantHDR = (info.requested == "hdr");
+	share = configHandler->GetInt("KT1SceneShare");
+	smallFailed = false;
 	if (!wantHDR && info.requested != "direct")
 		note("SceneTarget=" + info.requested + " is unknown, using direct");
 
@@ -283,17 +344,21 @@ bool CSceneTarget::Allocate(const Desc& d, Resources& out, std::string& error) c
 	if (d.samples == 0) {
 		out.colorTex = MakeTexture(d.colorFormat, ColorClientFormat(d.colorFormat), GL_HALF_FLOAT, d.width, d.height);
 		out.depthTex = MakeTexture(d.depthFormat, GL_DEPTH_STENCIL, DepthFormatType(d.depthFormat), d.width, d.height);
-		out.maskTex = MakeTexture(TONEMAP_MASK_FORMAT, GL_RED, GL_UNSIGNED_BYTE, d.width, d.height);
+		if (d.toneMask)
+			out.maskTex = MakeTexture(TONEMAP_MASK_FORMAT, GL_RED, GL_UNSIGNED_BYTE, d.width, d.height);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out.colorTex, 0);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, TONEMAP_MASK_ATTACHMENT, GL_TEXTURE_2D, out.maskTex, 0);
+		if (d.toneMask)
+			glFramebufferTexture2D(GL_FRAMEBUFFER, TONEMAP_MASK_ATTACHMENT, GL_TEXTURE_2D, out.maskTex, 0);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, out.depthTex, 0);
 	} else {
 		out.colorRBO = MakeRenderbuffer(d.colorFormat, d.samples, d.width, d.height);
 		out.depthRBO = MakeRenderbuffer(d.depthFormat, d.samples, d.width, d.height);
-		out.maskRBO = MakeRenderbuffer(TONEMAP_MASK_FORMAT, d.samples, d.width, d.height);
+		if (d.toneMask)
+			out.maskRBO = MakeRenderbuffer(TONEMAP_MASK_FORMAT, d.samples, d.width, d.height);
 		glBindRenderbuffer(GL_RENDERBUFFER, 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, out.colorRBO);
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, TONEMAP_MASK_ATTACHMENT, GL_RENDERBUFFER, out.maskRBO);
+		if (d.toneMask)
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER, TONEMAP_MASK_ATTACHMENT, GL_RENDERBUFFER, out.maskRBO);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, out.depthRBO);
 	}
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -307,10 +372,12 @@ bool CSceneTarget::Allocate(const Desc& d, Resources& out, std::string& error) c
 		glBindFramebuffer(GL_FRAMEBUFFER, out.resolveFBO);
 		out.resolveColorTex = MakeTexture(d.colorFormat, ColorClientFormat(d.colorFormat), GL_HALF_FLOAT, d.width, d.height);
 		out.resolveDepthTex = MakeTexture(d.depthFormat, GL_DEPTH_STENCIL, DepthFormatType(d.depthFormat), d.width, d.height);
-		out.resolveMaskTex = MakeTexture(TONEMAP_MASK_FORMAT, GL_RED, GL_UNSIGNED_BYTE, d.width, d.height);
+		if (d.toneMask)
+			out.resolveMaskTex = MakeTexture(TONEMAP_MASK_FORMAT, GL_RED, GL_UNSIGNED_BYTE, d.width, d.height);
 		glBindTexture(GL_TEXTURE_2D, 0);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out.resolveColorTex, 0);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, TONEMAP_MASK_ATTACHMENT, GL_TEXTURE_2D, out.resolveMaskTex, 0);
+		if (d.toneMask)
+			glFramebufferTexture2D(GL_FRAMEBUFFER, TONEMAP_MASK_ATTACHMENT, GL_TEXTURE_2D, out.resolveMaskTex, 0);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, out.resolveDepthTex, 0);
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
 		glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -350,11 +417,129 @@ void CSceneTarget::Free(Resources& r)
 	r = {};
 }
 
+std::array<int, 4> CSceneTarget::DrawRect() const
+{
+	if (IsSmall())
+		return {0, 0, width, height};
+	return {globalRendering->viewPosX, globalRendering->viewPosY, globalRendering->viewSizeX, globalRendering->viewSizeY};
+}
+
+// KT1SceneShare: false when this picture is drawn at the full size
+bool CSceneTarget::BeginSmall()
+{
+#ifndef HEADLESS
+	// a view of another size is worth another try
+	if (smallFailed && failedView != std::array<int, 2>{globalRendering->viewSizeX, globalRendering->viewSizeY})
+		smallFailed = false;
+	if (share >= 100 || smallFailed || globalRendering->viewSizeX <= 0 || globalRendering->viewSizeY <= 0)
+		return false;
+	// it copies the window's pixels by the window's size
+	if (const auto& water = IWater::GetWater(); water != nullptr && water->GetID() == IWater::WATER_RENDERER_REFL_REFR)
+		return false;
+	if (!programsCreated)
+		CreatePrograms();
+	if (!scaleShader->IsValid())
+		return false;
+
+	GLint windowSamples = 0;
+	glGetIntegerv(GL_SAMPLES, &windowSamples);
+
+	Desc want;
+	want.width = std::max(1, (globalRendering->viewSizeX * share + 50) / 100);
+	want.height = std::max(1, (globalRendering->viewSizeY * share + 50) / 100);
+	want.samples = windowSamples;
+	want.colorFormat = GL_RGBA8;
+	want.depthFormat = GL_DEPTH24_STENCIL8;
+	want.toneMask = false;
+
+	if (!(res.desc == want) || res.sceneFBO == 0) {
+		// the old one goes first: two of them may not fit the card
+		Free(res);
+		std::string error;
+		if (!Allocate(want, res, error)) {
+			info.allocationFailures++;
+			sceneFBO = 0;
+			RefuseSmall(error);
+			return false;
+		}
+		info.revision++;
+		glBindTexture(GL_TEXTURE_2D, (want.samples > 0)? res.resolveColorTex: res.colorTex);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		LOG("[SceneTarget] KT1SceneShare=%d: the 3D picture is drawn at %dx%d, samples %d", share, want.width, want.height, want.samples);
+	}
+
+	sceneFBO = res.sceneFBO;
+	width = res.desc.width;
+	height = res.desc.height;
+	samples = res.desc.samples;
+
+	info.active = "share";
+	info.width = width;
+	info.height = height;
+	info.samples = samples;
+	info.depthFormat = DepthFormatName(res.desc.depthFormat);
+
+	small = true;
+	worldPhase = true;
+	glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
+	globalRendering->LoadViewport();
+	const float part = height / float(globalRendering->viewSizeY);
+	ShareWidths(part);
+	SharpenTextures(std::log2(part));
+	return true;
+#else
+	return false;
+#endif
+}
+
+// full size from the next picture on, until the settings or the size of the view change
+void CSceneTarget::RefuseSmall(const std::string& why)
+{
+	smallFailed = true;
+	failedView = {globalRendering->viewSizeX, globalRendering->viewSizeY};
+	LOG_L(L_WARNING, "[SceneTarget] KT1SceneShare=%d: %s; the 3D picture stays at the full size", share, why.c_str());
+}
+
+void CSceneTarget::PresentSmall()
+{
+#ifndef HEADLESS
+	SCOPED_GL_DEBUGGROUP("SceneScale");
+	worldPhase = false;
+	ShareWidths(1.0f);
+	SharpenTextures(0.0f);
+	{
+		ScopedPassState state;
+		ResolveScene(GL_COLOR_BUFFER_BIT);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		// nothing after the world looks behind the world's own things, so its depth is not brought over
+		glDepthMask(GL_TRUE);
+		glStencilMask(~0u);
+		glClearStencil(0);
+		glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+		const std::array<int, 4> view = DrawRect();
+		glViewport(view[0], view[1], view[2], view[3]);
+		scaleShader->Enable();
+		scaleShader->SetUniform("view", float(view[0]), float(view[1]), float(view[2]), float(view[3]));
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, (samples > 0)? res.resolveColorTex: res.colorTex);
+		glBindVertexArray(emptyVAO.GetId());
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		scaleShader->Disable();
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	globalRendering->LoadViewport();
+#endif
+}
+
 void CSceneTarget::BeginFrame()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifndef HEADLESS
 	worldPhase = false;
+	small = false;
 	resolvedThisFrame = false;
 
 	if (!initialized)
@@ -377,6 +562,8 @@ void CSceneTarget::BeginFrame()
 	};
 
 	if (!wantHDR) {
+		if (BeginSmall())
+			return;
 		goDirect("");
 		return;
 	}
@@ -465,7 +652,7 @@ void CSceneTarget::ClearToneMapMask()
 bool CSceneTarget::SetToneMapMaskWrites(bool on)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!worldPhase)
+	if (!worldPhase || small)
 		return false;
 	GLint drawFBO = 0;
 	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
@@ -524,6 +711,9 @@ GLint CSceneTarget::GetDepthCopyFormat() const
 	// copying float depth into fixed point is slow, and blitting it there fails
 	if (worldPhase && res.desc.depthFormat == GL_DEPTH32F_STENCIL8)
 		return GL_DEPTH_COMPONENT32F;
+	// a blit out of a target of our own needs the same format: this card refuses D24S8 into plain 24 bits
+	if (IsSmall())
+		return GL_DEPTH24_STENCIL8;
 
 	return CGlobalRendering::DepthBitsToFormat(globalRendering->supportDepthBufferBitDepth);
 }
@@ -559,18 +749,22 @@ GLuint CSceneTarget::GetToneMapMaskTexture() const
 	return (samples > 0)? res.resolveMaskTex: res.maskTex;
 }
 
-GLuint CSceneTarget::ResolvedReadFBO(GLuint readFBO)
+GLuint CSceneTarget::ResolvedReadFBO(GLuint readFBO, GLbitfield buffers)
 {
 	if (samples == 0 || readFBO == 0 || readFBO != res.sceneFBO)
 		return readFBO;
 
-	ResolveScene(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+	ResolveScene(buffers);
 	return res.resolveFBO;
 }
 
 void CSceneTarget::Present(Boundary at)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (IsSmall()) {
+		PresentSmall();
+		return;
+	}
 	if (!worldPhase || at != boundary)
 		return;
 
@@ -788,13 +982,13 @@ DisplayTransformTestResult CSceneTarget::TestDisplayTransforms()
 }
 
 
-ScopedSceneReadResolve::ScopedSceneReadResolve()
+ScopedSceneReadResolve::ScopedSceneReadResolve(GLbitfield buffers)
 {
 	if (!sceneTarget.IsMultisampled() || sceneTarget.GetSceneFBO() == 0)
 		return;
 
 	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevReadFBO);
-	const GLuint readFBO = sceneTarget.ResolvedReadFBO(prevReadFBO);
+	const GLuint readFBO = sceneTarget.ResolvedReadFBO(prevReadFBO, buffers);
 	rebound = (readFBO != GLuint(prevReadFBO));
 	if (rebound)
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, readFBO);

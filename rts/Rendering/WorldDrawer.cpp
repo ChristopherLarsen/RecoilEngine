@@ -2,6 +2,7 @@
 
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GL/SceneTarget.h"
 
 #include "WorldDrawer.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
@@ -535,9 +536,10 @@ void CWorldDrawer::DrawMiscObjects() const
 	}
 
 	lineDrawer.DrawAll();
-	cursorIcons.Draw();
-
-	mouse->DrawSelectionBox();
+	if (!sceneTarget.IsSmall()) {
+		cursorIcons.Draw();
+		mouse->DrawSelectionBox();
+	}
 	guihandler->DrawMapStuff(false);
 
 	if (globalRendering->drawMapMarks && !game->hideInterface) {
@@ -545,6 +547,15 @@ void CWorldDrawer::DrawMiscObjects() const
 	}
 }
 
+
+
+void CWorldDrawer::DrawOverSmallWorld() const
+{
+	camera->LoadMatrices();
+	cursorIcons.Draw();
+	mouse->DrawSelectionBox();
+	ResetMVPMatrices();
+}
 
 
 void CWorldDrawer::DrawBelowWaterOverlay() const

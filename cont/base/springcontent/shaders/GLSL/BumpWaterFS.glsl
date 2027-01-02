@@ -30,6 +30,7 @@ uniform sampler2D waverand;
 uniform float frame;
 uniform vec3 eyePos;
 uniform vec3 waterSunDir;
+uniform vec4 drawView; // x, y of the view in the picture being drawn, 1 / its width, 1 / its height
 
 in float eyeVertexZ;
 in vec3 eyeVec;
@@ -43,9 +44,8 @@ vec2 clampedWorldPos = clamp(worldPos.xz, vec2(0.0), (vec2(1.0) / TexGenPlane.xy
 //////////////////////////////////////////////////
 // Screen Coordinates (normalized and screen dimensions)
 
-vec2 screenPos = gl_FragCoord.xy - ViewPos;
-vec2 screencoord = screenPos * ScreenTextureSizeInverse;
-vec2 reftexcoord = screenPos * ScreenInverse;
+vec2 screencoord = (gl_FragCoord.xy - drawView.xy) * drawView.zw;
+vec2 reftexcoord = screencoord;
 
 //////////////////////////////////////////////////
 // Depth conversion

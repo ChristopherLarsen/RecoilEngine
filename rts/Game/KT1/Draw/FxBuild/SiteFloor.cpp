@@ -15,6 +15,7 @@
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Map/ReadMap.h"
 #include "Rendering/DepthBufferCopy.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
@@ -75,7 +76,8 @@ void SiteFloorRenderer::Draw(std::span<const SiteFloor> floors, const FrameFacts
 	// DESIGN: a hundredth of the way: covers 99 of 100 places from 650 elmos off on five of our maps (QA 2027-01-01, FOR-1298.md)
 	sh.SetUniform("eye", cam.pos.x, cam.pos.y, cam.pos.z, 0.01f);
 	const bool ground = depthBufferCopy != nullptr && depthBufferCopy->IsValid(false);   // the soft particles' copy
-	sh.SetUniform("window", static_cast<float>(globalRendering->viewPosX), static_cast<float>(globalRendering->viewPosY),
+	const auto view = sceneTarget.DrawRect();
+	sh.SetUniform("window", static_cast<float>(view[0]), static_cast<float>(view[1]),
 		globalRendering->supportClipSpaceControl ? 1.0f : 0.5f, ground ? 1.0f : 0.0f);   // DESIGN: clip depth 0..1 or -1..1
 	glActiveTexture(GL_TEXTURE1);
 	glBindTexture(GL_TEXTURE_2D, ground ? depthBufferCopy->GetDepthBufferTexture(false) : 0);

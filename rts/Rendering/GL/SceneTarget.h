@@ -6,6 +6,8 @@
 // framebuffer; Present() then runs the one display pass into the window.
 // Only masked pixels are tone mapped: a second attachment holds a mask (1 where scene-linear colour was drawn),
 // written only between SetToneMapMaskWrites(true) and (false).
+// KT1SceneShare below 100: the world is drawn into a plain target of that share of the view's width and height, and
+// Present() scales it up sharply. Everything after the world (icons, names, interface, pointer) keeps the window's pixels.
 
 #include <array>
 #include <atomic>
@@ -61,7 +63,16 @@ public:
 	void Kill();
 
 	bool IsWorldPhase() const { return worldPhase; }
-	bool IsHDRActive() const { return sceneFBO != 0; }
+	bool IsHDRActive() const { return sceneFBO != 0 && !small; }
+
+	// The world is now being drawn smaller than the view (KT1SceneShare)
+	bool IsSmall() const { return worldPhase && small; }
+	// This picture's world was, or is being, drawn smaller than the view
+	bool WasSmall() const { return small; }
+	void RefuseSmall(const std::string& why);
+	// x, y, width, height of the view in the framebuffer standing for the window. Whoever reads or writes that framebuffer's
+	// own pixels in the world phase goes by this; the places of the mouse and the interface stay with viewSizeX and viewSizeY.
+	std::array<int, 4> DrawRect() const;
 
 	// The framebuffer standing for "the window" (0 outside the world phase).
 	GLuint GetDefaultFBO() const { return worldPhase? sceneFBO: 0; }
@@ -76,7 +87,7 @@ public:
 	std::array<int, 2> GetSize() const { return {width, height}; }
 
 	// For screen copies: if `readFBO` is the multisampled scene, resolves it and returns the resolve FBO instead.
-	GLuint ResolvedReadFBO(GLuint readFBO);
+	GLuint ResolvedReadFBO(GLuint readFBO, GLbitfield buffers = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	// Format for depth copies of the framebuffer standing for the window: float while the scene depth is float.
 	GLint GetDepthCopyFormat() const;
 
@@ -98,8 +109,9 @@ private:
 		int samples = 0;
 		GLenum colorFormat = 0;
 		GLenum depthFormat = 0;
+		bool toneMask = true;
 		bool operator == (const Desc& o) const {
-			return width == o.width && height == o.height && samples == o.samples && colorFormat == o.colorFormat && depthFormat == o.depthFormat;
+			return toneMask == o.toneMask && width == o.width && height == o.height && samples == o.samples && colorFormat == o.colorFormat && depthFormat == o.depthFormat;
 		}
 	};
 	struct Resources {
@@ -127,6 +139,8 @@ private:
 	void ResolveToneMapMask();
 	void ClearToneMapMask();
 	void DrawDisplayPass();
+	bool BeginSmall();
+	void PresentSmall();
 	void CopyDepthToWindow();
 
 private:
@@ -137,6 +151,10 @@ private:
 
 	// re-read when a config key changes
 	bool wantHDR = false;
+	int share = 100;
+	bool smallFailed = false;
+	std::array<int, 2> failedView = {};
+	bool small = false;
 	bool forceFailure = false;
 	Boundary boundary = Boundary::AfterWorld;
 	GLenum wantDepthFormat = 0;
@@ -158,6 +176,7 @@ private:
 
 	Shader::IProgramObject* displayShader = nullptr;
 	Shader::IProgramObject* depthCopyShader = nullptr;
+	Shader::IProgramObject* scaleShader = nullptr;
 	VAO emptyVAO;
 
 	SceneTargetInfo info;
@@ -171,7 +190,7 @@ extern CSceneTarget sceneTarget;
 // this object lives the read framebuffer is the scene's single-sample resolve, if the scene was being read.
 class ScopedSceneReadResolve {
 public:
-	ScopedSceneReadResolve();
+	explicit ScopedSceneReadResolve(GLbitfield buffers = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	~ScopedSceneReadResolve();
 private:
 	GLint prevReadFBO = 0;

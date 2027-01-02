@@ -15,6 +15,7 @@ public:
 
 	void GenerateIBLTextures() const;
 	void ResetMVPMatrices() const;
+	void DrawOverSmallWorld() const; // what belongs to the interface, after a world drawn smaller (KT1SceneShare)
 
 private:
 	void DrawOpaqueObjects() const;
