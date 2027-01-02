@@ -515,6 +515,10 @@ void SmokeWreck(UnitFxState& s, const Frame& f, const Env& e, int32_t feature, c
 	Faction faction, uint32_t serial) {
 	const UnitFxConfig& c = f.config;
 	if (!e.gates.Open(Gate::Damage) || !SeenAt(f, e, Up(pos, height))) return;
+	// PARITY: lua/sim/Unit.lua CreateWreckageProp: only a wreck on land smokes, none afloat or sunk. A hovercraft's layer
+	// changes 0.1 map units below the surface
+	constexpr float SHORE = -0.8f;     // PARITY: as LayerTransition.h HOVER_CHANGE_OFFSET
+	if (GroundAt(e, pos.x, pos.z) < SHORE) return;
 	const float sizes = (4.0f * radius * Shape::WRECK_SIDE + height) / std::max(c.elmos_per_u, 1.0f);     // length, width and height, U
 	const int32_t spots = std::clamp(1 + static_cast<int32_t>(c.lingering_per_u * sizes), 1, std::max(c.lingering_spots, 1));
 	Reseed(s, Seed::Lingering, feature, 0);
