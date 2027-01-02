@@ -5,6 +5,8 @@
 //
 // PARITY: units/UES0304/UES0304_script.lua: the hatch of the current rack turns 90 degrees at 90 a second while the muzzle charges for its
 // second, stays a second more for the missile to clear it, and turns back at the same speed.
+// PARITY: units/URS0304/URS0304_unit.bp names no MuzzleChargeDelay: that submarine's cruise missile does not wait, a loaded tube fires in the
+// step that it gets its target. So a hatch that nothing announced stands open in the step of the shot, and the shot stays as it is.
 
 #ifndef KT1_CORE_UNITANIM_HATCHES_H
 #define KT1_CORE_UNITANIM_HATCHES_H
@@ -22,7 +24,6 @@ namespace KT1::Core::UnitAnim::Hatches {
 
 constexpr const char* NAME = "Hatch";
 constexpr float CLEAR_S = 1.0f;   // PARITY: UES0304_script.lua WaitSeconds(1)
-constexpr float HURRY = 4.0f;     // DESIGN: a shot that came before its hatch was open: it opens this much faster
 
 struct Rig {
 	ClipPlayer::Clip clip;
@@ -69,12 +70,17 @@ template<class A> void Walk(A& a, std::vector<Hatch>& hatches) {
 	for (Hatch& h : hatches) { a.F(h.time); a.F(h.clear); }
 }
 
-inline void Left(Hatch& h) { h.clear = CLEAR_S; }
+// a shot leaves its tube now: whatever its hatch was doing, it is open. True: it moved
+inline bool Left(Hatch& h, float seconds) {
+	const bool moved = h.time != seconds;
+	h = {seconds, CLEAR_S};
+	return moved;
+}
 // `due`: a shot leaves its tube within the clip's length. False: it did not move
 inline bool Step(Hatch& h, float seconds, float step, bool due) {
 	const float before = h.time;
 	const bool left = h.clear > 0.0f;
-	h.time = LayerClips::Toward(h.time, seconds, left && h.time < seconds ? step * HURRY : step, due || left);
+	h.time = LayerClips::Toward(h.time, seconds, step, due || left);
 	h.clear = std::max(0.0f, h.clear - step);
 	return h.time != before;
 }
