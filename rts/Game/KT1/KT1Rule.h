@@ -116,6 +116,21 @@ namespace KT1 {
 		// UnitDestroyed without Lua (kt1ruledirect): as PassHears. A rule answers for what its call-in reads of these four
 		struct UnitGone { int unit, def, team, weapon; };
 		virtual bool PassGone(const std::string& name, const UnitGone& gone) { return false; }
+		// a hit without Lua (kt1ruledirect 8): as PassHears. NONE_THERE in the attacker's three: there is none
+		static constexpr int NONE_THERE = -1;
+		struct Blow {
+			int unit, def, team;                     // of a map object its own, and no team
+			float damage;
+			bool paralyzer;
+			int weapon, projectile;
+			int attacker = NONE_THERE, attackerDef = NONE_THERE, attackerTeam = NONE_THERE;
+			float push = 1;                          // the share of the impulse
+		};
+		virtual bool PassBlow(const std::string& name, Blow& blow) { return false; }          // UnitPreDamaged: changes damage and push as its answer does
+		virtual bool PassHit(const std::string& name, const Blow& hit) { return false; }      // UnitDamaged
+		virtual bool PassPropBlow(const std::string& name, Blow& blow) { return false; }      // FeaturePreDamaged: unit and def are the map object's
+		// Explosion, for a pass that never hides the effect
+		virtual bool PassBlast(const std::string& name, int weapon, const float (&at)[3], int owner, int projectile) { return false; }
 		// a player's message to the rules (LuaRules' RecvLuaMsg), before Lua sees it; true: handled, nothing else gets it
 		virtual bool PlayerMessage(const std::string& msg, int player) { return false; }
 		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on

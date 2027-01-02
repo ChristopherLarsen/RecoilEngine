@@ -302,6 +302,11 @@ bool IntelCoverage::PassGone(const std::string& name, const UnitGone& gone) {
 	return true;
 }
 
+bool IntelCoverage::PassBlow(const std::string&, Blow& blow) {
+	if (Fakes::Is(Doors::Unit(blow.unit))) blow.damage = blow.push = 0;
+	return true;
+}
+
 int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	constexpr int DEF = 1, TEAM = 2, CARGO = 3, SYNCED = 8;   // DESIGN: the call-ins' arguments after the first
 	const int32_t id = luaL_checkint(L, first);

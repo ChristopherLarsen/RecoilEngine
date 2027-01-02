@@ -24,6 +24,8 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PassHit(const std::string& name, const Blow& hit) override;
+	void Struck(int32_t unit, bool paralyzer, int32_t attackerTeam);   // a hit on it; NO_UNIT: of no team
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::CargoDeath::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;

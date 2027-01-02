@@ -611,8 +611,8 @@ void CGame::LoadMap(const std::string& mapFileName)
 	{ // KT1 hook: this match's choices between equal-result code paths, before any simulation code runs
 		auto& speed = KT1::Core::Move::matchSpeed;
 		speed = KT1::Core::Move::ReadSpeedChoices(CGameSetup::GetModOptions());
-		LOG("[KT1Speed] kt1pathprobe=%d kt1crowdfast=%d kt1patrolprobe=%d kt1fieldprobe=%d supcompathfast=%d pathearlystop=%d kt1amoveahead=%d kt1listenahead=%d kt1steplight=%d kt1orderask=%d kt1orderspread=%d kt1ruledirect=%d",
-			speed.pathProbe, speed.crowdFast, speed.patrol, int(speed.field), speed.pathFast, int(speed.earlyStop), speed.amoveAhead, speed.listenAhead, speed.stepLight, speed.orderAsk, speed.orderSpread, speed.ruleDirect);
+		LOG("[KT1Speed] kt1pathprobe=%d kt1crowdfast=%d kt1patrolprobe=%d kt1fieldprobe=%d supcompathfast=%d pathearlystop=%d kt1amoveahead=%d kt1listenahead=%d kt1steplight=%d kt1orderask=%d kt1orderspread=%d kt1ruledirect=%d kt1amovepick=%d",
+			speed.pathProbe, speed.crowdFast, speed.patrol, int(speed.field), speed.pathFast, int(speed.earlyStop), speed.amoveAhead, speed.listenAhead, speed.stepLight, speed.orderAsk, speed.orderSpread, speed.ruleDirect, speed.amovePick);
 	}
 
 	LOG("[KT1Speed] kt1hashonce=%d kt1stepreads=%d", KT1::Core::Move::matchSpeed.hashOnce, KT1::Core::Move::matchSpeed.stepReads); // KT1 hook: march cost

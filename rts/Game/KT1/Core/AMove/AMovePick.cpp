@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 
@@ -73,6 +74,42 @@ namespace {
 		return choice;
 	}
 
+	// StripEnemies and PickThreat in one look without the sort. PickThreat's answer is the least key, and of equal keys the least
+	// id, whatever the order of asking: so what costs little and rules out most (the place, BestKey) is asked before the rest.
+	// BestKey is never worse than the key Engage2 gives, nor than a blip's. Not for a pointer-only escort: PickHarmless needs the strip
+	Choice PickByWorth(Walker& w, UnitId unit, Route& route, float ax, float az, float g, float x, float z, int32_t ally) {
+		Choice choice;
+		std::vector<UnitId>& near = w.scratch.strip;
+		StripCandidates(route, ax, az, ShapeFor(g, w.params), w.state.seen, ally, w.scratch.visited, near);
+		if (near.empty()) return choice;
+		const MatchStart::NoRush area = w.port.PickArea(unit);   // DS-000268
+		PickKey best;
+		const auto taken = [&](const PickKey& key, UnitId e) {
+			return choice.target == Orders::NO_UNIT || Beats(key, best) || (e < choice.target && !Beats(best, key));
+		};
+		for (const UnitId e : near) {
+			float ex = 0, ez = 0;
+			if (!w.port.Position(e, ex, ez)) continue;
+			const float dd = DistSq(ex, ez, x, z);
+			int32_t group = 0, rank = 0;
+			if (!w.port.BestKey(unit, e, group, rank) || !taken({group, rank, dd}, e)) continue;
+			if (!area.Contains(ex, ez) || !RouteNear(route, ex, ez, ax, az, g)) continue;
+			const Sight sight = w.port.SightOf(ally, e);
+			if (sight == Sight::None) continue;
+			const bool blip = sight == Sight::Blip;
+			if (blip && !taken({BLIP_GROUP, 0, dd}, e)) continue;
+			const EngagedPair both = w.port.Engage2(unit, e);
+			const Engaged& by = both.primary.can ? both.primary : both.any;
+			if (!by.can) continue;
+			const PickKey key = blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{both.primary.can ? 0 : 1, by.rank, dd};
+			if (!taken(key, e)) continue;
+			choice.target = e;
+			choice.primary = both.primary.can;
+			best = key;
+		}
+		return choice;
+	}
+
 	// only for a pointer-only escort (11-129): the nearest enemy, armed or not but no wall, in sight within its halt radius
 	// that its pointer can take, so the tick's harmless answer puts it in Mode::Halt at its own place rather than driving on
 	// ahead of the army. PARITY:lua UEL0307_script.lua:19,36-38 and its FireTargetLayerCapsTable: the dummy pointer weapon takes
@@ -110,7 +147,10 @@ Choice PickEnemy(Walker& w, UnitId unit, float x, float z) {
 	const float g = GuardRadius(w.port.Facts(unit), w.params);
 	if (w.state.seen.All(ally).empty() || g <= 0) return {};
 	const Resume& resume = w.state.resume[slot];
-	StripEnemies(w, unit, w.state.route[slot], resume.set ? resume.x : x, resume.set ? resume.z : z, g, ally);
+	const float ax = resume.set ? resume.x : x, az = resume.set ? resume.z : z;
+	if (Move::matchSpeed.amovePick != 0 && !w.port.Facts(unit).Has(Orders::DefFlag::PointerOnly))
+		return PickByWorth(w, unit, w.state.route[slot], ax, az, g, x, z, ally);
+	StripEnemies(w, unit, w.state.route[slot], ax, az, g, ally);
 	Choice choice = PickThreat(w, unit, x, z, ally);
 	if (choice.target == Orders::NO_UNIT) choice.harmless = PickHarmless(w, unit, x, z, ally);
 	return choice;
