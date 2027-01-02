@@ -44,8 +44,9 @@ public:
 class EngineTrackPort final : public Core::Orders::TrackPort {
 public:
 	EngineTrackPort(const Core::Orders::State& state, const Core::Orders::ProbeParams& probes,
-	                std::span<const Core::Orders::TrackFacts> facts, bool write, std::span<const TrackAhead> answers = {})
-		: state(state), probes(probes), facts(facts), answers(answers), write(write) {}
+	                std::span<const Core::Orders::TrackFacts> facts, bool write, std::span<const TrackAhead> answers = {},
+	                std::vector<int32_t>* drivers = nullptr)
+		: state(state), probes(probes), facts(facts), answers(answers), drivers(drivers), write(write) {}
 
 	bool Read(Core::Orders::UnitId unit, Core::Orders::TrackFacts& out) override;
 	bool InFactory(const Core::Orders::TrackFacts& f) override;
@@ -71,6 +72,8 @@ private:
 	std::span<const Core::Orders::TrackFacts> facts;
 	std::span<const TrackAhead> answers;   // ReadTrackAhead's, until the walk gives its first order
 	const TrackAhead* Known(Core::Orders::UnitId unit) const;   // of the unit read last; nullptr: ask now
+	std::vector<int32_t>* drivers;      // kt1ruleslight 16, by unit id: who drove ahead of it at its last look, -1 nobody. Only where to look first
+	bool DrivesNow(Core::Orders::UnitId unit, float x, float z, float radius, float over);
 	size_t next = 0;                    // the fact after the last one read: the walk mostly ascends
 	bool write;
 	std::vector<Core::Orders::AheadUnit> ahead;

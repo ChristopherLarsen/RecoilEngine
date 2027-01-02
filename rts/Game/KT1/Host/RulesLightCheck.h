@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 check mode of the rules' savings (match option kt1ruleslight 8): how much was compared, so that a match without any sight mark, sonar
 // or cloak field cannot pass for a proof. Every ten seconds one line (IntelCoverage::Begin):
-//   [KT1Light] rules f= marks= counted= beside= asks= yes=<by kind, NAMES> changes= sonars= cloaks= bad=
+//   [KT1Light] rules f= marks= counted= beside= asks= yes=<by kind, NAMES> changes= sonars= cloaks= looks= moves= bad=
 // Only counted with 8 on. Nothing synced reads any of this.
 
 #ifndef KT1_HOST_RULES_LIGHT_CHECK_H
@@ -25,6 +25,8 @@ struct Counts {
 	std::atomic<int64_t> asks{0};      // questions answered by a look (2)
 	std::array<std::atomic<int64_t>, NAMES.size()> yes{};
 	std::atomic<int64_t> changes{0};   // sources taken over alone (4)
+	std::atomic<int64_t> looks{0};     // looks for traffic ahead (16)
+	std::atomic<int64_t> moves{0};     // circles that changed their squares (32)
 	std::atomic<int64_t> bad{0};
 };
 inline Counts counts;

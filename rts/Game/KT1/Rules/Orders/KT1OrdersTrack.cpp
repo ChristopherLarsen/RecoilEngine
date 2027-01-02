@@ -85,6 +85,7 @@ struct Adapter {
 	std::vector<CO::TrackEvent> events;  // since the last pass
 	std::vector<CO::TrackEvent> held;    // arrived during a pass: applied after it
 	std::vector<CO::TrackFacts> facts;   // read before the Lua's walk, ascending unit id
+	std::vector<int32_t> drivers;        // the port's, by unit id: kt1ruleslight 16
 	std::vector<TrackAhead> answers;     // by index of facts: ReadTrackAhead; empty: the walk asks
 };
 
@@ -444,7 +445,7 @@ void Run(const SimContext& context) {
 		track.answers.clear();
 		if (Core::Move::ListensAhead(Core::Move::LISTEN_TRACK, track.facts.size())) ReadTrackAhead(*track.state, track.probes, track.run.params, track.facts, track.answers);
 	}
-	EngineTrackPort live(*track.state, track.probes, track.facts, true, track.answers);
+	EngineTrackPort live(*track.state, track.probes, track.facts, true, track.answers, &track.drivers);
 	const KT1::StepCosts::Slice t(KT1::StepCosts::TRWalk);
 	CO::WalkTracking(*track.state, track.run.params, track.run.settings, context.frame, track.movers, live, track.out);
 }

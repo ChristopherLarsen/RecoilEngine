@@ -305,9 +305,9 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		if (!sourceLists.Same(state.sources) && RulesLightCheck::Say()) LOG_L(L_ERROR, "[KT1Light] MISMATCH source lists");
 		if (f % Every(10.0f, stepsPerSecond) == 0) {
 			const auto& n = RulesLightCheck::counts;
-			LOG("[KT1Light] rules f=%d marks=%lld counted=%lld beside=%lld asks=%lld yes=%s changes=%lld sonars=%d cloaks=%d bad=%lld", f,
+			LOG("[KT1Light] rules f=%d marks=%lld counted=%lld beside=%lld asks=%lld yes=%s changes=%lld sonars=%d cloaks=%d looks=%lld moves=%lld bad=%lld", f,
 				static_cast<long long>(n.marks), static_cast<long long>(n.counted), static_cast<long long>(n.beside), static_cast<long long>(n.asks), RulesLightCheck::YesText().c_str(),
-				static_cast<long long>(n.changes), static_cast<int>(sourceLists.Sonar().size()), static_cast<int>(sourceLists.CloakCount()), static_cast<long long>(n.bad));
+				static_cast<long long>(n.changes), static_cast<int>(sourceLists.Sonar().size()), static_cast<int>(sourceLists.CloakCount()), static_cast<long long>(n.looks), static_cast<long long>(n.moves), static_cast<long long>(n.bad));
 		}
 	}
 	hasCloakSource = sourceLists.Cloak();

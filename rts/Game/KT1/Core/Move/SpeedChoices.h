@@ -65,7 +65,9 @@ struct SpeedChoices {
 	int rulesLight = 0;     // DESIGN: savings of the step's rules, each with the same result: 1 a sight mark is no neighbour of a structure (EconomyRules::System::Add),
 	                        // 2 the detection asks lists of circles resolved once a step, not by name each time (Rules/Intel, SupComIntIndex::Look),
 	                        // 4 the lists of sonars and cloak fields follow each source instead of being read again (IntelCoverage/SourceLists.h),
-	                        // 8 check these against the plain way and log a difference. Off until checked
+	                        // 8 check these against the plain way and log a difference,
+	                        // 16 the move tracking's look for traffic ahead asks first after whom it found last, and stops at the first one (Orders/OrdersTrackPort.cpp),
+	                        // 32 a sight or radar circle that moves leaves and enters only the squares that change (Lua/SupComIntIndex.cpp). Off until checked
 	bool field = true;      // compact movement and path occupancy broad phase
 	bool earlyStop = true;  // SupComPathEarlyStop: a walled-in start returns no path at once
 };
@@ -99,7 +101,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	c.orderSpread = read("kt1orderspread", c.orderSpread, 30000);
 	c.ruleDirect = read("kt1ruledirect", c.ruleDirect, 15);
 	c.findPlace = read("kt1findplace", c.findPlace, 3);
-	c.rulesLight = read("kt1ruleslight", c.rulesLight, 15);
+	c.rulesLight = read("kt1ruleslight", c.rulesLight, 63);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;
 	c.earlyStop = read("pathearlystop", c.earlyStop, 1) != 0;
 	return c;
@@ -116,7 +118,7 @@ inline bool ListensAhead(ListenAhead part, size_t units) { return (matchSpeed.li
 inline bool ReachesInRows() { return (matchSpeed.listenAhead & LISTEN_REACH) != 0; }
 enum StepLight : int { LIGHT_CHARGES = 1, LIGHT_NEAR = 2, LIGHT_HASH = 4, LIGHT_CHECK = 8, LIGHT_SIGHT = 16, LIGHT_SAVED = 32, LIGHT_CLIPS = 64, LIGHT_FEET = 128, LIGHT_SEEN = 256, LIGHT_TIES = 512 };
 inline bool Light(StepLight part) { return (matchSpeed.stepLight & part) != 0; }
-enum RulesLight : int { RULES_MARKS = 1, RULES_LOOKS = 2, RULES_SOURCES = 4, RULES_CHECK = 8 };
+enum RulesLight : int { RULES_MARKS = 1, RULES_LOOKS = 2, RULES_SOURCES = 4, RULES_CHECK = 8, RULES_TRAFFIC = 16, RULES_CIRCLES = 32 };
 inline bool Lighter(RulesLight part) { return (matchSpeed.rulesLight & part) != 0; }
 inline bool ListenChecks() { return (matchSpeed.listenAhead & LISTEN_CHECK) != 0; }
 
