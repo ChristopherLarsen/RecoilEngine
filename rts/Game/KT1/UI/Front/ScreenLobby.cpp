@@ -74,6 +74,10 @@ std::string Joined(const std::vector<std::string>& list) {
 	return out;
 }
 std::string FactionLabel(const std::string& f) { return f == RANDOM ? T("lobby.random") : f; }
+std::string Strength(const F::RoomPlayer& p) { return T(p.difficulty == "cheating" ? "lobby.ai_cheating" : "lobby.ai_normal"); }
+std::string LevelOf(const F::RoomPlayer& p) { return p.level.empty() ? *F::AI_LEVEL_NAMES.begin() : p.level; }
+std::string LevelText(const F::RoomPlayer& p) { return TE("skirmish.level." + LevelOf(p)); }
+std::string Who(const F::Room& r, const F::RoomPlayer& p) { return p.ai ? SayE("lobby.player_ai", {p.name}) : p.name == r.host ? SayE("lobby.player_host", {p.name}) : Esc(p.name); }
 std::string Or(const Value& v, const std::string& def) { return v.IsNil() ? def : v.Text(); }
 Value Field(const char* key, Value v) {
 	Value out = Value::Table();
@@ -341,15 +345,16 @@ private:
 		else host.screen.Html("<div class=\"th-screen th\" id=\"lb-root\"><div class=\"fe-page\"><div class=\"fe-title\">" + Esc(r.name) + "</div><div class=\"fe-sub\">"
 			+ SayE("lobby.room_sub_direct", {r.host, std::to_string(r.players.size()), std::to_string(r.max)})
 			+ "</div><div class=\"fe-col-a\"><div id=\"lb-propose\"></div><div id=\"lb-votes\"></div></div><div class=\"fe-col-b\"><div id=\"lb-players\"></div><div style=\"height: 8dp;\"></div>"
-			"<div class=\"fe-chatlog\" id=\"lb-chat\"></div><div style=\"height: 4dp;\"></div><input id=\"lb-input\" type=\"text\" maxlength=\"200\" value=\"\"/></div>"
+			"<div class=\"fe-chatlog\" id=\"lb-chat\"></div><div style=\"height: 4dp;\"></div>" + ChatField() + "</div>"
 			"<div style=\"clear: both;\"></div><div class=\"fe-foot\" id=\"lb-foot\"></div></div></div>");
-		host.TextField("lb-input", [](const std::string&) {});
+		host.TextField("lb-input", [this](const std::string& text) { Hint(text.empty()); });
 		Listen(host.El("lb-input"), "change", [this](Rml::Event& e) {
 			if (!e.GetParameter<bool>("linebreak", false)) return;
 			auto* input = e.GetCurrentElement();
 			const auto text = F::BuildStamp::Trim(input->GetAttribute<Rml::String>("value", ""));
 			if (!text.empty()) lobby->Send("say", Field("text", text));
 			input->SetAttribute("value", "");
+			Hint(true);
 		});
 		RenderPropose();
 		RefreshPlayers();
@@ -364,12 +369,25 @@ private:
 	// The same panes under the same ids as the glass page; the sheet bulkhead.rcss places them.
 	std::string Plates(const F::Room& r) const {
 		return "<div class=\"th-screen th\" id=\"lb-root\"><div class=\"bk-head\">" + Esc(r.name) + "<div class=\"bk-bar\"></div></div><div class=\"bk-sub\">"
-			+ SayE("lobby.room_sub_direct", {r.host, std::to_string(r.players.size()), std::to_string(r.max)}) + "</div>"
+			+ SayE("lobby.room_sub_direct", {r.host, std::to_string(r.players.size()), std::to_string(r.max)}) + "</div><div class=\"bk-net\" id=\"lb-net\"></div>"
 			"<div class=\"bk-plate bk-lmap\"><div id=\"lb-preview\"></div><div id=\"lb-propose\"></div></div>"
 			"<div class=\"bk-plate bk-seats\"><div id=\"lb-players\"></div><div id=\"lb-votes\"></div></div>"
 			"<div class=\"bk-plate bk-side\"><div id=\"lb-options\"></div><div class=\"bk-h2\">" + TE("lobby.bk_chat") + "</div><div class=\"fe-chatlog\" id=\"lb-chat\"></div>"
-			"<input id=\"lb-input\" type=\"text\" maxlength=\"200\" value=\"\"/></div>"
+			+ ChatField() + "</div>"
 			"<div class=\"bk-foot\"><div id=\"lb-foot\"></div></div></div>";
+	}
+	// RmlUi's input has no placeholder: the hint lies over the empty field
+	static std::string ChatField() {
+		return "<div class=\"lb-say\"><input id=\"lb-input\" type=\"text\" maxlength=\"200\" value=\"\"/><div class=\"lb-hint\" id=\"lb-hint\">" + TE("lobby.chat_hint") + "</div></div>";
+	}
+	void Hint(bool empty) { host.Class("lb-hint", "off", !empty); }
+	// How the players are connected, and that they have one version: the host turns any other away (Lobby::Hello). Alone there is
+	// nobody to say it of.
+	void Net(const F::Room& r) {
+		auto* e = host.El("lb-net");
+		if (e == nullptr) return;
+		const bool alone = r.Humans() + static_cast<int>(r.observers.size()) < 2;   // DESIGN: another person beside me
+		e->SetInnerRML(alone ? TE("lobby.status_direct") : "<div class=\"ok\">" + TE("lobby.net_direct") + "</div>" + TE("lobby.net_version"));
 	}
 	// the commander's render for a race; the random choice and an unknown race have none
 	static const char* Picture(const std::string& faction) {
@@ -378,6 +396,7 @@ private:
 		return nullptr;
 	}
 	void Seats(const F::Room& r) {
+		Net(r);
 		std::set<int> teams;
 		for (const auto& p: r.players) teams.insert(p.team);
 		std::string t;
@@ -387,23 +406,33 @@ private:
 			for (const auto& p: r.players) {
 				const auto n = std::to_string(++i);
 				if (p.team != team) continue;
-				const bool mine = p.name == lobby->Me();
-				const bool movable = !mine && r.host == lobby->Me() && r.status == "waiting";
+				const bool mine = p.name == lobby->Me(), sets = Sets(r, p);
+				const bool movable = !mine && !p.ai && Leads(r);
 				const char* picture = Picture(p.faction);
 				t += std::string("<div class=\"bk-seat") + (mine ? " me" : "") + "\"><div class=\"bk-c\" id=\"rp-c" + n + "\" style=\"background-color: " + F::ColourOf(p.colour, 1).hex
 					+ ";\"></div><div class=\"bk-u\">" + (picture == nullptr ? std::string() : std::string("<img src=\"../../unitpics/") + picture + ".png\"/>") + "</div><div class=\"bk-who\">"
-					+ (p.name == r.host ? SayE("lobby.player_host", {p.name}) : Esc(p.name)) + "</div><div class=\"bk-rc" + (mine ? " pick" : "") + "\" id=\"rp-f" + n + "\">"
+					+ Who(r, p) + (p.ai ? std::string("<div class=\"bk-lv") + (sets ? " pick" : "") + "\" id=\"rp-l" + n + "\">" + LevelText(p) + "</div>" : std::string())
+					+ "</div><div class=\"bk-rc" + (mine || sets ? " pick" : "") + "\" id=\"rp-f" + n + "\">"
 					+ Esc(FactionLabel(p.faction)) + "</div>";
-				if (mine) t += "<div class=\"bk-rc pick bk-tm\" id=\"rp-t" + n + "\">" + SayE("lobby.team", {std::to_string(p.team)}) + "</div>";
+				if (mine || p.ai) t += std::string("<div class=\"bk-rc") + (mine || sets ? " pick" : "") + " bk-tm\" id=\"rp-t" + n + "\">" + SayE("lobby.team", {std::to_string(p.team)}) + "</div>";
 				else if (movable) t += "<div class=\"bk-rc pick bk-tm\" id=\"rp-o" + n + "\">" + TE("lobby.to_observer") + "</div>";
 				else t += "<div class=\"bk-tm\"></div>";
-				t += "<div class=\"bk-ms\" id=\"rp-ms" + n + "\">" + (mine ? std::string() : PingText(p)) + "</div><div class=\"bk-rd" + (p.ready ? " y" : "") + "\">"
+				if (p.ai) t += std::string("<div class=\"bk-ms") + (sets ? " pick" : "") + "\" id=\"rp-x" + n + "\">" + (sets ? TE("lobby.ai_remove") : std::string()) + "</div><div class=\"bk-rd" + (sets ? " pick" : "") + "\" id=\"rp-d" + n + "\">" + Esc(Strength(p)) + "</div></div>";
+				else t += "<div class=\"bk-ms\" id=\"rp-ms" + n + "\">" + (mine ? std::string() : PingText(p)) + "</div><div class=\"bk-rd" + (p.ready ? " y" : "") + "\">"
 					+ TE(p.ready ? "lobby.ready" : "lobby.not_ready") + "</div></div>";
 				if (movable) players.On("rp-o" + n, [this, name = p.name] { lobby->Send("observe", Field("name", name)); });
-				if (mine) BindMine(r, p, n);
+				if (mine || sets) BindSeat(r, p, n);
 			}
 		}
-		for (int i = static_cast<int>(r.players.size()); i < r.max; ++i) t += "<div class=\"bk-seat open\"><div class=\"bk-who\">" + TE("lobby.bk_open") + "</div></div>";
+		for (int i = static_cast<int>(r.players.size()); i < r.max; ++i) {
+			const auto id = "rp-a" + std::to_string(i + 1);
+			t += "<div class=\"bk-seat open\"><div class=\"bk-who\">" + TE("lobby.bk_open") + "</div>";
+			if (Leads(r)) {
+				t += "<div class=\"bk-rc pick bk-ai\" id=\"" + id + "\">" + TE("lobby.ai_add") + "</div>";
+				players.On(id, [this] { lobby->Send("ai", Field("do", "add")); });
+			}
+			t += "</div>";
+		}
 		if (!r.observers.empty()) t += Note(Say("lobby.observers", {Joined(r.observers)}), "6dp 4dp");
 		players.Html(t);
 		if (auto* e = host.El("lb-preview")) {
@@ -430,7 +459,7 @@ private:
 		const auto* r = lobby->Now();
 		if (r == nullptr) return;
 		if (Bulkhead()) return Seats(*r);
-		static constexpr std::pair<const char*, int> COLUMNS[] = {{"lobby.col_ready", 70}, {"lobby.col_player", 150}, {"lobby.col_faction", 110}, {"lobby.col_team", 70}, {"lobby.col_colour", 80}, {"lobby.col_ping", 60}, {"lobby.col_map", 80}};   // DESIGN: dp, the column's width
+		static constexpr std::pair<const char*, int> COLUMNS[] = {{"lobby.col_ready", 60}, {"lobby.col_player", 150}, {"lobby.col_level", 90}, {"lobby.col_faction", 100}, {"lobby.col_team", 64}, {"lobby.col_colour", 60}, {"lobby.col_ping", 60}, {"lobby.col_map", 80}};   // DESIGN: dp, the column's width
 		const auto width = [](int c) { return COLUMNS[c].second; };
 		std::string t = "<div class=\"fe-table-head\">";
 		for (const auto& [key, w]: COLUMNS) t += Cell("fe-th", w, TE(key));
@@ -438,27 +467,41 @@ private:
 		int i = 0;
 		for (const auto& p: r->players) {
 			const auto n = std::to_string(++i);
-			const bool mine = p.name == lobby->Me();
+			const bool mine = p.name == lobby->Me(), sets = Sets(*r, p);
 			int c = 0;
 			t += std::string("<div class=\"fe-tr") + (mine ? " me" : "") + "\">";
 			t += Cell("fe-td", width(c++), std::string("<span class=\"fe-ready") + (p.ready ? " on" : "") + "\"></span> " + T(p.ready ? "lobby.yes" : "lobby.no"));
-			t += Cell("fe-td", width(c++), p.name == r->host ? SayE("lobby.player_host", {p.name}) : Esc(p.name));
+			t += Cell("fe-td", width(c++), Who(*r, p));
+			t += Cell("fe-td", width(c++), p.ai ? LevelText(p) : "-", p.ai ? "rp-l" + n : std::string());
 			t += Cell("fe-td", width(c++), Esc(FactionLabel(p.faction)), "rp-f" + n);
 			t += Cell("fe-td", width(c++), SayE("lobby.team", {std::to_string(p.team)}), "rp-t" + n);
 			t += Cell("fe-td", width(c++), std::string("<div class=\"fe-swatch\" style=\"background-color: ") + F::ColourOf(p.colour, 1).hex + ";\"></div>", "rp-c" + n);
-			t += Cell("fe-td", width(c++), mine ? "-" : PingText(p), "rp-ms" + n);
+			t += Cell("fe-td", width(c++), p.ai ? Esc(Strength(p)) : mine ? "-" : PingText(p), (p.ai ? "rp-d" : "rp-ms") + n);
 			// The host moves another player to the observers from the row. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:652-655
 			// ('remove_to_observer' in the host's slot menu); KT1 has no slot menu, the row's last cell is the control.
-			const bool movable = !mine && r->host == lobby->Me() && r->status == "waiting";
-			t += Cell("fe-td", width(c++), TE(movable ? "lobby.to_observer" : "lobby.map_ok"), movable ? "rp-o" + n : std::string()) + "</div>";
+			const bool movable = !mine && !p.ai && Leads(*r);
+			t += Cell("fe-td", width(c++), TE(sets ? "lobby.ai_remove" : movable ? "lobby.to_observer" : "lobby.map_ok"), sets ? "rp-x" + n : movable ? "rp-o" + n : std::string()) + "</div>";
 			if (movable) players.On("rp-o" + n, [this, name = p.name] { lobby->Send("observe", Field("name", name)); });
-			if (mine) BindMine(*r, p, n);
+			if (mine || sets) BindSeat(*r, p, n);
+		}
+		if (Leads(*r) && static_cast<int>(r->players.size()) < r->max) {
+			t += "<div class=\"fe-row\">" + Button("rp-a", T("lobby.ai_add")) + "</div>";
+			players.On("rp-a", [this] { lobby->Send("ai", Field("do", "add")); });
 		}
 		if (!r->observers.empty()) t += Note(Say("lobby.observers", {Joined(r->observers)}), "6dp 4dp");
 		players.Html(t);
 	}
-	void BindMine(const F::Room& r, const F::RoomPlayer& p, const std::string& n) {
-		const auto change = [this](const char* cmd, Value v) { lobby->Send(cmd, Field("value", std::move(v))); };
+	bool Leads(const F::Room& r) const { return r.host == lobby->Me() && r.status == "waiting"; }
+	bool Sets(const F::Room& r, const F::RoomPlayer& p) const { return p.ai && Leads(r); }
+	// the cells of my own seat, or of a computer army's that I set as the host
+	void BindSeat(const F::Room& r, const F::RoomPlayer& p, const std::string& n) {
+		const auto change = [this, ai = p.ai, name = p.name](const char* what, Value v) {
+			Value a = Field("value", std::move(v));
+			if (!ai) return lobby->Send(what, std::move(a));
+			a.Set("do", what);
+			a.Set("name", name);
+			lobby->Send("ai", std::move(a));
+		};
 		int colour = p.colour;
 		for (int i = 0; i < F::MOST_ARMIES; ++i) {
 			colour = colour % F::MOST_ARMIES + 1;
@@ -467,6 +510,10 @@ private:
 		players.On("rp-f" + n, [change, next = Cycle(Races(), p.faction, 1)] { change("faction", Value(next)); });
 		players.On("rp-t" + n, [change, next = p.team % std::max(1, r.max) + 1] { change("team", Value(next)); });
 		players.On("rp-c" + n, [change, colour] { change("colour", Value(colour)); });
+		if (!p.ai) return;
+		players.On("rp-d" + n, [change, next = p.difficulty == "cheating" ? "normal" : "cheating"] { change("difficulty", Value(next)); });
+		players.On("rp-l" + n, [change, next = Cycle(std::vector<std::string>(F::AI_LEVEL_NAMES.begin(), F::AI_LEVEL_NAMES.end()), LevelOf(p), 1)] { change("level", Value(next)); });
+		players.On("rp-x" + n, [change] { change("remove", Value()); });
 	}
 	void Chat() {
 		auto* e = host.El("lb-chat");
@@ -538,7 +585,7 @@ private:
 			t += Button("rm-observe", T("lobby.become_observer"));
 			foot.On("rm-observe", [this] { lobby->Send("observe"); });
 		} else if (r->status == "waiting" && r->Observes(lobby->Me())) {
-			const bool free = static_cast<int>(r->players.size()) < r->max;
+			const bool free = r->Humans() < r->max;   // a computer army gives its seat up (Room::ToPlayer)
 			t += Button("rm-seat", T("lobby.take_seat"), free ? "primary" : "disabled");
 			if (free) foot.On("rm-seat", [this] { lobby->Send("seat"); });
 		}
@@ -559,7 +606,7 @@ private:
 		const auto* r = lobby->Now();
 		if (r == nullptr) return;
 		std::vector<std::string> maps;
-		for (const auto& m: host.data.Catalog().maps) if (m.maxOpponents + 1 >= static_cast<int>(r->players.size())) maps.push_back(F::ShortName(m.name));
+		for (const auto& m: host.data.Catalog().maps) if (m.maxOpponents + 1 >= r->Humans()) maps.push_back(F::ShortName(m.name));
 		const int count = static_cast<int>(maps.size());
 		mapAt = std::max(0, std::min(mapAt, count - 1));
 		const std::string map = maps.empty() ? "" : maps[mapAt];
