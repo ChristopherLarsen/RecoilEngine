@@ -20,7 +20,7 @@ class PadRenderer {
 public:
 	PadRenderer();
 	~PadRenderer();
-	void Draw(const std::vector<PadInstance>& ends, const FrameFacts& facts, int capacity);   // makes its GL objects at the first end to draw
+	void Draw(const std::vector<PadInstance>& ends, const PadLook& look, const FrameFacts& facts, int capacity);   // makes its GL objects at the first end to draw
 	void Kill();
 
 private:

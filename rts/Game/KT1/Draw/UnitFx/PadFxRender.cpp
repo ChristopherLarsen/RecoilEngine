@@ -29,7 +29,7 @@ void Common(Shader::IProgramObject& sh, const CameraFacts& cam) {
 PadRenderer::PadRenderer() = default;
 PadRenderer::~PadRenderer() = default;
 
-void PadRenderer::Draw(const std::vector<PadInstance>& ends, const FrameFacts& facts, int capacity) {
+void PadRenderer::Draw(const std::vector<PadInstance>& ends, const PadLook& look, const FrameFacts& facts, int capacity) {
 	if (ends.empty() || failed) return;
 	if (cage == nullptr) {
 		cage = KT1::FxDraw::MakeFxGl("UnitFx.padCage", PAD_CAGE_VS, PAD_CAGE_FS, capacity, sizeof(PadInstance), PadCageMesh(), COMPONENTS);
@@ -54,6 +54,8 @@ void PadRenderer::Draw(const std::vector<PadInstance>& ends, const FrameFacts& f
 	pieces->shader->SetUniform("counts", static_cast<float>(PAD_FILAMENTS), static_cast<float>(PAD_ARCS),
 		static_cast<float>(PAD_SPARKS), static_cast<float>(PAD_PULL));
 	pieces->shader->SetUniform("bends", static_cast<float>(PAD_BENDS));
+	pieces->shader->SetUniform("slitHeight", look.slit_height);
+	pieces->shader->SetUniform("slit", look.slit_width, look.slit_vary, look.slit_rough, look.slit_opacity);
 	KT1::FxDraw::DrawFx(*pieces, n);
 	pieces->shader->Disable();
 }

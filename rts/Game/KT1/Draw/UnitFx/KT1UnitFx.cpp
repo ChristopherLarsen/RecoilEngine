@@ -165,7 +165,7 @@ void System::DrawPools(const DrawContext& ctx) {
 		const int i = static_cast<int>(p);
 		if (drawable[i]) renderers[i].Draw(state.pools[i], ctx.facts, clock.now);
 	}
-	padRenderer.Draw(padEnds, ctx.facts, config.pad.max_ends);
+	padRenderer.Draw(padEnds, config.pad, ctx.facts, config.pad.max_ends);
 	if (contrailDrawable) contrailRenderer.Draw(state.contrails, ctx.facts, clock.now, clock.simNow);
 }
 

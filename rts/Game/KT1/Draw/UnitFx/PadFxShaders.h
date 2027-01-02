@@ -91,7 +91,7 @@ void main() {
 inline constexpr const char* PAD_PIECES_VS = KT1_PAD_COMMON R"(
 uniform vec3 camRight, camUp;
 uniform vec4 counts;                     // filaments, arcs, sparks, pulled: the piece numbers run in this order, then glow, tear, flash, ring, debris
-uniform float bends;
+uniform float bends, slitHeight;
 out vec2 vUV;
 out vec4 vColor;                         // rgb, alpha
 flat out vec4 vMore;                     // of the tear: rise, seed, closing 0..1, energy
@@ -184,10 +184,10 @@ void main() {
 		vColor = vec4(colour.rgb, (0.20 + 0.14 * pulse) * fade * (1.0 - burst.y));
 	} else if (id < 1.5) {                                                // the tear: upright, turned to the camera
 		if (age >= 0.14) { gone(); return; }
-		vec3 up = normalize(vec3(0.0, 1.0, 0.0) + camUp * 0.55 + camRight * 0.13);
+		vec3 up = normalize(vec3(0.0, 1.0, 0.0) + camUp * 0.55);
 		float shut = age >= 0.0 ? 1.0 - age / 0.14 : 1.0;
 		vec3 side = normalize(cross(up, camPos - middle));
-		w = middle + (side * mesh.x * 0.62 + up * mesh.y * 0.66) * T;
+		w = middle + (side * mesh.x * 0.62 + up * mesh.y * slitHeight) * T;
 		vKind = 5;
 		vColor = vec4(colour.rgb, (0.80 + 0.45 * pulse) * fade * shut);
 	} else if (id < 2.5) {                                                // the flash, and the glow that gathers before it
@@ -224,17 +224,10 @@ in vec2 vUV;
 in vec4 vColor;
 flat in vec4 vMore;
 flat in int vKind;
+uniform vec4 slit;                       // PadLook: width, vary, rough, opacity
 out vec4 frag;
 )" KT1_PAD_NOISE R"(
-// a crack that leaves the tear at `from`, towards `dir`, `len` long: the distance to its edge
-float crack(vec2 p, vec2 from, vec2 dir, float len, float half_, float s) {
-	dir = normalize(dir);
-	p -= from;
-	float u = dot(p, dir), v = dot(p, vec2(-dir.y, dir.x)), share = clamp(u / max(len, 0.001), 0.0, 1.0);
-	v += (noise(vec3(u * 9.0, s, 1.0)) - 0.5) * 0.16 * share;
-	float side = abs(v) - half_ * (1.0 - share), past = max(max(u - len, -u), 0.0);
-	return past > 0.0 ? length(vec2(max(side, 0.0), past)) : side;
-}
+float h(float n) { return hash(vec3(n, vMore.y * 91.0, 7.0)); }   // of this tear
 void main() {
 	float d = length(vUV);
 	if (vKind == 1) {                                          // plasma: a white-hot thread in the faction's light
@@ -251,27 +244,31 @@ void main() {
 	} else if (vKind == 4) {
 		float a = smoothstep(0.80, 0.95, d) * (1.0 - smoothstep(0.95, 1.0, d)) * vColor.a;
 		frag = vec4(vColor.rgb * a, a * 0.15);
-	} else if (vKind == 5) {                                   // the tear: a crooked slit, dark inside, its edge burning
+	} else if (vKind == 5) {                                   // the tear: an upright slit with pointed ends, no two alike, its edges alive
 		float y = vUV.y * 1.32, x = vUV.x * 1.24, t = vMore.x, s = vMore.y * 50.0;
-		// two straight runs with a step between them, so that it reads as ripped and not as an eye's pupil
-		float crook = 0.13 * sin(y * 4.2 + 0.6) * (1.0 - y * y) + 0.10 * (smoothstep(-0.10, 0.02, y) - 0.5) * (1.0 - y * y) + (noise(vec3(y * 4.5, s, t * 0.25)) - 0.5) * 0.20 * (1.0 - y * y);
-		float jag = noise(vec3(y * 7.0, s + 9.0, t * 0.9)) * 0.6 + noise(vec3(y * 19.0, s + 3.0, t * 1.7)) * 0.4;
-		float half_ = 0.25 * pow(max(1.0 - y * y, 0.0), 1.1) * (1.0 - 0.35 * y) * (0.35 + 1.15 * jag) * (1.0 - 0.85 * vMore.z);
-		float e = abs(x - crook) - half_;
-		float past = max(abs(y) - 1.0, 0.0);
+		float in01 = max(1.0 - y * y, 0.0);
+		float u = y + (h(1.0) - 0.5) * 0.9 * in01;                 // where it is widest: above or below the middle
+		float taper = pow(max(1.0 - u * u, 0.0), 1.1 + 0.7 * h(2.0));
+		float mid = ((h(3.0) - 0.5) * 0.10 + 0.05 * (noise(vec3(y * 1.6, s, t * 0.35)) - 0.5) + 0.025 * (noise(vec3(y * 5.0, s + 2.0, t * 0.5)) - 0.5)) * in01;
+		float rough = slit.z * (0.35 + 0.55 * h(4.0)), wide = (slit.x + slit.y * h(5.0)) * (1.0 - 0.8 * vMore.z);
+		float half_ = x > mid ? noise(vec3(y * 3.0, s + 9.0, t * 0.8)) * 0.78 + noise(vec3(y * 11.0, s + 3.0, t * 1.3)) * 0.22
+			: noise(vec3(y * 3.0, s + 19.0, t * 0.8)) * 0.78 + noise(vec3(y * 11.0, s + 13.0, t * 1.3)) * 0.22;       // each side has its own edge
+		half_ = wide * taper * max(1.0 + rough * (half_ * 2.0 - 1.0), 0.15);
+		float e = abs(x - mid) - half_, past = max(abs(y) - 1.0, 0.0);
 		e = length(vec2(max(e, 0.0), past)) + min(e, 0.0);
-		float grown = (0.25 + 0.75 * vMore.w) * (1.0 - vMore.z);
-		e = min(e, crack(vec2(x, y), vec2(0.10, 0.22), vec2(0.9, 0.55), 0.62 * grown, 0.055, s));
-		e = min(e, crack(vec2(x, y), vec2(-0.08, -0.12), vec2(-0.9, -0.30), 0.55 * grown, 0.050, s + 4.0));
-		e = min(e, crack(vec2(x, y), vec2(-0.04, 0.45), vec2(-0.6, 0.55), 0.40 * grown, 0.040, s + 8.0));
-		float rim = exp(-abs(e) * (e < 0.0 ? 17.0 : 26.0)), halo = e > 0.0 ? exp(-e * 7.0) : 1.0;
+		for (int i = 0; i < 2; i++) {                              // upright splinters beside it, on some tears
+			float k = 10.0 + 7.0 * float(i), len = (0.10 + 0.20 * h(k)) * vMore.w * (1.0 - vMore.z) * step(0.35, h(k + 1.0));
+			vec2 q = vec2(x - mid - (h(k + 2.0) > 0.5 ? 1.0 : -1.0) * (0.15 + 0.07 * h(k + 3.0)), y - (h(k + 4.0) - 0.5) * 0.9);
+			if (len > 0.03) e = min(e, length(vec2(q.x + 0.03 * (noise(vec3(y * 8.0, s, k)) - 0.5), max(abs(q.y) - len, 0.0))) + 0.012 * abs(q.y) / len);
+		}
+		float rim = exp(-abs(e) * (e < 0.0 ? 32.0 : 34.0)), halo = e > 0.0 ? exp(-e * 8.0) : 1.0;
 		float square = 1.0 - smoothstep(0.72, 1.0, max(abs(vUV.x), abs(vUV.y)));
-		float inside = smoothstep(0.0, 0.05, -e);
-		float deep = noise(vec3(vUV * 5.0 + vec2(t * 0.3, -t * 0.8), s)) * noise(vec3(vUV * 11.0 - vec2(0.0, t * 1.1), s + 5.0));
-		vec3 void_ = vColor.rgb * vec3(0.30, 0.16, 0.42) * 2.4 * deep * deep + vColor.rgb * 0.04;
+		float inside = smoothstep(0.0, 0.03, -e);
+		float deep = noise(vec3(vUV * vec2(7.0, 3.0) + vec2(t * 0.2, -t * 0.9), s));
+		vec3 fill = vColor.rgb * (0.22 + 0.45 * deep);               // see-through: the ground and the units show in it
 		vec3 light = (mix(vColor.rgb, vec3(1.0), rim * rim * 0.85) * rim * 1.5 + vColor.rgb * halo * 0.34 * (1.0 - inside)) * vColor.a * square;
-		float cover = inside * 0.90 * min(vColor.a * 1.3, 1.0);
-		frag = vec4(void_ * cover + light, max(cover, min(rim + halo * 0.35, 1.0) * 0.30 * square * min(vColor.a, 1.0)));
+		float cover = inside * slit.w * min(vColor.a * 1.3, 1.0);
+		frag = vec4(fill * cover + light, max(cover, min(rim + halo * 0.35, 1.0) * 0.30 * square * min(vColor.a, 1.0) * (1.0 - inside)));
 	} else {
 		float g = max(1.0 - d, 0.0);
 		frag = vec4(vColor.rgb * g * g * vColor.a, 0.0);

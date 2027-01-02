@@ -23,6 +23,11 @@ struct PadLook {
 	int max_ends = 24;                     // DESIGN: ends drawn at once, nearest first
 	float tear_start = 0.12f;              // BALANCE: the tear's first size, as a share of its size at the POP. Smaller is harder to notice
 	float height = 40.0f;                  // DESIGN: of the full effect over a disc of radius 11.6, elmos
+	float slit_height = 0.66f;             // DESIGN: half the slit's height, as a share of the tear's
+	float slit_width = 0.125f;             // DESIGN: half the narrowest slit's width, as a share of its height
+	float slit_vary = 0.06f;               // DESIGN: the widest slit is so much wider
+	float slit_rough = 1.0f;               // DESIGN: 0: smooth edges, 1: uneven ones
+	float slit_opacity = 0.5f;             // DESIGN: of the inside: 0 clear, 1 solid (owner 2027-01-02: half)
 	float silent_s = 1.0f;                 // DESIGN: no word of the pad for so long ends the charge
 	float snap_s = 0.15f;                  // DESIGN: pulled inwards for so long before it fires
 	float burst_s = 0.9f;                  // DESIGN: from the flash to the last spark
@@ -35,6 +40,11 @@ struct PadLook {
 		s.Field("max_ends", max_ends);
 		s.Field("tear_start", tear_start);
 		s.Field("height", height);
+		s.Field("slit_height", slit_height);
+		s.Field("slit_width", slit_width);
+		s.Field("slit_vary", slit_vary);
+		s.Field("slit_rough", slit_rough);
+		s.Field("slit_opacity", slit_opacity);
 		s.Field("silent_s", silent_s);
 		s.Field("snap_s", snap_s);
 		s.Field("burst_s", burst_s);
@@ -66,7 +76,7 @@ struct Pad {
 struct PadFxState {
 	std::vector<Pad> pads;
 	float last = -1.0f;
-	uint32_t count = 0, pops = 0, cancels = 0;
+	uint32_t pops = 0, cancels = 0;
 };
 
 // one end as the shaders take it; five vec4
