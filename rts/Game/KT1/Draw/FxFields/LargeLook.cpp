@@ -326,7 +326,6 @@ FlightClass ReadClass(const Node& n) {
 	}
 	Get(n, "rgb", c.rgb);
 	Get(n, "width", c.width);
-	Get(n, "wait_glow", c.glow.wait);
 	Get(n, "lift_ring", c.glow.ring);
 	Get(n, "lift_glow", c.glow.lift);
 	Get(n, "head_glow", c.glow.head);
@@ -380,7 +379,18 @@ bool LargeLook::Read() {
 		Get(n, "unit_hit", m.unitHit);
 		Get(n, "trail", m.trail);
 		const MissileKind k = kind == "strategic" ? MissileKind::Strategic : kind == "tactical" ? MissileKind::Tactical : MissileKind::Interceptor;
-		if (!m.model.empty() || !m.hit.empty()) missiles[{k, unit}] = m;
+		if (m.Told()) missiles[{k, unit}] = m;
+	});
+	Each(*t, "shots", [&](const Node& n) {
+		std::string slot;
+		DefenceShotLook s;
+		Get(n, "slot", slot);
+		Get(n, "beam", s.beam);
+		Get(n, "colour", s.colour);
+		Get(n, "width", s.width);
+		Get(n, "glow", s.glow);
+		Get(n, "hit", s.hit);
+		if (slot.size() == 1) shots[slot[0]] = s;
 	});
 	Each(*t, "tubes", [&](const Node& n) {
 		std::string unit;

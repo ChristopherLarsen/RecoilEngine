@@ -48,9 +48,18 @@ enum class MissileKind : uint8_t { Strategic, Tactical, Interceptor };
 struct MissileLook {
 	std::string model;               // under objects3d/
 	float scale = 1.0f, cutoff = 0.0f;   // elmos of view width; <= 0: never cut
-	// a tactical missile with effects of its own (explosion generators) in place of the shared look; "": the shared one
+	// a tactical missile or an interceptor with effects of its own (explosion generators) in place of the shared look; "": the shared one
 	std::string launch, hit, unitHit;    // unitHit "": as hit
-	float trail[3] = {1.0f, 1.0f, 1.0f}; // times the shared trail's colour
+	float trail[3] = {1.0f, 1.0f, 1.0f}; // times the shared trail's colour; an interceptor's: the colour itself
+	bool Told() const { return !model.empty() || !launch.empty() || !hit.empty(); }   // a row that says nothing of these is left out
+};
+
+// A missile defence's shot at a silo's tactical missile, by the defence's race: no engine shot flies there either
+struct DefenceShotLook {
+	bool beam = false;                            // a line from the defence to the missile, and no light in flight
+	float colour[3] = {0.55f, 0.85f, 1.0f};       // DESIGN: of a race without a row
+	float width = 3.0f, glow = 14.0f;             // DESIGN: of the line, pixels; of the light at its head, elmos
+	std::string hit;                              // its hit on the missile (an explosion generator); "": none
 };
 
 struct LargeLook {
@@ -63,6 +72,7 @@ struct LargeLook {
 	TacticalLook tactical;
 	std::map<std::string, FlightClass> classes;
 	std::map<std::pair<MissileKind, std::string>, MissileLook> missiles;
+	std::map<char, DefenceShotLook> shots;            // by faction slot
 	std::map<std::string, std::vector<float>> tubes;   // a defence's further launch tubes, by unit name (TubeOff)
 	std::map<std::string, std::string> trees;        // faction slot, or a unit's whole name (a commander): the detonation variant
 
@@ -70,6 +80,7 @@ struct LargeLook {
 	const FlightClass* ClassOf(const std::string& launcher) const;   // by the launcher's unit name
 	const MissileLook* MissileOf(MissileKind kind, const std::string& launcher) const;   // nullptr: none told
 	std::string TreeOf(const std::string& launcher) const;           // "": none
+	DefenceShotLook ShotOf(const std::string& defence) const;        // the plain one without a row
 };
 
 // the puffs of one launch from `t0` (fx_warheads.lua Puffs)

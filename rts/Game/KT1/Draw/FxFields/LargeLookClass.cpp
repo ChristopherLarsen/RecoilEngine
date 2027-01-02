@@ -46,4 +46,9 @@ std::string LargeLook::TreeOf(const std::string& name) const {
 	return at != trees.end() ? at->second : std::string();
 }
 
+DefenceShotLook LargeLook::ShotOf(const std::string& name) const {
+	const auto at = shots.find(SlotOf(name));
+	return at != shots.end() ? at->second : DefenceShotLook{};
+}
+
 } // namespace KT1::FxFields

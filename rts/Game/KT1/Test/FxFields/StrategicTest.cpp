@@ -269,12 +269,11 @@ KT1_CASE("STW-LAUNCH-PARTS", "the order's part of a launch starts at the order a
 	KT1_CHECK(PartDue(now, LaunchPart::Order, 1.0f) && PartDue(now, LaunchPart::Liftoff, 1.0f));
 }
 
-KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the four old ones, all on") {
+KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the three old ones, all on") {
 	const LaunchGlow g;
-	KT1_CHECK(Near(g.wait[0], 1.0f) && Near(g.wait[1], 0.45f) && Near(g.wait[2], 0.15f));
 	KT1_CHECK(Near(g.ring[1], 0.7f) && Near(g.ring[2], 0.4f) && Near(g.lift[1], 0.75f) && Near(g.lift[2], 0.45f));
 	KT1_CHECK(Near(g.head[1], 0.97f) && Near(g.head[2], 0.92f));
-	KT1_CHECK(g.wait[3] == 1.0f && g.ring[3] == 1.0f && g.lift[3] == 1.0f && g.head[3] == 1.0f);
+	KT1_CHECK(g.ring[3] == 1.0f && g.lift[3] == 1.0f && g.head[3] == 1.0f);
 }
 
 KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the look's classes stand in the pack's order a, y, x, z") {
@@ -287,6 +286,13 @@ KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the loo
 	KT1_CHECK(look.ClassOf("nothing") == nullptr);
 }
 
+KT1_CASE("STW-SHOT-OF", "a defence's shot has its race's look, by the slot in its name; the plain one without a row") {
+	LargeLook look;
+	look.shots['x'] = {.beam = true, .hit = "burn"};
+	KT1_CHECK(look.ShotOf("t2_abm_x").beam && look.ShotOf("t2_nav_cruiser_x").hit == "burn");
+	KT1_CHECK(!look.ShotOf("t2_abm_a").beam && look.ShotOf("").hit.empty());
+}
+
 KT1_CASE("STW-MISSILE-OF", "a launcher's missile has its model by kind: a submarine flies two") {
 	LargeLook look;
 	look.missiles[{MissileKind::Strategic, "t3_nav_strikesub_a"}] = {.model = "shots/a_nuke.s3o", .scale = 0.286f, .cutoff = 0.0f};
@@ -295,4 +301,5 @@ KT1_CASE("STW-MISSILE-OF", "a launcher's missile has its model by kind: a submar
 	KT1_CHECK(look.MissileOf(MissileKind::Tactical, "t3_nav_strikesub_a")->cutoff == 1840.0f);
 	KT1_CHECK(look.MissileOf(MissileKind::Interceptor, "t3_nav_strikesub_a") == nullptr);
 	KT1_CHECK(look.MissileOf(MissileKind::Strategic, "") == nullptr);
+	KT1_CHECK(!MissileLook{}.Told() && MissileLook{.launch = "flash"}.Told());   // T3-SABM-Z has no model, only effects
 }
