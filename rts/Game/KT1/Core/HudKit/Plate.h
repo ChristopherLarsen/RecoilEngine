@@ -32,6 +32,9 @@ struct PlateStyle {                      // sizes in pixels
 	float band = 0;                      // 0: no bands
 	float line = 0;                      // the edge's width; 0: no edge
 	float hole = 0, holeCut = 0;         // the plate is a frame this wide round something the engine draws; the length off the hole's cut corners
+	// The upper side has a step: from `stepAt` on, a 45 degree slant to the right leads `step` down, or up when it is negative. The lower half's
+	// own upper corner is square. Not for a frame.
+	float step = 0, stepAt = 0;
 };
 
 struct PlateVertex { float x, y; PlateColour colour; };
@@ -53,19 +56,43 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 	PlateMesh out;
 	if (!(width > 0.0f) || !(height > 0.0f)) return out;
 	const float x0 = -reach, w = width;
-	const float most = std::min(width + reach, height) * 0.5f;
-	for (float& c: cut) c = std::clamp(c, 0.0f, most);
+	const float side = std::min(width + reach, height), most = side * 0.5f;
+	const float step = style.hole > 0.0f ? 0.0f : std::clamp(style.step, -most, most), deep = std::abs(step);
+	if (step > 0.0f) cut[1] = 0.0f;
+	if (step < 0.0f) cut[0] = 0.0f;
+	for (float& c: cut) c = std::clamp(c, 0.0f, side);
+	// two cuts that meet on one side share it
+	const auto share = [&cut](int a, int b, float length) {
+		const float both = cut[a] + cut[b];
+		if (both <= length) return;
+		cut[a] *= length / both;
+		cut[b] *= length / both;
+	};
+	share(0, 3, height);
+	share(1, 2, height);
+	share(0, 1, width + reach);
+	share(3, 2, width + reach);
 
 	// a slanted side ends half a pixel inside its line and fades out over one pixel: the level sides are on whole pixels already
 	const float half = std::sqrt(0.5f);   // half a pixel across a 45 degree line, measured along a side
 	PlateCuts solid = cut, faded = cut;
 	for (int i = 0; i < 4; ++i) if (cut[i] > 0.0f) {
-		solid[i] = std::min(cut[i] + half, most);
+		solid[i] = std::min(cut[i] + half, std::max(cut[i], height - cut[3 - i]));   // 3 - i: the other cut on the same side
 		faded[i] = std::max(cut[i] - half, 0.0f);
 	}
 
-	const auto left = [&](float y) { return x0 + std::max({0.0f, solid[0] - y, solid[3] - (height - y)}); };
-	const auto right = [&](float y) { return w - std::max({0.0f, solid[1] - y, solid[2] - (height - y)}); };
+	// the step's slant at a height, `in` pixels inside its line, measured along a side
+	const float stepAt = std::clamp(style.stepAt, x0, std::max(x0, w - deep));
+	const auto slant = [&](float y, float in) { return step > 0.0f ? stepAt + y - in : stepAt + deep - y + in; };
+	bool above = false;                  // the row stands beside the step
+	const auto left = [&](float y) {
+		const float plain = x0 + std::max({0.0f, solid[0] - y, solid[3] - (height - y)});
+		return step < 0.0f && above ? std::max(plain, slant(y, half)) : plain;
+	};
+	const auto right = [&](float y) {
+		const float plain = w - std::max({0.0f, solid[1] - y, solid[2] - (height - y)});
+		return step > 0.0f && above ? std::min(plain, slant(y, half)) : plain;
+	};
 	const auto fill = [&](float y, bool light) {
 		PlateColour colour = Mix(style.top, style.bottom, std::clamp(y / height, 0.0f, 1.0f));
 		if (style.band > 0.0f) colour = Over(light ? style.light : style.dark, colour);
@@ -77,7 +104,7 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 	const auto holeLeft = [&](float y) { return x0 + in + std::max({0.0f, holeCut(0) - (y - in), holeCut(3) - (height - in - y)}); };
 	const auto holeRight = [&](float y) { return w - in - std::max({0.0f, holeCut(1) - (y - in), holeCut(2) - (height - in - y)}); };
 
-	std::vector<float> rows{0.0f, height, solid[0], solid[1], height - solid[2], height - solid[3]};
+	std::vector<float> rows{0.0f, height, solid[0], solid[1], height - solid[2], height - solid[3], deep};
 	if (in > 0.0f) for (const float y: {in, in + holeCut(0), in + holeCut(1), height - in, height - in - holeCut(2), height - in - holeCut(3)}) rows.push_back(y);
 	if (style.band > 0.0f) for (float y = style.band; y < height; y += style.band) rows.push_back(y);
 	std::sort(rows.begin(), rows.end());
@@ -85,6 +112,7 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 	float from = 0.0f;
 	for (const float to: rows) {
 		if (to - from < LEAST) continue;
+		above = (from + to) * 0.5f < deep;
 		const bool light = style.band <= 0.0f || static_cast<int>((from + to) * 0.5f / style.band) % 2 == 0;
 		const auto a = fill(from, light), b = fill(to, light);
 		if (in > 0.0f && from > in - LEAST && to < height - in + LEAST) {
@@ -94,16 +122,29 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 		from = to;
 	}
 
-	// the outline's corners, two a corner, going round; a square corner's two are one
+	// the outline's corners, two a corner, going round; a square corner's two are one. The step's two stand between the upper corners.
 	using Point = std::array<float, 2>;
 	const auto outline = [&](const PlateCuts& c, float in) {
 		// a line `in` pixels inside a slanted side meets the one inside a level side this much further along
 		const auto along = [&](int i) { return c[i] > 0.0f ? std::max(in, c[i] + in * (std::sqrt(2.0f) - 1.0f)) : in; };
-		return std::array<Point, 8>{{{x0 + in, along(0)}, {x0 + along(0), in}, {w - along(1), in}, {w - in, along(1)},
+		const float upLeft = step < 0.0f ? deep : 0.0f, upRight = step > 0.0f ? deep : 0.0f;
+		return std::array<Point, 8>{{{x0 + in, upLeft + along(0)}, {x0 + along(0), upLeft + in}, {w - along(1), upRight + in}, {w - in, upRight + along(1)},
 			{w - in, height - along(2)}, {w - along(2), height - in}, {x0 + along(3), height - in}, {x0 + in, height - along(3)}}};
 	};
+	// where the line `in` pixels inside the slant meets the level ones; the slant itself is `back` inside its place
+	const auto bend = [&](float back, float in) {
+		const float over = back + in * std::sqrt(2.0f), high = in, low = deep + in;
+		return step > 0.0f ? std::array<Point, 2>{{{slant(high, over), high}, {slant(low, over), low}}} : std::array<Point, 2>{{{slant(low, over), low}, {slant(high, over), high}}};
+	};
 	if (style.line > 0.0f && style.edge.a > 0.0f) {
-		const auto outer = outline(solid, 0.0f), inner = outline(solid, std::min(style.line, most));
+		const float thick = std::min(style.line, most);
+		const auto round = [&](float in) {
+			const auto corners = outline(solid, in);
+			std::vector<Point> all(corners.begin(), corners.end());
+			if (const auto two = bend(half, in); deep > 0.0f) all.insert(all.begin() + 2, two.begin(), two.end());
+			return all;
+		};
+		const auto outer = round(0.0f), inner = round(thick);
 		for (std::size_t i = 0; i < outer.size(); ++i) {
 			const std::size_t next = (i + 1) % outer.size();
 			if (std::hypot(outer[next][0] - outer[i][0], outer[next][1] - outer[i][1]) < LEAST) continue;
@@ -111,17 +152,22 @@ inline PlateMesh BuildPlate(float width, float height, PlateCuts cut, const Plat
 			out.Quad(at(outer[i]), at(outer[next]), at(inner[next]), at(inner[i]));
 		}
 	}
-	const auto near = outline(solid, 0.0f), far = outline(faded, 0.0f);
-	for (std::size_t corner = 0; corner < cut.size(); ++corner) {
-		if (cut[corner] <= 0.0f) continue;
-		const std::size_t a = corner * 2, b = a + 1;
+	const auto fade = [&](const Point& farA, const Point& farB, const Point& nearB, const Point& nearA) {
 		const auto colour = [&](const Point& p) {
 			const auto under = fill(p[1], true);
 			return style.line > 0.0f ? Over(style.edge, under) : under;
 		};
 		const PlateColour none;
-		out.Quad({far[a][0], far[a][1], none}, {far[b][0], far[b][1], none}, {near[b][0], near[b][1], colour(near[b])},
-			{near[a][0], near[a][1], colour(near[a])});
+		out.Quad({farA[0], farA[1], none}, {farB[0], farB[1], none}, {nearB[0], nearB[1], colour(nearB)}, {nearA[0], nearA[1], colour(nearA)});
+	};
+	const auto near = outline(solid, 0.0f), far = outline(faded, 0.0f);
+	for (std::size_t corner = 0; corner < cut.size(); ++corner) {
+		const std::size_t a = corner * 2, b = a + 1;
+		if (cut[corner] > 0.0f) fade(far[a], far[b], near[b], near[a]);
+	}
+	if (deep > 0.0f) {
+		const auto inside = bend(half, 0.0f), outside = bend(-half, 0.0f);
+		fade(outside[0], outside[1], inside[1], inside[0]);
 	}
 	return out;
 }
