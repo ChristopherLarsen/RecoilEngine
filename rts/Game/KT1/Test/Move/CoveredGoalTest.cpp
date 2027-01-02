@@ -3,11 +3,13 @@
 
 #include "../KT1Test.h"
 
+#include <thread>
 #include <cmath>
 #include <vector>
 
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/CoveredGoal.h"
+#include "Game/KT1/Core/Move/StepAsks.h"
 
 using namespace KT1::Core::Move;
 
@@ -384,4 +386,21 @@ KT1_CASE("COVER-TAKEN-GOES-ON", "a unit that braked to rest beside a goal anothe
 	KT1_CHECK(!DrivesAgain(0.0f, 6.9f, 8.0f, false));
 	KT1_CHECK(DrivesAgain(0.0f, 9.0f, 8.0f, false));
 	KT1_CHECK(!DrivesAgain(0.5f, 9.0f, 8.0f, true));   // still braking
+}
+
+KT1_CASE("COVER-ASKS-ORDER", "what units ask for on worker threads is done once for each, by ascending unit, whichever thread came first") {
+	StepAsks asks;
+	std::vector<std::thread> workers;
+	for (int w = 0; w < 4; ++w)
+		workers.emplace_back([&asks, w]() {
+			for (int i = 99; i >= 0; --i) asks.Add(i * 4 + w);
+			asks.Add(7);   // two asks of one unit
+		});
+	for (std::thread& w : workers) w.join();
+	const std::vector<int> ids = asks.Take();
+	KT1_CHECK(ids.size() == 400);
+	bool ascending = true;
+	for (std::size_t i = 0; i < ids.size(); ++i) ascending = ascending && ids[i] == static_cast<int>(i);
+	KT1_CHECK(ascending);
+	KT1_CHECK(asks.Take().empty());
 }
