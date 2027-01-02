@@ -105,6 +105,17 @@ inline std::vector<ViewChoice> ViewChoices(const std::vector<std::pair<int, std:
 	out.push_back({-1, std::string(OBSERVER_LABEL), all});
 	return out;
 }
+// Bulkhead's menu "Watch as" has two columns: a match of two sides has a side in each, any other fills them in order.
+// Returns places in `allies` (each army's side).
+inline std::array<std::vector<size_t>, 2> WatchColumns(const std::vector<int>& allies) {
+	std::array<std::vector<size_t>, 2> out;
+	const std::set<int> sides(allies.begin(), allies.end());
+	for (size_t i = 0; i < allies.size(); ++i) {
+		const bool second = sides.size() == out.size() ? allies[i] != *sides.begin() : i >= (allies.size() + 1) / out.size();
+		out[second ? 1 : 0].push_back(i);
+	}
+	return out;
+}
 inline std::vector<std::string> ViewCommands(int target) {   // an observer's
 	// 3: sees everything; 2: sees as one army does. Both may select any army's units (owner 2026-12-26)
 	if (target < 0) return {"specfullview 3"};
@@ -157,6 +168,8 @@ inline SelectionView& ObserverView() {   // the bar follows the selection; the s
 struct Mark { int t = 0; std::string kind; int team = 0; };
 class Marks {
 public:
+	static constexpr float EVER = 1e9f;   // later than any match
+
 	// an army falls once (a seek past it sees it dead later)
 	bool Add(float t, const std::string& kind, int team) {
 		const int second = static_cast<int>(std::floor(t));
@@ -175,6 +188,12 @@ public:
 			out += (i == 0 ? "" : ",") + std::to_string(marks[i].t) + ":" + marks[i].kind + ":" + std::to_string(marks[i].team);
 		return out;
 	}
+	// the marks up to a second of the match
+	std::vector<Mark> Until(float t) const {
+		std::vector<Mark> out;
+		for (const auto& m: marks) if (static_cast<float>(m.t) <= t) out.push_back(m);
+		return out;
+	}
 	void Load(const std::string& saved, const std::string& file) {
 		const auto bar = saved.find('|');
 		if (bar == std::string::npos || file.empty() || saved.substr(0, bar) != file) return;
@@ -188,9 +207,9 @@ public:
 		}
 	}
 	// colour(team): a mark in its player's colour; without it the sheet's own colours
-	std::string Rml(float length, const std::function<std::string(int)>& colour = {}) const {
+	std::string Rml(float length, const std::function<std::string(int)>& colour = {}, float until = EVER) const {
 		std::string out = "<div id=\"sv-tl-fill\"></div>";
-		for (size_t i = 0; i < marks.size(); ++i) {
+		for (size_t i = 0; i < marks.size() && static_cast<float>(marks[i].t) <= until; ++i) {
 			const auto ink = colour ? colour(marks[i].team) : std::string();
 			out += HudKit::Fmt("<div class=\"sv-mark %s\" id=\"sv-mark%d\" style=\"left: %.2f%%;%s\"></div>", marks[i].kind.c_str(),
 				static_cast<int>(i) + 1, static_cast<double>(100.0f * std::min(1.0f, marks[i].t / length)),   // KT1 lint: allow double (printf argument); DESIGN: percent
@@ -199,10 +218,11 @@ public:
 		return out + "<div id=\"sv-tl-knob\"></div>";
 	}
 	// the mark under the mouse (within 5 px)
-	std::optional<Mark> At(float x, float left, float width, float length) const {
+	std::optional<Mark> At(float x, float left, float width, float length, float until = EVER) const {
 		std::optional<Mark> best;
 		float distance = 5.0f;            // DESIGN: pixels
 		for (const auto& m: marks) {
+			if (static_cast<float>(m.t) > until) break;
 			const float d = std::abs(left + width * m.t / length - x);
 			if (d <= 5.0f && (!best || d < distance)) {   // DESIGN: pixels
 				best = m;
@@ -216,6 +236,30 @@ private:
 	std::vector<Mark> marks;
 	std::set<std::string> seen;
 };
+
+// How far a replay has been watched: what comes later is shown only when asked for. A jump back plays the same recording
+// again and keeps both.
+class Watched {
+public:
+	bool later = false;                   // show what happens later
+	void Watch(const std::string& recording) {
+		if (recording == file) return;
+		file = recording;
+		furthest = 0.0f;
+		later = false;
+	}
+	void Note(float t) { furthest = std::max(furthest, t); }
+	float Furthest() const { return furthest; }
+	float Until() const { return later ? Marks::EVER : furthest; }
+
+private:
+	std::string file;
+	float furthest = 0.0f;
+};
+inline Watched& HowFar() {
+	static Watched watched;
+	return watched;
+}
 
 // Who was ahead, over the part of a replay that has been watched: the first side's share of both sides' score, one value
 // for each piece of the bar. The score panel hands in the share of now, the bar keeps it by time.
