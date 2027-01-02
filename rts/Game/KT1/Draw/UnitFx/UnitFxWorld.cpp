@@ -361,6 +361,9 @@ void System::DrawnPads(const DrawContext& ctx) {
 	v.nearDist = ZoomGates::GateOpen(zoomFull) ? config.near_dist : 0.0f;
 	v.midDist = config.mid_dist;
 	v.detail = ZoomGates::GateOpen(zoomAny) ? PadDetail(KT1::FxDraw::View().State(Switch::Abilities), KT1::FxDraw::View().Scale()) : 0.0f;
+	const auto who = ctx.view.Viewer();
+	v.allyTeam = who.allyTeam;
+	v.fullView = who.fullView;
 	v.seen = &SeenPlace;
 	StepPads(pads, config.pad, v, padEnds, padSounds);
 }

@@ -49,6 +49,7 @@ bool Live(const Pad& p) { return p.fired < 0.0f; }
 Pad& Begin(PadFxState& s, const Core::Fx::TeleportPad& m, float now) {
 	Pad p;
 	p.unit = m.unit;
+	p.allyTeam = m.allyTeam;
 	p.faction = m.faction;
 	p.at[0] = m.from;
 	p.at[1] = m.to;
@@ -186,7 +187,8 @@ void StepPads(PadFxState& s, const PadLook& look, const PadView& v, std::vector<
 			p.fade[i] = Live(p) ? std::min(p.fade[i] + dt / FADE_IN_S, 1.0f) : 1.0f;
 			if (v.detail <= 0.0f) continue;
 			const float age = Live(p) ? -1.0f : v.now - p.fired;
-			sounds.push_back({p.unit, i, p.at[i], Live(p) ? p.shown * unwound : 0.0f, !Live(p) && !p.popped[i]});
+			const bool hears = i == 0 || !Live(p) || v.fullView || v.allyTeam == p.allyTeam;
+			if (hears) sounds.push_back({p.unit, i, p.at[i], Live(p) ? p.shown * unwound : 0.0f, !Live(p) && !p.popped[i]});
 			p.popped[i] = !Live(p);   // once, when the end is first seen
 			const float dist = Distance(v.eye, p.at[i]);
 			if (dist > v.midDist || p.fade[i] <= 0.0f) continue;

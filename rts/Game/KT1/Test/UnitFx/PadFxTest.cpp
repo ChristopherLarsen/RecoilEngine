@@ -25,6 +25,7 @@ struct PadRig {
 		v.midDist = 3200.0f;
 		v.eye = {500, 600, 0};
 		v.ctx = this;
+		v.allyTeam = 1;
 		v.seen = [](void* c, const Fx::Vec3& at) { const auto* r = static_cast<PadRig*>(c); return at.x < 500 ? r->seePad : r->seeDest; };
 	}
 	float ground = 5.0f;
@@ -32,6 +33,7 @@ struct PadRig {
 		Fx::TeleportPad m;
 		m.kind = kind;
 		m.unit = unit;
+		m.allyTeam = 1;
 		m.faction = Fx::Faction::Arachnid;
 		m.from = {100, ground, 0};
 		m.to = {900, -30, 0};
@@ -183,6 +185,21 @@ KT1_CASE("UFXP-CANCEL", "a cancel, or a pad that falls silent, closes at both en
 		KT1_CHECK(r.out.size() == 2 && r.out[0].motion[2] < height && r.out[0].motion[3] < 0.8f && r.out[0].burst[0] < 0.0f);
 		r.Step(r.look.unwind_s);
 		KT1_CHECK(r.out.empty() && r.s.pads.empty() && r.s.pops == 0 && r.s.cancels == 1);
+	}
+}
+
+KT1_CASE("UFXP-QUIET", "an opponent who sees both ends hears the pad's charge, nothing of the destination's, and the POP of both") {
+	for (const bool fullView : {false, true}) {
+		PadRig r;
+		r.v.allyTeam = 0;
+		r.v.fullView = fullView;
+		r.Charge(0.0f, 0.9f, 4.0f);
+		KT1_CHECK_EQ(r.out.size(), size_t(2));         // the tear is there to be seen
+		KT1_CHECK_EQ(r.sounds.size(), size_t(fullView ? 2 : 1));
+		KT1_CHECK(r.sounds[0].end == 0 && r.sounds[0].level > 0.5f);
+		r.Say(Fx::TeleportPadKind::Fire, 1.0f);
+		r.Step(1.0f / 60.0f);
+		KT1_CHECK(r.sounds.size() == 2 && r.sounds[0].pop && r.sounds[1].pop);
 	}
 }
 

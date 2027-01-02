@@ -48,6 +48,7 @@ struct PadLook {
 
 struct Pad {
 	int32_t unit = -1;                     // -1: fired, its burst plays out
+	int32_t allyTeam = -1;
 	Core::Fx::Faction faction{};
 	Core::Fx::Vec3 at[PAD_ENDS];
 	float radius = 0.0f;
@@ -78,7 +79,8 @@ struct PadInstance {
 };
 static_assert(sizeof(PadInstance) == 80);
 
-// for a wind loop that rises and a POP: what each end in sight sounds like now (the hook; nothing plays it yet)
+// for a loop that rises and a POP: what each end in sight sounds like now (the hook; nothing plays it yet). An opponent hears nothing of
+// the destination before the POP: the tear itself is the only sign (owner 2027-01-02)
 struct PadSound { int32_t unit = -1, end = 0; Core::Fx::Vec3 at; float level = 0.0f; bool pop = false; };
 
 struct PadView {
@@ -86,6 +88,8 @@ struct PadView {
 	Core::Fx::Vec3 eye;
 	float nearDist = 0.0f, midDist = 0.0f; // full detail, half detail, nothing
 	float detail = 1.0f;                   // of the quality level; 0: off
+	int32_t allyTeam = -1;                 // the viewer's
+	bool fullView = false;
 	void* ctx = nullptr;
 	bool (*seen)(void* ctx, const Core::Fx::Vec3& at) = nullptr;   // null: all
 };
