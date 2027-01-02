@@ -4,7 +4,8 @@
 // asks for the batch's normal map on texture unit 6 and the shader switch, and gives both back after the loop. Off, they
 // are two flag writes. A definition counts as shaded only while that loop is seen to run (the GL4 drawer is the one in
 // use) and its texture batch passed the table; the engine then asks plain shadows for it, and the gadget takes its
-// material off. Water reflection and refraction passes keep the stock shading, as with the Lua material.
+// material off. The water's reflection and refraction passes shade ours too: the stock shading reads texture 2 alpha, our
+// metalness, as a cut-out, so a ship's mirror image lost its walls and kept its dark metal parts as black patches.
 
 #ifndef KT1_DRAW_UNIT_ART_SHADE_H
 #define KT1_DRAW_UNIT_ART_SHADE_H
