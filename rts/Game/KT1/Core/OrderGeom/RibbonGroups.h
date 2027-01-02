@@ -144,7 +144,20 @@ struct RGroup {
 	int n = 0;
 	LuaNumber x = 0, z = 0;
 	std::vector<RLeg> legs;      // members[0]'s legs at the mean points
-	int leader = -1;             // the member nearest the centre (unit)
+	int leader = -1;             // the member nearest the centre (unit); after Add only once Settle ran
+	bool leaderStale = false;    // on the grouper's list for Settle
+	struct Sums {                // what the means are made of, in the members' order
+		int lead = -1;           // the longest member (unit), the first of them
+		LuaNumber x = 0, z = 0;
+		int head = 0;            // members at the path's head
+		std::vector<std::array<LuaNumber, 3>> leg;
+		std::vector<int> count;
+		void Add(size_t at, const RLeg& l) {
+			while (at >= leg.size()) { leg.push_back({0, 0, 0}); count.push_back(0); }
+			leg[at][0] = leg[at][0] + l.x; leg[at][1] = leg[at][1] + l.y; leg[at][2] = leg[at][2] + l.z;
+			++count[at];
+		}
+	} sums;
 	bool live = true;
 	bool keyed = false;          // in the cell lookup
 	bool released = false;       // dead and on the spare list
@@ -180,7 +193,7 @@ public:
 	std::vector<int> list;                          // live groups in the Lua list's order
 	std::unordered_map<int, REntry> entries;        // unit -> its entry
 
-	void Clear() { pool.clear(); list.clear(); entries.clear(); cells.clear(); spare.clear(); }
+	void Clear() { pool.clear(); list.clear(); entries.clear(); cells.clear(); spare.clear(); unsettled.clear(); }
 	// a dead group's handle, once nothing refers to it (its queued rebuild ran): Add takes it again
 	void Release(int h) { if (h >= 0 && !pool[h].live && pool[h].n == 0 && !pool[h].released) { pool[h].released = true; spare.push_back(h); } }
 
@@ -188,56 +201,26 @@ public:
 	// adds to those legs only; one on the closing patrol loop adds its turn of the loop in the lead's order), the centre of
 	// the members still at the path's head, the leader
 	void Fit(RGroup& g, const Pow& pw) {
-		const int n = static_cast<int>(g.members.size());
-		g.n = n;
-		if (n == 0) return;
-		LuaNumber sx = 0, sz = 0;
-		int nHead = 0;
-		std::vector<std::array<LuaNumber, 3>> sum;
-		std::vector<int> count;
+		g.n = static_cast<int>(g.members.size());
+		if (g.n == 0) return;
+		g.sums = {};
 		const REntry* ref = &entries.at(g.members[0]);
 		for (const int u : g.members) { const REntry& m = entries.at(u); if (m.legs.size() > ref->legs.size()) ref = &m; }
-		const REntry& lead = *ref;
-		const size_t ll = LoopStart(lead.legs);
-		const auto add = [&](size_t at, const RLeg& l) {
-			while (at >= sum.size()) { sum.push_back({0, 0, 0}); count.push_back(0); }
-			sum[at][0] = sum[at][0] + l.x; sum[at][1] = sum[at][1] + l.y; sum[at][2] = sum[at][2] + l.z;
-			++count[at];
-		};
-		for (const int u : g.members) {
-			REntry& m = entries.at(u);
-			const size_t ml = ll == LOOP_NONE ? LOOP_NONE : LoopStart(m.legs);
-			const bool looped = ml != LOOP_NONE && m.legs.size() - ml == lead.legs.size() - ll && ml <= ll;
-			if (!looped) {
-				m.skip = static_cast<int>(lead.legs.size() - std::min(lead.legs.size(), m.legs.size()));
-				for (size_t i = 0; i < m.legs.size(); ++i) add(i + static_cast<size_t>(m.skip), m.legs[i]);
-			} else {
-				// UI-153 R27: a member's turn of the formation's patrol loop is read in the lead's order
-				const size_t turn = LoopTurnFrom(m.legs, ml, lead.legs, ll, pw);
-				const size_t pts = m.legs.size() - 1 - ml;
-				// on the loop: its next point is the lead's loop point it walks to (none for a lead that is all the loop)
-				m.skip = static_cast<int>(ml > 0 ? ll - ml : (ll == 0 ? 0 : ll + (pts - turn) % pts));
-				for (size_t i = 0; i < ml; ++i) add(i + (ll - ml), m.legs[i]);
-				for (size_t k = 0; k < pts; ++k) add(ll + k, m.legs[ml + (k + turn) % pts]);
-				add(ll + pts, m.legs[ml + turn % pts]);   // the closing leg: back to the lead's first loop point
-			}
-			if (m.skip == 0) { sx = sx + m.x; sz = sz + m.z; ++nHead; }
+		g.sums.lead = ref->unit;
+		const size_t ll = LoopStart(ref->legs);
+		for (const int u : g.members) Sum(g, entries.at(u), *ref, ll, pw);
+		Means(g, *ref);
+		FindLeader(g, pw);
+	}
+
+	// the leaders of the groups that grew since: once for all the units added, not once for each
+	void Settle(const Pow& pw) {
+		for (const int h : unsettled) {
+			RGroup& g = pool[h];
+			if (g.leaderStale && g.n > 0) FindLeader(g, pw);
+			g.leaderStale = false;
 		}
-		const LuaNumber fh = static_cast<LuaNumber>(std::max(1, nHead));
-		g.x = sx / fh; g.z = sz / fh;
-		g.legs.clear();
-		for (size_t i = 0; i < sum.size() && i < lead.legs.size(); ++i) {
-			RLeg l = lead.legs[i];
-			const LuaNumber fn = static_cast<LuaNumber>(std::max(1, count[i]));
-			l.x = sum[i][0] / fn; l.y = sum[i][1] / fn; l.z = sum[i][2] / fn;
-			g.legs.push_back(l);
-		}
-		LuaNumber best = HUGE_VALF;
-		for (const int u : g.members) {
-			const REntry& m = entries.at(u);
-			const LuaNumber d = pw.Sq(m.x - g.x) + pw.Sq(m.z - g.z);
-			if (d < best) { best = d; g.leader = u; }
-		}
+		unsettled.clear();
 	}
 
 	// R:Add: the entry (moved in) joins a near group of its signature or starts one; returns the group's handle
@@ -287,7 +270,7 @@ public:
 			}
 		}
 		en.group = found;
-		Fit(pool[found], pw);
+		Grow(found, en, pw);
 		return found;
 	}
 
@@ -317,9 +300,65 @@ public:
 	}
 
 private:
+	// the last member has just joined: its share on top of the sums, the same figures as a whole Fit gives, as long as the
+	// longest member stays the same
+	void Grow(int h, REntry& e, const Pow& pw) {
+		RGroup& g = pool[h];
+		const auto lead = g.members.size() > 1 ? entries.find(g.sums.lead) : entries.end();
+		if (lead == entries.end() || e.legs.size() > lead->second.legs.size()) return Fit(g, pw);
+		g.n = static_cast<int>(g.members.size());
+		Sum(g, e, lead->second, LoopStart(lead->second.legs), pw);
+		Means(g, lead->second);
+		if (!g.leaderStale) unsettled.push_back(h);
+		g.leaderStale = true;
+	}
+
+	static void Sum(RGroup& g, REntry& m, const REntry& lead, size_t ll, const Pow& pw) {
+		RGroup::Sums& sums = g.sums;
+		const size_t ml = ll == LOOP_NONE ? LOOP_NONE : LoopStart(m.legs);
+		const bool looped = ml != LOOP_NONE && m.legs.size() - ml == lead.legs.size() - ll && ml <= ll;
+		if (!looped) {
+			m.skip = static_cast<int>(lead.legs.size() - std::min(lead.legs.size(), m.legs.size()));
+			for (size_t i = 0; i < m.legs.size(); ++i) sums.Add(i + static_cast<size_t>(m.skip), m.legs[i]);
+		} else {
+			// UI-153 R27: a member's turn of the formation's patrol loop is read in the lead's order
+			const size_t turn = LoopTurnFrom(m.legs, ml, lead.legs, ll, pw);
+			const size_t pts = m.legs.size() - 1 - ml;
+			// on the loop: its next point is the lead's loop point it walks to (none for a lead that is all the loop)
+			m.skip = static_cast<int>(ml > 0 ? ll - ml : (ll == 0 ? 0 : ll + (pts - turn) % pts));
+			for (size_t i = 0; i < ml; ++i) sums.Add(i + (ll - ml), m.legs[i]);
+			for (size_t k = 0; k < pts; ++k) sums.Add(ll + k, m.legs[ml + (k + turn) % pts]);
+			sums.Add(ll + pts, m.legs[ml + turn % pts]);   // the closing leg: back to the lead's first loop point
+		}
+		if (m.skip == 0) { sums.x = sums.x + m.x; sums.z = sums.z + m.z; ++sums.head; }
+	}
+
+	static void Means(RGroup& g, const REntry& lead) {
+		const RGroup::Sums& sums = g.sums;
+		const LuaNumber fh = static_cast<LuaNumber>(std::max(1, sums.head));
+		g.x = sums.x / fh; g.z = sums.z / fh;
+		g.legs.clear();
+		for (size_t i = 0; i < sums.leg.size() && i < lead.legs.size(); ++i) {
+			RLeg l = lead.legs[i];
+			const LuaNumber fn = static_cast<LuaNumber>(std::max(1, sums.count[i]));
+			l.x = sums.leg[i][0] / fn; l.y = sums.leg[i][1] / fn; l.z = sums.leg[i][2] / fn;
+			g.legs.push_back(l);
+		}
+	}
+
+	void FindLeader(RGroup& g, const Pow& pw) const {
+		LuaNumber best = HUGE_VALF;
+		for (const int u : g.members) {
+			const REntry& m = entries.at(u);
+			const LuaNumber d = pw.Sq(m.x - g.x) + pw.Sq(m.z - g.z);
+			if (d < best) { best = d; g.leader = u; }
+		}
+	}
+
 	using Key = std::tuple<bool, std::vector<int>, LuaNumber, LuaNumber>;   // (air, the order ids), floor(x / R), floor(z / R)
 	std::map<Key, std::vector<int>> cells;
 	std::vector<int> spare;                         // released handles
+	std::vector<int> unsettled;                     // groups whose leader Settle has yet to find
 
 	Key KeyOf(const REntry& e, LuaNumber x, LuaNumber z) const {
 		std::vector<int> sig{e.legs.back().id};   // bug-queue-lines: the last order only, which a member further along shares

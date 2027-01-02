@@ -469,6 +469,7 @@ private:
 			REntry e;
 			if (rd.Entry(u, curMaxCmds, e)) Queue(grouper.Add(std::move(e), pw));
 		}
+		grouper.Settle(pw);
 		leadersStale = true;
 		regroups += 1;
 	}
@@ -477,6 +478,7 @@ private:
 		if (grouper.entries.count(u) != 0) Queue(grouper.Remove(u, pw));
 		REntry e;
 		if (inSet.count(u) != 0 && rd.Entry(u, curMaxCmds, e)) Queue(grouper.Add(std::move(e), pw));
+		grouper.Settle(pw);
 		ferryScan = true;                 // a guard order on a beacon shows its route
 		leadersStale = true;
 	}

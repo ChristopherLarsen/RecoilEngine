@@ -32,6 +32,7 @@
 #include "Game/KT1/Core/DrawHost/PictureReuse.h" // KT1 hook: HUD picture reuse
 #include "Game/KT1/Core/HudKit/UnitPicture.h" // KT1 hook: unit pictures
 #include "Game/KT1/Host/UiLooks.h" // KT1 hook: kept GL state
+#include "Game/KT1/Host/UnitPictures.h" // KT1 hook: unit pictures
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "RmlUi_Renderer_GL3_Recoil.h"
 #include <bit>
@@ -806,6 +807,7 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 
 RenderInterface_GL3_Recoil::~RenderInterface_GL3_Recoil()
 {
+	KT1::UnitPictures::Drop(); // KT1 hook: unit pictures
 	Gfx::DestroyFramebuffer(reuse->asideLayer); // KT1 hook: HUD picture reuse
 	Gfx::DestroyFramebuffer(reuse->asidePicture);
 	if (fullscreen_quad_geometry) {
@@ -1560,16 +1562,18 @@ RenderInterface_GL3_Recoil::DrawToClipMask(Rml::ClipMaskOperation operation, Rml
 
 Rml::TextureHandle RenderInterface_GL3_Recoil::LoadTexture(Rml::Vector2i& texture_dimensions, const Rml::String& source)
 {
+	// KT1 hook: a unit's picture gets its light and sharp detail levels here (Core/HudKit/UnitPicture.h), mostly while the match loads
+	if (KT1::Core::HudKit::UnitPicture::Is(source)) {
+		auto lit = KT1::UnitPictures::Take(source);
+		if (lit.texture == 0) lit = KT1::UnitPictures::Make(source);
+		if (lit.texture != 0) {
+			texture_dimensions = {lit.width, lit.height};
+			return lit.texture;
+		}
+	}
 	CBitmap bmp;
 	if (!bmp.Load(source)) {
 		return false;
-	}
-	// KT1 hook: a unit's picture gets its light and sharp detail levels here (Core/HudKit/UnitPicture.h)
-	namespace UnitPicture = KT1::Core::HudKit::UnitPicture;
-	if (UnitPicture::Is(source) && !bmp.compressed && bmp.channels == 4 && bmp.GetDataTypeSize() == 1) {
-		const auto lit = UnitPicture::WithGlow(bmp.GetRawMem(), bmp.xsize, bmp.ysize);
-		texture_dimensions = {lit.width, lit.height};
-		return CBitmap(lit.rgba.data(), lit.width, lit.height).CreateMipMapTexture(0.0f, UnitPicture::SHARPEN);
 	}
 	texture_dimensions.x = bmp.xsize;
 	texture_dimensions.y = bmp.ysize;

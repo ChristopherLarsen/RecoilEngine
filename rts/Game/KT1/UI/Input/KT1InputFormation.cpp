@@ -699,21 +699,32 @@ private:
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		DrawShape::SunLit(I::GHOST_COLOUR, alpha);
+		struct Copy { int def; float x, y, z; };
+		std::vector<Copy> copies;
+		std::map<int, DrawShape::Rise> rises;   // by type
 		for (const auto& slot: plan.slots) {
 			const auto facts = U::Seen(slot.id);
 			if (!facts.valid || facts.beingBuilt || facts.team != team || facts.def <= 0) continue;
-			const auto rise = DrawShape::RiseOf(facts.def);
+			auto known = rises.find(facts.def);
+			if (known == rises.end()) known = rises.emplace(facts.def, DrawShape::RiseOf(facts.def)).first;
+			const auto& rise = known->second;
 			const float y = I::GhostHeight(U::Height(slot.x, slot.z), rise.sizeY, rise.elevation);
 			if (DrawShape::PastCutoff(slot.id, slot.x, y, slot.z)) continue;
 			const auto screen = HudScene::OnScreen({slot.x, y, slot.z});
 			if (screen.z >= 1.0f || screen.x < 0 || screen.x > view.width || screen.y < 0 || screen.y > view.height) continue;
-			glPushMatrix();
-			glTranslatef(slot.x, y, slot.z);
-			glRotatef(yaw, 0.0f, 1.0f, 0.0f);
-			DrawShape::UnitDef(facts.def, team, true, false);
-			glPopMatrix();
-			++ghosts;
+			copies.push_back({facts.def, slot.x, y, slot.z});
 		}
+		if (!copies.empty()) {
+			const DrawShape::Copies models;
+			for (const auto& c: copies) {
+				glPushMatrix();
+				glTranslatef(c.x, c.y, c.z);
+				glRotatef(yaw, 0.0f, 1.0f, 0.0f);
+				models.Draw(c.def);
+				glPopMatrix();
+			}
+		}
+		ghosts = static_cast<int>(copies.size());
 		glPopAttrib();
 	}
 

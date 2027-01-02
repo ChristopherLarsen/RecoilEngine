@@ -90,6 +90,7 @@ const MissileLook* StrategicRule::InterceptorNear(int missile, const Vec3& at) c
 
 void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 	tacticalFrom[m.id] = m;
+	if (m.resumed != 0) return;
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
 	const Vec3 at = LaunchPlace(m);
 	if (const MissileLook* own = large.MissileOf(MissileKind::Tactical, DefName(m.ownerDef)); own != nullptr && !own->launch.empty())

@@ -199,6 +199,7 @@ bool Merge(ScorchState& s, const ScorchConfig& c, float x, float z, float now, D
 	old->born = now;
 	old->alpha = old->alpha0;
 	Simple(out, DecalOp::Alpha, MarkKind::Scorch, old->handle, old->alpha);
+	out.requests.back().lifeS = old->life;
 	++s.stats.merged;
 	return true;
 }

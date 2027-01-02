@@ -47,7 +47,7 @@ int32_t DefOf(const RelayEnv& env, int32_t unit) {
 	return env.world.unit(env.world.ctx, unit, u) ? u.defId : -1;
 }
 
-void Launch(const RelayEnv& env, int32_t id, const MissileIn& m) {
+void Launch(const RelayEnv& env, int32_t id, const MissileIn& m, bool resumed = false) {
 	StrategicLaunch e;
 	e.id = id;
 	e.team = m.team;
@@ -68,7 +68,61 @@ void Launch(const RelayEnv& env, int32_t id, const MissileIn& m) {
 	e.ringElmos = m.outerRadiusUnits * env.c.map_unit;
 	e.sy = m.sy;
 	e.hasHeight = m.hasStart;
+	e.resumed = resumed;
 	env.out.Raise(e);
+}
+
+void LaunchTactical(const RelayEnv& env, int32_t id, const MissileIn& m, bool resumed = false) {
+	TacticalLaunch e;
+	e.id = id;
+	e.allyTeam = m.allyTeam;
+	e.sx = m.sx;
+	e.sz = m.sz;
+	e.x = m.x;
+	e.z = m.z;
+	e.team = m.team;
+	e.ownerDef = DefOf(env, m.owner);
+	e.seenLaunch = SeenGround(env, m.sx, m.sz);
+	e.sy = m.sy;
+	e.hasHeight = m.hasStart;
+	e.resumed = resumed;
+	env.out.Raise(e);
+}
+
+void LaunchInterceptor(const RelayEnv& env, const InterceptorIn& i, bool resumed = false) {
+	StrategicInterceptor e;
+	e.id = i.id;
+	e.missile = IdOf(env.s, i.targetKey);
+	e.defenceAlly = i.allyTeam;
+	e.sx = i.sx;
+	e.sz = i.sz;
+	e.launchStep = i.launchStep;
+	e.team = i.team;
+	e.ownerDef = DefOf(env, i.owner);
+	e.hasTube = i.hasTube;
+	e.tubeX = i.tubeX;
+	e.tubeY = i.tubeY;
+	e.tubeZ = i.tubeZ;
+	e.wayX = i.wayX;
+	e.wayY = i.wayY;
+	e.wayZ = i.wayZ;
+	e.frontX = i.frontX;
+	e.frontZ = i.frontZ;
+	e.resumed = resumed;
+	env.out.Raise(e);
+}
+
+// the first step after a load: what was told before the save, also of one that ends in this very step
+void Retell(const RelayEnv& env, std::span<const MissileIn> missiles, std::span<const InterceptorIn> interceptors) {
+	env.s.retell = false;
+	for (const TrackedMissile& t : env.s.tracked) {
+		const auto m = std::find_if(missiles.begin(), missiles.end(), [&](const MissileIn& in) { return in.key == t.key; });
+		if (m == missiles.end()) continue;
+		if (m->strategic != 0) Launch(env, t.id, *m, true);
+		else if (t.launched != 0) LaunchTactical(env, t.id, *m, true);
+	}
+	for (const InterceptorIn& i : interceptors)
+		if (std::find(env.s.interceptors.begin(), env.s.interceptors.end(), i.id) != env.s.interceptors.end()) LaunchInterceptor(env, i, true);
 }
 
 void NewMissiles(const RelayEnv& env, std::span<const MissileIn> missiles) {
@@ -112,25 +166,7 @@ void Interceptors(const RelayEnv& env, std::span<const InterceptorIn> intercepto
 		if (i.end != MissileEnd::Flying) continue;
 		if (std::find(known.begin(), known.end(), i.id) == known.end()) {
 			known.push_back(i.id);
-			StrategicInterceptor e;
-			e.id = i.id;
-			e.missile = IdOf(env.s, i.targetKey);
-			e.defenceAlly = i.allyTeam;
-			e.sx = i.sx;
-			e.sz = i.sz;
-			e.launchStep = i.launchStep;
-			e.team = i.team;
-			e.ownerDef = DefOf(env, i.owner);
-			e.hasTube = i.hasTube;
-			e.tubeX = i.tubeX;
-			e.tubeY = i.tubeY;
-			e.tubeZ = i.tubeZ;
-			e.wayX = i.wayX;
-			e.wayY = i.wayY;
-			e.wayZ = i.wayZ;
-			e.frontX = i.frontX;
-			e.frontZ = i.frontZ;
-			env.out.Raise(e);
+			LaunchInterceptor(env, i);
 		}
 		env.out.Raise(StrategicInterceptorPos{i.id, i.x, i.z, env.step, i.hasTarget, i.mx, i.mz});
 	}
@@ -150,19 +186,7 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 	const bool followed = t.launched != 0;       // it has a progress from an earlier step
 	if (!followed) {
 		t.launched = 1;
-		TacticalLaunch e;
-		e.id = t.id;
-		e.allyTeam = m.allyTeam;
-		e.sx = m.sx;
-		e.sz = m.sz;
-		e.x = m.x;
-		e.z = m.z;
-		e.team = m.team;
-		e.ownerDef = DefOf(env, m.owner);
-		e.seenLaunch = SeenGround(env, m.sx, m.sz);
-		e.sy = m.sy;
-		e.hasHeight = m.hasStart;
-		env.out.Raise(e);
+		LaunchTactical(env, t.id, m);
 	}
 	const float span = static_cast<float>(std::max(1, m.hitStep - m.launchStep));
 	float p = std::max(0.0f, std::min(1.0f, static_cast<float>(env.step - m.launchStep) / span));
@@ -260,6 +284,7 @@ void RelayStrategic(StrategicState& s, const StrategicConfig& c, std::span<const
 	std::span<const InterceptorIn> interceptors, std::span<const RedirectIn> redirects, int32_t step, const WorldQuery& world,
 	FxOutput& out) {
 	const RelayEnv env{s, c, step, world, out};
+	if (s.retell) Retell(env, missiles, interceptors);
 	NewMissiles(env, missiles);
 	Redirections(env, redirects);
 	Interceptors(env, interceptors);

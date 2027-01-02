@@ -15,6 +15,13 @@ enum class Align { Left, Right, Centre, Middle };               // Middle: centr
 
 void Rect(const Rgba& colour, const Box& box);
 void Text(const std::string& text, float x, float y, float size, const Rgba& colour, Align align = Align::Left);   // outlined
+class Texts {                                                   // while it lives, Text gathers; all of them are drawn at its end
+public:
+	Texts();
+	~Texts();
+	Texts(const Texts&) = delete;
+	Texts& operator=(const Texts&) = delete;
+};
 float TextWidth(const std::string& text);                       // at size 1
 void Image(const std::string& file, const Box& box);            // gl.Texture(file)
 void BuildPicture(int def, const Box& box);                     // gl.Texture("#id")

@@ -7,9 +7,11 @@
 #define KT1_FX_BUILD_SYSTEM_H
 
 #include <array>
+#include <future>
 #include <map>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -96,8 +98,12 @@ private:
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);
-	struct ModelSkin { std::vector<SkinPoint> points; Rim rim; };
-	const ModelSkin& SkinOf(int defId);       // SkinLoad.cpp
+	struct ModelSkin {
+		std::vector<SkinPoint> points;
+		Rim rim;
+		std::future<std::pair<std::vector<SkinPoint>, Rim>> work;   // under way on a thread of its own; its end waits for it
+	};
+	const ModelSkin& SkinOf(int defId);       // SkinLoad.cpp: empty for the first pictures of a type
 	void StepReclaimEnds(const DrawContext& ctx);
 	void StepFinishes(const DrawContext& ctx);
 	void GatherFrames(const DrawContext& ctx);

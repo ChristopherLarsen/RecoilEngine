@@ -15,6 +15,7 @@ class LobbySocket {
 public:
 	virtual ~LobbySocket() = default;                 // closes
 	virtual bool Connected() = 0;
+	virtual bool Failed(std::string&) { return false; }   // true: it will never connect, and why
 	virtual int Send(std::string_view bytes) = 0;     // how many went; -1: closed
 	virtual int Receive(char* to, int most) = 0;      // how many came; 0: none now, -1: closed
 };

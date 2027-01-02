@@ -6,6 +6,9 @@
 #include "System/Net/Socket.h"
 #include "lib/luasocket/src/restrictions.h"
 
+#include <atomic>
+#include <thread>
+
 namespace KT1::Front::LobbyNet {
 namespace {
 
@@ -68,6 +71,50 @@ private:
 	Endpoint target;
 };
 
+// a host given by name: the system's lookup can take many seconds, so it runs on a thread of its own and nobody waits for it
+class NamedSocket final: public F::LobbySocket {
+public:
+	NamedSocket(const std::string& name, int port): host(name), lookup(std::make_shared<Lookup>()) {
+		std::thread([name, port, to = lookup] {
+			asio::error_code e;
+			std::remove_reference_t<decltype(netcode::netservice)> service;
+			asio::ip::tcp::resolver resolver(service);
+			const asio::ip::tcp::resolver::query query(asio::ip::tcp::v4(), name, std::to_string(port));
+			const auto it = resolver.resolve(query, e);
+			if (e) to->error = e.message();
+			else if (it == asio::ip::tcp::resolver::iterator()) to->error = "host not found";
+			else to->target = *it;
+			to->done.store(true, std::memory_order_release);
+		}).detach();
+	}
+	bool Connected() override {
+		if (open == nullptr && error.empty() && lookup->done.load(std::memory_order_acquire)) {
+			if (lookup->error.empty()) {
+				if (luaSocketRestrictions != nullptr) luaSocketRestrictions->addIP(host.c_str(), lookup->target.address().to_string().c_str());
+				open = std::make_unique<Socket>(lookup->target);
+				if (!open->Begin(error)) open.reset();
+			} else error = lookup->error;
+		}
+		return open != nullptr && open->Connected();
+	}
+	bool Failed(std::string& why) override {
+		if (!error.empty()) why = error;
+		return !error.empty();
+	}
+	int Send(std::string_view bytes) override { return open == nullptr ? 0 : open->Send(bytes); }
+	int Receive(char* to, int most) override { return open == nullptr ? 0 : open->Receive(to, most); }
+
+private:
+	struct Lookup {                              // shared with the thread, which may outlive the socket
+		std::atomic<bool> done = false;
+		Endpoint target;
+		std::string error;
+	};
+	std::string host, error;
+	std::shared_ptr<Lookup> lookup;
+	std::unique_ptr<Socket> open;
+};
+
 class Listener final: public F::LobbyListener {
 public:
 	Listener(): acceptor(netcode::netservice) {}
@@ -93,24 +140,6 @@ private:
 	asio::ip::tcp::acceptor acceptor;
 };
 
-bool Resolve(const std::string& host, int port, Endpoint& out, std::string& error) {
-	asio::error_code e;
-	const auto address = asio::ip::address::from_string(host, e);
-	if (!e) {
-		out = Endpoint(address, static_cast<unsigned short>(port));
-		return true;
-	}
-	asio::ip::tcp::resolver resolver(netcode::netservice);
-	const asio::ip::tcp::resolver::query query(asio::ip::tcp::v4(), host, std::to_string(port));
-	const auto it = resolver.resolve(query, e);
-	if (e || it == asio::ip::tcp::resolver::iterator()) {
-		error = e ? e.message() : "host not found";
-		return false;
-	}
-	out = *it;
-	if (luaSocketRestrictions != nullptr) luaSocketRestrictions->addIP(host.c_str(), out.address().to_string().c_str());
-	return true;
-}
 bool Port(int port, std::string& error) {
 	if (port >= 0 && port <= 0xFFFF) return true;   // DESIGN: the ports there are
 	error = "no such port";
@@ -136,9 +165,10 @@ std::unique_ptr<F::LobbySocket> Connect(const std::string& host, int port, std::
 		error = "connect denied";
 		return nullptr;
 	}
-	Endpoint target;
-	if (!Resolve(host, port, target, error)) return nullptr;
-	auto out = std::make_unique<Socket>(target);
+	asio::error_code named;
+	const auto address = asio::ip::address::from_string(host, named);
+	if (named) return std::make_unique<NamedSocket>(host, port);
+	auto out = std::make_unique<Socket>(Endpoint(address, static_cast<unsigned short>(port)));
 	if (!out->Begin(error)) return nullptr;
 	return out;
 }

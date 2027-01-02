@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "HudKit.h"
+#include <functional>
 #include <optional>
 
 struct WeaponDef;
@@ -54,6 +55,8 @@ std::optional<Feature> FeatureOf(lua_State* L, int feature);
 struct Order { int id = 0; unsigned tag = 0; std::vector<float> params; bool internal = false; unsigned char options = 0; };
 bool CanReadOrders(lua_State* L, int unit);                               // Orders access only, independent of queue contents
 std::vector<Order> Orders(lua_State* L, int unit, int most = -1);          // Spring.GetUnitCommands
+struct OrderView { int id; unsigned tag; unsigned char options; const float* params; size_t count; };
+void EachOrder(lua_State* L, int unit, const std::function<void(size_t, const OrderView&)>& see);   // Orders without a copy; the view ends with the call
 std::vector<Order> ShownOrders(lua_State* L, int unit, int most = -1);     // without an armed builder's hidden steps (hidden_steps.lua)
 std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands
 std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding

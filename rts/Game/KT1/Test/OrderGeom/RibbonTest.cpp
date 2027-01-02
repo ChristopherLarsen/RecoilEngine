@@ -932,3 +932,33 @@ KT1_CASE("RIBBON-PATROL-NEXT", "bug-queue-lines: a patrolling unit's queue is tu
 	PatrolNext(none);
 	KT1_CHECK(none[0].x == 0 && none[1].x == 100);
 }
+
+KT1_CASE("RIBBON-GROUP-GROWS", "a group that grows one unit at a time has the figures of one fitted whole, to the last bit, with a new longest member and with a loop") {
+	constexpr int MOVE = 10, PATROL = 15;
+	const auto entry = [&](int unit, int passed, bool loop) {
+		REntry e;
+		e.unit = unit; e.x = 900 + unit * 7.3; e.z = 1000 + (unit % 7) * 11.1;
+		for (int i = passed; i < 5; ++i) {
+			RLeg l; l.id = loop ? PATROL : MOVE; l.fam = Fam::Movement; l.centred = loop;
+			l.x = 1000 + i * 310.7 + (unit % 3) * 0.7; l.y = unit * 0.1; l.z = 1200 + (i % 2) * 433.3 - (unit % 5) * 0.3;
+			e.legs.push_back(l);
+		}
+		if (loop) { RLeg l = e.legs.front(); l.closing = true; e.legs.push_back(l); }
+		return e;
+	};
+	for (const bool loop : {false, true}) {
+		RibbonGrouper g;
+		for (int u = 0; u < 60; ++u) {
+			const int h = g.Add(entry(u, loop ? 0 : (u < 9 ? 3 : u % 4), loop), PW);   // 9 and 12 are longer than all before them
+			g.Settle(PW);
+			RGroup whole = g.pool[h];
+			g.Fit(whole, PW);
+			const RGroup& grown = g.pool[h];
+			bool same = grown.n == whole.n && grown.x == whole.x && grown.z == whole.z && grown.leader == whole.leader && grown.legs.size() == whole.legs.size();
+			for (size_t i = 0; same && i < whole.legs.size(); ++i)
+				same = grown.legs[i].x == whole.legs[i].x && grown.legs[i].y == whole.legs[i].y && grown.legs[i].z == whole.legs[i].z;
+			KT1_CHECK(same);
+		}
+		KT1_CHECK_EQ(g.list.size(), static_cast<size_t>(1));
+	}
+}

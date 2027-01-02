@@ -189,7 +189,7 @@ void Textured(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, const Bea
 			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a hit point's numbers are of its builder, target and millisecond
 		bool basePick = false;
 		Skin drawn = b.skin;
-		if (b.rises && drawn.rim != nullptr)   // another race helps: what is up of it is the top of the model
+		if (b.rises && drawn.rim != nullptr && !drawn.rim->reach.empty())   // another race helps: what is up of it is the top of the model
 			drawn.origin.y -= Core::UnitMaterial::Sunk(w.targetBuild, drawn.rim->top, Core::UnitMaterial::FireOver(drawn.origin.y, drawn.rim->top));
 		const Vec3 raw = Contact(c, w, faction, same ? &*zap : nullptr, s.random, b.capAxis, &basePick, drawn);
 		Vec3 next = raw;
