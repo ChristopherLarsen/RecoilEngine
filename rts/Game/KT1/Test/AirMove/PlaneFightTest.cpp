@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Move/ElevationControl.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#if __has_include("Game/KT1/Test/AirMove/PlaneFightRig.slice.inc")
 namespace {
 namespace At30 {
 constexpr int STEPS = 30;
@@ -35,3 +36,6 @@ KT1_RATE_CASE("PLANE-FIGHT-LONG-TURN", "after 9.8 s of turning it flies straight
 KT1_RATE_CASE("PLANE-FIGHT-TRAIL", "behind an aircraft that flies its way it keeps a second of flight as gap") { AT_BOTH_RATES(Trail); }
 KT1_RATE_CASE("PLANE-FIGHT-MAP-EDGE", "after an aircraft off the map it turns back to the middle until 4.9 inside") { AT_BOTH_RATES(Edge); }
 KT1_RATE_CASE("PLANE-FIGHT-LOOP", "a heavy bomber is back over a standing target after about 6.6 s") { AT_BOTH_RATES(Loop); }
+#else
+KT1_CASE("PLANE-FIGHT", "needs the game's tools/engine/core_tests.py that cuts KT1 slices (c9c53343f7 or later)") { KT1_CHECK(false); }
+#endif
