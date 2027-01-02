@@ -92,6 +92,9 @@ CR_REG_METADATA(KT1::Core::Recoil::Tilt, (CR_MEMBER(rx), CR_MEMBER(rz), CR_MEMBE
 CR_BIND(KT1::Core::Move::HoverLean::State, )
 CR_REG_METADATA(KT1::Core::Move::HoverLean::State, (CR_MEMBER(wobOffX), CR_MEMBER(wobOffZ), CR_MEMBER(wobVelX), CR_MEMBER(wobVelZ), CR_MEMBER(wobTgtX), CR_MEMBER(wobTgtZ), CR_MEMBER(prevVelX), CR_MEMBER(prevVelZ), CR_MEMBER(rng)))
 
+CR_BIND(KT1::Core::Move::GiantWay::Track, )
+CR_REG_METADATA(KT1::Core::Move::GiantWay::Track, (CR_MEMBER(goalX), CR_MEMBER(goalZ), CR_MEMBER(budget), CR_MEMBER(spent), CR_MEMBER(ax), CR_MEMBER(az), CR_MEMBER(bx), CR_MEMBER(bz), CR_MEMBER(lastX), CR_MEMBER(lastZ), CR_MEMBER(aimX), CR_MEMBER(aimZ), CR_MEMBER(next), CR_MEMBER(started), CR_MEMBER(aims)))
+
 CR_BIND_DERIVED(CSupComGroundMoveType, CGroundMoveType, (nullptr))
 CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(baseTurnRate),
@@ -254,6 +257,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scDetourStage),
 	CR_MEMBER(scDetourCheckFrame),
 	CR_MEMBER(scDetourPastFrame),
+	CR_MEMBER(giantTrack),
 	CR_MEMBER(goalRadiusParam),
 	CR_MEMBER(gqKey),
 	CR_MEMBER(gqDoneKey),
@@ -2499,12 +2503,60 @@ bool CSupComGroundMoveType::CoverCrossAim(const float3& opos, float3& aim)
 	return LineFits(opos, aim, true);
 }
 
+// A giant walks through buildings (MoveDef::supcomIgnoreStructures); on its way to `target` it skirts the large ones where that is a small
+// effort (owner, 2027-01-02; Core/Move/GiantWay.h). Where to steer instead; `target` itself: straight on, as every other unit
+// and as with mod option SupComGiantSkirt=0. Worker threads call this: it writes this mover's own values only
+float3 CSupComGroundMoveType::GiantAim(const float3& target, const float3& opos)
+{
+	namespace GW = KT1::Core::Move::GiantWay;
+	static const SupComSimSwitch::Switch on{"SupComGiantSkirt", true};
+	const MoveDef* md = owner->moveDef;
+	if (!on || md == nullptr || !md->supcomIgnoreStructures || progressState != Active)
+		return target;
+
+	const GW::Point p{opos.x, opos.z}, to{target.x, target.z};
+	if (GW::Follow(giantTrack, p, {goalPos.x, goalPos.z}, to, gs->frameNum)) {
+		constexpr float REACH = GW::STEPS * GW::CELL + GW::LANES * GW::CELL;
+		const float half = std::min(footprintX, footprintZ) * 0.5f;
+		const float3 ahead = (target - opos) * XZVector;
+		const float look = std::min(ahead.Length2D(), REACH);
+		const float3 mid = opos + float3(ahead).SafeNormalize2D() * (look * 0.5f);
+
+		std::vector<GW::Box> boxes;
+		QuadFieldQuery q;
+		q.threadOwner = ThreadPool::GetThreadNum();
+		quadField.GetImmobileUnitsExact(q, mid, look * 0.5f + GW::LANES * GW::CELL + half);
+		for (const CUnit* u: *q.units) {
+			if (!u->immobile || u->isDead || !GW::Large(u->xsize, u->zsize))
+				continue;
+			boxes.push_back({u->pos.x, u->pos.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f});
+		}
+		GW::Look(giantTrack, p, boxes, half, gs->frameNum, GAME_SPEED);
+
+		// only where the ground is open on the way there and from there on
+		if (giantTrack.aims) {
+			const float3 aim(giantTrack.aimX, 0.0f, giantTrack.aimZ);
+			const float3 on2 = (target - aim) * XZVector;
+			const float3 then = aim + on2 * std::min(1.0f, REACH / std::max(on2.Length2D(), 1.0f));
+			giantTrack.aims = LineFits(opos, aim, false, true) && LineFits(aim, then, false, true);
+		}
+	}
+	return giantTrack.aims? float3(giantTrack.aimX, target.y, giantTrack.aimZ): target;
+}
+
 void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos)
 {
 	// FRM-006: a follower steers straight at the place that moves with its leader; on the place it keeps its heading
 	if (FollowingLeader()) {
-		if (followAim.SqDistance2D(opos) > Square(float(SQUARE_SIZE)))
-			CGroundMoveType::SetWaypointDir(TrafficAim(followAim, opos), opos);
+		if (followAim.SqDistance2D(opos) > Square(float(SQUARE_SIZE))) {
+			// a giant in a row looks along its own way to its end place, as far as the moving place lies that way too
+			float3 aim = followAim;
+			if (const float3 way = goalPos - opos, place = followAim - opos; way.dot2D(place) > 0.7f * way.Length2D() * place.Length2D()) {   // DESIGN: 45 degrees
+				if (const float3 giant = GiantAim(goalPos, opos); giantTrack.aims)
+					aim = giant;
+			}
+			CGroundMoveType::SetWaypointDir(TrafficAim(aim, opos), opos);
+		}
 		return;
 	}
 
@@ -2561,7 +2613,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	// SupComRouteFollow (PTH-007 v2 R2): steer at the aim point the follower chose (single-threaded, before this pass); the
 	// direct-to-goal and smoothing shortcuts are not used: the aim point is the farthest of the next route points in a straight line
 	if (RouteFollowOn() && rfActive && rfAimIdx >= 0 && progressState == Active) {
-		const float3 target = FitWaypoint(rfAim);
+		const float3 target = GiantAim(FitWaypoint(rfAim), opos);
 		CGroundMoveType::SetWaypointDir(OffWall(GapQueueTarget(rfAim, opos, target), target, opos), opos);
 		return;
 	}
@@ -2572,7 +2624,8 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 			scLogTarget = goalPos;
 			LOG("[SupComSteer] f=%d unit %d direct to goal (%.0f, %.0f) from (%.0f, %.0f)", gs->frameNum, owner->id, goalPos.x, goalPos.z, opos.x, opos.z);
 		}
-		CGroundMoveType::SetWaypointDir(OffWall((gqKey >= 0 && gqWidth > 0.0f)? GapQueueTarget(goalPos, opos, goalPos): TrafficAim(goalPos, opos), goalPos, opos), opos);
+		const float3 aim = GiantAim(goalPos, opos);
+		CGroundMoveType::SetWaypointDir(OffWall((gqKey >= 0 && gqWidth > 0.0f)? GapQueueTarget(goalPos, opos, goalPos): TrafficAim(aim, opos), aim, opos), opos);
 		return;
 	}
 
@@ -2603,6 +2656,13 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	if (!target.same(cwp) && target.SqDistance2D(opos) < Square(SQUARE_SIZE * 0.5f))
 		TriggerSkipWayPoint();
 
+	if (gqKey < 0) {
+		const float3 aim = GiantAim(target, opos);
+		// beside a building the path's own points fall behind: on past them, one a frame
+		if (giantTrack.aims && cwp.y != -1.0f && cwp.SqDistance2D(goalPos) > Square(SQUARE_SIZE) && ((cwp - opos) * XZVector).dot((target - opos) * XZVector) < 0.0f)
+			TriggerSkipWayPoint();
+		target = aim;
+	}
 	CGroundMoveType::SetWaypointDir(OffWall((gqKey < 0)? TrafficAim(target, opos): GapQueueTarget(cwp, opos, target), target, opos), opos);
 }
 
