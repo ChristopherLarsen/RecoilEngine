@@ -3,6 +3,7 @@
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Game/KT1/Core/MatchGuard/CheatArgs.h"
+#include "Game/KT1/Core/MatchGuard/PathSums.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -322,4 +323,19 @@ KT1_CASE("MATCHGUARD-PAUSE-LEAVE", "recheck 01-019: a player who leaves while ho
 	KT1_CHECK(!p.Left(1));
 	p.Set(KT1::Core::MatchGuard::PauseOwner::NONE, true);   // the host interface's pause has no player
 	KT1_CHECK(!p.Left(0) && !p.Left(1));
+}
+
+KT1_CASE("GUARD-PATH-SUMS", "players with different map data do not start together, and one who comes back with other data stays out") {
+	KT1_CHECK(!SplitOf({}));
+	KT1_CHECK(!SplitOf({{0, 7}}));
+	KT1_CHECK(!SplitOf({{0, 7}, {1, 7}, {2, 7}}));
+	KT1_CHECK(SplitOf({{0, 7}, {1, 8}}) == (PathSplit{1, 0}));            // two players: both are named
+	KT1_CHECK(SplitOf({{0, 8}, {1, 7}, {2, 7}}) == (PathSplit{0, 1}));    // the one on its own is named first, wherever it stands
+	KT1_CHECK(SplitOf({{3, 7}, {4, 7}, {6, 8}}) == (PathSplit{6, 3}));
+	KT1_CHECK(!SplitOf({{0, 7}, {1, NO_SUM}}));                             // not sent, or no file could be written: nothing to compare
+	KT1_CHECK(!SplitOf({{0, NO_SUM}, {1, NO_SUM}}));
+	KT1_CHECK(SplitOf({{0, NO_SUM}, {1, 7}, {2, 8}}) == (PathSplit{2, 1}));
+	KT1_CHECK(MayReturn({{0, 7}, {1, 7}}, 7));
+	KT1_CHECK(!MayReturn({{0, 7}, {1, 7}}, 8));
+	KT1_CHECK(MayReturn({{0, 7}, {1, 7}}, NO_SUM) && MayReturn({}, 8) && MayReturn({{0, NO_SUM}}, 8));
 }
