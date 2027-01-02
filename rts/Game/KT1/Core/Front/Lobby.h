@@ -485,7 +485,12 @@ private:
 	}
 	// an army's race, team or colour; false: not possible
 	bool Change(RoomPlayer& p, const std::string& what, const Value& v) const {
-		if (what == "faction") p.faction = world.catalog->SideName(v.Text());
+		if (what == "faction") {
+			const std::string side = world.catalog->SideName(v.Text());
+			const auto& sides = world.catalog->sides;
+			if (side != "Random" && std::find(sides.begin(), sides.end(), side) == sides.end()) return false;
+			p.faction = side;
+		}
 		else if (what == "team") p.team = v.Int(1);
 		else if (what == "colour") {
 			const int colour = v.Int(0);

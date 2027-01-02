@@ -1055,7 +1055,7 @@ void HudBuild::SelectionChanged() {
 	std::vector<int> list;
 	for (const int u: M::Selection()) {
 		const auto* def = U::Of(L, u);
-		if (def != nullptr && def->factory && repeatSeen.insert(u).second) list.push_back(u);
+		if (def != nullptr && def->factory && repeatSelect.Starts(u, U::Rule(u, B::REPEAT_GIVEN).has_value(), M::Frame())) list.push_back(u);
 	}
 	U::Give(L, list, U::CMD_REPEAT_ID, {1.0f});
 }

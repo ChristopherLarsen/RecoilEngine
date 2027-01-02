@@ -69,6 +69,8 @@ void CDemoRecorder::SetStream()
 	demoStreams[isServerDemo].reserve(8 * 1024 * 1024);
 }
 
+size_t CDemoRecorder::GetSize() const { return demoStreams[isServerDemo].size(); }
+
 void CDemoRecorder::SetFileHeader()
 {
 	memset(&fileHeader, 0, sizeof(DemoFileHeader));

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudBuild/RepeatSelect.h"
 #include "Game/KT1/Core/HudBuild/Types.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -196,7 +197,7 @@ private:
 	Core::HudKit::UnitValues values;
 	std::map<std::string, std::vector<std::string>> answers;
 	std::set<std::string> asked;
-	std::set<int> repeatSeen;
+	Core::HudBuild::RepeatSelect repeatSelect;
 	std::map<int, float> stallSince;                   // 0 Material, 1 Power
 	struct Drag {
 		int from = 0, over = 0;

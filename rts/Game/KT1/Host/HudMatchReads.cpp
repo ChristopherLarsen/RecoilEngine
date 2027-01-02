@@ -9,6 +9,8 @@
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Common/Utf8File.h"
+#include "Game/KT1/Core/Front/ReplayLost.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/Players/Player.h"
@@ -22,7 +24,9 @@
 #include "Map/MapInfo.h"
 #include "Net/GameServer.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/FileQueryFlags.h"
 #include "System/LoadSave/DemoRecorder.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -154,6 +158,14 @@ float Seconds() { return gs->GetLuaSimFrame() * INV_GAME_SPEED; }
 bool Allied(int a, int b) { return teamHandler.AlliedTeams(a, b); }
 std::string MapName() { return mapInfo->map.name; }
 std::string SetupText() { return gameSetup != nullptr ? gameSetup->setupText : std::string(); }
+bool ReplayLost() {
+	auto* recorder = clientNet == nullptr ? nullptr : clientNet->GetDemoRecorder();
+	if (recorder == nullptr || !recorder->Started()) return false;   // nothing is recorded: a replay, or the recording is switched off
+	std::error_code failed;
+	const auto file = Core::Utf8File::Path(dataDirsAccess.LocateFile(recorder->GetName(), FileQueryFlags::WRITE));
+	const auto disk = std::filesystem::space(file.parent_path(), failed);
+	return Core::Front::ReplayLost(recorder->IsValid(), recorder->GetSize(), failed ? UINT64_MAX : disk.available);
+}
 std::string DemoName() {
 	auto* recorder = clientNet == nullptr ? nullptr : clientNet->GetDemoRecorder();
 	if (recorder == nullptr || !recorder->IsValid()) return {};   // no file: there is nothing to name

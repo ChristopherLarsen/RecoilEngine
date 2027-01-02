@@ -647,8 +647,9 @@ KT1_CASE("AI-GANTRY-PARK", "a mobile generator goes to the base's generators onc
 		a.b.UnitIdle(22, 13, 0);
 	}
 	KT1_CHECK_EQ(Moves(), 2);   // the rally order and ours, which is the last
-	const Given last = a.w.given.back();
-	KT1_CHECK(last.unit == 22 && last.cmd == CMD_MOVE && std::hypot(last.params[0] - 900, last.params[2] - 900) < 300);
+	Given last{};   // of this unit: the engineers and the factory get orders in the same seconds
+	for (const Given& g : a.w.given) if (g.unit == 22) last = g;
+	KT1_CHECK(last.cmd == CMD_MOVE && std::hypot(last.params[0] - 900, last.params[2] - 900) < 300);
 	KT1_CHECK(!t.pool.contains(22) && !t.inWave.contains(22) && t.waves.empty());
 	KT1_CHECK_EQ(a.b.Count(0).tech.giants, 0);
 }

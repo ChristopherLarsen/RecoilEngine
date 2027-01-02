@@ -12,14 +12,18 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/ViewerRules.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Features/Feature.h"          // KT1 lint: allow draw-sim-include hides the prop itself
 #include "Sim/Features/FeatureDef.h"       // KT1 lint: allow draw-sim-include the prop's class
 #include "Sim/Features/FeatureHandler.h"   // KT1 lint: allow draw-sim-include the props by id
 #include "Sim/Misc/GlobalSynced.h"         // KT1 lint: allow draw-sim-include the frame, read only
+#include "Sim/Misc/LosHandler.h"           // KT1 lint: allow draw-sim-include what the viewer sees
 #include "Sim/Misc/QuadField.h"            // KT1 lint: allow draw-sim-include the features in a rectangle
+#include "Sim/Misc/TeamHandler.h"          // KT1 lint: allow draw-sim-include the viewer's side
 #include "Sim/Units/Unit.h"                // KT1 lint: allow draw-sim-include the structure's place
 #include "Sim/Units/UnitDef.h"             // KT1 lint: allow draw-sim-include the structure's size
 #include "Sim/Units/UnitHandler.h"         // KT1 lint: allow draw-sim-include the units that exist
@@ -38,7 +42,7 @@ constexpr const char* NAME = "GrassClear";
 constexpr float MARGIN = 12.0f;   // DESIGN: beyond the footprint
 constexpr float HALF_FOOT = 4.0f; // DESIGN: half of a footprint square, elmos
 
-struct Held { const CUnit* unit = nullptr; std::vector<int> props; bool seen = false; };
+struct Held { const CUnit* unit = nullptr; float3 pos; std::vector<int> props; bool seen = false; };
 
 class GrassClearRule: public Rule, public DrawSystem {
 public:
@@ -61,8 +65,9 @@ public:
 		for (const CUnit* u: unitHandler.GetActiveUnits()) {
 			const UnitDef* ud = u->unitDef;
 			if (!(ud->IsBuildingUnit() || ud->IsImmobileUnit()) || ud->canfly) continue;
+			if (!ViewerRules::Typed(*u)) continue;   // the viewer has not seen it: the rocks would tell where it stands
 			Held& h = held[u->id];
-			if (h.unit != u) {
+			if (h.unit != u || h.pos.SqDistance2D(u->pos) > 1.0f) {
 				Give(h);
 				Take(h, *u);
 			}
@@ -74,6 +79,7 @@ public:
 				++it;
 				continue;
 			}
+			if (!PlaceInSight(it->second.pos)) { ++it; continue; }   // gone, or no longer known: the ground stays as last seen
 			Give(it->second);
 			it = held.erase(it);
 		}
@@ -86,8 +92,12 @@ public:
 	}
 
 private:
+	static bool PlaceInSight(const float3& pos) {
+		return gu->spectatingFullView || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->InLos(pos, gu->myAllyTeam));
+	}
 	void Take(Held& h, const CUnit& u) {
 		h.unit = &u;
+		h.pos = u.pos;
 		const UnitDef& ud = *u.unitDef;
 		float hx = static_cast<float>(ud.xsize) * HALF_FOOT, hz = static_cast<float>(ud.zsize) * HALF_FOOT;
 		if (const S3DModel* m = ud.LoadModel()) {   // the skirt can reach past the footprint
