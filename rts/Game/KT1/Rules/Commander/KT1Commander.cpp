@@ -308,6 +308,17 @@ void Pose(CUnit& ship, const Commander::Clip& clip, float t, bool snap = true) {
 }
 
 namespace {
+// the dish on the Human ship's back goes round all the time; no clip names it
+void TurnDish(CUnit& ship, int32_t age) {
+	constexpr float DEGREES = 60.0f;   // DESIGN: a second, as the radar cars
+	for (LocalModelPiece& p : ship.localModel.pieces) {
+		if (p.original == nullptr || p.original->name != "spin1") continue;
+		float3 rot = p.GetRotation();
+		rot.y = ClampRad(static_cast<float>(age) * DEGREES / static_cast<float>(GAME_SPEED) * math::DEG_TO_RAD);
+		p.SetRotation(rot);
+		return;
+	}
+}
 constexpr float SPOT_SHARE = 0.7f;   // DESIGN (bug 4): the share of the ship's radius it needs clear and level on the ground
 constexpr float SPOT_STEP = 8.0f;    // DESIGN: elmos between two ground samples under the ship: one map square, so a building
                                      // of one square cannot fall between two samples
@@ -434,6 +445,7 @@ bool Commander::StartShip(int32_t id, CO::Unit& c) {
 }
 
 void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
+	if (CUnit* dish = Doors::Unit(c.pod); dish != nullptr) TurnDish(*dish, age);
 	if (LongArrival()) return StepLong(id, c, age);
 	const auto it = ships.find(c.ship);
 	CUnit* ship = Doors::Unit(c.pod);

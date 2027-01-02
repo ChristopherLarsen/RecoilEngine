@@ -251,6 +251,8 @@ private:
 		std::vector<PodPart> podParts;        // the descriptor's pods
 		struct FlapPart { int piece; float port; float axis[3]; };   // port: +1, starboard -1; the hinge's direction on that side
 		std::vector<FlapPart> flapParts;      // the descriptor's flaps
+		struct FinPart { int piece, order; float x, y, most; };   // the joint from the piece's pivot, elmos; radians
+		std::vector<FinPart> finParts;        // the descriptor's fins
 		struct FollowPart { int piece, axis, lead; };
 		std::vector<FollowPart> followParts;  // the descriptor's follow: pieces that take each turn of a gun's
 		float gearLift = 0;                   // how far the model rises to stand on them, elmos
@@ -321,6 +323,7 @@ private:
 	void TacticalLids(bool spawn);
 	void Crawlers();
 	void FlightParts();   // UnitScriptParts.cpp: engine pods and flaps
+	void Fins();          // UnitScriptParts.cpp: a swimming hull's side fins
 	void FollowGuns();    // UnitScriptParts.cpp
 	static void ReadParts(const KT1::Core::UnitScript::Desc& D, const std::function<int(const std::string&)>& piece, const std::vector<float>& modelX, Definition& out);
 	void Scrollers(int f);
