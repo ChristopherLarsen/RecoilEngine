@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <string_view>
 
 #include "Game/KT1/Test/FxBuild/FxBuildTestRig.h"
 
@@ -10,15 +9,14 @@ using namespace FxBuildTest;
 
 KT1_CASE("FXB-COMMANDER-FORM", "the active commanders use their own weld forms and Arachnid startup delay") {
 	using Fx::Faction;
-	struct Row { std::string_view name; Faction expected; };
+	struct Row { Faction race, expected; };
 	constexpr Row rows[] = {
-		{"hum_cmd_01", Faction::Human}, {"ara_cmd_01", Faction::Arachnid},
-		{"y_cmd_01", Faction::Grey}, {"z_cmd_01", Faction::Hadean}, {"y_cmd", Faction::Human}
+		{Faction::Human, Faction::Human}, {Faction::Arachnid, Faction::Arachnid}, {Faction::Grey, Faction::Grey}, {Faction::Hadean, Faction::Hadean}
 	};
 	for (const auto& row : rows) {
 		Fx::UnitDefFx d;
 		d.flags = Fx::UnitDefFlag::Command;
-		std::copy(row.name.begin(), row.name.end(), d.name);
+		d.race = row.race;   // its effects are still the Human's (effect_race)
 		for (const auto kind : {Fx::BuildWork::Build, Fx::BuildWork::Repair}) {
 			BeamsConfig c;
 			BeamsState s;
@@ -52,24 +50,20 @@ KT1_CASE("FXB-COMMANDER-FORM", "the active commanders use their own weld forms a
 		w.kind = Fx::BuildWork::Reclaim;
 		KT1_CHECK(BeamFaction(d, w) == row.expected);
 		w.kind = Fx::BuildWork::Build;
-		d.faction = Faction::Grey;
-		KT1_CHECK(BeamFaction(d, w) == Faction::Grey);
-		d.faction = Faction::Human;
 		d.flags = 0;
 		KT1_CHECK(BeamFaction(d, w) == Faction::Human);
 	}
 }
 
 KT1_CASE("FXB-COMMANDER-CAPTURE", "capture is immediate violet with each commander's stream form and width") {
-	struct Row { std::string_view name; float form, width; };
+	struct Row { Fx::Faction race; float form, width; };
 	constexpr Row rows[] = {
-		{"hum_cmd_01", 1, 3.74f}, {"ara_cmd_01", 3, 4.18f}, {"y_cmd_01", 2, 2.20f}, {"z_cmd_01", 4, 3.30f},
-		{"y_cmd", 1, 3.74f}, {"y_cmd_01_extra", 1, 3.74f}, {"crs_cmd_nogr", 1, 3.74f}
+		{Fx::Faction::Human, 1, 3.74f}, {Fx::Faction::Arachnid, 3, 4.18f}, {Fx::Faction::Grey, 2, 2.20f}, {Fx::Faction::Hadean, 4, 3.30f}
 	};
 	for (const auto& row : rows) {
 		Fx::UnitDefFx d;
 		d.flags = Fx::UnitDefFlag::Command;
-		std::copy(row.name.begin(), row.name.end(), d.name);
+		d.race = row.race;   // its effects are still the Human's (effect_race)
 		Fx::BuildSample w;
 		w.kind = Fx::BuildWork::Capture;
 		w.target = 20;
@@ -89,9 +83,6 @@ KT1_CASE("FXB-COMMANDER-CAPTURE", "capture is immediate violet with each command
 		w.targetIsFeature = 1;
 		KT1_CHECK(BeamFaction(d, w) == Fx::Faction::Human);
 		w.targetIsFeature = 0;
-		d.faction = Fx::Faction::Hadean;
-		KT1_CHECK(BeamFaction(d, w) == Fx::Faction::Hadean);
-		d.faction = Fx::Faction::Human;
 		d.flags = 0;
 		KT1_CHECK(BeamFaction(d, w) == Fx::Faction::Human);
 	}

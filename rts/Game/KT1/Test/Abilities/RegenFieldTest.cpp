@@ -3,6 +3,10 @@
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Core/Veterancy/VetState.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Abilities;
 
@@ -33,14 +37,18 @@ KT1_CASE("13-049", "regen aura: fraction of max health between floor and tech ce
 }
 
 KT1_CASE("SP7-AURA-REACH", "regen aura: the satellite, the guided missile and the drones are of none of its categories") {
-	KT1_CHECK(!AuraReaches("T4-AIR-ORBIT-A"));
-	KT1_CHECK(!AuraReaches("T2-AIR-SUICIDE-Y"));
-	KT1_CHECK(!AuraReaches("T2-AIR-DRONE-A"));
-	KT1_CHECK(!AuraReaches("T3-AIR-DRONE-A"));
-	KT1_CHECK(AuraReaches("T2-AIR-DRONE-B-A"));
-	KT1_CHECK(AuraReaches("T2-AIR-BOMB-Y"));
-	KT1_CHECK(AuraReaches("T4-AIR-MEGA-Y"));
-	KT1_CHECK(AuraReaches(""));
+	KT1_CHECK(!AuraReaches(Is("T4-AIR-ORBIT")));
+	KT1_CHECK(!AuraReaches(Is("T2-AIR-MSL", Race::Grey)));
+	KT1_CHECK(!AuraReaches(Is("T2-AIR-DRONE")));
+	KT1_CHECK(!AuraReaches(Is("T3-AIR-DRONE")));
+	KT1_CHECK(!AuraReaches(Is("T0-AIR-DRONE", Race::None)));   // m1_drone
+	KT1_CHECK(!AuraReaches(Is("T2-AIR-DRONE", Race::None)));   // spc_eng_drone
+	KT1_CHECK(!AuraReaches(Is("T3-AIR-DRONE", Race::None)));   // m3_deputy_drone
+	KT1_CHECK(AuraReaches(Is("T1-AIR-DRONE", Race::Arachnid)));
+	KT1_CHECK(AuraReaches(Is("T2-AIR-DRONE", Race::Human, 2)));
+	KT1_CHECK(AuraReaches(Is("T2-AIR-BOMB", Race::Grey)));
+	KT1_CHECK(AuraReaches(Is("T4-AIR-GIANT", Race::Grey)));
+	KT1_CHECK(AuraReaches({}));
 }
 
 KT1_CASE("13-010", "advanced regen aura: higher floor and ceilings") {

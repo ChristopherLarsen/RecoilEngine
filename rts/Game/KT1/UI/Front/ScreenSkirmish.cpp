@@ -211,7 +211,7 @@ void Skirmish::OpenRestrictions() {
 	const auto units = F::Split(setup.cfg.Option("restrict_codes"), ',');
 	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.per_unit_note") + "</div><div id=\"rs-units\">";
 	n = 0;
-	for (const char* f: KT1::Core::MatchOptions::UNIT_FAMILIES) {
+	for (const char* f: KT1::Core::MatchOptions::UNIT_KINDS) {
 		const auto id = "rs-u" + std::to_string(++n);
 		const std::string code = f;
 		d.html += TabButton(id, code, std::find(units.begin(), units.end(), code) != units.end());

@@ -10,6 +10,10 @@
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Core/Registry/SaveLists.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 using namespace KT1::Core::Carry;
@@ -475,13 +479,13 @@ KT1_CASE("CARRY-REPAIR-STALL", "pad repair when energy is short: a step is paid 
 }
 
 KT1_CASE("CARRY-PAD-COST-CLASS", "owner 2026-12-19: pad slots by the original's size class; a code entry beats its kind, an unknown kind costs big") {
-	const std::map<std::string, float> slots{{"fight", 1}, {"gun", 1}, {"bomb", 2}, {"hbomb", 4}, {"t3-air-gun-a", 2}, {"t2-air-bomb-y", 1}};
-	KT1_CHECK(PadCost(slots, "t1-air-fight-a", "fight", 5) == 1);   // 4 interceptors on a 4-slot pad
-	KT1_CHECK(PadCost(slots, "t3-air-gun-a", "gun", 5) == 2);
-	KT1_CHECK(PadCost(slots, "t2-air-bomb-y", "bomb", 5) == 1);
-	KT1_CHECK(PadCost(slots, "t1-air-bomb-a", "bomb", 5) == 2);
-	KT1_CHECK(PadCost(slots, "t3-air-hbomb-a", "hbomb", 5) == 4);
-	KT1_CHECK(PadCost(slots, "t4-air-mega-z", "mega", 5) == 5);
+	const std::map<std::string, float> slots{{"fight", 1}, {"gun", 1}, {"bomb", 2}, {"t3-air-bomb", 4}, {"t3-air-gun-a", 2}, {"t2-air-bomb-y", 1}};
+	KT1_CHECK(PadCost(slots, "t1-air-fight-a", Is("T1-AIR-FIGHT"), 5) == 1);   // 4 interceptors on a 4-slot pad
+	KT1_CHECK(PadCost(slots, "t3-air-gun-a", Is("T3-AIR-GUN"), 5) == 2);
+	KT1_CHECK(PadCost(slots, "t2-air-bomb-y", Is("T2-AIR-BOMB", Race::Grey), 5) == 1);
+	KT1_CHECK(PadCost(slots, "t1-air-bomb-a", Is("T1-AIR-BOMB"), 5) == 2);
+	KT1_CHECK(PadCost(slots, "t3-air-hbomb-a", Is("T3-AIR-BOMB"), 5) == 4);
+	KT1_CHECK(PadCost(slots, "t4-air-mega-z", Is("T4-AIR-GIANT", Race::Arachnid), 5) == 5);
 }
 
 

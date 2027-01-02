@@ -68,9 +68,9 @@ KT1_CASE("UNITMAT-BUILD-LAYER", "20-059: progress is measured from the model's o
 }
 
 KT1_CASE("UNITMAT-ART-PATH", "the normal map is named from art_model, else the model path without its folder and suffix") {
-	KT1_CHECK(NormalMapPath("t1_tank", "final/other.s3o") == "unittextures/t1_tank_normal.dds");
-	KT1_CHECK(NormalMapPath("", "objects3d/final/t1_tank.s3o") == "unittextures/final/t1_tank_normal.dds");
-	KT1_CHECK(NormalMapPath("", "final/t1_tank.s3o") == "unittextures/final/t1_tank_normal.dds");
+	KT1_CHECK(NormalMapPath("tank_a", "final/other.s3o") == "unittextures/tank_a_normal.dds");
+	KT1_CHECK(NormalMapPath("", "objects3d/final/tank_a.s3o") == "unittextures/final/tank_a_normal.dds");
+	KT1_CHECK(NormalMapPath("", "final/tank_a.s3o") == "unittextures/final/tank_a_normal.dds");
 	KT1_CHECK(NormalMapPath("", "name_only") == "unittextures/name_only_normal.dds");
 	KT1_CHECK(NormalMapPath("", "x.S3O") == "unittextures/x.S3O_normal.dds");   // the gadget's pattern is case-sensitive
 	KT1_CHECK(NormalMapPath("", "a/objects3d/b.s3o") == "unittextures/a/objects3d/b_normal.dds");

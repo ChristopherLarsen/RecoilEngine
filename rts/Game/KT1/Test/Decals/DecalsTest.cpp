@@ -11,12 +11,16 @@
 #include "Game/KT1/Draw/Decals/ScorchTextures.h"
 #include "Game/KT1/Draw/Decals/TrackMarks.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::FxDecals;
 using KT1::Core::Rate;
@@ -65,8 +69,8 @@ struct ScorchRig {
 KT1_CASE("DEC-PLATE", "faction pads are plain slabs with soft rims, a flat normal and an independent relief cut") {
 	KT1_CHECK(Near(Plate::ReliefCut(1125.0f), 337.5f));
 	KT1_CHECK(Plate::ReliefCut(0.0f) == 0.0f);
-	KT1_CHECK(Plate::Name("T1-PGEN-A") != Plate::Name("T1-PGEN-Z"));
-	KT1_CHECK(Plate::Name("") == Plate::Name("T1-PGEN-A"));
+	KT1_CHECK(Plate::Name(Is("T1-BLD-PGEN").race) != Plate::Name(Is("T1-BLD-PGEN", Race::Hadean).race));
+	KT1_CHECK(Plate::Name(Race::None) == Plate::Name(Is("T1-BLD-PGEN").race));
 	for (char side: Plate::FACTIONS) {
 		KT1_CHECK(Plate::Sample(side, 0, 0, false)[3] == 0);
 		KT1_CHECK(Plate::Sample(side, 64, 64, false)[3] > 0);

@@ -728,6 +728,9 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 		// custom parameters table
 		paramsTable.GetMap(customParams);
 		kt1MuzzleScale = KT1::Core::UnitMaterial::MuzzleScale(customParams); // KT1 hook
+		ident = KT1::Core::Ident::Read(customParams); // KT1 hook: race, tier, domain and role
+		if (const char* field = KT1::Core::Ident::UnknownField(ident); *field != 0)
+			throw content_error("unit " + name + " has an unknown " + field + ": " + customParams[field]);
 		if (const auto it = customParams.find("kt1_untargetable"); it != customParams.end())
 			kt1Untargetable = it->second == "1";
 		if (const auto it = customParams.find("kt1_air_only_when_down"); it != customParams.end())

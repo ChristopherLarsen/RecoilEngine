@@ -13,6 +13,8 @@
 #include "Game/KT1/Core/Placement/DepositCells.h"
 #include "Game/KT1/Data/Json.h"
 
+struct UnitDef;
+
 namespace KT1::MatchFacts {
 
 std::string Option(const std::string& key);                     // a mod option, "": not given
@@ -35,7 +37,7 @@ Sender Player(int32_t id);                                      // GetPlayerInfo
 std::vector<Core::Placement::Deposit> MapPoints();             // the running map's resource points (map_resource_points.lua)
 std::vector<Core::Placement::Deposit> MapHydroPoints();        // the map's hydrocarbon spots; empty on a map without any
 float DepositCell();                                            // gamedata/place_values.lua cell_elmos
-bool Wall(const std::string& name, const std::string& code);    // CMD-013 R6: every roster wall, and the M1 one
+bool Wall(const UnitDef& def);    // CMD-013 R6: every roster wall, and the M1 one
 
 } // namespace KT1::MatchFacts
 

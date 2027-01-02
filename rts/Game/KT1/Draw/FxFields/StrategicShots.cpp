@@ -182,7 +182,8 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 	if (!s.on || s.sx != e.shotFromX || s.sz != e.shotFromZ) {   // the first, or another defence's
 		s.on = true;
 		s.trail.clear();
-		s.look = large.ShotOf(DefName(e.shotDef));
+		UnitDefView def;
+		s.look = view->UnitDefInfo(e.shotDef, def) ? large.ShotOf(def.ident) : DefenceShotLook{};
 		s.sx = e.shotFromX;
 		s.sz = e.shotFromZ;
 		s.sy = view->GroundHeight(s.sx, s.sz) + 2.0f * MAP_UNIT;   // DESIGN

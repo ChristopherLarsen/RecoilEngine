@@ -54,14 +54,6 @@ inline bool CountsAsLost(bool quiet, bool carrierKilled) { return !quiet || carr
 // OnKilled, which those do not call; XRL0302_script.lua:155-156: a bomb killed in the making stuns nobody either
 inline bool DeathStuns(bool lost, bool beingBuilt, bool bomb) { return lost && !(beingBuilt && bomb); }
 
-// a unit code is of a family when it is the family or continues it with '-' (T1-PD-X is of T1-PD)
-inline bool OfFamily(const std::string& code, const std::vector<std::string>& families) {
-	for (const std::string& f : families) {
-		if (code.compare(0, f.size(), f) == 0 && (code.size() == f.size() || code[f.size()] == '-')) return true;
-	}
-	return false;
-}
-
 // 02-069. Past sight alone cannot reveal a mobile unit's current position.
 // Uninterrupted tracking preserves identification until contact is lost.
 enum class Knowledge { Hidden, Contact, Identified };
@@ -116,12 +108,12 @@ inline std::vector<std::string> ActivationTimes() {
 	return {"T4-LAND-MEGA-B-X:4.3333335", "T4-LAND-MEGA-C-X:5"};
 }
 
-// the value of "name:number" for `name`, or of a family of it; 0: not listed
+// the value of "name:number" for exactly `name`; 0: not listed
 inline float ValueOf(const std::string& name, const std::vector<std::string>& entries) {
 	for (const std::string& e : entries) {
 		const size_t colon = e.rfind(':');
 		if (colon == std::string::npos) continue;
-		if (OfFamily(name, {e.substr(0, colon)})) return static_cast<float>(std::atof(e.c_str() + colon + 1));
+		if (e.compare(0, colon, name) == 0) return static_cast<float>(std::atof(e.c_str() + colon + 1));
 	}
 	return 0.0f;
 }

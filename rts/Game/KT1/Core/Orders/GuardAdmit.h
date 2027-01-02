@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <string_view>
 
 namespace KT1::Core::Orders {
@@ -22,16 +24,7 @@ bool GuardAdmits(int issuer, int target, const Queue& targetQueue, Internal inte
 
 // A def counts as a factory for Guard when the engine builds units from it, except an engineering station: it has a
 // yard map too, but the original's stations carry no FACTORY category. A mobile factory carries none either.
-inline bool GuardFactory(bool factoryDef, std::string_view code) {
-	const auto same = [](char c, char want) { return c == want || (want == '-' ? c == '_' : c == want - 'A' + 'a'); };
-	constexpr std::string_view STATION = "-ENGSTN-";   // customParams.eco_code, as Core/EconomyRules/Tech.cpp reads it
-	for (size_t i = 0; i + STATION.size() <= code.size(); ++i) {
-		size_t n = 0;
-		while (n < STATION.size() && same(code[i + n], STATION[n])) ++n;
-		if (n == STATION.size()) return false;
-	}
-	return factoryDef;
-}
+inline bool GuardFactory(bool factoryDef, const Ident::Unit& is) { return factoryDef && !is.Is(Ident::Role::EngineeringStation); }
 
 // DS-000183, parity: a factory guards another factory only. Any other target, or none, is refused before the queue is
 // touched (faf-re Sim.cpp ProcessIssuedUnitCommand).

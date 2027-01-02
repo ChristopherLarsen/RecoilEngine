@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <map>
 #include <optional>
 #include <string>
@@ -21,7 +23,7 @@ constexpr int NO_DOMAIN = -1;
 
 // what a unit def says, as the gadget reads it at load
 struct DefInput {
-	std::string code;                       // customParams.eco_code, else the def's name
+	Ident::Unit is;
 	std::optional<std::string> role;        // customParams.tech_role
 	std::optional<std::string> domain;      // customParams.tech_domain
 	bool factory = false;                   // ud.isFactory

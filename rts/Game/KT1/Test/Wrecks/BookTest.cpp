@@ -6,12 +6,16 @@
 #include "Game/KT1/Core/Wrecks/Book.h"
 #include "Game/KT1/Core/Wrecks/WrecksConfig.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <cmath>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 
@@ -345,8 +349,8 @@ KT1_CASE("BLD-001-Z2", "a wreck of another kind of the line on the exact spot go
 }
 
 KT1_CASE("BLD-001-Z3", "a factory, an extractor and the first Cybran station take the wreck of their own kind only; radar, sonar and T2 shields of their line") {
-	for (const char* code : {"T1-FAC-LAND-A", "T2-FAC-NAV-Z", "T2-SFAC-AIR-X", "T1-MEX-Y", "T2-MEX-A", "T2-ENGSTN-X", "T3-SHIELD-X"}) KT1_CHECK(RebuildsOwnKindOnly(code));
-	for (const char* code : {"T1-RADAR-A", "T1-SONAR-Y", "T2-SHIELD-X", "T2-ENGSTN-A", "T1-PGEN-A", ""}) KT1_CHECK(!RebuildsOwnKindOnly(code));
+	for (const auto& is : {Is("T1-BLD-FAC-LAND"), Is("T2-BLD-FAC-NAV", Race::Hadean), Is("T2-BLD-ANNEX-AIR", Race::Arachnid), Is("T1-BLD-MEX", Race::Grey), Is("T2-BLD-MEX"), Is("T2-BLD-ENGSTN", Race::Arachnid), Is("T3-BLD-SHIELD", Race::Arachnid)}) KT1_CHECK(RebuildsOwnKindOnly(is));
+	for (const auto& is : {Is("T1-BLD-RADAR"), Is("T1-BLD-SONAR", Race::Grey), Is("T2-BLD-SHIELD", Race::Arachnid), Is("T2-BLD-ENGSTN"), Is("T1-BLD-PGEN"), KT1::Core::Ident::Unit{}}) KT1_CHECK(!RebuildsOwnKindOnly(is));
 	const auto next = [](int d) { return d == 1 ? 2 : (d == 2 ? 3 : -1); };
 	KT1_CHECK(RebuildsOver(1, 100, 200, 1, 100, 200, next, true));
 	KT1_CHECK(!RebuildsOver(1, 101, 200, 1, 100, 200, next, true));

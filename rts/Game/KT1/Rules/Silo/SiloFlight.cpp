@@ -85,9 +85,10 @@ std::vector<int32_t> FeaturesInBlast(const float (&pos)[3], float lo, float hi, 
 }
 // PORT08-2026-12-11: experimentals and air superiority fighters survive meeting an interceptor
 bool Sturdy(const UnitDef& d) {
-	const auto code = d.customParams.find("eco_code"), tier = d.customParams.find("eco_tier");
+	using enum Core::Ident::Role;
+	const auto tier = d.customParams.find("eco_tier");
 	if (tier != d.customParams.end() && tier->second == "4") return true;
-	return code != d.customParams.end() && code->second.find("T3-AIR-FIGHT-") == 0;
+	return d.ident.tier == 3 && d.ident.In({Fighter, FighterBomber});
 }
 } // namespace
 

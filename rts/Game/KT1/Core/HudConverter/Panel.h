@@ -3,6 +3,8 @@
 #ifndef KT1_CORE_HUD_CONVERTER_PANEL_H
 #define KT1_CORE_HUD_CONVERTER_PANEL_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <algorithm>
 #include <optional>
 #include <set>
@@ -10,10 +12,7 @@
 
 namespace KT1::Core::HudConverter {
 
-inline bool IsConverter(std::string_view flag, std::string_view ecoCode) {
-	return flag == "1" || ecoCode.find("-MFAB-") != std::string_view::npos
-		|| (ecoCode.size() >= 5 && ecoCode.substr(ecoCode.size() - 5) == "-MFAB");
-}
+inline bool IsConverter(std::string_view flag, const Ident::Unit& is) { return flag == "1" || is.Is(Ident::Role::Fabricator); }
 
 struct Sample {
 	float buildProgress = 1.0f;

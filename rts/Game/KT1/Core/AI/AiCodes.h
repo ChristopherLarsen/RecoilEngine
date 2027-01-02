@@ -13,23 +13,6 @@
 
 namespace KT1::Core::AI {
 
-// T2-NAV-DEST-X -> 2, "NAV-DEST": single letters at the end (race, variants) are left out
-struct CodeParts { int tier = 0; std::string family; };
-inline std::optional<CodeParts> ParseCode(const std::string& code) {
-	constexpr size_t HEAD = 3;   // DESIGN: "T2-"
-	if (code.size() <= HEAD || code[0] != 'T' || code[1] < '0' || code[1] > '9' || code[2] != '-') return std::nullopt;   // DESIGN: the form
-	std::vector<std::string> parts(1);
-	for (size_t i = HEAD; i < code.size(); ++i) {
-		if (code[i] != '-') parts.back() += code[i];
-		else if (!parts.back().empty()) parts.emplace_back();
-	}
-	if (parts.back().empty()) parts.pop_back();
-	while (parts.size() > 1 && parts.back().size() == 1 && std::isalpha(static_cast<unsigned char>(parts.back()[0])) != 0) parts.pop_back();
-	CodeParts out{code[1] - '0', ""};
-	for (size_t i = 0; i < parts.size(); ++i) out.family += (i > 0 ? "-" : "") + parts[i];
-	return out;
-}
-
 inline bool WORD_TEXT(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
 inline bool NUMBER_TEXT(char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '.'; }
 inline bool DIGIT_TEXT(char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }

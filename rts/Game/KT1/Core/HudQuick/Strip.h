@@ -21,8 +21,7 @@ inline constexpr std::array<std::string_view, 3> DOMAINS{"land", "air", "naval"}
 // #15: gates and orbital factories never count as idle
 inline bool Excluded(const Def& d) {
 	if (d.Param("idle_exclude") == "1" || d.params.contains("kt1_orbitbase_child")) return true;
-	const auto name = HudKit::Lower(d.name);
-	return name.find("gate") != std::string::npos || name.find("orbital") != std::string::npos;
+	return d.ident.In({Ident::Role::Gate, Ident::Role::Orbital});
 }
 inline bool Builder(const Def& d) {
 	// UI-177: a support commander can assist even with no build menu of its own.
@@ -30,11 +29,10 @@ inline bool Builder(const Def& d) {
 }
 inline bool Relevant(const Def& d) { return d.CommandUnit() || d.ProductionFactory() || Builder(d); }
 
-// a factory's own code or placement, else the domain of its first option
+// a factory's own domain or placement, else the domain of its first option
 inline std::string_view Domain(const Def& d, const Def* first) {
-	const auto code = d.Param("eco_code");
-	if (code.find("-NAV") != std::string::npos || d.minWaterDepth > 0.0f || d.floats) return "naval";
-	if (code.find("-AIR") != std::string::npos) return "air";
+	if (d.ident.Naval() || d.ident.FactoryOf(Ident::Domain::Naval) || d.minWaterDepth > 0.0f || d.floats) return "naval";
+	if (d.ident.Air() || d.ident.FactoryOf(Ident::Domain::Air) || d.ident.Is(Ident::Role::AirPad)) return "air";
 	if (first == nullptr) return "land";
 	if (first->canFly) return "air";
 	const auto mode = first->Param("eco_mode");
@@ -43,9 +41,7 @@ inline std::string_view Domain(const Def& d, const Def* first) {
 
 inline float Tier(const Def& d) {
 	if (const auto t = d.Number(d.params.contains("tier") ? "tier" : "eco_tier")) return *t;
-	const auto code = d.Param("eco_code");
-	if (code.size() > 1 && code[0] == 'T' && std::isdigit(static_cast<unsigned char>(code[1]))) return static_cast<float>(code[1] - '0');
-	return 1.0f;
+	return d.ident.Tiered() ? static_cast<float>(d.ident.tier) : 1.0f;
 }
 inline std::string TierText(float tier) { return HudKit::Fmt("%d", static_cast<int>(tier)); }
 
@@ -65,7 +61,7 @@ inline size_t NextFactory(const std::vector<int>& list, const std::vector<int>& 
 // REQ BATCH4 #13, UI-177. Special builders have their own rows and outrank their ordinary tier.
 inline std::string_view SpecialBuilder(const Def& d) {
 	if (d.Param("icon_cmd") == "support") return "support";
-	if (d.Param("eco_code").find("-ENG-B-") != std::string::npos) return "field";
+	if (d.ident.Is(Ident::Role::CombatEngineer)) return "field";
 	return {};
 }
 inline float BuilderPriority(const Def& d) {

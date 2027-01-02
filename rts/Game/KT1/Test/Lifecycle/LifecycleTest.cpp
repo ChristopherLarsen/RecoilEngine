@@ -11,10 +11,14 @@
 #include "Game/KT1/Core/Lifecycle/Health.h"
 #include "Game/KT1/Core/Lifecycle/BuildWatch.h"
 #include "Game/KT1/Core/Lifecycle/Stun.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include <cmath>
 #include <limits>
 #include <map>
 #include <string>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Lifecycle;
 
@@ -173,16 +177,17 @@ KT1_CASE("LIFE-TILT-WHO", "bug 34: a skirt levelled to the slope turns the struc
 	KT1_CHECK(TiltsToSlope(false, false, true));    // a wall: AlwaysAlignToTerrain
 }
 
-KT1_CASE("LIFE-FAMILY", "02-069 #6: a code is of a family when it is it or continues it with '-'") {
-	KT1_CHECK(OfFamily("T1-PD", {"T1-PD"}) && OfFamily("T1-PD-X", {"T2-ABM", "T1-PD"}));
-	KT1_CHECK(!OfFamily("T1-PDX", {"T1-PD"}) && !OfFamily("T1", {"T1-PD"}) && !OfFamily("T1-PD", {}));
+KT1_CASE("LIFE-KINDS", "02-069 #6: a list names kinds of unit, of every race and variant, or one unit by its whole code") {
+	using KT1::Core::Ident::Listed;
+	KT1_CHECK(Listed({"T1-BLD-PD"}, Is("T1-BLD-PD"), "") && Listed({"T2-ABM-A", "T1-BLD-PD"}, Is("T1-BLD-PD", Race::Arachnid, 2), "T1-PD-X"));
+	KT1_CHECK(Listed({"T2-ABM-A"}, Is("T2-BLD-TMD"), "T2-ABM-A") && !Listed({"T2-ABM-A"}, Is("T2-BLD-TMD", Race::Grey), "T2-ABM-Y"));
+	KT1_CHECK(!Listed({"T1-BLD-PD"}, Is("T2-BLD-PD"), "") && !Listed({"T1-BLD-PD"}, {}, "") && !Listed({}, Is("T1-BLD-PD"), "T1-PD-A"));
 }
 
 KT1_CASE("LIFE-CENTRE-ARTY", "V19 T4-MEGA-A, T4-MEGA-Y: experimental static artillery faces the map centre as T2 and T3 artillery do") {
-	namespace LC = KT1::Core::Lifecycle;
 	const KT1::LifecycleConfig config;
-	for (const char* code : {"T2-ARTY-X", "T3-ARTY-Z", "T4-MEGA-A", "T4-MEGA-Y"}) KT1_CHECK(LC::OfFamily(code, config.centre_families));
-	for (const char* code : {"T1-LAND-ARTY-A", "T4-LAND-MEGA-Y", "T4-STRIKE-Z"}) KT1_CHECK(!LC::OfFamily(code, config.centre_families));
+	for (const char* code : {"T2-BLD-ARTY", "T3-BLD-ARTY", "T4-BLD-ARTY"}) KT1_CHECK(KT1::Core::Ident::Listed(config.centre_kinds, Is(code), ""));
+	for (const char* code : {"T1-LAND-ARTY", "T4-LAND-GIANT", "T4-BLD-SML"}) KT1_CHECK(!KT1::Core::Ident::Listed(config.centre_kinds, Is(code), ""));
 }
 
 KT1_CASE("LIFE-DETONATOR", "a walking bomb is armed only by an attack order, capture or reclaim, never on hold fire (XRL0302_Script.lua:107-140, CFireWeaponTask.cpp:32); its trigger counts flat, the edge inside (UnitWeapon.cpp:280-309)") {
@@ -200,8 +205,8 @@ KT1_CASE("LIFE-DETONATOR-WAY", "a walking bomb takes no enemy of its own on its 
 	KT1_CHECK(TakesEnemies(false, false) && !TakesEnemies(false, true));   // any other unit: unless it holds its fire
 }
 
-KT1_CASE("LIFE-VALUE", "02-069 #6: name:number entries, by family; 0 when not listed") {
-	KT1_CHECK(ValueOf("T2-ABM-B", {"T1-PD:2", "T2-ABM:3.5"}) == 3.5f);
+KT1_CASE("LIFE-VALUE", "02-069 #6: name:number entries; 0 when not listed") {
+	KT1_CHECK(ValueOf("T2-ABM-X", {"T1-PD-A:2", "T2-ABM-X:3.5"}) == 3.5f && ValueOf("T2-ABM-X", {"T2-ABM:3.5"}) == 0.0f);
 	KT1_CHECK(ValueOf("T3-X", {"T1-PD:2", "bad"}) == 0.0f);
 }
 

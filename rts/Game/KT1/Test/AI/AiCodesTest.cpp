@@ -13,10 +13,7 @@ namespace {
 using namespace KT1::Core::AI;
 }
 
-KT1_CASE("AI-CODES", "a code's tier and family; the test options' lists, read as the Lua's patterns did") {
-	const auto Family = [](const char* code) { const auto p = ParseCode(code); return p ? std::to_string(p->tier) + p->family : "none"; };
-	KT1_CHECK(Family("T2-NAV-DEST-X") == "2NAV-DEST" && Family("T1-LAND-TANK") == "1LAND-TANK" && Family("T3-AIR-FB-A-B") == "3AIR-FB");
-	KT1_CHECK(Family("kt_cmd") == "none" && Family("T2-") == "none" && Family("T4-A") == "4A");
+KT1_CASE("AI-CODES", "the test options' lists, read as the Lua's patterns did") {
 	using Pairs = std::vector<std::pair<std::string, std::string>>;
 	KT1_CHECK((OptionPairs("wave_min=3; x=-1.5,bad=,=2", '=', NUMBER_TEXT) == Pairs{{"wave_min", "3"}, {"x", "-1.5"}}));
 	KT1_CHECK((OptionPairs("1:level_low,a2:hard", ':', WORD_TEXT) == Pairs{{"1", "level_low"}, {"2", "hard"}}));

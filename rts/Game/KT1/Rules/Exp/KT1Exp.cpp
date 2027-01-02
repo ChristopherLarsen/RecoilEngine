@@ -18,6 +18,7 @@
 
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
@@ -419,8 +420,8 @@ bool Exp::IsLand(const UnitDef& ud) const {
 	if (ud.canfly) return false;
 	const MoveDef* move = ud.pathType == -1U ? nullptr : moveDefHandler.GetMoveDefByPathType(ud.pathType);
 	if (move != nullptr)   // a ship that walks ashore has a hover path and stays NAVAL (URS0201_unit.bp:37)
-		return move->speedModClass != MoveDef::Ship && DefParams::Text(ud, "eco_code").find("-NAV-") == std::string::npos;
-	return state.Of(ud.id).egg != 0 || DefParams::Text(ud, "eco_code").find("FAC-LAND") != std::string::npos;
+		return move->speedModClass != MoveDef::Ship && !ud.ident.Naval();
+	return state.Of(ud.id).egg != 0 || ud.ident.FactoryOf(Core::Ident::Domain::Land);
 }
 
 // PARITY:SEnergyBallUnit.lua:71-76: nothing to shoot at: a random spot around it, at its own height. The beam hits the first thing on its way,

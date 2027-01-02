@@ -8,6 +8,10 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Orders/GuardAdmit.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Orders;
 
@@ -47,9 +51,9 @@ KT1_CASE("ORD-DS183-FACTORY-GUARD-FACTORY-ONLY", "a factory guards factories onl
 	KT1_CHECK(!FactoryGuardAdmits(true, false, false));   // factory on a dead target
 	KT1_CHECK(FactoryGuardAdmits(false, true, false));    // any other unit guards what it likes
 	KT1_CHECK(FactoryGuardAdmits(false, true, true));
-	KT1_CHECK(GuardFactory(true, "T1-FAC-LAND-A") && GuardFactory(true, "T3-GATE-A"));
-	KT1_CHECK(!GuardFactory(true, "T2-ENGSTN-B-X") && !GuardFactory(true, "t2_engstn_c_x"));
-	KT1_CHECK(!GuardFactory(false, "T4-LAND-MEGA-A") && !GuardFactory(false, ""));
+	KT1_CHECK(GuardFactory(true, Is("T1-BLD-FAC-LAND")) && GuardFactory(true, Is("T3-BLD-GATE")));
+	KT1_CHECK(!GuardFactory(true, Is("T2-BLD-ENGSTN", Race::Arachnid, 2)) && !GuardFactory(true, Is("T2-BLD-ENGSTN", Race::Arachnid, 3)));
+	KT1_CHECK(!GuardFactory(false, Is("T4-LAND-GIANT")) && !GuardFactory(false, {}));
 	// a station keeps its Guard on a unit under construction
-	KT1_CHECK(FactoryGuardAdmits(GuardFactory(true, "T2-ENGSTN-C-X"), true, false));
+	KT1_CHECK(FactoryGuardAdmits(GuardFactory(true, Is("T2-BLD-ENGSTN", Race::Arachnid, 3)), true, false));
 }

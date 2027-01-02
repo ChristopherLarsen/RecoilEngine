@@ -153,9 +153,7 @@ public:
 			if (Fakes::Is(u)) continue;
 			if (!recalled && (Kinds(*u) & ME::WALL) != 0) continue;   // PARITY:MR6b lua/SimUtils.lua:1051-1053: the last removal leaves walls
 			if (recalled) {
-				const auto& params = u->unitDef->customParams;
-				const auto code = params.find("eco_code");
-				if (!ME::LeavesOnRecall(Kinds(*u), code == params.end() ? std::string_view{} : std::string_view(code->second))) continue;
+				if (!ME::LeavesOnRecall(Kinds(*u), u->unitDef->ident)) continue;
 			}
 			ids.push_back(u->id);
 		}
@@ -246,8 +244,8 @@ int32_t KindsOf(const UnitDef& ud) {
 	int32_t k = 0;
 	if (Param("command_unit") == "1") k |= ME::COMMAND;
 	if (ud.IsImmobileUnit()) k |= ME::STRUCTURE;
-	if (ME::KeepsArmy(Param("target_classes"), Param("eco_code"))) k |= ME::BUILDER;
-	if (MatchFacts::Wall(ud.name, Param("eco_code"))) k |= ME::WALL;   // R6: walls never count
+	if (ME::KeepsArmy(Param("target_classes"), ud.ident)) k |= ME::BUILDER;
+	if (MatchFacts::Wall(ud)) k |= ME::WALL;   // R6: walls never count
 	return k;
 }
 

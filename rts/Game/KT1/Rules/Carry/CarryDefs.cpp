@@ -68,14 +68,6 @@ std::vector<float> Of(const std::map<std::string, std::vector<float>>& m, const 
 	return it != m.end() ? it->second : std::vector<float>();
 }
 float Above0(std::optional<float> v) { return v && *v > 0 ? *v : 0.0f; }
-// "t<digit>-air-<letters>...": the letters
-std::string AirKind(const std::string& code) {
-	constexpr const char* AIR = "-air-";
-	if (code.size() < 7 || code[0] != 't' || !std::isdigit(static_cast<unsigned char>(code[1])) || code.compare(2, 5, AIR) != 0) return {};   // DESIGN: the code's parts
-	std::string out;
-	for (size_t i = 7; i < code.size() && std::isalpha(static_cast<unsigned char>(code[i])); ++i) out += code[i];   // DESIGN: the code's parts
-	return out;
-}
 Carry::OrderIn OrderAt(lua_State* L, int first) {   // u, def, team, cmd, params
 	return {lua_toint(L, first), lua_toint(L, first + 1), lua_toint(L, first + 2), lua_toint(L, first + 3), PassDoors::Numbers(L, first + 4), false};   // DESIGN: the call-in's arguments
 }
@@ -168,7 +160,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	d.canTransport = transport;
 	d.canDock = accepts.find(",dock,") != std::string::npos && !(transport && Is(ud, "air_transport", "1")) && config.noPadUse.count(code) == 0;
 	d.canCall = accepts.find(",call_carrier,") != std::string::npos;
-	if (const std::string kind = AirKind(code); !kind.empty()) d.padSize = CY::PadCost(config.slotSize, code, kind, config.slotBig);   // owner 2026-12-19: by the original's size class
+	if (ud.ident.Air() && !code.empty()) d.padSize = CY::PadCost(config.slotSize, code, ud.ident, config.slotBig);   // owner 2026-12-19: by the original's size class
 	d.winged = Is(ud, "supcom_air_winged", "1");
 	d.idleLand = Num(ud, "air_idle_land_delay");
 	d.transportHoverHeight = CY::TransportHoverHeightOf(Num(ud, "supcom_air_transport_hover_height"), Num(ud, "supcom_air_load_height"));   // DS-000050
@@ -185,7 +177,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 		else if (ud.IsImmobileUnit() || ud.IsBuildingUnit() || !ud.canmove) reduction = config.cargoOther;
 		else {
 			int tier = 0;
-			if (code.size() >= 2 && code[0] == 't' && std::isdigit(static_cast<unsigned char>(code[1]))) tier = code[1] - '0';
+			if (ud.ident.Tiered()) tier = ud.ident.tier;
 			else if (const auto t = Num(ud, "eco_tier")) tier = static_cast<int>(*t);
 			else if (const auto t = Num(ud, "tier")) tier = static_cast<int>(*t);
 			reduction = tier == 1 ? config.cargoT1 : tier == 2 ? config.cargoT2 : tier == 3 ? config.cargoT3 : config.cargoOther;

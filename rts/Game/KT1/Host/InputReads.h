@@ -7,6 +7,7 @@
 #define KT1_HOST_INPUT_READS_H
 
 #include "HudMatchReads.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "HudUnitReads.h"
 
 #include <map>
@@ -64,7 +65,7 @@ struct Base { Spot at; float halfX = 0, halfZ = 0; };
 std::optional<Base> StructureBase(int unit);
 // the lowest-tier unit in the builder's list whose code names this kind ("PGEN" in T1-PGEN-A), and its half footprint; onlyTier: of that tier alone
 struct Piece { int def = 0; float halfX = 0, halfZ = 0; };
-std::optional<Piece> PieceOf(int builder, const std::string& kind, int onlyTier = 0);
+std::optional<Piece> PieceOf(int builder, Core::Ident::Role role, int onlyTier = 0);
 
 std::optional<int> DefaultCommand();                                        // Spring.GetDefaultCommand's id
 std::optional<int> DefaultCommandOn(int unit);                              // the same for a given unit, wherever the pointer is

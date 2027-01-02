@@ -4,10 +4,13 @@
 #include "Game/KT1/Core/HudBuild/DevMode.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include "Game/KT1/Core/HudBuild/RepeatSelect.h"
 
 using namespace KT1::Core::HudBuild;
 namespace HK = KT1::Core::HudKit;
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 KT1_CASE("HUD-REPEAT-SELECT", "repeat on the first selection: once for each factory, also in the panel of a loaded match") {
 	RepeatSelect panel;
@@ -22,7 +25,7 @@ KT1_CASE("HUD-REPEAT-SELECT", "repeat on the first selection: once for each fact
 KT1_CASE("HUD-SPAWN-FILTER", "27-012: combine faction, unit type and tech, cycle real armies and list one object per row") {
 	using KT1::Core::DevMode::SpawnFilter;
 	HK::Def d;
-	d.params["eco_code"] = "T2-AIR-ENG-X";
+	d.params["eco_code"] = "T2-AIR-ENG-X"; d.ident = Is("T2-LAND-ENG", Race::Arachnid);
 	d.canFly = true;
 	d.speed = 10;
 	SpawnFilter f;
@@ -341,9 +344,9 @@ KT1_CASE("HUD-BUILD-CHAINS", "17-017 and 17-227 a later target is reachable only
 	KT1_CHECK(UpgradeChain(mid, named) == std::vector<const HK::Def*>({&high}));
 	KT1_CHECK(UpgradeChain(radar, named) == std::vector<const HK::Def*>({&sensor}));
 	HK::Def support3, support2, factory3;   // PARITY: the T3 support factory upgrade stays in the queue
-	support3.params["eco_code"] = "T3-SFAC-LAND-X";
-	support2.params["eco_code"] = "T2-SFAC-LAND-X";
-	factory3.params["eco_code"] = "T3-FAC-LAND-X";
+	support3.params["eco_code"] = "T3-SFAC-LAND-X"; support3.ident = Is("T3-BLD-ANNEX-LAND", Race::Arachnid);
+	support2.params["eco_code"] = "T2-SFAC-LAND-X"; support2.ident = Is("T2-BLD-ANNEX-LAND", Race::Arachnid);
+	factory3.params["eco_code"] = "T3-FAC-LAND-X"; factory3.ident = Is("T3-BLD-FAC-LAND", Race::Arachnid);
 	KT1_CHECK(UpgradeLocked(&support3) && !UpgradeLocked(&support2) && !UpgradeLocked(&factory3) && !UpgradeLocked(nullptr));
 	KT1_CHECK(UpgradeChain(sensor, named).empty());
 	high.params["eco_upgrade_to"] = "mid";
@@ -425,7 +428,7 @@ KT1_CASE("HUD-STRIP-TECH", "the selection panel's tech rank: tiers 1-4 from tier
 KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	HK::Def d;
 	d.title = "Tank <x>";
-	d.params = {{"eco_code", "T2-LAND-ARTY-X"}, {"tier", "2"}, {"int_omni", "30"}};
+	d.params = {{"eco_code", "T2-LAND-ARTY-X"}, {"tier", "2"}, {"int_omni", "30"}}; d.ident = Is("T2-LAND-ARTY", Race::Arachnid);
 	d.metalCost = 250;
 	d.energyCost = 1000;
 	d.buildTime = 100;
@@ -433,13 +436,13 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	d.sight = 160;
 	d.speed = 16;
 	KT1_CHECK(HK::ClassLine(d) == "T2 \xC2\xB7 Land \xC2\xB7 Artillery \xC2\xB7 Arachnid" && MenuTier(d) == 1);
-	HK::Def sub, commander;                 // the code says T2, the definition tier 1; a command unit keeps its T0
-	sub.params = {{"eco_code", "T2-NAV-SUB-A"}, {"tier", "1"}};
+	HK::Def sub, commander;                 // the code says T2, the definition tier 1; a command unit has no class line
+	sub.params = {{"eco_code", "T2-NAV-SUB-A"}, {"tier", "1"}}; sub.ident = Is("T2-NAV-SUB");
 	KT1_CHECK(HK::ClassLine(sub) == "T1 \xC2\xB7 Naval \xC2\xB7 Human" && MenuTier(sub) == 0);
-	sub.params = {{"eco_code", "T2-NAV-SUB-A"}};
+	sub.params = {{"eco_code", "T2-NAV-SUB-A"}}; sub.ident = Is("T2-NAV-SUB");
 	KT1_CHECK(HK::ClassOf(sub).tier == 2);
-	commander.params = {{"eco_code", "T0-LAND-CMD-A"}, {"tier", "1"}};
-	KT1_CHECK(HK::ClassOf(commander).tier == 0);
+	commander.params = {{"tier", "1"}}; commander.ident = Is("T0-LAND-CMD");
+	KT1_CHECK(!HK::ClassOf(commander).tier && HK::ClassLine(commander).empty());
 	CardContext c;
 	c.builder = true;
 	c.buildSpeed = 10;
@@ -526,17 +529,20 @@ KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added
 	const auto removal = UpgradeCard(u, true, 52, "full");
 	KT1_CHECK(removal.find("Removes") != std::string::npos && removal.find("Time") == std::string::npos && removal.find("Material") == std::string::npos);
 }
-KT1_CASE("HUD-BUILD-DEVMODE", "the cheat picker's faction of a definition, from its code or a command unit's name, and its tag") {
+KT1_CASE("HUD-BUILD-DEVMODE", "the cheat picker's faction of a definition, its race, and its tag") {
 	namespace D = KT1::Core::DevMode;
-	const auto def = [](const char* name, std::map<std::string, std::string> params) {
-		HK::Def d;
-		d.name = name;
-		d.params = std::move(params);
-		return d;
-	};
-	KT1_CHECK(D::FactionOf(def("u1", {{"eco_code", "T1-LAND-TANK-X"}})) == 'x' && D::FactionOf(def("u1", {{"eco_code", "T1-ENG-Z"}})) == 'z');
-	KT1_CHECK(D::FactionOf(def("u1", {{"eco_code", "T1-ENG-A"}, {"test_only", "1"}})) == 0 && D::FactionOf(def("T1-ENG-A", {{"eco_code", "T1-ENG-A"}})) == 0);
-	KT1_CHECK(D::FactionOf(def("arachnid_command", {})) == 'x' && D::FactionOf(def("hum_command", {})) == 'a' && D::FactionOf(def("hum", {})) == 0 && D::FactionOf(def("h1_x", {})) == 0);
+	HK::Def d;
+	KT1_CHECK(D::FactionOf(d) == 0);
+	d.ident = Is("T1-LAND-TANK", Race::Arachnid);
+	KT1_CHECK(D::FactionOf(d) == 'x');
+	d.ident = Is("T0-LAND-CMD", Race::Hadean);
+	KT1_CHECK(D::FactionOf(d) == 'z');
+	d.ident.race = Race::None;
+	KT1_CHECK(D::FactionOf(d) == 0);
+	d.ident.race = Race::Human;
+	KT1_CHECK(D::FactionOf(d) == 'a');
+	d.params["test_only"] = "1";
+	KT1_CHECK(D::FactionOf(d) == 0);
 	KT1_CHECK(D::TagOf('y').text == "GRY" && D::TagOf(0).text.empty());
 }
 KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to whole seconds, never under 1 s, as mm:ss; the per-second cost uses the clamped time") {
@@ -553,6 +559,10 @@ KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to wh
 }
 
 #include "Game/KT1/Core/HudBuild/BuilderQueue.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 KT1_CASE("HUD-BUILDER-QUEUE", "first-minute 1/2: the job under construction counts once; next before construction, current during it") {
 	const std::vector<QueuedBuild> four{{5, 100, 100}, {5, 200, 100}, {5, 300, 100}, {7, 400, 100}};
@@ -573,8 +583,8 @@ KT1_CASE("HUD-BUILDER-QUEUE", "first-minute 1/2: the job under construction coun
 }
 
 KT1_CASE("HUD-MENU-LAND-FIRST", "first-minute 7: the land factory leads the construction structures; the rest keep their order") {
-	auto make = [](int id, const char* code) { HK::Def d; d.id = id; d.params["eco_code"] = code; d.params["ui_role"] = "construction"; return d; };
-	const auto air = make(1, "T1-FAC-AIR-A"), land = make(9, "T1-FAC-LAND-A"), naval = make(5, "T1-FAC-NAV-A"), other = make(2, "T1-ENG-STRUCT-A");
+	auto make = [](int id, const char* kind) { HK::Def d; d.id = id; d.ident = Is(kind); d.params["ui_role"] = "construction"; return d; };
+	const auto air = make(1, "T1-BLD-FAC-AIR"), land = make(9, "T1-BLD-FAC-LAND"), naval = make(5, "T1-BLD-FAC-NAV"), other = make(2, "T1-BLD-PGEN");
 	KT1_CHECK(Before(land, air, false) && Before(land, naval, false) && Before(land, other, false));
 	KT1_CHECK(Before(air, naval, false) && Before(naval, other, false));
 	KT1_CHECK(!Before(air, land, false));

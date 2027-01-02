@@ -6,13 +6,15 @@
 //   Aeon      w = saturate(mask * 2.5), k = mask * 0.4
 //   Cybran    w = mask,                k = 1
 //   Seraphim  w = mask,                k = N.V (the view-facing part of the surface)
-// Our mask is texture 1 alpha. The faction is the unit name's code (a UEF, x Cybran, y Aeon, z Seraphim); any other
-// keeps the plain blend. UnitArtShade.cpp sends it per texture type as kt1Faction, ModelFragProgGL4.glsl kt1ArtColor
+// Our mask is texture 1 alpha. The faction is the unit's race; a unit of none, and a commander,
+// keep the plain blend. UnitArtShade.cpp sends it per texture type as kt1Faction, ModelFragProgGL4.glsl kt1ArtColor
 // computes the same. The remembered ghosts (VisionOverlay/FogGL.cpp) draw with the game's shaders/art_unit.frag, whose
 // plain blend GhostBlend rewrites.
 
 #ifndef KT1_FACTION_TEAM_COLOR_H
 #define KT1_FACTION_TEAM_COLOR_H
+
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 
 #include <algorithm>
 #include <string>
@@ -27,13 +29,13 @@ constexpr float AEON_MASK = 2.5f;    // PARITY
 
 struct Blend { float weight, scale; };
 
-inline Faction FromName(const std::string& name) {
-	if (name.size() < 2 || name[name.size() - 2] != '_') return None;
-	switch (name.back()) {
-		case 'a': return Uef;
-		case 'x': return Cybran;
-		case 'y': return Aeon;
-		case 'z': return Seraphim;
+inline Faction FromUnit(const Core::Ident::Unit& is) {
+	if (is.Is(Core::Ident::Role::Commander)) return None;
+	switch (is.race) {
+		case Core::Ident::Race::Human: return Uef;
+		case Core::Ident::Race::Arachnid: return Cybran;
+		case Core::Ident::Race::Grey: return Aeon;
+		case Core::Ident::Race::Hadean: return Seraphim;
 		default: return None;
 	}
 }

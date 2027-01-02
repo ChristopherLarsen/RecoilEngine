@@ -105,12 +105,11 @@ public:
 	void Log(const std::string&) override {}
 };
 
-Def MakeDef(const char* code, bool moves) {
+Def MakeDef(const char* code, Kind kind, bool moves) {
 	Def d;
 	d.known = d.hasCode = true;
 	d.code = d.name = code;
-	const std::string c = code;
-	d.kind = KindOfCode(&c, false);
+	d.kind = kind;
 	d.size = 16;
 	d.canMove = moves;
 	d.speed = 60;
@@ -123,11 +122,11 @@ Config MakeConfig() {
 	Config c;
 	c.mapX = c.mapZ = 4096;
 	c.defs.resize(4);
-	c.defs[1] = MakeDef("X-LAND-TANK-1", true);
-	c.defs[2] = MakeDef("X-CU", true);
+	c.defs[1] = MakeDef("X-LAND-TANK-1", Kind::Land, true);
+	c.defs[2] = MakeDef("X-CU", Kind::Other, true);
 	c.defs[2].kind = Kind::Cu;
 	c.defs[2].options = {3};
-	c.defs[3] = MakeDef("X-PGEN-1", false);
+	c.defs[3] = MakeDef("X-PGEN-1", Kind::Gen, false);
 	Values& v = c.values;
 	v.open_delay = 0;
 	v.engineer_retask = 1;
@@ -155,8 +154,8 @@ KT1_CASE("AI-TECH-BUILDERS", "14-070/075: fill the opening cap and only add a sp
 		for (int i = 1; i <= 3; ++i) {
 			Def& plant = c.defs[i + 3];
 			Def& eng = c.defs[i + 6];
-			plant = MakeDef("X-FAC-LAND-A", false);
-			eng = MakeDef("X-ENG-A", true);
+			plant = MakeDef("X-FAC-LAND-A", Kind::FacLand, false);
+			eng = MakeDef("X-ENG-A", Kind::Engineer, true);
 			plant.tier = eng.tier = static_cast<float>(i);
 			plant.options = {i + 6};
 			if (i < 3) eng.options = {i + 4};
@@ -196,12 +195,12 @@ KT1_CASE("AI-TECH-PROJECT", "14-075: two builders share one project only after t
 		b.config = MakeConfig();
 		auto& c = b.config;
 		c.defs.resize(9);
-		c.defs[4] = MakeDef("T3-ENG-A", true);
+		c.defs[4] = MakeDef("T3-ENG-A", Kind::Engineer, true);
 		c.defs[4].options = {5};
-		c.defs[5] = MakeDef("T4-LAND-MEGA-A", true);
-		c.defs[6] = MakeDef("T3-FAC-LAND-A", false);
-		c.defs[7] = MakeDef("T2-MEX-A", false);
-		c.defs[8] = MakeDef("T3-LAND-TANK-A", true);
+		c.defs[5] = MakeDef("T4-LAND-MEGA-A", Kind::Land, true);
+		c.defs[6] = MakeDef("T3-FAC-LAND-A", Kind::FacLand, false);
+		c.defs[7] = MakeDef("T2-MEX-A", Kind::Mex, false);
+		c.defs[8] = MakeDef("T3-LAND-TANK-A", Kind::Land, true);
 		c.defs[4].tier = c.defs[6].tier = c.defs[8].tier = 3;
 		c.defs[5].tier = 4;
 		c.defs[7].tier = 2;
@@ -227,10 +226,10 @@ KT1_CASE("AI-STAGING-PAD", "14-068: engineers reserve one staging pad per comple
 		b.config = MakeConfig();
 		auto& c = b.config;
 		c.defs.resize(7);
-		c.defs[4] = MakeDef("T1-ENG-A", true);
+		c.defs[4] = MakeDef("T1-ENG-A", Kind::Engineer, true);
 		c.defs[4].options = {5};
-		c.defs[5] = MakeDef("T1-AIRPAD-A", false);
-		c.defs[6] = MakeDef("T1-FAC-AIR-A", false);
+		c.defs[5] = MakeDef("T1-AIRPAD-A", Kind::AirPad, false);
+		c.defs[6] = MakeDef("T1-FAC-AIR-A", Kind::FacAir, false);
 		c.values.eff_window = 10;
 		c.values.strike_at = 1000;
 		c.values.store_after_fac = n == 4 ? 5 : 1;  // last case remains in the opening
@@ -255,9 +254,9 @@ KT1_CASE("AI-RESOURCE-EXPANSION", "14-072: a zero land base limit still permits 
 	b.config = MakeConfig();
 	auto& c = b.config;
 	c.defs.resize(6);
-	c.defs[4] = MakeDef("X-ENG-1", true);
+	c.defs[4] = MakeDef("X-ENG-1", Kind::Engineer, true);
 	c.defs[4].options = {5};
-	c.defs[5] = MakeDef("X-MEX-1", false);
+	c.defs[5] = MakeDef("X-MEX-1", Kind::Mex, false);
 	c.defs[5].kind = Kind::Mex;
 	c.points = {{1010, 1000, 1, 1}, {1700, 1700, 1, 1}, {1900, 1950, 1, 1}};
 	c.lobby.land = 0;
@@ -302,11 +301,11 @@ KT1_CASE("AI-BASE-LIMIT", "15-038: a remote engineer uses the factory budget loc
 			b.config = MakeConfig();
 			auto& c = b.config;
 			c.defs.resize(8);
-			c.defs[4] = MakeDef("X-ENG-1", true);
+			c.defs[4] = MakeDef("X-ENG-1", Kind::Engineer, true);
 			c.defs[4].options = {5, 6};
-			c.defs[5] = MakeDef("X-FAC-LAND-1", false);
-			c.defs[6] = MakeDef("X-FAC-NAV-1", false);
-			c.defs[7] = MakeDef("X-MEX-1", false);
+			c.defs[5] = MakeDef("X-FAC-LAND-1", Kind::FacLand, false);
+			c.defs[6] = MakeDef("X-FAC-NAV-1", Kind::FacNav, false);
+			c.defs[7] = MakeDef("X-MEX-1", Kind::Mex, false);
 			c.defs[7].kind = Kind::Mex;
 			c.values.max_factories = 5;
 			c.values.air_factory_as = 3;
@@ -416,23 +415,22 @@ struct GantryArmy {
 		b.config = MakeConfig();
 		auto& c = b.config;
 		c.defs.resize(14);
-		c.defs[13] = MakeDef("T4-LAND-PGEN-A", true);
-		c.defs[13].kind = Kind::Other;   // as the adapter reads it
+		c.defs[13] = MakeDef("T4-LAND-PGEN-A", Kind::Other, true);   // the kind as the adapter reads it
 		c.defs[13].makeMass = 10;
 		c.defs[13].makeEnergy = 1000;
-		c.defs[4] = MakeDef("T3-ENG-A", true);
+		c.defs[4] = MakeDef("T3-ENG-A", Kind::Engineer, true);
 		c.defs[4].options = engineer;
-		c.defs[5] = MakeDef("T4-LAND-MEGA-A", true);
-		c.defs[6] = MakeDef("T4-AIR-MEGA-A", true);
+		c.defs[5] = MakeDef("T4-LAND-MEGA-A", Kind::Land, true);
+		c.defs[6] = MakeDef("T4-AIR-MEGA-A", Kind::Air, true);
 		c.defs[6].canFly = true;
-		c.defs[7] = MakeDef("SOME-STRUCTURE", false);   // a Gantry is known by what it builds, not by its name
+		c.defs[7] = MakeDef("SOME-STRUCTURE", Kind::Other, false);   // a Gantry is known by what it builds, not by its name
 		c.defs[7].options = gantry;
-		c.defs[8] = MakeDef("T3-FAC-LAND-A", false);
-		c.defs[9] = MakeDef("T2-MEX-A", false);
-		c.defs[10] = MakeDef("T3-LAND-TANK-A", true);
-		c.defs[11] = MakeDef("T4-FAC-AIR-A", false);
+		c.defs[8] = MakeDef("T3-FAC-LAND-A", Kind::FacLand, false);
+		c.defs[9] = MakeDef("T2-MEX-A", Kind::Mex, false);
+		c.defs[10] = MakeDef("T3-LAND-TANK-A", Kind::Land, true);
+		c.defs[11] = MakeDef("T4-FAC-AIR-A", Kind::FacAir, false);
 		c.defs[11].options = {12};
-		c.defs[12] = MakeDef("T4-AIR-ORBIT-A", true);
+		c.defs[12] = MakeDef("T4-AIR-ORBIT-A", Kind::Air, true);
 		c.defs[4].tier = c.defs[8].tier = c.defs[10].tier = 3;
 		c.defs[9].tier = 2;
 		for (const int id : {5, 6, 7, 11, 12, 13}) c.defs[id].tier = 4;
@@ -649,8 +647,9 @@ KT1_CASE("AI-GANTRY-PARK", "a mobile generator goes to the base's generators onc
 		a.b.UnitIdle(22, 13, 0);
 	}
 	KT1_CHECK_EQ(Moves(), 2);   // the rally order and ours, which is the last
-	const Given last = a.w.given.back();
-	KT1_CHECK(last.unit == 22 && last.cmd == CMD_MOVE && std::hypot(last.params[0] - 900, last.params[2] - 900) < 300);
+	Given last{};   // of this unit: the engineers and the factory get orders in the same seconds
+	for (const Given& g : a.w.given) if (g.unit == 22) last = g;
+	KT1_CHECK(last.cmd == CMD_MOVE && std::hypot(last.params[0] - 900, last.params[2] - 900) < 300);
 	KT1_CHECK(!t.pool.contains(22) && !t.inWave.contains(22) && t.waves.empty());
 	KT1_CHECK_EQ(a.b.Count(0).tech.giants, 0);
 }

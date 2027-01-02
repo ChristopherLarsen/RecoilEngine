@@ -5,7 +5,6 @@
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
 
 #include <algorithm>
-#include <cctype>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxDefsText.h"
@@ -17,45 +16,6 @@ namespace {
 using DefsText::Find;
 using DefsText::IndexOf;
 using DefsText::Value;
-
-bool Letter(char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; }
-bool LetterOrDigit(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; }
-
-// the eco code's last part (the Lua's "%-(%w+)$"); "": none
-std::string_view LastPart(std::string_view code) {
-	const size_t dash = code.rfind('-');
-	if (dash == std::string_view::npos) return {};
-	const std::string_view part = code.substr(dash + 1);
-	return std::all_of(part.begin(), part.end(), LetterOrDigit) ? part : std::string_view();
-}
-
-// the name's first part when it is letters before a "_" (the Lua's "^(%a+)_"); "": none
-std::string_view Prefix(std::string_view name) {
-	size_t n = 0;
-	while (n < name.size() && Letter(name[n])) ++n;
-	return (n > 0 && n < name.size() && name[n] == '_') ? name.substr(0, n) : std::string_view();
-}
-
-// L.Faction of the development lists; "": no letter
-std::string_view ListedLetter(const FxFacts& facts, const FxUnitFacts& unit) {
-	if (Value(unit.params, "test_only") == "1") return {};
-	const std::string* code = Find(unit.params, "eco_code");
-	if (code != nullptr && *code != unit.name) {
-		if (const std::string* letter = Find(facts.codeLetters, LastPart(*code))) return *letter;
-	}
-	return Value(facts.namePrefixes, Prefix(unit.name));
-}
-
-// fx_build_sets' own rule where the lists give nothing: the code's last part is a slot letter in capitals
-std::string_view CodeLetter(const FxFacts& facts, const FxUnitFacts& unit) {
-	const std::string_view last = LastPart(Value(unit.params, "eco_code"));
-	for (const std::string& letter : facts.slotLetters) {
-		if (last.size() == letter.size() && std::equal(last.begin(), last.end(), letter.begin(),
-				[](char a, char b) { return a == std::toupper(static_cast<unsigned char>(b)); }))
-			return letter;
-	}
-	return {};
-}
 
 // fx_death_sets: the death class, in the Lua's order
 DeathKind KindOf(const FxUnitFacts& unit) {
@@ -79,10 +39,8 @@ void SlotEffects(const FxCatalog& catalog, std::string_view names, BuildSlot& sl
 } // namespace
 
 uint8_t FxDefsPlan::BuildSlotOf(const FxUnitFacts& unit) const {
-	const bool listed = !facts.codeLetters.empty() || !facts.namePrefixes.empty();
-	std::string_view letter = listed ? ListedLetter(facts, unit) : std::string_view();
-	if (letter.empty()) letter = CodeLetter(facts, unit);
-	const int32_t at = IndexOf(facts.slotLetters, letter);
+	const char letter = Ident::Letter(unit.ident.race);
+	const int32_t at = letter == 0 ? -1 : IndexOf(facts.slotLetters, std::string_view(&letter, 1));
 	return (at >= 0 && at < BUILD_SLOTS) ? static_cast<uint8_t>(at + 1) : 0;
 }
 
@@ -92,7 +50,7 @@ SynUnitDef FxDefsPlan::Unit(const FxUnitFacts& unit) const {
 	out.buildSlot = BuildSlotOf(unit);
 	out.giant = !mods.frontend && Value(unit.params, "eco_tier") == config.blast.giant_tier;
 	out.structure = unit.speed == 0 && !unit.canFly;
-	out.deputy = Value(unit.params, "eco_code").starts_with("T3-LAND-DEPUTY");
+	out.deputy = unit.ident.Deputy();
 	out.footprintRadius = unit.radius / config.criteria.map_unit;
 	out.deathScript = DeathScriptOf(config.death, Value(unit.params, "eco_code"));
 	// PARITY: lua/defaultexplosions.lua:682-684: the wreck of a unit with a death animation does not smoke. wreck_smoke "0": it has one,

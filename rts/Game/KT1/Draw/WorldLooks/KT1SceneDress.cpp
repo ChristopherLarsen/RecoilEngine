@@ -28,6 +28,7 @@
 #include "ClutterDraw.h"
 #include "LookConfig.h"
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
@@ -79,14 +80,13 @@ constexpr float SPARK_PX = 4.0f;          // DESIGN: point size
 constexpr float TAU = 6.2831853f;         // DESIGN: a full turn
 
 struct Tint { float r, g, b; };
-// by the last part of the def's eco_code
-Tint FactionTint(std::string_view code) {
-	const auto dash = code.rfind('-');
-	const std::string_view last = dash == std::string_view::npos ? code : code.substr(dash + 1);
-	if (last == "X") return {0.16f, 0.07f, 0.06f};    // DESIGN: Arachnid
-	if (last == "Y") return {0.13f, 0.13f, 0.14f};    // DESIGN: The Grey
-	if (last == "Z") return {0.13f, 0.12f, 0.06f};    // DESIGN: Hadean
-	return {0.07f, 0.10f, 0.14f};                     // DESIGN: Human
+Tint FactionTint(Core::Ident::Race race) {
+	switch (race) {
+		case Core::Ident::Race::Arachnid: return {0.16f, 0.07f, 0.06f};   // DESIGN
+		case Core::Ident::Race::Grey: return {0.13f, 0.13f, 0.14f};       // DESIGN
+		case Core::Ident::Race::Hadean: return {0.13f, 0.12f, 0.06f};     // DESIGN
+		default: return {0.07f, 0.10f, 0.14f};                            // DESIGN: Human
+	}
 }
 
 class SceneDressRule: public Rule, public DrawSystem {
@@ -160,9 +160,7 @@ private:
 			pad.plated = HudSites::HasBuildingPlate(defId);
 			pad.halfX = def.xsize * SQUARE * HALF * PAD_SCALE;
 			pad.halfZ = def.zsize * SQUARE * HALF * PAD_SCALE;
-			std::string_view code;
-			view.UnitDefParam(defId, "eco_code", code);
-			pad.tint = FactionTint(code);
+			pad.tint = FactionTint(def.ident.race);
 		}
 		return pads.emplace(defId, pad).first->second;
 	}

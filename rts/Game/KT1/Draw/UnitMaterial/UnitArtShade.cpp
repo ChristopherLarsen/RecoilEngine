@@ -123,7 +123,7 @@ void Make() {
 		if (def.id <= 0) continue;
 		for (const auto& [id, type] : types)
 			if (id == def.id && type >= 0 && static_cast<size_t>(type) < s.factionByType.size())
-				s.factionByType[type] = FactionTeamColor::FromName(def.name);
+				s.factionByType[type] = FactionTeamColor::FromUnit(def.ident);
 	}
 	for (const auto& [id, type] : types) {
 		if (type < 0 || static_cast<size_t>(type) >= s.normalByType.size() || s.normalByType[type].empty()) continue;
@@ -186,8 +186,8 @@ void InitModelScales() {
 	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
 		if (def.id <= 0) continue;
 		s.modelScales[def.id] = UM::CommanderScale(Param(def, "art_model"));
-		s.race[def.id] = static_cast<uint8_t>(FactionTeamColor::FromName(def.name));
-		s.lowers[def.id] = def.IsFactoryUnit() && def.IsImmobileUnit() && Param(def, "art_model").ends_with("_z");
+		s.race[def.id] = static_cast<uint8_t>(FactionTeamColor::FromUnit(def.ident));
+		s.lowers[def.id] = def.IsFactoryUnit() && def.IsImmobileUnit() && def.ident.race == Core::Ident::Race::Hadean;
 	}
 }
 

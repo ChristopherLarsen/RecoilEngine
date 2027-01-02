@@ -7,6 +7,7 @@
 #include <variant>
 #include "HudUnitReads.h"
 #include "MapDrawing.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
@@ -221,18 +222,16 @@ std::optional<Base> StructureBase(int id) {
 	return Base{Spot{unit->pos.x, unit->pos.y, unit->pos.z}, half.w, half.h};
 }
 
-std::optional<Piece> PieceOf(int builder, const std::string& kind, int onlyTier) {
+std::optional<Piece> PieceOf(int builder, Core::Ident::Role role, int onlyTier) {
 	const auto* unit = unitHandler.GetUnit(builder);
 	if (unit == nullptr || !unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit()) return std::nullopt;
-	const std::string mark = "-" + kind + "-";
 	const UnitDef* best = nullptr;
 	int bestTier = 0;
 	for (const auto& button: HudUnits::Buttons(builder)) {
 		if (button.id >= 0 || button.disabled) continue;
 		const UnitDef* def = unitDefHandler->GetUnitDefByID(-button.id);
 		if (def == nullptr) continue;
-		const auto code = def->customParams.find("eco_code");
-		if (code == def->customParams.end() || code->second.find(mark) == std::string::npos) continue;
+		if (!def->ident.Is(Core::Ident::Domain::Building, role)) continue;
 		const auto param = def->customParams.find("eco_tier");
 		const int tier = param == def->customParams.end() ? 0 : std::atoi(param->second.c_str());
 		if (onlyTier > 0 && tier != onlyTier) continue;

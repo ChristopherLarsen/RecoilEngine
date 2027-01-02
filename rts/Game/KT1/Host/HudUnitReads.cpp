@@ -198,6 +198,7 @@ Def Make(const UnitDef& d) {
 		out.weapons.push_back(std::move(row));
 	}
 	for (const auto& [key, value]: d.customParams) out.params[key] = value;
+	out.ident = d.ident;
 	// the definition's movement is per stock step (UnitDef.cpp); the card states it a second
 	out.reverseSpeed = d.rSpeed;
 	out.acceleration = d.maxAcc * GAME_SPEED * GAME_SPEED;

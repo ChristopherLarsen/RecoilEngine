@@ -339,14 +339,12 @@ private:
 	}
 
 	// unit_veterancy Class
-	static VetClass ClassOf(const spring::unordered_map<std::string, std::string>& cp) {
+	static VetClass ClassOf(const spring::unordered_map<std::string, std::string>& cp, const Core::Ident::Unit& is) {
 		if (Is(cp, "command_unit", "1") || Is(cp, "icon_cmd", "cmd")) return VetClass::Command;
 		if (Is(cp, "icon_cmd", "support")) return VetClass::SupportCommand;
-		const std::string* code = Param(cp, "eco_code");
-		if (code == nullptr) code = Param(cp, "parity_code");
 		float own = -1;
 		if (!Number(Param(cp, "eco_tier") != nullptr ? Param(cp, "eco_tier") : Param(cp, "tier"), own)) own = -1;
-		const float t = TierOf(own, code != nullptr ? *code : std::string());
+		const float t = TierOf(own, is);
 		if (t == 4 || Is(cp, "icon_tier", "X")) return VetClass::Experimental;   // KT1 lint: allow number-label unit_veterancy: tier 4
 		if (t == 1) return VetClass::T1;
 		if (t == 2) return VetClass::T2;    // KT1 lint: allow number-label unit_veterancy: tier 2
@@ -376,7 +374,7 @@ private:
 			const std::string* eco = Param(cp, "eco_code");
 			const std::string* parity = Param(cp, "parity_code");
 			d.code = eco != nullptr ? *eco : (parity != nullptr ? *parity : std::string());
-			d.cls = ClassOf(cp);
+			d.cls = ClassOf(cp, ud.ident);
 			float tier = 0;
 			d.tier = (Number(Param(cp, "eco_tier"), tier) && tier == std::floor(tier)) ? static_cast<int32_t>(tier) : 0;   // a fraction indexes no row
 			float own = -1;

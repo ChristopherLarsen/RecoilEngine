@@ -9,8 +9,6 @@
 namespace KT1::Core::AI {
 
 namespace {
-bool Has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
-
 constexpr std::array<const char*, KINDS> NAMES = {"", "cu", "engineer", "fac_land", "fac_air", "fac_nav", "strike", "abm", "naval",
 	"gen", "trans", "mstor", "estor", "mfab", "aa", "pd", "mex", "scout", "arty", "land", "support", "air", "other", "radar", "aa_def", "airpad"};
 
@@ -23,37 +21,10 @@ std::string Number(float v) {
 
 const char* KindName(Kind k) { return NAMES[At(k)]; }
 
-Kind KindOfCode(const std::string* code, bool commandUnit) {
-	if (commandUnit) return Kind::Cu;
-	if (code == nullptr) return Kind::None;
-	const std::string& c = *code;
-	if (Has(c, "-ENG-") || Has(c, "-LAND-DEPUTY-")) return Kind::Engineer;
-	if (Has(c, "-AIRPAD-")) return Kind::AirPad;
-	if (Has(c, "FAC-LAND")) return Kind::FacLand;
-	if (Has(c, "FAC-AIR")) return Kind::FacAir;
-	if (Has(c, "FAC-NAV")) return Kind::FacNav;
-	if (Has(c, "-STRIKE-")) return Kind::Strike;
-	if (Has(c, "-ABM-") || Has(c, "-SABM-")) return Kind::Abm;
-	if (Has(c, "-NAV-") && !Has(c, "STRIKESUB")) return Kind::Naval;
-	if (Has(c, "PGEN")) return Kind::Gen;
-	if (Has(c, "AIR-TRANS")) return Kind::Trans;
-	if (Has(c, "MSTOR")) return Kind::Mstor;
-	if (Has(c, "ESTOR")) return Kind::Estor;
-	if (Has(c, "MFAB")) return Kind::Mfab;
-	if (Has(c, "LAND-AA") || Has(c, "LAND-FLAK")) return Kind::Aa;
-	if (Has(c, "-PD-")) return Kind::Pd;
-	if (Has(c, "-RADAR-")) return Kind::Radar;
-	if (Has(c, "-AA-")) return Kind::AaDef;   // after LAND-AA and -NAV-: the anti-air defence structure
-	if (Has(c, "MEX")) return Kind::Mex;
-	if (Has(c, "LAND-SCOUT") || Has(c, "AIR-SCOUT")) return Kind::Scout;
-	if (Has(c, "LAND-ARTY") || Has(c, "LAND-MML")) return Kind::Arty;
-	if (Has(c, "LAND-MSL")) return Kind::Arty;
-	for (const char* p : {"LAND-TANK", "LAND-BOT", "AMPH-TANK", "HOVER-TANK", "LAND-AMPH", "LAND-ASSAULT", "LAND-SUICIDE", "LAND-MEGA"})
-		if (Has(c, p)) return Kind::Land;
-	if (Has(c, "LAND-SHIELD") || Has(c, "LAND-STEALTH")) return Kind::Support;
-	for (const char* p : {"AIR-FIGHT", "AIR-BOMB", "AIR-HBOMB", "AIR-GUN", "AIR-FB", "AIR-TORP", "AIR-MEGA", "AIR-ORBIT"})
-		if (Has(c, p)) return Kind::Air;
-	return Kind::Other;
+Kind KindNamed(std::string_view name) {
+	if (name.empty() || name == "none") return Kind::None;
+	for (size_t i = 1; i < KINDS; ++i) if (name == NAMES[i]) return static_cast<Kind>(i);
+	return Kind::Count;
 }
 
 float* Values::Find(const std::string& name) {

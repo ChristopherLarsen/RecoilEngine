@@ -2,22 +2,25 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudBuild/Types.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::HudBuild;
 
 KT1_CASE("HUD-BUILD-TYPES", "every kind an engineer or commander can build has a type; T4 has its own") {
 	// the kinds in the definitions of 2026-12-23 (defs-1235), one name each
-	for (const char* name: {"t1_fac_air_a", "t2_sfac_nav_x", "t1_pgen_a", "t1_mex_y", "t1_hydro_z", "t1_estor_a", "t1_mstor_a", "t2_mfab_a",
-			"t1_pd_a", "t1_aa_a", "t1_torp_a", "t1_wall_a", "t2_shield_a", "t2_arty_a", "t2_tml_a", "t2_abm_a", "t3_sabm_a", "t3_strike_a",
-			"t1_radar_a", "t1_sonar_a", "t2_counter_a", "t3_omni_a", "t3_optics_a", "t2_nav_sonar_a",
-			"t1_airpad_a", "t2_engstn_a", "t3_gate_a"})
-		KT1_CHECK(GroupOfKind(name).has_value());
-	KT1_CHECK(GroupOf("t2_sfac_land_a", false) == FACTORIES);
-	KT1_CHECK(GroupOf("t3_omni_a", false) == SENSORS);
-	KT1_CHECK(GroupOf("t3_strike_a", false) == DEFENCE);
-	KT1_CHECK(GroupOf("t3_gate_a", false) == SUPPORT);
-	KT1_CHECK(GroupOf("t4_land_mega_a", true) == SUPERS);
-	KT1_CHECK(GroupOf("odd", false) == SUPPORT);
+	for (const auto& is: {Is("T1-BLD-FAC-AIR"), Is("T2-BLD-ANNEX-NAV", Race::Arachnid), Is("T1-BLD-PGEN"), Is("T1-BLD-MEX", Race::Grey), Is("T1-BLD-HYDRO", Race::Hadean), Is("T1-BLD-PSTOR"), Is("T1-BLD-MSTOR"), Is("T2-BLD-MFAB"), Is("T1-BLD-PD"), Is("T1-BLD-AA"), Is("T1-BLD-TORP"),
+			Is("T1-BLD-WALL"), Is("T2-BLD-SHIELD"), Is("T2-BLD-ARTY"), Is("T2-BLD-TML"), Is("T2-BLD-TMD"), Is("T3-BLD-SMD"), Is("T3-BLD-SML"),
+			Is("T1-BLD-RADAR"), Is("T1-BLD-SONAR"), Is("T2-BLD-JAM"), Is("T3-BLD-OMNI"), Is("T3-BLD-OPTICS", Race::Grey), Is("T2-NAV-SONAR", Race::Hadean), Is("T1-BLD-AIRPAD"), Is("T2-BLD-ENGSTN"), Is("T3-BLD-GATE")})
+		KT1_CHECK(GroupOfRole(is).has_value());
+	KT1_CHECK(GroupOf(Is("T2-BLD-ANNEX-LAND"), false) == FACTORIES);
+	KT1_CHECK(GroupOf(Is("T3-BLD-OMNI"), false) == SENSORS);
+	KT1_CHECK(GroupOf(Is("T3-BLD-SML"), false) == DEFENCE);
+	KT1_CHECK(GroupOf(Is("T3-BLD-GATE"), false) == SUPPORT);
+	KT1_CHECK(GroupOf(Is("T4-LAND-GIANT"), true) == SUPERS);
+	KT1_CHECK(GroupOf({}, false) == SUPPORT);
 }
 
 KT1_CASE("HUD-BUILD-LETTERS", "type letters are fixed and B is never an item's") {

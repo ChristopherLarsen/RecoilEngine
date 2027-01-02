@@ -8,7 +8,11 @@
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/Input/GuardDrag.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include <cmath>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::HudSelect;
 
@@ -258,16 +262,22 @@ KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and
 	d.transportCapacity = 10;
 	auto& code = d.params["eco_code"];
 	code = "T3-NAV-CARR-X";
+	d.ident = Is("T3-NAV-CARR", Race::Arachnid);
 	KT1_CHECK(ranks.Rank(d) == ranks.combat);
 	code = "T1-AIR-TRANS-X";
+	d.ident = Is("T1-AIR-TRANS", Race::Arachnid);
 	KT1_CHECK(ranks.Rank(d) == ranks.transport);
 	code = "T2-ENG-B-A";
+	d.ident = Is("T2-LAND-ENG-COMBAT");
 	KT1_CHECK(ranks.Rank(d) == ranks.builder);
 	code = "T3-LAND-DEPUTY-X";
+	d.ident = Is("T3-LAND-DEPUTY", Race::Arachnid);
 	KT1_CHECK(ranks.Rank(d) == ranks.combat);
 	code = "T4-LAND-MEGA-X";
+	d.ident = Is("T4-LAND-GIANT", Race::Arachnid);
 	KT1_CHECK(ranks.Rank(d) == ranks.structure);
 	code = "T2-AIR-DRONE-A";
+	d.ident = Is("T2-AIR-DRONE");
 	KT1_CHECK(ranks.Rank(d) == ranks.builder);
 	ranks.kinds[code] = ranks.combat;
 	KT1_CHECK(ranks.Rank(d) == ranks.combat);
@@ -276,6 +286,7 @@ KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and
 	KT1_CHECK(ranks.Rank(d) == ranks.combat);
 	// V10 General: a deputy's own rank wins over the one its shared code has
 	code = "T3-LAND-DEPUTY-A";
+	d.ident = Is("T3-LAND-DEPUTY");
 	ranks.kinds[code] = ranks.combat;
 	d.params["sel_rank"] = "3";
 	KT1_CHECK(ranks.Rank(d) == 3);
@@ -520,7 +531,7 @@ KT1_CASE("HUD-SELECT-RECALL-PREVIOUS", "DS-000069: going back to the previous se
 KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {
 	KT1::Core::HudKit::Def c, x, t, f;
 	c.params["command_unit"] = "1";
-	x.params["eco_code"] = "T4-LAND";
+	x.ident = Is("T4-LAND-GIANT");
 	t.params["tier"] = "3";
 	f.factory = true;
 	KT1_CHECK(FaceScore(c) > FaceScore(x) && FaceScore(x) > FaceScore(t) && FaceScore(t) > FaceScore(f));
@@ -550,7 +561,7 @@ KT1_CASE("HUD-SELECT-START-CAMERA", "audit-match-start: the camera goes to the c
 KT1_CASE("HUDSELECT-UNBUILT-LOW", "OR6a: an unfinished Fatboy, Atlantis or Tempest ranks behind the engineers building it") {
 	BandRanks ranks;
 	KT1::Core::HudKit::Def carrier;
-	carrier.params["eco_code"] = "T4-NAV-MEGA-A";
+	carrier.params["eco_code"] = "T4-NAV-MEGA-A"; carrier.ident = Is("T4-NAV-GIANT");
 	KT1_CHECK_EQ(ranks.Rank(carrier, 0.5f), 6);
 	KT1_CHECK_EQ(ranks.Rank(carrier, 1.0f), ranks.Rank(carrier));
 }

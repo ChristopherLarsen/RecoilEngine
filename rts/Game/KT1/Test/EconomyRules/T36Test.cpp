@@ -3,10 +3,14 @@
 
 #include "Game/KT1/Core/EconomyRules/T36.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <map>
 #include <string>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 
@@ -60,17 +64,14 @@ bool Near(float a, float b) { return a - b < 1e-3f && b - a < 1e-3f; }
 
 } // namespace
 
-KT1_CASE("ECOR-T36-KIND", "which unit names carry which rule") {
-	KT1_CHECK(KindOf("t1_land_scout_a") == Kind::Scout);
-	KT1_CHECK(KindOf("t3_fac_air_a") == Kind::AirFactory);
-	KT1_CHECK(KindOf("t2_sfac_air_b") == Kind::AirFactory);
-	KT1_CHECK(KindOf("t1_fac_nav_a") == Kind::Dock);
-	KT1_CHECK(KindOf("t2_sfac_nav_a") == Kind::Dock);
-	KT1_CHECK(KindOf("t1_fac_land_a") == Kind::None);
-	KT1_CHECK(KindOf("tx_land_scout_a") == Kind::None);
-	KT1_CHECK(KindOf("a_t1_land_scout_a") == Kind::None);
-	KT1_CHECK(KindOf("t1_land_scout") == Kind::None);
-	KT1_CHECK(KindOf("t") == Kind::None);
+KT1_CASE("ECOR-T36-KIND", "which units carry which rule") {
+	KT1_CHECK(T36::KindOf(Is("T1-LAND-SCOUT")) == Kind::Scout);
+	KT1_CHECK(T36::KindOf(Is("T3-BLD-FAC-AIR")) == Kind::AirFactory);
+	KT1_CHECK(T36::KindOf(Is("T2-BLD-ANNEX-AIR")) == Kind::AirFactory);
+	KT1_CHECK(T36::KindOf(Is("T1-BLD-FAC-NAV")) == Kind::Dock);
+	KT1_CHECK(T36::KindOf(Is("T2-BLD-ANNEX-NAV")) == Kind::Dock);
+	KT1_CHECK(T36::KindOf(Is("T1-BLD-FAC-LAND")) == Kind::None);
+	KT1_CHECK(T36::KindOf(Is("T1-LAND-TANK")) == Kind::None && T36::KindOf({}) == Kind::None);
 }
 
 KT1_RATE_CASE("ECOR-T36-DEPLOY", "a still scout deploys after the idle time, and a move order folds it without holding it") {

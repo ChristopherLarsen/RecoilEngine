@@ -6,11 +6,15 @@
 
 #include "Game/KT1/Core/Veterancy/VetState.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <cmath>
 #include <map>
 #include <utility>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Veterancy;
 
@@ -103,11 +107,10 @@ KT1_CASE("VET-001-R3", "thresholds are level x factor x own mass; the factor: ow
 }
 
 KT1_CASE("VET-001-TIER", "the unit's own tier picks its class, its code's digit only without one") {
-	KT1_CHECK_EQ(TierOf(1, "T2-NAV-SUB-A"), 1.0f);
-	KT1_CHECK_EQ(TierOf(-1, "T2-NAV-SUB-A"), 2.0f);
-	KT1_CHECK_EQ(TierOf(3, "T3-LAND-AA-X"), 3.0f);
-	KT1_CHECK_EQ(TierOf(-1, "sf_x"), -1.0f);
-	KT1_CHECK_EQ(TierOf(-1, ""), -1.0f);
+	KT1_CHECK_EQ(TierOf(1, Is("T2-NAV-SUB")), 1.0f);
+	KT1_CHECK_EQ(TierOf(-1, Is("T2-NAV-SUB")), 2.0f);
+	KT1_CHECK_EQ(TierOf(3, Is("T3-LAND-AA", Race::Arachnid)), 3.0f);
+	KT1_CHECK_EQ(TierOf(-1, {}), -1.0f);
 }
 
 KT1_CASE("VET-003-R2", "a command unit's thresholds add up its list; past the list there is no level") {

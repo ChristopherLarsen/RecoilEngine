@@ -52,7 +52,7 @@ int T36Finished(lua_State* L) {
 	const int unit = luaL_checkint(L, 1);
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(luaL_checkint(L, 2));
 	CR::Point at;
-	if (def == nullptr || CR::T36::KindOf(def->name) != CR::T36::Kind::Scout) return 0;
+	if (def == nullptr || CR::T36::KindOf(def->ident) != CR::T36::Kind::Scout) return 0;
 	if (system->scoutWorld.Position(unit, at)) system->scouts.Finished(unit, at, system->scoutWorld);
 	return 0;
 }

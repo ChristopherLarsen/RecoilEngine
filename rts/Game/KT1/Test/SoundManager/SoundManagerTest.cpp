@@ -20,9 +20,8 @@ namespace {
 constexpr char TABLE[] = R"({"channels":{"alerts":{"engine":"unitreply","max_voices":1,"slider":"voice"},"ui":{"engine":"ui","max_voices":8}},"tiers":{"combat":{"budget_per_s":30,"priority":0,"zoom_cut":3500},"ui":{"budget_per_s":0,"priority":60}},
 "events":{"alert_norush_end":{"channel":"alerts","default":["alert_norush_end"]},"fire":{"channel":"ui","los":true,"rate_s":0.2}},"items":{"alert_norush_end":{"tier":"alert","length_s":1.408,"palette":false},"a":{"length_s":0.4,"tier":"combat"},"b":{}},
 "sliders":{"master":{"cvar":"m","default":100},"effects":{"cvar":"e","also":["x"],"default":90},"music":{"cvar":"u","default":100},"voice":{"cvar":"snd_volunitreply","default":100}},
-"density":{"default":"normal","low":0.5,"normal":1},"palettes":{"default":"human","human":{"prefix":["hum_"]},"grey":{"prefix":["y_"]}},
-"families":{"factions":{"A":"human","X":"arachnid"},"classes":{"AA":["defence_aa","defence"],"AIR-BOMB":["air_bomber","mobile_air"],"LAND-TANK":["land_tank","mobile_ground"],"MEX":["eco_mass","eco"]},
-"tier_size":{"T1":"s","T3":"l"},"one_band_arch":["eco"],"struct_arch":["defence","eco"]},
+"density":{"default":"normal","low":0.5,"normal":1},"palettes":{"default":"human","human":{},"grey":{}},
+"families":{"struct_arch":["defence","eco"]},
 "ambience":{"layers":{"wind":{"gain":0.5,"height":[[0,0.5],[3000,1]],"item":"w"},"shore":{"gain":0.4,"height":[[0,1]],"needs":"water","item":"s"},"far":{"gain":0.4,"height":[[0,1]],"driver":"battle","item":"f"}},
 "biomes":{"meadow":["wind"]},"common":["shore","far"],"fade_s":1,"length_s":8,"battle_driver":{"cues_per_s_full":150}},
 "alerts":{"stale_s":6,"merge_radius_mu":30,"merge_window_s":10,"gap_s":0.15,"severities":["low","high"],"kinds":{"attack":{"event":"alert_attack","severity":"high"},"base_attack":{"event":"alert_base","severity":"high"},"built":{"event":"alert_complete","severity":"low"},"commander_attack":{"event":"alert_commander","severity":"high"},"commander_health":{"event":"","severity":"high"},"commander_lost":{"event":"alert_lost","severity":"high"},"defeat":{"event":"alert_defeat","severity":"high"},"energy_critical":{"event":"alert_energy_low","severity":"high"},"energy_low":{"event":"alert_energy_low","severity":"low"},"experimental":{"event":"alert_experimental","severity":"low"},"mass_critical":{"event":"alert_mass_empty","severity":"high"},"mass_low":{"event":"alert_mass_low","severity":"low"},"norush_end":{"event":"alert_norush_end","severity":"low"},"resource":{"event":"alert_resource","severity":"low"},"shot_ready":{"event":"alert_shot_ready","severity":"low"},"storage_full":{"event":"alert_storage_full","severity":"low"},"transfer_failed":{"event":"alert_unit_cap","severity":"low"},"unit_lost":{"event":"alert_unit_lost","severity":"low"},"victory":{"event":"alert_victory","severity":"low"}}}})";
@@ -33,10 +32,12 @@ SoundData Read() {
 	KT1::Data::ReadObject(TABLE, root, error);
 	return ReadSoundData(root).value_or(SoundData{});
 }
-UnitFacts Tank(const char* name, const char* code = "") {
+UnitFacts Tank(const char* race = "", const char* family = "", const char* kind = "", const char* size = "") {
 	UnitFacts f;
-	f.name = name;
-	f.ecoCode = code;
+	f.soundRace = race;
+	f.soundFamily = family;
+	f.soundKind = kind;
+	f.soundSize = size;
 	f.speed = 40.0f;
 	f.health = 100.0f;
 	return f;
@@ -62,18 +63,18 @@ KT1_CASE("SOUND-TABLE", "the sound table's sections") {
 
 KT1_CASE("SOUND-CLASS", "a unit's faction, family, size and voice") {
 	const auto d = Read();
-	auto tank = Tank("hum_tank", "T3-LAND-TANK-HVY-X");
+	auto tank = Tank("arachnid", "land_tank", "mobile_ground", "l");
 	auto c = Classify(d, &tank);
 	KT1_CHECK(c.faction == "arachnid" && c.cueFamily == "land_tank" && c.cueSize == "l" && c.variant == "big" && c.voiceKind == "land" && !c.coarse);
-	auto mex = Tank("y_mex", "T3-MEX-A");
+	auto mex = Tank("human", "eco_mass", "eco", "s");
 	mex.speed = 0.0f;
 	c = Classify(d, &mex);
 	KT1_CHECK(c.faction == "human" && c.cueSize == "s" && c.variant == "structure" && c.voiceKind == "structure" && c.family == "structure");
-	auto plain = Tank("y_thing");
+	auto plain = Tank("grey");
 	plain.health = 2500.0f;
 	c = Classify(d, &plain);
 	KT1_CHECK(c.faction == "grey" && c.coarse && c.cueFamily == "land_tank" && c.cueSize == "l" && c.voiceKind == "land");
-	auto commander = Tank("hum_com");
+	auto commander = Tank("human");
 	commander.command = true;
 	c = Classify(d, &commander);
 	KT1_CHECK(c.cueFamily == "commander" && c.cueSize == "c" && c.variant == "big");
@@ -335,7 +336,7 @@ KT1_CASE("SOUND-UNIT-KEYS", "a unit's sound keys come from the table by code, el
 	KT1_CHECK(keys.at("S-2").contains("start_sub") && keys.at("S-2").contains("killed") && keys.at("L-1").size() == 1);
 	KT1::Data::Node bare;
 	KT1_CHECK(KT1::Data::ReadObject(R"({"shot_gap_s":1})", bare, error) && ReadUnitKeys(bare).empty());
-	auto f = Tank("hover");
+	auto f = Tank();
 	KT1_CHECK(DefaultUnitKeys(f) == UnitKeys{"destroyed"});
 	f.hover = true;
 	KT1_CHECK((DefaultUnitKeys(f) == UnitKeys{"destroyed", "killed_hover"}));

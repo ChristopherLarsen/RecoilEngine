@@ -7,6 +7,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -18,6 +19,7 @@
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::Carry {
@@ -79,11 +81,15 @@ struct Launching : LaunchRequest {
 	}
 };
 struct Note { int32_t n = 0, frame = 0; };
-// pad slots an aircraft takes: its own code's entry first (the original's TransportClass where it differs from its kind), then its kind, else `big`
-inline float PadCost(const std::map<std::string, float>& slots, const std::string& code, const std::string& kind, float big) {
-	if (const auto it = slots.find(code); it != slots.end()) return it->second;
-	const auto k = slots.find(kind);
-	return k != slots.end() ? k->second : big;
+// pad slots an aircraft takes: its own code's entry first (the original's TransportClass where it differs from its kind), then its kind ("T3-AIR-BOMB"),
+// then its role ("BOMB"), else `big`
+inline float PadCost(const std::map<std::string, float>& slots, const std::string& code, const Ident::Unit& is, float big) {
+	const std::string role = Ident::RoleText(is);
+	for (std::string key : {code, Ident::KindText(is), role.substr(std::min(role.find('-') + 1, role.size()))}) {
+		for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));   // the table's keys, as the config reader gives them
+		if (const auto it = slots.find(key); it != slots.end()) return it->second;
+	}
+	return big;
 }
 
 struct Ask { int32_t unit = 0; float rate = 0, part = 0, maxHealth = 0; };   // a repair request not yet settled

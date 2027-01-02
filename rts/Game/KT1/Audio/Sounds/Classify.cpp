@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 
 namespace KT1::Audio::Rules {
 namespace {
@@ -31,43 +30,6 @@ constexpr std::array<Names, 9> VARIANT_CUE{{{"rocket", "missile"}, {"guided", "m
 	{"fieldgun", "medium"}, {"artillery", "heavy"}, {"mortar", "medium"}, {"light", "light"}, {"heavy", "medium"}}};
 constexpr std::array<Names, 4> SIDES{{{"Human", "human"}, {"Arachnid", "arachnid"}, {"The Grey", "grey"}, {"Faction Y", "grey"}}};
 
-std::string Join(const std::vector<std::string>& parts, size_t n) {
-	std::string out;
-	for (size_t i = 0; i < n; ++i) out += (i > 0 ? "-" : "") + parts[i];
-	return out;
-}
-
-// "T<digit>-<rest>"
-void FromCode(const Families& families, const std::string& code, UnitSounds& c) {
-	constexpr size_t HEAD = 3;                             // DESIGN: "T1-"
-	if (code.size() <= HEAD || code[0] != 'T' || !std::isdigit(static_cast<unsigned char>(code[1])) || code[2] != '-') return;   // DESIGN
-	std::vector<std::string> parts;
-	std::string part;
-	for (const char ch: code.substr(HEAD) + '-') {
-		if (ch != '-') part += ch;
-		else if (!part.empty()) parts.push_back(std::exchange(part, {}));
-	}
-	if (!parts.empty() && parts.back().size() == 1) {
-		if (const auto f = families.factions.find(parts.back()); f != families.factions.end()) {
-			c.faction = f->second;
-			parts.pop_back();
-		}
-	}
-	std::string arch;
-	for (size_t n = parts.size(); n > 0 && arch.empty(); --n) {
-		const auto e = families.classes.find(Join(parts, n));
-		if (e == families.classes.end()) continue;
-		c.cueFamily = e->second.first;
-		arch = e->second.second;
-	}
-	if (arch.empty()) return;
-	const auto size = families.tierSize.find(code.substr(0, 2));   // DESIGN: "T1"
-	c.cueSize = Has(families.oneBand, arch) || size == families.tierSize.end() ? "s" : size->second;
-	const bool structure = Has(families.structures, arch);
-	c.variant = structure ? "structure" : c.cueSize == "l" || c.cueSize == "c" ? "big" : "small";
-	c.voiceKind = structure ? "structure" : Name(ARCH_VOICE, arch);
-}
-
 std::string Or(std::string a, const std::string& b) { return a.empty() ? b : a; }
 
 } // namespace
@@ -76,11 +38,7 @@ UnitSounds Classify(const SoundData& data, const UnitFacts* unit) {
 	UnitSounds c;
 	c.faction = data.defaultFaction;
 	if (unit == nullptr) return c;
-	for (const auto& [prefix, faction]: data.prefixes) {
-		if (unit->name.compare(0, prefix.size(), prefix) != 0) continue;
-		c.faction = faction;
-		break;
-	}
+	if (!unit->soundRace.empty()) c.faction = unit->soundRace;
 	if (unit->command) {
 		c.family = "commander";
 		c.variant = "big";
@@ -98,10 +56,14 @@ UnitSounds Classify(const SoundData& data, const UnitFacts* unit) {
 		c.family = "naval";
 	}
 	if (c.variant == "small" && unit->health >= BIG_HEALTH) c.variant = "big";
-	FromCode(data.families, unit->ecoCode, c);
-	c.coarse = unit->soundFamily.empty() && c.cueFamily.empty();
-	c.cueFamily = Or(unit->soundFamily, Or(c.cueFamily, Or(Name(COARSE, c.family), "land_tank")));
-	c.cueSize = Or(unit->soundSize, Or(c.cueSize, c.family == "commander" ? "c" : c.variant == "big" ? "l" : "s"));
+	if (!unit->soundKind.empty()) {
+		const bool structure = Has(data.families.structures, unit->soundKind);
+		c.variant = structure ? "structure" : unit->soundSize == "l" || unit->soundSize == "c" ? "big" : "small";
+		c.voiceKind = structure ? "structure" : Name(ARCH_VOICE, unit->soundKind);
+	}
+	c.coarse = unit->soundFamily.empty();
+	c.cueFamily = Or(unit->soundFamily, Or(Name(COARSE, c.family), "land_tank"));
+	c.cueSize = Or(unit->soundSize, c.family == "commander" ? "c" : c.variant == "big" ? "l" : "s");
 	c.voiceKind = Or(c.voiceKind, Or(Name(FAMILY_VOICE, c.family), "land"));
 	return c;
 }

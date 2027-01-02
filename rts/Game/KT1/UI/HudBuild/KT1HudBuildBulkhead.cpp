@@ -49,7 +49,7 @@ std::vector<std::pair<std::string, std::vector<HudBuild::Item>>> HudBuild::DeckR
 		for (int t = B::SUPER; t >= B::T1; --t) {
 			std::vector<Item> row;
 			for (const auto& it: model[B::BUILD][t])
-				if (it.kind == Item::Kind::Option && it.def != nullptr && B::GroupOf(it.def->name, B::MenuTier(*it.def) == B::SUPER) == g) row.push_back(it);
+				if (it.kind == Item::Kind::Option && it.def != nullptr && B::GroupOf(it.def->ident, B::MenuTier(*it.def) == B::SUPER) == g) row.push_back(it);
 			if (!row.empty()) rows.emplace_back(B::TIER_LABEL[t], std::move(row));
 		}
 	}

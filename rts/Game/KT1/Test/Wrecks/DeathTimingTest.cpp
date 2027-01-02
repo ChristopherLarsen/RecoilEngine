@@ -4,11 +4,15 @@
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Core/Wrecks/DeathVariants.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Wrecks::Timing;
 
@@ -66,11 +70,11 @@ KT1_CASE("WRECK-TIME-DEPTH", "the depth counts from the hull, at most from the s
 }
 
 KT1_CASE("WRECK-TIME-NAVAL", "a naval unit is known by its code") {
-	KT1_CHECK(Naval("T2-NAV-DEST-X") && Naval("T4-NAV-MEGA-A"));
-	KT1_CHECK(!Naval("T1-HOVER-TANK-A") && !Naval("T1-LAND-TANK-A") && !Naval(""));
+	KT1_CHECK(Naval(Is("T2-NAV-DEST", Race::Arachnid)) && Naval(Is("T4-NAV-GIANT")));
+	KT1_CHECK(!Naval(Is("T1-LAND-HOVER", Race::Grey)) && !Naval(Is("T1-LAND-TANK")) && !Naval({}));
 	KT1_CHECK_EQ(LandAnimSeconds(21.7f, true), 0.0f);
 	KT1_CHECK_EQ(LandAnimSeconds(3.5f, false), 3.5f);
-	KT1_CHECK(!Naval("T1-FAC-NAV-Z") && !Naval("T3-SFAC-NAV-Z"));   // a shipyard is a structure
+	KT1_CHECK(!Naval(Is("T1-BLD-FAC-NAV", Race::Hadean)) && !Naval(Is("T3-BLD-ANNEX-NAV", Race::Hadean)));   // a shipyard is a structure
 	KT1_CHECK_EQ(LandAnimSeconds(21.7f, true, 3.0f), 3.0f);          // a naval unit's own land clip
 	KT1_CHECK_EQ(LandAnimSeconds(3.5f, false, 0.0f, true), 0.0f);    // killed in flight
 }

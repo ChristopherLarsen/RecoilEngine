@@ -5,26 +5,32 @@
 
 #include "Game/KT1/Core/HudTemplates/Templates.h"
 #include "Game/KT1/Core/HudTemplates/ContextTemplates.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Core::Ident::LineOf;
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::HudTemplates;
 
 KT1_CASE("HUD-CTX-RINGS", "deposits get an anchor, existing extractors and optics get only adjacent structures") {
 	const auto& all = CtxBuiltIn();
-	const auto size = [](const std::string& name) { return name == "T1-PGEN" ? KT1::Core::Input::Half{8, 8} : KT1::Core::Input::Half{16, 16}; };
+	const auto code = [](const std::string& s) { return Is(s); };   // the units of this test are named by their kind
+	const auto size = [](const std::string& name) { return name == "T1-BLD-PGEN" ? KT1::Core::Input::Half{8, 8} : KT1::Core::Input::Half{16, 16}; };
 	const auto expand = [&](size_t i) {
-		const auto p = CtxResolve(all[i].parts, {"T2-MEX", "T1-MSTOR", "T2-MFAB", "T1-PGEN"}, [](const std::string& s) { return s + "-A"; });
+		const auto p = CtxResolve(all[i].parts, {"T2-BLD-MEX", "T1-BLD-MSTOR", "T2-BLD-MFAB", "T1-BLD-PGEN"}, code);
 		return p ? CtxExpand(all[i], *p, {16, 16}, size) : std::vector<Part>{};
 	};
 	CtxContext deposit;
 	deposit.mass = 1;
 	const auto builds = CtxCandidates(deposit, all);
 	KT1_CHECK(builds.size() == 3 && expand(builds[1]).size() == 5 && expand(builds[2]).size() == 13);
-	CtxContext low{"MEX", "T1-MEX"}, high{"MEX", "T2-MEX"};
+	CtxContext low{LineOf(Is("T1-BLD-MEX"))}, high{LineOf(Is("T2-BLD-MEX"))};
 	const auto a = CtxCandidates(low, all), b = CtxCandidates(high, all);
 	KT1_CHECK(low != high && a.size() == 1 && b.size() == 2 && expand(a[0]).size() == 4 && expand(b[1]).size() == 12);
-	const auto power = CtxCandidates({"OPTICS", "T3-OPTICS"}, all);   // the optics' own set only
+	const auto power = CtxCandidates({LineOf(Is("T3-BLD-OPTICS"))}, all);   // the optics' own set only
 	KT1_CHECK(power.size() == 1 && expand(power.front()).size() == 8);
-	if (!power.empty()) for (const auto& p: expand(power.front())) KT1_CHECK(p.name == "T1-PGEN" && (p.dx || p.dz));
+	if (!power.empty()) for (const auto& p: expand(power.front())) KT1_CHECK(p.name == "T1-BLD-PGEN" && (p.dx || p.dz));
 }
 
 KT1_CASE("HUD-TEMPLATES-RENAME", "editing the icon and sharing a renamed template keep its full UTF-8 name") {
@@ -87,8 +93,8 @@ KT1_CASE("HUD-TEMPLATES-OFFSET", "mixed footprints keep half-cell and fine-grid 
 	KT1_CHECK(parts && parts->size() == 2 && parts->back().dx == 24 && parts->back().dz == -12 && parts->back().facing == 1);
 }
 KT1_CASE("HUD-TEMPLATES-CONVERT", "another faction's unit becomes the equivalent the builders can build") {
-	const std::map<std::string, std::string> codes = {{"a", "T1-PGEN-A"}, {"b", "T1-PGEN-B"}, {"c", "T2-PD-A"}};
-	const CodeOf code = [&](const std::string& n) { const auto it = codes.find(n); return it == codes.end() ? std::string() : it->second; };
+	const std::map<std::string, KT1::Core::Ident::Unit> units = {{"a", Is("T1-BLD-PGEN")}, {"b", Is("T1-BLD-PGEN", Race::Grey)}, {"c", Is("T2-BLD-PD")}};
+	const IdentOf code = [&](const std::string& n) { const auto it = units.find(n); return it == units.end() ? KT1::Core::Ident::Unit() : it->second; };
 	const auto r = Convert({{"a", 16}, {"b"}}, {"b"}, code, true);
 	KT1_CHECK(r && (*r)[0].name == "b" && (*r)[0].dx == 16 && (*r)[1].name == "b");
 	KT1_CHECK(!Convert({{"a"}}, {"b"}, code, false) && !Convert({{"c"}}, {"b"}, code, true));
@@ -141,10 +147,10 @@ KT1_CASE("HUD-TEMPLATES-FACTORY-DEFAULT", "audit-build-templates G6: factory tem
 KT1_CASE("HUD-CTX-APPEND", "the original's added sets: walls round a T1 point defense, the air grid, storage power, fabricator storages, Salvation") {
 	using KT1::Core::Input::Half;
 	const auto& all = CtxBuiltIn();
-	const std::set<std::string> can = {"T1-WALL", "T1-PGEN", "T1-MSTOR", "T1-AIRPAD", "T3-PGEN"};
-	const auto code = [](const std::string& s) { return s + "-A"; };
+	const std::set<std::string> can = {"T1-BLD-WALL", "T1-BLD-PGEN", "T1-BLD-MSTOR", "T1-BLD-AIRPAD", "T3-BLD-PGEN"};
+	const auto code = [](const std::string& s) { return Is(s); };
 	const auto size = [](const std::string& name) {
-		return name == "T1-WALL" || name == "T1-PD" ? Half{4, 4} : name == "T3-MFAB" ? Half{24, 24} : Half{8, 8};
+		return name == "T1-BLD-WALL" || name == "T1-BLD-PD" ? Half{4, 4} : name == "T3-BLD-MFAB" ? Half{24, 24} : Half{8, 8};
 	};
 	const auto sites = [&](const CtxContext& c, Half centre) {
 		const auto list = CtxCandidates(c, all);
@@ -153,25 +159,25 @@ KT1_CASE("HUD-CTX-APPEND", "the original's added sets: walls round a T1 point de
 			if (const auto p = CtxResolve(all[i].parts, can, code)) out.push_back({all[i].name, CtxExpand(all[i], *p, centre, size)});
 		return out;
 	};
-	const auto walls = sites({"PD", "T1-PD"}, {4, 4});
+	const auto walls = sites({LineOf(Is("T1-BLD-PD"))}, {4, 4});
 	KT1_CHECK(walls.size() == 1 && walls[0].first == "Walls" && walls[0].second.size() == 8);
 	if (!walls.empty()) {
 		std::set<std::pair<int, int>> at;
 		for (const auto& p: walls[0].second) at.insert({p.dx, p.dz});
 		KT1_CHECK(at.size() == 8 && at.contains({-8, -8}) && at.contains({8, 0}) && at.contains({0, 8}) && !at.contains({0, 0}));
 	}
-	KT1_CHECK(sites({"PD", "T2-PD"}, {4, 4}).empty());   // the original's walls are for T1 point defense only
-	const auto power = sites({"ESTOR", "T1-ESTOR"}, {8, 8});
-	KT1_CHECK(power.size() == 1 && power[0].second.size() == 4 && power[0].second[0].name == "T1-PGEN" && power[0].second[1].dx == 16);
-	const auto fab = sites({"MFAB", "T3-MFAB"}, {24, 24});
-	KT1_CHECK(fab.size() == 1 && fab[0].first == "Storages" && fab[0].second.size() == 12 && sites({"MFAB", "T2-MFAB"}, {16, 16}).empty());
-	const auto grid = sites({"FAC", "T3-FAC-AIR"}, {32, 32});
-	KT1_CHECK(grid.size() == 1 && grid[0].first == "Air grid" && grid[0].second.size() == 8 && sites({"FAC", "T3-FAC-LAND"}, {32, 32}).empty());
-	if (!grid.empty()) KT1_CHECK(grid[0].second[0].name == "T1-AIRPAD" && grid[0].second[0].dx == 64 && grid[0].second[4].name == "T3-PGEN");
-	const auto salvation = sites({"MEGA", "T4-MEGA"}, {40, 40});
+	KT1_CHECK(sites({LineOf(Is("T2-BLD-PD"))}, {4, 4}).empty());   // the original's walls are for T1 point defense only
+	const auto power = sites({LineOf(Is("T1-BLD-PSTOR"))}, {8, 8});
+	KT1_CHECK(power.size() == 1 && power[0].second.size() == 4 && power[0].second[0].name == "T1-BLD-PGEN" && power[0].second[1].dx == 16);
+	const auto fab = sites({LineOf(Is("T3-BLD-MFAB"))}, {24, 24});
+	KT1_CHECK(fab.size() == 1 && fab[0].first == "Storages" && fab[0].second.size() == 12 && sites({LineOf(Is("T2-BLD-MFAB"))}, {16, 16}).empty());
+	const auto grid = sites({LineOf(Is("T3-BLD-FAC-AIR"))}, {32, 32});
+	KT1_CHECK(grid.size() == 1 && grid[0].first == "Air grid" && grid[0].second.size() == 8 && sites({LineOf(Is("T3-BLD-FAC-LAND"))}, {32, 32}).empty());
+	if (!grid.empty()) KT1_CHECK(grid[0].second[0].name == "T1-BLD-AIRPAD" && grid[0].second[0].dx == 64 && grid[0].second[4].name == "T3-BLD-PGEN");
+	const auto salvation = sites({LineOf(Is("T4-BLD-ARTY"))}, {40, 40});
 	KT1_CHECK(salvation.size() == 1 && salvation[0].second.size() == 8);
 	int t1 = 0, t3 = 0;
-	if (!salvation.empty()) for (const auto& p: salvation[0].second) (p.name == "T1-PGEN" ? t1 : t3) += 1;
+	if (!salvation.empty()) for (const auto& p: salvation[0].second) (p.name == "T1-BLD-PGEN" ? t1 : t3) += 1;
 	KT1_CHECK(t1 == 4 && t3 == 4);
-	KT1_CHECK(sites({"MEGA", "T4-MEGA"}, {40, 40}).size() == 1 && CtxResolve(all.back().parts, {"T1-PGEN"}, code) == std::nullopt);   // no T3 generator: no set
+	KT1_CHECK(sites({LineOf(Is("T4-BLD-ARTY"))}, {40, 40}).size() == 1 && CtxResolve(all.back().parts, {"T1-BLD-PGEN"}, code) == std::nullopt);   // no T3 generator: no set
 }

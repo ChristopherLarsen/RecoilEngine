@@ -768,10 +768,7 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 					[](const Command& o) { return (o.GetID() == CMD_GUARD && o.GetNumParams() >= 1) ? (int)o.GetParam(0) : -1; }))
 					return false;
 				// KT1 hook: DS-000183, a factory guards factories only; the refused order leaves its queue alone.
-				const auto isFactory = [](const UnitDef* def) {
-					const auto it = def->customParams.find("eco_code");
-					return KT1::Core::Orders::GuardFactory(def->IsFactoryUnit(), it != def->customParams.end() ? it->second : def->name);
-				};
+				const auto isFactory = [](const UnitDef* def) { return KT1::Core::Orders::GuardFactory(def->IsFactoryUnit(), def->ident); };
 				if (!KT1::Core::Orders::FactoryGuardAdmits(isFactory(ud), target != nullptr, target != nullptr && isFactory(target->unitDef)))
 					return false;
 				// KT1 hook: OR2c, two factories with no unit in common.

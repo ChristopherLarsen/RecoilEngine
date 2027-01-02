@@ -5,6 +5,8 @@
 #ifndef KT1_CORE_HUDTEMPLATES_TEMPLATES_H
 #define KT1_CORE_HUDTEMPLATES_TEMPLATES_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -196,25 +198,30 @@ inline std::optional<Template> Decode(const std::string& msg, int me) {
 	return t;
 }
 
-// OPT-TPLFACTION: the parts for builders that can build the names; another faction's unit is replaced by what they can build of the
-// same code ("T<tier>-<family>-<faction letter>"). None: a part has no equivalent
-using CodeOf = std::function<std::string(const std::string&)>;
-inline std::string Base(const std::string& code) {
-	const auto n = code.size();
-	return n > 2 && code[n - 2] == '-' && code[n - 1] >= 'A' && code[n - 1] <= 'Z' ? code.substr(0, n - 2) : std::string();   // DESIGN: the faction's two characters
+// OPT-TPLFACTION: the parts for builders that can build the names; another faction's unit is replaced by the same unit of theirs
+// (Ident::Line). None: a part has no equivalent
+using IdentOf = std::function<Ident::Unit(const std::string&)>;
+inline std::map<Ident::Line, std::string> ByLine(const std::set<std::string>& can, const IdentOf& identOf) {
+	std::map<Ident::Line, std::string> out;
+	for (const auto& name: can) if (const auto line = Ident::LineOf(identOf(name)); line.Listed()) out.emplace(line, name);
+	return out;
 }
-inline std::optional<std::vector<Part>> Convert(const std::vector<Part>& parts, const std::set<std::string>& can, const CodeOf& codeOf, bool convert) {
-	std::map<std::string, std::string> byBase;
-	for (const auto& name: can) if (const auto b = Base(codeOf(name)); !b.empty()) byBase.emplace(b, name);
+inline std::optional<std::vector<Part>> Convert(const std::vector<Part>& parts, const std::set<std::string>& can, const IdentOf& identOf, bool convert) {
+	const auto byLine = ByLine(can, identOf);
 	auto out = parts;
 	for (auto& p: out) {
 		if (can.contains(p.name)) continue;
-		const auto b = convert ? Base(codeOf(p.name)) : std::string();
-		const auto it = byBase.find(b);
-		if (b.empty() || it == byBase.end()) return std::nullopt;
+		const auto line = convert ? Ident::LineOf(identOf(p.name)) : Ident::Line{};
+		const auto it = byLine.find(line);
+		if (!line.Listed() || it == byLine.end()) return std::nullopt;
 		p.name = it->second;
 	}
 	return out;
+}
+// the faction's letter in a saved template; "": none
+inline std::string FactionLetter(Ident::Race race) {
+	const char letter = Ident::Letter(race);
+	return letter == 0 ? std::string() : std::string(1, static_cast<char>(letter - 'a' + 'A'));   // capitals in the template file
 }
 
 // PARITY: a factory template fits while the factories make each entry; at the first they cannot, it still fits when an earlier

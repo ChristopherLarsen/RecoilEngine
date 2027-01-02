@@ -48,9 +48,9 @@ void SetValue(const char* id, const std::string& value) {
 void Label(const char* id, const std::string& text) { HudKit::Text(id, Core::HudKit::Esc(text)); }
 std::string TitleOf(const U::Def& d) { return d.title.empty() ? d.name : d.title; }
 bool Structure(const U::Def* d) { return d != nullptr && !d->canMove && !d->canFly; }
-std::string CodeOf(const std::string& name) {
+Core::Ident::Unit IdentOf(const std::string& name) {
 	const auto* d = U::Named(name);
-	return d == nullptr ? std::string() : d->Param("eco_code");
+	return d == nullptr ? Core::Ident::Unit() : d->ident;
 }
 
 class HudTemplates final: public HudKit::Panel {
@@ -200,7 +200,7 @@ private:
 			const bool convert = !ProfileIs("tplfaction", false);
 			for (const auto& t: all) {
 				if (t.prod || t.parts.empty()) continue;
-				if (auto parts = T::Convert(t.parts, can, CodeOf, convert)) out.push_back({t.handle, std::move(*parts)});
+				if (auto parts = T::Convert(t.parts, can, IdentOf, convert)) out.push_back({t.handle, std::move(*parts)});
 			}
 		} else Queues(sel, out);
 		std::stable_sort(out.begin(), out.end(), [this](const Offer& a, const Offer& b) { return Find(a.handle)->name < Find(b.handle)->name; });
@@ -309,11 +309,7 @@ private:
 			return Structure(d) && Faction(*d) == faction;
 		});
 	}
-	static std::string Faction(const U::Def& d) {
-		const auto code = d.Param("eco_code");
-		const auto n = code.size();
-		return T::Base(code).empty() && !(n == 2 && code[0] == '-') ? std::string() : code.substr(n - 1);   // DESIGN: "-A", the faction's letter
-	}
+	static std::string Faction(const U::Def& d) { return T::FactionLetter(d.ident.race); }
 	void Save() {
 		auto sel = M::Selection();
 		if (!CanSave(sel)) return;
@@ -506,10 +502,7 @@ private:
 		const auto pointer = Input::Mouse();
 		const auto under = Input::TraceAt(pointer.x, pointer.y);
 		if (unit == nullptr && under.kind == Input::Hit::Unit) unit = U::Of(L, under.id);
-		if (unit != nullptr) {
-			c.unitBase = T::Base(unit->Param("eco_code"));
-			c.family = T::FamilyOf(unit->Param("eco_code"));
-		}
+		if (unit != nullptr) c.unit = Core::Ident::LineOf(unit->ident);
 		if (const auto ground = Input::GroundAt(pointer.x, pointer.y)) {
 			constexpr float MASS_REACH = 2.0f, HYDRO_REACH = 6.0f, ZOOM_FROM = 200.0f, ZOOM_SCALE = 0.005f;   // PARITY: reaches, in elmos, grow with the camera height above 200; PLACEHOLDER: the hydro spot's own radius (4)
 			const float zoom = std::max(1.0f, Input::CameraPosition().y * ZOOM_SCALE), floorY = ZOOM_FROM * ZOOM_SCALE;
@@ -529,9 +522,9 @@ private:
 			ctxStep = 0;
 			ctxList.clear();
 			const auto& all = T::CtxBuiltIn();
-			if (!c.fromCommand && !c.unitBase.empty()) {          // PARITY: the pointed unit alone first
-				const auto single = T::CtxSingleton(c.unitBase);
-				if (auto parts = T::CtxResolve(single.parts, can, CodeOf)) ctxList.push_back({"Single", std::move(*parts)});
+			if (!c.fromCommand && c.unit.Listed()) {          // PARITY: the pointed unit alone first
+				const auto single = T::CtxSingleton(c.unit);
+				if (auto parts = T::CtxResolve(single.parts, can, IdentOf)) ctxList.push_back({"Single", std::move(*parts)});
 			}
 			const auto half = [](const U::Def* d) {
 				if (!d) return Core::Input::Half{};
@@ -539,7 +532,7 @@ private:
 				return Core::Input::Half{s.w * 0.5f, s.h * 0.5f};
 			};
 			for (const size_t i: T::CtxCandidates(c, all)) {
-				const auto parts = T::CtxResolve(all[i].parts, can, CodeOf);
+				const auto parts = T::CtxResolve(all[i].parts, can, IdentOf);
 				if (!parts) continue;
 				auto sites = T::CtxExpand(all[i], *parts, half(unit), [&](const std::string& name) { return half(U::Named(name)); });
 				if (!sites.empty()) ctxList.push_back({all[i].name, std::move(sites)});

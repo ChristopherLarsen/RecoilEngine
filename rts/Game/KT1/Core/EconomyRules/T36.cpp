@@ -16,20 +16,14 @@ constexpr float HALF = 2;          // DESIGN: half a side
 constexpr int BACK = 2;            // DESIGN (engine fact): facings between a front and its back
 constexpr int AXES = 2;            // DESIGN (engine fact): even facings run along z, odd ones along x
 constexpr float MOVED_SQ = 1;      // DESIGN (unit_t36_rules.lua): a scout moved when it is more than one elmo away
-constexpr size_t PREFIX = 2;       // DESIGN (unit names): the t and the tier digit
 constexpr size_t RALLIED = 2;      // DESIGN (unit_t36_rules.lua): the engine's roll-off and then a rally
-
-bool Starts(std::string_view text, std::string_view with) { return text.substr(0, with.size()) == with; }
 
 } // namespace
 
-Kind KindOf(std::string_view name) {
-	if (name.size() < PREFIX || name[0] != 't' || name[1] < '0' || name[1] > '9') return Kind::None;
-	const std::string_view rest = name.substr(PREFIX);
-	if (Starts(rest, "_land_scout_")) return Kind::Scout;
-	if (Starts(rest, "_fac_air_") || Starts(rest, "_sfac_air_")) return Kind::AirFactory;
-	if (Starts(rest, "_fac_nav_") || Starts(rest, "_sfac_nav_")) return Kind::Dock;
-	return Kind::None;
+Kind KindOf(const Ident::Unit& is) {
+	if (is.Is(Ident::Domain::Land, Ident::Role::Scout)) return Kind::Scout;
+	if (is.FactoryOf(Ident::Domain::Air)) return Kind::AirFactory;
+	return is.FactoryOf(Ident::Domain::Naval) ? Kind::Dock : Kind::None;
 }
 
 Point FacingDir(int facing) {

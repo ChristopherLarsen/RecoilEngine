@@ -6,10 +6,14 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Fx;
 using KT1::Core::Rate;
@@ -59,8 +63,6 @@ FxFacts Facts() {
 	f.deathOfWeapon = {{"sp_death_unit", "unit"}, {"sp_death_structure", "structure"}, {"spc_death_blast", "experimental"}};
 	f.treeOfClass = {{"bmb_e", "nuk_dq"}, {"stm_l", "stm_dh"}};
 	f.noCore = {"depth", "charged", "own"};
-	f.codeLetters = {{"A", "a"}, {"X", "x"}, {"Y", "y"}, {"Z", "z"}};
-	f.namePrefixes = {{"hum", "a"}, {"ara", "x"}};
 	FxLookFacts own;
 	own.fxClass = "own";
 	own.hasGated = true;
@@ -106,7 +108,7 @@ struct Fixture {
 
 FxWeaponFacts Gun(const std::string& cls, const std::string& scale, FxTextMap more = {}) {
 	FxWeaponFacts w;
-	w.name = "t1_gun";
+	w.name = "gun_a";
 	w.type = "Cannon";
 	w.areaOfEffect = 16.0f;
 	w.params = {{"fx_class", cls}, {"fx_faction", "hum"}, {"fx_scale", scale}, {"fx_hit", LibraryName("hum", cls, scale, "hit")}};
@@ -329,7 +331,7 @@ KT1_RATE_CASE("FXDEFS-SHIELD-SET", "a weapon's own set for a shield it strikes i
 KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprint of a unit") {
 	Fixture f;
 	FxUnitFacts u;
-	u.name = "t1_tank";
+	u.name = "tank_a";
 	u.canMove = true;
 	u.speed = 60.0f;
 	u.radius = 20.0f;
@@ -355,25 +357,18 @@ KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprin
 	CHECK(f.Unit(clip).deathAnimS == 1.5f && f.Unit(u).deathAnimS == 0.0f, "the length of the death animation");
 	FxUnitFacts tank = u, deputy = u;
 	tank.speed = deputy.speed = 1.0f;
-	tank.params["eco_code"] = "T1-LAND-TANK-Z";
-	deputy.params["eco_code"] = "T3-LAND-DEPUTY-Z";
+	tank.ident = Is("T1-LAND-TANK", Race::Hadean);
+	deputy.ident = Is("T3-LAND-DEPUTY", Race::Hadean);
 	CHECK(f.Unit(u).SiteGrows() && !f.Unit(tank).SiteGrows() && f.Unit(deputy).SiteGrows(), "whose site glow grows");
 	u.params["eco_tier"] = "4";
 	CHECK(f.Unit(u).giant && !f.Unit(u, {true, false, false}).giant, "giant, but not in a front end");
-	const auto slot = [&](const std::string& name, const FxTextMap& params) {
+	const auto slot = [&](Race race) {
 		FxUnitFacts b;
-		b.name = name;
-		b.params = params;
+		b.ident = Is("T1-LAND-TANK", race);
 		return static_cast<int>(f.Unit(b).buildSlot);
 	};
-	CHECK(slot("t1_a", {{"eco_code", "T1-LAND-TANK-X"}}) == 2, "the code's last part");
-	CHECK(slot("hum_cmd", {}) == 1 && slot("ara_cmd", {}) == 2, "the name's prefix");
-	CHECK(slot("HUM-Z", {{"eco_code", "HUM-Z"}}) == 4, "a def named by its code: the build sets' own rule");
-	CHECK(slot("hum_x", {{"test_only", "1"}}) == 0 && slot("hum_x", {{"test_only", "1"}, {"eco_code", "T-Y"}}) == 3, "test units");
-	CHECK(slot("marker", {{"eco_code", "T1-Q"}}) == 0 && slot("t1_a", {{"eco_code", "T1-x"}}) == 0, "no slot letter");
-	f.facts.codeLetters.clear();
-	f.facts.namePrefixes.clear();
-	CHECK(slot("hum_cmd", {}) == 0 && slot("t1_a", {{"eco_code", "T1-A"}}) == 1, "a player build has no lists");
+	CHECK(slot(Race::Human) == 1 && slot(Race::Arachnid) == 2 && slot(Race::Grey) == 3 && slot(Race::Hadean) == 4, "the race's slot");
+	CHECK(slot(Race::None) == 0, "no race, no slot");
 	const FxDefsPlan plan(f.config, f.facts, {}, f.ids.Ref());
 	CHECK(plan.Feature({{"pm_unit_wreck", "1"}}).unitWreck && !plan.Feature({}).unitWreck, "unit wreck");
 }

@@ -6,8 +6,12 @@
 
 #include "Game/KT1/Draw/FxFields/LargeLook.h"
 #include "Game/KT1/Draw/FxFields/Strategic.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <cmath>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::FxFields;
 using KT1::Core::Fx::StrategicLaunch;
@@ -279,18 +283,18 @@ KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the three o
 KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the look's classes stand in the pack's order a, y, x, z") {
 	LargeLook look;
 	for (const char* name: {"A", "B", "C", "D", "E", "F", "G", "H"}) look.classes[name];
-	const auto is = [&](const char* launcher, const char* name) { return look.ClassOf(launcher) == &look.classes.at(name); };
-	KT1_CHECK(is("t3_strike_a", "A") && is("t3_strike_y", "B") && is("t3_strike_x", "C") && is("t3_strike_z", "D"));
-	KT1_CHECK(is("t3_nav_strikesub_a", "E") && is("t3_nav_strikesub_y", "F") && is("t3_nav_strikesub_x", "G") && is("t3_nav_batt_z", "H"));
-	KT1_CHECK(is("hum_cmd_01", "E"));                                                // the commander's nuke is the submarine's missile
-	KT1_CHECK(look.ClassOf("nothing") == nullptr);
+	const auto is = [&](const KT1::Core::Ident::Unit& launcher, const char* name) { return look.ClassOf(launcher) == &look.classes.at(name); };
+	KT1_CHECK(is(Is("T3-BLD-SML"), "A") && is(Is("T3-BLD-SML", Race::Grey), "B") && is(Is("T3-BLD-SML", Race::Arachnid), "C") && is(Is("T3-BLD-SML", Race::Hadean), "D"));
+	KT1_CHECK(is(Is("T3-NAV-MSLSUB"), "E") && is(Is("T3-NAV-MSLSUB", Race::Grey), "F") && is(Is("T3-NAV-MSLSUB", Race::Arachnid), "G") && is(Is("T3-NAV-BATT", Race::Hadean), "H"));
+	KT1_CHECK(is(Is("T0-LAND-CMD"), "E"));                                                // the commander's nuke is the submarine's missile
+	KT1_CHECK(look.ClassOf({}) == nullptr && look.ClassOf(Is("T0-LAND-CMD", Race::Grey)) == nullptr);
 }
 
-KT1_CASE("STW-SHOT-OF", "a defence's shot has its race's look, by the slot in its name; the plain one without a row") {
+KT1_CASE("STW-SHOT-OF", "a defence's shot has its race's look, by the unit table; the plain one without a row") {
 	LargeLook look;
 	look.shots['x'] = {.beam = true, .hit = "burn"};
-	KT1_CHECK(look.ShotOf("t2_abm_x").beam && look.ShotOf("t2_nav_cruiser_x").hit == "burn");
-	KT1_CHECK(!look.ShotOf("t2_abm_a").beam && look.ShotOf("").hit.empty());
+	KT1_CHECK(look.ShotOf(Is("T2-BLD-TMD", Race::Arachnid)).beam && look.ShotOf(Is("T2-NAV-CRUISER", Race::Arachnid)).hit == "burn");
+	KT1_CHECK(!look.ShotOf(Is("T2-BLD-TMD")).beam && look.ShotOf({}).hit.empty());
 }
 
 KT1_CASE("STW-MISSILE-OF", "a launcher's missile has its model by kind: a submarine flies two") {

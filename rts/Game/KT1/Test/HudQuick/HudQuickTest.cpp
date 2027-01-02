@@ -5,7 +5,11 @@
 #include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Core/Input/Pick.h"
 #include "Game/KT1/Core/Input/CatExpr.h"
+#include "Game/KT1/Test/TestIdent.h"
 #include <array>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::HudQuick;
 
@@ -37,25 +41,25 @@ KT1_CASE("HUD-QUICK-CLASS-KEYS", "role selection separates air and factory class
 	namespace I = KT1::Core::Input;
 	I::PickFacts p;
 	p.kind.layer = I::Layer::Air;
-	p.code = "T2-AIR-FB-A";
+	p.is = Is("T2-AIR-FIGHTBOMB");
 	KT1_CHECK(I::Picked(I::Pick::SurfaceBombers, p));
-	p.code = "T2-AIR-TORP-A";
+	p.is = Is("T2-AIR-TORP");
 	KT1_CHECK(I::Picked(I::Pick::AirBombers, p) && !I::Picked(I::Pick::SurfaceBombers, p));
-	p.code = "T2-AIR-DRONE-B-A";
+	p.is = Is("T2-AIR-DRONE", Race::Human, 2);
 	KT1_CHECK(I::Matches(I::ParseCatExpr("AIR STATIONASSISTPOD"), p));
 	p.kind.layer = I::Layer::Land;
-	p.code = "T3-LAND-LTANK-Z";
+	p.is = Is("T3-LAND-TANK", Race::Hadean);
 	KT1_CHECK(I::Picked(I::Pick::Direct, p));
-	p.code = "T2-LAND-AMPH-X";
+	p.is = Is("T2-LAND-AMPH", Race::Arachnid);
 	KT1_CHECK(I::Matches(I::ParseCatExpr("+excludeengineers LAND OVERLAYDIRECTFIRE"), p));
 	p.factory = true;
-	p.code = "T4-LAND-MEGA-A";
+	p.is = Is("T4-LAND-GIANT");
 	KT1_CHECK(I::Picked(I::Pick::MobileFactories, p));
 	p.kind.immobile = true;
-	p.code = "T2-FAC-NAV-A";
+	p.is = Is("T2-BLD-FAC-NAV");
 	KT1_CHECK(!I::Picked(I::Pick::MobileFactories, p) && I::Matches(I::ParseCatExpr("NAVAL FACTORY"), p));
 	p.kind.tier = 2;
-	p.code = "T2-ENGSTN-B-X";
+	p.is = Is("T2-BLD-ENGSTN", Race::Arachnid, 2);
 	KT1_CHECK(I::Picked(I::Pick::T2Stations, p));
 }
 
@@ -78,58 +82,59 @@ KT1_CASE("HUD-QUICK-ROSTER", "02-017: category expressions and quick picks read 
 	namespace I = KT1::Core::Input;
 	Def d;
 	d.immobile = true;
-	d.params = {{"eco_code", "T1-MEX-A"}, {"eco_needs_point", "1"}};
+	d.params = {{"eco_code", "T1-MEX-A"}, {"eco_needs_point", "1"}}; d.ident = Is("T1-BLD-MEX");
 	auto p = I::DefinitionPicks(d, {});
 	KT1_CHECK(I::Matches(I::ParseCatExpr("STRUCTURE MASSEXTRACTION"), p));
 	KT1_CHECK(I::Picked(I::Pick::IdleExtractors, p));
 	p.upgrading = true;
 	KT1_CHECK(!I::Picked(I::Pick::IdleExtractors, p) && I::Picked(I::Pick::UpgradingExtractors, p));
 	d.factory = true;
-	d.params = {{"eco_code", "T4-FAC-AIR-A"}};
+	d.params = {{"eco_code", "T4-FAC-AIR-A"}}; d.ident = Is("T4-BLD-FAC-AIR");
 	p = I::DefinitionPicks(d, {});
 	KT1_CHECK(I::Matches(I::ParseCatExpr("STRUCTURE FACTORY AIR EXPERIMENTAL"), p));
 	KT1_CHECK(!I::Matches(I::ParseCatExpr("LAND FACTORY"), p));
 	d.factory = d.immobile = false;
 	d.canFly = true;
-	d.params = {{"eco_code", "T2-AIR-FB-A"}};
+	d.params = {{"eco_code", "T2-AIR-FB-A"}}; d.ident = Is("T2-AIR-FIGHTBOMB");
 	p = I::DefinitionPicks(d, {});
 	KT1_CHECK(I::Picked(I::Pick::AirBombers, p) && I::Matches(I::ParseCatExpr("AIR BOMBER"), p));
 	d.canFly = false;
-	d.params = {{"eco_code", "T3-NAV-SONAR-A"}, {"icon_outline", "ship"}, {"int_sonar", "60"}};
+	d.params = {{"eco_code", "T3-NAV-SONAR-A"}, {"icon_outline", "ship"}, {"int_sonar", "60"}}; d.ident = Is("T3-NAV-SONAR");
 	p = I::DefinitionPicks(d, {});
 	KT1_CHECK(I::Picked(I::Pick::NavalSonar, p) && !I::Matches(I::ParseCatExpr("NAVAL -MOBILESONAR"), p));
 	d.transportCapacity = 255;
-	d.params = {{"eco_code", "T3-NAV-CARR-X"}, {"icon_outline", "carrier"}, {"int_sonar", "30"}, {"spc_carry_storage_slots", "48"}};
+	d.params = {{"eco_code", "T3-NAV-CARR-X"}, {"icon_outline", "carrier"}, {"int_sonar", "30"}, {"spc_carry_storage_slots", "48"}}; d.ident = Is("T3-NAV-CARR", Race::Arachnid);
 	p = I::DefinitionPicks(d, {});
 	KT1_CHECK(I::Picked(I::Pick::NavalNoSonar, p) && I::Matches(I::ParseCatExpr("NAVAL -MOBILESONAR -TRANSPORTATION"), p));
 }
 
 KT1_CASE("DS-000262", "a fighting unit that builds or repairs is picked with the army; engineers, drones and support commanders are not") {
 	namespace I = KT1::Core::Input;
-	const auto facts = [](const char* code, const char* outline = "", bool flies = false) {
+	const auto facts = [](const KT1::Core::Ident::Unit& is, const char* outline = "", bool flies = false) {
 		Def d;
 		d.builder = d.canMove = true;
 		d.canFly = flies;
-		d.params = {{"eco_code", code}, {"icon_outline", outline}};
+		d.params = {{"icon_outline", outline}};
+		d.ident = is;
 		return I::DefinitionPicks(d, {true});
 	};
-	for (const char* code: {"T1-LAND-TANK-X", "T3-LAND-ASSAULT-Y", "T4-LAND-MEGA-C-X"}) {
-		const auto u = facts(code);
+	for (auto& is: {Is("T1-LAND-TANK", Race::Arachnid), Is("T3-LAND-ASSAULT", Race::Grey), Is("T4-LAND-GIANT", Race::Arachnid, 3)}) {
+		const auto u = facts(is);
 		KT1_CHECK(I::Picked(I::Pick::Land, u) && !I::Picked(I::Pick::Engineers, u));
 		KT1_CHECK(!I::Matches(I::ParseCatExpr("ENGINEER"), u));
 	}
-	KT1_CHECK(I::Picked(I::Pick::ExpLand, facts("T4-LAND-MEGA-C-X")) && I::Picked(I::Pick::Direct, facts("T1-LAND-TANK-X")));
-	KT1_CHECK(I::Picked(I::Pick::Battleships, facts("T3-NAV-BATT-Z", "ship")));
-	for (const char* code: {"T3-NAV-STRIKESUB-A", "T3-NAV-STRIKESUB-X", "T3-NAV-STRIKESUB-Y"}) {
-		const auto u = facts(code, "sub");
+	KT1_CHECK(I::Picked(I::Pick::ExpLand, facts(Is("T4-LAND-GIANT", Race::Arachnid, 3))) && I::Picked(I::Pick::Direct, facts(Is("T1-LAND-TANK", Race::Arachnid))));
+	KT1_CHECK(I::Picked(I::Pick::Battleships, facts(Is("T3-NAV-BATT", Race::Hadean), "ship")));
+	for (auto& is: {Is("T3-NAV-MSLSUB"), Is("T3-NAV-MSLSUB", Race::Arachnid), Is("T3-NAV-MSLSUB", Race::Grey)}) {
+		const auto u = facts(is, "sub");
 		KT1_CHECK(I::Picked(I::Pick::Subs, u) && I::Picked(I::Pick::Naval, u) && !I::Picked(I::Pick::Engineers, u));
 	}
-	for (const char* code: {"T1-ENG-A", "T2-ENG-B-A", "T3-LAND-DEPUTY-X", ""}) {
-		const auto u = facts(code);
+	for (auto& is: {Is("T1-LAND-ENG"), Is("T2-LAND-ENG-COMBAT"), Is("T3-LAND-DEPUTY", Race::Arachnid), KT1::Core::Ident::Unit{}}) {
+		const auto u = facts(is);
 		KT1_CHECK(I::Picked(I::Pick::Engineers, u) && !I::Picked(I::Pick::Land, u));
 	}
-	KT1_CHECK(facts("T2-ENG-B-A").kind.field);
-	KT1_CHECK(I::Picked(I::Pick::Engineers, facts("T3-AIR-DRONE-A", "", true)));
+	KT1_CHECK(facts(Is("T2-LAND-ENG-COMBAT")).kind.field);
+	KT1_CHECK(I::Picked(I::Pick::Engineers, facts(Is("T3-AIR-DRONE"), "", true)));
 	Def commander;
 	commander.builder = commander.canMove = true;
 	commander.params = {{"command_unit", "1"}};
@@ -180,7 +185,7 @@ KT1_CASE("HUD-QUICK-PRODUCERS", "mobile production appears with factories, and t
 
 KT1_CASE("HUD-QUICK-SPECIAL-BUILDERS", "field engineers and support commanders get separate rows and win tier ties") {
 	Def field, support;
-	field.params["eco_code"] = "T2-ENG-B-A";
+	field.params["eco_code"] = "T2-ENG-B-A"; field.ident = Is("T2-LAND-ENG-COMBAT");
 	support.builder = true;
 	support.speed = 1.0f;
 	support.params["tier"] = "3";
@@ -277,7 +282,7 @@ KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and
 	station.builder = true;
 	station.params["spc_drones"] = "2";
 	KT1_CHECK(!station.ProductionFactory() && !Relevant(station));
-	nav.params["eco_code"] = "T2-FAC-NAV-A";
+	nav.params["eco_code"] = "T2-FAC-NAV-A"; nav.ident = Is("T2-BLD-FAC-NAV");
 	KT1_CHECK(Domain(nav, nullptr) == "naval" && Tier(nav) == 2.0f);
 	Def land, ship;
 	ship.params["eco_mode"] = "submarine";
@@ -285,10 +290,10 @@ KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and
 	ship.canFly = true;
 	KT1_CHECK(Domain(land, &ship) == "air");
 	land.params["tier"] = "S";
-	land.params["eco_code"] = "T3-X";
+	land.ident = Is("T3-LAND-TANK");
 	KT1_CHECK(Tier(land) == 3.0f);            // a tier that is no number falls to the code
 	Def gate;
-	gate.name = "T3Gateway";
+	gate.ident = Is("T3-BLD-GATE");
 	KT1_CHECK(Excluded(gate) && !Excluded(land));
 	KT1_CHECK(FlyEntries("builders").size() == 3 && FlyEntries("factories").size() == 9);
 	const auto air = FlyEntries("fac_air");

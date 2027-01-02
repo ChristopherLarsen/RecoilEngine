@@ -44,6 +44,7 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.name = def->name;
 	out.modelName = def->modelName;
 	out.iconType = def->iconName;
+	out.ident = def->ident;
 	out.xsize = def->xsize;
 	out.zsize = def->zsize;
 	out.canMove = def->canmove;

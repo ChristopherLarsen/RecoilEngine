@@ -63,8 +63,7 @@ Grows GrowsAs(int def, bool requireUpgrade) {
 	const auto point = params.find("eco_needs_point");
 	if ((point != params.end() && point->second == "1") || d->extractsMetal > 0.0f) return Grows::Extractor;
 	// A final-tier radar can still be surrounded. Other structures can have radar coverage too.
-	const auto code = params.find("eco_code");
-	const bool radar = code != params.end() && code->second.find("-RADAR-") != std::string::npos;
+	const bool radar = d->ident.Is(Core::Ident::Role::Radar);
 	return d->radarRadius > 0 && (upgrades || radar) ? Grows::Radar : Grows::No;
 }
 

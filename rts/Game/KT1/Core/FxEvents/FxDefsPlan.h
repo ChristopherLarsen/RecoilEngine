@@ -17,6 +17,7 @@
 
 #include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
 #include "Game/KT1/Core/FxEvents/FxState.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 
 namespace KT1::Core::Fx {
 
@@ -41,9 +42,8 @@ struct FxFacts {
 	std::vector<std::string> blastClasses;    // in the order of BlastClass, from SmallArms
 	std::vector<std::string> blastFamilies;   // in the order of BlastFamily, from Cannon
 	std::vector<std::string> noCore;     // look classes without a blast core
-	std::vector<std::string> slotLetters;     // the faction letter of build slot 1, 2 ...
+	std::vector<std::string> slotLetters;     // the race letter (Ident::Letter) of build slot 1, 2 ...
 	FxTextMap familyOfClass, deathOfWeapon, treeOfClass;
-	FxTextMap codeLetters, namePrefixes; // the development lists' two maps; both empty in a player build
 	std::vector<FxLookFacts> looks;      // in the looks' load order
 };
 
@@ -64,10 +64,12 @@ struct FxWeaponFacts {
 	float damage = 0.0f;                 // armour class 0
 	float areaOfEffect = 0.0f;           // damages.damageAreaOfEffect, elmos
 	float rgb[3] = {0.0f, 0.0f, 0.0f};   // visuals.color
+	bool naval = false;                  // a ship fires it
 };
 
 struct FxUnitFacts {
 	std::string name;
+	Ident::Unit ident;
 	FxTextMap params;
 	bool canFly = false, building = false, immobile = false, canMove = false;
 	float minWaterDepth = 0.0f, waterline = 0.0f, speed = 0.0f;

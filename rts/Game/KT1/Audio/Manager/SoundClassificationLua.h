@@ -6,7 +6,6 @@ struct lua_State;
 
 namespace KT1::Audio {
 
-int ClassifySoundUnit(lua_State* L);
 int ClassifySoundWeapon(lua_State* L);
 
 } // namespace KT1::Audio

@@ -11,8 +11,12 @@
 #include "Game/KT1/Data/MatchOptionsData.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/KT1/Core/Registry/Switch.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <string>
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::MatchOptions;
 
@@ -132,7 +136,7 @@ KT1_CASE("MCH-CORE-RESTRICT", "a preset restricts above its tier but never a com
 	mv.restrictionMaxTier["tiers 1-2"] = 2;
 	std::vector<DefFacts> defs = {Def(1, "tank", "1"), Def(2, "big", "3"), Def(3, "boss", "4"), Def(4, "mex", "1", false), Def(5, "plane", "2")};
 	defs[2].commandUnit = true;
-	defs[3].ecoCode = "T1-MEX-A";
+	defs[3].ecoCode = "T1-MEX-A"; defs[3].is = Is("T1-BLD-MEX");
 	defs[4].canFly = true;
 	defs[0].upgradeTo = "big";
 	const Setup s = MakeSetup(mv, {{"restrictions", "tiers 1-2"}}, defs, 30);
@@ -150,9 +154,9 @@ KT1_CASE("MCH-CORE-RESTRICT", "a preset restricts above its tier but never a com
 KT1_CASE("MCH-CORE-RESTRICT-FACTORY", "factory and engineering station restrictions act independently") {
 	std::vector<DefFacts> defs = {Def(1, "station", "2", false), Def(2, "primary", "2", false), Def(3, "secondary", "2", false)};
 	for (auto& d : defs) d.isFactory = true;
-	defs[0].ecoCode = "T2-ENGSTN-B-X";
-	defs[1].ecoCode = "T2-FAC-LAND-X";
-	defs[2].ecoCode = "T2-SFAC-LAND-X";
+	defs[0].ecoCode = "T2-ENGSTN-B-X"; defs[0].is = Is("T2-BLD-ENGSTN", Race::Arachnid, 2);
+	defs[1].ecoCode = "T2-FAC-LAND-X"; defs[1].is = Is("T2-BLD-FAC-LAND", Race::Arachnid);
+	defs[2].ecoCode = "T2-SFAC-LAND-X"; defs[2].is = Is("T2-BLD-ANNEX-LAND", Race::Arachnid);
 	const Setup factories = MakeSetup({}, {{"restrict_categories", "factory"}}, defs, 30);
 	KT1_CHECK(AllowCommand(factories, 9, -1) && AllowUnitCreation(factories, 1));
 	KT1_CHECK(!AllowCommand(factories, 9, -2) && !AllowUnitCreation(factories, 3));
@@ -160,33 +164,34 @@ KT1_CASE("MCH-CORE-RESTRICT-FACTORY", "factory and engineering station restricti
 	KT1_CHECK(!AllowUnitCreation(stations, 1) && AllowUnitCreation(stations, 2) && AllowUnitCreation(stations, 3));
 }
 
-KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban unit families, never a command unit (15-070)") {
+KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban kinds of unit, never a command unit (15-070)") {
 	SetupValues mv;
 	std::vector<DefFacts> defs = {Def(1, "nuke", "3", false), Def(2, "nukesub", "3"), Def(3, "arty", "3", false), Def(4, "mex", "1", false),
 		Def(5, "boss", "4"), Def(6, "shield", "2", false)};
-	defs[0].ecoCode = "T3-STRIKE-A";
-	defs[1].ecoCode = "T3-NAV-STRIKESUB-X";
-	defs[2].ecoCode = "T3-ARTY-B-X";
-	defs[3].ecoCode = "T1-MEX-A";
+	defs[0].ecoCode = "T3-STRIKE-A"; defs[0].is = Is("T3-BLD-SML");
+	defs[1].ecoCode = "T3-NAV-STRIKESUB-X"; defs[1].is = Is("T3-NAV-MSLSUB", Race::Arachnid);
+	defs[2].ecoCode = "T3-ARTY-X"; defs[2].is = Is("T3-BLD-ARTY", Race::Arachnid);
+	defs[3].ecoCode = "T1-MEX-A"; defs[3].is = Is("T1-BLD-MEX");
 	defs[4].commandUnit = true;
-	defs[5].ecoCode = "T2-SHIELD-Z";
+	defs[5].ecoCode = "T2-SHIELD-Z"; defs[5].is = Is("T2-BLD-SHIELD", Race::Hadean);
 	const Setup n = MakeSetup(mv, {{"restrict_presets", "nukes"}}, defs, 30);
 	KT1_CHECK(n.restrict && Restricted(n, 1) && Restricted(n, 2) && !Restricted(n, 3) && !Restricted(n, 4));
 	const Setup g = MakeSetup(mv, {{"restrict_presets", "game_enders,shields"}}, defs, 30);
 	KT1_CHECK(Restricted(g, 1) && Restricted(g, 3) && Restricted(g, 6) && !Restricted(g, 5) && !Restricted(g, 4));
-	const Setup u = MakeSetup(mv, {{"restrict_codes", "T1-MEX,T3-STRIKE"}}, defs, 30);
-	KT1_CHECK(Restricted(u, 4) && Restricted(u, 1) && !Restricted(u, 2));   // T3-STRIKE does not take T3-NAV-STRIKESUB
-	KT1_CHECK(InFamily("T3-STRIKE-A", "T3-STRIKE") && !InFamily("T3-STRIKESUB-A", "T3-STRIKE") && InFamily("T2-SHIELD-B-X", "T2-SHIELD"));
-	// The named preset and the unit picker can both be active. A family includes the second variant.
+	const Setup u = MakeSetup(mv, {{"restrict_codes", "T1-BLD-MEX,T3-BLD-SML"}}, defs, 30);
+	KT1_CHECK(Restricted(u, 4) && Restricted(u, 1) && !Restricted(u, 2));   // T3-BLD-SML does not take T3-NAV-MSLSUB
+	KT1_CHECK(Names("T3-BLD-SML", Is("T3-BLD-SML"), "") && !Names("T3-BLD-SML", Is("T3-NAV-MSLSUB"), "") && Names("T2-BLD-SHIELD", Is("T2-BLD-SHIELD", Race::Arachnid, 2), ""));
+	// The named preset and the unit picker can both be active. A kind includes the second variant.
 	defs[3].ecoCode = "T1-HOVER-TANK-B-A";
-	const Setup both = MakeSetup(mv, {{"restrict_presets", "shields"}, {"restrict_codes", "T1-HOVER-TANK"}}, defs, 30);
+	defs[3].is = Is("T1-LAND-HOVER", Race::Human, 2);
+	const Setup both = MakeSetup(mv, {{"restrict_presets", "shields"}, {"restrict_codes", "T1-LAND-HOVER"}}, defs, 30);
 	KT1_CHECK(!AllowUnitCreation(both, 4) && !AllowCommand(both, 5, -4) && !AllowCommand(both, 5, -6));
 	KT1_CHECK(AllowUnitCreation(both, 3) && AllowCommand(both, 5, -3));
 	const Setup bad = MakeSetup(mv, {{"restrict_presets", "nonsense"}}, defs, 30);
 	KT1_CHECK(!bad.restrict);
 	int fams = 0;
-	for (const char* f : UNIT_FAMILIES) fams += FindUnitPreset(f) == nullptr ? 1 : 0;
-	KT1_CHECK(fams == static_cast<int>(sizeof(UNIT_FAMILIES) / sizeof(UNIT_FAMILIES[0])));
+	for (const char* f : UNIT_KINDS) fams += FindUnitPreset(f) == nullptr ? 1 : 0;
+	KT1_CHECK(fams == static_cast<int>(sizeof(UNIT_KINDS) / sizeof(UNIT_KINDS[0])));
 }
 
 KT1_CASE("MCH-CORE-PRESET-UPGRADES", "PARITY:MR6 (UnitsRestrictions.lua:181-216) presets that ban command unit upgrades, and the units that go with them") {
@@ -204,7 +209,8 @@ KT1_CASE("MCH-CORE-PRESET-UPGRADES", "PARITY:MR6 (UnitsRestrictions.lua:181-216)
 	std::vector<DefFacts> defs = {Def(1, "station", "2", false), Def(2, "stationx", "2", false), Def(3, "drone", "2"), Def(4, "mobilestealth", "2"), Def(5, "scout", "1"),
 		Def(6, "scoutx", "1"), Def(7, "boss", "4")};
 	const char* codes[] = {"T2-ENGSTN-A", "T2-ENGSTN-B-X", "T2-AIR-DRONE-B-A", "T2-LAND-STEALTH-X", "T1-LAND-SCOUT-Z", "T1-LAND-SCOUT-X", "T0-LAND-CMD-X"};
-	for (size_t i = 0; i < defs.size(); ++i) defs[i].ecoCode = codes[i];
+	const KT1::Core::Ident::Unit kinds[] = {Is("T2-BLD-ENGSTN"), Is("T2-BLD-ENGSTN", Race::Arachnid, 2), Is("T2-AIR-DRONE", Race::Human, 2), Is("T2-LAND-JAM", Race::Arachnid), Is("T1-LAND-SCOUT", Race::Hadean), Is("T1-LAND-SCOUT", Race::Arachnid), Is("T0-LAND-CMD", Race::Arachnid)};
+	for (size_t i = 0; i < defs.size(); ++i) { defs[i].ecoCode = codes[i]; defs[i].is = kinds[i]; }
 	defs[6].commandUnit = true;
 	const Setup drones = MakeSetup({}, {{"restrict_presets", "engineer_drones"}}, defs, 30);
 	KT1_CHECK(Restricted(drones, 1) && !Restricted(drones, 2) && Restricted(drones, 3) && !Restricted(drones, 4));
@@ -218,8 +224,9 @@ KT1_CASE("MCH-CORE-PRESET-ENGINEERS", "PARITY:MR6 no hover, land or air leaves t
 	std::vector<DefFacts> defs = {Def(1, "eng", "1"), Def(2, "hovertank", "1"), Def(3, "drone", "2"), Def(4, "plane", "1"), Def(5, "pad", "1", false),
 		Def(6, "fac3", "3", false), Def(7, "mex3", "3", false), Def(8, "eng3", "3"), Def(9, "tank3", "3"), Def(10, "gen4", "4", false), Def(11, "navfac", "1", false)};
 	const char* codes[] = {"T1-ENG-A", "T1-HOVER-TANK-Y", "T2-AIR-DRONE-B-A", "T1-AIR-FIGHT-A", "T1-AIRPAD-A", "T3-FAC-LAND-A", "T3-MEX-A", "T3-ENG-X", "T3-LAND-ASSAULT-A",
-		"T4-PGEN-Y", "T1-FAC-NAV-A"};
-	for (size_t i = 0; i < defs.size(); ++i) defs[i].ecoCode = codes[i];
+		"T4-MEGA-Y", "T1-FAC-NAV-A"};
+	const KT1::Core::Ident::Unit kinds[] = {Is("T1-LAND-ENG"), Is("T1-LAND-HOVER", Race::Grey), Is("T2-AIR-DRONE", Race::Human, 2), Is("T1-AIR-FIGHT"), Is("T1-BLD-AIRPAD"), Is("T3-BLD-FAC-LAND"), Is("T3-BLD-MEX"), Is("T3-LAND-ENG", Race::Arachnid), Is("T3-LAND-ASSAULT"), Is("T4-BLD-ARTY", Race::Grey), Is("T1-BLD-FAC-NAV")};
+	for (size_t i = 0; i < defs.size(); ++i) { defs[i].ecoCode = codes[i]; defs[i].is = kinds[i]; }
 	defs[0].ecoMode = "floating amphibious"; defs[1].ecoMode = "hover"; defs[2].canFly = true; defs[3].canFly = true; defs[7].ecoMode = "hover";
 	const Setup hover = MakeSetup({}, {{"restrict_presets", "hover"}}, defs, 30);
 	KT1_CHECK(!Restricted(hover, 1) && Restricted(hover, 2) && !Restricted(hover, 8));
@@ -237,13 +244,13 @@ KT1_CASE("MCH-CORE-PRESET-ENGINEERS", "PARITY:MR6 no hover, land or air leaves t
 
 KT1_CASE("MCH-CORE-CATEGORIES", "unit_categories.Of: tier, structure kinds, movers, engineers") {
 	DefFacts d = Def(1, "x", "2", false);
-	d.ecoCode = "T2-PD-LASER-A";
+	d.ecoCode = "T2-PD-A"; d.is = Is("T2-BLD-PD");
 	auto s = Categories(d);
 	KT1_CHECK(s.count("tier2") && s.count("structure") && s.count("defence"));
-	d.ecoCode = "T2PDX";
-	KT1_CHECK(!Categories(d).count("defence"));   // "-PD-" needs both dashes
+	d.is = {};
+	KT1_CHECK(!Categories(d).count("defence"));
 	DefFacts e = Def(2, "e", "1");
-	e.ecoCode = "T1-ENG-A";
+	e.ecoCode = "T1-ENG-A"; e.is = Is("T1-LAND-ENG");
 	e.ecoMode = "hover";
 	s = Categories(e);
 	KT1_CHECK(s.count("hover") && s.count("engineer") && s.count("tier1"));

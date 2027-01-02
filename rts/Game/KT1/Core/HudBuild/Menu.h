@@ -339,7 +339,7 @@ inline bool HiddenOption(bool disabled, std::string_view reason, bool showRestri
 }
 // PARITY: construction.lua's DecreaseBuildCountInQueue override: the queue never cancels an upgrade into a tech 3 support factory
 inline bool UpgradeLocked(const Def* target) {
-	return target != nullptr && target->Param("eco_code").starts_with("T3-SFAC-");
+	return target != nullptr && target->ident.tier == 3 && target->ident.Annex();
 }
 // UI-247, UI-248: share the same traversal between display and command routing.
 // PARITY (construction.lua:2061-2079): a step the match took out is not offered, nor one that is reached through it.
@@ -407,11 +407,10 @@ inline int RoleRank(const Def& def) {
 	return static_cast<int>(ORDER.size());
 }
 // first-minute 7: the land factory leads the construction group (the first build of a match), then the other
-// factories; the rest keep their order. Bound by the unit's own eco code, so it holds for every faction.
+// factories; the rest keep their order.
 inline int ConstructionRank(const Def& def) {
-	const auto code = def.Param("eco_code");
-	if (code.find("FAC-LAND") != std::string::npos) return 0;
-	return code.find("FAC-") != std::string::npos ? 1 : 2;
+	if (def.ident.FactoryOf(Ident::Domain::Land)) return 0;
+	return def.ident.Factory() ? 1 : 2;
 }
 inline bool Before(const Def& a, const Def& b, bool split) {
 	const int ga = GroupRank(a, split), gb = GroupRank(b, split);

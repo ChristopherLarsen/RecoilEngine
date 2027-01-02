@@ -5,6 +5,8 @@
 #ifndef KT1_CORE_HUDBUILDKEYS_GROUPS_H
 #define KT1_CORE_HUDBUILDKEYS_GROUPS_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -19,28 +21,16 @@ constexpr float ResetSeconds(float ms = RESET_MS) {
 	return std::clamp(ms, 100.0f, 5000.0f) / 1000.0f;
 }
 constexpr int UNLISTED = 99;              // DESIGN: the slot of a roster row without one
-constexpr int NO_TIER = 9;                // DESIGN: the tier of a code without one
 
-struct Code { std::set<std::string> tokens; int tier = NO_TIER; };
-inline Code CodeOf(const std::string& code) {       // "T<tier>-<CLASS>-..."
-	Code out;
-	std::string rest = code;
-	if (code.size() > 3 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9' && code[2] == '-') {   // DESIGN: the tier's three characters
-		out.tier = code[1] - '0';
-		rest = code.substr(3);            // DESIGN: after them
-	}
-	std::string part;
-	for (const char c: rest + "-") {
-		if (c != '-') { part += c; continue; }
-		if (!part.empty()) out.tokens.insert(part);
-		part.clear();
-	}
-	return out;
+// a word of a group: a role ("PGEN", "FAC-LAND") or the domain of mobile units ("NAV")
+inline bool Names(const std::string& word, const Ident::Unit& is) {
+	if (!is.Listed() || is.role == Ident::Role::Unknown || is.domain == Ident::Domain::Unknown) return false;
+	return word == Ident::ROLES[static_cast<size_t>(is.role)] || word == Ident::DOMAIN_WORDS[static_cast<size_t>(is.domain)];
 }
 
 struct Group { std::string id, label; std::vector<std::string> structures, units; };
 struct Wired { std::string group, path; int slot = UNLISTED; };   // a roster row (Q151)
-struct Kind { std::string name, title, code; bool structure = false; };   // a unit kind
+struct Kind { std::string name, title; Ident::Unit is; bool structure = false; };   // a unit kind
 struct Item { int id = 0, tier = 0, rank = 0; std::string title; };
 
 struct Table {
@@ -51,8 +41,8 @@ struct Table {
 		for (const auto& g: groups) if (g.id == id) return &g;
 		return nullptr;
 	}
-	static std::optional<int> Rank(const std::vector<std::string>& wanted, const Code& code) {   // from 1
-		for (size_t i = 0; i < wanted.size(); ++i) if (code.tokens.contains(wanted[i])) return static_cast<int>(i) + 1;
+	static std::optional<int> Rank(const std::vector<std::string>& wanted, const Ident::Unit& is) {   // from 1
+		for (size_t i = 0; i < wanted.size(); ++i) if (Names(wanted[i], is)) return static_cast<int>(i) + 1;
 		return std::nullopt;
 	}
 	// the item's place in a group's cycle; path "builder" or "factory"
@@ -62,16 +52,14 @@ struct Table {
 			return Item{id, 0, w->second.slot, k.title};
 		}
 		if (k.structure != builder) return std::nullopt;
-		const auto code = CodeOf(k.code);
-		const auto rank = Rank(builder ? g.structures : g.units, code);
+		const auto rank = Rank(builder ? g.structures : g.units, k.is);
 		if (!rank) return std::nullopt;
-		return Item{id, code.tier, *rank, k.title};
+		return Item{id, k.is.tier, *rank, k.title};
 	}
 	// the group whose key reaches a kind (build-cell labels, INT-63); empty: none
 	std::string GroupOf(const Kind& k) const {
 		if (const auto w = wired.find(k.name); w != wired.end()) return w->second.path == "start" ? std::string() : w->second.group;
-		const auto code = CodeOf(k.code);
-		for (const auto& g: groups) if (Rank(k.structure ? g.structures : g.units, code)) return g.id;
+		for (const auto& g: groups) if (Rank(k.structure ? g.structures : g.units, k.is)) return g.id;
 		return {};
 	}
 	static void Sort(std::vector<Item>& items) {        // R1

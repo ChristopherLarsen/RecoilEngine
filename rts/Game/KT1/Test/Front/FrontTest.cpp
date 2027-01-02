@@ -277,7 +277,7 @@ KT1_CASE("FRONT-RESTRICTIONS", "the skirmish summary and script both keep named 
 	Setup s(c, SkirmishOptions(false));
 	s.cfg = s.Fresh("Flat 0.0.3");
 	KT1_CHECK(!s.cfg.CustomRestrictions());
-	for (const auto& [key, value]: std::map<std::string, std::string>{{"restrict_presets", "shields,hover"}, {"restrict_codes", "T1-HOVER-TANK,T3-LAND-LTANK"}}) {
+	for (const auto& [key, value]: std::map<std::string, std::string>{{"restrict_presets", "shields,hover"}, {"restrict_codes", "T1-LAND-HOVER,T3-LAND-TANK"}}) {
 		s.cfg.options[key] = Value(value);
 		const auto saved = Config::FromValue(s.cfg.ToValue());
 		KT1_CHECK(saved.CustomRestrictions());

@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/MatchOptions/UnitPresets.h"
 
 namespace KT1::Core::MatchOptions {
@@ -338,7 +339,8 @@ struct DefFacts {
 	std::string name;
 	std::string tierText;      // customParams.tier, else eco_tier, else "1"
 	bool commandUnit = false;  // customParams.command_unit == "1"
-	std::string ecoCode;       // customParams.eco_code
+	std::string ecoCode;       // customParams.eco_code: the unit's identity, compared whole
+	Ident::Unit is;
 	std::string ecoMode;       // customParams.eco_mode
 	bool canMove = false;
 	bool canFly = false;
@@ -352,23 +354,22 @@ inline DetMath::LuaNumber Tier(const DefFacts& d) {
 	return LuaToNumber(d.tierText, t) ? t : 1;
 }
 
-inline bool Has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
-
 // unit_categories.lua C.Of(ud)
 inline std::set<std::string> Categories(const DefFacts& d, FormatNumber format = nullptr) {
+	using enum Ident::Role;
 	std::set<std::string> s;
 	const DetMath::LuaNumber tier = Tier(d);
 	if (tier >= 4) s.insert("experimental"); else s.insert("tier" + Text(Value::Number(tier), format));
 	const bool mobile = d.canMove || d.canFly;
-	const std::string& code = d.ecoCode;
+	const Ident::Unit& is = d.is;
 	const std::string& mode = d.ecoMode;
 	if (!mobile) {
 		s.insert("structure");
 		// REQ SPC-008 R2: an engineering station assists builds despite its engine factory flag.
-		if (Has(code, "FAC-") || (d.isFactory && !Has(code, "-ENGSTN-"))) s.insert("factory");
-		if (Has(code, "-PD-") || Has(code, "-AA-") || Has(code, "TORP") || Has(code, "SHIELD") || Has(code, "ABM")) s.insert("defence");
-		if (Has(code, "MEX") || Has(code, "PGEN") || Has(code, "STOR") || Has(code, "MFAB") || Has(code, "HYDRO")) s.insert("economy");
-		if (Has(code, "RADAR") || Has(code, "SONAR")) s.insert("intel");
+		if (is.Factory() || (d.isFactory && !is.Is(EngineeringStation))) s.insert("factory");
+		if (is.In({PointDefence, AntiAir, EggAntiAir, Torpedo, Shield, MissileDefence, StrategicDefence})) s.insert("defence");
+		if (is.In({Extractor, Generator, MassStorage, EnergyStorage, Fabricator, Hydro})) s.insert("economy");
+		if (is.In({Radar, Sonar})) s.insert("intel");
 	} else if (d.canFly || mode == "aircraft") {
 		s.insert("air");
 	} else if (mode == "surface ship" || mode == "submarine") {
@@ -380,7 +381,7 @@ inline std::set<std::string> Categories(const DefFacts& d, FormatNumber format =
 	} else {
 		s.insert("land");
 	}
-	if (Has(code, "-ENG-")) s.insert("engineer");
+	if (is.Engineer() || is.Is(EggEngineer)) s.insert("engineer");
 	return s;
 }
 
@@ -459,7 +460,7 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 	std::set<std::string> cats, names;
 	for (const std::string& w : Words(Raw(opts, "restrict_categories", raw) ? raw : "")) cats.insert(w);
 	for (const std::string& w : Words(Raw(opts, "restrict_units", raw) ? raw : "")) names.insert(Lower(w));
-	std::set<std::string> codes;   // 15-070: unit families, picked one by one or through a named preset
+	std::set<std::string> codes;   // 15-070: kinds of unit, picked one by one or through a named preset
 	for (const std::string& w : Words(Raw(opts, "restrict_codes", raw) ? raw : "")) codes.insert(w);
 	for (const std::string& w : Words(Raw(opts, "restrict_presets", raw) ? raw : ""))
 		if (const UnitPreset* p = FindUnitPreset(w)) {
@@ -467,7 +468,7 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 			for (const DefFacts& d : defs) {
 				if (d.commandUnit || bans.empty()) continue;
 				const std::set<std::string> of = Categories(d, format);
-				const bool kept = std::any_of(keeps.begin(), keeps.end(), [&](const std::string& k) { return of.count(k) != 0 || InFamily(d.ecoCode, k); });
+				const bool kept = std::any_of(keeps.begin(), keeps.end(), [&](const std::string& k) { return of.count(k) != 0 || Names(k, d.is, d.ecoCode); });
 				if (!kept && std::any_of(bans.begin(), bans.end(), [&](const std::string& c) { return of.count(c) != 0; })) s.restricted.insert(d.id);
 			}
 			s.restrict = true;
@@ -477,7 +478,7 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 		for (const DefFacts& d : defs) {
 			if (d.commandUnit) continue;
 			if (names.count(d.name) != 0) s.restricted.insert(d.id);
-			for (const std::string& f : codes) if (InFamily(d.ecoCode, f)) s.restricted.insert(d.id);
+			for (const std::string& f : codes) if (Names(f, d.is, d.ecoCode)) s.restricted.insert(d.id);
 			for (const std::string& c : Categories(d, format)) if (cats.count(c) != 0) s.restricted.insert(d.id);
 		}
 		s.restrict = true;   // RESTRICT or { max_tier = math.huge }

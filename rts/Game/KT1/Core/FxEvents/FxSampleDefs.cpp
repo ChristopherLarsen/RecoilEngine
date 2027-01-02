@@ -29,16 +29,6 @@ constexpr std::array<std::string_view, 13> TYPE_NAMES = {"Cannon", "EmgCannon", 
 	"LightningCannon", "MissileLauncher", "StarburstLauncher", "Flame", "DGun", "AircraftBomb", "TorpedoLauncher", "Shield",
 	"Melee"};   // DESIGN: one per WeaponType
 
-struct FactionLetter { char letter; Faction faction; };
-// DESIGN: gamedata/fx_factions.lua F.factions[].letters
-constexpr std::array<FactionLetter, 6> LETTERS = {{{'A', Faction::Human}, {'B', Faction::Human}, {'C', Faction::Human},
-	{'X', Faction::Arachnid}, {'Y', Faction::Grey}, {'Z', Faction::Hadean}}};
-
-struct FactionPrefix { std::string_view prefix; Faction faction; };
-// DESIGN: gamedata/fx_unit_fx.lua NAME_FACTION
-constexpr std::array<FactionPrefix, 6> PREFIXES = {{{"hum", Faction::Human}, {"arachnid", Faction::Arachnid},
-	{"gry", Faction::Grey}, {"grey", Faction::Grey}, {"had", Faction::Hadean}, {"hadean", Faction::Hadean}}};
-
 // DESIGN: gamedata/fx_criteria.lua C.ANIMATED: death classes with the model's own animation
 constexpr std::array<std::string_view, 6> ANIMATED = {"topple", "collapse", "sink", "crash", "fold", "slump"};
 
@@ -49,11 +39,6 @@ bool KeyChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 |
 bool NumberChar(char c) { return Digit(c) || c == '.'; }
 
 // DESIGN: only the final KT1 gates have these pads. The design placeholders share their eco codes.
-bool HasMusterPad(std::string_view code, std::string_view model) {
-	return (code == "T3-GATE-A" && model == "t3_gate_a") || (code == "T3-GATE-X" && model == "t3_gate_x")
-		|| (code == "T3-GATE-Y" && model == "t3_gate_y") || (code == "T3-GATE-Z" && model == "t3_gate_z");
-}
-
 // the text cut to a NAME_LEN field
 void CopyName(char (&out)[NAME_LEN], std::string_view text) {
 	const size_t n = std::min(text.size(), static_cast<size_t>(NAME_LEN - 1));
@@ -145,7 +130,7 @@ uint32_t WeaponFlags(const FxWeaponFacts& weapon, bool death) {
 	Flag(flags, WeaponFlag::Depth, cls == "depth");
 	Flag(flags, WeaponFlag::DeathWeapon, death);
 	Flag(flags, WeaponFlag::OwnedElsewhere, Value(p, "fx_hit_owner") == "strategic");
-	Flag(flags, WeaponFlag::Gauss, cls == "rail" && heavy && weapon.name.find("_nav_") != std::string::npos);
+	Flag(flags, WeaponFlag::Gauss, cls == "rail" && heavy && weapon.naval);
 	Flag(flags, WeaponFlag::MuzzleOff, Value(p, "fx_muzzle") == "0");
 	Flag(flags, WeaponFlag::Bomb, cls == "bomb");
 	Flag(flags, WeaponFlag::BallOff, Value(p, "fx_hit_ball") == "0");
@@ -187,45 +172,31 @@ bool ReadMuzzleColour(std::string_view text, float (&rgb)[3]) {
 	return false;
 }
 
-Faction UnitFactionOf(std::string_view ecoCode, bool hasEcoCode, std::string_view name) {
-	// "%-(%u)$": the code ends in a dash and one capital
-	constexpr size_t TAIL = 2;   // DESIGN: the dash and the letter
-	if (hasEcoCode && ecoCode.size() >= TAIL && ecoCode[ecoCode.size() - TAIL] == '-' &&
-			std::isupper(static_cast<unsigned char>(ecoCode.back())) != 0) {
-		for (const FactionLetter& row : LETTERS)
-			if (row.letter == ecoCode.back()) return row.faction;
-		return Faction::Human;
+Faction FactionOf(Ident::Race race) {
+	switch (race) {
+		case Ident::Race::Arachnid: return Faction::Arachnid;
+		case Ident::Race::Grey: return Faction::Grey;
+		case Ident::Race::Hadean: return Faction::Hadean;
+		default: return Faction::Human;
 	}
-	size_t n = 0;
-	while (n < name.size() && Letter(name[n])) ++n;
-	if (n == 0 || n >= name.size() || name[n] != '_') return Faction::Human;
-	for (const FactionPrefix& row : PREFIXES)
-		if (row.prefix == name.substr(0, n)) return row.faction;
-	return Faction::Human;
 }
 
-AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField) {
+Faction UnitFactionOf(const Ident::Unit& is, std::string_view effectRace) {
+	return FactionOf(effectRace.empty() ? is.race : Ident::ReadRace(effectRace));
+}
+
+AmbientKind AmbientKindOf(std::string_view kind, bool jams, bool stealthField) {
 	if (jams) return AmbientKind::Jammer;
 	if (stealthField) return AmbientKind::Stealth;
-	// "^T%d+%-(%u+)"
-	if (ecoCode.empty() || ecoCode[0] != 'T') return AmbientKind::None;
-	size_t at = 1;
-	while (at < ecoCode.size() && Digit(ecoCode[at])) ++at;
-	if (at == 1 || at >= ecoCode.size() || ecoCode[at] != '-') return AmbientKind::None;
-	size_t end = ++at;
-	while (end < ecoCode.size() && std::isupper(static_cast<unsigned char>(ecoCode[end])) != 0) ++end;
-	const std::string_view cls = ecoCode.substr(at, end - at);
-	if (cls == "PGEN" || cls == "HYDRO") return AmbientKind::Power;
-	if (cls == "RADAR" || cls == "OMNI") return AmbientKind::Radar;
-	return cls == "MEX" ? AmbientKind::Extract : AmbientKind::None;
+	if (kind == "power") return AmbientKind::Power;
+	if (kind == "radar") return AmbientKind::Radar;
+	return kind == "extract" ? AmbientKind::Extract : AmbientKind::None;
 }
 
-uint8_t AmbientTierOf(std::string_view ecoCode) {
+uint8_t AmbientTierOf(AmbientKind kind, const Ident::Unit& is) {
 	constexpr uint8_t HYDRO = 4, TOP = 3;
-	const AmbientKind kind = AmbientKindOf(ecoCode, false);
 	if (kind != AmbientKind::Power && kind != AmbientKind::Extract) return 0;
-	if (ecoCode.find("-HYDRO") != std::string_view::npos) return HYDRO;
-	return static_cast<uint8_t>(std::clamp(ecoCode[1] - '0', 1, static_cast<int>(TOP)));
+	return is.Is(Ident::Role::Hydro) ? HYDRO : std::clamp<uint8_t>(is.tier, 1, TOP);
 }
 
 void ReadMoveDesc(std::string_view desc, UnitDefFx& out) {
@@ -320,10 +291,11 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	Flag(out.flags, UnitDefFlag::CloakByDef, byDef);
 	Flag(out.flags, UnitDefFlag::Submarine, Value(p, "supcom_submarine") == "1");
 	// M001: the tier-one frigate art family and one verified Human destroyer. Exclude shared placeholders.
-	constexpr std::string_view FRIGATE = "t1_nav_frig_";
 	const auto model = Value(p, "art_model");
-	const bool frigate = model.size() == FRIGATE.size() + 1 && model.starts_with(FRIGATE);
-	if (frigate || model == "t2_nav_dest_a") {
+	const bool frigate = !model.empty() && unit.ident.tier == 1 && unit.ident.Is(Ident::Domain::Naval, Ident::Role::Frigate);
+	const bool destroyer = !model.empty() && unit.ident.tier == 2 && unit.ident.race == Ident::Race::Human
+		&& unit.ident.Is(Ident::Domain::Naval, Ident::Role::Destroyer);
+	if (frigate || destroyer) {
 		const auto desc = Value(p, "pm_desc");
 		bool found = false;
 		Flag(out.flags, frigate ? UnitDefFlag::FrigateCrest : UnitDefFlag::DestroyerCrest,
@@ -338,13 +310,13 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.buildDistance = unit.buildDistance;
 	out.xsize = static_cast<int16_t>(unit.xsize);
 	out.zsize = static_cast<int16_t>(unit.zsize);
-	const std::string* code = Find(p, "eco_code");
-	out.faction = UnitFactionOf(code != nullptr ? std::string_view(*code) : std::string_view(), code != nullptr, unit.name);
+	out.faction = UnitFactionOf(unit.ident, Value(p, "effect_race"));
+	out.race = FactionOf(unit.ident.race);
 	out.deathKind = synced.deathKind;
 	const bool stealthField = Number(Find(p, "int_stealth_radar")).value_or(0.0f) > 0.0f || Number(Find(p, "int_stealth_sonar")).value_or(0.0f) > 0.0f;   // INT-002 field radius (map units); self stealth has none
-	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr && Find(p, "spc_jam_enhancement") == nullptr, stealthField);
-	out.ambientTier = AmbientTierOf(Value(p, "eco_code"));
-	if (out.ambient == AmbientKind::None && code != nullptr && HasMusterPad(*code, Value(p, "art_model")))
+	out.ambient = AmbientKindOf(Value(p, "ambient_kind"), Find(p, "spc_jam_radius") != nullptr && Find(p, "spc_jam_enhancement") == nullptr, stealthField);
+	out.ambientTier = AmbientTierOf(AmbientKindOf(Value(p, "ambient_kind"), false), unit.ident);
+	if (out.ambient == AmbientKind::None && unit.ident.Is(Ident::Role::Gate) && !model.empty())
 		out.ambient = AmbientKind::MusterGate;
 	out.buildSlot = synced.buildSlot;
 	ReadMoveDesc(Value(p, "pm_desc"), out);

@@ -4,6 +4,10 @@
 #include "Game/KT1/Core/HudEconomy/Levels.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Core/HudEconomy/Sources.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 #include <algorithm>
 #include <cmath>
@@ -270,10 +274,10 @@ KT1_CASE("HUD-ECO-LEVELS-QUIET", "no flash for the first figures after a reset a
 }
 
 KT1_CASE("HUD-ECO-SOURCES", "the lines of the box add up to the panel's income and spending; work is what upkeep leaves of the grant") {
-	KT1_CHECK(KindOf("T1-MEX-A", false, false, false) == Kind::Extractor && KindOf("T2-MFAB-X", true, false, false) == Kind::Converter);
-	KT1_CHECK(KindOf("T1-HYDRO-Y", false, false, false) == Kind::Generator && KindOf("T4-PGEN-Y", false, false, false) == Kind::Generator);
-	KT1_CHECK(KindOf("T1-RADAR-A", false, true, false) == Kind::Sensor && KindOf("T2-SHIELD-A", false, true, false) == Kind::Sensor);
-	KT1_CHECK(KindOf("T3-LAND-DEPUTY-A", false, true, false) == Kind::Other && KindOf("", false, true, true) == Kind::Other);   // both with a shield
+	KT1_CHECK(KindOf(Is("T1-BLD-MEX"), false, false, false) == Kind::Extractor && KindOf(Is("T2-BLD-MFAB", Race::Arachnid), true, false, false) == Kind::Converter);
+	KT1_CHECK(KindOf(Is("T1-BLD-HYDRO", Race::Grey), false, false, false) == Kind::Generator && KindOf(Is("T4-BLD-PGEN", Race::Grey), false, false, false) == Kind::Generator);
+	KT1_CHECK(KindOf(Is("T1-BLD-RADAR"), false, true, false) == Kind::Sensor && KindOf(Is("T2-BLD-SHIELD"), false, true, false) == Kind::Sensor);
+	KT1_CHECK(KindOf(Is("T3-LAND-DEPUTY"), false, true, false) == Kind::Other && KindOf({}, false, true, true) == Kind::Other);   // both with a shield
 	const auto unit = [](KT1::Core::Economy::Amounts made, KT1::Core::Economy::Amounts upkeep, bool running = true) {
 		KT1::Core::Economy::UnitRates out;
 		out.made = made;

@@ -30,12 +30,11 @@ enum : int {
 	YARD, SHIP, TRANSPORT, DEFS
 };
 
-Def MakeDef(const char* code, float size, std::vector<int> options = {}) {
+Def MakeDef(const char* code, Kind kind, float size, std::vector<int> options = {}) {
 	Def d;
 	d.known = d.hasCode = true;
 	d.code = d.name = code;
-	const std::string c = code;
-	d.kind = KindOfCode(&c, false);
+	d.kind = kind;
 	d.size = size;
 	d.canMove = size < 16;
 	d.speed = 60;
@@ -56,29 +55,28 @@ Config MakeConfig() {
 	Config c;
 	c.mapX = c.mapZ = 4096;
 	c.defs.resize(DEFS);
-	c.defs[TANK] = MakeDef("X-LAND-TANK-1", 8);
-	c.defs[COMMANDER] = MakeDef("X-CU", 8, {GEN, MEX, LANDFAC, AIRFAC});
-	c.defs[COMMANDER].kind = Kind::Cu;
-	c.defs[GEN] = MakeDef("X-PGEN-1", 16);
-	c.defs[ENGINEER] = MakeDef("X-ENG-A", 8, {GEN, MEX, LANDFAC, AIRFAC, LANDFAC2, MSTORE, ESTORE, GUN, RADAR, FLAK});
-	c.defs[MEX] = MakeDef("X-MEX-A", 16);
-	c.defs[LANDFAC] = MakeDef("X-FAC-LAND-A", 64, {ENGINEER, SCOUT, TANK});
-	c.defs[AIRFAC] = MakeDef("X-FAC-AIR-A", 64, {BOMBER, FIGHTER});
-	c.defs[SCOUT] = MakeDef("X-LAND-SCOUT-A", 8);
-	c.defs[FIGHTER] = MakeDef("X-AIR-FIGHT-A", 8);
+	c.defs[TANK] = MakeDef("X-LAND-TANK-1", Kind::Land, 8);
+	c.defs[COMMANDER] = MakeDef("X-CU", Kind::Cu, 8, {GEN, MEX, LANDFAC, AIRFAC});
+	c.defs[GEN] = MakeDef("X-PGEN-1", Kind::Gen, 16);
+	c.defs[ENGINEER] = MakeDef("X-ENG-A", Kind::Engineer, 8, {GEN, MEX, LANDFAC, AIRFAC, LANDFAC2, MSTORE, ESTORE, GUN, RADAR, FLAK});
+	c.defs[MEX] = MakeDef("X-MEX-A", Kind::Mex, 16);
+	c.defs[LANDFAC] = MakeDef("X-FAC-LAND-A", Kind::FacLand, 64, {ENGINEER, SCOUT, TANK});
+	c.defs[AIRFAC] = MakeDef("X-FAC-AIR-A", Kind::FacAir, 64, {BOMBER, FIGHTER});
+	c.defs[SCOUT] = MakeDef("X-LAND-SCOUT-A", Kind::Scout, 8);
+	c.defs[FIGHTER] = MakeDef("X-AIR-FIGHT-A", Kind::Air, 8);
 	c.defs[FIGHTER].cls = "fighter";
-	c.defs[BOMBER] = MakeDef("X-AIR-BOMB-A", 8);
+	c.defs[BOMBER] = MakeDef("X-AIR-BOMB-A", Kind::Air, 8);
 	c.defs[BOMBER].cls = "bomber";
-	c.defs[LANDFAC2] = MakeDef("X-FAC-LAND-B", 64, {TANK});
+	c.defs[LANDFAC2] = MakeDef("X-FAC-LAND-B", Kind::FacLand, 64, {TANK});
 	c.defs[LANDFAC2].tier = 2;
-	c.defs[MSTORE] = MakeDef("X-MSTOR-A", 16);
-	c.defs[ESTORE] = MakeDef("X-ESTOR-A", 16);
-	c.defs[GUN] = MakeDef("X-PD-A", 16);
-	c.defs[RADAR] = MakeDef("X-RADAR-A", 16);
-	c.defs[FLAK] = MakeDef("X-AA-A", 16);
-	c.defs[YARD] = MakeDef("X-FAC-NAV-A", 64, {SHIP});
-	c.defs[SHIP] = MakeDef("X-NAV-FRIG-A", 8);
-	c.defs[TRANSPORT] = MakeDef("X-AIR-TRANS-A", 8);
+	c.defs[MSTORE] = MakeDef("X-MSTOR-A", Kind::Mstor, 16);
+	c.defs[ESTORE] = MakeDef("X-ESTOR-A", Kind::Estor, 16);
+	c.defs[GUN] = MakeDef("X-PD-A", Kind::Pd, 16);
+	c.defs[RADAR] = MakeDef("X-RADAR-A", Kind::Radar, 16);
+	c.defs[FLAK] = MakeDef("X-AA-A", Kind::AaDef, 16);
+	c.defs[YARD] = MakeDef("X-FAC-NAV-A", Kind::FacNav, 64, {SHIP});
+	c.defs[SHIP] = MakeDef("X-NAV-FRIG-A", Kind::Naval, 8);
+	c.defs[TRANSPORT] = MakeDef("X-AIR-TRANS-A", Kind::Trans, 8);
 	for (const int id : {TANK, COMMANDER, ENGINEER, SCOUT}) c.defs[id].move = "tank";
 	c.defs[SHIP].move = "ship";
 	for (const int id : {FIGHTER, BOMBER, TRANSPORT}) c.defs[id].canFly = true;
@@ -679,7 +677,7 @@ KT1_CASE("AI-013-SHIPS", "AI-013 R2: light ships and submarines come first, crui
 	v.naval.t2 = 600;
 	v.naval.escortCruisersOver = 1;
 	for (const char* key : {"naval_first", "naval_t1", "naval_t2_t3"}) v.economy[key] = {0, 0};
-	const std::vector<Offer> yard = {{1, "light_ship", 1, "naval", ""}, {2, "submarine", 1, "naval", ""}, {3, "cruiser", 2, "naval", ""}, {4, "escort_ship", 2, "naval", ""}};
+	const std::vector<Offer> yard = {{1, "light_ship", 1, "naval", {}}, {2, "submarine", 1, "naval", {}}, {3, "cruiser", 2, "naval", {}}, {4, "escort_ship", 2, "naval", {}}};
 	const std::map<int, std::string> cls = {{1, "light_ship"}, {2, "submarine"}, {3, "cruiser"}, {4, "escort_ship"}};
 	JobContext c;
 	std::vector<std::string> built;
@@ -709,7 +707,7 @@ KT1_CASE("AI-013-ENEMY-AIR", "AI-013 R6: aircraft beside the base bring mobile a
 	v.land1.antiAirRatio = 0.1f;
 	v.response.antiAir = 850;
 	v.economy["land_t1"] = {0, 0};
-	const Offer flak = {1, "anti_air", 1, "land", ""};
+	const Offer flak = {1, "anti_air", 1, "land", {}};
 	JobContext c;
 	c.landAaUnseen = false;
 	c.have["assault"] = 20;

@@ -4,10 +4,13 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudBuildKeys/Groups.h"
+#include "Game/KT1/Test/TestIdent.h"
 
 #include <utility>
 
 using namespace KT1::Core::HudBuildKeys;
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 Table Sample() {
@@ -18,16 +21,16 @@ Table Sample() {
 }
 }
 
-KT1_CASE("HUD-BUILDKEYS-PLACE", "the roster row decides, else the code's tokens and the path") {
+KT1_CASE("HUD-BUILDKEYS-PLACE", "the roster row decides, else the unit's role and the path") {
 	const auto t = Sample();
 	const auto& g = t.groups[0];
-	const auto w = t.Place(g, true, 5, {"a_pgen", "Generator", "T2-PGEN-A", true});
-	KT1_CHECK(w && w->tier == 0 && w->rank == 2 && !t.Place(g, false, 5, {"a_pgen", "", "T2-PGEN-A", true}));
-	const auto f = t.Place(g, true, 6, {"fix", "Hydro", "T1-HYDRO-X", true});
-	KT1_CHECK(f && f->tier == 1 && f->rank == 2 && !t.Place(g, false, 6, {"fix", "", "T1-HYDRO-X", true}));
-	KT1_CHECK(t.Place(g, false, 7, {"eng", "Engineer", "ENG", false})->tier == 9);
-	KT1_CHECK(t.GroupOf({"a_pgen", "", "", true}) == "power" && t.GroupOf({"a_cmd", "", "T0-AA", true}).empty());
-	KT1_CHECK(t.GroupOf({"x", "", "T3-AA-B", true}) == "aa" && t.GroupOf({"x", "", "T3-PD", true}).empty());
+	const auto w = t.Place(g, true, 5, {"a_pgen", "Generator", Is("T2-BLD-PGEN"), true});
+	KT1_CHECK(w && w->tier == 0 && w->rank == 2 && !t.Place(g, false, 5, {"a_pgen", "", Is("T2-BLD-PGEN"), true}));
+	const auto f = t.Place(g, true, 6, {"fix", "Hydro", Is("T1-BLD-HYDRO", Race::Arachnid), true});
+	KT1_CHECK(f && f->tier == 1 && f->rank == 2 && !t.Place(g, false, 6, {"fix", "", Is("T1-BLD-HYDRO", Race::Arachnid), true}));
+	KT1_CHECK(t.Place(g, false, 7, {"eng", "Engineer", Is("T1-LAND-ENG"), false})->tier == 1);
+	KT1_CHECK(t.GroupOf({"a_pgen", "", {}, true}) == "power" && t.GroupOf({"a_cmd", "", Is("T1-BLD-AA"), true}).empty());
+	KT1_CHECK(t.GroupOf({"x", "", Is("T3-BLD-AA", Race::Human, 2), true}) == "aa" && t.GroupOf({"x", "", Is("T3-BLD-PD"), true}).empty());
 }
 KT1_CASE("HUD-BUILDKEYS-ORDER", "tier, then rank, then the title") {
 	std::vector<Item> v = {{1, 2, 1, "a"}, {2, 1, 2, "b"}, {3, 1, 2, "a"}, {4, 1, 1, "z"}};

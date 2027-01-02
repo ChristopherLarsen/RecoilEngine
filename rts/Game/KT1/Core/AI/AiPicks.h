@@ -8,10 +8,11 @@
 #include <functional>
 
 #include "Game/KT1/Core/AI/AiTypes.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 
 namespace KT1::Core::AI {
 
-struct Offer { int id = NONE; std::string cls; int tier = 0; std::string domain, code; };
+struct Offer { int id = NONE; std::string cls; int tier = 0; std::string domain; Ident::Unit is; };
 
 struct JobContext {
 	std::map<std::string, int> have;                            // by class

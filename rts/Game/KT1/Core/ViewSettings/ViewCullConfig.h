@@ -63,7 +63,6 @@ struct ModelCullConfig {
 	int large_squares = 3;                       // DESIGN: footprint squares per side from which a unit is in the large class
 	bool early = true;                           // DESIGN (owner 2026-11-23): every model is removed from early_zoom at the latest
 	float early_zoom = 1500.0f;                  // DESIGN (owner 2026-11-23): elmos
-	std::string command_name_part = "_cmd_";     // DESIGN: a def with the custom parameter icon_cmd or this in its name is the lead class
 	int experimental_tier = 4;                   // DESIGN: eco_tier from which a unit's wreck is never cut
 	float step_s = 0.1f;                         // DESIGN: seconds between zoom checks
 	float resync_s = 2.0f;                       // DESIGN: seconds between full unit resyncs and option re-reads
@@ -77,7 +76,6 @@ struct ModelCullConfig {
 		s.Field("large_squares", large_squares);
 		s.Field("early", early);
 		s.Field("early_zoom", early_zoom);
-		s.Field("command_name_part", command_name_part);
 		s.Field("experimental_tier", experimental_tier);
 		s.Field("step_s", step_s);
 		s.Field("resync_s", resync_s);

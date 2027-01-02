@@ -25,7 +25,7 @@ std::string_view Custom(const UnitDef& def, const char* key) {
 }
 
 bool IsConverter(const UnitDef* def) {
-	return def != nullptr && Panel::IsConverter(Custom(*def, "converter"), Custom(*def, "eco_code"));
+	return def != nullptr && Panel::IsConverter(Custom(*def, "converter"), def->ident);
 }
 
 const UnitDef* ReadDef(lua_State* L, const CUnit* unit) {

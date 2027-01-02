@@ -39,7 +39,7 @@ void ViewObjects::BuildZooms() {
 	unitZoom.clear();
 	wreckZoom.clear();
 	for (const ViewDoor::UnitDefFacts& d : defs) {
-		const View::ModelDefFacts facts = {d.name, d.xsize, d.zsize, d.commandIcon};
+		const View::ModelDefFacts facts = {d.name, d.xsize, d.zsize, d.command};
 		const View::ModelClass cls = View::ClassOf(c.model_cull, facts);
 		const float zoom = View::CullZoom(c, cls, detail);
 		// model_cull_early=0 is the units' alone: the wreck widget kept its own copy of the cap

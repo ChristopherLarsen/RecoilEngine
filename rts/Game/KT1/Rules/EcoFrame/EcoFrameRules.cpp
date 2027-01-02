@@ -354,7 +354,7 @@ int EcoFrame::T36CallIn(const std::string& callin, lua_State* L, int first) {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(luaL_checkint(L, first + DEF));
 	if (callin == "UnitFinished") {
 		CR::Point at;
-		if (def != nullptr && CR::T36::KindOf(def->name) == CR::T36::Kind::Scout && rules->scoutWorld.Position(unit, at))
+		if (def != nullptr && CR::T36::KindOf(def->ident) == CR::T36::Kind::Scout && rules->scoutWorld.Position(unit, at))
 			rules->scouts.Finished(unit, at, rules->scoutWorld);
 	} else if (callin == "UnitFromFactory" && def != nullptr && lua_isnumber(L, first + FACTORY_DEF)) {
 		rules->FromFactory(unit, def->id, luaL_checkint(L, first + FACTORY), lua_toint(L, first + FACTORY_DEF));

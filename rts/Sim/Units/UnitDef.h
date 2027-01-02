@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "Game/KT1/Core/Ident/UnitIdent.h" // KT1 hook
 #include "Game/KT1/Core/Move/ContactRoot.h" // KT1 hook: #32
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GuiSoundSet.h"
@@ -261,6 +262,9 @@ public:
 
 	///< KT1 port 06-072: the piece names of customParams.target_pieces (Rules/AimBones)
 	std::vector<std::string> kt1AimPieces;
+
+	///< KT1 hook: what the unit is: race, tier, domain, role. Never read that from its name or code
+	KT1::Core::Ident::Unit ident;
 
 	///< KT1 hook: the larger side of the body as a builder's reach counts it, elmos (Core/Common/Reach.h BodySide)
 	float kt1ReachSide = 0.0f;

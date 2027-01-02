@@ -259,9 +259,12 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	m = {};
 	m.ev = ev;
 	m.plan = PlanFlight(look, ev, Core::Rate::StepSeconds());
-	const std::string owner = OwnerName(ev.owner);
-	m.tree = large.TreeOf(owner);
-	m.look = large.ClassOf(owner);
+	UnitStatus s;
+	UnitDefView def;
+	const bool known = view->Status(ev.owner, s) && view->UnitDefInfo(s.defId, def);
+	const std::string owner(known ? def.name : std::string_view());
+	m.tree = large.TreeOf(owner, def.ident);
+	m.look = large.ClassOf(def.ident);
 	m.model = ModelOf(MissileKind::Strategic, owner);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);

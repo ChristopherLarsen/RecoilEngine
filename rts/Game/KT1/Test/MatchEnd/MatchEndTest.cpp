@@ -9,6 +9,10 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 using namespace KT1::Core::MatchEnd;
@@ -289,8 +293,8 @@ KT1_CASE("MATCHEND-RECALL-RECOUNT", "a defeated voter and their vote immediately
 }
 
 KT1_CASE("MATCHEND-RECALL-DEPART", "deputies depart with commanders and a passed recall survives a simultaneous disconnect") {
-	KT1_CHECK(LeavesOnRecall(COMMAND, "") && LeavesOnRecall(BUILDER, "T3-LAND-DEPUTY-Y"));
-	KT1_CHECK(!LeavesOnRecall(BUILDER, "T3-ENG-A") && !LeavesOnRecall(STRUCTURE, "T3-GATE-A"));
+	KT1_CHECK(LeavesOnRecall(COMMAND, {}) && LeavesOnRecall(BUILDER, Is("T3-LAND-DEPUTY", Race::Grey)));
+	KT1_CHECK(!LeavesOnRecall(BUILDER, Is("T3-LAND-ENG")) && !LeavesOnRecall(STRUCTURE, Is("T3-BLD-GATE")));
 	State s;
 	s.values = Set();
 	Fake w;
@@ -521,9 +525,9 @@ KT1_CASE("MATCHEND-LEAVE", "recheck 01-019: a player leaves: under union_on_disc
 }
 
 KT1_CASE("MATCHEND-ENGINEERS", "PARITY:MR2 only engineers and deputies keep a beaten army in Supremacy; carriers and giants that build do not") {
-	KT1_CHECK(KeepsArmy("earthbound,grade_1,maker,roamer", "T1-ENG-A") && KeepsArmy("maker", ""));
-	KT1_CHECK(KeepsArmy("assault,earthbound,grade_3,roamer,siege", "T3-LAND-DEPUTY-X"));
-	KT1_CHECK(!KeepsArmy("assault,grade_3,roamer,seafarer", "T3-NAV-CARR-X") && !KeepsArmy("", "T4-LAND-MEGA-A") && !KeepsArmy("makers,x", ""));
+	KT1_CHECK(KeepsArmy("earthbound,grade_1,maker,roamer", Is("T1-LAND-ENG")) && KeepsArmy("maker", {}));
+	KT1_CHECK(KeepsArmy("assault,earthbound,grade_3,roamer,siege", Is("T3-LAND-DEPUTY", Race::Arachnid)));
+	KT1_CHECK(!KeepsArmy("assault,grade_3,roamer,seafarer", Is("T3-NAV-CARR", Race::Arachnid)) && !KeepsArmy("", Is("T4-LAND-GIANT")) && !KeepsArmy("makers,x", {}));
 }
 
 KT1_CASE("MATCHEND-DS58-TEAM-COMMAND-CHAIN", "team_command spares an army allied only to an ally spared in the same check") {

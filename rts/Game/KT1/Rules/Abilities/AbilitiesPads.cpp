@@ -7,10 +7,10 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include <string_view>
 
 #include "Game/KT1/Core/Abilities/TeleportPad.h"
 #include "Game/KT1/Core/Abilities/TeleportPay.h"
+#include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -43,9 +43,7 @@ constexpr const char* GOAL_Z = "tele_z";
 // What the rift at both ends shows; the effect's silence is a cancel, so a charge tells it every step. This is all an opponent ever gets of the
 // destination, and only where he sees it (the owner 2027-01-02): no cue, order line or parameter.
 void Tell(Core::Fx::TeleportPadKind kind, const CUnit& pad, const AB::Pad& p, float charge) {
-	constexpr std::string_view RACES = "axyz";   // DESIGN: Core::Fx::Faction's order, by the last letter of the def's name
-	const size_t race = RACES.find(pad.unitDef->name.back());
-	Fx::TeleportPad(kind, pad.id, pad.allyteam, race == std::string_view::npos ? Core::Fx::Faction::Human : static_cast<Core::Fx::Faction>(race),
+	Fx::TeleportPad(kind, pad.id, pad.allyteam, Core::Fx::FactionOf(pad.unitDef->ident.race),
 		pad.pos, float3(p.task->x, 0.0f, p.task->z), p.radius, charge);
 }
 

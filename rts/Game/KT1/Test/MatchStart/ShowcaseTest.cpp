@@ -10,14 +10,15 @@
 KT1_CASE("SHOWCASE-PACK", "Docks and ships fit the southern strip and land units sort in faction sections") {
 	using namespace KT1::Core::MatchStart;
 	std::vector<Exhibit> exhibits;
-	for (const char faction : std::string("AXYZ")) {
+	for (int race = 0; race < 4; ++race) {
 		for (int i = 0; i < 90; ++i)
-			exhibits.push_back({"T1-" + std::to_string(i) + faction, i, i == 40 ? 257 : 128, 128, false});   // one as wide as T4-AIR-MEGA-Z
+			exhibits.push_back({"a" + std::to_string(i), i, i == 40 ? 257 : 128, 128, false, race});   // one as wide as T4-AIR-MEGA-Z
 		for (int i = 0; i < 21; ++i)
-			exhibits.push_back({"T2-" + std::to_string(i) + faction, i, i < 5 ? 192 : 32, i < 5 ? 256 : 96, true});
+			exhibits.push_back({"b" + std::to_string(i), i, i < 5 ? 192 : 32, i < 5 ? 256 : 96, true, race});
 	}
 	Arrange(exhibits, 4096, 4096);
 	for (const auto& e : exhibits) {
+		if (!e.naval) KT1_CHECK(e.x / 1024 == e.section);
 		KT1_CHECK(e.x >= e.width / 2 && e.x <= 4096 - e.width / 2);
 		KT1_CHECK(e.naval ? e.z - e.depth / 2 >= 3480 && e.z + e.depth / 2 <= 4040 : e.z + e.depth / 2 <= 4096 - FIELD_END);
 		for (const auto& other : exhibits) {

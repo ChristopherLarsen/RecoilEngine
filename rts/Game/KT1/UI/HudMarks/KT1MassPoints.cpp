@@ -137,7 +137,7 @@ bool NeedsPoint(int def) {
 
 bool IsHydro(int def) {
 	const auto* d = U::Find(def);
-	return d != nullptr && d->name.find("_hydro_") != std::string::npos;
+	return d != nullptr && d->ident.Is(Core::Ident::Role::Hydro);
 }
 bool OnSpot(int def) { return NeedsPoint(def) || IsHydro(def); }
 

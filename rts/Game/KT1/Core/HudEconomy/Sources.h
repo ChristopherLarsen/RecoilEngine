@@ -7,6 +7,7 @@
 #define KT1_CORE_HUDECONOMY_SOURCES_H
 
 #include "Panel.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "../Economy/EconomyTypes.h"
 
 #include <algorithm>
@@ -23,12 +24,11 @@ inline constexpr std::size_t KINDS = 5;
 
 // sensor: it carries a shield, a sensor or a counter field. command: a command unit; it and its deputies produce by themselves, and
 // what they pay is for more than their shield
-inline Kind KindOf(std::string_view code, bool converter, bool sensor, bool command) {
-	const auto has = [code](std::string_view part) { return code.find(part) != std::string_view::npos; };
+inline Kind KindOf(const Ident::Unit& is, bool converter, bool sensor, bool command) {
 	if (converter) return Kind::Converter;
-	if (command || code.starts_with("T3-LAND-DEPUTY-")) return Kind::Other;
-	if (has("-MEX-")) return Kind::Extractor;
-	if (has("-PGEN-") || has("-HYDRO-")) return Kind::Generator;
+	if (command || is.Deputy()) return Kind::Other;
+	if (is.Is(Ident::Role::Extractor)) return Kind::Extractor;
+	if (is.In({Ident::Role::Generator, Ident::Role::Hydro})) return Kind::Generator;
 	return sensor ? Kind::Sensor : Kind::Other;
 }
 

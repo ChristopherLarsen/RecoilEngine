@@ -440,7 +440,7 @@ public:
 			const LuaTable list = t.SubTable("extra_classes");
 			for (int i = 1; i <= list.GetLength(); ++i) {
 				const LuaTable c = list.SubTable(i);
-				config.extra_classes.push_back({c.GetString("code_part", ""), c.GetString("class_name", "")});
+				config.extra_classes.push_back({c.GetString("kinds", ""), c.GetString("class_name", "")});
 			}
 		}
 		if (t.KeyExists("footfalls")) {
@@ -588,7 +588,7 @@ private:
 			const auto tc = cp.find("target_classes");
 			if (tc != cp.end()) u.classes = Classes(tc->second);
 			for (const ClassByCode& x : config.extra_classes)
-				if (!x.code_part.empty() && eco.find(x.code_part) != std::string::npos) u.classes.push_back(ClassId(x.class_name));
+				if (Core::Ident::Listed(x.kinds, ud.ident)) u.classes.push_back(ClassId(x.class_name));
 			for (int32_t n = 0; n < MAX_UNIT_WEAPONS && n < static_cast<int32_t>(ud.weapons.size()); ++n)
 				u.weapons[n] = ud.weapons[n].def != nullptr ? ud.weapons[n].def->id : 0;
 			for (size_t n = MAX_UNIT_WEAPONS; n < ud.weapons.size(); ++n)

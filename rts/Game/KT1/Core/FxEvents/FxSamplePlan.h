@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
+#include "Game/KT1/Core/Ident/UnitIdent.h"
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 
 namespace KT1::Core::Fx {
@@ -33,11 +34,13 @@ struct FxDrawDefs {
 WeaponType WeaponTypeOf(std::string_view name);
 // "r g b" anywhere in the text (muzzle.lua fx_muzzle_color); false: no three numbers, `rgb` untouched
 bool ReadMuzzleColour(std::string_view text, float (&rgb)[3]);
-// gamedata/fx_unit_fx.lua U.Faction: the eco code's last letter, else the name's prefix, else Human
-Faction UnitFactionOf(std::string_view ecoCode, bool hasEcoCode, std::string_view name);
-// U.AmbientKind: a jammer by spc_jam_radius, else power, extractor or radar by the eco code's class
-AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField = false);
-uint8_t AmbientTierOf(std::string_view ecoCode);     // UnitDefFx::ambientTier
+// the effect set of a race; none: the Human one
+Faction FactionOf(Ident::Race race);
+// customParams effect_race where a unit borrows another race's effects, else its own race
+Faction UnitFactionOf(const Ident::Unit& is, std::string_view effectRace);
+// a jammer by spc_jam_radius, else customParams ambient_kind: "power", "radar" or "extract"
+AmbientKind AmbientKindOf(std::string_view kind, bool jams, bool stealthField = false);
+uint8_t AmbientTierOf(AmbientKind kind, const Ident::Unit& is);     // UnitDefFx::ambientTier
 // the movement descriptor (customParams pm_desc, "key=value;..."): fills loco, legs, parts, desc*, and the TreadMarks and
 // AnimatedDeath flags
 void ReadMoveDesc(std::string_view desc, UnitDefFx& out);

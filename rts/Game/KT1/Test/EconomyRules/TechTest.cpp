@@ -3,6 +3,10 @@
 
 #include "Game/KT1/Core/EconomyRules/Tech.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 namespace {
 
@@ -21,16 +25,16 @@ enum Def { LAND1, LAND2, SECOND2, AIR1, SEA1, TANK, NAMED, ROLE_ONLY, ODD, EVEN_
 
 std::vector<DefInput> Defs() {
 	std::vector<DefInput> d(10);
-	d[LAND1] = {"t1_fac_land_a", {}, {}, false, 1};
-	d[LAND2] = {"x2", {}, {}, true, 2};                       // a factory by its flag: land, primary
-	d[SECOND2] = {"t2_sfac_land_a", {}, {}, false, 2};
-	d[AIR1] = {"t1_fac_air_a", {}, {}, false, 1};
-	d[SEA1] = {"t1_fac_nav_a", {}, {}, false, 1};
-	d[TANK] = {"t1_land_tank_a", {}, {}, false, 3};
-	d[NAMED] = {"custom", std::string("secondary"), std::string("space"), false, 2};
-	d[ROLE_ONLY] = {"custom2", std::string("secondary"), {}, false, 1};   // no domain at all
-	d[ODD] = {"t1_fac_land_b", std::string("tertiary"), {}, false, 1};
-	d[EVEN_NAMED] = {"custom3", std::string("primary"), std::string("space"), false, 2};
+	d[LAND1] = {Is("T1-BLD-FAC-LAND"), {}, {}, false, 1};
+	d[LAND2] = {{}, {}, {}, true, 2};                       // a factory by its flag: land, primary
+	d[SECOND2] = {Is("T2-BLD-ANNEX-LAND"), {}, {}, false, 2};
+	d[AIR1] = {Is("T1-BLD-FAC-AIR"), {}, {}, false, 1};
+	d[SEA1] = {Is("T1-BLD-FAC-NAV"), {}, {}, false, 1};
+	d[TANK] = {Is("T1-LAND-TANK"), {}, {}, false, 3};
+	d[NAMED] = {{}, std::string("secondary"), std::string("space"), false, 2};
+	d[ROLE_ONLY] = {{}, std::string("secondary"), {}, false, 1};   // no domain at all
+	d[ODD] = {Is("T1-BLD-FAC-LAND"), std::string("tertiary"), {}, false, 1};
+	d[EVEN_NAMED] = {{}, std::string("primary"), std::string("space"), false, 2};
 	return d;
 }
 
@@ -74,9 +78,9 @@ KT1_CASE("ECOR-TECH-FROZEN", "no secondary may be placed or converted to while i
 KT1_CASE("ECOR-TECH-START", "placing a secondary waits for a matching primary and keeps the order") {
 	auto defs = Defs();
 	const int station = static_cast<int>(defs.size());
-	defs.push_back({"T2-ENGSTN-A", {}, {}, true, 2});
-	defs.push_back({"t3_engstn_a", {}, {}, true, 3});
-	defs.push_back({"T3-GATE-X", {}, {}, true, 3});
+	defs.push_back({Is("T2-BLD-ENGSTN"), {}, {}, true, 2});
+	defs.push_back({Is("T3-BLD-ENGSTN"), {}, {}, true, 3});
+	defs.push_back({Is("T3-BLD-GATE", Race::Arachnid), {}, {}, true, 3});
 	Tech t;
 	t.Reset(defs);
 	for (int id = station; id < static_cast<int>(defs.size()); ++id) t.Add(id, id, 0);
@@ -97,20 +101,20 @@ KT1_CASE("ECOR-TECH-BUILDS", "BP2c: what a secondary builds with the primaries l
 	// PARITY: lua.nx2 lua/sim/Unit.lua:447-474; faf-re ai/IAiCommandDispatchImpl.cpp:1031-1054 a barred entry leaves the queue
 	enum { HQ2, HQ3, AIRHQ2, AIRHQ3, OTHERAIR3, SUP2, SUP3, T1, T2, T3, ENG2, ENG3, SITE, EXP, COUNT };
 	std::vector<DefInput> d(COUNT);
-	d[HQ2] = {"t2_fac_land_a", {}, std::string("land-A"), true, 2};
-	d[HQ3] = {"t3_fac_land_a", {}, std::string("land-A"), true, 3};
-	d[AIRHQ2] = {"t2_fac_air_a", {}, std::string("air-A"), true, 2};
-	d[AIRHQ3] = {"t3_fac_air_a", {}, std::string("air-A"), true, 3};
-	d[OTHERAIR3] = {"t3_fac_air_x", {}, std::string("air-X"), true, 3};
-	d[SUP2] = {"t2_sfac_land_a", {}, std::string("land-A"), true, 2};
-	d[SUP3] = {"t3_sfac_land_a", {}, std::string("land-A"), true, 3};
-	d[T1] = {"t1_land_tank_a", {}, {}, false, 1, true};
-	d[T2] = {"t2_land_tank_a", {}, {}, false, 2, true};
-	d[T3] = {"t3_land_assault_a", {}, {}, false, 3, true};
-	d[ENG2] = {"t2_eng_a", {}, {}, false, 2, true};
-	d[ENG3] = {"t3_eng_a", {}, {}, false, 3, true};
-	d[SITE] = {"t2_pd_a", {}, {}, false, 2, false};
-	d[EXP] = {"t4_land_mega_a", {}, {}, false, 4, true};
+	d[HQ2] = {Is("T2-BLD-FAC-LAND"), {}, std::string("land-A"), true, 2};
+	d[HQ3] = {Is("T3-BLD-FAC-LAND"), {}, std::string("land-A"), true, 3};
+	d[AIRHQ2] = {Is("T2-BLD-FAC-AIR"), {}, std::string("air-A"), true, 2};
+	d[AIRHQ3] = {Is("T3-BLD-FAC-AIR"), {}, std::string("air-A"), true, 3};
+	d[OTHERAIR3] = {Is("T3-BLD-FAC-AIR", Race::Arachnid), {}, std::string("air-X"), true, 3};
+	d[SUP2] = {Is("T2-BLD-ANNEX-LAND"), {}, std::string("land-A"), true, 2};
+	d[SUP3] = {Is("T3-BLD-ANNEX-LAND"), {}, std::string("land-A"), true, 3};
+	d[T1] = {Is("T1-LAND-TANK"), {}, {}, false, 1, true};
+	d[T2] = {Is("T2-LAND-TANK"), {}, {}, false, 2, true};
+	d[T3] = {Is("T3-LAND-ASSAULT"), {}, {}, false, 3, true};
+	d[ENG2] = {Is("T2-LAND-ENG"), {}, {}, false, 2, true};
+	d[ENG3] = {Is("T3-LAND-ENG"), {}, {}, false, 3, true};
+	d[SITE] = {Is("T2-BLD-PD"), {}, {}, false, 2, false};
+	d[EXP] = {Is("T4-LAND-GIANT"), {}, {}, false, 4, true};
 	const auto builds = [&](int factory, std::vector<int> primaries) {
 		Tech t;
 		t.Reset(d);

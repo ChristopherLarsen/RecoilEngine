@@ -228,8 +228,7 @@ public:
 		UnitsExact(float3(w->pos.x - 3 * hx, 0.0f, w->pos.z - 3 * hz), float3(w->pos.x + 3 * hx, 0.0f, w->pos.z + 3 * hz), scratch);   // DESIGN: one footprint each way
 		for (const CUnit* u : scratch) {
 			if (u == w || u->isDead || Fakes::Is(u)) continue;
-			const std::string* code = u->unitDef != nullptr ? Param(u->unitDef->customParams, "eco_code") : nullptr;
-			if (code == nullptr || code->find("-WALL-") == std::string::npos) continue;
+			if (u->unitDef == nullptr || !u->unitDef->ident.Is(Core::Ident::Role::Wall)) continue;
 			const float dx = std::fabs(u->pos.x - w->pos.x), dz = std::fabs(u->pos.z - w->pos.z);
 			const float sx = hx + u->xsize * SQUARE_SIZE * 0.5f, sz = hz + u->zsize * SQUARE_SIZE * 0.5f;
 			if ((dx <= sx + SQUARE_SIZE && dz < sz * 0.5f) || (dz <= sz + SQUARE_SIZE && dx < sx * 0.5f)) out.push_back(u->id);

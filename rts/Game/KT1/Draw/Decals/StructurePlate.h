@@ -2,6 +2,8 @@
 #ifndef KT1_STRUCTURE_PLATE_H
 #define KT1_STRUCTURE_PLATE_H
 
+#include "Game/KT1/Core/Ident/UnitIdent.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,10 +23,11 @@ constexpr float ReliefCut(float colourCut) { return colourCut * (RELIEF / COLOUR
 constexpr std::string_view PLACEHOLDER = "kt_plate_placeholder.dds";
 constexpr std::string_view FACTIONS = "AXYZ";
 constexpr int SIDE = 128;          // DESIGN: mipmapped texture, shared by all structures of a faction
-inline std::string Name(std::string_view code) {
-	const char side = code.empty() ? 'A' : code.back();
-	return std::string("kt1_base_") + (FACTIONS.find(side) == std::string_view::npos ? 'A' : side) + ".dds";
+inline char Side(Core::Ident::Race race) {
+	const char letter = Core::Ident::Letter(race);
+	return letter == 0 ? 'A' : static_cast<char>(letter - 'a' + 'A');
 }
+inline std::string Name(Core::Ident::Race race) { return std::string("kt1_base_") + Side(race) + ".dds"; }
 
 // DESIGN: brushed panels with clipped corners, recessed joins and inset colour strips.
 // The outer rim falls away to a transparent border so the ground shows between sites.
@@ -58,10 +61,6 @@ struct Tarmac {
 	float rough;  // mask: how far the world-space grunge (tile alpha) pushes the fade in and out
 	float shape;  // mask: superellipse exponent, 2 round .. 10 near square
 };
-inline char Side(std::string_view code) {
-	const char side = code.empty() ? 'A' : code.back();
-	return FACTIONS.find(side) == std::string_view::npos ? 'A' : side;
-}
 inline std::string TarmacName(char side) { return std::string("kt1_tarmac_") + side + ".png"; }
 // DESIGN (bug 3, owner 2026-12-29): a skirt, fullest at the building's edge and steadily more see-through out to the
 // terrain, the same for every faction; only the tile's colours differ.

@@ -35,7 +35,7 @@ enum class ModelClass : uint8_t { Small, Lead, Large };
 struct ModelDefFacts {
 	std::string_view name;
 	int xsize = 0, zsize = 0;        // footprint in squares
-	bool commandIcon = false;        // the custom parameter icon_cmd is present
+	bool command = false;            // a commander, or it has the custom parameter icon_cmd
 };
 
 ModelClass ClassOf(const ModelCullConfig& config, const ModelDefFacts& def);

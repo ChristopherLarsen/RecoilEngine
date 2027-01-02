@@ -26,6 +26,10 @@
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/HudMarks/MapLayers.h"
 #include "Game/KT1/Core/MinimapTerrain/Cartographic.h"
+#include "Game/KT1/Test/TestIdent.h"
+
+using KT1::Test::Is;
+using KT1::Test::Race;
 
 using namespace KT1::Core::Input;
 
@@ -1547,7 +1551,7 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 	KT1_CHECK(plan.keep == I::Units({7, 9}) && plan.assist == I::Units({2, 5, 9}));
 	KT1::Core::HudKit::Def engineer;
 	engineer.builder = engineer.canMove = true;
-	engineer.params["eco_code"] = "T3-ENG-A";
+	engineer.params["eco_code"] = "T3-ENG-A"; engineer.ident = Is("T3-LAND-ENG");
 	auto factory = engineer;
 	factory.factory = true;
 	factory.params["eco_tier"] = "4";
@@ -1564,28 +1568,28 @@ KT1_CASE("INPUT-STATION-DRONE", "a station's drone builds, but is no engineer to
 }
 
 KT1_CASE("INPUT-ASSIST-FACTION", "UI-194: the top engineers of their majority faction stay selected, the rest but a command unit assist") {
-	const auto unit = [](int id, const char* code, bool command = false) {
+	const auto unit = [](int id, const KT1::Core::Ident::Unit& is, bool command = false) {
 		KT1::Core::HudKit::Def d;
 		d.canMove = d.builder = true;
-		d.params["eco_code"] = code;
+		d.ident = is;
 		if (command) d.params["command_unit"] = "1";
 		return Member{id, 0, 0, KindOf(d, {true})};
 	};
 	// only the top tier votes: two T3 Arachnids beat one T3 Human, whatever the T1 Humans say
-	Members units{unit(1, "T3-ENG-A"), unit(5, "T3-LAND-DEPUTY-X"), unit(4, "T3-ENG-X"), unit(2, "T1-ENG-A"), unit(3, "T1-ENG-A")};
+	Members units{unit(1, Is("T3-LAND-ENG")), unit(5, Is("T3-LAND-DEPUTY", Race::Arachnid)), unit(4, Is("T3-LAND-ENG", Race::Arachnid)), unit(2, Is("T1-LAND-ENG")), unit(3, Is("T1-LAND-ENG"))};
 	const auto majority = FilterEngineers(units);
 	KT1_CHECK(majority.keep == Units({4, 5}) && majority.assist == Units({1, 2, 3, 5}));
 	// a tie: the original's faction order, not the lowest id
-	const auto human = FilterEngineers({unit(1, "T2-ENG-X"), unit(2, "T2-ENG-Y"), unit(3, "T2-ENG-A")});
+	const auto human = FilterEngineers({unit(1, Is("T2-LAND-ENG", Race::Arachnid)), unit(2, Is("T2-LAND-ENG", Race::Grey)), unit(3, Is("T2-LAND-ENG"))});
 	KT1_CHECK(human.keep == Units({3}) && human.assist == Units({1, 2}));
-	KT1_CHECK(FilterEngineers({unit(1, "T2-ENG-Z"), unit(2, "T2-ENG-X"), unit(3, "T2-ENG-Y")}).keep == Units({3}));
+	KT1_CHECK(FilterEngineers({unit(1, Is("T2-LAND-ENG", Race::Hadean)), unit(2, Is("T2-LAND-ENG", Race::Arachnid)), unit(3, Is("T2-LAND-ENG", Race::Grey))}).keep == Units({3}));
 	// a field engineer comes after T2 and before T1
-	KT1_CHECK(FilterEngineers({unit(1, "T2-ENG-B-A"), unit(2, "T2-ENG-X")}).keep == Units({2}));
-	KT1_CHECK(FilterEngineers({unit(1, "T1-ENG-X"), unit(2, "T2-ENG-B-A")}).keep == Units({2}));
+	KT1_CHECK(FilterEngineers({unit(1, Is("T2-LAND-ENG-COMBAT")), unit(2, Is("T2-LAND-ENG", Race::Arachnid))}).keep == Units({2}));
+	KT1_CHECK(FilterEngineers({unit(1, Is("T1-LAND-ENG", Race::Arachnid)), unit(2, Is("T2-LAND-ENG-COMBAT"))}).keep == Units({2}));
 	// a command unit neither leads nor assists
-	const auto command = FilterEngineers({unit(1, "", true), unit(2, "T1-ENG-A"), unit(3, "T1-ENG-A")});
+	const auto command = FilterEngineers({unit(1, {}, true), unit(2, Is("T1-LAND-ENG")), unit(3, Is("T1-LAND-ENG"))});
 	KT1_CHECK(command.keep == Units({2, 3}) && command.assist == Units({3}));
-	KT1_CHECK(FilterEngineers({unit(1, "", true)}).keep.empty());
+	KT1_CHECK(FilterEngineers({unit(1, {}, true)}).keep.empty());
 }
 
 KT1_CASE("INPUT-WRECK-BLUEPRINT", "a shared model cannot offer a different wreck rebuild to a lower-tier engineer") {
@@ -1645,9 +1649,9 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 
 KT1_CASE("INPUT-RING-POWER", "BP1d: T1 generators round radar, omni and T2 artillery, T3 round T3 artillery and T4-MEGA-A, four in all, none round T4-MEGA-Y") {
 	namespace I = KT1::Core::Input;
-	KT1_CHECK(I::PowerRingTier("T1-RADAR-A", 1) == 1 && I::PowerRingTier("T3-OMNI-X", 3) == 1 && I::PowerRingTier("T2-ARTY-Z", 2) == 1);
-	KT1_CHECK(I::PowerRingTier("T3-ARTY-Y", 3) == 3 && I::PowerRingTier("T4-MEGA-A", 4) == 3);
-	KT1_CHECK(I::PowerRingTier("T4-MEGA-Y", 4) == 0 && I::PowerRingTier("T2-SHIELD-A", 2) == 0 && I::PowerRingTier("T1-SONAR-A", 1) == 0);
+	KT1_CHECK(I::PowerRingTier(Is("T1-BLD-RADAR"), 1) == 1 && I::PowerRingTier(Is("T3-BLD-OMNI", Race::Arachnid), 3) == 1 && I::PowerRingTier(Is("T2-BLD-ARTY", Race::Hadean), 2) == 1);
+	KT1_CHECK(I::PowerRingTier(Is("T3-BLD-ARTY", Race::Grey), 3) == 3 && I::PowerRingTier(Is("T4-BLD-ARTY"), 4) == 3);
+	KT1_CHECK(I::PowerRingTier(Is("T4-BLD-ARTY", Race::Grey), 4) == 0 && I::PowerRingTier(Is("T2-BLD-SHIELD"), 2) == 0 && I::PowerRingTier(Is("T1-BLD-SONAR"), 1) == 0);
 	const auto big = I::RingSpots(I::Ring::Sides, {32, 32}, {32, 32});       // 8 map units to each side (ring-with-power-tech3.lua:27)
 	KT1_CHECK(big.size() == 4 && big[0].second == -64.0f && big[1].first == 64.0f);
 	const auto small = I::RingSpots(I::Ring::Sides, {8, 8}, {8, 8});         // 2 (ring-with-power-tech1.lua:27)
