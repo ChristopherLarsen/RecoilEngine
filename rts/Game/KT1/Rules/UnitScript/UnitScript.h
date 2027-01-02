@@ -216,6 +216,8 @@ private:
 		float shieldLife = 0.6f;         // DESIGN: seconds an impact mark lasts (customParams anm_shield_impact_life)
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
+		bool settles = false;      // it makes its income only while settled (Rules/Settle): its Activate clip, light and spinners follow that
+		int settleLight = -1;      // the piece that holds all its light, shown while settled
 		int upgradePiece = -1, sensorPiece = -1;
 		KT1::Core::UnitAnim::Work::ArmLimits armLimits;
 		float buildS = 0;          // descriptor a_build_s: seconds of one build cycle; 0: the shared rates
@@ -377,6 +379,7 @@ private:
 	void ShowCarried();
 	void HatchFired(int weapon);   // UnitScriptHatches.cpp
 	void HatchFrame();
+	void SettleFrame();
 	void PoseHatch(int k);
 	bool RunningUpgrade() const;   // the upgrade no longer waits for the current product
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits

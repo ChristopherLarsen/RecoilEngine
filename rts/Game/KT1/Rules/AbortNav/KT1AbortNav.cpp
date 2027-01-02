@@ -26,6 +26,7 @@
 #include "Game/KT1/Rules/AbortNav/AbortNavRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -157,7 +158,7 @@ void AbortNav::Refocus(const std::vector<int32_t>& sorted) {
 		const int32_t unit = AN::RefocusTarget(Doors::Queue(*g), sorted, CMD_GUARD, CMD_MOVE);
 		if (unit < 0 || unit == gid) continue;
 		const CUnit* target = Doors::Living(unit);
-		if (target == nullptr || target->allyteam != g->allyteam) continue;
+		if (target == nullptr || !Sides::Same(target->allyteam, g->allyteam)) continue;
 		Doors::Order(*g, CMD_STOP, {}, INTERNAL_ORDER);
 		Doors::Order(*g, CMD_GUARD, {static_cast<float>(unit)}, 0);
 	}

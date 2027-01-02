@@ -150,6 +150,29 @@ struct State {
 		ferryRiders.erase(unit);
 		for (auto& [factory, riders] : factoryRiders) std::erase(riders, unit);
 	}
+	// An upgrade replaces the unit, and the old one's death drops its ferry, those who wait for it and every kept order that names it
+	// (code review, 2 January 2027). Taken before that death and given back under the new unit's id
+	struct FerryCarry {
+		std::vector<std::pair<int32_t, FactoryFerry>> transports;
+		std::vector<int32_t> waiting;
+		std::vector<std::pair<int32_t, FerryRider>> riders;
+	};
+	FerryCarry CarryFerry(int32_t old) const {
+		FerryCarry carry;
+		for (const auto& [transport, ferry] : factoryFerry) if (ferry.factory == old) carry.transports.emplace_back(transport, ferry);
+		if (const auto it = factoryRiders.find(old); it != factoryRiders.end()) carry.waiting = it->second;
+		for (const auto& [unit, rider] : ferryRiders) if (NamesUnit(rider, old)) carry.riders.emplace_back(unit, rider);
+		return carry;
+	}
+	void RestoreFerry(const FerryCarry& carry, int32_t old, int32_t made) {
+		for (const auto& [transport, ferry] : carry.transports) factoryFerry[transport] = FactoryFerry{made, ferry.onTrip};
+		if (!carry.waiting.empty()) factoryRiders[made] = carry.waiting;
+		for (const auto& [unit, rider] : carry.riders) {
+			FerryRider kept = rider;
+			RenameUnit(kept, old, made);
+			ferryRiders[unit] = std::move(kept);
+		}
+	}
 	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders, ferryRiders); }
 };
 

@@ -32,12 +32,14 @@
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/FxFields/FxFieldsApi.h"
+#include "Game/KT1/Draw/UnitFx/PadFx.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 #include "Game/KT1/Host/DrawSight.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Rendering/GlobalRendering.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -252,11 +254,18 @@ void System::AddShock(const Core::Fx::Blast& m) {
 	shocks.push_back({m.pos.x, m.pos.y, m.pos.z, radius, clock.now, life});
 }
 
+// the lens needs the picture behind it: on Low, without the switch or under the guard there is none, and the POP does without
+bool BubbleAllowed() {
+	const auto& view = KT1::FxDraw::View();
+	const auto state = view.State(Switch::Abilities);
+	return state.effects && state.on && !Limited(state) && !view.State(Switch::Cloak).limiting && view.Scale() >= 1.0f;   // DESIGN: Medium
+}
+
 bool System::GatherShocks() {
 	const auto state = KT1::FxDraw::View().State(Switch::Blasts);
-	if (!state.effects || !state.on || Limited(state)) shocks.clear();
+	const bool on = state.effects && state.on && !Limited(state);
 	std::erase_if(shocks, [&](const Shock& s) {
-		return clock.now - s.born >= s.life || !DrawSight::PosSeen(s.x, s.y, s.z);
+		return clock.now - s.born >= s.life || !on || !DrawSight::PosSeen(s.x, s.y, s.z);
 	});
 	auto& list = cloaks.instances;
 	bool any = false;
@@ -265,9 +274,48 @@ bool System::GatherShocks() {
 		const float age = std::max(clock.now - s.born, 0.0f) / s.life;
 		const float r = s.radius * (0.15f + 0.85f * age);   // DESIGN: starts small
 		if (!camera->InView(float3(s.x, s.y, s.z), r)) continue;
-		list.items.push_back({{s.x, s.y, s.z, r}, {r * 0.6f, SHOCK_MODE, 1.0f - age, 0.0f}, {1.0f, 0.85f, 0.65f, 1.0f}});   // DESIGN: flat, warm
+		list.items.push_back({{s.x, s.y, s.z, r},
+			{r * 0.6f, SHOCK_MODE, 1.0f - age, 0.0f},   // DESIGN: flat
+			{s.colour[0], s.colour[1], s.colour[2], 1.0f}});   // DESIGN: red, green, blue
 		any = true;
 	}
+	return any;
+}
+
+// the part of the screen a sphere covers; false: it reaches round the camera, take the whole
+bool PartOf(const float3& at, float radius, ScreenPart& out) {
+	const float dist = camera->GetPos().distance(at);
+	if (dist < radius * 3.0f) return false;
+	const int w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
+	const float3 mid = camera->CalcViewPortCoordinates(at);
+	const float r = radius / dist * 0.5f * static_cast<float>(h) / camera->GetTanHalfFov() * 1.2f + 4.0f;   // DESIGN: some room
+	const int x0 = std::clamp(static_cast<int>(mid.x - r), 0, w), x1 = std::clamp(static_cast<int>(mid.x + r), 0, w);
+	const int y0 = std::clamp(static_cast<int>(mid.y - r), 0, h), y1 = std::clamp(static_cast<int>(mid.y + r), 0, h);
+	out = {x0, y0, x1 - x0, y1 - y0};
+	return true;
+}
+
+bool System::GatherLenses() {
+	lensParts.clear();
+	if (!cloaksOn || !BubbleAllowed()) return false;
+	auto& list = cloaks.instances;
+	bool any = false, whole = false;
+	for (const UnitFx::PadInstance& end: UnitFx::PadEnds()) {
+		if (static_cast<int32_t>(list.items.size()) >= list.max) break;
+		UnitFx::PadLens lens;
+		if (!UnitFx::LensOf(end, lens)) continue;
+		const float3 at(lens.at[0], lens.at[1], lens.at[2]);
+		const float reach = std::max(lens.radius, lens.height);
+		if (!camera->InView(at, reach)) continue;
+		ScreenPart part;
+		if (!PartOf(at, reach, part)) whole = true;
+		else if (part.w > 0 && part.h > 0) lensParts.push_back(part);
+		else continue;
+		list.items.push_back({{at.x, at.y, at.z, lens.radius}, {lens.height, BUBBLE_MODE, lens.amount, lens.rim},
+			{end.colour[0], end.colour[1], end.colour[2], 1.0f}});
+		any = true;
+	}
+	if (whole) lensParts.clear();
 	return any;
 }
 
@@ -531,11 +579,12 @@ void System::World(const DrawContext& ctx) {
 		}
 	}
 	GatherCloaks(ctx);   // cloaks never refract: the original draws a translucent skin (owner 2026-12-19)
-	const bool haze = GatherShocks();
+	const bool haze = GatherShocks(), lenses = GatherLenses();
+	if (haze) lensParts.clear();   // a blast's front bends more: the whole screen is copied
 	// GatherPings: off, owner 2026-12-18 (see ScanPings)
-	const bool refract = haze && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
+	const bool refract = (haze || lenses) && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
 	if (refract) ++cloaks.stats.refract;
-	cloakRenderer.Draw(cloaks.instances, ctx.facts, clock.now, refract);
+	cloakRenderer.Draw(cloaks.instances, ctx.facts, clock.now, refract, lensParts);
 }
 
 void System::Draw(const DrawContext& ctx) {

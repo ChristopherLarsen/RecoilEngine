@@ -75,6 +75,15 @@ KT1_CASE("SILO-FLARE-DRAWS", "an enemy tactical missile inside the sphere turns 
 	KT1_CHECK(x > 830 && x < 870 && z == 0);   // it no longer weaves
 }
 
+KT1_CASE("SILO-FLARE-ALLIED", "teams not locked: a flare leaves the missile of an allied ally team with another number alone") {
+	State s = Make({Flying(1)});
+	std::vector<FlareAt> flares = {Flare(100, 900, 100, 0)};
+	DrawToFlares(s, flares, 40, FPS, MU, Sin, Zero, [](int32_t, int32_t) { return true; });
+	KT1_CHECK(!s.all[1].Drawn() && flares[0].drawn == 0);
+	Draw(s, flares, 40);
+	KT1_CHECK(s.all[1].Drawn());
+}
+
 KT1_CASE("SILO-FLARE-CAP", "a flare draws three and no fourth; rockets it drew count to the same three; a missile is drawn once") {
 	State s = Make({Flying(1), Flying(1, 10), Flying(1, 20), Flying(1, 30)});
 	std::vector<FlareAt> flares = {Flare(100, 900, 100, 0)};

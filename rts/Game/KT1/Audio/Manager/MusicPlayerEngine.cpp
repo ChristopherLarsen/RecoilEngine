@@ -17,21 +17,6 @@
 namespace KT1::Audio {
 namespace {
 
-struct ChannelSink final : MusicSink {
-	void Play(const std::string& file) override { StartCue(*Channels::BGMusic, file); paused = false; started = true; grace = 30; }
-	void Pause() override { if (started && !paused) { Channels::BGMusic->StreamPause(); paused = true; } }
-	void Resume() override { if (started && paused) { Channels::BGMusic->StreamPause(); paused = false; } }
-	void Stop() override { Channels::BGMusic->StreamStop(); paused = started = false; }
-	// a finished stream drops its source: play time reads 0 again; give a new cue a few polls to start
-	bool Playing() const override {
-		if (!started) return false;
-		if (paused || Channels::BGMusic->StreamGetPlayTime() > 0.0f) { grace = 30; return true; }
-		return grace-- > 0;
-	}
-	mutable int grace = 30;
-	bool paused = false, started = false;
-};
-
 std::vector<std::string> Files(const std::string& dir) {
 	std::vector<std::string> out;
 	if (vfsHandler == nullptr) return out;
@@ -42,7 +27,7 @@ std::vector<std::string> Files(const std::string& dir) {
 }
 
 struct State {
-	ChannelSink sink;
+	ChannelSink<IAudioChannel> sink{Channels::BGMusic};
 	MusicPlayer player{&sink};
 	spring_time last = spring_notime;
 	bool loaded = false;

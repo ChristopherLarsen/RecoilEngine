@@ -34,16 +34,19 @@ private:
 	unsigned hitBuffer = 0, hitTexture = 0;   // the patches of all shields drawn, one texel each
 };
 
+struct ScreenPart { int x, y, w, h; };          // pixels of the view
+
 class CloakRenderer {
 public:
 	CloakRenderer();
 	~CloakRenderer();
 	bool Init(const CloakConfig& config);
-	// refract: the picture behind is copied first and bent
-	void Draw(const KT1::FxDraw::InstanceList<CloakInstance>& list, const FrameFacts& facts, float now, bool refract);
+	// refract: the picture behind is copied first and bent; only these parts of it, or with none the whole
+	void Draw(const KT1::FxDraw::InstanceList<CloakInstance>& list, const FrameFacts& facts, float now, bool refract,
+		const std::vector<ScreenPart>& parts);
 	void Kill();
 private:
-	void CopyScreen();
+	void CopyScreen(const std::vector<ScreenPart>& parts);
 	std::unique_ptr<KT1::FxDraw::FxGl> gl;
 	unsigned screen = 0;
 	int screenW = 0, screenH = 0;

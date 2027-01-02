@@ -27,6 +27,7 @@ public:
 	bool Frame(int32_t unit, Core::Shields::UnitFrame& frame) override;
 	void Cargo(int32_t unit, std::vector<int32_t>& out) override;
 	int32_t AllyTeam(int32_t unit) override;
+	bool SameSide(int32_t ally, int32_t unit) override;
 	bool TeamsAllied(int32_t a, int32_t b) override;
 	float ArmourMult(const std::string& armour, const std::string& dtype) override;   // CV().mult (CMB-007)
 	bool ShotPosition(int32_t projectile, float (&p)[3]) override;

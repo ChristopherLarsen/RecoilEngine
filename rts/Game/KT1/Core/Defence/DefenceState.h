@@ -139,6 +139,7 @@ public:
 	virtual ~DefenceWorld() = default;
 	virtual bool UnitPosition(int32_t unit, float (&p)[3]) = 0;
 	virtual int32_t AllyTeam(int32_t unit) = 0;
+	virtual bool SameSide(int32_t allyA, int32_t allyB) { return allyA == allyB; }   // the engine also asks for alliances
 	virtual bool Inactive(int32_t unit) = 0;
 	virtual bool OnLand(int32_t unit) { return false; }          // its layer is land
 	virtual bool Elsewhere(int32_t unit) { return false; }       // a roster defence already shoots at a silo's missile

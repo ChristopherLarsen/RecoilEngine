@@ -20,6 +20,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Settle/SettleApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -119,10 +120,11 @@ void CKT1UnitScript::Created() {
 		if (d.hasRam) RamStart(f);
 		if (d.hasRadar) RadarStart(f);
 	}
+	if (d.settles) SettleFrame();
 	if (d.hasLayers) LayerFrame();
 	if (d.commandUnit) HoldToTolerance(*unit);
 	state->started = true;
-	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers || d.walk.Active()) unitScriptEngine->AddNativeInstance(this);
+	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers || d.settles || d.walk.Active()) unitScriptEngine->AddNativeInstance(this);
 }
 
 void CKT1UnitScript::NativeFrame(int f) {
@@ -170,6 +172,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!definition->followParts.empty()) FollowGuns();
 	if (definition->hatches.Active()) HatchFrame();
+	if (definition->settles) SettleFrame();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!definition->raisedArms.empty()) RaisedArmFrame();   // after the layers: it lowers the arms into the Upgrade clip's first pose
 	if (!definition->animated && definition->commandUnit) RestCommandTorso(f);
@@ -495,6 +498,7 @@ void CKT1UnitScript::AimPose(int f) {
 			unit->weapons[i]->Kt1HoldBusy(gs->frameNum + 2);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
+	if (definition->settles && KT1::SettleApi::Held(unit->id)) s.lockMotion = true;   // its body comes up first
 	unit->kt1MotionLock = s.lockMotion;   // 06-029: the sim hold; the pose's rate 0 alone left the unit walking
 }
 

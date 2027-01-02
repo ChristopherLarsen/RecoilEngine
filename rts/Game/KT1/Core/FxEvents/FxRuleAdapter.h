@@ -63,6 +63,7 @@ const char* ClassName(BlastClass c);                    // nullptr: none
 const char* FamilyName(BlastFamily f);                  // nullptr: none
 bool ParseFaction(int32_t luaIndex, Faction& out);      // 1 .. 4 (gamedata/fx_factions.lua order)
 bool ParseTeleportKind(std::string_view name, TeleportKind& out);
+bool ParseTeleportPadKind(std::string_view name, TeleportPadKind& out);   // charge, fire, cancel
 bool ParseMoveKind(std::string_view name, MoveKind& out);
 const char* MoveKindName(MoveKind k);
 bool ParseSize(std::string_view name, SizeBucket& out);

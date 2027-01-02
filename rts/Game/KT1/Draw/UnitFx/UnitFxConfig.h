@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Draw/UnitFx/PadFx.h"
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
 
 namespace KT1::UnitFx {
@@ -431,6 +432,7 @@ struct UnitFxConfig {
 	float crater_air = 24.0f;         // DESIGN: higher above the ground leaves no crater
 	std::string crater_texture = "fx_crater_%s_%d";   // DESIGN: biome, variant
 	TeleportLook teleport;
+	PadLook pad;
 	MoteLook sacrifice = {56, 0.9f, 6.0f, 14.0f, 0.0f, 32, 0.6f, 7.0f, 40.0f, 1.0f, {0.45f, 1.0f, 0.70f}, 6};   // DESIGN
 	MoteLook remnant = {40, 1.2f, 7.0f, 18.0f, 40.0f, 24, 0.8f, 8.0f, 0.0f, 1.0f, {0.55f, 0.85f, 1.0f}, 6};     // DESIGN
 	ChargeGlowLook charge;
@@ -493,6 +495,7 @@ struct UnitFxConfig {
 		s.Field("crater_air", crater_air);
 		s.Field("crater_texture", crater_texture);
 		s.Object("teleport", [&](auto& o) { teleport.Describe(o); });
+		s.Object("pad", [&](auto& o) { pad.Describe(o); });
 		s.Object("sacrifice", [&](auto& o) { sacrifice.Describe(o); });
 		s.Object("remnant", [&](auto& o) { remnant.Describe(o); });
 		s.Object("charge", [&](auto& o) { charge.Describe(o); });

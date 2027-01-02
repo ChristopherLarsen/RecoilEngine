@@ -67,6 +67,7 @@ void System::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
 	DisplaySink::Listen<Core::Fx::Teleport>([this](const Core::Fx::Teleport& m) { Push(m); });
+	DisplaySink::Listen<Core::Fx::TeleportPad>([this](const Core::Fx::TeleportPad& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::Sacrifice>([this](const Core::Fx::Sacrifice& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::Remnant>([this](const Core::Fx::Remnant& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::Crash>([this](const Core::Fx::Crash& m) { Push(m); });
@@ -79,6 +80,7 @@ void System::Start() {
 void System::ConfigReloaded() {
 	for (KT1::FxDraw::ParticleRenderer& r : renderers) r.Kill();
 	contrailRenderer.Kill();
+	padRenderer.Kill();
 	contrailDrawable = false;
 	prepared = failed = false;     // the pools are made again, empty
 }
@@ -163,6 +165,7 @@ void System::DrawPools(const DrawContext& ctx) {
 		const int i = static_cast<int>(p);
 		if (drawable[i]) renderers[i].Draw(state.pools[i], ctx.facts, clock.now);
 	}
+	padRenderer.Draw(padEnds, config.pad, ctx.facts, config.pad.max_ends);
 	if (contrailDrawable) contrailRenderer.Draw(state.contrails, ctx.facts, clock.now, clock.simNow);
 }
 
@@ -184,11 +187,15 @@ void System::Kill() {
 	Apply(out);
 	for (KT1::FxDraw::ParticleRenderer& r : renderers) r.Kill();
 	contrailRenderer.Kill();
+	padRenderer.Kill();
 	contrailDrawable = false;
 	state.craters.clear();     // the next Prepare makes the rest again
 	counters.trace.lanes.clear();
 	walkers = {};
 	asks.clear();
+	pads = {};
+	padEnds.clear();
+	padSounds.clear();
 	pulsing.clear();
 	wrecks.clear();
 	clock = {};

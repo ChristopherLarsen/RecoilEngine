@@ -437,6 +437,29 @@ KT1_CASE("FACTORY-FERRY-TRANSFER", "13-029: a gift breaks only the affected ride
 	KT1_CHECK(job.PendingBefore(9) == std::vector<int32_t>({8, 2, 7}));
 }
 
+KT1_CASE("FERRY-FACTORY-UPGRADED", "the ferry of a factory, those who wait for it and orders that name it go on to its upgrade") {
+	Pickup::State s;
+	s.factoryFerry = {{1, {11, true}}, {3, {12, false}}};
+	s.factoryRiders = {{11, {4, 5}}, {12, {6}}};
+	s.ferryRiders[4].factory = 11;
+	s.ferryRiders[4].hasGoal = true;
+	s.ferryRiders[4].gx = 9;
+	s.ferryRiders[6].factory = 12;
+	s.ferryRiders[6].rest = {{25, 11, false}, {25, 7, false}};
+	s.ferryRiders[6].added = {{25, 32, {11}}, {10, 32, {11, 0, 2}}};
+	s.ferryRiders[8].factory = 12;
+	const auto carry = s.CarryFerry(11);
+	s.LeaveFactoryFerry(11);                              // what the old factory's death does
+	s.ferryRiders.erase(4);
+	Pickup::ForgetFerryTarget(s.ferryRiders, 11);
+	s.RestoreFerry(carry, 11, 21);
+	KT1_CHECK(s.factoryFerry.at(1).factory == 21 && s.factoryFerry.at(1).onTrip && s.factoryFerry.at(3).factory == 12);
+	KT1_CHECK(s.factoryRiders.at(21) == std::vector<int32_t>({4, 5}) && s.factoryRiders.at(12) == std::vector<int32_t>{6} && s.factoryRiders.count(11) == 0);
+	KT1_CHECK(s.ferryRiders.at(4).factory == 21 && s.ferryRiders.at(4).gx == 9 && s.ferryRiders.at(6).factory == 12 && s.ferryRiders.at(8).factory == 12);
+	KT1_CHECK(s.ferryRiders.at(6).rest.size() == 2 && s.ferryRiders.at(6).rest[0].target == 21 && s.ferryRiders.at(6).rest[1].target == 7);
+	KT1_CHECK(s.ferryRiders.at(6).added.size() == 2 && s.ferryRiders.at(6).added[0].params[0] == 21 && s.ferryRiders.at(6).added[1].params[0] == 11);
+}
+
 namespace {
 constexpr int32_t MOVE = 10, PATROL = 15, GUARD = 25;
 KT1::Core::Rally::KeptOrder At(int32_t cmd, float x, float z) { return {cmd, -1, true, x, 0, z}; }

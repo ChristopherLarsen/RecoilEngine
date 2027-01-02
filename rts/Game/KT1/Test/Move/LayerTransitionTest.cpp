@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Core/Move LayerTransition: the timed land/water transition (03-070, 03-075).
 
+#include <cmath>
+
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Move/LayerTransition.h"
@@ -75,4 +77,12 @@ KT1_CASE("MOVE-DS63-FLOAT-AMPH-LAND-CORNERS", "DS-000063 a hover-height-0 floate
 	KT1_CHECK(!UsesShipSnap(true, true, 5.0f, -10.0f, 0.0f)); // true hover: never
 	KT1_CHECK(UsesShipSnap(true, false, 0.0f, 10.0f, 0.0f)); // ship class unchanged
 	KT1_CHECK(!UsesShipSnap(false, true, 0.0f, -10.0f, 0.0f)); // not a floater
+}
+
+KT1_CASE("MOVE-DRY-SHIP", "a ship on dry ground loses one percent of its full health a tenth of a second at every step rate") {
+	for (const int stepsPerTick : {1, 2, 3}) {
+		float lost = 0.0f;
+		for (int i = 0; i < 10 * stepsPerTick; ++i) lost += KT1::Core::Move::LayerTransition::DryShipDamage(1000.0f, stepsPerTick);   // one second
+		KT1_CHECK(std::fabs(lost - 100.0f) < 0.01f);
+	}
 }

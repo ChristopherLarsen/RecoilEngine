@@ -32,6 +32,30 @@ void StartCue(Channel& ch, const std::string& file) {
 	ch.SetVolume(ch.GetVolume());
 }
 
+// The engine's music channel as a sink. The channel is gone (null) from the moment the sound shuts down: on the way back to the menu that is
+// before the match ends, and the match's end still stops the music.
+template<class Channel>
+struct ChannelSink final : MusicSink {
+	explicit ChannelSink(Channel*& c): channel(c) {}
+	void Play(const std::string& file) override {
+		if (channel == nullptr) return;
+		StartCue(*channel, file);
+		paused = false; started = true; grace = 30;
+	}
+	void Pause() override { if (channel != nullptr && started && !paused) { channel->StreamPause(); paused = true; } }
+	void Resume() override { if (channel != nullptr && started && paused) { channel->StreamPause(); paused = false; } }
+	void Stop() override { if (channel != nullptr) channel->StreamStop(); paused = started = false; }
+	// a finished stream drops its source: play time reads 0 again; give a new cue a few polls to start
+	bool Playing() const override {
+		if (channel == nullptr || !started) return false;
+		if (paused || channel->StreamGetPlayTime() > 0.0f) { grace = 30; return true; }
+		return grace-- > 0;
+	}
+	Channel*& channel;
+	mutable int grace = 30;
+	bool paused = false, started = false;
+};
+
 class MusicPlayer {
 public:
 	explicit MusicPlayer(MusicSink* s = nullptr, MusicRules r = {}): sink(s), sw(r) {}

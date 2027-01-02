@@ -50,6 +50,10 @@ inline bool GoesQuietly(bool removed, int cause, int factoryKilled) { return rem
 // OnStopBuild) adds to neither. `carrierKilled`: it is the cargo of a carrier that is being killed.
 inline bool CountsAsLost(bool quiet, bool carrierKilled) { return !quiet || carrierKilled; }
 
+// Whether a unit that stuns as it dies does so: not when it is reclaimed, cancelled or recalled. PARITY: URL0303_Script.lua:26-51 has it in
+// OnKilled, which those do not call; XRL0302_script.lua:155-156: a bomb killed in the making stuns nobody either
+inline bool DeathStuns(bool lost, bool beingBuilt, bool bomb) { return lost && !(beingBuilt && bomb); }
+
 // 02-069. Past sight alone cannot reveal a mobile unit's current position.
 // Uninterrupted tracking preserves identification until contact is lost.
 enum class Knowledge { Hidden, Contact, Identified };

@@ -156,7 +156,7 @@ std::string MapName() { return mapInfo->map.name; }
 std::string SetupText() { return gameSetup != nullptr ? gameSetup->setupText : std::string(); }
 std::string DemoName() {
 	auto* recorder = clientNet == nullptr ? nullptr : clientNet->GetDemoRecorder();
-	if (recorder == nullptr) return {};
+	if (recorder == nullptr || !recorder->IsValid()) return {};   // no file: there is nothing to name
 	const auto& path = recorder->GetName();
 	return path.substr(path.find_last_of("/\\") + 1);
 }

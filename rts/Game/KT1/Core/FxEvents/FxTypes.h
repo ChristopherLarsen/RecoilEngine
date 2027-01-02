@@ -35,6 +35,7 @@ constexpr int32_t PRIORITIES = 6;
 enum class BlastClass : uint8_t { None = 0, SmallArms = 1, TankShell = 2, Artillery = 3, BuildingDeath = 4, ExperimentalDeath = 5 };
 enum class BlastFamily : uint8_t { None = 0, Cannon = 1, Beam = 2, Missile = 3, Flak = 4, Torpedo = 5, Plasma = 6, Flame = 7 };
 enum class TeleportKind : uint8_t { Start = 1, Jump = 2, Cancel = 3 };
+enum class TeleportPadKind : uint8_t { Charge = 1, Fire = 2, Cancel = 3 };
 enum class DeathMedium : uint8_t { None = 0, Land = 1, Water = 2, Air = 3 };   // gfx_criteria_fx.lua MEDIUM
 
 // where a blast or effect is (gamedata/fx_blast.lua B.Medium)

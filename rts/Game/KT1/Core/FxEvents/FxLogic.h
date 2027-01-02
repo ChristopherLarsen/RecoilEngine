@@ -92,6 +92,7 @@ bool ForwardBlast(const FxEnv& env, BlastClass cls, BlastFamily family, Faction 
 
 // abilities (GG.FxEvents); false: over the step's limit
 bool RelayTeleport(const FxEnv& env, Teleport event);                    // y and seen are filled here
+bool RelayTeleportPad(const FxEnv& env, TeleportPad event);              // y is filled here; not counted in the step's limit
 bool RelayCrash(const FxEnv& env, int32_t unit);
 bool RelayRemnant(const FxEnv& env, int32_t unit, const Vec3& pos);
 bool RelayRemnantBeam(const FxEnv& env, int32_t unit, const Vec3& from, const Vec3& to);

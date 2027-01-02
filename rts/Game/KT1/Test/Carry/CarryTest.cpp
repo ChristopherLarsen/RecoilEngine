@@ -182,6 +182,7 @@ KT1_CASE("CARRY-DS143-HIDDEN-AFTER-LOAD", "a loaded game knows every stored airc
 	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
 	KT1_CHECK(t.HiddenUnits() == std::vector<int32_t>({21, 30}));
 	KT1_CHECK(State{}.HiddenUnits().empty());
+	KT1_CHECK(t.Hidden(21) && t.Hidden(30) && !t.Hidden(20) && !t.Hidden(99) && !State{}.Hidden(21));
 }
 
 KT1_CASE("CARRY-DS204-REPAIR-BANK", "DS-000204: the part of a repair step already paid for survives a save; an older save has none") {

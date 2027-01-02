@@ -423,6 +423,16 @@ void CSound::DeviceChanged(uint32_t sdlDeviceIndex, bool added)
 	if (added ? (sdlDeviceID != 0) : (sdlDeviceIndex != sdlDeviceID))
 		return;
 
+	// KT1: without a device nothing was rendered, so every sound begun since then still waits at its start: they would all burst out at once
+	if (added) {
+		std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+
+		for (CSoundSource& src: soundSources) {
+			if (src.PlaysOnce())
+				src.Stop();
+		}
+	}
+
 	LOG("[Sound::%s] SDL failed to handle device change, reopening", __func__);
 	// In the default Recoil configuration, the default audio device is initialized via SDL2. (hasAlcSoftLoopBack == true)
 	// Most device changes are handled seamlessly by SDL2.

@@ -85,6 +85,19 @@ int TeleportAt(lua_State* L, int a) {
 		luaL_optfloat(L, a + X1, 0.0f), luaL_optfloat(L, a + Z1, 0.0f), luaL_optfloat(L, a + VALUE, 0.0f)));
 }
 
+// kind, unitID, allyTeam, factionIndex, x0, z0, x1, z1, radius, charge
+int TeleportPadAt(lua_State* L, int a) {
+	enum { KIND, UNIT, ALLY, FACTION, X0, Z0, X1, Z1, RADIUS, CHARGE };
+	Core::Fx::TeleportPadKind kind = Core::Fx::TeleportPadKind::Charge;
+	Core::Fx::Faction faction = Core::Fx::Faction::Human;
+	if (!Synced(L) || !Core::Fx::ParseTeleportPadKind(Text(L, a + KIND), kind)) return Bool(L, false);
+	if (!Core::Fx::ParseFaction(luaL_optint(L, a + FACTION, 1), faction)) return Bool(L, false);
+	return Bool(L, TeleportPad(kind, luaL_checkint(L, a + UNIT), luaL_optint(L, a + ALLY, -1), faction,
+		float3(luaL_optfloat(L, a + X0, 0.0f), 0.0f, luaL_optfloat(L, a + Z0, 0.0f)),
+		float3(luaL_optfloat(L, a + X1, 0.0f), 0.0f, luaL_optfloat(L, a + Z1, 0.0f)),
+		luaL_optfloat(L, a + RADIUS, 0.0f), luaL_optfloat(L, a + CHARGE, 0.0f)));
+}
+
 int CrashAt(lua_State* L, int a) { return Bool(L, Synced(L) && Crash(luaL_checkint(L, a))); }
 
 // unitID, x, y, z
@@ -313,7 +326,7 @@ void PushFxBridge(lua_State* L) {
 	lua_newtable(L);
 	const std::pair<const char*, lua_CFunction> calls[] = {
 		{"Active", LActive}, {"Emit", LEmit}, {"Spawn", Direct<SpawnAt>}, {"Move", Direct<MoveAt>},
-		{"Intercept", Direct<InterceptAt>}, {"Name", LName}, {"Teleport", Direct<TeleportAt>}, {"Crash", Direct<CrashAt>},
+		{"Intercept", Direct<InterceptAt>}, {"Name", LName}, {"Teleport", Direct<TeleportAt>}, {"TeleportPad", Direct<TeleportPadAt>}, {"Crash", Direct<CrashAt>},
 		{"Remnant", Direct<RemnantAt>}, {"Sacrifice", Direct<SacrificeAt>}, {"ForwardBlast", Direct<BlastAt>},
 		{"ClassOf", LClassOf}, {"FamilyOf", LFamilyOf}, {"Scale", LScale}, {"Counts", LCounts}, {"Stats", LStats},
 		{"Intercepts", LIntercepts}, {"CombatStats", LCombatStats}, {"WreckPlaced", LWreckPlaced},

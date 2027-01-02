@@ -17,6 +17,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/Settle/SettleApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -332,7 +333,7 @@ void CKT1UnitScript::MiscTick(int f) {
 		UA::Misc::Sensor(d.sensorPiece, d.sensorSpin, PartsRun(), Rad(SPIN_DPS), Rad(SWEEP_DEG) * math::sin(s.unit.t * SWEEP_RATE), calls);
 	}
 	// a structure's or shield generator's; any other mobile unit's spinners stop only with the unit, as before
-	const bool spin = unit->unitDef->IsImmobileUnit() || d.parts != UA::Misc::Parts::Plain ? PartsRun() : !unit->beingBuilt && unit->activated;
+	const bool spin = d.settles ? KT1::SettleApi::Settled(unit->id) : unit->unitDef->IsImmobileUnit() || d.parts != UA::Misc::Parts::Plain ? PartsRun() : !unit->beingBuilt && unit->activated;
 	if (d.spinners) UA::Misc::Spinners(s.spinState, spin, d.spinPieces, d.spinAxes, d.spinRads, calls);
 	for (const UA::MiscCall& c : calls) {
 		switch (c.op) {

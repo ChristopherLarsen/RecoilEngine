@@ -46,6 +46,7 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/PassDoors.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
@@ -172,6 +173,7 @@ public:
 		return u != nullptr && std::string_view(SupComLayer::Name(*u)) == "land";
 	}
 	bool Elsewhere(int32_t unit) override { return SiloApi::Aims(unit); }
+	bool SameSide(int32_t a, int32_t b) override { return Sides::Same(a, b); }
 	int32_t AllyTeam(int32_t unit) override {
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
 		return u != nullptr ? u->allyteam : NONE;

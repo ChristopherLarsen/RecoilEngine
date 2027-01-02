@@ -102,4 +102,36 @@ void DisableWindowGhosting()
 #endif
 }
 
+
+bool CloakWindow(SDL_Window* window, bool cloak)
+{
+#ifndef HEADLESS
+	SDL_SysWMinfo info;
+	SDL_VERSION(&info.version);
+	if (!SDL_GetWindowWMInfo(window, &info))
+		return false;
+
+	HMODULE dwm = LoadLibrary(L"dwmapi.dll");
+	if (dwm == nullptr)
+		return false;
+
+	using SetAttribute = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+	using Flush = HRESULT(WINAPI*)();
+	const auto set = reinterpret_cast<SetAttribute>(::GetProcAddress(dwm, "DwmSetWindowAttribute"));
+	const auto flush = reinterpret_cast<Flush>(::GetProcAddress(dwm, "DwmFlush"));
+
+	// the picture just handed over is on the window's surface before the window appears
+	if (!cloak && flush != nullptr)
+		flush();
+
+	constexpr DWORD CLOAK = 13; // DWMWA_CLOAK, Windows 8 and later
+	const BOOL on = cloak;
+	const bool done = (set != nullptr && SUCCEEDED(set(info.info.win.window, CLOAK, &on, sizeof(on))));
+	FreeLibrary(dwm);
+	return done;
+#else
+	return false;
+#endif
+}
+
 }; // namespace WindowManagerHelper

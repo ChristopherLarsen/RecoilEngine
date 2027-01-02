@@ -388,7 +388,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 		if (!world.MissilePosition(flare.projectile, fp)) continue;
 		for (size_t i = 0; i < state.missiles.size();) {
 			Missile& m = state.missiles[i];
-			if (m.kind != MissileKind::Rocket || m.ally == flare.ally) { ++i; continue; }
+			if (m.kind != MissileKind::Rocket || world.SameSide(m.ally, flare.ally)) { ++i; continue; }
 			float p[3];
 			if (!world.MissilePosition(m.projectile, p)) { ++i; continue; }
 			const float dx = p[0] - fp[0], dy = p[1] - fp[1], dz = p[2] - fp[2];
@@ -429,7 +429,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 		float cp[3];
 		if (!world.MissilePosition(charge.projectile, cp)) continue;
 		for (Missile& m : state.missiles) {
-			if (m.kind != MissileKind::Torpedo || m.ally == charge.ally) continue;
+			if (m.kind != MissileKind::Torpedo || world.SameSide(m.ally, charge.ally)) continue;
 			float p[3];
 			if (!world.MissilePosition(m.projectile, p)) continue;
 			const float dx = p[0] - cp[0], dy = p[1] - cp[1], dz = p[2] - cp[2];
@@ -459,7 +459,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			// level distance to a missile of its kind and another side, in reach; below 0: none such
 			const auto reach = [&](const Missile& m) {
 				float p[3];
-				if (m.ally == ally || m.kind != w.kind || !hasPos || !world.MissilePosition(m.projectile, p)) return -1.0f;
+				if (m.kind != w.kind || world.SameSide(m.ally, ally) || !hasPos || !world.MissilePosition(m.projectile, p)) return -1.0f;
 				const float dx = p[0] - up[0], dz = p[2] - up[2];
 				const float dist = std::sqrt(dx * dx + dz * dz);
 				return dist <= w.range && dist >= w.minRange ? dist : -1.0f;

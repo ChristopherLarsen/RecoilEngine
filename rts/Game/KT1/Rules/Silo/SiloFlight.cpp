@@ -28,6 +28,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -161,7 +162,7 @@ void Silo::PickAim(int32_t f) {
 
 void Silo::Damage(int32_t owner, int32_t ally, bool friendly, int32_t id, float damage) {
 	CUnit* u = Unit(id);
-	if (!(damage > 0) || u == nullptr || u->isDead || !SI::Hits(friendly, u->allyteam == ally)) return;
+	if (!(damage > 0) || u == nullptr || u->isDead || !SI::Hits(friendly, Sides::Same(u->allyteam, ally))) return;
 	DamageArray d;
 	d.Set(u->armorType, damage);
 	const Core::Damage::AreaHit area(id);
@@ -466,7 +467,7 @@ void Silo::ShotStep(Missile& m, int32_t f) const {
 void Silo::Flares(int32_t f) {
 	std::vector<Core::Defence::FlareAt> flares = DefenceApi::Flares();
 	if (flares.empty()) return;
-	SI::DrawToFlares(state, flares, f, FPS, MU, EngSin, [] { return gsRNG.NextFloat(); });
+	SI::DrawToFlares(state, flares, f, FPS, MU, EngSin, [] { return gsRNG.NextFloat(); }, Sides::Same);
 	DefenceApi::SetDrawn(flares);
 }
 
@@ -526,7 +527,7 @@ void Silo::Defences(int32_t f) {
 		if (!a.abmRange) continue;
 		// how far a tactical missile of another side is; below 0: it can't be shot at
 		const auto reach = [&](const Missile& m) {
-			if (m.kind != static_cast<int32_t>(SI::Kind::Tactical) || !m.Alive() || m.redirected || m.ally == u->allyteam || !m.hasG || f < m.launchFrame) return -1.0f;
+			if (m.kind != static_cast<int32_t>(SI::Kind::Tactical) || !m.Alive() || m.redirected || Sides::Same(m.ally, u->allyteam) || !m.hasG || f < m.launchFrame) return -1.0f;
 			const float dist = SI::Dist(u->pos.x, u->pos.z, m.gx, m.gz);
 			return dist <= *a.abmRange ? dist : -1.0f;
 		};

@@ -20,6 +20,8 @@ public:
 	std::vector<std::pair<int32_t, int32_t>> lures;
 	bool UnitPosition(int32_t u, float (&p)[3]) override { auto& v = units[u]; p[0] = v[0]; p[1] = v[1]; p[2] = v[2]; return true; }
 	int32_t AllyTeam(int32_t u) override { return ally[u]; }
+	bool allied = false;   // ally teams 0 and 1
+	bool SameSide(int32_t a, int32_t b) override { return a == b || (allied && a + b == 1); }
 	bool Inactive(int32_t) override { return false; }
 	bool MissilePosition(int32_t m, float (&p)[3]) override {
 		auto it = missiles.find(m);
@@ -76,6 +78,20 @@ KT1_CASE("FLARE-LURE", "an enemy rocket inside the outer sphere is lured once, w
 	KT1_CHECK(w.kills.empty());
 	Step(s, 101, Values(), w);   // a second flare does not re-lure it
 	KT1_CHECK_EQ(w.lures.size(), static_cast<size_t>(1));
+}
+
+KT1_CASE("FLARE-ALLIED", "teams not locked: a rocket of an allied ally team with another number is left alone") {
+	for (const bool allied : {true, false}) {
+		DefenceState s = Make();
+		World w;
+		w.allied = allied;
+		s.FlareCreated(100, 0, 5, 2);
+		w.missiles[100] = {0, 0, 0};
+		s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+		w.missiles[40] = {20, 0, 0};
+		Step(s, 100, Values(), w);
+		KT1_CHECK(w.lures.empty() == allied);
+	}
 }
 
 KT1_CASE("FLARE-CAP-CONTACT", "a flare lures three rockets and no fourth; any rocket touching the body dies at once by the launcher, cap or not") {

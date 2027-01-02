@@ -102,7 +102,7 @@ void Fling(const CUnit& carrier, CUnit& u) {
 }
 // port 13-084: set an unloaded unit down on free, passable ground near the transport (the original searches for room around
 // the transport, then the nearest valid spot). The engine must see the rider still attached to check its terrain.
-std::optional<float3> LandingSpot(const CUnit& c, const CUnit& by) {
+std::optional<float3> LandingSpot(const Core::Carry::State& state, const CUnit& c, const CUnit& by) {
 	const float cell = std::max(c.radius * 2, static_cast<float>(SQUARE_SIZE));
 	for (const CC::Cell& o : CC::UnloadSpots(UNLOAD_RINGS)) {
 		const float x = std::clamp(by.pos.x + o.x * cell, 0.0f, static_cast<float>(mapDims.mapx * SQUARE_SIZE - 1));
@@ -115,7 +115,7 @@ std::optional<float3> LandingSpot(const CUnit& c, const CUnit& by) {
 		QuadFieldQuery qf;
 		quadField.GetUnitsExact(qf, p, c.radius);
 		bool taken = false;
-		for (const CUnit* u : *qf.units) if (u != &c && u != &by && !u->noDraw && !Fakes::Is(u)) { taken = true; break; }
+		for (const CUnit* u : *qf.units) if (u != &c && u != &by && !state.Hidden(u->id) && !Fakes::Is(u)) { taken = true; break; }
 		if (taken) continue;
 		return p;
 	}
@@ -665,7 +665,7 @@ void Carry::PaceUnloads(int32_t f) {
 			Order(*u, CMD_REMOVE, {tag});
 			continue;
 		}
-		const auto spot = LandingSpot(*c, *u);
+		const auto spot = LandingSpot(state, *c, *u);
 		if (!spot || !u->DetachUnit(c)) {
 			state.unloading[t] = f;   // retry after the same interval, not every frame
 			continue;

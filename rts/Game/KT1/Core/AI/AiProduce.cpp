@@ -12,6 +12,8 @@
 namespace KT1::Core::AI {
 
 namespace {
+constexpr const char* GANTRY_TURN = "gantry";   // the Gantries' turn, kept beside the roles' (Team::roleSeq); no role has this name
+constexpr float GANTRY_DEAR = 4;         // DESIGN: a giant at more than this many times the price of the Gantry's cheapest fighting one is left to players
 constexpr int TIERS = 4;                 // DESIGN: the Lua's tiers
 constexpr float GOLDEN = 0.6180339887f;  // DESIGN: the Lua's golden-ratio step
 size_t Turn(float seq, size_t n) { return static_cast<size_t>(DetMath::Mod(seq, static_cast<float>(n))); }
@@ -452,6 +454,41 @@ int Brain::ProduceNaval(Team& t, int factory, const Options& o) {
 	return pick != NONE ? pick : o[Kind::Naval][Turn(t.navSeq, o[Kind::Naval].size())];
 }
 
+// A Gantry makes what the engineers made in the field before it: one fighting giant alive or under way for an army, its
+// fighting units in turn, the cheapest first; one far dearer than that is passed over. Once the first was ordered or one is alive, a mobile
+// generator may come between them: one alive, while the economy is short of what it makes.
+int Brain::ProduceGiant(Team& t, int factory, const Eco& eco) {
+	bool fighter = false, generator = false;
+	for (const int u : world.TeamUnits(t.team)) {
+		const Def& d = DefOf(u);
+		fighter = fighter || d.gantryMade;   // not every fourth-tier unit: a satellite from an air factory does not hold the Gantry back
+		generator = generator || d.Generates();
+		if (u != factory && d.giantFactory && world.FactoryCommandCount(u) > 0) return NONE;   // ordered there, its frame not begun
+	}
+	std::vector<int> list = DefOf(factory).options;
+	std::sort(list.begin(), list.end(), [this](int a, int b) {
+		const float ca = config.DefAt(a).metalCost, cb = config.DefAt(b).metalCost;
+		return ca != cb ? ca < cb : a < b;
+	});
+	const auto turn = t.roleSeq.find(GANTRY_TURN);
+	const int made = turn != t.roleSeq.end() ? turn->second : 0;
+	if ((made > 0 || fighter) && !generator) {
+		for (const int id : list) {
+			const Def& d = config.DefAt(id);
+			if (d.Generates() && ((eco.mass && d.makeMass > 0) || (eco.energy && d.makeEnergy > 0))) return id;
+		}
+	}
+	if (fighter) return NONE;
+	DropStale(t);
+	for (const auto& [cell, r] : t.reserves)
+		if (config.DefAt(r.def).gantryMade) return NONE;
+	std::erase_if(list, [this](int id) { return !config.DefAt(id).Fights(); });
+	if (list.empty()) return NONE;
+	const float most = GANTRY_DEAR * config.DefAt(list.front()).metalCost;
+	std::erase_if(list, [this, most](int id) { return config.DefAt(id).metalCost > most; });
+	return list[static_cast<size_t>(made) % list.size()];
+}
+
 void Brain::Produce(Team& t, int factory) {
 	const Options o = OptionsOf(factory);
 	const Counts c = Count(t.team);
@@ -475,15 +512,17 @@ void Brain::Produce(Team& t, int factory) {
 	const Def& producer = DefOf(factory);
 	const Kind k = PlantOf(config, producer);
 	int pick = NONE;
-	if (k == Kind::FacLand) pick = ProduceLand(t, factory, o, c);
+	if (producer.giantFactory) pick = ProduceGiant(t, factory, eco);
+	else if (k == Kind::FacLand) pick = ProduceLand(t, factory, o, c);
 	else if (k == Kind::FacAir) pick = ProduceAir(t, factory, o, c);
 	else if (k == Kind::FacNav) pick = ProduceNaval(t, factory, o);
 	if (pick == NONE) return;
 	const Def& d = config.DefAt(pick);
-	if (stalled && d.kind != Kind::Engineer) {
+	if (stalled && d.kind != Kind::Engineer && !(producer.giantFactory && d.Generates())) {
 		Emit(Make("hold", t.team).N("unit", factory).S("why", "stalled").S("what", d.name));
 		return;
 	}
+	if (producer.giantFactory && d.Fights()) ++t.roleSeq[GANTRY_TURN];
 	if (producer.mobileFactory) {
 		// As for QueueProducts in HudUnitReads, BuilderCAI needs a site and Shift.
 		const Vec p = world.Position(factory);

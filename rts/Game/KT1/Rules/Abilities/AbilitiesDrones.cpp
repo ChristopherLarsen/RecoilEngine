@@ -17,6 +17,7 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
+#include "Game/KT1/Rules/Common/Sides.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the dock pieces are sim geometry
 #include "Sim/Misc/GlobalConstants.h"
@@ -53,7 +54,7 @@ constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
 // SPC-007: ownership or the unit behind a queued target id can change while the donor approaches.
 bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site, bool upgrading = false) {
-	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site), upgrading, site->health < site->maxHealth);
+	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, Sides::Same(site->allyteam, u->allyteam), site->unitDef->IsAirUnit(), Building(site), upgrading, site->health < site->maxHealth);
 }
 int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 
@@ -525,7 +526,7 @@ void Abilities::Assist(int32_t id, float reach) {
 		const bool helped = canAssist && Works(state, t);
 		if (!helped && (Building(x) ? !canAssist : (!u->unitDef->canRepair || !x->unitDef->repairable))) continue;
 		const float dx = x->pos.x - u->pos.x, dz = x->pos.z - u->pos.z;
-		facts.push_back({x->id, dx * dx + dz * dz, x->radius, x->allyteam == u->allyteam, x->speed.w > WALKING,
+		facts.push_back({x->id, dx * dx + dz * dz, x->radius, Sides::Same(x->allyteam, u->allyteam), x->speed.w > WALKING,
 			x->buildProgress < 1, x->health < x->maxHealth, false, helped});
 	}
 	if (u->unitDef->canReclaim && def.WorksItself()) {   // the reclaimable features in reach, as Orders' Wrecks scan lists them
@@ -587,14 +588,14 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 		for (const int32_t t : around) {
 			if (t == d) continue;
 			const CUnit* y = Doors::Living(t);
-			if (y == nullptr || y->allyteam != x->allyteam) continue;
+			if (y == nullptr || !Sides::Same(y->allyteam, x->allyteam)) continue;
 			const Command* f = Front(*y);
 			if (f != nullptr && f->GetID() == CMD_RECLAIM && f->GetNumParams() == 1) reclaiming.insert(static_cast<int32_t>(f->GetParam(0)));
 		}
 		std::vector<AB::PodCandidate> candidates;
 		for (const int32_t t : around) {
 			const CUnit* y = Doors::Living(t);
-			if (t == d || y == nullptr || y->allyteam != x->allyteam || y->speed.w > WALKING || reclaiming.count(t) > 0) continue;
+			if (t == d || y == nullptr || !Sides::Same(y->allyteam, x->allyteam) || y->speed.w > WALKING || reclaiming.count(t) > 0) continue;
 			std::optional<AB::Work> work;
 			if (AB::RepairedItself(Building(y), y->health < y->maxHealth, Works(state, t))) {   // 11-034: an upgrade is helped too
 				work = AB::Work{CMD_REPAIR, static_cast<float>(t)};
@@ -608,7 +609,7 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 			const CUnit* target = Doors::Living(static_cast<int32_t>(work->target));   // a wreck's id is none
 			if (target == nullptr) continue;
 			if (!skills.CanTake(work->id == CMD_RECLAIM, Building(target))) continue;
-			if (work->id == CMD_REPAIR && (target->allyteam != x->allyteam || reclaiming.count(target->id))) continue;
+			if (work->id == CMD_REPAIR && (!Sides::Same(target->allyteam, x->allyteam) || reclaiming.count(target->id))) continue;
 			candidates.push_back(AB::PodCandidate::InReach(x->pos.SqDistance2D(target->pos), reach, target->radius, state.Of(station->unitDef->id).exact, *work));
 		}
 		std::optional<AB::Work> picked = manual ? manual : AB::NearestPodWork(candidates);
@@ -655,7 +656,7 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 				jobs.push_back({id, feature->id, true});
 		} else if (work.id == CMD_REPAIR) {
 			const CUnit* target = Doors::Living(static_cast<int32_t>(work.target));
-			if (target == nullptr || target == u || target->allyteam != u->allyteam
+			if (target == nullptr || target == u || !Sides::Same(target->allyteam, u->allyteam)
 				|| target->speed.w > WALKING || target->GetTransporter() != nullptr || !inReach(*target)) continue;
 			if (Building(target) ? !def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit())
 				: (!u->unitDef->canRepair || !target->unitDef->repairable || target->health >= target->maxHealth)) continue;
@@ -675,7 +676,7 @@ bool Abilities::StationHelps(int32_t station, int32_t unit) const {
 		|| x->GetTransporter() != nullptr || Doors::Paused(*u) || !Doors::Queue(*u).empty() || Doors::Building(*u) != Doors::NO_UNIT) return false;
 	const AB::Def& def = state.Of(u->unitDef->id);
 	if (!def.reach || !def.WorksItself() || !def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit())) return false;
-	if (x->allyteam != u->allyteam || x->health < x->maxHealth || x->speed.w > WALKING || !Works(state, unit)) return false;
+	if (!Sides::Same(x->allyteam, u->allyteam) || x->health < x->maxHealth || x->speed.w > WALKING || !Works(state, unit)) return false;
 	const float r = *def.reach + (def.exact ? 0.0f : x->radius);
 	return u->pos.SqDistance2D(x->pos) <= r * r;
 }
@@ -691,7 +692,7 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 		const int32_t t = static_cast<int32_t>(work.target);
 		const CUnit* x = Doors::Unit(t);
 		if (u == nullptr || x == nullptr || (x->buildProgress >= 1 && x->health >= x->maxHealth)) { state.assistingWork.erase(id); continue; }
-		if (u->isDead || x->isDead || x->allyteam != u->allyteam || u->KT1HeldAboard() || Doors::Paused(*u)
+		if (u->isDead || x->isDead || !Sides::Same(x->allyteam, u->allyteam) || u->KT1HeldAboard() || Doors::Paused(*u)
 			|| Doors::Building(*u) != Doors::NO_UNIT || !Doors::Queue(*u).empty()) continue;
 		const UnitDef& ud = *x->unitDef;
 		if (!state.Of(u->unitDef->id).WorksItself()) continue;

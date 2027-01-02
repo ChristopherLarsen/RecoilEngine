@@ -64,7 +64,11 @@ void ISound::Initialize(bool reload, bool forceNullSound)
 		Channels::UnitReply     = new (audioChannelMem[3]) AudioChannel();
 		Channels::UserInterface = new (audioChannelMem[4]) AudioChannel();
 
-		if (!reload) {
+		// KT1: the last match had no sound device, so look again. Kept, this stand-in would stay silent until the program ends
+		if (reload && dynamic_cast<NullSound*>(singleton) != nullptr)
+			spring::SafeDelete(singleton);
+
+		if (!reload || singleton == nullptr) {
 			SCOPED_ONCE_TIMER("ISound::Init::New");
 			assert(singleton == nullptr);
 			singleton = new CSound();

@@ -1344,6 +1344,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 	// KT1 hook: N45, as for a unit: the first weapon that can fire at the ground sets where the attacker stops
 	const CWeapon* const kt1Setter = KT1GroundWeapon(attackPos);
 	const float kt1Reach = (kt1Setter != nullptr) ? kt1Setter->range : owner->maxRange;
+	bool kt1Fires = false;   // KT1 hook: a gun that reaches farther fires on the way and has tries left
 
 	for (CWeapon* w: owner->weapons) {
 		if (w->kt1Off || !w->Kt1ModeOn())
@@ -1355,7 +1356,8 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		if (!w->TryTargetHeading(attackHeading, attackTgtInfo))
 			continue;
 		if (kt1Setter != nullptr && w != kt1Setter && owner->moveState != MOVESTATE_HOLDPOS) {
-			owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
+			const bool takes = owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
+			kt1Fires |= takes && KT1::Core::Orders::GroundShotsAt(w->kt1GroundShots, w->kt1GroundX, w->kt1GroundZ, attackPos.x, attackPos.z) < KT1::Core::Orders::GROUND_TRIES;
 			continue;
 		}
 
@@ -1374,8 +1376,20 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		owner->moveType->KeepPointingTo(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
 	}
 
-	if (attackVec.SqLength2D() >= Square(kt1Reach * KT1_ATTACK_REACH))
+	if (attackVec.SqLength2D() >= Square(kt1Reach * KT1_ATTACK_REACH)) {
+		// KT1 hook: a ground unit whose way to the point failed or ended short does not hold up the orders behind this one
+		if (owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
+			return;
+		using KT1::Core::Orders::GroundWay;
+		const AMoveType* const mt = owner->moveType;
+		switch (KT1::Core::Orders::GroundWayNext(mt->progressState == AMoveType::Active, mt->progressState == AMoveType::Failed,
+				mt->IsAtGoalPos(attackPos, SQUARE_SIZE), kt1Fires, commandQue.size() > 1)) {
+			case GroundWay::GoOn: break;
+			case GroundWay::SetOut: SetGoal(attackPos, owner->pos); break;
+			case GroundWay::End: StopMoveAndFinishCommand(); break;
+		}
 		return;
+	}
 
 	owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
 	StopMoveAndKeepPointing(attackPos, owner->maxRange * KT1_ATTACK_REACH, true);
@@ -1721,7 +1735,7 @@ void CMobileCAI::FinishCommand()
 		lastUserGoal = owner->pos;
 
 	tempOrder = false;
-	if (KT1::Core::Orders::PickEnds(commandQue[0].GetTag(), kt1PickedTag, owner->unitDef->canfly)) kt1PickedTarget = -1;   // KT1 hook: IN2, only an aircraft attacks its pick again
+	if (!commandQue.empty() && KT1::Core::Orders::PickEnds(commandQue[0].GetTag(), kt1PickedTag, owner->unitDef->canfly)) kt1PickedTarget = -1;   // KT1 hook: IN2, only an aircraft attacks its pick again
 	abortedMove = false;   // KT1 hook: AbortNav (03-090) -- the flag belongs to the finished command
 
 	StopSlowGuard();

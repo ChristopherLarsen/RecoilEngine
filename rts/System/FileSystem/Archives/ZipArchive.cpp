@@ -17,7 +17,7 @@ IArchive* CZipArchiveFactory::DoCreateArchive(const std::string& filePath) const
 }
 
 CZipArchive::CZipArchive(const std::string& archiveName)
-	: CBufferedArchive(archiveName)
+	: CBufferedArchive(archiveName, false) // KT1: no copy kept. The second match reads every file again, and nearly 1 GB stayed in memory until the program ended
 {
 	static_assert(ThreadPool::MAX_THREADS <= CZipArchive::MAX_THREADS, "MAX_THREADS mismatch");
 	static_assert(sizeof(decltype(afi)::ValueType) * 8 >= ThreadPool::MAX_THREADS);

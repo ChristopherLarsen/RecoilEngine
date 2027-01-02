@@ -154,6 +154,14 @@ KT1_CASE("OWNP-SAVE-REFUSE", "another unit limit, bad ids, a list that disagrees
 	KT1_CHECK(Refused(bytes.substr(0, bytes.size() / 2)));
 }
 
+KT1_CASE("PASSHOLD-LET-GO", "a held unit that another rule takes gets its own flags back, once, and no other hold ends") {
+	KT1::Core::PassHold::State s;
+	s.open = {{5, {9, true, true}}, {6, {9, true, true}}};
+	const auto mine = s.LetGo(5);
+	KT1_CHECK(mine && mine->blocking && mine->solid && mine->heavy == 9);
+	KT1_CHECK(!s.LetGo(5) && !s.LetGo(7) && s.open.size() == 1 && s.open.count(6) == 1);
+}
+
 KT1_CASE("PASSHOLD-MAY-HOLD", "a tank still in its mobile factory's bay (not solid) is not held: the release would leave it not solid") {
 	using KT1::Core::PassHold::MayHold;
 	KT1_CHECK(MayHold(true, true, true));

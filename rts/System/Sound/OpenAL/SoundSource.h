@@ -38,6 +38,7 @@ public:
 
 	void UpdateVolume();
 	bool IsValid() const { return (id != 0); };
+	bool PlaysOnce() const { return (!curStream && curPlayingItem.id != 0 && curPlayingItem.loopTime == 0); } // KT1: neither music nor a loop
 
 	int GetCurrentPriority() const;
 	bool IsPlaying(const bool checkOpenAl = false) const;
