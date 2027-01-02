@@ -2532,6 +2532,7 @@ float3 CSupComGroundMoveType::GiantAim(const float3& target, const float3& opos)
 			boxes.push_back({u->pos.x, u->pos.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f});
 		}
 		GW::Look(giantTrack, p, boxes, half, gs->frameNum, GAME_SPEED);
+		const bool bent = giantTrack.aims;
 
 		// only where the ground is open on the way there and from there on
 		if (giantTrack.aims) {
@@ -2540,6 +2541,10 @@ float3 CSupComGroundMoveType::GiantAim(const float3& target, const float3& opos)
 			const float3 then = aim + on2 * std::min(1.0f, REACH / std::max(on2.Length2D(), 1.0f));
 			giantTrack.aims = LineFits(opos, aim, false, true) && LineFits(aim, then, false, true);
 		}
+		if (YieldLog())
+			LOG("[SupComGiant] f=%d unit %d at (%.0f, %.0f) target (%.0f, %.0f) goal (%.0f, %.0f) line from (%.0f, %.0f), %d buildings, half %.0f, spent %.0f of %.0f: bent %d, open %d, aim (%.0f, %.0f)%s", gs->frameNum, owner->id,
+				opos.x, opos.z, target.x, target.z, goalPos.x, goalPos.z, giantTrack.ax, giantTrack.az, int(boxes.size()), half, giantTrack.spent, giantTrack.budget, int(bent), int(giantTrack.aims), giantTrack.aimX, giantTrack.aimZ,
+				FollowingLeader()? ", follows": "");
 	}
 	return giantTrack.aims? float3(giantTrack.aimX, target.y, giantTrack.aimZ): target;
 }
@@ -2548,6 +2553,8 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 {
 	// FRM-006: a follower steers straight at the place that moves with its leader; on the place it keeps its heading
 	if (FollowingLeader()) {
+		if (YieldLog() && owner->moveDef != nullptr && owner->moveDef->supcomIgnoreStructures && gs->frameNum % GAME_SPEED == 0)
+			LOG("[SupComGiant] f=%d unit %d at (%.0f, %.0f) place (%.0f, %.0f) goal (%.0f, %.0f)", gs->frameNum, owner->id, opos.x, opos.z, followAim.x, followAim.z, goalPos.x, goalPos.z);
 		if (followAim.SqDistance2D(opos) > Square(float(SQUARE_SIZE))) {
 			// a giant in a row looks along its own way to its end place, as far as the moving place lies that way too
 			float3 aim = followAim;
