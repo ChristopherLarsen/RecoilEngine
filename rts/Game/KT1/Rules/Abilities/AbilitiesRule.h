@@ -76,6 +76,7 @@ public:
 	void UpgradeCreated(int32_t u, int32_t def, int32_t team);
 	void UpgradeDestroyed(int32_t u);
 	void UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed);
+	void PadsFrame(const std::map<int32_t, float>& fixedTeams);   // AbilitiesPads.cpp: the teleport pads
 	void AurasFrame(int32_t f);                              // 13-049 / 13-010: the regen aura's buffs
 	void Now(int32_t u, int32_t name, bool remove);
 	void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
@@ -84,6 +85,7 @@ public:
 
 	State state;
 	std::vector<Doors::Note> notes;
+	std::map<int32_t, int32_t> padLights;                    // by pad: how many of its lights are on; not saved
 
 	uint32_t LockedSwitches(int32_t unit) const;           // V19
 	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
@@ -135,6 +137,17 @@ private:
 	void Cancel(int32_t f, int32_t u, Upgraded& s, const char* reason = "order replaced");
 	void Complete(int32_t u, Upgraded& s);
 	bool Teleport(int32_t u, const TaskNow& t);
+	static bool CanLand(const CUnit& u, float x, float z);   // port 13-064
+
+	// AbilitiesPads.cpp
+	void PadCreated(int32_t id, const UnitDef& ud);
+	void PadGone(int32_t id);
+	void PadShow(int32_t id, float charge);
+	void PadBegin(int32_t id, Core::Abilities::Pad& p, int32_t tag, float x, float z);
+	void PadIdle(int32_t id, Core::Abilities::Pad& p);
+	void PadCancel(int32_t id, Core::Abilities::Pad& p, const char* reason);
+	void PadFire(int32_t id, Core::Abilities::Pad& p);
+	void PadProgress(int32_t id, int32_t serial, float part, float share);
 	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed, bool paused);
 	void Progress(int32_t u, int32_t serial, float dp, float factor);
 	bool Assists(int32_t builder, const CUnit& u) const;

@@ -93,6 +93,7 @@ void Abilities::Granted(void* self, const SimContext&, int, uint32_t tag, float 
 
 void Abilities::Apply(const AB::Ask& a, float share) {
 	switch (static_cast<AB::AskKind>(a.kind)) {
+		case AB::AskKind::Pad: PadProgress(a.unit, a.serial, a.part, share); return;
 		case AB::AskKind::Station: {
 			const auto it = state.stations.find(a.unit);
 			if (it == state.stations.end() || it->second.serial != a.serial) return;

@@ -146,6 +146,7 @@ void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {
 }
 
 void Abilities::UpgradeDestroyed(int32_t u) {
+	PadGone(u);
 	state.units.erase(u);
 	state.auras.erase(u);
 	Rules::Buffs::Forget(u);
@@ -389,10 +390,9 @@ bool Abilities::HelpsInstall(int32_t builder, int32_t id) const {
 	return Assists(builder, *u) && InAssistReach(*b, *u) && Joins(*b, t.serial, at != 0);
 }
 
-namespace {
 // port 13-064: on the map, ground the unit's move class can use, no structure or prop in the way.
 // PARITY:faf-re CUnitCallTeleport.cpp:83-179 (MO14): units do not count; the collision step pushes them apart after the jump
-bool CanLand(const CUnit& u, float x, float z) {
+bool Abilities::CanLand(const CUnit& u, float x, float z) {
 	const MoveDef* md = u.moveDef;
 	if (!AB::LandingAxisFits(x, mapDims.mapx, md ? md->xsizeh : 0, md ? md->xsizeHi : 0, SQUARE_SIZE)
 		|| !AB::LandingAxisFits(z, mapDims.mapy, md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
@@ -403,7 +403,6 @@ bool CanLand(const CUnit& u, float x, float z) {
 	MoveTypes::CheckCollisionQuery query(md, pos);
 	query.unit = &u;
 	return md->TestMoveSquare(query, pos, ZeroVector);
-}
 }
 
 void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params) {

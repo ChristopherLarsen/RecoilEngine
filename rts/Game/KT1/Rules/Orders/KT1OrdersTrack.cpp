@@ -21,6 +21,7 @@
 #include "Game/KT1/Core/Orders/TrackFactsList.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Host/StepCosts.h"
+#include "Game/KT1/Rules/Common/OpenDeck.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -131,7 +132,7 @@ public:
 	void UnitCreated(const CUnit* u, const CUnit*) override {
 		if (!track.active || Fakes::Is(u)) return;
 		if (u->unitDef->canfly && u->unitDef->IsTransportUnit()) FerryButton(*unitHandler.GetUnit(u->id));
-		if (u->unitDef->canmove) return;
+		if (u->unitDef->canmove || IsOpenDeck(*u->unitDef)) return;   // a teleport pad shuts nobody in
 		if (track.state != nullptr) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
 		NoteMark(u->pos.x, u->pos.z, u->unitDef->xsize, u->unitDef->zsize);
 	}
@@ -211,7 +212,7 @@ CO::TrackInit MakeInit(const Values& v) {
 
 void AddStructures() {
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (!u->unitDef->canmove && !Fakes::Is(u)) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
+		if (!u->unitDef->canmove && !Fakes::Is(u) && !IsOpenDeck(*u->unitDef)) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
 	}
 }
 

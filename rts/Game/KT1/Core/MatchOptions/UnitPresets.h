@@ -37,7 +37,7 @@ inline constexpr UnitPreset UNIT_PRESETS[] = {
 	{"hover", "hover", "", "engineer"},
 	// PARITY:MR6 (lua.nx2 UnitsRestrictions.lua:154, 176, 181-216): the presets that ban upgrades, units included. Only the Human (UEF) engineering
 	// station goes with the drones. Its missile, small nuke, bubble shield, nanite missile and torpedo upgrades are not in our game (CMD-008)
-	{"teleport", "", "", "", "TELE"},
+	{"teleport", "", "T4-TELE", "", "TELE"},   // the owner 2027-01-02: the pads; the upgrade while the game still has it
 	{"upgrade_economy", "", "", "", "RES"},
 	{"engineer_drones", "", "T2-ENGSTN-A T3-ENGSTN-A T0-AIR-POD T2-AIR-DRONE T3-AIR-DRONE", "", "DRONE1 DRONE2 POD"},
 	{"cloak", "", "", "", "CLOAK"},
