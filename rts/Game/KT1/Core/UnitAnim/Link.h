@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace KT1::Core::UnitAnim {
@@ -57,6 +58,15 @@ namespace Link {
 				return;
 			}
 		}
+	}
+
+	// Model x runs to the east of a building that faces south. A model whose conn_e stands on the other side has the two names the wrong
+	// way round (T1-PGEN-Z): its plugs and lamps change places, so each one moves into the hull and answers the neighbour on its own side.
+	inline void EastIsEast(LinkSaved& link, float connEastX) {
+		constexpr int E = 1, W = 3;
+		if (link.pieces[E] < 0 || link.pieces[W] < 0 || connEastX >= 0) return;
+		std::swap(link.pieces[E], link.pieces[W]);
+		std::swap(link.pieces[N_LINK_SIDE + E], link.pieces[N_LINK_SIDE + W]);
 	}
 
 	constexpr float TRAVEL = 1.28f;    // PARITY: pm/link.lua LINK_TRAVEL, elmos (owner request 2026-11-06)

@@ -730,6 +730,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	const bool ground = rolling || U.loco == UA::L_FIXED || U.loco == UA::L_LEGS;
 	U.canIdle = (ground || air) && !link && still && ((work == "none" && !out.builder) || (out.builder && U.loco != UA::L_FIXED)) && (air || !U.air);
 	U.slowIdle = (U.loco == UA::L_WAKE || U.loco == UA::L_HOVER) && body == "rock" && !link && work == "none" && !out.builder && !U.air;
+	U.slowIdle = U.slowIdle || (link && U.loco == UA::L_FIXED && work == "none" && !out.builder);   // a neighbour comes or goes: seen within a second
 	out.landedOnly = air;
 	U.wakeAt = 0;
 	RestMounts(out);
@@ -865,6 +866,10 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 			constexpr const char* IDLE[] = {"Idle"};
 			ReadClips(file->second, in.scale, IDLE, false, [&](const std::string& n) { return in.P(n); }, &set.clips[LC::ACTIVATE]);
 			out.idleLoop = set.clips[LC::ACTIVATE].Active();
+			// the Upgrade clip has the unit alone: it takes home what only the loop bends (T2-RADAR-X sways sideways, its Upgrade only nods)
+			if (CP::Clip& upgrade = set.clips[LC::UPGRADE]; out.idleLoop && upgrade.Active())
+				for (const CP::Track& t : set.clips[LC::ACTIVATE].tracks)
+					if (CP::Find(upgrade, t.piece, t.axis, t.turn) == nullptr) upgrade.tracks.push_back({t.piece, t.axis, t.turn, {{0.0f, 0.0f}}});
 		}
 		// Only a complete radar rig with its own mast clip can replace the PM thread. Keep spin1 in both clips.
 		if (out.hasRadar && !out.spinners && !set.clips[LC::ACTIVATE].Active() && !def.customParams.contains("clip_activate")) {
@@ -1117,6 +1122,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	}
 	out.hasLink = D.Num("link", 0) == 1;
 	for (int k = 0; k < UA::N_LINK_PIECE; ++k) out.link.pieces[k] = in.P(UA::Link::PIECE_NAMES[k]);
+	if (const int east = in.P(UA::Link::PIECE_NAMES[1]); east >= 0) UA::Link::EastIsEast(out.link, in.modelX[east]);
 	out.link.cell = UA::Link::Cell(def.xsize);
 	const std::string cls = D.Str("a_dclass", "burst");
 	out.deathClass = cls == "burst" ? UA::DC_BURST : (cls == "crash" ? UA::DC_CRASH : (cls == "topple" ? UA::DC_TOPPLE

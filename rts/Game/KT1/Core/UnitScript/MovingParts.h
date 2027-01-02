@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 UnitScript core: parts that go with the way a unit moves: wheels on any ground unit, a second ship propeller, the blades on a
-// tilting nacelle, the legs and doors of a landing gear, engine pods, flaps, guns that only follow another, and dishes. No engine include.
+// tilting nacelle, the legs and doors of a landing gear, engine pods, flaps, fins, guns that only follow another, and dishes. No engine include.
 
 #ifndef KT1_CORE_UNITSCRIPT_MOVINGPARTS_H
 #define KT1_CORE_UNITSCRIPT_MOVINGPARTS_H
@@ -120,6 +120,36 @@ constexpr float FLAP_RATE = 60.0f;   // DESIGN: degrees a second
 inline float FlapDegrees(bool flying, float port, float turn, float climb) {
 	constexpr float MOST = 18, TURN = 12, CLIMB = 40;   // DESIGN: degrees, per radian a second, per whole top speed
 	return flying ? std::clamp(CLIMB * climb + TURN * turn * port, -MOST, MOST) : 0.0f;
+}
+
+// fins=<piece>:<x>:<y>:<degrees>,...: the joints of a swimming hull's side fins, each side from the hull outward. x and y: the joint from the
+// piece's own pivot, in the model file's measure, as the models have every pivot on the middle line. The beat runs outward, both sides
+// together, and grows with the way the hull makes; standing still the fins are at rest. A pure function of the unit's clock and speed.
+struct Fin {
+	std::string name;
+	float x = 0, y = 0, degrees = 0;
+};
+
+inline std::vector<Fin> ReadFins(const std::string& field) {
+	std::vector<Fin> out;
+	for (const auto& e : Entries<4>(field)) {
+		Fin f{e[0]};
+		if (ToNumber(e[1], f.x) && ToNumber(e[2], f.y) && ToNumber(e[3], f.degrees)) out.push_back(std::move(f));
+	}
+	return out;
+}
+
+struct FinPose { float turn = 0, dx = 0, dy = 0; };   // radians about z; what keeps the joint in its place
+// order: 0 at the hull; radians: the most it turns; forward over vmax: the share of the top speed
+template<class Trig>
+FinPose FinAt(const Trig& trig, float x, float y, float radians, int order, float clock, float forward, float vmax) {
+	constexpr float BEAT = 3.1f, LAG = 0.7f, FULL = 0.6f, STILL = 0.05f;   // DESIGN: radians a second, radians a joint, shares of the top speed
+	const float share = vmax > 0 ? std::abs(forward) / vmax : 0.0f;
+	if (share < STILL) return {};
+	const float side = x >= 0 ? 1.0f : -1.0f;
+	const float a = side * radians * std::min(1.0f, share / FULL) * trig.sin(clock * BEAT - LAG * static_cast<float>(order));
+	const float c = trig.cos(a), s = trig.sin(a);
+	return {a, x - (x * c - y * s), y - (x * s + y * c)};
 }
 
 // follow=<piece>:<yaw piece>:<pitch piece>,...: a gun that goes where another one points; "-" for a turn it does not have

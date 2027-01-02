@@ -385,6 +385,7 @@ void CKT1UnitScript::Tick(int f) {
 	}
 	Crawlers();
 	FlightParts();
+	Fins();
 	WorkTick(f);
 	AimPose(f);
 	pose.AimTick(U, this, f, unit->IsStunned(), d.pairedYaw);   // DS-000044: a stun holds the mount

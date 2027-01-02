@@ -51,3 +51,16 @@ KT1_CASE("MOVING-PARTS-GEAR", "the gear's legs are read with axis, down and up; 
 	KT1_CHECK(legs[2].down == 0 && legs[2].up == -86);
 	KT1_CHECK(US::ReadGearLegs("").empty());
 }
+
+KT1_CASE("MOVING-PARTS-FINS", "a fin turns about its joint, both sides alike, the outer ones later, and rests while the hull stands") {
+	const auto fins = US::ReadFins("wing_l:-2.1:2.8:6,wing_r:2.1:2.8:6,bad:1:2");
+	KT1_CHECK(fins.size() == 2 && fins[0].x == -2.1f && fins[1].y == 2.8f && fins[1].degrees == 6);
+	struct { float sin(float a) const { return std::sin(a); } float cos(float a) const { return std::cos(a); } } const trig{};
+	const auto still = US::FinAt(trig, 2.1f, 2.8f, 0.1f, 0, 0.5f, 0.5f, 26.4f);
+	KT1_CHECK(still.turn == 0 && still.dx == 0 && still.dy == 0);
+	const auto r = US::FinAt(trig, 2.1f, 2.8f, 0.1f, 0, 0.5f, 26.4f, 26.4f), l = US::FinAt(trig, -2.1f, 2.8f, 0.1f, 0, 0.5f, 26.4f, 26.4f);
+	KT1_CHECK(r.turn > 0.09f && r.turn <= 0.1f && Near(r.turn, -l.turn) && Near(r.dx, -l.dx) && Near(r.dy, l.dy));
+	const float c = std::cos(r.turn), s = std::sin(r.turn);   // the joint has not moved
+	KT1_CHECK(Near(2.1f * c - 2.8f * s + r.dx, 2.1f) && Near(2.1f * s + 2.8f * c + r.dy, 2.8f));
+	KT1_CHECK(US::FinAt(trig, 2.1f, 2.8f, 0.1f, 2, 0.0f, 26.4f, 26.4f).turn < 0);
+}
