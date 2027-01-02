@@ -15,6 +15,11 @@ if (TRACE_SYNC)
 	add_definitions(-DTRACE_SYNC)
 endif (TRACE_SYNC)
 
+option(KT1_SHARED_GUARD "Report shared match state changed by threaded loops (test builds only, slow)" FALSE)
+if (KT1_SHARED_GUARD)
+	add_definitions(-DKT1_SHARED_GUARD)
+endif (KT1_SHARED_GUARD)
+
 option(SYNCDEBUG "Enable sync debugger (needs SYNCCHECK=true)" FALSE)
 if (SYNCDEBUG)
 	add_definitions(-DSYNCDEBUG)

@@ -68,6 +68,7 @@
 #include "LuaInclude.h"
 
 #include "lib/luasocket/src/luasocket.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 #include <SDL_keyboard.h>
 #include <SDL_keycode.h>
@@ -370,6 +371,7 @@ int CLuaHandle::RunCallInTraceback(
 	int errFuncIndex,
 	bool popErrorFunc
 ) {
+	KT1_SHARED("Lua called");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (SupComCib::pending > 0) SupComCib::BeforeCallIn(this); // supcom: queued fight call-ins first
 	KT1::LuaLeft::CallScope luaLeft(this, L, hs); // KT1 hook: LuaLeft

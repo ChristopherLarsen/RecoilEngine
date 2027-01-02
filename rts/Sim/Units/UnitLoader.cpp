@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/SupComBuildSnap.h"
 #include "Game/KT1/Core/Placement/TerrainHeights.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include <cmath>
 #include <cstdlib>
 #include "Map/Ground.h"
@@ -94,6 +95,7 @@ CUnit* CUnitLoader::LoadUnit(const std::string& name, const UnitLoadParams& para
 
 CUnit* CUnitLoader::LoadUnit(const UnitLoadParams& params)
 {
+	KT1_SHARED("unit made");
 	RECOIL_DETAILED_TRACY_ZONE;
 	CUnit* unit = nullptr;
 

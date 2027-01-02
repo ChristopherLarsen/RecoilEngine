@@ -2,6 +2,7 @@
 
 
 #include "CommandAI.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 #include <algorithm>
 
@@ -940,6 +941,7 @@ void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, b
 
 void CCommandAI::GiveCommandReal(const Command& c, bool fromSynced)
 {
+	KT1_SHARED("order given");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!AllowedCommand(c, fromSynced))
 		return;
@@ -1066,6 +1068,7 @@ void CCommandAI::ClearTargetLock(const Command &c) {
 
 void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 {
+	KT1_SHARED("order given");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (ExecuteStateCommand(c))
 		return;
@@ -1960,6 +1963,7 @@ void CCommandAI::DependentDied(CObject* o)
 
 void CCommandAI::FinishCommand()
 {
+	KT1_SHARED("order ended");
 	RECOIL_DETAILED_TRACY_ZONE;
 	// KT1 hook: something reached from inside an order's own step may have removed that order (L21777: a load's attach);
 	// there is then nothing left to finish

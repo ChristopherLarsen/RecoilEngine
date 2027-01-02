@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "lib/streflop/streflop_cond.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include "System/float3.h"
 
 #if defined(SYNCCHECK) && defined(DEBUG)
@@ -121,6 +122,11 @@ public:
 	inline void AssureSyncedness() const {}
 	#endif
 
+	static void CheckShared() {
+		if constexpr (synced && assuresynced)
+			KT1_SHARED("match random number");
+	}
+
 	void Seed(rng_val_type seed) { SetSeed(seed); }
 	void SetSeed(rng_val_type seed, bool init = false) {
 		AssureSyncedness();
@@ -157,8 +163,8 @@ public:
 	}
 
 	// needed for std::{random_}shuffle
-	rng_res_type operator()(              ) { AssureSyncedness(); return (this->*gnext )( ); }
-	rng_res_type operator()(rng_res_type N) { AssureSyncedness(); return (this->*gbnext)(N); }
+	rng_res_type operator()(              ) { AssureSyncedness(); CheckShared(); return (this->*gnext )( ); }
+	rng_res_type operator()(rng_res_type N) { AssureSyncedness(); CheckShared(); return (this->*gbnext)(N); }
 
 	static constexpr rng_res_type  min() { return RNG::min_res; }
 	static constexpr rng_res_type  max() { return RNG::max_res; }

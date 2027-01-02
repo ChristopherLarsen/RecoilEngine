@@ -26,6 +26,7 @@
 #include "System/creg/STL_Map.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 
 CR_BIND_DERIVED(CTeam, TeamBase, )
@@ -132,6 +133,7 @@ bool CTeam::HaveResources(const SResourcePack& amount) const
 
 void CTeam::AddResources(SResourcePack amount, bool useIncomeMultiplier)
 {
+	KT1_SHARED("team resources added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (useIncomeMultiplier)
 		amount *= GetIncomeMultiplier();
@@ -150,6 +152,7 @@ void CTeam::AddResources(SResourcePack amount, bool useIncomeMultiplier)
 
 bool CTeam::UseResources(const SResourcePack& amount)
 {
+	KT1_SHARED("team resources used");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!HaveResources(amount))
 		return false;

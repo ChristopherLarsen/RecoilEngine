@@ -18,6 +18,7 @@
 #include "System/SupComSimSwitch.h" // supcom
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 CGroundBlockingObjectMap groundBlockingObjectMap;
 
@@ -39,6 +40,7 @@ CR_REG_METADATA(CGroundBlockingObjectMap, (
 
 void CGroundBlockingObjectMap::AddGroundBlockingObject(CSolidObject* object)
 {
+	KT1_SHARED("blocking map, added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (object->GetBlockMap() != nullptr) {
 		// if object has a yardmap, add it to map selectively
@@ -70,6 +72,7 @@ void CGroundBlockingObjectMap::AddGroundBlockingObject(CSolidObject* object)
 
 void CGroundBlockingObjectMap::AddGroundBlockingObject(CSolidObject* object, const YardMapStatus& mask)
 {
+	KT1_SHARED("blocking map, added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	object->SetPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
 	object->SetMapPos(object->GetMapPos());
@@ -120,6 +123,7 @@ void CGroundBlockingObjectMap::AddGroundBlockingObject(CSolidObject* object, con
 
 void CGroundBlockingObjectMap::RemoveGroundBlockingObject(CSolidObject* object)
 {
+	KT1_SHARED("blocking map, removed");
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int bx = object->mapPos.x;
 	const int bz = object->mapPos.y;

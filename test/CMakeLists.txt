@@ -498,7 +498,7 @@ endif()
             NOT (CMAKE_SYSTEM_NAME STREQUAL "OpenBSD"))
 		list(APPEND test_libs atomic)
 	endif()
-	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DTHREADPOOL -DUNITSYNC")
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DTHREADPOOL -DUNITSYNC -DKT1_SHARED_GUARD")
 
 
 

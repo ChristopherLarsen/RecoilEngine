@@ -17,6 +17,7 @@
 #include "System/Log/ILog.h"
 #include "System/Platform/CpuTopology.h"
 #include "System/Platform/Threading.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include "System/Threading/SpringThreading.h"
 #include "System/Threading/SupComThreading.h"
 
@@ -29,6 +30,18 @@
 #include <utility>
 #include <functional>
 #include <cinttypes>
+
+#ifdef KT1_SHARED_GUARD
+	#include <map>
+	#include <mutex>
+	#include <string>
+	#include "System/Sync/SyncChecker.h"
+	#ifdef _WIN32
+		extern "C" __declspec(dllimport) unsigned short __stdcall RtlCaptureStackBackTrace(unsigned long, unsigned long, void**, unsigned long*); // windows.h brings min and max
+	#else
+		#include <execinfo.h>
+	#endif
+#endif
 
 #define USE_TASK_STATS_TRACKING
 
@@ -777,6 +790,43 @@ void ClearExtJobs() {
 }
 
 }
+
+#ifdef KT1_SHARED_GUARD
+namespace KT1::SharedGuard {
+// the chain's addresses are distances from this function: the same in every run, and ready for addr2line once its own address is added
+void Check(const char* what)
+{
+	if (!ThreadPool::IsInMultiThreadedSection() || inOrder > 0)
+		return;
+	#if (defined(SYNCCHECK) && !defined(UNIT_TEST))
+	if (!CSyncChecker::InSyncedCode())
+		return;   // drawing
+	#endif
+
+	using Chain = std::array<void*, 14>;
+	Chain chain = {};
+	#ifdef _WIN32
+	RtlCaptureStackBackTrace(1, chain.size(), chain.data(), nullptr);
+	#else
+	backtrace(chain.data(), chain.size());
+	#endif
+
+	static std::mutex mutex;
+	static std::map<std::pair<std::string, Chain>, unsigned> counts;
+	std::lock_guard<std::mutex> lock(mutex);
+	++seen;
+	if (counts.size() >= 500 || ++counts[{what, chain}] > 1)
+		return;
+
+	std::string text;
+	for (const void* at: chain) {
+		if (at != nullptr)
+			text += " " + std::to_string(reinterpret_cast<intptr_t>(at) - reinterpret_cast<intptr_t>(&Check));
+	}
+	LOG_L(L_WARNING, "[KT1SharedGuard] %s in a threaded loop, thread %d, chain from Check:%s", what, ThreadPool::GetThreadNum(), text.c_str());
+}
+}
+#endif
 
 MultithreadedSection::~MultithreadedSection() {
 	ThreadPool::SetInMultiThreadedSection(wasInSection && SupComThreading::PathCacheMainThreadOnlyCached());

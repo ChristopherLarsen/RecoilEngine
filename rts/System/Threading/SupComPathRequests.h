@@ -3,6 +3,7 @@
 #ifndef SUPCOM_PATH_REQUESTS_H
 #define SUPCOM_PATH_REQUESTS_H
 
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include "System/Threading/ThreadPool.h"
 #include "System/Threading/SupComThreading.h"
 
@@ -24,6 +25,7 @@ namespace SupComThreading {
 				return;
 			}
 			MultithreadedSection mtSection;
+			KT1_SHARED_IN_ORDER();
 			const int prev = pathLane;
 			pathLane = 0;
 			for (int i = 0; i < n; ++i)

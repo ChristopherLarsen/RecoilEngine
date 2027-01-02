@@ -43,6 +43,7 @@
 #include "System/Threading/ThreadPool.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 
 // reserve 5% of maxNanoParticles for important stuff such as capture and reclaim other teams' units
@@ -411,6 +412,7 @@ void CProjectileHandler::Update()
 
 void CProjectileHandler::AddProjectile(CProjectile* p)
 {
+	KT1_SHARED("projectile added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	// already initialized?
 	assert(p->id < 0);

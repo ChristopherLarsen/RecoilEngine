@@ -99,6 +99,7 @@
 #include "System/creg/STL_List.h"
 #include "System/Sound/ISoundChannels.h"
 #include "System/Sync/SyncedPrimitive.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 #undef near
 
@@ -541,6 +542,7 @@ void CUnit::FinishedBuilding(bool postInit)
 
 void CUnit::KillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, int weaponDefID)
 {
+	KT1_SHARED("unit killed");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (IsCrashing() && !beingBuilt)
 		return;
@@ -1527,6 +1529,7 @@ void CUnit::DoDamage(
 	int weaponDefID,
 	int projectileID
 ) {
+	KT1_SHARED("damage");
 	if (isDead)
 		return;
 	if (IsCrashing() || IsInVoid())
@@ -2449,6 +2452,7 @@ bool CUnit::HaveResources(const SResourcePack& pack) const
 
 bool CUnit::UseResources(const SResourcePack& pack)
 {
+	KT1_SHARED("resources used");
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	CTeam* myTeam = teamHandler.Team(team);
@@ -2464,6 +2468,7 @@ bool CUnit::UseResources(const SResourcePack& pack)
 
 void CUnit::AddResources(const SResourcePack& pack, bool useIncomeMultiplier)
 {
+	KT1_SHARED("resources added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	resourcesMakeI += pack;
 	teamHandler.Team(team)->AddResources(pack, useIncomeMultiplier);

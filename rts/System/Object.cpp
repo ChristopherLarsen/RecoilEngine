@@ -6,6 +6,7 @@
 #include "System/creg/STL_Map.h"
 #include "System/Log/ILog.h"
 #include "System/Platform/CrashHandler.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 CR_BIND(CObject, )
 
@@ -120,6 +121,7 @@ CObject::~CObject()
 //   to waste memory
 void CObject::AddDeathDependence(CObject* obj, DependenceType dep)
 {
+	KT1_SHARED("death link added");
 	assert(!detached && !obj->detached);
 
 	// check this explicitly
@@ -133,6 +135,7 @@ void CObject::AddDeathDependence(CObject* obj, DependenceType dep)
 
 void CObject::DeleteDeathDependence(CObject* obj, DependenceType dep)
 {
+	KT1_SHARED("death link removed");
 	assert(!detached);
 
 	if (detached || obj->detached)

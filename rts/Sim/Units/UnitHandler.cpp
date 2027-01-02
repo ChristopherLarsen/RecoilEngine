@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include <cassert>
 
 #include "UnitHandler.h"
@@ -221,6 +222,7 @@ void CUnitHandler::InsertActiveUnit(CUnit* unit)
 
 bool CUnitHandler::AddUnit(CUnit* unit)
 {
+	KT1_SHARED("unit added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	// LoadUnit should make sure this is true
 	assert(CanAddUnit(unit->id));
@@ -291,6 +293,7 @@ void CUnitHandler::DeleteUnits()
 
 void CUnitHandler::DeleteUnit(CUnit* delUnit)
 {
+	KT1_SHARED("unit removed");
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(delUnit->isDead);
 

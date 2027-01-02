@@ -15,6 +15,7 @@
 #include "System/ContainerUtil.h"
 #include "System/Log/ILog.h"
 #include "System/Threading/ThreadPool.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 #ifndef UNIT_TEST
 	#include "Sim/Features/Feature.h"
@@ -604,6 +605,7 @@ bool CQuadField::MayHaveEnemyUnits(float3 pos, float radius, int allyTeam) const
 
 void CQuadField::MovedUnit(CUnit* unit)
 {
+	KT1_SHARED("map square lists, MovedUnit");
 	RECOIL_DETAILED_TRACY_ZONE;
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, unit->pos, UnitQuadReach(unit)); // KT1 hook: HIT-QUAD
@@ -631,6 +633,7 @@ void CQuadField::MovedUnit(CUnit* unit)
 
 void CQuadField::RemoveUnit(CUnit* unit)
 {
+	KT1_SHARED("map square lists, RemoveUnit");
 	RECOIL_DETAILED_TRACY_ZONE;
 	for (const int qi: unit->quads) {
 		EraseQuadUnit(qi, unit);
@@ -701,6 +704,7 @@ void CQuadField::RemoveRepulser(CPlasmaRepulser* repulser)
 
 void CQuadField::AddFeature(CFeature* feature)
 {
+	KT1_SHARED("map square lists, AddFeature");
 	RECOIL_DETAILED_TRACY_ZONE;
 	feature->Kt1Placed();
 	QuadFieldQuery qfQuery;
@@ -713,6 +717,7 @@ void CQuadField::AddFeature(CFeature* feature)
 
 void CQuadField::RemoveFeature(CFeature* feature)
 {
+	KT1_SHARED("map square lists, RemoveFeature");
 	RECOIL_DETAILED_TRACY_ZONE;
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, feature->pos, feature->radius);
@@ -735,6 +740,7 @@ void CQuadField::RemoveFeature(CFeature* feature)
 
 void CQuadField::MovedProjectile(CProjectile* p)
 {
+	KT1_SHARED("map square lists, MovedProjectile");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!p->synced)
 		return;
@@ -751,6 +757,7 @@ void CQuadField::MovedProjectile(CProjectile* p)
 
 void CQuadField::AddProjectile(CProjectile* p)
 {
+	KT1_SHARED("map square lists, AddProjectile");
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(p->synced);
 
@@ -773,6 +780,7 @@ void CQuadField::AddProjectile(CProjectile* p)
 
 void CQuadField::RemoveProjectile(CProjectile* p)
 {
+	KT1_SHARED("map square lists, RemoveProjectile");
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(p->synced);
 

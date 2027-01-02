@@ -11,10 +11,12 @@
 #include "Sim/Units/Unit.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 using namespace MoveTypes;
 
 void MoveTypes::RegisterFeatureForUnitTrapCheck(CFeature* object) {
+	KT1_SHARED("trapped unit check asked for");
     RECOIL_DETAILED_TRACY_ZONE;
     if (gs->frameNum < 0)
         return;
@@ -27,6 +29,7 @@ void MoveTypes::RegisterFeatureForUnitTrapCheck(CFeature* object) {
 }
 
 void MoveTypes::RegisterUnitForUnitTrapCheck(CUnit* object) {
+	KT1_SHARED("trapped unit check asked for");
     RECOIL_DETAILED_TRACY_ZONE;
     if (gs->frameNum < 0)
         return;

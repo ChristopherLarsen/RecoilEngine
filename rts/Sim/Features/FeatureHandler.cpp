@@ -17,6 +17,7 @@
 #include "System/TimeProfiler.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 /******************************************************************************/
 
@@ -108,6 +109,7 @@ void CFeatureHandler::LoadFeaturesFromMap()
 
 
 CFeature* CFeatureHandler::LoadFeature(const FeatureLoadParams& params) {
+	KT1_SHARED("feature made");
 	RECOIL_DETAILED_TRACY_ZONE;
 	// need to check this BEFORE creating the instance
 	if (!CanAddFeature(params.featureID))
@@ -140,6 +142,7 @@ void CFeatureHandler::InsertActiveFeature(CFeature* feature)
 
 bool CFeatureHandler::AddFeature(CFeature* feature)
 {
+	KT1_SHARED("feature added");
 	RECOIL_DETAILED_TRACY_ZONE;
 	// LoadFeature should make sure this is true
 	assert(CanAddFeature(feature->id));
@@ -152,6 +155,7 @@ bool CFeatureHandler::AddFeature(CFeature* feature)
 
 void CFeatureHandler::DeleteFeature(CFeature* feature)
 {
+	KT1_SHARED("feature removed");
 	RECOIL_DETAILED_TRACY_ZONE;
 	SetFeatureUpdateable(feature);
 	feature->deleteMe = true;
@@ -160,6 +164,7 @@ void CFeatureHandler::DeleteFeature(CFeature* feature)
 
 CFeature* CFeatureHandler::CreateWreckage(const FeatureLoadParams& cparams)
 {
+	KT1_SHARED("wreck made");
 	RECOIL_DETAILED_TRACY_ZONE;
 	const FeatureDef* fd = cparams.featureDef;
 

@@ -15,6 +15,7 @@
 
 #include "System/Config/ConfigHandler.h"
 #include "System/Platform/Threading.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include "System/GlobalConfig.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -533,6 +534,7 @@ bool CEventHandler::SyncedActionFallback(const std::string& line, int playerID)
 /******************************************************************************/
 
 template<typename T, typename F, typename... A> void IterateEventClientList(T& list, const F& func, A&&... args) {
+	KT1_SHARED("event");
 	for (size_t i = 0; i < list.size(); ) {
 		CEventClient* ec = list[i];
 

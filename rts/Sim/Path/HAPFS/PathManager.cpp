@@ -19,6 +19,7 @@
 #include "PathSearch.h"
 #include "SupComPathBatch.h"
 #include "SupComPathStats.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include <optional>
 #include <algorithm>
 #include <vector>
@@ -508,6 +509,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 }
 
 void CPathManager::DeletePath(unsigned int pathID, bool /* force ignored*/) {
+	KT1_SHARED("path released");
 	if (pathID == 0)
 		return;
 	{
@@ -581,6 +583,7 @@ unsigned int CPathManager::RequestPath(
 	bool synced,
 	bool immediateResult
 ) {
+	KT1_SHARED("path asked for");
 	unsigned int pathId = 0;
 
 	if (!IsFinalized())
@@ -864,6 +867,7 @@ float3 CPathManager::NextWayPoint(
 
 	// Consuming several nearby points can make the next segment due on this call.
 	if (nextSegment() == Refinement::Queued) {
+		// no KT1_SHARED: reached from threaded loops, explained by PathQueue, which takes the requests in order of their path number
 		std::lock_guard<std::mutex> lock(pathMapUpdate);
 
 		const bool existingSearch = (FindSearchOf(owner) != entt::null);
@@ -922,6 +926,7 @@ CPathManager::MultiPath CPathManager::ExpandCurrentPath(
 
 // Tells estimators about changes in or on the map.
 void CPathManager::TerrainChange(unsigned int x1, unsigned int z1, unsigned int x2, unsigned int z2, unsigned int /*type*/) {
+	KT1_SHARED("terrain change for paths");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!IsFinalized())
 		return;
@@ -1184,6 +1189,7 @@ void CPathManager::GetPathWayPoints(
 
 
 bool CPathManager::SetNodeExtraCost(unsigned int x, unsigned int z, float cost, bool synced) {
+	KT1_SHARED("path cost");
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!IsFinalized())
 		return false;

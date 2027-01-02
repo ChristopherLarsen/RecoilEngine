@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/SubDive/DiveState.h"   // KT1 hook: shallow dive end (03-071)
 #include "Game/KT1/Core/Move/UprightSink.h"   // KT1 hook: upright sink (03-076/078)
 #include "Game/KT1/Core/Move/WaterLineReuse.h"   // KT1 hook: units standing on slopes
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "Sim/Units/UnitHandler.h"
@@ -5693,16 +5694,20 @@ bool CSupComGroundMoveType::LookRound(bool moved, bool noGap)
 	// later, the unit long past the advance radius); the command AI is polled every frame of the coast, as an arrival does
 	// (deferred to after the move-type loop: a poll here ran Lua callins inside the loop and killed the engine when they
 	// spawned units, m3 formations L6122/L6125)
-	if (wpCoast && owner->commandAI != nullptr && progressState == Done)
+	if (wpCoast && owner->commandAI != nullptr && progressState == Done) {
+		KT1_SHARED("list of units to ask after the move");
 		coastPolls.push_back(owner->id);
+	}
 
 	// MOV-020-A (path-courses L6274-L6293): arrival is tested in the plan stage on the position the unit had before this
 	// frame's move, and reported a frame later; with the game's finish check one more frame on, the waypoint step finished
 	// 3.0 elmos from the point against R2's 4. A unit with the waypoint dip and a further queued point arrives on the frame
 	// its move takes it inside the goal radius (after the loop, in order, like the coast poll).
 	if (wpDip > 0.0f && progressState == Active && owner->commandAI != nullptr && !atGoal &&
-	    owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius) && ArrivalAllowed() && HasFurtherPoint())
+	    owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius) && ArrivalAllowed() && HasFurtherPoint()) {
+		KT1_SHARED("list of units to ask after the move");
 		arrivePolls.push_back(owner->id);
+	}
 
 	// Keep the saved layer snapshot current. Live queries also work before this first update (03-074).
 	if (seabedSwitchDepth > 0.0f) {

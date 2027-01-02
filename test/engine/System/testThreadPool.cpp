@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 #include "System/Threading/ThreadPool.h"
 #include "System/Log/ILog.h"
 #include "System/Threading/SpringThreading.h"
@@ -448,6 +449,33 @@ TEST_CASE("test_shuffled_loop")
 	CHECK(ran != wanted);
 	std::sort(ran.begin(), ran.end());
 	CHECK(ran == wanted);
+}
+
+// KT1: a change of shared match state is reported from a job of a threaded loop, on whichever thread it runs, and from nowhere else
+TEST_CASE("test_shared_guard")
+{
+	ThreadPool::SetThreadCount(ThreadPool::GetMaxThreads());
+	KT1::SharedGuard::seen = 0;
+	KT1_SHARED("outside");
+	CHECK(KT1::SharedGuard::seen == 0);
+
+	for_mt(0, 100, [](const int) { KT1_SHARED("inside"); });
+	CHECK(KT1::SharedGuard::seen == 100);
+
+	KT1_SHARED("after the loop");
+	CHECK(KT1::SharedGuard::seen == 100);
+
+	{
+		MultithreadedSection section;
+		KT1_SHARED_IN_ORDER();
+		KT1_SHARED("one after another");
+	}
+	CHECK(KT1::SharedGuard::seen == 100);
+
+	ThreadPool::SetThreadCount(1);
+	for_mt(0, 10, [](const int) { KT1_SHARED("one thread"); });
+	CHECK(KT1::SharedGuard::seen == 110);   // also seen where no second thread runs
+	ThreadPool::SetThreadCount(ThreadPool::GetMaxThreads());
 }
 
 TEST_CASE("Cleanup")

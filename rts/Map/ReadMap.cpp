@@ -36,6 +36,7 @@
 #include "Sim/Misc/LosHandler.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/SharedGuard.h" // KT1: reports shared changes made in threaded loops
 
 static constexpr size_t MAX_UHM_RECTS_PER_FRAME = 128;
 
@@ -558,6 +559,7 @@ void CReadMap::UpdateDraw(bool firstCall)
 
 void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 {
+	KT1_SHARED("ground height");
 	RECOIL_DETAILED_TRACY_ZONE;
 	++KT1::Core::Move::terrainVersion; // KT1 hook: crowd step cost
 	const bool initialize = (hgtMapRect == SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });
