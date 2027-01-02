@@ -180,8 +180,7 @@ void OnDeath(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c, cons
 		s.queue.push_back({from + chain.timesS[i], Timed::Chain, d.id, d.pos, d.radius});
 	s.queue.push_back({from + chain.mainS, Timed::Main, d.id, d.pos, d.radius});
 	if (chain.count > 0) book.arcs.push_back({d.id, from, from + chain.mainS * c.arc_share, from});
-	// a unit with a death animation stands there itself: a second model, at rest, would stick out of the falling one
-	if (d.medium == DeathMedium::Land && def.deathAnimS <= 0.0f) {
+	if (d.medium == DeathMedium::Land) {
 		const float until = now + chain.delayS + chain.mainS + c.ghost_extra_s;
 		const float cull = Crit::GHOST_CULL_RADII * def.radius + def.height;
 		s.dying.push_back({e.unit, e.defId, e.team, e.heading, e.pos, cull, now, until});

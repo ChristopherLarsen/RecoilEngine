@@ -176,7 +176,7 @@ enum class DeathBand : uint8_t { Small, Medium, Large, AirSmall, AirMedium, AirL
 
 enum class Timed : uint8_t { Main, Chain, Debris, Cloud, Scorch };
 struct TimedEvent { float at = 0.0f; Timed kind = Timed::Main; int32_t death = -1; Core::Fx::Vec3 pos; float radius = 0.0f; };
-struct Dying {                        // the model drawn until the main blast, for a unit without a death animation
+struct Dying {                        // the model drawn until the main blast
 	int32_t unit = -1, defId = -1, team = 0, heading = 0;
 	Core::Fx::Vec3 pos;
 	float radius = 0.0f, from = 0.0f, until = 0.0f;
