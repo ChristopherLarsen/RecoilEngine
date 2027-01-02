@@ -159,7 +159,8 @@ KT1_CASE("FREEZE-SCOPES", "another thread sees the open parts outermost first; p
 	stack.Open(SIM);
 	KT1_CHECK(stack.Look() == Run::In(UPDATE, SIM));
 	for (int i = 0; i < 2 * DEEPEST; ++i) stack.Open(PATH);
-	KT1_CHECK_EQ(stack.Look().name[DEEPEST - 1], PATH);
+	const Path deep = stack.Look();   // kept: the check holds a reference into it
+	KT1_CHECK_EQ(deep.name[DEEPEST - 1], PATH);
 	for (int i = 0; i < 2 * DEEPEST; ++i) stack.Close();
 	KT1_CHECK(stack.Look() == Run::In(UPDATE, SIM));
 	std::atomic<bool> over{false};
