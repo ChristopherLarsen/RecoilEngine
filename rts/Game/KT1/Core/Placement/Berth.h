@@ -32,6 +32,16 @@ inline BerthOffset TurnBerth(float side, float ahead, int32_t facing) {
 	return {fz * side + fx * ahead, fz * ahead - fx * side};
 }
 
+// A Gantry builds on an open pad in front of its tower. A hull whose stern would reach into the tower stands as much farther ahead as it
+// needs, its centre still over the pad. An aircraft too long for that is built above the tower. All in elmos, from the Gantry's centre:
+// the tower's front (negative: behind the centre), its top, the hull's reach behind its own centre, the room ahead.
+struct PadPlace { float ahead = 0.0f, lift = 0.0f; };
+inline PadPlace ClearOfTower(float front, float top, float reach, float room, bool flies) {
+	const float need = std::max(0.0f, front + BERTH_GAP + reach);
+	if (need > room && flies) return {0.0f, top + BERTH_GAP};
+	return {std::min(need, room), 0.0f};
+}
+
 // The way out for a hull still beside the dock: straight on along its own berth, the way it faces, until it is `past` elmos ahead of
 // or behind the yard's centre; the original moves it to such a point before any other order (SeaFactoryUnit.lua CalculateRollOffPoint).
 // All on the map's axes from the yard's centre: the hull (x, z), its front (dx, dz), its goal. No value: the goal lies on that way.

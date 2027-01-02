@@ -18,7 +18,8 @@ namespace SupComFactoryPad {
 	// param "supcom_build_spin" (degrees, set by the game when it chooses the exit point; synced); 0 without it
 	int BuildSpin(const CFactory* factory);
 	// a shipyard (customParams eco_berth_x, eco_berth_z) holds the hull beside its dock (Core/Placement/Berth.h): the way from the
-	// build piece to there on the map; none for every other factory. The models' sizes are the same on every client.
+	// build piece to there on the map. A Gantry (eco_tower_z, eco_tower_y) holds a long hull clear in front of its tower, an aircraft too
+	// long for that above it. None for every other factory. The models' sizes are the same on every client.
 	float3 Berth(const CFactory* factory, const UnitDef* buildeeDef);
 	// the height a unit is built at: on the platform (playtest bug 32), where the model has one, not at a build piece on the ground under it
 	float OnDeck(const CFactory* factory, const float3& buildPos);
