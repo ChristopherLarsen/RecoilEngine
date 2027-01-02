@@ -56,6 +56,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
@@ -641,8 +642,7 @@ private:
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			const int32_t def = u->unitDef != nullptr ? u->unitDef->id : NONE;
 			if (def >= 0 && def < static_cast<int32_t>(defs.units.size()) && !defs.units[def].deathStun.entries.empty()
-				// PARITY: XRL0302_script.lua:155-156: a bomb killed in the making stuns nobody. URL0303_Script.lua:26-51 has no such rule
-				&& !(u->beingBuilt && u->unitDef->canKamikaze)) {
+				&& Core::Lifecycle::DeathStuns(u->countsAsLost, u->beingBuilt, u->unitDef->canKamikaze)) {
 				const float pos[3] = {u->midPos.x, u->midPos.y, u->midPos.z};
 				StunDeath(state, Cx(), def, u->team, pos, gs->frameNum, world);   // port 13-101
 			}

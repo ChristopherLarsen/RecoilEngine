@@ -250,6 +250,12 @@ KT1_CASE("LIFE-LOST", "MR3: a killed unit is lost, one taken away is not; the ca
 	KT1_CHECK(CountsAsLost(true, true));
 }
 
+KT1_CASE("LIFE-DEATH-STUN", "a unit that stuns as it dies does not when it is reclaimed or cancelled; killed, or lost inside a killed carrier, it does") {
+	KT1_CHECK(DeathStuns(CountsAsLost(false, false), false, false) && DeathStuns(CountsAsLost(true, true), false, true));
+	KT1_CHECK(!DeathStuns(CountsAsLost(true, false), false, false) && !DeathStuns(CountsAsLost(true, false), true, false));
+	KT1_CHECK(!DeathStuns(true, true, true) && DeathStuns(true, true, false));   // only the bomb needs to be finished
+}
+
 KT1_CASE("LIFE-WRECK", "02-070 #3: rebuilt only after a death that leaves a wreck") {
 	KT1_CHECK(LeavesWreck(true, -50.0f, 100.0f, 1.0f) && LeavesWreck(true, -100.0f, 100.0f, 1.0f) && LeavesWreck(true, 0.0f, 100.0f, 1.0f));
 	KT1_CHECK(!LeavesWreck(true, -101.0f, 100.0f, 1.0f) && !LeavesWreck(false, -1.0f, 100.0f, 1.0f) && !LeavesWreck(true, -1.0f, 0.0f, 1.0f));
