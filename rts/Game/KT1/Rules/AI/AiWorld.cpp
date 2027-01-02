@@ -148,6 +148,18 @@ std::vector<CA::Salvage> EngineWorld::SalvageNear(int unit, float radius) {
 	return out;
 }
 
+namespace {
+CA::Order OrderOf(const ::Command& c) {
+	CA::Order out;
+	out.id = c.GetID();
+	out.tag = static_cast<int>(c.GetTag());
+	out.hasParam = c.GetNumParams() > 0;
+	out.param = out.hasParam ? c.GetParam(0) : 0.0f;
+	out.internal = c.IsInternalOrder();
+	return out;
+}
+} // namespace
+
 int EngineWorld::CommandCount(int unit) {
 	const CUnit* u = Find(unit);
 	return u != nullptr ? static_cast<int>(Queue(u)->size()) : CA::NONE;
@@ -156,13 +168,28 @@ int EngineWorld::CommandCount(int unit) {
 bool EngineWorld::FirstCommand(int unit, CA::Order& out) {
 	const CUnit* u = Find(unit);
 	if (u == nullptr || Queue(u)->empty()) return false;
-	const ::Command& c = Queue(u)->front();
-	out.id = c.GetID();
-	out.tag = static_cast<int>(c.GetTag());
-	out.hasParam = c.GetNumParams() > 0;
-	out.param = out.hasParam ? c.GetParam(0) : 0.0f;
+	out = OrderOf(Queue(u)->front());
 	return true;
 }
+
+bool EngineWorld::FirstGiven(int unit, CA::Order& out) {
+	const CUnit* u = Find(unit);
+	if (u == nullptr) return false;
+	for (const ::Command& c : *Queue(u)) {
+		if (c.IsInternalOrder()) continue;
+		out = OrderOf(c);
+		return true;
+	}
+	return false;
+}
+
+bool EngineWorld::Paused(int unit) {
+	const CUnit* u = Find(unit);
+	return u != nullptr && !u->commandAI->commandQue.empty() && u->commandAI->commandQue.front().GetID() == CMD_WAIT;
+}
+
+bool EngineWorld::Barred(int def, int team) { return EcoFrameApi::NeedsHQ(def, team); }
+bool EngineWorld::MayMake(int factory, int def, int team) { return EcoFrameApi::FactoryMayBuild(factory, def, team); }
 
 int EngineWorld::FactoryCommandCount(int unit) {
 	const CUnit* u = Find(unit);

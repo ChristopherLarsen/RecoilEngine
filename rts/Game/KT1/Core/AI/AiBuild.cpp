@@ -223,7 +223,7 @@ Brain::Tiers Brain::FacTiers(int team) {
 	Tiers top;
 	for (const int u : world.TeamUnits(team)) {
 		const Def& d = DefOf(u);
-		if (IsFactory(d.kind) && d.tier > top.Of(d.kind)) top.Of(d.kind) = d.tier;
+		if (IsFactory(d.kind) && d.tier > top.Of(d.kind) && !world.Barred(world.DefOf(u), team)) top.Of(d.kind) = d.tier;
 	}
 	return top;
 }
@@ -454,7 +454,11 @@ bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Ti
 	if (!(cf < want || (c[Kind::FacAir] < 1 && cf + 1 >= A.air_factory_as))) return false;   // AI-020 R4: the first air factory is not held back by the pacing
 	const bool air = cf + 1 == A.air_factory_as || (cf + 1 >= A.air_factory_as && c[Kind::FacAir] < 1)   // AI-020 R4: an air factory in every style
 		|| (cf + 1 > A.air_factory_as && static_cast<float>(c[Kind::FacAir]) < static_cast<float>(c[Kind::FacLand]) / 2);   // DESIGN: the Lua's
-	const auto At1 = [&](Kind kind) { return o.FacAt(kind, std::max(1.0f, tops.Of(kind))); };
+	const auto At1 = [&](Kind kind) {   // the army's tier, else the best below it that this builder has
+		for (float tier = std::max(1.0f, tops.Of(kind)); tier >= 1; tier = tier - 1)
+			if (const int id = o.FacAt(kind, tier); id != NONE) return id;
+		return NONE;
+	};
 	Kind kk = Kind::FacAir;
 	if (!(air && At1(Kind::FacAir) != NONE) && At1(Kind::FacLand) != NONE) kk = Kind::FacLand;
 	const int def = At1(kk);
@@ -476,12 +480,12 @@ bool Brain::TaskStrike(Team& t, int unit, const Options& o, const Counts& c, flo
 	const std::map<std::string, int> seen = Seen(t);
 	const auto strategic = seen.find("strategic");
 	Vec b;
-	if (o.Any(Kind::Abm) && c[Kind::Abm] < 1 && (c[Kind::Strike] >= 1 || (strategic != seen.end() && strategic->second > 0))
+	if (o.Any(Kind::Abm) && c[Kind::Abm] < 1 && Ordered(t, Kind::Abm) < 1 && (c[Kind::Strike] >= 1 || (strategic != seen.end() && strategic->second > 0))
 			&& Spot(t, o.First(Kind::Abm), t.sx, t.sz, 700, b)) {   // DESIGN: the Lua's
 		Build(t, unit, o.First(Kind::Abm), b, "abm");
 		return true;
 	}
-	if (o.Any(Kind::Strike) && static_cast<float>(c[Kind::Strike]) < A.strike_max && Spot(t, o.First(Kind::Strike), t.gx, t.gz, 900, b)) {   // DESIGN: the Lua's
+	if (o.Any(Kind::Strike) && static_cast<float>(c[Kind::Strike] + Ordered(t, Kind::Strike)) < A.strike_max && Spot(t, o.First(Kind::Strike), t.gx, t.gz, 900, b)) {   // DESIGN: the Lua's
 		Build(t, unit, o.First(Kind::Strike), b, "strike");
 		return true;
 	}

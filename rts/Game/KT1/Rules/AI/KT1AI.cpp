@@ -228,7 +228,7 @@ private:
 			kept.push_back(std::move(e));
 		}
 		world.events.clear();
-		if (kept.size() > EVENTS) kept.erase(kept.begin(), kept.end() - static_cast<std::ptrdiff_t>(EVENTS));
+		if (kept.size() > 2 * EVENTS) kept.erase(kept.begin(), kept.end() - static_cast<std::ptrdiff_t>(EVENTS));
 	}
 
 	static void Put(lua_State* L, const char* key, float v) {

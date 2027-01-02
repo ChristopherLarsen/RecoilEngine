@@ -48,6 +48,7 @@ void Brain::MexUpgrades(Team& t) {
 		const Vec p = world.Position(u);
 		Order front;
 		const bool queued = world.FirstCommand(u, front);
+		if (world.Upgrading(u) && world.Paused(u)) world.Give(u, CMD_WAIT, {}, 0);   // it came from another army in the middle of it
 		const bool pending = world.Upgrading(u) || (queued && front.id == CMD_UPGRADE);
 		mexes.push_back({u, static_cast<int>(d.tier), p.x, p.z, pending, !queued && d.upgradeTo != NONE});
 	}
@@ -67,7 +68,7 @@ bool Brain::Upgrade(Team& t, int factory, const Counts& c) {
 	const Def& d = DefOf(factory);
 	const float time = Seconds();
 	const bool nav = d.kind == Kind::FacNav;
-	if (d.upgradeTo == NONE || c.upgrading || !c.CanAdvance(config.DefAt(d.upgradeTo).tier) || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) return false;
+	if (d.upgradeTo == NONE || world.Barred(d.upgradeTo, t.team) || c.upgrading || !c.CanAdvance(config.DefAt(d.upgradeTo).tier) || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) return false;
 	const Store m = world.Mass(t.team);
 	if (m.size > 0 && m.now < 0.3f * m.size) return false;   // DESIGN: not while short of mass
 	world.Give(factory, CMD_UPGRADE, {}, 0);
@@ -104,7 +105,7 @@ int Brain::PickAir(const std::vector<int>& list, float seq, const std::vector<in
 
 // Q124: a template's naval mixes, highest tier first
 int Brain::TplPick(const Template& tpl, int factory, float n) {
-	const std::vector<int>& offers = DefOf(factory).options;
+	const std::vector<int> offers = Offers(factory);
 	for (int tier = TIERS; tier >= 1; --tier) {
 		struct Cand { int id; float w; };
 		std::vector<Cand> cands;
@@ -230,7 +231,7 @@ const Mix& Brain::BaseMix(Team& t) {
 int Brain::PickByRole(Team& t, int factory) {
 	std::map<std::string, std::vector<int>> byRole;
 	std::map<std::string, float> top;
-	for (const int id : DefOf(factory).options) {
+	for (const int id : Offers(factory)) {
 		const Def& d = config.DefAt(id);
 		if (d.role.empty() || !config.ArmyRole(d.role) || !d.canMove || d.testOnly) continue;
 		const auto has = top.find(d.role);
@@ -303,7 +304,7 @@ void Brain::Efficiency(Team& t) {
 // known: the factory offers units of the job domains (no pick then: no job is eligible)
 int Brain::PickByJob(Team& t, int factory, bool& known) {
 	std::vector<Offer> offered;
-	for (const int id : DefOf(factory).options) {
+	for (const int id : Offers(factory)) {
 		const Def& d = config.DefAt(id);
 		if (!d.classed || !(d.domain == "land" || d.domain == "air" || d.domain == "naval") || !d.canMove || d.testOnly) continue;
 		if (d.cls == "scout" || d.cls == "engineer" || d.cls == "transport" || d.cls == "commander" || d.cls == "factory") continue;
@@ -398,6 +399,10 @@ int Brain::ProduceLand(Team& t, int factory, const Options& o, const Counts& c) 
 	if (firstScout) return o.First(Kind::Scout);
 	if (engineer && config.DefAt(o.First(Kind::Engineer)).tier >= 2
 			&& config.DefAt(o.First(Kind::Engineer)).tier > c.engineerTier && Room()) return o.First(Kind::Engineer);
+	if (capped && scout && t.scoutDue && t.scoutAlive == NONE) {   // the cap is on the army, not on its eyes
+		t.scoutDue = false;
+		return o.First(Kind::Scout);
+	}
 	if (capped) return engineer && Room() && even ? o.First(Kind::Engineer) : NONE;
 	if (engineer && Room() && (n <= 4 || even)) return o.First(Kind::Engineer);   // DESIGN: the Lua's first four
 	if (!t.firstCombat && (o.Any(Kind::Land) || o.Any(Kind::Arty))) {
