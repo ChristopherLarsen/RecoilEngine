@@ -32,7 +32,7 @@ struct Rig {
 		OnHit(s, c.criteria, c.shake, {100, 10, 200}, weapon, env, now);
 	}
 	// a finished structure 32 elmos in radius (4 U); returns the time its main blast is due by
-	float Die(Fx::DeathMedium medium, float now, int16_t xsize = 0, int16_t zsize = 0) {
+	float Die(Fx::DeathMedium medium, float now, int16_t xsize = 0, int16_t zsize = 0, float animS = 0.0f) {
 		Fx::CritDeath e;
 		e.unit = 77;
 		e.defId = 5;
@@ -45,6 +45,7 @@ struct Rig {
 		def.radius = 32;
 		def.height = 40;
 		def.parts = 6;
+		def.deathAnimS = animS;
 		def.xsize = xsize;
 		def.zsize = zsize;
 		OnDeath(s, book, c.criteria, c.timing, e, def, now);
@@ -205,6 +206,14 @@ KT1_CASE("FXC-DEATH-PLAN", "a death queues the planned blasts and keeps the mode
 	KT1_CHECK(Near(g.radius, 3 * 32 + 40) && Near(g.until, 3.0f + plan.delayS + plan.mainS + 0.067f));
 	KT1_CHECK_EQ(rig.book.arcs.size(), size_t(plan.count > 0 ? 1 : 0));
 	KT1_CHECK_EQ(rig.s.stats.deaths, 1u);
+}
+
+KT1_CASE("FXC-DEATH-ONE-MODEL", "a unit that dies by its animation gets no second model; its blasts stay") {
+	Rig rig;
+	const Fx::DeathChain plan = rig.Plan(Fx::DeathMedium::Land);
+	rig.Die(Fx::DeathMedium::Land, 3.0f, 0, 0, 2.0f);
+	KT1_CHECK(rig.s.dying.empty());
+	KT1_CHECK_EQ(rig.s.queue.size(), size_t(plan.count) + 1);
 }
 
 KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks for a mark and leaves a cloud and plumes") {
