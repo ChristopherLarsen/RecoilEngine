@@ -177,23 +177,26 @@ void main() {
 inline constexpr const char* CLOAK_VS = R"(#version 330
 layout (location = 0) in vec3 pos;
 layout (location = 1) in vec4 posRad;    // centre, horizontal radius
-layout (location = 2) in vec4 shape;     // vertical radius, mode (1 haze, 2 outline, 3 flash, 4 shockwave), amount 0..1, seed
+layout (location = 2) in vec4 shape;     // vertical radius, mode (1 haze, 2 outline, 3 flash, 4 shockwave, 6 teleport pad bubble), amount 0..1, seed
 layout (location = 3) in vec4 color;     // team colour, unused
 uniform mat4 viewProj;
 out vec3 vN;
 out vec3 vW;
+flat out vec3 vCentre;
 flat out vec4 vShape, vColor;
 void main() {
 	float grow = shape.y > 2.5 && shape.y < 3.5 ? 1.0 + 0.5 * shape.z : 1.0;
 	vec3 w = posRad.xyz + pos * vec3(posRad.w, shape.x, posRad.w) * grow;
 	gl_Position = viewProj * vec4(w, 1.0);
-	vN = pos; vW = w; vShape = shape; vColor = color;
+	vN = pos; vW = w; vCentre = posRad.xyz; vShape = shape; vColor = color;
 }
 )";
 
 inline constexpr const char* CLOAK_FS = R"(#version 330
 in vec3 vN;
 in vec3 vW;
+flat in vec3 vCentre;
+uniform mat4 viewProj;
 flat in vec4 vShape, vColor;
 uniform float now;
 uniform vec3 camPos;
@@ -229,6 +232,19 @@ void main() {
 		} else {
 			frag = vec4(vColor.rgb * rim * 0.3 * amt, 0.0);
 		}
+	} else if (mode == 6) {                                 // a teleport pad's lens about its centre (seed: how bright its rim is, 0 round a tear); only ever drawn with the copy
+		if (refract < 0.5 || !gl_FrontFacing) discard;
+		vec2 suv = (gl_FragCoord.xy - view.xy) / view.zw;
+		vec4 mid = viewProj * vec4(vCentre, 1.0);
+		vec2 d = suv - (mid.xy / mid.w * 0.5 + 0.5);              // offsets go by this, so they shrink with the bubble on the screen
+		float rho = sqrt(max(1.0 - facing * facing, 0.0));        // 0 in the middle, 1 at the outline
+		float wob = noise(n * 5.0 + vec3(now * 7.0)) - 0.5;
+		float bend = amt * (0.22 + 0.60 * rho * rho) * (1.0 + 0.35 * wob);
+		float cover = 1.0 - smoothstep(0.93, 1.0, rho);
+		vec3 c = vec3(texture(screenTex, clamp(suv - d * bend * 0.985, vec2(0.0), vec2(1.0))).r,
+			texture(screenTex, clamp(suv - d * bend, vec2(0.0), vec2(1.0))).g,
+			texture(screenTex, clamp(suv - d * bend * 1.015, vec2(0.0), vec2(1.0))).b);
+		frag = vec4(c * cover + mix(vec3(1.0), vColor.rgb, 0.6) * smoothstep(0.80, 0.97, rho) * cover * 0.34 * amt * vShape.w, cover);
 	} else if (mode == 5) {                                 // sonar ping: a thin ring where the flat shell's side is vertical
 		float band = 1.0 - smoothstep(0.0, 0.3, abs(n.y));   // DESIGN
 		frag = vec4(vColor.rgb * band * 1.2 * amt, 0.0);

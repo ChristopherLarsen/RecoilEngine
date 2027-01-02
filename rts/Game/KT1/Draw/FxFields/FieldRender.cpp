@@ -117,7 +117,7 @@ bool CloakRenderer::Init(const CloakConfig& c) {
 	return gl != nullptr;
 }
 
-void CloakRenderer::CopyScreen() {
+void CloakRenderer::CopyScreen(const std::vector<ScreenPart>& parts) {
 	const int w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
 	glActiveTexture(GL_TEXTURE0);
 	if (screen == 0) glGenTextures(1, &screen);
@@ -131,13 +131,18 @@ void CloakRenderer::CopyScreen() {
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	}
-	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, w, h);
+	const auto copy = [](const ScreenPart& p) {
+		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, p.x, p.y, globalRendering->viewPosX + p.x, globalRendering->viewPosY + p.y, p.w, p.h);
+	};
+	if (parts.empty()) copy({0, 0, w, h});
+	for (const ScreenPart& p: parts) copy(p);
 }
 
-void CloakRenderer::Draw(const KT1::FxDraw::InstanceList<CloakInstance>& list, const FrameFacts& facts, float now, bool refract) {
+void CloakRenderer::Draw(const KT1::FxDraw::InstanceList<CloakInstance>& list, const FrameFacts& facts, float now, bool refract,
+		const std::vector<ScreenPart>& parts) {
 	const int32_t n = static_cast<int32_t>(list.items.size());
 	if (gl == nullptr || n == 0) return;
-	if (refract) CopyScreen();
+	if (refract) CopyScreen(parts);
 	KT1::FxDraw::UploadFx(*gl, list.items.data(), 0, n);
 	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_TRUE),
 		DepthFunc(GL_LEQUAL), DepthMask(GL_FALSE), Culling(GL_FALSE));

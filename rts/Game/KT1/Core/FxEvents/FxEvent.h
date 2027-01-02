@@ -366,7 +366,19 @@ struct StrategicLeave {
 	float sx = 0.0f, sy = 0.0f, sz = 0.0f;
 };
 
-constexpr int32_t EVENT_TYPES = StrategicLeave::TYPE - EVENT_BASE + 1;
+// A teleport pad. Charge is a whole state, sent every step or so while it charges: a save, another viewer or a late one needs
+// no more. No seen mask: a charge lasts a minute, so the draw side asks for each end's sight every frame.
+struct TeleportPad {
+	static constexpr int32_t TYPE = EVENT_BASE + 37;
+	TeleportPadKind kind = TeleportPadKind::Charge;
+	Faction faction = Faction::Human;   // carried: the pad may be gone
+	int32_t unit = -1, allyTeam = -1;
+	Vec3 from, to;                      // the middle of the disc and of the arrival; y: ground height
+	float radius = 0.0f;                // of the disc, elmos
+	float charge = 0.0f;                // 0..1
+};
+
+constexpr int32_t EVENT_TYPES = TeleportPad::TYPE - EVENT_BASE + 1;
 static_assert(EVENT_TYPES <= DisplayRange::SPAN, "EFFECTS events fit in the family's range");
 static_assert(sizeof(BuildSet) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(DeathSet) <= SimHost::DISPLAY_TEXT);
@@ -386,6 +398,7 @@ static_assert(sizeof(Blast) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(CritDeath) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(FogDeath) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Teleport) <= SimHost::DISPLAY_TEXT);
+static_assert(sizeof(TeleportPad) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Crash) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Remnant) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(RemnantBeam) <= SimHost::DISPLAY_TEXT);

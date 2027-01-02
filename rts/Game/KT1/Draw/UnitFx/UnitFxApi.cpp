@@ -27,4 +27,10 @@ uint32_t Particles() {
 	return s != nullptr ? s->Particles() : 0;
 }
 
+const std::vector<PadInstance>& PadEnds() {
+	static const std::vector<PadInstance> none;
+	const System* s = System::Running();
+	return s != nullptr ? s->PadEnds() : none;
+}
+
 } // namespace KT1::UnitFx

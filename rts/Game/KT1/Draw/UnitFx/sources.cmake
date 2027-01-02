@@ -2,6 +2,8 @@
 kt1_system(NAMES UnitFx FAMILY effects SOURCES KT1UnitFx.cpp)
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/EmitterKey.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/PadFx.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/PadFxRender.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxApi.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxAbility.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/UnitFxBlast.cpp"

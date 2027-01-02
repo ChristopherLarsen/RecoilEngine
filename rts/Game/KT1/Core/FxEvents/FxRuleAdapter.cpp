@@ -18,6 +18,7 @@ constexpr float LUA_FRAMES_PER_S = 30.0f;   // KT1 lint: allow frame-literal DES
 constexpr std::array<const char*, PRIORITIES> PRIORITY_NAMES = {"hit", "death", "shield", "trail", "state", "ambient"};   // DESIGN: gamedata/fx_budget.lua names
 constexpr std::array<const char*, 5> CLASS_NAMES = {"small_arms", "tank_shell", "artillery", "building_death", "experimental_death"};   // DESIGN: gamedata/fx_blast.lua CLASSES
 constexpr std::array<const char*, 7> FAMILY_NAMES = {"cannon", "beam", "missile", "flak", "torpedo", "plasma", "flame"};   // DESIGN: gamedata/fx_blast.lua FAMILIES
+constexpr std::array<const char*, 3> TELEPORT_PAD_NAMES = {"charge", "fire", "cancel"};   // DESIGN
 constexpr std::array<const char*, 3> TELEPORT_NAMES = {"start", "jump", "cancel"};   // DESIGN: fx_events.lua KIND
 constexpr std::array<const char*, static_cast<size_t>(MoveKind::Count)> MOVE_NAMES = {"dust", "spray", "wake", "bubbles", "silt", "downwash"};   // DESIGN: gamedata/fx_move.lua kinds
 constexpr std::array<const char*, static_cast<size_t>(SizeBucket::Count)> SIZE_NAMES = {"s", "m", "l", "x"};   // DESIGN: gamedata/fx_move.lua sizes
@@ -158,6 +159,13 @@ bool ParseTeleportKind(std::string_view name, TeleportKind& out) {
 	const int32_t i = IndexOf(TELEPORT_NAMES, name);
 	if (i < 0) return false;
 	out = static_cast<TeleportKind>(i + 1);
+	return true;
+}
+
+bool ParseTeleportPadKind(std::string_view name, TeleportPadKind& out) {
+	const int32_t i = IndexOf(TELEPORT_PAD_NAMES, name);
+	if (i < 0) return false;
+	out = static_cast<TeleportPadKind>(i + 1);
 	return true;
 }
 

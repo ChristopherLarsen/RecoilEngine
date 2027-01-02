@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "Game/KT1/Draw/UnitFx/PadFxRender.h"
 #include "Game/KT1/Core/Damage/CombatEvents.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxBook.h"
@@ -32,7 +33,7 @@ struct BlastAsk {
 	bool criteria = true;     // the criteria effects mark deaths
 };
 // what arrived since the last drawn frame, in order
-using Ask = std::variant<Core::Fx::Teleport, Core::Fx::Sacrifice, Core::Fx::Remnant, Core::Fx::Crash, Core::Fx::Death,
+using Ask = std::variant<Core::Fx::Teleport, Core::Fx::TeleportPad, Core::Fx::Sacrifice, Core::Fx::Remnant, Core::Fx::Crash, Core::Fx::Death,
 	Core::TimedRules::ChargeProgress, Core::TimedRules::ChargeFired, Core::Damage::DotTick, FootAsk, BlastAsk>;
 
 struct Wreck {
@@ -73,6 +74,10 @@ public:
 	uint32_t Particles() const;
 	void SetWreckPass(bool oldPass);
 	const Counters& Stats() const { return counters; }
+	struct PadStats { uint32_t ends = 0, pops = 0, cancels = 0; };
+	PadStats Pads() const { return {static_cast<uint32_t>(padEnds.size()), pads.pops, pads.cancels}; }   // ends: drawn now
+	const std::vector<PadInstance>& PadEnds() const { return padEnds; }
+	const std::vector<PadSound>& PadSounds() const { return padSounds; }   // of the last drawn frame (the sound hook)
 	AmbientLane* TraceAmbient(int32_t unit, bool reset);
 	int32_t Damaged() const { return state.damaged.Size(); }
 	int32_t Walking() const { return walkers.counted; }
@@ -94,6 +99,7 @@ private:
 	void Pulse(const DrawContext& ctx, const Frame& f, const Env& e);
 	void Plants(const DrawContext& ctx, const Frame& f, const Env& e);
 	void Carriers(const DrawContext& ctx, const Frame& f, const Env& e);   // the commanders' ships
+	void DrawnPads(const DrawContext& ctx);        // the teleport pads, every drawn frame
 	void Gather(const DrawContext& ctx);      // the units in view into `seen`
 	void Tint(const Wreck& wreck) const;
 	void Apply(const DecalOut& out);
@@ -129,6 +135,10 @@ private:
 	KT1::FxDraw::RibbonRenderer contrailRenderer;
 	bool contrailDrawable = false;
 	std::vector<Ask> asks;
+	PadFxState pads;
+	std::vector<PadInstance> padEnds;
+	std::vector<PadSound> padSounds;
+	PadRenderer padRenderer;
 	std::vector<SeenUnit> seen;               // gathered this drawn frame
 	std::vector<int32_t> pulsing;             // admitted ambient units, ascending id
 	std::vector<SeenUnit> pulsingNow;

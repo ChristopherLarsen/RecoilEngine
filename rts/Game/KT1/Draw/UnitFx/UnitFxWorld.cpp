@@ -315,6 +315,8 @@ void System::HandleAsks(const DrawContext& ctx, int32_t step) {
 void System::Handle(const Ask& ask, const Frame& f, Env& e) {
 	if (const auto* m = std::get_if<Core::Fx::Teleport>(&ask)) {
 		HandleTeleport(*m, f, e);
+	} else if (const auto* pad = std::get_if<Core::Fx::TeleportPad>(&ask)) {
+		OnTeleportPad(pads, config.pad, *pad, clock.now);
 	} else if (const auto* sac = std::get_if<Core::Fx::Sacrifice>(&ask)) {
 		UnitNow site;     // the site has to stand still
 		if (UnitAt(this, sac->site, site))
@@ -349,6 +351,21 @@ void System::HandleTeleport(const Core::Fx::Teleport& m, const Frame& f, const E
 	// Start and Cancel need no unit. An arrival from fog uses the ordinary fallback.
 	if (m.kind == Core::Fx::TeleportKind::Jump && depart) UnitAt(this, m.unit, u);
 	OnTeleport(state, f, e, m, u.TeleportFaction(), allied);
+}
+
+void System::DrawnPads(const DrawContext& ctx) {
+	const auto& cam = ctx.facts.Camera().pos;
+	PadView v;
+	v.now = clock.now;
+	v.eye = {cam.x, cam.y, cam.z};
+	v.nearDist = ZoomGates::GateOpen(zoomFull) ? config.near_dist : 0.0f;
+	v.midDist = config.mid_dist;
+	v.detail = ZoomGates::GateOpen(zoomAny) ? PadDetail(KT1::FxDraw::View().State(Switch::Abilities), KT1::FxDraw::View().Scale()) : 0.0f;
+	const auto who = ctx.view.Viewer();
+	v.allyTeam = who.allyTeam;
+	v.fullView = who.fullView;
+	v.seen = &SeenPlace;
+	StepPads(pads, config.pad, v, padEnds, padSounds);
 }
 
 std::string_view System::BiomeAt(const Vec3& at) const {

@@ -61,8 +61,9 @@ private:
 	void GatherShields(const DrawContext& ctx);
 	bool GatherCloaks(const DrawContext& ctx);      // true: a haze is drawn
 	void World(const DrawContext& ctx);
-	struct Shock { float x, y, z, radius, born, life; };
+	struct Shock { float x, y, z, radius, born, life; float colour[3] = {1.0f, 0.85f, 0.65f}; };
 	void AddShock(const Core::Fx::Blast& m);
+	bool GatherLenses();                            // round the teleport rifts; true: one is drawn
 	bool GatherShocks();                            // true: one is drawn
 	struct Ping { float x, y, z, born; int unit, observer; bool fullView; };
 	void ScanPings(const DrawContext& ctx);         // 12-053: a ring for each working sonar whose pulse is due this step
@@ -74,8 +75,10 @@ private:
 	KT1::FxDraw::EffectView viewer;
 	std::vector<Event> events;
 	std::vector<Shock> shocks;
+	std::vector<ScreenPart> lensParts;              // of the screen, behind the lenses
 	static constexpr size_t MAX_SHOCKS = 24;        // DESIGN: live at once
 	static constexpr float SHOCK_MODE = 4.0f;       // DESIGN: the cloak shader's mode
+	static constexpr float BUBBLE_MODE = 6.0f;      // DESIGN: the cloak shader's mode
 	std::vector<Ping> pings;
 	static constexpr size_t MAX_PINGS = 48;         // DESIGN: live at once
 	static constexpr float PING_MODE = 5.0f;        // DESIGN: the cloak shader's ping ring mode

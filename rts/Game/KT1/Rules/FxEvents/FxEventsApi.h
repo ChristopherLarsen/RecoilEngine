@@ -59,6 +59,9 @@ uint32_t Intercepts();
 // ---------------------------------------------------------------- abilities (GG.FxEvents); false: over the step's limit
 
 bool Teleport(Core::Fx::TeleportKind kind, int32_t unit, float fromX, float fromZ, float toX, float toZ, float value);
+// a teleport pad: Charge every step while it charges, then Fire on the step the units go, or Cancel (also when the pad dies)
+bool TeleportPad(Core::Fx::TeleportPadKind kind, int32_t unit, int32_t allyTeam, Core::Fx::Faction faction, const float3& from,
+	const float3& to, float radius, float charge);
 bool Crash(int32_t unit);
 bool Remnant(int32_t unit, const float3& pos);
 bool RemnantBeam(int32_t unit, const float3& from, const float3& to);

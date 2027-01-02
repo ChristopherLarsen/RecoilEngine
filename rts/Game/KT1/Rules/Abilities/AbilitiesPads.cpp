@@ -7,11 +7,13 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
 
 #include "Game/KT1/Core/Abilities/TeleportPad.h"
 #include "Game/KT1/Core/Abilities/TeleportPay.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -37,6 +39,15 @@ namespace {
 constexpr const char* CHARGE = "tele_charge";   // 0 to 1: whoever sees the pad sees its lights
 constexpr const char* GOAL_X = "tele_x";        // its owner's alone: where it sends to, -1 while it does not charge
 constexpr const char* GOAL_Z = "tele_z";
+
+// What the rift at both ends shows; the effect's silence is a cancel, so a charge tells it every step. This is all an opponent ever gets of the
+// destination, and only where he sees it (the owner 2027-01-02): no cue, order line or parameter.
+void Tell(Core::Fx::TeleportPadKind kind, const CUnit& pad, const AB::Pad& p, float charge) {
+	constexpr std::string_view RACES = "axyz";   // DESIGN: Core::Fx::Faction's order, by the last letter of the def's name
+	const size_t race = RACES.find(pad.unitDef->name.back());
+	Fx::TeleportPad(kind, pad.id, pad.allyteam, race == std::string_view::npos ? Core::Fx::Faction::Human : static_cast<Core::Fx::Faction>(race),
+		pad.pos, float3(p.task->x, 0.0f, p.task->z), p.radius, charge);
+}
 
 void Show(CUnit& u, int32_t lit) {
 	const S3DModel* model = u.unitDef->LoadModel();
@@ -115,7 +126,6 @@ void Abilities::PadBegin(int32_t id, AB::Pad& p, int32_t tag, float x, float z) 
 	p.task = t;
 	Doors::Param(*u, GOAL_X, x);
 	Doors::Param(*u, GOAL_Z, z);
-	Note("teleport_start", {static_cast<float>(id), u->pos.x, u->pos.z, x, z, t.time});
 	LOG("[M1J] {\"tag\":\"pad_start\",\"unit\":%d,\"frame\":%d,\"d_mu\":%.3f,\"energy\":%.3f,\"time\":%.3f}", id, gs->GetLuaSimFrame(), d, t.energy, t.time);
 }
 
@@ -131,8 +141,8 @@ void Abilities::PadIdle(int32_t id, AB::Pad& p) {
 void Abilities::PadCancel(int32_t id, AB::Pad& p, const char* reason) {   // no refund, as the commander's
 	LOG("[M1J] {\"tag\":\"pad_cancelled\",\"unit\":%d,\"frame\":%d,\"progress\":%.6f,\"spent_energy\":%.3f,\"why\":\"%s\"}",
 		id, gs->GetLuaSimFrame(), p.task->progress, p.task->spentE, reason);
+	if (const CUnit* u = Doors::Unit(id)) Tell(Core::Fx::TeleportPadKind::Cancel, *u, p, p.task->progress);
 	PadIdle(id, p);
-	Note("teleport_cancel", {static_cast<float>(id)});
 }
 
 void Abilities::PadFire(int32_t id, AB::Pad& p) {
@@ -158,7 +168,7 @@ void Abilities::PadFire(int32_t id, AB::Pad& p) {
 		const CUnit& u = *Doors::Unit(rider);
 		return CanLand(u, x, z) && (u.moveDef != nullptr || AirStands(u, x, z));
 	});
-	Note("teleport_jump", {static_cast<float>(id), at.x, at.z, t.x, t.z, p.radius});
+	Tell(Core::Fx::TeleportPadKind::Fire, *pad, p, 1.0f);   // DESIGN: full
 	for (const AB::PadLanding& l : lands) {
 		CUnit* u = Doors::Living(l.id);
 		if (u == nullptr) continue;
@@ -220,6 +230,7 @@ void Abilities::PadsFrame(const std::map<int32_t, float>& fixedTeams) {
 			}
 			PadBegin(id, p, tag, goal.x, goal.z);
 		}
+		if (p.task) Tell(Core::Fx::TeleportPadKind::Charge, *u, p, p.task->progress);   // a paused one too
 		if (!plan.step || !p.task) continue;
 		const float part = AB::TeleportAsk(*p.task, FPS);
 		if (!(part > AB::LEAST)) continue;
