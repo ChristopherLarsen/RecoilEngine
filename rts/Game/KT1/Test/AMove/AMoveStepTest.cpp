@@ -134,16 +134,21 @@ KT1_RATE_CASE("AM-FIGHT", "with no leash set: a threat near the route is closed 
 	KT1_CHECK(run.world.shown[1].first == Mode::Fight && run.world.shown[1].second == 2);
 	KT1_CHECK_EQ(run.state.AttackersOf(2).size(), size_t(1));
 	KT1_CHECK_EQ(run.state.FightTarget(1), 2);    // what a gunship circles (ORD-003 v3 R12)
+	const uint32_t tag = run.state.tag[run.state.SlotOf(1)];
+	KT1_CHECK_EQ(run.state.HeldOn(1, tag), Ord::NO_UNIT);   // still closing: its hull is the drive's
 	run.world.At(1).x = 250;                      // within reach: stop there, once
 	run.world.At(1).z = 60;
 	run.Steps(3 * run.params.tick);
 	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 250,60 r1"));
+	KT1_CHECK_EQ(run.state.HeldOn(1, tag), 2);
+	KT1_CHECK_EQ(run.state.HeldOn(1, tag + 1), Ord::NO_UNIT);
 	run.world.At(2).z = 400;                      // out of the strip (150): back to where it left the route
 	run.Steps(run.params.tick);
 	const std::string log = run.world.Take();
 	KT1_CHECK_MSG(log.find("goal 1 0,0 r7.68") == 0, "the way back first");
 	KT1_CHECK(run.ModeOf(1) == Mode::Back);
 	KT1_CHECK_EQ(run.state.FightTarget(1), Ord::NO_UNIT);
+	KT1_CHECK_EQ(run.state.HeldOn(1, tag), Ord::NO_UNIT);
 	run.world.At(1).x = 3;
 	run.world.At(1).z = 0;
 	run.Steps(2 * run.params.tick);

@@ -116,6 +116,32 @@ KT1_RATE_CASE("HULL-R6-MOVING", "a ground unit that moves (above the rest speed)
 	KT1_CHECK(!Update(r, Fixed(), v, P(), TRIG, sh).face);
 }
 
+KT1_RATE_CASE("HULL-STANDS", "an attack-move held at its reach and a guard at its place turn the hull as an attack order does; one under way does not") {
+	for (const Cmd cmd: {Cmd::Moving, Cmd::Other}) {
+		UnitState r; Shared sh;
+		View v = Idle(100, 0);
+		v.cmd = cmd; v.nparams = 3; v.p1 = 1000; v.p3 = 1000;
+		KT1_CHECK(!Update(r, Fixed(), v, P(), TRIG, sh).face);   // on its way, even where the crowd has stopped it
+		v.stands = true;
+		const Out o = Update(r, Fixed(), v, P(), TRIG, sh);
+		KT1_CHECK(o.face && r.turning);
+		KT1_CHECK(std::fabs(o.faceA - (0.3f + 0.05f)) < 1e-6f);
+		v.speed = 0.06f;                                         // still rolling out: first it stops
+		KT1_CHECK(!Update(r, Fixed(), v, P(), TRIG, sh).face);
+		v.speed = 0;
+		v.fireState = 0;
+		KT1_CHECK(!Update(r, Fixed(), v, P(), TRIG, sh).face);
+	}
+	{   // the enemy the attack-move fights, ahead of the weapon's own target
+		UnitState r; Shared sh;
+		View v = Idle(std::sin(0.3f) * 100, std::cos(0.3f) * 100);
+		v.cmd = Cmd::Moving; v.stands = v.fights = true;
+		v.fightX = -100; v.fightZ = 0;
+		const Out o = Update(r, Fixed(), v, P(), TRIG, sh);
+		KT1_CHECK(o.face && std::fabs(o.faceA - (0.3f - 0.05f)) < 1e-6f);
+	}
+}
+
 KT1_RATE_CASE("HULL-R6-ATTACK-GROUND", "an attack order on a ground point is the target, ahead of the weapon's own") {
 	UnitState r; Shared sh;
 	View v = Idle(std::sin(0.3f) * 100, std::cos(0.3f) * 100);   // the weapon's own target is covered

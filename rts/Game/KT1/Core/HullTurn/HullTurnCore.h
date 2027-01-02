@@ -7,6 +7,9 @@
 // its hull towards the target while it follows its route (the move type's supcomHeadingFree), and hands the hull back
 // once it faces the way it travels. Hold fire (ORD-002 v1 R4) never turns.
 //
+// An order that leaves a unit standing turns it too (View::stands): an attack-move held at its weapon's reach, towards the
+// enemy it fights, and a guard at its place beside a standing charge. One under way is left alone: it never stops or swings round.
+//
 // Update() is one call of the Lua's Update(r): the adapter reads the unit into a View, Update decides, the adapter applies
 // the Out (a heading and up to two heading-free writes, in order). Every number is the Lua number (float), in the Lua's
 // order; sin, cos and atan2 come from the engine (Trig), as the Lua's math library takes them.
@@ -78,6 +81,9 @@ struct View {
 	LuaNumber p1 = 0, p3 = 0;     // its first and third parameter (p3 only when nparams >= 3)
 	bool p1Unit = false;          // ATTACK with a unit: Spring.ValidUnitID(p1)
 	LuaNumber p1x = 0, p1z = 0;   // that unit's position
+	bool stands = false;          // the order leaves it standing now: an attack-move held at its weapon's reach, a guard at its place
+	bool fights = false;          // ... with the enemy that attack-move fights, at
+	LuaNumber fightX = 0, fightZ = 0;
 	int32_t fireState = 0;
 	LuaNumber vx = 0, vz = 0, speed = 0;   // velocity and its length (Spring.GetUnitVelocity)
 	LuaNumber ux = 0, uz = 0;              // position
@@ -166,7 +172,7 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 	r.turning = false;
 	const bool travelling = s.hover && v.cmd == Cmd::Moving;
 	const bool hasGoal = v.nparams >= 3;
-	if (v.cmd != Cmd::None && v.cmd != Cmd::Attack && !travelling) {
+	if (v.cmd != Cmd::None && v.cmd != Cmd::Attack && !travelling && !v.stands) {
 		if (r.free) SetFree(r, false, v, sh, o);
 		return o;
 	}
@@ -197,12 +203,14 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 	}
 	r.slavedTurn = false;
 
-	// the target: the attack order's (ground point or unit), else the first weapon's own target
+	// the target: the attack order's (ground point or unit), the enemy a held attack-move fights, else the first weapon's own target
 	bool hasT = false;
 	LuaNumber tx = 0, tz = 0;
 	if (v.cmd == Cmd::Attack) {
 		if (v.nparams >= 3) { hasT = true; tx = v.p1; tz = v.p3; }
 		else if (v.p1Unit) { hasT = true; tx = v.p1x; tz = v.p1z; }
+	} else if (v.stands && v.fights) {
+		hasT = true; tx = v.fightX; tz = v.fightZ;
 	} else if (v.wkind != 0) {
 		hasT = true; tx = v.wx; tz = v.wz;
 	}

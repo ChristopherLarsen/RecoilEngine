@@ -180,6 +180,10 @@ UnitId State::FightTarget(UnitId unit) const {
 	return slot != DenseIndex::NONE && static_cast<Mode>(mode[slot]) == Mode::Fight ? target[slot] : Orders::NO_UNIT;
 }
 
+UnitId State::HeldOn(UnitId unit, uint32_t orderTag) const {
+	return Running(unit, orderTag) && (flags[SlotOf(unit)] & HELD) != 0 ? FightTarget(unit) : Orders::NO_UNIT;
+}
+
 void State::SetMode(UnitId unit, Mode to, UnitId at) {
 	const DenseIndex::Slot slot = SlotOf(unit);
 	if (slot == DenseIndex::NONE) return;

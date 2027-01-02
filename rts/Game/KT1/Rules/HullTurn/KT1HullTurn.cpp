@@ -30,12 +30,15 @@
 #include "Game/KT1/Core/HullTurn/HullTurnCore.h"
 #include "Game/KT1/Core/HullTurn/HullTurnSave.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
@@ -271,6 +274,23 @@ private:
 		}
 	}
 
+	// whether the order at the front leaves the unit standing now (HT::View::stands)
+	void ReadStand(const CUnit* u, const Command& cmd, HT::View& v) const {
+		const int id = cmd.GetID();
+		if (id == config.attack_move_cmd) {
+			const Core::AMove::State* moves = AMove::State();
+			const int enemy = moves != nullptr ? moves->HeldOn(u->id, cmd.GetTag()) : Core::Orders::NO_UNIT;
+			const CUnit* t = enemy != Core::Orders::NO_UNIT ? unitHandler.GetUnit(enemy) : nullptr;
+			if (t == nullptr) return;
+			v.stands = v.fights = true;
+			v.fightX = t->pos.x; v.fightZ = t->pos.z;
+		} else if (id == CMD_GUARD || id == Core::Orders::CUSTOM_GUARD_GROUND) {
+			if (u->moveType->progressState == AMoveType::Active) return;
+			const CUnit* charge = id == CMD_GUARD && v.nparams >= 1 ? unitHandler.GetUnit(static_cast<int>(v.p1)) : nullptr;
+			v.stands = charge == nullptr || Core::Orders::StandsStill(charge->speed.x, charge->speed.z);   // it follows one under way
+		}
+	}
+
 	// KT1 hot
 	void Read(const CUnit* u, const HT::DefSpec& s, HT::View& v) const {
 		const CCommandQueue& q = u->commandAI->commandQue;
@@ -283,6 +303,7 @@ private:
 			if (id == CMD_ATTACK) v.cmd = HT::Cmd::Attack;
 			else if (id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT || id == config.attack_move_cmd) v.cmd = HT::Cmd::Moving;
 			else v.cmd = HT::Cmd::Other;
+			ReadStand(u, cmd, v);
 			if (v.cmd == HT::Cmd::Attack && v.nparams >= 1 && v.nparams < GROUND_PARAMS) {
 				const CUnit* t = unitHandler.GetUnit(static_cast<int>(v.p1));
 				if (t != nullptr) { v.p1Unit = true; v.p1x = t->pos.x; v.p1z = t->pos.z; }
