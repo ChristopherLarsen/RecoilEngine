@@ -9,6 +9,7 @@
 
 #include "OrderRulesAdapter.h"
 #include "Game/KT1/Core/Move/Arrival.h"
+#include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -341,13 +342,17 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 		case Condition::EndsFerry: {
 			const Core::Orders::State* state = Internal::State();
 			if (state == nullptr || state->givingFerryOrder) return true;
-			// UI-GAP-024 v4 R7, R8: loading (a rider's pickup, a load order) does not end the route
-			const int id = c.GetID();
-			if (id == CMD_LOAD_UNITS || id == Core::Orders::CUSTOM_PICKUP || id == CMD_REMOVE
-			    || (id == CMD_INSERT && c.GetNumParams() >= 2 && static_cast<int>(c.GetParam(1)) == CMD_LOAD_UNITS))
-				return true;
 			const auto slot = state->SlotOf(u.id);
-			if (slot != Core::DenseIndex::NONE && state->ferry[slot].active) Internal::EndFerry(u.id);
+			if (slot == Core::DenseIndex::NONE || !state->ferry[slot].active) return true;
+			Core::Orders::FerryJoin join = Core::Orders::FerryJoin::None;
+			const CUnit* other = ask.kind == CommandKind::Guard && c.GetNumParams() >= 1 ? unitHandler.GetUnit(static_cast<int>(c.GetParam(0))) : nullptr;
+			if (other != nullptr) {
+				const auto its = state->SlotOf(other->id);
+				join = Core::Orders::FerryJoinOf({.airTransport = true, .sameTeam = other->team == u.team,   // it runs a route: it is one
+					.targetMarker = Core::Orders::FirstFerry(*state, other->id) != Core::Orders::NO_UNIT,
+					.targetFerrying = its != Core::DenseIndex::NONE && state->ferry[its].active, .self = other == &u});
+			}
+			if (Core::Orders::EndsFerryRoute(ask.kind, c.IsInternalOrder(), join)) Internal::EndFerry(u.id);
 			return true;
 		}
 		case Condition::HeldIdleMode: {
