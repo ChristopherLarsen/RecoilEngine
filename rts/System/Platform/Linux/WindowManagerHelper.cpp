@@ -153,6 +153,11 @@ void SetNoInitialFocus(SDL_Window* window)
 #endif
 }
 
+bool CloakWindow(SDL_Window* window, bool cloak)
+{
+	return false;
+}
+
 void DisableWindowGhosting()
 {
 	// no ghost windows on X11

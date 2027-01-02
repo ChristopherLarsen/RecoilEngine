@@ -59,6 +59,12 @@ namespace WindowManagerHelper {
 	 * window and takes the keyboard focus. Only Windows has ghosting.
 	 */
 	void DisableWindowGhosting();
+
+	/**
+	 * @brief KT1: keeps a shown window off the display (true) or puts it there (false), without hiding, moving or
+	 * deactivating it, so that it first appears with its first picture. False when the system cannot; only Windows can.
+	 */
+	bool CloakWindow(SDL_Window* window, bool cloak);
 };
 
 #endif // WINDOW_MANAGER_HELPER_H
