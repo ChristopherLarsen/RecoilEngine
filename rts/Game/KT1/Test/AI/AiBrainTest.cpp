@@ -65,8 +65,17 @@ public:
 		out.id = CMD_WAIT;
 		return true;
 	}
+	std::map<int, Order> behind;   // the order behind the engine's own work
+	bool FirstGiven(int u, Order& out) override {
+		if (const auto it = behind.find(u); it != behind.end()) { out = it->second; return true; }
+		return FirstCommand(u, out);
+	}
+	int stopped = NONE;   // a factory received in the middle of its work
+	bool Paused(int u) override { return u == stopped; }
+	std::vector<int> barred;   // defs without their main factory
+	bool Barred(int def, int) override { return std::find(barred.begin(), barred.end(), def) != barred.end(); }
 	int FactoryCommandCount(int) override { return 0; }
-	int Building(int) override { return NONE; }
+	int Building(int u) override { return u == stopped ? 1 : NONE; }
 	int passenger = NONE;
 	int injured = NONE, hidden = NONE;
 	float HealthShare(int unit) override { return unit == injured ? 0.5f : 1.0f; }
@@ -103,7 +112,11 @@ public:
 	int Gaia() override { return 9; }
 	std::string Side(int) override { return "x"; }
 	Vec StartPos(int team) override { return team == 0 ? Vec{1000, 0, 1000} : Vec{3000, 0, 3000}; }
-	bool GivenStart(int, float&, float&) override { return false; }
+	bool starts = false;
+	bool GivenStart(int team, float& x, float& z) override {
+		if (starts) x = z = team == 0 ? 800.0f : 3200.0f;
+		return starts;
+	}
 	int Random(int) override { ++draws; return 1; }
 	float Exp(float x) override { return std::exp(x); }
 	float Cos(float x) override { return std::cos(x); }
@@ -469,6 +482,7 @@ KT1_CASE("AI-ASSIST-EXPIRY", "14-052 only the expired guard is removed, preservi
 		t.jobs[id] = {0, "assist", 10};
 		w.fronts[id] = {CMD_GUARD, true, 10, id + 20};
 	}
+	w.units[10] = {1, 1, {3000, 0, 3000}};   // the helped factory lives
 	w.fronts[6].id = -3;
 	w.fronts[7].param = 11;
 	w.passenger = 8;
@@ -481,6 +495,118 @@ KT1_CASE("AI-ASSIST-EXPIRY", "14-052 only the expired guard is removed, preservi
 	KT1_CHECK(g.unit == 5 && g.cmd == CMD_REMOVE && g.params.size() == 1 && g.params[0] == 25);
 	KT1_CHECK(!t.jobs.contains(5) && !t.jobs.contains(6) && !t.jobs.contains(7));
 	KT1_CHECK(t.jobs.contains(8) && t.jobs.contains(9));
+}
+
+KT1_CASE("AI-ASSIST-BEHIND-REPAIR", "the engine's repair in front of the guard: the job lives on and ends between two units or after 20 seconds") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.team = 0;
+	w.units[5] = {2, 0, {1000, 0, 1000}, true, 2};
+	w.units[6] = {2, 0, {1000, 0, 1000}, true, 2};
+	t.jobs[5] = {0, "assist", 10};
+	t.jobs[6] = {0, "help_upgrade", 10};
+	w.fronts[5] = {CMD_REPAIR, true, 77, 3, true};
+	w.behind[5] = {CMD_GUARD, true, 10, 25};
+	w.fronts[6] = {CMD_GUARD, true, 11, 26};   // moved to the factory's new unit
+	w.upgrading = 10;
+	const auto At = [&](int second) {
+		w.given.clear();
+		w.frame = second * b.config.fps;
+		b.GameFrame(w.frame);
+	};
+	At(5);
+	KT1_CHECK(w.given.empty() && t.jobs.contains(5) && t.jobs.contains(6));
+	w.upgrading = NONE;   // the upgrade is over
+	w.units[7] = {2, 0, {1000, 0, 1000}, true, 2};
+	t.jobs[7] = {0, "assist", 10};
+	w.fronts[7] = {CMD_GUARD, true, 11, 27};   // helped the same factory; its old unit is gone
+	At(6);
+	KT1_CHECK(w.given.size() == 2 && w.given.back().unit == 7 && w.given.back().params[0] == 27 && !t.jobs.contains(7));
+	w.units.erase(7);
+	if (w.given.size() == 2) w.given.pop_back();
+	KT1_CHECK(w.given.size() == 1 && w.given[0].unit == 6 && w.given[0].cmd == CMD_REMOVE && w.given[0].params[0] == 26);
+	KT1_CHECK(t.jobs.contains(5) && !t.jobs.contains(6));
+	At(21);
+	KT1_CHECK(w.given.size() == 1 && w.given[0].unit == 5 && w.given[0].cmd == CMD_REMOVE && w.given[0].params[0] == 25);
+	KT1_CHECK(!t.jobs.contains(5));
+}
+
+KT1_CASE("AI-FACTORY-RECEIVED", "a factory that came paused in the middle of its work goes on") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", false));
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.team = 0;
+	w.units[7] = {5, 0, {1000, 0, 1000}};
+	w.stopped = 7;
+	t.nextPoll[7] = 0;
+	w.frame = b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 1 && w.given[0].unit == 7 && w.given[0].cmd == CMD_WAIT);
+}
+
+KT1_CASE("AI-SUPPORT-NEEDS-MAIN", "a support factory without its main factory is not offered, sets no tier and is no upgrade") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", false));
+	b.config.defs.push_back(MakeDef("T2-SFAC-LAND-A", false));
+	for (const int id : {5, 6}) {
+		b.config.defs[id].kind = Kind::FacLand;
+		b.config.defs[id].tier = id == 5 ? 1.0f : 2.0f;
+	}
+	b.config.defs[2].options = {3, 5, 6};
+	b.UseConfig();
+	w.units[5] = {2, 0, {1000, 0, 1000}};
+	w.units[6] = {6, 0, {1000, 0, 1000}};
+	KT1_CHECK_EQ(b.OptionsOf(5).FacAt(Kind::FacLand, 2), 6);
+	KT1_CHECK(b.FacTiers(0).land == 2);
+	w.barred = {6};
+	KT1_CHECK_EQ(b.OptionsOf(5).FacAt(Kind::FacLand, 2), NONE);
+	KT1_CHECK_EQ(b.OptionsOf(5).FacAt(Kind::FacLand, 1), 5);
+	KT1_CHECK(b.FacTiers(0).land == 0);
+}
+
+KT1_CASE("AI-FERRY-NO-FLEET", "ferries wait for a fleet only when the army has a shipyard or ships") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs.push_back(MakeDef("T1-FAC-NAV-A", false));
+	b.config.defs[5].kind = Kind::FacNav;
+	b.UseConfig();
+	Team t;
+	t.team = 0;
+	t.hasWater = true;
+	KT1_CHECK(!b.FleetFirst(t));
+	w.units[9] = {5, 0, {1000, 0, 1000}};
+	KT1_CHECK(b.FleetFirst(t));
+	t.fleetOut = true;
+	KT1_CHECK(!b.FleetFirst(t));
+}
+
+KT1_CASE("AI-ADOPT-HOME", "an army taken over keeps its base at its start, wherever its commander stands") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	w.units[5] = {2, 0, {2500, 0, 2500}};
+	b.Adopt(0);
+	KT1_CHECK_EQ(b.state.teams.at(0).sx, 1000);
+	Brain given(w);
+	given.config = b.config;
+	given.UseConfig();
+	given.state.started = true;
+	w.starts = true;
+	given.Adopt(0);
+	KT1_CHECK_EQ(given.state.teams.at(0).sx, 800);
 }
 
 KT1_CASE("AI-OPENING-PAUSE", "14-069: the first generator is queued once and only the opening wait is lifted") {
