@@ -490,6 +490,17 @@ bool RelayTeleport(const FxEnv& env, Teleport event) {
 	return true;
 }
 
+// outside ability_events_a_step: pads send every step, and a Fire or Cancel must not be the one that is dropped
+bool RelayTeleportPad(const FxEnv& env, TeleportPad event) {
+	if (event.kind < TeleportPadKind::Charge || event.kind > TeleportPadKind::Cancel || event.unit < 0) return false;
+	if (event.kind != TeleportPadKind::Cancel && !(event.radius > 0.0f)) return false;
+	event.charge = event.charge > 0.0f ? std::min(event.charge, 1.0f) : 0.0f;
+	event.from.y = Ground(env, event.from.x, event.from.z);
+	event.to.y = Ground(env, event.to.x, event.to.z);
+	env.out.Raise(event);
+	return true;
+}
+
 bool RelayCrash(const FxEnv& env, int32_t unit) {
 	if (!Take(env, env.state.abilityUsed, env.config.relay.ability_events_a_step)) return false;
 	Crash e;

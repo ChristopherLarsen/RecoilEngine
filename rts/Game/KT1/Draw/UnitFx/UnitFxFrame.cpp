@@ -45,6 +45,7 @@ void System::Genesis(const DrawContext& ctx) {
 		state.ambient.clear();
 		state.charging.clear();
 		state.teleports.clear();
+		pads.pads.clear();     // the next Charge brings each back
 		state.falling.clear();
 		state.lingering.clear();
 		wrecksKnown = false;
@@ -67,6 +68,7 @@ void System::Genesis(const DrawContext& ctx) {
 	}
 	drawing = &ctx;
 	HandleAsks(ctx, step);
+	DrawnPads(ctx);
 	for (int32_t k = lastStep + 1; k <= step; k++) RunStep(ctx, k);
 	// Newest batch only, after all unit effects. No work per repeated render or catch-up step.
 	if (previous >= 0 && step > previous) {

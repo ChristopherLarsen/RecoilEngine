@@ -1,0 +1,184 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// KT1 UnitFx: the teleport pad's whirlwind (PadFx.h). Every number is DESIGN.
+
+#include "Game/KT1/Draw/UnitFx/PadFx.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+namespace KT1::UnitFx {
+namespace {
+
+using Core::Fx::TeleportPadKind;
+using Core::Fx::Vec3;
+
+constexpr float FOLLOW = 8.0f;             // how fast the picture follows the charge, a second
+constexpr float FADE_IN_S = 0.35f;         // an end that comes into sight; out of sight it is gone at once
+constexpr float LONGEST_STEP_S = 0.25f;
+constexpr float MOVED = 1.0f;              // elmos: another destination is another charge
+constexpr float SNAP_SPIN = 1.2f, BURST_SPIN = 0.35f;
+constexpr float REFERENCE_RADIUS = 11.6f;
+
+struct Key { float at; PadStage stage; };
+constexpr Key KEYS[] = {                   // the height is a share of PadLook::height, the spin radians a second
+	{0.00f, {0.03f, 0.9f, 0.00f, 0.00f, 0.00f, 0.0f}},
+	{0.05f, {0.05f, 1.5f, 0.16f, 0.16f, 0.00f, 0.0f}},
+	{0.30f, {0.14f, 2.8f, 0.48f, 0.34f, 0.04f, 0.0f}},
+	{0.50f, {0.42f, 4.2f, 0.60f, 0.62f, 0.30f, 0.0f}},
+	{0.70f, {0.72f, 6.2f, 0.78f, 0.82f, 0.65f, 0.4f}},
+	{0.95f, {1.00f, 9.5f, 1.00f, 1.00f, 1.00f, 1.0f}},
+};
+
+float Distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+
+const float* ColourOf(const PadLook& look, Core::Fx::Faction f) {
+	switch (f) {
+		case Core::Fx::Faction::Arachnid: return look.arachnid;
+		case Core::Fx::Faction::Grey: return look.grey;
+		case Core::Fx::Faction::Hadean: return look.hadean;
+		default: return look.human;
+	}
+}
+
+bool Live(const Pad& p) { return p.fired < 0.0f; }
+
+Pad& Begin(PadFxState& s, const Core::Fx::TeleportPad& m, float now) {
+	Pad p;
+	p.unit = m.unit;
+	p.faction = m.faction;
+	p.at[0] = m.from;
+	p.at[1] = m.to;
+	for (Vec3& at : p.at) at.y = std::max(at.y, 0.0f);   // over water it stands on the surface
+	p.radius = m.radius;
+	p.charge = m.charge;
+	p.told = now;
+	p.shown = m.charge;                    // a viewer who comes late meets it as it stands: the fade brings it in
+	p.seed = std::fmod(static_cast<float>(++s.count) * 0.618034f, 1.0f);
+	s.pads.push_back(p);
+	return s.pads.back();
+}
+
+void End(PadFxState& s, Pad& p, float now) {
+	if (p.ended >= 0.0f) return;
+	p.ended = now;
+	++s.cancels;
+}
+
+void Move(PadFxState& s, Pad& p, const PadLook& look, float now, float dt) {
+	if (Live(p) && p.ended < 0.0f && now - p.told > look.silent_s) End(s, p, now);
+	float spin = 1.0f;
+	if (!Live(p)) {
+		p.shown = 1.0f;
+		spin = BURST_SPIN;
+	} else if (p.ended >= 0.0f) {
+		// unwinding: it sinks back through its own stages, slower and lower
+		p.shown *= std::exp(-dt * 3.0f / look.unwind_s);
+		p.snap = std::max(p.snap - dt / look.snap_s, 0.0f);
+	} else {
+		const float ahead = std::clamp(p.charge + p.rate * (now - p.told), 0.0f, 1.0f);
+		p.shown += (ahead - p.shown) * (1.0f - std::exp(-dt * FOLLOW));
+		// the pull inwards comes before the shot, so the flash falls on the step the units go
+		const float left = p.rate > 0.0f ? (1.0f - ahead) / p.rate : look.snap_s;
+		const float want = std::clamp(1.0f - left / look.snap_s, 0.0f, 1.0f);
+		p.snap = want > p.snap ? want : std::max(p.snap - dt / look.snap_s, want);
+	}
+	const PadStage stage = StageAt(p.shown);
+	p.phase += stage.spin * spin * (1.0f + SNAP_SPIN * p.snap) * dt;
+	p.rise += (0.25f + 0.11f * stage.spin) * dt;
+}
+
+} // namespace
+
+PadStage StageAt(float charge) {
+	const Key* next = std::find_if(std::begin(KEYS), std::end(KEYS), [charge](const Key& k) { return k.at > charge; });
+	if (next == std::begin(KEYS)) return next->stage;
+	const Key& a = *(next - 1);
+	if (next == std::end(KEYS)) return a.stage;
+	const float t = (charge - a.at) / (next->at - a.at);
+	const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+	const PadStage& b = next->stage;
+	return {mix(a.stage.height, b.height), mix(a.stage.spin, b.spin), mix(a.stage.wind, b.wind), mix(a.stage.dust, b.dust),
+		mix(a.stage.sparks, b.sparks), mix(a.stage.pull, b.pull)};
+}
+
+float PadDetail(const KT1::FxDraw::SwitchState& abilities, float scale) {
+	if (!abilities.effects || !abilities.on || scale <= 0.0f) return 0.0f;
+	if (abilities.limiting && abilities.guard) return 0.35f;
+	return scale >= 2.0f ? 1.0f : scale >= 1.0f ? 0.7f : 0.45f;
+}
+
+void OnTeleportPad(PadFxState& s, const PadLook& look, const Core::Fx::TeleportPad& m, float now) {
+	auto it = std::find_if(s.pads.begin(), s.pads.end(), [&m](const Pad& p) { return p.unit == m.unit && Live(p); });
+	if (m.kind == TeleportPadKind::Cancel) {
+		if (it != s.pads.end()) End(s, *it, now);
+		return;
+	}
+	if (it != s.pads.end() && (Distance(it->at[0], m.from) > MOVED || Distance(it->at[1], m.to) > MOVED)) {
+		End(s, *it, now);
+		it->unit = -1;
+		it = s.pads.end();
+	}
+	Pad& p = it != s.pads.end() ? *it : Begin(s, m, now);
+	if (m.kind == TeleportPadKind::Fire) {
+		p.fired = now;
+		p.ended = -1.0f;
+		p.snap = 1.0f;
+		p.unit = -1;                       // the pad may start again while this burst plays
+		++s.pops;
+		return;
+	}
+	if (now > p.told) {
+		const float rate = std::max(m.charge - p.charge, 0.0f) / (now - p.told);
+		p.rate = std::min(rate, 1.0f / look.snap_s);
+	}
+	p.ended = -1.0f;
+	p.charge = m.charge;
+	p.told = now;
+}
+
+void StepPads(PadFxState& s, const PadLook& look, const PadView& v, std::vector<PadInstance>& out, std::vector<PadSound>& sounds) {
+	out.clear();
+	sounds.clear();
+	const float dt = s.last < 0.0f ? 0.0f : std::clamp(v.now - s.last, 0.0f, LONGEST_STEP_S);
+	s.last = v.now;
+	std::erase_if(s.pads, [&](const Pad& p) {
+		return (!Live(p) && v.now - p.fired >= look.burst_s) || (p.ended >= 0.0f && v.now - p.ended >= look.unwind_s);
+	});
+	struct Order { float dist; size_t index; };
+	std::vector<Order> order;
+	for (Pad& p : s.pads) {
+		Move(s, p, look, v.now, dt);
+		const PadStage stage = StageAt(p.shown);
+		const float unwound = p.ended >= 0.0f ? 1.0f - (v.now - p.ended) / look.unwind_s : 1.0f;
+		const float size = p.radius / REFERENCE_RADIUS;
+		const float* colour = ColourOf(look, p.faction);
+		for (int i = 0; i < PAD_ENDS; i++) {
+			if (v.seen != nullptr && !v.seen(v.ctx, p.at[i])) {
+				p.fade[i] = 0.0f;
+				continue;
+			}
+			// units that arrive bring the sight with them: the burst shows whole at once
+			p.fade[i] = Live(p) ? std::min(p.fade[i] + dt / FADE_IN_S, 1.0f) : 1.0f;
+			if (v.detail <= 0.0f) continue;
+			const float age = Live(p) ? -1.0f : v.now - p.fired;
+			sounds.push_back({p.unit, i, p.at[i], Live(p) ? p.shown * unwound : 0.0f, !Live(p) && age <= dt});
+			const float dist = Distance(v.camera, p.at[i]);
+			if (dist > v.midDist || p.fade[i] <= 0.0f) continue;
+			order.push_back({dist, out.size()});
+			out.push_back({{p.at[i].x, p.at[i].y, p.at[i].z, p.radius},
+				{p.phase, p.rise, stage.height * look.height * size, p.fade[i] * unwound},
+				{stage.wind, stage.dust, stage.sparks, stage.pull},
+				{age, p.snap, std::fmod(p.seed + 0.37f * static_cast<float>(i), 1.0f), v.detail * (dist > v.nearDist ? 0.5f : 1.0f)},
+				{colour[0], colour[1], colour[2], 0.55f + 0.45f * p.shown}});
+		}
+	}
+	if (static_cast<int>(out.size()) <= look.max_ends) return;
+	std::sort(order.begin(), order.end(), [](const Order& a, const Order& b) { return a.dist < b.dist; });
+	std::vector<PadInstance> nearest;
+	for (int i = 0; i < look.max_ends; i++) nearest.push_back(out[order[i].index]);
+	out.swap(nearest);
+}
+
+} // namespace KT1::UnitFx

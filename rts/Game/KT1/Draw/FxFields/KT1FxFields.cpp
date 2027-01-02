@@ -106,6 +106,7 @@ void System::Start() {
 	KT1::FxDraw::View().Init({});
 	DrawPhases::Add(this);
 	Hear<Core::Fx::Blast>();
+	Hear<Core::Fx::TeleportPad>();
 	Hear<Core::Fx::DepthHit>();
 	Hear<Core::Fx::DepthIntercept>();
 	Hear<Core::Fx::DepthLaunch>();
@@ -252,20 +253,44 @@ void System::AddShock(const Core::Fx::Blast& m) {
 	shocks.push_back({m.pos.x, m.pos.y, m.pos.z, radius, clock.now, life});
 }
 
+constexpr float BUBBLE_FAR = 3200.0f;       // DESIGN: as UnitFxConfig::mid_dist, where the whirlwind ends
+
+// the lens needs the picture behind it: on Low, without the switch or under the guard there is none, and the POP does without
+bool BubbleAllowed() {
+	const auto& view = KT1::FxDraw::View();
+	const auto state = view.State(Switch::Abilities);
+	return state.effects && state.on && !Limited(state) && !view.State(Switch::Cloak).limiting && view.Scale() >= 1.0f;   // DESIGN: Medium
+}
+
+void System::On(const Core::Fx::TeleportPad& m, const DrawContext&) {
+	if (m.kind != Core::Fx::TeleportPadKind::Fire || !BubbleAllowed()) return;
+	constexpr float SIZE = 1.75f, LIFE = 0.5f;   // DESIGN: of the disc's width; seconds
+	for (const Core::Fx::Vec3& at: {m.from, m.to})
+		if (shocks.size() < MAX_SHOCKS)
+			shocks.push_back({at.x, std::max(at.y, 0.0f), at.z, m.radius * SIZE, clock.now, LIFE, true, {1.0f, 1.0f, 1.0f}});   // DESIGN: white
+}
+
 bool System::GatherShocks() {
 	const auto state = KT1::FxDraw::View().State(Switch::Blasts);
-	if (!state.effects || !state.on || Limited(state)) shocks.clear();
+	const bool blastShocks = state.effects && state.on && !Limited(state), bubbles = BubbleAllowed();
 	std::erase_if(shocks, [&](const Shock& s) {
-		return clock.now - s.born >= s.life || !DrawSight::PosSeen(s.x, s.y, s.z);
+		if (clock.now - s.born >= s.life || !(s.bubble ? bubbles : blastShocks)) return true;
+		// units arrive with the sight of their place, a step after the POP: its bubble waits for them unseen
+		return !s.bubble && !DrawSight::PosSeen(s.x, s.y, s.z);
 	});
 	auto& list = cloaks.instances;
 	bool any = false;
 	for (const Shock& s: shocks) {
 		if (!cloaksOn || static_cast<int32_t>(list.items.size()) >= list.max) break;
+		if (s.bubble && !DrawSight::PosSeen(s.x, s.y, s.z)) continue;
 		const float age = std::max(clock.now - s.born, 0.0f) / s.life;
-		const float r = s.radius * (0.15f + 0.85f * age);   // DESIGN: starts small
+		const float out = s.bubble ? 1.0f - (1.0f - age) * (1.0f - age) : age;   // DESIGN: the bubble springs open
+		const float r = s.bubble ? s.radius * (0.3f + 0.7f * out) : s.radius * (0.15f + 0.85f * age);   // DESIGN: starts small
 		if (!camera->InView(float3(s.x, s.y, s.z), r)) continue;
-		list.items.push_back({{s.x, s.y, s.z, r}, {r * 0.6f, SHOCK_MODE, 1.0f - age, 0.0f}, {1.0f, 0.85f, 0.65f, 1.0f}});   // DESIGN: flat, warm
+		if (s.bubble && camera->GetPos().distance(float3(s.x, s.y, s.z)) > BUBBLE_FAR) continue;
+		list.items.push_back({{s.x, s.y, s.z, r},
+			{r * (s.bubble ? 0.85f : 0.6f), s.bubble ? BUBBLE_MODE : SHOCK_MODE, s.bubble ? 1.0f - age * age : 1.0f - age, 0.0f},   // DESIGN: flat
+			{s.colour[0], s.colour[1], s.colour[2], 1.0f}});   // DESIGN: red, green, blue
 		any = true;
 	}
 	return any;

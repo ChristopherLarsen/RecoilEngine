@@ -116,6 +116,20 @@ bool Teleport(Core::Fx::TeleportKind kind, int32_t unit, float fromX, float from
 	return Relay([&](const FxEnv& env) { return Core::Fx::RelayTeleport(env, e); });
 }
 
+bool TeleportPad(Core::Fx::TeleportPadKind kind, int32_t unit, int32_t allyTeam, Core::Fx::Faction faction, const float3& from,
+	const float3& to, float radius, float charge) {
+	Core::Fx::TeleportPad e;
+	e.kind = kind;
+	e.faction = faction;
+	e.unit = unit;
+	e.allyTeam = allyTeam;
+	e.from = ToVec(from);
+	e.to = ToVec(to);
+	e.radius = radius;
+	e.charge = charge;
+	return Relay([&](const FxEnv& env) { return Core::Fx::RelayTeleportPad(env, e); });
+}
+
 bool Crash(int32_t unit) {
 	return Relay([&](const FxEnv& env) { return Core::Fx::RelayCrash(env, unit); });
 }

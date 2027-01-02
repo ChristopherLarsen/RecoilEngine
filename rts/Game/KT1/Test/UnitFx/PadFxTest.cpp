@@ -1,0 +1,144 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx Core tests: the teleport pad's whirlwind, its POP and its unwinding (Draw/UnitFx/PadFx.h).
+
+#include <cmath>
+
+#include "Game/KT1/Draw/UnitFx/PadFx.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::UnitFx;
+namespace Fx = KT1::Core::Fx;
+
+namespace {
+
+struct PadRig {
+	PadFxState s;
+	PadLook look;
+	PadView v;
+	std::vector<PadInstance> out;
+	std::vector<PadSound> sounds;
+	bool seePad = true, seeDest = true;
+	float now = 10.0f;
+
+	PadRig() {
+		v.nearDist = 1400.0f;
+		v.midDist = 3200.0f;
+		v.camera = {500, 600, 0};
+		v.ctx = this;
+		v.seen = [](void* c, const Fx::Vec3& at) { const auto* r = static_cast<PadRig*>(c); return at.x < 500 ? r->seePad : r->seeDest; };
+	}
+	void Say(Fx::TeleportPadKind kind, float charge, int32_t unit = 7) {
+		Fx::TeleportPad m;
+		m.kind = kind;
+		m.unit = unit;
+		m.faction = Fx::Faction::Arachnid;
+		m.from = {100, 5, 0};
+		m.to = {900, -30, 0};
+		m.radius = 11.6f;
+		m.charge = charge;
+		OnTeleportPad(s, look, m, now);
+	}
+	void Step(float seconds) {
+		for (const float end = now + seconds; now < end - 1e-4f;) {
+			now += 1.0f / 60.0f;
+			v.now = now;
+			StepPads(s, look, v, out, sounds);
+		}
+	}
+	// charge from a to b over so many seconds, told ten times a second
+	void Charge(float a, float b, float seconds) {
+		const int n = static_cast<int>(seconds * 10.0f);
+		for (int i = 1; i <= n; i++) {
+			Say(Fx::TeleportPadKind::Charge, a + (b - a) * static_cast<float>(i) / static_cast<float>(n));
+			Step(0.1f);
+		}
+	}
+};
+
+} // namespace
+
+KT1_CASE("UFXP-GROWS", "both ends stand from the first charge on, alike, and grow with it without a jump") {
+	PadRig r;
+	r.Charge(0.0f, 0.05f, 1.0f);
+	KT1_CHECK_EQ(r.out.size(), size_t(2));
+	float height = r.out[0].motion[2], phase = r.out[0].motion[0];
+	for (int i = 0; i < 190; i++) {
+		r.Say(Fx::TeleportPadKind::Charge, 0.05f + 0.005f * static_cast<float>(i));
+		r.Step(0.1f);
+		const auto& p = r.out[0];
+		KT1_CHECK(p.motion[2] >= height - 1e-3f && p.motion[2] - height < 2.0f);
+		KT1_CHECK(p.motion[0] > phase && p.motion[0] - phase < 2.5f);
+		KT1_CHECK(r.out[1].motion[2] == p.motion[2] && r.out[1].place[3] == p.place[3]);
+		height = p.motion[2];
+		phase = p.motion[0];
+	}
+	KT1_CHECK(height > 0.9f * r.look.height);
+	KT1_CHECK_EQ(r.out[1].place[1], 0.0f);      // on the water, not on its bed
+	KT1_CHECK_EQ(r.out[0].colour[0], 1.0f);     // amber
+}
+
+KT1_CASE("UFXP-SIGHT", "each end shows only while that spot is in sight, asked every frame, whoever owns the pad") {
+	PadRig r;
+	r.seePad = false;
+	r.Charge(0.0f, 0.5f, 3.0f);
+	KT1_CHECK_EQ(r.out.size(), size_t(1));
+	KT1_CHECK(r.out[0].place[0] == 900.0f && r.sounds.size() == 1);
+	r.seePad = true;
+	r.seeDest = false;
+	r.Charge(0.5f, 0.6f, 1.0f);
+	KT1_CHECK_EQ(r.out.size(), size_t(1));
+	KT1_CHECK(r.out[0].place[0] == 100.0f && r.out[0].motion[2] > 0.4f * r.look.height);   // as far on as the charge
+	r.seePad = false;
+	r.Say(Fx::TeleportPadKind::Fire, 1.0f);
+	r.Step(0.05f);
+	KT1_CHECK(r.out.empty() && r.sounds.empty());
+}
+
+KT1_CASE("UFXP-POP", "it is pulled in before it fires, flashes on the shot, and is gone within a second; one pop is heard at each end") {
+	PadRig r;
+	r.Charge(0.0f, 1.0f, 25.0f);
+	KT1_CHECK(r.out[0].burst[0] < 0.0f && r.out[0].burst[1] > 0.5f);
+	r.Say(Fx::TeleportPadKind::Fire, 1.0f);
+	int pops = 0;
+	for (int i = 0; i < 6; i++) {
+		r.Step(1.0f / 60.0f);
+		for (const auto& s : r.sounds) pops += s.pop ? 1 : 0;
+	}
+	KT1_CHECK_EQ(pops, 2);
+	KT1_CHECK(r.out.size() == 2 && r.out[0].burst[0] >= 0.0f);
+	r.Say(Fx::TeleportPadKind::Charge, 0.01f);      // the pad starts again under its own burst
+	r.Step(1.0f);
+	KT1_CHECK(r.out.size() == 2 && r.out[0].burst[0] < 0.0f && r.s.pops == 1);
+}
+
+KT1_CASE("UFXP-CANCEL", "a cancel, or a pad that falls silent, unwinds at both ends and never pops") {
+	for (const bool told : {true, false}) {
+		PadRig r;
+		r.Charge(0.0f, 0.8f, 20.0f);
+		const float height = r.out[0].motion[2];
+		if (told) r.Say(Fx::TeleportPadKind::Cancel, 0.0f);
+		else r.Step(r.look.silent_s);
+		r.Step(0.5f);
+		KT1_CHECK(r.out.size() == 2 && r.out[0].motion[2] < height && r.out[0].motion[3] < 0.8f && r.out[0].burst[0] < 0.0f);
+		r.Step(r.look.unwind_s);
+		KT1_CHECK(r.out.empty() && r.s.pads.empty() && r.s.pops == 0 && r.s.cancels == 1);
+	}
+}
+
+KT1_CASE("UFXP-LEVELS", "the switch and the option turn it off, the guard only thins it; far off half, beyond that nothing, nearest first") {
+	KT1::FxDraw::SwitchState on, off = on, guarded = on;
+	off.on = false;
+	guarded.limiting = true;
+	KT1_CHECK(PadDetail(on, 2.0f) == 1.0f && PadDetail(off, 2.0f) == 0.0f && PadDetail(on, 0.0f) == 0.0f);
+	KT1_CHECK(PadDetail(guarded, 2.0f) > 0.0f && PadDetail(guarded, 2.0f) < PadDetail(on, 1.0f));
+	PadRig r;
+	r.v.camera = {100, 2000, 0};
+	r.Charge(0.0f, 0.5f, 2.0f);
+	KT1_CHECK(r.out.size() == 2 && r.out[0].burst[3] == 0.5f);
+	r.look.max_ends = 1;
+	r.Charge(0.5f, 0.6f, 1.0f);
+	KT1_CHECK(r.out.size() == 1 && r.out[0].place[0] == 100.0f);
+	r.v.camera = {100, 9000, 0};
+	r.Step(0.1f);
+	KT1_CHECK(r.out.empty() && r.sounds.size() == 2);
+}

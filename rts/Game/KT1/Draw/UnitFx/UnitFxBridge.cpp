@@ -41,6 +41,26 @@ float Number(lua_State* L, int i) { return static_cast<float>(luaL_checknumber(L
 int32_t Whole(lua_State* L, int i) { return static_cast<int32_t>(luaL_checknumber(L, i)); }
 Vec3 Point(lua_State* L, int first) { return {Number(L, first), Number(L, first + 1), Number(L, first + 2)}; }   // DESIGN: x, y, z
 
+// PadSounds() -> { {x, y, z, level, pop, pad}, ... }: what each teleport pad end in sight sounds like in this frame: the level of
+// a rising wind loop (0..1), and pop true in the one frame it fires
+int LPadSounds(lua_State* L) {
+	const System* s = System::Running();
+	lua_newtable(L);
+	if (s == nullptr) return 1;
+	int i = 0;
+	for (const PadSound& p : s->PadSounds()) {
+		lua_newtable(L);
+		LuaPushNamedNumber(L, "x", p.at.x);
+		LuaPushNamedNumber(L, "y", p.at.y);
+		LuaPushNamedNumber(L, "z", p.at.z);
+		LuaPushNamedNumber(L, "level", p.level);
+		LuaPushNamedBool(L, "pop", p.pop);
+		LuaPushNamedNumber(L, "pad", p.end == 0 ? 1 : 0);      // 1: the pad, 0: the destination
+		lua_rawseti(L, -2, ++i);                              // DESIGN: the list under the row
+	}
+	return 1;
+}
+
 int LStats(lua_State* L) {
 	const System* s = System::Running();
 	if (s == nullptr) return 0;
@@ -59,6 +79,9 @@ int LStats(lua_State* L) {
 		{"wreckTrail", c.wreckTrail}, {"contrail", c.contrail}, {"exhaust", c.exhaust}, {"treesLit", c.treesLit}, {"treeFire", c.treeFire},
 		{"charred", c.charred}, {"spawned", s->Particles()}, {"requested", s->Particles() + skipped(Skip::Budget)}};
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
+	LuaPushNamedNumber(L, "padEnds", s->Pads().ends);
+	LuaPushNamedNumber(L, "padPops", s->Pads().pops);
+	LuaPushNamedNumber(L, "padCancels", s->Pads().cancels);
 	LuaPushNamedNumber(L, "craterNoTex", 0);
 	LuaPushNamedNumber(L, "wrecksDrawn", 0);     // the engine's own feature pass draws them
 	const struct { const char* name; Skip why; } reasons[] = {{"guard", Skip::Guard}, {"switch", Skip::Switch},
@@ -196,6 +219,7 @@ void PushUnitFxBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
 	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 	LuaPushRawNamedCFunc(L, "Stats", LStats);
+	LuaPushRawNamedCFunc(L, "PadSounds", LPadSounds);
 	LuaPushRawNamedCFunc(L, "TraceAmbient", LTraceAmbient);
 	LuaPushRawNamedCFunc(L, "Active", LActive);
 	LuaPushRawNamedCFunc(L, "State", LState);
